@@ -154,8 +154,10 @@ Source: 13_Nwell31.csv, CSV record 3.
 
 Published figure: 0.86 | 0.86 .
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_nw1a.
 
 Deck klayout_drc: full.
 
@@ -187,8 +189,10 @@ Source: 13_Nwell31.csv, CSV record 6.
 
 Published figure: 1.4 | 1.7 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_nw2b.
 
 Deck klayout_drc: full.
 
@@ -332,8 +336,10 @@ Source: 14_COMP33_1.csv, CSV record 3.
 
 Published figure: 0.22 | 0.3 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_df1a.
 
 Deck klayout_drc: full.
 
@@ -408,8 +414,10 @@ Source: 14_COMP33_1.csv, CSV record 6.
 
 Published figure: 0.22 | 0.3 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_df2a_channel_width.
 
 Deck klayout_drc: full.
 
@@ -444,8 +452,10 @@ Source: 14_COMP33_1.csv, CSV record 7.
 
 Published figure: 100 | 100 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_df2b.
 
 Deck klayout_drc: full.
 
@@ -474,8 +484,10 @@ Source: 14_COMP33_1.csv, CSV record 8.
 
 Published figure: 0.28 | 0.36 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_df3a.
 
 Deck klayout_drc: full.
 
@@ -698,8 +710,10 @@ Source: 14_COMP33_1.csv, CSV record 13.
 
 Published figure: 0.43 | 0.6 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_df4c_nwell_pcomp_overlap.
 
 Deck klayout_drc: full.
 
@@ -910,8 +924,10 @@ Source: 14_COMP33_1.csv, CSV record 20.
 
 Published figure: 0.2025 | 0.2025 .
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_df9.
 
 Deck klayout_drc: full.
 
@@ -936,8 +952,10 @@ Source: 14_COMP33_1.csv, CSV record 21.
 
 Published figure: 0.26 | 0.26 .
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_df10.
 
 Deck klayout_drc: full.
 
@@ -963,8 +981,10 @@ Entry: 14_COMP33_1.csv:23:DF.12.
 
 Source: 14_COMP33_1.csv, CSV record 23.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_df12.
 
 Deck klayout_drc: full.
 
@@ -989,12 +1009,14 @@ Source: 14_COMP33_1.csv, CSV record 24.
 
 Published figure: 20 | 15 um.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
 Confidence: Conservative interpretation of the published words and
 selected source derivation; no dedicated fixture settles every
 geometry/topology.
+
+Fixture references: gf180mcuD/deck_test.py::test_df13.
 
 Deck klayout_drc: partial. Its limits: PCOMP 20 to 21.65 um from the
 nearest n-tap in directions between the axes and diagonals The MV path
@@ -1039,8 +1061,10 @@ Source: 14_COMP33_1.csv, CSV record 25.
 
 Published figure: 20 | 15 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_df14.
 
 Deck klayout_drc: full.
 
@@ -1076,8 +1100,10 @@ Source: 14_COMP33_2.csv, CSV record 3.
 
 Published figure: 0.43 | 0.6 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_df16.
 
 Deck klayout_drc: full.
 
@@ -1122,8 +1148,10 @@ Source: 14_COMP33_2.csv, CSV record 4.
 
 Published figure: 0.12 | 0.16 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_df17.
 
 Deck klayout_drc: full.
 
@@ -1232,8 +1260,10 @@ Source: 16_Poly2_42.csv, CSV record 3.
 
 Published figure: 0.18 | 0.2 | 0.2 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_pl1.
 
 Deck klayout_drc: full.
 
@@ -1316,8 +1346,10 @@ Source: 16_Poly2_42.csv, CSV record 5.
 
 Published figure: 0.28 | 0.6/0.5 | 0.7/0.55 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_pl2.
 
 Deck klayout_drc: full.
 
@@ -1352,8 +1384,10 @@ Source: 16_Poly2_42.csv, CSV record 6.
 
 Published figure: 0.24 0.24 | 0.24 0.24 | 0.24 0.24 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_pl3a.
 
 Deck klayout_drc: full.
 
@@ -1484,8 +1518,10 @@ Source: 17_Nplus_44.csv, CSV record 3.
 
 Published figure: 0.4 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_np1.
 
 Deck klayout_drc: full.
 
@@ -1510,8 +1546,10 @@ Source: 17_Nplus_44.csv, CSV record 4.
 
 Published figure: 0.4 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_np2.
 
 Deck klayout_drc: full.
 
@@ -1674,8 +1712,10 @@ Source: 17_Nplus_44.csv, CSV record 12.
 
 Published figure: 0.23 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_np5a.
 
 Deck klayout_drc: full.
 
@@ -1701,8 +1741,10 @@ Source: 17_Nplus_44.csv, CSV record 13.
 
 Published figure: 0.16 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_np5b.
 
 Deck klayout_drc: full.
 
@@ -1735,8 +1777,11 @@ Source: 17_Nplus_44.csv, CSV record 15, NP.5d.II.
 
 Published figure: 0.16 0.02 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references:
+gf180mcuD/deck_test.py::test_np5d_pp5di_implant_extension.
 
 Deck klayout_drc: full.
 
@@ -1802,8 +1847,10 @@ Source: 17_Nplus_44.csv, CSV record 17.
 
 Published figure: 0.18 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_np7_sb15a.
 
 Deck klayout_drc: full.
 
@@ -1830,8 +1877,10 @@ Source: 17_Nplus_44.csv, CSV record 18.
 
 Published figure: 0.35 μm2 .
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_np8a.
 
 Deck klayout_drc: full.
 
@@ -1856,8 +1905,10 @@ Source: 17_Nplus_44.csv, CSV record 19.
 
 Published figure: 0.35 μm2 .
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_np8b.
 
 Deck klayout_drc: full.
 
@@ -1882,8 +1933,10 @@ Source: 17_Nplus_44.csv, CSV record 20.
 
 Published figure: 0.18 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_np9.
 
 Deck klayout_drc: full.
 
@@ -1978,8 +2031,10 @@ Source: 18_Pplus_48.csv, CSV record 3.
 
 Published figure: 0.4 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_pp1.
 
 Deck klayout_drc: full.
 
@@ -2004,8 +2059,10 @@ Source: 18_Pplus_48.csv, CSV record 4.
 
 Published figure: 0.4 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_pp2.
 
 Deck klayout_drc: full.
 
@@ -2160,8 +2217,10 @@ Source: 18_Pplus_48.csv, CSV record 12.
 
 Published figure: 0.23 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_pp5a.
 
 Deck klayout_drc: full.
 
@@ -2187,8 +2246,10 @@ Source: 18_Pplus_48.csv, CSV record 13.
 
 Published figure: 0.16 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_pp5b.
 
 Deck klayout_drc: full.
 
@@ -2218,8 +2279,11 @@ Source: 18_Pplus_48.csv, CSV record 15, PP.5d.I.
 
 Published figure: 0.02 0.16 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references:
+gf180mcuD/deck_test.py::test_np5d_pp5di_implant_extension.
 
 Deck klayout_drc: full.
 
@@ -2284,8 +2348,10 @@ Source: 18_Pplus_48.csv, CSV record 17.
 
 Published figure: 0.18 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_pp7_sb15a.
 
 Deck klayout_drc: full.
 
@@ -2312,8 +2378,10 @@ Source: 18_Pplus_48.csv, CSV record 18.
 
 Published figure: 0.35 μm2 .
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_pp8a.
 
 Deck klayout_drc: full.
 
@@ -2338,8 +2406,10 @@ Source: 18_Pplus_48.csv, CSV record 19.
 
 Published figure: 0.35 μm2 .
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_pp8b.
 
 Deck klayout_drc: full.
 
@@ -2451,8 +2521,10 @@ Source: 19_SAB_52.csv, CSV record 3.
 
 Published figure: 0.42 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_sb1.
 
 Deck klayout_drc: full.
 
@@ -2477,8 +2549,10 @@ Source: 19_SAB_52.csv, CSV record 4.
 
 Published figure: 0.42 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_sb2.
 
 Deck klayout_drc: full.
 
@@ -2503,8 +2577,10 @@ Source: 19_SAB_52.csv, CSV record 5.
 
 Published figure: 0.22 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_sb3.
 
 Deck klayout_drc: full.
 
@@ -2529,8 +2605,10 @@ Source: 19_SAB_52.csv, CSV record 6.
 
 Published figure: 0.15 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_sb4.
 
 Deck klayout_drc: full.
 
@@ -2555,8 +2633,10 @@ Source: 19_SAB_52.csv, CSV record 8.
 
 Published figure: 0.28 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_sb5b.
 
 Deck klayout_drc: full.
 
@@ -2579,8 +2659,10 @@ Entry: 19_SAB_52.csv:11:SB.8.
 
 Source: 19_SAB_52.csv, CSV record 11.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_sb8.
 
 Deck klayout_drc: full.
 
@@ -2605,8 +2687,10 @@ Source: 19_SAB_52.csv, CSV record 13.
 
 Published figure: 0.22 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_sb10.
 
 Deck klayout_drc: full.
 
@@ -2661,8 +2745,10 @@ Source: 19_SAB_52.csv, CSV record 16.
 
 Published figure: 2.0 μm2 .
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_sb13.
 
 Deck klayout_drc: full.
 
@@ -2760,12 +2846,15 @@ Source: 19_SAB_52.csv, CSV record 19.
 
 Published figure: 0.18 um.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
 Confidence: Conservative interpretation of the published words and
 selected source derivation; no dedicated fixture settles every
 geometry/topology.
+
+Fixture references: gf180mcuD/deck_test.py::test_np7_sb15a,
+gf180mcuD/deck_test.py::test_pp7_sb15a.
 
 Deck klayout_drc: full.
 
@@ -2868,8 +2957,10 @@ Source: 21_Contact_56.csv, CSV record 3.
 
 Published figure: 0.22 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_co1.
 
 Deck klayout_drc: full.
 
@@ -2894,8 +2985,10 @@ Source: 21_Contact_56.csv, CSV record 4.
 
 Published figure: 0.25 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_co2a.
 
 Deck klayout_drc: full.
 
@@ -2920,8 +3013,10 @@ Source: 21_Contact_56.csv, CSV record 6.
 
 Published figure: 0.07 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_co3.
 
 Deck klayout_drc: full.
 
@@ -2946,8 +3041,10 @@ Source: 21_Contact_56.csv, CSV record 7.
 
 Published figure: 0.07 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_co4.
 
 Deck klayout_drc: full.
 
@@ -2973,12 +3070,14 @@ Source: 21_Contact_56.csv, CSV record 8.
 
 Published figure: 0.1 .
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
 Confidence: Conservative interpretation of the published words and
 selected source derivation; no dedicated fixture settles every
 geometry/topology.
+
+Fixture references: gf180mcuD/deck_test.py::test_co5a.
 
 Deck klayout_drc: full.
 
@@ -3007,12 +3106,14 @@ Source: 21_Contact_56.csv, CSV record 9.
 
 Published figure: 0.1 .
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
 Confidence: Conservative interpretation of the published words and
 selected source derivation; no dedicated fixture settles every
 geometry/topology.
+
+Fixture references: gf180mcuD/deck_test.py::test_co5b.
 
 Deck klayout_drc: full.
 
@@ -3044,8 +3145,10 @@ Published figure: 0.005 0.06 0.06 0.12 um.
 
 Published flags: guideline.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_co6.
 
 Deck klayout_drc: full.
 
@@ -3075,12 +3178,14 @@ Published figure: 0.005 0.06 0.06 0.12 um.
 
 Published flags: guideline.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
 Confidence: Conservative interpretation of the published words and
 selected source derivation; no dedicated fixture settles every
 geometry/topology.
+
+Fixture references: gf180mcuD/deck_test.py::test_co6i_end_of_line.
 
 Deck klayout_drc: full.
 
@@ -3116,12 +3221,14 @@ Published figure: 0.005 0.06 0.06 0.12 um.
 
 Published flags: guideline.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
 Confidence: Conservative interpretation of the published words and
 selected source derivation; no dedicated fixture settles every
 geometry/topology.
+
+Fixture references: gf180mcuD/deck_test.py::test_co6ii_adjacent_edge.
 
 Deck klayout_drc: full.
 
@@ -3151,8 +3258,10 @@ Source: 21_Contact_56.csv, CSV record 11.
 
 Published figure: 0.15 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_co7.
 
 Deck klayout_drc: full.
 
@@ -3177,8 +3286,10 @@ Source: 21_Contact_56.csv, CSV record 12.
 
 Published figure: 0.17 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_co8_poly_contact_to_comp.
 
 Deck klayout_drc: full.
 
@@ -3202,8 +3313,10 @@ Entry: 21_Contact_56.csv:13:CO.9.
 
 Source: 21_Contact_56.csv, CSV record 13.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_co9.
 
 Deck klayout_drc: full.
 
@@ -3229,8 +3342,10 @@ Entry: 21_Contact_56.csv:14:CO.10.
 
 Source: 21_Contact_56.csv, CSV record 14.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_co10.
 
 Deck klayout_drc: full.
 
@@ -3253,8 +3368,10 @@ Entry: 21_Contact_56.csv:15:CO.11.
 
 Source: 21_Contact_56.csv, CSV record 15.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_co11.
 
 Deck klayout_drc: full.
 
@@ -3279,8 +3396,10 @@ Source: 22_Metaln_58.csv, CSV record 3.
 
 Published figure: 0.23 (n = 1) 0.28 (2 <= n <= 5) um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_mn1.
 
 Deck klayout_drc: full.
 
@@ -3333,8 +3452,11 @@ Source: 22_Metaln_58.csv, CSV record 4.
 
 Published figure: 0.23 (n = 1) 0.28 (2 <= n <= 5) um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_mn2a,
+gf180mcuD/deck_test.py::test_mn2a_transformed_children.
 
 Deck klayout_drc: full.
 
@@ -3373,8 +3495,10 @@ Source: 22_Metaln_58.csv, CSV record 5.
 
 Published figure: 0.3 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_mn2b.
 
 Deck klayout_drc: full.
 
@@ -3412,8 +3536,10 @@ Source: 22_Metaln_58.csv, CSV record 6.
 
 Published figure: 0.1444 um2 .
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_mn3.
 
 Deck klayout_drc: full.
 
@@ -3448,8 +3574,10 @@ Source: 23_Vian_59.csv, CSV record 3.
 
 Published figure: 0.26 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_vn1.
 
 Deck klayout_drc: full.
 
@@ -3486,8 +3614,10 @@ Source: 23_Vian_59.csv, CSV record 4.
 
 Published figure: 0.26 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_vn2a.
 
 Deck klayout_drc: full.
 
@@ -3526,8 +3656,10 @@ Published figure: 0.00 (n = 1) 0.01 (2 <= n <= 5) 0.06 0.06 0.12 um.
 
 Published flags: guideline.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_vn3.
 
 Deck klayout_drc: full.
 
@@ -3574,12 +3706,14 @@ Published figure: 0.00 (n = 1) 0.01 (2 <= n <= 5) 0.06 0.06 0.12 um.
 
 Published flags: guideline.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
 Confidence: Conservative interpretation of the published words and
 selected source derivation; no dedicated fixture settles every
 geometry/topology.
+
+Fixture references: gf180mcuD/deck_test.py::test_vn3i_end_of_line.
 
 Deck klayout_drc: full.
 
@@ -3624,12 +3758,14 @@ Published figure: 0.00 (n = 1) 0.01 (2 <= n <= 5) 0.06 0.06 0.12 um.
 
 Published flags: guideline.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
 Confidence: Conservative interpretation of the published words and
 selected source derivation; no dedicated fixture settles every
 geometry/topology.
+
+Fixture references: gf180mcuD/deck_test.py::test_vn3ii_adjacent_edge.
 
 Deck klayout_drc: full.
 
@@ -3676,8 +3812,10 @@ Published figure: 0.01 0.06 0.06 0.12 um.
 
 Published flags: guideline.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_vn4.
 
 Deck klayout_drc: full.
 
@@ -3717,12 +3855,14 @@ Published figure: 0.01 0.06 0.06 0.12 um.
 
 Published flags: guideline.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
 Confidence: Conservative interpretation of the published words and
 selected source derivation; no dedicated fixture settles every
 geometry/topology.
+
+Fixture references: gf180mcuD/deck_test.py::test_vn4i_end_of_line.
 
 Deck klayout_drc: full.
 
@@ -3767,12 +3907,14 @@ Published figure: 0.01 0.06 0.06 0.12 um.
 
 Published flags: guideline.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
 Confidence: Conservative interpretation of the published words and
 selected source derivation; no dedicated fixture settles every
 geometry/topology.
+
+Fixture references: gf180mcuD/deck_test.py::test_vn4ii_adjacent_edge.
 
 Deck klayout_drc: full.
 
@@ -3812,8 +3954,10 @@ Source: 24_MetalTop_61.csv, CSV record 3.
 
 Published figure: 0.36/0.44* um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_mt1.
 
 Deck klayout_drc: full.
 
@@ -3841,8 +3985,10 @@ Source: 24_MetalTop_61.csv, CSV record 4.
 
 Published figure: 0.38/0.46* um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_mt2a.
 
 Deck klayout_drc: full.
 
@@ -3870,8 +4016,10 @@ Source: 24_MetalTop_61.csv, CSV record 7.
 
 Published figure: 0.5625μm2 .
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_mt4.
 
 Deck klayout_drc: full.
 
@@ -3896,8 +4044,10 @@ Source: 33_ANALOG_DEVICE1_80.csv, CSV record 2.
 
 Published figure: 0.8 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_pres1.
 
 Deck klayout_drc: full.
 
@@ -3927,8 +4077,10 @@ Source: 33_ANALOG_DEVICE1_80.csv, CSV record 3.
 
 Published figure: 0.4 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_pres2.
 
 Deck klayout_drc: full.
 
@@ -3957,8 +4109,10 @@ Source: 33_ANALOG_DEVICE1_80.csv, CSV record 4.
 
 Published figure: 0.6 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_pres3.
 
 Deck klayout_drc: full.
 
@@ -3986,8 +4140,10 @@ Source: 33_ANALOG_DEVICE1_80.csv, CSV record 6.
 
 Published figure: 0.3 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_pres5.
 
 Deck klayout_drc: full.
 
@@ -4019,8 +4175,10 @@ Source: 33_ANALOG_DEVICE1_80.csv, CSV record 8.
 
 Published figure: 0.22 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_pres7.
 
 Deck klayout_drc: full.
 
@@ -4052,8 +4210,10 @@ Source: 33_ANALOG_DEVICE1_80.csv, CSV record 10, PRES.9b.
 
 Published figure: 20 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_lres9b_pres9b_hres12b.
 
 Deck klayout_drc: full.
 
@@ -4086,8 +4246,10 @@ Source: 33_ANALOG_DEVICE2_82.csv, CSV record 2.
 
 Published figure: 0.8 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_lres1.
 
 Deck klayout_drc: full.
 
@@ -4122,8 +4284,10 @@ Source: 33_ANALOG_DEVICE2_82.csv, CSV record 3.
 
 Published figure: 0.4 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_lres2.
 
 Deck klayout_drc: full.
 
@@ -4158,8 +4322,10 @@ Source: 33_ANALOG_DEVICE2_82.csv, CSV record 4.
 
 Published figure: 0.6 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_lres3.
 
 Deck klayout_drc: full.
 
@@ -4195,8 +4361,10 @@ Source: 33_ANALOG_DEVICE2_82.csv, CSV record 6.
 
 Published figure: 0.3 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_lres5.
 
 Deck klayout_drc: full.
 
@@ -4228,8 +4396,10 @@ Source: 33_ANALOG_DEVICE2_82.csv, CSV record 8.
 
 Published figure: 0.22 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_lres7.
 
 Deck klayout_drc: full.
 
@@ -4269,8 +4439,10 @@ Source: 33_ANALOG_DEVICE2_82.csv, CSV record 10, LRES.9b.
 
 Published figure: 20 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_lres9b_pres9b_hres12b.
 
 Deck klayout_drc: full.
 
@@ -4313,8 +4485,10 @@ Source: 33_ANALOG_DEVICE3_84.csv, CSV record 2.
 
 Published figure: 0.4 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_hres1.
 
 Deck klayout_drc: full.
 
@@ -4349,8 +4523,10 @@ Source: 33_ANALOG_DEVICE3_84.csv, CSV record 3.
 
 Published figure: 1 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_hres2.
 
 Deck klayout_drc: full.
 
@@ -4382,8 +4558,10 @@ Source: 33_ANALOG_DEVICE3_84.csv, CSV record 4.
 
 Published figure: 0.4 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_hres3.
 
 Deck klayout_drc: full.
 
@@ -4415,8 +4593,10 @@ Source: 33_ANALOG_DEVICE3_84.csv, CSV record 5.
 
 Published figure: 0.4 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_hres4.
 
 Deck klayout_drc: full.
 
@@ -4448,8 +4628,10 @@ Source: 33_ANALOG_DEVICE3_84.csv, CSV record 7.
 
 Published figure: 0.3 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_hres6.
 
 Deck klayout_drc: full.
 
@@ -4481,8 +4663,10 @@ Source: 33_ANALOG_DEVICE3_84.csv, CSV record 8.
 
 Published figure: 0.2 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_hres7.
 
 Deck klayout_drc: full.
 
@@ -4514,8 +4698,10 @@ Source: 33_ANALOG_DEVICE3_84.csv, CSV record 9.
 
 Published figure: 0.22 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_hres8.
 
 Deck klayout_drc: full.
 
@@ -4547,12 +4733,14 @@ Source: 33_ANALOG_DEVICE3_84.csv, CSV record 11.
 
 Published figure: 0.1 um.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
 Confidence: The universal width inequality was probed on 0.05, 0.10 and
 0.15 um strips: only 0.10 um passed. The complete irregular-head/Pplus
 topology still has no dedicated fixture.
+
+Fixture references: gf180mcuD/deck_test.py::test_hres10.
 
 Deck klayout_drc: full.
 
@@ -4595,8 +4783,10 @@ Source: 33_ANALOG_DEVICE3_84.csv, CSV record 13, HRES.12b.
 
 Published figure: 20 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_lres9b_pres9b_hres12b.
 
 Deck klayout_drc: full.
 
@@ -4634,8 +4824,10 @@ Source: 35_MIM2_88.csv, CSV record 2.
 
 Published figure: 1.2 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_mimtm1.
 
 Deck klayout_drc: full.
 
@@ -4669,12 +4861,14 @@ Source: 35_MIM2_88.csv, CSV record 3.
 
 Published figure: 0.4 um.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
 Confidence: Conservative interpretation of the published words and
 selected source derivation; no dedicated fixture settles every
 geometry/topology.
+
+Fixture references: gf180mcuD/deck_test.py::test_mimtm2.
 
 Deck klayout_drc: full.
 
@@ -4705,8 +4899,10 @@ Source: 35_MIM2_88.csv, CSV record 4.
 
 Published figure: 0.6 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_mimtm3.
 
 Deck klayout_drc: full.
 
@@ -4734,8 +4930,10 @@ Source: 35_MIM2_88.csv, CSV record 5.
 
 Published figure: 0.4 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_mimtm4.
 
 Deck klayout_drc: full.
 
@@ -4764,8 +4962,10 @@ Source: 35_MIM2_88.csv, CSV record 6.
 
 Published figure: 0.4 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_mimtm5.
 
 Deck klayout_drc: full.
 
@@ -4793,8 +4993,10 @@ Source: 35_MIM2_88.csv, CSV record 7.
 
 Published figure: 0.6 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_mimtm6.
 
 Deck klayout_drc: full.
 
@@ -4824,8 +5026,10 @@ Source: 35_MIM2_88.csv, CSV record 8.
 
 Published figure: 0 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_mimtm7.
 
 Deck klayout_drc: full.
 
@@ -4853,12 +5057,14 @@ Source: 35_MIM2_88.csv, CSV record 9.
 
 Published figure: 5*5um2 .
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
 Confidence: Conservative interpretation of the published words and
 selected source derivation; no dedicated fixture settles every
 geometry/topology.
+
+Fixture references: gf180mcuD/deck_test.py::test_mimtm8a.
 
 Deck klayout_drc: full.
 
@@ -4890,8 +5096,10 @@ Source: 35_MIM2_88.csv, CSV record 10.
 
 Published figure: 100*100um2 .
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_mimtm8b.
 
 Deck klayout_drc: full.
 
@@ -4919,8 +5127,10 @@ Source: 35_MIM2_88.csv, CSV record 11.
 
 Published figure: 0.5 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_mimtm9.
 
 Deck klayout_drc: full.
 
@@ -4948,8 +5158,10 @@ Entry: 35_MIM2_88.csv:13:MIMTM.11.
 
 Source: 35_MIM2_88.csv, CSV record 13.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_mimtm11.
 
 Deck klayout_drc: full.
 
@@ -4977,8 +5189,10 @@ Source: 39_Dummy_layers_104.csv, CSV record 3.
 
 Published figure: 0.8 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_de2.
 
 Deck klayout_drc: full.
 
@@ -4997,14 +5211,17 @@ Scope: Read the quoted rule for feature alternatives and exceptions.
 
 Entry: 39_Dummy_layers_104.csv:4:DE.3c.
 
-> (c) Maximum NDMY size (um2)
+> (c) Maximum NDMY size (um2). The deck also reports exactly 15000 um2,
+> which the manual allows; see gf180-de3-equality.
 
 Source: 39_Dummy_layers_104.csv, CSV record 4, DE.3c.
 
 Published figure: 15000 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_de3.
 
 Deck klayout_drc: full.
 
@@ -5019,11 +5236,13 @@ Layers involved: NDMY (111/5).
 
 Scope: Read the quoted rule for feature alternatives and exceptions.
 
-Interpretation: Flags every edge of an NDMY of 15000 um2 or more (stricter
-by the equality). Published row ID: DE.3; the entry key retains the
-earlier split-case label DE.3c. Coverage in this entry is limited to that
-named split part; the other entries at the same CSV record answer the
-remaining parts.
+Interpretation: with_area(15000.um, nil) includes equality, and the
+fixture reports DE.3 at exactly 15000 um2. Published row ID: DE.3; the
+entry key retains the earlier split-case label DE.3c. Coverage in this
+entry is limited to that named split part; the other entries at the same
+CSV record answer the remaining parts.
+
+Upstream findings: gf180-de3-equality.
 
 ### DE.3
 
@@ -5073,8 +5292,10 @@ Source: 39_Dummy_layers_104.csv, CSV record 6.
 
 Published figure: 20 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_de4.
 
 Deck klayout_drc: full.
 
@@ -5918,8 +6139,11 @@ Source: 27_ANTENNA1_66.csv, CSV record 3.
 
 Published figure: 200 ratio.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references:
+gf180mcuD/deck_test.py::test_ant1_poly_perimeter_ratio.
 
 Deck klayout_drc: full.
 
@@ -5943,8 +6167,10 @@ Source: 27_ANTENNA1_66.csv, CSV record 10.
 
 Published figure: 10 ratio.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_ant8_contact_area_ratio.
 
 Deck klayout_drc: full.
 
@@ -13734,8 +13960,10 @@ Source: 10_Design_Geometry_Rules27.csv, CSV record 2.
 
 Published figure: 0.005 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_grid_offgrid_coded_metal.
 
 Deck klayout_drc: partial. Its limits: Under variant D the geometry helper
 does not read Metal1_Dummy (34/4), Metal2_Dummy (36/4), Metal3_Slot
@@ -14075,8 +14303,10 @@ Source: 10_Design_Geometry_Rules27.csv, CSV record 3.
 
 Published figure: 0.005 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_grid_offgrid_coded_metal.
 
 Deck klayout_drc: partial. Its limits: Under variant D the geometry helper
 does not read Metal1_Dummy (34/4), Metal2_Dummy (36/4), Metal3_Slot
@@ -14411,8 +14641,11 @@ Source: 10_Design_Geometry_Rules27.csv, CSV record 4.
 
 Published figure: 0, 45, 90 deg.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references:
+gf180mcuD/deck_test.py::test_acute_coded_resistor_marker.
 
 Deck klayout_drc: partial. Its limits: Under variant D the geometry helper
 does not read Metal1_Dummy (34/4), Metal2_Dummy (36/4), Metal3_Slot
@@ -14750,8 +14983,10 @@ Source: 13_Nwell31.csv, CSV record 4.
 
 Published figure: 2 | 2 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_nw1b_coded_marker.
 
 Deck klayout_drc: partial. Its limits: nw_res_mk selects only RES_MK
 interacting Nwell but not inside it. A resistor mark contained in the well
@@ -14806,8 +15041,10 @@ Source: 13_Nwell31.csv, CSV record 5.
 
 Published figure: 0.6 | 0.74 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_nw2a_coded_same_net.
 
 Deck klayout_drc: partial. Its limits: Both LV and MV spacing results
 inside YMTP_MK are discarded. Y.NW.2b replaces only different-potential
@@ -14898,8 +15135,11 @@ Source: 14_COMP33_1.csv, CSV record 14.
 
 Published figure: 0.12 | 0.16 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references:
+gf180mcuD/deck_test.py::test_df4d_coded_nwell_ncomp_overlap.
 
 Deck klayout_drc: partial. Its limits: Y.DF.4d allows the YMTP overlap
 exception. NEO_EE_MK replaces DF.4d only in its published 3.3 V column,
@@ -14951,11 +15191,13 @@ Source: 14_COMP33_1.csv, CSV record 17.
 
 Published figure: 0.24 | 0.4 um.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
 Confidence: Source interpretation of enclosure/whole-polygon selection; no
 dedicated rule fixture confirms all boundary topologies.
+
+Fixture references: gf180mcuD/deck_test.py::test_df6_coded_gate_extension.
 
 Deck klayout_drc: partial. Its limits: OTP, YMTP and 5 V SRAM use O.DF.6,
 Y.DF.6_MV and S.DF.6_MV; LDMOS uses its channel/drain rules. The ordinary
@@ -15011,12 +15253,14 @@ Source: 14_COMP33_1.csv, CSV record 22.
 
 Published figure: 0.3 | 0.3 um.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
 Confidence: Conservative interpretation of the published words and
 selected source derivation; no dedicated fixture settles every
 geometry/topology.
+
+Fixture references: gf180mcuD/deck_test.py::test_df11_coded_butt_width.
 
 Deck klayout_drc: partial. Its limits: checks the width (0.3) of every
 COMP that holds a butted NCOMP, not the butting edge's length: misses a
@@ -15084,11 +15328,13 @@ Source: 16_Poly2_42.csv, CSV record 8.
 
 Published figure: 0.22 | 0.22 | 0.22 um.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
 Confidence: Source interpretation of enclosure/whole-polygon selection; no
 dedicated rule fixture confirms all boundary topologies.
+
+Fixture references: gf180mcuD/deck_test.py::test_pl4_coded_endcap.
 
 Deck klayout_drc: partial. Its limits: OTP and YMTP use O.PL.4 = 0.14 um
 and Y.PL.4_MV = 0.16 um; LDMOS uses MDN.10b/c and MDP.9b/c. Baseline
@@ -15154,11 +15400,13 @@ Source: 16_Poly2_42.csv, CSV record 9.
 
 Published figure: 0.1 | 0.3 | 0.3 um.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
 Confidence: Source interpretation of enclosure/whole-polygon selection; no
 dedicated rule fixture confirms all boundary topologies.
+
+Fixture references: gf180mcuD/deck_test.py::test_pl5a_pl5b_field_spacing.
 
 Deck klayout_drc: partial. Its limits: OTP permits zero space and
 YMTP/SRAM have their own space figures. The ordinary MV input uses
@@ -15214,11 +15462,13 @@ Source: 16_Poly2_42.csv, CSV record 10.
 
 Published figure: 0.1 | 0.3 | 0.3 um.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
 Confidence: Source interpretation of enclosure/whole-polygon selection; no
 dedicated rule fixture confirms all boundary topologies.
+
+Fixture references: gf180mcuD/deck_test.py::test_pl5a_pl5b_field_spacing.
 
 Deck klayout_drc: partial. Its limits: OTP permits zero space and
 YMTP/SRAM have their own space figures. The ordinary MV input uses
@@ -15271,12 +15521,14 @@ Entry: 16_Poly2_42.csv:11:PL.6.
 
 Source: 16_Poly2_42.csv, CSV record 11.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
 Confidence: Conservative interpretation of the published words and
 selected source derivation; no dedicated fixture settles every
 geometry/topology.
+
+Fixture references: gf180mcuD/deck_test.py::test_pl6_gate_bend.
 
 Deck klayout_drc: partial. Its limits: a bend whose corner lies within 0.1
 um of the COMP edge isn't flagged: the check needs the 0.2 um square
@@ -15310,12 +15562,15 @@ Source: 17_Nplus_44.csv, CSV record 5.
 
 Published figure: 0.16 um.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
 Confidence: Conservative interpretation of the published words and
 selected source derivation; no dedicated fixture settles every
 geometry/topology.
+
+Fixture references:
+gf180mcuD/deck_test.py::test_np3a_pp3a_opposite_active.
 
 Deck klayout_drc: partial. Its limits: Nplus that touches a butted NCOMP
 is left out of NP.3a-c entirely (np3_nplus =
@@ -15441,12 +15696,15 @@ Source: 17_Nplus_44.csv, CSV record 7, NP.3c.I.
 
 Published figure: 0.16 0.08 um.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
 Confidence: Conservative interpretation of the published words and
 selected source derivation; no dedicated fixture settles every
 geometry/topology.
+
+Fixture references:
+gf180mcuD/deck_test.py::test_np3a_pp3a_opposite_active.
 
 Deck klayout_drc: partial. Its limits: Nplus that touches a butted NCOMP
 is left out of NP.3a-c entirely (np3_nplus =
@@ -15487,12 +15745,15 @@ Source: 17_Nplus_44.csv, CSV record 7, NP.3c.II.
 
 Published figure: 0.16 0.08 um.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
 Confidence: Conservative interpretation of the published words and
 selected source derivation; no dedicated fixture settles every
 geometry/topology.
+
+Fixture references:
+gf180mcuD/deck_test.py::test_np3cii_pp3ci_split_contexts.
 
 Deck klayout_drc: partial. Its limits: Nplus that touches a butted NCOMP
 is left out of NP.3a-c entirely (np3_nplus =
@@ -15637,12 +15898,15 @@ Source: 17_Nplus_44.csv, CSV record 15, NP.5d.I.
 
 Published figure: 0.16 0.02 um.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
 Confidence: Conservative interpretation of the published words and
 selected source derivation; no dedicated fixture settles every
 geometry/topology.
+
+Fixture references:
+gf180mcuD/deck_test.py::test_np5d_pp5di_implant_extension.
 
 Deck klayout_drc: partial. Its limits: keyed on the NCOMP edge lying
 within 0.429 um of the Nwell edge, not on the Nplus as the rule is: an
@@ -15685,8 +15949,11 @@ Source: 17_Nplus_44.csv, CSV record 21.
 
 Published figure: 0.18 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references:
+gf180mcuD/deck_test.py::test_np10_pp10_unsalicided_comp.
 
 Deck klayout_drc: partial. Its limits: unsalicided COMP partly outside the
 Nplus isn't flagged (no not_outside term, unlike NP.9)
@@ -15723,12 +15990,15 @@ Source: 18_Pplus_48.csv, CSV record 5.
 
 Published figure: 0.16 um.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
 Confidence: Conservative interpretation of the published words and
 selected source derivation; no dedicated fixture settles every
 geometry/topology.
+
+Fixture references:
+gf180mcuD/deck_test.py::test_np3a_pp3a_opposite_active.
 
 Deck klayout_drc: partial. Its limits: Pplus that touches a butted PCOMP
 is left out of PP.3a-c entirely (pp3_pplus =
@@ -15853,12 +16123,15 @@ Source: 18_Pplus_48.csv, CSV record 7, PP.3c.I.
 
 Published figure: 0.08 0.16 um.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
 Confidence: Conservative interpretation of the published words and
 selected source derivation; no dedicated fixture settles every
 geometry/topology.
+
+Fixture references:
+gf180mcuD/deck_test.py::test_np3cii_pp3ci_split_contexts.
 
 Deck klayout_drc: partial. Its limits: Pplus that touches a butted PCOMP
 is left out of PP.3a-c entirely (pp3_pplus =
@@ -15898,12 +16171,15 @@ Source: 18_Pplus_48.csv, CSV record 7, PP.3c.II.
 
 Published figure: 0.08 0.16 um.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
 Confidence: Conservative interpretation of the published words and
 selected source derivation; no dedicated fixture settles every
 geometry/topology.
+
+Fixture references:
+gf180mcuD/deck_test.py::test_np3cii_pp3ci_split_contexts.
 
 Deck klayout_drc: partial. Its limits: Pplus that touches a butted PCOMP
 is left out of PP.3a-c entirely (pp3_pplus =
@@ -16047,12 +16323,14 @@ Source: 18_Pplus_48.csv, CSV record 15, PP.5d.II.
 
 Published figure: 0.02 0.16 um.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
 Confidence: Conservative interpretation of the published words and
 selected source derivation; no dedicated fixture settles every
 geometry/topology.
+
+Fixture references: gf180mcuD/deck_test.py::test_pp5b.
 
 Deck klayout_drc: partial. Its limits: keyed on the PCOMP edge lying
 within 0.429 um of the Nwell, not on the Pplus as the rule is: a tap COMP
@@ -16094,8 +16372,11 @@ Source: 18_Pplus_48.csv, CSV record 21.
 
 Published figure: 0.18 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references:
+gf180mcuD/deck_test.py::test_np10_pp10_unsalicided_comp.
 
 Deck klayout_drc: partial. Its limits: unsalicided COMP partly outside the
 Pplus isn't flagged
@@ -16132,12 +16413,14 @@ Source: 19_SAB_52.csv, CSV record 7.
 
 Published figure: 0.3 um.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
 Confidence: Conservative interpretation of the published words and
 selected source derivation; no dedicated fixture settles every
 geometry/topology.
+
+Fixture references: gf180mcuD/deck_test.py::test_sb5a.
 
 Deck klayout_drc: partial. Its limits: Poly2 (field pieces) that overlaps
 any SAB is left out as 'related', so a SAB's space to another resistor's
@@ -16170,12 +16453,14 @@ Source: 19_SAB_52.csv, CSV record 9.
 
 Published figure: 0.22 um.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
 Confidence: Conservative interpretation of the published words and
 selected source derivation; no dedicated fixture settles every
 geometry/topology.
+
+Fixture references: gf180mcuD/deck_test.py::test_sb6.
 
 Deck klayout_drc: partial. Its limits: enclosed alone checks internal edge
 separations but has no outside term. SAB narrower than and inside a COMP
@@ -16214,8 +16499,10 @@ Source: 19_SAB_52.csv, CSV record 10.
 
 Published figure: 0.22 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_sb7.
 
 Deck klayout_drc: partial. Its limits: .polygons() without enlargement
 drops zero-distance errors
@@ -16252,12 +16539,14 @@ Source: 19_SAB_52.csv, CSV record 12.
 
 Published figure: 0.22 um.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
 Confidence: Conservative interpretation of the published words and
 selected source derivation; no dedicated fixture settles every
 geometry/topology.
+
+Fixture references: gf180mcuD/deck_test.py::test_sb9_coded_overlap.
 
 Deck klayout_drc: partial. Its limits: SB.9's output goes through
 .polygons() without enlargement, which drops the zero-distance case (SAB
@@ -16342,12 +16631,14 @@ Source: 21_Contact_56.csv, CSV record 5.
 
 Published figure: 0.28 um.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
 Confidence: Conservative interpretation of the published words and
 selected source derivation; no dedicated fixture settles every
 geometry/topology.
+
+Fixture references: gf180mcuD/deck_test.py::test_co2b.
 
 Deck klayout_drc: partial. Its limits: clusters (contacts merged at <=
 0.32 um) at least 1.5 um in both extents with 16 or more contacts are
@@ -16382,12 +16673,14 @@ Source: 23_Vian_59.csv, CSV record 5.
 
 Published figure: 0.36 um.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
 Confidence: Conservative interpretation of the published words and
 selected source derivation; no dedicated fixture settles every
 geometry/topology.
+
+Fixture references: gf180mcuD/deck_test.py::test_vn2b.
 
 Deck klayout_drc: partial. Its limits: clusters (vias merged at <= 0.4 um)
 at least 1.86 um in both extents with 16 or more vias are checked; a
@@ -16441,8 +16734,10 @@ Source: 24_MetalTop_61.csv, CSV record 5.
 
 Published figure: 0.50/0.60* um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_mt2b.
 
 Deck klayout_drc: partial. Its limits: 'wide' is a Metal5 polygon every
 edge of which is 10.005 um or longer; a wide plate with any shorter edge
@@ -16483,12 +16778,14 @@ Source: 33_ANALOG_DEVICE1_80.csv, CSV record 5.
 
 Published figure: 0.6 um.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
 Confidence: Conservative interpretation of the published words and
 selected source derivation; no dedicated fixture settles every
 geometry/topology.
+
+Fixture references: gf180mcuD/deck_test.py::test_pres4.
 
 Deck klayout_drc: partial. Its limits: 'unrelated Poly2' is taken as Poly2
 not touching any SAB, so the space to an HRES's Poly2, or to a dummy Poly2
@@ -16524,12 +16821,14 @@ Source: 33_ANALOG_DEVICE1_80.csv, CSV record 7.
 
 Published figure: 0.28 um.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
 Confidence: Conservative interpretation of the published words and
 selected source derivation; no dedicated fixture settles every
 geometry/topology.
+
+Fixture references: gf180mcuD/deck_test.py::test_pres6_coded_width.
 
 Deck klayout_drc: partial. Its limits: a SAB narrower than the Poly2 (its
 long edge inside the Poly2) isn't reported: an enclosure check doesn't
@@ -16569,12 +16868,14 @@ Source: 33_ANALOG_DEVICE1_80.csv, CSV record 10, PRES.9a.
 
 Published figure: 20 um.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
 Confidence: Conservative interpretation of the published words and
 selected source derivation; no dedicated fixture settles every
 geometry/topology.
+
+Fixture references: gf180mcuD/deck_test.py::test_pres9a_coded_alignment.
 
 Deck klayout_drc: partial. Its limits: the deck finds PRES through RES_MK,
 so a PRES drawn without RES_MK isn't flagged
@@ -16613,8 +16914,10 @@ Source: 33_ANALOG_DEVICE2_82.csv, CSV record 5.
 
 Published figure: 0.6 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_lres4.
 
 Deck klayout_drc: partial. Its limits: The unrelated Poly2 input excludes
 all Poly2 interacting any SAB. An LRES near a PRES, HRES or other
@@ -16653,8 +16956,10 @@ Source: 33_ANALOG_DEVICE2_82.csv, CSV record 7.
 
 Published figure: 0.28 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_lres6_coded_width.
 
 Deck klayout_drc: partial. Its limits: enclosed alone misses a SAB strip
 narrower than and wholly inside resistor Poly2; no outside term checks the
@@ -16697,8 +17002,10 @@ Source: 33_ANALOG_DEVICE2_82.csv, CSV record 10, LRES.9a.
 
 Published figure: 20 um.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_lres9a_coded_alignment.
 
 Deck klayout_drc: partial. Its limits: The resistor selector itself
 requires RES_MK interaction. A resistor missing that mark entirely never
@@ -16742,12 +17049,14 @@ Source: 33_ANALOG_DEVICE3_84.csv, CSV record 6.
 
 Published figure: 0.3 um.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
 Confidence: Conservative interpretation of the published words and
 selected source derivation; no dedicated fixture settles every
 geometry/topology.
+
+Fixture references: gf180mcuD/deck_test.py::test_hres5.
 
 Deck klayout_drc: partial. Its limits: 'unrelated Poly2' is Poly2 not
 touching any SAB, so another resistor's Poly2 (a PRES) or a dummy under
@@ -16790,12 +17099,14 @@ Source: 33_ANALOG_DEVICE3_84.csv, CSV record 10.
 
 Published figure: 0.28 um.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
 Confidence: Conservative interpretation of the published words and
 selected source derivation; no dedicated fixture settles every
 geometry/topology.
+
+Fixture references: gf180mcuD/deck_test.py::test_hres9_coded_width.
 
 Deck klayout_drc: partial. Its limits: catches a SAB short of the Poly2 on
 one side (a SAB end edge inside the Poly2 that touches outside-SAB at one
@@ -16840,12 +17151,14 @@ Source: 33_ANALOG_DEVICE3_84.csv, CSV record 13, HRES.12a.
 
 Published figure: 20 um.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
 Confidence: Conservative interpretation of the published words and
 selected source derivation; no dedicated fixture settles every
 geometry/topology.
+
+Fixture references: gf180mcuD/deck_test.py::test_hres12a_coded_alignment.
 
 Deck klayout_drc: partial. Its limits: HRES is found through RES_MK, so an
 HRES drawn without RES_MK isn't flagged
@@ -16889,12 +17202,14 @@ Entry: 35_MIM2_88.csv:12:MIMTM.10a.
 
 Source: 35_MIM2_88.csv, CSV record 12, MIMTM.10a.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
 Confidence: Conservative interpretation of the published words and
 selected source derivation; no dedicated fixture settles every
 geometry/topology.
+
+Fixture references: gf180mcuD/deck_test.py::test_mimtm10_coded_footprint.
 
 Deck klayout_drc: partial. Its limits: only Via3 under the FuseTop
 footprint is flagged (Via3 AND Metal4 AND FuseTop); a Via3 under the
@@ -16936,12 +17251,14 @@ Entry: 35_MIM2_88.csv:12:MIMTM.10b.
 
 Source: 35_MIM2_88.csv, CSV record 12, MIMTM.10b.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
 Confidence: Conservative interpretation of the published words and
 selected source derivation; no dedicated fixture settles every
 geometry/topology.
+
+Fixture references: gf180mcuD/deck_test.py::test_mimtm10_coded_footprint.
 
 Deck klayout_drc: partial. Its limits: only Via3 under the FuseTop
 footprint is flagged (Via3 AND Metal4 AND FuseTop); a Via3 under the
@@ -17104,14 +17421,19 @@ Upstream findings: gf180-esd-marker-coverage.
 
 Entry: 27_ANTENNA1_66.csv:4:ANT.2.
 
-> Maximum ratio of Metal1 perimeter area to related gate oxide area
+> Maximum ratio of Metal1 perimeter area to related gate oxide area. The
+> configured thin-gate output also reports equality at 400, which the
+> manual allows; see gf180-antenna-equality.
 
 Source: 27_ANTENNA1_66.csv, CSV record 4.
 
 Published figure: 400 ratio.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references:
+gf180mcuD/deck_test.py::test_ant2_metal1_perimeter_ratio.
 
 Deck klayout_drc: partial. Its limits: The ratio helper adds area(nwell)
 to diode COMP area in the denominator. A gate connected to an Nwell tap
@@ -17134,20 +17456,25 @@ correction.
 Layers involved: COMP (22/0), Contact (33/0), Dualgate (55/0), Metal1
 (34/0), Nplus (32/0), Nwell (21/0), Poly2 (30/0), Pplus (31/0).
 
-Upstream findings: gf180-antenna-well-credit.
+Upstream findings: gf180-antenna-well-credit, gf180-antenna-equality.
 
 #### ANT.3
 
 Entry: 27_ANTENNA1_66.csv:5:ANT.3.
 
-> Maximum ratio of Metal2 perimeter area to related gate oxide area
+> Maximum ratio of Metal2 perimeter area to related gate oxide area. The
+> configured thin-gate output also reports equality at 400, which the
+> manual allows; see gf180-antenna-equality.
 
 Source: 27_ANTENNA1_66.csv, CSV record 5.
 
 Published figure: 400 ratio.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references:
+gf180mcuD/deck_test.py::test_ant3_metal2_perimeter_ratio.
 
 Deck klayout_drc: partial. Its limits: The ratio helper adds area(nwell)
 to diode COMP area in the denominator. A gate connected to an Nwell tap
@@ -17170,20 +17497,25 @@ correction.
 Layers involved: COMP (22/0), Contact (33/0), Dualgate (55/0), Metal2
 (36/0), Nplus (32/0), Nwell (21/0), Poly2 (30/0), Pplus (31/0).
 
-Upstream findings: gf180-antenna-well-credit.
+Upstream findings: gf180-antenna-well-credit, gf180-antenna-equality.
 
 #### ANT.4
 
 Entry: 27_ANTENNA1_66.csv:6:ANT.4.
 
-> Maximum ratio of Metal3 perimeter area to related gate oxide area
+> Maximum ratio of Metal3 perimeter area to related gate oxide area. The
+> configured thin-gate output also reports equality at 400, which the
+> manual allows; see gf180-antenna-equality.
 
 Source: 27_ANTENNA1_66.csv, CSV record 6.
 
 Published figure: 400 ratio.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references:
+gf180mcuD/deck_test.py::test_ant4_metal3_perimeter_ratio.
 
 Deck klayout_drc: partial. Its limits: The ratio helper adds area(nwell)
 to diode COMP area in the denominator. A gate connected to an Nwell tap
@@ -17206,20 +17538,25 @@ correction.
 Layers involved: COMP (22/0), Contact (33/0), Dualgate (55/0), Metal3
 (42/0), Nplus (32/0), Nwell (21/0), Poly2 (30/0), Pplus (31/0).
 
-Upstream findings: gf180-antenna-well-credit.
+Upstream findings: gf180-antenna-well-credit, gf180-antenna-equality.
 
 #### ANT.5
 
 Entry: 27_ANTENNA1_66.csv:7:ANT.5.
 
-> Maximum ratio of Metal4 perimeter area to related gate oxide area
+> Maximum ratio of Metal4 perimeter area to related gate oxide area. The
+> configured thin-gate output also reports equality at 400, which the
+> manual allows; see gf180-antenna-equality.
 
 Source: 27_ANTENNA1_66.csv, CSV record 7.
 
 Published figure: 400 ratio.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references:
+gf180mcuD/deck_test.py::test_ant5_metal4_perimeter_ratio.
 
 Deck klayout_drc: partial. Its limits: The ratio helper adds area(nwell)
 to diode COMP area in the denominator. A gate connected to an Nwell tap
@@ -17242,20 +17579,25 @@ correction.
 Layers involved: COMP (22/0), Contact (33/0), Dualgate (55/0), Metal4
 (46/0), Nplus (32/0), Nwell (21/0), Poly2 (30/0), Pplus (31/0).
 
-Upstream findings: gf180-antenna-well-credit.
+Upstream findings: gf180-antenna-well-credit, gf180-antenna-equality.
 
 #### ANT.6
 
 Entry: 27_ANTENNA1_66.csv:8:ANT.6.
 
-> Maximum ratio of Metal5 perimeter area to related gate oxide area
+> Maximum ratio of Metal5 perimeter area to related gate oxide area. The
+> configured thin-gate output also reports equality at 400, which the
+> manual allows; see gf180-antenna-equality.
 
 Source: 27_ANTENNA1_66.csv, CSV record 8.
 
 Published figure: 400 ratio.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references:
+gf180mcuD/deck_test.py::test_ant6_metal5_perimeter_ratio.
 
 Deck klayout_drc: partial. Its limits: The ratio helper adds area(nwell)
 to diode COMP area in the denominator. A gate connected to an Nwell tap
@@ -17278,7 +17620,7 @@ correction.
 Layers involved: COMP (22/0), Contact (33/0), Dualgate (55/0), Metal5
 (81/0), Nplus (32/0), Nwell (21/0), Poly2 (30/0), Pplus (31/0).
 
-Upstream findings: gf180-antenna-well-credit.
+Upstream findings: gf180-antenna-well-credit, gf180-antenna-equality.
 
 #### ANT.7
 
@@ -17321,14 +17663,18 @@ Upstream findings: gf180-antenna-well-credit.
 
 Entry: 27_ANTENNA1_66.csv:11:ANT.9.
 
-> Maximum ratio of Via1 area to related gate oxide area
+> Maximum ratio of Via1 area to related gate oxide area. The configured
+> thin-gate output also reports equality at 20, which the manual allows;
+> see gf180-antenna-equality.
 
 Source: 27_ANTENNA1_66.csv, CSV record 11.
 
 Published figure: 20 ratio.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_ant9_via1_area_ratio.
 
 Deck klayout_drc: partial. Its limits: The ratio helper adds area(nwell)
 to diode COMP area in the denominator. A gate connected to an Nwell tap
@@ -17351,20 +17697,24 @@ correction.
 Layers involved: COMP (22/0), Contact (33/0), Dualgate (55/0), Nplus
 (32/0), Nwell (21/0), Poly2 (30/0), Pplus (31/0), Via1 (35/0).
 
-Upstream findings: gf180-antenna-well-credit.
+Upstream findings: gf180-antenna-well-credit, gf180-antenna-equality.
 
 #### ANT.10
 
 Entry: 27_ANTENNA1_66.csv:12:ANT.10.
 
-> Maximum ratio of Via2 area to related gate oxide area
+> Maximum ratio of Via2 area to related gate oxide area. The configured
+> thin-gate output also reports equality at 20, which the manual allows;
+> see gf180-antenna-equality.
 
 Source: 27_ANTENNA1_66.csv, CSV record 12.
 
 Published figure: 20 ratio.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_ant10_via2_area_ratio.
 
 Deck klayout_drc: partial. Its limits: The ratio helper adds area(nwell)
 to diode COMP area in the denominator. A gate connected to an Nwell tap
@@ -17387,20 +17737,24 @@ correction.
 Layers involved: COMP (22/0), Contact (33/0), Dualgate (55/0), Nplus
 (32/0), Nwell (21/0), Poly2 (30/0), Pplus (31/0), Via2 (38/0).
 
-Upstream findings: gf180-antenna-well-credit.
+Upstream findings: gf180-antenna-well-credit, gf180-antenna-equality.
 
 #### ANT.11
 
 Entry: 27_ANTENNA1_66.csv:13:ANT.11.
 
-> Maximum ratio of Via3 area to related gate oxide area
+> Maximum ratio of Via3 area to related gate oxide area. The configured
+> thin-gate output also reports equality at 20, which the manual allows;
+> see gf180-antenna-equality.
 
 Source: 27_ANTENNA1_66.csv, CSV record 13.
 
 Published figure: 20 ratio.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_ant11_via3_area_ratio.
 
 Deck klayout_drc: partial. Its limits: The ratio helper adds area(nwell)
 to diode COMP area in the denominator. A gate connected to an Nwell tap
@@ -17423,20 +17777,24 @@ correction.
 Layers involved: COMP (22/0), Contact (33/0), Dualgate (55/0), Nplus
 (32/0), Nwell (21/0), Poly2 (30/0), Pplus (31/0), Via3 (40/0).
 
-Upstream findings: gf180-antenna-well-credit.
+Upstream findings: gf180-antenna-well-credit, gf180-antenna-equality.
 
 #### ANT.12
 
 Entry: 27_ANTENNA1_66.csv:14:ANT.12.
 
-> Maximum ratio of Via4 area to related gate oxide area
+> Maximum ratio of Via4 area to related gate oxide area. The configured
+> thin-gate output also reports equality at 20, which the manual allows;
+> see gf180-antenna-equality.
 
 Source: 27_ANTENNA1_66.csv, CSV record 14.
 
 Published figure: 20 ratio.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_ant12_via4_area_ratio.
 
 Deck klayout_drc: partial. Its limits: The ratio helper adds area(nwell)
 to diode COMP area in the denominator. A gate connected to an Nwell tap
@@ -17459,7 +17817,7 @@ correction.
 Layers involved: COMP (22/0), Contact (33/0), Dualgate (55/0), Nplus
 (32/0), Nwell (21/0), Poly2 (30/0), Pplus (31/0), Via4 (41/0).
 
-Upstream findings: gf180-antenna-well-credit.
+Upstream findings: gf180-antenna-well-credit, gf180-antenna-equality.
 
 #### ANT.14
 
@@ -19232,11 +19590,13 @@ Published figure: 3.5 um.
 
 Published flags: For DRC.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
 Confidence: Source interpretation; the manual and derivation do not settle
 every topology without a dedicated fixture.
+
+Fixture references: gf180mcuD/deck_test.py::test_dcf11a_containment_gap.
 
 Deck klayout_drc: partial. Its limits: The code uses separation only,
 without an overlap term. A dummy polygon wholly covered by the other layer
@@ -19715,11 +20075,13 @@ Published figure: 3 um.
 
 Published flags: For DRC.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
 Confidence: Source interpretation; the manual and derivation do not settle
 every topology without a dedicated fixture.
+
+Fixture references: gf180mcuD/deck_test.py::test_dpf14_containment_gap.
 
 Deck klayout_drc: partial. Its limits: The separation-only derivation does
 not establish overlap/inside cases (or crossing the specified well/oxide
@@ -19824,11 +20186,13 @@ Source: 53_Dummy_Metal_145.csv, CSV record 8.
 
 Published figure: 2.0um um.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
 Confidence: Source interpretation; the manual and derivation do not settle
 every topology without a dedicated fixture.
+
+Fixture references: gf180mcuD/deck_test.py::test_dm3_containment_gap.
 
 Deck klayout_drc: partial. Its limits: Only separation is tested; dummy
 metal wholly overlapping/inside the circuit metal or forbidden marking
@@ -19878,11 +20242,13 @@ Source: 53_Dummy_Metal_145.csv, CSV record 13.
 
 Published figure: 6um um2.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
 Confidence: Source interpretation; the manual and derivation do not settle
 every topology without a dedicated fixture.
+
+Fixture references: gf180mcuD/deck_test.py::test_dm8_containment_gap.
 
 Deck klayout_drc: partial. Its limits: Only separation is tested; dummy
 metal wholly overlapping/inside the circuit metal or forbidden marking
@@ -20248,8 +20614,10 @@ Published figure: | .
 
 Published flags: .
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_df14.
 
 Deck klayout_drc: partial. Its limits: DF.13/14 perform only baseline
 diffusion-to-tap proximity. They do not evaluate every boundary point, the
@@ -20287,8 +20655,10 @@ Published figure: 50 | 15 um.
 
 Published flags: Rule.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_df14.
 
 Deck klayout_drc: partial. Its limits: DF.13/14 perform only baseline
 diffusion-to-tap proximity. They do not evaluate every boundary point, the
@@ -20327,8 +20697,10 @@ Published figure: 30 | 15 um.
 
 Published flags: Rule.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_df14.
 
 Deck klayout_drc: partial. Its limits: DF.13/14 perform only baseline
 diffusion-to-tap proximity. They do not evaluate every boundary point, the
@@ -20366,8 +20738,10 @@ Published figure: 15 | 15 um.
 
 Published flags: Rule.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_df14.
 
 Deck klayout_drc: partial. Its limits: DF.13/14 perform only baseline
 diffusion-to-tap proximity. They do not evaluate every boundary point, the
@@ -20407,8 +20781,10 @@ Published figure: | .
 
 Published flags: .
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_df13.
 
 Deck klayout_drc: partial. Its limits: DF.13/14 perform only baseline
 diffusion-to-tap proximity. They do not evaluate every boundary point, the
@@ -20446,8 +20822,10 @@ Published figure: 50 | 15 um.
 
 Published flags: Rule.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_df13.
 
 Deck klayout_drc: partial. Its limits: DF.13/14 perform only baseline
 diffusion-to-tap proximity. They do not evaluate every boundary point, the
@@ -20485,8 +20863,10 @@ Published figure: 30 | 15 um.
 
 Published flags: Rule.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_df13.
 
 Deck klayout_drc: partial. Its limits: DF.13/14 perform only baseline
 diffusion-to-tap proximity. They do not evaluate every boundary point, the
@@ -20524,8 +20904,10 @@ Published figure: 15 | 15 um.
 
 Published flags: Rule.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_df13.
 
 Deck klayout_drc: partial. Its limits: DF.13/14 perform only baseline
 diffusion-to-tap proximity. They do not evaluate every boundary point, the
@@ -36363,8 +36745,10 @@ Source: 52_Dummy_Poly2_141.csv, CSV record 22.
 
 Published flags: For DRC.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_dpf14_containment_gap.
 
 Deck klayout_drc: none. Its limits: No overlap prohibition is implemented.
 The related DPF.14/16/19 separation test does not report a dummy wholly
