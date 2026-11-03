@@ -123,8 +123,9 @@ not prove that its code detects a violation or checks a whole rule.
 Entries with fixtures name them; those fixtures are tested separately.
 Followed up distinguishes readings investigated further; scopes left
 unconfirmed during review await follow-up. It is not fixture evidence.
-Feature inventories describe scope, not a Boolean test of applicability.
-Users answer exceptions by rule in their own data and decide their own
+Needs list features that must all be present and groups from which at
+least one feature must be present; exemption contexts are separate. Users
+answer exceptions by rule in their own data and decide their own
 completeness.
 
 Counts below count entries with a case of each reason. An entry with
@@ -171,9 +172,7 @@ Reading detail: rule_decks/nwell.rb:37: NW.1a_LV
 
 Deck own: none.
 
-Layers involved: Dualgate (55/0), Nwell (21/0), V5_XTOR (112/1).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: Nwell (21/0).
 
 Interpretation: The NW.1a_MV source block runs with decks=all,-density
 under variant D. The MV inputs use Dualgate (55/0); V5_XTOR (112/1)
@@ -206,10 +205,9 @@ Reading detail: rule_decks/nwell.rb:89: NW.2b_LV
 
 Deck own: none.
 
-Layers involved: DNWELL (12/0), Dualgate (55/0), Nwell (21/0), V5_XTOR
-(112/1).
+All required layers: Nwell (21/0).
 
-Scope: Read the quoted rule for feature alternatives and exceptions.
+Exemption contexts: inside DNWELL.
 
 Interpretation: nets.space(1.4, props_ne); an Nwell with no tap is its own
 net. The NW.2b_MV source block runs with decks=all,-density under variant
@@ -246,9 +244,7 @@ for the manual-defined voltage class. This remains a source reading.
 
 Deck own: none.
 
-Layers involved: DNWELL (12/0), Nwell (21/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: DNWELL (12/0), Nwell (21/0).
 
 ### NW.4
 
@@ -280,9 +276,7 @@ for the manual-defined voltage class. This remains a source reading.
 
 Deck own: none.
 
-Layers involved: LVPWELL (204/0), Nwell (21/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: LVPWELL (204/0), Nwell (21/0).
 
 ### NW.5
 
@@ -317,10 +311,7 @@ for the manual-defined voltage class. This remains a source reading.
 
 Deck own: none.
 
-Layers involved: DNWELL (12/0), Dualgate (55/0), Nwell (21/0), V5_XTOR
-(112/1).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: DNWELL (12/0), Nwell (21/0).
 
 Interpretation: The NW.5_MV source block runs with decks=all,-density
 under variant D. The MV inputs use Dualgate (55/0); V5_XTOR (112/1)
@@ -361,10 +352,7 @@ baseline case.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Dualgate (55/0), MVPSD (11/39), MVSD
-(210/0), V5_XTOR (112/1).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: COMP (22/0).
 
 Interpretation: The DF.1a_MV source block runs with decks=all,-density
 under variant D. The MV inputs use Dualgate (55/0); V5_XTOR (112/1)
@@ -400,9 +388,7 @@ for the manual-defined voltage class. This remains a source reading.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), MOS_CAP_MK (166/5).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: COMP (22/0), MOS_CAP_MK (166/5).
 
 ### DF.2a
 
@@ -431,10 +417,7 @@ Reading detail: rule_decks/comp.rb:79: DF.2a_LV
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Dualgate (55/0), Poly2 (30/0), V5_XTOR
-(112/1).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: COMP (22/0), Poly2 (30/0).
 
 Interpretation: Length of the COMP-minus-Poly2 edges shared with a gate
 (the gate's source/drain sides). The DF.2a_MV source block runs with
@@ -466,9 +449,9 @@ Reading detail: rule_decks/comp.rb:112: DF.2b
 
 Deck own: none.
 
-Layers involved: COMP (22/0), MOS_CAP_MK (166/5).
+All required layers: COMP (22/0).
 
-Scope: Read the quoted rule for feature alternatives and exceptions.
+Exemption contexts: MOS_CAP_MK capacitor area.
 
 Interpretation: COMP sized -50 then +50 um: what survives is wider than
 100 um.
@@ -508,10 +491,7 @@ otp_mk.rb checks it. The 0.36 um MV baseline is replaced in that area.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), Nplus
-(32/0), Nwell (21/0), OTP_MK (173/5), Pplus (31/0), V5_XTOR (112/1).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: COMP (22/0).
 
 Interpretation: The DF.3a_MV source block runs with decks=all,-density
 under variant D. The MV inputs use Dualgate (55/0); V5_XTOR (112/1)
@@ -559,9 +539,7 @@ Reading detail: rule_decks/pplus.rb:105: PP.3d
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Nplus (32/0), Pplus (31/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: COMP (22/0), Nplus (32/0), Pplus (31/0).
 
 Interpretation: DF.3b's own output flags only COMP that is both N and P
 implanted inside a well (an N tap overlapping PCOMP) and butted COMP under
@@ -604,10 +582,7 @@ for the manual-defined voltage class. This remains a source reading.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), DRC_BJT (127/5), Dualgate (55/0), V5_XTOR
-(112/1).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: COMP (22/0), DRC_BJT (127/5).
 
 Interpretation: The DF.3c_MV source block runs with decks=all,-density
 under variant D. The MV inputs use Dualgate (55/0); V5_XTOR (112/1)
@@ -649,10 +624,8 @@ for the manual-defined voltage class. This remains a source reading.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), LVPWELL
-(204/0), Nplus (32/0), V5_XTOR (112/1).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: COMP (22/0), DNWELL (12/0), LVPWELL (204/0), Nplus
+(32/0).
 
 Interpretation: The DF.4a_MV source block runs with decks=all,-density
 under variant D. The MV inputs use Dualgate (55/0); V5_XTOR (112/1)
@@ -691,10 +664,7 @@ for the manual-defined voltage class. This remains a source reading.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), Nplus
-(32/0), V5_XTOR (112/1).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: COMP (22/0), DNWELL (12/0), Nplus (32/0).
 
 Interpretation: The DF.4b_MV source block runs with decks=all,-density
 under variant D. The MV inputs use Dualgate (55/0); V5_XTOR (112/1)
@@ -735,10 +705,9 @@ figures.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), Nwell
-(21/0), Pplus (31/0), SramCore (108/5), V5_XTOR (112/1).
+All required layers: COMP (22/0), Nwell (21/0), Pplus (31/0).
 
-Scope: Read the quoted rule for feature alternatives and exceptions.
+Exemption contexts: inside DNWELL.
 
 Interpretation: KLayout 0.30.12's DRC default zero-distance mode
 (IncludeZeroDistanceWhenTouching) reports coincident edges, so an inner
@@ -780,10 +749,7 @@ for the manual-defined voltage class. This remains a source reading.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), Pplus
-(31/0), V5_XTOR (112/1).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: COMP (22/0), DNWELL (12/0), Pplus (31/0).
 
 Interpretation: The DF.4e_MV source block runs with decks=all,-density
 under variant D. The MV inputs use Dualgate (55/0); V5_XTOR (112/1)
@@ -822,10 +788,8 @@ for the manual-defined voltage class. This remains a source reading.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), LVPWELL
-(204/0), Pplus (31/0), V5_XTOR (112/1).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: COMP (22/0), DNWELL (12/0), LVPWELL (204/0), Pplus
+(31/0).
 
 Interpretation: The DF.5_MV source block runs with decks=all,-density
 under variant D. The MV inputs use Dualgate (55/0); V5_XTOR (112/1)
@@ -864,10 +828,8 @@ case.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), LVPWELL
-(204/0), Pplus (31/0), SramCore (108/5), V5_XTOR (112/1).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: COMP (22/0), DNWELL (12/0), LVPWELL (204/0), Pplus
+(31/0).
 
 Interpretation: The DF.7_MV source block runs with decks=all,-density
 under variant D. The MV inputs use Dualgate (55/0); V5_XTOR (112/1)
@@ -905,10 +867,8 @@ outside terms in sram_5p0.rb. This replaces the baseline 0.60 um figure.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), LVPWELL
-(204/0), Nplus (32/0), SramCore (108/5), V5_XTOR (112/1).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: COMP (22/0), DNWELL (12/0), LVPWELL (204/0), Nplus
+(32/0).
 
 Interpretation: The DF.8_MV source block runs with decks=all,-density
 under variant D. The MV inputs use Dualgate (55/0); V5_XTOR (112/1)
@@ -938,9 +898,7 @@ Reading detail: rule_decks/comp.rb:512: DF.9
 
 Deck own: none.
 
-Layers involved: COMP (22/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: COMP (22/0).
 
 ### DF.10
 
@@ -966,9 +924,7 @@ Reading detail: rule_decks/comp.rb:525: DF.10
 
 Deck own: none.
 
-Layers involved: COMP (22/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: COMP (22/0).
 
 Interpretation: Holes of COMP.
 
@@ -995,9 +951,7 @@ Reading detail: rule_decks/comp.rb:553: DF.12
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Nplus (32/0), Pplus (31/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: COMP (22/0).
 
 ### DF.13
 
@@ -1037,10 +991,8 @@ Deck own: partial.
 
 - Output: DF.13_MV. Source: gf180mcuD/sections/active.drc:71.
 
-Layers involved: COMP (22/0), Dualgate (55/0), Nplus (32/0), Nwell (21/0),
-Pplus (31/0), V5_XTOR (112/1).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: COMP (22/0), Nplus (32/0), Nwell (21/0), Pplus
+(31/0).
 
 Interpretation: A PCOMP passes when any part of it is in reach (distance
 between shapes); the growth stays inside the Nwell, so the distance is
@@ -1078,10 +1030,7 @@ Reading detail: rule_decks/comp.rb:626: DF.14_LV
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Dualgate (55/0), Nplus (32/0), Nwell (21/0),
-Pplus (31/0), V5_XTOR (112/1).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: COMP (22/0), Nplus (32/0), Pplus (31/0).
 
 Interpretation: diamond_limit sizing (inscribed, never over-reaching) as a
 prefilter, then an exact Euclidean separation of 20 um decides. The
@@ -1125,10 +1074,9 @@ replacements.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), Nplus
-(32/0), Nwell (21/0), SramCore (108/5), V5_XTOR (112/1), YMTP_MK (86/17).
+All required layers: COMP (22/0), Nplus (32/0), Nwell (21/0).
 
-Scope: Read the quoted rule for feature alternatives and exceptions.
+Exemption contexts: inside DNWELL.
 
 Interpretation: KLayout 0.30.12's DRC default zero-distance mode
 (IncludeZeroDistanceWhenTouching) reports coincident edges, so an inner
@@ -1165,10 +1113,9 @@ Reading detail: rule_decks/comp.rb:727: DF.17_LV
 
 Deck own: none.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), Nwell
-(21/0), Pplus (31/0), V5_XTOR (112/1).
+All required layers: COMP (22/0), Nwell (21/0), Pplus (31/0).
 
-Scope: Read the quoted rule for feature alternatives and exceptions.
+Exemption contexts: inside DNWELL.
 
 Interpretation: The DF.17_MV source block runs with decks=all,-density
 under variant D. The MV inputs use Dualgate (55/0); V5_XTOR (112/1)
@@ -1204,9 +1151,7 @@ for the manual-defined voltage class. This remains a source reading.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Nwell (21/0), Pplus (31/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: COMP (22/0), DNWELL (12/0), Pplus (31/0).
 
 ### DF.19
 
@@ -1241,10 +1186,7 @@ for the manual-defined voltage class. This remains a source reading.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), Nplus
-(32/0), Nwell (21/0), V5_XTOR (112/1).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: COMP (22/0), DNWELL (12/0), Nplus (32/0).
 
 Interpretation: The DF.19_MV source block runs with decks=all,-density
 under variant D. The MV inputs use Dualgate (55/0); V5_XTOR (112/1)
@@ -1285,10 +1227,9 @@ YMTP category flags any interconnect outside PLFUSE. There is no missing
 
 Deck own: none.
 
-Layers involved: Dualgate (55/0), PLFUSE (125/5), Poly2 (30/0), V5_XTOR
-(112/1), YMTP_MK (86/17).
+All required layers: Poly2 (30/0).
 
-Scope: Read the quoted rule for feature alternatives and exceptions.
+Exemption contexts: PLFUSE interconnect has its own PL.1a rule.
 
 Interpretation: The PL.1_MV source block runs with decks=all,-density
 under variant D. The MV inputs use Dualgate (55/0); V5_XTOR (112/1)
@@ -1327,10 +1268,7 @@ for the manual-defined voltage class. This remains a source reading.
 
 Deck own: none.
 
-Layers involved: Dualgate (55/0), PLFUSE (125/5), Poly2 (30/0), V5_XTOR
-(112/1).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: PLFUSE (125/5), Poly2 (30/0).
 
 Interpretation: The PL.1a_MV source block runs with decks=all,-density
 under variant D. The MV inputs use Dualgate (55/0); V5_XTOR (112/1)
@@ -1363,10 +1301,7 @@ Reading detail: rule_decks/poly2.rb:65: PL.2_LV
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Dualgate (55/0), Poly2 (30/0), V5_XTOR
-(112/1).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: COMP (22/0), Poly2 (30/0).
 
 Interpretation: Width between the gate's edges strictly inside COMP
 (inside_part excludes borders, so the channel-width sides aren't
@@ -1398,9 +1333,7 @@ Reading detail: rule_decks/poly2.rb:87: PL.3a
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Poly2 (30/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: COMP (22/0), Poly2 (30/0).
 
 Interpretation: One space check over gates OR field Poly2 (Poly2 on COMP
 under RES_MK is left out; none drawn).
@@ -1430,10 +1363,7 @@ Reading detail: rule_decks/poly2.rb:151: PL.7_LV
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Dualgate (55/0), Poly2 (30/0), V5_XTOR
-(112/1).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: COMP (22/0), Poly2 (30/0).
 
 Interpretation: The PL.7_MV source block runs with decks=all,-density
 under variant D. The MV inputs use Dualgate (55/0); V5_XTOR (112/1)
@@ -1469,9 +1399,7 @@ for the manual-defined voltage class. This remains a source reading.
 
 Deck own: none.
 
-Layers involved: Dualgate (55/0), Poly2 (30/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: Dualgate (55/0), Poly2 (30/0).
 
 ### PL.12
 
@@ -1503,10 +1431,9 @@ for the manual-defined voltage class. This remains a source reading.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Dualgate (55/0), Poly2 (30/0), V5_XTOR
-(112/1).
+All required layers: COMP (22/0), Poly2 (30/0), Dualgate (55/0).
 
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required device classes: 5V device.
 
 ### NP.1
 
@@ -1532,9 +1459,7 @@ Reading detail: rule_decks/nplus.rb:44: NP.1
 
 Deck own: none.
 
-Layers involved: Nplus (32/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: Nplus (32/0).
 
 ### NP.2
 
@@ -1560,9 +1485,7 @@ Reading detail: rule_decks/nplus.rb:50: NP.2
 
 Deck own: none.
 
-Layers involved: Nplus (32/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: Nplus (32/0).
 
 ### NP.3d
 
@@ -1595,9 +1518,7 @@ Reading detail: rule_decks/comp.rb:553: DF.12
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Nplus (32/0), Pplus (31/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: COMP (22/0), Nplus (32/0), Pplus (31/0).
 
 Interpretation: Flags COMP under both implants; a gap between Nplus and a
 butted PCOMP leaves COMP without implant (DF.12).
@@ -1628,9 +1549,7 @@ Reading detail: rule_decks/nplus.rb:113: NP.3e
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Nplus (32/0), Pplus (31/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: COMP (22/0), Nplus (32/0), Pplus (31/0).
 
 Interpretation: Nplus over PCOMP; the same region as NP.3d's (COMP AND
 Nplus AND Pplus).
@@ -1661,9 +1580,8 @@ Reading detail: rule_decks/nplus.rb:119: NP.4a
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Nplus (32/0), Poly2 (30/0), Pplus (31/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), Pplus
+(31/0).
 
 Interpretation: Butting edges (Nplus edges on PCOMP edges) to P-gate
 edges, projection metric (the rule is about the parallel distance).
@@ -1695,9 +1613,8 @@ Reading detail: rule_decks/nplus.rb:127: NP.4b
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Nplus (32/0), Poly2 (30/0), Pplus (31/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), Pplus
+(31/0).
 
 Interpretation: Nplus edges against the Poly2 side edges within 0.32 um of
 a P-gate, projection metric.
@@ -1726,9 +1643,7 @@ Reading detail: rule_decks/nplus.rb:137: NP.5a
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Nplus (32/0), Poly2 (30/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0).
 
 ### NP.5b
 
@@ -1755,10 +1670,7 @@ Reading detail: rule_decks/nplus.rb:148: NP.5b
 
 Deck own: none.
 
-Layers involved: COMP (22/0), DNWELL (12/0), LVPWELL (204/0), Nplus
-(32/0), Nwell (21/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: COMP (22/0), LVPWELL (204/0), Nplus (32/0).
 
 Interpretation: NCOMP edges against non-butting Nplus edges outside Nwell,
 projection metric (an extension is directional). nplus.rb:144 logs
@@ -1792,9 +1704,9 @@ Reading detail: rule_decks/nplus.rb:199: NP.5dii
 
 Deck own: none.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Nplus (32/0), Nwell (21/0).
+All required layers: COMP (22/0), Nplus (32/0), Nwell (21/0).
 
-Scope: Read the quoted rule for feature alternatives and exceptions.
+Exemption contexts: inside DNWELL.
 
 Interpretation: Published row ID: NP.5d; the entry key retains the earlier
 split-case label NP.5d.II. Coverage in this entry is limited to that named
@@ -1829,9 +1741,7 @@ Reading detail: rule_decks/nplus.rb:210: NP.6
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Nplus (32/0), Pplus (31/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: COMP (22/0), Nplus (32/0), Pplus (31/0).
 
 Interpretation: COMP enclosing the butted PCOMP, projection; .polygons()
 without enlargement drops the zero-distance pairs of the PCOMP's edges on
@@ -1861,9 +1771,7 @@ Reading detail: rule_decks/nplus.rb:216: NP.7
 
 Deck own: none.
 
-Layers involved: Nplus (32/0), Poly2 (30/0), SAB (49/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: Nplus (32/0), Poly2 (30/0), SAB (49/0).
 
 Interpretation: Against all Poly2 AND SAB (stricter than 'unrelated').
 
@@ -1891,9 +1799,7 @@ Reading detail: rule_decks/nplus.rb:222: NP.8a
 
 Deck own: none.
 
-Layers involved: Nplus (32/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: Nplus (32/0).
 
 ### NP.8b
 
@@ -1919,9 +1825,7 @@ Reading detail: rule_decks/nplus.rb:228: NP.8b
 
 Deck own: none.
 
-Layers involved: Nplus (32/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: Nplus (32/0).
 
 ### NP.9
 
@@ -1955,9 +1859,7 @@ for the manual-defined voltage class. This remains a source reading.
 
 Deck own: none.
 
-Layers involved: Nplus (32/0), Poly2 (30/0), SAB (49/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: Nplus (32/0), Poly2 (30/0), SAB (49/0).
 
 ### NP.11
 
@@ -1984,10 +1886,9 @@ Reading detail: rule_decks/nplus.rb:255: NP.11
 
 Deck own: none.
 
-Layers involved: COMP (22/0), DNWELL (12/0), LVPWELL (204/0), Nplus
-(32/0), Nwell (21/0), Pplus (31/0).
+All required layers: COMP (22/0), Nplus (32/0), Pplus (31/0).
 
-Scope: Read the quoted rule for feature alternatives and exceptions.
+At least one of: Nwell (21/0), LVPWELL (204/0).
 
 Interpretation: Flags butting edges in the 0.429 um band outside the
 Nwell; inside it, DF.4c keeps PCOMP and so its butting edges 0.43 um from
@@ -2014,9 +1915,8 @@ Reading detail: rule_decks/nplus.rb:271: NP.12
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Nplus (32/0), Poly2 (30/0), Pplus (31/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), Pplus
+(31/0).
 
 Interpretation: Nplus interacting (touching counts) the Poly2 within 0.32
 um of a P-gate.
@@ -2045,9 +1945,7 @@ Reading detail: rule_decks/pplus.rb:44: PP.1
 
 Deck own: none.
 
-Layers involved: Pplus (31/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: Pplus (31/0).
 
 ### PP.2
 
@@ -2073,9 +1971,7 @@ Reading detail: rule_decks/pplus.rb:50: PP.2
 
 Deck own: none.
 
-Layers involved: Pplus (31/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: Pplus (31/0).
 
 ### PP.3d
 
@@ -2108,9 +2004,7 @@ Reading detail: rule_decks/comp.rb:553: DF.12
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Nplus (32/0), Pplus (31/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: COMP (22/0), Nplus (32/0), Pplus (31/0).
 
 ### PP.3e
 
@@ -2138,9 +2032,7 @@ Reading detail: rule_decks/pplus.rb:111: PP.3e
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Nplus (32/0), Pplus (31/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: COMP (22/0), Nplus (32/0), Pplus (31/0).
 
 Interpretation: Pplus over NCOMP; same region as PP.3d's.
 
@@ -2170,9 +2062,8 @@ Reading detail: rule_decks/pplus.rb:117: PP.4a
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Nplus (32/0), Poly2 (30/0), Pplus (31/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), Pplus
+(31/0).
 
 Interpretation: Projection metric (parallel distance).
 
@@ -2203,9 +2094,8 @@ Reading detail: rule_decks/pplus.rb:125: PP.4b
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Nplus (32/0), Poly2 (30/0), Pplus (31/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), Pplus
+(31/0).
 
 ### PP.5a
 
@@ -2231,9 +2121,7 @@ Reading detail: rule_decks/pplus.rb:135: PP.5a
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Poly2 (30/0), Pplus (31/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: COMP (22/0), Poly2 (30/0), Pplus (31/0).
 
 ### PP.5b
 
@@ -2260,10 +2148,9 @@ Reading detail: rule_decks/pplus.rb:146: PP.5b
 
 Deck own: none.
 
-Layers involved: COMP (22/0), DNWELL (12/0), LVPWELL (204/0), Nwell
-(21/0), Pplus (31/0).
+All required layers: COMP (22/0), Pplus (31/0).
 
-Scope: Read the quoted rule for feature alternatives and exceptions.
+At least one of: Nwell (21/0), DNWELL (12/0).
 
 Interpretation: Projection metric (directional extension).
 
@@ -2294,10 +2181,9 @@ Reading detail: rule_decks/pplus.rb:186: PP.5di
 
 Deck own: none.
 
-Layers involved: COMP (22/0), DNWELL (12/0), LVPWELL (204/0), Nwell
-(21/0), Pplus (31/0).
+All required layers: COMP (22/0), Nwell (21/0), Pplus (31/0).
 
-Scope: Read the quoted rule for feature alternatives and exceptions.
+Exemption contexts: inside DNWELL.
 
 Interpretation: Published row ID: PP.5d; the entry key retains the earlier
 split-case label PP.5d.I. Coverage in this entry is limited to that named
@@ -2332,9 +2218,7 @@ Reading detail: rule_decks/pplus.rb:208: PP.6
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Nplus (32/0), Pplus (31/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: COMP (22/0), Nplus (32/0), Pplus (31/0).
 
 Interpretation: As NP.6.
 
@@ -2362,9 +2246,7 @@ Reading detail: rule_decks/pplus.rb:214: PP.7
 
 Deck own: none.
 
-Layers involved: Poly2 (30/0), Pplus (31/0), SAB (49/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: Poly2 (30/0), Pplus (31/0), SAB (49/0).
 
 Interpretation: Against all Poly2 AND SAB.
 
@@ -2392,9 +2274,7 @@ Reading detail: rule_decks/pplus.rb:220: PP.8a
 
 Deck own: none.
 
-Layers involved: Pplus (31/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: Pplus (31/0).
 
 ### PP.8b
 
@@ -2420,9 +2300,7 @@ Reading detail: rule_decks/pplus.rb:226: PP.8b
 
 Deck own: none.
 
-Layers involved: Pplus (31/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: Pplus (31/0).
 
 ### PP.9
 
@@ -2446,9 +2324,7 @@ Reading detail: rule_decks/pplus.rb:234: PP.9
 
 Deck own: none.
 
-Layers involved: Poly2 (30/0), Pplus (31/0), SAB (49/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: Poly2 (30/0), Pplus (31/0), SAB (49/0).
 
 Interpretation: Leaves out Poly2 touching RESISTOR (HRES, whose body has
 no Pplus); PRES.5's 0.3 is stricter.
@@ -2478,10 +2354,9 @@ Reading detail: rule_decks/pplus.rb:253: PP.11
 
 Deck own: none.
 
-Layers involved: COMP (22/0), DNWELL (12/0), LVPWELL (204/0), Nplus
-(32/0), Nwell (21/0), Pplus (31/0).
+All required layers: COMP (22/0), Nplus (32/0), Pplus (31/0).
 
-Scope: Read the quoted rule for feature alternatives and exceptions.
+At least one of: Nwell (21/0), LVPWELL (204/0).
 
 Interpretation: Band inside the Nwell; outside it DF.16 keeps NCOMP, and
 so the butting edge, 0.43 um away.
@@ -2507,9 +2382,8 @@ Reading detail: rule_decks/pplus.rb:268: PP.12
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Nplus (32/0), Poly2 (30/0), Pplus (31/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), Pplus
+(31/0).
 
 ### SB.1
 
@@ -2535,9 +2409,7 @@ Reading detail: rule_decks/sab.rb:39: SB.1
 
 Deck own: none.
 
-Layers involved: SAB (49/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: SAB (49/0).
 
 ### SB.2
 
@@ -2563,9 +2435,7 @@ Reading detail: rule_decks/sab.rb:45: SB.2
 
 Deck own: none.
 
-Layers involved: SAB (49/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: SAB (49/0).
 
 ### SB.3
 
@@ -2591,9 +2461,7 @@ Reading detail: rule_decks/sab.rb:52: SB.3
 
 Deck own: none.
 
-Layers involved: COMP (22/0), SAB (49/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: COMP (22/0), SAB (49/0).
 
 ### SB.4
 
@@ -2619,9 +2487,7 @@ Reading detail: rule_decks/sab.rb:59: SB.4
 
 Deck own: none.
 
-Layers involved: Contact (33/0), SAB (49/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: Contact (33/0), SAB (49/0).
 
 ### SB.5b
 
@@ -2647,9 +2513,7 @@ Reading detail: rule_decks/sab.rb:73: SB.5b
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Poly2 (30/0), SAB (49/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: COMP (22/0), Poly2 (30/0), SAB (49/0).
 
 ### SB.8
 
@@ -2673,9 +2537,7 @@ Reading detail: rule_decks/sab.rb:91: SB.8
 
 Deck own: none.
 
-Layers involved: Contact (33/0), SAB (49/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: Contact (33/0), SAB (49/0).
 
 ### SB.10
 
@@ -2701,9 +2563,7 @@ Reading detail: rule_decks/sab.rb:103: SB.10
 
 Deck own: none.
 
-Layers involved: Poly2 (30/0), SAB (49/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: Poly2 (30/0), SAB (49/0).
 
 ### SB.12
 
@@ -2727,9 +2587,9 @@ Reading detail: rule_decks/sab.rb:116: SB.12
 
 Deck own: none.
 
-Layers involved: ESD_MK (24/5), Poly2 (30/0), SAB (49/0).
+All required layers: Poly2 (30/0), SAB (49/0).
 
-Scope: Read the quoted rule for feature alternatives and exceptions.
+Exemption contexts: ESD_MK area.
 
 Interpretation: Overlap width of SAB and the Poly2 it touches; .polygons()
 drops only touching (zero) overlaps, which SB.5a's space check meets
@@ -2759,9 +2619,7 @@ Reading detail: rule_decks/sab.rb:123: SB.13
 
 Deck own: none.
 
-Layers involved: SAB (49/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: SAB (49/0).
 
 ### SB.14a
 
@@ -2795,9 +2653,7 @@ for the manual-defined voltage class. This remains a source reading.
 
 Deck own: none.
 
-Layers involved: Nplus (32/0), Poly2 (30/0), Pplus (31/0), SAB (49/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: Nplus (32/0), Poly2 (30/0), Pplus (31/0), SAB (49/0).
 
 ### SB.14b
 
@@ -2831,10 +2687,8 @@ for the manual-defined voltage class. This remains a source reading.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Nplus (32/0), Poly2 (30/0), Pplus (31/0),
-SAB (49/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), Pplus
+(31/0), SAB (49/0).
 
 ### SB.15a
 
@@ -2875,9 +2729,9 @@ Reading detail: rule_decks/pplus.rb:214: PP.7
 
 Deck own: none.
 
-Layers involved: Nplus (32/0), Poly2 (30/0), Pplus (31/0), SAB (49/0).
+All required layers: Poly2 (30/0), SAB (49/0).
 
-Scope: Read the quoted rule for feature alternatives and exceptions.
+At least one of: Nplus (32/0), Pplus (31/0).
 
 Interpretation: SB.15a itself leaves out any implant overlapping some
 unsalicided Poly2 (e.g. another resistor's head Pplus), but NP.7/PP.7
@@ -2909,9 +2763,9 @@ Reading detail: rule_decks/sab.rb:163: SB.15b
 
 Deck own: none.
 
-Layers involved: Nplus (32/0), Poly2 (30/0), Pplus (31/0), SAB (49/0).
+All required layers: Poly2 (30/0), SAB (49/0).
 
-Scope: Read the quoted rule for feature alternatives and exceptions.
+At least one of: Nplus (32/0), Pplus (31/0).
 
 Interpretation: Implants that interact a SAB-touching Poly2, against that
 Poly2 AND SAB; the message drops 'along Poly2 line'.
@@ -2939,10 +2793,16 @@ Reading detail: rule_decks/sab.rb:174: SB.16
 
 Deck own: none.
 
-Layers involved: COMP (22/0), ESD (24/0), ESD_MK (24/5), LVS_IO (119/5),
-Nplus (32/0), OTP_MK (173/5), Poly2 (30/0), Pplus (31/0), SAB (49/0).
+All required layers: SAB (49/0).
 
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All of these groups must hold, each with at least one option:
+
+Group 1, at least one of: COMP (22/0), Poly2 (30/0).
+
+Group 2, at least one of: Nplus (32/0), Pplus (31/0).
+
+Exemption contexts: ESD_MK marked transistor, LVS_IO marked transistor,
+OTP_MK marked transistor.
 
 Interpretation: SAB interacting (touching counts) any gate outside
 LVS_IO/ESD_MK.
@@ -2971,9 +2831,7 @@ Reading detail: rule_decks/contact.rb:25: CO.1
 
 Deck own: none.
 
-Layers involved: Contact (33/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: Contact (33/0).
 
 ### CO.2a
 
@@ -2999,9 +2857,7 @@ Reading detail: rule_decks/contact.rb:32: CO.2a
 
 Deck own: none.
 
-Layers involved: Contact (33/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: Contact (33/0).
 
 ### CO.3
 
@@ -3027,9 +2883,7 @@ Reading detail: rule_decks/contact.rb:66: CO.3
 
 Deck own: none.
 
-Layers involved: Contact (33/0), Poly2 (30/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: Contact (33/0), Poly2 (30/0).
 
 ### CO.4
 
@@ -3055,9 +2909,7 @@ Reading detail: rule_decks/contact.rb:81: CO.4
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Contact (33/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: COMP (22/0), Contact (33/0).
 
 ### CO.5a
 
@@ -3088,9 +2940,8 @@ Reading detail: rule_decks/contact.rb:96: CO.5a
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Contact (33/0), Nplus (32/0), Pplus (31/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: COMP (22/0), Contact (33/0), Nplus (32/0), Pplus
+(31/0).
 
 Interpretation: Stricter: the contact is enclosed by the butted NCOMP by
 0.1, so also 0.1 from the outer COMP edge, where CO.4 asks 0.07.
@@ -3124,9 +2975,8 @@ Reading detail: rule_decks/contact.rb:111: CO.5b
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Contact (33/0), Nplus (32/0), Pplus (31/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: COMP (22/0), Contact (33/0), Nplus (32/0), Pplus
+(31/0).
 
 Interpretation: Stricter, as CO.5a.
 
@@ -3159,9 +3009,7 @@ Reading detail: rule_decks/contact.rb:125: CO.6
 
 Deck own: none.
 
-Layers involved: Contact (33/0), Metal1 (34/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: Contact (33/0), Metal1 (34/0).
 
 ### CO.6
 
@@ -3196,9 +3044,7 @@ Reading detail: rule_decks/contact.rb:145: CO.6a
 
 Deck own: none.
 
-Layers involved: Contact (33/0), Metal1 (34/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: Contact (33/0), Metal1 (34/0).
 
 Interpretation: Lines <= 0.34 um (stricter by 1 dbu) with sides >= 0.24
 um; output named CO.6a. Published row ID: CO.6; the entry key retains the
@@ -3239,9 +3085,7 @@ Reading detail: rule_decks/contact.rb:175: CO.6b
 
 Deck own: none.
 
-Layers involved: Contact (33/0), Metal1 (34/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: Contact (33/0), Metal1 (34/0).
 
 Interpretation: Output named CO.6b. Published row ID: CO.6; the entry key
 retains the earlier split-case label CO.6.II. Coverage in this entry is
@@ -3272,9 +3116,7 @@ Reading detail: rule_decks/contact.rb:196: CO.7
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Contact (33/0), Poly2 (30/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: COMP (22/0), Contact (33/0), Poly2 (30/0).
 
 ### CO.8
 
@@ -3300,9 +3142,7 @@ Reading detail: rule_decks/contact.rb:205: CO.8
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Contact (33/0), Poly2 (30/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: COMP (22/0), Contact (33/0), Poly2 (30/0).
 
 ### CO.9
 
@@ -3327,9 +3167,8 @@ Reading detail: rule_decks/contact.rb:215: CO.9
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Contact (33/0), Nplus (32/0), Pplus (31/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: COMP (22/0), Contact (33/0), Nplus (32/0), Pplus
+(31/0).
 
 Interpretation: Edge AND treats the anti-parallel NCOMP/PCOMP edges at a
 butting edge as coincident.
@@ -3356,9 +3195,7 @@ Reading detail: rule_decks/contact.rb:225: CO.10
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Contact (33/0), Poly2 (30/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: COMP (22/0), Contact (33/0), Poly2 (30/0).
 
 ### CO.11
 
@@ -3382,9 +3219,7 @@ Reading detail: rule_decks/contact.rb:235: CO.11
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Contact (33/0), Poly2 (30/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: COMP (22/0), Contact (33/0), Poly2 (30/0).
 
 ### Mn.1
 
@@ -3433,10 +3268,8 @@ Reading detail: rule_decks/metal.rb:43: M2.1, M3.1, M4.1
 
 Deck own: none.
 
-Layers involved: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4
+At least one of: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4
 (46/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
 
 Interpretation: On gf180mcuD (5LM) n = 1..4: metal.rb runs a level only
 when metal_level > n; Metal5 is the top metal and must meet the MetalTop
@@ -3476,10 +3309,8 @@ Reading detail: rule_decks/metal.rb:49: M1.2a .. M4.2a
 
 Deck own: none.
 
-Layers involved: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4
+At least one of: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4
 (46/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
 
 Interpretation: On gf180mcuD (5LM) n = 1..4: metal.rb runs a level only
 when metal_level > n; Metal5 is the top metal and must meet the MetalTop
@@ -3518,10 +3349,8 @@ Reading detail: rule_decks/metal.rb:60: M1.2b .. M4.2b
 
 Deck own: none.
 
-Layers involved: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4
+At least one of: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4
 (46/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
 
 Interpretation: Wide metal = where a square over 10 um fits (anisotropic
 shrink and grow by 5 um).
@@ -3559,10 +3388,8 @@ Reading detail: rule_decks/metal.rb:66: M1.3 .. M4.3
 
 Deck own: none.
 
-Layers involved: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4
+At least one of: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4
 (46/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
 
 ### Vn.1
 
@@ -3597,9 +3424,7 @@ Reading detail: rule_decks/via.rb:27: V1.1 .. V4.1
 
 Deck own: none.
 
-Layers involved: Via1 (35/0), Via2 (38/0), Via3 (40/0), Via4 (41/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+At least one of: Via1 (35/0), Via2 (38/0), Via3 (40/0), Via4 (41/0).
 
 Interpretation: On gf180mcuD n = 1..4 (Via4 lands on Metal4 or on the MIM
 top plate and meets Metal5).
@@ -3637,9 +3462,7 @@ Reading detail: rule_decks/via.rb:35: V1.2a .. V4.2a
 
 Deck own: none.
 
-Layers involved: Via1 (35/0), Via2 (38/0), Via3 (40/0), Via4 (41/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+At least one of: Via1 (35/0), Via2 (38/0), Via3 (40/0), Via4 (41/0).
 
 ### Vn.3
 
@@ -3681,10 +3504,13 @@ Reading detail: rule_decks/via.rb:86: V2.3b .. V4.3b
 
 Deck own: none.
 
-Layers involved: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4
-(46/0), Via1 (35/0), Via2 (38/0), Via3 (40/0), Via4 (41/0).
+All of these groups must hold, each with at least one option:
 
-Scope: Read the quoted rule for feature alternatives and exceptions.
+Group 1, at least one of: Via1 (35/0), Via2 (38/0), Via3 (40/0), Via4
+(41/0).
+
+Group 2, at least one of: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0),
+Metal4 (46/0).
 
 Interpretation: Output letters don't follow the manual's parts:
 V1.3a/V2.3b are the main overlap.
@@ -3733,10 +3559,13 @@ Reading detail: rule_decks/via.rb:104: V1.3c .. V4.3c
 
 Deck own: none.
 
-Layers involved: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4
-(46/0), Via1 (35/0), Via2 (38/0), Via3 (40/0), Via4 (41/0).
+All of these groups must hold, each with at least one option:
 
-Scope: Read the quoted rule for feature alternatives and exceptions.
+Group 1, at least one of: Via1 (35/0), Via2 (38/0), Via3 (40/0), Via4
+(41/0).
+
+Group 2, at least one of: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0),
+Metal4 (46/0).
 
 Interpretation: Lines <= 0.34 um with sides >= 0.28 um (note 1). Published
 row ID: Vn.3; the entry key retains the earlier split-case label Vn.3.i.
@@ -3785,10 +3614,13 @@ Reading detail: rule_decks/via.rb:127: V1.3d .. V4.3d
 
 Deck own: none.
 
-Layers involved: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4
-(46/0), Via1 (35/0), Via2 (38/0), Via3 (40/0), Via4 (41/0).
+All of these groups must hold, each with at least one option:
 
-Scope: Read the quoted rule for feature alternatives and exceptions.
+Group 1, at least one of: Via1 (35/0), Via2 (38/0), Via3 (40/0), Via4
+(41/0).
+
+Group 2, at least one of: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0),
+Metal4 (46/0).
 
 Interpretation: l1 goes through .polygons() and drops a zero overlap on
 the adjacent edge, but such an edge is itself under 0.04, so the
@@ -3835,10 +3667,13 @@ Reading detail: rule_decks/via.rb:148: V1.4a .. V4.4a
 
 Deck own: none.
 
-Layers involved: Metal2 (36/0), Metal3 (42/0), Metal4 (46/0), Metal5
-(81/0), Via1 (35/0), Via2 (38/0), Via3 (40/0), Via4 (41/0).
+All of these groups must hold, each with at least one option:
 
-Scope: Read the quoted rule for feature alternatives and exceptions.
+Group 1, at least one of: Via1 (35/0), Via2 (38/0), Via3 (40/0), Via4
+(41/0).
+
+Group 2, at least one of: Metal2 (36/0), Metal3 (42/0), Metal4 (46/0),
+Metal5 (81/0).
 
 ### Vn.4
 
@@ -3882,10 +3717,13 @@ Reading detail: rule_decks/via.rb:165: V1.4b .. V4.4b
 
 Deck own: none.
 
-Layers involved: Metal2 (36/0), Metal3 (42/0), Metal4 (46/0), Metal5
-(81/0), Via1 (35/0), Via2 (38/0), Via3 (40/0), Via4 (41/0).
+All of these groups must hold, each with at least one option:
 
-Scope: Read the quoted rule for feature alternatives and exceptions.
+Group 1, at least one of: Via1 (35/0), Via2 (38/0), Via3 (40/0), Via4
+(41/0).
+
+Group 2, at least one of: Metal2 (36/0), Metal3 (42/0), Metal4 (46/0),
+Metal5 (81/0).
 
 Interpretation: Published row ID: Vn.4; the entry key retains the earlier
 split-case label Vn.4.i. Coverage in this entry is limited to that named
@@ -3934,10 +3772,13 @@ Reading detail: rule_decks/via.rb:186: V1.4c .. V4.4c
 
 Deck own: none.
 
-Layers involved: Metal2 (36/0), Metal3 (42/0), Metal4 (46/0), Metal5
-(81/0), Via1 (35/0), Via2 (38/0), Via3 (40/0), Via4 (41/0).
+All of these groups must hold, each with at least one option:
 
-Scope: Read the quoted rule for feature alternatives and exceptions.
+Group 1, at least one of: Via1 (35/0), Via2 (38/0), Via3 (40/0), Via4
+(41/0).
+
+Group 2, at least one of: Metal2 (36/0), Metal3 (42/0), Metal4 (46/0),
+Metal5 (81/0).
 
 Interpretation: Published row ID: Vn.4; the entry key retains the earlier
 split-case label Vn.4.ii. Coverage in this entry is limited to that named
@@ -3968,9 +3809,7 @@ Reading detail: rule_decks/metaltop.rb:64: MT.1
 
 Deck own: none.
 
-Layers involved: Metal5 (81/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: Metal5 (81/0).
 
 Interpretation: Metal5 (81/0) on 5LM; metal_top 11K takes the 9K/11K
 branch (the starred figures).
@@ -3999,9 +3838,7 @@ Reading detail: rule_decks/metaltop.rb:70: MT.2a
 
 Deck own: none.
 
-Layers involved: Metal5 (81/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: Metal5 (81/0).
 
 Interpretation: Metal5 (81/0) on 5LM; metal_top 11K takes the 9K/11K
 branch (the starred figures).
@@ -4030,9 +3867,7 @@ Reading detail: rule_decks/metaltop.rb:84: MT.4
 
 Deck own: none.
 
-Layers involved: Metal5 (81/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: Metal5 (81/0).
 
 ### PRES.1
 
@@ -4058,11 +3893,10 @@ Reading detail: rule_decks/pres.rb:35: PRES.1
 
 Deck own: none.
 
-Layers involved: Poly2 (30/0), Pplus (31/0), RES_MK (110/5), SAB (49/0).
+All required layers: Poly2 (30/0), Pplus (31/0), RES_MK (110/5), SAB
+(49/0).
 
-Device classes involved: gf180mcu_fd_pr__ppolyf_u.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required device classes: gf180mcu_fd_pr__ppolyf_u.
 
 Interpretation: PRES is found as Poly2 AND Pplus touching SAB and RES_MK,
 not touching RESISTOR.
@@ -4091,11 +3925,10 @@ Reading detail: rule_decks/pres.rb:41: PRES.2
 
 Deck own: none.
 
-Layers involved: Poly2 (30/0), Pplus (31/0), RES_MK (110/5), SAB (49/0).
+All required layers: Poly2 (30/0), Pplus (31/0), RES_MK (110/5), SAB
+(49/0).
 
-Device classes involved: gf180mcu_fd_pr__ppolyf_u.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required device classes: gf180mcu_fd_pr__ppolyf_u.
 
 Interpretation: isolated(): between different PRES only.
 
@@ -4123,12 +3956,10 @@ Reading detail: rule_decks/pres.rb:49: PRES.3
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Poly2 (30/0), Pplus (31/0), RES_MK (110/5),
-SAB (49/0).
+All required layers: COMP (22/0), Poly2 (30/0), Pplus (31/0), RES_MK
+(110/5), SAB (49/0).
 
-Device classes involved: gf180mcu_fd_pr__ppolyf_u.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required device classes: gf180mcu_fd_pr__ppolyf_u.
 
 ### PRES.5
 
@@ -4154,11 +3985,10 @@ Reading detail: rule_decks/pres.rb:65: PRES.5
 
 Deck own: none.
 
-Layers involved: Poly2 (30/0), Pplus (31/0), RES_MK (110/5), SAB (49/0).
+All required layers: Poly2 (30/0), Pplus (31/0), RES_MK (110/5), SAB
+(49/0).
 
-Device classes involved: gf180mcu_fd_pr__ppolyf_u.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required device classes: gf180mcu_fd_pr__ppolyf_u.
 
 Interpretation: KLayout 0.30.12's DRC default zero-distance mode
 (IncludeZeroDistanceWhenTouching) reports coincident edges, so an inner
@@ -4189,12 +4019,10 @@ Reading detail: rule_decks/pres.rb:81: PRES.7
 
 Deck own: none.
 
-Layers involved: Contact (33/0), Poly2 (30/0), Pplus (31/0), RES_MK
+All required layers: Contact (33/0), Poly2 (30/0), Pplus (31/0), RES_MK
 (110/5), SAB (49/0).
 
-Device classes involved: gf180mcu_fd_pr__ppolyf_u.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required device classes: gf180mcu_fd_pr__ppolyf_u.
 
 ### PRES.9
 
@@ -4224,11 +4052,10 @@ Reading detail: rule_decks/pres.rb:107: PRES.9b
 
 Deck own: none.
 
-Layers involved: Poly2 (30/0), Pplus (31/0), RES_MK (110/5), SAB (49/0).
+All required layers: Poly2 (30/0), Pplus (31/0), RES_MK (110/5), SAB
+(49/0).
 
-Device classes involved: gf180mcu_fd_pr__ppolyf_u.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required device classes: gf180mcu_fd_pr__ppolyf_u.
 
 Interpretation: Stricter: any edge over 80 um of a mark over 15000 um2,
 not both sides. Same code as HRES.12b and LRES.9b, on every RES_MK.
@@ -4268,11 +4095,10 @@ for the manual-defined voltage class. This remains a source reading.
 
 Deck own: none.
 
-Layers involved: Nplus (32/0), Poly2 (30/0), RES_MK (110/5), SAB (49/0).
+All required layers: Nplus (32/0), Poly2 (30/0), RES_MK (110/5), SAB
+(49/0).
 
-Device classes involved: gf180mcu_fd_pr__npolyf_u.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required device classes: gf180mcu_fd_pr__npolyf_u.
 
 ### LRES.2
 
@@ -4306,11 +4132,10 @@ for the manual-defined voltage class. This remains a source reading.
 
 Deck own: none.
 
-Layers involved: Nplus (32/0), Poly2 (30/0), RES_MK (110/5), SAB (49/0).
+All required layers: Nplus (32/0), Poly2 (30/0), RES_MK (110/5), SAB
+(49/0).
 
-Device classes involved: gf180mcu_fd_pr__npolyf_u.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required device classes: gf180mcu_fd_pr__npolyf_u.
 
 ### LRES.3
 
@@ -4344,12 +4169,10 @@ for the manual-defined voltage class. This remains a source reading.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Nplus (32/0), Poly2 (30/0), RES_MK (110/5),
-SAB (49/0).
+All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), RES_MK
+(110/5), SAB (49/0).
 
-Device classes involved: gf180mcu_fd_pr__npolyf_u.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required device classes: gf180mcu_fd_pr__npolyf_u.
 
 ### LRES.5
 
@@ -4380,11 +4203,10 @@ been established.
 
 Deck own: none.
 
-Layers involved: Nplus (32/0), Poly2 (30/0), RES_MK (110/5), SAB (49/0).
+All required layers: Nplus (32/0), Poly2 (30/0), RES_MK (110/5), SAB
+(49/0).
 
-Device classes involved: gf180mcu_fd_pr__npolyf_u.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required device classes: gf180mcu_fd_pr__npolyf_u.
 
 ### LRES.7
 
@@ -4418,12 +4240,10 @@ for the manual-defined voltage class. This remains a source reading.
 
 Deck own: none.
 
-Layers involved: Contact (33/0), Nplus (32/0), Poly2 (30/0), RES_MK
+All required layers: Contact (33/0), Nplus (32/0), Poly2 (30/0), RES_MK
 (110/5), SAB (49/0).
 
-Device classes involved: gf180mcu_fd_pr__npolyf_u.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required device classes: gf180mcu_fd_pr__npolyf_u.
 
 ### LRES.9
 
@@ -4461,11 +4281,10 @@ for the manual-defined voltage class. This remains a source reading.
 
 Deck own: none.
 
-Layers involved: Nplus (32/0), Poly2 (30/0), RES_MK (110/5), SAB (49/0).
+All required layers: Nplus (32/0), Poly2 (30/0), RES_MK (110/5), SAB
+(49/0).
 
-Device classes involved: gf180mcu_fd_pr__npolyf_u.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required device classes: gf180mcu_fd_pr__npolyf_u.
 
 Interpretation: Runs on every RES_MK regardless of resistor type (same as
 PRES.9b). Published row ID: LRES.9; the entry key retains the earlier
@@ -4499,12 +4318,12 @@ Reading detail: rule_decks/hres.rb:38: HRES.1
 
 Deck own: none.
 
-Layers involved: Poly2 (30/0), Pplus (31/0), RES_MK (110/5), Resistor
+All required layers: Poly2 (30/0), Pplus (31/0), RES_MK (110/5), Resistor
 (62/0), SAB (49/0).
 
-Device classes involved: gf180mcu_fd_pr__ppolyf_u_1k,
-gf180mcu_fd_pr__ppolyf_u_2k, gf180mcu_fd_pr__ppolyf_u_1k_6p0,
-gf180mcu_fd_pr__ppolyf_u_2k_6p0, gf180mcu_fd_pr__ppolyf_u_3k.
+At least one of: gf180mcu_fd_pr__ppolyf_u_1k, gf180mcu_fd_pr__ppolyf_u_2k,
+gf180mcu_fd_pr__ppolyf_u_1k_6p0, gf180mcu_fd_pr__ppolyf_u_2k_6p0,
+gf180mcu_fd_pr__ppolyf_u_3k.
 
 Scope: High-sheet-resistance poly classes listed in
 analog/model_parameters/LV/tables_clear/25_Resistor_Models.csv; the 3.3 V
@@ -4537,12 +4356,12 @@ Reading detail: rule_decks/hres.rb:44: HRES.2
 
 Deck own: none.
 
-Layers involved: Poly2 (30/0), Pplus (31/0), RES_MK (110/5), Resistor
+All required layers: Poly2 (30/0), Pplus (31/0), RES_MK (110/5), Resistor
 (62/0), SAB (49/0).
 
-Device classes involved: gf180mcu_fd_pr__ppolyf_u_1k,
-gf180mcu_fd_pr__ppolyf_u_2k, gf180mcu_fd_pr__ppolyf_u_1k_6p0,
-gf180mcu_fd_pr__ppolyf_u_2k_6p0, gf180mcu_fd_pr__ppolyf_u_3k.
+At least one of: gf180mcu_fd_pr__ppolyf_u_1k, gf180mcu_fd_pr__ppolyf_u_2k,
+gf180mcu_fd_pr__ppolyf_u_1k_6p0, gf180mcu_fd_pr__ppolyf_u_2k_6p0,
+gf180mcu_fd_pr__ppolyf_u_3k.
 
 Scope: High-sheet-resistance poly classes listed in
 analog/model_parameters/LV/tables_clear/25_Resistor_Models.csv; the 3.3 V
@@ -4572,12 +4391,12 @@ Reading detail: rule_decks/hres.rb:50: HRES.3
 
 Deck own: none.
 
-Layers involved: Poly2 (30/0), Pplus (31/0), RES_MK (110/5), Resistor
+All required layers: Poly2 (30/0), Pplus (31/0), RES_MK (110/5), Resistor
 (62/0), SAB (49/0).
 
-Device classes involved: gf180mcu_fd_pr__ppolyf_u_1k,
-gf180mcu_fd_pr__ppolyf_u_2k, gf180mcu_fd_pr__ppolyf_u_1k_6p0,
-gf180mcu_fd_pr__ppolyf_u_2k_6p0, gf180mcu_fd_pr__ppolyf_u_3k.
+At least one of: gf180mcu_fd_pr__ppolyf_u_1k, gf180mcu_fd_pr__ppolyf_u_2k,
+gf180mcu_fd_pr__ppolyf_u_1k_6p0, gf180mcu_fd_pr__ppolyf_u_2k_6p0,
+gf180mcu_fd_pr__ppolyf_u_3k.
 
 Scope: High-sheet-resistance poly classes listed in
 analog/model_parameters/LV/tables_clear/25_Resistor_Models.csv; the 3.3 V
@@ -4607,12 +4426,12 @@ Reading detail: rule_decks/hres.rb:58: HRES.4
 
 Deck own: none.
 
-Layers involved: Poly2 (30/0), Pplus (31/0), RES_MK (110/5), Resistor
+All required layers: Poly2 (30/0), Pplus (31/0), RES_MK (110/5), Resistor
 (62/0), SAB (49/0).
 
-Device classes involved: gf180mcu_fd_pr__ppolyf_u_1k,
-gf180mcu_fd_pr__ppolyf_u_2k, gf180mcu_fd_pr__ppolyf_u_1k_6p0,
-gf180mcu_fd_pr__ppolyf_u_2k_6p0, gf180mcu_fd_pr__ppolyf_u_3k.
+At least one of: gf180mcu_fd_pr__ppolyf_u_1k, gf180mcu_fd_pr__ppolyf_u_2k,
+gf180mcu_fd_pr__ppolyf_u_1k_6p0, gf180mcu_fd_pr__ppolyf_u_2k_6p0,
+gf180mcu_fd_pr__ppolyf_u_3k.
 
 Scope: High-sheet-resistance poly classes listed in
 analog/model_parameters/LV/tables_clear/25_Resistor_Models.csv; the 3.3 V
@@ -4642,12 +4461,12 @@ Reading detail: rule_decks/hres.rb:74: HRES.6
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Poly2 (30/0), Pplus (31/0), RES_MK (110/5),
-Resistor (62/0), SAB (49/0).
+All required layers: COMP (22/0), Poly2 (30/0), Pplus (31/0), RES_MK
+(110/5), Resistor (62/0), SAB (49/0).
 
-Device classes involved: gf180mcu_fd_pr__ppolyf_u_1k,
-gf180mcu_fd_pr__ppolyf_u_2k, gf180mcu_fd_pr__ppolyf_u_1k_6p0,
-gf180mcu_fd_pr__ppolyf_u_2k_6p0, gf180mcu_fd_pr__ppolyf_u_3k.
+At least one of: gf180mcu_fd_pr__ppolyf_u_1k, gf180mcu_fd_pr__ppolyf_u_2k,
+gf180mcu_fd_pr__ppolyf_u_1k_6p0, gf180mcu_fd_pr__ppolyf_u_2k_6p0,
+gf180mcu_fd_pr__ppolyf_u_3k.
 
 Scope: High-sheet-resistance poly classes listed in
 analog/model_parameters/LV/tables_clear/25_Resistor_Models.csv; the 3.3 V
@@ -4677,12 +4496,12 @@ Reading detail: rule_decks/hres.rb:86: HRES.7
 
 Deck own: none.
 
-Layers involved: Contact (33/0), Poly2 (30/0), Pplus (31/0), RES_MK
+All required layers: Contact (33/0), Poly2 (30/0), Pplus (31/0), RES_MK
 (110/5), Resistor (62/0), SAB (49/0).
 
-Device classes involved: gf180mcu_fd_pr__ppolyf_u_1k,
-gf180mcu_fd_pr__ppolyf_u_2k, gf180mcu_fd_pr__ppolyf_u_1k_6p0,
-gf180mcu_fd_pr__ppolyf_u_2k_6p0, gf180mcu_fd_pr__ppolyf_u_3k.
+At least one of: gf180mcu_fd_pr__ppolyf_u_1k, gf180mcu_fd_pr__ppolyf_u_2k,
+gf180mcu_fd_pr__ppolyf_u_1k_6p0, gf180mcu_fd_pr__ppolyf_u_2k_6p0,
+gf180mcu_fd_pr__ppolyf_u_3k.
 
 Scope: High-sheet-resistance poly classes listed in
 analog/model_parameters/LV/tables_clear/25_Resistor_Models.csv; the 3.3 V
@@ -4712,12 +4531,12 @@ Reading detail: rule_decks/hres.rb:95: HRES.8
 
 Deck own: none.
 
-Layers involved: Contact (33/0), Poly2 (30/0), Pplus (31/0), RES_MK
+All required layers: Contact (33/0), Poly2 (30/0), Pplus (31/0), RES_MK
 (110/5), Resistor (62/0), SAB (49/0).
 
-Device classes involved: gf180mcu_fd_pr__ppolyf_u_1k,
-gf180mcu_fd_pr__ppolyf_u_2k, gf180mcu_fd_pr__ppolyf_u_1k_6p0,
-gf180mcu_fd_pr__ppolyf_u_2k_6p0, gf180mcu_fd_pr__ppolyf_u_3k.
+At least one of: gf180mcu_fd_pr__ppolyf_u_1k, gf180mcu_fd_pr__ppolyf_u_2k,
+gf180mcu_fd_pr__ppolyf_u_1k_6p0, gf180mcu_fd_pr__ppolyf_u_2k_6p0,
+gf180mcu_fd_pr__ppolyf_u_3k.
 
 Scope: High-sheet-resistance poly classes listed in
 analog/model_parameters/LV/tables_clear/25_Resistor_Models.csv; the 3.3 V
@@ -4751,12 +4570,12 @@ Reading detail: rule_decks/hres.rb:123: HRES.10
 
 Deck own: none.
 
-Layers involved: Poly2 (30/0), Pplus (31/0), RES_MK (110/5), Resistor
+All required layers: Poly2 (30/0), Pplus (31/0), RES_MK (110/5), Resistor
 (62/0), SAB (49/0).
 
-Device classes involved: gf180mcu_fd_pr__ppolyf_u_1k,
-gf180mcu_fd_pr__ppolyf_u_2k, gf180mcu_fd_pr__ppolyf_u_1k_6p0,
-gf180mcu_fd_pr__ppolyf_u_2k_6p0, gf180mcu_fd_pr__ppolyf_u_3k.
+At least one of: gf180mcu_fd_pr__ppolyf_u_1k, gf180mcu_fd_pr__ppolyf_u_2k,
+gf180mcu_fd_pr__ppolyf_u_1k_6p0, gf180mcu_fd_pr__ppolyf_u_2k_6p0,
+gf180mcu_fd_pr__ppolyf_u_3k.
 
 Scope: High-sheet-resistance poly classes listed in
 analog/model_parameters/LV/tables_clear/25_Resistor_Models.csv; the 3.3 V
@@ -4797,12 +4616,12 @@ Reading detail: rule_decks/hres.rb:150: HRES.12b
 
 Deck own: none.
 
-Layers involved: Poly2 (30/0), Pplus (31/0), RES_MK (110/5), Resistor
+All required layers: Poly2 (30/0), Pplus (31/0), RES_MK (110/5), Resistor
 (62/0), SAB (49/0).
 
-Device classes involved: gf180mcu_fd_pr__ppolyf_u_1k,
-gf180mcu_fd_pr__ppolyf_u_2k, gf180mcu_fd_pr__ppolyf_u_1k_6p0,
-gf180mcu_fd_pr__ppolyf_u_2k_6p0, gf180mcu_fd_pr__ppolyf_u_3k.
+At least one of: gf180mcu_fd_pr__ppolyf_u_1k, gf180mcu_fd_pr__ppolyf_u_2k,
+gf180mcu_fd_pr__ppolyf_u_1k_6p0, gf180mcu_fd_pr__ppolyf_u_2k_6p0,
+gf180mcu_fd_pr__ppolyf_u_3k.
 
 Scope: High-sheet-resistance poly classes listed in
 analog/model_parameters/LV/tables_clear/25_Resistor_Models.csv; the 3.3 V
@@ -4838,12 +4657,9 @@ Reading detail: rule_decks/mim_b.rb:39: MIMTM.1
 
 Deck own: none.
 
-Layers involved: CAP_MK (117/5), FuseTop (75/0), Metal4 (46/0), Metal5
-(81/0), Via4 (41/0).
+All required layers: CAP_MK (117/5), FuseTop (75/0), Metal4 (46/0).
 
-Device classes involved: gf180mcu_fd_pr__cap_mim_2f0fF.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required device classes: gf180mcu_fd_pr__cap_mim_2f0fF.
 
 Interpretation: Metal4 against the virtual plate ((FuseTop sized 1.06) AND
 Metal4 touching FuseTop), as note 1 defines it. On 5LM: bottom plate
@@ -4879,12 +4695,10 @@ Reading detail: rule_decks/mim_b.rb:51: MIMTM.2
 
 Deck own: none.
 
-Layers involved: CAP_MK (117/5), FuseTop (75/0), Metal4 (46/0), Metal5
-(81/0), Via4 (41/0).
+All required layers: CAP_MK (117/5), FuseTop (75/0), Metal4 (46/0), Via4
+(41/0).
 
-Device classes involved: gf180mcu_fd_pr__cap_mim_2f0fF.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required device classes: gf180mcu_fd_pr__cap_mim_2f0fF.
 
 Interpretation: Via4 overlapping the virtual plate, enclosed by all of
 Metal4 (not by the virtual plate).
@@ -4913,12 +4727,9 @@ Reading detail: rule_decks/mim_b.rb:64: MIMTM.3
 
 Deck own: none.
 
-Layers involved: CAP_MK (117/5), FuseTop (75/0), Metal4 (46/0), Metal5
-(81/0), Via4 (41/0).
+All required layers: CAP_MK (117/5), FuseTop (75/0), Metal4 (46/0).
 
-Device classes involved: gf180mcu_fd_pr__cap_mim_2f0fF.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required device classes: gf180mcu_fd_pr__cap_mim_2f0fF.
 
 ### MIMTM.4
 
@@ -4944,12 +4755,10 @@ Reading detail: rule_decks/mim_b.rb:75: MIMTM.4
 
 Deck own: none.
 
-Layers involved: CAP_MK (117/5), FuseTop (75/0), Metal4 (46/0), Metal5
-(81/0), Via4 (41/0).
+All required layers: CAP_MK (117/5), FuseTop (75/0), Metal4 (46/0), Via4
+(41/0).
 
-Device classes involved: gf180mcu_fd_pr__cap_mim_2f0fF.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required device classes: gf180mcu_fd_pr__cap_mim_2f0fF.
 
 ### MIMTM.5
 
@@ -4976,12 +4785,10 @@ Reading detail: rule_decks/mim_b.rb:83: MIMTM.5
 
 Deck own: none.
 
-Layers involved: CAP_MK (117/5), FuseTop (75/0), Metal4 (46/0), Metal5
-(81/0), Via4 (41/0).
+All required layers: CAP_MK (117/5), FuseTop (75/0), Metal4 (46/0), Via4
+(41/0).
 
-Device classes involved: gf180mcu_fd_pr__cap_mim_2f0fF.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required device classes: gf180mcu_fd_pr__cap_mim_2f0fF.
 
 ### MIMTM.6
 
@@ -5007,12 +4814,9 @@ Reading detail: rule_decks/mim_b.rb:90: MIMTM.6
 
 Deck own: none.
 
-Layers involved: CAP_MK (117/5), FuseTop (75/0), Metal4 (46/0), Metal5
-(81/0), Via4 (41/0).
+All required layers: CAP_MK (117/5), FuseTop (75/0), Metal4 (46/0).
 
-Device classes involved: gf180mcu_fd_pr__cap_mim_2f0fF.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required device classes: gf180mcu_fd_pr__cap_mim_2f0fF.
 
 Interpretation: All FuseTop pairs (stricter than 'unrelated').
 
@@ -5040,12 +4844,9 @@ Reading detail: rule_decks/mim_b.rb:96: MIMTM.7
 
 Deck own: none.
 
-Layers involved: CAP_MK (117/5), FuseTop (75/0), Metal4 (46/0), Metal5
-(81/0), Via4 (41/0).
+All required layers: FuseTop (75/0), Metal4 (46/0).
 
-Device classes involved: gf180mcu_fd_pr__cap_mim_2f0fF.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required device classes: gf180mcu_fd_pr__cap_mim_2f0fF.
 
 ### MIMTM.8a
 
@@ -5075,12 +4876,9 @@ Reading detail: rule_decks/mim_b.rb:102: MIMTM.8a
 
 Deck own: none.
 
-Layers involved: CAP_MK (117/5), FuseTop (75/0), Metal4 (46/0), Metal5
-(81/0), Via4 (41/0).
+All required layers: CAP_MK (117/5), FuseTop (75/0), Metal4 (46/0).
 
-Device classes involved: gf180mcu_fd_pr__cap_mim_2f0fF.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required device classes: gf180mcu_fd_pr__cap_mim_2f0fF.
 
 Interpretation: Read as an area of 25 um2; if '5*5' means 5 um a side, a
 2.5 x 10 um plate passes.
@@ -5110,12 +4908,9 @@ Reading detail: rule_decks/mim_b.rb:109: MIMTM.8b
 
 Deck own: none.
 
-Layers involved: CAP_MK (117/5), FuseTop (75/0), Metal4 (46/0), Metal5
-(81/0), Via4 (41/0).
+All required layers: CAP_MK (117/5), FuseTop (75/0), Metal4 (46/0).
 
-Device classes involved: gf180mcu_fd_pr__cap_mim_2f0fF.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required device classes: gf180mcu_fd_pr__cap_mim_2f0fF.
 
 ### MIMTM.9
 
@@ -5141,12 +4936,10 @@ Reading detail: rule_decks/mim_b.rb:116: MIMTM.9
 
 Deck own: none.
 
-Layers involved: CAP_MK (117/5), FuseTop (75/0), Metal4 (46/0), Metal5
-(81/0), Via4 (41/0).
+All required layers: CAP_MK (117/5), FuseTop (75/0), Metal4 (46/0), Via4
+(41/0).
 
-Device classes involved: gf180mcu_fd_pr__cap_mim_2f0fF.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required device classes: gf180mcu_fd_pr__cap_mim_2f0fF.
 
 ### MIMTM.11
 
@@ -5172,12 +4965,9 @@ Reading detail: rule_decks/mim_b.rb:144: MIMTM.11
 
 Deck own: none.
 
-Layers involved: CAP_MK (117/5), FuseTop (75/0), Metal4 (46/0), Metal5
-(81/0), Via4 (41/0).
+All required layers: CAP_MK (117/5), FuseTop (75/0), Metal4 (46/0).
 
-Device classes involved: gf180mcu_fd_pr__cap_mim_2f0fF.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required device classes: gf180mcu_fd_pr__cap_mim_2f0fF.
 
 ### DE.2
 
@@ -5203,9 +4993,7 @@ Reading detail: rule_decks/dummy_exclude.rb:35: DE.2
 
 Deck own: none.
 
-Layers involved: NDMY (111/5), PMNDMY (152/5).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+At least one of: NDMY (111/5), PMNDMY (152/5).
 
 ### DE.3
 
@@ -5232,9 +5020,7 @@ Reading detail: rule_decks/dummy_exclude.rb:44: DE.3
 
 Deck own: none.
 
-Layers involved: NDMY (111/5).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: NDMY (111/5).
 
 Interpretation: with_area(15000.um, nil) includes equality, and the
 fixture reports DE.3 at exactly 15000 um2. Published row ID: DE.3; the
@@ -5271,9 +5057,7 @@ Reading detail: rule_decks/dummy_exclude.rb:44: DE.3
 
 Deck own: none.
 
-Layers involved: NDMY (111/5).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: NDMY (111/5).
 
 Interpretation: Subsumed: DE.3 already flags any NDMY over 15000 um2. The
 manual's (c) and (d) contradict each other: a shape over 15000 um2 can't
@@ -5306,9 +5090,7 @@ Reading detail: rule_decks/dummy_exclude.rb:53: DE.4
 
 Deck own: none.
 
-Layers involved: NDMY (111/5).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: NDMY (111/5).
 
 ### DN.1
 
@@ -5330,9 +5112,9 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dnwell.rb:32.
 
 Deck own: none.
 
-Layers involved: DNWELL (12/0).
+All required layers: DNWELL (12/0).
 
-Areas involved: DNWELL isolation.
+All required areas: DNWELL isolation.
 
 ### DN.2a
 
@@ -5354,9 +5136,9 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dnwell.rb:39.
 
 Deck own: none.
 
-Layers involved: DNWELL (12/0).
+All required layers: DNWELL (12/0).
 
-Areas involved: DNWELL isolation.
+All required areas: DNWELL isolation.
 
 ### DN.2b
 
@@ -5378,9 +5160,9 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dnwell.rb:46.
 
 Deck own: none.
 
-Layers involved: DNWELL (12/0).
+All required layers: DNWELL (12/0).
 
-Areas involved: DNWELL isolation.
+All required areas: DNWELL isolation.
 
 ### LPW.1
 
@@ -5405,9 +5187,7 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/lvpwell.rb:41.
 
 Deck own: none.
 
-Layers involved: DNWELL (12/0), LVPWELL (204/0).
-
-Areas involved: LVPWELL inside or outside DNWELL as specified.
+All required layers: LVPWELL (204/0).
 
 ### LPW.2a
 
@@ -5432,9 +5212,9 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/lvpwell.rb:57.
 
 Deck own: none.
 
-Layers involved: DNWELL (12/0), LVPWELL (204/0).
+All required layers: DNWELL (12/0), LVPWELL (204/0).
 
-Areas involved: LVPWELL inside or outside DNWELL as specified.
+All required areas: LVPWELL inside or outside DNWELL as specified.
 
 ### LPW.2b
 
@@ -5459,9 +5239,7 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/lvpwell.rb:70.
 
 Deck own: none.
 
-Layers involved: DNWELL (12/0), LVPWELL (204/0).
-
-Areas involved: LVPWELL inside or outside DNWELL as specified.
+All required layers: LVPWELL (204/0).
 
 ### LPW.3
 
@@ -5487,9 +5265,9 @@ excludes transistor/poly/SAB layers.
 
 Deck own: none.
 
-Layers involved: DNWELL (12/0), LVPWELL (204/0).
+All required layers: DNWELL (12/0), LVPWELL (204/0).
 
-Areas involved: LVPWELL inside or outside DNWELL as specified.
+All required areas: LVPWELL inside or outside DNWELL as specified.
 
 ### LPW.5
 
@@ -5515,10 +5293,10 @@ excludes transistor/poly/SAB layers.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), DNWELL (12/0), LVPWELL (204/0), Pplus
+All required layers: COMP (22/0), DNWELL (12/0), LVPWELL (204/0), Pplus
 (31/0), RES_MK (110/5).
 
-Areas involved: LVPWELL inside or outside DNWELL as specified.
+All required areas: LVPWELL inside or outside DNWELL as specified.
 
 ### LPW.11
 
@@ -5544,9 +5322,9 @@ excludes transistor/poly/SAB layers.
 
 Deck own: none.
 
-Layers involved: DNWELL (12/0), LVPWELL (204/0).
+All required layers: DNWELL (12/0), LVPWELL (204/0).
 
-Areas involved: LVPWELL inside or outside DNWELL as specified.
+All required areas: LVPWELL inside or outside DNWELL as specified.
 
 ### LPW.12
 
@@ -5570,9 +5348,7 @@ excludes transistor/poly/SAB layers.
 
 Deck own: none.
 
-Layers involved: DNWELL (12/0), LVPWELL (204/0), Nwell (21/0).
-
-Areas involved: LVPWELL inside or outside DNWELL as specified.
+All required layers: LVPWELL (204/0), Nwell (21/0).
 
 ### DV.1
 
@@ -5598,7 +5374,7 @@ thin and thick PMOS gates within the same Nwell.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), Poly2
+All required layers: COMP (22/0), DNWELL (12/0), Dualgate (55/0), Poly2
 (30/0).
 
 ### DV.2
@@ -5625,7 +5401,7 @@ thin and thick PMOS gates within the same Nwell.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Dualgate (55/0), Poly2 (30/0).
+All required layers: COMP (22/0), Dualgate (55/0), Poly2 (30/0).
 
 ### DV.3
 
@@ -5651,7 +5427,7 @@ thin and thick PMOS gates within the same Nwell.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Dualgate (55/0), Poly2 (30/0).
+All required layers: COMP (22/0), Dualgate (55/0), Poly2 (30/0).
 
 ### DV.5
 
@@ -5677,7 +5453,7 @@ thin and thick PMOS gates within the same Nwell.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Dualgate (55/0), Poly2 (30/0).
+All required layers: COMP (22/0), Dualgate (55/0), Poly2 (30/0).
 
 ### DV.6
 
@@ -5703,8 +5479,9 @@ thin and thick PMOS gates within the same Nwell.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), LVPWELL
-(204/0), Nwell (21/0), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), Dualgate (55/0).
+
+Exemption contexts: substrate tap.
 
 ### DV.7
 
@@ -5728,8 +5505,9 @@ thin and thick PMOS gates within the same Nwell.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), LVPWELL
-(204/0), Nwell (21/0), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), Dualgate (55/0).
+
+Exemption contexts: substrate tap.
 
 ### DV.8
 
@@ -5755,7 +5533,7 @@ thin and thick PMOS gates within the same Nwell.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Dualgate (55/0), Poly2 (30/0).
+All required layers: COMP (22/0), Dualgate (55/0), Poly2 (30/0).
 
 ### DV.9
 
@@ -5779,8 +5557,8 @@ thin and thick PMOS gates within the same Nwell.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), LVPWELL
-(204/0), Nwell (21/0), Pplus (31/0).
+All required layers: COMP (22/0), Nwell (21/0), Pplus (31/0), Dualgate
+(55/0).
 
 ### ESD.1
 
@@ -5802,9 +5580,9 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/esd.rb:37.
 
 Deck own: none.
 
-Layers involved: ESD (24/0).
+All required layers: ESD (24/0).
 
-Areas involved: 5V/6V ESD implant.
+All required areas: 5V/6V ESD implant.
 
 ### ESD.2
 
@@ -5827,9 +5605,9 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/esd.rb:44.
 
 Deck own: none.
 
-Layers involved: ESD (24/0).
+All required layers: ESD (24/0).
 
-Areas involved: 5V/6V ESD implant.
+All required areas: 5V/6V ESD implant.
 
 ### ESD.3a
 
@@ -5851,9 +5629,9 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/esd.rb:51.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), ESD (24/0), Nplus (32/0).
+All required layers: COMP (22/0), ESD (24/0), Nplus (32/0).
 
-Areas involved: 5V/6V ESD implant.
+All required areas: 5V/6V ESD implant.
 
 ### ESD.4a
 
@@ -5875,9 +5653,9 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/esd.rb:63.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), ESD (24/0), Nplus (32/0).
+All required layers: COMP (22/0), ESD (24/0), Nplus (32/0).
 
-Areas involved: 5V/6V ESD implant.
+All required areas: 5V/6V ESD implant.
 
 ### ESD.4b
 
@@ -5899,9 +5677,9 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/esd.rb:69.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), ESD (24/0).
+All required layers: COMP (22/0), ESD (24/0).
 
-Areas involved: 5V/6V ESD implant.
+All required areas: 5V/6V ESD implant.
 
 ### ESD.5a
 
@@ -5923,9 +5701,9 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/esd.rb:75.
 
 Deck own: none.
 
-Layers involved: ESD (24/0).
+All required layers: ESD (24/0).
 
-Areas involved: 5V/6V ESD implant.
+All required areas: 5V/6V ESD implant.
 
 ### ESD.5b
 
@@ -5947,9 +5725,9 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/esd.rb:81.
 
 Deck own: none.
 
-Layers involved: ESD (24/0).
+All required layers: ESD (24/0).
 
-Areas involved: 5V/6V ESD implant.
+All required areas: 5V/6V ESD implant.
 
 ### ESD.6
 
@@ -5971,9 +5749,9 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/esd.rb:87.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), ESD (24/0), Poly2 (30/0).
+All required layers: COMP (22/0), ESD (24/0), Poly2 (30/0).
 
-Areas involved: 5V/6V ESD implant.
+All required areas: 5V/6V ESD implant.
 
 ### ESD.7
 
@@ -5993,9 +5771,9 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/esd.rb:94.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), ESD (24/0), Pplus (31/0).
+All required layers: COMP (22/0), ESD (24/0), Pplus (31/0).
 
-Areas involved: 5V/6V ESD implant.
+All required areas: 5V/6V ESD implant.
 
 ### ESD.PL
 
@@ -6017,9 +5795,9 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/esd.rb:107.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), ESD (24/0), Poly2 (30/0).
+All required layers: COMP (22/0), ESD (24/0), Poly2 (30/0).
 
-Areas involved: 5V/6V ESD implant.
+All required areas: 5V/6V ESD implant.
 
 ### MC.1
 
@@ -6044,9 +5822,9 @@ and hole-area figures equal the table.
 
 Deck own: none.
 
-Layers involved: MCELL_FEOL_MK (11/17).
+All required layers: MCELL_FEOL_MK (11/17).
 
-Areas involved: YMTP implant.
+All required areas: YMTP implant.
 
 ### MC.2
 
@@ -6071,9 +5849,9 @@ and hole-area figures equal the table.
 
 Deck own: none.
 
-Layers involved: MCELL_FEOL_MK (11/17).
+All required layers: MCELL_FEOL_MK (11/17).
 
-Areas involved: YMTP implant.
+All required areas: YMTP implant.
 
 ### MC.3
 
@@ -6098,9 +5876,9 @@ and hole-area figures equal the table.
 
 Deck own: none.
 
-Layers involved: MCELL_FEOL_MK (11/17).
+All required layers: MCELL_FEOL_MK (11/17).
 
-Areas involved: YMTP implant.
+All required areas: YMTP implant.
 
 ### MC.4
 
@@ -6125,9 +5903,9 @@ and hole-area figures equal the table.
 
 Deck own: none.
 
-Layers involved: MCELL_FEOL_MK (11/17).
+All required layers: MCELL_FEOL_MK (11/17).
 
-Areas involved: YMTP implant.
+All required areas: YMTP implant.
 
 ### ANT.1
 
@@ -6155,7 +5933,7 @@ the connected gate area, ratio 200.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Dualgate (55/0), Poly2 (30/0).
+All required layers: COMP (22/0), Poly2 (30/0).
 
 ### ANT.8
 
@@ -6182,8 +5960,7 @@ process-stage connections through Poly2 and contact only.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Contact (33/0), Dualgate (55/0), Nplus
-(32/0), Nwell (21/0), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), Contact (33/0), Poly2 (30/0).
 
 ### CUP.2
 
@@ -6209,10 +5986,12 @@ permitted bump cases.
 
 Deck own: none.
 
-Layers involved: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4
-(46/0), Metal5 (81/0), Pad (37/0).
+All required layers: Pad (37/0).
 
-Areas involved: circuit under pad.
+All required areas: circuit under pad.
+
+At least one of: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4
+(46/0), Metal5 (81/0).
 
 ### CUP.3
 
@@ -6238,10 +6017,12 @@ permitted bump cases.
 
 Deck own: none.
 
-Layers involved: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4
-(46/0), Metal5 (81/0), Pad (37/0).
+All required layers: Pad (37/0).
 
-Areas involved: circuit under pad.
+All required areas: circuit under pad.
+
+At least one of: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4
+(46/0), Metal5 (81/0).
 
 ### NAT.2
 
@@ -6263,9 +6044,9 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/nat.rb:44.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), NAT (5/0).
+All required layers: COMP (22/0).
 
-Device classes involved: nfet_06v0_nvt.
+All required device classes: nfet_06v0_nvt.
 
 ### NAT.3
 
@@ -6287,9 +6068,9 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/nat.rb:50.
 
 Deck own: none.
 
-Layers involved: NAT (5/0), Nwell (21/0).
+All required layers: NAT (5/0), Nwell (21/0).
 
-Device classes involved: nfet_06v0_nvt.
+All required device classes: nfet_06v0_nvt.
 
 ### NAT.4
 
@@ -6312,10 +6093,9 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/nat.rb:57.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Dualgate (55/0), NAT (5/0), Nplus (32/0),
-Poly2 (30/0).
+All required layers: COMP (22/0), NAT (5/0), Nplus (32/0), Poly2 (30/0).
 
-Device classes involved: nfet_06v0_nvt.
+All required device classes: nfet_06v0_nvt.
 
 ### NAT.5
 
@@ -6338,10 +6118,9 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/nat.rb:66.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Dualgate (55/0), NAT (5/0), Nplus (32/0),
-Poly2 (30/0).
+All required layers: COMP (22/0), NAT (5/0), Nplus (32/0), Poly2 (30/0).
 
-Device classes involved: nfet_06v0_nvt.
+All required device classes: nfet_06v0_nvt.
 
 ### NAT.7
 
@@ -6363,9 +6142,9 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/nat.rb:85.
 
 Deck own: none.
 
-Layers involved: NAT (5/0).
+All required layers: NAT (5/0).
 
-Device classes involved: nfet_06v0_nvt.
+All required device classes: nfet_06v0_nvt.
 
 ### NAT.8
 
@@ -6387,9 +6166,10 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/nat.rb:91.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Dualgate (55/0), NAT (5/0), Poly2 (30/0).
+All required layers: COMP (22/0), Dualgate (55/0), NAT (5/0), Poly2
+(30/0).
 
-Device classes involved: nfet_06v0_nvt.
+All required device classes: nfet_06v0_nvt.
 
 ### NAT.10
 
@@ -6409,9 +6189,9 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/nat.rb:109.
 
 Deck own: none.
 
-Layers involved: NAT (5/0), Nwell (21/0).
+All required layers: NAT (5/0), Nwell (21/0).
 
-Device classes involved: nfet_06v0_nvt.
+All required device classes: nfet_06v0_nvt.
 
 ### NAT.11
 
@@ -6431,9 +6211,9 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/nat.rb:115.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), NAT (5/0), Nplus (32/0), Poly2 (30/0).
+All required layers: COMP (22/0), NAT (5/0), Nplus (32/0), Poly2 (30/0).
 
-Device classes involved: nfet_06v0_nvt.
+All required device classes: nfet_06v0_nvt.
 
 ### NAT.12
 
@@ -6454,9 +6234,9 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/nat.rb:122.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), NAT (5/0), Poly2 (30/0).
+All required layers: COMP (22/0), NAT (5/0), Poly2 (30/0).
 
-Device classes involved: nfet_06v0_nvt.
+All required device classes: nfet_06v0_nvt.
 
 ### BJT.2
 
@@ -6478,12 +6258,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/drc_bjt.rb:42.
 
 Deck own: none.
 
-Layers involved: DRC_BJT (127/5).
+All required layers: DRC_BJT (127/5).
 
-Areas involved: vertical BJT.
+All required areas: vertical BJT.
 
-Device classes involved: npn_10p00x10p00, npn_05p00x05p00,
-pnp_10p00x10p00, pnp_05p00x05p00.
+At least one of: npn_10p00x10p00, npn_05p00x05p00, pnp_10p00x10p00,
+pnp_05p00x05p00.
 
 ### BJT.3
 
@@ -6505,12 +6285,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/drc_bjt.rb:48.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), DRC_BJT (127/5).
+All required layers: COMP (22/0), DRC_BJT (127/5).
 
-Areas involved: vertical BJT.
+All required areas: vertical BJT.
 
-Device classes involved: npn_10p00x10p00, npn_05p00x05p00,
-pnp_10p00x10p00, pnp_05p00x05p00.
+At least one of: npn_10p00x10p00, npn_05p00x05p00, pnp_10p00x10p00,
+pnp_05p00x05p00.
 
 ### O.DF.3a
 
@@ -6533,10 +6313,9 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/otp_mk.rb:40.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Nwell (21/0), OTP_MK (173/5), Pplus (31/0),
-V5_XTOR (112/1).
+All required layers: COMP (22/0), OTP_MK (173/5).
 
-Areas involved: OTP cell.
+All required device classes: OTP cell.
 
 ### O.DF.9
 
@@ -6558,9 +6337,9 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/otp_mk.rb:53.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), OTP_MK (173/5), V5_XTOR (112/1).
+All required layers: COMP (22/0), OTP_MK (173/5).
 
-Areas involved: OTP cell.
+All required areas: OTP cell.
 
 ### O.PL.2
 
@@ -6582,10 +6361,9 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/otp_mk.rb:59.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), OTP_MK (173/5), Poly2 (30/0), V5_XTOR
-(112/1).
+All required layers: COMP (22/0), Poly2 (30/0), OTP_MK (173/5).
 
-Areas involved: OTP cell.
+All required areas: OTP cell.
 
 ### O.PL.3a
 
@@ -6607,10 +6385,9 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/otp_mk.rb:65.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), OTP_MK (173/5), Poly2 (30/0), V5_XTOR
-(112/1).
+All required layers: COMP (22/0), Poly2 (30/0), OTP_MK (173/5).
 
-Areas involved: OTP cell.
+All required areas: OTP cell.
 
 ### O.SB.2
 
@@ -6632,9 +6409,9 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/otp_mk.rb:83.
 
 Deck own: none.
 
-Layers involved: OTP_MK (173/5), SAB (49/0), V5_XTOR (112/1).
+All required layers: SAB (49/0), OTP_MK (173/5).
 
-Areas involved: OTP cell.
+All required areas: OTP cell.
 
 ### O.SB.3
 
@@ -6656,9 +6433,9 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/otp_mk.rb:89.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), OTP_MK (173/5), SAB (49/0), V5_XTOR (112/1).
+All required layers: COMP (22/0), SAB (49/0), OTP_MK (173/5).
 
-Areas involved: OTP cell.
+All required areas: OTP cell.
 
 ### O.SB.4
 
@@ -6680,10 +6457,9 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/otp_mk.rb:95.
 
 Deck own: none.
 
-Layers involved: Contact (33/0), OTP_MK (173/5), SAB (49/0), V5_XTOR
-(112/1).
+All required layers: Contact (33/0), SAB (49/0), OTP_MK (173/5).
 
-Areas involved: OTP cell.
+All required areas: OTP cell.
 
 ### O.SB.11
 
@@ -6705,9 +6481,9 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/otp_mk.rb:121.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), OTP_MK (173/5), SAB (49/0), V5_XTOR (112/1).
+All required layers: COMP (22/0), SAB (49/0), OTP_MK (173/5).
 
-Areas involved: OTP cell.
+All required areas: OTP cell.
 
 ### O.SB.13
 
@@ -6735,9 +6511,9 @@ enabled code checks 1.488/2 um2 with V5_XTOR selecting 5 V OTP.
 
 Deck own: none.
 
-Layers involved: OTP_MK (173/5), SAB (49/0), V5_XTOR (112/1).
+All required layers: SAB (49/0), OTP_MK (173/5).
 
-Areas involved: OTP cell.
+All required areas: OTP cell.
 
 Upstream findings: gf180-manual-appendix-otp-dcf.
 
@@ -6761,10 +6537,10 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/otp_mk.rb:145.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Contact (33/0), OTP_MK (173/5), Poly2
-(30/0), V5_XTOR (112/1).
+All required layers: COMP (22/0), Contact (33/0), Poly2 (30/0), OTP_MK
+(173/5).
 
-Areas involved: OTP cell.
+All required areas: OTP cell.
 
 ### O.PL.ORT
 
@@ -6787,10 +6563,9 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/otp_mk.rb:153.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), OTP_MK (173/5), Poly2 (30/0), V5_XTOR
-(112/1).
+All required layers: COMP (22/0), Poly2 (30/0), OTP_MK (173/5).
 
-Areas involved: OTP cell.
+All required areas: OTP cell.
 
 ### EF.01
 
@@ -6812,12 +6587,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/efuse.rb:43.
 
 Deck own: none.
 
-Layers involved: EFUSE_MK (80/5), LVS_Source (100/8), PLFUSE (125/5),
+All required layers: EFUSE_MK (80/5), LVS_Source (100/8), PLFUSE (125/5),
 Poly2 (30/0), Pplus (31/0).
 
-Areas involved: eFuse element.
+All required areas: eFuse element.
 
-Device classes involved: eFuse.
+All required device classes: eFuse.
 
 ### EF.02
 
@@ -6839,12 +6614,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/efuse.rb:49.
 
 Deck own: none.
 
-Layers involved: EFUSE_MK (80/5), LVS_Source (100/8), PLFUSE (125/5),
+All required layers: EFUSE_MK (80/5), LVS_Source (100/8), PLFUSE (125/5),
 Poly2 (30/0).
 
-Areas involved: eFuse element.
+All required areas: eFuse element.
 
-Device classes involved: eFuse.
+All required device classes: eFuse.
 
 ### EF.03
 
@@ -6866,12 +6641,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/efuse.rb:56.
 
 Deck own: none.
 
-Layers involved: EFUSE_MK (80/5), LVS_Source (100/8), PLFUSE (125/5),
+All required layers: EFUSE_MK (80/5), LVS_Source (100/8), PLFUSE (125/5),
 Poly2 (30/0).
 
-Areas involved: eFuse element.
+All required areas: eFuse element.
 
-Device classes involved: eFuse.
+All required device classes: eFuse.
 
 ### EF.04a
 
@@ -6894,12 +6669,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/efuse.rb:67.
 
 Deck own: none.
 
-Layers involved: EFUSE_MK (80/5), LVS_Source (100/8), PLFUSE (125/5),
+All required layers: EFUSE_MK (80/5), LVS_Source (100/8), PLFUSE (125/5),
 Poly2 (30/0).
 
-Areas involved: eFuse element.
+All required areas: eFuse element.
 
-Device classes involved: eFuse.
+All required device classes: eFuse.
 
 ### EF.04b
 
@@ -6919,12 +6694,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/efuse.rb:77.
 
 Deck own: none.
 
-Layers involved: EFUSE_MK (80/5), LVS_Source (100/8), PLFUSE (125/5),
+All required layers: EFUSE_MK (80/5), LVS_Source (100/8), PLFUSE (125/5),
 Poly2 (30/0).
 
-Areas involved: eFuse element.
+All required areas: eFuse element.
 
-Device classes involved: eFuse.
+All required device classes: eFuse.
 
 ### EF.04c
 
@@ -6944,12 +6719,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/efuse.rb:83.
 
 Deck own: none.
 
-Layers involved: EFUSE_MK (80/5), LVS_Source (100/8), PLFUSE (125/5),
+All required layers: EFUSE_MK (80/5), LVS_Source (100/8), PLFUSE (125/5),
 Poly2 (30/0).
 
-Areas involved: eFuse element.
+All required areas: eFuse element.
 
-Device classes involved: eFuse.
+All required device classes: eFuse.
 
 ### EF.04d
 
@@ -6969,12 +6744,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/efuse.rb:89.
 
 Deck own: none.
 
-Layers involved: EFUSE_MK (80/5), LVS_Source (100/8), PLFUSE (125/5),
+All required layers: EFUSE_MK (80/5), LVS_Source (100/8), PLFUSE (125/5),
 Poly2 (30/0).
 
-Areas involved: eFuse element.
+All required areas: eFuse element.
 
-Device classes involved: eFuse.
+All required device classes: eFuse.
 
 ### EF.05
 
@@ -6996,12 +6771,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/efuse.rb:97.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), EFUSE_MK (80/5), LVS_Source (100/8), PLFUSE
-(125/5), Poly2 (30/0).
+All required layers: COMP (22/0), EFUSE_MK (80/5), LVS_Source (100/8),
+PLFUSE (125/5), Poly2 (30/0).
 
-Areas involved: eFuse element.
+All required areas: eFuse element.
 
-Device classes involved: eFuse.
+All required device classes: eFuse.
 
 ### EF.06
 
@@ -7027,12 +6802,12 @@ only width-direction edges.
 
 Deck own: none.
 
-Layers involved: EFUSE_MK (80/5), LVS_Source (100/8), PLFUSE (125/5),
+All required layers: EFUSE_MK (80/5), LVS_Source (100/8), PLFUSE (125/5),
 Poly2 (30/0).
 
-Areas involved: eFuse element.
+All required areas: eFuse element.
 
-Device classes involved: eFuse.
+All required device classes: eFuse.
 
 Upstream findings: gf180-efuse-dimensions.
 
@@ -7060,12 +6835,12 @@ width-direction edges.
 
 Deck own: none.
 
-Layers involved: EFUSE_MK (80/5), LVS_Source (100/8), PLFUSE (125/5),
+All required layers: EFUSE_MK (80/5), LVS_Source (100/8), PLFUSE (125/5),
 Poly2 (30/0).
 
-Areas involved: eFuse element.
+All required areas: eFuse element.
 
-Device classes involved: eFuse.
+All required device classes: eFuse.
 
 Upstream findings: gf180-efuse-dimensions.
 
@@ -7089,12 +6864,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/efuse.rb:150.
 
 Deck own: none.
 
-Layers involved: Contact (33/0), EFUSE_MK (80/5), LVS_Source (100/8),
+All required layers: Contact (33/0), EFUSE_MK (80/5), LVS_Source (100/8),
 PLFUSE (125/5), Poly2 (30/0).
 
-Areas involved: eFuse element.
+All required areas: eFuse element.
 
-Device classes involved: eFuse.
+All required device classes: eFuse.
 
 ### EF.13
 
@@ -7116,12 +6891,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/efuse.rb:156.
 
 Deck own: none.
 
-Layers involved: Contact (33/0), EFUSE_MK (80/5), LVS_Source (100/8),
+All required layers: Contact (33/0), EFUSE_MK (80/5), LVS_Source (100/8),
 PLFUSE (125/5), Poly2 (30/0).
 
-Areas involved: eFuse element.
+All required areas: eFuse element.
 
-Device classes involved: eFuse.
+All required device classes: eFuse.
 
 ### EF.15
 
@@ -7141,12 +6916,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/efuse.rb:169.
 
 Deck own: none.
 
-Layers involved: Contact (33/0), EFUSE_MK (80/5), LVS_Source (100/8),
+All required layers: Contact (33/0), EFUSE_MK (80/5), LVS_Source (100/8),
 PLFUSE (125/5), Poly2 (30/0).
 
-Areas involved: eFuse element.
+All required areas: eFuse element.
 
-Device classes involved: eFuse.
+All required device classes: eFuse.
 
 ### EF.17
 
@@ -7168,12 +6943,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/efuse.rb:187.
 
 Deck own: none.
 
-Layers involved: EFUSE_MK (80/5), LVS_Source (100/8), PLFUSE (125/5),
+All required layers: EFUSE_MK (80/5), LVS_Source (100/8), PLFUSE (125/5),
 Poly2 (30/0).
 
-Areas involved: eFuse element.
+All required areas: eFuse element.
 
-Device classes involved: eFuse.
+All required device classes: eFuse.
 
 ### EF.18
 
@@ -7194,13 +6969,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/efuse.rb:195.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), EFUSE_MK (80/5), ESD (24/0), LVS_Source
-(100/8), Metal1 (34/0), Metal2 (36/0), Nplus (32/0), PLFUSE (125/5), Poly2
-(30/0), Resistor (62/0), SAB (49/0).
+All required layers: PLFUSE (125/5).
 
-Areas involved: eFuse element.
+All required areas: eFuse element.
 
-Device classes involved: eFuse.
+At least one of: COMP (22/0), Nplus (32/0), ESD (24/0), SAB (49/0),
+Resistor (62/0), Metal1 (34/0), Metal2 (36/0).
 
 ### EF.19
 
@@ -7222,12 +6996,11 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/efuse.rb:202.
 
 Deck own: none.
 
-Layers involved: EFUSE_MK (80/5), LVS_Source (100/8), Metal1 (34/0),
-Metal2 (36/0), PLFUSE (125/5), Poly2 (30/0).
+All required layers: PLFUSE (125/5).
 
-Areas involved: eFuse element.
+All required areas: eFuse element.
 
-Device classes involved: eFuse.
+At least one of: Metal1 (34/0), Metal2 (36/0).
 
 ### EF.20
 
@@ -7249,13 +7022,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/efuse.rb:208.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), EFUSE_MK (80/5), ESD (24/0), LVS_Source
-(100/8), Nplus (32/0), PLFUSE (125/5), Poly2 (30/0), Resistor (62/0), SAB
-(49/0).
+All required layers: PLFUSE (125/5).
 
-Areas involved: eFuse element.
+All required areas: eFuse element.
 
-Device classes involved: eFuse.
+At least one of: COMP (22/0), Nplus (32/0), ESD (24/0), SAB (49/0),
+Resistor (62/0).
 
 ### EF.21
 
@@ -7277,12 +7049,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/efuse.rb:217.
 
 Deck own: none.
 
-Layers involved: EFUSE_MK (80/5), LVS_Source (100/8), PLFUSE (125/5),
+All required layers: EFUSE_MK (80/5), LVS_Source (100/8), PLFUSE (125/5),
 Poly2 (30/0).
 
-Areas involved: eFuse element.
+All required areas: eFuse element.
 
-Device classes involved: eFuse.
+All required device classes: eFuse.
 
 ### EF.22a
 
@@ -7304,12 +7076,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/efuse.rb:227.
 
 Deck own: none.
 
-Layers involved: EFUSE_MK (80/5), LVS_Source (100/8), PLFUSE (125/5),
+All required layers: EFUSE_MK (80/5), LVS_Source (100/8), PLFUSE (125/5),
 Poly2 (30/0).
 
-Areas involved: eFuse element.
+All required areas: eFuse element.
 
-Device classes involved: eFuse.
+All required device classes: eFuse.
 
 ### EF.22b
 
@@ -7331,12 +7103,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/efuse.rb:234.
 
 Deck own: none.
 
-Layers involved: EFUSE_MK (80/5), LVS_Source (100/8), PLFUSE (125/5),
+All required layers: EFUSE_MK (80/5), LVS_Source (100/8), PLFUSE (125/5),
 Poly2 (30/0).
 
-Areas involved: eFuse element.
+All required areas: eFuse element.
 
-Device classes involved: eFuse.
+All required device classes: eFuse.
 
 ### MDN.1
 
@@ -7358,11 +7130,11 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldnmos.rb:48.
 
 Deck own: none.
 
-Layers involved: MVSD (210/0).
+All required layers: MVSD (210/0).
 
-Areas involved: 10V LDNMOS.
+All required areas: 10V LDNMOS.
 
-Device classes involved: nfet_10v0_asym.
+All required device classes: nfet_10v0_asym.
 
 ### MDN.2a
 
@@ -7384,11 +7156,11 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldnmos.rb:56.
 
 Deck own: none.
 
-Layers involved: MVSD (210/0).
+All required layers: MVSD (210/0).
 
-Areas involved: 10V LDNMOS.
+All required areas: 10V LDNMOS.
 
-Device classes involved: nfet_10v0_asym.
+All required device classes: nfet_10v0_asym.
 
 ### MDN.2b
 
@@ -7410,11 +7182,11 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldnmos.rb:63.
 
 Deck own: none.
 
-Layers involved: MVSD (210/0).
+All required layers: MVSD (210/0).
 
-Areas involved: 10V LDNMOS.
+All required areas: 10V LDNMOS.
 
-Device classes involved: nfet_10v0_asym.
+All required device classes: nfet_10v0_asym.
 
 ### MDN.3b
 
@@ -7436,12 +7208,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldnmos.rb:76.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Dualgate (55/0), LDMOS_XTOR (226/0), MVSD
-(210/0), Nplus (32/0), Poly2 (30/0).
+All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), Dualgate
+(55/0), LDMOS_XTOR (226/0), MVSD (210/0).
 
-Areas involved: 10V LDNMOS.
+All required areas: 10V LDNMOS.
 
-Device classes involved: nfet_10v0_asym.
+All required device classes: nfet_10v0_asym.
 
 ### MDN.4a
 
@@ -7463,12 +7235,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldnmos.rb:84.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Dualgate (55/0), LDMOS_XTOR (226/0), MVSD
-(210/0), Nplus (32/0), Poly2 (30/0).
+All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), Dualgate
+(55/0), LDMOS_XTOR (226/0), MVSD (210/0).
 
-Areas involved: 10V LDNMOS.
+All required areas: 10V LDNMOS.
 
-Device classes involved: nfet_10v0_asym.
+All required device classes: nfet_10v0_asym.
 
 ### MDN.4b
 
@@ -7490,12 +7262,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldnmos.rb:92.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Dualgate (55/0), LDMOS_XTOR (226/0), MVSD
-(210/0), Nplus (32/0), Poly2 (30/0).
+All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), Dualgate
+(55/0), LDMOS_XTOR (226/0), MVSD (210/0).
 
-Areas involved: 10V LDNMOS.
+All required areas: 10V LDNMOS.
 
-Device classes involved: nfet_10v0_asym.
+All required device classes: nfet_10v0_asym.
 
 ### MDN.5ai
 
@@ -7519,12 +7291,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldnmos.rb:104.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Dualgate (55/0), LDMOS_XTOR (226/0), MVSD
-(210/0), Nplus (32/0), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), MVSD (210/0), Nplus (32/0), Poly2
+(30/0), Pplus (31/0), Dualgate (55/0), LDMOS_XTOR (226/0).
 
-Areas involved: 10V LDNMOS.
+All required areas: 10V LDNMOS.
 
-Device classes involved: nfet_10v0_asym.
+All required device classes: nfet_10v0_asym.
 
 ### MDN.5aii
 
@@ -7548,12 +7320,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldnmos.rb:120.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Dualgate (55/0), LDMOS_XTOR (226/0), MVSD
-(210/0), Nplus (32/0), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), MVSD (210/0), Nplus (32/0), Poly2
+(30/0), Pplus (31/0), Dualgate (55/0), LDMOS_XTOR (226/0).
 
-Areas involved: 10V LDNMOS.
+All required areas: 10V LDNMOS.
 
-Device classes involved: nfet_10v0_asym.
+All required device classes: nfet_10v0_asym.
 
 ### MDN.5b
 
@@ -7577,12 +7349,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldnmos.rb:135.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Dualgate (55/0), LDMOS_XTOR (226/0), MVSD
-(210/0), Nplus (32/0), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), Pplus
+(31/0), Dualgate (55/0), LDMOS_XTOR (226/0), MVSD (210/0).
 
-Areas involved: 10V LDNMOS.
+All required areas: 10V LDNMOS.
 
-Device classes involved: nfet_10v0_asym.
+All required device classes: nfet_10v0_asym.
 
 ### MDN.6
 
@@ -7602,12 +7374,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldnmos.rb:158.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Dualgate (55/0), LDMOS_XTOR (226/0), MVSD
-(210/0), Nplus (32/0), Poly2 (30/0).
+All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), LDMOS_XTOR
+(226/0), MVSD (210/0).
 
-Areas involved: 10V LDNMOS.
+All required areas: 10V LDNMOS.
 
-Device classes involved: nfet_10v0_asym.
+All required device classes: nfet_10v0_asym.
 
 ### MDN.6a
 
@@ -7629,12 +7401,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldnmos.rb:164.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Dualgate (55/0), LDMOS_XTOR (226/0), MVSD
-(210/0), Nplus (32/0), Poly2 (30/0).
+All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), LDMOS_XTOR
+(226/0), MVSD (210/0).
 
-Areas involved: 10V LDNMOS.
+All required areas: 10V LDNMOS.
 
-Device classes involved: nfet_10v0_asym.
+All required device classes: nfet_10v0_asym.
 
 ### MDN.7
 
@@ -7654,12 +7426,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldnmos.rb:173.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Dualgate (55/0), LDMOS_XTOR (226/0), MVSD
-(210/0), Nplus (32/0), Poly2 (30/0).
+All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), Dualgate
+(55/0), MVSD (210/0).
 
-Areas involved: 10V LDNMOS.
+All required areas: 10V LDNMOS.
 
-Device classes involved: nfet_10v0_asym.
+All required device classes: nfet_10v0_asym.
 
 ### MDN.7a
 
@@ -7681,12 +7453,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldnmos.rb:181.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Dualgate (55/0), LDMOS_XTOR (226/0), MVSD
-(210/0), Nplus (32/0), Poly2 (30/0).
+All required layers: COMP (22/0), Dualgate (55/0), Nplus (32/0), Poly2
+(30/0), MVSD (210/0).
 
-Areas involved: 10V LDNMOS.
+All required areas: 10V LDNMOS.
 
-Device classes involved: nfet_10v0_asym.
+All required device classes: nfet_10v0_asym.
 
 ### MDN.8a
 
@@ -7708,12 +7480,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldnmos.rb:189.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Dualgate (55/0), LDMOS_XTOR (226/0), MVSD
-(210/0), Nplus (32/0), Nwell (21/0), Poly2 (30/0).
+All required layers: COMP (22/0), MVSD (210/0), Nplus (32/0), Nwell
+(21/0), Poly2 (30/0), Dualgate (55/0), LDMOS_XTOR (226/0).
 
-Areas involved: 10V LDNMOS.
+All required areas: 10V LDNMOS.
 
-Device classes involved: nfet_10v0_asym.
+All required device classes: nfet_10v0_asym.
 
 ### MDN.8b
 
@@ -7735,12 +7507,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldnmos.rb:196.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Dualgate (55/0), LDMOS_XTOR (226/0), MVSD
-(210/0), Nplus (32/0), Nwell (21/0), Poly2 (30/0).
+All required layers: COMP (22/0), MVSD (210/0), Nplus (32/0), Nwell
+(21/0), Poly2 (30/0), Dualgate (55/0), LDMOS_XTOR (226/0).
 
-Areas involved: 10V LDNMOS.
+All required areas: 10V LDNMOS.
 
-Device classes involved: nfet_10v0_asym.
+All required device classes: nfet_10v0_asym.
 
 ### MDN.9
 
@@ -7763,12 +7535,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldnmos.rb:202.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Dualgate (55/0), LDMOS_XTOR (226/0), MVSD
-(210/0), Nplus (32/0), Poly2 (30/0).
+All required layers: COMP (22/0), MVSD (210/0), Nplus (32/0), Poly2
+(30/0), Dualgate (55/0), LDMOS_XTOR (226/0).
 
-Areas involved: 10V LDNMOS.
+All required areas: 10V LDNMOS.
 
-Device classes involved: nfet_10v0_asym.
+All required device classes: nfet_10v0_asym.
 
 ### MDN.10a
 
@@ -7790,12 +7562,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldnmos.rb:213.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Dualgate (55/0), LDMOS_XTOR (226/0), MVSD
-(210/0), Nplus (32/0), Poly2 (30/0).
+All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), Dualgate
+(55/0), LDMOS_XTOR (226/0), MVSD (210/0).
 
-Areas involved: 10V LDNMOS.
+All required areas: 10V LDNMOS.
 
-Device classes involved: nfet_10v0_asym.
+All required device classes: nfet_10v0_asym.
 
 ### MDN.10b
 
@@ -7818,12 +7590,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldnmos.rb:221.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Dualgate (55/0), LDMOS_XTOR (226/0), MVSD
-(210/0), Nplus (32/0), Poly2 (30/0).
+All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), Dualgate
+(55/0), LDMOS_XTOR (226/0), MVSD (210/0).
 
-Areas involved: 10V LDNMOS.
+All required areas: 10V LDNMOS.
 
-Device classes involved: nfet_10v0_asym.
+All required device classes: nfet_10v0_asym.
 
 ### MDN.10c
 
@@ -7846,12 +7618,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldnmos.rb:232.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Dualgate (55/0), LDMOS_XTOR (226/0), MVSD
-(210/0), Nplus (32/0), Poly2 (30/0).
+All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), Dualgate
+(55/0), LDMOS_XTOR (226/0), MVSD (210/0).
 
-Areas involved: 10V LDNMOS.
+All required areas: 10V LDNMOS.
 
-Device classes involved: nfet_10v0_asym.
+All required device classes: nfet_10v0_asym.
 
 ### MDN.10d
 
@@ -7873,12 +7645,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldnmos.rb:247.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Dualgate (55/0), LDMOS_XTOR (226/0), MVSD
-(210/0), Nplus (32/0), Poly2 (30/0).
+All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), Dualgate
+(55/0), LDMOS_XTOR (226/0), MVSD (210/0).
 
-Areas involved: 10V LDNMOS.
+All required areas: 10V LDNMOS.
 
-Device classes involved: nfet_10v0_asym.
+All required device classes: nfet_10v0_asym.
 
 ### MDN.10ei
 
@@ -7900,12 +7672,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldnmos.rb:261.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Dualgate (55/0), LDMOS_XTOR (226/0), MVSD
-(210/0), Nplus (32/0), Poly2 (30/0).
+All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), Dualgate
+(55/0), LDMOS_XTOR (226/0), MVSD (210/0).
 
-Areas involved: 10V LDNMOS.
+All required areas: 10V LDNMOS.
 
-Device classes involved: nfet_10v0_asym.
+All required device classes: nfet_10v0_asym.
 
 ### MDN.10eii
 
@@ -7927,12 +7699,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldnmos.rb:269.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Dualgate (55/0), LDMOS_XTOR (226/0), MVSD
-(210/0), Nplus (32/0), Poly2 (30/0).
+All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), Dualgate
+(55/0), LDMOS_XTOR (226/0), MVSD (210/0).
 
-Areas involved: 10V LDNMOS.
+All required areas: 10V LDNMOS.
 
-Device classes involved: nfet_10v0_asym.
+All required device classes: nfet_10v0_asym.
 
 ### MDN.11
 
@@ -7955,12 +7727,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldnmos.rb:294.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Dualgate (55/0), LDMOS_XTOR (226/0), MVSD
-(210/0), Nplus (32/0), Poly2 (30/0).
+All required layers: COMP (22/0), LDMOS_XTOR (226/0), MVSD (210/0), Nplus
+(32/0), Poly2 (30/0), Dualgate (55/0).
 
-Areas involved: 10V LDNMOS.
+All required areas: 10V LDNMOS.
 
-Device classes involved: nfet_10v0_asym.
+All required device classes: nfet_10v0_asym.
 
 ### MDN.12
 
@@ -7983,12 +7755,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldnmos.rb:311.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Dualgate (55/0), LDMOS_XTOR (226/0), MVSD
-(210/0), Nplus (32/0), Poly2 (30/0).
+All required layers: COMP (22/0), MVSD (210/0), Nplus (32/0), Poly2
+(30/0), Dualgate (55/0), LDMOS_XTOR (226/0).
 
-Areas involved: 10V LDNMOS.
+All required areas: 10V LDNMOS.
 
-Device classes involved: nfet_10v0_asym.
+All required device classes: nfet_10v0_asym.
 
 ### MDN.13a
 
@@ -8010,12 +7782,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldnmos.rb:324.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Dualgate (55/0), LDMOS_XTOR (226/0), MVSD
-(210/0), Nplus (32/0), Poly2 (30/0).
+All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), Dualgate
+(55/0), LDMOS_XTOR (226/0), MVSD (210/0).
 
-Areas involved: 10V LDNMOS.
+All required areas: 10V LDNMOS.
 
-Device classes involved: nfet_10v0_asym.
+All required device classes: nfet_10v0_asym.
 
 ### MDN.13b
 
@@ -8035,12 +7807,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldnmos.rb:335.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Dualgate (55/0), LDMOS_XTOR (226/0), MVSD
-(210/0), Nplus (32/0), Poly2 (30/0).
+All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), Dualgate
+(55/0), LDMOS_XTOR (226/0), MVSD (210/0).
 
-Areas involved: 10V LDNMOS.
+All required areas: 10V LDNMOS.
 
-Device classes involved: nfet_10v0_asym.
+All required device classes: nfet_10v0_asym.
 
 ### MDN.13c
 
@@ -8060,12 +7832,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldnmos.rb:348.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Dualgate (55/0), LDMOS_XTOR (226/0), MVSD
-(210/0), Nplus (32/0), Poly2 (30/0).
+All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), Dualgate
+(55/0), LDMOS_XTOR (226/0), MVSD (210/0).
 
-Areas involved: 10V LDNMOS.
+All required areas: 10V LDNMOS.
 
-Device classes involved: nfet_10v0_asym.
+All required device classes: nfet_10v0_asym.
 
 ### MDN.14
 
@@ -8087,12 +7859,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldnmos.rb:377.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), LDMOS_XTOR
-(226/0), MVSD (210/0), Nplus (32/0), Poly2 (30/0).
+All required layers: COMP (22/0), DNWELL (12/0), MVSD (210/0), Nplus
+(32/0), Poly2 (30/0), Dualgate (55/0), LDMOS_XTOR (226/0).
 
-Areas involved: 10V LDNMOS.
+All required areas: 10V LDNMOS.
 
-Device classes involved: nfet_10v0_asym.
+All required device classes: nfet_10v0_asym.
 
 ### MDN.15a
 
@@ -8114,12 +7886,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldnmos.rb:383.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Dualgate (55/0), LDMOS_XTOR (226/0), MVSD
-(210/0), Nplus (32/0), Poly2 (30/0).
+All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), Dualgate
+(55/0), LDMOS_XTOR (226/0), MVSD (210/0).
 
-Areas involved: 10V LDNMOS.
+All required areas: 10V LDNMOS.
 
-Device classes involved: nfet_10v0_asym.
+All required device classes: nfet_10v0_asym.
 
 ### MDN.15b
 
@@ -8141,12 +7913,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldnmos.rb:389.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Contact (33/0), Dualgate (55/0), LDMOS_XTOR
-(226/0), MVSD (210/0), Nplus (32/0), Poly2 (30/0).
+All required layers: COMP (22/0), Contact (33/0), Nplus (32/0), Poly2
+(30/0), Dualgate (55/0), LDMOS_XTOR (226/0), MVSD (210/0).
 
-Areas involved: 10V LDNMOS.
+All required areas: 10V LDNMOS.
 
-Device classes involved: nfet_10v0_asym.
+All required device classes: nfet_10v0_asym.
 
 ### MDN.17
 
@@ -8167,12 +7939,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldnmos.rb:404.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Dualgate (55/0), LDMOS_XTOR (226/0), MVSD
-(210/0), Nplus (32/0), Poly2 (30/0).
+All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), Dualgate
+(55/0), LDMOS_XTOR (226/0), MVSD (210/0).
 
-Areas involved: 10V LDNMOS.
+All required areas: 10V LDNMOS.
 
-Device classes involved: nfet_10v0_asym.
+All required device classes: nfet_10v0_asym.
 
 ### MDP.1a
 
@@ -8194,12 +7966,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldpmos.rb:46.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), LDMOS_XTOR
-(226/0), MVPSD (11/39), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), DNWELL (12/0), Poly2 (30/0), Pplus
+(31/0), Dualgate (55/0), LDMOS_XTOR (226/0), MVPSD (11/39).
 
-Areas involved: 10V LDPMOS.
+All required areas: 10V LDPMOS.
 
-Device classes involved: pfet_10v0_asym.
+All required device classes: pfet_10v0_asym.
 
 ### MDP.2
 
@@ -8221,12 +7993,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldpmos.rb:52.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), LDMOS_XTOR
-(226/0), MVPSD (11/39), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), DNWELL (12/0), Poly2 (30/0), Pplus
+(31/0), Dualgate (55/0), LDMOS_XTOR (226/0), MVPSD (11/39).
 
-Areas involved: 10V LDPMOS.
+All required areas: 10V LDPMOS.
 
-Device classes involved: pfet_10v0_asym.
+All required device classes: pfet_10v0_asym.
 
 ### MDP.3ai
 
@@ -8249,12 +8021,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldpmos.rb:72.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), LDMOS_XTOR
-(226/0), MVPSD (11/39), Nplus (32/0), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), DNWELL (12/0), MVPSD (11/39), Nplus
+(32/0), Poly2 (30/0), Pplus (31/0), Dualgate (55/0), LDMOS_XTOR (226/0).
 
-Areas involved: 10V LDPMOS.
+All required areas: 10V LDPMOS.
 
-Device classes involved: pfet_10v0_asym.
+All required device classes: pfet_10v0_asym.
 
 ### MDP.3aii
 
@@ -8277,12 +8049,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldpmos.rb:85.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), LDMOS_XTOR
-(226/0), MVPSD (11/39), Nplus (32/0), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), DNWELL (12/0), MVPSD (11/39), Nplus
+(32/0), Poly2 (30/0), Pplus (31/0), Dualgate (55/0), LDMOS_XTOR (226/0).
 
-Areas involved: 10V LDPMOS.
+All required areas: 10V LDPMOS.
 
-Device classes involved: pfet_10v0_asym.
+All required device classes: pfet_10v0_asym.
 
 ### MDP.3b
 
@@ -8306,12 +8078,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldpmos.rb:101.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), LDMOS_XTOR
-(226/0), MVPSD (11/39), Nplus (32/0), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), DNWELL (12/0), Nplus (32/0), Poly2
+(30/0), Pplus (31/0), Dualgate (55/0), LDMOS_XTOR (226/0), MVPSD (11/39).
 
-Areas involved: 10V LDPMOS.
+All required areas: 10V LDPMOS.
 
-Device classes involved: pfet_10v0_asym.
+All required device classes: pfet_10v0_asym.
 
 ### MDP.4a
 
@@ -8333,12 +8105,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldpmos.rb:150.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), LDMOS_XTOR
-(226/0), MVPSD (11/39), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), DNWELL (12/0), Poly2 (30/0), Pplus
+(31/0), Dualgate (55/0), LDMOS_XTOR (226/0), MVPSD (11/39).
 
-Areas involved: 10V LDPMOS.
+All required areas: 10V LDPMOS.
 
-Device classes involved: pfet_10v0_asym.
+All required device classes: pfet_10v0_asym.
 
 ### MDP.5
 
@@ -8358,12 +8130,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldpmos.rb:170.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), LDMOS_XTOR
-(226/0), MVPSD (11/39), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), DNWELL (12/0), Poly2 (30/0), Pplus
+(31/0), LDMOS_XTOR (226/0), MVPSD (11/39).
 
-Areas involved: 10V LDPMOS.
+All required areas: 10V LDPMOS.
 
-Device classes involved: pfet_10v0_asym.
+All required device classes: pfet_10v0_asym.
 
 ### MDP.5a
 
@@ -8385,12 +8157,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldpmos.rb:179.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), LDMOS_XTOR
-(226/0), MVPSD (11/39), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), DNWELL (12/0), Poly2 (30/0), Pplus
+(31/0), LDMOS_XTOR (226/0), MVPSD (11/39).
 
-Areas involved: 10V LDPMOS.
+All required areas: 10V LDPMOS.
 
-Device classes involved: pfet_10v0_asym.
+All required device classes: pfet_10v0_asym.
 
 ### MDP.6
 
@@ -8410,12 +8182,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldpmos.rb:188.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), LDMOS_XTOR
-(226/0), MVPSD (11/39), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), DNWELL (12/0), Poly2 (30/0), Pplus
+(31/0), Dualgate (55/0), MVPSD (11/39).
 
-Areas involved: 10V LDPMOS.
+All required areas: 10V LDPMOS.
 
-Device classes involved: pfet_10v0_asym.
+All required device classes: pfet_10v0_asym.
 
 ### MDP.6a
 
@@ -8437,12 +8209,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldpmos.rb:194.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), LDMOS_XTOR
-(226/0), MVPSD (11/39), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), DNWELL (12/0), Dualgate (55/0), Poly2
+(30/0), Pplus (31/0), MVPSD (11/39).
 
-Areas involved: 10V LDPMOS.
+All required areas: 10V LDPMOS.
 
-Device classes involved: pfet_10v0_asym.
+All required device classes: pfet_10v0_asym.
 
 ### MDP.7
 
@@ -8464,12 +8236,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldpmos.rb:200.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), LDMOS_XTOR
-(226/0), MVPSD (11/39), Nwell (21/0), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), DNWELL (12/0), LDMOS_XTOR (226/0), Nwell
+(21/0), Poly2 (30/0), Pplus (31/0), Dualgate (55/0), MVPSD (11/39).
 
-Areas involved: 10V LDPMOS.
+All required areas: 10V LDPMOS.
 
-Device classes involved: pfet_10v0_asym.
+All required device classes: pfet_10v0_asym.
 
 ### MDP.8
 
@@ -8492,12 +8264,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldpmos.rb:206.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), LDMOS_XTOR
-(226/0), MVPSD (11/39), Nplus (32/0), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), DNWELL (12/0), LDMOS_XTOR (226/0), Nplus
+(32/0), Poly2 (30/0), Pplus (31/0), Dualgate (55/0), MVPSD (11/39).
 
-Areas involved: 10V LDPMOS.
+All required areas: 10V LDPMOS.
 
-Device classes involved: pfet_10v0_asym.
+All required device classes: pfet_10v0_asym.
 
 ### MDP.9a
 
@@ -8519,12 +8291,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldpmos.rb:212.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), LDMOS_XTOR
-(226/0), MVPSD (11/39), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), DNWELL (12/0), LDMOS_XTOR (226/0), Poly2
+(30/0), Pplus (31/0), Dualgate (55/0), MVPSD (11/39).
 
-Areas involved: 10V LDPMOS.
+All required areas: 10V LDPMOS.
 
-Device classes involved: pfet_10v0_asym.
+All required device classes: pfet_10v0_asym.
 
 ### MDP.9b
 
@@ -8547,12 +8319,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldpmos.rb:221.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), LDMOS_XTOR
-(226/0), MVPSD (11/39), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), DNWELL (12/0), Poly2 (30/0), Pplus
+(31/0), Dualgate (55/0), LDMOS_XTOR (226/0), MVPSD (11/39).
 
-Areas involved: 10V LDPMOS.
+All required areas: 10V LDPMOS.
 
-Device classes involved: pfet_10v0_asym.
+All required device classes: pfet_10v0_asym.
 
 ### MDP.9c
 
@@ -8575,12 +8347,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldpmos.rb:233.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), LDMOS_XTOR
-(226/0), MVPSD (11/39), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), DNWELL (12/0), MVPSD (11/39), Poly2
+(30/0), Pplus (31/0), Dualgate (55/0), LDMOS_XTOR (226/0).
 
-Areas involved: 10V LDPMOS.
+All required areas: 10V LDPMOS.
 
-Device classes involved: pfet_10v0_asym.
+All required device classes: pfet_10v0_asym.
 
 ### MDP.9d
 
@@ -8603,12 +8375,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldpmos.rb:245.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), LDMOS_XTOR
-(226/0), MVPSD (11/39), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), DNWELL (12/0), MVPSD (11/39), Poly2
+(30/0), Pplus (31/0), Dualgate (55/0), LDMOS_XTOR (226/0).
 
-Areas involved: 10V LDPMOS.
+All required areas: 10V LDPMOS.
 
-Device classes involved: pfet_10v0_asym.
+All required device classes: pfet_10v0_asym.
 
 ### MDP.9ei
 
@@ -8631,12 +8403,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldpmos.rb:261.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), LDMOS_XTOR
-(226/0), MVPSD (11/39), Nplus (32/0), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), DNWELL (12/0), Nplus (32/0), Poly2
+(30/0), Pplus (31/0), Dualgate (55/0), LDMOS_XTOR (226/0), MVPSD (11/39).
 
-Areas involved: 10V LDPMOS.
+All required areas: 10V LDPMOS.
 
-Device classes involved: pfet_10v0_asym.
+All required device classes: pfet_10v0_asym.
 
 ### MDP.9eii
 
@@ -8659,12 +8431,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldpmos.rb:276.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), LDMOS_XTOR
-(226/0), MVPSD (11/39), Nplus (32/0), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), DNWELL (12/0), Nplus (32/0), Poly2
+(30/0), Pplus (31/0), Dualgate (55/0), LDMOS_XTOR (226/0), MVPSD (11/39).
 
-Areas involved: 10V LDPMOS.
+All required areas: 10V LDPMOS.
 
-Device classes involved: pfet_10v0_asym.
+All required device classes: pfet_10v0_asym.
 
 ### MDP.10
 
@@ -8687,12 +8459,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldpmos.rb:299.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), LDMOS_XTOR
-(226/0), MVPSD (11/39), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), DNWELL (12/0), LDMOS_XTOR (226/0), MVPSD
+(11/39), Poly2 (30/0), Pplus (31/0), Dualgate (55/0).
 
-Areas involved: 10V LDPMOS.
+All required areas: 10V LDPMOS.
 
-Device classes involved: pfet_10v0_asym.
+All required device classes: pfet_10v0_asym.
 
 ### MDP.10a
 
@@ -8714,12 +8486,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldpmos.rb:310.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), LDMOS_XTOR
-(226/0), MVPSD (11/39), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), DNWELL (12/0), LDMOS_XTOR (226/0), MVPSD
+(11/39), Poly2 (30/0), Pplus (31/0), Dualgate (55/0).
 
-Areas involved: 10V LDPMOS.
+All required areas: 10V LDPMOS.
 
-Device classes involved: pfet_10v0_asym.
+All required device classes: pfet_10v0_asym.
 
 ### MDP.10b
 
@@ -8741,12 +8513,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldpmos.rb:316.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), LDMOS_XTOR
-(226/0), MVPSD (11/39), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), DNWELL (12/0), MVPSD (11/39), Poly2
+(30/0), Pplus (31/0), Dualgate (55/0), LDMOS_XTOR (226/0).
 
-Areas involved: 10V LDPMOS.
+All required areas: 10V LDPMOS.
 
-Device classes involved: pfet_10v0_asym.
+All required device classes: pfet_10v0_asym.
 
 ### MDP.11
 
@@ -8769,12 +8541,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldpmos.rb:325.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), LDMOS_XTOR
-(226/0), MVPSD (11/39), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), DNWELL (12/0), MVPSD (11/39), Pplus
+(31/0), Dualgate (55/0), LDMOS_XTOR (226/0).
 
-Areas involved: 10V LDPMOS.
+All required areas: 10V LDPMOS.
 
-Device classes involved: pfet_10v0_asym.
+All required device classes: pfet_10v0_asym.
 
 ### MDP.12
 
@@ -8796,12 +8568,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldpmos.rb:336.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), LDMOS_XTOR
-(226/0), MVPSD (11/39), Nplus (32/0), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), DNWELL (12/0), Nplus (32/0), Poly2
+(30/0), Pplus (31/0), Dualgate (55/0), LDMOS_XTOR (226/0), MVPSD (11/39).
 
-Areas involved: 10V LDPMOS.
+All required areas: 10V LDPMOS.
 
-Device classes involved: pfet_10v0_asym.
+All required device classes: pfet_10v0_asym.
 
 ### MDP.13a
 
@@ -8823,12 +8595,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldpmos.rb:348.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), LDMOS_XTOR
-(226/0), MVPSD (11/39), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), DNWELL (12/0), Poly2 (30/0), Pplus
+(31/0), Dualgate (55/0), LDMOS_XTOR (226/0), MVPSD (11/39).
 
-Areas involved: 10V LDPMOS.
+All required areas: 10V LDPMOS.
 
-Device classes involved: pfet_10v0_asym.
+All required device classes: pfet_10v0_asym.
 
 ### MDP.13b
 
@@ -8848,12 +8620,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldpmos.rb:356.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), LDMOS_XTOR
-(226/0), MVPSD (11/39), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), DNWELL (12/0), Poly2 (30/0), Pplus
+(31/0), Dualgate (55/0), LDMOS_XTOR (226/0), MVPSD (11/39).
 
-Areas involved: 10V LDPMOS.
+All required areas: 10V LDPMOS.
 
-Device classes involved: pfet_10v0_asym.
+All required device classes: pfet_10v0_asym.
 
 ### MDP.13c
 
@@ -8873,12 +8645,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldpmos.rb:368.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), LDMOS_XTOR
-(226/0), MVPSD (11/39), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), DNWELL (12/0), Poly2 (30/0), Pplus
+(31/0), Dualgate (55/0), LDMOS_XTOR (226/0), MVPSD (11/39).
 
-Areas involved: 10V LDPMOS.
+All required areas: 10V LDPMOS.
 
-Device classes involved: pfet_10v0_asym.
+All required device classes: pfet_10v0_asym.
 
 ### MDP.15
 
@@ -8900,12 +8672,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldpmos.rb:380.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), LDMOS_XTOR
-(226/0), MVPSD (11/39), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), DNWELL (12/0), MVPSD (11/39), Poly2
+(30/0), Pplus (31/0), Dualgate (55/0), LDMOS_XTOR (226/0).
 
-Areas involved: 10V LDPMOS.
+All required areas: 10V LDPMOS.
 
-Device classes involved: pfet_10v0_asym.
+All required device classes: pfet_10v0_asym.
 
 ### MDP.16a
 
@@ -8927,12 +8699,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldpmos.rb:386.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), LDMOS_XTOR
-(226/0), MVPSD (11/39), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), DNWELL (12/0), Poly2 (30/0), Pplus
+(31/0), Dualgate (55/0), LDMOS_XTOR (226/0), MVPSD (11/39).
 
-Areas involved: 10V LDPMOS.
+All required areas: 10V LDPMOS.
 
-Device classes involved: pfet_10v0_asym.
+All required device classes: pfet_10v0_asym.
 
 ### MDP.16b
 
@@ -8954,12 +8726,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ldpmos.rb:392.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Contact (33/0), DNWELL (12/0), Dualgate
-(55/0), LDMOS_XTOR (226/0), MVPSD (11/39), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), Contact (33/0), DNWELL (12/0), Poly2
+(30/0), Pplus (31/0), Dualgate (55/0), LDMOS_XTOR (226/0), MVPSD (11/39).
 
-Areas involved: 10V LDPMOS.
+All required areas: 10V LDPMOS.
 
-Device classes involved: pfet_10v0_asym.
+All required device classes: pfet_10v0_asym.
 
 ### Y.NW.2b
 
@@ -8987,10 +8759,11 @@ stricter than different-potential-only selection.
 
 Deck own: none.
 
-Layers involved: DNWELL (12/0), Dualgate (55/0), Nwell (21/0), YMTP_MK
-(86/17).
+All required layers: Nwell (21/0), YMTP_MK (86/17).
 
-Areas involved: YMTP cell.
+All required areas: YMTP cell.
+
+Exemption contexts: inside DNWELL.
 
 ### Y.DF.16
 
@@ -9016,10 +8789,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ymtp_mk.rb:81.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), Nplus
-(32/0), Nwell (21/0), YMTP_MK (86/17).
+All required layers: COMP (22/0), Nplus (32/0), Nwell (21/0), YMTP_MK
+(86/17).
 
-Areas involved: YMTP cell.
+All required areas: YMTP cell.
+
+Exemption contexts: inside DNWELL.
 
 ### Y.PL.1
 
@@ -9041,9 +8816,9 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ymtp_mk.rb:89.
 
 Deck own: none.
 
-Layers involved: Dualgate (55/0), YMTP_MK (86/17).
+All required layers: YMTP_MK (86/17).
 
-Areas involved: YMTP cell.
+All required areas: YMTP cell.
 
 ### Y.PL.2
 
@@ -9068,10 +8843,9 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/ymtp_mk.rb:109.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Dualgate (55/0), Poly2 (30/0), YMTP_MK
-(86/17).
+All required layers: COMP (22/0), Poly2 (30/0), YMTP_MK (86/17).
 
-Areas involved: YMTP cell.
+All required areas: YMTP cell.
 
 ### Y.PL.6
 
@@ -9096,9 +8870,11 @@ YMTP_MK; PL.6 expressly removes that exception area.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Dualgate (55/0), YMTP_MK (86/17).
+All required layers: COMP (22/0).
 
-Areas involved: YMTP cell.
+All required areas: YMTP cell.
+
+Exemption contexts: YMTP_MK marked cell.
 
 ### S.DF.4c_MV
 
@@ -9120,10 +8896,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/sram_5p0.rb:45.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Nwell (21/0), Pplus (31/0),
-SramCore (108/5), V5_XTOR (112/1).
+All required layers: COMP (22/0), Nwell (21/0), Pplus (31/0), SramCore
+(108/5).
 
-Areas involved: SRAM cell.
+All required areas: SRAM cell.
+
+Exemption contexts: inside DNWELL.
 
 ### S.DF.7_MV
 
@@ -9145,10 +8923,10 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/sram_5p0.rb:61.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), DNWELL (12/0), LVPWELL (204/0), Pplus
-(31/0), SramCore (108/5), V5_XTOR (112/1).
+All required layers: COMP (22/0), DNWELL (12/0), LVPWELL (204/0), Pplus
+(31/0), SramCore (108/5).
 
-Areas involved: SRAM cell.
+All required areas: SRAM cell.
 
 ### S.DF.8_MV
 
@@ -9170,10 +8948,10 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/sram_5p0.rb:69.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), DNWELL (12/0), LVPWELL (204/0), Nplus
-(32/0), SramCore (108/5), V5_XTOR (112/1).
+All required layers: COMP (22/0), DNWELL (12/0), LVPWELL (204/0), Nplus
+(32/0), SramCore (108/5).
 
-Areas involved: SRAM cell.
+All required areas: SRAM cell.
 
 ### S.DF.16_MV
 
@@ -9196,10 +8974,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/sram_5p0.rb:79.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Nplus (32/0), Nwell (21/0),
-SramCore (108/5), V5_XTOR (112/1).
+All required layers: COMP (22/0), Nplus (32/0), Nwell (21/0), SramCore
+(108/5).
 
-Areas involved: SRAM cell.
+All required areas: SRAM cell.
+
+Exemption contexts: inside DNWELL.
 
 ### S.PL.5a_MV
 
@@ -9222,10 +9002,9 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/sram_5p0.rb:89.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Poly2 (30/0), SramCore (108/5), V5_XTOR
-(112/1).
+All required layers: COMP (22/0), Poly2 (30/0), SramCore (108/5).
 
-Areas involved: SRAM cell.
+All required areas: SRAM cell.
 
 ### S.PL.5b_MV
 
@@ -9247,10 +9026,9 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/sram_5p0.rb:96.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Poly2 (30/0), SramCore (108/5), V5_XTOR
-(112/1).
+All required layers: COMP (22/0), Poly2 (30/0), SramCore (108/5).
 
-Areas involved: SRAM cell.
+All required areas: SRAM cell.
 
 ### S.CO.4_MV
 
@@ -9272,10 +9050,9 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/sram_5p0.rb:105.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Contact (33/0), SramCore (108/5), V5_XTOR
-(112/1).
+All required layers: COMP (22/0), Contact (33/0), SramCore (108/5).
 
-Areas involved: SRAM cell.
+All required areas: SRAM cell.
 
 ### S.DF.4c_LV
 
@@ -9297,10 +9074,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/sram_3p3.rb:44.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Nwell (21/0), Pplus (31/0),
-SramCore (108/5), V5_XTOR (112/1).
+All required layers: COMP (22/0), Nwell (21/0), Pplus (31/0), SramCore
+(108/5).
 
-Areas involved: SRAM cell.
+All required areas: SRAM cell.
+
+Exemption contexts: inside DNWELL.
 
 ### S.DF.16_LV
 
@@ -9323,10 +9102,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/sram_3p3.rb:54.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Nplus (32/0), Nwell (21/0),
-SramCore (108/5), V5_XTOR (112/1).
+All required layers: COMP (22/0), Nplus (32/0), Nwell (21/0), SramCore
+(108/5).
 
-Areas involved: SRAM cell.
+All required areas: SRAM cell.
+
+Exemption contexts: inside DNWELL.
 
 ### S.CO.3_LV
 
@@ -9348,10 +9129,9 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/sram_3p3.rb:65.
 
 Deck own: none.
 
-Layers involved: Contact (33/0), Poly2 (30/0), SramCore (108/5), V5_XTOR
-(112/1).
+All required layers: Contact (33/0), Poly2 (30/0), SramCore (108/5).
 
-Areas involved: SRAM cell.
+All required areas: SRAM cell.
 
 ### S.CO.4_LV
 
@@ -9373,10 +9153,9 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/sram_3p3.rb:76.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), Contact (33/0), SramCore (108/5), V5_XTOR
-(112/1).
+All required layers: COMP (22/0), Contact (33/0), SramCore (108/5).
 
-Areas involved: SRAM cell.
+All required areas: SRAM cell.
 
 ### S.CO.6_ii_LV
 
@@ -9403,10 +9182,9 @@ published conditional 0.02 um rule.
 
 Deck own: none.
 
-Layers involved: Contact (33/0), Metal1 (34/0), SramCore (108/5), V5_XTOR
-(112/1).
+All required layers: Contact (33/0), Metal1 (34/0), SramCore (108/5).
 
-Areas involved: SRAM cell.
+All required areas: SRAM cell.
 
 ### S.M1.1_LV
 
@@ -9428,9 +9206,9 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/sram_3p3.rb:106.
 
 Deck own: none.
 
-Layers involved: SramCore (108/5), V5_XTOR (112/1).
+All required layers: SramCore (108/5).
 
-Areas involved: SRAM cell.
+All required areas: SRAM cell.
 
 ### GR.1
 
@@ -9452,9 +9230,9 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/guard_ring.rb:43.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), GUARD_RING_MK (167/5).
+All required layers: COMP (22/0), GUARD_RING_MK (167/5).
 
-Areas involved: scribe line seal ring.
+All required areas: scribe line seal ring.
 
 ### GR.2
 
@@ -9477,11 +9255,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/guard_ring.rb:49.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), GUARD_RING_MK (167/5), Metal1 (34/0), Metal2
-(36/0), Metal3 (42/0), Metal4 (46/0), Metal5 (81/0), Nwell (21/0), Poly2
-(30/0).
+All required layers: GUARD_RING_MK (167/5).
 
-Areas involved: scribe line seal ring.
+All required areas: scribe line seal ring.
+
+At least one of: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4
+(46/0), Metal5 (81/0), COMP (22/0), Nwell (21/0), Poly2 (30/0).
 
 ### GR.3
 
@@ -9503,9 +9282,9 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/guard_ring.rb:71.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), GUARD_RING_MK (167/5), Pplus (31/0).
+All required layers: COMP (22/0), GUARD_RING_MK (167/5), Pplus (31/0).
 
-Areas involved: scribe line seal ring.
+All required areas: scribe line seal ring.
 
 ### GR.4
 
@@ -9527,10 +9306,12 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/guard_ring.rb:82.
 
 Deck own: none.
 
-Layers involved: GUARD_RING_MK (167/5), Metal1 (34/0), Metal2 (36/0),
-Metal3 (42/0), Metal4 (46/0), Metal5 (81/0).
+All required layers: GUARD_RING_MK (167/5).
 
-Areas involved: scribe line seal ring.
+All required areas: scribe line seal ring.
+
+At least one of: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4
+(46/0), Metal5 (81/0).
 
 ### GR.6
 
@@ -9552,9 +9333,9 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/guard_ring.rb:89.
 
 Deck own: none.
 
-Layers involved: COMP (22/0), GUARD_RING_MK (167/5), Pplus (31/0).
+All required layers: COMP (22/0), GUARD_RING_MK (167/5), Pplus (31/0).
 
-Areas involved: scribe line seal ring.
+All required areas: scribe line seal ring.
 
 ### DCF.2b
 
@@ -9579,9 +9360,9 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dummy_comp.rb:62.
 
 Deck own: none.
 
-Layers involved: COMP_Dummy (22/4).
+All required layers: COMP_Dummy (22/4).
 
-Areas involved: dummy COMP fill.
+All required areas: dummy COMP fill.
 
 ### DPF.2b
 
@@ -9606,9 +9387,9 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dummy_poly2.rb:40.
 
 Deck own: none.
 
-Layers involved: Poly2_Dummy (30/4).
+All required layers: Poly2_Dummy (30/4).
 
-Areas involved: dummy Poly2 fill.
+All required areas: dummy Poly2 fill.
 
 ### DM.2b
 
@@ -9642,11 +9423,10 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dummy_metal.rb:33.
 
 Deck own: none.
 
-Layers involved: Metal1 (34/0), Metal1_Dummy (34/4), Metal2 (36/0),
-Metal2_Dummy (36/4), Metal3 (42/0), Metal3_Dummy (42/4), Metal4 (46/0),
-Metal4_Dummy (46/4), Metal5 (81/0), Metal5_Dummy (81/4).
+All required areas: dummy metal fill.
 
-Areas involved: dummy metal fill.
+At least one of: Metal1_Dummy (34/4), Metal2_Dummy (36/4), Metal3_Dummy
+(42/4), Metal4_Dummy (46/4), Metal5_Dummy (81/4).
 
 ### MSLOT.2
 
@@ -9680,10 +9460,10 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/mslot.rb:75.
 
 Deck own: none.
 
-Layers involved: Metal1_Slot (34/3), Metal2_Slot (36/3), Metal3_Slot
-(42/3), Metal4_Slot (46/3), Metal5_Slot (81/3).
+All required areas: metal slotting.
 
-Areas involved: metal slotting.
+At least one of: Metal1_Slot (34/3), Metal2_Slot (36/3), Metal3_Slot
+(42/3), Metal4_Slot (46/3), Metal5_Slot (81/3).
 
 ### MSLOT.3
 
@@ -9715,10 +9495,10 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/mslot.rb:81.
 
 Deck own: none.
 
-Layers involved: Metal1_Slot (34/3), Metal2_Slot (36/3), Metal3_Slot
-(42/3), Metal4_Slot (46/3), Metal5_Slot (81/3).
+All required areas: metal slotting.
 
-Areas involved: metal slotting.
+At least one of: Metal1_Slot (34/3), Metal2_Slot (36/3), Metal3_Slot
+(42/3), Metal4_Slot (46/3), Metal5_Slot (81/3).
 
 ### MSLOT.3
 
@@ -9752,10 +9532,10 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/mslot.rb:81.
 
 Deck own: none.
 
-Layers involved: Metal1_Slot (34/3), Metal2_Slot (36/3), Metal3_Slot
-(42/3), Metal4_Slot (46/3), Metal5_Slot (81/3).
+All required areas: metal slotting.
 
-Areas involved: metal slotting.
+At least one of: Metal1_Slot (34/3), Metal2_Slot (36/3), Metal3_Slot
+(42/3), Metal4_Slot (46/3), Metal5_Slot (81/3).
 
 ### MSLOT.3
 
@@ -9789,10 +9569,10 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/mslot.rb:81.
 
 Deck own: none.
 
-Layers involved: Metal1_Slot (34/3), Metal2_Slot (36/3), Metal3_Slot
-(42/3), Metal4_Slot (46/3), Metal5_Slot (81/3).
+All required areas: metal slotting.
 
-Areas involved: metal slotting.
+At least one of: Metal1_Slot (34/3), Metal2_Slot (36/3), Metal3_Slot
+(42/3), Metal4_Slot (46/3), Metal5_Slot (81/3).
 
 ### MSLOT.4
 
@@ -9824,10 +9604,10 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/mslot.rb:87.
 
 Deck own: none.
 
-Layers involved: Metal1_Slot (34/3), Metal2_Slot (36/3), Metal3_Slot
-(42/3), Metal4_Slot (46/3), Metal5_Slot (81/3).
+All required areas: metal slotting.
 
-Areas involved: metal slotting.
+At least one of: Metal1_Slot (34/3), Metal2_Slot (36/3), Metal3_Slot
+(42/3), Metal4_Slot (46/3), Metal5_Slot (81/3).
 
 Upstream findings: gf180-slotting-gaps.
 
@@ -9863,10 +9643,10 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/mslot.rb:87.
 
 Deck own: none.
 
-Layers involved: Metal1_Slot (34/3), Metal2_Slot (36/3), Metal3_Slot
-(42/3), Metal4_Slot (46/3), Metal5_Slot (81/3).
+All required areas: metal slotting.
 
-Areas involved: metal slotting.
+At least one of: Metal1_Slot (34/3), Metal2_Slot (36/3), Metal3_Slot
+(42/3), Metal4_Slot (46/3), Metal5_Slot (81/3).
 
 Upstream findings: gf180-slotting-gaps.
 
@@ -9892,9 +9672,11 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/lvpwell.rb:91.
 
 Deck own: none.
 
-Layers involved: LVPWELL (204/0), DNWELL (12/0), RES_MK (110/5).
+All required layers: LVPWELL (204/0), RES_MK (110/5).
 
-Areas involved: LVPWELL resistors.
+All required areas: LVPWELL resistors.
+
+Exemption contexts: inside DNWELL.
 
 ### 7.7 minimum channel lengths; lines 4-4
 
@@ -9919,8 +9701,7 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/poly2.rb:77.
 
 Deck own: none.
 
-Layers involved: Poly2 (30/0), COMP (22/0), Dualgate (55/0), V5_XTOR
-(112/1).
+All required layers: Poly2 (30/0), COMP (22/0).
 
 ### note 1 voltage-specific channel lengths; lines 16-16
 
@@ -9942,8 +9723,7 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/poly2.rb:77.
 
 Deck own: none.
 
-Layers involved: Poly2 (30/0), COMP (22/0), Dualgate (55/0), V5_XTOR
-(112/1).
+All required layers: Poly2 (30/0), COMP (22/0).
 
 ### CSV record 2
 
@@ -9985,10 +9765,10 @@ selected.
 
 Deck own: none.
 
-Layers involved: Poly2 (30/0), Metal1 (34/0), Metal2 (36/0), Metal3
-(42/0), Metal4 (46/0), Metal5 (81/0).
+All required areas: antenna area calculation.
 
-Areas involved: antenna area calculation.
+At least one of: Poly2 (30/0), Metal1 (34/0), Metal2 (36/0), Metal3
+(42/0), Metal4 (46/0), Metal5 (81/0).
 
 ### CSV record 3
 
@@ -10022,10 +9802,9 @@ six-metal layer skip convention is substituted.
 
 Deck own: none.
 
-Layers involved: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4
-(46/0), Metal5 (81/0), Via1 (35/0), Via2 (38/0), Via3 (40/0), Via4 (41/0).
+All required layers: Metal5 (81/0).
 
-Areas involved: five-metal design stack.
+All required areas: five-metal design stack.
 
 ## partial
 
@@ -10063,9 +9842,9 @@ V5_XTOR.not_interacting(Dualgate or OTP_MK), the reverse of finding 5 V
 devices missing V5_XTOR. A partially covering or absent mark on a 5 V
 device is not detected; the intended voltage also needs annotation.
 
-Layers involved: Dualgate (55/0), Poly2 (30/0), V5_XTOR (112/1).
+All required layers: Poly2 (30/0), Dualgate (55/0).
 
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required device classes: 5V device.
 
 Upstream findings: gf180-v5-marker-direction.
 
@@ -10099,9 +9878,9 @@ approximates a surrounding ring but never verifies connection to
 P-substrate potential. A hole bounding box also need not follow its
 nonrectangular ring.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Pplus (31/0).
+All required layers: COMP (22/0), DNWELL (12/0), Pplus (31/0).
 
-Areas involved: DNWELL isolation.
+All required areas: DNWELL isolation.
 
 #### NAT.6
 
@@ -10130,9 +9909,9 @@ edge pairs separated by less than 10 um are candidates;
 different-potential COMPs farther apart inside one NAT mark escape.
 Voltage identities are not supplied.
 
-Layers involved: NAT (5/0).
+All required layers: NAT (5/0).
 
-Device classes involved: nfet_06v0_nvt.
+All required device classes: nfet_06v0_nvt.
 
 Upstream findings: gf180-nat-distance.
 
@@ -10162,12 +9941,12 @@ Case unchecked_geometry (needs_annotations): The code checks selected
 Poly2 topology but receives no Poly2-to-substrate voltage; the >6 V
 interconnect condition cannot be evaluated.
 
-Layers involved: COMP (22/0), Dualgate (55/0), LDMOS_XTOR (226/0), MVSD
-(210/0), Nplus (32/0), Poly2 (30/0).
+All required layers: COMP (22/0), LDMOS_XTOR (226/0), Nplus (32/0), Poly2
+(30/0), Dualgate (55/0), MVSD (210/0).
 
-Areas involved: 10V LDNMOS.
+All required areas: 10V LDNMOS.
 
-Device classes involved: nfet_10v0_asym.
+All required device classes: nfet_10v0_asym.
 
 #### MDP.3
 
@@ -10196,12 +9975,12 @@ Case unchecked_geometry (needs_annotations): Nplus-hole geometry is
 checked, but no supply identity or connection to the highest potential is
 verified.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), LDMOS_XTOR
-(226/0), MVPSD (11/39), Nplus (32/0), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), DNWELL (12/0), Nplus (32/0), Poly2
+(30/0), Pplus (31/0), Dualgate (55/0), LDMOS_XTOR (226/0), MVPSD (11/39).
 
-Areas involved: 10V LDPMOS.
+All required areas: 10V LDPMOS.
 
-Device classes involved: pfet_10v0_asym.
+All required device classes: pfet_10v0_asym.
 
 #### ANT.16
 
@@ -10259,12 +10038,14 @@ Case reverse_bias (needs_annotations): The required diode polarity and
 substrate voltage need operating-voltage annotations; the deck receives
 none.
 
-Layers involved: COMP (22/0), Nwell (21/0), Poly2 (30/0), Contact (33/0),
-Dualgate (55/0), FuseTop (75/0), Metal1 (34/0), Metal2 (36/0), Metal3
-(42/0), Metal4 (46/0), Metal5 (81/0), Via1 (35/0), Via2 (38/0), Via3
-(40/0), Via4 (41/0).
+All required areas: antenna protection.
 
-Areas involved: antenna protection.
+All of these groups must hold, each with at least one option:
+
+Group 1, at least one of: Poly2 (30/0), FuseTop (75/0).
+
+Group 2, at least one of: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0),
+Metal4 (46/0), Metal5 (81/0).
 
 Upstream findings: gf180-antenna-well-credit, gf180-antenna-mimb-stack.
 
@@ -10296,9 +10077,9 @@ Case unchecked_geometry (needs_annotations): The deck checks already
 intersecting oxide/COMP marks, but has no operating-voltage annotation to
 identify all 5V/6V areas missing Dualgate.
 
-Layers involved: Dualgate (55/0), COMP (22/0).
+All required layers: COMP (22/0), Dualgate (55/0).
 
-Areas involved: 5V/6V devices.
+All required areas: 5V/6V devices.
 
 #### 10.5 native MV oxide marker; lines 4-4
 
@@ -10326,7 +10107,7 @@ Case unchecked_geometry (needs_annotations): Partial NAT/Dualgate overlap
 is checked, but unmarked intended 5V/6V operation cannot be distinguished
 from permitted LV native devices without voltage intent.
 
-Layers involved: NAT (5/0), Dualgate (55/0), COMP (22/0).
+All required layers: NAT (5/0), Dualgate (55/0), COMP (22/0).
 
 ### whole_chip
 
@@ -10366,11 +10147,11 @@ Case unchecked_geometry (whole_chip): The test erodes the layout extent by
 omits border areas and does not establish every 20 um gap, frame or
 test-pattern case.
 
-Layers involved: COMP (22/0), COMP_Dummy (22/4), DNWELL (12/0), Dualgate
-(55/0), IND_MK (151/5), LVPWELL (204/0), NDMY (111/5), Nwell (21/0), Pad
-(37/0), RES_MK (110/5).
+All required layers: COMP (22/0).
 
-Areas involved: dummy COMP fill.
+All required areas: dummy COMP fill.
+
+Exemption contexts: NDMY area, RES_MK area, Pad area, IND_MK area.
 
 ### flagged
 
@@ -10400,10 +10181,10 @@ Case unchecked_geometry (flagged): The LV 0.1 um separation is checked.
 The MV column permits zero and is explicitly not coded; no no-overlap
 check implements its zero boundary case.
 
-Layers involved: COMP (22/0), OTP_MK (173/5), Poly2 (30/0), SAB (49/0),
-V5_XTOR (112/1).
+All required layers: COMP (22/0), Poly2 (30/0), SAB (49/0), OTP_MK
+(173/5).
 
-Areas involved: OTP cell.
+All required areas: OTP cell.
 
 #### 3.3 minimum notches; lines 8-8
 
@@ -10444,7 +10225,7 @@ Deck own: none.
 Case unchecked_geometry (flagged): Several space() checks include notches,
 but there is no complete notch check of every manual layer and purpose.
 
-Layers involved: COMP (22/0), Poly2 (30/0), Nwell (21/0), LVPWELL (204/0),
+At least one of: COMP (22/0), Poly2 (30/0), Nwell (21/0), LVPWELL (204/0),
 DNWELL (12/0), SAB (49/0), Metal1 (34/0), Metal2 (36/0), Metal3 (42/0),
 Metal4 (46/0), Metal5 (81/0).
 
@@ -10480,7 +10261,7 @@ bends but not every bend in every accuracy-sensitive/analog case.
 Matching/accuracy intent and the qualitative memory exception are not
 supplied.
 
-Layers involved: COMP (22/0), Poly2 (30/0).
+All required layers: COMP (22/0), Poly2 (30/0).
 
 #### 7.4 Nwell resistor isolation; lines 4-4
 
@@ -10507,9 +10288,9 @@ Deck own: none.
 Case unchecked_geometry (flagged): The whole-Nwell-inside-RES_MK selector
 misses a shorter resistor marker on an extended well.
 
-Layers involved: Nwell (21/0), DNWELL (12/0), RES_MK (110/5).
+All required layers: Nwell (21/0), RES_MK (110/5).
 
-Areas involved: Nwell resistors.
+All required areas: Nwell resistors.
 
 #### 10.3 required Resistor marking; lines 4-4
 
@@ -10543,7 +10324,7 @@ Case unchecked_geometry (flagged): HRES.4 checks overlap only for Poly2
 already interacting Resistor and the resistor selectors; a completely
 missing Resistor mark cannot establish the intended HRES class.
 
-Layers involved: Resistor (62/0), Poly2 (30/0), RES_MK (110/5), Pplus
+All required layers: Resistor (62/0), Poly2 (30/0), RES_MK (110/5), Pplus
 (31/0), SAB (49/0).
 
 #### 12.3.1 unrelated circuit separation; lines 7-7
@@ -10574,9 +10355,10 @@ Case unchecked_geometry (flagged): GR.2 measures from GUARD_RING_MK, not
 every unrelated cross-layer distance from the actual ring metal; a
 mark/metal offset is not accounted for.
 
-Layers involved: GUARD_RING_MK (167/5), COMP (22/0), Nwell (21/0), Poly2
-(30/0), Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4 (46/0), Metal5
-(81/0).
+All required layers: GUARD_RING_MK (167/5).
+
+At least one of: COMP (22/0), Nwell (21/0), Poly2 (30/0), Metal1 (34/0),
+Metal2 (36/0), Metal3 (42/0), Metal4 (46/0), Metal5 (81/0).
 
 #### 12.4 required guard-ring mark; lines 4-4
 
@@ -10603,7 +10385,7 @@ Deck own: none.
 Case unchecked_geometry (flagged): GR.1 verifies existing marking geometry
 but cannot detect a wholly unmarked intended seal ring.
 
-Layers involved: GUARD_RING_MK (167/5), COMP (22/0).
+All required layers: GUARD_RING_MK (167/5), COMP (22/0).
 
 #### 14.6.1 item 1 30 um slot threshold; lines 4-4
 
@@ -10643,9 +10425,8 @@ Deck own: none.
 Case unchecked_geometry (flagged): mslot.rb uses morphology after removing
 via/mark keepouts; it does not establish every wider-than-30 um topology.
 
-Layers involved: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4
-(46/0), Metal5 (81/0), Metal1_Slot (34/3), Metal2_Slot (36/3), Metal3_Slot
-(42/3), Metal4_Slot (46/3), Metal5_Slot (81/3).
+At least one of: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4
+(46/0), Metal5 (81/0).
 
 #### 14.6.3 slot marking convention; lines 4-4
 
@@ -10688,7 +10469,7 @@ Case unchecked_geometry (flagged): Slot markers are read and their
 rectangular form is checked, but no process-layer hole generation or
 verification of the final slotted mask is performed.
 
-Layers involved: Metal1_Slot (34/3), Metal2_Slot (36/3), Metal3_Slot
+At least one of: Metal1_Slot (34/3), Metal2_Slot (36/3), Metal3_Slot
 (42/3), Metal4_Slot (46/3), Metal5_Slot (81/3).
 
 ### other_check
@@ -10725,15 +10506,11 @@ implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
 identification and comparison are left to LVS.
 
-Layers involved: DNWELL (12/0), COMP (22/0), Nwell (21/0), Dualgate
-(55/0), Poly2 (30/0), Nplus (32/0), Pplus (31/0), Resistor (62/0), ESD
-(24/0), SAB (49/0), FuseWindow_D (96/1), POLYFUSE (220/0), RES_MK (110/5),
-V5_XTOR (112/1), DIODE_MK (115/5), DRC_BJT (127/5), NAT (5/0), MOS_CAP_MK
-(166/5), ESD_MK (24/5), LVS_Source (100/8), EFUSE_MK (80/5), PLFUSE
-(125/5), MVSD (210/0), MVPSD (11/39), LDMOS_XTOR (226/0), Schottky_diode
-(241/0).
+All required layers: COMP (22/0), Poly2 (30/0), Nplus (32/0).
 
-Areas involved: 3.3V NMOS (Outside DNWELL).
+All required areas: 3.3V NMOS (Outside DNWELL).
+
+Exemption contexts: inside DNWELL.
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
@@ -10772,15 +10549,10 @@ implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
 identification and comparison are left to LVS.
 
-Layers involved: DNWELL (12/0), COMP (22/0), Nwell (21/0), LVPWELL
-(204/0), Dualgate (55/0), Poly2 (30/0), Nplus (32/0), Pplus (31/0),
-Resistor (62/0), ESD (24/0), SAB (49/0), FuseWindow_D (96/1), POLYFUSE
-(220/0), RES_MK (110/5), V5_XTOR (112/1), DIODE_MK (115/5), DRC_BJT
-(127/5), NAT (5/0), MOS_CAP_MK (166/5), ESD_MK (24/5), LVS_Source (100/8),
-EFUSE_MK (80/5), PLFUSE (125/5), MVSD (210/0), MVPSD (11/39), LDMOS_XTOR
-(226/0), Schottky_diode (241/0).
+All required layers: DNWELL (12/0), COMP (22/0), LVPWELL (204/0), Poly2
+(30/0), Nplus (32/0).
 
-Areas involved: 3.3V NMOS (Inside DNWELL).
+All required areas: 3.3V NMOS (Inside DNWELL).
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
@@ -10819,20 +10591,18 @@ implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
 identification and comparison are left to LVS.
 
-Layers involved: DNWELL (12/0), COMP (22/0), Nwell (21/0), LVPWELL
-(204/0), Dualgate (55/0), Poly2 (30/0), Nplus (32/0), Pplus (31/0),
-Resistor (62/0), ESD (24/0), SAB (49/0), FuseWindow_D (96/1), POLYFUSE
-(220/0), RES_MK (110/5), V5_XTOR (112/1), DIODE_MK (115/5), DRC_BJT
-(127/5), NAT (5/0), MOS_CAP_MK (166/5), ESD_MK (24/5), LVS_Source (100/8),
-EFUSE_MK (80/5), PLFUSE (125/5), MVSD (210/0), MVPSD (11/39), LDMOS_XTOR
-(226/0), Schottky_diode (241/0).
+All required layers: COMP (22/0), Poly2 (30/0), Pplus (31/0), Nwell
+(21/0).
 
-Areas involved: 3.3V PMOS (Outside DNWELL).
+All required areas: 3.3V PMOS (Outside DNWELL).
+
+Exemption contexts: inside DNWELL.
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
 constrained column and does not infer a device merely from a missing
-marker.
+marker. NWLL in the source truth table is a typo for NWELL; the asserted
+value requires Nwell.
 
 #### CSV record 9, 3.3V PMOS (Inside DNWELL)
 
@@ -10866,15 +10636,10 @@ implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
 identification and comparison are left to LVS.
 
-Layers involved: DNWELL (12/0), COMP (22/0), LVPWELL (204/0), Dualgate
-(55/0), Poly2 (30/0), Nplus (32/0), Pplus (31/0), Resistor (62/0), ESD
-(24/0), SAB (49/0), FuseWindow_D (96/1), POLYFUSE (220/0), RES_MK (110/5),
-V5_XTOR (112/1), DIODE_MK (115/5), DRC_BJT (127/5), NAT (5/0), MOS_CAP_MK
-(166/5), ESD_MK (24/5), LVS_Source (100/8), EFUSE_MK (80/5), PLFUSE
-(125/5), MVSD (210/0), MVPSD (11/39), LDMOS_XTOR (226/0), Schottky_diode
-(241/0).
+All required layers: DNWELL (12/0), COMP (22/0), Poly2 (30/0), Pplus
+(31/0).
 
-Areas involved: 3.3V PMOS (Inside DNWELL).
+All required areas: 3.3V PMOS (Inside DNWELL).
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
@@ -10913,15 +10678,9 @@ implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
 identification and comparison are left to LVS.
 
-Layers involved: DNWELL (12/0), COMP (22/0), Nwell (21/0), LVPWELL
-(204/0), Dualgate (55/0), Poly2 (30/0), Nplus (32/0), Pplus (31/0),
-Resistor (62/0), ESD (24/0), SAB (49/0), FuseWindow_D (96/1), POLYFUSE
-(220/0), RES_MK (110/5), V5_XTOR (112/1), DIODE_MK (115/5), DRC_BJT
-(127/5), NAT (5/0), MOS_CAP_MK (166/5), ESD_MK (24/5), LVS_Source (100/8),
-EFUSE_MK (80/5), PLFUSE (125/5), MVSD (210/0), MVPSD (11/39), LDMOS_XTOR
-(226/0), Schottky_diode (241/0).
+All required layers: COMP (22/0), Poly2 (30/0), Nplus (32/0), NAT (5/0).
 
-Areas involved: 3.3V native Vt NMOS.
+All required areas: 3.3V native Vt NMOS.
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
@@ -10960,15 +10719,12 @@ implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
 identification and comparison are left to LVS.
 
-Layers involved: DNWELL (12/0), COMP (22/0), Nwell (21/0), Dualgate
-(55/0), Poly2 (30/0), Nplus (32/0), Pplus (31/0), Resistor (62/0), ESD
-(24/0), SAB (49/0), FuseWindow_D (96/1), POLYFUSE (220/0), RES_MK (110/5),
-V5_XTOR (112/1), DIODE_MK (115/5), DRC_BJT (127/5), NAT (5/0), MOS_CAP_MK
-(166/5), ESD_MK (24/5), LVS_Source (100/8), EFUSE_MK (80/5), PLFUSE
-(125/5), MVSD (210/0), MVPSD (11/39), LDMOS_XTOR (226/0), Schottky_diode
-(241/0).
+All required layers: COMP (22/0), Dualgate (55/0), Poly2 (30/0), Nplus
+(32/0).
 
-Areas involved: 6V NMOS (Outside DNWELL).
+All required areas: 6V NMOS (Outside DNWELL).
+
+Exemption contexts: inside DNWELL.
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
@@ -11007,15 +10763,10 @@ implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
 identification and comparison are left to LVS.
 
-Layers involved: DNWELL (12/0), COMP (22/0), Nwell (21/0), LVPWELL
-(204/0), Dualgate (55/0), Poly2 (30/0), Nplus (32/0), Pplus (31/0),
-Resistor (62/0), ESD (24/0), SAB (49/0), FuseWindow_D (96/1), POLYFUSE
-(220/0), RES_MK (110/5), V5_XTOR (112/1), DIODE_MK (115/5), DRC_BJT
-(127/5), NAT (5/0), MOS_CAP_MK (166/5), ESD_MK (24/5), LVS_Source (100/8),
-EFUSE_MK (80/5), PLFUSE (125/5), MVSD (210/0), MVPSD (11/39), LDMOS_XTOR
-(226/0), Schottky_diode (241/0).
+All required layers: DNWELL (12/0), COMP (22/0), LVPWELL (204/0), Dualgate
+(55/0), Poly2 (30/0), Nplus (32/0).
 
-Areas involved: 6V NMOS (Inside DNWELL).
+All required areas: 6V NMOS (Inside DNWELL).
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
@@ -11054,20 +10805,18 @@ implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
 identification and comparison are left to LVS.
 
-Layers involved: DNWELL (12/0), COMP (22/0), Nwell (21/0), LVPWELL
-(204/0), Dualgate (55/0), Poly2 (30/0), Nplus (32/0), Pplus (31/0),
-Resistor (62/0), ESD (24/0), SAB (49/0), FuseWindow_D (96/1), POLYFUSE
-(220/0), RES_MK (110/5), V5_XTOR (112/1), DIODE_MK (115/5), DRC_BJT
-(127/5), NAT (5/0), MOS_CAP_MK (166/5), ESD_MK (24/5), LVS_Source (100/8),
-EFUSE_MK (80/5), PLFUSE (125/5), MVSD (210/0), MVPSD (11/39), LDMOS_XTOR
-(226/0), Schottky_diode (241/0).
+All required layers: COMP (22/0), Dualgate (55/0), Poly2 (30/0), Pplus
+(31/0), Nwell (21/0).
 
-Areas involved: 6V PMOS (Outside DNWELL).
+All required areas: 6V PMOS (Outside DNWELL).
+
+Exemption contexts: inside DNWELL.
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
 constrained column and does not infer a device merely from a missing
-marker.
+marker. NWLL in the source truth table is a typo for NWELL; the asserted
+value requires Nwell.
 
 #### CSV record 14, 6V PMOS (Inside DNWELL)
 
@@ -11101,15 +10850,10 @@ implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
 identification and comparison are left to LVS.
 
-Layers involved: DNWELL (12/0), COMP (22/0), LVPWELL (204/0), Dualgate
-(55/0), Poly2 (30/0), Nplus (32/0), Pplus (31/0), Resistor (62/0), ESD
-(24/0), SAB (49/0), FuseWindow_D (96/1), POLYFUSE (220/0), RES_MK (110/5),
-V5_XTOR (112/1), DIODE_MK (115/5), DRC_BJT (127/5), NAT (5/0), MOS_CAP_MK
-(166/5), ESD_MK (24/5), LVS_Source (100/8), EFUSE_MK (80/5), PLFUSE
-(125/5), MVSD (210/0), MVPSD (11/39), LDMOS_XTOR (226/0), Schottky_diode
-(241/0).
+All required layers: DNWELL (12/0), COMP (22/0), Dualgate (55/0), Poly2
+(30/0), Pplus (31/0).
 
-Areas involved: 6V PMOS (Inside DNWELL).
+All required areas: 6V PMOS (Inside DNWELL).
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
@@ -11148,15 +10892,10 @@ implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
 identification and comparison are left to LVS.
 
-Layers involved: DNWELL (12/0), COMP (22/0), Nwell (21/0), LVPWELL
-(204/0), Dualgate (55/0), Poly2 (30/0), Nplus (32/0), Pplus (31/0),
-Resistor (62/0), ESD (24/0), SAB (49/0), FuseWindow_D (96/1), POLYFUSE
-(220/0), RES_MK (110/5), V5_XTOR (112/1), DIODE_MK (115/5), DRC_BJT
-(127/5), NAT (5/0), MOS_CAP_MK (166/5), ESD_MK (24/5), LVS_Source (100/8),
-EFUSE_MK (80/5), PLFUSE (125/5), MVSD (210/0), MVPSD (11/39), LDMOS_XTOR
-(226/0), Schottky_diode (241/0).
+All required layers: COMP (22/0), Dualgate (55/0), Poly2 (30/0), Nplus
+(32/0), NAT (5/0).
 
-Areas involved: 6V native Vt NMOS.
+All required areas: 6V native Vt NMOS.
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
@@ -11195,15 +10934,12 @@ implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
 identification and comparison are left to LVS.
 
-Layers involved: DNWELL (12/0), COMP (22/0), Nwell (21/0), Dualgate
-(55/0), Poly2 (30/0), Nplus (32/0), Pplus (31/0), Resistor (62/0), ESD
-(24/0), SAB (49/0), FuseWindow_D (96/1), POLYFUSE (220/0), RES_MK (110/5),
-V5_XTOR (112/1), DIODE_MK (115/5), DRC_BJT (127/5), NAT (5/0), MOS_CAP_MK
-(166/5), ESD_MK (24/5), LVS_Source (100/8), EFUSE_MK (80/5), PLFUSE
-(125/5), MVSD (210/0), MVPSD (11/39), LDMOS_XTOR (226/0), Schottky_diode
-(241/0).
+All required layers: COMP (22/0), Dualgate (55/0), Poly2 (30/0), Nplus
+(32/0), V5_XTOR (112/1).
 
-Areas involved: 5V NMOS (Outside DNWELL).
+All required areas: 5V NMOS (Outside DNWELL).
+
+Exemption contexts: inside DNWELL.
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
@@ -11242,15 +10978,10 @@ implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
 identification and comparison are left to LVS.
 
-Layers involved: DNWELL (12/0), COMP (22/0), Nwell (21/0), LVPWELL
-(204/0), Dualgate (55/0), Poly2 (30/0), Nplus (32/0), Pplus (31/0),
-Resistor (62/0), ESD (24/0), SAB (49/0), FuseWindow_D (96/1), POLYFUSE
-(220/0), RES_MK (110/5), V5_XTOR (112/1), DIODE_MK (115/5), DRC_BJT
-(127/5), NAT (5/0), MOS_CAP_MK (166/5), ESD_MK (24/5), LVS_Source (100/8),
-EFUSE_MK (80/5), PLFUSE (125/5), MVSD (210/0), MVPSD (11/39), LDMOS_XTOR
-(226/0), Schottky_diode (241/0).
+All required layers: DNWELL (12/0), COMP (22/0), LVPWELL (204/0), Dualgate
+(55/0), Poly2 (30/0), Nplus (32/0), V5_XTOR (112/1).
 
-Areas involved: 5V NMOS (Inside DNWELL).
+All required areas: 5V NMOS (Inside DNWELL).
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
@@ -11289,20 +11020,18 @@ implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
 identification and comparison are left to LVS.
 
-Layers involved: DNWELL (12/0), COMP (22/0), Nwell (21/0), LVPWELL
-(204/0), Dualgate (55/0), Poly2 (30/0), Nplus (32/0), Pplus (31/0),
-Resistor (62/0), ESD (24/0), SAB (49/0), FuseWindow_D (96/1), POLYFUSE
-(220/0), RES_MK (110/5), V5_XTOR (112/1), DIODE_MK (115/5), DRC_BJT
-(127/5), NAT (5/0), MOS_CAP_MK (166/5), ESD_MK (24/5), LVS_Source (100/8),
-EFUSE_MK (80/5), PLFUSE (125/5), MVSD (210/0), MVPSD (11/39), LDMOS_XTOR
-(226/0), Schottky_diode (241/0).
+All required layers: COMP (22/0), Dualgate (55/0), Poly2 (30/0), Pplus
+(31/0), V5_XTOR (112/1), Nwell (21/0).
 
-Areas involved: 5V PMOS (Outside DNWELL).
+All required areas: 5V PMOS (Outside DNWELL).
+
+Exemption contexts: inside DNWELL.
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
 constrained column and does not infer a device merely from a missing
-marker.
+marker. NWLL in the source truth table is a typo for NWELL; the asserted
+value requires Nwell.
 
 #### CSV record 19, 5V PMOS (Inside DNWELL)
 
@@ -11336,15 +11065,10 @@ implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
 identification and comparison are left to LVS.
 
-Layers involved: DNWELL (12/0), COMP (22/0), LVPWELL (204/0), Dualgate
-(55/0), Poly2 (30/0), Nplus (32/0), Pplus (31/0), Resistor (62/0), ESD
-(24/0), SAB (49/0), FuseWindow_D (96/1), POLYFUSE (220/0), RES_MK (110/5),
-V5_XTOR (112/1), DIODE_MK (115/5), DRC_BJT (127/5), NAT (5/0), MOS_CAP_MK
-(166/5), ESD_MK (24/5), LVS_Source (100/8), EFUSE_MK (80/5), PLFUSE
-(125/5), MVSD (210/0), MVPSD (11/39), LDMOS_XTOR (226/0), Schottky_diode
-(241/0).
+All required layers: DNWELL (12/0), COMP (22/0), Dualgate (55/0), Poly2
+(30/0), Pplus (31/0), V5_XTOR (112/1).
 
-Areas involved: 5V PMOS (Inside DNWELL).
+All required areas: 5V PMOS (Inside DNWELL).
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
@@ -11381,15 +11105,10 @@ implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
 identification and comparison are left to LVS.
 
-Layers involved: DNWELL (12/0), COMP (22/0), Nwell (21/0), LVPWELL
-(204/0), Dualgate (55/0), Poly2 (30/0), Nplus (32/0), Pplus (31/0),
-Resistor (62/0), ESD (24/0), SAB (49/0), FuseWindow_D (96/1), POLYFUSE
-(220/0), RES_MK (110/5), V5_XTOR (112/1), DRC_BJT (127/5), NAT (5/0),
-MOS_CAP_MK (166/5), ESD_MK (24/5), LVS_Source (100/8), EFUSE_MK (80/5),
-PLFUSE (125/5), MVSD (210/0), MVPSD (11/39), LDMOS_XTOR (226/0),
-Schottky_diode (241/0).
+All required layers: COMP (22/0), Dualgate (55/0), Poly2 (30/0), Nplus
+(32/0), MVSD (210/0), LDMOS_XTOR (226/0).
 
-Areas involved: 10V LDNMOS.
+All required areas: 10V LDNMOS.
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
@@ -11426,15 +11145,10 @@ implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
 identification and comparison are left to LVS.
 
-Layers involved: DNWELL (12/0), COMP (22/0), Nwell (21/0), LVPWELL
-(204/0), Dualgate (55/0), Poly2 (30/0), Nplus (32/0), Pplus (31/0),
-Resistor (62/0), ESD (24/0), SAB (49/0), FuseWindow_D (96/1), POLYFUSE
-(220/0), RES_MK (110/5), V5_XTOR (112/1), DRC_BJT (127/5), NAT (5/0),
-MOS_CAP_MK (166/5), ESD_MK (24/5), LVS_Source (100/8), EFUSE_MK (80/5),
-PLFUSE (125/5), MVSD (210/0), MVPSD (11/39), LDMOS_XTOR (226/0),
-Schottky_diode (241/0).
+All required layers: DNWELL (12/0), COMP (22/0), Dualgate (55/0), Poly2
+(30/0), Pplus (31/0), MVPSD (11/39), LDMOS_XTOR (226/0).
 
-Areas involved: 10V LDPMOS.
+All required areas: 10V LDPMOS.
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
@@ -11473,20 +11187,16 @@ implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
 identification and comparison are left to LVS.
 
-Layers involved: DNWELL (12/0), COMP (22/0), Nwell (21/0), LVPWELL
-(204/0), Dualgate (55/0), Poly2 (30/0), Nplus (32/0), Pplus (31/0),
-Resistor (62/0), ESD (24/0), SAB (49/0), FuseWindow_D (96/1), POLYFUSE
-(220/0), RES_MK (110/5), V5_XTOR (112/1), DIODE_MK (115/5), DRC_BJT
-(127/5), NAT (5/0), MOS_CAP_MK (166/5), ESD_MK (24/5), LVS_Source (100/8),
-WELL_DIODE_MK (153/51), EFUSE_MK (80/5), PLFUSE (125/5), MVSD (210/0),
-MVPSD (11/39), LDMOS_XTOR (226/0), Schottky_diode (241/0).
+All required layers: COMP (22/0), Nplus (32/0), Pplus (31/0), DRC_BJT
+(127/5), Nwell (21/0).
 
-Areas involved: VPNP (Psub as collector).
+All required areas: VPNP (Psub as collector).
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
 constrained column and does not infer a device merely from a missing
-marker.
+marker. NWLL in the source truth table is a typo for NWELL; the asserted
+value requires Nwell.
 
 #### CSV record 24, VNPN (Isolated collector)
 
@@ -11520,15 +11230,10 @@ implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
 identification and comparison are left to LVS.
 
-Layers involved: DNWELL (12/0), COMP (22/0), Nwell (21/0), LVPWELL
-(204/0), Dualgate (55/0), Poly2 (30/0), Nplus (32/0), Pplus (31/0),
-Resistor (62/0), ESD (24/0), SAB (49/0), FuseWindow_D (96/1), POLYFUSE
-(220/0), RES_MK (110/5), V5_XTOR (112/1), DIODE_MK (115/5), DRC_BJT
-(127/5), NAT (5/0), MOS_CAP_MK (166/5), ESD_MK (24/5), LVS_Source (100/8),
-WELL_DIODE_MK (153/51), EFUSE_MK (80/5), PLFUSE (125/5), MVSD (210/0),
-MVPSD (11/39), LDMOS_XTOR (226/0), Schottky_diode (241/0).
+All required layers: DNWELL (12/0), COMP (22/0), LVPWELL (204/0), Nplus
+(32/0), Pplus (31/0), DRC_BJT (127/5).
 
-Areas involved: VNPN (Isolated collector).
+All required areas: VNPN (Isolated collector).
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
@@ -11566,14 +11271,10 @@ implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
 identification and comparison are left to LVS.
 
-Layers involved: COMP (22/0), Nwell (21/0), LVPWELL (204/0), Dualgate
-(55/0), Poly2 (30/0), Nplus (32/0), Pplus (31/0), Resistor (62/0), ESD
-(24/0), SAB (49/0), FuseWindow_D (96/1), POLYFUSE (220/0), RES_MK (110/5),
-V5_XTOR (112/1), DIODE_MK (115/5), DRC_BJT (127/5), NAT (5/0), MOS_CAP_MK
-(166/5), EFUSE_MK (80/5), PLFUSE (125/5), MVSD (210/0), MVPSD (11/39),
-LDMOS_XTOR (226/0), Schottky_diode (241/0).
+All required layers: COMP (22/0), LVPWELL (204/0), Nplus (32/0), Pplus
+(31/0), DIODE_MK (115/5).
 
-Areas involved: N+/LVPWELL (3.3V area).
+All required areas: N+/LVPWELL (3.3V area).
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
@@ -11611,14 +11312,10 @@ implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
 identification and comparison are left to LVS.
 
-Layers involved: COMP (22/0), Nwell (21/0), LVPWELL (204/0), Dualgate
-(55/0), Poly2 (30/0), Nplus (32/0), Pplus (31/0), Resistor (62/0), ESD
-(24/0), SAB (49/0), FuseWindow_D (96/1), POLYFUSE (220/0), RES_MK (110/5),
-DIODE_MK (115/5), DRC_BJT (127/5), NAT (5/0), MOS_CAP_MK (166/5), EFUSE_MK
-(80/5), PLFUSE (125/5), MVSD (210/0), MVPSD (11/39), LDMOS_XTOR (226/0),
-Schottky_diode (241/0).
+All required layers: COMP (22/0), LVPWELL (204/0), Dualgate (55/0), Nplus
+(32/0), Pplus (31/0), DIODE_MK (115/5).
 
-Areas involved: N+/LVPWELL (5V/6V area).
+All required areas: N+/LVPWELL (5V/6V area).
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
@@ -11656,19 +11353,16 @@ implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
 identification and comparison are left to LVS.
 
-Layers involved: COMP (22/0), Nwell (21/0), LVPWELL (204/0), Dualgate
-(55/0), Poly2 (30/0), Nplus (32/0), Pplus (31/0), Resistor (62/0), ESD
-(24/0), SAB (49/0), FuseWindow_D (96/1), POLYFUSE (220/0), RES_MK (110/5),
-V5_XTOR (112/1), DIODE_MK (115/5), DRC_BJT (127/5), NAT (5/0), MOS_CAP_MK
-(166/5), EFUSE_MK (80/5), PLFUSE (125/5), MVSD (210/0), MVPSD (11/39),
-LDMOS_XTOR (226/0), Schottky_diode (241/0).
+All required layers: COMP (22/0), Nplus (32/0), Pplus (31/0), DIODE_MK
+(115/5), Nwell (21/0).
 
-Areas involved: P+/Nwell (3.3V area).
+All required areas: P+/Nwell (3.3V area).
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
 constrained column and does not infer a device merely from a missing
-marker.
+marker. NWLL in the source truth table is a typo for NWELL; the asserted
+value requires Nwell.
 
 #### CSV record 29, P+/Nwell (5V/6V area)
 
@@ -11701,19 +11395,16 @@ implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
 identification and comparison are left to LVS.
 
-Layers involved: COMP (22/0), Nwell (21/0), LVPWELL (204/0), Dualgate
-(55/0), Poly2 (30/0), Nplus (32/0), Pplus (31/0), Resistor (62/0), ESD
-(24/0), SAB (49/0), FuseWindow_D (96/1), POLYFUSE (220/0), RES_MK (110/5),
-DIODE_MK (115/5), DRC_BJT (127/5), NAT (5/0), MOS_CAP_MK (166/5), EFUSE_MK
-(80/5), PLFUSE (125/5), MVSD (210/0), MVPSD (11/39), LDMOS_XTOR (226/0),
-Schottky_diode (241/0).
+All required layers: COMP (22/0), Dualgate (55/0), Nplus (32/0), Pplus
+(31/0), DIODE_MK (115/5), Nwell (21/0).
 
-Areas involved: P+/Nwell (5V/6V area).
+All required areas: P+/Nwell (5V/6V area).
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
 constrained column and does not infer a device merely from a missing
-marker.
+marker. NWLL in the source truth table is a typo for NWELL; the asserted
+value requires Nwell.
 
 #### CSV record 30, Nwell/Psub (3.3V area)
 
@@ -11746,20 +11437,16 @@ implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
 identification and comparison are left to LVS.
 
-Layers involved: DNWELL (12/0), COMP (22/0), Nwell (21/0), LVPWELL
-(204/0), Dualgate (55/0), Poly2 (30/0), Nplus (32/0), Pplus (31/0),
-Resistor (62/0), ESD (24/0), SAB (49/0), FuseWindow_D (96/1), POLYFUSE
-(220/0), RES_MK (110/5), V5_XTOR (112/1), DRC_BJT (127/5), NAT (5/0),
-MOS_CAP_MK (166/5), WELL_DIODE_MK (153/51), EFUSE_MK (80/5), PLFUSE
-(125/5), MVSD (210/0), MVPSD (11/39), LDMOS_XTOR (226/0), Schottky_diode
-(241/0).
+All required layers: COMP (22/0), Nplus (32/0), Pplus (31/0),
+WELL_DIODE_MK (153/51), Nwell (21/0).
 
-Areas involved: Nwell/Psub (3.3V area).
+All required areas: Nwell/Psub (3.3V area).
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
 constrained column and does not infer a device merely from a missing
-marker.
+marker. NWLL in the source truth table is a typo for NWELL; the asserted
+value requires Nwell.
 
 #### CSV record 31, Nwell/Psub (5V/6V area)
 
@@ -11792,19 +11479,16 @@ implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
 identification and comparison are left to LVS.
 
-Layers involved: DNWELL (12/0), COMP (22/0), Nwell (21/0), LVPWELL
-(204/0), Dualgate (55/0), Poly2 (30/0), Nplus (32/0), Pplus (31/0),
-Resistor (62/0), ESD (24/0), SAB (49/0), FuseWindow_D (96/1), POLYFUSE
-(220/0), RES_MK (110/5), DRC_BJT (127/5), NAT (5/0), MOS_CAP_MK (166/5),
-WELL_DIODE_MK (153/51), EFUSE_MK (80/5), PLFUSE (125/5), MVSD (210/0),
-MVPSD (11/39), LDMOS_XTOR (226/0), Schottky_diode (241/0).
+All required layers: COMP (22/0), Dualgate (55/0), Nplus (32/0), Pplus
+(31/0), WELL_DIODE_MK (153/51), Nwell (21/0).
 
-Areas involved: Nwell/Psub (5V/6V area).
+All required areas: Nwell/Psub (5V/6V area).
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
 constrained column and does not infer a device merely from a missing
-marker.
+marker. NWLL in the source truth table is a typo for NWELL; the asserted
+value requires Nwell.
 
 #### CSV record 32, LVPWELL/DNWELL (3.3V area)
 
@@ -11837,15 +11521,10 @@ implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
 identification and comparison are left to LVS.
 
-Layers involved: DNWELL (12/0), COMP (22/0), Nwell (21/0), LVPWELL
-(204/0), Dualgate (55/0), Poly2 (30/0), Nplus (32/0), Pplus (31/0),
-Resistor (62/0), ESD (24/0), SAB (49/0), FuseWindow_D (96/1), POLYFUSE
-(220/0), RES_MK (110/5), V5_XTOR (112/1), DRC_BJT (127/5), NAT (5/0),
-MOS_CAP_MK (166/5), WELL_DIODE_MK (153/51), EFUSE_MK (80/5), PLFUSE
-(125/5), MVSD (210/0), MVPSD (11/39), LDMOS_XTOR (226/0), Schottky_diode
-(241/0).
+All required layers: DNWELL (12/0), COMP (22/0), LVPWELL (204/0), Nplus
+(32/0), Pplus (31/0), WELL_DIODE_MK (153/51).
 
-Areas involved: LVPWELL/DNWELL (3.3V area).
+All required areas: LVPWELL/DNWELL (3.3V area).
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
@@ -11883,14 +11562,10 @@ implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
 identification and comparison are left to LVS.
 
-Layers involved: DNWELL (12/0), COMP (22/0), Nwell (21/0), LVPWELL
-(204/0), Dualgate (55/0), Poly2 (30/0), Nplus (32/0), Pplus (31/0),
-Resistor (62/0), ESD (24/0), SAB (49/0), FuseWindow_D (96/1), POLYFUSE
-(220/0), RES_MK (110/5), DRC_BJT (127/5), NAT (5/0), MOS_CAP_MK (166/5),
-WELL_DIODE_MK (153/51), EFUSE_MK (80/5), PLFUSE (125/5), MVSD (210/0),
-MVPSD (11/39), LDMOS_XTOR (226/0), Schottky_diode (241/0).
+All required layers: DNWELL (12/0), COMP (22/0), LVPWELL (204/0), Dualgate
+(55/0), Nplus (32/0), Pplus (31/0), WELL_DIODE_MK (153/51).
 
-Areas involved: LVPWELL/DNWELL (5V/6V area).
+All required areas: LVPWELL/DNWELL (5V/6V area).
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
@@ -11928,20 +11603,16 @@ implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
 identification and comparison are left to LVS.
 
-Layers involved: DNWELL (12/0), COMP (22/0), Nwell (21/0), LVPWELL
-(204/0), Dualgate (55/0), Poly2 (30/0), Nplus (32/0), Pplus (31/0),
-Resistor (62/0), ESD (24/0), SAB (49/0), FuseWindow_D (96/1), POLYFUSE
-(220/0), RES_MK (110/5), V5_XTOR (112/1), DRC_BJT (127/5), NAT (5/0),
-MOS_CAP_MK (166/5), WELL_DIODE_MK (153/51), EFUSE_MK (80/5), PLFUSE
-(125/5), MVSD (210/0), MVPSD (11/39), LDMOS_XTOR (226/0), Schottky_diode
-(241/0).
+All required layers: DNWELL (12/0), COMP (22/0), Nplus (32/0), Pplus
+(31/0), WELL_DIODE_MK (153/51), Nwell (21/0).
 
-Areas involved: DNWELL/Psub (3.3V area).
+All required areas: DNWELL/Psub (3.3V area).
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
 constrained column and does not infer a device merely from a missing
-marker.
+marker. NWLL in the source truth table is a typo for NWELL; the asserted
+value requires Nwell.
 
 #### CSV record 35, DNWELL/Psub (5V/6V area)
 
@@ -11974,19 +11645,16 @@ implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
 identification and comparison are left to LVS.
 
-Layers involved: DNWELL (12/0), COMP (22/0), Nwell (21/0), LVPWELL
-(204/0), Dualgate (55/0), Poly2 (30/0), Nplus (32/0), Pplus (31/0),
-Resistor (62/0), ESD (24/0), SAB (49/0), FuseWindow_D (96/1), POLYFUSE
-(220/0), RES_MK (110/5), DRC_BJT (127/5), NAT (5/0), MOS_CAP_MK (166/5),
-WELL_DIODE_MK (153/51), EFUSE_MK (80/5), PLFUSE (125/5), MVSD (210/0),
-MVPSD (11/39), LDMOS_XTOR (226/0).
+All required layers: DNWELL (12/0), COMP (22/0), Dualgate (55/0), Nplus
+(32/0), Pplus (31/0), WELL_DIODE_MK (153/51), Nwell (21/0).
 
-Areas involved: DNWELL/Psub (5V/6V area).
+All required areas: DNWELL/Psub (5V/6V area).
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
 constrained column and does not infer a device merely from a missing
-marker.
+marker. NWLL in the source truth table is a typo for NWELL; the asserted
+value requires Nwell.
 
 #### CSV record 38, N+ Diffusion Unsalicided Rs (Outside DNWELL)
 
@@ -12020,14 +11688,12 @@ implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
 identification and comparison are left to LVS.
 
-Layers involved: DNWELL (12/0), COMP (22/0), Nwell (21/0), Dualgate
-(55/0), Poly2 (30/0), Nplus (32/0), Pplus (31/0), Resistor (62/0), ESD
-(24/0), SAB (49/0), FuseWindow_D (96/1), POLYFUSE (220/0), RES_MK (110/5),
-DIODE_MK (115/5), DRC_BJT (127/5), NAT (5/0), MOS_CAP_MK (166/5), ESD_MK
-(24/5), LVS_Source (100/8), EFUSE_MK (80/5), PLFUSE (125/5), MVSD (210/0),
-MVPSD (11/39), LDMOS_XTOR (226/0), Schottky_diode (241/0).
+All required layers: COMP (22/0), Nplus (32/0), SAB (49/0), RES_MK
+(110/5).
 
-Areas involved: N+ Diffusion Unsalicided Rs (Outside DNWELL).
+All required areas: N+ Diffusion Unsalicided Rs (Outside DNWELL).
+
+Exemption contexts: inside DNWELL.
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
@@ -12066,20 +11732,18 @@ implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
 identification and comparison are left to LVS.
 
-Layers involved: DNWELL (12/0), COMP (22/0), Nwell (21/0), LVPWELL
-(204/0), Dualgate (55/0), Poly2 (30/0), Nplus (32/0), Pplus (31/0),
-Resistor (62/0), ESD (24/0), SAB (49/0), FuseWindow_D (96/1), POLYFUSE
-(220/0), RES_MK (110/5), DIODE_MK (115/5), DRC_BJT (127/5), NAT (5/0),
-MOS_CAP_MK (166/5), ESD_MK (24/5), LVS_Source (100/8), EFUSE_MK (80/5),
-PLFUSE (125/5), MVSD (210/0), MVPSD (11/39), LDMOS_XTOR (226/0),
-Schottky_diode (241/0).
+All required layers: COMP (22/0), Pplus (31/0), SAB (49/0), RES_MK
+(110/5), Nwell (21/0).
 
-Areas involved: P+ Diffusion Unsalicided Rs (Outside DNWELL).
+All required areas: P+ Diffusion Unsalicided Rs (Outside DNWELL).
+
+Exemption contexts: inside DNWELL.
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
 constrained column and does not infer a device merely from a missing
-marker.
+marker. NWLL in the source truth table is a typo for NWELL; the asserted
+value requires Nwell.
 
 #### CSV record 40, N+ Diffusion Salicided Rs (Outside DNWELL)
 
@@ -12113,14 +11777,11 @@ implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
 identification and comparison are left to LVS.
 
-Layers involved: DNWELL (12/0), COMP (22/0), Nwell (21/0), Dualgate
-(55/0), Poly2 (30/0), Nplus (32/0), Pplus (31/0), Resistor (62/0), ESD
-(24/0), SAB (49/0), FuseWindow_D (96/1), POLYFUSE (220/0), RES_MK (110/5),
-DIODE_MK (115/5), DRC_BJT (127/5), NAT (5/0), MOS_CAP_MK (166/5), ESD_MK
-(24/5), LVS_Source (100/8), EFUSE_MK (80/5), PLFUSE (125/5), MVSD (210/0),
-MVPSD (11/39), LDMOS_XTOR (226/0), Schottky_diode (241/0).
+All required layers: COMP (22/0), Nplus (32/0), RES_MK (110/5).
 
-Areas involved: N+ Diffusion Salicided Rs (Outside DNWELL).
+All required areas: N+ Diffusion Salicided Rs (Outside DNWELL).
+
+Exemption contexts: inside DNWELL.
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
@@ -12159,20 +11820,18 @@ implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
 identification and comparison are left to LVS.
 
-Layers involved: DNWELL (12/0), COMP (22/0), Nwell (21/0), LVPWELL
-(204/0), Dualgate (55/0), Poly2 (30/0), Nplus (32/0), Pplus (31/0),
-Resistor (62/0), ESD (24/0), SAB (49/0), FuseWindow_D (96/1), POLYFUSE
-(220/0), RES_MK (110/5), DIODE_MK (115/5), DRC_BJT (127/5), NAT (5/0),
-MOS_CAP_MK (166/5), ESD_MK (24/5), LVS_Source (100/8), EFUSE_MK (80/5),
-PLFUSE (125/5), MVSD (210/0), MVPSD (11/39), LDMOS_XTOR (226/0),
-Schottky_diode (241/0).
+All required layers: COMP (22/0), Pplus (31/0), RES_MK (110/5), Nwell
+(21/0).
 
-Areas involved: P+ Diffusion Salicided Rs (Outside DNWELL).
+All required areas: P+ Diffusion Salicided Rs (Outside DNWELL).
+
+Exemption contexts: inside DNWELL.
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
 constrained column and does not infer a device merely from a missing
-marker.
+marker. NWLL in the source truth table is a typo for NWELL; the asserted
+value requires Nwell.
 
 #### CSV record 42, N+ Diffusion Unsalicided Rs (Intside DNWELL)
 
@@ -12206,15 +11865,10 @@ implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
 identification and comparison are left to LVS.
 
-Layers involved: DNWELL (12/0), COMP (22/0), Nwell (21/0), LVPWELL
-(204/0), Dualgate (55/0), Poly2 (30/0), Nplus (32/0), Pplus (31/0),
-Resistor (62/0), ESD (24/0), SAB (49/0), FuseWindow_D (96/1), POLYFUSE
-(220/0), RES_MK (110/5), DIODE_MK (115/5), DRC_BJT (127/5), NAT (5/0),
-MOS_CAP_MK (166/5), ESD_MK (24/5), LVS_Source (100/8), EFUSE_MK (80/5),
-PLFUSE (125/5), MVSD (210/0), MVPSD (11/39), LDMOS_XTOR (226/0),
-Schottky_diode (241/0).
+All required layers: DNWELL (12/0), COMP (22/0), LVPWELL (204/0), Nplus
+(32/0), SAB (49/0), RES_MK (110/5).
 
-Areas involved: N+ Diffusion Unsalicided Rs (Intside DNWELL).
+All required areas: N+ Diffusion Unsalicided Rs (Intside DNWELL).
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
@@ -12253,14 +11907,10 @@ implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
 identification and comparison are left to LVS.
 
-Layers involved: DNWELL (12/0), COMP (22/0), LVPWELL (204/0), Dualgate
-(55/0), Poly2 (30/0), Nplus (32/0), Pplus (31/0), Resistor (62/0), ESD
-(24/0), SAB (49/0), FuseWindow_D (96/1), POLYFUSE (220/0), RES_MK (110/5),
-DIODE_MK (115/5), DRC_BJT (127/5), NAT (5/0), MOS_CAP_MK (166/5), ESD_MK
-(24/5), LVS_Source (100/8), EFUSE_MK (80/5), PLFUSE (125/5), MVSD (210/0),
-MVPSD (11/39), LDMOS_XTOR (226/0), Schottky_diode (241/0).
+All required layers: DNWELL (12/0), COMP (22/0), Pplus (31/0), SAB (49/0),
+RES_MK (110/5).
 
-Areas involved: P+ Diffusion Unsalicided Rs (Intside DNWELL).
+All required areas: P+ Diffusion Unsalicided Rs (Intside DNWELL).
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
@@ -12299,15 +11949,10 @@ implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
 identification and comparison are left to LVS.
 
-Layers involved: DNWELL (12/0), COMP (22/0), Nwell (21/0), LVPWELL
-(204/0), Dualgate (55/0), Poly2 (30/0), Nplus (32/0), Pplus (31/0),
-Resistor (62/0), ESD (24/0), SAB (49/0), FuseWindow_D (96/1), POLYFUSE
-(220/0), RES_MK (110/5), DIODE_MK (115/5), DRC_BJT (127/5), NAT (5/0),
-MOS_CAP_MK (166/5), ESD_MK (24/5), LVS_Source (100/8), EFUSE_MK (80/5),
-PLFUSE (125/5), MVSD (210/0), MVPSD (11/39), LDMOS_XTOR (226/0),
-Schottky_diode (241/0).
+All required layers: DNWELL (12/0), COMP (22/0), LVPWELL (204/0), Nplus
+(32/0), RES_MK (110/5).
 
-Areas involved: N+ Diffusion Salicided Rs (Intside DNWELL).
+All required areas: N+ Diffusion Salicided Rs (Intside DNWELL).
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
@@ -12346,14 +11991,10 @@ implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
 identification and comparison are left to LVS.
 
-Layers involved: DNWELL (12/0), COMP (22/0), LVPWELL (204/0), Dualgate
-(55/0), Poly2 (30/0), Nplus (32/0), Pplus (31/0), Resistor (62/0), ESD
-(24/0), SAB (49/0), FuseWindow_D (96/1), POLYFUSE (220/0), RES_MK (110/5),
-DIODE_MK (115/5), DRC_BJT (127/5), NAT (5/0), MOS_CAP_MK (166/5), ESD_MK
-(24/5), LVS_Source (100/8), EFUSE_MK (80/5), PLFUSE (125/5), MVSD (210/0),
-MVPSD (11/39), LDMOS_XTOR (226/0), Schottky_diode (241/0).
+All required layers: DNWELL (12/0), COMP (22/0), Pplus (31/0), RES_MK
+(110/5).
 
-Areas involved: P+ Diffusion Salicided Rs (Intside DNWELL).
+All required areas: P+ Diffusion Salicided Rs (Intside DNWELL).
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
@@ -12391,20 +12032,16 @@ implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
 identification and comparison are left to LVS.
 
-Layers involved: DNWELL (12/0), COMP (22/0), Nwell (21/0), LVPWELL
-(204/0), Dualgate (55/0), Poly2 (30/0), Nplus (32/0), Pplus (31/0),
-Resistor (62/0), ESD (24/0), SAB (49/0), FuseWindow_D (96/1), POLYFUSE
-(220/0), RES_MK (110/5), DIODE_MK (115/5), DRC_BJT (127/5), NAT (5/0),
-MOS_CAP_MK (166/5), ESD_MK (24/5), LVS_Source (100/8), EFUSE_MK (80/5),
-PLFUSE (125/5), MVSD (210/0), MVPSD (11/39), LDMOS_XTOR (226/0),
-Schottky_diode (241/0).
+All required layers: COMP (22/0), Nplus (32/0), RES_MK (110/5), Nwell
+(21/0).
 
-Areas involved: Nwell (under STI).
+All required areas: Nwell (under STI).
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
 constrained column and does not infer a device merely from a missing
-marker.
+marker. NWLL in the source truth table is a typo for NWELL; the asserted
+value requires Nwell.
 
 #### CSV record 57, LVPWELL (under STI)
 
@@ -12438,15 +12075,10 @@ implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
 identification and comparison are left to LVS.
 
-Layers involved: DNWELL (12/0), COMP (22/0), Nwell (21/0), LVPWELL
-(204/0), Dualgate (55/0), Poly2 (30/0), Nplus (32/0), Pplus (31/0),
-Resistor (62/0), ESD (24/0), SAB (49/0), FuseWindow_D (96/1), POLYFUSE
-(220/0), RES_MK (110/5), DIODE_MK (115/5), DRC_BJT (127/5), NAT (5/0),
-MOS_CAP_MK (166/5), ESD_MK (24/5), LVS_Source (100/8), EFUSE_MK (80/5),
-PLFUSE (125/5), MVSD (210/0), MVPSD (11/39), LDMOS_XTOR (226/0),
-Schottky_diode (241/0).
+All required layers: DNWELL (12/0), COMP (22/0), LVPWELL (204/0), Pplus
+(31/0), RES_MK (110/5).
 
-Areas involved: LVPWELL (under STI).
+All required areas: LVPWELL (under STI).
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
@@ -12485,15 +12117,12 @@ implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
 identification and comparison are left to LVS.
 
-Layers involved: DNWELL (12/0), COMP (22/0), Nwell (21/0), Dualgate
-(55/0), Poly2 (30/0), Nplus (32/0), Pplus (31/0), Resistor (62/0), ESD
-(24/0), SAB (49/0), FuseWindow_D (96/1), POLYFUSE (220/0), RES_MK (110/5),
-V5_XTOR (112/1), DIODE_MK (115/5), DRC_BJT (127/5), NAT (5/0), MOS_CAP_MK
-(166/5), ESD_MK (24/5), LVS_Source (100/8), EFUSE_MK (80/5), PLFUSE
-(125/5), MVSD (210/0), MVPSD (11/39), LDMOS_XTOR (226/0), Schottky_diode
-(241/0).
+All required layers: COMP (22/0), Poly2 (30/0), Nplus (32/0), MOS_CAP_MK
+(166/5).
 
-Areas involved: 3.3V NMOS Cap (Outside DNWELL).
+All required areas: 3.3V NMOS Cap (Outside DNWELL).
+
+Exemption contexts: inside DNWELL.
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
@@ -12532,15 +12161,10 @@ implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
 identification and comparison are left to LVS.
 
-Layers involved: DNWELL (12/0), COMP (22/0), Nwell (21/0), LVPWELL
-(204/0), Dualgate (55/0), Poly2 (30/0), Nplus (32/0), Pplus (31/0),
-Resistor (62/0), ESD (24/0), SAB (49/0), FuseWindow_D (96/1), POLYFUSE
-(220/0), RES_MK (110/5), V5_XTOR (112/1), DIODE_MK (115/5), DRC_BJT
-(127/5), NAT (5/0), MOS_CAP_MK (166/5), ESD_MK (24/5), LVS_Source (100/8),
-EFUSE_MK (80/5), PLFUSE (125/5), MVSD (210/0), MVPSD (11/39), LDMOS_XTOR
-(226/0), Schottky_diode (241/0).
+All required layers: DNWELL (12/0), COMP (22/0), LVPWELL (204/0), Poly2
+(30/0), Nplus (32/0), MOS_CAP_MK (166/5).
 
-Areas involved: 3.3V NMOS Cap (Inside DNWELL).
+All required areas: 3.3V NMOS Cap (Inside DNWELL).
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
@@ -12579,20 +12203,18 @@ implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
 identification and comparison are left to LVS.
 
-Layers involved: DNWELL (12/0), COMP (22/0), Nwell (21/0), LVPWELL
-(204/0), Dualgate (55/0), Poly2 (30/0), Nplus (32/0), Pplus (31/0),
-Resistor (62/0), ESD (24/0), SAB (49/0), FuseWindow_D (96/1), POLYFUSE
-(220/0), RES_MK (110/5), V5_XTOR (112/1), DIODE_MK (115/5), DRC_BJT
-(127/5), NAT (5/0), MOS_CAP_MK (166/5), ESD_MK (24/5), LVS_Source (100/8),
-EFUSE_MK (80/5), PLFUSE (125/5), MVSD (210/0), MVPSD (11/39), LDMOS_XTOR
-(226/0), Schottky_diode (241/0).
+All required layers: COMP (22/0), Poly2 (30/0), Pplus (31/0), MOS_CAP_MK
+(166/5), Nwell (21/0).
 
-Areas involved: 3.3V PMOS Cap (Outside DNWELL).
+All required areas: 3.3V PMOS Cap (Outside DNWELL).
+
+Exemption contexts: inside DNWELL.
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
 constrained column and does not infer a device merely from a missing
-marker.
+marker. NWLL in the source truth table is a typo for NWELL; the asserted
+value requires Nwell.
 
 #### CSV record 63, 3.3V PMOS Cap (Inside DNWELL)
 
@@ -12626,15 +12248,10 @@ implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
 identification and comparison are left to LVS.
 
-Layers involved: DNWELL (12/0), COMP (22/0), LVPWELL (204/0), Dualgate
-(55/0), Poly2 (30/0), Nplus (32/0), Pplus (31/0), Resistor (62/0), ESD
-(24/0), SAB (49/0), FuseWindow_D (96/1), POLYFUSE (220/0), RES_MK (110/5),
-V5_XTOR (112/1), DIODE_MK (115/5), DRC_BJT (127/5), NAT (5/0), MOS_CAP_MK
-(166/5), ESD_MK (24/5), LVS_Source (100/8), EFUSE_MK (80/5), PLFUSE
-(125/5), MVSD (210/0), MVPSD (11/39), LDMOS_XTOR (226/0), Schottky_diode
-(241/0).
+All required layers: DNWELL (12/0), COMP (22/0), Poly2 (30/0), Pplus
+(31/0), MOS_CAP_MK (166/5).
 
-Areas involved: 3.3V PMOS Cap (Inside DNWELL).
+All required areas: 3.3V PMOS Cap (Inside DNWELL).
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
@@ -12673,20 +12290,18 @@ implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
 identification and comparison are left to LVS.
 
-Layers involved: DNWELL (12/0), COMP (22/0), Nwell (21/0), LVPWELL
-(204/0), Dualgate (55/0), Poly2 (30/0), Nplus (32/0), Pplus (31/0),
-Resistor (62/0), ESD (24/0), SAB (49/0), FuseWindow_D (96/1), POLYFUSE
-(220/0), RES_MK (110/5), V5_XTOR (112/1), DIODE_MK (115/5), DRC_BJT
-(127/5), NAT (5/0), MOS_CAP_MK (166/5), ESD_MK (24/5), LVS_Source (100/8),
-EFUSE_MK (80/5), PLFUSE (125/5), MVSD (210/0), MVPSD (11/39), LDMOS_XTOR
-(226/0), Schottky_diode (241/0).
+All required layers: COMP (22/0), Poly2 (30/0), Nplus (32/0), MOS_CAP_MK
+(166/5), Nwell (21/0).
 
-Areas involved: 3.3V NMOS Cap_b (Inside NWELL, Outside DNWELL).
+All required areas: 3.3V NMOS Cap_b (Inside NWELL, Outside DNWELL).
+
+Exemption contexts: inside DNWELL.
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
 constrained column and does not infer a device merely from a missing
-marker.
+marker. NWLL in the source truth table is a typo for NWELL; the asserted
+value requires Nwell.
 
 #### CSV record 65, 3.3V NMOS Cap_b (Inside NWELL, Inside DNWELL)
 
@@ -12720,15 +12335,10 @@ implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
 identification and comparison are left to LVS.
 
-Layers involved: DNWELL (12/0), COMP (22/0), LVPWELL (204/0), Dualgate
-(55/0), Poly2 (30/0), Nplus (32/0), Pplus (31/0), Resistor (62/0), ESD
-(24/0), SAB (49/0), FuseWindow_D (96/1), POLYFUSE (220/0), RES_MK (110/5),
-V5_XTOR (112/1), DIODE_MK (115/5), DRC_BJT (127/5), NAT (5/0), MOS_CAP_MK
-(166/5), ESD_MK (24/5), LVS_Source (100/8), EFUSE_MK (80/5), PLFUSE
-(125/5), MVSD (210/0), MVPSD (11/39), LDMOS_XTOR (226/0), Schottky_diode
-(241/0), Nwell (21/0).
+All required layers: DNWELL (12/0), COMP (22/0), Poly2 (30/0), Nplus
+(32/0), MOS_CAP_MK (166/5).
 
-Areas involved: 3.3V NMOS Cap_b (Inside NWELL, Inside DNWELL).
+All required areas: 3.3V NMOS Cap_b (Inside NWELL, Inside DNWELL).
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
@@ -12767,15 +12377,12 @@ implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
 identification and comparison are left to LVS.
 
-Layers involved: DNWELL (12/0), COMP (22/0), Nwell (21/0), Dualgate
-(55/0), Poly2 (30/0), Nplus (32/0), Pplus (31/0), Resistor (62/0), ESD
-(24/0), SAB (49/0), FuseWindow_D (96/1), POLYFUSE (220/0), RES_MK (110/5),
-V5_XTOR (112/1), DIODE_MK (115/5), DRC_BJT (127/5), NAT (5/0), MOS_CAP_MK
-(166/5), ESD_MK (24/5), LVS_Source (100/8), EFUSE_MK (80/5), PLFUSE
-(125/5), MVSD (210/0), MVPSD (11/39), LDMOS_XTOR (226/0), Schottky_diode
-(241/0), LVPWELL (204/0).
+All required layers: COMP (22/0), Poly2 (30/0), Pplus (31/0), MOS_CAP_MK
+(166/5).
 
-Areas involved: 3.3V PMOS Cap_b (Inside LVPWELL, Outside DNWELL).
+All required areas: 3.3V PMOS Cap_b (Inside LVPWELL, Outside DNWELL).
+
+Exemption contexts: inside DNWELL.
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
@@ -12814,15 +12421,10 @@ implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
 identification and comparison are left to LVS.
 
-Layers involved: DNWELL (12/0), COMP (22/0), Nwell (21/0), LVPWELL
-(204/0), Dualgate (55/0), Poly2 (30/0), Nplus (32/0), Pplus (31/0),
-Resistor (62/0), ESD (24/0), SAB (49/0), FuseWindow_D (96/1), POLYFUSE
-(220/0), RES_MK (110/5), V5_XTOR (112/1), DIODE_MK (115/5), DRC_BJT
-(127/5), NAT (5/0), MOS_CAP_MK (166/5), ESD_MK (24/5), LVS_Source (100/8),
-EFUSE_MK (80/5), PLFUSE (125/5), MVSD (210/0), MVPSD (11/39), LDMOS_XTOR
-(226/0), Schottky_diode (241/0).
+All required layers: DNWELL (12/0), COMP (22/0), LVPWELL (204/0), Poly2
+(30/0), Pplus (31/0), MOS_CAP_MK (166/5).
 
-Areas involved: 3.3V PMOS Cap_b (Inside LVPWELL, Inside DNWELL).
+All required areas: 3.3V PMOS Cap_b (Inside LVPWELL, Inside DNWELL).
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
@@ -12861,14 +12463,12 @@ implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
 identification and comparison are left to LVS.
 
-Layers involved: DNWELL (12/0), COMP (22/0), Nwell (21/0), Dualgate
-(55/0), Poly2 (30/0), Nplus (32/0), Pplus (31/0), Resistor (62/0), ESD
-(24/0), SAB (49/0), FuseWindow_D (96/1), POLYFUSE (220/0), RES_MK (110/5),
-DIODE_MK (115/5), DRC_BJT (127/5), NAT (5/0), MOS_CAP_MK (166/5), ESD_MK
-(24/5), LVS_Source (100/8), EFUSE_MK (80/5), PLFUSE (125/5), MVSD (210/0),
-MVPSD (11/39), LDMOS_XTOR (226/0), Schottky_diode (241/0).
+All required layers: COMP (22/0), Dualgate (55/0), Poly2 (30/0), Nplus
+(32/0), MOS_CAP_MK (166/5).
 
-Areas involved: 5V/6V NMOS Cap (Outside DNWELL).
+All required areas: 5V/6V NMOS Cap (Outside DNWELL).
+
+Exemption contexts: inside DNWELL.
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
@@ -12907,15 +12507,10 @@ implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
 identification and comparison are left to LVS.
 
-Layers involved: DNWELL (12/0), COMP (22/0), Nwell (21/0), LVPWELL
-(204/0), Dualgate (55/0), Poly2 (30/0), Nplus (32/0), Pplus (31/0),
-Resistor (62/0), ESD (24/0), SAB (49/0), FuseWindow_D (96/1), POLYFUSE
-(220/0), RES_MK (110/5), DIODE_MK (115/5), DRC_BJT (127/5), NAT (5/0),
-MOS_CAP_MK (166/5), ESD_MK (24/5), LVS_Source (100/8), EFUSE_MK (80/5),
-PLFUSE (125/5), MVSD (210/0), MVPSD (11/39), LDMOS_XTOR (226/0),
-Schottky_diode (241/0).
+All required layers: DNWELL (12/0), COMP (22/0), LVPWELL (204/0), Dualgate
+(55/0), Poly2 (30/0), Nplus (32/0), MOS_CAP_MK (166/5).
 
-Areas involved: 5V/6V NMOS Cap (Inside DNWELL).
+All required areas: 5V/6V NMOS Cap (Inside DNWELL).
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
@@ -12954,20 +12549,18 @@ implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
 identification and comparison are left to LVS.
 
-Layers involved: DNWELL (12/0), COMP (22/0), Nwell (21/0), LVPWELL
-(204/0), Dualgate (55/0), Poly2 (30/0), Nplus (32/0), Pplus (31/0),
-Resistor (62/0), ESD (24/0), SAB (49/0), FuseWindow_D (96/1), POLYFUSE
-(220/0), RES_MK (110/5), DIODE_MK (115/5), DRC_BJT (127/5), NAT (5/0),
-MOS_CAP_MK (166/5), ESD_MK (24/5), LVS_Source (100/8), EFUSE_MK (80/5),
-PLFUSE (125/5), MVSD (210/0), MVPSD (11/39), LDMOS_XTOR (226/0),
-Schottky_diode (241/0).
+All required layers: COMP (22/0), Dualgate (55/0), Poly2 (30/0), Pplus
+(31/0), MOS_CAP_MK (166/5), Nwell (21/0).
 
-Areas involved: 5V/6V PMOS Cap (Outside DNWELL).
+All required areas: 5V/6V PMOS Cap (Outside DNWELL).
+
+Exemption contexts: inside DNWELL.
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
 constrained column and does not infer a device merely from a missing
-marker.
+marker. NWLL in the source truth table is a typo for NWELL; the asserted
+value requires Nwell.
 
 #### CSV record 71, 5V/6V PMOS Cap (Inside DNWELL)
 
@@ -13001,14 +12594,10 @@ implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
 identification and comparison are left to LVS.
 
-Layers involved: DNWELL (12/0), COMP (22/0), LVPWELL (204/0), Dualgate
-(55/0), Poly2 (30/0), Nplus (32/0), Pplus (31/0), Resistor (62/0), ESD
-(24/0), SAB (49/0), FuseWindow_D (96/1), POLYFUSE (220/0), RES_MK (110/5),
-DIODE_MK (115/5), DRC_BJT (127/5), NAT (5/0), MOS_CAP_MK (166/5), ESD_MK
-(24/5), LVS_Source (100/8), EFUSE_MK (80/5), PLFUSE (125/5), MVSD (210/0),
-MVPSD (11/39), LDMOS_XTOR (226/0), Schottky_diode (241/0).
+All required layers: DNWELL (12/0), COMP (22/0), Dualgate (55/0), Poly2
+(30/0), Pplus (31/0), MOS_CAP_MK (166/5).
 
-Areas involved: 5V/6V PMOS Cap (Inside DNWELL).
+All required areas: 5V/6V PMOS Cap (Inside DNWELL).
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
@@ -13047,20 +12636,18 @@ implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
 identification and comparison are left to LVS.
 
-Layers involved: DNWELL (12/0), COMP (22/0), Nwell (21/0), LVPWELL
-(204/0), Dualgate (55/0), Poly2 (30/0), Nplus (32/0), Pplus (31/0),
-Resistor (62/0), ESD (24/0), SAB (49/0), FuseWindow_D (96/1), POLYFUSE
-(220/0), RES_MK (110/5), DIODE_MK (115/5), DRC_BJT (127/5), NAT (5/0),
-MOS_CAP_MK (166/5), ESD_MK (24/5), LVS_Source (100/8), EFUSE_MK (80/5),
-PLFUSE (125/5), MVSD (210/0), MVPSD (11/39), LDMOS_XTOR (226/0),
-Schottky_diode (241/0).
+All required layers: COMP (22/0), Dualgate (55/0), Poly2 (30/0), Nplus
+(32/0), MOS_CAP_MK (166/5), Nwell (21/0).
 
-Areas involved: 5V/6V NMOS Cap_b (Inside NWELL, Outside DNWELL).
+All required areas: 5V/6V NMOS Cap_b (Inside NWELL, Outside DNWELL).
+
+Exemption contexts: inside DNWELL.
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
 constrained column and does not infer a device merely from a missing
-marker.
+marker. NWLL in the source truth table is a typo for NWELL; the asserted
+value requires Nwell.
 
 #### CSV record 73, 5V/6V NMOS Cap_b (Inside NWELL, Inside DNWELL)
 
@@ -13094,14 +12681,10 @@ implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
 identification and comparison are left to LVS.
 
-Layers involved: DNWELL (12/0), COMP (22/0), LVPWELL (204/0), Dualgate
-(55/0), Poly2 (30/0), Nplus (32/0), Pplus (31/0), Resistor (62/0), ESD
-(24/0), SAB (49/0), FuseWindow_D (96/1), POLYFUSE (220/0), RES_MK (110/5),
-DIODE_MK (115/5), DRC_BJT (127/5), NAT (5/0), MOS_CAP_MK (166/5), ESD_MK
-(24/5), LVS_Source (100/8), EFUSE_MK (80/5), PLFUSE (125/5), MVSD (210/0),
-MVPSD (11/39), LDMOS_XTOR (226/0), Schottky_diode (241/0), Nwell (21/0).
+All required layers: DNWELL (12/0), COMP (22/0), Dualgate (55/0), Poly2
+(30/0), Nplus (32/0), MOS_CAP_MK (166/5).
 
-Areas involved: 5V/6V NMOS Cap_b (Inside NWELL, Inside DNWELL).
+All required areas: 5V/6V NMOS Cap_b (Inside NWELL, Inside DNWELL).
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
@@ -13140,15 +12723,12 @@ implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
 identification and comparison are left to LVS.
 
-Layers involved: DNWELL (12/0), COMP (22/0), Nwell (21/0), Dualgate
-(55/0), Poly2 (30/0), Nplus (32/0), Pplus (31/0), Resistor (62/0), ESD
-(24/0), SAB (49/0), FuseWindow_D (96/1), POLYFUSE (220/0), RES_MK (110/5),
-DIODE_MK (115/5), DRC_BJT (127/5), NAT (5/0), MOS_CAP_MK (166/5), ESD_MK
-(24/5), LVS_Source (100/8), EFUSE_MK (80/5), PLFUSE (125/5), MVSD (210/0),
-MVPSD (11/39), LDMOS_XTOR (226/0), Schottky_diode (241/0), LVPWELL
-(204/0).
+All required layers: COMP (22/0), Dualgate (55/0), Poly2 (30/0), Pplus
+(31/0), MOS_CAP_MK (166/5).
 
-Areas involved: 5V/6V PMOS Cap_b (Inside LVPWELL, Outside DNWELL).
+All required areas: 5V/6V PMOS Cap_b (Inside LVPWELL, Outside DNWELL).
+
+Exemption contexts: inside DNWELL.
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
@@ -13187,15 +12767,10 @@ implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
 identification and comparison are left to LVS.
 
-Layers involved: DNWELL (12/0), COMP (22/0), Nwell (21/0), LVPWELL
-(204/0), Dualgate (55/0), Poly2 (30/0), Nplus (32/0), Pplus (31/0),
-Resistor (62/0), ESD (24/0), SAB (49/0), FuseWindow_D (96/1), POLYFUSE
-(220/0), RES_MK (110/5), DIODE_MK (115/5), DRC_BJT (127/5), NAT (5/0),
-MOS_CAP_MK (166/5), ESD_MK (24/5), LVS_Source (100/8), EFUSE_MK (80/5),
-PLFUSE (125/5), MVSD (210/0), MVPSD (11/39), LDMOS_XTOR (226/0),
-Schottky_diode (241/0).
+All required layers: DNWELL (12/0), COMP (22/0), LVPWELL (204/0), Dualgate
+(55/0), Poly2 (30/0), Pplus (31/0), MOS_CAP_MK (166/5).
 
-Areas involved: 5V/6V PMOS Cap_b (Inside LVPWELL, Inside DNWELL).
+All required areas: 5V/6V PMOS Cap_b (Inside LVPWELL, Inside DNWELL).
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
@@ -13234,20 +12809,17 @@ implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
 identification and comparison are left to LVS.
 
-Layers involved: DNWELL (12/0), COMP (22/0), Nwell (21/0), LVPWELL
-(204/0), Poly2 (30/0), Nplus (32/0), Pplus (31/0), Resistor (62/0), ESD
-(24/0), SAB (49/0), FuseWindow_D (96/1), POLYFUSE (220/0), RES_MK (110/5),
-V5_XTOR (112/1), DIODE_MK (115/5), DRC_BJT (127/5), NAT (5/0), MOS_CAP_MK
-(166/5), ESD_MK (24/5), LVS_Source (100/8), WELL_DIODE_MK (153/51),
-EFUSE_MK (80/5), PLFUSE (125/5), MVSD (210/0), MVPSD (11/39), LDMOS_XTOR
-(226/0), Schottky_diode (241/0).
+All required layers: COMP (22/0), Nplus (32/0), Nwell (21/0).
 
-Areas involved: Nwell tap (Outside DNWELL).
+All required areas: Nwell tap (Outside DNWELL).
+
+Exemption contexts: inside DNWELL.
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
 constrained column and does not infer a device merely from a missing
-marker.
+marker. NWLL in the source truth table is a typo for NWELL; the asserted
+value requires Nwell.
 
 #### CSV record 78, DNWELL/Nwell tap (Inside DNWELL)
 
@@ -13281,15 +12853,9 @@ implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
 identification and comparison are left to LVS.
 
-Layers involved: DNWELL (12/0), COMP (22/0), LVPWELL (204/0), Poly2
-(30/0), Nplus (32/0), Pplus (31/0), Resistor (62/0), ESD (24/0), SAB
-(49/0), FuseWindow_D (96/1), POLYFUSE (220/0), RES_MK (110/5), V5_XTOR
-(112/1), DIODE_MK (115/5), DRC_BJT (127/5), NAT (5/0), MOS_CAP_MK (166/5),
-ESD_MK (24/5), LVS_Source (100/8), WELL_DIODE_MK (153/51), EFUSE_MK
-(80/5), PLFUSE (125/5), MVSD (210/0), MVPSD (11/39), LDMOS_XTOR (226/0),
-Schottky_diode (241/0), Nwell (21/0).
+All required layers: DNWELL (12/0), COMP (22/0), Nplus (32/0).
 
-Areas involved: DNWELL/Nwell tap (Inside DNWELL).
+All required areas: DNWELL/Nwell tap (Inside DNWELL).
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
@@ -13328,15 +12894,11 @@ implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
 identification and comparison are left to LVS.
 
-Layers involved: DNWELL (12/0), COMP (22/0), Nwell (21/0), LVPWELL
-(204/0), Poly2 (30/0), Nplus (32/0), Pplus (31/0), Resistor (62/0), ESD
-(24/0), SAB (49/0), FuseWindow_D (96/1), POLYFUSE (220/0), RES_MK (110/5),
-V5_XTOR (112/1), DIODE_MK (115/5), DRC_BJT (127/5), NAT (5/0), MOS_CAP_MK
-(166/5), ESD_MK (24/5), LVS_Source (100/8), WELL_DIODE_MK (153/51),
-EFUSE_MK (80/5), PLFUSE (125/5), MVSD (210/0), MVPSD (11/39), LDMOS_XTOR
-(226/0), Schottky_diode (241/0).
+All required layers: COMP (22/0), LVPWELL (204/0), Pplus (31/0).
 
-Areas involved: LVPWELL tap (Outside DNWELL).
+All required areas: LVPWELL tap (Outside DNWELL).
+
+Exemption contexts: inside DNWELL.
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
@@ -13375,15 +12937,10 @@ implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
 identification and comparison are left to LVS.
 
-Layers involved: DNWELL (12/0), COMP (22/0), Nwell (21/0), LVPWELL
-(204/0), Poly2 (30/0), Nplus (32/0), Pplus (31/0), Resistor (62/0), ESD
-(24/0), SAB (49/0), FuseWindow_D (96/1), POLYFUSE (220/0), RES_MK (110/5),
-V5_XTOR (112/1), DIODE_MK (115/5), DRC_BJT (127/5), NAT (5/0), MOS_CAP_MK
-(166/5), ESD_MK (24/5), LVS_Source (100/8), WELL_DIODE_MK (153/51),
-EFUSE_MK (80/5), PLFUSE (125/5), MVSD (210/0), MVPSD (11/39), LDMOS_XTOR
-(226/0), Schottky_diode (241/0).
+All required layers: DNWELL (12/0), COMP (22/0), LVPWELL (204/0), Pplus
+(31/0).
 
-Areas involved: LVPWELL tap (Inside DNWELL).
+All required areas: LVPWELL tap (Inside DNWELL).
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
@@ -13422,15 +12979,10 @@ implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
 identification and comparison are left to LVS.
 
-Layers involved: DNWELL (12/0), COMP (22/0), Nwell (21/0), LVPWELL
-(204/0), Dualgate (55/0), Poly2 (30/0), Nplus (32/0), Pplus (31/0),
-Resistor (62/0), SAB (49/0), FuseWindow_D (96/1), POLYFUSE (220/0), RES_MK
-(110/5), V5_XTOR (112/1), DIODE_MK (115/5), DRC_BJT (127/5), NAT (5/0),
-MOS_CAP_MK (166/5), ESD_MK (24/5), LVS_Source (100/8), EFUSE_MK (80/5),
-PLFUSE (125/5), MVSD (210/0), MVPSD (11/39), LDMOS_XTOR (226/0),
-Schottky_diode (241/0).
+All required layers: DNWELL (12/0), COMP (22/0), LVPWELL (204/0), Poly2
+(30/0), Nplus (32/0), SAB (49/0), ESD_MK (24/5), LVS_Source (100/8).
 
-Areas involved: nfet_03v3_dn_dss (SAB 3.3V NMOS inside DNWELL).
+All required areas: nfet_03v3_dn_dss (SAB 3.3V NMOS inside DNWELL).
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
@@ -13469,14 +13021,12 @@ implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
 identification and comparison are left to LVS.
 
-Layers involved: DNWELL (12/0), COMP (22/0), Nwell (21/0), Dualgate
-(55/0), Poly2 (30/0), Nplus (32/0), Pplus (31/0), Resistor (62/0), SAB
-(49/0), FuseWindow_D (96/1), POLYFUSE (220/0), RES_MK (110/5), V5_XTOR
-(112/1), DIODE_MK (115/5), DRC_BJT (127/5), NAT (5/0), MOS_CAP_MK (166/5),
-ESD_MK (24/5), LVS_Source (100/8), EFUSE_MK (80/5), PLFUSE (125/5), MVSD
-(210/0), MVPSD (11/39), LDMOS_XTOR (226/0), Schottky_diode (241/0).
+All required layers: COMP (22/0), Poly2 (30/0), Nplus (32/0), SAB (49/0),
+ESD_MK (24/5), LVS_Source (100/8).
 
-Areas involved: nfet_03v3_dss (SAB 3.3V NMOS outside DNWELL).
+All required areas: nfet_03v3_dss (SAB 3.3V NMOS outside DNWELL).
+
+Exemption contexts: inside DNWELL.
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
@@ -13515,15 +13065,11 @@ implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
 identification and comparison are left to LVS.
 
-Layers involved: DNWELL (12/0), COMP (22/0), Nwell (21/0), LVPWELL
-(204/0), Dualgate (55/0), Poly2 (30/0), Nplus (32/0), Pplus (31/0),
-Resistor (62/0), SAB (49/0), FuseWindow_D (96/1), POLYFUSE (220/0), RES_MK
-(110/5), V5_XTOR (112/1), DIODE_MK (115/5), DRC_BJT (127/5), NAT (5/0),
-MOS_CAP_MK (166/5), ESD_MK (24/5), LVS_Source (100/8), EFUSE_MK (80/5),
-PLFUSE (125/5), MVSD (210/0), MVPSD (11/39), LDMOS_XTOR (226/0),
-Schottky_diode (241/0).
+All required layers: DNWELL (12/0), COMP (22/0), LVPWELL (204/0), Dualgate
+(55/0), Poly2 (30/0), Nplus (32/0), SAB (49/0), V5_XTOR (112/1), ESD_MK
+(24/5), LVS_Source (100/8).
 
-Areas involved: nfet_05v0_dn_dss (SAB 5V NMOS inside DNWELL).
+All required areas: nfet_05v0_dn_dss (SAB 5V NMOS inside DNWELL).
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
@@ -13562,14 +13108,12 @@ implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
 identification and comparison are left to LVS.
 
-Layers involved: DNWELL (12/0), COMP (22/0), Nwell (21/0), Dualgate
-(55/0), Poly2 (30/0), Nplus (32/0), Pplus (31/0), Resistor (62/0), SAB
-(49/0), FuseWindow_D (96/1), POLYFUSE (220/0), RES_MK (110/5), V5_XTOR
-(112/1), DIODE_MK (115/5), DRC_BJT (127/5), NAT (5/0), MOS_CAP_MK (166/5),
-ESD_MK (24/5), LVS_Source (100/8), EFUSE_MK (80/5), PLFUSE (125/5), MVSD
-(210/0), MVPSD (11/39), LDMOS_XTOR (226/0), Schottky_diode (241/0).
+All required layers: COMP (22/0), Dualgate (55/0), Poly2 (30/0), Nplus
+(32/0), SAB (49/0), V5_XTOR (112/1), ESD_MK (24/5), LVS_Source (100/8).
 
-Areas involved: nfet_05v0_dss (SAB 5V NMOS outside DNWELL).
+All required areas: nfet_05v0_dss (SAB 5V NMOS outside DNWELL).
+
+Exemption contexts: inside DNWELL.
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
@@ -13608,15 +13152,11 @@ implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
 identification and comparison are left to LVS.
 
-Layers involved: DNWELL (12/0), COMP (22/0), Nwell (21/0), LVPWELL
-(204/0), Dualgate (55/0), Poly2 (30/0), Nplus (32/0), Pplus (31/0),
-Resistor (62/0), SAB (49/0), FuseWindow_D (96/1), POLYFUSE (220/0), RES_MK
-(110/5), V5_XTOR (112/1), DIODE_MK (115/5), DRC_BJT (127/5), NAT (5/0),
-MOS_CAP_MK (166/5), ESD_MK (24/5), LVS_Source (100/8), EFUSE_MK (80/5),
-PLFUSE (125/5), MVSD (210/0), MVPSD (11/39), LDMOS_XTOR (226/0),
-Schottky_diode (241/0).
+All required layers: DNWELL (12/0), COMP (22/0), LVPWELL (204/0), Dualgate
+(55/0), Poly2 (30/0), Nplus (32/0), SAB (49/0), ESD_MK (24/5), LVS_Source
+(100/8).
 
-Areas involved: nfet_06v0_dn_dss (SAB 6V NMOS inside DNWELL).
+All required areas: nfet_06v0_dn_dss (SAB 6V NMOS inside DNWELL).
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
@@ -13655,14 +13195,12 @@ implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
 identification and comparison are left to LVS.
 
-Layers involved: DNWELL (12/0), COMP (22/0), Nwell (21/0), Dualgate
-(55/0), Poly2 (30/0), Nplus (32/0), Pplus (31/0), Resistor (62/0), SAB
-(49/0), FuseWindow_D (96/1), POLYFUSE (220/0), RES_MK (110/5), V5_XTOR
-(112/1), DIODE_MK (115/5), DRC_BJT (127/5), NAT (5/0), MOS_CAP_MK (166/5),
-ESD_MK (24/5), LVS_Source (100/8), EFUSE_MK (80/5), PLFUSE (125/5), MVSD
-(210/0), MVPSD (11/39), LDMOS_XTOR (226/0), Schottky_diode (241/0).
+All required layers: COMP (22/0), Dualgate (55/0), Poly2 (30/0), Nplus
+(32/0), SAB (49/0), ESD_MK (24/5), LVS_Source (100/8).
 
-Areas involved: nfet_06v0_dss (SAB 6V NMOS outside DNWELL).
+All required areas: nfet_06v0_dss (SAB 6V NMOS outside DNWELL).
+
+Exemption contexts: inside DNWELL.
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
@@ -13701,14 +13239,10 @@ implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
 identification and comparison are left to LVS.
 
-Layers involved: DNWELL (12/0), COMP (22/0), LVPWELL (204/0), Dualgate
-(55/0), Poly2 (30/0), Nplus (32/0), Pplus (31/0), Resistor (62/0), SAB
-(49/0), FuseWindow_D (96/1), POLYFUSE (220/0), RES_MK (110/5), V5_XTOR
-(112/1), DIODE_MK (115/5), DRC_BJT (127/5), NAT (5/0), MOS_CAP_MK (166/5),
-ESD_MK (24/5), LVS_Source (100/8), EFUSE_MK (80/5), PLFUSE (125/5), MVSD
-(210/0), MVPSD (11/39), LDMOS_XTOR (226/0), Schottky_diode (241/0).
+All required layers: DNWELL (12/0), COMP (22/0), Poly2 (30/0), Pplus
+(31/0), SAB (49/0), ESD_MK (24/5), LVS_Source (100/8).
 
-Areas involved: pfet_03v3_dn_dss (SAB 3.3V PMOS inside DNWELL).
+All required areas: pfet_03v3_dn_dss (SAB 3.3V PMOS inside DNWELL).
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
@@ -13747,20 +13281,18 @@ implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
 identification and comparison are left to LVS.
 
-Layers involved: DNWELL (12/0), COMP (22/0), Nwell (21/0), LVPWELL
-(204/0), Dualgate (55/0), Poly2 (30/0), Nplus (32/0), Pplus (31/0),
-Resistor (62/0), SAB (49/0), FuseWindow_D (96/1), POLYFUSE (220/0), RES_MK
-(110/5), V5_XTOR (112/1), DIODE_MK (115/5), DRC_BJT (127/5), NAT (5/0),
-MOS_CAP_MK (166/5), ESD_MK (24/5), LVS_Source (100/8), EFUSE_MK (80/5),
-PLFUSE (125/5), MVSD (210/0), MVPSD (11/39), LDMOS_XTOR (226/0),
-Schottky_diode (241/0).
+All required layers: COMP (22/0), Poly2 (30/0), Pplus (31/0), SAB (49/0),
+ESD_MK (24/5), LVS_Source (100/8), Nwell (21/0).
 
-Areas involved: pfet_03v3_dss (SAB 3.3V PMOS outside DNWELL).
+All required areas: pfet_03v3_dss (SAB 3.3V PMOS outside DNWELL).
+
+Exemption contexts: inside DNWELL.
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
 constrained column and does not infer a device merely from a missing
-marker.
+marker. NWLL in the source truth table is a typo for NWELL; the asserted
+value requires Nwell.
 
 #### CSV record 92, pfet_05v0_dn_dss (SAB 5V PMOS inside DNWELL)
 
@@ -13794,14 +13326,11 @@ implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
 identification and comparison are left to LVS.
 
-Layers involved: DNWELL (12/0), COMP (22/0), LVPWELL (204/0), Dualgate
-(55/0), Poly2 (30/0), Nplus (32/0), Pplus (31/0), Resistor (62/0), SAB
-(49/0), FuseWindow_D (96/1), POLYFUSE (220/0), RES_MK (110/5), V5_XTOR
-(112/1), DIODE_MK (115/5), DRC_BJT (127/5), NAT (5/0), MOS_CAP_MK (166/5),
-ESD_MK (24/5), LVS_Source (100/8), EFUSE_MK (80/5), PLFUSE (125/5), MVSD
-(210/0), MVPSD (11/39), LDMOS_XTOR (226/0), Schottky_diode (241/0).
+All required layers: DNWELL (12/0), COMP (22/0), Dualgate (55/0), Poly2
+(30/0), Pplus (31/0), SAB (49/0), V5_XTOR (112/1), ESD_MK (24/5),
+LVS_Source (100/8).
 
-Areas involved: pfet_05v0_dn_dss (SAB 5V PMOS inside DNWELL).
+All required areas: pfet_05v0_dn_dss (SAB 5V PMOS inside DNWELL).
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
@@ -13840,20 +13369,19 @@ implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
 identification and comparison are left to LVS.
 
-Layers involved: DNWELL (12/0), COMP (22/0), Nwell (21/0), LVPWELL
-(204/0), Dualgate (55/0), Poly2 (30/0), Nplus (32/0), Pplus (31/0),
-Resistor (62/0), SAB (49/0), FuseWindow_D (96/1), POLYFUSE (220/0), RES_MK
-(110/5), V5_XTOR (112/1), DIODE_MK (115/5), DRC_BJT (127/5), NAT (5/0),
-MOS_CAP_MK (166/5), ESD_MK (24/5), LVS_Source (100/8), EFUSE_MK (80/5),
-PLFUSE (125/5), MVSD (210/0), MVPSD (11/39), LDMOS_XTOR (226/0),
-Schottky_diode (241/0).
+All required layers: COMP (22/0), Dualgate (55/0), Poly2 (30/0), Pplus
+(31/0), SAB (49/0), V5_XTOR (112/1), ESD_MK (24/5), LVS_Source (100/8),
+Nwell (21/0).
 
-Areas involved: pfet_05v0_dss (SAB 5V PMOS outside DNWELL).
+All required areas: pfet_05v0_dss (SAB 5V PMOS outside DNWELL).
+
+Exemption contexts: inside DNWELL.
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
 constrained column and does not infer a device merely from a missing
-marker.
+marker. NWLL in the source truth table is a typo for NWELL; the asserted
+value requires Nwell.
 
 #### CSV record 94, pfet_06v0_dn_dss (SAB 6V PMOS inside DNWELL)
 
@@ -13887,14 +13415,10 @@ implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
 identification and comparison are left to LVS.
 
-Layers involved: DNWELL (12/0), COMP (22/0), LVPWELL (204/0), Dualgate
-(55/0), Poly2 (30/0), Nplus (32/0), Pplus (31/0), Resistor (62/0), SAB
-(49/0), FuseWindow_D (96/1), POLYFUSE (220/0), RES_MK (110/5), V5_XTOR
-(112/1), DIODE_MK (115/5), DRC_BJT (127/5), NAT (5/0), MOS_CAP_MK (166/5),
-ESD_MK (24/5), LVS_Source (100/8), EFUSE_MK (80/5), PLFUSE (125/5), MVSD
-(210/0), MVPSD (11/39), LDMOS_XTOR (226/0), Schottky_diode (241/0).
+All required layers: DNWELL (12/0), COMP (22/0), Dualgate (55/0), Poly2
+(30/0), Pplus (31/0), SAB (49/0), ESD_MK (24/5), LVS_Source (100/8).
 
-Areas involved: pfet_06v0_dn_dss (SAB 6V PMOS inside DNWELL).
+All required areas: pfet_06v0_dn_dss (SAB 6V PMOS inside DNWELL).
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
@@ -13933,20 +13457,18 @@ implant, but there is no complete device-specific truth-table validator of
 the required/forbidden layers and marking identities. Device
 identification and comparison are left to LVS.
 
-Layers involved: DNWELL (12/0), COMP (22/0), Nwell (21/0), LVPWELL
-(204/0), Dualgate (55/0), Poly2 (30/0), Nplus (32/0), Pplus (31/0),
-Resistor (62/0), SAB (49/0), FuseWindow_D (96/1), POLYFUSE (220/0), RES_MK
-(110/5), V5_XTOR (112/1), DIODE_MK (115/5), DRC_BJT (127/5), NAT (5/0),
-MOS_CAP_MK (166/5), ESD_MK (24/5), LVS_Source (100/8), EFUSE_MK (80/5),
-PLFUSE (125/5), MVSD (210/0), MVPSD (11/39), LDMOS_XTOR (226/0),
-Schottky_diode (241/0).
+All required layers: COMP (22/0), Dualgate (55/0), Poly2 (30/0), Pplus
+(31/0), SAB (49/0), ESD_MK (24/5), LVS_Source (100/8), Nwell (21/0).
 
-Areas involved: pfet_06v0_dss (SAB 6V PMOS outside DNWELL).
+All required areas: pfet_06v0_dss (SAB 6V PMOS outside DNWELL).
+
+Exemption contexts: inside DNWELL.
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
 constrained column and does not infer a device merely from a missing
-marker.
+marker. NWLL in the source truth table is a typo for NWELL; the asserted
+value requires Nwell.
 
 ### not_coded
 
@@ -14261,13 +13783,13 @@ Metal1_Dummy (34/4), Metal2_Dummy (36/4), Metal3_Slot (42/3), Metal4_Slot
 (46/3), Metal5_Slot (81/3) unchecked. Other GDS pairs outside the selected
 helper inputs are not checked either.
 
-Layers involved: Border (63/0), CAP_MK (117/5), COMP (22/0), COMP_Dummy
-(22/4), COMP_Label (22/10), Contact (33/0), DEV_WF_MK (128/17), DIODE_MK
-(115/5), DNWELL (12/0), DRC_BJT (127/5), Dualgate (55/0), EFUSE_MK (80/5),
-ESD (24/0), ESD_MK (24/5), FHRES (227/0), FuseTop (75/0), FuseWindow_D
-(96/1), GUARD_RING_MK (167/5), HVPOLYRS (123/5), IND_MK (151/5),
-LDMOS_XTOR (226/0), LVPWELL (204/0), LVS_BJT (118/5), LVS_Drain (100/7),
-LVS_IO (119/5), LVS_RF (100/5), LVS_Source (100/8), Latchup_MK (137/5),
+At least one of: CAP_MK (117/5), COMP (22/0), COMP_Dummy (22/4),
+COMP_Label (22/10), Contact (33/0), DEV_WF_MK (128/17), DIODE_MK (115/5),
+DNWELL (12/0), DRC_BJT (127/5), Dualgate (55/0), EFUSE_MK (80/5), ESD
+(24/0), ESD_MK (24/5), FHRES (227/0), FuseTop (75/0), FuseWindow_D (96/1),
+GUARD_RING_MK (167/5), HVPOLYRS (123/5), IND_MK (151/5), LDMOS_XTOR
+(226/0), LVPWELL (204/0), LVS_BJT (118/5), LVS_Drain (100/7), LVS_IO
+(119/5), LVS_RF (100/5), LVS_Source (100/8), Latchup_MK (137/5),
 MCELL_FEOL_MK (11/17), MDIODE (116/5), MIM_L_MK (117/10), MOS_CAP_MK
 (166/5), MTPMARK (122/5), MVPSD (11/39), MVSD (210/0), Metal1 (34/0),
 Metal1_BLK (34/5), Metal1_Dummy (34/4), Metal1_Label (34/10), Metal1_Res
@@ -14286,8 +13808,6 @@ PMNDMY (152/5), POLYFUSE (220/0), PROBE_MK (13/17), PR_bndry (0/0), Pad
 (241/0), SramCore (108/5), UBMEPlate (185/0), UBMPArray (184/0), UBMPPeri
 (183/0), V5_XTOR (112/1), Via1 (35/0), Via2 (38/0), Via3 (40/0), Via4
 (41/0), WELL_DIODE_MK (153/51), YMTP_MK (86/17), ZENER (178/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
 
 Interpretation: The helper input list is in rule_decks/geom.rb;
 generic_layers.rb supplies the GDS pairs. Dummy Metal1/Metal2 and slotted
@@ -14599,13 +14119,13 @@ Metal1_Dummy (34/4), Metal2_Dummy (36/4), Metal3_Slot (42/3), Metal4_Slot
 (46/3), Metal5_Slot (81/3) unchecked. Other GDS pairs outside the selected
 helper inputs are not checked either.
 
-Layers involved: Border (63/0), CAP_MK (117/5), COMP (22/0), COMP_Dummy
-(22/4), COMP_Label (22/10), Contact (33/0), DEV_WF_MK (128/17), DIODE_MK
-(115/5), DNWELL (12/0), DRC_BJT (127/5), Dualgate (55/0), EFUSE_MK (80/5),
-ESD (24/0), ESD_MK (24/5), FHRES (227/0), FuseTop (75/0), FuseWindow_D
-(96/1), GUARD_RING_MK (167/5), HVPOLYRS (123/5), IND_MK (151/5),
-LDMOS_XTOR (226/0), LVPWELL (204/0), LVS_BJT (118/5), LVS_Drain (100/7),
-LVS_IO (119/5), LVS_RF (100/5), LVS_Source (100/8), Latchup_MK (137/5),
+At least one of: CAP_MK (117/5), COMP (22/0), COMP_Dummy (22/4),
+COMP_Label (22/10), Contact (33/0), DEV_WF_MK (128/17), DIODE_MK (115/5),
+DNWELL (12/0), DRC_BJT (127/5), Dualgate (55/0), EFUSE_MK (80/5), ESD
+(24/0), ESD_MK (24/5), FHRES (227/0), FuseTop (75/0), FuseWindow_D (96/1),
+GUARD_RING_MK (167/5), HVPOLYRS (123/5), IND_MK (151/5), LDMOS_XTOR
+(226/0), LVPWELL (204/0), LVS_BJT (118/5), LVS_Drain (100/7), LVS_IO
+(119/5), LVS_RF (100/5), LVS_Source (100/8), Latchup_MK (137/5),
 MCELL_FEOL_MK (11/17), MDIODE (116/5), MIM_L_MK (117/10), MOS_CAP_MK
 (166/5), MTPMARK (122/5), MVPSD (11/39), MVSD (210/0), Metal1 (34/0),
 Metal1_BLK (34/5), Metal1_Dummy (34/4), Metal1_Label (34/10), Metal1_Res
@@ -14624,8 +14144,6 @@ PMNDMY (152/5), POLYFUSE (220/0), PROBE_MK (13/17), PR_bndry (0/0), Pad
 (241/0), SramCore (108/5), UBMEPlate (185/0), UBMPArray (184/0), UBMPPeri
 (183/0), V5_XTOR (112/1), Via1 (35/0), Via2 (38/0), Via3 (40/0), Via4
 (41/0), WELL_DIODE_MK (153/51), YMTP_MK (86/17), ZENER (178/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
 
 Interpretation: The helper input list is in rule_decks/geom.rb;
 generic_layers.rb supplies the GDS pairs. Dummy Metal1/Metal2 and slotted
@@ -14941,13 +14459,13 @@ Metal1_Dummy (34/4), Metal2_Dummy (36/4), Metal3_Slot (42/3), Metal4_Slot
 (46/3), Metal5_Slot (81/3) unchecked. Other GDS pairs outside the selected
 helper inputs are not checked either.
 
-Layers involved: Border (63/0), CAP_MK (117/5), COMP (22/0), COMP_Dummy
-(22/4), COMP_Label (22/10), Contact (33/0), DEV_WF_MK (128/17), DIODE_MK
-(115/5), DNWELL (12/0), DRC_BJT (127/5), Dualgate (55/0), EFUSE_MK (80/5),
-ESD (24/0), ESD_MK (24/5), FHRES (227/0), FuseTop (75/0), FuseWindow_D
-(96/1), GUARD_RING_MK (167/5), HVPOLYRS (123/5), IND_MK (151/5),
-LDMOS_XTOR (226/0), LVPWELL (204/0), LVS_BJT (118/5), LVS_Drain (100/7),
-LVS_IO (119/5), LVS_RF (100/5), LVS_Source (100/8), Latchup_MK (137/5),
+At least one of: CAP_MK (117/5), COMP (22/0), COMP_Dummy (22/4),
+COMP_Label (22/10), Contact (33/0), DEV_WF_MK (128/17), DIODE_MK (115/5),
+DNWELL (12/0), DRC_BJT (127/5), Dualgate (55/0), EFUSE_MK (80/5), ESD
+(24/0), ESD_MK (24/5), FHRES (227/0), FuseTop (75/0), FuseWindow_D (96/1),
+GUARD_RING_MK (167/5), HVPOLYRS (123/5), IND_MK (151/5), LDMOS_XTOR
+(226/0), LVPWELL (204/0), LVS_BJT (118/5), LVS_Drain (100/7), LVS_IO
+(119/5), LVS_RF (100/5), LVS_Source (100/8), Latchup_MK (137/5),
 MCELL_FEOL_MK (11/17), MDIODE (116/5), MIM_L_MK (117/10), MOS_CAP_MK
 (166/5), MTPMARK (122/5), MVPSD (11/39), MVSD (210/0), Metal1 (34/0),
 Metal1_BLK (34/5), Metal1_Dummy (34/4), Metal1_Label (34/10), Metal1_Res
@@ -14966,8 +14484,6 @@ PMNDMY (152/5), POLYFUSE (220/0), PROBE_MK (13/17), PR_bndry (0/0), Pad
 (241/0), SramCore (108/5), UBMEPlate (185/0), UBMPArray (184/0), UBMPPeri
 (183/0), V5_XTOR (112/1), Via1 (35/0), Via2 (38/0), Via3 (40/0), Via4
 (41/0), WELL_DIODE_MK (153/51), YMTP_MK (86/17), ZENER (178/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
 
 Interpretation: The helper input list is in rule_decks/geom.rb;
 generic_layers.rb supplies the GDS pairs. Dummy Metal1/Metal2 and slotted
@@ -15012,10 +14528,11 @@ interacting Nwell but not inside it. A resistor mark contained in the well
 is omitted; a different resistor straddling the well can be selected
 instead.
 
-Layers involved: DNWELL (12/0), Dualgate (55/0), Nwell (21/0), RES_MK
-(110/5), V5_XTOR (112/1).
+All required layers: Nwell (21/0), RES_MK (110/5).
 
-Device classes involved: nwell.
+All required device classes: nwell.
+
+Exemption contexts: inside DNWELL.
 
 Scope: The resistor model is named nwell in
 analog/model_parameters/LV/tables_clear/25_Resistor_Models.csv and
@@ -15072,10 +14589,9 @@ Case unchecked_geometry (not_coded): Both LV and MV spacing results inside
 YMTP_MK are discarded. Y.NW.2b replaces only different-potential spacing;
 no YMTP equal-potential replacement check exists.
 
-Layers involved: DNWELL (12/0), Dualgate (55/0), Nwell (21/0), V5_XTOR
-(112/1), YMTP_MK (86/17).
+All required layers: Nwell (21/0).
 
-Scope: Read the quoted rule for feature alternatives and exceptions.
+Exemption contexts: inside DNWELL.
 
 Interpretation: Net-aware: nets.space(0.6, props_eq) on connectivity built
 because the nwell deck is selected (Nwell-NCOMP-contact-metal). Checked
@@ -15115,9 +14631,11 @@ Case unchecked_geometry (not_coded): NW.6 selects only whole Nwell
 polygons inside RES_MK. A resistor represented by a shorter marker on an
 extended well is not tested for intersection with DNWELL.
 
-Layers involved: DNWELL (12/0), Nwell (21/0).
+All required layers: Nwell (21/0).
 
-Device classes involved: nwell.
+All required device classes: nwell.
+
+Exemption contexts: outside DNWELL.
 
 Scope: The resistor model is named nwell in
 analog/model_parameters/LV/tables_clear/25_Resistor_Models.csv and
@@ -15170,10 +14688,9 @@ exception. NEO_EE_MK replaces DF.4d only in its published 3.3 V column,
 but the MV baseline also removes this mark; MV NeoEE-marked NCOMP has no
 0.16 um overlap check.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), NEO_EE_MK
-(88/17), Nplus (32/0), Nwell (21/0), V5_XTOR (112/1), YMTP_MK (86/17).
+All required layers: COMP (22/0), Nplus (32/0), Nwell (21/0).
 
-Scope: Read the quoted rule for feature alternatives and exceptions.
+Exemption contexts: inside DNWELL.
 
 Interpretation: The DF.4d_MV source block runs with decks=all,-density
 under variant D. The MV inputs use Dualgate (55/0); V5_XTOR (112/1)
@@ -15231,11 +14748,7 @@ the straight-gate selector remain untested.
 Case remaining_geometry (not_coded): Compound or diagonal gate boundaries
 beyond the straight-gate selector remain untested.
 
-Layers involved: COMP (22/0), Dualgate (55/0), MVPSD (11/39), MVSD
-(210/0), OTP_MK (173/5), Poly2 (30/0), SramCore (108/5), V5_XTOR (112/1),
-YMTP_MK (86/17).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: COMP (22/0), Poly2 (30/0).
 
 Interpretation: A Poly2 end inside COMP short of its edge is flagged (by
 DF.6 itself when under 0.24 from the edge, else by PL.6). The DF.6_MV
@@ -15281,9 +14794,7 @@ disjoint common edges remain untested.
 Case remaining_geometry (not_coded): Butted implant junctions with
 multiple disjoint common edges remain untested.
 
-Layers involved: COMP (22/0), Nplus (32/0), Pplus (31/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: COMP (22/0), Nplus (32/0), Pplus (31/0).
 
 #### PL.3b
 
@@ -15312,9 +14823,7 @@ polygons remain untested.
 Case remaining_geometry (not_coded): Spaces between gates on compound COMP
 polygons remain untested.
 
-Layers involved: COMP (22/0), Poly2 (30/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: COMP (22/0), Poly2 (30/0).
 
 Interpretation: on GF's 'Rules not coded' list (drm_16)
 
@@ -15377,10 +14886,7 @@ alone misses Poly2 not extending outside COMP when COMP is not enclosed by
 that Poly2; DF.6 and PL.6 do not establish a complete end-cap check for
 every topology.
 
-Layers involved: COMP (22/0), Dualgate (55/0), MVPSD (11/39), MVSD
-(210/0), OTP_MK (173/5), Poly2 (30/0), V5_XTOR (112/1), YMTP_MK (86/17).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: COMP (22/0), Poly2 (30/0).
 
 Interpretation: PL.4 is COMP enclosed by Poly2; a Poly2 ending inside the
 COMP (negative end cap) isn't reported by it, but DF.6 flags the end when
@@ -15439,11 +14945,7 @@ on whole Poly2 polygons: an interconnect crossing a SRAM boundary is
 dropped whole, including its ordinary-region part and spacing to external
 COMP.
 
-Layers involved: COMP (22/0), Dualgate (55/0), MVPSD (11/39), MVSD
-(210/0), OTP_MK (173/5), Poly2 (30/0), SramCore (108/5), V5_XTOR (112/1),
-YMTP_MK (86/17).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: COMP (22/0), Poly2 (30/0).
 
 Interpretation: All Poly2 against all COMP; same code as PL.5b. The
 PL.5a_MV source block runs with decks=all,-density under variant D. The MV
@@ -15501,11 +15003,7 @@ on whole Poly2 polygons: an interconnect crossing a SRAM boundary is
 dropped whole, including its ordinary-region part and spacing to external
 COMP.
 
-Layers involved: COMP (22/0), Dualgate (55/0), MVPSD (11/39), MVSD
-(210/0), OTP_MK (173/5), Poly2 (30/0), SramCore (108/5), V5_XTOR (112/1),
-YMTP_MK (86/17).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: COMP (22/0), Poly2 (30/0).
 
 Interpretation: The PL.5b_MV source block runs with decks=all,-density
 under variant D. The MV inputs use Dualgate (55/0); V5_XTOR (112/1)
@@ -15547,9 +15045,7 @@ remains under those device rules.
 Case remaining_geometry (not_coded): Bent Poly2 at special-device
 boundaries remains under those device rules.
 
-Layers involved: COMP (22/0), Poly2 (30/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: COMP (22/0), Poly2 (30/0).
 
 #### NP.3a
 
@@ -15590,10 +15086,9 @@ boundary-touching implant edges remain untested.
 Case remaining_geometry (not_coded): Multiple separate butts and
 boundary-touching implant edges remain untested.
 
-Layers involved: COMP (22/0), DNWELL (12/0), LVPWELL (204/0), Nplus
-(32/0), Nwell (21/0), Pplus (31/0).
+All required layers: COMP (22/0), Nplus (32/0), Pplus (31/0).
 
-Scope: Read the quoted rule for feature alternatives and exceptions.
+At least one of: Nwell (21/0), DNWELL (12/0).
 
 #### NP.3b
 
@@ -15628,10 +15123,8 @@ Case unchecked_geometry (not_coded): np3_nplus discards every implant
 interacting any butted NCOMP/PCOMP, so an unrelated PCOMP near another
 edge of that implant is omitted.
 
-Layers involved: COMP (22/0), DNWELL (12/0), LVPWELL (204/0), Nplus
+All required layers: COMP (22/0), DNWELL (12/0), LVPWELL (204/0), Nplus
 (32/0), Pplus (31/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
 
 Interpretation: Published row ID: NP.3b; the entry key retains the earlier
 split-case label NP.3b.I. Coverage in this entry is limited to that named
@@ -15673,10 +15166,8 @@ Case unchecked_geometry (not_coded): np3_nplus discards every implant
 interacting any butted NCOMP/PCOMP, so an unrelated PCOMP near another
 edge of that implant is omitted.
 
-Layers involved: COMP (22/0), DNWELL (12/0), LVPWELL (204/0), Nplus
+All required layers: COMP (22/0), DNWELL (12/0), LVPWELL (204/0), Nplus
 (32/0), Pplus (31/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
 
 Interpretation: Published row ID: NP.3b; the entry key retains the earlier
 split-case label NP.3b.II. Coverage in this entry is limited to that named
@@ -15724,10 +15215,10 @@ remain untested.
 Case remaining_geometry (not_coded): Compound well-edge and butt
 geometries remain untested.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Nplus (32/0), Nwell (21/0),
-Pplus (31/0).
+All required layers: COMP (22/0), Nplus (32/0), Nwell (21/0), Pplus
+(31/0).
 
-Scope: Read the quoted rule for feature alternatives and exceptions.
+Exemption contexts: inside DNWELL.
 
 Interpretation: Published row ID: NP.3c; the entry key retains the earlier
 split-case label NP.3c.I. Coverage in this entry is limited to that named
@@ -15773,10 +15264,10 @@ remain untested.
 Case remaining_geometry (not_coded): Compound well-edge and butt
 geometries remain untested.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Nplus (32/0), Nwell (21/0),
-Pplus (31/0).
+All required layers: COMP (22/0), Nplus (32/0), Nwell (21/0), Pplus
+(31/0).
 
-Scope: Read the quoted rule for feature alternatives and exceptions.
+Exemption contexts: inside DNWELL.
 
 Interpretation: Published row ID: NP.3c; the entry key retains the earlier
 split-case label NP.3c.II. Coverage in this entry is limited to that named
@@ -15823,10 +15314,8 @@ NCOMP edge in lvpwell_dn_sized_out, not by the Nplus edge specified by the
 row. A COMP edge can receive the 0.02 um case when its implant is within
 0.43 um of LVPWELL.
 
-Layers involved: COMP (22/0), DNWELL (12/0), LVPWELL (204/0), Nplus
-(32/0), Nwell (21/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: COMP (22/0), DNWELL (12/0), LVPWELL (204/0), Nplus
+(32/0).
 
 Interpretation: Published row ID: NP.5c; the entry key retains the earlier
 split-case label NP.5c.I. Coverage in this entry is limited to that named
@@ -15875,10 +15364,8 @@ NCOMP edge in lvpwell_dn_sized_out, not by the Nplus edge specified by the
 row. A COMP edge can receive the 0.02 um case when its implant is within
 0.43 um of LVPWELL.
 
-Layers involved: COMP (22/0), DNWELL (12/0), LVPWELL (204/0), Nplus
-(32/0), Nwell (21/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: COMP (22/0), DNWELL (12/0), LVPWELL (204/0), Nplus
+(32/0).
 
 Interpretation: Published row ID: NP.5c; the entry key retains the earlier
 split-case label NP.5c.II. Coverage in this entry is limited to that named
@@ -15926,9 +15413,9 @@ untested.
 Case remaining_geometry (not_coded): Nonparallel implant and COMP edges
 remain untested.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Nplus (32/0), Nwell (21/0).
+All required layers: COMP (22/0), Nplus (32/0), Nwell (21/0).
 
-Scope: Read the quoted rule for feature alternatives and exceptions.
+Exemption contexts: inside DNWELL.
 
 Interpretation: Read literally the manual's condition makes extensions
 between (COMP depth - 0.43) and 0.16 illegal and smaller ones legal; the
@@ -15976,9 +15463,7 @@ Deck own: none.
 Case remaining_geometry (not_coded): unsalicided COMP partly outside the
 Nplus isn't flagged (no not_outside term, unlike NP.9)
 
-Layers involved: COMP (22/0), Nplus (32/0), SAB (49/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: COMP (22/0), Nplus (32/0), SAB (49/0).
 
 #### PP.3a
 
@@ -16017,10 +15502,7 @@ boundary-touching implant edges remain untested.
 Case remaining_geometry (not_coded): Multiple separate butts and
 boundary-touching implant edges remain untested.
 
-Layers involved: COMP (22/0), DNWELL (12/0), LVPWELL (204/0), Nplus
-(32/0), Nwell (21/0), Pplus (31/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: COMP (22/0), Nplus (32/0), Pplus (31/0).
 
 #### PP.3b
 
@@ -16055,10 +15537,8 @@ Case unchecked_geometry (not_coded): pp3_pplus discards every implant
 interacting any butted PCOMP/NCOMP, so spacing from another edge of that
 implant to an unrelated NCOMP is omitted.
 
-Layers involved: COMP (22/0), DNWELL (12/0), LVPWELL (204/0), Nplus
+All required layers: COMP (22/0), DNWELL (12/0), LVPWELL (204/0), Nplus
 (32/0), Pplus (31/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
 
 Interpretation: Published row ID: PP.3b; the entry key retains the earlier
 split-case label PP.3b.I. Coverage in this entry is limited to that named
@@ -16100,10 +15580,8 @@ Case unchecked_geometry (not_coded): pp3_pplus discards every implant
 interacting any butted PCOMP/NCOMP, so spacing from another edge of that
 implant to an unrelated NCOMP is omitted.
 
-Layers involved: COMP (22/0), DNWELL (12/0), LVPWELL (204/0), Nplus
+All required layers: COMP (22/0), DNWELL (12/0), LVPWELL (204/0), Nplus
 (32/0), Pplus (31/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
 
 Interpretation: Published row ID: PP.3b; the entry key retains the earlier
 split-case label PP.3b.II. Coverage in this entry is limited to that named
@@ -16150,10 +15628,10 @@ remain untested.
 Case remaining_geometry (not_coded): Compound well-edge and butt
 geometries remain untested.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Nplus (32/0), Nwell (21/0),
-Pplus (31/0).
+All required layers: COMP (22/0), Nplus (32/0), Nwell (21/0), Pplus
+(31/0).
 
-Scope: Read the quoted rule for feature alternatives and exceptions.
+Exemption contexts: inside DNWELL.
 
 Interpretation: Published row ID: PP.3c; the entry key retains the earlier
 split-case label PP.3c.I. Coverage in this entry is limited to that named
@@ -16201,10 +15679,10 @@ remain untested.
 Case remaining_geometry (not_coded): Compound well-edge and butt
 geometries remain untested.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Nplus (32/0), Nwell (21/0),
-Pplus (31/0).
+All required layers: COMP (22/0), Nplus (32/0), Nwell (21/0), Pplus
+(31/0).
 
-Scope: Read the quoted rule for feature alternatives and exceptions.
+Exemption contexts: inside DNWELL.
 
 Interpretation: Published row ID: PP.3c; the entry key retains the earlier
 split-case label PP.3c.II. Coverage in this entry is limited to that named
@@ -16249,10 +15727,8 @@ Case unchecked_geometry (not_coded): The 0.43 um case is selected by the
 PCOMP edge relative to lvpwell_dn_sized_in, rather than by the Pplus edge
 specified by the row.
 
-Layers involved: COMP (22/0), DNWELL (12/0), LVPWELL (204/0), Pplus
+All required layers: COMP (22/0), DNWELL (12/0), LVPWELL (204/0), Pplus
 (31/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
 
 Interpretation: Published row ID: PP.5c; the entry key retains the earlier
 split-case label PP.5c.I. Coverage in this entry is limited to that named
@@ -16299,10 +15775,8 @@ Case unchecked_geometry (not_coded): The 0.43 um case is selected by the
 PCOMP edge relative to lvpwell_dn_sized_in, rather than by the Pplus edge
 specified by the row.
 
-Layers involved: COMP (22/0), DNWELL (12/0), LVPWELL (204/0), Pplus
+All required layers: COMP (22/0), DNWELL (12/0), LVPWELL (204/0), Pplus
 (31/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
 
 Interpretation: Published row ID: PP.5c; the entry key retains the earlier
 split-case label PP.5c.II. Coverage in this entry is limited to that named
@@ -16350,10 +15824,9 @@ untested.
 Case remaining_geometry (not_coded): Nonparallel implant and COMP edges
 remain untested.
 
-Layers involved: COMP (22/0), DNWELL (12/0), LVPWELL (204/0), Nwell
-(21/0), Pplus (31/0).
+All required layers: COMP (22/0), Nwell (21/0), Pplus (31/0).
 
-Scope: Read the quoted rule for feature alternatives and exceptions.
+Exemption contexts: inside DNWELL.
 
 Interpretation: Published row ID: PP.5d; the entry key retains the earlier
 split-case label PP.5d.II. Coverage in this entry is limited to that named
@@ -16399,9 +15872,7 @@ Deck own: none.
 Case remaining_geometry (not_coded): unsalicided COMP partly outside the
 Pplus isn't flagged
 
-Layers involved: COMP (22/0), Pplus (31/0), SAB (49/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: COMP (22/0), Pplus (31/0), SAB (49/0).
 
 #### SB.5a
 
@@ -16439,9 +15910,7 @@ remains untested.
 Case remaining_geometry (not_coded): Field Poly2 touching more than one
 SAB remains untested.
 
-Layers involved: Poly2 (30/0), SAB (49/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: Poly2 (30/0), SAB (49/0).
 
 #### SB.6
 
@@ -16485,7 +15954,7 @@ Case unchecked_geometry (not_coded): enclosed alone checks internal edge
 separations but has no outside term. SAB narrower than and inside a COMP
 can leave the COMP uncovered without reaching this enclosure output.
 
-Layers involved: COMP (22/0), SAB (49/0).
+All required layers: COMP (22/0), SAB (49/0).
 
 Scope: SAB on COMP.
 
@@ -16525,7 +15994,7 @@ Deck own: none.
 Case remaining_geometry (not_coded): .polygons() without enlargement drops
 zero-distance errors
 
-Layers involved: COMP (22/0), SAB (49/0).
+All required layers: COMP (22/0), SAB (49/0).
 
 Scope: SAB on COMP.
 
@@ -16577,9 +16046,7 @@ their device rules.
 Case remaining_geometry (not_coded): Special-device SAB end cases remain
 under their device rules.
 
-Layers involved: Poly2 (30/0), Resistor (62/0), SAB (49/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: Poly2 (30/0), Resistor (62/0), SAB (49/0).
 
 Upstream findings: gf180-zero-distance.
 
@@ -16617,7 +16084,7 @@ Deck own: none.
 Case remaining_geometry (not_coded): .polygons() drops zero-distance
 errors
 
-Layers involved: COMP (22/0), SAB (49/0).
+All required layers: COMP (22/0), SAB (49/0).
 
 Scope: SAB on COMP.
 
@@ -16659,9 +16126,7 @@ square core remain untested.
 Case remaining_geometry (not_coded): Irregular arrays without a full 1.5
 um square core remain untested.
 
-Layers involved: Contact (33/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: Contact (33/0).
 
 #### Vn.2b
 
@@ -16717,9 +16182,7 @@ candidate selector remain untested.
 Case remaining_geometry (not_coded): Irregular arrays outside the PDK's
 4-by-4 candidate selector remain untested.
 
-Layers involved: Via1 (35/0), Via2 (38/0), Via3 (40/0), Via4 (41/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+At least one of: Via1 (35/0), Via2 (38/0), Via3 (40/0), Via4 (41/0).
 
 Interpretation: MIMTM.9's 0.5 is stricter for the Via4 sea on a MIM top
 plate.
@@ -16759,9 +16222,7 @@ boundary remains untested.
 Case remaining_geometry (not_coded): Wide MetalTop with an oblique or
 compound boundary remains untested.
 
-Layers involved: Metal5 (81/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: Metal5 (81/0).
 
 Interpretation: Mn.2b's shrink-and-grow finds wide parts properly; MT.2b
 doesn't. The code comment says 'Metal2'.
@@ -16805,11 +16266,10 @@ outside this spacing selector.
 Case remaining_geometry (not_coded): Unmarked precision-resistor bodies
 remain outside this spacing selector.
 
-Layers involved: Poly2 (30/0), Pplus (31/0), RES_MK (110/5), SAB (49/0).
+All required layers: Poly2 (30/0), Pplus (31/0), RES_MK (110/5), SAB
+(49/0).
 
-Device classes involved: gf180mcu_fd_pr__ppolyf_u.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required device classes: gf180mcu_fd_pr__ppolyf_u.
 
 #### PRES.6
 
@@ -16848,11 +16308,10 @@ untested.
 Case remaining_geometry (not_coded): Compound and slanted resistor bodies
 remain untested.
 
-Layers involved: Poly2 (30/0), Pplus (31/0), RES_MK (110/5), SAB (49/0).
+All required layers: Poly2 (30/0), Pplus (31/0), RES_MK (110/5), SAB
+(49/0).
 
-Device classes involved: gf180mcu_fd_pr__ppolyf_u.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required device classes: gf180mcu_fd_pr__ppolyf_u.
 
 #### PRES.9
 
@@ -16893,11 +16352,10 @@ signature remain untested.
 Case remaining_geometry (not_coded): Poly2 shapes with an ambiguous
 resistor signature remain untested.
 
-Layers involved: Poly2 (30/0), Pplus (31/0), RES_MK (110/5), SAB (49/0).
+All required layers: Poly2 (30/0), Pplus (31/0), RES_MK (110/5), SAB
+(49/0).
 
-Device classes involved: gf180mcu_fd_pr__ppolyf_u.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required device classes: gf180mcu_fd_pr__ppolyf_u.
 
 Interpretation: Published row ID: PRES.9; the entry key retains the
 earlier split-case label PRES.9a. Coverage in this entry is limited to
@@ -16938,11 +16396,10 @@ Case unchecked_geometry (not_coded): The unrelated Poly2 input excludes
 all Poly2 interacting any SAB. An LRES near a PRES, HRES or other
 SAB-covered unrelated poly is omitted.
 
-Layers involved: Nplus (32/0), Poly2 (30/0), RES_MK (110/5), SAB (49/0).
+All required layers: Nplus (32/0), Poly2 (30/0), RES_MK (110/5), SAB
+(49/0).
 
-Device classes involved: gf180mcu_fd_pr__npolyf_u.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required device classes: gf180mcu_fd_pr__npolyf_u.
 
 Upstream findings: gf180-lres-scope.
 
@@ -16980,11 +16437,10 @@ Case unchecked_geometry (not_coded): enclosed alone misses a SAB strip
 narrower than and wholly inside resistor Poly2; no outside term checks the
 missing width-direction coverage.
 
-Layers involved: Nplus (32/0), Poly2 (30/0), RES_MK (110/5), SAB (49/0).
+All required layers: Nplus (32/0), Poly2 (30/0), RES_MK (110/5), SAB
+(49/0).
 
-Device classes involved: gf180mcu_fd_pr__npolyf_u.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required device classes: gf180mcu_fd_pr__npolyf_u.
 
 Upstream findings: gf180-lres-scope.
 
@@ -17026,11 +16482,10 @@ Case unchecked_geometry (not_coded): The resistor selector itself requires
 RES_MK interaction. A resistor missing that mark entirely never reaches
 the marking check.
 
-Layers involved: Nplus (32/0), Poly2 (30/0), RES_MK (110/5), SAB (49/0).
+All required layers: Nplus (32/0), Poly2 (30/0), RES_MK (110/5), SAB
+(49/0).
 
-Device classes involved: gf180mcu_fd_pr__npolyf_u.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required device classes: gf180mcu_fd_pr__npolyf_u.
 
 Interpretation: Published row ID: LRES.9; the entry key retains the
 earlier split-case label LRES.9a. Coverage in this entry is limited to
@@ -17078,12 +16533,12 @@ outside this spacing selector.
 Case remaining_geometry (not_coded): Unmarked high-resistance bodies
 remain outside this spacing selector.
 
-Layers involved: Poly2 (30/0), Pplus (31/0), RES_MK (110/5), Resistor
+All required layers: Poly2 (30/0), Pplus (31/0), RES_MK (110/5), Resistor
 (62/0), SAB (49/0).
 
-Device classes involved: gf180mcu_fd_pr__ppolyf_u_1k,
-gf180mcu_fd_pr__ppolyf_u_2k, gf180mcu_fd_pr__ppolyf_u_1k_6p0,
-gf180mcu_fd_pr__ppolyf_u_2k_6p0, gf180mcu_fd_pr__ppolyf_u_3k.
+At least one of: gf180mcu_fd_pr__ppolyf_u_1k, gf180mcu_fd_pr__ppolyf_u_2k,
+gf180mcu_fd_pr__ppolyf_u_1k_6p0, gf180mcu_fd_pr__ppolyf_u_2k_6p0,
+gf180mcu_fd_pr__ppolyf_u_3k.
 
 Scope: High-sheet-resistance poly classes listed in
 analog/model_parameters/LV/tables_clear/25_Resistor_Models.csv; the 3.3 V
@@ -17125,12 +16580,12 @@ untested.
 Case remaining_geometry (not_coded): Compound and slanted resistor bodies
 remain untested.
 
-Layers involved: Poly2 (30/0), Pplus (31/0), RES_MK (110/5), Resistor
+All required layers: Poly2 (30/0), Pplus (31/0), RES_MK (110/5), Resistor
 (62/0), SAB (49/0).
 
-Device classes involved: gf180mcu_fd_pr__ppolyf_u_1k,
-gf180mcu_fd_pr__ppolyf_u_2k, gf180mcu_fd_pr__ppolyf_u_1k_6p0,
-gf180mcu_fd_pr__ppolyf_u_2k_6p0, gf180mcu_fd_pr__ppolyf_u_3k.
+At least one of: gf180mcu_fd_pr__ppolyf_u_1k, gf180mcu_fd_pr__ppolyf_u_2k,
+gf180mcu_fd_pr__ppolyf_u_1k_6p0, gf180mcu_fd_pr__ppolyf_u_2k_6p0,
+gf180mcu_fd_pr__ppolyf_u_3k.
 
 Scope: High-sheet-resistance poly classes listed in
 analog/model_parameters/LV/tables_clear/25_Resistor_Models.csv; the 3.3 V
@@ -17176,12 +16631,12 @@ signature remain untested.
 Case remaining_geometry (not_coded): Poly2 shapes with an ambiguous
 resistor signature remain untested.
 
-Layers involved: Poly2 (30/0), Pplus (31/0), RES_MK (110/5), Resistor
+All required layers: Poly2 (30/0), Pplus (31/0), RES_MK (110/5), Resistor
 (62/0), SAB (49/0).
 
-Device classes involved: gf180mcu_fd_pr__ppolyf_u_1k,
-gf180mcu_fd_pr__ppolyf_u_2k, gf180mcu_fd_pr__ppolyf_u_1k_6p0,
-gf180mcu_fd_pr__ppolyf_u_2k_6p0, gf180mcu_fd_pr__ppolyf_u_3k.
+At least one of: gf180mcu_fd_pr__ppolyf_u_1k, gf180mcu_fd_pr__ppolyf_u_2k,
+gf180mcu_fd_pr__ppolyf_u_1k_6p0, gf180mcu_fd_pr__ppolyf_u_2k_6p0,
+gf180mcu_fd_pr__ppolyf_u_3k.
 
 Scope: High-sheet-resistance poly classes listed in
 analog/model_parameters/LV/tables_clear/25_Resistor_Models.csv; the 3.3 V
@@ -17229,12 +16684,10 @@ FuseTop plate remain untested.
 Case remaining_geometry (not_coded): Disconnected Metal4 islands sharing a
 FuseTop plate remain untested.
 
-Layers involved: CAP_MK (117/5), FuseTop (75/0), Metal4 (46/0), Metal5
-(81/0), Via3 (40/0), Via4 (41/0).
+All required layers: CAP_MK (117/5), FuseTop (75/0), Metal4 (46/0), Via3
+(40/0).
 
-Device classes involved: gf180mcu_fd_pr__cap_mim_2f0fF.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required device classes: gf180mcu_fd_pr__cap_mim_2f0fF.
 
 Interpretation: Published row ID: MIMTM.10; the entry key retains the
 earlier split-case label MIMTM.10a. Coverage in this entry is limited to
@@ -17278,12 +16731,10 @@ FuseTop plate remain untested.
 Case remaining_geometry (not_coded): Disconnected Metal4 islands sharing a
 FuseTop plate remain untested.
 
-Layers involved: CAP_MK (117/5), FuseTop (75/0), Metal4 (46/0), Metal5
-(81/0), Via3 (40/0), Via4 (41/0).
+All required layers: CAP_MK (117/5), FuseTop (75/0), Metal4 (46/0), Via3
+(40/0).
 
-Device classes involved: gf180mcu_fd_pr__cap_mim_2f0fF.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required device classes: gf180mcu_fd_pr__cap_mim_2f0fF.
 
 Interpretation: One output for (a) and (b). Published row ID: MIMTM.10;
 the entry key retains the earlier split-case label MIMTM.10b. Coverage in
@@ -17319,9 +16770,9 @@ Case unchecked_geometry (not_coded): The source rejects ESD overlapping
 PCOMP but does not verify that a specified butted PCOMP has exactly zero
 separation.
 
-Layers involved: COMP (22/0), ESD (24/0), Pplus (31/0).
+All required layers: COMP (22/0), ESD (24/0), Pplus (31/0).
 
-Areas involved: 5V/6V ESD implant.
+All required areas: 5V/6V ESD implant.
 
 #### ESD.8
 
@@ -17352,9 +16803,9 @@ Case unchecked_geometry (not_coded): The separation result is converted
 with polygons() without enlargement; zero-distance/overlapping implant
 cases are not established by this term.
 
-Layers involved: ESD (24/0), Nplus (32/0), Pplus (31/0).
+All required layers: ESD (24/0).
 
-Areas involved: 5V/6V ESD implant.
+At least one of: Nplus (32/0), Pplus (31/0).
 
 #### ESD.9
 
@@ -17379,9 +16830,10 @@ Deck own: none.
 Case unchecked_geometry (not_coded): not_overlapping accepts any overlap
 with Dualgate, even when part of the ESD implant lies outside it.
 
-Layers involved: COMP (22/0), Dualgate (55/0), ESD (24/0), Poly2 (30/0).
+All required layers: COMP (22/0), Dualgate (55/0), ESD (24/0), Poly2
+(30/0).
 
-Areas involved: 5V/6V ESD implant.
+All required areas: 5V/6V ESD implant.
 
 Upstream findings: gf180-esd-marker-coverage.
 
@@ -17411,9 +16863,9 @@ Case unchecked_geometry (not_coded): not_outside(LVS_IO).not(LVS_IO)
 catches protrusions of intersecting I/O marks but excludes a wholly
 missing LVS_IO mark.
 
-Layers involved: ESD (24/0), LVS_IO (119/5).
+All required layers: ESD (24/0), LVS_IO (119/5).
 
-Areas involved: 5V/6V ESD implant.
+All required areas: 5V/6V ESD implant.
 
 Upstream findings: gf180-esd-marker-coverage.
 
@@ -17453,8 +16905,8 @@ diode COMP area in the denominator. A gate connected to an Nwell tap can
 gain an arbitrarily large well-area credit beyond ANT.16's COMP-only
 correction.
 
-Layers involved: COMP (22/0), Contact (33/0), Dualgate (55/0), Metal1
-(34/0), Nplus (32/0), Nwell (21/0), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), Contact (33/0), Metal1 (34/0), Poly2
+(30/0).
 
 Upstream findings: gf180-antenna-well-credit, gf180-antenna-equality.
 
@@ -17494,8 +16946,8 @@ diode COMP area in the denominator. A gate connected to an Nwell tap can
 gain an arbitrarily large well-area credit beyond ANT.16's COMP-only
 correction.
 
-Layers involved: COMP (22/0), Contact (33/0), Dualgate (55/0), Metal2
-(36/0), Nplus (32/0), Nwell (21/0), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), Contact (33/0), Metal2 (36/0), Poly2
+(30/0).
 
 Upstream findings: gf180-antenna-well-credit, gf180-antenna-equality.
 
@@ -17535,8 +16987,8 @@ diode COMP area in the denominator. A gate connected to an Nwell tap can
 gain an arbitrarily large well-area credit beyond ANT.16's COMP-only
 correction.
 
-Layers involved: COMP (22/0), Contact (33/0), Dualgate (55/0), Metal3
-(42/0), Nplus (32/0), Nwell (21/0), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), Contact (33/0), Metal3 (42/0), Poly2
+(30/0).
 
 Upstream findings: gf180-antenna-well-credit, gf180-antenna-equality.
 
@@ -17576,8 +17028,8 @@ diode COMP area in the denominator. A gate connected to an Nwell tap can
 gain an arbitrarily large well-area credit beyond ANT.16's COMP-only
 correction.
 
-Layers involved: COMP (22/0), Contact (33/0), Dualgate (55/0), Metal4
-(46/0), Nplus (32/0), Nwell (21/0), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), Contact (33/0), Metal4 (46/0), Poly2
+(30/0).
 
 Upstream findings: gf180-antenna-well-credit, gf180-antenna-equality.
 
@@ -17617,8 +17069,8 @@ diode COMP area in the denominator. A gate connected to an Nwell tap can
 gain an arbitrarily large well-area credit beyond ANT.16's COMP-only
 correction.
 
-Layers involved: COMP (22/0), Contact (33/0), Dualgate (55/0), Metal5
-(81/0), Nplus (32/0), Nwell (21/0), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), Contact (33/0), Metal5 (81/0), Poly2
+(30/0).
 
 Upstream findings: gf180-antenna-well-credit, gf180-antenna-equality.
 
@@ -17654,8 +17106,8 @@ Case unchecked_geometry (not_coded): Metal5 is this variant's MetalTop and
 receives the 1.19 um-thickness ratio check, but diode correction adds
 connected Nwell area instead of only the COMP area specified by ANT.16.
 
-Layers involved: COMP (22/0), Contact (33/0), Dualgate (55/0), Metal5
-(81/0), Nplus (32/0), Nwell (21/0), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), Contact (33/0), Metal5 (81/0), Poly2
+(30/0).
 
 Upstream findings: gf180-antenna-well-credit.
 
@@ -17694,8 +17146,8 @@ diode COMP area in the denominator. A gate connected to an Nwell tap can
 gain an arbitrarily large well-area credit beyond ANT.16's COMP-only
 correction.
 
-Layers involved: COMP (22/0), Contact (33/0), Dualgate (55/0), Nplus
-(32/0), Nwell (21/0), Poly2 (30/0), Pplus (31/0), Via1 (35/0).
+All required layers: COMP (22/0), Contact (33/0), Poly2 (30/0), Via1
+(35/0).
 
 Upstream findings: gf180-antenna-well-credit, gf180-antenna-equality.
 
@@ -17734,8 +17186,8 @@ diode COMP area in the denominator. A gate connected to an Nwell tap can
 gain an arbitrarily large well-area credit beyond ANT.16's COMP-only
 correction.
 
-Layers involved: COMP (22/0), Contact (33/0), Dualgate (55/0), Nplus
-(32/0), Nwell (21/0), Poly2 (30/0), Pplus (31/0), Via2 (38/0).
+All required layers: COMP (22/0), Contact (33/0), Poly2 (30/0), Via2
+(38/0).
 
 Upstream findings: gf180-antenna-well-credit, gf180-antenna-equality.
 
@@ -17774,8 +17226,8 @@ diode COMP area in the denominator. A gate connected to an Nwell tap can
 gain an arbitrarily large well-area credit beyond ANT.16's COMP-only
 correction.
 
-Layers involved: COMP (22/0), Contact (33/0), Dualgate (55/0), Nplus
-(32/0), Nwell (21/0), Poly2 (30/0), Pplus (31/0), Via3 (40/0).
+All required layers: COMP (22/0), Contact (33/0), Poly2 (30/0), Via3
+(40/0).
 
 Upstream findings: gf180-antenna-well-credit, gf180-antenna-equality.
 
@@ -17814,8 +17266,8 @@ diode COMP area in the denominator. A gate connected to an Nwell tap can
 gain an arbitrarily large well-area credit beyond ANT.16's COMP-only
 correction.
 
-Layers involved: COMP (22/0), Contact (33/0), Dualgate (55/0), Nplus
-(32/0), Nwell (21/0), Poly2 (30/0), Pplus (31/0), Via4 (41/0).
+All required layers: COMP (22/0), Contact (33/0), Poly2 (30/0), Via4
+(41/0).
 
 Upstream findings: gf180-antenna-well-credit, gf180-antenna-equality.
 
@@ -17854,10 +17306,10 @@ to the diode correction. In addition, the Via3 and Metal4 stages connect
 FuseTop at Via3 for option B even though variant D uses Via4/Metal5;
 process-stage connectivity is not consistently option/stack-correct.
 
-Layers involved: COMP (22/0), Contact (33/0), Dualgate (55/0), FuseTop
-(75/0), Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4 (46/0), Metal5
-(81/0), Nplus (32/0), Nwell (21/0), Poly2 (30/0), Pplus (31/0), Via4
-(41/0).
+All required layers: FuseTop (75/0), CAP_MK (117/5).
+
+At least one of: Metal2 (36/0), Metal3 (42/0), Metal4 (46/0), Metal5
+(81/0).
 
 Upstream findings: gf180-antenna-well-credit, gf180-antenna-mimb-stack.
 
@@ -17896,10 +17348,9 @@ to the diode correction. In addition, the Via3 and Metal4 stages connect
 FuseTop at Via3 for option B even though variant D uses Via4/Metal5;
 process-stage connectivity is not consistently option/stack-correct.
 
-Layers involved: COMP (22/0), Contact (33/0), Dualgate (55/0), FuseTop
-(75/0), Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4 (46/0), Metal5
-(81/0), Nplus (32/0), Nwell (21/0), Poly2 (30/0), Pplus (31/0), Via4
-(41/0).
+All required layers: FuseTop (75/0), CAP_MK (117/5).
+
+At least one of: Via2 (38/0), Via3 (40/0), Via4 (41/0).
 
 Upstream findings: gf180-antenna-well-credit, gf180-antenna-mimb-stack.
 
@@ -17930,9 +17381,9 @@ Deck own: none.
 Case unchecked_geometry (not_coded): The internal enclosed test has no
 outside term for COMP protruding beyond NAT.
 
-Layers involved: COMP (22/0), NAT (5/0).
+All required layers: COMP (22/0), NAT (5/0).
 
-Device classes involved: nfet_06v0_nvt.
+All required device classes: nfet_06v0_nvt.
 
 #### NAT.9
 
@@ -17964,9 +17415,9 @@ Case unchecked_geometry (not_coded): The internal-field Poly2 selector
 requires interaction with two gates; the code does not establish every
 forbidden interconnect topology under NAT.
 
-Layers involved: NAT (5/0).
+All required layers: NAT (5/0).
 
-Device classes involved: nfet_06v0_nvt.
+All required device classes: nfet_06v0_nvt.
 
 #### BJT.1
 
@@ -17994,13 +17445,11 @@ Case unchecked_geometry (not_coded): The DRC_BJT selector first requires
 emitter, base and collector already inside the mark; missing or
 insufficient marks that exclude one of these terminals can escape.
 
-Layers involved: COMP (22/0), DNWELL (12/0), DRC_BJT (127/5), LVPWELL
-(204/0), LVS_BJT (118/5), Nplus (32/0), Pplus (31/0).
+All required layers: DRC_BJT (127/5).
 
-Areas involved: vertical BJT.
+All required areas: vertical BJT.
 
-Device classes involved: npn_10p00x10p00, npn_05p00x05p00,
-pnp_10p00x10p00, pnp_05p00x05p00.
+At least one of: npn_10p00x10p00, npn_05p00x05p00.
 
 Upstream findings: gf180-bjt-marker-selection.
 
@@ -18030,10 +17479,11 @@ Case unchecked_geometry (not_coded): Only emitter COMP already interacting
 LVS_BJT is selected. A wholly missing emitter mark is not reported; this
 deck does not perform LVS device recognition.
 
-Layers involved: COMP (22/0), DNWELL (12/0), LVS_BJT (118/5), Nplus
-(32/0), Nwell (21/0), Pplus (31/0).
+All required layers: COMP (22/0).
 
-Areas involved: BJT emitter.
+All required areas: BJT emitter.
+
+At least one of: NPN emitter, PNP emitter.
 
 Upstream findings: gf180-bjt-marker-selection.
 
@@ -18066,10 +17516,9 @@ Case unchecked_geometry (not_coded): The internal enclosure operation has
 no outside/missing-overhang term; a required enclosing layer lying wholly
 inside the enclosed polygon can escape.
 
-Layers involved: COMP (22/0), OTP_MK (173/5), Poly2 (30/0), V5_XTOR
-(112/1).
+All required layers: COMP (22/0), Poly2 (30/0), OTP_MK (173/5).
 
-Areas involved: OTP cell.
+All required areas: OTP cell.
 
 #### O.PL.4
 
@@ -18100,10 +17549,9 @@ Case unchecked_geometry (not_coded): The internal enclosure operation has
 no outside/missing-overhang term; a required enclosing layer lying wholly
 inside the enclosed polygon can escape.
 
-Layers involved: COMP (22/0), OTP_MK (173/5), Poly2 (30/0), V5_XTOR
-(112/1).
+All required layers: COMP (22/0), Poly2 (30/0), OTP_MK (173/5).
 
-Areas involved: OTP cell.
+All required areas: OTP cell.
 
 #### O.SB.9
 
@@ -18134,10 +17582,9 @@ Case unchecked_geometry (not_coded): The internal enclosure operation has
 no outside/missing-overhang term; a required enclosing layer lying wholly
 inside the enclosed polygon can escape.
 
-Layers involved: OTP_MK (173/5), Poly2 (30/0), SAB (49/0), V5_XTOR
-(112/1).
+All required layers: Poly2 (30/0), SAB (49/0), OTP_MK (173/5).
 
-Areas involved: OTP cell.
+All required areas: OTP cell.
 
 #### EF.10
 
@@ -18163,12 +17610,12 @@ Deck own: none.
 Case unchecked_geometry (not_coded): space() measures cathode-to-cathode
 gaps only; it never compares cathode with unrelated non-cathode Poly2.
 
-Layers involved: EFUSE_MK (80/5), LVS_Source (100/8), PLFUSE (125/5),
+All required layers: EFUSE_MK (80/5), LVS_Source (100/8), PLFUSE (125/5),
 Poly2 (30/0).
 
-Areas involved: eFuse element.
+All required areas: eFuse element.
 
-Device classes involved: eFuse.
+All required device classes: eFuse.
 
 Upstream findings: gf180-efuse-unrelated-poly.
 
@@ -18196,12 +17643,12 @@ Deck own: none.
 Case unchecked_geometry (not_coded): space() measures anode-to-anode gaps
 only; it never compares anode with unrelated non-anode Poly2.
 
-Layers involved: EFUSE_MK (80/5), LVS_Source (100/8), PLFUSE (125/5),
+All required layers: EFUSE_MK (80/5), LVS_Source (100/8), PLFUSE (125/5),
 Poly2 (30/0).
 
-Areas involved: eFuse element.
+All required areas: eFuse element.
 
-Device classes involved: eFuse.
+All required device classes: eFuse.
 
 Upstream findings: gf180-efuse-unrelated-poly.
 
@@ -18231,12 +17678,12 @@ Case unchecked_geometry (not_coded): LVS_Source.not_outside(EFUSE_MK)
 excludes a wholly missing EFUSE_MK; only intersecting marks protruding
 past it are reported.
 
-Layers involved: COMP (22/0), EFUSE_MK (80/5), LVS_Source (100/8), PLFUSE
-(125/5), Poly2 (30/0).
+All required layers: COMP (22/0), EFUSE_MK (80/5), LVS_Source (100/8),
+PLFUSE (125/5), Poly2 (30/0).
 
-Areas involved: eFuse element.
+All required areas: eFuse element.
 
-Device classes involved: eFuse.
+All required device classes: eFuse.
 
 Upstream findings: gf180-efuse-marker-ends.
 
@@ -18265,12 +17712,12 @@ Deck own: none.
 Case unchecked_geometry (not_coded): The test counts four contacts in the
 whole cathode, without requiring their placement at each specified end.
 
-Layers involved: Contact (33/0), EFUSE_MK (80/5), LVS_Source (100/8),
+All required layers: Contact (33/0), EFUSE_MK (80/5), LVS_Source (100/8),
 PLFUSE (125/5), Poly2 (30/0).
 
-Areas involved: eFuse element.
+All required areas: eFuse element.
 
-Device classes involved: eFuse.
+All required device classes: eFuse.
 
 Upstream findings: gf180-efuse-marker-ends.
 
@@ -18298,12 +17745,12 @@ Deck own: none.
 Case unchecked_geometry (not_coded): The test counts four contacts in the
 whole anode, without requiring their placement at each specified end.
 
-Layers involved: Contact (33/0), EFUSE_MK (80/5), LVS_Source (100/8),
+All required layers: Contact (33/0), EFUSE_MK (80/5), LVS_Source (100/8),
 PLFUSE (125/5), Poly2 (30/0).
 
-Areas involved: eFuse element.
+All required areas: eFuse element.
 
-Device classes involved: eFuse.
+All required device classes: eFuse.
 
 Upstream findings: gf180-efuse-marker-ends.
 
@@ -18336,12 +17783,12 @@ Case unchecked_geometry (not_coded): The enclosing operation on MVSD and
 poly_mdn has no outside term and does not establish a minimum channel on
 absent/partial gate coverage.
 
-Layers involved: COMP (22/0), Dualgate (55/0), LDMOS_XTOR (226/0), MVSD
-(210/0), Nplus (32/0), Poly2 (30/0).
+All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), Dualgate
+(55/0), LDMOS_XTOR (226/0), MVSD (210/0).
 
-Areas involved: 10V LDNMOS.
+All required areas: 10V LDNMOS.
 
-Device classes involved: nfet_10v0_asym.
+All required device classes: nfet_10v0_asym.
 
 #### MDN.5c
 
@@ -18370,12 +17817,12 @@ Case unchecked_geometry (not_coded): The 15 um test filters error edges
 through pcomp.holes, so a device lacking a surrounding PCOMP hole is not
 established by this distance check.
 
-Layers involved: COMP (22/0), Dualgate (55/0), LDMOS_XTOR (226/0), MVSD
-(210/0), Nplus (32/0), Poly2 (30/0).
+All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), Dualgate
+(55/0), LDMOS_XTOR (226/0), MVSD (210/0).
 
-Areas involved: 10V LDNMOS.
+All required areas: 10V LDNMOS.
 
-Device classes involved: nfet_10v0_asym.
+All required device classes: nfet_10v0_asym.
 
 Upstream findings: gf180-ldmos-tap-distance.
 
@@ -18410,12 +17857,12 @@ morphological-extents derivation is not a complete demonstration that
 every pair of fingers has the specified ring or full-width butting
 exception.
 
-Layers involved: COMP (22/0), Dualgate (55/0), LDMOS_XTOR (226/0), MVSD
-(210/0), Nplus (32/0), Poly2 (30/0).
+All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), Dualgate
+(55/0), LDMOS_XTOR (226/0), MVSD (210/0).
 
-Areas involved: 10V LDNMOS.
+All required areas: 10V LDNMOS.
 
-Device classes involved: nfet_10v0_asym.
+All required device classes: nfet_10v0_asym.
 
 #### MDN.16
 
@@ -18457,12 +17904,11 @@ Case unchecked_geometry (not_coded): Generic implant/contact/metal/via
 checks run, but this is a cross-reference to all MV rules, whose
 individual entries retain gaps.
 
-Layers involved: COMP (22/0), Contact (33/0), Dualgate (55/0), LDMOS_XTOR
-(226/0), MVSD (210/0), Nplus (32/0), Poly2 (30/0), Pplus (31/0).
+All required device classes: nfet_10v0_asym.
 
-Areas involved: 10V LDNMOS.
-
-Device classes involved: nfet_10v0_asym.
+At least one of: Nplus (32/0), Pplus (31/0), Contact (33/0), Metal1
+(34/0), Metal2 (36/0), Metal3 (42/0), Metal4 (46/0), Metal5 (81/0), Via1
+(35/0), Via2 (38/0), Via3 (40/0), Via4 (41/0).
 
 #### MDP.1
 
@@ -18493,12 +17939,12 @@ Case unchecked_geometry (not_coded): The internal enclosure operation on
 MVPSD and poly_mdp has no outside term; absent or incomplete poly coverage
 is not established.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), LDMOS_XTOR
-(226/0), MVPSD (11/39), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), DNWELL (12/0), Poly2 (30/0), Pplus
+(31/0), Dualgate (55/0), LDMOS_XTOR (226/0), MVPSD (11/39).
 
-Areas involved: 10V LDPMOS.
+All required areas: 10V LDPMOS.
 
-Device classes involved: pfet_10v0_asym.
+All required device classes: pfet_10v0_asym.
 
 #### MDP.3c
 
@@ -18527,12 +17973,12 @@ Case unchecked_geometry (not_coded): The 15 um test asks whether NCOMP has
 four interacting PCOMP separation markers, not whether every PCOMP has a
 nearby DNWELL tap.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), LDMOS_XTOR
-(226/0), MVPSD (11/39), Nplus (32/0), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), DNWELL (12/0), Nplus (32/0), Poly2
+(30/0), Pplus (31/0), Dualgate (55/0), LDMOS_XTOR (226/0), MVPSD (11/39).
 
-Areas involved: 10V LDPMOS.
+All required areas: 10V LDPMOS.
 
-Device classes involved: pfet_10v0_asym.
+All required device classes: pfet_10v0_asym.
 
 Upstream findings: gf180-ldmos-tap-distance.
 
@@ -18565,14 +18011,16 @@ Case unchecked_geometry (not_coded): Only Metal1 gaps on selected NCOMP
 edges are measured. Contact maximization and gaps in other guard-ring
 metal are not checked.
 
-Layers involved: COMP (22/0), Contact (33/0), DNWELL (12/0), Dualgate
-(55/0), LDMOS_XTOR (226/0), MVPSD (11/39), Metal1 (34/0), Metal2 (36/0),
-Metal3 (42/0), Metal4 (46/0), Metal5 (81/0), Nplus (32/0), Poly2 (30/0),
-Pplus (31/0).
+All required layers: COMP (22/0), Contact (33/0), DNWELL (12/0), Nplus
+(32/0), Poly2 (30/0), Pplus (31/0), Dualgate (55/0), LDMOS_XTOR (226/0),
+MVPSD (11/39).
 
-Areas involved: 10V LDPMOS.
+All required areas: 10V LDPMOS.
 
-Device classes involved: pfet_10v0_asym.
+All required device classes: pfet_10v0_asym.
+
+At least one of: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4
+(46/0), Metal5 (81/0).
 
 #### MDP.4
 
@@ -18607,13 +18055,15 @@ Case unchecked_geometry (not_coded): The source checks selected
 PCOMP/Metal1 edge geometry, not all nonbroken DNWELL-surrounding rings or
 the recommended contact maximization.
 
-Layers involved: COMP (22/0), Contact (33/0), DNWELL (12/0), Dualgate
-(55/0), LDMOS_XTOR (226/0), MVPSD (11/39), Metal1 (34/0), Metal2 (36/0),
-Metal3 (42/0), Metal4 (46/0), Metal5 (81/0), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), Contact (33/0), DNWELL (12/0), Poly2
+(30/0), Pplus (31/0), Dualgate (55/0), LDMOS_XTOR (226/0), MVPSD (11/39).
 
-Areas involved: 10V LDPMOS.
+All required areas: 10V LDPMOS.
 
-Device classes involved: pfet_10v0_asym.
+All required device classes: pfet_10v0_asym.
+
+At least one of: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4
+(46/0), Metal5 (81/0).
 
 #### MDP.4b
 
@@ -18642,12 +18092,12 @@ Case unchecked_geometry (not_coded): Error edges are filtered through
 pcomp.holes, so a wholly missing surrounding PCOMP ring does not establish
 a 15 um distance failure.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), LDMOS_XTOR
-(226/0), MVPSD (11/39), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), DNWELL (12/0), Poly2 (30/0), Pplus
+(31/0), Dualgate (55/0), LDMOS_XTOR (226/0), MVPSD (11/39).
 
-Areas involved: 10V LDPMOS.
+All required areas: 10V LDPMOS.
 
-Device classes involved: pfet_10v0_asym.
+All required device classes: pfet_10v0_asym.
 
 Upstream findings: gf180-ldmos-tap-distance.
 
@@ -18679,12 +18129,12 @@ Case unchecked_geometry (not_coded): Only the subset of Poly2 outside
 Pplus interacting two Pplus-containing portions is selected; other
 unrelated Poly2 inside the LDPMOS region is not checked.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), LDMOS_XTOR
-(226/0), MVPSD (11/39), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), DNWELL (12/0), LDMOS_XTOR (226/0), Poly2
+(30/0), Pplus (31/0), Dualgate (55/0), MVPSD (11/39).
 
-Areas involved: 10V LDPMOS.
+All required areas: 10V LDPMOS.
 
-Device classes involved: pfet_10v0_asym.
+All required device classes: pfet_10v0_asym.
 
 #### MDP.14
 
@@ -18726,13 +18176,11 @@ Case unchecked_geometry (not_coded): This cross-reference relies on
 generic MV checks; the referenced rules have the gaps recorded
 individually.
 
-Layers involved: COMP (22/0), Contact (33/0), DNWELL (12/0), Dualgate
-(55/0), LDMOS_XTOR (226/0), MVPSD (11/39), Nplus (32/0), Nwell (21/0),
-Poly2 (30/0), Pplus (31/0).
+All required device classes: pfet_10v0_asym.
 
-Areas involved: 10V LDPMOS.
-
-Device classes involved: pfet_10v0_asym.
+At least one of: Nplus (32/0), Pplus (31/0), Contact (33/0), Metal1
+(34/0), Metal2 (36/0), Metal3 (42/0), Metal4 (46/0), Metal5 (81/0), Via1
+(35/0), Via2 (38/0), Via3 (40/0), Via4 (41/0).
 
 #### MDP.17
 
@@ -18770,13 +18218,12 @@ and presence of NCOMP in holed DNWELL are tested by MDP.17a/c. No
 highest-potential assignment or required ring-length test (d) is
 implemented.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), LDMOS_XTOR
-(226/0), MVPSD (11/39), Nplus (32/0), Nwell (21/0), Poly2 (30/0), Pplus
-(31/0).
+All required layers: COMP (22/0), DNWELL (12/0), LDMOS_XTOR (226/0), MVPSD
+(11/39), Nplus (32/0), Poly2 (30/0), Pplus (31/0), Dualgate (55/0).
 
-Areas involved: 10V LDPMOS.
+All required areas: 10V LDPMOS.
 
-Device classes involved: pfet_10v0_asym.
+All required device classes: pfet_10v0_asym.
 
 Upstream findings: gf180-ldpmos-ring-length.
 
@@ -18810,10 +18257,9 @@ Case unchecked_geometry (not_coded): Enclosed-only overhang or
 marker-clipped space derivations do not establish all missing-layer or
 boundary-crossing cases.
 
-Layers involved: COMP (22/0), Dualgate (55/0), Poly2 (30/0), YMTP_MK
-(86/17).
+All required layers: COMP (22/0), Poly2 (30/0), YMTP_MK (86/17).
 
-Areas involved: YMTP cell.
+All required areas: YMTP cell.
 
 #### Y.PL.4
 
@@ -18844,10 +18290,9 @@ Case unchecked_geometry (not_coded): Enclosed-only overhang or
 marker-clipped space derivations do not establish all missing-layer or
 boundary-crossing cases.
 
-Layers involved: COMP (22/0), Dualgate (55/0), Poly2 (30/0), YMTP_MK
-(86/17).
+All required layers: COMP (22/0), Poly2 (30/0), YMTP_MK (86/17).
 
-Areas involved: YMTP cell.
+All required areas: YMTP cell.
 
 #### Y.PL.5a
 
@@ -18882,10 +18327,9 @@ Case unchecked_geometry (not_coded): Enclosed-only overhang or
 marker-clipped space derivations do not establish all missing-layer or
 boundary-crossing cases.
 
-Layers involved: COMP (22/0), Dualgate (55/0), Poly2 (30/0), YMTP_MK
-(86/17).
+All required layers: COMP (22/0), Poly2 (30/0), YMTP_MK (86/17).
 
-Areas involved: YMTP cell.
+All required areas: YMTP cell.
 
 #### Y.PL.5b
 
@@ -18919,10 +18363,9 @@ Case unchecked_geometry (not_coded): Enclosed-only overhang or
 marker-clipped space derivations do not establish all missing-layer or
 boundary-crossing cases.
 
-Layers involved: COMP (22/0), Dualgate (55/0), Poly2 (30/0), YMTP_MK
-(86/17).
+All required layers: COMP (22/0), Poly2 (30/0), YMTP_MK (86/17).
 
-Areas involved: YMTP cell.
+All required areas: YMTP cell.
 
 #### EE.DF.16_LV
 
@@ -18959,10 +18402,12 @@ runs on NCOMP after subtraction of Nwell. It checks outside gaps at a
 stricter figure, but does not establish the zero-overlap boundary for the
 complete NCOMP in every crossing/inside topology.
 
-Layers involved: COMP (22/0), DNWELL (12/0), NEO_EE_MK (88/17), Nplus
-(32/0), Nwell (21/0).
+All required layers: COMP (22/0), Nplus (32/0), Nwell (21/0), NEO_EE_MK
+(88/17).
 
-Areas involved: 3.3V NeoEE cell.
+All required areas: 3.3V NeoEE cell.
+
+Exemption contexts: inside DNWELL.
 
 Upstream findings: gf180-neoee-zero-boundaries.
 
@@ -18995,10 +18440,10 @@ Case unchecked_geometry (not_coded): Only the generic rule runs, with a
 different minimum figure and without the NeoEE-specific equality/boundary
 case or its omitted/zero-distance topologies.
 
-Layers involved: COMP (22/0), NEO_EE_MK (88/17), Nplus (32/0), Pplus
-(31/0).
+All required layers: COMP (22/0), Nplus (32/0), Pplus (31/0), NEO_EE_MK
+(88/17).
 
-Areas involved: 3.3V NeoEE cell.
+All required areas: 3.3V NeoEE cell.
 
 #### EE.PP.6
 
@@ -19029,10 +18474,10 @@ Case unchecked_geometry (not_coded): Only the generic rule runs, with a
 different minimum figure and without the NeoEE-specific equality/boundary
 case or its omitted/zero-distance topologies.
 
-Layers involved: COMP (22/0), NEO_EE_MK (88/17), Nplus (32/0), Pplus
-(31/0).
+All required layers: COMP (22/0), Nplus (32/0), Pplus (31/0), NEO_EE_MK
+(88/17).
 
-Areas involved: 3.3V NeoEE cell.
+All required areas: 3.3V NeoEE cell.
 
 #### EE.NP.7
 
@@ -19063,9 +18508,9 @@ Case unchecked_geometry (not_coded): Only the generic rule runs, with a
 different minimum figure and without the NeoEE-specific equality/boundary
 case or its omitted/zero-distance topologies.
 
-Layers involved: NEO_EE_MK (88/17), Nplus (32/0), Poly2 (30/0).
+All required layers: Nplus (32/0), Poly2 (30/0), NEO_EE_MK (88/17).
 
-Areas involved: 3.3V NeoEE cell.
+All required areas: 3.3V NeoEE cell.
 
 #### EE.PP.7
 
@@ -19096,9 +18541,9 @@ Case unchecked_geometry (not_coded): Only the generic rule runs, with a
 different minimum figure and without the NeoEE-specific equality/boundary
 case or its omitted/zero-distance topologies.
 
-Layers involved: NEO_EE_MK (88/17), Poly2 (30/0), Pplus (31/0).
+All required layers: Poly2 (30/0), Pplus (31/0), NEO_EE_MK (88/17).
 
-Areas involved: 3.3V NeoEE cell.
+All required areas: 3.3V NeoEE cell.
 
 #### EE.SB.10
 
@@ -19129,9 +18574,9 @@ Case unchecked_geometry (not_coded): Only the generic rule runs, with a
 different minimum figure and without the NeoEE-specific equality/boundary
 case or its omitted/zero-distance topologies.
 
-Layers involved: NEO_EE_MK (88/17), Poly2 (30/0).
+All required layers: Poly2 (30/0), NEO_EE_MK (88/17).
 
-Areas involved: 3.3V NeoEE cell.
+All required areas: 3.3V NeoEE cell.
 
 #### EE.SB.11
 
@@ -19162,9 +18607,9 @@ Case unchecked_geometry (not_coded): Only the generic rule runs, with a
 different minimum figure and without the NeoEE-specific equality/boundary
 case or its omitted/zero-distance topologies.
 
-Layers involved: COMP (22/0), NEO_EE_MK (88/17).
+All required layers: COMP (22/0), NEO_EE_MK (88/17).
 
-Areas involved: 3.3V NeoEE cell.
+All required areas: 3.3V NeoEE cell.
 
 #### EE.SB.12
 
@@ -19195,9 +18640,11 @@ Case unchecked_geometry (not_coded): Only the generic rule runs, with a
 different minimum figure and without the NeoEE-specific equality/boundary
 case or its omitted/zero-distance topologies.
 
-Layers involved: ESD_MK (24/5), NEO_EE_MK (88/17), Poly2 (30/0).
+All required layers: Poly2 (30/0), NEO_EE_MK (88/17), SAB (49/0).
 
-Areas involved: 3.3V NeoEE cell.
+All required areas: 3.3V NeoEE cell.
+
+Exemption contexts: ESD_MK area.
 
 #### S.DF.6_MV
 
@@ -19226,10 +18673,9 @@ Deck own: none.
 Case unchecked_geometry (not_coded): The internal enclosure has no
 outside/missing source-drain overhang term.
 
-Layers involved: COMP (22/0), Poly2 (30/0), SramCore (108/5), V5_XTOR
-(112/1).
+All required layers: COMP (22/0), Poly2 (30/0), SramCore (108/5).
 
-Areas involved: SRAM cell.
+All required areas: SRAM cell.
 
 #### GR.11
 
@@ -19259,9 +18705,9 @@ interaction; it never selects the solder-bump case where Pad over
 GUARD_RING_MK is forbidden. It also tests only some interaction, not
 coverage along the ring.
 
-Layers involved: GUARD_RING_MK (167/5), Pad (37/0).
+All required layers: GUARD_RING_MK (167/5), Pad (37/0).
 
-Areas involved: scribe line seal ring.
+All required areas: scribe line seal ring.
 
 Upstream findings: gf180-guard-ring-packaging.
 
@@ -19298,9 +18744,9 @@ without an overlap term. A dummy polygon wholly covered by the other layer
 is not tested; boundary rules likewise omit shapes already crossing/inside
 the boundary.
 
-Layers involved: COMP (22/0), COMP_Dummy (22/4).
+All required layers: COMP (22/0), COMP_Dummy (22/4).
 
-Areas involved: dummy COMP fill.
+All required areas: dummy COMP fill.
 
 Upstream findings: gf180-dummy-overlap.
 
@@ -19337,9 +18783,9 @@ without an overlap term. A dummy polygon wholly covered by the other layer
 is not tested; boundary rules likewise omit shapes already crossing/inside
 the boundary.
 
-Layers involved: COMP_Dummy (22/4), Poly2 (30/0).
+All required layers: COMP_Dummy (22/4), Poly2 (30/0).
 
-Areas involved: dummy COMP fill.
+All required areas: dummy COMP fill.
 
 Upstream findings: gf180-dummy-overlap.
 
@@ -19376,9 +18822,9 @@ without an overlap term. A dummy polygon wholly covered by the other layer
 is not tested; boundary rules likewise omit shapes already crossing/inside
 the boundary.
 
-Layers involved: COMP_Dummy (22/4), Nwell (21/0).
+All required layers: COMP_Dummy (22/4), Nwell (21/0).
 
-Areas involved: dummy COMP fill.
+All required areas: dummy COMP fill.
 
 Upstream findings: gf180-dummy-overlap.
 
@@ -19415,9 +18861,9 @@ without an overlap term. A dummy polygon wholly covered by the other layer
 is not tested; boundary rules likewise omit shapes already crossing/inside
 the boundary.
 
-Layers involved: COMP_Dummy (22/4), DNWELL (12/0).
+All required layers: COMP_Dummy (22/4), DNWELL (12/0).
 
-Areas involved: dummy COMP fill.
+All required areas: dummy COMP fill.
 
 Upstream findings: gf180-dummy-overlap.
 
@@ -19454,9 +18900,9 @@ without an overlap term. A dummy polygon wholly covered by the other layer
 is not tested; boundary rules likewise omit shapes already crossing/inside
 the boundary.
 
-Layers involved: COMP_Dummy (22/4), LVPWELL (204/0).
+All required layers: COMP_Dummy (22/4), LVPWELL (204/0).
 
-Areas involved: dummy COMP fill.
+All required areas: dummy COMP fill.
 
 Upstream findings: gf180-dummy-overlap.
 
@@ -19493,10 +18939,10 @@ without an overlap term. A dummy polygon wholly covered by the other layer
 is not tested; boundary rules likewise omit shapes already crossing/inside
 the boundary.
 
-Layers involved: COMP (22/0), COMP_Dummy (22/4), Dualgate (55/0), Poly2
-(30/0).
+All required layers: COMP (22/0), COMP_Dummy (22/4), Dualgate (55/0),
+Poly2 (30/0).
 
-Areas involved: dummy COMP fill.
+All required areas: dummy COMP fill.
 
 Upstream findings: gf180-dummy-overlap.
 
@@ -19534,9 +18980,9 @@ without an overlap term. A dummy polygon wholly covered by the other layer
 is not tested; boundary rules likewise omit shapes already crossing/inside
 the boundary.
 
-Layers involved: COMP_Dummy (22/4), RES_MK (110/5), Resistor (62/0).
+All required layers: COMP_Dummy (22/4), RES_MK (110/5), Resistor (62/0).
 
-Areas involved: dummy COMP fill.
+All required areas: dummy COMP fill.
 
 Upstream findings: gf180-dummy-overlap.
 
@@ -19570,10 +19016,9 @@ side and row continuity remain untested.
 Case remaining_geometry (not_coded): Channels beyond the nearest one on
 each side and row continuity remain untested.
 
-Layers involved: COMP (22/0), COMP_Dummy (22/4), Poly2 (30/0), Pplus
-(31/0), RES_MK (110/5).
+All required layers: COMP (22/0), Poly2 (30/0), RES_MK (110/5).
 
-Areas involved: dummy COMP fill.
+All required areas: dummy COMP fill.
 
 Upstream findings: gf180-dummy-required-rows.
 
@@ -19613,9 +19058,9 @@ without an overlap term. A dummy polygon wholly covered by the other layer
 is not tested; boundary rules likewise omit shapes already crossing/inside
 the boundary.
 
-Layers involved: COMP_Dummy (22/4), NDMY (111/5).
+All required layers: COMP_Dummy (22/4), NDMY (111/5).
 
-Areas involved: dummy COMP fill.
+All required areas: dummy COMP fill.
 
 Upstream findings: gf180-dummy-overlap.
 
@@ -19649,10 +19094,9 @@ side and row continuity remain untested.
 Case remaining_geometry (not_coded): Channels beyond the nearest one on
 each side and row continuity remain untested.
 
-Layers involved: COMP (22/0), COMP_Dummy (22/4), NDMY (111/5), Poly2
-(30/0), Pplus (31/0).
+All required layers: COMP (22/0), Poly2 (30/0), NDMY (111/5).
 
-Areas involved: dummy COMP fill.
+All required areas: dummy COMP fill.
 
 Upstream findings: gf180-dummy-required-rows.
 
@@ -19689,9 +19133,9 @@ without an overlap term. A dummy polygon wholly covered by the other layer
 is not tested; boundary rules likewise omit shapes already crossing/inside
 the boundary.
 
-Layers involved: COMP_Dummy (22/4), IND_MK (151/5).
+All required layers: COMP_Dummy (22/4), IND_MK (151/5).
 
-Areas involved: dummy COMP fill.
+All required areas: dummy COMP fill.
 
 Upstream findings: gf180-dummy-overlap.
 
@@ -19723,9 +19167,9 @@ Case unchecked_geometry (not_coded): Only
 poly2_dummy.not_covering(comp_dummy) is checked. The 0.3 um per-side
 oversize, 5.6x5.6 um size, and prime-die-only placement are not enforced.
 
-Layers involved: COMP_Dummy (22/4), Poly2_Dummy (30/4).
+All required layers: COMP_Dummy (22/4), Poly2_Dummy (30/4).
 
-Areas involved: dummy Poly2 fill.
+All required areas: dummy Poly2 fill.
 
 Upstream findings: gf180-dummy-shapes.
 
@@ -19760,9 +19204,9 @@ Case unchecked_geometry (not_coded): The separation-only derivation does
 not establish overlap/inside cases (or crossing the specified well/oxide
 boundary); no explicit forbidden-intersection term is present.
 
-Layers involved: COMP (22/0), Poly2_Dummy (30/4).
+All required layers: COMP (22/0), Poly2_Dummy (30/4).
 
-Areas involved: dummy Poly2 fill.
+All required areas: dummy Poly2 fill.
 
 Upstream findings: gf180-dummy-overlap.
 
@@ -19797,9 +19241,9 @@ Case unchecked_geometry (not_coded): The separation-only derivation does
 not establish overlap/inside cases (or crossing the specified well/oxide
 boundary); no explicit forbidden-intersection term is present.
 
-Layers involved: Poly2 (30/0), Poly2_Dummy (30/4).
+All required layers: Poly2 (30/0), Poly2_Dummy (30/4).
 
-Areas involved: dummy Poly2 fill.
+All required areas: dummy Poly2 fill.
 
 Upstream findings: gf180-dummy-overlap.
 
@@ -19834,9 +19278,9 @@ Case unchecked_geometry (not_coded): The separation-only derivation does
 not establish overlap/inside cases (or crossing the specified well/oxide
 boundary); no explicit forbidden-intersection term is present.
 
-Layers involved: Nwell (21/0), Poly2_Dummy (30/4).
+All required layers: Nwell (21/0), Poly2_Dummy (30/4).
 
-Areas involved: dummy Poly2 fill.
+All required areas: dummy Poly2 fill.
 
 Upstream findings: gf180-dummy-overlap.
 
@@ -19871,9 +19315,9 @@ Case unchecked_geometry (not_coded): The separation-only derivation does
 not establish overlap/inside cases (or crossing the specified well/oxide
 boundary); no explicit forbidden-intersection term is present.
 
-Layers involved: DNWELL (12/0), Poly2_Dummy (30/4).
+All required layers: DNWELL (12/0), Poly2_Dummy (30/4).
 
-Areas involved: dummy Poly2 fill.
+All required areas: dummy Poly2 fill.
 
 Upstream findings: gf180-dummy-overlap.
 
@@ -19908,9 +19352,9 @@ Case unchecked_geometry (not_coded): The separation-only derivation does
 not establish overlap/inside cases (or crossing the specified well/oxide
 boundary); no explicit forbidden-intersection term is present.
 
-Layers involved: LVPWELL (204/0), Poly2_Dummy (30/4).
+All required layers: LVPWELL (204/0), Poly2_Dummy (30/4).
 
-Areas involved: dummy Poly2 fill.
+All required areas: dummy Poly2 fill.
 
 Upstream findings: gf180-dummy-overlap.
 
@@ -19945,10 +19389,10 @@ Case unchecked_geometry (not_coded): The separation-only derivation does
 not establish overlap/inside cases (or crossing the specified well/oxide
 boundary); no explicit forbidden-intersection term is present.
 
-Layers involved: COMP (22/0), Dualgate (55/0), Poly2 (30/0), Poly2_Dummy
-(30/4).
+All required layers: COMP (22/0), Dualgate (55/0), Poly2 (30/0),
+Poly2_Dummy (30/4).
 
-Areas involved: dummy Poly2 fill.
+All required areas: dummy Poly2 fill.
 
 Upstream findings: gf180-dummy-overlap.
 
@@ -19983,9 +19427,9 @@ Case unchecked_geometry (not_coded): The separation-only derivation does
 not establish overlap/inside cases (or crossing the specified well/oxide
 boundary); no explicit forbidden-intersection term is present.
 
-Layers involved: Poly2_Dummy (30/4), RES_MK (110/5), Resistor (62/0).
+All required layers: Poly2_Dummy (30/4), RES_MK (110/5), Resistor (62/0).
 
-Areas involved: dummy Poly2 fill.
+All required areas: dummy Poly2 fill.
 
 Upstream findings: gf180-dummy-overlap.
 
@@ -20020,9 +19464,9 @@ Case unchecked_geometry (not_coded): The separation-only derivation does
 not establish overlap/inside cases (or crossing the specified well/oxide
 boundary); no explicit forbidden-intersection term is present.
 
-Layers involved: Pad (37/0), Poly2_Dummy (30/4).
+All required layers: Pad (37/0), Poly2_Dummy (30/4).
 
-Areas involved: dummy Poly2 fill.
+All required areas: dummy Poly2 fill.
 
 Upstream findings: gf180-dummy-overlap.
 
@@ -20057,9 +19501,9 @@ Case unchecked_geometry (not_coded): The separation-only derivation does
 not establish overlap/inside cases (or crossing the specified well/oxide
 boundary); no explicit forbidden-intersection term is present.
 
-Layers involved: COMP_Dummy (22/4), NDMY (111/5), Poly2_Dummy (30/4).
+All required layers: COMP_Dummy (22/4), NDMY (111/5), Poly2_Dummy (30/4).
 
-Areas involved: dummy Poly2 fill.
+All required areas: dummy Poly2 fill.
 
 Upstream findings: gf180-dummy-overlap.
 
@@ -20096,9 +19540,9 @@ Case unchecked_geometry (not_coded): The separation-only derivation does
 not establish overlap/inside cases (or crossing the specified well/oxide
 boundary); no explicit forbidden-intersection term is present.
 
-Layers involved: IND_MK (151/5), Poly2_Dummy (30/4).
+All required layers: IND_MK (151/5), Poly2_Dummy (30/4).
 
-Areas involved: dummy Poly2 fill.
+All required areas: dummy Poly2 fill.
 
 Upstream findings: gf180-dummy-overlap.
 
@@ -20133,9 +19577,9 @@ Case unchecked_geometry (not_coded): The separation-only derivation does
 not establish overlap/inside cases (or crossing the specified well/oxide
 boundary); no explicit forbidden-intersection term is present.
 
-Layers involved: MTPMARK (122/5), Poly2_Dummy (30/4).
+All required layers: MTPMARK (122/5), Poly2_Dummy (30/4).
 
-Areas involved: dummy Poly2 fill.
+All required areas: dummy Poly2 fill.
 
 Upstream findings: gf180-dummy-overlap.
 
@@ -20170,9 +19614,9 @@ Case unchecked_geometry (not_coded): The separation-only derivation does
 not establish overlap/inside cases (or crossing the specified well/oxide
 boundary); no explicit forbidden-intersection term is present.
 
-Layers involved: PMNDMY (152/5), Poly2_Dummy (30/4).
+All required layers: PMNDMY (152/5), Poly2_Dummy (30/4).
 
-Areas involved: dummy Poly2 fill.
+All required areas: dummy Poly2 fill.
 
 Upstream findings: gf180-dummy-overlap.
 
@@ -20219,11 +19663,15 @@ Case unchecked_geometry (not_coded): Only separation is tested; dummy
 metal wholly overlapping/inside the circuit metal or forbidden marking
 area has no explicit overlap check.
 
-Layers involved: Metal1 (34/0), Metal1_Dummy (34/4), Metal2 (36/0),
-Metal2_Dummy (36/4), Metal3 (42/0), Metal3_Dummy (42/4), Metal4 (46/0),
-Metal4_Dummy (46/4), Metal5 (81/0), Metal5_Dummy (81/4).
+All required areas: dummy metal fill.
 
-Areas involved: dummy metal fill.
+All of these groups must hold, each with at least one option:
+
+Group 1, at least one of: Metal1_Dummy (34/4), Metal2_Dummy (36/4),
+Metal3_Dummy (42/4), Metal4_Dummy (46/4), Metal5_Dummy (81/4).
+
+Group 2, at least one of: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0),
+Metal4 (46/0), Metal5 (81/0).
 
 Upstream findings: gf180-dummy-overlap.
 
@@ -20275,11 +19723,15 @@ Case unchecked_geometry (not_coded): Only separation is tested; dummy
 metal wholly overlapping/inside the circuit metal or forbidden marking
 area has no explicit overlap check.
 
-Layers involved: FuseWindow_D (96/1), Metal1_Dummy (34/4), Metal2_Dummy
-(36/4), Metal3_Dummy (42/4), Metal4_Dummy (46/4), Metal5_Dummy (81/4),
-OTP_MK (173/5), PMNDMY (152/5), POLYFUSE (220/0).
+All required areas: dummy metal fill.
 
-Areas involved: dummy metal fill.
+All of these groups must hold, each with at least one option:
+
+Group 1, at least one of: Metal1_Dummy (34/4), Metal2_Dummy (36/4),
+Metal3_Dummy (42/4), Metal4_Dummy (46/4), Metal5_Dummy (81/4).
+
+Group 2, at least one of: FuseTop (75/0), FuseWindow_D (96/1), OTP_MK
+(173/5), PMNDMY (152/5), POLYFUSE (220/0).
 
 Upstream findings: gf180-dummy-overlap.
 
@@ -20319,10 +19771,9 @@ diffusion-to-tap proximity. They do not evaluate every boundary point, the
 50 um neighborhood and x/y-dependent 50/30/15 um limits, or all DNWELL tap
 regions.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), LVPWELL
-(204/0), Nplus (32/0), Nwell (21/0), Pplus (31/0).
+All required layers: COMP (22/0), DNWELL (12/0).
 
-Areas involved: core latch-up.
+All required areas: core latch-up.
 
 #### LU.1
 
@@ -20358,10 +19809,9 @@ diffusion-to-tap proximity. They do not evaluate every boundary point, the
 50 um neighborhood and x/y-dependent 50/30/15 um limits, or all DNWELL tap
 regions.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), LVPWELL
-(204/0), Nplus (32/0), Nwell (21/0), Pplus (31/0).
+All required layers: COMP (22/0), DNWELL (12/0).
 
-Areas involved: core latch-up.
+All required areas: core latch-up.
 
 #### LU.1
 
@@ -20397,10 +19847,9 @@ diffusion-to-tap proximity. They do not evaluate every boundary point, the
 50 um neighborhood and x/y-dependent 50/30/15 um limits, or all DNWELL tap
 regions.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), LVPWELL
-(204/0), Nplus (32/0), Nwell (21/0), Pplus (31/0).
+All required layers: COMP (22/0), DNWELL (12/0).
 
-Areas involved: core latch-up.
+All required areas: core latch-up.
 
 #### LU.1
 
@@ -20436,10 +19885,9 @@ diffusion-to-tap proximity. They do not evaluate every boundary point, the
 50 um neighborhood and x/y-dependent 50/30/15 um limits, or all DNWELL tap
 regions.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), LVPWELL
-(204/0), Nplus (32/0), Nwell (21/0), Pplus (31/0).
+All required layers: COMP (22/0), DNWELL (12/0).
 
-Areas involved: core latch-up.
+All required areas: core latch-up.
 
 #### LU.2
 
@@ -20477,10 +19925,9 @@ diffusion-to-tap proximity. They do not evaluate every boundary point, the
 50 um neighborhood and x/y-dependent 50/30/15 um limits, or all DNWELL tap
 regions.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), LVPWELL
-(204/0), Nplus (32/0), Nwell (21/0), Pplus (31/0).
+All required layers: COMP (22/0), LVPWELL (204/0), DNWELL (12/0).
 
-Areas involved: core latch-up.
+All required areas: core latch-up.
 
 #### LU.2
 
@@ -20516,10 +19963,9 @@ diffusion-to-tap proximity. They do not evaluate every boundary point, the
 50 um neighborhood and x/y-dependent 50/30/15 um limits, or all DNWELL tap
 regions.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), LVPWELL
-(204/0), Nplus (32/0), Nwell (21/0), Pplus (31/0).
+All required layers: COMP (22/0), LVPWELL (204/0), DNWELL (12/0).
 
-Areas involved: core latch-up.
+All required areas: core latch-up.
 
 #### LU.2
 
@@ -20555,10 +20001,9 @@ diffusion-to-tap proximity. They do not evaluate every boundary point, the
 50 um neighborhood and x/y-dependent 50/30/15 um limits, or all DNWELL tap
 regions.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), LVPWELL
-(204/0), Nplus (32/0), Nwell (21/0), Pplus (31/0).
+All required layers: COMP (22/0), LVPWELL (204/0), DNWELL (12/0).
 
-Areas involved: core latch-up.
+All required areas: core latch-up.
 
 #### LU.2
 
@@ -20594,10 +20039,9 @@ diffusion-to-tap proximity. They do not evaluate every boundary point, the
 50 um neighborhood and x/y-dependent 50/30/15 um limits, or all DNWELL tap
 regions.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), LVPWELL
-(204/0), Nplus (32/0), Nwell (21/0), Pplus (31/0).
+All required layers: COMP (22/0), LVPWELL (204/0), DNWELL (12/0).
 
-Areas involved: core latch-up.
+All required areas: core latch-up.
 
 #### LU.3
 
@@ -20637,10 +20081,11 @@ diffusion-to-tap proximity. They do not evaluate every boundary point, the
 50 um neighborhood and x/y-dependent 50/30/15 um limits, or all DNWELL tap
 regions.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), LVPWELL
-(204/0), Nplus (32/0), Nwell (21/0), Pplus (31/0).
+All required layers: COMP (22/0).
 
-Areas involved: core latch-up.
+All required areas: core latch-up.
+
+Exemption contexts: inside DNWELL.
 
 #### LU.3
 
@@ -20678,10 +20123,11 @@ diffusion-to-tap proximity. They do not evaluate every boundary point, the
 50 um neighborhood and x/y-dependent 50/30/15 um limits, or all DNWELL tap
 regions.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), LVPWELL
-(204/0), Nplus (32/0), Nwell (21/0), Pplus (31/0).
+All required layers: COMP (22/0).
 
-Areas involved: core latch-up.
+All required areas: core latch-up.
+
+Exemption contexts: inside DNWELL.
 
 #### LU.3
 
@@ -20720,10 +20166,11 @@ diffusion-to-tap proximity. They do not evaluate every boundary point, the
 50 um neighborhood and x/y-dependent 50/30/15 um limits, or all DNWELL tap
 regions.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), LVPWELL
-(204/0), Nplus (32/0), Nwell (21/0), Pplus (31/0).
+All required layers: COMP (22/0).
 
-Areas involved: core latch-up.
+All required areas: core latch-up.
+
+Exemption contexts: inside DNWELL.
 
 #### LU.3
 
@@ -20761,10 +20208,11 @@ diffusion-to-tap proximity. They do not evaluate every boundary point, the
 50 um neighborhood and x/y-dependent 50/30/15 um limits, or all DNWELL tap
 regions.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), LVPWELL
-(204/0), Nplus (32/0), Nwell (21/0), Pplus (31/0).
+All required layers: COMP (22/0).
 
-Areas involved: core latch-up.
+All required areas: core latch-up.
+
+Exemption contexts: inside DNWELL.
 
 #### LU.4
 
@@ -20804,10 +20252,11 @@ diffusion-to-tap proximity. They do not evaluate every boundary point, the
 50 um neighborhood and x/y-dependent 50/30/15 um limits, or all DNWELL tap
 regions.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), LVPWELL
-(204/0), Nplus (32/0), Nwell (21/0), Pplus (31/0).
+All required layers: COMP (22/0), Nwell (21/0).
 
-Areas involved: core latch-up.
+All required areas: core latch-up.
+
+Exemption contexts: inside DNWELL.
 
 #### LU.4
 
@@ -20845,10 +20294,9 @@ diffusion-to-tap proximity. They do not evaluate every boundary point, the
 50 um neighborhood and x/y-dependent 50/30/15 um limits, or all DNWELL tap
 regions.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), LVPWELL
-(204/0), Nplus (32/0), Nwell (21/0), Pplus (31/0).
+All required layers: COMP (22/0), Nwell (21/0).
 
-Areas involved: core latch-up.
+All required areas: core latch-up.
 
 #### LU.4
 
@@ -20886,10 +20334,9 @@ diffusion-to-tap proximity. They do not evaluate every boundary point, the
 50 um neighborhood and x/y-dependent 50/30/15 um limits, or all DNWELL tap
 regions.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), LVPWELL
-(204/0), Nplus (32/0), Nwell (21/0), Pplus (31/0).
+All required layers: COMP (22/0), Nwell (21/0).
 
-Areas involved: core latch-up.
+All required areas: core latch-up.
 
 #### LU.4
 
@@ -20927,10 +20374,9 @@ diffusion-to-tap proximity. They do not evaluate every boundary point, the
 50 um neighborhood and x/y-dependent 50/30/15 um limits, or all DNWELL tap
 regions.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), LVPWELL
-(204/0), Nplus (32/0), Nwell (21/0), Pplus (31/0).
+All required layers: COMP (22/0), Nwell (21/0).
 
-Areas involved: core latch-up.
+All required areas: core latch-up.
 
 #### MSLOT.1
 
@@ -20973,11 +20419,10 @@ Case unchecked_geometry (not_coded): The width morphology removes via
 keepouts and broad exemption areas before testing; it does not establish
 all metal shapes wider than 30 um.
 
-Layers involved: Metal1 (34/0), Metal1_Slot (34/3), Metal2 (36/0),
-Metal2_Slot (36/3), Metal3 (42/0), Metal3_Slot (42/3), Metal4 (46/0),
-Metal4_Slot (46/3), Metal5 (81/0), Metal5_Slot (81/3).
+All required areas: metal slotting.
 
-Areas involved: metal slotting.
+At least one of: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4
+(46/0), Metal5 (81/0).
 
 #### MSLOT.5
 
@@ -21018,11 +20463,15 @@ Deck own: none.
 Case unchecked_geometry (not_coded): enclosed-only tests no slot polygon
 wholly outside its metal.
 
-Layers involved: Metal1 (34/0), Metal1_Slot (34/3), Metal2 (36/0),
-Metal2_Slot (36/3), Metal3 (42/0), Metal3_Slot (42/3), Metal4 (46/0),
-Metal4_Slot (46/3), Metal5 (81/0), Metal5_Slot (81/3).
+All required areas: metal slotting.
 
-Areas involved: metal slotting.
+All of these groups must hold, each with at least one option:
+
+Group 1, at least one of: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0),
+Metal4 (46/0), Metal5 (81/0).
+
+Group 2, at least one of: Metal1_Slot (34/3), Metal2_Slot (36/3),
+Metal3_Slot (42/3), Metal4_Slot (46/3), Metal5_Slot (81/3).
 
 #### MSLOT.7
 
@@ -21063,12 +20512,18 @@ Deck own: none.
 Case unchecked_geometry (not_coded): The separation-only operation has no
 explicit slot/via overlap term.
 
-Layers involved: Metal1 (34/0), Metal1_Slot (34/3), Metal2 (36/0),
-Metal2_Slot (36/3), Metal3 (42/0), Metal3_Slot (42/3), Metal4 (46/0),
-Metal4_Slot (46/3), Metal5 (81/0), Metal5_Slot (81/3), Via1 (35/0), Via2
-(38/0), Via3 (40/0), Via4 (41/0).
+All required areas: metal slotting.
 
-Areas involved: metal slotting.
+All of these groups must hold, each with at least one option:
+
+Group 1, at least one of: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0),
+Metal4 (46/0), Metal5 (81/0).
+
+Group 2, at least one of: Metal1_Slot (34/3), Metal2_Slot (36/3),
+Metal3_Slot (42/3), Metal4_Slot (46/3), Metal5_Slot (81/3).
+
+Group 3, at least one of: Via1 (35/0), Via2 (38/0), Via3 (40/0), Via4
+(41/0).
 
 #### MSLOT.8
 
@@ -21109,12 +20564,18 @@ Deck own: none.
 Case unchecked_geometry (not_coded): The separation-only operation has no
 explicit slot/contact/via overlap term.
 
-Layers involved: Contact (33/0), Metal1 (34/0), Metal1_Slot (34/3), Metal2
-(36/0), Metal2_Slot (36/3), Metal3 (42/0), Metal3_Slot (42/3), Metal4
-(46/0), Metal4_Slot (46/3), Metal5 (81/0), Metal5_Slot (81/3), Via1
-(35/0), Via2 (38/0), Via3 (40/0), Via4 (41/0).
+All required areas: metal slotting.
 
-Areas involved: metal slotting.
+All of these groups must hold, each with at least one option:
+
+Group 1, at least one of: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0),
+Metal4 (46/0), Metal5 (81/0).
+
+Group 2, at least one of: Metal1_Slot (34/3), Metal2_Slot (36/3),
+Metal3_Slot (42/3), Metal4_Slot (46/3), Metal5_Slot (81/3).
+
+Group 3, at least one of: Via1 (35/0), Via2 (38/0), Via3 (40/0), Via4
+(41/0), Contact (33/0).
 
 #### CSV record 14
 
@@ -21157,11 +20618,12 @@ enlarged by 5 um, is reused across all metal levels, and omits the
 option-A Metal3 case; its separation-only test does not reject wholly
 overlapping slots.
 
-Layers involved: Metal1 (34/0), Metal1_Slot (34/3), Metal2 (36/0),
-Metal2_Slot (36/3), Metal3 (42/0), Metal3_Slot (42/3), Metal4 (46/0),
-Metal4_Slot (46/3), Metal5 (81/0), Metal5_Slot (81/3), Pad (37/0).
+All required layers: Metal5 (81/0), Pad (37/0).
 
-Areas involved: metal slotting.
+All required areas: metal slotting.
+
+At least one of: Metal1_Slot (34/3), Metal2_Slot (36/3), Metal3_Slot
+(42/3), Metal4_Slot (46/3), Metal5_Slot (81/3).
 
 Interpretation: Unlabeled 5 um keep-out group at CSV records 14-19; the
 enabled deck names its check MSLOT.9.
@@ -21209,11 +20671,17 @@ enlarged by 5 um, is reused across all metal levels, and omits the
 option-A Metal3 case; its separation-only test does not reject wholly
 overlapping slots.
 
-Layers involved: FuseTop (75/0), Metal1 (34/0), Metal1_Slot (34/3), Metal2
-(36/0), Metal2_Slot (36/3), Metal3 (42/0), Metal3_Slot (42/3), Metal4
-(46/0), Metal4_Slot (46/3), Metal5 (81/0), Metal5_Slot (81/3).
+All required layers: FuseTop (75/0).
 
-Areas involved: metal slotting.
+All required areas: metal slotting.
+
+All of these groups must hold, each with at least one option:
+
+Group 1, at least one of: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0),
+Metal4 (46/0), Metal5 (81/0).
+
+Group 2, at least one of: Metal1_Slot (34/3), Metal2_Slot (36/3),
+Metal3_Slot (42/3), Metal4_Slot (46/3), Metal5_Slot (81/3).
 
 Interpretation: Unlabeled 5 um keep-out group at CSV records 14-19; the
 enabled deck names its check MSLOT.9.
@@ -21261,11 +20729,12 @@ enlarged by 5 um, is reused across all metal levels, and omits the
 option-A Metal3 case; its separation-only test does not reject wholly
 overlapping slots.
 
-Layers involved: FuseWindow_D (96/1), Metal1 (34/0), Metal1_Slot (34/3),
-Metal2 (36/0), Metal2_Slot (36/3), Metal3 (42/0), Metal3_Slot (42/3),
-Metal4 (46/0), Metal4_Slot (46/3), Metal5 (81/0), Metal5_Slot (81/3).
+All required layers: Metal5 (81/0), FuseWindow_D (96/1).
 
-Areas involved: metal slotting.
+All required areas: metal slotting.
+
+At least one of: Metal1_Slot (34/3), Metal2_Slot (36/3), Metal3_Slot
+(42/3), Metal4_Slot (46/3), Metal5_Slot (81/3).
 
 Interpretation: Unlabeled 5 um keep-out group at CSV records 14-19; the
 enabled deck names its check MSLOT.9.
@@ -21314,11 +20783,12 @@ enlarged by 5 um, is reused across all metal levels, and omits the
 option-A Metal3 case; its separation-only test does not reject wholly
 overlapping slots.
 
-Layers involved: FuseTop (75/0), Metal1 (34/0), Metal1_Slot (34/3), Metal2
-(36/0), Metal2_Slot (36/3), Metal3 (42/0), Metal3_Slot (42/3), Metal4
-(46/0), Metal4_Slot (46/3), Metal5 (81/0), Metal5_Slot (81/3).
+All required layers: Metal3 (42/0), FuseTop (75/0).
 
-Areas involved: metal slotting.
+All required areas: metal slotting.
+
+At least one of: Metal1_Slot (34/3), Metal2_Slot (36/3), Metal3_Slot
+(42/3), Metal4_Slot (46/3), Metal5_Slot (81/3).
 
 Interpretation: Unlabeled 5 um keep-out group at CSV records 14-19; the
 enabled deck names its check MSLOT.9.
@@ -21366,12 +20836,17 @@ enlarged by 5 um, is reused across all metal levels, and omits the
 option-A Metal3 case; its separation-only test does not reject wholly
 overlapping slots.
 
-Layers involved: Metal1 (34/0), Metal1_Slot (34/3), Metal2 (36/0),
-Metal2_Slot (36/3), Metal3 (42/0), Metal3_Slot (42/3), Metal4 (46/0),
-Metal4_Slot (46/3), Metal5 (81/0), Metal5_Slot (81/3), UBMEPlate (185/0),
-UBMPArray (184/0), UBMPPeri (183/0).
+All required layers: Metal5 (81/0).
 
-Areas involved: metal slotting.
+All required areas: metal slotting.
+
+All of these groups must hold, each with at least one option:
+
+Group 1, at least one of: UBMEPlate (185/0), UBMPArray (184/0), UBMPPeri
+(183/0).
+
+Group 2, at least one of: Metal1_Slot (34/3), Metal2_Slot (36/3),
+Metal3_Slot (42/3), Metal4_Slot (46/3), Metal5_Slot (81/3).
 
 Interpretation: Unlabeled 5 um keep-out group at CSV records 14-19; the
 enabled deck names its check MSLOT.9.
@@ -21421,11 +20896,15 @@ enlarged by 5 um, is reused across all metal levels, and omits the
 option-A Metal3 case; its separation-only test does not reject wholly
 overlapping slots.
 
-Layers involved: Metal1 (34/0), Metal1_Slot (34/3), Metal2 (36/0),
-Metal2_Slot (36/3), Metal3 (42/0), Metal3_Slot (42/3), Metal4 (46/0),
-Metal4_Slot (46/3), Metal5 (81/0), Metal5_Slot (81/3).
+All required areas: metal slotting.
 
-Areas involved: metal slotting.
+All of these groups must hold, each with at least one option:
+
+Group 1, at least one of: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0),
+Metal4 (46/0), Metal5 (81/0).
+
+Group 2, at least one of: Metal1_Slot (34/3), Metal2_Slot (36/3),
+Metal3_Slot (42/3), Metal4_Slot (46/3), Metal5_Slot (81/3).
 
 Interpretation: Unlabeled 5 um keep-out group at CSV records 14-19; the
 enabled deck names its check MSLOT.9.
@@ -21489,12 +20968,14 @@ implemented, but area(nwell) is added to COMP diode area; a large
 connected well creates unallowed credit. No reverse-bias/voltage check
 proves the diode is connected in the required polarity.
 
-Layers involved: COMP (22/0), Nwell (21/0), Poly2 (30/0), Contact (33/0),
-Dualgate (55/0), FuseTop (75/0), Metal1 (34/0), Metal2 (36/0), Metal3
-(42/0), Metal4 (46/0), Metal5 (81/0), Via1 (35/0), Via2 (38/0), Via3
-(40/0), Via4 (41/0).
+All required areas: antenna protection.
 
-Areas involved: antenna protection.
+All of these groups must hold, each with at least one option:
+
+Group 1, at least one of: Poly2 (30/0), FuseTop (75/0).
+
+Group 2, at least one of: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0),
+Metal4 (46/0), Metal5 (81/0).
 
 Upstream findings: gf180-antenna-well-credit, gf180-antenna-mimb-stack.
 
@@ -21523,9 +21004,7 @@ polygons remain untested.
 Case remaining_geometry (not_coded): Spaces between gates on compound COMP
 polygons remain untested.
 
-Layers involved: COMP (22/0), Poly2 (30/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: COMP (22/0), Poly2 (30/0).
 
 Interpretation: Appendix statement compared with the table reading at
 16_Poly2_42.csv:7:PL.3b. The appendix describes an older release and is
@@ -21834,7 +21313,7 @@ Metal1_Dummy (34/4), Metal2_Dummy (36/4), Metal3_Slot (42/3), Metal4_Slot
 (46/3), Metal5_Slot (81/3) unchecked. Other GDS pairs outside the selected
 helper inputs are not checked either.
 
-Layers involved: Poly2 (30/0), Metal1 (34/0), Metal2 (36/0), Metal3
+At least one of: Poly2 (30/0), Metal1 (34/0), Metal2 (36/0), Metal3
 (42/0), Metal4 (46/0), Metal5 (81/0).
 
 Interpretation: Same manufacturing grid/directions as OFFGRID; its named
@@ -22145,7 +21624,7 @@ Metal1_Dummy (34/4), Metal2_Dummy (36/4), Metal3_Slot (42/3), Metal4_Slot
 (46/3), Metal5_Slot (81/3) unchecked. Other GDS pairs outside the selected
 helper inputs are not checked either.
 
-Layers involved: Poly2 (30/0), Metal1 (34/0), Metal2 (36/0), Metal3
+At least one of: Poly2 (30/0), Metal1 (34/0), Metal2 (36/0), Metal3
 (42/0), Metal4 (46/0), Metal5 (81/0).
 
 Interpretation: Same manufacturing grid/directions as ACUTE; its named
@@ -22175,9 +21654,9 @@ outside a concave shoulder remain a visual guideline.
 Case remaining_geometry (not_coded): Other asymmetric COMP/Poly2 crossings
 outside a concave shoulder remain a visual guideline.
 
-Layers involved: COMP (22/0).
+All required layers: COMP (22/0), Poly2 (30/0).
 
-Areas involved: DFM shape/pattern guideline.
+All required areas: DFM shape/pattern guideline.
 
 #### SH.4; lines 27-27
 
@@ -22204,9 +21683,9 @@ after clipping remains a visual guideline.
 Case remaining_geometry (not_coded): A taper whose intersection is
 orthogonal after clipping remains a visual guideline.
 
-Layers involved: COMP (22/0).
+All required layers: COMP (22/0), Poly2 (30/0).
 
-Areas involved: DFM shape/pattern guideline.
+All required areas: DFM shape/pattern guideline.
 
 #### SH.6; lines 41-41
 
@@ -22233,9 +21712,9 @@ least 1 um wide, or shallow Y remain visual guidelines.
 Case remaining_geometry (not_coded): U shapes with shorter arms, a mouth
 at least 1 um wide, or shallow Y remain visual guidelines.
 
-Layers involved: COMP (22/0).
+All required layers: COMP (22/0).
 
-Areas involved: DFM shape/pattern guideline.
+All required areas: DFM shape/pattern guideline.
 
 #### SH.7; lines 48-48
 
@@ -22263,9 +21742,9 @@ a visual guideline.
 Case remaining_geometry (not_coded): Open COMP loops forming transistors
 remain a visual guideline.
 
-Layers involved: COMP (22/0), Poly2 (30/0).
+All required layers: COMP (22/0), Poly2 (30/0).
 
-Areas involved: DFM shape/pattern guideline.
+All required areas: DFM shape/pattern guideline.
 
 #### SH.8; lines 55-55
 
@@ -22292,9 +21771,9 @@ remain a visual guideline.
 Case remaining_geometry (not_coded): Diagonal and wider contact appendices
 remain a visual guideline.
 
-Layers involved: COMP (22/0), Contact (33/0).
+All required layers: COMP (22/0), Contact (33/0).
 
-Areas involved: DFM shape/pattern guideline.
+All required areas: DFM shape/pattern guideline.
 
 #### SH.9; lines 62-62
 
@@ -22323,9 +21802,9 @@ Case remaining_geometry (not_coded): The coded concave-corner proxy is
 broader than the illustrated contacted sections; straight resistor
 sections with misplaced contacts remain a visual guideline.
 
-Layers involved: COMP (22/0), Poly2 (30/0), RES_MK (110/5).
+All required layers: COMP (22/0), Poly2 (30/0), RES_MK (110/5).
 
-Areas involved: DFM shape/pattern guideline.
+All required areas: DFM shape/pattern guideline.
 
 Interpretation: The own check reads SH.9 more broadly than the figure: a
 concave resistor-body corner is a proxy for a stepped section even without
@@ -22356,9 +21835,7 @@ Deck own: none.
 
 Case operating_data (not_geometric): not coded (current density)
 
-Layers involved: Poly2 (30/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: Poly2 (30/0).
 
 Interpretation: on GF's 'Rules not coded' list (drm_16)
 
@@ -22383,11 +21860,10 @@ Deck own: none.
 
 Case operating_data (not_geometric): not coded (current density)
 
-Layers involved: Poly2 (30/0), Pplus (31/0), RES_MK (110/5), SAB (49/0).
+All required layers: Poly2 (30/0), Pplus (31/0), RES_MK (110/5), SAB
+(49/0).
 
-Device classes involved: gf180mcu_fd_pr__ppolyf_u.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required device classes: gf180mcu_fd_pr__ppolyf_u.
 
 Interpretation: on GF's 'Rules not coded' list (drm_16)
 
@@ -22420,11 +21896,10 @@ Deck own: none.
 
 Case operating_data (not_geometric): not coded
 
-Layers involved: Nplus (32/0), Poly2 (30/0), RES_MK (110/5), SAB (49/0).
+All required layers: Nplus (32/0), Poly2 (30/0), RES_MK (110/5), SAB
+(49/0).
 
-Device classes involved: gf180mcu_fd_pr__npolyf_u.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required device classes: gf180mcu_fd_pr__npolyf_u.
 
 Interpretation: on GF's 'Rules not coded' list (drm_16)
 
@@ -22451,12 +21926,12 @@ Deck own: none.
 
 Case operating_data (not_geometric): not coded (current density)
 
-Layers involved: Poly2 (30/0), Pplus (31/0), RES_MK (110/5), Resistor
+All required layers: Poly2 (30/0), Pplus (31/0), RES_MK (110/5), Resistor
 (62/0), SAB (49/0).
 
-Device classes involved: gf180mcu_fd_pr__ppolyf_u_1k,
-gf180mcu_fd_pr__ppolyf_u_2k, gf180mcu_fd_pr__ppolyf_u_1k_6p0,
-gf180mcu_fd_pr__ppolyf_u_2k_6p0, gf180mcu_fd_pr__ppolyf_u_3k.
+At least one of: gf180mcu_fd_pr__ppolyf_u_1k, gf180mcu_fd_pr__ppolyf_u_2k,
+gf180mcu_fd_pr__ppolyf_u_1k_6p0, gf180mcu_fd_pr__ppolyf_u_2k_6p0,
+gf180mcu_fd_pr__ppolyf_u_3k.
 
 Scope: High-sheet-resistance poly classes listed in
 analog/model_parameters/LV/tables_clear/25_Resistor_Models.csv; the 3.3 V
@@ -22489,10 +21964,10 @@ Case unchecked_geometry (not_geometric): Requires
 directional/time-averaged current, junction temperature and target
 lifetime. No current-density or reliability calculation is performed.
 
-Layers involved: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4
-(46/0).
+All required areas: electromigration reliability.
 
-Areas involved: electromigration reliability.
+At least one of: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4
+(46/0).
 
 #### CSV record 6, Metal 1-Top Metal - 1, • Bi-directional (CB)
 
@@ -22519,10 +21994,10 @@ Case unchecked_geometry (not_geometric): Requires
 directional/time-averaged current, junction temperature and target
 lifetime. No current-density or reliability calculation is performed.
 
-Layers involved: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4
-(46/0).
+All required areas: electromigration reliability.
 
-Areas involved: electromigration reliability.
+At least one of: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4
+(46/0).
 
 #### CSV record 14, MetalTop (11kÅ thick), • Unidirectional (CB)
 
@@ -22549,9 +22024,9 @@ Case unchecked_geometry (not_geometric): Requires
 directional/time-averaged current, junction temperature and target
 lifetime. No current-density or reliability calculation is performed.
 
-Layers involved: Metal5 (81/0).
+All required layers: Metal5 (81/0).
 
-Areas involved: electromigration reliability.
+All required areas: electromigration reliability.
 
 #### CSV record 15, MetalTop (11kÅ thick), • Bi-directional (CB)
 
@@ -22578,9 +22053,9 @@ Case unchecked_geometry (not_geometric): Requires
 directional/time-averaged current, junction temperature and target
 lifetime. No current-density or reliability calculation is performed.
 
-Layers involved: Metal5 (81/0).
+All required layers: Metal5 (81/0).
 
-Areas involved: electromigration reliability.
+All required areas: electromigration reliability.
 
 #### CSV record 5, POLY2 Contact, • Unidirectional
 
@@ -22607,9 +22082,9 @@ Case unchecked_geometry (not_geometric): Requires
 directional/time-averaged current, junction temperature and target
 lifetime. No current-density or reliability calculation is performed.
 
-Layers involved: Contact (33/0), Poly2 (30/0).
+All required layers: Contact (33/0), Poly2 (30/0).
 
-Areas involved: electromigration reliability.
+All required areas: electromigration reliability.
 
 #### CSV record 6, POLY2 Contact, • Bi-directional
 
@@ -22636,9 +22111,9 @@ Case unchecked_geometry (not_geometric): Requires
 directional/time-averaged current, junction temperature and target
 lifetime. No current-density or reliability calculation is performed.
 
-Layers involved: Contact (33/0), Poly2 (30/0).
+All required layers: Contact (33/0), Poly2 (30/0).
 
-Areas involved: electromigration reliability.
+All required areas: electromigration reliability.
 
 #### CSV record 8, COMP Contact, • Unidirectional
 
@@ -22665,9 +22140,9 @@ Case unchecked_geometry (not_geometric): Requires
 directional/time-averaged current, junction temperature and target
 lifetime. No current-density or reliability calculation is performed.
 
-Layers involved: Contact (33/0), COMP (22/0).
+All required layers: Contact (33/0), COMP (22/0).
 
-Areas involved: electromigration reliability.
+All required areas: electromigration reliability.
 
 #### CSV record 9, COMP Contact, • Bi-directional
 
@@ -22694,9 +22169,9 @@ Case unchecked_geometry (not_geometric): Requires
 directional/time-averaged current, junction temperature and target
 lifetime. No current-density or reliability calculation is performed.
 
-Layers involved: Contact (33/0), COMP (22/0).
+All required layers: Contact (33/0), COMP (22/0).
 
-Areas involved: electromigration reliability.
+All required areas: electromigration reliability.
 
 #### CSV record 11, Via1/2/3/4/5 (Top via size = 0.26um), • Unidirectional
 
@@ -22723,9 +22198,9 @@ Case unchecked_geometry (not_geometric): Requires
 directional/time-averaged current, junction temperature and target
 lifetime. No current-density or reliability calculation is performed.
 
-Layers involved: Via1 (35/0), Via2 (38/0), Via3 (40/0), Via4 (41/0).
+All required areas: electromigration reliability.
 
-Areas involved: electromigration reliability.
+At least one of: Via1 (35/0), Via2 (38/0), Via3 (40/0), Via4 (41/0).
 
 #### CSV record 12, Via1/2/3/4/5 (Top via size = 0.26um), • Bi-directional
 
@@ -22752,9 +22227,9 @@ Case unchecked_geometry (not_geometric): Requires
 directional/time-averaged current, junction temperature and target
 lifetime. No current-density or reliability calculation is performed.
 
-Layers involved: Via1 (35/0), Via2 (38/0), Via3 (40/0), Via4 (41/0).
+All required areas: electromigration reliability.
 
-Areas involved: electromigration reliability.
+At least one of: Via1 (35/0), Via2 (38/0), Via3 (40/0), Via4 (41/0).
 
 #### PL.10
 
@@ -22775,9 +22250,7 @@ Deck own: none.
 
 Case operating_data (not_geometric): not coded (current density)
 
-Layers involved: Poly2 (30/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: Poly2 (30/0).
 
 Interpretation: Appendix statement compared with the table reading at
 16_Poly2_42.csv:15:PL.10. The appendix describes an older release and is
@@ -22802,11 +22275,10 @@ Deck own: none.
 
 Case operating_data (not_geometric): not coded (current density)
 
-Layers involved: Poly2 (30/0), Pplus (31/0), RES_MK (110/5), SAB (49/0).
+All required layers: Poly2 (30/0), Pplus (31/0), RES_MK (110/5), SAB
+(49/0).
 
-Device classes involved: gf180mcu_fd_pr__ppolyf_u.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required device classes: gf180mcu_fd_pr__ppolyf_u.
 
 Interpretation: Appendix statement compared with the table reading at
 33_ANALOG_DEVICE1_80.csv:9:PRES.8. The appendix describes an older release
@@ -22831,12 +22303,12 @@ Deck own: none.
 
 Case operating_data (not_geometric): not coded (current density)
 
-Layers involved: Poly2 (30/0), Pplus (31/0), RES_MK (110/5), Resistor
+All required layers: Poly2 (30/0), Pplus (31/0), RES_MK (110/5), Resistor
 (62/0), SAB (49/0).
 
-Device classes involved: gf180mcu_fd_pr__ppolyf_u_1k,
-gf180mcu_fd_pr__ppolyf_u_2k, gf180mcu_fd_pr__ppolyf_u_1k_6p0,
-gf180mcu_fd_pr__ppolyf_u_2k_6p0, gf180mcu_fd_pr__ppolyf_u_3k.
+At least one of: gf180mcu_fd_pr__ppolyf_u_1k, gf180mcu_fd_pr__ppolyf_u_2k,
+gf180mcu_fd_pr__ppolyf_u_1k_6p0, gf180mcu_fd_pr__ppolyf_u_2k_6p0,
+gf180mcu_fd_pr__ppolyf_u_3k.
 
 Scope: High-sheet-resistance poly classes listed in
 analog/model_parameters/LV/tables_clear/25_Resistor_Models.csv; the 3.3 V
@@ -22873,11 +22345,10 @@ Deck own: none.
 
 Case operating_data (not_geometric): not coded
 
-Layers involved: Nplus (32/0), Poly2 (30/0), RES_MK (110/5), SAB (49/0).
+All required layers: Nplus (32/0), Poly2 (30/0), RES_MK (110/5), SAB
+(49/0).
 
-Device classes involved: gf180mcu_fd_pr__npolyf_u.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required device classes: gf180mcu_fd_pr__npolyf_u.
 
 Interpretation: Appendix statement compared with the table reading at
 33_ANALOG_DEVICE2_82.csv:9:LRES.8. The appendix describes an older release
@@ -22944,7 +22415,7 @@ Case unchecked_geometry (not_geometric): Bond force, time, power,
 pull/shear and cross-section tests are physical assembly evidence outside
 a GDS.
 
-Areas involved: CUP assembly.
+All required areas: CUP assembly.
 
 #### 14.1.1 temperature and sub-zero HCI; lines 7-7
 
@@ -22974,7 +22445,7 @@ evaluate operating voltage, waveform/duty cycle, loading, temperature,
 target stability or lifetime. This requirement needs the
 electrical/reliability data specified in its words.
 
-Areas involved: MOSFET electrical reliability.
+All required areas: MOSFET electrical reliability.
 
 #### 14.1.3 burn-in temperature/voltage; lines 21-21
 
@@ -23001,7 +22472,7 @@ evaluate operating voltage, waveform/duty cycle, loading, temperature,
 target stability or lifetime. This requirement needs the
 electrical/reliability data specified in its words.
 
-Areas involved: MOSFET electrical reliability.
+All required areas: MOSFET electrical reliability.
 
 #### 14.1.4.1 multiple supplies; lines 35-35
 
@@ -23029,7 +22500,7 @@ evaluate operating voltage, waveform/duty cycle, loading, temperature,
 target stability or lifetime. This requirement needs the
 electrical/reliability data specified in its words.
 
-Areas involved: MOSFET electrical reliability.
+All required areas: MOSFET electrical reliability.
 
 #### 14.1.4.1(b) stability-sensitive channel length; lines 39-39
 
@@ -23058,7 +22529,7 @@ evaluate operating voltage, waveform/duty cycle, loading, temperature,
 target stability or lifetime. This requirement needs the
 electrical/reliability data specified in its words.
 
-Areas involved: MOSFET electrical reliability.
+All required areas: MOSFET electrical reliability.
 
 #### 14.1.4.1(c) high-load/fanout circuits; lines 41-41
 
@@ -23089,7 +22560,7 @@ evaluate operating voltage, waveform/duty cycle, loading, temperature,
 target stability or lifetime. This requirement needs the
 electrical/reliability data specified in its words.
 
-Areas involved: MOSFET electrical reliability.
+All required areas: MOSFET electrical reliability.
 
 #### 14.1.4.1(d) switching stress; lines 43-43
 
@@ -23116,7 +22587,7 @@ evaluate operating voltage, waveform/duty cycle, loading, temperature,
 target stability or lifetime. This requirement needs the
 electrical/reliability data specified in its words.
 
-Areas involved: MOSFET electrical reliability.
+All required areas: MOSFET electrical reliability.
 
 #### 14.1.4.1(e) bidirectional NMOS channel length; lines 45-45
 
@@ -23145,7 +22616,7 @@ evaluate operating voltage, waveform/duty cycle, loading, temperature,
 target stability or lifetime. This requirement needs the
 electrical/reliability data specified in its words.
 
-Areas involved: MOSFET electrical reliability.
+All required areas: MOSFET electrical reliability.
 
 #### 14.1.4.2 periodic overvoltage and TDDB; lines 53-53
 
@@ -23174,7 +22645,7 @@ evaluate operating voltage, waveform/duty cycle, loading, temperature,
 target stability or lifetime. This requirement needs the
 electrical/reliability data specified in its words.
 
-Areas involved: MOSFET electrical reliability.
+All required areas: MOSFET electrical reliability.
 
 #### 14.2 electromigration lifetime target; lines 4-4
 
@@ -23198,7 +22669,7 @@ Deck own: none.
 Case unchecked_geometry (not_geometric): No lifetime/current/temperature
 model is evaluated by geometric DRC.
 
-Areas involved: conductor reliability.
+All required areas: conductor reliability.
 
 #### 14.2.2 temperature scaling; lines 35-35
 
@@ -23226,7 +22697,7 @@ Case unchecked_geometry (not_geometric): The temperature-dependent
 current-density formula is not evaluated. Current waveform, junction
 temperature and lifetime are not inputs.
 
-Areas involved: electromigration.
+All required areas: electromigration.
 
 #### 14.4 evaluate all ESD current paths; lines 4-5
 
@@ -23253,7 +22724,7 @@ Case unchecked_geometry (not_geometric): ESD current paths, transients and
 parasitic conduction require electrical analysis; the deck performs no ESD
 simulation or qualification.
 
-Areas involved: whole-chip ESD protection.
+All required areas: whole-chip ESD protection.
 
 #### 14.4 lowest-resistance path, rings and core separation; lines 7-7
 
@@ -23278,7 +22749,7 @@ Deck own: none.
 Case unchecked_geometry (not_geometric): No ESD-path resistance/current
 analysis or complete device/ring/core identification is performed.
 
-Areas involved: ESD protection.
+All required areas: ESD protection.
 
 #### 14.4 Vt2 below protected-node limit; lines 32-32
 
@@ -23313,7 +22784,7 @@ Case unchecked_geometry (not_geometric): The breakdown voltage and
 protected-node maximum require electrical characterization, not GDS
 geometry.
 
-Areas involved: ESD protection.
+All required areas: ESD protection.
 
 ### needs_annotations
 
@@ -23341,7 +22812,7 @@ Case unchecked_geometry (needs_annotations): Operating voltage and
 oxide-process assignment require electrical/process intent; the deck
 explicitly omits DV.4.
 
-Layers involved: COMP (22/0), Dualgate (55/0), Poly2 (30/0).
+All required layers: COMP (22/0), Dualgate (55/0), Poly2 (30/0).
 
 #### MP.12
 
@@ -23367,7 +22838,7 @@ corresponding device-node names and DC node voltages for the intended
 operating state are absent. With those annotations, identical-node bias
 could be compared.
 
-Areas involved: matched devices.
+All required areas: matched devices.
 
 #### LU.9
 
@@ -23394,10 +22865,9 @@ Case unchecked_geometry (needs_annotations): GF publishes this as a
 latch-up guideline and lists it as not coded. Contact-area maximization,
 preferred butting and supply-potential assignment are not verified.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), LVPWELL
-(204/0), Nplus (32/0), Nwell (21/0), Pplus (31/0).
+All required layers: COMP (22/0), Nplus (32/0), Nwell (21/0).
 
-Areas involved: core latch-up.
+All required areas: core latch-up.
 
 #### LU.10
 
@@ -23424,10 +22894,9 @@ Case unchecked_geometry (needs_annotations): GF publishes this as a
 latch-up guideline and lists it as not coded. Contact-area maximization,
 preferred butting and supply-potential assignment are not verified.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), LVPWELL
-(204/0), Nplus (32/0), Nwell (21/0), Pplus (31/0).
+All required layers: COMP (22/0), Pplus (31/0).
 
-Areas involved: core latch-up.
+All required areas: core latch-up.
 
 #### DV.4
 
@@ -23453,7 +22922,7 @@ Case unchecked_geometry (needs_annotations): Operating voltage and
 oxide-process assignment require electrical/process intent; the deck
 explicitly omits DV.4.
 
-Layers involved: Dualgate (55/0), COMP (22/0), Poly2 (30/0), DNWELL
+All required layers: Dualgate (55/0), COMP (22/0), Poly2 (30/0), DNWELL
 (12/0).
 
 Interpretation: Appendix statement compared with the table reading at
@@ -23483,11 +22952,9 @@ Case unchecked_geometry (needs_annotations): GF publishes this as a
 latch-up guideline and lists it as not coded. Contact-area maximization,
 preferred butting and supply-potential assignment are not verified.
 
-Layers involved: COMP (22/0), Nplus (32/0), Pplus (31/0), Nwell (21/0),
-DNWELL (12/0), LVPWELL (204/0), Dualgate (55/0), NAT (5/0), Contact
-(33/0).
+All required layers: COMP (22/0), Nplus (32/0), Nwell (21/0).
 
-Areas involved: core latch-up.
+All required areas: core latch-up.
 
 Interpretation: Appendix statement compared with the table reading at
 55_Latch-up_152.csv:24:LU.9. The appendix describes an older release and
@@ -23516,11 +22983,9 @@ Case unchecked_geometry (needs_annotations): GF publishes this as a
 latch-up guideline and lists it as not coded. Contact-area maximization,
 preferred butting and supply-potential assignment are not verified.
 
-Layers involved: COMP (22/0), Nplus (32/0), Pplus (31/0), Nwell (21/0),
-DNWELL (12/0), LVPWELL (204/0), Dualgate (55/0), NAT (5/0), Contact
-(33/0).
+All required layers: COMP (22/0), Pplus (31/0).
 
-Areas involved: core latch-up.
+All required areas: core latch-up.
 
 Interpretation: Appendix statement compared with the table reading at
 55_Latch-up_152.csv:25:LU.10. The appendix describes an older release and
@@ -23550,7 +23015,7 @@ IP-vendor provenance. The deck reads these marks and checks some
 associated geometry despite the manual saying they are not supported in
 this PDK update.
 
-Areas involved: scope of the specified drawn/marking layers.
+All required areas: scope of the specified drawn/marking layers.
 
 #### 5.4 item 3; lines 8-8
 
@@ -23575,7 +23040,7 @@ Case unchecked_geometry (needs_annotations): No check enforces this
 analog-design preference. Resistor type, precision/matching intent, signal
 polarity and accuracy targets are not supplied by the GDS alone.
 
-Areas involved: analog devices and precision matching.
+All required areas: analog devices and precision matching.
 
 #### 9.0 pad stack and assembly constraints; lines 4-4
 
@@ -23603,7 +23068,7 @@ Deck own: none.
 Case assembly_limits (needs_annotations): Assembly-house-specific bond-pad
 size and pitch parameters are not supplied to the configured check.
 
-Layers involved: Pad (37/0), Metal5 (81/0), Via4 (41/0).
+All required layers: Pad (37/0), Metal5 (81/0), Via4 (41/0).
 
 #### 9.2 note 1 assembly-variable pad figures; lines 11-11
 
@@ -23629,7 +23094,7 @@ Case unchecked_geometry (needs_annotations): No assembly-house-specific
 pad figures can be supplied to the configuration, and the default PAD
 checks themselves are absent.
 
-Layers involved: Pad (37/0).
+All required layers: Pad (37/0).
 
 #### 9.3 wedge-bond CUP prohibition; lines 4-4
 
@@ -23655,7 +23120,7 @@ Case unchecked_geometry (needs_annotations): The deck receives no
 wire-bond type and has no wedge-bond prohibition of circuit-under-pad
 geometry.
 
-Layers involved: Pad (37/0), COMP (22/0), Poly2 (30/0).
+All required layers: Pad (37/0), COMP (22/0), Poly2 (30/0).
 
 #### 9.4.5 probe-pad wafer-sort limits; lines 11-11
 
@@ -23676,7 +23141,7 @@ Deck own: none.
 Case unchecked_geometry (needs_annotations): Wafer-sort-house-specific
 opening/pitch constraints are not supplied or checked.
 
-Layers involved: Pad (37/0), PROBE_MK (13/17).
+All required layers: Pad (37/0), PROBE_MK (13/17).
 
 #### 10.10 note 1 required 5V OTP markers; lines 15-15
 
@@ -23700,9 +23165,9 @@ Case unchecked_geometry (needs_annotations): OTP checks select existing
 marks; intended 5 V OTP cells lacking V5_XTOR or OTP_MK cannot be
 recognized from those selectors.
 
-Layers involved: OTP_MK (173/5), V5_XTOR (112/1).
+All required layers: OTP_MK (173/5), V5_XTOR (112/1).
 
-Areas involved: 5V OTP cell.
+All required areas: 5V OTP cell.
 
 #### 10.13 YMTP-only marker use; lines 4-4
 
@@ -23728,9 +23193,7 @@ Case unchecked_geometry (needs_annotations): No intended-cell/type
 annotation establishes that YMTP_MK is restricted to YMTP cells; the
 marker simply changes selected geometry checks.
 
-Layers involved: YMTP_MK (86/17).
-
-Areas involved: YMTP cells.
+All required areas: YMTP cells.
 
 #### SRAM voltage markers; lines 4-4
 
@@ -23755,7 +23218,7 @@ Case unchecked_geometry (needs_annotations): The deck selects rules from
 existing markers but cannot identify an intended SRAM cell or intended
 voltage when the required marks are absent.
 
-Layers involved: SramCore (108/5), V5_XTOR (112/1).
+All required layers: SramCore (108/5), V5_XTOR (112/1).
 
 #### SRAM voltage markers; lines 4-4
 
@@ -23780,7 +23243,9 @@ Case unchecked_geometry (needs_annotations): The deck selects rules from
 existing markers but cannot identify an intended SRAM cell or intended
 voltage when the required marks are absent.
 
-Layers involved: SramCore (108/5), V5_XTOR (112/1).
+All required layers: SramCore (108/5).
+
+Exemption contexts: V5_XTOR marked SRAM cell.
 
 #### 12.3.2 Vss connection and bus current; lines 12-13
 
@@ -23808,8 +23273,7 @@ Case unchecked_geometry (needs_annotations): Vss identity and direct
 connectivity are not checked. Bus current density also requires current
 and temperature, absent from GDS.
 
-Layers involved: GUARD_RING_MK (167/5), Metal1 (34/0), Metal2 (36/0),
-Metal3 (42/0), Metal4 (46/0), Metal5 (81/0), Pad (37/0).
+All required layers: GUARD_RING_MK (167/5), Pad (37/0).
 
 #### 14.1.2 hot-carrier and oxide voltage limits; lines 12-12
 
@@ -23837,7 +23301,7 @@ evaluate operating voltage, waveform/duty cycle, loading, temperature,
 target stability or lifetime. This requirement needs the
 electrical/reliability data specified in its words.
 
-Areas involved: MOSFET electrical reliability.
+All required areas: MOSFET electrical reliability.
 
 #### 14.1.2 nominal supplies and 10% overshoot; lines 14-14
 
@@ -23867,7 +23331,7 @@ evaluate operating voltage, waveform/duty cycle, loading, temperature,
 target stability or lifetime. This requirement needs the
 electrical/reliability data specified in its words.
 
-Areas involved: MOSFET electrical reliability.
+All required areas: MOSFET electrical reliability.
 
 #### 14.1.2 HV gate/drain overshoot; lines 16-16
 
@@ -23893,7 +23357,7 @@ evaluate operating voltage, waveform/duty cycle, loading, temperature,
 target stability or lifetime. This requirement needs the
 electrical/reliability data specified in its words.
 
-Areas involved: MOSFET electrical reliability.
+All required areas: MOSFET electrical reliability.
 
 #### 14.1.4.1 supply control; lines 33-33
 
@@ -23920,7 +23384,7 @@ evaluate operating voltage, waveform/duty cycle, loading, temperature,
 target stability or lifetime. This requirement needs the
 electrical/reliability data specified in its words.
 
-Areas involved: MOSFET electrical reliability.
+All required areas: MOSFET electrical reliability.
 
 #### 14.1.4.2 DC gate-node limits; lines 51-51
 
@@ -23949,7 +23413,7 @@ evaluate operating voltage, waveform/duty cycle, loading, temperature,
 target stability or lifetime. This requirement needs the
 electrical/reliability data specified in its words.
 
-Areas involved: MOSFET electrical reliability.
+All required areas: MOSFET electrical reliability.
 
 #### 14.3.3 forward-biased diode marking and rings; lines 4-4
 
@@ -23978,10 +23442,10 @@ Case unchecked_geometry (needs_annotations): DC forward bias and
 significant supply excursions require operating states. Neither that
 classification nor its required marker/guard-ring construction is checked.
 
-Layers involved: Latchup_MK (137/5), COMP (22/0), Nwell (21/0), Nplus
+All required layers: Latchup_MK (137/5), COMP (22/0), Nwell (21/0), Nplus
 (32/0), Pplus (31/0).
 
-Areas involved: forward-biased core diodes.
+All required areas: forward-biased core diodes.
 
 #### 14.6.1 item 2 slot/current alignment; lines 6-6
 
@@ -24003,7 +23467,7 @@ Deck own: none.
 Case unchecked_geometry (needs_annotations): No current-direction
 annotation or parallel slot-orientation check is implemented.
 
-Layers involved: Metal1_Slot (34/3), Metal2_Slot (36/3), Metal3_Slot
+At least one of: Metal1_Slot (34/3), Metal2_Slot (36/3), Metal3_Slot
 (42/3), Metal4_Slot (46/3), Metal5_Slot (81/3).
 
 #### 10.6.1(a) same-type matched NMOS; lines 8-8
@@ -24028,7 +23492,7 @@ Case unchecked_geometry (needs_annotations): No matching-pair identities,
 required device types or operating-voltage equivalence are annotated or
 checked.
 
-Areas involved: matched device identities.
+All required areas: matched device identities.
 
 #### 10.6.1(b) same-type matched PMOS; lines 15-15
 
@@ -24052,7 +23516,7 @@ Case unchecked_geometry (needs_annotations): No matching-pair identities,
 required device types or operating-voltage equivalence are annotated or
 checked.
 
-Areas involved: matched device identities.
+All required areas: matched device identities.
 
 #### 10.6.1(2) same-type matched BJT; lines 24-24
 
@@ -24076,7 +23540,7 @@ Case unchecked_geometry (needs_annotations): No matching-pair identities,
 required device types or operating-voltage equivalence are annotated or
 checked.
 
-Areas involved: matched device identities.
+All required areas: matched device identities.
 
 #### 10.6.1(3) identical matched capacitor; lines 33-33
 
@@ -24101,7 +23565,7 @@ Case unchecked_geometry (needs_annotations): No matching-pair identities,
 required device types or operating-voltage equivalence are annotated or
 checked.
 
-Areas involved: matched device identities.
+All required areas: matched device identities.
 
 #### 10.6.1(4) identical matched resistor; lines 42-42
 
@@ -24125,7 +23589,7 @@ Case unchecked_geometry (needs_annotations): No matching-pair identities,
 required device types or operating-voltage equivalence are annotated or
 checked.
 
-Areas involved: matched device identities.
+All required areas: matched device identities.
 
 #### 14.3 forward-biased junction I/O-rule trigger; lines 6-6
 
@@ -24155,9 +23619,9 @@ Case unchecked_geometry (needs_annotations): Operating forward bias
 requires circuit states; no classification, zero-overlap Latchup_MK
 completeness or I/O latch-up rule implementation exists.
 
-Layers involved: Latchup_MK (137/5), COMP (22/0).
+All required layers: Latchup_MK (137/5), COMP (22/0).
 
-Areas involved: forward-biased core source/drain junctions.
+All required areas: forward-biased core source/drain junctions.
 
 ### whole_chip
 
@@ -24189,9 +23653,7 @@ Deck own: none.
 Case chip_context (whole_chip): in density.rb, which decks=all,-density
 leaves off
 
-Layers involved: Poly2 (30/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: Poly2 (30/0).
 
 #### Mn.4
 
@@ -24224,10 +23686,8 @@ Deck own: none.
 Case chip_context (whole_chip): in density.rb, which decks=all,-density
 leaves off
 
-Layers involved: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4
+At least one of: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4
 (46/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
 
 #### MT.3
 
@@ -24260,9 +23720,7 @@ Deck own: none.
 Case chip_context (whole_chip): in density.rb, which decks=all,-density
 leaves off
 
-Layers involved: Metal5 (81/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: Metal5 (81/0).
 
 #### DCF.1b
 
@@ -24288,9 +23746,9 @@ Deck own: none.
 Case unchecked_geometry (whole_chip): The density.rb deck is disabled by
 decks=all,-density; the COMP+dummy global-density requirement is not run.
 
-Layers involved: COMP (22/0), COMP_Dummy (22/4).
+All required layers: COMP (22/0), COMP_Dummy (22/4).
 
-Areas involved: dummy COMP fill.
+All required areas: dummy COMP fill.
 
 #### DCF.1d
 
@@ -24315,9 +23773,9 @@ Deck own: none.
 Case unchecked_geometry (whole_chip): The density.rb deck is disabled by
 decks=all,-density; the COMP+dummy global-density requirement is not run.
 
-Layers involved: COMP (22/0), COMP_Dummy (22/4).
+All required layers: COMP (22/0), COMP_Dummy (22/4).
 
-Areas involved: dummy COMP fill.
+All required areas: dummy COMP fill.
 
 #### DCF.7a
 
@@ -24345,9 +23803,9 @@ Case unchecked_geometry (whole_chip): This drawing/frame/pattern rule is
 listed by GF as not coded; the enabled dummy_comp deck does not implement
 it.
 
-Layers involved: COMP_Dummy (22/4).
+All required layers: COMP_Dummy (22/4).
 
-Areas involved: dummy COMP fill.
+All required areas: dummy COMP fill.
 
 Upstream findings: gf180-manual-appendix-otp-dcf.
 
@@ -24377,9 +23835,9 @@ Case unchecked_geometry (whole_chip): This drawing/frame/pattern rule is
 listed by GF as not coded; the enabled dummy_comp deck does not implement
 it.
 
-Layers involved: COMP_Dummy (22/4).
+All required layers: COMP_Dummy (22/4).
 
-Areas involved: dummy COMP fill.
+All required areas: dummy COMP fill.
 
 #### DCF.7c
 
@@ -24407,9 +23865,11 @@ Case unchecked_geometry (whole_chip): This drawing/frame/pattern rule is
 listed by GF as not coded; the enabled dummy_comp deck does not implement
 it.
 
-Layers involved: COMP_Dummy (22/4).
+All required layers: COMP_Dummy (22/4).
 
-Areas involved: dummy COMP fill.
+All required areas: dummy COMP fill.
+
+Exemption contexts: non-ET frame cell.
 
 #### DCF.7d
 
@@ -24438,9 +23898,9 @@ Case unchecked_geometry (whole_chip): This drawing/frame/pattern rule is
 listed by GF as not coded; the enabled dummy_comp deck does not implement
 it.
 
-Layers involved: COMP_Dummy (22/4).
+All required layers: COMP_Dummy (22/4).
 
-Areas involved: dummy COMP fill.
+All required areas: dummy COMP fill.
 
 #### DPF.7
 
@@ -24465,9 +23925,9 @@ Deck own: none.
 Case unchecked_geometry (whole_chip): GF lists this generation/placement
 rule as not coded; the configured deck has no implementation.
 
-Layers involved: Poly2_Dummy (30/4).
+All required layers: Poly2_Dummy (30/4).
 
-Areas involved: dummy Poly2 fill.
+All required areas: dummy Poly2 fill.
 
 #### CSV record 2, PCOMP ring
 
@@ -24498,9 +23958,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), COMP (22/0).
+All required layers: GUARD_RING_MK (167/5), COMP (22/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 3, GUARD_R ING_MK ring
 
@@ -24532,9 +23992,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5).
+All required layers: GUARD_RING_MK (167/5).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 4, AD ring
 
@@ -24564,9 +24024,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5).
+All required layers: GUARD_RING_MK (167/5).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 Interpretation: AD is the template's published ring label; no equivalence
 to an implant layer is assumed without a drawn-layer definition.
@@ -24600,9 +24060,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Contact (33/0).
+All required layers: GUARD_RING_MK (167/5), Contact (33/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 6, Contact ring
 
@@ -24633,9 +24093,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Contact (33/0).
+All required layers: GUARD_RING_MK (167/5), Contact (33/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 7, Contact ring
 
@@ -24666,9 +24126,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Contact (33/0).
+All required layers: GUARD_RING_MK (167/5), Contact (33/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 8, Contact ring
 
@@ -24699,9 +24159,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Contact (33/0).
+All required layers: GUARD_RING_MK (167/5), Contact (33/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 9, Contact ring
 
@@ -24732,9 +24192,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Contact (33/0).
+All required layers: GUARD_RING_MK (167/5), Contact (33/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 10, Contact ring
 
@@ -24765,9 +24225,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Contact (33/0).
+All required layers: GUARD_RING_MK (167/5), Contact (33/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 11, Metal1 ring
 
@@ -24798,9 +24258,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Metal1 (34/0).
+All required layers: GUARD_RING_MK (167/5), Metal1 (34/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 12, Via1 ring
 
@@ -24831,9 +24291,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Via1 (35/0).
+All required layers: GUARD_RING_MK (167/5), Via1 (35/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 13, Via1 ring
 
@@ -24864,9 +24324,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Via1 (35/0).
+All required layers: GUARD_RING_MK (167/5), Via1 (35/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 14, Via1 ring
 
@@ -24897,9 +24357,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Via1 (35/0).
+All required layers: GUARD_RING_MK (167/5), Via1 (35/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 15, Via1 ring
 
@@ -24930,9 +24390,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Via1 (35/0).
+All required layers: GUARD_RING_MK (167/5), Via1 (35/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 16, Via1 ring
 
@@ -24963,9 +24423,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Via1 (35/0).
+All required layers: GUARD_RING_MK (167/5), Via1 (35/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 17, Metal2 ring
 
@@ -24996,9 +24456,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Metal2 (36/0).
+All required layers: GUARD_RING_MK (167/5), Metal2 (36/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 18, Via2 ring
 
@@ -25029,9 +24489,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Via2 (38/0).
+All required layers: GUARD_RING_MK (167/5), Via2 (38/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 19, Via2 ring
 
@@ -25062,9 +24522,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Via2 (38/0).
+All required layers: GUARD_RING_MK (167/5), Via2 (38/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 20, Via2 ring
 
@@ -25095,9 +24555,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Via2 (38/0).
+All required layers: GUARD_RING_MK (167/5), Via2 (38/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 21, Via2 ring
 
@@ -25128,9 +24588,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Via2 (38/0).
+All required layers: GUARD_RING_MK (167/5), Via2 (38/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 22, Via2 ring
 
@@ -25161,9 +24621,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Via2 (38/0).
+All required layers: GUARD_RING_MK (167/5), Via2 (38/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 23, Via2 ring
 
@@ -25194,9 +24654,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Via2 (38/0).
+All required layers: GUARD_RING_MK (167/5), Via2 (38/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 24, Metal3 ring
 
@@ -25227,9 +24687,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Metal3 (42/0).
+All required layers: GUARD_RING_MK (167/5), Metal3 (42/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 25, Via3 ring
 
@@ -25260,9 +24720,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Via3 (40/0).
+All required layers: GUARD_RING_MK (167/5), Via3 (40/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 26, Via3 ring
 
@@ -25293,9 +24753,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Via3 (40/0).
+All required layers: GUARD_RING_MK (167/5), Via3 (40/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 27, Via3 ring
 
@@ -25326,9 +24786,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Via3 (40/0).
+All required layers: GUARD_RING_MK (167/5), Via3 (40/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 28, Via3 ring
 
@@ -25359,9 +24819,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Via3 (40/0).
+All required layers: GUARD_RING_MK (167/5), Via3 (40/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 29, Via3 ring
 
@@ -25392,9 +24852,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Via3 (40/0).
+All required layers: GUARD_RING_MK (167/5), Via3 (40/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 30, Metal4 ring
 
@@ -25425,9 +24885,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Metal4 (46/0).
+All required layers: GUARD_RING_MK (167/5), Metal4 (46/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 31, Via4 ring
 
@@ -25458,9 +24918,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Via4 (41/0).
+All required layers: GUARD_RING_MK (167/5), Via4 (41/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 32, Via4 ring
 
@@ -25491,9 +24951,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Via4 (41/0).
+All required layers: GUARD_RING_MK (167/5), Via4 (41/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 33, Via4 ring
 
@@ -25524,9 +24984,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Via4 (41/0).
+All required layers: GUARD_RING_MK (167/5), Via4 (41/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 34, Via4 ring
 
@@ -25557,9 +25017,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Via4 (41/0).
+All required layers: GUARD_RING_MK (167/5), Via4 (41/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 35, Via4 ring
 
@@ -25590,9 +25050,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Via4 (41/0).
+All required layers: GUARD_RING_MK (167/5), Via4 (41/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 36, Via4 ring
 
@@ -25623,9 +25083,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Via4 (41/0).
+All required layers: GUARD_RING_MK (167/5), Via4 (41/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 37, Metal5 ring
 
@@ -25656,9 +25116,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Metal5 (81/0).
+All required layers: GUARD_RING_MK (167/5), Metal5 (81/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 38, Via5 ring
 
@@ -25689,9 +25149,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Via5 (82/0).
+All required layers: GUARD_RING_MK (167/5), Via5 (82/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 39, Via5 ring
 
@@ -25722,9 +25182,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Via5 (82/0).
+All required layers: GUARD_RING_MK (167/5), Via5 (82/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 40, Via5 ring
 
@@ -25755,9 +25215,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Via5 (82/0).
+All required layers: GUARD_RING_MK (167/5), Via5 (82/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 41, Via5 ring
 
@@ -25788,9 +25248,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Via5 (82/0).
+All required layers: GUARD_RING_MK (167/5), Via5 (82/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 42, Via5 ring
 
@@ -25821,9 +25281,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Via5 (82/0).
+All required layers: GUARD_RING_MK (167/5), Via5 (82/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 43, MetalTop ring
 
@@ -25854,9 +25314,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Metal5 (81/0).
+All required layers: GUARD_RING_MK (167/5), Metal5 (81/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 2, PCOMP ring
 
@@ -25887,9 +25347,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), COMP (22/0).
+All required layers: GUARD_RING_MK (167/5), COMP (22/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 3, GUARD_RING_MK ring
 
@@ -25921,9 +25381,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5).
+All required layers: GUARD_RING_MK (167/5).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 4, AD ring
 
@@ -25953,9 +25413,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5).
+All required layers: GUARD_RING_MK (167/5).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 Interpretation: AD is the template's published ring label; no equivalence
 to an implant layer is assumed without a drawn-layer definition.
@@ -25989,9 +25449,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Contact (33/0).
+All required layers: GUARD_RING_MK (167/5), Contact (33/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 6, Contact ring
 
@@ -26022,9 +25482,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Contact (33/0).
+All required layers: GUARD_RING_MK (167/5), Contact (33/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 7, Contact ring
 
@@ -26055,9 +25515,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Contact (33/0).
+All required layers: GUARD_RING_MK (167/5), Contact (33/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 8, Contact ring
 
@@ -26088,9 +25548,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Contact (33/0).
+All required layers: GUARD_RING_MK (167/5), Contact (33/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 9, Contact ring
 
@@ -26121,9 +25581,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Contact (33/0).
+All required layers: GUARD_RING_MK (167/5), Contact (33/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 10, Contact ring
 
@@ -26154,9 +25614,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Contact (33/0).
+All required layers: GUARD_RING_MK (167/5), Contact (33/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 11, Contact ring
 
@@ -26187,9 +25647,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Contact (33/0).
+All required layers: GUARD_RING_MK (167/5), Contact (33/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 12, Metal1 ring
 
@@ -26220,9 +25680,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Metal1 (34/0).
+All required layers: GUARD_RING_MK (167/5), Metal1 (34/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 13, Via1 ring
 
@@ -26253,9 +25713,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Via1 (35/0).
+All required layers: GUARD_RING_MK (167/5), Via1 (35/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 14, Via1 ring
 
@@ -26286,9 +25746,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Via1 (35/0).
+All required layers: GUARD_RING_MK (167/5), Via1 (35/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 15, Via1 ring
 
@@ -26319,9 +25779,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Via1 (35/0).
+All required layers: GUARD_RING_MK (167/5), Via1 (35/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 16, Via1 ring
 
@@ -26352,9 +25812,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Via1 (35/0).
+All required layers: GUARD_RING_MK (167/5), Via1 (35/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 17, Via1 ring
 
@@ -26385,9 +25845,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Via1 (35/0).
+All required layers: GUARD_RING_MK (167/5), Via1 (35/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 18, Via1 ring
 
@@ -26418,9 +25878,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Via1 (35/0).
+All required layers: GUARD_RING_MK (167/5), Via1 (35/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 19, Metal2 ring
 
@@ -26451,9 +25911,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Metal2 (36/0).
+All required layers: GUARD_RING_MK (167/5), Metal2 (36/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 20, Via2 ring
 
@@ -26484,9 +25944,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Via2 (38/0).
+All required layers: GUARD_RING_MK (167/5), Via2 (38/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 21, Via2 ring
 
@@ -26517,9 +25977,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Via2 (38/0).
+All required layers: GUARD_RING_MK (167/5), Via2 (38/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 22, Via2 ring
 
@@ -26550,9 +26010,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Via2 (38/0).
+All required layers: GUARD_RING_MK (167/5), Via2 (38/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 23, Via2 ring
 
@@ -26583,9 +26043,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Via2 (38/0).
+All required layers: GUARD_RING_MK (167/5), Via2 (38/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 24, Via2 ring
 
@@ -26616,9 +26076,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Via2 (38/0).
+All required layers: GUARD_RING_MK (167/5), Via2 (38/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 25, Via2 ring
 
@@ -26649,9 +26109,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Via2 (38/0).
+All required layers: GUARD_RING_MK (167/5), Via2 (38/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 26, Metal3 ring
 
@@ -26682,9 +26142,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Metal3 (42/0).
+All required layers: GUARD_RING_MK (167/5), Metal3 (42/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 27, Via3 ring
 
@@ -26715,9 +26175,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Via3 (40/0).
+All required layers: GUARD_RING_MK (167/5), Via3 (40/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 28, Via3 ring
 
@@ -26748,9 +26208,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Via3 (40/0).
+All required layers: GUARD_RING_MK (167/5), Via3 (40/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 29, Via3 ring
 
@@ -26781,9 +26241,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Via3 (40/0).
+All required layers: GUARD_RING_MK (167/5), Via3 (40/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 30, Via3 ring
 
@@ -26814,9 +26274,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Via3 (40/0).
+All required layers: GUARD_RING_MK (167/5), Via3 (40/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 31, Via3 ring
 
@@ -26847,9 +26307,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Via3 (40/0).
+All required layers: GUARD_RING_MK (167/5), Via3 (40/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 32, Via3 ring
 
@@ -26880,9 +26340,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Via3 (40/0).
+All required layers: GUARD_RING_MK (167/5), Via3 (40/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 33, Metal4 ring
 
@@ -26913,9 +26373,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Metal4 (46/0).
+All required layers: GUARD_RING_MK (167/5), Metal4 (46/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 34, Via4 ring
 
@@ -26946,9 +26406,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Via4 (41/0).
+All required layers: GUARD_RING_MK (167/5), Via4 (41/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 35, Via4 ring
 
@@ -26979,9 +26439,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Via4 (41/0).
+All required layers: GUARD_RING_MK (167/5), Via4 (41/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 36, Via4 ring
 
@@ -27012,9 +26472,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Via4 (41/0).
+All required layers: GUARD_RING_MK (167/5), Via4 (41/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 37, Via4 ring
 
@@ -27045,9 +26505,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Via4 (41/0).
+All required layers: GUARD_RING_MK (167/5), Via4 (41/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 38, Via4 ring
 
@@ -27078,9 +26538,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Via4 (41/0).
+All required layers: GUARD_RING_MK (167/5), Via4 (41/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 39, Via4 ring
 
@@ -27111,9 +26571,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Via4 (41/0).
+All required layers: GUARD_RING_MK (167/5), Via4 (41/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 40, Metal5 ring
 
@@ -27144,9 +26604,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Metal5 (81/0).
+All required layers: GUARD_RING_MK (167/5), Metal5 (81/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 41, Via5 ring
 
@@ -27177,9 +26637,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Via5 (82/0).
+All required layers: GUARD_RING_MK (167/5), Via5 (82/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 42, Via5 ring
 
@@ -27210,9 +26670,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Via5 (82/0).
+All required layers: GUARD_RING_MK (167/5), Via5 (82/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 43, Via5 ring
 
@@ -27243,9 +26703,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Via5 (82/0).
+All required layers: GUARD_RING_MK (167/5), Via5 (82/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 44, Via5 ring
 
@@ -27276,9 +26736,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Via5 (82/0).
+All required layers: GUARD_RING_MK (167/5), Via5 (82/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 45, Via5 ring
 
@@ -27309,9 +26769,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Via5 (82/0).
+All required layers: GUARD_RING_MK (167/5), Via5 (82/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 46, Via5 ring
 
@@ -27342,9 +26802,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Via5 (82/0).
+All required layers: GUARD_RING_MK (167/5), Via5 (82/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 47, MetalTop ring
 
@@ -27375,9 +26835,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Metal5 (81/0).
+All required layers: GUARD_RING_MK (167/5), Metal5 (81/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### CSV record 48, Pad ring
 
@@ -27407,9 +26867,9 @@ minimum-dimension checks and no template-coordinate, staggered-row or
 full-chip ring-construction check. A five-metal adaptation is not
 specified here.
 
-Layers involved: GUARD_RING_MK (167/5), Pad (37/0).
+All required layers: GUARD_RING_MK (167/5), Pad (37/0).
 
-Areas involved: six-metal scribe-line guard-ring template.
+All required areas: six-metal scribe-line guard-ring template.
 
 #### DCF.7a
 
@@ -27435,11 +26895,9 @@ Case unchecked_geometry (whole_chip): This drawing/frame/pattern rule is
 listed by GF as not coded; the enabled dummy_comp deck does not implement
 it.
 
-Layers involved: COMP_Dummy (22/4), COMP (22/0), Poly2 (30/0), Nwell
-(21/0), DNWELL (12/0), LVPWELL (204/0), Dualgate (55/0), NDMY (111/5),
-RES_MK (110/5), IND_MK (151/5), Pad (37/0).
+All required layers: COMP_Dummy (22/4).
 
-Areas involved: dummy COMP fill.
+All required areas: dummy COMP fill.
 
 Interpretation: Appendix statement compared with the table reading at
 51_Dummy_COMP_136.csv:17:DCF.7a. The appendix describes an older release
@@ -27472,11 +26930,9 @@ Case unchecked_geometry (whole_chip): This drawing/frame/pattern rule is
 listed by GF as not coded; the enabled dummy_comp deck does not implement
 it.
 
-Layers involved: COMP_Dummy (22/4), COMP (22/0), Poly2 (30/0), Nwell
-(21/0), DNWELL (12/0), LVPWELL (204/0), Dualgate (55/0), NDMY (111/5),
-RES_MK (110/5), IND_MK (151/5), Pad (37/0).
+All required layers: COMP_Dummy (22/4).
 
-Areas involved: dummy COMP fill.
+All required areas: dummy COMP fill.
 
 Interpretation: Appendix statement compared with the table reading at
 51_Dummy_COMP_136.csv:18:DCF.7b. The appendix describes an older release
@@ -27505,11 +26961,11 @@ Case unchecked_geometry (whole_chip): This drawing/frame/pattern rule is
 listed by GF as not coded; the enabled dummy_comp deck does not implement
 it.
 
-Layers involved: COMP_Dummy (22/4), COMP (22/0), Poly2 (30/0), Nwell
-(21/0), DNWELL (12/0), LVPWELL (204/0), Dualgate (55/0), NDMY (111/5),
-RES_MK (110/5), IND_MK (151/5), Pad (37/0).
+All required layers: COMP_Dummy (22/4).
 
-Areas involved: dummy COMP fill.
+All required areas: dummy COMP fill.
+
+Exemption contexts: non-ET frame cell.
 
 Interpretation: Appendix statement compared with the table reading at
 51_Dummy_COMP_136.csv:19:DCF.7c. The appendix describes an older release
@@ -27539,11 +26995,9 @@ Case unchecked_geometry (whole_chip): This drawing/frame/pattern rule is
 listed by GF as not coded; the enabled dummy_comp deck does not implement
 it.
 
-Layers involved: COMP_Dummy (22/4), COMP (22/0), Poly2 (30/0), Nwell
-(21/0), DNWELL (12/0), LVPWELL (204/0), Dualgate (55/0), NDMY (111/5),
-RES_MK (110/5), IND_MK (151/5), Pad (37/0).
+All required layers: COMP_Dummy (22/4).
 
-Areas involved: dummy COMP fill.
+All required areas: dummy COMP fill.
 
 Interpretation: Appendix statement compared with the table reading at
 51_Dummy_COMP_136.csv:20:DCF.7d. The appendix describes an older release
@@ -27570,12 +27024,9 @@ Deck own: none.
 Case unchecked_geometry (whole_chip): GF lists this generation/placement
 rule as not coded; the configured deck has no implementation.
 
-Layers involved: Poly2_Dummy (30/4), COMP_Dummy (22/4), COMP (22/0), Poly2
-(30/0), NDMY (111/5), PMNDMY (152/5), RES_MK (110/5), Nwell (21/0), DNWELL
-(12/0), LVPWELL (204/0), Dualgate (55/0), IND_MK (151/5), MTPMARK (122/5),
-Metal1 (34/0), Metal2 (36/0), Pad (37/0).
+All required layers: Poly2_Dummy (30/4).
 
-Areas involved: dummy Poly2 fill.
+All required areas: dummy Poly2 fill.
 
 Interpretation: Appendix statement compared with the table reading at
 52_Dummy_Poly2_141.csv:14:DPF.7. The appendix describes an older release
@@ -27606,7 +27057,7 @@ Case unchecked_geometry (whole_chip): Poly2 density-triggered generation
 and circuit/dummy purpose separation are not enforced; density.rb is
 disabled.
 
-Areas involved: scope of the specified drawn/marking layers.
+All required areas: scope of the specified drawn/marking layers.
 
 #### 5.3 item 9; lines 22-22
 
@@ -27631,7 +27082,7 @@ Deck own: none.
 Case unchecked_geometry (whole_chip): No check implements this DFM
 preference or workflow. The global density deck is disabled.
 
-Areas involved: DFM layout.
+All required areas: DFM layout.
 
 #### 12.1 continuous full-chip scribe and ring; lines 4-5
 
@@ -27658,9 +27109,9 @@ Deck own: none.
 Case unchecked_geometry (whole_chip): No full-die boundary,
 continuous-scribe or complete enclosing seal-ring requirement is checked.
 
-Layers involved: GUARD_RING_MK (167/5).
+All required layers: GUARD_RING_MK (167/5).
 
-Areas involved: die perimeter and test patterns.
+All required areas: die perimeter and test patterns.
 
 #### 12.2 staggered contact/via rings; lines 4-5
 
@@ -27692,10 +27143,12 @@ Case unchecked_geometry (whole_chip): No seal-ring contact/via row or
 staggering check is implemented; minimum cut size alone does not establish
 this construction.
 
-Layers involved: GUARD_RING_MK (167/5), Contact (33/0), Via1 (35/0), Via2
-(38/0), Via3 (40/0), Via4 (41/0).
+All required layers: GUARD_RING_MK (167/5).
 
-Areas involved: seal ring.
+All required areas: seal ring.
+
+At least one of: Contact (33/0), Via1 (35/0), Via2 (38/0), Via3 (40/0),
+Via4 (41/0).
 
 #### 12.3.3 down-bond widths; lines 18-18
 
@@ -27721,8 +27174,9 @@ Deck own: none.
 Case unchecked_geometry (whole_chip): No down-bond-chip identification or
 shortest guard-ring-section width check exists.
 
-Layers involved: GUARD_RING_MK (167/5), Metal1 (34/0), Metal2 (36/0), Pad
-(37/0).
+All required layers: GUARD_RING_MK (167/5), Pad (37/0).
+
+At least one of: Metal1 (34/0), Metal2 (36/0).
 
 #### 13.0 mandatory dummy COMP and density-triggered fill; lines 4-4
 
@@ -27749,9 +27203,9 @@ Case unchecked_geometry (whole_chip): DCF.1a approximates selected empty
 areas only; global density and complete frame/die fill requirements are
 not checked by the configured decks.
 
-Layers involved: COMP (22/0), COMP_Dummy (22/4), Poly2_Dummy (30/4),
-Metal1_Dummy (34/4), Metal2_Dummy (36/4), Metal3_Dummy (42/4),
-Metal4_Dummy (46/4), Metal5_Dummy (81/4).
+At least one of: COMP_Dummy (22/4), Poly2_Dummy (30/4), Metal1_Dummy
+(34/4), Metal2_Dummy (36/4), Metal3_Dummy (42/4), Metal4_Dummy (46/4),
+Metal5_Dummy (81/4).
 
 #### 13.1 note 2 non-ET frame exclusion; lines 17-17
 
@@ -27772,9 +27226,9 @@ Deck own: none.
 Case unchecked_geometry (whole_chip): No non-ET/frame area classification
 or NDMY completeness check is implemented.
 
-Layers involved: NDMY (111/5).
+All required layers: NDMY (111/5).
 
-Areas involved: frame non-ET patterns.
+All required areas: frame non-ET patterns.
 
 #### 13.2 density trigger and empty-area preference; lines 6-6
 
@@ -27802,7 +27256,7 @@ Case unchecked_geometry (whole_chip): The global Poly2 density check is
 disabled; neither density-triggered generation nor preferred placement is
 verified.
 
-Layers involved: Poly2 (30/0), Poly2_Dummy (30/4).
+All required layers: Poly2 (30/0), Poly2_Dummy (30/4).
 
 #### 13.2 note 1 prime die only; lines 15-15
 
@@ -27823,9 +27277,9 @@ Deck own: none.
 Case unchecked_geometry (whole_chip): No prime-die-only placement
 classification/check is implemented.
 
-Layers involved: Poly2_Dummy (30/4).
+All required layers: Poly2_Dummy (30/4).
 
-Areas involved: prime die versus frame.
+All required areas: prime die versus frame.
 
 #### 13.3 generation item 1; lines 8-8
 
@@ -27849,7 +27303,7 @@ Case unchecked_geometry (whole_chip): The density deck is disabled and no
 dummy-metal generation algorithm or square-size/placement check is
 performed.
 
-Layers involved: Metal1_Dummy (34/4), Metal2_Dummy (36/4), Metal3_Dummy
+At least one of: Metal1_Dummy (34/4), Metal2_Dummy (36/4), Metal3_Dummy
 (42/4), Metal4_Dummy (46/4), Metal5_Dummy (81/4).
 
 #### 13.3 generation item 2; lines 10-10
@@ -27873,7 +27327,7 @@ Case unchecked_geometry (whole_chip): The density deck is disabled and no
 dummy-metal generation algorithm or square-size/placement check is
 performed.
 
-Layers involved: Metal1_Dummy (34/4), Metal2_Dummy (36/4), Metal3_Dummy
+At least one of: Metal1_Dummy (34/4), Metal2_Dummy (36/4), Metal3_Dummy
 (42/4), Metal4_Dummy (46/4), Metal5_Dummy (81/4).
 
 #### 14.6.2 die corner item 1; lines 4-4
@@ -27896,12 +27350,7 @@ Deck own: none.
 Case unchecked_geometry (whole_chip): No die-corner region, 400 um active
 exclusion, 45-degree turn-away or 300 um metal keepout check exists.
 
-Layers involved: COMP (22/0), Poly2 (30/0), Metal1 (34/0), Metal2 (36/0),
-Metal3 (42/0), Metal4 (46/0), Metal5 (81/0), Metal1_Slot (34/3),
-Metal2_Slot (36/3), Metal3_Slot (42/3), Metal4_Slot (46/3), Metal5_Slot
-(81/3).
-
-Areas involved: 400 um die-corner region.
+All required areas: 400 um die-corner region, active circuitry.
 
 #### 14.6.2 die corner item 2; lines 6-6
 
@@ -27923,12 +27372,11 @@ Deck own: none.
 Case unchecked_geometry (whole_chip): No die-corner region, 400 um active
 exclusion, 45-degree turn-away or 300 um metal keepout check exists.
 
-Layers involved: COMP (22/0), Poly2 (30/0), Metal1 (34/0), Metal2 (36/0),
-Metal3 (42/0), Metal4 (46/0), Metal5 (81/0), Metal1_Slot (34/3),
-Metal2_Slot (36/3), Metal3_Slot (42/3), Metal4_Slot (46/3), Metal5_Slot
-(81/3).
+All required areas: 400 um die-corner region.
 
-Areas involved: 400 um die-corner region.
+At least one of: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4
+(46/0), Metal5 (81/0), Metal1_Slot (34/3), Metal2_Slot (36/3), Metal3_Slot
+(42/3), Metal4_Slot (46/3), Metal5_Slot (81/3).
 
 #### 14.6.2 die corner item 3; lines 8-8
 
@@ -27949,12 +27397,10 @@ Deck own: none.
 Case unchecked_geometry (whole_chip): No die-corner region, 400 um active
 exclusion, 45-degree turn-away or 300 um metal keepout check exists.
 
-Layers involved: COMP (22/0), Poly2 (30/0), Metal1 (34/0), Metal2 (36/0),
-Metal3 (42/0), Metal4 (46/0), Metal5 (81/0), Metal1_Slot (34/3),
-Metal2_Slot (36/3), Metal3_Slot (42/3), Metal4_Slot (46/3), Metal5_Slot
-(81/3).
+All required areas: 400 um die-corner region.
 
-Areas involved: 400 um die-corner region.
+At least one of: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4
+(46/0), Metal5 (81/0).
 
 #### 13.1 note 1 common generation algorithm; lines 15-15
 
@@ -27979,9 +27425,9 @@ Case unchecked_geometry (whole_chip): The deck checks selected geometry
 but does not verify that all these areas use the same dummy-generation
 algorithm.
 
-Layers involved: COMP_Dummy (22/4).
+All required layers: COMP_Dummy (22/4).
 
-Areas involved: prime die, frame and SLM patterns.
+All required areas: prime die, frame and SLM patterns.
 
 #### 13.2 minimum-density fill recommendation; lines 4-4
 
@@ -28010,7 +27456,7 @@ Case unchecked_geometry (whole_chip): Density-triggered generation and
 exact dummy-poly-on-COMP construction are not established; density is
 disabled and DPF.1 tests only coverage.
 
-Layers involved: Poly2 (30/0), Poly2_Dummy (30/4), COMP_Dummy (22/4).
+All required layers: Poly2 (30/0), Poly2_Dummy (30/4), COMP_Dummy (22/4).
 
 #### 13.3 fill below minimum density; lines 4-4
 
@@ -28038,9 +27484,8 @@ Case unchecked_geometry (whole_chip): Density is disabled; the package
 neither generates dummy metal nor checks whether the complete die meets
 its density-triggered fill requirement.
 
-Layers involved: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4
-(46/0), Metal5 (81/0), Metal1_Dummy (34/4), Metal2_Dummy (36/4),
-Metal3_Dummy (42/4), Metal4_Dummy (46/4), Metal5_Dummy (81/4).
+At least one of: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4
+(46/0), Metal5 (81/0).
 
 ### flagged
 
@@ -28073,9 +27518,9 @@ Case remaining_geometry (flagged): GF marks this 0.3 um
 low-sheet-resistance COMP width as a starred guideline and lists it among
 rules not coded; the enabled deck does not enforce the recommendation.
 
-Layers involved: COMP (22/0).
+All required layers: COMP (22/0).
 
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required device classes: COMP resistor.
 
 Interpretation: on GF's 'Rules not coded' list (drm_16)
 
@@ -28105,9 +27550,7 @@ Deck own: none.
 Case published_guidance (flagged): not coded (guideline) Published flags:
 guideline.
 
-Layers involved: Contact (33/0), Metal1 (34/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: Contact (33/0), Metal1 (34/0).
 
 Interpretation: on GF's 'Rules not coded' list (drm_16) Published row ID:
 CO.6; the entry key retains the earlier split-case label CO.6.III.
@@ -28139,10 +27582,13 @@ Deck own: none.
 Case published_guidance (flagged): not coded (guideline) Published flags:
 guideline.
 
-Layers involved: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4
-(46/0), Via1 (35/0), Via2 (38/0), Via3 (40/0), Via4 (41/0).
+All of these groups must hold, each with at least one option:
 
-Scope: Read the quoted rule for feature alternatives and exceptions.
+Group 1, at least one of: Via1 (35/0), Via2 (38/0), Via3 (40/0), Via4
+(41/0).
+
+Group 2, at least one of: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0),
+Metal4 (46/0).
 
 Interpretation: on GF's 'Rules not coded' list (drm_16) Published row ID:
 Vn.3; the entry key retains the earlier split-case label Vn.3.iii.
@@ -28174,10 +27620,13 @@ Deck own: none.
 Case published_guidance (flagged): not coded (guideline) Published flags:
 guideline.
 
-Layers involved: Metal2 (36/0), Metal3 (42/0), Metal4 (46/0), Metal5
-(81/0), Via1 (35/0), Via2 (38/0), Via3 (40/0), Via4 (41/0).
+All of these groups must hold, each with at least one option:
 
-Scope: Read the quoted rule for feature alternatives and exceptions.
+Group 1, at least one of: Via1 (35/0), Via2 (38/0), Via3 (40/0), Via4
+(41/0).
+
+Group 2, at least one of: Metal2 (36/0), Metal3 (42/0), Metal4 (46/0),
+Metal5 (81/0).
 
 Interpretation: on GF's 'Rules not coded' list (drm_16) Published row ID:
 Vn.4; the entry key retains the earlier split-case label Vn.4.iii.
@@ -28204,9 +27653,7 @@ Deck own: none.
 Case published_guidance (flagged): not coded (guideline: no sensitive
 matched circuitry under a MIM) Published flags: guideline.
 
-Layers involved: CAP_MK (117/5), FuseTop (75/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: CAP_MK (117/5), FuseTop (75/0).
 
 Interpretation: on GF's 'Rules not coded' list (drm_16) The source table
 labels this row Guideline; the reading calls it G.MIMTM.
@@ -28235,9 +27682,7 @@ Deck own: none.
 Case published_guidance (flagged): not coded (guideline) Published flags:
 *.
 
-Layers involved: COMP (22/0), NDMY (111/5), PMNDMY (152/5).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+At least one of: NDMY (111/5), PMNDMY (152/5).
 
 Interpretation: on GF's 'Rules not coded' list (drm_16)
 
@@ -28263,9 +27708,9 @@ Case unchecked_geometry (flagged): GF calls the mixed 3.3V/5V/6V DNWELL
 prohibition a layout guide; no mixed-device-class DNWELL check exists.
 DV.9 checks only PMOS in a common Nwell.
 
-Layers involved: DNWELL (12/0).
+All required layers: DNWELL (12/0).
 
-Areas involved: DNWELL isolation.
+All required areas: DNWELL isolation.
 
 #### Note.1
 
@@ -28290,10 +27735,10 @@ Deck own: none.
 Case unchecked_geometry (flagged): Recommended 2 um resistor width is a
 layout guide marked **; no 2 um LVPWELL resistor width test exists.
 
-Layers involved: COMP (22/0), DNWELL (12/0), LVPWELL (204/0), Pplus
+All required layers: COMP (22/0), DNWELL (12/0), LVPWELL (204/0), Pplus
 (31/0), RES_MK (110/5).
 
-Areas involved: LVPWELL inside or outside DNWELL as specified.
+All required areas: LVPWELL inside or outside DNWELL as specified.
 
 #### PAD.1
 
@@ -28320,9 +27765,9 @@ the enabled decks. Pad opening, pad enclosure, pitch and
 circuit/guard-ring keepouts are not tested. This row is a published
 guideline; assembly parameters are not selected by the package.
 
-Layers involved: Pad (37/0).
+All required layers: Pad (37/0).
 
-Areas involved: bond pad.
+All required areas: bond pad.
 
 #### PAD.2
 
@@ -28349,9 +27794,9 @@ the enabled decks. Pad opening, pad enclosure, pitch and
 circuit/guard-ring keepouts are not tested. This row is a published
 guideline; assembly parameters are not selected by the package.
 
-Layers involved: Pad (37/0).
+All required layers: Pad (37/0).
 
-Areas involved: bond pad.
+All required areas: bond pad.
 
 #### PAD.5
 
@@ -28378,9 +27823,9 @@ the enabled decks. Pad opening, pad enclosure, pitch and
 circuit/guard-ring keepouts are not tested. This row is a published
 guideline; assembly parameters are not selected by the package.
 
-Layers involved: Metal5 (81/0), Pad (37/0), Via4 (41/0).
+All required layers: Metal5 (81/0), Pad (37/0), Via4 (41/0).
 
-Areas involved: bond pad.
+All required areas: bond pad.
 
 #### PAD.6
 
@@ -28407,9 +27852,9 @@ the enabled decks. Pad opening, pad enclosure, pitch and
 circuit/guard-ring keepouts are not tested. This row is a published
 guideline; assembly parameters are not selected by the package.
 
-Layers involved: Metal4 (46/0), Metal5 (81/0), Pad (37/0), Via4 (41/0).
+All required layers: Metal4 (46/0), Via3 (40/0), Pad (37/0).
 
-Areas involved: bond pad.
+All required areas: bond pad.
 
 #### PAD.7
 
@@ -28436,9 +27881,9 @@ the enabled decks. Pad opening, pad enclosure, pitch and
 circuit/guard-ring keepouts are not tested. This row is a published
 guideline; assembly parameters are not selected by the package.
 
-Layers involved: Metal5 (81/0), Pad (37/0), Via4 (41/0).
+All required layers: Metal5 (81/0), Pad (37/0), Via4 (41/0).
 
-Areas involved: bond pad.
+All required areas: bond pad.
 
 #### PAD.8
 
@@ -28465,9 +27910,9 @@ the enabled decks. Pad opening, pad enclosure, pitch and
 circuit/guard-ring keepouts are not tested. This row is a published
 guideline; assembly parameters are not selected by the package.
 
-Layers involved: Metal4 (46/0), Pad (37/0), Via4 (41/0).
+All required layers: Metal4 (46/0), Pad (37/0), Via4 (41/0).
 
-Areas involved: bond pad.
+All required areas: bond pad.
 
 #### PAD.9
 
@@ -28494,9 +27939,9 @@ the enabled decks. Pad opening, pad enclosure, pitch and
 circuit/guard-ring keepouts are not tested. This row is a published
 guideline; assembly parameters are not selected by the package.
 
-Layers involved: Metal4 (46/0), Pad (37/0), Via3 (40/0).
+All required layers: Metal4 (46/0), Pad (37/0), Via3 (40/0).
 
-Areas involved: bond pad.
+All required areas: bond pad.
 
 #### PAD.10
 
@@ -28523,9 +27968,9 @@ the enabled decks. Pad opening, pad enclosure, pitch and
 circuit/guard-ring keepouts are not tested. This row is a published
 guideline; assembly parameters are not selected by the package.
 
-Layers involved: Metal3 (42/0), Pad (37/0), Via3 (40/0).
+All required layers: Metal3 (42/0), Pad (37/0), Via3 (40/0).
 
-Areas involved: bond pad.
+All required areas: bond pad.
 
 #### PAD.11
 
@@ -28552,9 +27997,9 @@ the enabled decks. Pad opening, pad enclosure, pitch and
 circuit/guard-ring keepouts are not tested. This row is a published
 guideline; assembly parameters are not selected by the package.
 
-Layers involved: Metal3 (42/0), Pad (37/0), Via2 (38/0).
+All required layers: Metal3 (42/0), Pad (37/0), Via2 (38/0).
 
-Areas involved: bond pad.
+All required areas: bond pad.
 
 #### PAD.12
 
@@ -28581,9 +28026,9 @@ the enabled decks. Pad opening, pad enclosure, pitch and
 circuit/guard-ring keepouts are not tested. This row is a published
 guideline; assembly parameters are not selected by the package.
 
-Layers involved: Metal2 (36/0), Pad (37/0), Via2 (38/0).
+All required layers: Metal2 (36/0), Pad (37/0), Via2 (38/0).
 
-Areas involved: bond pad.
+All required areas: bond pad.
 
 #### PAD.13
 
@@ -28610,9 +28055,9 @@ the enabled decks. Pad opening, pad enclosure, pitch and
 circuit/guard-ring keepouts are not tested. This row is a published
 guideline; assembly parameters are not selected by the package.
 
-Layers involved: Metal2 (36/0), Pad (37/0), Via1 (35/0).
+All required layers: Metal2 (36/0), Pad (37/0), Via1 (35/0).
 
-Areas involved: bond pad.
+All required areas: bond pad.
 
 #### PAD.14
 
@@ -28639,9 +28084,9 @@ the enabled decks. Pad opening, pad enclosure, pitch and
 circuit/guard-ring keepouts are not tested. This row is a published
 guideline; assembly parameters are not selected by the package.
 
-Layers involved: Metal1 (34/0), Pad (37/0), Via1 (35/0).
+All required layers: Metal1 (34/0), Pad (37/0), Via1 (35/0).
 
-Areas involved: bond pad.
+All required areas: bond pad.
 
 #### PAD.15
 
@@ -28669,9 +28114,9 @@ the enabled decks. Pad opening, pad enclosure, pitch and
 circuit/guard-ring keepouts are not tested. This row is a published
 guideline; assembly parameters are not selected by the package.
 
-Layers involved: GUARD_RING_MK (167/5), Pad (37/0).
+All required layers: GUARD_RING_MK (167/5), Pad (37/0).
 
-Areas involved: bond pad.
+All required areas: bond pad.
 
 #### PAD.16
 
@@ -28699,9 +28144,9 @@ the enabled decks. Pad opening, pad enclosure, pitch and
 circuit/guard-ring keepouts are not tested. This row is a published
 guideline; assembly parameters are not selected by the package.
 
-Layers involved: GUARD_RING_MK (167/5), Pad (37/0).
+All required layers: GUARD_RING_MK (167/5), Pad (37/0).
 
-Areas involved: bond pad.
+All required areas: bond pad.
 
 #### PAD.17
 
@@ -28728,9 +28173,9 @@ the enabled decks. Pad opening, pad enclosure, pitch and
 circuit/guard-ring keepouts are not tested. This row is a published
 guideline; assembly parameters are not selected by the package.
 
-Layers involved: COMP (22/0), Pad (37/0).
+All required layers: COMP (22/0), Pad (37/0).
 
-Areas involved: bond pad.
+All required areas: bond pad.
 
 #### PAD.18
 
@@ -28757,9 +28202,9 @@ the enabled decks. Pad opening, pad enclosure, pitch and
 circuit/guard-ring keepouts are not tested. This row is a published
 guideline; assembly parameters are not selected by the package.
 
-Layers involved: Pad (37/0), Poly2 (30/0).
+All required layers: Pad (37/0), Poly2 (30/0).
 
-Areas involved: bond pad.
+All required areas: bond pad.
 
 #### PAD.19a
 
@@ -28786,9 +28231,12 @@ the enabled decks. Pad opening, pad enclosure, pitch and
 circuit/guard-ring keepouts are not tested. This row is a published
 guideline; assembly parameters are not selected by the package.
 
-Layers involved: Metal1 (34/0), Metal5 (81/0), Pad (37/0).
+All required layers: Pad (37/0).
 
-Areas involved: bond pad.
+All required areas: bond pad.
+
+At least one of: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4
+(46/0).
 
 #### PAD.19b
 
@@ -28815,9 +28263,9 @@ the enabled decks. Pad opening, pad enclosure, pitch and
 circuit/guard-ring keepouts are not tested. This row is a published
 guideline; assembly parameters are not selected by the package.
 
-Layers involved: Metal5 (81/0), Pad (37/0).
+All required layers: Metal5 (81/0), Pad (37/0).
 
-Areas involved: bond pad.
+All required areas: bond pad.
 
 #### PAD.20
 
@@ -28844,9 +28292,9 @@ the enabled decks. Pad opening, pad enclosure, pitch and
 circuit/guard-ring keepouts are not tested. This row is a published
 guideline; assembly parameters are not selected by the package.
 
-Layers involved: Pad (37/0).
+All required layers: Pad (37/0).
 
-Areas involved: bond pad.
+All required areas: bond pad.
 
 #### PAD.21
 
@@ -28874,9 +28322,9 @@ the enabled decks. Pad opening, pad enclosure, pitch and
 circuit/guard-ring keepouts are not tested. This row is a published
 guideline; assembly parameters are not selected by the package.
 
-Layers involved: Pad (37/0).
+All required layers: Pad (37/0).
 
-Areas involved: bond pad.
+All required areas: bond pad.
 
 #### CUP.4
 
@@ -28906,9 +28354,9 @@ Case unchecked_geometry (flagged): cup.rb contains only metal width and
 notch checks CUP.2/3. It has no implementation of this packaging, array,
 keepout or sensitive-device requirement.
 
-Layers involved: Pad (37/0).
+All required layers: Pad (37/0).
 
-Areas involved: circuit under pad.
+All required areas: circuit under pad.
 
 #### CUP.7
 
@@ -28935,10 +28383,12 @@ Case unchecked_geometry (flagged): cup.rb contains only metal width and
 notch checks CUP.2/3. It has no implementation of this packaging, array,
 keepout or sensitive-device requirement.
 
-Layers involved: ESD (24/0), Metal1 (34/0), Metal2 (36/0), Metal3 (42/0),
-Metal4 (46/0), Metal5 (81/0), Pad (37/0).
+All required layers: Pad (37/0).
 
-Areas involved: circuit under pad.
+All required areas: circuit under pad.
+
+At least one of: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4
+(46/0), Metal5 (81/0).
 
 #### CUP.7
 
@@ -28964,10 +28414,12 @@ Case unchecked_geometry (flagged): cup.rb contains only metal width and
 notch checks CUP.2/3. It has no implementation of this packaging, array,
 keepout or sensitive-device requirement.
 
-Layers involved: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4
-(46/0), Metal5 (81/0), Pad (37/0).
+All required layers: Pad (37/0).
 
-Areas involved: circuit under pad.
+All required areas: circuit under pad.
+
+At least one of: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4
+(46/0), Metal5 (81/0).
 
 #### CUP.7
 
@@ -28993,11 +28445,17 @@ Case unchecked_geometry (flagged): cup.rb contains only metal width and
 notch checks CUP.2/3. It has no implementation of this packaging, array,
 keepout or sensitive-device requirement.
 
-Layers involved: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4
-(46/0), Metal5 (81/0), Pad (37/0), Via1 (35/0), Via2 (38/0), Via3 (40/0),
-Via4 (41/0).
+All required layers: Pad (37/0).
 
-Areas involved: circuit under pad.
+All required areas: circuit under pad.
+
+All of these groups must hold, each with at least one option:
+
+Group 1, at least one of: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0),
+Metal4 (46/0), Metal5 (81/0).
+
+Group 2, at least one of: Via1 (35/0), Via2 (38/0), Via3 (40/0), Via4
+(41/0).
 
 #### TM.1
 
@@ -29022,9 +28480,9 @@ Case unchecked_geometry (flagged): The deck reads the bump/probe marking
 layers for grid/angle only; no UBM/probe/pad geometric-rule implementation
 exists.
 
-Layers involved: Pad (37/0).
+All required layers: Pad (37/0).
 
-Areas involved: solder bump.
+All required areas: solder bump.
 
 #### TM.1a
 
@@ -29049,9 +28507,9 @@ Case unchecked_geometry (flagged): The deck reads the bump/probe marking
 layers for grid/angle only; no UBM/probe/pad geometric-rule implementation
 exists.
 
-Layers involved: Pad (37/0).
+All required layers: Pad (37/0).
 
-Areas involved: solder bump.
+All required areas: solder bump.
 
 Upstream findings: gf180-no-pad-bump-checks.
 
@@ -29080,10 +28538,11 @@ Case unchecked_geometry (flagged): The deck reads the bump/probe marking
 layers for grid/angle only; no UBM/probe/pad geometric-rule implementation
 exists.
 
-Layers involved: Pad (37/0), UBMEPlate (185/0), UBMPArray (184/0),
-UBMPPeri (183/0).
+All required layers: Pad (37/0).
 
-Areas involved: solder bump.
+All required areas: solder bump.
+
+At least one of: UBMEPlate (185/0), UBMPArray (184/0), UBMPPeri (183/0).
 
 #### TM.2a
 
@@ -29109,10 +28568,11 @@ Case unchecked_geometry (flagged): The deck reads the bump/probe marking
 layers for grid/angle only; no UBM/probe/pad geometric-rule implementation
 exists.
 
-Layers involved: Pad (37/0), UBMEPlate (185/0), UBMPArray (184/0),
-UBMPPeri (183/0).
+All required layers: Pad (37/0).
 
-Areas involved: solder bump.
+All required areas: solder bump.
+
+At least one of: UBMEPlate (185/0), UBMPArray (184/0), UBMPPeri (183/0).
 
 Upstream findings: gf180-no-pad-bump-checks.
 
@@ -29139,9 +28599,9 @@ Case unchecked_geometry (flagged): The deck reads the bump/probe marking
 layers for grid/angle only; no UBM/probe/pad geometric-rule implementation
 exists.
 
-Layers involved: Metal5 (81/0), Pad (37/0).
+All required layers: Metal5 (81/0), Pad (37/0).
 
-Areas involved: solder bump.
+All required areas: solder bump.
 
 #### TM.3a
 
@@ -29166,9 +28626,9 @@ Case unchecked_geometry (flagged): The deck reads the bump/probe marking
 layers for grid/angle only; no UBM/probe/pad geometric-rule implementation
 exists.
 
-Layers involved: Pad (37/0).
+All required layers: Pad (37/0).
 
-Areas involved: solder bump.
+All required areas: solder bump.
 
 Upstream findings: gf180-no-pad-bump-checks.
 
@@ -29197,10 +28657,11 @@ Case unchecked_geometry (flagged): The deck reads the bump/probe marking
 layers for grid/angle only; no UBM/probe/pad geometric-rule implementation
 exists.
 
-Layers involved: Pad (37/0), UBMEPlate (185/0), UBMPArray (184/0),
-UBMPPeri (183/0).
+All required layers: Pad (37/0).
 
-Areas involved: solder bump.
+All required areas: solder bump.
+
+At least one of: UBMEPlate (185/0), UBMPArray (184/0), UBMPPeri (183/0).
 
 #### TM.4
 
@@ -29226,9 +28687,9 @@ Case unchecked_geometry (flagged): The deck reads the bump/probe marking
 layers for grid/angle only; no UBM/probe/pad geometric-rule implementation
 exists.
 
-Layers involved: GUARD_RING_MK (167/5), Pad (37/0).
+All required layers: GUARD_RING_MK (167/5), Pad (37/0).
 
-Areas involved: solder bump.
+All required areas: solder bump.
 
 #### TM.5
 
@@ -29253,9 +28714,9 @@ Case unchecked_geometry (flagged): The deck reads the bump/probe marking
 layers for grid/angle only; no UBM/probe/pad geometric-rule implementation
 exists.
 
-Layers involved: Pad (37/0).
+All required layers: Pad (37/0).
 
-Areas involved: solder bump.
+All required areas: solder bump.
 
 #### TM.6
 
@@ -29281,10 +28742,11 @@ Case unchecked_geometry (flagged): The deck reads the bump/probe marking
 layers for grid/angle only; no UBM/probe/pad geometric-rule implementation
 exists.
 
-Layers involved: PROBE_MK (13/17), Pad (37/0), UBMEPlate (185/0),
-UBMPArray (184/0), UBMPPeri (183/0).
+All required layers: Pad (37/0).
 
-Areas involved: solder bump.
+All required areas: solder bump.
+
+Exemption contexts: PROBE_MK marked pad.
 
 Upstream findings: gf180-no-pad-bump-checks.
 
@@ -29312,9 +28774,11 @@ Case unchecked_geometry (flagged): The deck reads the bump/probe marking
 layers for grid/angle only; no UBM/probe/pad geometric-rule implementation
 exists.
 
-Layers involved: PROBE_MK (13/17), Pad (37/0).
+All required layers: Pad (37/0).
 
-Areas involved: solder bump.
+All required areas: solder bump.
+
+Exemption contexts: PROBE_MK marked pad.
 
 Upstream findings: gf180-no-pad-bump-checks.
 
@@ -29341,10 +28805,11 @@ Case unchecked_geometry (flagged): The deck reads the bump/probe marking
 layers for grid/angle only; no UBM/probe/pad geometric-rule implementation
 exists.
 
-Layers involved: Pad (37/0), UBMEPlate (185/0), UBMPArray (184/0),
-UBMPPeri (183/0), Via4 (41/0).
+All required layers: Pad (37/0), Via4 (41/0).
 
-Areas involved: solder bump.
+All required areas: solder bump.
+
+At least one of: UBMEPlate (185/0), UBMPArray (184/0), UBMPPeri (183/0).
 
 Upstream findings: gf180-no-pad-bump-checks.
 
@@ -29371,9 +28836,9 @@ Case unchecked_geometry (flagged): The deck reads the bump/probe marking
 layers for grid/angle only; no UBM/probe/pad geometric-rule implementation
 exists.
 
-Layers involved: Pad (37/0), Via4 (41/0).
+All required layers: Pad (37/0), Via4 (41/0).
 
-Areas involved: solder bump.
+All required areas: solder bump.
 
 Upstream findings: gf180-no-pad-bump-checks.
 
@@ -29400,9 +28865,9 @@ Case unchecked_geometry (flagged): The deck reads the bump/probe marking
 layers for grid/angle only; no UBM/probe/pad geometric-rule implementation
 exists.
 
-Layers involved: Pad (37/0), Via4 (41/0).
+All required layers: Pad (37/0), Via4 (41/0).
 
-Areas involved: solder bump.
+All required areas: solder bump.
 
 Upstream findings: gf180-no-pad-bump-checks.
 
@@ -29429,9 +28894,9 @@ Case unchecked_geometry (flagged): The deck reads the bump/probe marking
 layers for grid/angle only; no UBM/probe/pad geometric-rule implementation
 exists.
 
-Layers involved: PROBE_MK (13/17), Pad (37/0).
+All required layers: PROBE_MK (13/17), Pad (37/0).
 
-Areas involved: probe pad.
+All required areas: probe pad.
 
 Upstream findings: gf180-no-pad-bump-checks.
 
@@ -29458,9 +28923,9 @@ Case unchecked_geometry (flagged): The deck reads the bump/probe marking
 layers for grid/angle only; no UBM/probe/pad geometric-rule implementation
 exists.
 
-Layers involved: PROBE_MK (13/17), Pad (37/0).
+All required layers: PROBE_MK (13/17), Pad (37/0).
 
-Areas involved: probe pad.
+All required areas: probe pad.
 
 Upstream findings: gf180-no-pad-bump-checks.
 
@@ -29487,9 +28952,9 @@ Case unchecked_geometry (flagged): The deck reads the bump/probe marking
 layers for grid/angle only; no UBM/probe/pad geometric-rule implementation
 exists.
 
-Layers involved: PROBE_MK (13/17), Pad (37/0).
+All required layers: PROBE_MK (13/17), Pad (37/0).
 
-Areas involved: probe pad.
+All required areas: probe pad.
 
 Upstream findings: gf180-no-pad-bump-checks.
 
@@ -29516,9 +28981,9 @@ Case unchecked_geometry (flagged): The deck reads the bump/probe marking
 layers for grid/angle only; no UBM/probe/pad geometric-rule implementation
 exists.
 
-Layers involved: Metal5 (81/0), PROBE_MK (13/17), Pad (37/0).
+All required layers: Metal5 (81/0), PROBE_MK (13/17), Pad (37/0).
 
-Areas involved: probe pad.
+All required areas: probe pad.
 
 Upstream findings: gf180-no-pad-bump-checks.
 
@@ -29545,10 +29010,11 @@ Case unchecked_geometry (flagged): The deck reads the bump/probe marking
 layers for grid/angle only; no UBM/probe/pad geometric-rule implementation
 exists.
 
-Layers involved: PROBE_MK (13/17), Pad (37/0), UBMEPlate (185/0),
-UBMPArray (184/0), UBMPPeri (183/0).
+All required layers: PROBE_MK (13/17), Pad (37/0).
 
-Areas involved: probe pad.
+All required areas: probe pad.
+
+At least one of: UBMEPlate (185/0), UBMPArray (184/0), UBMPPeri (183/0).
 
 Upstream findings: gf180-no-pad-bump-checks.
 
@@ -29574,7 +29040,7 @@ Case unchecked_geometry (flagged): No matched-pair identities, ratios,
 bias annotations or symmetry/matching checks are supplied. GF publishes
 this row as a matched-pair layout guideline.
 
-Areas involved: matched devices.
+All required areas: matched devices.
 
 #### MP.2a
 
@@ -29599,7 +29065,7 @@ Case unchecked_geometry (flagged): No matched-pair identities, ratios,
 bias annotations or symmetry/matching checks are supplied. GF publishes
 this row as a matched-pair layout guideline.
 
-Areas involved: matched devices.
+All required areas: matched devices.
 
 #### MP.2b
 
@@ -29626,7 +29092,7 @@ Case unchecked_geometry (flagged): No matched-pair identities, ratios,
 bias annotations or symmetry/matching checks are supplied. GF publishes
 this row as a matched-pair layout guideline.
 
-Areas involved: matched devices.
+All required areas: matched devices.
 
 #### MP.3
 
@@ -29650,7 +29116,7 @@ Case unchecked_geometry (flagged): No matched-pair identities, ratios,
 bias annotations or symmetry/matching checks are supplied. GF publishes
 this row as a matched-pair layout guideline.
 
-Areas involved: matched devices.
+All required areas: matched devices.
 
 #### MP.4
 
@@ -29674,7 +29140,7 @@ Case unchecked_geometry (flagged): No matched-pair identities, ratios,
 bias annotations or symmetry/matching checks are supplied. GF publishes
 this row as a matched-pair layout guideline.
 
-Areas involved: matched devices.
+All required areas: matched devices.
 
 #### MP.5
 
@@ -29700,9 +29166,9 @@ Case unchecked_geometry (flagged): No matched-pair identities, ratios,
 bias annotations or symmetry/matching checks are supplied. GF publishes
 this row as a matched-pair layout guideline.
 
-Layers involved: Nwell (21/0).
+All required layers: Nwell (21/0).
 
-Areas involved: matched devices.
+All required areas: matched devices.
 
 #### MP.6
 
@@ -29726,10 +29192,10 @@ Case unchecked_geometry (flagged): No matched-pair identities, ratios,
 bias annotations or symmetry/matching checks are supplied. GF publishes
 this row as a matched-pair layout guideline.
 
-Layers involved: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4
-(46/0), Metal5 (81/0).
+All required areas: matched devices.
 
-Areas involved: matched devices.
+At least one of: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4
+(46/0), Metal5 (81/0).
 
 #### MP.7
 
@@ -29753,7 +29219,7 @@ Case unchecked_geometry (flagged): No matched-pair identities, ratios,
 bias annotations or symmetry/matching checks are supplied. GF publishes
 this row as a matched-pair layout guideline.
 
-Areas involved: matched devices.
+All required areas: matched devices.
 
 #### MP.8
 
@@ -29778,7 +29244,7 @@ Case unchecked_geometry (flagged): No matched-pair identities, ratios,
 bias annotations or symmetry/matching checks are supplied. GF publishes
 this row as a matched-pair layout guideline.
 
-Areas involved: matched devices.
+All required areas: matched devices.
 
 #### MP.9
 
@@ -29803,7 +29269,7 @@ Case unchecked_geometry (flagged): No matched-pair identities, ratios,
 bias annotations or symmetry/matching checks are supplied. GF publishes
 this row as a matched-pair layout guideline.
 
-Areas involved: matched devices.
+All required areas: matched devices.
 
 #### MP.10
 
@@ -29828,7 +29294,7 @@ Case unchecked_geometry (flagged): No matched-pair identities, ratios,
 bias annotations or symmetry/matching checks are supplied. GF publishes
 this row as a matched-pair layout guideline.
 
-Areas involved: matched devices.
+All required areas: matched devices.
 
 #### MP.11
 
@@ -29852,7 +29318,7 @@ Case unchecked_geometry (flagged): No matched-pair identities, ratios,
 bias annotations or symmetry/matching checks are supplied. GF publishes
 this row as a matched-pair layout guideline.
 
-Areas involved: matched devices.
+All required areas: matched devices.
 
 #### MP.13
 
@@ -29876,9 +29342,9 @@ Case unchecked_geometry (flagged): No matched-pair identities, ratios,
 bias annotations or symmetry/matching checks are supplied. GF publishes
 this row as a matched-pair layout guideline.
 
-Layers involved: Nwell (21/0).
+All required layers: Nwell (21/0).
 
-Areas involved: matched devices.
+All required areas: matched devices.
 
 #### O.PL.5a
 
@@ -29906,10 +29372,9 @@ Case unchecked_geometry (flagged): The manual marks this
 zero-space/overlap rule * and says the DRC deck will not check it. No
 overlap/coincidence constraint is implemented for this row.
 
-Layers involved: COMP (22/0), OTP_MK (173/5), Poly2 (30/0), V5_XTOR
-(112/1).
+All required layers: COMP (22/0), Poly2 (30/0), OTP_MK (173/5).
 
-Areas involved: OTP cell.
+All required areas: OTP cell.
 
 #### O.PL.5b
 
@@ -29936,10 +29401,9 @@ Case unchecked_geometry (flagged): The manual marks this
 zero-space/overlap rule * and says the DRC deck will not check it. No
 overlap/coincidence constraint is implemented for this row.
 
-Layers involved: COMP (22/0), OTP_MK (173/5), Poly2 (30/0), V5_XTOR
-(112/1).
+All required layers: COMP (22/0), Poly2 (30/0), OTP_MK (173/5).
 
-Areas involved: OTP cell.
+All required areas: OTP cell.
 
 #### O.SB.5a
 
@@ -29966,10 +29430,9 @@ Case unchecked_geometry (flagged): The manual marks this
 zero-space/overlap rule * and says the DRC deck will not check it. No
 overlap/coincidence constraint is implemented for this row.
 
-Layers involved: OTP_MK (173/5), Poly2 (30/0), SAB (49/0), V5_XTOR
-(112/1).
+All required layers: Poly2 (30/0), SAB (49/0), OTP_MK (173/5).
 
-Areas involved: OTP cell.
+All required areas: OTP cell.
 
 #### O.SB.12
 
@@ -29996,10 +29459,9 @@ Case unchecked_geometry (flagged): The manual marks this
 zero-space/overlap rule * and says the DRC deck will not check it. No
 overlap/coincidence constraint is implemented for this row.
 
-Layers involved: OTP_MK (173/5), Poly2 (30/0), SAB (49/0), V5_XTOR
-(112/1).
+All required layers: Poly2 (30/0), SAB (49/0), OTP_MK (173/5).
 
-Areas involved: OTP cell.
+All required areas: OTP cell.
 
 #### O.SB.15b
 
@@ -30027,10 +29489,11 @@ Case unchecked_geometry (flagged): The manual marks this
 zero-space/overlap rule * and says the DRC deck will not check it. No
 overlap/coincidence constraint is implemented for this row.
 
-Layers involved: Nplus (32/0), OTP_MK (173/5), Poly2 (30/0), Pplus (31/0),
-SAB (49/0), V5_XTOR (112/1).
+All required layers: Poly2 (30/0), SAB (49/0), OTP_MK (173/5).
 
-Areas involved: OTP cell.
+All required device classes: OTP cell.
+
+At least one of: Nplus (32/0), Pplus (31/0).
 
 #### R.9
 
@@ -30058,11 +29521,9 @@ Case unchecked_geometry (flagged): guard_ring.rb has no check of this
 outer-edge spacing, contact/via spacing, required layer presence,
 staggered rows or contact rows.
 
-Layers involved: GUARD_RING_MK (167/5), Metal1 (34/0), Metal2 (36/0),
-Metal3 (42/0), Metal4 (46/0), Metal5 (81/0), Via1 (35/0), Via2 (38/0),
-Via3 (40/0), Via4 (41/0).
+All required layers: GUARD_RING_MK (167/5).
 
-Areas involved: scribe line seal ring.
+All required areas: scribe line seal ring.
 
 #### GR.10(2)
 
@@ -30089,9 +29550,9 @@ Case unchecked_geometry (flagged): guard_ring.rb has no check of this
 outer-edge spacing, contact/via spacing, required layer presence,
 staggered rows or contact rows.
 
-Layers involved: Contact (33/0), GUARD_RING_MK (167/5).
+All required layers: Contact (33/0), GUARD_RING_MK (167/5).
 
-Areas involved: scribe line seal ring.
+All required areas: scribe line seal ring.
 
 #### DCF.2a
 
@@ -30118,9 +29579,9 @@ Case unchecked_geometry (flagged): This drawing/frame/pattern rule is
 listed by GF as not coded; the enabled dummy_comp deck does not implement
 it.
 
-Layers involved: COMP_Dummy (22/4).
+All required layers: COMP_Dummy (22/4).
 
-Areas involved: dummy COMP fill.
+All required areas: dummy COMP fill.
 
 #### DCF.3
 
@@ -30147,9 +29608,9 @@ Case unchecked_geometry (flagged): This drawing/frame/pattern rule is
 listed by GF as not coded; the enabled dummy_comp deck does not implement
 it.
 
-Layers involved: COMP_Dummy (22/4).
+All required layers: COMP_Dummy (22/4).
 
-Areas involved: dummy COMP fill.
+All required areas: dummy COMP fill.
 
 #### DCF.9
 
@@ -30176,9 +29637,9 @@ Case unchecked_geometry (flagged): This drawing/frame/pattern rule is
 listed by GF as not coded; the enabled dummy_comp deck does not implement
 it.
 
-Layers involved: COMP_Dummy (22/4), Pad (37/0).
+All required layers: COMP_Dummy (22/4), Pad (37/0).
 
-Areas involved: dummy COMP fill.
+All required areas: dummy COMP fill.
 
 #### DCF.10
 
@@ -30205,9 +29666,9 @@ Case unchecked_geometry (flagged): This drawing/frame/pattern rule is
 listed by GF as not coded; the enabled dummy_comp deck does not implement
 it.
 
-Layers involved: COMP_Dummy (22/4).
+All required layers: COMP_Dummy (22/4).
 
-Areas involved: dummy COMP fill.
+All required areas: dummy COMP fill.
 
 #### DPF.2a
 
@@ -30232,9 +29693,9 @@ Deck own: none.
 Case unchecked_geometry (flagged): GF lists this generation/placement rule
 as not coded; the configured deck has no implementation.
 
-Layers involved: Poly2_Dummy (30/4).
+All required layers: Poly2_Dummy (30/4).
 
-Areas involved: dummy Poly2 fill.
+All required areas: dummy Poly2 fill.
 
 #### DPF.3
 
@@ -30259,9 +29720,9 @@ Deck own: none.
 Case unchecked_geometry (flagged): GF lists this generation/placement rule
 as not coded; the configured deck has no implementation.
 
-Layers involved: Poly2_Dummy (30/4).
+All required layers: Poly2_Dummy (30/4).
 
-Areas involved: dummy Poly2 fill.
+All required areas: dummy Poly2 fill.
 
 #### DPF.10
 
@@ -30284,9 +29745,9 @@ Deck own: none.
 Case unchecked_geometry (flagged): GF lists this generation/placement rule
 as not coded; the configured deck has no implementation.
 
-Layers involved: Poly2_Dummy (30/4).
+All required layers: Poly2_Dummy (30/4).
 
-Areas involved: dummy Poly2 fill.
+All required areas: dummy Poly2 fill.
 
 #### DM.2a
 
@@ -30313,11 +29774,10 @@ Case unchecked_geometry (flagged): dummy_metal.rb omits this shape,
 placement or staggering rule; DM.4/5/6/7 are commented out under
 DUMMY_SUB_PREV.
 
-Layers involved: Metal1 (34/0), Metal1_Dummy (34/4), Metal2 (36/0),
-Metal2_Dummy (36/4), Metal3 (42/0), Metal3_Dummy (42/4), Metal4 (46/0),
-Metal4_Dummy (46/4), Metal5 (81/0), Metal5_Dummy (81/4).
+All required areas: dummy metal fill.
 
-Areas involved: dummy metal fill.
+At least one of: Metal1_Dummy (34/4), Metal2_Dummy (36/4), Metal3_Dummy
+(42/4), Metal4_Dummy (46/4), Metal5_Dummy (81/4).
 
 #### DM.9
 
@@ -30347,11 +29807,10 @@ Case unchecked_geometry (flagged): dummy_metal.rb omits this shape,
 placement or staggering rule; DM.4/5/6/7 are commented out under
 DUMMY_SUB_PREV.
 
-Layers involved: Metal1_Dummy (34/4), Metal2_Dummy (36/4), Metal3 (42/0),
-Metal3_Dummy (42/4), Metal4 (46/0), Metal4_Dummy (46/4), Metal5_Dummy
-(81/4).
+All required areas: consecutive dummy metal layers.
 
-Areas involved: dummy metal fill.
+At least one of: Metal1_Dummy (34/4), Metal2_Dummy (36/4), Metal3_Dummy
+(42/4), Metal4_Dummy (46/4), Metal5_Dummy (81/4).
 
 #### DM.10
 
@@ -30378,10 +29837,10 @@ Case unchecked_geometry (flagged): dummy_metal.rb omits this shape,
 placement or staggering rule; DM.4/5/6/7 are commented out under
 DUMMY_SUB_PREV.
 
-Layers involved: Metal1_Dummy (34/4), Metal2_Dummy (36/4), Metal3_Dummy
-(42/4), Metal4_Dummy (46/4), Metal5_Dummy (81/4).
+All required areas: dummy metal fill.
 
-Areas involved: dummy metal fill.
+At least one of: Metal1_Dummy (34/4), Metal2_Dummy (36/4), Metal3_Dummy
+(42/4), Metal4_Dummy (46/4), Metal5_Dummy (81/4).
 
 #### LU.7
 
@@ -30408,10 +29867,9 @@ Case unchecked_geometry (flagged): GF publishes this as a latch-up
 guideline and lists it as not coded. Contact-area maximization, preferred
 butting and supply-potential assignment are not verified.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), LVPWELL
-(204/0), Nplus (32/0), Nwell (21/0), Pplus (31/0).
+All required layers: COMP (22/0).
 
-Areas involved: core latch-up.
+All required areas: core latch-up.
 
 #### LU.7
 
@@ -30440,11 +29898,9 @@ Case unchecked_geometry (flagged): GF publishes this as a latch-up
 guideline and lists it as not coded. Contact-area maximization, preferred
 butting and supply-potential assignment are not verified.
 
-Layers involved: COMP (22/0), Contact (33/0), DNWELL (12/0), Dualgate
-(55/0), LVPWELL (204/0), Nplus (32/0), Nwell (21/0), Poly2 (30/0), Pplus
-(31/0).
+All required layers: COMP (22/0), Poly2 (30/0), Contact (33/0).
 
-Areas involved: core latch-up.
+All required areas: core latch-up.
 
 #### LU.8
 
@@ -30472,11 +29928,9 @@ Case unchecked_geometry (flagged): GF publishes this as a latch-up
 guideline and lists it as not coded. Contact-area maximization, preferred
 butting and supply-potential assignment are not verified.
 
-Layers involved: COMP (22/0), Contact (33/0), DNWELL (12/0), Dualgate
-(55/0), LVPWELL (204/0), Nplus (32/0), Nwell (21/0), Poly2 (30/0), Pplus
-(31/0).
+All required layers: COMP (22/0), Contact (33/0).
 
-Areas involved: core latch-up.
+All required areas: core latch-up.
 
 #### IO.0
 
@@ -30504,10 +29958,9 @@ Case unchecked_geometry (flagged): The deck reads Latchup_MK but has no
 I/O latch-up rule implementation, pad-to-diffusion tracing, required guard
 rings, local tap limits or contact-area-ratio checks.
 
-Layers involved: COMP (22/0), Latchup_MK (137/5), Nplus (32/0), Nwell
-(21/0), Pad (37/0), Pplus (31/0).
+All required layers: COMP (22/0), Pad (37/0).
 
-Areas involved: I/O latch-up.
+All required areas: I/O latch-up.
 
 Upstream findings: gf180-no-io-latchup-checks.
 
@@ -30536,10 +29989,9 @@ Case unchecked_geometry (flagged): The deck reads Latchup_MK but has no
 I/O latch-up rule implementation, pad-to-diffusion tracing, required guard
 rings, local tap limits or contact-area-ratio checks.
 
-Layers involved: COMP (22/0), Latchup_MK (137/5), Nplus (32/0), Nwell
-(21/0), Pad (37/0), Pplus (31/0).
+All required layers: COMP (22/0), Pad (37/0), Latchup_MK (137/5).
 
-Areas involved: I/O latch-up.
+All required areas: I/O latch-up.
 
 Upstream findings: gf180-no-io-latchup-checks.
 
@@ -30569,10 +30021,11 @@ geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
-Layers involved: COMP (22/0), ESD_MK (24/5), Nplus (32/0), Poly2 (30/0),
-Pplus (31/0).
+All required layers: COMP (22/0), Poly2 (30/0), ESD_MK (24/5).
 
-Areas involved: 3.3V SAB ESD MOSFET.
+All required areas: 3.3V SAB ESD MOSFET.
+
+At least one of: Nplus (32/0), Pplus (31/0).
 
 #### LVESD.3(a)
 
@@ -30599,10 +30052,11 @@ geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
-Layers involved: COMP (22/0), ESD_MK (24/5), Nplus (32/0), Poly2 (30/0),
-Pplus (31/0).
+All required layers: COMP (22/0), Poly2 (30/0), ESD_MK (24/5).
 
-Areas involved: 3.3V SAB ESD MOSFET.
+All required areas: 3.3V SAB ESD MOSFET.
+
+At least one of: Nplus (32/0), Pplus (31/0).
 
 #### G.LVESD.4(a)
 
@@ -30631,10 +30085,11 @@ geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
-Layers involved: COMP (22/0), ESD_MK (24/5), Nplus (32/0), Poly2 (30/0),
-Pplus (31/0).
+All required layers: COMP (22/0), Poly2 (30/0), ESD_MK (24/5).
 
-Areas involved: 3.3V SAB ESD MOSFET.
+All required areas: 3.3V SAB ESD MOSFET.
+
+At least one of: Nplus (32/0), Pplus (31/0).
 
 #### G.LVESD.5(a)
 
@@ -30664,10 +30119,11 @@ geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
-Layers involved: COMP (22/0), ESD_MK (24/5), Nplus (32/0), Poly2 (30/0),
-Pplus (31/0).
+All required layers: COMP (22/0), Poly2 (30/0), ESD_MK (24/5).
 
-Areas involved: 3.3V SAB ESD MOSFET.
+All required areas: 3.3V SAB ESD MOSFET.
+
+At least one of: Nplus (32/0), Pplus (31/0).
 
 #### G.LVESD.6(a)
 
@@ -30696,10 +30152,11 @@ geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
-Layers involved: COMP (22/0), ESD_MK (24/5), Nplus (32/0), Poly2 (30/0),
-Pplus (31/0).
+All required layers: COMP (22/0), Poly2 (30/0), ESD_MK (24/5).
 
-Areas involved: 3.3V SAB ESD MOSFET.
+All required areas: 3.3V SAB ESD MOSFET.
+
+At least one of: Nplus (32/0), Pplus (31/0).
 
 #### G.LVESD.8(a)
 
@@ -30729,10 +30186,12 @@ geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
-Layers involved: COMP (22/0), Contact (33/0), ESD_MK (24/5), Nplus (32/0),
-Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), Contact (33/0), Poly2 (30/0), ESD_MK
+(24/5).
 
-Areas involved: 3.3V SAB ESD MOSFET.
+All required areas: 3.3V SAB ESD MOSFET.
+
+At least one of: Nplus (32/0), Pplus (31/0).
 
 #### G_LVESD.10
 
@@ -30760,10 +30219,11 @@ geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
-Layers involved: COMP (22/0), ESD_MK (24/5), Nplus (32/0), Poly2 (30/0),
-Pplus (31/0).
+All required layers: COMP (22/0), Poly2 (30/0), ESD_MK (24/5).
 
-Areas involved: 3.3V SAB ESD MOSFET.
+All required areas: 3.3V SAB ESD MOSFET.
+
+At least one of: Nplus (32/0), Pplus (31/0).
 
 #### G.LVESD.13
 
@@ -30793,10 +30253,12 @@ geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
-Layers involved: COMP (22/0), Contact (33/0), ESD_MK (24/5), Nplus (32/0),
-Poly2 (30/0), Pplus (31/0), SAB (49/0).
+All required layers: COMP (22/0), Contact (33/0), Poly2 (30/0), SAB
+(49/0), ESD_MK (24/5).
 
-Areas involved: 3.3V SAB ESD MOSFET.
+All required areas: 3.3V SAB ESD MOSFET.
+
+At least one of: Nplus (32/0), Pplus (31/0).
 
 #### COLVESD.7
 
@@ -30824,10 +30286,12 @@ geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
-Layers involved: COMP (22/0), Contact (33/0), ESD_MK (24/5), Nplus (32/0),
-Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), Contact (33/0), Poly2 (30/0), ESD_MK
+(24/5).
 
-Areas involved: 3.3V SAB ESD MOSFET.
+All required areas: 3.3V SAB ESD MOSFET.
+
+At least one of: Nplus (32/0), Pplus (31/0).
 
 #### HVNESD.2
 
@@ -30855,10 +30319,10 @@ geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
-Layers involved: COMP (22/0), Dualgate (55/0), ESD_MK (24/5), Nplus
-(32/0), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), Dualgate
+(55/0), ESD_MK (24/5).
 
-Areas involved: 5V/6V SAB ESD NMOS.
+All required areas: 5V/6V SAB ESD NMOS.
 
 #### G_HVNESD.3
 
@@ -30885,10 +30349,10 @@ geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
-Layers involved: COMP (22/0), Dualgate (55/0), ESD_MK (24/5), Nplus
-(32/0), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), Dualgate
+(55/0), ESD_MK (24/5).
 
-Areas involved: 5V/6V SAB ESD NMOS.
+All required areas: 5V/6V SAB ESD NMOS.
 
 #### G.HVNESD.4(a)
 
@@ -30917,10 +30381,10 @@ geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
-Layers involved: COMP (22/0), Dualgate (55/0), ESD_MK (24/5), Nplus
-(32/0), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), Dualgate
+(55/0), ESD_MK (24/5).
 
-Areas involved: 5V/6V SAB ESD NMOS.
+All required areas: 5V/6V SAB ESD NMOS.
 
 #### G.HVNESD.5(a)
 
@@ -30950,10 +30414,10 @@ geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
-Layers involved: COMP (22/0), Dualgate (55/0), ESD_MK (24/5), Nplus
-(32/0), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), Dualgate
+(55/0), ESD_MK (24/5).
 
-Areas involved: 5V/6V SAB ESD NMOS.
+All required areas: 5V/6V SAB ESD NMOS.
 
 #### G.HVNESD.6(a)
 
@@ -30982,10 +30446,10 @@ geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
-Layers involved: COMP (22/0), Dualgate (55/0), ESD_MK (24/5), Nplus
-(32/0), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), Dualgate
+(55/0), ESD_MK (24/5).
 
-Areas involved: 5V/6V SAB ESD NMOS.
+All required areas: 5V/6V SAB ESD NMOS.
 
 #### G.HVNESD.8(a)
 
@@ -31015,10 +30479,10 @@ geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
-Layers involved: COMP (22/0), Contact (33/0), Dualgate (55/0), ESD_MK
-(24/5), Nplus (32/0), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), Contact (33/0), Nplus (32/0), Poly2
+(30/0), Dualgate (55/0), ESD_MK (24/5).
 
-Areas involved: 5V/6V SAB ESD NMOS.
+All required areas: 5V/6V SAB ESD NMOS.
 
 #### G_HVNESD.10
 
@@ -31046,10 +30510,10 @@ geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
-Layers involved: COMP (22/0), Dualgate (55/0), ESD_MK (24/5), Nplus
-(32/0), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), Dualgate
+(55/0), ESD_MK (24/5).
 
-Areas involved: 5V/6V SAB ESD NMOS.
+All required areas: 5V/6V SAB ESD NMOS.
 
 #### G.HVNESD.13
 
@@ -31079,10 +30543,10 @@ geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
-Layers involved: COMP (22/0), Contact (33/0), Dualgate (55/0), ESD_MK
-(24/5), Nplus (32/0), Poly2 (30/0), Pplus (31/0), SAB (49/0).
+All required layers: COMP (22/0), Contact (33/0), Nplus (32/0), Poly2
+(30/0), SAB (49/0), Dualgate (55/0), ESD_MK (24/5).
 
-Areas involved: 5V/6V SAB ESD NMOS.
+All required areas: 5V/6V SAB ESD NMOS.
 
 #### COHVNESD.7
 
@@ -31110,10 +30574,10 @@ geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
-Layers involved: COMP (22/0), Contact (33/0), Dualgate (55/0), ESD_MK
-(24/5), Nplus (32/0), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), Contact (33/0), Nplus (32/0), Poly2
+(30/0), Dualgate (55/0), ESD_MK (24/5).
 
-Areas involved: 5V/6V SAB ESD NMOS.
+All required areas: 5V/6V SAB ESD NMOS.
 
 #### HVPESD.2
 
@@ -31141,10 +30605,10 @@ geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
-Layers involved: COMP (22/0), Dualgate (55/0), ESD_MK (24/5), Nplus
-(32/0), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), Poly2 (30/0), Pplus (31/0), Dualgate
+(55/0), ESD_MK (24/5).
 
-Areas involved: 5V/6V SAB ESD PMOS.
+All required areas: 5V/6V SAB ESD PMOS.
 
 #### G_HVPESD.3
 
@@ -31171,10 +30635,10 @@ geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
-Layers involved: COMP (22/0), Dualgate (55/0), ESD_MK (24/5), Nplus
-(32/0), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), Poly2 (30/0), Pplus (31/0), Dualgate
+(55/0), ESD_MK (24/5).
 
-Areas involved: 5V/6V SAB ESD PMOS.
+All required areas: 5V/6V SAB ESD PMOS.
 
 #### G.HVPESD.4(a)
 
@@ -31203,10 +30667,10 @@ geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
-Layers involved: COMP (22/0), Dualgate (55/0), ESD_MK (24/5), Nplus
-(32/0), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), Poly2 (30/0), Pplus (31/0), Dualgate
+(55/0), ESD_MK (24/5).
 
-Areas involved: 5V/6V SAB ESD PMOS.
+All required areas: 5V/6V SAB ESD PMOS.
 
 #### G.HVPESD.5(a)
 
@@ -31236,10 +30700,10 @@ geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
-Layers involved: COMP (22/0), Dualgate (55/0), ESD_MK (24/5), Nplus
-(32/0), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), Poly2 (30/0), Pplus (31/0), Dualgate
+(55/0), ESD_MK (24/5).
 
-Areas involved: 5V/6V SAB ESD PMOS.
+All required areas: 5V/6V SAB ESD PMOS.
 
 #### G.HVPESD.6(a)
 
@@ -31268,10 +30732,10 @@ geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
-Layers involved: COMP (22/0), Dualgate (55/0), ESD_MK (24/5), Nplus
-(32/0), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), Poly2 (30/0), Pplus (31/0), Dualgate
+(55/0), ESD_MK (24/5).
 
-Areas involved: 5V/6V SAB ESD PMOS.
+All required areas: 5V/6V SAB ESD PMOS.
 
 #### G.HVPESD.8(a)
 
@@ -31301,10 +30765,10 @@ geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
-Layers involved: COMP (22/0), Contact (33/0), Dualgate (55/0), ESD_MK
-(24/5), Nplus (32/0), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), Contact (33/0), Poly2 (30/0), Pplus
+(31/0), Dualgate (55/0), ESD_MK (24/5).
 
-Areas involved: 5V/6V SAB ESD PMOS.
+All required areas: 5V/6V SAB ESD PMOS.
 
 #### G_HVPESD.10
 
@@ -31332,10 +30796,10 @@ geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
-Layers involved: COMP (22/0), Dualgate (55/0), ESD_MK (24/5), Nplus
-(32/0), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), Poly2 (30/0), Pplus (31/0), Dualgate
+(55/0), ESD_MK (24/5).
 
-Areas involved: 5V/6V SAB ESD PMOS.
+All required areas: 5V/6V SAB ESD PMOS.
 
 #### G.HVPESD.13
 
@@ -31365,10 +30829,10 @@ geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
-Layers involved: COMP (22/0), Contact (33/0), Dualgate (55/0), ESD_MK
-(24/5), Nplus (32/0), Poly2 (30/0), Pplus (31/0), SAB (49/0).
+All required layers: COMP (22/0), Contact (33/0), Poly2 (30/0), Pplus
+(31/0), SAB (49/0), Dualgate (55/0), ESD_MK (24/5).
 
-Areas involved: 5V/6V SAB ESD PMOS.
+All required areas: 5V/6V SAB ESD PMOS.
 
 #### COHVPESD.7
 
@@ -31396,10 +30860,10 @@ geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
-Layers involved: COMP (22/0), Contact (33/0), Dualgate (55/0), ESD_MK
-(24/5), Nplus (32/0), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), Contact (33/0), Poly2 (30/0), Pplus
+(31/0), Dualgate (55/0), ESD_MK (24/5).
 
-Areas involved: 5V/6V SAB ESD PMOS.
+All required areas: 5V/6V SAB ESD PMOS.
 
 #### MSLOT.6
 
@@ -31421,10 +30885,10 @@ Deck own: none.
 Case unchecked_geometry (flagged): mslot.rb has no slot staggering or
 slot-on-metal-hole check.
 
-Layers involved: Metal1_Slot (34/3), Metal2_Slot (36/3), Metal3_Slot
-(42/3), Metal4_Slot (46/3), Metal5_Slot (81/3).
+All required areas: metal slotting.
 
-Areas involved: metal slotting.
+At least one of: Metal1_Slot (34/3), Metal2_Slot (36/3), Metal3_Slot
+(42/3), Metal4_Slot (46/3), Metal5_Slot (81/3).
 
 #### DN.Note1
 
@@ -31448,9 +30912,9 @@ Deck own: none.
 Case unchecked_geometry (flagged): The appendix explicitly identifies this
 guideline/part as not coded, and no enabled check implements that part.
 
-Layers involved: DNWELL (12/0).
+All required layers: DNWELL (12/0).
 
-Areas involved: scope of the cited rule or guideline.
+All required areas: scope of the cited rule or guideline.
 
 #### DF.1b
 
@@ -31477,9 +30941,9 @@ Deck own: none.
 Case remaining_geometry (flagged): GF identifies this starred width
 recommendation as a guideline not coded by the deck.
 
-Layers involved: COMP (22/0).
+All required layers: COMP (22/0).
 
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required device classes: COMP resistor.
 
 Interpretation: Appendix statement compared with the table reading at
 14_COMP33_1.csv:4:DF.1b. The appendix describes an older release and is
@@ -31508,9 +30972,9 @@ Deck own: none.
 Case unchecked_geometry (flagged): The appendix explicitly identifies this
 guideline/part as not coded, and no enabled check implements that part.
 
-Layers involved: Contact (33/0).
+All required layers: Contact (33/0).
 
-Areas involved: scope of the cited rule or guideline.
+All required areas: scope of the cited rule or guideline.
 
 #### Vn.3iii
 
@@ -31535,7 +30999,7 @@ Deck own: none.
 Case unchecked_geometry (flagged): The appendix explicitly identifies this
 guideline/part as not coded, and no enabled check implements that part.
 
-Areas involved: scope of the cited rule or guideline.
+All required areas: scope of the cited rule or guideline.
 
 #### Vn.4iii
 
@@ -31560,7 +31024,7 @@ Deck own: none.
 Case unchecked_geometry (flagged): The appendix explicitly identifies this
 guideline/part as not coded, and no enabled check implements that part.
 
-Areas involved: scope of the cited rule or guideline.
+All required areas: scope of the cited rule or guideline.
 
 #### CUP.4
 
@@ -31585,10 +31049,9 @@ Case unchecked_geometry (flagged): cup.rb contains only metal width and
 notch checks CUP.2/3. It has no implementation of this packaging, array,
 keepout or sensitive-device requirement.
 
-Layers involved: Pad (37/0), Metal1 (34/0), Metal2 (36/0), Metal3 (42/0),
-Metal4 (46/0), Metal5 (81/0), Via3 (40/0), Via4 (41/0).
+All required layers: Pad (37/0).
 
-Areas involved: circuit under pad.
+All required areas: circuit under pad.
 
 Interpretation: Appendix statement compared with the table reading at
 30_CUP_73.csv:6:CUP.4. The appendix describes an older release and is not
@@ -31616,7 +31079,7 @@ Deck own: none.
 Case unchecked_geometry (flagged): The appendix explicitly identifies this
 guideline/part as not coded, and no enabled check implements that part.
 
-Areas involved: scope of the cited rule or guideline.
+All required areas: scope of the cited rule or guideline.
 
 #### G.MIMTM
 
@@ -31642,7 +31105,7 @@ Case unchecked_geometry (flagged): The appendix names an uncoded guideline
 group or historical section reference. No enabled implementation of that
 stated guideline group was found.
 
-Areas involved: scope of the cited rule or guideline.
+All required areas: scope of the cited rule or guideline.
 
 #### 10.6.2
 
@@ -31667,7 +31130,7 @@ Case unchecked_geometry (flagged): The appendix names an uncoded guideline
 group or historical section reference. No enabled implementation of that
 stated guideline group was found.
 
-Areas involved: scope of the cited rule or guideline.
+All required areas: scope of the cited rule or guideline.
 
 #### O.SB.13
 
@@ -31697,9 +31160,9 @@ with Poly2, which is O.SB.12 in the OTP table. O.SB.13 in that table is
 instead an area rule actively checked at 1.488/2 um2. The zero-overlap
 statement is not coded.
 
-Layers involved: Poly2 (30/0).
+All required layers: Poly2 (30/0), OTP_MK (173/5).
 
-Areas involved: scope of the cited rule or guideline.
+All required areas: scope of the cited rule or guideline.
 
 Upstream findings: gf180-manual-appendix-otp-dcf.
 
@@ -31726,9 +31189,9 @@ Case unchecked_geometry (flagged): The appendix names an uncoded guideline
 group or historical section reference. No enabled implementation of that
 stated guideline group was found.
 
-Layers involved: COMP (22/0), Poly2 (30/0).
+All required layers: COMP (22/0), Poly2 (30/0), OTP_MK (173/5).
 
-Areas involved: scope of the cited rule or guideline.
+All required areas: scope of the cited rule or guideline.
 
 #### O.SB.15b
 
@@ -31754,10 +31217,11 @@ Case unchecked_geometry (flagged): The manual marks this
 zero-space/overlap rule * and says the DRC deck will not check it. No
 overlap/coincidence constraint is implemented for this row.
 
-Layers involved: OTP_MK (173/5), V5_XTOR (112/1), COMP (22/0), Poly2
-(30/0), SAB (49/0), Contact (33/0), Nplus (32/0), Pplus (31/0).
+All required layers: Poly2 (30/0), SAB (49/0), OTP_MK (173/5).
 
-Areas involved: OTP cell.
+All required device classes: OTP cell.
+
+At least one of: Nplus (32/0), Pplus (31/0).
 
 Interpretation: Appendix statement compared with the table reading at
 41_OTP_MK_Mark_106.csv:20:O.SB.15b. The appendix describes an older
@@ -31787,7 +31251,7 @@ Case unchecked_geometry (flagged): The appendix names an uncoded guideline
 group or historical section reference. No enabled implementation of that
 stated guideline group was found.
 
-Areas involved: scope of the cited rule or guideline.
+All required areas: scope of the cited rule or guideline.
 
 #### GR.9
 
@@ -31812,7 +31276,7 @@ Case unchecked_geometry (flagged): The appendix names an uncoded guideline
 group or historical section reference. No enabled implementation of that
 stated guideline group was found.
 
-Areas involved: scope of the cited rule or guideline.
+All required areas: scope of the cited rule or guideline.
 
 #### GR.10
 
@@ -31837,9 +31301,9 @@ Case unchecked_geometry (flagged): The appendix names an uncoded guideline
 group or historical section reference. No enabled implementation of that
 stated guideline group was found.
 
-Layers involved: Contact (33/0).
+All required layers: Contact (33/0).
 
-Areas involved: scope of the cited rule or guideline.
+All required areas: scope of the cited rule or guideline.
 
 #### 13.0
 
@@ -31864,7 +31328,7 @@ Case unchecked_geometry (flagged): The appendix names an uncoded guideline
 group or historical section reference. No enabled implementation of that
 stated guideline group was found.
 
-Areas involved: scope of the cited rule or guideline.
+All required areas: scope of the cited rule or guideline.
 
 #### LU.7
 
@@ -31889,11 +31353,9 @@ Case unchecked_geometry (flagged): GF publishes this as a latch-up
 guideline and lists it as not coded. Contact-area maximization, preferred
 butting and supply-potential assignment are not verified.
 
-Layers involved: COMP (22/0), Nplus (32/0), Pplus (31/0), Nwell (21/0),
-DNWELL (12/0), LVPWELL (204/0), Dualgate (55/0), NAT (5/0), Contact
-(33/0).
+All required layers: COMP (22/0).
 
-Areas involved: core latch-up.
+All required areas: core latch-up.
 
 Interpretation: Appendix statement compared with the table reading at
 55_Latch-up_152.csv:21:LU.7. The appendix describes an older release and
@@ -31922,11 +31384,9 @@ Case unchecked_geometry (flagged): GF publishes this as a latch-up
 guideline and lists it as not coded. Contact-area maximization, preferred
 butting and supply-potential assignment are not verified.
 
-Layers involved: COMP (22/0), Nplus (32/0), Pplus (31/0), Nwell (21/0),
-DNWELL (12/0), LVPWELL (204/0), Dualgate (55/0), NAT (5/0), Contact
-(33/0).
+All required layers: COMP (22/0), Contact (33/0).
 
-Areas involved: core latch-up.
+All required areas: core latch-up.
 
 Interpretation: Appendix statement compared with the table reading at
 55_Latch-up_152.csv:23:LU.8. The appendix describes an older release and
@@ -31958,11 +31418,11 @@ geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
-Layers involved: ESD_MK (24/5), LVS_Source (100/8), COMP (22/0), Nwell
-(21/0), Poly2 (30/0), SAB (49/0), Contact (33/0), Nplus (32/0), Pplus
-(31/0).
+All required layers: COMP (22/0), Poly2 (30/0), ESD_MK (24/5).
 
-Areas involved: 3.3V SAB ESD MOSFET.
+All required areas: 3.3V SAB ESD MOSFET.
+
+At least one of: Nplus (32/0), Pplus (31/0).
 
 Interpretation: Appendix statement compared with the table reading at
 57_LV_SAB_MOSFET_163.csv:3:LVESD.2. The appendix describes an older
@@ -31994,11 +31454,10 @@ geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
-Layers involved: ESD_MK (24/5), LVS_Source (100/8), COMP (22/0), Nwell
-(21/0), Poly2 (30/0), SAB (49/0), Contact (33/0), Nplus (32/0), Pplus
-(31/0), Dualgate (55/0).
+All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), Dualgate
+(55/0), ESD_MK (24/5).
 
-Areas involved: 5V/6V SAB ESD NMOS.
+All required areas: 5V/6V SAB ESD NMOS.
 
 Interpretation: Appendix statement compared with the table reading at
 58_HV_SAB_MOSFET_168.csv:3:HVNESD.2. The appendix describes an older
@@ -32030,11 +31489,10 @@ geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
-Layers involved: ESD_MK (24/5), LVS_Source (100/8), COMP (22/0), Nwell
-(21/0), Poly2 (30/0), SAB (49/0), Contact (33/0), Nplus (32/0), Pplus
-(31/0), Dualgate (55/0).
+All required layers: COMP (22/0), Poly2 (30/0), Pplus (31/0), Dualgate
+(55/0), ESD_MK (24/5).
 
-Areas involved: 5V/6V SAB ESD PMOS.
+All required areas: 5V/6V SAB ESD PMOS.
 
 Interpretation: Appendix statement compared with the table reading at
 59_HV2_SAB_MOSFET_170.csv:3:HVPESD.2. The appendix describes an older
@@ -32064,7 +31522,9 @@ Case unchecked_geometry (flagged): The appendix names an uncoded guideline
 group or historical section reference. No enabled implementation of that
 stated guideline group was found.
 
-Areas involved: scope of the cited rule or guideline.
+All required layers: Metal1_Slot (34/3).
+
+All required areas: scope of the cited rule or guideline.
 
 #### DE.1
 
@@ -32087,9 +31547,7 @@ Deck own: none.
 Case published_guidance (flagged): not coded (guideline) Published flags:
 *.
 
-Layers involved: COMP (22/0), NDMY (111/5), PMNDMY (152/5).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+At least one of: NDMY (111/5), PMNDMY (152/5).
 
 Interpretation: Appendix statement compared with the table reading at
 39_Dummy_layers_104.csv:2:DE.1. The appendix describes an older release
@@ -32118,11 +31576,9 @@ Case unchecked_geometry (flagged): This drawing/frame/pattern rule is
 listed by GF as not coded; the enabled dummy_comp deck does not implement
 it.
 
-Layers involved: COMP_Dummy (22/4), COMP (22/0), Poly2 (30/0), Nwell
-(21/0), DNWELL (12/0), LVPWELL (204/0), Dualgate (55/0), NDMY (111/5),
-RES_MK (110/5), IND_MK (151/5), Pad (37/0).
+All required layers: COMP_Dummy (22/4).
 
-Areas involved: dummy COMP fill.
+All required areas: dummy COMP fill.
 
 Interpretation: Appendix statement compared with the table reading at
 51_Dummy_COMP_136.csv:8:DCF.2a. The appendix describes an older release
@@ -32151,11 +31607,9 @@ Case unchecked_geometry (flagged): This drawing/frame/pattern rule is
 listed by GF as not coded; the enabled dummy_comp deck does not implement
 it.
 
-Layers involved: COMP_Dummy (22/4), COMP (22/0), Poly2 (30/0), Nwell
-(21/0), DNWELL (12/0), LVPWELL (204/0), Dualgate (55/0), NDMY (111/5),
-RES_MK (110/5), IND_MK (151/5), Pad (37/0).
+All required layers: COMP_Dummy (22/4).
 
-Areas involved: dummy COMP fill.
+All required areas: dummy COMP fill.
 
 Interpretation: Appendix statement compared with the table reading at
 51_Dummy_COMP_136.csv:10:DCF.3. The appendix describes an older release
@@ -32184,11 +31638,9 @@ Case unchecked_geometry (flagged): This drawing/frame/pattern rule is
 listed by GF as not coded; the enabled dummy_comp deck does not implement
 it.
 
-Layers involved: COMP_Dummy (22/4), COMP (22/0), Poly2 (30/0), Nwell
-(21/0), DNWELL (12/0), LVPWELL (204/0), Dualgate (55/0), NDMY (111/5),
-RES_MK (110/5), IND_MK (151/5), Pad (37/0).
+All required layers: COMP_Dummy (22/4), Pad (37/0).
 
-Areas involved: dummy COMP fill.
+All required areas: dummy COMP fill.
 
 Interpretation: Appendix statement compared with the table reading at
 51_Dummy_COMP_136.csv:23:DCF.9. The appendix describes an older release
@@ -32217,11 +31669,9 @@ Case unchecked_geometry (flagged): This drawing/frame/pattern rule is
 listed by GF as not coded; the enabled dummy_comp deck does not implement
 it.
 
-Layers involved: COMP_Dummy (22/4), COMP (22/0), Poly2 (30/0), Nwell
-(21/0), DNWELL (12/0), LVPWELL (204/0), Dualgate (55/0), NDMY (111/5),
-RES_MK (110/5), IND_MK (151/5), Pad (37/0).
+All required layers: COMP_Dummy (22/4).
 
-Areas involved: dummy COMP fill.
+All required areas: dummy COMP fill.
 
 Interpretation: Appendix statement compared with the table reading at
 51_Dummy_COMP_136.csv:24:DCF.10. The appendix describes an older release
@@ -32248,12 +31698,9 @@ Deck own: none.
 Case unchecked_geometry (flagged): GF lists this generation/placement rule
 as not coded; the configured deck has no implementation.
 
-Layers involved: Poly2_Dummy (30/4), COMP_Dummy (22/4), COMP (22/0), Poly2
-(30/0), NDMY (111/5), PMNDMY (152/5), RES_MK (110/5), Nwell (21/0), DNWELL
-(12/0), LVPWELL (204/0), Dualgate (55/0), IND_MK (151/5), MTPMARK (122/5),
-Metal1 (34/0), Metal2 (36/0), Pad (37/0).
+All required layers: Poly2_Dummy (30/4).
 
-Areas involved: dummy Poly2 fill.
+All required areas: dummy Poly2 fill.
 
 Interpretation: Appendix statement compared with the table reading at
 52_Dummy_Poly2_141.csv:5:DPF.2a. The appendix describes an older release
@@ -32280,12 +31727,9 @@ Deck own: none.
 Case unchecked_geometry (flagged): GF lists this generation/placement rule
 as not coded; the configured deck has no implementation.
 
-Layers involved: Poly2_Dummy (30/4), COMP_Dummy (22/4), COMP (22/0), Poly2
-(30/0), NDMY (111/5), PMNDMY (152/5), RES_MK (110/5), Nwell (21/0), DNWELL
-(12/0), LVPWELL (204/0), Dualgate (55/0), IND_MK (151/5), MTPMARK (122/5),
-Metal1 (34/0), Metal2 (36/0), Pad (37/0).
+All required layers: Poly2_Dummy (30/4).
 
-Areas involved: dummy Poly2 fill.
+All required areas: dummy Poly2 fill.
 
 Interpretation: Appendix statement compared with the table reading at
 52_Dummy_Poly2_141.csv:7:DPF.3. The appendix describes an older release
@@ -32312,12 +31756,9 @@ Deck own: none.
 Case unchecked_geometry (flagged): GF lists this generation/placement rule
 as not coded; the configured deck has no implementation.
 
-Layers involved: Poly2_Dummy (30/4), COMP_Dummy (22/4), COMP (22/0), Poly2
-(30/0), NDMY (111/5), PMNDMY (152/5), RES_MK (110/5), Nwell (21/0), DNWELL
-(12/0), LVPWELL (204/0), Dualgate (55/0), IND_MK (151/5), MTPMARK (122/5),
-Metal1 (34/0), Metal2 (36/0), Pad (37/0).
+All required layers: Poly2_Dummy (30/4).
 
-Areas involved: dummy Poly2 fill.
+All required areas: dummy Poly2 fill.
 
 Interpretation: Appendix statement compared with the table reading at
 52_Dummy_Poly2_141.csv:17:DPF.10. The appendix describes an older release
@@ -32346,13 +31787,10 @@ Case unchecked_geometry (flagged): dummy_metal.rb omits this shape,
 placement or staggering rule; DM.4/5/6/7 are commented out under
 DUMMY_SUB_PREV.
 
-Layers involved: Metal1_Dummy (34/4), Metal2_Dummy (36/4), Metal3_Dummy
-(42/4), Metal4_Dummy (46/4), Metal5_Dummy (81/4), Metal1 (34/0), Metal2
-(36/0), Metal3 (42/0), Metal4 (46/0), Metal5 (81/0), Poly2 (30/0), PMNDMY
-(152/5), OTP_MK (173/5), MTPMARK (122/5), FuseTop (75/0), POLYFUSE
-(220/0), FuseWindow_D (96/1).
+All required areas: dummy metal fill.
 
-Areas involved: dummy metal fill.
+At least one of: Metal1_Dummy (34/4), Metal2_Dummy (36/4), Metal3_Dummy
+(42/4), Metal4_Dummy (46/4), Metal5_Dummy (81/4).
 
 Interpretation: Appendix statement compared with the table reading at
 53_Dummy_Metal_145.csv:5:DM.2a. The appendix describes an older release
@@ -32383,13 +31821,10 @@ Case unchecked_geometry (flagged): dummy_metal.rb omits this shape,
 placement or staggering rule; DM.4/5/6/7 are commented out under
 DUMMY_SUB_PREV.
 
-Layers involved: Metal1_Dummy (34/4), Metal2_Dummy (36/4), Metal3_Dummy
-(42/4), Metal4_Dummy (46/4), Metal5_Dummy (81/4), Metal1 (34/0), Metal2
-(36/0), Metal3 (42/0), Metal4 (46/0), Metal5 (81/0), Poly2 (30/0), PMNDMY
-(152/5), OTP_MK (173/5), MTPMARK (122/5), FuseTop (75/0), POLYFUSE
-(220/0), FuseWindow_D (96/1).
+All required areas: consecutive dummy metal layers.
 
-Areas involved: dummy metal fill.
+At least one of: Metal1_Dummy (34/4), Metal2_Dummy (36/4), Metal3_Dummy
+(42/4), Metal4_Dummy (46/4), Metal5_Dummy (81/4).
 
 Interpretation: Appendix statement compared with the table reading at
 53_Dummy_Metal_145.csv:14:DM.9. The appendix describes an older release
@@ -32418,13 +31853,10 @@ Case unchecked_geometry (flagged): dummy_metal.rb omits this shape,
 placement or staggering rule; DM.4/5/6/7 are commented out under
 DUMMY_SUB_PREV.
 
-Layers involved: Metal1_Dummy (34/4), Metal2_Dummy (36/4), Metal3_Dummy
-(42/4), Metal4_Dummy (46/4), Metal5_Dummy (81/4), Metal1 (34/0), Metal2
-(36/0), Metal3 (42/0), Metal4 (46/0), Metal5 (81/0), Poly2 (30/0), PMNDMY
-(152/5), OTP_MK (173/5), MTPMARK (122/5), FuseTop (75/0), POLYFUSE
-(220/0), FuseWindow_D (96/1).
+All required areas: dummy metal fill.
 
-Areas involved: dummy metal fill.
+At least one of: Metal1_Dummy (34/4), Metal2_Dummy (36/4), Metal3_Dummy
+(42/4), Metal4_Dummy (46/4), Metal5_Dummy (81/4).
 
 Interpretation: Appendix statement compared with the table reading at
 53_Dummy_Metal_145.csv:15:DM.10. The appendix describes an older release
@@ -32452,10 +31884,12 @@ Case unchecked_geometry (flagged): The configured deck does not implement
 this qualitative shape/pattern preference. The cited illustration remains
 part of the manual; no unstated numerical threshold is inferred.
 
-Layers involved: COMP (22/0), IND_MK (151/5), Metal1 (34/0), Metal2
-(36/0), Metal3 (42/0), Metal4 (46/0), Metal5 (81/0).
+All required areas: DFM shape/pattern guideline.
 
-Areas involved: DFM shape/pattern guideline.
+At least one of: COMP (22/0), Poly2 (30/0), Metal1 (34/0), Metal2 (36/0),
+Metal3 (42/0), Metal4 (46/0), Metal5 (81/0).
+
+Exemption contexts: IND_MK marked pre-tested metal inductor.
 
 #### SH.2; lines 13-13
 
@@ -32480,10 +31914,12 @@ Case unchecked_geometry (flagged): The configured deck does not implement
 this qualitative shape/pattern preference. The cited illustration remains
 part of the manual; no unstated numerical threshold is inferred.
 
-Layers involved: COMP (22/0), IND_MK (151/5), Metal1 (34/0), Metal2
-(36/0), Metal3 (42/0), Metal4 (46/0), Metal5 (81/0).
+All required areas: DFM shape/pattern guideline.
 
-Areas involved: DFM shape/pattern guideline.
+At least one of: COMP (22/0), Poly2 (30/0), Metal1 (34/0), Metal2 (36/0),
+Metal3 (42/0), Metal4 (46/0), Metal5 (81/0).
+
+Exemption contexts: IND_MK marked pre-tested metal inductor.
 
 #### DMF.1; lines 4-4
 
@@ -32506,10 +31942,10 @@ Case unchecked_geometry (flagged): The configured deck does not implement
 this qualitative shape/pattern preference. The cited illustration remains
 part of the manual; no unstated numerical threshold is inferred.
 
-Layers involved: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4
-(46/0), Metal5 (81/0).
+All required areas: DFM shape/pattern guideline.
 
-Areas involved: DFM shape/pattern guideline.
+At least one of: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4
+(46/0), Metal5 (81/0).
 
 #### DFM.2; lines 11-11
 
@@ -32533,10 +31969,10 @@ Case unchecked_geometry (flagged): The configured deck does not implement
 this qualitative shape/pattern preference. The cited illustration remains
 part of the manual; no unstated numerical threshold is inferred.
 
-Layers involved: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4
-(46/0), Metal5 (81/0).
+All required areas: DFM shape/pattern guideline.
 
-Areas involved: DFM shape/pattern guideline.
+At least one of: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4
+(46/0), Metal5 (81/0).
 
 #### DMF.3a; lines 18-18
 
@@ -32560,9 +31996,10 @@ Case unchecked_geometry (flagged): The configured deck does not implement
 this qualitative shape/pattern preference. The cited illustration remains
 part of the manual; no unstated numerical threshold is inferred.
 
-Layers involved: Via1 (35/0), Via2 (38/0), Via3 (40/0), Via4 (41/0).
+All required areas: DFM shape/pattern guideline.
 
-Areas involved: DFM shape/pattern guideline.
+At least one of: Contact (33/0), Via1 (35/0), Via2 (38/0), Via3 (40/0),
+Via4 (41/0).
 
 #### DMF.3b; lines 25-25
 
@@ -32586,9 +32023,10 @@ Case unchecked_geometry (flagged): The configured deck does not implement
 this qualitative shape/pattern preference. The cited illustration remains
 part of the manual; no unstated numerical threshold is inferred.
 
-Layers involved: Via1 (35/0), Via2 (38/0), Via3 (40/0), Via4 (41/0).
+All required areas: DFM shape/pattern guideline.
 
-Areas involved: DFM shape/pattern guideline.
+At least one of: Contact (33/0), Via1 (35/0), Via2 (38/0), Via3 (40/0),
+Via4 (41/0).
 
 #### DMF.4; lines 32-32
 
@@ -32612,9 +32050,9 @@ Case unchecked_geometry (flagged): The configured deck does not implement
 this qualitative shape/pattern preference. The cited illustration remains
 part of the manual; no unstated numerical threshold is inferred.
 
-Layers involved: COMP (22/0).
+All required layers: COMP (22/0), Contact (33/0).
 
-Areas involved: DFM shape/pattern guideline.
+All required areas: DFM shape/pattern guideline.
 
 #### DMF.5; lines 39-39
 
@@ -32638,10 +32076,10 @@ Case unchecked_geometry (flagged): The configured deck does not implement
 this qualitative shape/pattern preference. The cited illustration remains
 part of the manual; no unstated numerical threshold is inferred.
 
-Layers involved: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4
-(46/0), Metal5 (81/0), Via1 (35/0), Via2 (38/0), Via3 (40/0), Via4 (41/0).
+All required areas: DFM shape/pattern guideline.
 
-Areas involved: DFM shape/pattern guideline.
+At least one of: Contact (33/0), Via1 (35/0), Via2 (38/0), Via3 (40/0),
+Via4 (41/0).
 
 #### DMF.6; lines 46-46
 
@@ -32665,9 +32103,9 @@ Case unchecked_geometry (flagged): The configured deck does not implement
 this qualitative shape/pattern preference. The cited illustration remains
 part of the manual; no unstated numerical threshold is inferred.
 
-Layers involved: COMP (22/0), Poly2 (30/0).
+All required layers: COMP (22/0), Poly2 (30/0).
 
-Areas involved: DFM shape/pattern guideline.
+All required areas: DFM shape/pattern guideline.
 
 #### DFM.7; lines 53-53
 
@@ -32691,9 +32129,9 @@ Case unchecked_geometry (flagged): The configured deck does not implement
 this qualitative shape/pattern preference. The cited illustration remains
 part of the manual; no unstated numerical threshold is inferred.
 
-Layers involved: COMP (22/0), Poly2 (30/0).
+All required layers: COMP (22/0), Poly2 (30/0).
 
-Areas involved: DFM shape/pattern guideline.
+All required areas: DFM shape/pattern guideline.
 
 #### DFM.8; lines 60-60
 
@@ -32717,9 +32155,9 @@ Case unchecked_geometry (flagged): The configured deck does not implement
 this qualitative shape/pattern preference. The cited illustration remains
 part of the manual; no unstated numerical threshold is inferred.
 
-Layers involved: Contact (33/0).
+All required layers: Contact (33/0), COMP (22/0), Poly2 (30/0).
 
-Areas involved: DFM shape/pattern guideline.
+All required areas: DFM shape/pattern guideline.
 
 #### DFM.9; lines 67-67
 
@@ -32744,7 +32182,9 @@ Case unchecked_geometry (flagged): The configured deck does not implement
 this qualitative shape/pattern preference. The cited illustration remains
 part of the manual; no unstated numerical threshold is inferred.
 
-Areas involved: DFM shape/pattern guideline.
+All required layers: COMP (22/0), Contact (33/0).
+
+All required areas: DFM shape/pattern guideline.
 
 #### DFM.10; lines 74-74
 
@@ -32770,9 +32210,9 @@ Case unchecked_geometry (flagged): The configured deck does not implement
 this qualitative shape/pattern preference. The cited illustration remains
 part of the manual; no unstated numerical threshold is inferred.
 
-Layers involved: COMP (22/0), Contact (33/0), Poly2 (30/0).
+All required layers: COMP (22/0), Contact (33/0), Poly2 (30/0).
 
-Areas involved: DFM shape/pattern guideline.
+All required areas: DFM shape/pattern guideline.
 
 #### DFM.11; lines 81-81
 
@@ -32798,7 +32238,7 @@ Case unchecked_geometry (flagged): The configured deck does not implement
 this qualitative shape/pattern preference. The cited illustration remains
 part of the manual; no unstated numerical threshold is inferred.
 
-Areas involved: DFM shape/pattern guideline.
+All required areas: DFM shape/pattern guideline.
 
 #### 5.3 item 1; lines 6-6
 
@@ -32824,7 +32264,7 @@ Case unchecked_geometry (flagged): No check implements this DFM preference
 or workflow. Minimum geometry checks do not enforce the recommended
 additional margins, routing choice or redundancy.
 
-Areas involved: DFM layout.
+All required areas: DFM layout.
 
 #### 5.3 item 2; lines 8-8
 
@@ -32851,7 +32291,7 @@ Case unchecked_geometry (flagged): No check implements this DFM preference
 or workflow. Minimum geometry checks do not enforce the recommended
 additional margins, routing choice or redundancy.
 
-Areas involved: DFM layout.
+All required areas: DFM layout.
 
 #### 5.3 item 3; lines 10-10
 
@@ -32878,7 +32318,7 @@ Case unchecked_geometry (flagged): No check implements this DFM preference
 or workflow. Minimum geometry checks do not enforce the recommended
 additional margins, routing choice or redundancy.
 
-Areas involved: DFM layout.
+All required areas: DFM layout.
 
 #### 5.3 item 4; lines 12-12
 
@@ -32904,7 +32344,7 @@ Case unchecked_geometry (flagged): No check implements this DFM preference
 or workflow. Minimum geometry checks do not enforce the recommended
 additional margins, routing choice or redundancy.
 
-Areas involved: DFM layout.
+All required areas: DFM layout.
 
 #### 5.3 item 5; lines 14-14
 
@@ -32929,7 +32369,7 @@ Case unchecked_geometry (flagged): No check implements this DFM preference
 or workflow. Minimum geometry checks do not enforce the recommended
 additional margins, routing choice or redundancy.
 
-Areas involved: DFM layout.
+All required areas: DFM layout.
 
 #### 5.3 item 6; lines 16-16
 
@@ -32954,7 +32394,7 @@ Case unchecked_geometry (flagged): No check implements this DFM preference
 or workflow. Minimum geometry checks do not enforce the recommended
 additional margins, routing choice or redundancy.
 
-Areas involved: DFM layout.
+All required areas: DFM layout.
 
 #### 5.3 item 7; lines 18-18
 
@@ -32978,7 +32418,7 @@ Case unchecked_geometry (flagged): No check implements this DFM preference
 or workflow. Minimum geometry checks do not enforce the recommended
 additional margins, routing choice or redundancy.
 
-Areas involved: DFM layout.
+All required areas: DFM layout.
 
 #### 5.3 item 8; lines 20-20
 
@@ -33004,7 +32444,7 @@ Case unchecked_geometry (flagged): No check implements this DFM preference
 or workflow. Minimum geometry checks do not enforce the recommended
 additional margins, routing choice or redundancy.
 
-Areas involved: DFM layout.
+All required areas: DFM layout.
 
 #### 5.3 item 10; lines 24-24
 
@@ -33030,7 +32470,7 @@ Case unchecked_geometry (flagged): No check implements this DFM preference
 or workflow. Minimum geometry checks do not enforce the recommended
 additional margins, routing choice or redundancy.
 
-Areas involved: DFM layout.
+All required areas: DFM layout.
 
 #### 5.4 item 1; lines 4-4
 
@@ -33054,7 +32494,7 @@ Case unchecked_geometry (flagged): No check enforces this analog-design
 preference. Resistor type, precision/matching intent, signal polarity and
 accuracy targets are not supplied by the GDS alone.
 
-Areas involved: analog devices and precision matching.
+All required areas: analog devices and precision matching.
 
 #### 5.4 item 2; lines 6-6
 
@@ -33081,7 +32521,7 @@ Case unchecked_geometry (flagged): The manual recommends a protective
 diode wherever possible. It is optional design guidance; the deck does not
 prescribe this repair or verify its operating-bias choice.
 
-Areas involved: analog devices and precision matching.
+All required areas: analog devices and precision matching.
 
 #### 5.4 item 4; lines 10-10
 
@@ -33105,7 +32545,7 @@ Case unchecked_geometry (flagged): No check enforces this analog-design
 preference. Resistor type, precision/matching intent, signal polarity and
 accuracy targets are not supplied by the GDS alone.
 
-Areas involved: analog devices and precision matching.
+All required areas: analog devices and precision matching.
 
 #### 5.4 item 5; lines 12-12
 
@@ -33130,7 +32570,7 @@ Case unchecked_geometry (flagged): This refers designers to mismatch
 guidance and characterization data; it states no separate limit for the
 deck to check.
 
-Areas involved: analog devices and precision matching.
+All required areas: analog devices and precision matching.
 
 #### note 2 parasitic sensitivity and dummy separation; lines 18-18
 
@@ -33162,8 +32602,9 @@ generation and mark capacitance-sensitive exclusions. This is optional
 procedural guidance; the enabled deck neither generates dummy fill nor
 checks the chosen exclusions or circuit-metal separation.
 
-Layers involved: Poly2_Dummy (30/4), Metal1 (34/0), Metal2 (36/0), PMNDMY
-(152/5).
+All required layers: Poly2_Dummy (30/4).
+
+At least one of: Metal1 (34/0), Metal2 (36/0).
 
 #### note redundant contacts/vias; lines 15-15
 
@@ -33187,7 +32628,7 @@ Case unchecked_geometry (flagged): No check implements the general
 recommendation to avoid single contacts/vias. Specific 30K-top-via
 redundancy belongs to another, inapplicable metal option.
 
-Layers involved: Contact (33/0), Via1 (35/0), Via2 (38/0), Via3 (40/0),
+At least one of: Contact (33/0), Via1 (35/0), Via2 (38/0), Via3 (40/0),
 Via4 (41/0).
 
 #### note redundant contacts/vias; lines 17-17
@@ -33212,7 +32653,7 @@ Case unchecked_geometry (flagged): No check implements the general
 recommendation to avoid single contacts/vias. Specific 30K-top-via
 redundancy belongs to another, inapplicable metal option.
 
-Layers involved: Contact (33/0), Via1 (35/0), Via2 (38/0), Via3 (40/0),
+At least one of: Contact (33/0), Via1 (35/0), Via2 (38/0), Via3 (40/0),
 Via4 (41/0).
 
 #### note 1(a) antenna diode repair; lines 15-15
@@ -33239,8 +32680,9 @@ antenna violation, not a required diode choice. The deck checks antenna
 ratios but does not recommend or flag this optional NMOS/PMOS diode
 construction; the device layers and connection can be read from GDS.
 
-Layers involved: COMP (22/0), Nplus (32/0), Pplus (31/0), Poly2 (30/0),
-Nwell (21/0).
+All required layers: COMP (22/0), Poly2 (30/0).
+
+At least one of: Nplus (32/0), Pplus (31/0).
 
 #### note 1(b) upper-metal jog repair; lines 17-17
 
@@ -33262,8 +32704,10 @@ Deck own: none.
 Case unchecked_geometry (flagged): This is a permitted repair method, not
 a separate implemented layout construction check.
 
-Layers involved: Poly2 (30/0), Metal1 (34/0), Metal2 (36/0), Metal3
-(42/0), Metal4 (46/0), Metal5 (81/0).
+All required layers: Poly2 (30/0).
+
+At least one of: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4
+(46/0), Metal5 (81/0).
 
 #### 9.0 increase pitch/size; lines 6-6
 
@@ -33288,7 +32732,7 @@ Deck own: none.
 Case unchecked_geometry (flagged): The preference to increase pad
 pitch/size and meet assembly-house constraints is not evaluated.
 
-Areas involved: bond pad assembly.
+All required areas: bond pad assembly.
 
 #### 9.4.2 UBM overlap; lines 18-18
 
@@ -33313,8 +32757,9 @@ Deck own: none.
 Case unchecked_geometry (flagged): No UBM-to-passivation overlap check is
 implemented.
 
-Layers involved: Pad (37/0), UBMPPeri (183/0), UBMPArray (184/0),
-UBMEPlate (185/0).
+All required layers: Pad (37/0).
+
+At least one of: UBMPPeri (183/0), UBMPArray (184/0), UBMEPlate (185/0).
 
 #### 9.4.3 UBM/bump DRC tolerance; lines 15-15
 
@@ -33337,8 +32782,9 @@ Deck own: none.
 Case unchecked_geometry (flagged): The TM overlap and size checks are
 absent, so their specified 0.2 um tolerance is not implemented.
 
-Layers involved: Pad (37/0), Metal5 (81/0), UBMPPeri (183/0), UBMPArray
-(184/0), UBMEPlate (185/0).
+All required layers: Pad (37/0), Metal5 (81/0).
+
+At least one of: UBMPPeri (183/0), UBMPArray (184/0), UBMEPlate (185/0).
 
 #### 10.6 minimize systematic mismatch; lines 26-28
 
@@ -33362,7 +32808,7 @@ Deck own: none.
 Case unchecked_geometry (flagged): No matching identities or
 systematic-mismatch checks are supplied.
 
-Areas involved: precision matched devices.
+All required areas: precision matched devices.
 
 #### 10.6 use larger matching devices; lines 63-63
 
@@ -33385,7 +32831,7 @@ Deck own: none.
 Case unchecked_geometry (flagged): No target mismatch, matching intent or
 recommended W/L enlargement is checked.
 
-Areas involved: matched transistors.
+All required areas: matched transistors.
 
 #### 10.6 identify critical matching pairs; lines 67-69
 
@@ -33412,7 +32858,7 @@ Case unchecked_geometry (flagged): Consulting the circuit designer to
 choose critical matching pairs and then applying matching guidance is a
 design procedure, not a GDS rule with a required figure.
 
-Areas involved: matched devices.
+All required areas: matched devices.
 
 #### 10.8 minimal NDMY usage; lines 4-4
 
@@ -33437,7 +32883,7 @@ Deck own: none.
 Case unchecked_geometry (flagged): DE.2-4 bound some geometry but do not
 enforce that exclude layers are used only where necessary.
 
-Layers involved: NDMY (111/5), PMNDMY (152/5), COMP (22/0).
+All required layers: NDMY (111/5), PMNDMY (152/5), COMP (22/0).
 
 #### 10.14 multifinger Schottky; lines 7-7
 
@@ -33458,10 +32904,10 @@ Deck own: none.
 Case unchecked_geometry (flagged): No SK implementation or Schottky
 finger/contact/metal optimization check exists.
 
-Layers involved: Schottky_diode (241/0), COMP (22/0), Contact (33/0),
+All required layers: Schottky_diode (241/0), COMP (22/0), Contact (33/0),
 Metal1 (34/0).
 
-Areas involved: sc_diode.
+All required areas: sc_diode.
 
 #### 10.14 maximize Schottky contacts; lines 7-7
 
@@ -33483,10 +32929,10 @@ Deck own: none.
 Case unchecked_geometry (flagged): No SK implementation or Schottky
 finger/contact/metal optimization check exists.
 
-Layers involved: Schottky_diode (241/0), COMP (22/0), Contact (33/0),
+All required layers: Schottky_diode (241/0), COMP (22/0), Contact (33/0),
 Metal1 (34/0).
 
-Areas involved: sc_diode.
+All required areas: sc_diode.
 
 #### 10.14 maximize Schottky metal; lines 7-7
 
@@ -33507,10 +32953,10 @@ Deck own: none.
 Case unchecked_geometry (flagged): No SK implementation or Schottky
 finger/contact/metal optimization check exists.
 
-Layers involved: Schottky_diode (241/0), COMP (22/0), Contact (33/0),
+All required layers: Schottky_diode (241/0), COMP (22/0), Contact (33/0),
 Metal1 (34/0).
 
-Areas involved: sc_diode.
+All required areas: sc_diode.
 
 #### 12.4 note 1 staggering; lines 13-13
 
@@ -33533,8 +32979,9 @@ Case unchecked_geometry (flagged): The manual explicitly says this
 ring-row construction is not checked by DRC; no active implementation
 exists.
 
-Layers involved: GUARD_RING_MK (167/5), Via1 (35/0), Via2 (38/0), Via3
-(40/0), Via4 (41/0), Contact (33/0).
+All required layers: GUARD_RING_MK (167/5).
+
+At least one of: Via1 (35/0), Via2 (38/0), Via3 (40/0), Via4 (41/0).
 
 #### 12.4 note 2 contact rows; lines 15-15
 
@@ -33557,8 +33004,7 @@ Case unchecked_geometry (flagged): The manual explicitly says this
 ring-row construction is not checked by DRC; no active implementation
 exists.
 
-Layers involved: GUARD_RING_MK (167/5), Via1 (35/0), Via2 (38/0), Via3
-(40/0), Via4 (41/0), Contact (33/0).
+All required layers: GUARD_RING_MK (167/5), Contact (33/0).
 
 #### 13.0 PMNDMY for poly exclusion; lines 14-14
 
@@ -33582,7 +33028,7 @@ Case unchecked_geometry (flagged): PMNDMY is an optional exclusion mark
 where the customer chooses to omit dummy Poly2 generation; the deck does
 not judge where an exclusion should be requested.
 
-Layers involved: PMNDMY (152/5).
+All required layers: PMNDMY (152/5).
 
 #### 13.0 PMNDMY for metal exclusion; lines 8-8
 
@@ -33607,7 +33053,7 @@ Case unchecked_geometry (flagged): NDMY is an optional exclusion mark
 where the customer chooses to omit dummy COMP generation; the deck does
 not judge where an exclusion should be requested.
 
-Layers involved: PMNDMY (152/5).
+All required layers: PMNDMY (152/5).
 
 #### 13.3 generation item 3; lines 12-12
 
@@ -33630,7 +33076,7 @@ Case unchecked_geometry (flagged): The density deck is disabled and no
 dummy-metal generation algorithm or square-size/placement check is
 performed.
 
-Layers involved: Metal1_Dummy (34/4), Metal2_Dummy (36/4), Metal3_Dummy
+At least one of: Metal1_Dummy (34/4), Metal2_Dummy (36/4), Metal3_Dummy
 (42/4), Metal4_Dummy (46/4), Metal5_Dummy (81/4).
 
 #### 14.1.4.1(a) minimum channel use; lines 37-37
@@ -33661,7 +33107,7 @@ operating voltage, waveform/duty cycle, loading, temperature, target
 stability or lifetime. This requirement needs the electrical/reliability
 data specified in its words.
 
-Areas involved: MOSFET electrical reliability.
+All required areas: MOSFET electrical reliability.
 
 #### 14.3.4 item 1; lines 6-6
 
@@ -33685,10 +33131,10 @@ Case unchecked_geometry (flagged): No implementation checks this
 relative-placement, guard-ring, contact-maximization or width preference;
 supplies and body-bias intent are not provided.
 
-Layers involved: Nwell (21/0), COMP (22/0), Contact (33/0), Metal1 (34/0),
-Dualgate (55/0).
+All required layers: Nwell (21/0), COMP (22/0), Contact (33/0), Metal1
+(34/0).
 
-Areas involved: HV/LV latch-up prevention.
+All required areas: HV/LV latch-up prevention.
 
 #### 14.3.4 item 2; lines 8-8
 
@@ -33713,10 +33159,10 @@ Case unchecked_geometry (flagged): No implementation checks this
 relative-placement, guard-ring, contact-maximization or width preference;
 supplies and body-bias intent are not provided.
 
-Layers involved: Nwell (21/0), COMP (22/0), Contact (33/0), Metal1 (34/0),
-Dualgate (55/0).
+All required layers: Nwell (21/0), COMP (22/0), Contact (33/0), Metal1
+(34/0).
 
-Areas involved: HV/LV latch-up prevention.
+All required areas: HV/LV latch-up prevention.
 
 #### 14.3.4 item 3; lines 10-10
 
@@ -33742,10 +33188,10 @@ Case unchecked_geometry (flagged): No implementation checks this
 relative-placement, guard-ring, contact-maximization or width preference;
 supplies and body-bias intent are not provided.
 
-Layers involved: Nwell (21/0), COMP (22/0), Contact (33/0), Metal1 (34/0),
-Dualgate (55/0).
+All required layers: Nwell (21/0), COMP (22/0), Contact (33/0), Metal1
+(34/0).
 
-Areas involved: HV/LV latch-up prevention.
+All required areas: HV/LV latch-up prevention.
 
 #### 14.3.4 item 4; lines 12-12
 
@@ -33768,10 +33214,10 @@ Case unchecked_geometry (flagged): No implementation checks this
 relative-placement, guard-ring, contact-maximization or width preference;
 supplies and body-bias intent are not provided.
 
-Layers involved: Nwell (21/0), COMP (22/0), Contact (33/0), Metal1 (34/0),
-Dualgate (55/0).
+All required layers: Nwell (21/0), COMP (22/0), Contact (33/0), Metal1
+(34/0).
 
-Areas involved: HV/LV latch-up prevention.
+All required areas: HV/LV latch-up prevention.
 
 #### 14.3.4 item 5; lines 14-14
 
@@ -33795,10 +33241,10 @@ Case unchecked_geometry (flagged): No implementation checks this
 relative-placement, guard-ring, contact-maximization or width preference;
 supplies and body-bias intent are not provided.
 
-Layers involved: Nwell (21/0), COMP (22/0), Contact (33/0), Metal1 (34/0),
-Dualgate (55/0).
+All required layers: Nwell (21/0), COMP (22/0), Contact (33/0), Metal1
+(34/0).
 
-Areas involved: HV/LV latch-up prevention.
+All required areas: HV/LV latch-up prevention.
 
 #### 14.4 drain salicide blocking; lines 34-34
 
@@ -33825,10 +33271,9 @@ Case unchecked_geometry (flagged): No ESD-device recognition requires a
 salicide-blocked drain when its SAB marker is absent; ordinary SAB checks
 only inspect existing SAB.
 
-Layers involved: SAB (49/0), COMP (22/0), ESD_MK (24/5), LVS_Source
-(100/8).
+All required layers: SAB (49/0), COMP (22/0), LVS_Source (100/8).
 
-Areas involved: SAB ESD MOSFET.
+All required areas: SAB ESD MOSFET.
 
 #### ESD-device marking requirement; lines 4-4
 
@@ -33853,9 +33298,9 @@ Case unchecked_geometry (flagged): No complete intended ESD-device
 identification or mandatory ESD_MK enclosure check exists. SAB.16 allows
 LVS_IO/OTP_MK alternatives and is not this requirement.
 
-Layers involved: ESD_MK (24/5), COMP (22/0), Poly2 (30/0), SAB (49/0).
+All required layers: ESD_MK (24/5), COMP (22/0), Poly2 (30/0), SAB (49/0).
 
-Areas involved: SAB ESD MOSFET.
+All required areas: SAB ESD MOSFET.
 
 #### ESD-device marking requirement; lines 4-4
 
@@ -33879,9 +33324,9 @@ Case unchecked_geometry (flagged): No complete intended ESD-device
 identification or mandatory ESD_MK enclosure check exists. SAB.16 allows
 LVS_IO/OTP_MK alternatives and is not this requirement.
 
-Layers involved: ESD_MK (24/5), COMP (22/0), Poly2 (30/0), SAB (49/0).
+All required layers: ESD_MK (24/5), COMP (22/0), Poly2 (30/0), SAB (49/0).
 
-Areas involved: SAB ESD MOSFET.
+All required areas: SAB ESD MOSFET.
 
 #### ESD-device marking requirement; lines 4-4
 
@@ -33905,9 +33350,9 @@ Case unchecked_geometry (flagged): No complete intended ESD-device
 identification or mandatory ESD_MK enclosure check exists. SAB.16 allows
 LVS_IO/OTP_MK alternatives and is not this requirement.
 
-Layers involved: ESD_MK (24/5), COMP (22/0), Poly2 (30/0), SAB (49/0).
+All required layers: ESD_MK (24/5), COMP (22/0), Poly2 (30/0), SAB (49/0).
 
-Areas involved: SAB ESD MOSFET.
+All required areas: SAB ESD MOSFET.
 
 #### 14.4.2.1; lines 6-6
 
@@ -33929,10 +33374,10 @@ Deck own: none.
 Case unchecked_geometry (flagged): No ESD-diode-specific junction/finger
 width or recommended two-row contact placement check exists.
 
-Layers involved: COMP (22/0), Nplus (32/0), Pplus (31/0), Nwell (21/0),
-LVPWELL (204/0), Contact (33/0).
+All required layers: COMP (22/0), Nplus (32/0), Pplus (31/0), Nwell
+(21/0), LVPWELL (204/0), Contact (33/0).
 
-Areas involved: ESD diode.
+All required areas: ESD diode.
 
 #### 14.4.2.2; lines 8-8
 
@@ -33953,10 +33398,10 @@ Deck own: none.
 Case unchecked_geometry (flagged): No ESD-diode-specific junction/finger
 width or recommended two-row contact placement check exists.
 
-Layers involved: COMP (22/0), Nplus (32/0), Pplus (31/0), Nwell (21/0),
-LVPWELL (204/0), Contact (33/0).
+All required layers: COMP (22/0), Nplus (32/0), Pplus (31/0), Nwell
+(21/0), LVPWELL (204/0), Contact (33/0).
 
-Areas involved: ESD diode.
+All required areas: ESD diode.
 
 #### 14.4.2.3; lines 17-17
 
@@ -33978,10 +33423,10 @@ Deck own: none.
 Case unchecked_geometry (flagged): No ESD-diode-specific junction/finger
 width or recommended two-row contact placement check exists.
 
-Layers involved: COMP (22/0), Nplus (32/0), Pplus (31/0), Nwell (21/0),
-LVPWELL (204/0), Contact (33/0).
+All required layers: COMP (22/0), Nplus (32/0), Pplus (31/0), Nwell
+(21/0), LVPWELL (204/0), Contact (33/0).
 
-Areas involved: ESD diode.
+All required areas: ESD diode.
 
 #### 14.4.2.4; lines 19-19
 
@@ -34002,10 +33447,10 @@ Deck own: none.
 Case unchecked_geometry (flagged): No ESD-diode-specific junction/finger
 width or recommended two-row contact placement check exists.
 
-Layers involved: COMP (22/0), Nplus (32/0), Pplus (31/0), Nwell (21/0),
-LVPWELL (204/0), Contact (33/0).
+All required layers: COMP (22/0), Nplus (32/0), Pplus (31/0), Nwell
+(21/0), LVPWELL (204/0), Contact (33/0).
 
-Areas involved: ESD diode.
+All required areas: ESD diode.
 
 #### 14.4.2.5; lines 28-28
 
@@ -34026,10 +33471,10 @@ Deck own: none.
 Case unchecked_geometry (flagged): No ESD-diode-specific junction/finger
 width or recommended two-row contact placement check exists.
 
-Layers involved: COMP (22/0), Nplus (32/0), Pplus (31/0), Nwell (21/0),
-LVPWELL (204/0), Contact (33/0).
+All required layers: COMP (22/0), Nplus (32/0), Pplus (31/0), Nwell
+(21/0), LVPWELL (204/0), Contact (33/0).
 
-Areas involved: ESD diode.
+All required areas: ESD diode.
 
 #### 14.4.2.6; lines 30-30
 
@@ -34050,10 +33495,10 @@ Deck own: none.
 Case unchecked_geometry (flagged): No ESD-diode-specific junction/finger
 width or recommended two-row contact placement check exists.
 
-Layers involved: COMP (22/0), Nplus (32/0), Pplus (31/0), Nwell (21/0),
-LVPWELL (204/0), Contact (33/0).
+All required layers: COMP (22/0), Nplus (32/0), Pplus (31/0), Nwell
+(21/0), LVPWELL (204/0), Contact (33/0).
 
-Areas involved: ESD diode.
+All required areas: ESD diode.
 
 #### 14.4.5.1; lines 6-6
 
@@ -34074,10 +33519,10 @@ Deck own: none.
 Case unchecked_geometry (flagged): No ESD-diode-specific junction/finger
 width or recommended two-row contact placement check exists.
 
-Layers involved: COMP (22/0), Nplus (32/0), Pplus (31/0), Nwell (21/0),
-LVPWELL (204/0), Contact (33/0).
+All required layers: COMP (22/0), Nplus (32/0), Pplus (31/0), Nwell
+(21/0), LVPWELL (204/0), Contact (33/0).
 
-Areas involved: ESD diode.
+All required areas: ESD diode.
 
 #### 14.4.5.2; lines 8-8
 
@@ -34098,10 +33543,10 @@ Deck own: none.
 Case unchecked_geometry (flagged): No ESD-diode-specific junction/finger
 width or recommended two-row contact placement check exists.
 
-Layers involved: COMP (22/0), Nplus (32/0), Pplus (31/0), Nwell (21/0),
-LVPWELL (204/0), Contact (33/0).
+All required layers: COMP (22/0), Nplus (32/0), Pplus (31/0), Nwell
+(21/0), LVPWELL (204/0), Contact (33/0).
 
-Areas involved: ESD diode.
+All required areas: ESD diode.
 
 #### 14.4.5.3; lines 17-17
 
@@ -34122,10 +33567,10 @@ Deck own: none.
 Case unchecked_geometry (flagged): No ESD-diode-specific junction/finger
 width or recommended two-row contact placement check exists.
 
-Layers involved: COMP (22/0), Nplus (32/0), Pplus (31/0), Nwell (21/0),
-LVPWELL (204/0), Contact (33/0).
+All required layers: COMP (22/0), Nplus (32/0), Pplus (31/0), Nwell
+(21/0), LVPWELL (204/0), Contact (33/0).
 
-Areas involved: ESD diode.
+All required areas: ESD diode.
 
 #### 14.4.5.4; lines 19-19
 
@@ -34146,10 +33591,10 @@ Deck own: none.
 Case unchecked_geometry (flagged): No ESD-diode-specific junction/finger
 width or recommended two-row contact placement check exists.
 
-Layers involved: COMP (22/0), Nplus (32/0), Pplus (31/0), Nwell (21/0),
-LVPWELL (204/0), Contact (33/0).
+All required layers: COMP (22/0), Nplus (32/0), Pplus (31/0), Nwell
+(21/0), LVPWELL (204/0), Contact (33/0).
 
-Areas involved: ESD diode.
+All required areas: ESD diode.
 
 #### 14.3.4 maximize HV spacing and rings; lines 4-4
 
@@ -34175,9 +33620,9 @@ Deck own: none.
 Case unchecked_geometry (flagged): No check enforces maximizing available
 spacing and guard-ring insertion based on space available after placement.
 
-Layers involved: COMP (22/0), Dualgate (55/0), Nwell (21/0).
+All required layers: COMP (22/0), Nwell (21/0), Dualgate (55/0).
 
-Areas involved: adjacent HV devices.
+All required areas: adjacent HV devices.
 
 ### other_check
 
@@ -34211,9 +33656,9 @@ Deck own: none.
 
 Case connectivity (other_check): not coded (LVS marking)
 
-Layers involved: COMP (22/0), Nwell (21/0), RES_MK (110/5).
+All required layers: COMP (22/0), Nwell (21/0), RES_MK (110/5).
 
-Device classes involved: nwell.
+All required device classes: nwell.
 
 Scope: The resistor model is named nwell in
 analog/model_parameters/LV/tables_clear/25_Resistor_Models.csv and
@@ -34248,10 +33693,8 @@ Case connectivity (other_check): Requires net supply identities and
 operating voltages; no ERC or voltage annotations are provided by the
 configured geometric deck.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), LVPWELL
-(204/0), Nplus (32/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: COMP (22/0), DNWELL (12/0), Dualgate (55/0), Nplus
+(32/0).
 
 Interpretation: on GF's 'Rules not coded' list (drm_16)
 
@@ -34282,10 +33725,7 @@ Case connectivity (other_check): Requires net supply identities and
 operating voltages; no ERC or voltage annotations are provided by the
 configured geometric deck.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), LVPWELL
-(204/0), Nplus (32/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: COMP (22/0), DNWELL (12/0), Nplus (32/0).
 
 Interpretation: on GF's 'Rules not coded' list (drm_16)
 
@@ -34314,12 +33754,9 @@ Deck own: none.
 Case connectivity (other_check): MIM_L_MK length identification is left to
 LVS; mim_b.rb declares no active check of this marking requirement.
 
-Layers involved: CAP_MK (117/5), FuseTop (75/0), MIM_L_MK (117/10), Metal4
-(46/0), Metal5 (81/0), Via4 (41/0).
+All required layers: CAP_MK (117/5), FuseTop (75/0), Metal4 (46/0).
 
-Device classes involved: gf180mcu_fd_pr__cap_mim_2f0fF.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required device classes: gf180mcu_fd_pr__cap_mim_2f0fF.
 
 Interpretation: on GF's 'Rules not coded' list (drm_16)
 
@@ -34352,10 +33789,10 @@ Case unchecked_geometry (other_check): LVPWELL resistor recognition and
 RES_MK endpoint/width agreement are left to LVS; lvpwell.rb explicitly
 omits LPW.4.
 
-Layers involved: COMP (22/0), DNWELL (12/0), LVPWELL (204/0), Pplus
+All required layers: COMP (22/0), DNWELL (12/0), LVPWELL (204/0), Pplus
 (31/0), RES_MK (110/5).
 
-Areas involved: LVPWELL inside or outside DNWELL as specified.
+All required areas: LVPWELL inside or outside DNWELL as specified.
 
 #### CSV record 36, sc_diode
 
@@ -34384,14 +33821,10 @@ layer/marker truth-table validation exists. Identifying the intended
 structure and checking the complete layer combination requires device
 recognition/LVS.
 
-Layers involved: DNWELL (12/0), COMP (22/0), LVPWELL (204/0), Poly2
-(30/0), Nplus (32/0), Pplus (31/0), Resistor (62/0), ESD (24/0), SAB
-(49/0), FuseWindow_D (96/1), POLYFUSE (220/0), RES_MK (110/5), DIODE_MK
-(115/5), DRC_BJT (127/5), NAT (5/0), MOS_CAP_MK (166/5), ESD_MK (24/5),
-LVS_Source (100/8), EFUSE_MK (80/5), PLFUSE (125/5), MVSD (210/0), MVPSD
-(11/39), LDMOS_XTOR (226/0), Schottky_diode (241/0).
+All required layers: DNWELL (12/0), COMP (22/0), Nplus (32/0),
+Schottky_diode (241/0).
 
-Areas involved: sc_diode.
+All required device classes: sc_diode.
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
@@ -34426,14 +33859,10 @@ layer/marker truth-table validation exists. Identifying the intended
 structure and checking the complete layer combination requires device
 recognition/LVS.
 
-Layers involved: COMP (22/0), Poly2 (30/0), Nplus (32/0), Pplus (31/0),
-Resistor (62/0), ESD (24/0), SAB (49/0), FuseWindow_D (96/1), POLYFUSE
-(220/0), RES_MK (110/5), DIODE_MK (115/5), DRC_BJT (127/5), NAT (5/0),
-MOS_CAP_MK (166/5), ESD_MK (24/5), LVS_Source (100/8), EFUSE_MK (80/5),
-PLFUSE (125/5), MVSD (210/0), MVPSD (11/39), LDMOS_XTOR (226/0),
-Schottky_diode (241/0).
+All required layers: Poly2 (30/0), Nplus (32/0), SAB (49/0), RES_MK
+(110/5).
 
-Areas involved: N+ Poly Unsalicided Rs.
+All required areas: N+ Poly Unsalicided Rs.
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
@@ -34468,14 +33897,10 @@ layer/marker truth-table validation exists. Identifying the intended
 structure and checking the complete layer combination requires device
 recognition/LVS.
 
-Layers involved: COMP (22/0), Poly2 (30/0), Nplus (32/0), Pplus (31/0),
-Resistor (62/0), ESD (24/0), SAB (49/0), FuseWindow_D (96/1), POLYFUSE
-(220/0), RES_MK (110/5), DIODE_MK (115/5), DRC_BJT (127/5), NAT (5/0),
-MOS_CAP_MK (166/5), ESD_MK (24/5), LVS_Source (100/8), EFUSE_MK (80/5),
-PLFUSE (125/5), MVSD (210/0), MVPSD (11/39), LDMOS_XTOR (226/0),
-Schottky_diode (241/0).
+All required layers: Poly2 (30/0), Pplus (31/0), SAB (49/0), RES_MK
+(110/5).
 
-Areas involved: P+ Poly Unsalicided Rs.
+All required areas: P+ Poly Unsalicided Rs.
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
@@ -34510,14 +33935,9 @@ layer/marker truth-table validation exists. Identifying the intended
 structure and checking the complete layer combination requires device
 recognition/LVS.
 
-Layers involved: COMP (22/0), Poly2 (30/0), Nplus (32/0), Pplus (31/0),
-Resistor (62/0), ESD (24/0), SAB (49/0), FuseWindow_D (96/1), POLYFUSE
-(220/0), RES_MK (110/5), DIODE_MK (115/5), DRC_BJT (127/5), NAT (5/0),
-MOS_CAP_MK (166/5), ESD_MK (24/5), LVS_Source (100/8), EFUSE_MK (80/5),
-PLFUSE (125/5), MVSD (210/0), MVPSD (11/39), LDMOS_XTOR (226/0),
-Schottky_diode (241/0).
+All required layers: Poly2 (30/0), Pplus (31/0), RES_MK (110/5).
 
-Areas involved: P+ Poly Salicided Rs.
+All required areas: P+ Poly Salicided Rs.
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
@@ -34552,14 +33972,9 @@ layer/marker truth-table validation exists. Identifying the intended
 structure and checking the complete layer combination requires device
 recognition/LVS.
 
-Layers involved: COMP (22/0), Poly2 (30/0), Nplus (32/0), Pplus (31/0),
-Resistor (62/0), ESD (24/0), SAB (49/0), FuseWindow_D (96/1), POLYFUSE
-(220/0), RES_MK (110/5), DIODE_MK (115/5), DRC_BJT (127/5), NAT (5/0),
-MOS_CAP_MK (166/5), ESD_MK (24/5), LVS_Source (100/8), EFUSE_MK (80/5),
-PLFUSE (125/5), MVSD (210/0), MVPSD (11/39), LDMOS_XTOR (226/0),
-Schottky_diode (241/0).
+All required layers: Poly2 (30/0), Nplus (32/0), RES_MK (110/5).
 
-Areas involved: N+ Poly Salicided Rs.
+All required areas: N+ Poly Salicided Rs.
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
@@ -34594,14 +34009,10 @@ layer/marker truth-table validation exists. Identifying the intended
 structure and checking the complete layer combination requires device
 recognition/LVS.
 
-Layers involved: COMP (22/0), Dualgate (55/0), Poly2 (30/0), Nplus (32/0),
-Pplus (31/0), Resistor (62/0), ESD (24/0), SAB (49/0), FuseWindow_D
-(96/1), POLYFUSE (220/0), RES_MK (110/5), V5_XTOR (112/1), DIODE_MK
-(115/5), DRC_BJT (127/5), NAT (5/0), MOS_CAP_MK (166/5), ESD_MK (24/5),
-LVS_Source (100/8), EFUSE_MK (80/5), PLFUSE (125/5), MVSD (210/0), MVPSD
-(11/39), LDMOS_XTOR (226/0), Schottky_diode (241/0).
+All required layers: Poly2 (30/0), Pplus (31/0), Resistor (62/0), SAB
+(49/0), RES_MK (110/5).
 
-Areas involved: 1K P+ HRS (3.3V area).
+All required areas: 1K P+ HRS (3.3V area).
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
@@ -34636,14 +34047,10 @@ layer/marker truth-table validation exists. Identifying the intended
 structure and checking the complete layer combination requires device
 recognition/LVS.
 
-Layers involved: COMP (22/0), Dualgate (55/0), Poly2 (30/0), Nplus (32/0),
-Pplus (31/0), Resistor (62/0), ESD (24/0), SAB (49/0), FuseWindow_D
-(96/1), POLYFUSE (220/0), RES_MK (110/5), DIODE_MK (115/5), DRC_BJT
-(127/5), NAT (5/0), MOS_CAP_MK (166/5), ESD_MK (24/5), LVS_Source (100/8),
-EFUSE_MK (80/5), PLFUSE (125/5), MVSD (210/0), MVPSD (11/39), LDMOS_XTOR
-(226/0), Schottky_diode (241/0).
+All required layers: Dualgate (55/0), Poly2 (30/0), Pplus (31/0), Resistor
+(62/0), SAB (49/0), RES_MK (110/5).
 
-Areas involved: 1K P+ HRS (5V/6V area).
+All required areas: 1K P+ HRS (5V/6V area).
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
@@ -34678,14 +34085,10 @@ layer/marker truth-table validation exists. Identifying the intended
 structure and checking the complete layer combination requires device
 recognition/LVS.
 
-Layers involved: COMP (22/0), Dualgate (55/0), Poly2 (30/0), Nplus (32/0),
-Pplus (31/0), Resistor (62/0), ESD (24/0), SAB (49/0), FuseWindow_D
-(96/1), POLYFUSE (220/0), RES_MK (110/5), V5_XTOR (112/1), DIODE_MK
-(115/5), DRC_BJT (127/5), NAT (5/0), MOS_CAP_MK (166/5), ESD_MK (24/5),
-LVS_Source (100/8), EFUSE_MK (80/5), PLFUSE (125/5), MVSD (210/0), MVPSD
-(11/39), LDMOS_XTOR (226/0), Schottky_diode (241/0).
+All required layers: Poly2 (30/0), Pplus (31/0), Resistor (62/0), SAB
+(49/0), RES_MK (110/5).
 
-Areas involved: 2K P+ HRS (3.3V area).
+All required areas: 2K P+ HRS (3.3V area).
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
@@ -34720,14 +34123,10 @@ layer/marker truth-table validation exists. Identifying the intended
 structure and checking the complete layer combination requires device
 recognition/LVS.
 
-Layers involved: COMP (22/0), Dualgate (55/0), Poly2 (30/0), Nplus (32/0),
-Pplus (31/0), Resistor (62/0), ESD (24/0), SAB (49/0), FuseWindow_D
-(96/1), POLYFUSE (220/0), RES_MK (110/5), DIODE_MK (115/5), DRC_BJT
-(127/5), NAT (5/0), MOS_CAP_MK (166/5), ESD_MK (24/5), LVS_Source (100/8),
-EFUSE_MK (80/5), PLFUSE (125/5), MVSD (210/0), MVPSD (11/39), LDMOS_XTOR
-(226/0), Schottky_diode (241/0).
+All required layers: Dualgate (55/0), Poly2 (30/0), Pplus (31/0), Resistor
+(62/0), SAB (49/0), RES_MK (110/5).
 
-Areas involved: 2K P+ HRS (5V/6V area).
+All required areas: 2K P+ HRS (5V/6V area).
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
@@ -34762,14 +34161,10 @@ layer/marker truth-table validation exists. Identifying the intended
 structure and checking the complete layer combination requires device
 recognition/LVS.
 
-Layers involved: COMP (22/0), Dualgate (55/0), Poly2 (30/0), Nplus (32/0),
-Pplus (31/0), Resistor (62/0), ESD (24/0), SAB (49/0), FuseWindow_D
-(96/1), POLYFUSE (220/0), RES_MK (110/5), V5_XTOR (112/1), DIODE_MK
-(115/5), DRC_BJT (127/5), NAT (5/0), MOS_CAP_MK (166/5), ESD_MK (24/5),
-LVS_Source (100/8), EFUSE_MK (80/5), PLFUSE (125/5), MVSD (210/0), MVPSD
-(11/39), LDMOS_XTOR (226/0), Schottky_diode (241/0).
+All required layers: Poly2 (30/0), Pplus (31/0), Resistor (62/0), SAB
+(49/0), RES_MK (110/5).
 
-Areas involved: 3K P+ HRS (3.3V area).
+All required areas: 3K P+ HRS (3.3V area).
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
@@ -34804,14 +34199,10 @@ layer/marker truth-table validation exists. Identifying the intended
 structure and checking the complete layer combination requires device
 recognition/LVS.
 
-Layers involved: COMP (22/0), Dualgate (55/0), Poly2 (30/0), Nplus (32/0),
-Pplus (31/0), Resistor (62/0), ESD (24/0), SAB (49/0), FuseWindow_D
-(96/1), POLYFUSE (220/0), RES_MK (110/5), DIODE_MK (115/5), DRC_BJT
-(127/5), NAT (5/0), MOS_CAP_MK (166/5), ESD_MK (24/5), LVS_Source (100/8),
-EFUSE_MK (80/5), PLFUSE (125/5), MVSD (210/0), MVPSD (11/39), LDMOS_XTOR
-(226/0), Schottky_diode (241/0).
+All required layers: Dualgate (55/0), Poly2 (30/0), Pplus (31/0), Resistor
+(62/0), SAB (49/0), RES_MK (110/5).
 
-Areas involved: 3K P+ HRS (5V/6V area).
+All required areas: 3K P+ HRS (5V/6V area).
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
@@ -34842,10 +34233,9 @@ layer/marker truth-table validation exists. Identifying the intended
 structure and checking the complete layer combination requires device
 recognition/LVS.
 
-Layers involved: FuseTop (75/0), CAP_MK (117/5), MIM_L_MK (117/10),
-EFUSE_MK (80/5), PLFUSE (125/5).
+All required layers: FuseTop (75/0), CAP_MK (117/5), MIM_L_MK (117/10).
 
-Areas involved: MIM capacitor.
+All required areas: MIM capacitor.
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
@@ -34880,14 +34270,10 @@ layer/marker truth-table validation exists. Identifying the intended
 structure and checking the complete layer combination requires device
 recognition/LVS.
 
-Layers involved: COMP (22/0), Poly2 (30/0), Nplus (32/0), Pplus (31/0),
-Resistor (62/0), SAB (49/0), FuseWindow_D (96/1), POLYFUSE (220/0), RES_MK
-(110/5), V5_XTOR (112/1), DIODE_MK (115/5), DRC_BJT (127/5), NAT (5/0),
-MOS_CAP_MK (166/5), ESD_MK (24/5), LVS_Source (100/8), WELL_DIODE_MK
-(153/51), EFUSE_MK (80/5), PLFUSE (125/5), MVSD (210/0), MVPSD (11/39),
-LDMOS_XTOR (226/0), Schottky_diode (241/0).
+All required layers: Poly2 (30/0), Nplus (32/0), SAB (49/0), POLYFUSE
+(220/0).
 
-Areas involved: (7) N+ Poly Fuse (Optional):.
+All required areas: (7) N+ Poly Fuse (Optional):.
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
@@ -34922,13 +34308,9 @@ layer/marker truth-table validation exists. Identifying the intended
 structure and checking the complete layer combination requires device
 recognition/LVS.
 
-Layers involved: COMP (22/0), Poly2 (30/0), FuseWindow_D (96/1), POLYFUSE
-(220/0), RES_MK (110/5), V5_XTOR (112/1), DIODE_MK (115/5), DRC_BJT
-(127/5), NAT (5/0), MOS_CAP_MK (166/5), ESD_MK (24/5), LVS_Source (100/8),
-WELL_DIODE_MK (153/51), EFUSE_MK (80/5), PLFUSE (125/5), MVSD (210/0),
-MVPSD (11/39), LDMOS_XTOR (226/0), Schottky_diode (241/0).
+All required layers: FuseWindow_D (96/1).
 
-Areas involved: (8) Metal Fuse (Optional):.
+All required areas: (8) Metal Fuse (Optional):.
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
@@ -34963,15 +34345,10 @@ layer/marker truth-table validation exists. Identifying the intended
 structure and checking the complete layer combination requires device
 recognition/LVS.
 
-Layers involved: COMP (22/0), Nwell (21/0), Poly2 (30/0), Nplus (32/0),
-Pplus (31/0), Resistor (62/0), ESD (24/0), SAB (49/0), FuseTop (75/0),
-FuseWindow_D (96/1), POLYFUSE (220/0), RES_MK (110/5), CAP_MK (117/5),
-MIM_L_MK (117/10), DIODE_MK (115/5), DRC_BJT (127/5), NAT (5/0),
-MOS_CAP_MK (166/5), ESD_MK (24/5), LVS_Source (100/8), WELL_DIODE_MK
-(153/51), EFUSE_MK (80/5), PLFUSE (125/5), MVSD (210/0), MVPSD (11/39),
-LDMOS_XTOR (226/0), Schottky_diode (241/0).
+All required layers: Poly2 (30/0), Pplus (31/0), LVS_Source (100/8),
+EFUSE_MK (80/5), PLFUSE (125/5).
 
-Areas involved: eFuse.
+All required areas: eFuse.
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
@@ -35002,9 +34379,9 @@ Case unchecked_geometry (other_check): LVPWELL resistor recognition and
 RES_MK endpoint/width agreement are left to LVS; lvpwell.rb explicitly
 omits LPW.4.
 
-Layers involved: LVPWELL (204/0), DNWELL (12/0), RES_MK (110/5).
+All required layers: LVPWELL (204/0), DNWELL (12/0), RES_MK (110/5).
 
-Areas involved: LVPWELL inside or outside DNWELL as specified.
+All required areas: LVPWELL inside or outside DNWELL as specified.
 
 Interpretation: Appendix statement compared with the table reading at
 12_LVPWELL29_1.csv:7:LPW.4. The appendix describes an older release and is
@@ -35038,9 +34415,9 @@ Deck own: none.
 
 Case connectivity (other_check): not coded (LVS marking)
 
-Layers involved: COMP (22/0), Nwell (21/0), RES_MK (110/5).
+All required layers: COMP (22/0), Nwell (21/0), RES_MK (110/5).
 
-Device classes involved: nwell.
+All required device classes: nwell.
 
 Scope: The resistor model is named nwell in
 analog/model_parameters/LV/tables_clear/25_Resistor_Models.csv and
@@ -35076,10 +34453,8 @@ Case connectivity (other_check): Requires net supply identities and
 operating voltages; no ERC or voltage annotations are provided by the
 configured geometric deck.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), LVPWELL
-(204/0), Nplus (32/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: COMP (22/0), DNWELL (12/0), Dualgate (55/0), Nplus
+(32/0).
 
 Interpretation: Appendix statement compared with the table reading at
 14_COMP33_1.csv:26:DF.15a. The appendix describes an older release and is
@@ -35111,10 +34486,7 @@ Case connectivity (other_check): Requires net supply identities and
 operating voltages; no ERC or voltage annotations are provided by the
 configured geometric deck.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), LVPWELL
-(204/0), Nplus (32/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: COMP (22/0), DNWELL (12/0), Nplus (32/0).
 
 Interpretation: Appendix statement compared with the table reading at
 14_COMP33_1.csv:27:DF.15b. The appendix describes an older release and is
@@ -35145,12 +34517,10 @@ Deck own: none.
 Case connectivity (other_check): MIM_L_MK length identification is left to
 LVS; mim_b.rb declares no active check of this marking requirement.
 
-Layers involved: CAP_MK (117/5), FuseTop (75/0), MIM_L_MK (117/10), Metal4
-(46/0), Metal5 (81/0), Via4 (41/0).
+All required layers: CAP_MK (117/5), FuseTop (75/0), MIM_L_MK (117/10),
+Metal4 (46/0), Metal5 (81/0), Via4 (41/0).
 
-Device classes involved: gf180mcu_fd_pr__cap_mim_2f0fF.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required device classes: gf180mcu_fd_pr__cap_mim_2f0fF.
 
 Interpretation: Appendix statement compared with the table reading at
 35_MIM2_88.csv:14:MIMTM.12. The appendix describes an older release and is
@@ -35179,7 +34549,7 @@ Case unchecked_geometry (other_check): Label polygons are read for
 grid/angle but no active-circuit or wrong-label-placement validator
 exists; device/pin interpretation belongs to LVS.
 
-Areas involved: scope of the specified drawn/marking layers.
+All required areas: scope of the specified drawn/marking layers.
 
 #### note 11 metal-resistor marks; lines 32-32
 
@@ -35200,7 +34570,7 @@ Deck own: none.
 Case unchecked_geometry (other_check): No check requires Metal1_Res
 through Metal5_Res on metal resistors; the markings are for LVS.
 
-Areas involved: scope of the specified drawn/marking layers.
+All required areas: scope of the specified drawn/marking layers.
 
 #### note 12 OTP mark; lines 34-34
 
@@ -35222,7 +34592,7 @@ Deck own: none.
 Case unchecked_geometry (other_check): OTP-specific checks select existing
 OTP_MK. No check identifies an intended OTP cell lacking its mark.
 
-Areas involved: scope of the specified drawn/marking layers.
+All required areas: scope of the specified drawn/marking layers.
 
 #### note NMOS substrate and generated LVPWELL; lines 12-13
 
@@ -35250,9 +34620,10 @@ implant-generation/topology requirement, with the generation algorithm in
 an external specification. The configured deck does not generate or
 validate the complete mask process.
 
-Layers involved: COMP (22/0), Nwell (21/0), LVPWELL (204/0), NAT (5/0).
+All required layers: COMP (22/0), Nwell (21/0), LVPWELL (204/0), NAT
+(5/0).
 
-Areas involved: NMOS and native NMOS.
+All required areas: NMOS and native NMOS.
 
 #### tapeout checklist item 1; lines 4-4
 
@@ -35276,7 +34647,7 @@ Case unchecked_geometry (other_check): The deck cannot establish tapeout
 submission completeness, hierarchy policy or that every required
 signoff/waiver has been completed.
 
-Areas involved: tapeout data submission.
+All required areas: tapeout data submission.
 
 #### tapeout checklist item 2; lines 6-6
 
@@ -35301,7 +34672,7 @@ Case unchecked_geometry (other_check): The deck cannot establish tapeout
 submission completeness, hierarchy policy or that every required
 signoff/waiver has been completed.
 
-Areas involved: tapeout data submission.
+All required areas: tapeout data submission.
 
 #### tapeout checklist item 3; lines 8-8
 
@@ -35325,7 +34696,7 @@ Case unchecked_geometry (other_check): The deck cannot establish tapeout
 submission completeness, hierarchy policy or that every required
 signoff/waiver has been completed.
 
-Areas involved: tapeout data submission.
+All required areas: tapeout data submission.
 
 #### 11.1 SRAM model selection; lines 20-20
 
@@ -35348,7 +34719,7 @@ Case unchecked_geometry (other_check): SPICE-model identity is checked by
 LVS/model selection rather than geometric DRC; neither is performed by
 this package.
 
-Layers involved: SramCore (108/5), V5_XTOR (112/1).
+All required layers: SramCore (108/5).
 
 #### 13.0 RES_MK and IND_MK for dummy exclusion; lines 10-10
 
@@ -35376,9 +34747,9 @@ Case unchecked_geometry (other_check): Marker completeness on intended
 resistors/inductors is not established by device recognition; DCF
 separation alone does not require missing marks.
 
-Layers involved: RES_MK (110/5), IND_MK (151/5), COMP_Dummy (22/4).
+All required layers: RES_MK (110/5), IND_MK (151/5), COMP_Dummy (22/4).
 
-Areas involved: well/poly resistors and inductors.
+All required areas: well/poly resistors and inductors.
 
 #### 13.0 foundry dummy generation submission; lines 20-20
 
@@ -35401,7 +34772,7 @@ Deck own: none.
 Case unchecked_geometry (other_check): Submitting a hierarchical database
 for foundry generation is a workflow requirement, not a geometric check.
 
-Areas involved: dummy-generation handoff.
+All required areas: dummy-generation handoff.
 
 #### 2.5 DRC and waiver prerequisites; lines 14-14
 
@@ -35428,7 +34799,7 @@ Deck own: none.
 Case unchecked_geometry (other_check): The deck does not establish tapeout
 acceptance, completeness of all signoff tests, or foundry waiver approval.
 
-Areas involved: tapeout acceptance.
+All required areas: tapeout acceptance.
 
 ### no_figure
 
@@ -35453,12 +34824,12 @@ Case unchecked_geometry (no_figure): This numbered table row introduces
 its lettered subrules and publishes no separate figure or independent
 check. The following entries answer each subrule.
 
-Layers involved: COMP (22/0), Dualgate (55/0), LDMOS_XTOR (226/0), MVSD
-(210/0), Nplus (32/0), Poly2 (30/0).
+All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), Dualgate
+(55/0), LDMOS_XTOR (226/0), MVSD (210/0).
 
-Areas involved: 10V LDNMOS.
+All required areas: 10V LDNMOS.
 
-Device classes involved: nfet_10v0_asym.
+All required device classes: nfet_10v0_asym.
 
 #### MDN.13
 
@@ -35482,12 +34853,12 @@ Case unchecked_geometry (no_figure): This numbered table row introduces
 its lettered subrules and publishes no separate figure or independent
 check. The following entries answer each subrule.
 
-Layers involved: COMP (22/0), Dualgate (55/0), LDMOS_XTOR (226/0), MVSD
-(210/0), Nplus (32/0), Poly2 (30/0).
+All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), Dualgate
+(55/0), LDMOS_XTOR (226/0), MVSD (210/0).
 
-Areas involved: 10V LDNMOS.
+All required areas: 10V LDNMOS.
 
-Device classes involved: nfet_10v0_asym.
+All required device classes: nfet_10v0_asym.
 
 #### MDP.9
 
@@ -35510,12 +34881,12 @@ Case unchecked_geometry (no_figure): This numbered table row introduces
 its lettered subrules and publishes no separate figure or independent
 check. The following entries answer each subrule.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), LDMOS_XTOR
-(226/0), MVPSD (11/39), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), DNWELL (12/0), Poly2 (30/0), Pplus
+(31/0), Dualgate (55/0), LDMOS_XTOR (226/0), MVPSD (11/39).
 
-Areas involved: 10V LDPMOS.
+All required areas: 10V LDPMOS.
 
-Device classes involved: pfet_10v0_asym.
+All required device classes: pfet_10v0_asym.
 
 #### MDP.13
 
@@ -35538,12 +34909,12 @@ Case unchecked_geometry (no_figure): This numbered table row introduces
 its lettered subrules and publishes no separate figure or independent
 check. The following entries answer each subrule.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), LDMOS_XTOR
-(226/0), MVPSD (11/39), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), DNWELL (12/0), Poly2 (30/0), Pplus
+(31/0), Dualgate (55/0), LDMOS_XTOR (226/0), MVPSD (11/39).
 
-Areas involved: 10V LDPMOS.
+All required areas: 10V LDPMOS.
 
-Device classes involved: pfet_10v0_asym.
+All required device classes: pfet_10v0_asym.
 
 #### 9.4.4 bump alignment mark; lines 4-4
 
@@ -35568,9 +34939,9 @@ Case unchecked_geometry (no_figure): Exact alignment-mark size/location is
 deferred to the assembly house; no parameter or check exists in the
 configured deck.
 
-Layers involved: Metal5 (81/0).
+All required layers: Metal5 (81/0).
 
-Areas involved: flip-chip alignment.
+All required areas: flip-chip alignment.
 
 ### not_coded
 
@@ -35597,9 +34968,9 @@ Case unchecked_geometry (not_coded): No PAD rule implementation exists in
 the enabled decks. Pad opening, pad enclosure, pitch and
 circuit/guard-ring keepouts are not tested.
 
-Layers involved: Metal5 (81/0), Pad (37/0).
+All required layers: Metal5 (81/0), Pad (37/0).
 
-Areas involved: bond pad.
+All required areas: bond pad.
 
 Upstream findings: gf180-no-pad-bump-checks.
 
@@ -35626,9 +34997,9 @@ Case unchecked_geometry (not_coded): cup.rb contains only metal width and
 notch checks CUP.2/3. It has no implementation of this packaging, array,
 keepout or sensitive-device requirement.
 
-Layers involved: Pad (37/0).
+All required layers: Pad (37/0).
 
-Areas involved: circuit under pad.
+All required areas: circuit under pad.
 
 #### CUP.5
 
@@ -35653,9 +35024,9 @@ Case unchecked_geometry (not_coded): cup.rb contains only metal width and
 notch checks CUP.2/3. It has no implementation of this packaging, array,
 keepout or sensitive-device requirement.
 
-Layers involved: Pad (37/0), Via4 (41/0).
+All required layers: Pad (37/0), Via4 (41/0).
 
-Areas involved: circuit under pad.
+All required areas: circuit under pad.
 
 #### CUP.6
 
@@ -35681,9 +35052,9 @@ Case unchecked_geometry (not_coded): cup.rb contains only metal width and
 notch checks CUP.2/3. It has no implementation of this packaging, array,
 keepout or sensitive-device requirement.
 
-Layers involved: Metal5 (81/0), Pad (37/0), Via4 (41/0).
+All required layers: Metal5 (81/0), Pad (37/0), Via4 (41/0).
 
-Areas involved: circuit under pad.
+All required areas: circuit under pad.
 
 #### CUP.7
 
@@ -35709,11 +35080,17 @@ Case unchecked_geometry (not_coded): cup.rb contains only metal width and
 notch checks CUP.2/3. It has no implementation of this packaging, array,
 keepout or sensitive-device requirement.
 
-Layers involved: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4
-(46/0), Metal5 (81/0), Pad (37/0), Via1 (35/0), Via2 (38/0), Via3 (40/0),
-Via4 (41/0).
+All required layers: Pad (37/0).
 
-Areas involved: circuit under pad.
+All required areas: circuit under pad.
+
+All of these groups must hold, each with at least one option:
+
+Group 1, at least one of: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0),
+Metal4 (46/0), Metal5 (81/0).
+
+Group 2, at least one of: Via1 (35/0), Via2 (38/0), Via3 (40/0), Via4
+(41/0).
 
 #### CUP.7
 
@@ -35738,11 +35115,17 @@ Case unchecked_geometry (not_coded): cup.rb contains only metal width and
 notch checks CUP.2/3. It has no implementation of this packaging, array,
 keepout or sensitive-device requirement.
 
-Layers involved: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4
-(46/0), Metal5 (81/0), Pad (37/0), Via1 (35/0), Via2 (38/0), Via3 (40/0),
-Via4 (41/0).
+All required layers: Pad (37/0).
 
-Areas involved: circuit under pad.
+All required areas: circuit under pad.
+
+All of these groups must hold, each with at least one option:
+
+Group 1, at least one of: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0),
+Metal4 (46/0), Metal5 (81/0).
+
+Group 2, at least one of: Via1 (35/0), Via2 (38/0), Via3 (40/0), Via4
+(41/0).
 
 #### CUP.7
 
@@ -35767,11 +35150,17 @@ Case unchecked_geometry (not_coded): cup.rb contains only metal width and
 notch checks CUP.2/3. It has no implementation of this packaging, array,
 keepout or sensitive-device requirement.
 
-Layers involved: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4
-(46/0), Metal5 (81/0), Pad (37/0), Via1 (35/0), Via2 (38/0), Via3 (40/0),
-Via4 (41/0).
+All required layers: Pad (37/0).
 
-Areas involved: circuit under pad.
+All required areas: circuit under pad.
+
+All of these groups must hold, each with at least one option:
+
+Group 1, at least one of: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0),
+Metal4 (46/0), Metal5 (81/0).
+
+Group 2, at least one of: Via1 (35/0), Via2 (38/0), Via3 (40/0), Via4
+(41/0).
 
 #### CUP.8
 
@@ -35796,9 +35185,9 @@ Case unchecked_geometry (not_coded): cup.rb contains only metal width and
 notch checks CUP.2/3. It has no implementation of this packaging, array,
 keepout or sensitive-device requirement.
 
-Layers involved: Pad (37/0), Via3 (40/0).
+All required layers: Pad (37/0), Via3 (40/0).
 
-Areas involved: circuit under pad.
+All required areas: circuit under pad.
 
 #### CUP.8a
 
@@ -35824,9 +35213,9 @@ Case unchecked_geometry (not_coded): cup.rb contains only metal width and
 notch checks CUP.2/3. It has no implementation of this packaging, array,
 keepout or sensitive-device requirement.
 
-Layers involved: Metal5 (81/0), Pad (37/0), Via3 (40/0).
+All required layers: Metal5 (81/0), Pad (37/0), Via3 (40/0).
 
-Areas involved: circuit under pad.
+All required areas: circuit under pad.
 
 #### EF.07
 
@@ -35854,12 +35243,12 @@ Case unchecked_geometry (not_coded): cathode_width contains all cathode
 edges. cathode_edges.not(cathode_width) is empty, so no 1.84 um cathode
 length can be reported.
 
-Layers involved: EFUSE_MK (80/5), LVS_Source (100/8), PLFUSE (125/5),
+All required layers: EFUSE_MK (80/5), LVS_Source (100/8), PLFUSE (125/5),
 Poly2 (30/0).
 
-Areas involved: eFuse element.
+All required areas: eFuse element.
 
-Device classes involved: eFuse.
+All required device classes: eFuse.
 
 Upstream findings: gf180-efuse-dimensions.
 
@@ -35889,12 +35278,12 @@ Case unchecked_geometry (not_coded): anode_edges.not(anode_width) is empty
 because anode_width contains every edge. The 2.43 um length check cannot
 report anything.
 
-Layers involved: EFUSE_MK (80/5), LVS_Source (100/8), PLFUSE (125/5),
+All required layers: EFUSE_MK (80/5), LVS_Source (100/8), PLFUSE (125/5),
 Poly2 (30/0).
 
-Areas involved: eFuse element.
+All required areas: eFuse element.
 
-Device classes involved: eFuse.
+All required device classes: eFuse.
 
 Upstream findings: gf180-efuse-dimensions.
 
@@ -35925,10 +35314,9 @@ Case unchecked_geometry (not_coded): No Y.LU.3 or 50 um/YMTP-dependent
 every-boundary-point tap-distance check is implemented; DF.14 checks only
 whether a diffusion is near any substrate tap.
 
-Layers involved: COMP (22/0), Dualgate (55/0), Nplus (32/0), Nwell (21/0),
-YMTP_MK (86/17).
+All required layers: COMP (22/0), Nplus (32/0), YMTP_MK (86/17).
 
-Areas involved: YMTP cell.
+All required areas: YMTP cell.
 
 #### SK.1
 
@@ -35953,11 +35341,11 @@ Case unchecked_geometry (not_coded): generic_layers.rb reads
 Schottky_diode and DF.12 excludes it, but no Schottky SK geometry,
 topology, dimensions or terminal-arrangement rules are implemented.
 
-Layers involved: Schottky_diode (241/0).
+All required layers: Schottky_diode (241/0).
 
-Areas involved: Schottky diode.
+All required areas: Schottky diode.
 
-Device classes involved: sc_diode.
+All required device classes: sc_diode.
 
 Upstream findings: gf180-no-schottky-checks.
 
@@ -35984,11 +35372,11 @@ Case unchecked_geometry (not_coded): generic_layers.rb reads
 Schottky_diode and DF.12 excludes it, but no Schottky SK geometry,
 topology, dimensions or terminal-arrangement rules are implemented.
 
-Layers involved: Schottky_diode (241/0).
+All required layers: Schottky_diode (241/0).
 
-Areas involved: Schottky diode.
+All required areas: Schottky diode.
 
-Device classes involved: sc_diode.
+All required device classes: sc_diode.
 
 Upstream findings: gf180-no-schottky-checks.
 
@@ -36016,11 +35404,11 @@ Case unchecked_geometry (not_coded): generic_layers.rb reads
 Schottky_diode and DF.12 excludes it, but no Schottky SK geometry,
 topology, dimensions or terminal-arrangement rules are implemented.
 
-Layers involved: COMP (22/0), Nplus (32/0), Schottky_diode (241/0).
+All required layers: COMP (22/0), Nplus (32/0), Schottky_diode (241/0).
 
-Areas involved: Schottky diode.
+All required areas: Schottky diode.
 
-Device classes involved: sc_diode.
+All required device classes: sc_diode.
 
 Upstream findings: gf180-no-schottky-checks.
 
@@ -36047,12 +35435,7 @@ Case unchecked_geometry (not_coded): generic_layers.rb reads
 Schottky_diode and DF.12 excludes it, but no Schottky SK geometry,
 topology, dimensions or terminal-arrangement rules are implemented.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Nplus (32/0), Schottky_diode
-(241/0).
-
-Areas involved: Schottky diode.
-
-Device classes involved: sc_diode.
+All required layers: Schottky_diode (241/0).
 
 Upstream findings: gf180-no-schottky-checks.
 
@@ -36079,11 +35462,11 @@ Case unchecked_geometry (not_coded): generic_layers.rb reads
 Schottky_diode and DF.12 excludes it, but no Schottky SK geometry,
 topology, dimensions or terminal-arrangement rules are implemented.
 
-Layers involved: COMP (22/0), Nplus (32/0), Schottky_diode (241/0).
+All required layers: COMP (22/0), Nplus (32/0), Schottky_diode (241/0).
 
-Areas involved: Schottky diode.
+All required areas: Schottky diode.
 
-Device classes involved: sc_diode.
+All required device classes: sc_diode.
 
 Upstream findings: gf180-no-schottky-checks.
 
@@ -36110,11 +35493,11 @@ Case unchecked_geometry (not_coded): generic_layers.rb reads
 Schottky_diode and DF.12 excludes it, but no Schottky SK geometry,
 topology, dimensions or terminal-arrangement rules are implemented.
 
-Layers involved: COMP (22/0), Nplus (32/0), Schottky_diode (241/0).
+All required layers: COMP (22/0), Nplus (32/0), Schottky_diode (241/0).
 
-Areas involved: Schottky diode.
+All required areas: Schottky diode.
 
-Device classes involved: sc_diode.
+All required device classes: sc_diode.
 
 Upstream findings: gf180-no-schottky-checks.
 
@@ -36141,12 +35524,12 @@ Case unchecked_geometry (not_coded): generic_layers.rb reads
 Schottky_diode and DF.12 excludes it, but no Schottky SK geometry,
 topology, dimensions or terminal-arrangement rules are implemented.
 
-Layers involved: COMP (22/0), Nplus (32/0), Pplus (31/0), Schottky_diode
-(241/0).
+All required layers: COMP (22/0), Nplus (32/0), Pplus (31/0),
+Schottky_diode (241/0).
 
-Areas involved: Schottky diode.
+All required areas: Schottky diode.
 
-Device classes involved: sc_diode.
+All required device classes: sc_diode.
 
 Upstream findings: gf180-no-schottky-checks.
 
@@ -36171,12 +35554,13 @@ Case unchecked_geometry (not_coded): generic_layers.rb reads
 Schottky_diode and DF.12 excludes it, but no Schottky SK geometry,
 topology, dimensions or terminal-arrangement rules are implemented.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Nplus (32/0), Schottky_diode
-(241/0).
+All required layers: COMP (22/0), Nplus (32/0), Schottky_diode (241/0).
 
-Areas involved: Schottky diode.
+All required areas: Schottky diode.
 
-Device classes involved: sc_diode.
+All required device classes: sc_diode.
+
+Exemption contexts: inside DNWELL.
 
 Upstream findings: gf180-no-schottky-checks.
 
@@ -36203,12 +35587,12 @@ Case unchecked_geometry (not_coded): generic_layers.rb reads
 Schottky_diode and DF.12 excludes it, but no Schottky SK geometry,
 topology, dimensions or terminal-arrangement rules are implemented.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Nplus (32/0), Schottky_diode
-(241/0).
+All required layers: COMP (22/0), DNWELL (12/0), Nplus (32/0),
+Schottky_diode (241/0).
 
-Areas involved: Schottky diode.
+All required areas: Schottky diode.
 
-Device classes involved: sc_diode.
+All required device classes: sc_diode.
 
 Upstream findings: gf180-no-schottky-checks.
 
@@ -36235,12 +35619,12 @@ Case unchecked_geometry (not_coded): generic_layers.rb reads
 Schottky_diode and DF.12 excludes it, but no Schottky SK geometry,
 topology, dimensions or terminal-arrangement rules are implemented.
 
-Layers involved: COMP (22/0), Nplus (32/0), Pplus (31/0), Schottky_diode
-(241/0).
+All required layers: COMP (22/0), Nplus (32/0), Pplus (31/0),
+Schottky_diode (241/0).
 
-Areas involved: Schottky diode.
+All required areas: Schottky diode.
 
-Device classes involved: sc_diode.
+All required device classes: sc_diode.
 
 Upstream findings: gf180-no-schottky-checks.
 
@@ -36267,12 +35651,12 @@ Case unchecked_geometry (not_coded): generic_layers.rb reads
 Schottky_diode and DF.12 excludes it, but no Schottky SK geometry,
 topology, dimensions or terminal-arrangement rules are implemented.
 
-Layers involved: COMP (22/0), LVPWELL (204/0), Nplus (32/0),
+All required layers: COMP (22/0), LVPWELL (204/0), Nplus (32/0),
 Schottky_diode (241/0).
 
-Areas involved: Schottky diode.
+All required areas: Schottky diode.
 
-Device classes involved: sc_diode.
+All required device classes: sc_diode.
 
 Upstream findings: gf180-no-schottky-checks.
 
@@ -36297,12 +35681,12 @@ Case unchecked_geometry (not_coded): generic_layers.rb reads
 Schottky_diode and DF.12 excludes it, but no Schottky SK geometry,
 topology, dimensions or terminal-arrangement rules are implemented.
 
-Layers involved: COMP (22/0), Nplus (32/0), Poly2 (30/0), Schottky_diode
-(241/0).
+All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0),
+Schottky_diode (241/0).
 
-Areas involved: Schottky diode.
+All required areas: Schottky diode.
 
-Device classes involved: sc_diode.
+All required device classes: sc_diode.
 
 Upstream findings: gf180-no-schottky-checks.
 
@@ -36330,12 +35714,12 @@ Case unchecked_geometry (not_coded): generic_layers.rb reads
 Schottky_diode and DF.12 excludes it, but no Schottky SK geometry,
 topology, dimensions or terminal-arrangement rules are implemented.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Nplus (32/0), Schottky_diode
-(241/0).
+All required layers: COMP (22/0), DNWELL (12/0), Nplus (32/0),
+Schottky_diode (241/0).
 
-Areas involved: Schottky diode.
+All required areas: Schottky diode.
 
-Device classes involved: sc_diode.
+All required device classes: sc_diode.
 
 Upstream findings: gf180-no-schottky-checks.
 
@@ -36362,12 +35746,12 @@ Case unchecked_geometry (not_coded): generic_layers.rb reads
 Schottky_diode and DF.12 excludes it, but no Schottky SK geometry,
 topology, dimensions or terminal-arrangement rules are implemented.
 
-Layers involved: COMP (22/0), Nplus (32/0), Nwell (21/0), Schottky_diode
-(241/0).
+All required layers: COMP (22/0), Nplus (32/0), Nwell (21/0),
+Schottky_diode (241/0).
 
-Areas involved: Schottky diode.
+All required areas: Schottky diode.
 
-Device classes involved: sc_diode.
+All required device classes: sc_diode.
 
 Upstream findings: gf180-no-schottky-checks.
 
@@ -36395,12 +35779,12 @@ Case unchecked_geometry (not_coded): generic_layers.rb reads
 Schottky_diode and DF.12 excludes it, but no Schottky SK geometry,
 topology, dimensions or terminal-arrangement rules are implemented.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Nplus (32/0), Schottky_diode
-(241/0).
+All required layers: COMP (22/0), DNWELL (12/0), Nplus (32/0),
+Schottky_diode (241/0).
 
-Areas involved: Schottky diode.
+All required areas: Schottky diode.
 
-Device classes involved: sc_diode.
+All required device classes: sc_diode.
 
 Upstream findings: gf180-no-schottky-checks.
 
@@ -36425,12 +35809,12 @@ Case unchecked_geometry (not_coded): generic_layers.rb reads
 Schottky_diode and DF.12 excludes it, but no Schottky SK geometry,
 topology, dimensions or terminal-arrangement rules are implemented.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Nplus (32/0), Schottky_diode
-(241/0).
+All required layers: COMP (22/0), DNWELL (12/0), Nplus (32/0),
+Schottky_diode (241/0).
 
-Areas involved: Schottky diode.
+All required areas: Schottky diode.
 
-Device classes involved: sc_diode.
+All required device classes: sc_diode.
 
 Upstream findings: gf180-no-schottky-checks.
 
@@ -36459,10 +35843,12 @@ Case unchecked_geometry (not_coded): The generic DF.4d selector excludes
 NEO_EE_MK. No NeoEE zero-enclosure/outside check requires NCOMP to stay
 within Nwell; zero allows coincidence, not negative enclosure.
 
-Layers involved: COMP (22/0), DNWELL (12/0), NEO_EE_MK (88/17), Nplus
-(32/0), Nwell (21/0).
+All required layers: COMP (22/0), Nplus (32/0), Nwell (21/0), NEO_EE_MK
+(88/17).
 
-Areas involved: 3.3V NeoEE cell.
+All required areas: 3.3V NeoEE cell.
+
+Exemption contexts: inside DNWELL.
 
 Interpretation: A published minimum of zero is a geometric boundary rule,
 not an unconditional permission to cross the well edge.
@@ -36492,10 +35878,10 @@ Case unchecked_geometry (not_coded): No NeoEE-specific zero/coincident
 implant-to-gate boundary check exists; the generic implant-overlap rule is
 different and cannot establish equality.
 
-Layers involved: COMP (22/0), NEO_EE_MK (88/17), Nplus (32/0), Poly2
-(30/0).
+All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), NEO_EE_MK
+(88/17).
 
-Areas involved: 3.3V NeoEE cell.
+All required areas: 3.3V NeoEE cell.
 
 #### EE.PP.5a
 
@@ -36520,10 +35906,10 @@ Case unchecked_geometry (not_coded): No NeoEE-specific zero/coincident
 implant-to-gate boundary check exists; the generic implant-overlap rule is
 different and cannot establish equality.
 
-Layers involved: COMP (22/0), NEO_EE_MK (88/17), Poly2 (30/0), Pplus
-(31/0).
+All required layers: COMP (22/0), Poly2 (30/0), Pplus (31/0), NEO_EE_MK
+(88/17).
 
-Areas involved: 3.3V NeoEE cell.
+All required areas: 3.3V NeoEE cell.
 
 #### GR.5
 
@@ -36549,10 +35935,12 @@ Case unchecked_geometry (not_coded): guard_ring.rb has no check of this
 outer-edge spacing, contact/via spacing, required layer presence,
 staggered rows or contact rows.
 
-Layers involved: GUARD_RING_MK (167/5), Metal1 (34/0), Metal2 (36/0),
-Metal3 (42/0), Metal4 (46/0), Metal5 (81/0).
+All required layers: GUARD_RING_MK (167/5).
 
-Areas involved: scribe line seal ring.
+All required areas: scribe line seal ring.
+
+At least one of: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4
+(46/0), Metal5 (81/0).
 
 #### GR.7
 
@@ -36577,9 +35965,9 @@ Case unchecked_geometry (not_coded): guard_ring.rb has no check of this
 outer-edge spacing, contact/via spacing, required layer presence,
 staggered rows or contact rows.
 
-Layers involved: Contact (33/0), GUARD_RING_MK (167/5).
+All required layers: Contact (33/0), GUARD_RING_MK (167/5).
 
-Areas involved: scribe line seal ring.
+All required areas: scribe line seal ring.
 
 #### GR.8
 
@@ -36604,10 +35992,11 @@ Case unchecked_geometry (not_coded): guard_ring.rb has no check of this
 outer-edge spacing, contact/via spacing, required layer presence,
 staggered rows or contact rows.
 
-Layers involved: GUARD_RING_MK (167/5), Via1 (35/0), Via2 (38/0), Via3
-(40/0), Via4 (41/0).
+All required layers: GUARD_RING_MK (167/5).
 
-Areas involved: scribe line seal ring.
+All required areas: scribe line seal ring.
+
+At least one of: Via1 (35/0), Via2 (38/0), Via3 (40/0), Via4 (41/0).
 
 #### DCF.1c
 
@@ -36634,9 +36023,9 @@ Deck own: none.
 Case unchecked_geometry (not_coded): No check enforces the 5x5 um square
 or staggered array arrangement, including frame/test-pattern generation.
 
-Layers involved: COMP_Dummy (22/4).
+All required layers: COMP_Dummy (22/4).
 
-Areas involved: dummy COMP fill.
+All required areas: dummy COMP fill.
 
 Upstream findings: gf180-dummy-shapes.
 
@@ -36670,10 +36059,9 @@ substrate ties between the large exclusion/inductor/resistor marker and
 active channel is checked. DCF.8b and DCF.11b are marked For DRC in the
 manual; no output implements them.
 
-Layers involved: COMP (22/0), COMP_Dummy (22/4), IND_MK (151/5), Poly2
-(30/0), Pplus (31/0).
+All required layers: IND_MK (151/5).
 
-Areas involved: dummy COMP fill.
+All required areas: dummy COMP fill.
 
 Upstream findings: gf180-dummy-required-rows.
 
@@ -36700,9 +36088,9 @@ Deck own: none.
 Case unchecked_geometry (not_coded): The source check is commented out
 under the disabled DUMMY_SUB_PREV block; no active output remains.
 
-Layers involved: Metal1 (34/0), Poly2_Dummy (30/4).
+All required layers: Metal1 (34/0), Poly2_Dummy (30/4).
 
-Areas involved: dummy Poly2 fill.
+All required areas: dummy Poly2 fill.
 
 Upstream findings: gf180-disabled-dummy-layers.
 
@@ -36729,9 +36117,9 @@ Deck own: none.
 Case unchecked_geometry (not_coded): The source check is commented out
 under the disabled DUMMY_SUB_PREV block; no active output remains.
 
-Layers involved: Metal2 (36/0), Poly2_Dummy (30/4).
+All required layers: Metal2 (36/0), Poly2_Dummy (30/4).
 
-Areas involved: dummy Poly2 fill.
+All required areas: dummy Poly2 fill.
 
 Upstream findings: gf180-disabled-dummy-layers.
 
@@ -36760,9 +36148,9 @@ Case unchecked_geometry (not_coded): No overlap prohibition is
 implemented. The related DPF.14/16/19 separation test does not report a
 dummy wholly inside the forbidden marking layer.
 
-Layers involved: IND_MK (151/5), Poly2_Dummy (30/4).
+All required layers: IND_MK (151/5), Poly2_Dummy (30/4).
 
-Areas involved: dummy Poly2 fill.
+All required areas: dummy Poly2 fill.
 
 Upstream findings: gf180-dummy-overlap.
 
@@ -36789,9 +36177,9 @@ Case unchecked_geometry (not_coded): No overlap prohibition is
 implemented. The related DPF.14/16/19 separation test does not report a
 dummy wholly inside the forbidden marking layer.
 
-Layers involved: MTPMARK (122/5), Poly2_Dummy (30/4).
+All required layers: MTPMARK (122/5), Poly2_Dummy (30/4).
 
-Areas involved: dummy Poly2 fill.
+All required areas: dummy Poly2 fill.
 
 Upstream findings: gf180-dummy-overlap.
 
@@ -36818,9 +36206,9 @@ Case unchecked_geometry (not_coded): No overlap prohibition is
 implemented. The related DPF.14/16/19 separation test does not report a
 dummy wholly inside the forbidden marking layer.
 
-Layers involved: PMNDMY (152/5), Poly2_Dummy (30/4).
+All required layers: PMNDMY (152/5), Poly2_Dummy (30/4).
 
-Areas involved: dummy Poly2 fill.
+All required areas: dummy Poly2 fill.
 
 Upstream findings: gf180-dummy-overlap.
 
@@ -36847,11 +36235,10 @@ Case unchecked_geometry (not_coded): dummy_metal.rb omits this shape,
 placement or staggering rule; DM.4/5/6/7 are commented out under
 DUMMY_SUB_PREV.
 
-Layers involved: Metal1 (34/0), Metal1_Dummy (34/4), Metal2 (36/0),
-Metal2_Dummy (36/4), Metal3 (42/0), Metal3_Dummy (42/4), Metal4 (46/0),
-Metal4_Dummy (46/4), Metal5 (81/0), Metal5_Dummy (81/4).
+All required areas: dummy metal fill.
 
-Areas involved: dummy metal fill.
+At least one of: Metal1_Dummy (34/4), Metal2_Dummy (36/4), Metal3_Dummy
+(42/4), Metal4_Dummy (46/4), Metal5_Dummy (81/4).
 
 Upstream findings: gf180-dummy-shapes.
 
@@ -36878,11 +36265,15 @@ Case unchecked_geometry (not_coded): dummy_metal.rb omits this shape,
 placement or staggering rule; DM.4/5/6/7 are commented out under
 DUMMY_SUB_PREV.
 
-Layers involved: Metal1 (34/0), Metal1_Dummy (34/4), Metal2 (36/0),
-Metal2_Dummy (36/4), Metal3 (42/0), Metal3_Dummy (42/4), Metal4 (46/0),
-Metal4_Dummy (46/4), Metal5 (81/0), Metal5_Dummy (81/4).
+All required areas: dummy metal fill.
 
-Areas involved: dummy metal fill.
+All of these groups must hold, each with at least one option:
+
+Group 1, at least one of: Metal1_Dummy (34/4), Metal2_Dummy (36/4),
+Metal3_Dummy (42/4), Metal4_Dummy (46/4), Metal5_Dummy (81/4).
+
+Group 2, at least one of: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0),
+Metal4 (46/0), Metal5 (81/0).
 
 Upstream findings: gf180-disabled-dummy-layers.
 
@@ -36910,11 +36301,15 @@ Case unchecked_geometry (not_coded): dummy_metal.rb omits this shape,
 placement or staggering rule; DM.4/5/6/7 are commented out under
 DUMMY_SUB_PREV.
 
-Layers involved: Metal1 (34/0), Metal1_Dummy (34/4), Metal2 (36/0),
-Metal2_Dummy (36/4), Metal3 (42/0), Metal3_Dummy (42/4), Metal4 (46/0),
-Metal4_Dummy (46/4), Metal5 (81/0), Metal5_Dummy (81/4), Poly2 (30/0).
+All required areas: dummy metal fill.
 
-Areas involved: dummy metal fill.
+All of these groups must hold, each with at least one option:
+
+Group 1, at least one of: Metal1_Dummy (34/4), Metal2_Dummy (36/4),
+Metal3_Dummy (42/4), Metal4_Dummy (46/4), Metal5_Dummy (81/4).
+
+Group 2, at least one of: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0),
+Metal4 (46/0), Metal5 (81/0), Poly2 (30/0).
 
 Upstream findings: gf180-disabled-dummy-layers.
 
@@ -36939,11 +36334,15 @@ Case unchecked_geometry (not_coded): dummy_metal.rb omits this shape,
 placement or staggering rule; DM.4/5/6/7 are commented out under
 DUMMY_SUB_PREV.
 
-Layers involved: Metal1 (34/0), Metal1_Dummy (34/4), Metal2 (36/0),
-Metal2_Dummy (36/4), Metal3 (42/0), Metal3_Dummy (42/4), Metal4 (46/0),
-Metal4_Dummy (46/4), Metal5 (81/0), Metal5_Dummy (81/4).
+All required areas: dummy metal fill.
 
-Areas involved: dummy metal fill.
+All of these groups must hold, each with at least one option:
+
+Group 1, at least one of: Metal1_Dummy (34/4), Metal2_Dummy (36/4),
+Metal3_Dummy (42/4), Metal4_Dummy (46/4), Metal5_Dummy (81/4).
+
+Group 2, at least one of: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0),
+Metal4 (46/0), Metal5 (81/0).
 
 Upstream findings: gf180-disabled-dummy-layers.
 
@@ -36968,11 +36367,15 @@ Case unchecked_geometry (not_coded): dummy_metal.rb omits this shape,
 placement or staggering rule; DM.4/5/6/7 are commented out under
 DUMMY_SUB_PREV.
 
-Layers involved: Metal1 (34/0), Metal1_Dummy (34/4), Metal2 (36/0),
-Metal2_Dummy (36/4), Metal3 (42/0), Metal3_Dummy (42/4), Metal4 (46/0),
-Metal4_Dummy (46/4), Metal5 (81/0), Metal5_Dummy (81/4), Poly2 (30/0).
+All required areas: dummy metal fill.
 
-Areas involved: dummy metal fill.
+All of these groups must hold, each with at least one option:
+
+Group 1, at least one of: Metal1_Dummy (34/4), Metal2_Dummy (36/4),
+Metal3_Dummy (42/4), Metal4_Dummy (46/4), Metal5_Dummy (81/4).
+
+Group 2, at least one of: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0),
+Metal4 (46/0), Metal5 (81/0), Poly2 (30/0).
 
 Upstream findings: gf180-disabled-dummy-layers.
 
@@ -37001,10 +36404,9 @@ Deck own: none.
 Case unchecked_geometry (not_coded): No NAT-near-Nwell 50 um trigger with
 a direct PCOMP ring or intervening-feature prohibition is implemented.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), LVPWELL
-(204/0), NAT (5/0), Nplus (32/0), Nwell (21/0), Pplus (31/0).
+All required layers: NAT (5/0), Nwell (21/0).
 
-Areas involved: core latch-up.
+All required areas: core latch-up.
 
 #### IO.1
 
@@ -37033,10 +36435,11 @@ Case unchecked_geometry (not_coded): The deck reads Latchup_MK but has no
 I/O latch-up rule implementation, pad-to-diffusion tracing, required guard
 rings, local tap limits or contact-area-ratio checks.
 
-Layers involved: COMP (22/0), Latchup_MK (137/5), Nplus (32/0), Nwell
-(21/0), Pad (37/0), Pplus (31/0).
+All required layers: COMP (22/0), Nplus (32/0), Pad (37/0).
 
-Areas involved: I/O latch-up.
+All required areas: I/O latch-up.
+
+Exemption contexts: full-width butted NMOS well tap.
 
 Upstream findings: gf180-no-io-latchup-checks.
 
@@ -37068,10 +36471,9 @@ Case unchecked_geometry (not_coded): The deck reads Latchup_MK but has no
 I/O latch-up rule implementation, pad-to-diffusion tracing, required guard
 rings, local tap limits or contact-area-ratio checks.
 
-Layers involved: COMP (22/0), Latchup_MK (137/5), Nplus (32/0), Nwell
-(21/0), Pad (37/0), Pplus (31/0).
+All required layers: COMP (22/0), Nplus (32/0), Pad (37/0).
 
-Areas involved: I/O latch-up.
+All required areas: I/O latch-up.
 
 Upstream findings: gf180-no-io-latchup-checks.
 
@@ -37102,10 +36504,10 @@ Case unchecked_geometry (not_coded): The deck reads Latchup_MK but has no
 I/O latch-up rule implementation, pad-to-diffusion tracing, required guard
 rings, local tap limits or contact-area-ratio checks.
 
-Layers involved: COMP (22/0), Latchup_MK (137/5), Nplus (32/0), Nwell
-(21/0), Pad (37/0), Pplus (31/0).
+All required layers: COMP (22/0), Nplus (32/0), Nwell (21/0), Pplus
+(31/0), Pad (37/0).
 
-Areas involved: I/O latch-up.
+All required areas: I/O latch-up.
 
 Upstream findings: gf180-no-io-latchup-checks.
 
@@ -37136,10 +36538,9 @@ Case unchecked_geometry (not_coded): The deck reads Latchup_MK but has no
 I/O latch-up rule implementation, pad-to-diffusion tracing, required guard
 rings, local tap limits or contact-area-ratio checks.
 
-Layers involved: COMP (22/0), Contact (33/0), Latchup_MK (137/5), Nplus
-(32/0), Nwell (21/0), Pad (37/0), Pplus (31/0).
+All required layers: COMP (22/0), Nplus (32/0), Nwell (21/0), Pad (37/0).
 
-Areas involved: I/O latch-up.
+All required areas: I/O latch-up.
 
 Upstream findings: gf180-no-io-latchup-checks.
 
@@ -37170,10 +36571,11 @@ Case unchecked_geometry (not_coded): The deck reads Latchup_MK but has no
 I/O latch-up rule implementation, pad-to-diffusion tracing, required guard
 rings, local tap limits or contact-area-ratio checks.
 
-Layers involved: COMP (22/0), Latchup_MK (137/5), Nplus (32/0), Nwell
-(21/0), Pad (37/0), Pplus (31/0).
+All required layers: COMP (22/0), Pplus (31/0), Nwell (21/0), Pad (37/0).
 
-Areas involved: I/O latch-up.
+All required areas: I/O latch-up.
+
+Exemption contexts: full-width butted PMOS well tap.
 
 Upstream findings: gf180-no-io-latchup-checks.
 
@@ -37205,10 +36607,9 @@ Case unchecked_geometry (not_coded): The deck reads Latchup_MK but has no
 I/O latch-up rule implementation, pad-to-diffusion tracing, required guard
 rings, local tap limits or contact-area-ratio checks.
 
-Layers involved: COMP (22/0), Latchup_MK (137/5), Nplus (32/0), Nwell
-(21/0), Pad (37/0), Pplus (31/0).
+All required layers: COMP (22/0), Pplus (31/0), Nwell (21/0), Pad (37/0).
 
-Areas involved: I/O latch-up.
+All required areas: I/O latch-up.
 
 Upstream findings: gf180-no-io-latchup-checks.
 
@@ -37239,10 +36640,9 @@ Case unchecked_geometry (not_coded): The deck reads Latchup_MK but has no
 I/O latch-up rule implementation, pad-to-diffusion tracing, required guard
 rings, local tap limits or contact-area-ratio checks.
 
-Layers involved: COMP (22/0), Latchup_MK (137/5), Nplus (32/0), Nwell
-(21/0), Pad (37/0), Pplus (31/0).
+All required layers: COMP (22/0), Pplus (31/0), Nplus (32/0), Pad (37/0).
 
-Areas involved: I/O latch-up.
+All required areas: I/O latch-up.
 
 Upstream findings: gf180-no-io-latchup-checks.
 
@@ -37273,10 +36673,9 @@ Case unchecked_geometry (not_coded): The deck reads Latchup_MK but has no
 I/O latch-up rule implementation, pad-to-diffusion tracing, required guard
 rings, local tap limits or contact-area-ratio checks.
 
-Layers involved: COMP (22/0), Contact (33/0), Latchup_MK (137/5), Nplus
-(32/0), Nwell (21/0), Pad (37/0), Pplus (31/0).
+All required layers: COMP (22/0), Pplus (31/0), Pad (37/0).
 
-Areas involved: I/O latch-up.
+All required areas: I/O latch-up.
 
 Upstream findings: gf180-no-io-latchup-checks.
 
@@ -37306,10 +36705,11 @@ geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
-Layers involved: COMP (22/0), ESD (24/0), ESD_MK (24/5), Nplus (32/0),
-Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), ESD (24/0), ESD_MK (24/5), Poly2 (30/0).
 
-Areas involved: 3.3V SAB ESD MOSFET.
+All required areas: 3.3V SAB ESD MOSFET.
+
+At least one of: Nplus (32/0), Pplus (31/0).
 
 Upstream findings: gf180-no-sab-esd-checks.
 
@@ -37338,10 +36738,11 @@ geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
-Layers involved: COMP (22/0), ESD_MK (24/5), Nplus (32/0), Poly2 (30/0),
-Pplus (31/0).
+All required layers: COMP (22/0), Poly2 (30/0), ESD_MK (24/5).
 
-Areas involved: 3.3V SAB ESD MOSFET.
+All required areas: 3.3V SAB ESD MOSFET.
+
+At least one of: Nplus (32/0), Pplus (31/0).
 
 #### LVESD.4(b)
 
@@ -37368,10 +36769,11 @@ geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
-Layers involved: COMP (22/0), ESD_MK (24/5), Nplus (32/0), Poly2 (30/0),
-Pplus (31/0).
+All required layers: COMP (22/0), Poly2 (30/0), ESD_MK (24/5).
 
-Areas involved: 3.3V SAB ESD MOSFET.
+All required areas: 3.3V SAB ESD MOSFET.
+
+At least one of: Nplus (32/0), Pplus (31/0).
 
 #### LVESD.4(c)
 
@@ -37398,10 +36800,11 @@ geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
-Layers involved: COMP (22/0), ESD_MK (24/5), Nplus (32/0), Poly2 (30/0),
-Pplus (31/0).
+All required layers: COMP (22/0), Poly2 (30/0), ESD_MK (24/5).
 
-Areas involved: 3.3V SAB ESD MOSFET.
+All required areas: 3.3V SAB ESD MOSFET.
+
+At least one of: Nplus (32/0), Pplus (31/0).
 
 #### LVESD.5(b)
 
@@ -37429,10 +36832,11 @@ geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
-Layers involved: COMP (22/0), ESD_MK (24/5), Nplus (32/0), Poly2 (30/0),
-Pplus (31/0).
+All required layers: COMP (22/0), Poly2 (30/0), ESD_MK (24/5).
 
-Areas involved: 3.3V SAB ESD MOSFET.
+All required areas: 3.3V SAB ESD MOSFET.
+
+At least one of: Nplus (32/0), Pplus (31/0).
 
 #### LVESD.6(b)
 
@@ -37459,10 +36863,11 @@ geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
-Layers involved: COMP (22/0), ESD_MK (24/5), Nplus (32/0), Poly2 (30/0),
-Pplus (31/0).
+All required layers: COMP (22/0), Poly2 (30/0), ESD_MK (24/5).
 
-Areas involved: 3.3V SAB ESD MOSFET.
+All required areas: 3.3V SAB ESD MOSFET.
+
+At least one of: Nplus (32/0), Pplus (31/0).
 
 #### LVESD.6(c)
 
@@ -37489,10 +36894,11 @@ geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
-Layers involved: COMP (22/0), ESD_MK (24/5), Nplus (32/0), Poly2 (30/0),
-Pplus (31/0).
+All required layers: COMP (22/0), Poly2 (30/0), ESD_MK (24/5).
 
-Areas involved: 3.3V SAB ESD MOSFET.
+All required areas: 3.3V SAB ESD MOSFET.
+
+At least one of: Nplus (32/0), Pplus (31/0).
 
 #### LVESD.7
 
@@ -37518,10 +36924,11 @@ geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
-Layers involved: COMP (22/0), ESD_MK (24/5), Nplus (32/0), Poly2 (30/0),
-Pplus (31/0), SAB (49/0).
+All required layers: COMP (22/0), Poly2 (30/0), SAB (49/0), ESD_MK (24/5).
 
-Areas involved: 3.3V SAB ESD MOSFET.
+All required areas: 3.3V SAB ESD MOSFET.
+
+At least one of: Nplus (32/0), Pplus (31/0).
 
 #### LVESD.7(a)
 
@@ -37548,10 +36955,11 @@ geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
-Layers involved: COMP (22/0), ESD_MK (24/5), Nplus (32/0), Poly2 (30/0),
-Pplus (31/0), SAB (49/0).
+All required layers: COMP (22/0), Poly2 (30/0), SAB (49/0), ESD_MK (24/5).
 
-Areas involved: 3.3V SAB ESD MOSFET.
+All required areas: 3.3V SAB ESD MOSFET.
+
+At least one of: Nplus (32/0), Pplus (31/0).
 
 #### LVESD.8(b)
 
@@ -37578,10 +36986,12 @@ geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
-Layers involved: COMP (22/0), Contact (33/0), ESD_MK (24/5), Nplus (32/0),
-Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), Contact (33/0), Poly2 (30/0), ESD_MK
+(24/5).
 
-Areas involved: 3.3V SAB ESD MOSFET.
+All required areas: 3.3V SAB ESD MOSFET.
+
+At least one of: Nplus (32/0), Pplus (31/0).
 
 #### LVESD.8(c)
 
@@ -37608,10 +37018,12 @@ geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
-Layers involved: COMP (22/0), Contact (33/0), ESD_MK (24/5), Nplus (32/0),
-Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), Contact (33/0), Poly2 (30/0), ESD_MK
+(24/5).
 
-Areas involved: 3.3V SAB ESD MOSFET.
+All required areas: 3.3V SAB ESD MOSFET.
+
+At least one of: Nplus (32/0), Pplus (31/0).
 
 #### LVESD.11
 
@@ -37638,10 +37050,12 @@ geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
-Layers involved: COMP (22/0), ESD_MK (24/5), LVS_Source (100/8), Nplus
-(32/0), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), LVS_Source (100/8), Poly2 (30/0), ESD_MK
+(24/5).
 
-Areas involved: 3.3V SAB ESD MOSFET.
+All required areas: 3.3V SAB ESD MOSFET.
+
+At least one of: Nplus (32/0), Pplus (31/0).
 
 #### LVESD.12
 
@@ -37668,10 +37082,12 @@ geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
-Layers involved: COMP (22/0), ESD_MK (24/5), LVS_Source (100/8), Nplus
-(32/0), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), LVS_Source (100/8), Poly2 (30/0), ESD_MK
+(24/5).
 
-Areas involved: 3.3V SAB ESD MOSFET.
+All required areas: 3.3V SAB ESD MOSFET.
+
+At least one of: Nplus (32/0), Pplus (31/0).
 
 #### LVESD.13(a)
 
@@ -37699,10 +37115,12 @@ geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
-Layers involved: COMP (22/0), Contact (33/0), ESD_MK (24/5), Nplus (32/0),
-Poly2 (30/0), Pplus (31/0), SAB (49/0).
+All required layers: COMP (22/0), Contact (33/0), Poly2 (30/0), SAB
+(49/0), ESD_MK (24/5).
 
-Areas involved: 3.3V SAB ESD MOSFET.
+All required areas: 3.3V SAB ESD MOSFET.
+
+At least one of: Nplus (32/0), Pplus (31/0).
 
 #### LVESD.13(b)
 
@@ -37730,10 +37148,12 @@ geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
-Layers involved: COMP (22/0), Contact (33/0), ESD_MK (24/5), Nplus (32/0),
-Poly2 (30/0), Pplus (31/0), SAB (49/0).
+All required layers: COMP (22/0), Contact (33/0), Poly2 (30/0), SAB
+(49/0), ESD_MK (24/5).
 
-Areas involved: 3.3V SAB ESD MOSFET.
+All required areas: 3.3V SAB ESD MOSFET.
+
+At least one of: Nplus (32/0), Pplus (31/0).
 
 #### COLVESD.7(a)
 
@@ -37760,10 +37180,12 @@ geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
-Layers involved: COMP (22/0), Contact (33/0), ESD_MK (24/5), Nplus (32/0),
-Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), Contact (33/0), Poly2 (30/0), ESD_MK
+(24/5).
 
-Areas involved: 3.3V SAB ESD MOSFET.
+All required areas: 3.3V SAB ESD MOSFET.
+
+At least one of: Nplus (32/0), Pplus (31/0).
 
 #### HVNESD.1
 
@@ -37791,10 +37213,10 @@ geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
-Layers involved: COMP (22/0), Dualgate (55/0), ESD (24/0), ESD_MK (24/5),
-Nplus (32/0), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), ESD (24/0), ESD_MK (24/5), Nplus (32/0),
+Poly2 (30/0), Dualgate (55/0).
 
-Areas involved: 5V/6V SAB ESD NMOS.
+All required areas: 5V/6V SAB ESD NMOS.
 
 Upstream findings: gf180-no-sab-esd-checks.
 
@@ -37823,10 +37245,10 @@ geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
-Layers involved: COMP (22/0), Dualgate (55/0), ESD_MK (24/5), Nplus
-(32/0), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), Dualgate
+(55/0), ESD_MK (24/5).
 
-Areas involved: 5V/6V SAB ESD NMOS.
+All required areas: 5V/6V SAB ESD NMOS.
 
 #### HVNESD.4(c)
 
@@ -37853,10 +37275,10 @@ geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
-Layers involved: COMP (22/0), Dualgate (55/0), ESD_MK (24/5), Nplus
-(32/0), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), Dualgate
+(55/0), ESD_MK (24/5).
 
-Areas involved: 5V/6V SAB ESD NMOS.
+All required areas: 5V/6V SAB ESD NMOS.
 
 #### HVNESD.5(b)
 
@@ -37884,10 +37306,10 @@ geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
-Layers involved: COMP (22/0), Dualgate (55/0), ESD_MK (24/5), Nplus
-(32/0), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), Dualgate
+(55/0), ESD_MK (24/5).
 
-Areas involved: 5V/6V SAB ESD NMOS.
+All required areas: 5V/6V SAB ESD NMOS.
 
 #### HVNESD.6(b)
 
@@ -37914,10 +37336,10 @@ geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
-Layers involved: COMP (22/0), Dualgate (55/0), ESD_MK (24/5), Nplus
-(32/0), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), Dualgate
+(55/0), ESD_MK (24/5).
 
-Areas involved: 5V/6V SAB ESD NMOS.
+All required areas: 5V/6V SAB ESD NMOS.
 
 #### HVNESD.6(c)
 
@@ -37944,10 +37366,10 @@ geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
-Layers involved: COMP (22/0), Dualgate (55/0), ESD_MK (24/5), Nplus
-(32/0), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), Dualgate
+(55/0), ESD_MK (24/5).
 
-Areas involved: 5V/6V SAB ESD NMOS.
+All required areas: 5V/6V SAB ESD NMOS.
 
 #### HVNESD.7
 
@@ -37973,10 +37395,10 @@ geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
-Layers involved: COMP (22/0), Dualgate (55/0), ESD_MK (24/5), Nplus
-(32/0), Poly2 (30/0), Pplus (31/0), SAB (49/0).
+All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), SAB (49/0),
+Dualgate (55/0), ESD_MK (24/5).
 
-Areas involved: 5V/6V SAB ESD NMOS.
+All required areas: 5V/6V SAB ESD NMOS.
 
 #### HVNESD.7(a)
 
@@ -38003,10 +37425,10 @@ geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
-Layers involved: COMP (22/0), Dualgate (55/0), ESD_MK (24/5), Nplus
-(32/0), Poly2 (30/0), Pplus (31/0), SAB (49/0).
+All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), SAB (49/0),
+Dualgate (55/0), ESD_MK (24/5).
 
-Areas involved: 5V/6V SAB ESD NMOS.
+All required areas: 5V/6V SAB ESD NMOS.
 
 #### HVNESD.8(b)
 
@@ -38033,10 +37455,10 @@ geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
-Layers involved: COMP (22/0), Contact (33/0), Dualgate (55/0), ESD_MK
-(24/5), Nplus (32/0), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), Contact (33/0), Nplus (32/0), Poly2
+(30/0), Dualgate (55/0), ESD_MK (24/5).
 
-Areas involved: 5V/6V SAB ESD NMOS.
+All required areas: 5V/6V SAB ESD NMOS.
 
 #### HVNESD.8(c)
 
@@ -38063,10 +37485,10 @@ geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
-Layers involved: COMP (22/0), Contact (33/0), Dualgate (55/0), ESD_MK
-(24/5), Nplus (32/0), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), Contact (33/0), Nplus (32/0), Poly2
+(30/0), Dualgate (55/0), ESD_MK (24/5).
 
-Areas involved: 5V/6V SAB ESD NMOS.
+All required areas: 5V/6V SAB ESD NMOS.
 
 #### HVNESD.11
 
@@ -38093,10 +37515,10 @@ geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
-Layers involved: COMP (22/0), Dualgate (55/0), ESD_MK (24/5), LVS_Source
-(100/8), Nplus (32/0), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), LVS_Source (100/8), Nplus (32/0), Poly2
+(30/0), Dualgate (55/0), ESD_MK (24/5).
 
-Areas involved: 5V/6V SAB ESD NMOS.
+All required areas: 5V/6V SAB ESD NMOS.
 
 #### HVNESD.12
 
@@ -38123,10 +37545,10 @@ geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
-Layers involved: COMP (22/0), Dualgate (55/0), ESD_MK (24/5), LVS_Source
-(100/8), Nplus (32/0), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), LVS_Source (100/8), Nplus (32/0), Poly2
+(30/0), Dualgate (55/0), ESD_MK (24/5).
 
-Areas involved: 5V/6V SAB ESD NMOS.
+All required areas: 5V/6V SAB ESD NMOS.
 
 #### HVNESD.13(a)
 
@@ -38154,10 +37576,10 @@ geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
-Layers involved: COMP (22/0), Contact (33/0), Dualgate (55/0), ESD_MK
-(24/5), Nplus (32/0), Poly2 (30/0), Pplus (31/0), SAB (49/0).
+All required layers: COMP (22/0), Contact (33/0), Nplus (32/0), Poly2
+(30/0), SAB (49/0), Dualgate (55/0), ESD_MK (24/5).
 
-Areas involved: 5V/6V SAB ESD NMOS.
+All required areas: 5V/6V SAB ESD NMOS.
 
 #### HVNESD.13(b)
 
@@ -38185,10 +37607,10 @@ geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
-Layers involved: COMP (22/0), Contact (33/0), Dualgate (55/0), ESD_MK
-(24/5), Nplus (32/0), Poly2 (30/0), Pplus (31/0), SAB (49/0).
+All required layers: COMP (22/0), Contact (33/0), Nplus (32/0), Poly2
+(30/0), SAB (49/0), Dualgate (55/0), ESD_MK (24/5).
 
-Areas involved: 5V/6V SAB ESD NMOS.
+All required areas: 5V/6V SAB ESD NMOS.
 
 #### COHVNESD.7(a)
 
@@ -38215,10 +37637,10 @@ geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
-Layers involved: COMP (22/0), Contact (33/0), Dualgate (55/0), ESD_MK
-(24/5), Nplus (32/0), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), Contact (33/0), Nplus (32/0), Poly2
+(30/0), Dualgate (55/0), ESD_MK (24/5).
 
-Areas involved: 5V/6V SAB ESD NMOS.
+All required areas: 5V/6V SAB ESD NMOS.
 
 #### HVPESD.1
 
@@ -38246,10 +37668,10 @@ geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
-Layers involved: COMP (22/0), Dualgate (55/0), ESD (24/0), ESD_MK (24/5),
-Nplus (32/0), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), ESD (24/0), ESD_MK (24/5), Poly2 (30/0),
+Pplus (31/0), Dualgate (55/0).
 
-Areas involved: 5V/6V SAB ESD PMOS.
+All required areas: 5V/6V SAB ESD PMOS.
 
 Upstream findings: gf180-no-sab-esd-checks.
 
@@ -38278,10 +37700,10 @@ geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
-Layers involved: COMP (22/0), Dualgate (55/0), ESD_MK (24/5), Nplus
-(32/0), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), Poly2 (30/0), Pplus (31/0), Dualgate
+(55/0), ESD_MK (24/5).
 
-Areas involved: 5V/6V SAB ESD PMOS.
+All required areas: 5V/6V SAB ESD PMOS.
 
 #### HVPESD.4(c)
 
@@ -38308,10 +37730,10 @@ geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
-Layers involved: COMP (22/0), Dualgate (55/0), ESD_MK (24/5), Nplus
-(32/0), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), Poly2 (30/0), Pplus (31/0), Dualgate
+(55/0), ESD_MK (24/5).
 
-Areas involved: 5V/6V SAB ESD PMOS.
+All required areas: 5V/6V SAB ESD PMOS.
 
 #### HVPESD.5(b)
 
@@ -38339,10 +37761,10 @@ geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
-Layers involved: COMP (22/0), Dualgate (55/0), ESD_MK (24/5), Nplus
-(32/0), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), Poly2 (30/0), Pplus (31/0), Dualgate
+(55/0), ESD_MK (24/5).
 
-Areas involved: 5V/6V SAB ESD PMOS.
+All required areas: 5V/6V SAB ESD PMOS.
 
 #### HVPESD.6(b)
 
@@ -38369,10 +37791,10 @@ geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
-Layers involved: COMP (22/0), Dualgate (55/0), ESD_MK (24/5), Nplus
-(32/0), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), Poly2 (30/0), Pplus (31/0), Dualgate
+(55/0), ESD_MK (24/5).
 
-Areas involved: 5V/6V SAB ESD PMOS.
+All required areas: 5V/6V SAB ESD PMOS.
 
 #### HVPESD.6(c)
 
@@ -38399,10 +37821,10 @@ geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
-Layers involved: COMP (22/0), Dualgate (55/0), ESD_MK (24/5), Nplus
-(32/0), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), Poly2 (30/0), Pplus (31/0), Dualgate
+(55/0), ESD_MK (24/5).
 
-Areas involved: 5V/6V SAB ESD PMOS.
+All required areas: 5V/6V SAB ESD PMOS.
 
 #### HVPESD.7
 
@@ -38428,10 +37850,10 @@ geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
-Layers involved: COMP (22/0), Dualgate (55/0), ESD_MK (24/5), Nplus
-(32/0), Poly2 (30/0), Pplus (31/0), SAB (49/0).
+All required layers: COMP (22/0), Poly2 (30/0), Pplus (31/0), SAB (49/0),
+Dualgate (55/0), ESD_MK (24/5).
 
-Areas involved: 5V/6V SAB ESD PMOS.
+All required areas: 5V/6V SAB ESD PMOS.
 
 #### HVPESD.7(a)
 
@@ -38458,10 +37880,10 @@ geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
-Layers involved: COMP (22/0), Dualgate (55/0), ESD_MK (24/5), Nplus
-(32/0), Poly2 (30/0), Pplus (31/0), SAB (49/0).
+All required layers: COMP (22/0), Poly2 (30/0), Pplus (31/0), SAB (49/0),
+Dualgate (55/0), ESD_MK (24/5).
 
-Areas involved: 5V/6V SAB ESD PMOS.
+All required areas: 5V/6V SAB ESD PMOS.
 
 #### HVPESD.8(b)
 
@@ -38488,10 +37910,10 @@ geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
-Layers involved: COMP (22/0), Contact (33/0), Dualgate (55/0), ESD_MK
-(24/5), Nplus (32/0), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), Contact (33/0), Poly2 (30/0), Pplus
+(31/0), Dualgate (55/0), ESD_MK (24/5).
 
-Areas involved: 5V/6V SAB ESD PMOS.
+All required areas: 5V/6V SAB ESD PMOS.
 
 #### HVPESD.8(c)
 
@@ -38518,10 +37940,10 @@ geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
-Layers involved: COMP (22/0), Contact (33/0), Dualgate (55/0), ESD_MK
-(24/5), Nplus (32/0), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), Contact (33/0), Poly2 (30/0), Pplus
+(31/0), Dualgate (55/0), ESD_MK (24/5).
 
-Areas involved: 5V/6V SAB ESD PMOS.
+All required areas: 5V/6V SAB ESD PMOS.
 
 #### HVPESD.11
 
@@ -38548,10 +37970,10 @@ geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
-Layers involved: COMP (22/0), Dualgate (55/0), ESD_MK (24/5), LVS_Source
-(100/8), Nplus (32/0), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), LVS_Source (100/8), Poly2 (30/0), Pplus
+(31/0), Dualgate (55/0), ESD_MK (24/5).
 
-Areas involved: 5V/6V SAB ESD PMOS.
+All required areas: 5V/6V SAB ESD PMOS.
 
 #### HVPESD.12
 
@@ -38578,10 +38000,10 @@ geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
-Layers involved: COMP (22/0), Dualgate (55/0), ESD_MK (24/5), LVS_Source
-(100/8), Nplus (32/0), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), LVS_Source (100/8), Poly2 (30/0), Pplus
+(31/0), Dualgate (55/0), ESD_MK (24/5).
 
-Areas involved: 5V/6V SAB ESD PMOS.
+All required areas: 5V/6V SAB ESD PMOS.
 
 #### HVPESD.13(a)
 
@@ -38609,10 +38031,10 @@ geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
-Layers involved: COMP (22/0), Contact (33/0), Dualgate (55/0), ESD_MK
-(24/5), Nplus (32/0), Poly2 (30/0), Pplus (31/0), SAB (49/0).
+All required layers: COMP (22/0), Contact (33/0), Poly2 (30/0), Pplus
+(31/0), SAB (49/0), Dualgate (55/0), ESD_MK (24/5).
 
-Areas involved: 5V/6V SAB ESD PMOS.
+All required areas: 5V/6V SAB ESD PMOS.
 
 #### HVPESD.13(b)
 
@@ -38640,10 +38062,10 @@ geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
-Layers involved: COMP (22/0), Contact (33/0), Dualgate (55/0), ESD_MK
-(24/5), Nplus (32/0), Poly2 (30/0), Pplus (31/0), SAB (49/0).
+All required layers: COMP (22/0), Contact (33/0), Poly2 (30/0), Pplus
+(31/0), SAB (49/0), Dualgate (55/0), ESD_MK (24/5).
 
-Areas involved: 5V/6V SAB ESD PMOS.
+All required areas: 5V/6V SAB ESD PMOS.
 
 #### COHVPESD.7(a)
 
@@ -38670,10 +38092,10 @@ geometry, not SAB ESD MOSFET finger dimensions/counts, drain/source
 placement, contact placement or ESD_MK/LVS_Source device recognition. No
 implementation of this row was found.
 
-Layers involved: COMP (22/0), Contact (33/0), Dualgate (55/0), ESD_MK
-(24/5), Nplus (32/0), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), Contact (33/0), Poly2 (30/0), Pplus
+(31/0), Dualgate (55/0), ESD_MK (24/5).
 
-Areas involved: 5V/6V SAB ESD PMOS.
+All required areas: 5V/6V SAB ESD PMOS.
 
 #### MSLOT.4
 
@@ -38696,10 +38118,10 @@ Deck own: none.
 Case unchecked_geometry (not_coded): Only minimum slot space (10 um) is
 tested. No maximum 30 um slot spacing check exists.
 
-Layers involved: Metal1_Slot (34/3), Metal2_Slot (36/3), Metal3_Slot
-(42/3), Metal4_Slot (46/3), Metal5_Slot (81/3).
+All required areas: metal slotting.
 
-Areas involved: metal slotting.
+At least one of: Metal1_Slot (34/3), Metal2_Slot (36/3), Metal3_Slot
+(42/3), Metal4_Slot (46/3), Metal5_Slot (81/3).
 
 Upstream findings: gf180-slotting-gaps.
 
@@ -38723,11 +38145,15 @@ Deck own: none.
 Case unchecked_geometry (not_coded): mslot.rb has no slot staggering or
 slot-on-metal-hole check.
 
-Layers involved: Metal1 (34/0), Metal1_Slot (34/3), Metal2 (36/0),
-Metal2_Slot (36/3), Metal3 (42/0), Metal3_Slot (42/3), Metal4 (46/0),
-Metal4_Slot (46/3), Metal5 (81/0), Metal5_Slot (81/3).
+All required areas: metal slotting.
 
-Areas involved: metal slotting.
+All of these groups must hold, each with at least one option:
+
+Group 1, at least one of: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0),
+Metal4 (46/0), Metal5 (81/0).
+
+Group 2, at least one of: Metal1_Slot (34/3), Metal2_Slot (36/3),
+Metal3_Slot (42/3), Metal4_Slot (46/3), Metal5_Slot (81/3).
 
 Upstream findings: gf180-slotting-gaps.
 
@@ -38753,7 +38179,7 @@ Case unchecked_geometry (not_coded): Generic LV geometry checks operate on
 inferred voltage classes, but no rule prevents an unintended
 Dualgate/V5_XTOR mark from diverting a BJT to MV checks.
 
-Areas involved: scope of the specified drawn/marking layers.
+All required areas: scope of the specified drawn/marking layers.
 
 #### 9.0 pad stack and assembly constraints; lines 4-4
 
@@ -38782,7 +38208,7 @@ Case pad_stack_geometry (not_coded): Pad metal, vias and pad opening are
 visible in GDS, but the enabled deck has no pad-stack or perimeter-via
 check.
 
-Layers involved: Pad (37/0), Metal5 (81/0), Via4 (41/0).
+All required layers: Pad (37/0), Metal5 (81/0), Via4 (41/0).
 
 #### 14.3.2 Latchup_MK on susceptible diffusions; lines 6-6
 
@@ -38813,7 +38239,7 @@ but no enabled I/O latch-up check traces pad-connected diffusions or
 enforces the marker. Other designer-selected diffusions require external
 intent.
 
-Layers involved: Latchup_MK (137/5), COMP (22/0), Pad (37/0).
+All required layers: Latchup_MK (137/5), COMP (22/0), Pad (37/0).
 
 ## not_applicable
 
@@ -38841,10 +38267,9 @@ Deck own: none.
 Variant: This row permits via stacks over contacts and specifies no
 prohibited geometry; a permission cannot be violated by a GDS.
 
-Layers involved: Contact (33/0), Via1 (35/0), Via2 (38/0), Via3 (40/0),
-Via4 (41/0).
+All required layers: Contact (33/0).
 
-Scope: Read the quoted rule for feature alternatives and exceptions.
+At least one of: Via1 (35/0), Via2 (38/0), Via3 (40/0), Via4 (41/0).
 
 Interpretation: on GF's 'Rules not coded' list (drm_16)
 
@@ -38869,8 +38294,7 @@ Deck own: none.
 Variant: These rules require 3.0 um/30K top metal. Variant D has 11K
 Metal5; no 30K top-metal case belongs to this process variant.
 
-Layers involved: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4
-(46/0), Metal5 (81/0).
+All required layers: Metal5 (81/0).
 
 ### MT30.2
 
@@ -38892,7 +38316,7 @@ Deck own: none.
 Variant: These rules require 3.0 um/30K top metal. Variant D has 11K
 Metal5; no 30K top-metal case belongs to this process variant.
 
-Layers involved: Metal5 (81/0).
+All required layers: Metal5 (81/0).
 
 ### MT30.3
 
@@ -38914,7 +38338,7 @@ Deck own: none.
 Variant: These rules require 3.0 um/30K top metal. Variant D has 11K
 Metal5; no 30K top-metal case belongs to this process variant.
 
-Layers involved: Metal5 (81/0).
+All required layers: Metal5 (81/0).
 
 ### MT30.4
 
@@ -38937,8 +38361,7 @@ Deck own: none.
 Variant: These rules require 3.0 um/30K top metal. Variant D has 11K
 Metal5; no 30K top-metal case belongs to this process variant.
 
-Layers involved: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4
-(46/0), Metal5 (81/0).
+All required layers: Metal5 (81/0).
 
 ### MT30.5
 
@@ -38961,7 +38384,7 @@ Deck own: none.
 Variant: These rules require 3.0 um/30K top metal. Variant D has 11K
 Metal5; no 30K top-metal case belongs to this process variant.
 
-Layers involved: Metal5 (81/0).
+All required layers: Metal5 (81/0).
 
 ### MT30.6
 
@@ -38984,7 +38407,7 @@ Deck own: none.
 Variant: These rules require 3.0 um/30K top metal. Variant D has 11K
 Metal5; no 30K top-metal case belongs to this process variant.
 
-Layers involved: Metal5 (81/0).
+All required layers: Metal5 (81/0).
 
 ### MT30.7
 
@@ -39006,8 +38429,7 @@ Deck own: none.
 Variant: These rules require 3.0 um/30K top metal. Variant D has 11K
 Metal5; no 30K top-metal case belongs to this process variant.
 
-Layers involved: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4
-(46/0), Metal5 (81/0).
+All required layers: Metal5 (81/0).
 
 ### MT30.8a
 
@@ -39032,7 +38454,9 @@ Deck own: none.
 Variant: These rules require 3.0 um/30K top metal. Variant D has 11K
 Metal5; no 30K top-metal case belongs to this process variant.
 
-Layers involved: Metal5 (81/0), Via3 (40/0), Via4 (41/0).
+All required layers: Metal5 (81/0).
+
+At least one of: Via3 (40/0), Via4 (41/0).
 
 ### MT30.8b
 
@@ -39057,7 +38481,7 @@ Deck own: none.
 Variant: These rules require 3.0 um/30K top metal. Variant D has 11K
 Metal5; no 30K top-metal case belongs to this process variant.
 
-Layers involved: GUARD_RING_MK (167/5), Metal5 (81/0), Via4 (41/0).
+All required layers: GUARD_RING_MK (167/5), Metal5 (81/0), Via4 (41/0).
 
 ### ANT.13
 
@@ -39079,8 +38503,7 @@ Deck own: none.
 Variant: Via5 belongs to a six-metal process. Variant D ends at Via4 and
 Metal5.
 
-Layers involved: COMP (22/0), Contact (33/0), Dualgate (55/0), Nplus
-(32/0), Nwell (21/0), Poly2 (30/0), Pplus (31/0).
+All required layers: COMP (22/0), Contact (33/0), Poly2 (30/0).
 
 ### CUP.1
 
@@ -39103,9 +38526,9 @@ Deck own: none.
 Variant: This row allows FEOL under a pad except the separately stated
 CUP.4 cases; it adds no independent prohibition.
 
-Layers involved: Pad (37/0).
+All required layers: Pad (37/0).
 
-Areas involved: circuit under pad.
+All required areas: circuit under pad.
 
 ### CUP.9
 
@@ -39127,9 +38550,9 @@ Deck own: none.
 Variant: The prohibition is specifically for 1LM, 2LM and 3LM CUP; variant
 D has five metals.
 
-Layers involved: Pad (37/0).
+All required layers: Pad (37/0).
 
-Areas involved: circuit under pad.
+All required areas: circuit under pad.
 
 ### MIM.1
 
@@ -39153,8 +38576,7 @@ Variant: This table is MIM option A (Metal2/Metal3). Variant D selects
 option B (Metal4/Metal5); the option-A device cannot be fabricated in this
 variant.
 
-Layers involved: FuseTop (75/0), Metal1 (34/0), Metal2 (36/0), Metal3
-(42/0), Metal4 (46/0).
+All required layers: FuseTop (75/0), Metal2 (36/0).
 
 ### MIM.2
 
@@ -39179,7 +38601,7 @@ Variant: This table is MIM option A (Metal2/Metal3). Variant D selects
 option B (Metal4/Metal5); the option-A device cannot be fabricated in this
 variant.
 
-Layers involved: FuseTop (75/0), Metal2 (36/0), Via2 (38/0).
+All required layers: FuseTop (75/0), Metal2 (36/0), Via2 (38/0).
 
 ### MIM.3
 
@@ -39202,7 +38624,7 @@ Variant: This table is MIM option A (Metal2/Metal3). Variant D selects
 option B (Metal4/Metal5); the option-A device cannot be fabricated in this
 variant.
 
-Layers involved: FuseTop (75/0), Metal2 (36/0).
+All required layers: FuseTop (75/0), Metal2 (36/0).
 
 ### MIM.4
 
@@ -39225,7 +38647,7 @@ Variant: This table is MIM option A (Metal2/Metal3). Variant D selects
 option B (Metal4/Metal5); the option-A device cannot be fabricated in this
 variant.
 
-Layers involved: FuseTop (75/0), Via2 (38/0).
+All required layers: FuseTop (75/0), Via2 (38/0).
 
 ### MIM.5
 
@@ -39249,7 +38671,7 @@ Variant: This table is MIM option A (Metal2/Metal3). Variant D selects
 option B (Metal4/Metal5); the option-A device cannot be fabricated in this
 variant.
 
-Layers involved: FuseTop (75/0), Metal2 (36/0), Via2 (38/0).
+All required layers: FuseTop (75/0), Metal2 (36/0), Via2 (38/0).
 
 ### MIM.6
 
@@ -39272,7 +38694,7 @@ Variant: This table is MIM option A (Metal2/Metal3). Variant D selects
 option B (Metal4/Metal5); the option-A device cannot be fabricated in this
 variant.
 
-Layers involved: FuseTop (75/0).
+All required layers: FuseTop (75/0).
 
 ### MIM.7
 
@@ -39295,7 +38717,7 @@ Variant: This table is MIM option A (Metal2/Metal3). Variant D selects
 option B (Metal4/Metal5); the option-A device cannot be fabricated in this
 variant.
 
-Layers involved: CAP_MK (117/5), FuseTop (75/0).
+All required layers: FuseTop (75/0).
 
 ### MIM.8a
 
@@ -39318,7 +38740,7 @@ Variant: This table is MIM option A (Metal2/Metal3). Variant D selects
 option B (Metal4/Metal5); the option-A device cannot be fabricated in this
 variant.
 
-Layers involved: FuseTop (75/0).
+All required layers: FuseTop (75/0).
 
 ### MIM.8b
 
@@ -39342,7 +38764,7 @@ Variant: This table is MIM option A (Metal2/Metal3). Variant D selects
 option B (Metal4/Metal5); the option-A device cannot be fabricated in this
 variant.
 
-Layers involved: FuseTop (75/0).
+All required layers: FuseTop (75/0).
 
 ### MIM.9
 
@@ -39365,7 +38787,7 @@ Variant: This table is MIM option A (Metal2/Metal3). Variant D selects
 option B (Metal4/Metal5); the option-A device cannot be fabricated in this
 variant.
 
-Layers involved: FuseTop (75/0).
+All required layers: FuseTop (75/0), Via2 (38/0).
 
 ### MIM.10
 
@@ -39387,7 +38809,7 @@ Variant: This table is MIM option A (Metal2/Metal3). Variant D selects
 option B (Metal4/Metal5); the option-A device cannot be fabricated in this
 variant.
 
-Layers involved: FuseTop (75/0), Metal2 (36/0), Via1 (35/0), Via2 (38/0).
+All required layers: FuseTop (75/0), Metal2 (36/0), Via1 (35/0).
 
 ### MIM.11
 
@@ -39410,7 +38832,7 @@ Variant: This table is MIM option A (Metal2/Metal3). Variant D selects
 option B (Metal4/Metal5); the option-A device cannot be fabricated in this
 variant.
 
-Layers involved: FuseTop (75/0), Metal2 (36/0).
+All required layers: FuseTop (75/0), Metal2 (36/0).
 
 ### MIM.12
 
@@ -39434,7 +38856,7 @@ Variant: This table is MIM option A (Metal2/Metal3). Variant D selects
 option B (Metal4/Metal5); the option-A device cannot be fabricated in this
 variant.
 
-Layers involved: FuseTop (75/0), MIM_L_MK (117/10).
+All required layers: FuseTop (75/0).
 
 ### Guideline
 
@@ -39455,7 +38877,7 @@ Variant: This table is MIM option A (Metal2/Metal3). Variant D selects
 option B (Metal4/Metal5); the option-A device cannot be fabricated in this
 variant.
 
-Layers involved: FuseTop (75/0).
+All required layers: FuseTop (75/0).
 
 ### Y.DF.4d
 
@@ -39477,10 +38899,12 @@ Deck own: none.
 Variant: This row permits the Nwell/NCOMP overlap exception inside YMTP
 and imposes no positive enclosure or forbidden geometry.
 
-Layers involved: COMP (22/0), DNWELL (12/0), Dualgate (55/0), Nplus
-(32/0), Nwell (21/0), YMTP_MK (86/17).
+All required layers: COMP (22/0), Nplus (32/0), Nwell (21/0), YMTP_MK
+(86/17).
 
-Areas involved: YMTP cell.
+All required areas: YMTP cell.
+
+Exemption contexts: inside DNWELL.
 
 ### EE.NP.9
 
@@ -39502,9 +38926,9 @@ Deck own: none.
 Variant: The NeoEE table explicitly gives this overridden rule N/A for its
 3.3 V cells; it is not an unimplemented numeric NeoEE constraint.
 
-Layers involved: NEO_EE_MK (88/17), Nplus (32/0), Poly2 (30/0).
+All required layers: Nplus (32/0), Poly2 (30/0), NEO_EE_MK (88/17).
 
-Areas involved: 3.3V NeoEE cell.
+All required areas: 3.3V NeoEE cell.
 
 ### EE.PP.9
 
@@ -39526,9 +38950,9 @@ Deck own: none.
 Variant: The NeoEE table explicitly gives this overridden rule N/A for its
 3.3 V cells; it is not an unimplemented numeric NeoEE constraint.
 
-Layers involved: NEO_EE_MK (88/17), Poly2 (30/0), Pplus (31/0).
+All required layers: Poly2 (30/0), Pplus (31/0), NEO_EE_MK (88/17).
 
-Areas involved: 3.3V NeoEE cell.
+All required areas: 3.3V NeoEE cell.
 
 ### EE.NP.10
 
@@ -39550,9 +38974,9 @@ Deck own: none.
 Variant: The NeoEE table explicitly gives this overridden rule N/A for its
 3.3 V cells; it is not an unimplemented numeric NeoEE constraint.
 
-Layers involved: COMP (22/0), NEO_EE_MK (88/17), Nplus (32/0).
+All required layers: COMP (22/0), Nplus (32/0), NEO_EE_MK (88/17).
 
-Areas involved: 3.3V NeoEE cell.
+All required areas: 3.3V NeoEE cell.
 
 ### EE.PP.10
 
@@ -39574,9 +38998,9 @@ Deck own: none.
 Variant: The NeoEE table explicitly gives this overridden rule N/A for its
 3.3 V cells; it is not an unimplemented numeric NeoEE constraint.
 
-Layers involved: COMP (22/0), NEO_EE_MK (88/17), Pplus (31/0).
+All required layers: COMP (22/0), Pplus (31/0), NEO_EE_MK (88/17).
 
-Areas involved: 3.3V NeoEE cell.
+All required areas: 3.3V NeoEE cell.
 
 ### EE.NP.12
 
@@ -39599,10 +39023,10 @@ Deck own: none.
 Variant: The NeoEE table explicitly gives this overridden rule N/A for its
 3.3 V cells; it is not an unimplemented numeric NeoEE constraint.
 
-Layers involved: COMP (22/0), NEO_EE_MK (88/17), Nplus (32/0), Poly2
-(30/0).
+All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), NEO_EE_MK
+(88/17).
 
-Areas involved: 3.3V NeoEE cell.
+All required areas: 3.3V NeoEE cell.
 
 ### EE.PP.12
 
@@ -39625,10 +39049,10 @@ Deck own: none.
 Variant: The NeoEE table explicitly gives this overridden rule N/A for its
 3.3 V cells; it is not an unimplemented numeric NeoEE constraint.
 
-Layers involved: COMP (22/0), NEO_EE_MK (88/17), Poly2 (30/0), Pplus
-(31/0).
+All required layers: COMP (22/0), Poly2 (30/0), Pplus (31/0), NEO_EE_MK
+(88/17).
 
-Areas involved: 3.3V NeoEE cell.
+All required areas: 3.3V NeoEE cell.
 
 ### EE.PL.2_LV
 
@@ -39650,9 +39074,9 @@ Deck own: none.
 Variant: The NeoEE table explicitly gives this overridden rule N/A for its
 3.3 V cells; it is not an unimplemented numeric NeoEE constraint.
 
-Layers involved: COMP (22/0), NEO_EE_MK (88/17), Poly2 (30/0).
+All required layers: COMP (22/0), Poly2 (30/0), NEO_EE_MK (88/17).
 
-Areas involved: 3.3V NeoEE cell.
+All required areas: 3.3V NeoEE cell.
 
 ### EE.PL.6
 
@@ -39674,9 +39098,9 @@ Deck own: none.
 Variant: The NeoEE table explicitly gives this overridden rule N/A for its
 3.3 V cells; it is not an unimplemented numeric NeoEE constraint.
 
-Layers involved: COMP (22/0), NEO_EE_MK (88/17), Poly2 (30/0).
+All required layers: COMP (22/0), Poly2 (30/0), NEO_EE_MK (88/17).
 
-Areas involved: 3.3V NeoEE cell.
+All required areas: 3.3V NeoEE cell.
 
 ### EE.SB.14a
 
@@ -39698,10 +39122,10 @@ Deck own: none.
 Variant: The NeoEE table explicitly gives this overridden rule N/A for its
 3.3 V cells; it is not an unimplemented numeric NeoEE constraint.
 
-Layers involved: NEO_EE_MK (88/17), Nplus (32/0), Poly2 (30/0), Pplus
-(31/0).
+All required layers: Nplus (32/0), Poly2 (30/0), Pplus (31/0), NEO_EE_MK
+(88/17).
 
-Areas involved: 3.3V NeoEE cell.
+All required areas: 3.3V NeoEE cell.
 
 ### EE.SB.14b
 
@@ -39723,10 +39147,10 @@ Deck own: none.
 Variant: The NeoEE table explicitly gives this overridden rule N/A for its
 3.3 V cells; it is not an unimplemented numeric NeoEE constraint.
 
-Layers involved: COMP (22/0), NEO_EE_MK (88/17), Nplus (32/0), Poly2
-(30/0).
+All required layers: COMP (22/0), Nplus (32/0), Poly2 (30/0), NEO_EE_MK
+(88/17).
 
-Areas involved: 3.3V NeoEE cell.
+All required areas: 3.3V NeoEE cell.
 
 ### EE.SB.16
 
@@ -39751,10 +39175,14 @@ Deck own: none.
 Variant: The NeoEE table explicitly gives this overridden rule N/A for its
 3.3 V cells; it is not an unimplemented numeric NeoEE constraint.
 
-Layers involved: COMP (22/0), ESD (24/0), ESD_MK (24/5), LVS_IO (119/5),
-NEO_EE_MK (88/17), OTP_MK (173/5), SAB (49/0).
+All required layers: SAB (49/0), NEO_EE_MK (88/17).
 
-Areas involved: 3.3V NeoEE cell.
+All required areas: 3.3V NeoEE cell.
+
+At least one of: COMP (22/0), Poly2 (30/0).
+
+Exemption contexts: ESD_MK marked transistor, LVS_IO marked transistor,
+OTP_MK marked transistor.
 
 ### EE.LU.4b_LV
 
@@ -39777,10 +39205,10 @@ Deck own: none.
 Variant: The NeoEE table explicitly gives this overridden rule N/A for its
 3.3 V cells; it is not an unimplemented numeric NeoEE constraint.
 
-Layers involved: COMP (22/0), NEO_EE_MK (88/17), Nplus (32/0), Nwell
-(21/0), Pplus (31/0).
+All required layers: COMP (22/0), Nplus (32/0), Nwell (21/0), Pplus
+(31/0), NEO_EE_MK (88/17).
 
-Areas involved: 3.3V NeoEE cell.
+All required areas: 3.3V NeoEE cell.
 
 ### EE.LU.4c_LV
 
@@ -39803,10 +39231,10 @@ Deck own: none.
 Variant: The NeoEE table explicitly gives this overridden rule N/A for its
 3.3 V cells; it is not an unimplemented numeric NeoEE constraint.
 
-Layers involved: COMP (22/0), NEO_EE_MK (88/17), Nplus (32/0), Nwell
-(21/0), Pplus (31/0).
+All required layers: COMP (22/0), Nplus (32/0), Nwell (21/0), Pplus
+(31/0), NEO_EE_MK (88/17).
 
-Areas involved: 3.3V NeoEE cell.
+All required areas: 3.3V NeoEE cell.
 
 ### EE.LVESD.1_esd_mk
 
@@ -39830,10 +39258,12 @@ Deck own: none.
 Variant: The NeoEE table explicitly gives this overridden rule N/A for its
 3.3 V cells; it is not an unimplemented numeric NeoEE constraint.
 
-Layers involved: ESD (24/0), ESD_MK (24/5), LVS_IO (119/5), NEO_EE_MK
-(88/17), OTP_MK (173/5), SAB (49/0).
+All required layers: ESD (24/0), SAB (49/0), NEO_EE_MK (88/17).
 
-Areas involved: 3.3V NeoEE cell.
+All required areas: 3.3V NeoEE cell.
+
+Exemption contexts: ESD_MK marked transistor, LVS_IO marked transistor,
+OTP_MK marked transistor.
 
 ### DM.2c
 
@@ -39855,11 +39285,10 @@ Deck own: none.
 Variant: This row is only for 3.0 um/30K top metal; variant D uses 11K
 Metal5.
 
-Layers involved: Metal1 (34/0), Metal1_Dummy (34/4), Metal2 (36/0),
-Metal2_Dummy (36/4), Metal3 (42/0), Metal3_Dummy (42/4), Metal4 (46/0),
-Metal4_Dummy (46/4), Metal5 (81/0), Metal5_Dummy (81/4).
+All required areas: dummy metal fill.
 
-Areas involved: dummy metal fill.
+At least one of: Metal1_Dummy (34/4), Metal2_Dummy (36/4), Metal3_Dummy
+(42/4), Metal4_Dummy (46/4), Metal5_Dummy (81/4).
 
 ### CSV record 8, MetalTop (6kÅ thick), • Unidirectional (CB)
 
@@ -39883,9 +39312,9 @@ Deck own: none.
 Variant: This thickness-specific current limit is not for variant D's 11kA
 top metal.
 
-Layers involved: Metal5 (81/0).
+All required layers: Metal5 (81/0).
 
-Areas involved: electromigration reliability.
+All required areas: electromigration reliability.
 
 ### CSV record 9, MetalTop (6kÅ thick), • Bi-directional (CB)
 
@@ -39909,9 +39338,9 @@ Deck own: none.
 Variant: This thickness-specific current limit is not for variant D's 11kA
 top metal.
 
-Layers involved: Metal5 (81/0).
+All required layers: Metal5 (81/0).
 
-Areas involved: electromigration reliability.
+All required areas: electromigration reliability.
 
 ### CSV record 11, MetalTop (9kÅ thick), • Unidirectional (CB)
 
@@ -39935,9 +39364,9 @@ Deck own: none.
 Variant: This thickness-specific current limit is not for variant D's 11kA
 top metal.
 
-Layers involved: Metal5 (81/0).
+All required layers: Metal5 (81/0).
 
-Areas involved: electromigration reliability.
+All required areas: electromigration reliability.
 
 ### CSV record 12, MetalTop (9kÅ thick), • Bi-directional (CB)
 
@@ -39961,9 +39390,9 @@ Deck own: none.
 Variant: This thickness-specific current limit is not for variant D's 11kA
 top metal.
 
-Layers involved: Metal5 (81/0).
+All required layers: Metal5 (81/0).
 
-Areas involved: electromigration reliability.
+All required areas: electromigration reliability.
 
 ### CSV record 17, MetalTop (30kÅ thick), • Unidirectional (CB)
 
@@ -39987,9 +39416,9 @@ Deck own: none.
 Variant: This thickness-specific current limit is not for variant D's 11kA
 top metal.
 
-Layers involved: Metal5 (81/0).
+All required layers: Metal5 (81/0).
 
-Areas involved: electromigration reliability.
+All required areas: electromigration reliability.
 
 ### CSV record 18, MetalTop (30kÅ thick), • Bi-directional (CB)
 
@@ -40013,9 +39442,9 @@ Deck own: none.
 Variant: This thickness-specific current limit is not for variant D's 11kA
 top metal.
 
-Layers involved: Metal5 (81/0).
+All required layers: Metal5 (81/0).
 
-Areas involved: electromigration reliability.
+All required areas: electromigration reliability.
 
 ### Vn.5
 
@@ -40041,10 +39470,9 @@ Deck own: none.
 Variant: This row permits via stacks over contacts and specifies no
 prohibited geometry; a permission cannot be violated by a GDS.
 
-Layers involved: Contact (33/0), Via1 (35/0), Via2 (38/0), Via3 (40/0),
-Via4 (41/0).
+All required layers: Contact (33/0).
 
-Scope: Read the quoted rule for feature alternatives and exceptions.
+At least one of: Via1 (35/0), Via2 (38/0), Via3 (40/0), Via4 (41/0).
 
 Interpretation: Appendix statement compared with the table reading at
 23_Vian_59.csv:8:Vn.5. The appendix describes an older release and is not
@@ -40071,7 +39499,7 @@ Deck own: none.
 Variant: This appendix reference concerns MIM option A; variant D uses
 option B.
 
-Areas involved: scope of the cited rule or guideline.
+All required areas: scope of the cited rule or guideline.
 
 ### G.MIM
 
@@ -40094,7 +39522,7 @@ Deck own: none.
 Variant: This appendix reference concerns MIM option A; variant D uses
 option B.
 
-Areas involved: scope of the cited rule or guideline.
+All required areas: scope of the cited rule or guideline.
 
 ### 9.2 note 7 6K top metal and copper bond; lines 23-23
 
@@ -40115,9 +39543,9 @@ Deck own: none.
 Variant: The recommendation concerns 6K top metal; variant D uses 11K
 Metal5.
 
-Layers involved: Metal5 (81/0).
+All required layers: Metal5 (81/0).
 
-Areas involved: copper wire bonding.
+All required areas: copper wire bonding.
 
 ### 10.4.2 option B metal stack and exclusive option; lines 8-9
 
@@ -40141,7 +39569,7 @@ Deck own: none.
 Variant: Variant D already selects five-metal option B. The prohibited
 three-metal option-B/mixed-process selection is outside this variant.
 
-Layers involved: Metal4 (46/0), Metal5 (81/0), FuseTop (75/0).
+All required layers: Metal4 (46/0), FuseTop (75/0).
 
 ## Not yet read
 

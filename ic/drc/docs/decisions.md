@@ -97,9 +97,11 @@ users, who answer exceptions by rule.**
 Coverage describes the configured decks together; each deck's reading
 and exact outputs preserve the evidence for that verdict. A missing
 layer in a particular layout does not make a rule inapplicable to the
-PDK variant. Feature inventories describe scope without implementing a
-Boolean applicability test. Users record exceptions by rule in their
-own policy; the package supplies no automatic exemptions.
+PDK variant. Needs state the minimal feature prerequisites for violating
+a rule: all listed features together and at least one option from each
+any-of group. Exemption contexts are recorded separately. Users decide
+applicability and record exceptions by rule in their own policy; the
+package supplies no automatic exemptions.
 This keeps an exception from silently covering a newly relevant rule.
 
 **A source-place key distinguishes table rows that share a rule ID.**

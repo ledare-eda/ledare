@@ -28,6 +28,95 @@ PDK = sys.argv.pop(1)
 
 
 class RulesTest(unittest.TestCase):
+    def test_needs_issues_clean(self) -> None:
+        data = coverage.ledger(PDK)
+        issues = [
+            (rule.key, kind, detail)
+            for rule in data.rules
+            for kind, detail in ledger.needs_issues(rule)
+            if not rule.needs_validation_override
+            or kind
+            in ("duplicate_option", "duplicate_across_groups", "singleton_option")
+        ]
+        self.assertFalse(
+            issues,
+            f"{dict(Counter(kind for _, kind, _ in issues))}\n"
+            + "\n".join(f"{key}: {kind}: {detail}" for key, kind, detail in issues),
+        )
+
+    def test_needs_matches_manual_layer_alias(self) -> None:
+        rule = pb.RuleEntry(words="Outside NWLL")
+        rule.needs.layers.add(name="Nwell", layer=21, datatype=0)
+        self.assertIn(("excluded_need", "Nwell"), ledger.needs_issues(rule))
+
+    def test_needs_exclusion_wording(self) -> None:
+        for words in (
+            "exempt Nwell",
+            "NOT Nwell",
+            "should NOT have Nwell",
+            "outside Nwell and DNWELL",
+        ):
+            rule = pb.RuleEntry(words=words)
+            rule.needs.layers.add(name="Nwell", layer=21, datatype=0)
+            self.assertIn(("excluded_need", "Nwell"), ledger.needs_issues(rule))
+            if "DNWELL" in words:
+                rule.needs.layers.add(name="DNWELL", layer=12, datatype=0)
+                self.assertIn(("excluded_need", "DNWELL"), ledger.needs_issues(rule))
+        rule = pb.RuleEntry(words="pwbmNotLOWVTID must be enclosed")
+        rule.needs.areas.append("areaid.lw")
+        self.assertIn(("excluded_need", "areaid.lw"), ledger.needs_issues(rule))
+
+    def test_needs_alternative_wording(self) -> None:
+        for words in (
+            "Nplus/Pplus",
+            "Nplus, Pplus",
+            "Nplus or Pplus",
+        ):
+            rule = pb.RuleEntry(words=words)
+            rule.needs.layers.add(name="Nplus", layer=32, datatype=0)
+            rule.needs.layers.add(name="Pplus", layer=31, datatype=0)
+            self.assertTrue(
+                any(
+                    kind == "all_of_alternative"
+                    for kind, _ in ledger.needs_issues(rule)
+                ),
+                words,
+            )
+        for words, names in (
+            ("Metal1–5", ("Metal1", "Metal2", "Metal3")),
+            ("met1-3", ("met1", "met2", "met3")),
+            ("Via1–4", ("Via1", "Via2", "Via3")),
+            ("Hdiff/Htap", ("diff", "tap")),
+        ):
+            rule = pb.RuleEntry(words=words)
+            for name in names:
+                rule.needs.layers.add(name=name, layer=1, datatype=0)
+            self.assertTrue(
+                any(
+                    kind == "all_of_alternative"
+                    for kind, _ in ledger.needs_issues(rule)
+                ),
+                words,
+            )
+
+    def test_flattening_each_any_of_group_is_detected(self) -> None:
+        data = coverage.ledger(PDK)
+        caught = total = 0
+        for rule in data.rules:
+            for index in range(len(rule.needs.any_of)):
+                total += 1
+                changed = pb.RuleEntry()
+                changed.CopyFrom(rule)
+                changed.ClearField("needs_validation_override")
+                group = changed.needs.any_of[index]
+                changed.needs.layers.extend(group.layers)
+                changed.needs.areas.extend(group.areas)
+                changed.needs.device_classes.extend(group.device_classes)
+                del changed.needs.any_of[index]
+                caught += bool(ledger.needs_issues(changed))
+        self.assertGreater(total, 0)
+        self.assertGreaterEqual(caught / total, 0.8, f"{caught}/{total} {PDK}")
+
     @unittest.skipUnless(PDK == "gf180mcuD", "GF geometry helper input purposes")
     def test_grid_and_angle_checks_skip_dummy_and_slot_purposes(self) -> None:
         config, resources = configuration(PDK), Resources.for_pdk(PDK)
@@ -588,6 +677,118 @@ class RulesTest(unittest.TestCase):
                 ValueError, "unread list and unset coverage differ"
             ):
                 ledger.validate_entries(data, config, pending)
+
+    def test_needs_reject_exemption_and_empty_choice(self) -> None:
+        original, config, pending = (
+            coverage.ledger(PDK),
+            configuration(PDK),
+            coverage.unread(PDK),
+        )
+        data = pb.RuleLedger()
+        data.CopyFrom(original)
+        rule = next(rule for rule in data.rules if rule.needs.any_of)
+        rule.needs.any_of.add()
+        with self.assertRaisesRegex(ValueError, "empty any-of group"):
+            ledger.validate_entries(data, config, pending)
+        data.CopyFrom(original)
+        rule = next(rule for rule in data.rules if rule.needs.layers)
+        rule.words += f" The following are exempt: {rule.needs.layers[0].name}"
+        with self.assertRaisesRegex(ValueError, "exemption layer"):
+            ledger.validate_entries(data, config, pending)
+
+    def test_needs_reject_contradictory_mutations(self) -> None:
+        original, config, pending = (
+            coverage.ledger(PDK),
+            configuration(PDK),
+            coverage.unread(PDK),
+        )
+        data = pb.RuleLedger()
+        data.CopyFrom(original)
+        rule = next(
+            rule
+            for rule in data.rules
+            if rule.needs.layers and not rule.needs_validation_override
+        )
+        rule.exemptions.append(rule.needs.layers[0].name)
+        with self.assertRaisesRegex(ValueError, "need_is_exemption"):
+            ledger.validate_entries(data, config, pending)
+
+        data.CopyFrom(original)
+        rule = next(
+            rule
+            for rule in data.rules
+            if rule.id == ("dnwell.3" if PDK == "sky130A" else "DF.4c")
+        )
+        rule.ClearField("exemptions")
+        if PDK == "sky130A":
+            rule.needs.layers.add(name="uhvi", layer=74, datatype=22)
+        else:
+            rule.needs.layers.add(name="DNWELL", layer=12, datatype=0)
+        with self.assertRaisesRegex(ValueError, "excluded_need"):
+            ledger.validate_entries(data, config, pending)
+
+        data.CopyFrom(original)
+        rule = next(
+            rule
+            for rule in data.rules
+            if rule.id == ("x.22" if PDK == "sky130A" else "SB.15a")
+        )
+        for layer in rule.needs.any_of[0].layers:
+            rule.needs.layers.add().CopyFrom(layer)
+        rule.needs.ClearField("any_of")
+        with self.assertRaisesRegex(ValueError, "all_of_alternative"):
+            ledger.validate_entries(data, config, pending)
+
+        data.CopyFrom(original)
+        rule = next(
+            rule
+            for rule in data.rules
+            if rule.needs.any_of and rule.needs.any_of[0].layers
+        )
+        group = rule.needs.any_of[0]
+        group.layers.add().CopyFrom(group.layers[0])
+        with self.assertRaisesRegex(ValueError, "duplicate_option"):
+            ledger.validate_entries(data, config, pending)
+
+        data.CopyFrom(original)
+        rule = next(
+            rule
+            for rule in data.rules
+            if rule.needs.any_of and rule.needs.any_of[0].layers
+        )
+        rule.needs.layers.add().CopyFrom(rule.needs.any_of[0].layers[0])
+        with self.assertRaisesRegex(ValueError, "duplicate_across_groups"):
+            ledger.validate_entries(data, config, pending)
+
+        data.CopyFrom(original)
+        rule = next(
+            rule
+            for rule in data.rules
+            if len(rule.needs.any_of) > 1 and rule.needs.any_of[0].layers
+        )
+        rule.needs.any_of[1].layers.add().CopyFrom(rule.needs.any_of[0].layers[0])
+        with self.assertRaisesRegex(ValueError, "duplicate_across_groups"):
+            ledger.validate_entries(data, config, pending)
+
+        data.CopyFrom(original)
+        rule = next(
+            rule
+            for rule in data.rules
+            if rule.needs.any_of and len(rule.needs.any_of[0].layers) > 1
+        )
+        del rule.needs.any_of[0].layers[1:]
+        rule.needs.any_of[0].ClearField("areas")
+        rule.needs.any_of[0].ClearField("device_classes")
+        with self.assertRaisesRegex(ValueError, "singleton_option"):
+            ledger.validate_entries(data, config, pending)
+
+        data.CopyFrom(original)
+        rule = next(rule for rule in data.rules if not rule.needs_validation_override)
+        rule.needs_validation_override = (
+            "This override has a reason but no current contradiction."
+        )
+        with self.assertRaisesRegex(ValueError, "unneeded needs validation override"):
+            ledger.validate_entries(data, config, pending)
 
     def test_padded_strings_fail(self) -> None:
         original, config, pending = (

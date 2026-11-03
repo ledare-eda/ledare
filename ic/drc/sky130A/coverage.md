@@ -107,8 +107,9 @@ not prove that its code detects a violation or checks a whole rule.
 Entries with fixtures name them; those fixtures are tested separately.
 Followed up distinguishes readings investigated further; scopes left
 unconfirmed during review await follow-up. It is not fixture evidence.
-Feature inventories describe scope, not a Boolean test of applicability.
-Users answer exceptions by rule in their own data and decide their own
+Needs list features that must all be present and groups from which at
+least one feature must be present; exemption contexts are separate. Users
+answer exceptions by rule in their own data and decide their own
 completeness.
 
 Counts below count entries with a case of each reason. An entry with
@@ -282,7 +283,7 @@ Deck own: full.
 
 Reading detail: Fixture method OwnTest.test_x1b in sky130A/own_test.py.
 
-Layers involved: LVS prune (84/44), areaid.cd (81/52), areaid.ce (81/2),
+At least one of: LVS prune (84/44), areaid.cd (81/52), areaid.ce (81/2),
 areaid.cr (81/51), areaid.de (81/23), areaid.dn (81/50), areaid.dt
 (81/11), areaid.ed (81/19), areaid.en (81/57), areaid.en20 (81/58),
 areaid.et (81/101), areaid.fe (81/3), areaid.ft (81/12), areaid.hl
@@ -347,8 +348,6 @@ tap:boundary (65/60), tap:label (65/5), target (76/44), text (83/44), tunm
 (69/44), via2:boundary (69/60), via3 (70/44), via3:boundary (70/60), via4
 (71/44), via4:boundary (71/60), via:boundary (68/60).
 
-Scope: Read the quoted rule for feature alternatives and exceptions.
-
 Interpretation: Value 0.005 um (the manual prints mm). The grid check
 handles cell variants, so off-grid placements are caught. errors.csv names
 capm by its mask, CTM1mk.
@@ -389,9 +388,7 @@ Deck own: partial.
 Reading detail: Drawn-edge fixtures in sky130A/own_magic_x_test.py;
 KLayout owns acute corners and ordinary cuts.
 
-Layers involved: diff (65/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: diff (65/20).
 
 Interpretation: Magic's reader turns non-Manhattan edges into split tiles
 (CIFMakeManhattanPath) and 'angles ... 90' flags every split tile;
@@ -439,9 +436,7 @@ Deck own: partial.
 Reading detail: Drawn-edge fixtures in sky130A/own_magic_x_test.py;
 KLayout owns acute corners and ordinary cuts.
 
-Layers involved: diff (65/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: diff (65/20).
 
 Interpretation: Magic's reader turns non-Manhattan edges into split tiles
 (CIFMakeManhattanPath) and 'angles ... 90' flags every split tile;
@@ -533,13 +528,10 @@ Deck own: partial.
 Reading detail: Drawn-edge fixtures in sky130A/own_magic_x_test.py;
 KLayout owns acute corners and ordinary cuts.
 
-Layers involved: areaid.en (81/57), capm (89/44), diff (65/20), li1
-(67/20), licon1 (66/44), mcon (67/44), poly (66/20), tap (65/44), via
-(68/44), via2 (69/44).
+At least one of: capm (89/44), li1 (67/20), licon1 (66/44), mcon (67/44),
+poly (66/20), tap (65/44), via (68/44), via2 (69/44).
 
-Areas involved: areaid.en.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+Exemption contexts: anchors, except inside areaid.en, inside areaid.en.
 
 Interpretation: KLayout rectLICON contains every LICON with SEAL=false;
 its non_rectangles output does not exempt precision-resistor slots.
@@ -731,7 +723,7 @@ Deck own: partial.
 
 Reading detail: Fixture method OwnTest.test_x3a in sky130A/own_test.py.
 
-Layers involved: LVS prune (84/44), areaid.cd (81/52), areaid.ce (81/2),
+At least one of: LVS prune (84/44), areaid.cd (81/52), areaid.ce (81/2),
 areaid.cr (81/51), areaid.de (81/23), areaid.dn (81/50), areaid.dt
 (81/11), areaid.ed (81/19), areaid.en (81/57), areaid.en20 (81/58),
 areaid.et (81/101), areaid.fe (81/3), areaid.ft (81/12), areaid.hl
@@ -797,8 +789,6 @@ tap:boundary (65/60), tap:label (65/5), target (76/44), text (83/44), tunm
 (69/44), via2:boundary (69/60), via3 (70/44), via3:boundary (70/60), via4
 (71/44), via4:boundary (71/60), via:boundary (68/60), rdl (74/20).
 
-Scope: Read the quoted rule for feature alternatives and exceptions.
-
 Upstream findings: sky-klayout-angles.
 
 ### x.5
@@ -826,12 +816,9 @@ Deck own: full.
 
 - Output: x.5. Source: sky130A/sections/geometry.drc:8.
 
-Layers involved: diff (65/20), diff:pin (65/16), li1 (67/20), li1:pin
-(67/16), met1 (68/20), met1:pin (68/16), met2 (69/20), met2:pin (69/16),
-met3 (70/20), met3:pin (70/16), met4 (71/20), met4:pin (71/16), met5
-(72/20), met5:pin (72/16), poly (66/20), poly:pin (66/16).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+At least one of: diff:pin (65/16), li1:pin (67/16), met1:pin (68/16),
+met2:pin (69/16), met3:pin (70/16), met4:pin (71/16), met5:pin (72/16),
+poly:pin (66/16).
 
 ### x.6
 
@@ -906,10 +893,9 @@ Deck own: full.
 
 - Output: x.10. Source: sky130A/sections/contacts.drc:13.
 
-Layers involved: diff (65/20), diff:res (65/13), licon1 (66/44), poly
-(66/20), poly:res (66/13).
+All required layers: licon1 (66/44).
 
-Scope: Read the quoted rule for feature alternatives and exceptions.
+At least one of: diff:res (65/13), poly:res (66/13).
 
 ### x.16
 
@@ -936,11 +922,7 @@ do not implement this requirement.
 
 Deck own: none.
 
-Layers involved: areaid.mt (81/10).
-
-Areas involved: areaid.mt.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: areaid.mt (81/10).
 
 Interpretation: KLayout flags every areaid.mt shape, stricter than the
 rule.
@@ -969,9 +951,7 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
-Layers involved: dnwell (64/18), nwell (64/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: dnwell (64/18).
 
 ### dnwell.5
 
@@ -1000,9 +980,7 @@ Deck own: full.
 Reading detail: Drawn DIFF and PSDM crossing fixture in
 own_magic_dnwell_test.py.
 
-Layers involved: diff (65/20), dnwell (64/18), psdm (94/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: dnwell (64/18).
 
 ### nwell.1
 
@@ -1029,9 +1007,7 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
-Layers involved: nwell (64/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: nwell (64/20).
 
 Interpretation: Magic's nwell also holds the nwell its reader grows 0.18
 um around every pfet gate (sky130A.tech:2647); that only adds area.
@@ -1061,9 +1037,7 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
-Layers involved: nwell (64/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: nwell (64/20).
 
 ### nwell.2b
 
@@ -1088,9 +1062,7 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
-Layers involved: nwell (64/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: nwell (64/20).
 
 Interpretation: No figure of its own: an unmerged gap under 1.27 um is a
 nwell.2a error.
@@ -1121,9 +1093,9 @@ Deck own: full.
 Reading detail: Fixture method OwnTest.test_magic_nwell4 in
 sky130A/own_test.py.
 
-Layers involved: licon1 (66/44), nwell (64/20), tap (65/44), uhvi (74/22).
+All required layers: licon1 (66/44), nwell (64/20), tap (65/44).
 
-Scope: Read the quoted rule for feature alternatives and exceptions.
+Exemption contexts: inside uhvi.
 
 Interpretation: Magic counts only an n-tap contact (nsc: licon on an n+
 tap under li), stricter than "licon on tap".
@@ -1161,11 +1133,9 @@ Deck own: full.
 Reading detail: Drawn-mask boundary and exemption fixtures in
 sky130A/own_magic_nwell_test.py.
 
-Layers involved: dnwell (64/18), nwell (64/20), uhvi (74/22).
+All required layers: dnwell (64/18), nwell (64/20).
 
-Areas involved: areaid.lw.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+Exemption contexts: inside uhvi, inside areaid.lw.
 
 Interpretation: Magic's message cites nwell.5a and 7 for what the manual
 calls nwell.5 and nwell.6. Follow-up: CIF nwell_missing is DNWELL grown
@@ -1211,9 +1181,9 @@ Deck own: partial.
 Reading detail: Drawn-mask boundary and exemption fixtures in
 sky130A/own_magic_nwell_test.py.
 
-Layers involved: dnwell (64/18), nwell (64/20), uhvi (74/22).
+All required layers: dnwell (64/18), nwell (64/20).
 
-Scope: Read the quoted rule for feature alternatives and exceptions.
+Exemption contexts: inside uhvi, outside uhvi.
 
 Upstream findings: sky-magic-nwell-name.
 
@@ -1254,9 +1224,7 @@ Deck own: full.
 Reading detail: Drawn-mask boundary and exemption fixtures in
 sky130A/own_magic_nwell_test.py.
 
-Layers involved: dnwell (64/18), nwell (64/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: dnwell (64/18), nwell (64/20).
 
 ### hvtp.1
 
@@ -1282,9 +1250,7 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
-Layers involved: hvtp (78/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: hvtp (78/44).
 
 ### hvtp.2
 
@@ -1310,9 +1276,7 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
-Layers involved: hvtp (78/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: hvtp (78/44).
 
 ### hvtp.4
 
@@ -1342,9 +1306,7 @@ Deck own: full.
 Reading detail: Drawn HVTP to ordinary PFET fixture in
 own_magic_hvtp_test.py.
 
-Layers involved: diff (65/20), hvtp (78/44), nwell (64/20), poly (66/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: hvtp (78/44).
 
 ### hvtr.1
 
@@ -1370,9 +1332,7 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
-Layers involved: hvtr (18/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: hvtr (18/20).
 
 ### hvtr.2
 
@@ -1401,9 +1361,7 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
-Layers involved: hvtp (78/44), hvtr (18/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: hvtp (78/44), hvtr (18/20).
 
 ### lvtn.1a
 
@@ -1429,9 +1387,7 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
-Layers involved: lvtn (125/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: lvtn (125/44).
 
 ### lvtn.2
 
@@ -1457,9 +1413,7 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
-Layers involved: lvtn (125/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: lvtn (125/44).
 
 ### lvtn.3a
 
@@ -1489,11 +1443,9 @@ Deck own: full.
 Reading detail: Drawn marker, gate and well fixtures in
 own_magic_lvtn_test.py.
 
-Layers involved: lvtn (125/44), uhvi (74/22).
+All required layers: lvtn (125/44).
 
-Areas involved: UHVI.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+Exemption contexts: inside uhvi.
 
 ### lvtn.3b
 
@@ -1523,9 +1475,7 @@ Deck own: full.
 Reading detail: Drawn marker, gate and well fixtures in
 own_magic_lvtn_test.py.
 
-Layers involved: lvtn (125/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: lvtn (125/44).
 
 ### lvtn.4b
 
@@ -1555,11 +1505,9 @@ Deck own: full.
 Reading detail: Drawn marker, gate and well fixtures in
 own_magic_lvtn_test.py.
 
-Layers involved: lvtn (125/44), uhvi (74/22).
+All required layers: lvtn (125/44).
 
-Areas involved: UHVI.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+Exemption contexts: inside uhvi.
 
 Interpretation: HVI-marked native 20 V gates use LVTN for a different
 device class; low-Vt gate enclosure excludes those gates and UHVI.
@@ -1590,9 +1538,7 @@ Deck own: full.
 Reading detail: Drawn marker, gate and well fixtures in
 own_magic_lvtn_test.py.
 
-Layers involved: hvtp (78/44), lvtn (125/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: hvtp (78/44), lvtn (125/44).
 
 ### lvtn.10
 
@@ -1621,9 +1567,7 @@ Deck own: full.
 Reading detail: Drawn marker, gate and well fixtures in
 own_magic_lvtn_test.py.
 
-Layers involved: lvtn (125/44), nwell (64/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: lvtn (125/44), nwell (64/20).
 
 ### ncm.1
 
@@ -1648,9 +1592,7 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
-Layers involved: ncm (92/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: ncm (92/44).
 
 ### ncm.2a
 
@@ -1676,9 +1618,7 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
-Layers involved: ncm (92/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: ncm (92/44).
 
 ### difftap.1
 
@@ -1712,9 +1652,7 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
-Layers involved: diff (65/20), tap (65/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+At least one of: diff (65/20), tap (65/44).
 
 ### difftap.2
 
@@ -1748,12 +1686,9 @@ Deck own: full.
 
 - Output: difftap.2. Source: sky130A/sections/magic_difftap.drc:6.
 
-Layers involved: areaid.sc (81/4), diff (65/20), poly (66/20), tap
-(65/44).
+All required layers: diff (65/20), poly (66/20).
 
-Areas involved: areaid.sc.
-
-Device classes involved: sky130_fd_pr__esd_nfet_01v8,
+At least one of: sky130_fd_pr__esd_nfet_01v8,
 sky130_fd_pr__esd_nfet_g5v0d10v5, sky130_fd_pr__esd_nfet_g5v0d10v5_nvt,
 sky130_fd_pr__esd_pfet_g5v0d10v5, sky130_fd_pr__nfet_01v8,
 sky130_fd_pr__nfet_01v8_lvt, sky130_fd_pr__nfet_03v3_nvt,
@@ -1768,7 +1703,7 @@ sky130_fd_pr__pfet_g5v0d10v5, sky130_fd_pr__pfet_g5v0d16v0,
 sky130_fd_pr__special_nfet_latch, sky130_fd_pr__special_nfet_pass,
 sky130_fd_pr__special_pfet_pass.
 
-Scope: Read the quoted rule for feature alternatives and exceptions.
+Exemption contexts: inside areaid.sc.
 
 ### difftap.2b
 
@@ -1799,12 +1734,10 @@ Deck own: full.
 
 - Output: difftap.2b. Source: sky130A/sections/magic_difftap.drc:8.
 
-Layers involved: areaid.sc (81/4), diff (65/20), poly (66/20), tap
+All required layers: areaid.sc (81/4), diff (65/20), poly (66/20), tap
 (65/44).
 
-Areas involved: areaid.sc.
-
-Device classes involved: sky130_fd_pr__esd_nfet_01v8,
+At least one of: sky130_fd_pr__esd_nfet_01v8,
 sky130_fd_pr__esd_nfet_g5v0d10v5, sky130_fd_pr__esd_nfet_g5v0d10v5_nvt,
 sky130_fd_pr__esd_pfet_g5v0d10v5, sky130_fd_pr__nfet_01v8,
 sky130_fd_pr__nfet_01v8_lvt, sky130_fd_pr__nfet_03v3_nvt,
@@ -1818,8 +1751,6 @@ sky130_fd_pr__pfet_20v0, sky130_fd_pr__pfet_extenddrain,
 sky130_fd_pr__pfet_g5v0d10v5, sky130_fd_pr__pfet_g5v0d16v0,
 sky130_fd_pr__special_nfet_latch, sky130_fd_pr__special_nfet_pass,
 sky130_fd_pr__special_pfet_pass.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
 
 Interpretation: Follow-up: allfetsspecial (line 354) contains scnfet,
 scpfet, scpfethvt and scnfetlvt; edge4way at 4773-4774 requires 360 nm.
@@ -1849,9 +1780,7 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
-Layers involved: diff (65/20), tap (65/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+At least one of: diff (65/20), tap (65/44).
 
 ### difftap.4
 
@@ -1884,9 +1813,7 @@ Deck own: full.
 Reading detail: Both ordinary drawn and same-doped UHVI cases are checked;
 fixture OwnMagicDifftapTest.
 
-Layers involved: diff (65/20), tap (65/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: diff (65/20), tap (65/44).
 
 ### difftap.5
 
@@ -1921,9 +1848,7 @@ Deck own: full.
 Reading detail: Both ordinary drawn and same-doped UHVI cases are checked;
 fixture OwnMagicDifftapTest.
 
-Layers involved: diff (65/20), tap (65/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: diff (65/20), tap (65/44).
 
 ### difftap.6
 
@@ -1955,9 +1880,7 @@ Deck own: full.
 Reading detail: Both ordinary drawn and same-doped UHVI cases are checked;
 fixture OwnMagicDifftapTest.
 
-Layers involved: diff (65/20), tap (65/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: diff (65/20), tap (65/44).
 
 Upstream findings: sky-magic-tap-enclosure.
 
@@ -2002,9 +1925,7 @@ Reading detail: Any nonzero ordinary or same-doped butt overhang fails
 difftap.6, including the former 0.125-to-0.130 um gap; detached edges are
 covered by difftap.3.
 
-Layers involved: diff (65/20), tap (65/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: diff (65/20), tap (65/44).
 
 Upstream findings: sky-magic-tap-enclosure.
 
@@ -2040,15 +1961,15 @@ Deck own: full.
 
 - Output: difftap.8. Source: sky130A/sections/magic_difftap.drc:32.
 
-Layers involved: diff (65/20), nwell (64/20), tap (65/44), uhvi (74/22).
+All required layers: nwell (64/20), diff (65/20).
 
-Device classes involved: sky130_fd_pr__esd_pfet_g5v0d10v5,
+At least one of: sky130_fd_pr__esd_pfet_g5v0d10v5,
 sky130_fd_pr__pfet_01v8, sky130_fd_pr__pfet_01v8_hvt,
 sky130_fd_pr__pfet_01v8_lvt, sky130_fd_pr__pfet_20v0,
 sky130_fd_pr__pfet_extenddrain, sky130_fd_pr__pfet_g5v0d10v5,
 sky130_fd_pr__pfet_g5v0d16v0, sky130_fd_pr__special_pfet_pass.
 
-Scope: Read the quoted rule for feature alternatives and exceptions.
+Exemption contexts: inside uhvi.
 
 Interpretation: A pfet drawn without nwell is still caught, as "P-tap
 spacing to N-well (diff/tap.11)" (sky130A.tech:4246): its source/drain
@@ -2084,9 +2005,9 @@ Deck own: full.
 
 Reading detail: Drawn-layer fixture in sky130A/own_test.py.
 
-Layers involved: diff (65/20), nwell (64/20), tap (65/44), uhvi (74/22).
+All required layers: nwell (64/20), diff (65/20).
 
-Device classes involved: sky130_fd_pr__esd_nfet_01v8,
+At least one of: sky130_fd_pr__esd_nfet_01v8,
 sky130_fd_pr__esd_nfet_g5v0d10v5, sky130_fd_pr__esd_nfet_g5v0d10v5_nvt,
 sky130_fd_pr__nfet_01v8, sky130_fd_pr__nfet_01v8_lvt,
 sky130_fd_pr__nfet_03v3_nvt, sky130_fd_pr__nfet_05v0_nvt,
@@ -2096,7 +2017,7 @@ sky130_fd_pr__nfet_extenddrain, sky130_fd_pr__nfet_g11v0d16v0,
 sky130_fd_pr__nfet_g5v0d10v5, sky130_fd_pr__nfet_g5v0d16v0,
 sky130_fd_pr__special_nfet_latch, sky130_fd_pr__special_nfet_pass.
 
-Scope: Read the quoted rule for feature alternatives and exceptions.
+Exemption contexts: inside uhvi.
 
 Interpretation: n+ diff wholly inside nwell is read as an n-tap, which the
 rule (a spacing) does not cover either.
@@ -2129,9 +2050,9 @@ Deck own: full.
 
 Reading detail: Drawn-layer fixture in sky130A/own_test.py.
 
-Layers involved: diff (65/20), nwell (64/20), tap (65/44), uhvi (74/22).
+All required layers: nwell (64/20), tap (65/44).
 
-Scope: Read the quoted rule for feature alternatives and exceptions.
+Exemption contexts: inside uhvi.
 
 ### difftap.11
 
@@ -2159,9 +2080,9 @@ Deck own: full.
 
 Reading detail: Drawn-layer fixture in sky130A/own_test.py.
 
-Layers involved: diff (65/20), nwell (64/20), tap (65/44), uhvi (74/22).
+All required layers: nwell (64/20), tap (65/44).
 
-Scope: Read the quoted rule for feature alternatives and exceptions.
+Exemption contexts: inside uhvi.
 
 ### tunm.1
 
@@ -2187,9 +2108,7 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
-Layers involved: tunm (80/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: tunm (80/20).
 
 Interpretation: KLayout MR_tunm.CON.1 at lines 460-463 rejects any TUNM
 use; this prohibition is recorded separately from the rule-specific
@@ -2219,9 +2138,7 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
-Layers involved: tunm (80/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: tunm (80/20).
 
 Interpretation: KLayout MR_tunm.CON.1 at lines 460-463 rejects any TUNM
 use; this prohibition is recorded separately from the rule-specific
@@ -2258,9 +2175,7 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
-Layers involved: tunm (80/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: tunm (80/20).
 
 Interpretation: KLayout MR_tunm.CON.1 at lines 460-463 rejects any TUNM
 use; this prohibition is recorded separately from the rule-specific
@@ -2291,9 +2206,7 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
-Layers involved: poly (66/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: poly (66/20).
 
 Interpretation: Magic's allpoly includes FET tiles, poly contacts and
 resistor poly (xhrpoly, xpc)
@@ -2329,9 +2242,7 @@ Reading detail: The model-bin output owns ordinary rectangles; this output
 owns specially marked drawn gates. Nonrectangular gates are already
 reported by poly.10 or poly.11.
 
-Layers involved: diff (65/20), lvtn (125/44), poly (66/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: diff (65/20), lvtn (125/44), poly (66/20).
 
 Interpretation: Follow-up: pfetlvt is derived from PFET area AND LVTN
 (2631-2633); width at 4781 requires 350 nm.
@@ -2362,9 +2273,7 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
-Layers involved: poly (66/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: poly (66/20).
 
 Interpretation: errors.csv r519 (across COREID) doesn't apply
 
@@ -2396,9 +2305,7 @@ Deck own: full.
 
 Reading detail: Drawn-layer fixture in sky130A/own_test.py.
 
-Layers involved: poly (66/20), poly:res (66/13).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: poly (66/20), poly:res (66/13).
 
 Interpretation: KLayout's 'poly.3' misnames poly.c2
 
@@ -2430,9 +2337,7 @@ Deck own: full.
 
 - Output: poly.4. Source: sky130A/sections/magic_poly.drc:4.
 
-Layers involved: diff (65/20), poly (66/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: diff (65/20), poly (66/20).
 
 Interpretation: Magic measures every edge, corners included except at FETs
 (corner_ok allfets): stricter than 'parallel edges only'
@@ -2463,9 +2368,7 @@ Deck own: full.
 
 - Output: poly.5. Source: sky130A/sections/magic_poly.drc:6.
 
-Layers involved: poly (66/20), tap (65/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: poly (66/20), tap (65/44).
 
 ### poly.6
 
@@ -2493,9 +2396,7 @@ Deck own: full.
 
 - Output: poly.6. Source: sky130A/sections/magic_poly.drc:19.
 
-Layers involved: diff (65/20), poly (66/20), tap (65/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: diff (65/20), poly (66/20), tap (65/44).
 
 ### poly.7
 
@@ -2523,9 +2424,7 @@ Deck own: full.
 
 - Output: poly.7. Source: sky130A/sections/magic_poly.drc:22.
 
-Layers involved: diff (65/20), poly (66/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: diff (65/20), poly (66/20).
 
 ### poly.8
 
@@ -2553,9 +2452,7 @@ Deck own: full.
 
 - Output: poly.8. Source: sky130A/sections/magic_poly.drc:25.
 
-Layers involved: diff (65/20), poly (66/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: diff (65/20), poly (66/20).
 
 ### poly.9
 
@@ -2590,9 +2487,7 @@ Deck own: full.
 
 Reading detail: Fixture method OwnTest.test_poly9 in sky130A/own_test.py.
 
-Layers involved: diff (65/20), poly (66/20), tap (65/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: poly (66/20).
 
 Interpretation: The own check measures the manual's 0.480 um spacing from
 resistor poly to all poly and active, including neighbouring strips.
@@ -2624,9 +2519,7 @@ Deck own: full.
 
 - Output: poly.10. Source: sky130A/sections/magic_poly.drc:35.
 
-Layers involved: diff (65/20), poly (66/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: diff (65/20), poly (66/20).
 
 Interpretation: Message names poly.11
 
@@ -2654,9 +2547,7 @@ Deck own: full.
 
 - Output: poly.11. Source: sky130A/sections/magic_poly.drc:29.
 
-Layers involved: diff (65/20), poly (66/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: diff (65/20), poly (66/20).
 
 Upstream findings: sky-magic-poly10-name.
 
@@ -2687,12 +2578,9 @@ Deck own: full.
 
 - Output: poly.12. Source: sky130A/sections/geometry.drc:62.
 
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44), uhvi (74/22).
+All required layers: poly (66/20), tap (65/44).
 
-Device classes involved: s8fgvr_n_fg2.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+Exemption contexts: inside uhvi, s8fgvr_n_fg2 and gated_npn cells.
 
 ### rpm.1a
 
@@ -2719,9 +2607,7 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
-Layers involved: rpm (86/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: rpm (86/20).
 
 Interpretation: Magic's cifwidth runs on rpm_generate (sky130A.tech:1745):
 the resistor body and heads grown 0.2, OR the drawn RPM, which `gds
@@ -2753,12 +2639,9 @@ Deck own: full.
 
 Reading detail: Fixture method OwnTest.test_rpm1g in sky130A/own_test.py.
 
-Layers involved: li1 (67/20), licon1 (66/44), poly (66/20), poly:res
-(66/13), psdm (94/20), rpm (86/20).
+All required layers: licon1 (66/44).
 
-Device classes involved: sky130_fd_pr__res_high_po_0p35.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required device classes: sky130_fd_pr__res_high_po_0p35.
 
 ### rpm.2
 
@@ -2784,9 +2667,7 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
-Layers involved: rpm (86/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: rpm (86/20).
 
 Interpretation: Magic's cifspacing runs on rpm_generate (generated OR
 drawn RPM). errors.csv files the check as urpm.2 (r1046)
@@ -2815,10 +2696,7 @@ Deck own: full.
 
 Reading detail: Fixture method OwnTest.test_rpm3 in sky130A/own_test.py.
 
-Layers involved: poly (66/20), poly:res (66/13), psdm (94/20), rpm
-(86/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: poly:res (66/13).
 
 Interpretation: errors.csv files the 0.2 enclosure as urpm.3 (r1047) and
 'must be enclosed' as rpm.3 (r1048). Poly res id outside RPM is read as
@@ -2848,10 +2726,7 @@ Deck own: full.
 
 Reading detail: Fixture method OwnTest.test_rpm4 in sky130A/own_test.py.
 
-Layers involved: poly (66/20), poly:res (66/13), psdm (94/20), rpm
-(86/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: poly:res (66/13).
 
 ### rpm.5
 
@@ -2877,10 +2752,7 @@ Deck own: full.
 
 Reading detail: Fixture method OwnTest.test_rpm5 in sky130A/own_test.py.
 
-Layers involved: npc (95/20), poly (66/20), poly:res (66/13), psdm
-(94/20), rpm (86/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: poly:res (66/13).
 
 ### rpm.6
 
@@ -2914,9 +2786,7 @@ Deck own: full.
 
 Reading detail: Fixture method OwnTest.test_rpm6 in sky130A/own_test.py.
 
-Layers involved: nsdm (93/44), rpm (86/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: nsdm (93/44), rpm (86/20).
 
 Interpretation: The own deck now measures drawn NSDM at N+ active too,
 retaining independent pairs on the same RPM.
@@ -2950,9 +2820,7 @@ Deck own: full.
 
 - Output: rpm.7. Source: sky130A/sections/magic_rpm.drc:6.
 
-Layers involved: poly (66/20), rpm (86/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: poly (66/20), rpm (86/20).
 
 ### rpm.8
 
@@ -2980,9 +2848,7 @@ Deck own: full.
 
 - Output: rpm.8. Source: sky130A/sections/magic_rpm.drc:12.
 
-Layers involved: poly (66/20), rpm (86/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: poly (66/20), rpm (86/20).
 
 ### rpm.9
 
@@ -3010,10 +2876,7 @@ Deck own: full.
 
 - Output: rpm.9. Source: sky130A/sections/magic_rpm.drc:19.
 
-Layers involved: hvntm (125/20), poly (66/20), poly:res (66/13), psdm
-(94/20), rpm (86/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: hvntm (125/20), poly:res (66/13).
 
 ### varac.1
 
@@ -3041,13 +2904,9 @@ Deck own: full.
 Reading detail: Drawn POLY/TAP/NWELL fixture in own_magic_varac_test.py;
 HVT varactors are included.
 
-Layers involved: hvtp (78/44), lvtn (125/44), nwell (64/20), poly (66/20),
-tap (65/44).
+All required layers: nwell (64/20), poly (66/20), tap (65/44).
 
-Device classes involved: sky130_fd_pr__cap_var_lvt,
-sky130_fd_pr__cap_var_hvt.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+Exemption contexts: inside hvi, inside areaid.ce.
 
 Interpretation: The own predicate reconstructs Var_channel from drawn
 POLY, TAP and NWELL outside HVI/core, without requiring Magic device-type
@@ -3079,13 +2938,9 @@ Deck own: full.
 Reading detail: Drawn POLY/TAP/NWELL fixture in own_magic_varac_test.py;
 HVT varactors are included.
 
-Layers involved: hvtp (78/44), lvtn (125/44), nwell (64/20), poly (66/20),
-tap (65/44).
+All required layers: nwell (64/20), poly (66/20), tap (65/44).
 
-Device classes involved: sky130_fd_pr__cap_var_lvt,
-sky130_fd_pr__cap_var_hvt.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+Exemption contexts: inside hvi, inside areaid.ce.
 
 Interpretation: The own predicate reconstructs Var_channel from drawn
 POLY, TAP and NWELL outside HVI/core, without requiring Magic device-type
@@ -3117,13 +2972,10 @@ Deck own: full.
 Reading detail: Drawn POLY/TAP/NWELL fixture in own_magic_varac_test.py;
 HVT varactors are included.
 
-Layers involved: hvtp (78/44), lvtn (125/44), nwell (64/20), poly (66/20),
-tap (65/44).
+All required layers: nwell (64/20), poly (66/20), tap (65/44), hvtp
+(78/44).
 
-Device classes involved: sky130_fd_pr__cap_var_lvt,
-sky130_fd_pr__cap_var_hvt.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+Exemption contexts: inside hvi, inside areaid.ce.
 
 ### varac.4
 
@@ -3151,13 +3003,10 @@ Deck own: full.
 Reading detail: Drawn POLY/TAP/NWELL fixture in own_magic_varac_test.py;
 HVT varactors are included.
 
-Layers involved: licon (66/44), hvtp (78/44), lvtn (125/44), nwell
-(64/20), poly (66/20), tap (65/44).
+All required layers: nwell (64/20), poly (66/20), tap (65/44), licon1
+(66/44).
 
-Device classes involved: sky130_fd_pr__cap_var_lvt,
-sky130_fd_pr__cap_var_hvt.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+Exemption contexts: inside hvi, inside areaid.ce.
 
 ### varac.5
 
@@ -3185,13 +3034,9 @@ Deck own: full.
 Reading detail: Drawn POLY/TAP/NWELL fixture in own_magic_varac_test.py;
 HVT varactors are included.
 
-Layers involved: hvtp (78/44), lvtn (125/44), nwell (64/20), poly (66/20),
-tap (65/44).
+All required layers: nwell (64/20), poly (66/20), tap (65/44).
 
-Device classes involved: sky130_fd_pr__cap_var_lvt,
-sky130_fd_pr__cap_var_hvt.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+Exemption contexts: inside hvi, inside areaid.ce.
 
 Upstream findings: sky-magic-varactor-hvt-scope.
 
@@ -3222,13 +3067,10 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: KLayout difftap.3 already checks this raw TAP
 spacing; no own duplicate is emitted.
 
-Layers involved: hvtp (78/44), lvtn (125/44), nwell (64/20), poly (66/20),
-tap (65/44).
+All required layers: nwell (64/20), poly (66/20), tap (65/44), diff
+(65/20).
 
-Device classes involved: sky130_fd_pr__cap_var_lvt,
-sky130_fd_pr__cap_var_hvt.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+Exemption contexts: inside hvi, inside areaid.ce.
 
 Interpretation: The configured KLayout difftap.3 checks raw TAP spacing at
 0.270 um, including the varactor TAP regardless of imported device type or
@@ -3258,13 +3100,10 @@ Deck own: full.
 Reading detail: Drawn POLY/TAP/NWELL fixture in own_magic_varac_test.py;
 HVT varactors are included.
 
-Layers involved: psdm (94/20), diff (65/20), hvtp (78/44), lvtn (125/44),
-nwell (64/20), poly (66/20), tap (65/44).
+All required layers: nwell (64/20), poly (66/20), tap (65/44), diff
+(65/20).
 
-Device classes involved: sky130_fd_pr__cap_var_lvt,
-sky130_fd_pr__cap_var_hvt.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+Exemption contexts: inside hvi, inside areaid.ce.
 
 Upstream findings: sky-magic-varactor-hvt-scope.
 
@@ -3300,11 +3139,7 @@ Deck own: full.
 Reading detail: Drawn-mask width and spacing fixtures in
 sky130A/own_magic_photo_test.py.
 
-Layers involved: areaid.po (81/81), dnwell (64/18).
-
-Device classes involved: sky130_fd_pr__photodiode.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__photodiode.
 
 Upstream findings: sky-magic-photo-width-maximum.
 
@@ -3339,11 +3174,7 @@ Deck own: full.
 Reading detail: Drawn-mask width and spacing fixtures in
 sky130A/own_magic_photo_test.py.
 
-Layers involved: areaid.po (81/81), dnwell (64/18).
-
-Device classes involved: sky130_fd_pr__photodiode.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__photodiode.
 
 ### photo.4
 
@@ -3376,11 +3207,9 @@ Deck own: full.
 Reading detail: Drawn-mask width and spacing fixtures in
 sky130A/own_magic_photo_test.py.
 
-Layers involved: areaid.po (81/81), dnwell (64/18), nwell (64/20).
+All required layers: dnwell (64/18).
 
-Device classes involved: sky130_fd_pr__photodiode.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__photodiode.
 
 ### n/psd.1
 
@@ -3414,9 +3243,7 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
-Layers involved: nsdm (93/44), psdm (94/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: nsdm (93/44), psdm (94/20).
 
 Interpretation: KLayout's names are swapped against the manual: its
 nsdm.2/psdm.2 are width (n/psd.1), its nsdm.1/psdm.1 spacing (n/psd.2).
@@ -3453,9 +3280,7 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
-Layers involved: nsdm (93/44), psdm (94/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: nsdm (93/44), psdm (94/20).
 
 ### n/psd.3
 
@@ -3483,9 +3308,7 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
-Layers involved: nsdm (93/44), psdm (94/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: nsdm (93/44), psdm (94/20).
 
 ### n/psd.5a
 
@@ -3513,9 +3336,7 @@ Reading detail: Drawn diffusion-implant margin, including P+ diffusion in
 UHVI. Missing implant is reported separately. Fixtures OwnTest.test_npsd5a
 and test_npsd5a_uhvi.
 
-Layers involved: diff (65/20), nsdm (93/44), psdm (94/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: diff (65/20), nsdm (93/44), psdm (94/20).
 
 ### n/psd.5b
 
@@ -3544,9 +3365,7 @@ Deck own: partial.
 Reading detail: Drawn tap-implant margin; missing implant is reported
 separately. Fixture OwnTest.test_npsd5b.
 
-Layers involved: nsdm (93/44), psdm (94/20), tap (65/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: nsdm (93/44), psdm (94/20), tap (65/44).
 
 ### n/psd.7
 
@@ -3582,9 +3401,11 @@ shared diff/tap edges are removed by merging active first.
 
 Reading detail: Fixture method OwnTest.test_npsd7 in sky130A/own_test.py.
 
-Layers involved: diff (65/20), nsdm (93/44), psdm (94/20), tap (65/44).
+All of these groups must hold, each with at least one option:
 
-Scope: Read the quoted rule for feature alternatives and exceptions.
+Group 1, at least one of: nsdm (93/44), psdm (94/20).
+
+Group 2, at least one of: diff (65/20), tap (65/44).
 
 Interpretation: Drawn implant to opposite-implant active at 0.130 um;
 shared diff/tap edges are removed by merging active first.
@@ -3632,9 +3453,11 @@ while KLayout checks overlap on diff.
 
 Reading detail: Fixture method OwnTest.test_npsd8 in sky130A/own_test.py.
 
-Layers involved: diff (65/20), nsdm (93/44), psdm (94/20), tap (65/44).
+All of these groups must hold, each with at least one option:
 
-Scope: Read the quoted rule for feature alternatives and exceptions.
+Group 1, at least one of: nsdm (93/44), psdm (94/20).
+
+Group 2, at least one of: diff (65/20), tap (65/44).
 
 Interpretation: The own deck checks double implant on both tap dopings,
 while KLayout checks overlap on diff.
@@ -3665,9 +3488,7 @@ Deck own: full.
 
 - Output: n/psd.10a. Source: sky130A/sections/implants.drc:95.
 
-Layers involved: nsdm (93/44), psdm (94/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: nsdm (93/44), psdm (94/20).
 
 ### n/psd.10b
 
@@ -3693,9 +3514,7 @@ Deck own: full.
 
 - Output: n/psd.10b. Source: sky130A/sections/implants.drc:97.
 
-Layers involved: nsdm (93/44), psdm (94/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: nsdm (93/44), psdm (94/20).
 
 ### n/psd.11
 
@@ -3721,9 +3540,7 @@ Deck own: full.
 
 - Output: n/psd.11. Source: sky130A/sections/implants.drc:100.
 
-Layers involved: nsdm (93/44), psdm (94/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: nsdm (93/44), psdm (94/20).
 
 ### npc.1
 
@@ -3749,9 +3566,7 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
-Layers involved: npc (95/20), poly (66/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: npc (95/20).
 
 ### npc.2
 
@@ -3777,9 +3592,7 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
-Layers involved: npc (95/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: npc (95/20).
 
 ### npc.3
 
@@ -3804,9 +3617,7 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
-Layers involved: npc (95/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: npc (95/20).
 
 ### npc.4
 
@@ -3837,9 +3648,7 @@ Deck own: full.
 
 - Output: npc.4. Source: sky130A/sections/contacts.drc:51.
 
-Layers involved: diff (65/20), npc (95/20), poly (66/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: diff (65/20), npc (95/20), poly (66/20).
 
 ### npc.5
 
@@ -3877,9 +3686,7 @@ adjacent short slot ends only where the remaining NPC gap would be below
 
 Reading detail: Fixture method OwnTest.test_npc5 in sky130A/own_test.py.
 
-Layers involved: licon1 (66/44), npc (95/20), poly (66/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: licon1 (66/44), npc (95/20), poly (66/20).
 
 Interpretation: Maximum 0.095 um enclosure on drawn NPC; merge between
 adjacent short slot ends only where the remaining NPC gap would be below
@@ -3917,10 +3724,9 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
-Layers involved: licon1 (66/44), poly (66/20), poly:res (66/13), psdm
-(94/20), rpm (86/20).
+All required layers: licon1 (66/44).
 
-Scope: Read the quoted rule for feature alternatives and exceptions.
+Exemption contexts: licons inside precision resistors.
 
 Interpretation: KLayout's licon.1 flags every edge != 0.17 of licons
 outside prec_resistor; licon.1_c flags non-rectangles
@@ -3951,10 +3757,7 @@ Deck own: full.
 
 - Output: licon.1b. Source: sky130A/sections/contacts.drc:62.
 
-Layers involved: licon1 (66/44), poly (66/20), poly:res (66/13), psdm
-(94/20), rpm (86/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: licon1 (66/44), poly:res (66/13).
 
 Interpretation: All rectangular licons on the precision-resistor poly in
 PSDM and RPM/URPM except exact 0.170 um squares are width-checked,
@@ -3987,10 +3790,7 @@ Deck own: full.
 
 - Output: licon.1c. Source: sky130A/sections/contacts.drc:64.
 
-Layers involved: licon1 (66/44), poly (66/20), poly:res (66/13), psdm
-(94/20), rpm (86/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: licon1 (66/44), poly:res (66/13).
 
 Interpretation: All rectangular licons on the precision-resistor poly in
 PSDM and RPM/URPM except exact 0.170 um squares are length-checked,
@@ -4035,9 +3835,7 @@ sky130A/sections/magic_extra.drc:29.
 Reading detail: Core square cuts below 0.165 um use licon.c3; the
 0.165-0.170 um interval preserves Magic's stricter geometric proxy.
 
-Layers involved: licon1 (66/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: licon1 (66/44).
 
 Interpretation: KLayout MR_licon.SP.1 covers periphery only. The own deck
 holds the core interval Magic checked; the 0.165-0.170 um proxy is
@@ -4073,9 +3871,7 @@ Deck own: full.
 Reading detail: Fixture method OwnTest.test_licon2b in
 sky130A/own_test.py.
 
-Layers involved: licon1 (66/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: licon1 (66/44).
 
 Interpretation: errors.csv r743
 
@@ -4115,9 +3911,7 @@ short-to-short edges remain licon.2b.
 Reading detail: Fixture method OwnTest.test_licon2c in
 sky130A/own_test.py.
 
-Layers involved: licon1 (66/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: licon1 (66/44).
 
 Interpretation: Long-to-long and long-to-short slot edges at 0.510 um;
 short-to-short edges remain licon.2b.
@@ -4151,9 +3945,7 @@ Deck own: full.
 Reading detail: Fixture method OwnTest.test_licon2d in
 sky130A/own_test.py.
 
-Layers involved: licon1 (66/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: licon1 (66/44).
 
 Interpretation: errors.csv r745
 
@@ -4188,9 +3980,7 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
-Layers involved: licon1 (66/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: licon1 (66/44).
 
 Interpretation: errors.csv r713-r715 check only ring licons; KLayout
 defines ring licons only under SEAL (sky130A_mr.drc:738) and checks none
@@ -4219,10 +4009,9 @@ Deck own: full.
 
 - Output: licon.4. Source: sky130A/sections/contacts.drc:18.
 
-Layers involved: diff (65/20), li1 (67/20), licon1 (66/44), poly (66/20),
-tap (65/44).
+All required layers: li1 (67/20), licon1 (66/44).
 
-Scope: Read the quoted rule for feature alternatives and exceptions.
+At least one of: diff (65/20), poly (66/20), tap (65/44).
 
 ### licon.5a
 
@@ -4250,9 +4039,7 @@ Deck own: full.
 
 - Output: licon.5a. Source: sky130A/sections/magic_licon.drc:5.
 
-Layers involved: diff (65/20), licon1 (66/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: diff (65/20), licon1 (66/44).
 
 ### licon.5b
 
@@ -4280,9 +4067,7 @@ Deck own: full.
 
 - Output: licon.5b. Source: sky130A/sections/magic_licon.drc:18.
 
-Layers involved: diff (65/20), licon1 (66/44), tap (65/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: diff (65/20), licon1 (66/44), tap (65/44).
 
 ### licon.5c
 
@@ -4310,9 +4095,7 @@ Deck own: full.
 
 - Output: licon.5c. Source: sky130A/sections/magic_licon.drc:11.
 
-Layers involved: diff (65/20), licon1 (66/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: diff (65/20), licon1 (66/44).
 
 Interpretation: Magic's 'directional' surround requires the figure on at
 least one side of every corner (DRCtech.c drcSurround), i.e. one of two
@@ -4355,9 +4138,7 @@ Deck own: full.
 
 - Output: licon.6. Source: sky130A/sections/magic_licon.drc:24.
 
-Layers involved: licon1 (66/44), tap (65/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: licon1 (66/44), tap (65/44).
 
 Upstream findings: sky-klayout-licon6-name.
 
@@ -4387,9 +4168,7 @@ Deck own: full.
 
 - Output: licon.7. Source: sky130A/sections/magic_licon.drc:30.
 
-Layers involved: licon1 (66/44), tap (65/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: licon1 (66/44), tap (65/44).
 
 Interpretation: Magic counts abutting diffusion as surround, which matches
 the manual's 'isolated tap'
@@ -4420,9 +4199,7 @@ Deck own: full.
 
 - Output: licon.8. Source: sky130A/sections/magic_licon.drc:34.
 
-Layers involved: licon1 (66/44), poly (66/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: licon1 (66/44), poly (66/20).
 
 ### licon.8a
 
@@ -4450,9 +4227,7 @@ Deck own: full.
 
 - Output: licon.8a. Source: sky130A/sections/magic_licon.drc:38.
 
-Layers involved: licon1 (66/44), poly (66/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: licon1 (66/44), poly (66/20).
 
 ### licon.9
 
@@ -4491,9 +4266,9 @@ Deck own: full.
 
 Reading detail: Fixture method OwnTest.test_licon9 in sky130A/own_test.py.
 
-Layers involved: licon1 (66/44), poly (66/20), psdm (94/20), rpm (86/20).
+All required layers: licon1 (66/44), poly (66/20), psdm (94/20).
 
-Scope: Read the quoted rule for feature alternatives and exceptions.
+Exemption contexts: outside rpm.
 
 Interpretation: The own deck measures drawn PSDM outside RPM, including P+
 active, and retains independent pairs on the same contact.
@@ -4528,10 +4303,10 @@ Deck own: full.
 
 - Output: licon.10. Source: sky130A/sections/magic_licon.drc:61.
 
-Layers involved: diff (65/20), hvi (75/20), licon1 (66/44), nwell (64/20),
-poly (66/20), tap (65/44).
+All required layers: licon1 (66/44), nwell (64/20), poly (66/20), tap
+(65/44).
 
-Scope: Read the quoted rule for feature alternatives and exceptions.
+Exemption contexts: inside hvi, inside areaid.ce.
 
 Interpretation: Follow-up: nsc varactor,varhvt at 4484-4485 and mvnsc
 mvvar at 4486-4487 require 250 nm.
@@ -4567,16 +4342,10 @@ Deck own: full.
 
 - Output: licon.11. Source: sky130A/sections/magic_licon.drc:77.
 
-Layers involved: areaid.sc (81/4), diff (65/20), licon1 (66/44), poly
-(66/20), tap (65/44).
+All required layers: diff (65/20), licon1 (66/44), poly (66/20).
 
-Areas involved: areaid.sc.
-
-Device classes involved: s8fs_gwdlvx4, s8fs_gwdlvx8, s8fs_hvrsw264,
-s8fs_hvrsw520, s8fs_hvrsw8, s8fs_hvrsw_x4, s8fs_rdec264, s8fs_rdec32,
-s8fs_rdec520, s8fs_rdec8, s8fs_rdecdrv.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+Exemption contexts: FETs inside areaid.sc, listed s8fs* cells in s8spf-10r
+flow.
 
 Interpretation: Tap licons are held farther by poly.6 (0.3) and
 diff/tap.3; a licon over a gate is touching_illegal
@@ -4614,12 +4383,10 @@ Deck own: full.
 
 - Output: licon.11c. Source: sky130A/sections/magic_licon.drc:89.
 
-Layers involved: diff (65/20), licon1 (66/44), poly (66/20), tap (65/44).
+All required layers: diff (65/20), licon1 (66/44), poly (66/20).
 
-Device classes involved: s8fs_gwdlvx4, s8fs_gwdlvx8, s8fs_hvrsw264,
-s8fs_hvrsw520, s8fs_hvrsw8, s8fs_hvrsw_x4.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+At least one of: s8fs_gwdlvx4, s8fs_gwdlvx8, s8fs_hvrsw264, s8fs_hvrsw520,
+s8fs_hvrsw8, s8fs_hvrsw_x4.
 
 ### licon.11d
 
@@ -4654,12 +4421,10 @@ Deck own: full.
 
 - Output: licon.11d. Source: sky130A/sections/magic_licon.drc:98.
 
-Layers involved: diff (65/20), licon1 (66/44), poly (66/20), tap (65/44).
+All required layers: diff (65/20), licon1 (66/44), poly (66/20).
 
-Device classes involved: s8fs_rdec264, s8fs_rdec32, s8fs_rdec520,
-s8fs_rdec8, s8fs_rdecdrv.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+At least one of: s8fs_rdec264, s8fs_rdec32, s8fs_rdec520, s8fs_rdec8,
+s8fs_rdecdrv.
 
 ### licon.13
 
@@ -4693,9 +4458,9 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
-Layers involved: diff (65/20), licon1 (66/44), npc (95/20), tap (65/44).
+All required layers: licon1 (66/44), npc (95/20).
 
-Scope: Read the quoted rule for feature alternatives and exceptions.
+At least one of: diff (65/20), tap (65/44).
 
 ### licon.14
 
@@ -4726,9 +4491,9 @@ Deck own: full.
 Reading detail: Fixture method OwnTest.test_magic_licon14 in
 sky130A/own_test.py.
 
-Layers involved: diff (65/20), licon1 (66/44), poly (66/20), tap (65/44).
+All required layers: licon1 (66/44), poly (66/20).
 
-Scope: Read the quoted rule for feature alternatives and exceptions.
+At least one of: diff (65/20), tap (65/44).
 
 ### licon.15
 
@@ -4757,9 +4522,7 @@ Deck own: partial.
 
 - Output: licon.15. Source: sky130A/sections/contacts.drc:43.
 
-Layers involved: licon1 (66/44), npc (95/20), poly (66/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: licon1 (66/44), npc (95/20), poly (66/20).
 
 ### licon.16
 
@@ -4791,12 +4554,9 @@ Reading detail: Source diffusion is a drawn diff piece outside poly
 abutting a tap in the same well; UHVI is excluded. Fixture method
 OwnTest.test_licon16 in sky130A/own_test.py.
 
-Layers involved: areaid.ce (81/2), diff (65/20), licon1 (66/44), poly
-(66/20), tap (65/44), uhvi (74/22).
+At least one of: diff (65/20), tap (65/44).
 
-Areas involved: areaid.ce.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+Exemption contexts: inside uhvi.
 
 Interpretation: Deck bug in sky130A.tech: the seed should be the tap
 contacts (psc, nsc), as nwell_with_tap's is
@@ -4826,9 +4586,9 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
-Layers involved: diff (65/20), licon1 (66/44), poly (66/20), tap (65/44).
+All required layers: licon1 (66/44), poly (66/20).
 
-Scope: Read the quoted rule for feature alternatives and exceptions.
+At least one of: diff (65/20), tap (65/44).
 
 Interpretation: Magic reads such a licon as a diff/tap contact beside a
 FET or poly contact (touching_illegal), so licon.11/licon.14 fire
@@ -4863,12 +4623,7 @@ Deck own: partial.
 
 - Output: licon.18. Source: sky130A/sections/contacts.drc:40.
 
-Layers involved: areaid.ce (81/2), licon1 (66/44), npc (95/20), poly
-(66/20).
-
-Areas involved: areaid.ce.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: areaid.ce (81/2), licon1 (66/44), poly (66/20).
 
 ### ct.1
 
@@ -4906,9 +4661,7 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
-Layers involved: mcon (67/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: mcon (67/44).
 
 Interpretation: Magic's message names mcon.1
 
@@ -4940,9 +4693,7 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
-Layers involved: mcon (67/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: mcon (67/44).
 
 ### ct.3
 
@@ -4978,9 +4729,7 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
-Layers involved: mcon (67/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: mcon (67/44).
 
 Interpretation: KLayout's ring checks ct.3/ct.3_a/ct.3_b
 (sky130A_mr.drc:963) run only under SEAL, which is off; errors.csv
@@ -5012,9 +4761,7 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
-Layers involved: li1 (67/20), mcon (67/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: li1 (67/20), mcon (67/44).
 
 ### li.1.-
 
@@ -5042,9 +4789,7 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
-Layers involved: li1 (67/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: li1 (67/20).
 
 Interpretation: errors.csv r763/r764. Magic reads li pins (67/16) as li
 too (sky130A.tech:3503); KLayout reads only 67/20
@@ -5080,11 +4825,9 @@ do not implement this requirement.
 
 Deck own: none.
 
-Layers involved: li1 (67/20).
+All required layers: li1 (67/20).
 
-Device classes involved: s8rf2_xcmvpp_hd5_*.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required device classes: s8rf2_xcmvpp_hd5_*.
 
 Interpretation: The generic 0.17 um LI check includes the named VPP cells
 and is stricter than their 0.14 um allowance. No cell-name exemption is
@@ -5118,9 +4861,7 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
-Layers involved: li1 (67/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: li1 (67/20).
 
 Interpretation: errors.csv r767/r768
 
@@ -5155,11 +4896,9 @@ do not implement this requirement.
 
 Deck own: none.
 
-Layers involved: li1 (67/20).
+All required layers: li1 (67/20).
 
-Device classes involved: s8rf2_xcmvpp_hd5_*.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required device classes: s8rf2_xcmvpp_hd5_*.
 
 Interpretation: The generic 0.17 um LI check includes the named VPP cells
 and is stricter than their 0.14 um allowance. No cell-name exemption is
@@ -5193,9 +4932,7 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
-Layers involved: li1 (67/20), licon1 (66/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: li1 (67/20), licon1 (66/44).
 
 Interpretation: KLayout flags licons with two adjacent sides under 0.08
 (projection enclosure, then corner pairing); errors.csv r771
@@ -5226,9 +4963,7 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
-Layers involved: li1 (67/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: li1 (67/20).
 
 Interpretation: errors.csv r772/r773
 
@@ -5259,11 +4994,9 @@ do not implement this requirement.
 
 Deck own: none.
 
-Layers involved: areaid.ed (81/19), li1 (67/20), li1:res (67/13).
+All required layers: li1 (67/20), li1:res (67/13).
 
-Areas involved: areaid.ed.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+Exemption contexts: inside areaid.ed.
 
 Interpretation: KLayout's output named 'li.7' (sky130A_mr.drc:917) is the
 core li spacing li.c2 (0.14 inside areaid:ce), and 'li.8' is li.c1;
@@ -5299,9 +5032,9 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
-Layers involved: capm (89/44).
+All required layers: capm (89/44).
 
-Device classes involved: sky130_fd_pr__cap_mim_m3_1.
+All required device classes: sky130_fd_pr__cap_mim_m3_1.
 
 Scope: MiM on met3 in this variant; the quoted manual describes the met2
 flow.
@@ -5338,9 +5071,9 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
-Layers involved: capm (89/44).
+All required layers: capm (89/44).
 
-Device classes involved: sky130_fd_pr__cap_mim_m3_1.
+All required device classes: sky130_fd_pr__cap_mim_m3_1.
 
 Scope: MiM on met3 in this variant; the quoted manual describes the met2
 flow.
@@ -5381,9 +5114,9 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
-Layers involved: capm (89/44), met3 (70/20).
+All required layers: capm (89/44), met3 (70/20).
 
-Device classes involved: sky130_fd_pr__cap_mim_m3_1.
+All required device classes: sky130_fd_pr__cap_mim_m3_1.
 
 Scope: MiM on met3 in this variant; the quoted manual describes the met2
 flow.
@@ -5431,9 +5164,9 @@ Deck own: full.
 
 - Output: capm.3. Source: sky130A/sections/magic_capm.drc:5.
 
-Layers involved: capm (89/44), met3 (70/20).
+All required layers: capm (89/44), met3 (70/20).
 
-Device classes involved: sky130_fd_pr__cap_mim_m3_1.
+All required device classes: sky130_fd_pr__cap_mim_m3_1.
 
 Scope: MiM on met3 in this variant; the quoted manual describes the met2
 flow.
@@ -5479,9 +5212,9 @@ Deck own: full.
 
 - Output: capm.4. Source: sky130A/sections/magic_capm.drc:8.
 
-Layers involved: capm (89/44), via3 (70/44).
+All required layers: capm (89/44), via3 (70/44).
 
-Device classes involved: sky130_fd_pr__cap_mim_m3_1.
+All required device classes: sky130_fd_pr__cap_mim_m3_1.
 
 Scope: MiM on met3 in this variant; the quoted manual describes the met2
 flow.
@@ -5520,9 +5253,9 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
-Layers involved: capm (89/44), via3 (70/44).
+All required layers: capm (89/44), via3 (70/44).
 
-Device classes involved: sky130_fd_pr__cap_mim_m3_1.
+All required device classes: sky130_fd_pr__cap_mim_m3_1.
 
 Scope: MiM on met3 in this variant; the quoted manual describes the met2
 flow.
@@ -5567,9 +5300,9 @@ output says whose figure it is; the published N/A remains in figure.
 
 Reading detail: Fixture method OwnTest.test_capm6 in sky130A/own_test.py.
 
-Layers involved: capm (89/44).
+All required layers: capm (89/44).
 
-Device classes involved: sky130_fd_pr__cap_mim_m3_1.
+All required device classes: sky130_fd_pr__cap_mim_m3_1.
 
 Scope: MiM on met3 in this variant; the quoted manual describes the met2
 flow.
@@ -5604,9 +5337,9 @@ Deck own: full.
 
 Reading detail: Drawn-layer fixture in sky130A/own_test.py.
 
-Layers involved: capm (89/44).
+All required layers: capm (89/44).
 
-Device classes involved: sky130_fd_pr__cap_mim_m3_1.
+All required device classes: sky130_fd_pr__cap_mim_m3_1.
 
 Scope: MiM on met3 in this variant; the quoted manual describes the met2
 flow.
@@ -5647,9 +5380,9 @@ Deck own: full.
 
 - Output: capm.8. Source: sky130A/sections/magic_capm.drc:14.
 
-Layers involved: capm (89/44), via2 (69/44).
+All required layers: capm (89/44), via2 (69/44).
 
-Device classes involved: sky130_fd_pr__cap_mim_m3_1.
+All required device classes: sky130_fd_pr__cap_mim_m3_1.
 
 Scope: MiM on met3 in this variant; the quoted manual describes the met2
 flow.
@@ -5698,10 +5431,14 @@ coverage of a plate does not.
 
 Reading detail: Fixture method OwnTest.test_capm10 in sky130A/own_test.py.
 
-Layers involved: capm (89/44), diff (65/20), li1 (67/20), met1 (68/20),
-nwell (64/20), poly (66/20), tap (65/44), met2 (69/20).
+All required layers: capm (89/44).
 
-Device classes involved: sky130_fd_pr__cap_mim_m3_1.
+All required device classes: sky130_fd_pr__cap_mim_m3_1.
+
+At least one of: diff (65/20), li1 (67/20), met1 (68/20), nwell (64/20),
+poly (66/20), tap (65/44).
+
+Exemption contexts: capm overlapping capm_2t.dg.
 
 Scope: MiM on met3 in this variant; the quoted manual describes the met2
 flow.
@@ -5738,9 +5475,9 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
-Layers involved: capm (89/44), met3 (70/20).
+All required layers: capm (89/44), met3 (70/20).
 
-Device classes involved: sky130_fd_pr__cap_mim_m3_1.
+All required device classes: sky130_fd_pr__cap_mim_m3_1.
 
 Scope: MiM on met3 in this variant; the quoted manual describes the met2
 flow.
@@ -5776,9 +5513,7 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
-Layers involved: met1 (68/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met1 (68/20).
 
 Interpretation: Both at 0.14 um (errors.csv r787 0.14).
 
@@ -5806,9 +5541,7 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
-Layers involved: met1 (68/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met1 (68/20).
 
 Interpretation: KLayout checks 0.14 um only between non-huge edges
 (981-983); edges of huge (>3 um) met1 are checked at 0.28 um by m1.3ab,
@@ -5860,9 +5593,7 @@ pairs, huge-boundary pairs and ordinary spacing remain with the PDK decks.
 
 Reading detail: Fixture method OwnTest.test_m1_3a in sky130A/own_test.py.
 
-Layers involved: met1 (68/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met1 (68/20).
 
 Interpretation: Manual scope beyond the PDK halo, including exactly 3.000
 um at the assumptions' inclusive HugeM minimum W and L. PDK-covered halo
@@ -5904,9 +5635,7 @@ Deck own: full.
 
 - Output: m1.3b. Source: sky130A/sections/magic_metal.drc:16.
 
-Layers involved: met1 (68/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met1 (68/20).
 
 Interpretation: HugeM minimum W and L 3 um is read as inclusive. The
 attached-feature boundary is checked by the own deck, but this separate
@@ -5946,9 +5675,7 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
-Layers involved: mcon (67/44), met1 (68/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: mcon (67/44), met1 (68/20).
 
 Interpretation: Magic's mcon tile is the cut itself (3518, no grow), so
 its 0.03 um absence_illegal surround measures drawn met1. KLayout's
@@ -5984,9 +5711,7 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
-Layers involved: mcon (67/44), met1 (68/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: mcon (67/44), met1 (68/20).
 
 Interpretation: Magic's 'directional' surround is the
 one-of-two-adjacent-sides rule (per corner), with the 0.03 um minimum held
@@ -6019,9 +5744,7 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
-Layers involved: met1 (68/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met1 (68/20).
 
 Interpretation: Both flag area < 0.083 um^2 (r796).
 
@@ -6057,9 +5780,7 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
-Layers involved: met1 (68/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met1 (68/20).
 
 Interpretation: Magic's close fills empty regions under 0.14 um^2, so it
 checks the empty area, which also covers the whole hole. Reading of
@@ -6106,11 +5827,9 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
-Layers involved: areaid.mt (81/10), via (68/44).
+All required layers: via (68/44).
 
-Areas involved: areaid.mt.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+Exemption contexts: inside areaid.mt, outside areaid.mt.
 
 Interpretation: KLayout: non_rectangles (r800), width < 0.15 (r801), edges
 longer than 0.15 (r802).
@@ -6142,9 +5861,7 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
-Layers involved: via (68/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: via (68/44).
 
 Interpretation: Magic medium on its own (traced through cifinput's
 closing/opening); KLayout's euclidean space at 0.17 um holds the rule.
@@ -6185,9 +5902,7 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
-Layers involved: via (68/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: via (68/44).
 
 ### via.4a
 
@@ -6219,9 +5934,7 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
-Layers involved: met1 (68/20), via (68/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met1 (68/20), via (68/44).
 
 Interpretation: KLayout checks enclosure only of vias exactly 0.15 um wide
 (rectVIA.drc(width == 0.15), which yields their edges); others are flagged
@@ -6253,9 +5966,7 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
-Layers involved: met1 (68/20), via (68/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met1 (68/20), via (68/44).
 
 Interpretation: Magic: 0.03 um beyond the 0.055 um tile, per corner =
 0.085 um; assumes drawn met1 fills the tile. KLayout: projection enclosure
@@ -6286,9 +5997,7 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
-Layers involved: met2 (69/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met2 (69/20).
 
 ### m2.2
 
@@ -6314,9 +6023,7 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
-Layers involved: met2 (69/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met2 (69/20).
 
 Interpretation: As m1.2: KLayout's 0.14 um covers non-huge edges; huge
 edges are held to 0.28 um.
@@ -6367,9 +6074,7 @@ pairs, huge-boundary pairs and ordinary spacing remain with the PDK decks.
 
 Reading detail: Fixture method OwnTest.test_m2_3a in sky130A/own_test.py.
 
-Layers involved: met2 (69/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met2 (69/20).
 
 Interpretation: Manual scope beyond the PDK halo, including exactly 3.000
 um at the assumptions' inclusive HugeM minimum W and L. PDK-covered halo
@@ -6411,9 +6116,7 @@ Deck own: full.
 
 - Output: m2.3b. Source: sky130A/sections/magic_metal.drc:18.
 
-Layers involved: met2 (69/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met2 (69/20).
 
 Interpretation: HugeM minimum W and L 3 um is read as inclusive. The
 attached-feature boundary is checked by the own deck, but this separate
@@ -6453,14 +6156,9 @@ Reading detail: Fixture OwnTest.test_m23c covers 140/145/150 nm, both
 Table C3 predicates, a lower-via path to diffusion or tap, and areaid.sc.
 This recommendation is checked as a rule.
 
-Layers involved: areaid.sc (81/4), diff (65/20), tap (65/44), licon
-(66/44), li1 (67/20), mcon (67/44), met1 (68/20), met2 (69/20), via
-(68/44), via2 (69/44), met3 (70/20), via3 (70/44), met4 (71/20), via4
-(71/44), met5 (72/20).
+All required layers: met2 (69/20).
 
-Areas involved: areaid.sc.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+Exemption contexts: outside areaid:sc.
 
 Interpretation: The package reads met2NotConnVia as drawn met2 polygons
 without a touching lower via (68/44), even if they have upper via2. For a
@@ -6500,9 +6198,7 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
-Layers involved: met2 (69/20), via (68/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met2 (69/20), via (68/44).
 
 Interpretation: KLayout's via_outside_periphery is via.not(areaid_ce),
 i.e. the periphery vias, despite its name.
@@ -6533,9 +6229,7 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
-Layers involved: met2 (69/20), via (68/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met2 (69/20), via (68/44).
 
 Interpretation: Magic: 0.03 um beyond the 0.055 um tile = 0.085 um, per
 corner.
@@ -6564,9 +6258,7 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
-Layers involved: met2 (69/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met2 (69/20).
 
 Interpretation: Both at 0.0676 um^2.
 
@@ -6602,9 +6294,7 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
-Layers involved: met2 (69/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met2 (69/20).
 
 Interpretation: As m1.7.
 
@@ -6647,11 +6337,7 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
-Layers involved: areaid.mt (81/10), via2 (69/44).
-
-Areas involved: areaid.mt.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: areaid.mt (81/10), via2 (69/44).
 
 Interpretation: KLayout: non_rectangles (r848), width < 0.2 (r849), edges
 of 0.201 um or longer (r850).
@@ -6683,9 +6369,7 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
-Layers involved: via2 (69/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: via2 (69/44).
 
 Interpretation: Magic's status medium on its own.
 
@@ -6727,9 +6411,7 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
-Layers involved: via2 (69/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: via2 (69/44).
 
 Interpretation: KLayout's via2.3/_a/_b (1218-1231, ring via2s) run only
 under 'if SEAL', off; not needed.
@@ -6766,9 +6448,7 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
-Layers involved: met2 (69/20), via2 (69/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met2 (69/20), via2 (69/44).
 
 ### via2.5
 
@@ -6797,9 +6477,7 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
-Layers involved: met2 (69/20), via2 (69/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met2 (69/20), via2 (69/44).
 
 Interpretation: Both messages misname it: Magic's cites via2.4a (the 1.5
 um areaid.mt via2 rule; its 0.045 um is via2.5 - via2.4), KLayout's says
@@ -6832,9 +6510,7 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
-Layers involved: met3 (70/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met3 (70/20).
 
 ### m3.2
 
@@ -6866,9 +6542,7 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
-Layers involved: met3 (70/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met3 (70/20).
 
 Interpretation: KLayout splits met3 edges into huge and non-huge; every
 pair is checked at 0.3 or, with a huge edge, 0.4.
@@ -6923,9 +6597,7 @@ pairs, huge-boundary pairs and ordinary spacing remain with the PDK decks.
 
 Reading detail: Fixture method OwnTest.test_m3_3c in sky130A/own_test.py.
 
-Layers involved: met3 (70/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met3 (70/20).
 
 Interpretation: Manual scope beyond the PDK halo, including exactly 3.000
 um at the assumptions' inclusive HugeM minimum W and L. PDK-covered halo
@@ -6967,9 +6639,7 @@ Deck own: full.
 
 - Output: m3.3d. Source: sky130A/sections/magic_metal.drc:20.
 
-Layers involved: met3 (70/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met3 (70/20).
 
 Interpretation: HugeM minimum W and L 3 um is read as inclusive. The
 attached-feature boundary is checked by the own deck, but this separate
@@ -7008,9 +6678,7 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
-Layers involved: met3 (70/20), via2 (69/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met3 (70/20), via2 (69/44).
 
 Interpretation: Magic's rule is absence_illegal, so via2 without met3 is
 flagged. KLayout's code sits under 'if backend_flow = AL', an assignment
@@ -7040,9 +6708,7 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
-Layers involved: met3 (70/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met3 (70/20).
 
 ### via3.1
 
@@ -7084,9 +6750,7 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
-Layers involved: via3 (70/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: via3 (70/44).
 
 Interpretation: Magic reads a via cut as a contact tile: the cut grown by
 0.06 um, then cuts whose grown tiles come within 0.08 um are merged and
@@ -7125,9 +6789,7 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
-Layers involved: via3 (70/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: via3 (70/44).
 
 Upstream findings: sky-magic-mim-via-space.
 
@@ -7167,9 +6829,7 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
-Layers involved: via3 (70/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: via3 (70/44).
 
 Interpretation: errors.csv r872-r874 check only ring-shaped via3 in the
 seal ring. KLayout has no via3 ring checks even under SEAL (it has them
@@ -7211,9 +6871,7 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
-Layers involved: met3 (70/20), via3 (70/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met3 (70/20), via3 (70/44).
 
 Interpretation: KLayout's checks match errors.csv r875 and r876.
 
@@ -7247,9 +6905,7 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
-Layers involved: met3 (70/20), via3 (70/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met3 (70/20), via3 (70/44).
 
 Interpretation: Via3 on capm has no Magic met3 rule, but met3 encloses it
 by >= 0.28 through capm.4 (4895) and capm.3 (4899).
@@ -7277,9 +6933,7 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
-Layers involved: nsm (61/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: nsm (61/20).
 
 Interpretation: KLayout output names transpose the manual's width and
 spacing IDs: read the operation, not the name.
@@ -7309,9 +6963,7 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
-Layers involved: nsm (61/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: nsm (61/20).
 
 Interpretation: KLayout output names transpose the manual's width and
 spacing IDs: read the operation, not the name.
@@ -7342,9 +6994,7 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
-Layers involved: met4 (71/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met4 (71/20).
 
 ### m4.2
 
@@ -7376,9 +7026,7 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
-Layers involved: met4 (71/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met4 (71/20).
 
 ### m4.3
 
@@ -7414,9 +7062,7 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
-Layers involved: met4 (71/20), via3 (70/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met4 (71/20), via3 (70/44).
 
 Interpretation: KLayout's checks match errors.csv r880 and r881.
 
@@ -7445,9 +7091,7 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
-Layers involved: met4 (71/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met4 (71/20).
 
 ### m4.5a
 
@@ -7498,9 +7142,7 @@ pairs, huge-boundary pairs and ordinary spacing remain with the PDK decks.
 
 Reading detail: Fixture method OwnTest.test_m4_5a in sky130A/own_test.py.
 
-Layers involved: met4 (71/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met4 (71/20).
 
 Interpretation: Manual scope beyond the PDK halo, including exactly 3.000
 um at the assumptions' inclusive HugeM minimum W and L. PDK-covered halo
@@ -7542,9 +7184,7 @@ Deck own: full.
 
 - Output: m4.5b. Source: sky130A/sections/magic_metal.drc:22.
 
-Layers involved: met4 (71/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met4 (71/20).
 
 Interpretation: HugeM minimum W and L 3 um is read as inclusive. The
 attached-feature boundary is checked by the own deck, but this separate
@@ -7576,9 +7216,7 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
-Layers involved: met5 (72/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met5 (72/20).
 
 ### m5.2
 
@@ -7604,9 +7242,7 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
-Layers involved: met5 (72/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met5 (72/20).
 
 ### m5.3
 
@@ -7637,9 +7273,7 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
-Layers involved: met5 (72/20), via4 (71/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met5 (72/20), via4 (71/44).
 
 Interpretation: Magic's rule is absence_illegal, so via4 without met5 is
 flagged.
@@ -7669,9 +7303,7 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
-Layers involved: met5 (72/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met5 (72/20).
 
 Interpretation: Neither deck exempts 1.42 um probe pads (stricter: such a
 pad, 2.02 um2, fails both). KLayout also flags met5 holes under 0.14 um2
@@ -7715,9 +7347,7 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
-Layers involved: via4 (71/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: via4 (71/44).
 
 Interpretation: Magic reads a via cut as a contact tile: the cut grown by
 0.19 um, then cuts whose grown tiles come within 0.42 um are merged and
@@ -7753,9 +7383,7 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
-Layers involved: via4 (71/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: via4 (71/44).
 
 ### via4.3
 
@@ -7793,9 +7421,7 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
-Layers involved: via4 (71/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: via4 (71/44).
 
 Interpretation: The ring checks (errors.csv r889-r891; KLayout via4.3,
 via4.3_a, via4.3_b at 1404-1414) run only under SEAL, off here, and
@@ -7834,9 +7460,7 @@ identifies no antenna output for this rule.
 
 Deck own: none.
 
-Layers involved: met4 (71/20), via4 (71/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met4 (71/20), via4 (71/44).
 
 Interpretation: KLayout's checks match errors.csv r892 and r893.
 
@@ -7866,9 +7490,7 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
-Layers involved: pad (76/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20).
 
 ### rdl.1
 
@@ -7893,9 +7515,7 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
-Layers involved: rdl (74/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: rdl (74/20).
 
 Interpretation: KLayout MR_rdl.CON.1 at line 553 rejects any RDL use; this
 is not evidence that the specified relationship is computed.
@@ -7923,9 +7543,7 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
-Layers involved: rdl (74/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: rdl (74/20).
 
 Interpretation: KLayout MR_rdl.CON.1 at line 553 rejects any RDL use; this
 is not evidence that the specified relationship is computed.
@@ -7961,9 +7579,7 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
-Layers involved: pad (76/20), rdl (74/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20), rdl (74/20).
 
 Interpretation: KLayout MR_rdl.CON.1 at line 553 rejects any RDL use; this
 is not evidence that the specified relationship is computed.
@@ -7999,9 +7615,7 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
-Layers involved: pad (76/20), rdl (74/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20), rdl (74/20).
 
 Interpretation: KLayout MR_rdl.CON.1 at line 553 rejects any RDL use; this
 is not evidence that the specified relationship is computed.
@@ -8032,9 +7646,7 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
-Layers involved: hvi (75/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: hvi (75/20).
 
 ### hvi.2a
 
@@ -8062,9 +7674,7 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
-Layers involved: hvi (75/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: hvi (75/20).
 
 ### hvi.5
 
@@ -8096,9 +7706,7 @@ Deck own: full.
 Reading detail: Drawn HVI/N-well boundary fixture in
 own_magic_hvi_test.py.
 
-Layers involved: hvi (75/20), nwell (64/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: hvi (75/20), nwell (64/20).
 
 ### hvdifftap.14
 
@@ -8133,10 +7741,9 @@ Deck own: partial.
 Reading detail: The generic minimum and the added HV interval have
 disjoint violation ranges.
 
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44).
+All required layers: diff (65/20), hvi (75/20).
 
-Scope: The quoted words define scope, alternatives and exemptions.
+Exemption contexts: HV Pdiff resistors.
 
 ### hvdifftap.14a
 
@@ -8167,10 +7774,7 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: KLayout difftap.1_a already owns the exact
 0.150 um resistor width minimum; an own duplicate is omitted.
 
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: diff (65/20), hvi (75/20).
 
 ### hvdifftap.15a
 
@@ -8205,10 +7809,7 @@ Deck own: partial.
 Reading detail: The generic minimum and the added HV interval have
 disjoint violation ranges.
 
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: diff (65/20), hvi (75/20).
 
 ### hvdifftap.15b
 
@@ -8243,10 +7844,7 @@ Deck own: partial.
 Reading detail: The generic minimum and the added HV interval have
 disjoint violation ranges.
 
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: diff (65/20), hvi (75/20), tap (65/44).
 
 Upstream findings: sky-magic-hvdifftap15b-name.
 
@@ -8282,12 +7880,9 @@ Deck own: partial.
 Reading detail: The generic minimum and the added HV interval have
 disjoint violation ranges.
 
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44), uhvi (74/22).
+All required layers: diff (65/20), tap (65/44), hvi (75/20).
 
-Areas involved: UHVI.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+Exemption contexts: inside uhvi.
 
 ### hvdifftap.17
 
@@ -8317,12 +7912,11 @@ Deck own: full.
 
 Reading detail: Drawn-mask fixture in own_magic_hvdifftap_test.py.
 
-Layers involved: diff (65/20), hvi (75/20), areaid.hl (81/63), nwell
-(64/20), poly (66/20), tap (65/44), uhvi (74/22).
+All required layers: diff (65/20), nwell (64/20).
 
-Areas involved: areaid.hvnwell, UHVI.
+All required areas: areaid.hvnwell.
 
-Scope: The quoted words define scope, alternatives and exemptions.
+Exemption contexts: inside uhvi.
 
 Interpretation: HV N-well is NWELL within HVI or overlapping areaid.hl,
 outside DNWELL; deep-well 20 V RF devices are the VHV class. The PDK
@@ -8357,12 +7951,9 @@ Deck own: full.
 
 Reading detail: Drawn-mask fixture in own_magic_hvdifftap_test.py.
 
-Layers involved: diff (65/20), hvi (75/20), areaid.hl (81/63), nwell
-(64/20), poly (66/20), tap (65/44), uhvi (74/22).
+All required layers: diff (65/20), hvi (75/20), nwell (64/20).
 
-Areas involved: UHVI.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+Exemption contexts: inside uhvi.
 
 Interpretation: HV N-well is NWELL within HVI or overlapping areaid.hl,
 outside DNWELL; deep-well 20 V RF devices are the VHV class. The PDK
@@ -8396,12 +7987,9 @@ Deck own: full.
 
 Reading detail: Drawn-mask fixture in own_magic_hvdifftap_test.py.
 
-Layers involved: diff (65/20), hvi (75/20), areaid.hl (81/63), nwell
-(64/20), poly (66/20), tap (65/44), uhvi (74/22).
+All required layers: hvi (75/20), tap (65/44), nwell (64/20).
 
-Areas involved: UHVI.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+Exemption contexts: inside uhvi.
 
 Interpretation: HV N-well is NWELL within HVI or overlapping areaid.hl,
 outside DNWELL; deep-well 20 V RF devices are the VHV class. The PDK
@@ -8433,12 +8021,9 @@ Deck own: full.
 
 Reading detail: Drawn-mask fixture in own_magic_hvdifftap_test.py.
 
-Layers involved: diff (65/20), hvi (75/20), areaid.hl (81/63), nwell
-(64/20), poly (66/20), pwell (64/13), tap (65/44), uhvi (74/22).
+All required layers: hvi (75/20), nwell (64/20), tap (65/44).
 
-Areas involved: UHVI.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+Exemption contexts: inside uhvi, p+ tap butting pwell.rs.
 
 Interpretation: HV N-well is NWELL within HVI or overlapping areaid.hl,
 outside DNWELL; deep-well 20 V RF devices are the VHV class. The PDK
@@ -8469,10 +8054,9 @@ Deck own: full.
 
 Reading detail: Drawn-mask fixture in own_magic_hvdifftap_test.py.
 
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44).
+All required layers: hvi (75/20).
 
-Scope: The quoted words define scope, alternatives and exemptions.
+At least one of: diff (65/20), tap (65/44).
 
 ### hvdifftap.22
 
@@ -8501,12 +8085,11 @@ Deck own: full.
 
 Reading detail: Drawn-mask fixture in own_magic_hvdifftap_test.py.
 
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44), uhvi (74/22).
+All required layers: hvi (75/20).
 
-Areas involved: UHVI.
+At least one of: diff (65/20), tap (65/44).
 
-Scope: The quoted words define scope, alternatives and exemptions.
+Exemption contexts: inside uhvi.
 
 ### hvdifftap.23
 
@@ -8535,10 +8118,9 @@ Deck own: full.
 
 Reading detail: Drawn-mask fixture in own_magic_hvdifftap_test.py.
 
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44).
+All required layers: hvi (75/20).
 
-Scope: The quoted words define scope, alternatives and exemptions.
+At least one of: diff (65/20), tap (65/44).
 
 ### hvdifftap.24
 
@@ -8571,12 +8153,9 @@ Reading detail: When Hdiff has the required 0.180 um HVI enclosure, hvi.5
 requires another 0.700 um to ordinary N-well; otherwise .22 reports the
 enclosure fault.
 
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44), uhvi (74/22).
+All required layers: diff (65/20), hvi (75/20), nwell (64/20).
 
-Areas involved: UHVI.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+Exemption contexts: inside uhvi.
 
 ### hvntm.1
 
@@ -8604,9 +8183,7 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
-Layers involved: hvntm (125/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: hvntm (125/20).
 
 ### hvntm.2
 
@@ -8634,9 +8211,7 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
-Layers involved: hvntm (125/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: hvntm (125/20).
 
 ### hvpoly.13
 
@@ -8668,10 +8243,8 @@ Deck own: full.
 Reading detail: poly.13 owns model-classified rectangular gates; hvpoly.13
 owns the complementary raw HVI gates.
 
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: diff (65/20), hvi (75/20), nwell (64/20), poly
+(66/20), tap (65/44).
 
 ### hvpoly.14
 
@@ -8694,10 +8267,8 @@ Deck own: full.
 
 - Output: hvpoly.14. Source: sky130A/sections/magic_hvpoly.drc:11.
 
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: diff (65/20), hvi (75/20), nwell (64/20), poly
+(66/20), tap (65/44).
 
 ### denmos.1
 
@@ -8729,12 +8300,7 @@ widths or gaps; this output starts at that generic limit.
 Reading detail: The rotated areaid.en fixture in own_magic_denmos_test.py
 checks the drawn-device boundary.
 
-Layers involved: areaid.en (81/57), diff (65/20), hvi (75/20), nwell
-(64/20), poly (66/20), tap (65/44).
-
-Device classes involved: sky130_fd_pr__nfet_g5v0d16v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__nfet_g5v0d16v0.
 
 Interpretation: Uses the drawn areaid.en, POLY, DIFF, TAP and well masks.
 KLayout owns the lower generic interval; Magic's imported device types are
@@ -8770,12 +8336,7 @@ widths or gaps; this output starts at that generic limit.
 Reading detail: The rotated areaid.en fixture in own_magic_denmos_test.py
 checks the drawn-device boundary.
 
-Layers involved: areaid.en (81/57), diff (65/20), hvi (75/20), nwell
-(64/20), poly (66/20), tap (65/44).
-
-Device classes involved: sky130_fd_pr__nfet_g5v0d16v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__nfet_g5v0d16v0.
 
 Interpretation: Uses the drawn areaid.en, POLY, DIFF, TAP and well masks.
 KLayout owns the lower generic interval; Magic's imported device types are
@@ -8811,12 +8372,7 @@ widths or gaps; this output starts at that generic limit.
 Reading detail: The rotated areaid.en fixture in own_magic_denmos_test.py
 checks the drawn-device boundary.
 
-Layers involved: areaid.en (81/57), diff (65/20), hvi (75/20), nwell
-(64/20), poly (66/20), tap (65/44).
-
-Device classes involved: sky130_fd_pr__nfet_g5v0d16v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__nfet_g5v0d16v0.
 
 Interpretation: Uses the drawn areaid.en, POLY, DIFF, TAP and well masks.
 KLayout owns the lower generic interval; Magic's imported device types are
@@ -8848,12 +8404,7 @@ Deck own: full.
 Reading detail: The rotated and jogged areaid.en fixtures in
 own_magic_denmos_test.py checks the drawn-device boundary.
 
-Layers involved: areaid.en (81/57), diff (65/20), hvi (75/20), nwell
-(64/20), poly (66/20), tap (65/44).
-
-Device classes involved: sky130_fd_pr__nfet_g5v0d16v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__nfet_g5v0d16v0.
 
 Interpretation: Uses the drawn areaid.en, POLY, DIFF, TAP and well masks.
 KLayout owns the lower generic interval; Magic's imported device types are
@@ -8889,12 +8440,7 @@ widths or gaps; this output starts at that generic limit.
 Reading detail: The rotated areaid.en fixture in own_magic_depmos_test.py
 checks the drawn-device boundary.
 
-Layers involved: areaid.en (81/57), diff (65/20), hvi (75/20), nwell
-(64/20), poly (66/20), tap (65/44).
-
-Device classes involved: sky130_fd_pr__pfet_g5v0d16v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__pfet_g5v0d16v0.
 
 Interpretation: Uses the drawn areaid.en, POLY, DIFF, TAP, DNWELL and
 NWELL masks. KLayout owns the lower generic interval; Magic's imported
@@ -8930,12 +8476,7 @@ widths or gaps; this output starts at that generic limit.
 Reading detail: The rotated areaid.en fixture in own_magic_depmos_test.py
 checks the drawn-device boundary.
 
-Layers involved: areaid.en (81/57), diff (65/20), hvi (75/20), nwell
-(64/20), poly (66/20), tap (65/44).
-
-Device classes involved: sky130_fd_pr__pfet_g5v0d16v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__pfet_g5v0d16v0.
 
 Interpretation: Uses the drawn areaid.en, POLY, DIFF, TAP, DNWELL and
 NWELL masks. KLayout owns the lower generic interval; Magic's imported
@@ -8971,12 +8512,7 @@ widths or gaps; this output starts at that generic limit.
 Reading detail: The rotated areaid.en fixture in own_magic_depmos_test.py
 checks the drawn-device boundary.
 
-Layers involved: areaid.en (81/57), diff (65/20), hvi (75/20), nwell
-(64/20), poly (66/20), tap (65/44).
-
-Device classes involved: sky130_fd_pr__pfet_g5v0d16v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__pfet_g5v0d16v0.
 
 Interpretation: Uses the drawn areaid.en, POLY, DIFF, TAP, DNWELL and
 NWELL masks. KLayout owns the lower generic interval; Magic's imported
@@ -9008,12 +8544,7 @@ Deck own: full.
 Reading detail: The rotated and jogged areaid.en fixtures in
 own_magic_depmos_test.py checks the drawn-device boundary.
 
-Layers involved: areaid.en (81/57), diff (65/20), hvi (75/20), nwell
-(64/20), poly (66/20), tap (65/44).
-
-Device classes involved: sky130_fd_pr__pfet_g5v0d16v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__pfet_g5v0d16v0.
 
 Interpretation: Uses the drawn areaid.en, POLY, DIFF, TAP, DNWELL and
 NWELL masks. KLayout owns the lower generic interval; Magic's imported
@@ -9050,12 +8581,7 @@ M1 rings; a shared LICON/LI/MCON path connects TAP to M1.
 Reading detail: Magic nwell.4 was only a one-contact N-well proxy, not a
 ring or strap check.
 
-Layers involved: dnwell (64/18), li1 (67/20), licon1 (66/44), mcon
-(67/44), met1 (68/20), nwell (64/20), pwell (64/13), tap (65/44).
-
-Device classes involved: sky130_fd_pr__res_iso_pw.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__res_iso_pw.
 
 ### difftap.c5
 
@@ -9089,11 +8615,7 @@ Deck own: full.
 Reading detail: Raw drawn-mask check at the periphery-table figure also
 covers this narrower core error split.
 
-Layers involved: diff (65/20), tap (65/44).
-
-Areas involved: areaid.ce.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: diff (65/20), tap (65/44), areaid.ce (81/2).
 
 ### difftap.c8
 
@@ -9126,11 +8648,7 @@ Deck own: full.
 Reading detail: Raw drawn-mask check at the periphery-table figure also
 covers this narrower core error split.
 
-Layers involved: nwell (64/20).
-
-Areas involved: areaid.ce.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: nwell (64/20), areaid.ce (81/2), diff (65/20).
 
 ### difftap.c10
 
@@ -9161,11 +8679,7 @@ Deck own: full.
 Reading detail: Raw drawn-mask check at the periphery-table figure also
 covers this narrower core error split.
 
-Layers involved: nwell (64/20).
-
-Areas involved: areaid.ce.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: nwell (64/20), areaid.ce (81/2), tap (65/44).
 
 ### difftap.c12
 
@@ -9199,11 +8713,7 @@ Deck own: full.
 Reading detail: Raw drawn-mask check at the periphery-table figure also
 covers this narrower core error split.
 
-Layers involved: nwell (64/20).
-
-Areas involved: areaid.ce.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: nwell (64/20), areaid.ce (81/2), diff (65/20).
 
 ### difftap.c13
 
@@ -9234,11 +8744,7 @@ Deck own: full.
 Reading detail: Raw drawn-mask check at the periphery-table figure also
 covers this narrower core error split.
 
-Layers involved: nwell (64/20).
-
-Areas involved: areaid.ce.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: nwell (64/20), areaid.ce (81/2), diff (65/20).
 
 ### difftap.c14
 
@@ -9271,9 +8777,9 @@ Deck own: full.
 Reading detail: Raw drawn-mask check at the periphery-table figure also
 covers this narrower core error split.
 
-Layers involved: diff (65/20), nwell (64/20), tap (65/44).
+All required layers: diff (65/20), areaid.ce (81/2).
 
-Scope: The quoted words define scope, alternatives and exemptions.
+Exemption contexts: inside nwell.
 
 ### nsd.1
 
@@ -9309,9 +8815,7 @@ identifies no antenna output for this rule.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
-Layers involved: nsdm (93/44), psdm (94/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: nsdm (93/44), psdm (94/20).
 
 Interpretation: Form of ledger entry p032-n_psd_dotdash.csv:2 (n/psd.1).
 The errors.csv words above retain the individual layer and case; coverage
@@ -9343,11 +8847,7 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
-Layers involved: nsdm (93/44).
-
-Areas involved: areaid.ce.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: nsdm (93/44), areaid.ce (81/2).
 
 ### nsd.2
 
@@ -9383,9 +8883,7 @@ identifies no antenna output for this rule.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
-Layers involved: nsdm (93/44), psdm (94/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: nsdm (93/44), psdm (94/20).
 
 Interpretation: Form of ledger entry p032-n_psd_dotdash.csv:3 (n/psd.2).
 The errors.csv words above retain the individual layer and case; coverage
@@ -9420,9 +8918,9 @@ shared diff/tap edges are removed by merging active first.
 
 Reading detail: Fixture method OwnTest.test_npsd7 in sky130A/own_test.py.
 
-Layers involved: diff (65/20), nsdm (93/44), psdm (94/20), tap (65/44).
+All required layers: nsdm (93/44), psdm (94/20).
 
-Scope: Read the quoted rule for feature alternatives and exceptions.
+At least one of: diff (65/20), tap (65/44).
 
 Interpretation: Form of ledger entry p032-n_psd_dotdash.csv:8 (n/psd.7).
 The errors.csv words above retain the individual layer and case; coverage
@@ -9469,9 +8967,9 @@ while KLayout checks overlap on diff.
 
 Reading detail: Fixture method OwnTest.test_npsd8 in sky130A/own_test.py.
 
-Layers involved: diff (65/20), nsdm (93/44), psdm (94/20), tap (65/44).
+All required layers: nsdm (93/44), psdm (94/20).
 
-Scope: Read the quoted rule for feature alternatives and exceptions.
+At least one of: diff (65/20), tap (65/44).
 
 Interpretation: Form of ledger entry p032-n_psd_dotdash.csv:9 (n/psd.8).
 The errors.csv words above retain the individual layer and case; coverage
@@ -9512,12 +9010,11 @@ Reading detail: The existing drawn-layer output covers N+ diffusion and
 tap; fixture sky130A/own_magic_nsd_test.py proves both without a duplicate
 marker.
 
-Layers involved: diff (65/20), nsdm (93/44), poly (66/20), psdm (94/20),
-tap (65/44).
+All required layers: nsdm (93/44).
 
-Areas involved: areaid.zer.
+All required areas: areaid.zer.
 
-Scope: Read the quoted rule for feature alternatives and exceptions.
+At least one of: diff (65/20), tap (65/44).
 
 Interpretation: Form of ledger entry p032-n_psd_dotdash.csv:10 (n/psd.9).
 The errors.csv words above retain the individual layer and case; coverage
@@ -9547,11 +9044,7 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
-Layers involved: nsdm (93/44).
-
-Areas involved: areaid.ce.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: nsdm (93/44), areaid.ce (81/2).
 
 ### psd.1
 
@@ -9587,9 +9080,7 @@ identifies no antenna output for this rule.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
-Layers involved: nsdm (93/44), psdm (94/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: nsdm (93/44), psdm (94/20).
 
 Interpretation: Form of ledger entry p032-n_psd_dotdash.csv:2 (n/psd.1).
 The errors.csv words above retain the individual layer and case; coverage
@@ -9621,11 +9112,7 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
-Layers involved: psdm (94/20).
-
-Areas involved: areaid.ce.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: psdm (94/20), areaid.ce (81/2).
 
 ### psd.2
 
@@ -9661,9 +9148,7 @@ identifies no antenna output for this rule.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
-Layers involved: nsdm (93/44), psdm (94/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: nsdm (93/44), psdm (94/20).
 
 Interpretation: Form of ledger entry p032-n_psd_dotdash.csv:3 (n/psd.2).
 The errors.csv words above retain the individual layer and case; coverage
@@ -9698,9 +9183,9 @@ shared diff/tap edges are removed by merging active first.
 
 Reading detail: Fixture method OwnTest.test_npsd7 in sky130A/own_test.py.
 
-Layers involved: diff (65/20), nsdm (93/44), psdm (94/20), tap (65/44).
+All required layers: nsdm (93/44), psdm (94/20).
 
-Scope: Read the quoted rule for feature alternatives and exceptions.
+At least one of: diff (65/20), tap (65/44).
 
 Interpretation: Form of ledger entry p032-n_psd_dotdash.csv:8 (n/psd.7).
 The errors.csv words above retain the individual layer and case; coverage
@@ -9742,9 +9227,9 @@ Deck own: none. Its limits: The own n/psd.8 output concerns NSDM over P+
 tap and does not contribute to this PSDM-only split. The PDK outputs cover
 opposite-doped diffusion and the reverse N-well tap case.
 
-Layers involved: diff (65/20), nsdm (93/44), psdm (94/20), tap (65/44).
+All required layers: nsdm (93/44), psdm (94/20).
 
-Scope: Read the quoted rule for feature alternatives and exceptions.
+At least one of: diff (65/20), tap (65/44).
 
 Interpretation: Form of ledger entry p032-n_psd_dotdash.csv:9 (n/psd.8).
 The errors.csv words above retain the individual layer and case; coverage
@@ -9787,12 +9272,11 @@ Reading detail: The existing drawn-layer output covers P+ diffusion and
 tap; fixture sky130A/own_magic_psd_test.py proves both without a duplicate
 marker.
 
-Layers involved: diff (65/20), nsdm (93/44), poly (66/20), psdm (94/20),
-tap (65/44).
+All required layers: psdm (94/20).
 
-Areas involved: areaid.zer.
+All required areas: areaid.zer.
 
-Scope: Read the quoted rule for feature alternatives and exceptions.
+At least one of: diff (65/20), tap (65/44).
 
 Interpretation: Form of ledger entry p032-n_psd_dotdash.csv:10 (n/psd.9).
 The errors.csv words above retain the individual layer and case; coverage
@@ -9822,11 +9306,7 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
-Layers involved: psdm (94/20).
-
-Areas involved: areaid.ce.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: psdm (94/20), areaid.ce (81/2).
 
 ### nwell.8
 
@@ -9860,9 +9340,7 @@ Deck own: full.
 Reading detail: Drawn-mask boundary and exemption fixtures in
 sky130A/own_magic_nwell_test.py.
 
-Layers involved: nwell (64/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: nwell (64/20).
 
 Interpretation: Form of ledger entry p047-hvnwell_dotdash.csv:2
 (hvnwell.8). The errors.csv words above retain the individual layer and
@@ -9903,10 +9381,7 @@ Deck own: partial.
 Reading detail: The generic minimum and the added HV interval have
 disjoint violation ranges.
 
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: diff (65/20), hvi (75/20).
 
 Interpretation: Form of ledger entry p048-hvdifftap_dotdash.csv:2
 (hvdifftap.14). The errors.csv words above retain the individual layer and
@@ -9943,10 +9418,7 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: KLayout difftap.1_a already owns the exact
 0.150 um resistor width minimum; an own duplicate is omitted.
 
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: diff (65/20), hvi (75/20).
 
 Interpretation: Form of ledger entry p048-hvdifftap_dotdash.csv:3
 (hvdifftap.14a). The errors.csv words above retain the individual layer
@@ -9987,10 +9459,7 @@ Deck own: partial.
 Reading detail: The generic minimum and the added HV interval have
 disjoint violation ranges.
 
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: diff (65/20), hvi (75/20).
 
 Interpretation: Form of ledger entry p048-hvdifftap_dotdash.csv:4
 (hvdifftap.15a). The errors.csv words above retain the individual layer
@@ -10032,10 +9501,7 @@ Deck own: partial.
 Reading detail: The generic minimum and the added HV interval have
 disjoint violation ranges.
 
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: diff (65/20), tap (65/44), hvi (75/20).
 
 Interpretation: Form of ledger entry p048-hvdifftap_dotdash.csv:5
 (hvdifftap.15b). The errors.csv words above retain the individual layer
@@ -10075,12 +9541,7 @@ Deck own: partial.
 Reading detail: The generic minimum and the added HV interval have
 disjoint violation ranges.
 
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44), uhvi (74/22).
-
-Areas involved: UHVI.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: diff (65/20), hvi (75/20), tap (65/44).
 
 Interpretation: Form of ledger entry p048-hvdifftap_dotdash.csv:6
 (hvdifftap.16). The errors.csv words above retain the individual layer and
@@ -10115,12 +9576,11 @@ Deck own: full.
 
 Reading detail: Drawn-mask fixture in own_magic_hvdifftap_test.py.
 
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44), uhvi (74/22).
+All required layers: hvi (75/20), diff (65/20).
 
-Areas involved: areaid.hvnwell, UHVI.
+All required areas: areaid.hvnwell.
 
-Scope: The quoted words define scope, alternatives and exemptions.
+Exemption contexts: inside uhvi.
 
 Interpretation: Form of ledger entry p048-hvdifftap_dotdash.csv:7
 (hvdifftap.17). The errors.csv words above retain the individual layer and
@@ -10157,12 +9617,9 @@ Deck own: full.
 
 Reading detail: Drawn-mask fixture in own_magic_hvdifftap_test.py.
 
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44), uhvi (74/22).
+All required layers: hvi (75/20), nwell (64/20), diff (65/20).
 
-Areas involved: UHVI.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+Exemption contexts: inside uhvi.
 
 Interpretation: Form of ledger entry p048-hvdifftap_dotdash.csv:8
 (hvdifftap.18). The errors.csv words above retain the individual layer and
@@ -10197,12 +9654,9 @@ Deck own: full.
 
 Reading detail: Drawn-mask fixture in own_magic_hvdifftap_test.py.
 
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44), uhvi (74/22).
+All required layers: hvi (75/20), tap (65/44).
 
-Areas involved: UHVI.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+Exemption contexts: inside uhvi.
 
 Interpretation: Form of ledger entry p048-hvdifftap_dotdash.csv:9
 (hvdifftap.19). The errors.csv words above retain the individual layer and
@@ -10235,12 +9689,9 @@ Deck own: full.
 
 Reading detail: Drawn-mask fixture in own_magic_hvdifftap_test.py.
 
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-pwell (64/13), tap (65/44), uhvi (74/22).
+All required layers: hvi (75/20), nwell (64/20), tap (65/44).
 
-Areas involved: UHVI.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+Exemption contexts: pwell resistor tap.
 
 Interpretation: Form of ledger entry p048-hvdifftap_dotdash.csv:10
 (hvdifftap.20). The errors.csv words above retain the individual layer and
@@ -10273,10 +9724,9 @@ Deck own: full.
 
 Reading detail: Drawn-mask fixture in own_magic_hvdifftap_test.py.
 
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44).
+All required layers: hvi (75/20).
 
-Scope: The quoted words define scope, alternatives and exemptions.
+At least one of: diff (65/20), tap (65/44).
 
 Interpretation: Form of ledger entry p048-hvdifftap_dotdash.csv:11
 (hvdifftap.21). The errors.csv words above retain the individual layer and
@@ -10311,12 +9761,11 @@ Deck own: full.
 
 Reading detail: Drawn-mask fixture in own_magic_hvdifftap_test.py.
 
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44), uhvi (74/22).
+All required layers: hvi (75/20).
 
-Areas involved: UHVI.
+At least one of: diff (65/20), tap (65/44).
 
-Scope: The quoted words define scope, alternatives and exemptions.
+Exemption contexts: inside uhvi.
 
 Interpretation: Form of ledger entry p048-hvdifftap_dotdash.csv:12
 (hvdifftap.22). The errors.csv words above retain the individual layer and
@@ -10351,10 +9800,9 @@ Deck own: full.
 
 Reading detail: Drawn-mask fixture in own_magic_hvdifftap_test.py.
 
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44).
+All required layers: hvi (75/20).
 
-Scope: The quoted words define scope, alternatives and exemptions.
+At least one of: diff (65/20), tap (65/44).
 
 Interpretation: Form of ledger entry p048-hvdifftap_dotdash.csv:13
 (hvdifftap.23). The errors.csv words above retain the individual layer and
@@ -10393,12 +9841,9 @@ Reading detail: When Hdiff has the required 0.180 um HVI enclosure, hvi.5
 requires another 0.700 um to ordinary N-well; otherwise .22 reports the
 enclosure fault.
 
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44), uhvi (74/22).
+All required layers: hvi (75/20), nwell (64/20), diff (65/20).
 
-Areas involved: UHVI.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+Exemption contexts: inside uhvi.
 
 Interpretation: Form of ledger entry p048-hvdifftap_dotdash.csv:14
 (hvdifftap.24). The errors.csv words above retain the individual layer and
@@ -10435,12 +9880,7 @@ Deck own: partial.
 
 Reading detail: Drawn core HVI diffusion from 0.140 to under 0.150 um.
 
-Layers involved: areaid.ce (81/2), diff (65/20), hvi (75/20), nwell
-(64/20), tap (65/44).
-
-Areas involved: areaid.ce.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: diff (65/20), hvi (75/20), areaid.ce (81/2).
 
 ### poly.13
 
@@ -10478,10 +9918,7 @@ Reading detail: The model-bin output owns ordinary rectangles; this output
 owns specially marked drawn gates. Nonrectangular gates are already
 reported by poly.10 or poly.11.
 
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: poly (66/20), diff (65/20), hvi (75/20).
 
 Interpretation: Form of ledger entry p049-hvpoly_dotdash.csv:2
 (hvpoly.13). The errors.csv words above retain the individual layer and
@@ -10515,10 +9952,7 @@ Deck own: full.
 
 - Output: poly.14. Source: sky130A/sections/magic_poly.drc:41.
 
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: poly (66/20), diff (65/20), hvi (75/20).
 
 Interpretation: Form of ledger entry p049-hvpoly_dotdash.csv:3
 (hvpoly.14). The errors.csv words above retain the individual layer and
@@ -10554,11 +9988,7 @@ Deck own: full.
 
 - Output: poly.c3. Source: sky130A/sections/magic_poly.drc:49.
 
-Layers involved: poly (66/20).
-
-Areas involved: areaid.ce.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: poly (66/20), areaid.ce (81/2).
 
 Interpretation: The own deck measures ordinary drawn core poly polygons
 directly at 0.175 um; the pinned PDK poly.3 owns the narrow-feature 0.160
@@ -10586,11 +10016,7 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
-Layers involved: poly (66/20).
-
-Areas involved: areaid.ce.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: poly (66/20), areaid.ce (81/2).
 
 ### licon.1b/c
 
@@ -10626,9 +10052,7 @@ Deck own: full.
 
 - Output: licon.1c. Source: sky130A/sections/contacts.drc:64.
 
-Layers involved: licon1 (66/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: licon1 (66/44).
 
 Interpretation: Combined form of p034-licon_dotdash.csv:3 (licon.1b),
 p034-licon_dotdash.csv:4 (licon.1c). The quoted split descriptions
@@ -10661,11 +10085,7 @@ Deck own: full.
 Reading detail: Core spacing is 0.130 um; the periphery licon.14 output
 uses 0.190 um.
 
-Layers involved: licon1 (66/44).
-
-Areas involved: areaid.ce.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: licon1 (66/44), areaid.ce (81/2).
 
 ### licon.c3
 
@@ -10693,11 +10113,7 @@ Deck own: full.
 
 - Output: licon.c3. Source: sky130A/sections/magic_licon.drc:104.
 
-Layers involved: licon1 (66/44).
-
-Areas involved: areaid.ce.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: licon1 (66/44), areaid.ce (81/2).
 
 ### licon.c4
 
@@ -10735,11 +10151,8 @@ active, and retains independent pairs on the same contact.
 
 Reading detail: Fixture method OwnTest.test_licon9 in sky130A/own_test.py.
 
-Layers involved: licon1 (66/44), psdm (94/20), poly (66/20), rpm (86/20).
-
-Areas involved: areaid.ce.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: licon1 (66/44), psdm (94/20), poly (66/20), rpm
+(86/20), areaid.ce (81/2).
 
 ### li.1
 
@@ -10769,9 +10182,7 @@ identifies no antenna output for this rule.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
-Layers involved: li1 (67/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: li1 (67/20).
 
 Interpretation: Form of ledger entry p035-li_dotdash_dotdash.csv:2
 (li.1.-). The errors.csv words above retain the individual layer and case;
@@ -10803,11 +10214,7 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
-Layers involved: li1 (67/20).
-
-Areas involved: areaid.ce.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: li1 (67/20), areaid.ce (81/2).
 
 ### li.1a
 
@@ -10841,11 +10248,9 @@ do not implement this requirement.
 Deck own: none. Its limits: KLayout already catches every breaking
 geometry; no duplicate is emitted.
 
-Layers involved: li1 (67/20).
+All required layers: li1 (67/20).
 
-Device classes involved: s8rf2_xcmvpp_hd5_*.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required device classes: s8rf2_xcmvpp_hd5_*.
 
 Interpretation: Form of ledger entry p035-li_dotdash_dotdash.csv:3
 (li.1a.-). The errors.csv words above retain the individual layer and
@@ -10885,9 +10290,7 @@ identifies no antenna output for this rule.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
-Layers involved: li1 (67/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: li1 (67/20).
 
 Interpretation: Form of ledger entry p035-li_dotdash_dotdash.csv:5
 (li.3.-). The errors.csv words above retain the individual layer and case;
@@ -10927,11 +10330,9 @@ do not implement this requirement.
 Deck own: none. Its limits: KLayout already catches every breaking
 geometry; no duplicate is emitted.
 
-Layers involved: li1 (67/20).
+All required layers: li1 (67/20).
 
-Device classes involved: s8rf2_xcmvpp_hd5_*.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required device classes: s8rf2_xcmvpp_hd5_*.
 
 Interpretation: Form of ledger entry p035-li_dotdash_dotdash.csv:6
 (li.3a.-). The errors.csv words above retain the individual layer and
@@ -10974,9 +10375,7 @@ identifies no antenna output for this rule.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
-Layers involved: li1 (67/20), licon1 (66/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: li1 (67/20), licon1 (66/44).
 
 Interpretation: Form of ledger entry p035-li_dotdash_dotdash.csv:7
 (li.5.-). The errors.csv words above retain the individual layer and case;
@@ -11014,9 +10413,7 @@ identifies no antenna output for this rule.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
-Layers involved: li1 (67/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: li1 (67/20).
 
 Interpretation: Form of ledger entry p035-li_dotdash_dotdash.csv:8
 (li.6.-). The errors.csv words above retain the individual layer and case;
@@ -11050,11 +10447,7 @@ do not implement this requirement.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
-Layers involved: areaid.ed (81/19), li1 (67/20), li1:res (67/13).
-
-Areas involved: areaid.ed.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: areaid.ed (81/19), li1 (67/20), li1:res (67/13).
 
 Interpretation: Form of ledger entry p035-li_dotdash_dotdash.csv:9
 (li.7.-). The errors.csv words above retain the individual layer and case;
@@ -11087,11 +10480,7 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
-Layers involved: li1 (67/20).
-
-Areas involved: areaid.ce.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: li1 (67/20), areaid.ce (81/2).
 
 ### ct.c2
 
@@ -11114,11 +10503,7 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
-Layers involved: mcon (67/44).
-
-Areas involved: areaid.ce.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: mcon (67/44), areaid.ce (81/2).
 
 ### pwres.9
 
@@ -11150,12 +10535,7 @@ M1 rings; a shared LICON/LI/MCON path connects TAP to M1.
 Reading detail: Magic nwell.4 was only a one-contact N-well proxy, not a
 ring or strap check.
 
-Layers involved: dnwell (64/18), li1 (67/20), licon1 (66/44), mcon
-(67/44), met1 (68/20), nwell (64/20), pwell (64/13), tap (65/44).
-
-Device classes involved: sky130_fd_pr__res_iso_pw.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__res_iso_pw.
 
 Interpretation: Form of ledger entry p056-pwres_dotdash_dotdash.csv:11
 (pwres.9.-). The errors.csv words above retain the individual layer and
@@ -11185,11 +10565,7 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
-Layers involved: ldntm (11/44).
-
-Areas involved: areaid.ce.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: ldntm (11/44), areaid.ce (81/2).
 
 ### ldntm.c2
 
@@ -11213,11 +10589,7 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
-Layers involved: ldntm (11/44).
-
-Areas involved: areaid.ce.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: ldntm (11/44), areaid.ce (81/2).
 
 ### urpm.1a
 
@@ -11241,9 +10613,7 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
-Layers involved: urpm (79/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: urpm (79/20).
 
 Interpretation: URPM form of p029-rpm_dotdash.csv:2 (rpm.1a); the recorded
 KLayout operation reads URPM 79/20 directly.
@@ -11270,9 +10640,7 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
-Layers involved: urpm (79/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: urpm (79/20).
 
 Interpretation: URPM form of p029-rpm_dotdash.csv:13 (rpm.2); the recorded
 KLayout operation reads URPM 79/20 directly.
@@ -11303,10 +10671,9 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
-Layers involved: met1 (68/20), met2 (69/20), met3 (70/20), met4 (71/20),
-met5 (72/20), pad (76/20).
+All required layers: pad (76/20).
 
-Scope: The quoted words define scope, alternatives and exemptions.
+At least one of: met1 (68/20), met2 (69/20), met3 (70/20).
 
 Interpretation: The global raw-metal width checks implement the under-pad
 minimum widths without a pad-specific exemption.
@@ -11337,9 +10704,8 @@ Deck own: full.
 Reading detail: The named geometric outputs own this criterion; no
 additional violation is emitted for its prose row.
 
-Layers involved: diff (65/20), lvtn (125/44), nwell (64/20), poly (66/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: diff (65/20), lvtn (125/44), nwell (64/20), poly
+(66/20).
 
 Interpretation: The 0.35 um channel-length criterion is the PFET-LVT width
 operation; no process guarantee beyond that dimension is inferred.
@@ -11376,9 +10742,7 @@ Deck own: full.
 Reading detail: The named geometric outputs own this criterion; no
 additional violation is emitted for its prose row.
 
-Layers involved: poly (66/20), rpm (86/20), urpm (79/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: poly (66/20), rpm (86/20), urpm (79/20).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -11411,10 +10775,8 @@ Deck own: full.
 Reading detail: The named geometric outputs own this criterion; no
 additional violation is emitted for its prose row.
 
-Layers involved: poly (66/20), rpm (86/20), urpm (79/20), poly.res
+All required layers: poly (66/20), rpm (86/20), urpm (79/20), poly.res
 (66/13).
-
-Scope: The quoted words define scope, alternatives and exemptions.
 
 Interpretation: POLYRSPC identifies a spacing criterion. The 0.480 um
 poly.9 predicate checks resistor POLY to other POLY and active; POLYRCD in
@@ -11444,9 +10806,7 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
-Layers involved: li1 (67/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: li1 (67/20).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -11476,9 +10836,7 @@ Deck own: full.
 
 - Output: PDDnwSpc. Source: sky130A/sections/magic_photo.drc:25.
 
-Layers involved: areaid.po (81/81), dnwell (64/18).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: areaid.po (81/81), dnwell (64/18).
 
 Interpretation: Marked DNWELL spacing is measured directly; inset PHOTO
 marks can satisfy photo.3 while their DNWELLs are too close.
@@ -11508,9 +10866,7 @@ Deck own: full.
 
 - Output: PDDnwSpc1. Source: sky130A/sections/magic_photo.drc:27.
 
-Layers involved: areaid.po (81/81), dnwell (64/18), nwell (64/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: areaid.po (81/81), dnwell (64/18), nwell (64/20).
 
 Interpretation: The marked DNWELL is measured to a foreign DNWELL; inset
 PHOTO marks can satisfy photo.4 while the wells are too close.
@@ -11542,9 +10898,7 @@ Deck own: full.
 
 - Output: PDNwmCD. Source: sky130A/sections/magic_photo.drc:32.
 
-Layers involved: areaid.po (81/81), dnwell (64/18), nwell (64/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: areaid.po (81/81), dnwell (64/18), nwell (64/20).
 
 Interpretation: An N-well polygon wholly inside a PHOTO-marked DNWELL is
 checked on both sides of the exact 0.840 um width.
@@ -11583,9 +10937,7 @@ sky130A/sections/magic_assumptions.drc:33.
 Reading detail: Standalone and gate-attached POLY use drawn DIFF at 0.065
 um; overlap with the gate's own DIFF is not a spacing pair.
 
-Layers involved: diff (65/20), poly (66/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: diff (65/20), poly (66/20).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -11625,9 +10977,7 @@ sky130A/sections/magic_assumptions.drc:35.
 Reading detail: Standalone and gate-attached POLY use drawn TAP at 0.005
 um; the 5 nm grid makes edge touching the failing spacing.
 
-Layers involved: poly (66/20), tap (65/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: poly (66/20), tap (65/44).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -11665,9 +11015,7 @@ Deck own: partial.
 
 Reading detail: Other drawn HVI diffusion uses the 0.290 um minimum.
 
-Layers involved: diff (65/20), hvi (75/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: diff (65/20), hvi (75/20).
 
 Interpretation: The explicit hvdifftap.14a P-diffusion resistor minimum is
 0.150 um; all other drawn HVI DIFF uses 0.290 um. These disjoint checks
@@ -11705,9 +11053,7 @@ Deck own: full.
 Reading detail: KLayout difftap.3 owns gaps below 0.270 um; the own output
 checks the remaining 0.270 to 0.300 um interval.
 
-Layers involved: diff (65/20), hvi (75/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: diff (65/20), hvi (75/20).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -11742,9 +11088,7 @@ Deck own: full.
 Reading detail: Both model-classified and other raw HVI P-FET gates are
 checked at 0.500 um.
 
-Layers involved: diff (65/20), hvi (75/20), poly (66/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: diff (65/20), hvi (75/20), poly (66/20).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -11778,9 +11122,7 @@ Deck own: full.
 Reading detail: Both model-classified and other raw HVI gates are checked
 at 0.500 um, stricter than the N-FET 0.370 um assumption.
 
-Layers involved: diff (65/20), hvi (75/20), poly (66/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: diff (65/20), hvi (75/20), poly (66/20).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -11818,9 +11160,7 @@ Deck own: partial.
 
 Reading detail: Other drawn HVI diffusion uses the 0.290 um minimum.
 
-Layers involved: diff (65/20), hvi (75/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: diff (65/20), hvi (75/20).
 
 Interpretation: The explicit hvdifftap.14a P-diffusion resistor minimum is
 0.150 um; all other drawn HVI DIFF uses 0.290 um. These disjoint checks
@@ -11858,9 +11198,7 @@ Deck own: full.
 Reading detail: The named geometric outputs own this criterion; no
 additional violation is emitted for its prose row.
 
-Layers involved: diff (65/20), hvi (75/20), poly (66/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: diff (65/20), hvi (75/20), poly (66/20).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -11890,9 +11228,7 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
-Layers involved: diff (65/20), nwell (64/20), tap (65/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: diff (65/20), nwell (64/20), tap (65/44).
 
 ### VHV Source to Drain Punch-through line 196
 
@@ -11923,12 +11259,7 @@ interval below 0.150 um.
 Reading detail: The VHV methodology's drawn channel-length limit is the
 same geometry as this extended-drain device rule.
 
-Layers involved: areaid.en (81/57), poly (66/20), diff (65/20).
-
-Device classes involved: sky130_fd_pr__nfet_g5v0d16v0,
-sky130_fd_pr__pfet_g5v0d16v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__nfet_g5v0d16v0.
 
 ### VHV Source to Drain Punch-through line 197
 
@@ -11959,12 +11290,7 @@ interval below 0.150 um.
 Reading detail: The VHV methodology's drawn channel-length limit is the
 same geometry as this extended-drain device rule.
 
-Layers involved: areaid.en (81/57), poly (66/20), diff (65/20).
-
-Device classes involved: sky130_fd_pr__nfet_g5v0d16v0,
-sky130_fd_pr__pfet_g5v0d16v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__pfet_g5v0d16v0.
 
 ### CSV record 10
 
@@ -11991,9 +11317,7 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
-Layers involved: pad (76/20), rdl (74/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20), rdl (74/20).
 
 Interpretation: The package does not run the DECA/Amkor assembly-specific
 mask-generation checks. KLayout MR_rdl.CON.1 prohibits RDL use
@@ -12025,9 +11349,7 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
-Layers involved: pad (76/20), rdl (74/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20), rdl (74/20).
 
 Interpretation: The package does not run the DECA/Amkor assembly-specific
 mask-generation checks. KLayout MR_rdl.CON.1 prohibits RDL use
@@ -12058,9 +11380,7 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
-Layers involved: diff (65/20), nwell (64/20), tap (65/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: diff (65/20), nwell (64/20), tap (65/44).
 
 ### punchthrough line 91
 
@@ -12085,9 +11405,7 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
-Layers involved: diff (65/20), nwell (64/20), tap (65/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: diff (65/20).
 
 ### punchthrough line 92
 
@@ -12117,9 +11435,7 @@ drawn N-well edge; P-well is implicit outside that edge.
 Reading detail: Boundary and marker fixtures in
 own_magic_criteria_test.py.
 
-Layers involved: diff (65/20), nwell (64/20), pwell (64/13).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: diff (65/20), nwell (64/20), pwell (64/13).
 
 Interpretation: The 1.8 V P+ diffusion margin is measured against the
 drawn N-well edge; P-well is implicit outside that edge.
@@ -12152,9 +11468,7 @@ stricter than the 0.150 um punch-through criterion.
 Reading detail: Boundary and marker fixtures in
 own_magic_criteria_test.py.
 
-Layers involved: diff (65/20), nwell (64/20), pwell (64/13).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: diff (65/20), nwell (64/20), pwell (64/13).
 
 Interpretation: The already configured 0.340 um N+ diffusion/N-well gap is
 stricter than the 0.150 um punch-through criterion.
@@ -12188,11 +11502,9 @@ Deck own: full.
 
 - Output: LU.2. Source: sky130A/sections/magic_latchup.drc:25.
 
-Layers involved: diff (65/20), tap (65/44), licon (66/44), nwell (64/20),
-dnwell (64/18), psdm (94/20).
+All required layers: diff (65/20), nsdm (93/44).
 
-Scope: The drawn layers and figure are the operands of this retired Magic
-declaration.
+Exemption contexts: inside deep N-well.
 
 Interpretation: Tech-file declaration held as a geometric check; this row
 does not claim any broader unpublished rule.
@@ -12226,11 +11538,7 @@ Deck own: full.
 
 - Output: LU.2.1. Source: sky130A/sections/magic_latchup.drc:27.
 
-Layers involved: diff (65/20), tap (65/44), licon (66/44), nwell (64/20),
-dnwell (64/18), psdm (94/20).
-
-Scope: The drawn layers and figure are the operands of this retired Magic
-declaration.
+All required layers: diff (65/20), nsdm (93/44), dnwell (64/18).
 
 Interpretation: Tech-file declaration held as a geometric check; this row
 does not claim any broader unpublished rule.
@@ -12263,11 +11571,7 @@ Deck own: full.
 
 - Output: LU.3. Source: sky130A/sections/magic_latchup.drc:29.
 
-Layers involved: diff (65/20), tap (65/44), licon (66/44), nwell (64/20),
-nsdm (93/44).
-
-Scope: The drawn layers and figure are the operands of this retired Magic
-declaration.
+All required layers: diff (65/20), psdm (94/20), nwell (64/20).
 
 Interpretation: Tech-file declaration held as a geometric check; this row
 does not claim any broader unpublished rule.
@@ -12298,10 +11602,7 @@ Deck own: full.
 
 - Output: nsd.10b. Source: sky130A/sections/magic_latchup.drc:34.
 
-Layers involved: tap (65/44), nsdm (93/44), nwell (64/20).
-
-Scope: The drawn layers and figure are the operands of this retired Magic
-declaration.
+All required layers: tap (65/44), nsdm (93/44).
 
 Interpretation: Tech-file declaration held as a geometric check; this row
 does not claim any broader unpublished rule.
@@ -12332,10 +11633,7 @@ Deck own: full.
 
 - Output: psd.10b. Source: sky130A/sections/magic_latchup.drc:36.
 
-Layers involved: tap (65/44), psdm (94/20).
-
-Scope: The drawn layers and figure are the operands of this retired Magic
-declaration.
+All required layers: tap (65/44), psdm (94/20).
 
 Interpretation: Tech-file declaration held as a geometric check; this row
 does not claim any broader unpublished rule.
@@ -12364,10 +11662,7 @@ Deck own: full.
 
 - Output: cap2m.7. Source: sky130A/sections/magic_cap2m.drc:7.
 
-Layers involved: cap2m (97/44).
-
-Scope: The drawn layers and figure are the operands of this retired Magic
-declaration.
+All required layers: cap2m (97/44).
 
 Interpretation: Tech-file declaration held as a geometric check; this row
 does not claim any broader unpublished rule.
@@ -12401,10 +11696,7 @@ Deck own: full.
 
 - Output: cap2m.8. Source: sky130A/sections/magic_cap2m.drc:11.
 
-Layers involved: cap2m (97/44), via3 (70/44).
-
-Scope: The drawn layers and figure are the operands of this retired Magic
-declaration.
+All required layers: cap2m (97/44), via3 (70/44).
 
 Interpretation: Tech-file declaration held as a geometric check; this row
 does not claim any broader unpublished rule.
@@ -12435,11 +11727,9 @@ Deck own: full.
 - Output: difftap.21.magic_proxy. Source:
 sky130A/sections/magic_extra.drc:7.
 
-Layers involved: diff (65/20), tap (65/44), nwell (64/20), hvi (75/20),
-psdm (94/20), nsdm (93/44).
+All required layers: diff (65/20), nwell (64/20), hvi (75/20).
 
-Scope: The drawn layers and figure are the operands of this retired Magic
-declaration.
+At least one of: LV P+ diffusion, N+ tap.
 
 Interpretation: Tech-file declaration held as a geometric check; this row
 does not claim any broader unpublished rule.
@@ -12472,10 +11762,9 @@ Deck own: full.
 - Output: difftap.22_23.magic_proxy. Source:
 sky130A/sections/magic_extra.drc:17.
 
-Layers involved: diff (65/20), hvi (75/20), psdm (94/20), nsdm (93/44).
+All required layers: diff (65/20), hvi (75/20).
 
-Scope: The drawn layers and figure are the operands of this retired Magic
-declaration.
+At least one of: psdm (94/20), nsdm (93/44).
 
 Interpretation: Tech-file declaration held as a geometric check; this row
 does not claim any broader unpublished rule.
@@ -12508,11 +11797,8 @@ Deck own: full.
 - Output: hvntm.3.magic_proxy. Source:
 sky130A/sections/magic_extra.drc:23.
 
-Layers involved: diff (65/20), hvi (75/20), nsdm (93/44), diode_id
+All required layers: diff (65/20), hvi (75/20), nsdm (93/44), diode_id
 (81/23).
-
-Scope: The drawn layers and figure are the operands of this retired Magic
-declaration.
 
 Interpretation: Tech-file declaration held as a geometric check; this row
 does not claim any broader unpublished rule.
@@ -12555,9 +11841,7 @@ Case on_wafer_dimensions (not_geometric): Measuring fabricated critical
 dimensions requires process metrology; drawn or synthesized mask geometry
 does not establish the on-wafer dimensions.
 
-Layers involved: dnwell (64/18).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: dnwell (64/18).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -12597,9 +11881,7 @@ Case on_wafer_dimensions (not_geometric): Measuring fabricated critical
 dimensions requires process metrology; drawn or synthesized mask geometry
 does not establish the on-wafer dimensions.
 
-Layers involved: nwell (64/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: nwell (64/20).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -12639,9 +11921,7 @@ Case on_wafer_dimensions (not_geometric): Measuring fabricated critical
 dimensions requires process metrology; drawn or synthesized mask geometry
 does not establish the on-wafer dimensions.
 
-Layers involved: hvtp (78/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: hvtp (78/44).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -12681,9 +11961,7 @@ Case on_wafer_dimensions (not_geometric): Measuring fabricated critical
 dimensions requires process metrology; drawn or synthesized mask geometry
 does not establish the on-wafer dimensions.
 
-Layers involved: lvtn (125/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: lvtn (125/44).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -12723,9 +12001,7 @@ Case on_wafer_dimensions (not_geometric): Measuring fabricated critical
 dimensions requires process metrology; drawn or synthesized mask geometry
 does not establish the on-wafer dimensions.
 
-Layers involved: hvtr (18/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: hvtr (18/20).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -12764,9 +12040,7 @@ Case on_wafer_dimensions (not_geometric): Measuring fabricated critical
 dimensions requires process metrology; drawn or synthesized mask geometry
 does not establish the on-wafer dimensions.
 
-Layers involved: ncm (92/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: ncm (92/44).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -12806,9 +12080,7 @@ Case on_wafer_dimensions (not_geometric): Measuring fabricated critical
 dimensions requires process metrology; drawn or synthesized mask geometry
 does not establish the on-wafer dimensions.
 
-Layers involved: tunm (80/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: tunm (80/20).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -12847,9 +12119,7 @@ Case on_wafer_dimensions (not_geometric): Measuring fabricated critical
 dimensions requires process metrology; drawn or synthesized mask geometry
 does not establish the on-wafer dimensions.
 
-Layers involved: rpm (86/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: rpm (86/20).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -12886,9 +12156,7 @@ predicates; none implements this requirement.
 Case on_wafer_dimensions (not_geometric): Fabricated poly critical
 dimensions require process metrology; a GDS check cannot measure them.
 
-Layers involved: poly (66/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: poly (66/20).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -12929,9 +12197,7 @@ Case on_wafer_dimensions (not_geometric): Measuring fabricated critical
 dimensions requires process metrology; drawn or synthesized mask geometry
 does not establish the on-wafer dimensions.
 
-Layers involved: met1 (68/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: met1 (68/20).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -12969,9 +12235,7 @@ Case on_wafer_dimensions (not_geometric): Measuring fabricated critical
 dimensions requires process metrology; drawn or synthesized mask geometry
 does not establish the on-wafer dimensions.
 
-Layers involved: met2 (69/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: met2 (69/20).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -13009,9 +12273,7 @@ Case on_wafer_dimensions (not_geometric): Measuring fabricated critical
 dimensions requires process metrology; drawn or synthesized mask geometry
 does not establish the on-wafer dimensions.
 
-Layers involved: met3 (70/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: met3 (70/20).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -13049,9 +12311,7 @@ Case on_wafer_dimensions (not_geometric): Measuring fabricated critical
 dimensions requires process metrology; drawn or synthesized mask geometry
 does not establish the on-wafer dimensions.
 
-Layers involved: met4 (71/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: met4 (71/20).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -13089,9 +12349,7 @@ Case on_wafer_dimensions (not_geometric): Measuring fabricated critical
 dimensions requires process metrology; drawn or synthesized mask geometry
 does not establish the on-wafer dimensions.
 
-Layers involved: nsm (61/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: nsm (61/20).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -13129,10 +12387,7 @@ Case unchecked_scope (not_geometric): The stated 0.500 um final processed
 length cannot be measured from GDS; own poly.13 and hvpoly.13 hold Magic's
 0.500 um drawn-gate proxy.
 
-Device classes involved: sky130_fd_pr__nfet_g5v0d10v5,
-sky130_fd_pr__pfet_g5v0d10v5.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__nfet_g5v0d10v5.
 
 ### needs_annotations
 
@@ -13177,9 +12432,7 @@ Case unchecked_scope (needs_annotations): The rule applies only to wells
 on different electrical nets; drawn N-well and HVI shapes do not identify
 net equality.
 
-Layers involved: nwell (64/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: nwell (64/20).
 
 Interpretation: Magic sky130A.tech:1670-1675 and 4202-4205 derived MV
 N-well from HVI-selected MV diffusion and checked 2.000 um to LV or MV
@@ -13223,9 +12476,7 @@ dimensions are checked. The remaining synthesized-mask dimensions require
 mask-generation DRC, which the package does not run; the on-wafer
 dimensions require process metrology and cannot be established from GDS.
 
-Layers involved: dnwell (64/18).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: dnwell (64/18).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -13266,9 +12517,7 @@ dimensions are checked. The remaining synthesized-mask dimensions require
 mask-generation DRC, which the package does not run; the on-wafer
 dimensions require process metrology and cannot be established from GDS.
 
-Layers involved: nwell (64/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: nwell (64/20).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -13309,9 +12558,7 @@ dimensions are checked. The remaining synthesized-mask dimensions require
 mask-generation DRC, which the package does not run; the on-wafer
 dimensions require process metrology and cannot be established from GDS.
 
-Layers involved: hvtp (78/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: hvtp (78/44).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -13352,9 +12599,7 @@ dimensions are checked. The remaining synthesized-mask dimensions require
 mask-generation DRC, which the package does not run; the on-wafer
 dimensions require process metrology and cannot be established from GDS.
 
-Layers involved: lvtn (125/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: lvtn (125/44).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -13395,9 +12640,7 @@ dimensions are checked. The remaining synthesized-mask dimensions require
 mask-generation DRC, which the package does not run; the on-wafer
 dimensions require process metrology and cannot be established from GDS.
 
-Layers involved: hvtr (18/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: hvtr (18/20).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -13437,9 +12680,7 @@ dimensions are checked. The remaining synthesized-mask dimensions require
 mask-generation DRC, which the package does not run; the on-wafer
 dimensions require process metrology and cannot be established from GDS.
 
-Layers involved: ncm (92/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: ncm (92/44).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -13480,9 +12721,7 @@ dimensions are checked. The remaining synthesized-mask dimensions require
 mask-generation DRC, which the package does not run; the on-wafer
 dimensions require process metrology and cannot be established from GDS.
 
-Layers involved: tunm (80/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: tunm (80/20).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -13522,9 +12761,7 @@ dimensions are checked. The remaining synthesized-mask dimensions require
 mask-generation DRC, which the package does not run; the on-wafer
 dimensions require process metrology and cannot be established from GDS.
 
-Layers involved: rpm (86/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: rpm (86/20).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -13562,9 +12799,7 @@ Case unchecked_scope (other_check): The cited poly.2 output checks raw
 drawing-purpose spacing. Synthesized-mask spacing requires mask-generation
 DRC, which the package does not run.
 
-Layers involved: poly (66/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: poly (66/20).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -13606,9 +12841,7 @@ dimensions are checked. The remaining synthesized-mask dimensions require
 mask-generation DRC, which the package does not run; the on-wafer
 dimensions require process metrology and cannot be established from GDS.
 
-Layers involved: met1 (68/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: met1 (68/20).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -13647,9 +12880,7 @@ dimensions are checked. The remaining synthesized-mask dimensions require
 mask-generation DRC, which the package does not run; the on-wafer
 dimensions require process metrology and cannot be established from GDS.
 
-Layers involved: met2 (69/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: met2 (69/20).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -13688,9 +12919,7 @@ dimensions are checked. The remaining synthesized-mask dimensions require
 mask-generation DRC, which the package does not run; the on-wafer
 dimensions require process metrology and cannot be established from GDS.
 
-Layers involved: met3 (70/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: met3 (70/20).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -13729,9 +12958,7 @@ dimensions are checked. The remaining synthesized-mask dimensions require
 mask-generation DRC, which the package does not run; the on-wafer
 dimensions require process metrology and cannot be established from GDS.
 
-Layers involved: met4 (71/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: met4 (71/20).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -13770,9 +12997,7 @@ dimensions are checked. The remaining synthesized-mask dimensions require
 mask-generation DRC, which the package does not run; the on-wafer
 dimensions require process metrology and cannot be established from GDS.
 
-Layers involved: nsm (61/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: nsm (61/20).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -13965,7 +13190,7 @@ Case remaining_geometry (no_figure): The generic row supplies no numeric
 angle for WLCSP layers or all layers inside the seal ring. The 45-degree
 x.3a value governs other drawn purposes outside those areas.
 
-Layers involved: LVS prune (84/44), areaid.cd (81/52), areaid.ce (81/2),
+At least one of: LVS prune (84/44), areaid.cd (81/52), areaid.ce (81/2),
 areaid.cr (81/51), areaid.de (81/23), areaid.dn (81/50), areaid.dt
 (81/11), areaid.ed (81/19), areaid.en (81/57), areaid.en20 (81/58),
 areaid.et (81/101), areaid.fe (81/3), areaid.ft (81/12), areaid.hl
@@ -14031,8 +13256,6 @@ tap:boundary (65/60), tap:label (65/5), target (76/44), text (83/44), tunm
 (69/44), via2:boundary (69/60), via3 (70/44), via3:boundary (70/60), via4
 (71/44), via4:boundary (71/60), via:boundary (68/60).
 
-Scope: Read the quoted rule for feature alternatives and exceptions.
-
 Interpretation: Judged as x.3a.
 
 #### poly.X.1
@@ -14084,12 +13307,9 @@ tops have no new output.
 Case unpublished_figure (no_figure): The MRGA's allowed W/L set beyond the
 pinned model-bin domains
 
-Layers involved: areaid.sc (81/4), poly (66/20), diff (65/20), nwell
-(64/20), lvtn (125/44), hvtp (78/44), hvi (75/20), LVS prune (84/44).
+All required layers: poly (66/20), diff (65/20).
 
-Areas involved: areaid.sc.
-
-Device classes involved: sky130_fd_pr__esd_nfet_01v8,
+At least one of: sky130_fd_pr__esd_nfet_01v8,
 sky130_fd_pr__esd_nfet_g5v0d10v5, sky130_fd_pr__esd_nfet_g5v0d10v5_nvt,
 sky130_fd_pr__esd_pfet_g5v0d10v5, sky130_fd_pr__nfet_01v8,
 sky130_fd_pr__nfet_01v8_lvt, sky130_fd_pr__nfet_03v3_nvt,
@@ -14103,6 +13323,8 @@ sky130_fd_pr__pfet_20v0, sky130_fd_pr__pfet_extenddrain,
 sky130_fd_pr__pfet_g5v0d10v5, sky130_fd_pr__pfet_g5v0d16v0,
 sky130_fd_pr__special_nfet_latch, sky130_fd_pr__special_nfet_pass,
 sky130_fd_pr__special_pfet_pass.
+
+Exemption contexts: FETs marked LVS prune, inside areaid.sc.
 
 Scope: All FET classes, including LV, LVT/HVT, native, HV, ESD and SRAM
 classes named in docs/rules/device-details.rst and its device pages. The
@@ -14164,12 +13386,7 @@ Case unstated_maximum (no_figure): The published Min/Max row states only
 1.585 um; Magic sky130A.tech:4305-4306 used a combined .6 + .3 geometric
 proxy of 2.510 um. A separate maximum is not published.
 
-Layers involved: areaid.en (81/57), diff (65/20), hvi (75/20), nwell
-(64/20), poly (66/20), tap (65/44).
-
-Device classes involved: sky130_fd_pr__nfet_g5v0d16v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__nfet_g5v0d16v0.
 
 Interpretation: Uses the drawn areaid.en, POLY, DIFF, TAP and well masks.
 KLayout owns the lower generic interval; Magic's imported device types are
@@ -14215,12 +13432,7 @@ Case unstated_maximum (no_figure): The published Min/Max row states only
 1.190 um; Magic sky130A.tech:4308-4309 used a combined .6 + .3 geometric
 proxy of 2.110 um. A separate maximum is not published.
 
-Layers involved: areaid.en (81/57), diff (65/20), hvi (75/20), nwell
-(64/20), poly (66/20), tap (65/44).
-
-Device classes involved: sky130_fd_pr__pfet_g5v0d16v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__pfet_g5v0d16v0.
 
 Interpretation: Uses the drawn areaid.en, POLY, DIFF, TAP, DNWELL and
 NWELL masks. KLayout owns the lower generic interval; Magic's imported
@@ -14397,11 +13609,9 @@ sets are not published.
 Case unpublished_figure (no_figure): The MRGA's allowed W/L set beyond min
 W 0.42 / min L 0.15
 
-Layers involved: areaid.sc (81/4), poly (66/20).
+All required layers: areaid.sc (81/4), poly (66/20).
 
-Areas involved: areaid.sc.
-
-Device classes involved: sky130_fd_pr__esd_nfet_01v8,
+At least one of: sky130_fd_pr__esd_nfet_01v8,
 sky130_fd_pr__esd_nfet_g5v0d10v5, sky130_fd_pr__esd_nfet_g5v0d10v5_nvt,
 sky130_fd_pr__esd_pfet_g5v0d10v5, sky130_fd_pr__nfet_01v8,
 sky130_fd_pr__nfet_01v8_lvt, sky130_fd_pr__nfet_03v3_nvt,
@@ -14480,11 +13690,9 @@ Case module_cut_angles (not_coded): Non-Manhattan via3 (70/44) or via4
 moduleCut.1 rejects the area marker separately; it is not a check of cut
 angles.
 
-Layers involved: areaid.mt (81/10), via3 (70/44), via4 (71/44).
+At least one of: via3 (70/44), via4 (71/44).
 
-Areas involved: areaid.mt.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+Exemption contexts: anchors.
 
 Interpretation: VIA3/VIA4 rectangle checks omit areaid.mt; corner checks
 do not prove every edge direction. moduleCut.1 is a separate marker-use
@@ -14523,9 +13731,9 @@ Deck own: none.
 Case remaining_geometry (not_coded): The corner-based check selects
 areaid.en AND uhvi; it does not check all edge directions.
 
-Layers involved: diff (65/20), tap (65/44), uhvi (74/22).
+All required layers: uhvi (74/22).
 
-Scope: Read the quoted rule for feature alternatives and exceptions.
+At least one of: diff (65/20), tap (65/44).
 
 #### x.13
 
@@ -14567,11 +13775,7 @@ Case unchecked_scope (not_coded): Some cross-core spacings are implemented
 (NSDM/PSDM explicitly and generic diffusion/poly checks). The ledger
 cannot establish all layers and all cross-boundary edge cases.
 
-Layers involved: areaid.ce (81/2).
-
-Areas involved: areaid.ce.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: areaid.ce (81/2).
 
 #### x.14
 
@@ -14613,11 +13817,7 @@ Case unchecked_scope (not_coded): Cross-core width checks exist for
 implants and rectangular diffusion/tap, but arbitrary nonrectangular
 diffusion and all other feature classes are not established.
 
-Layers involved: areaid.ce (81/2).
-
-Areas involved: areaid.ce.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: areaid.ce (81/2).
 
 #### dnwell.3
 
@@ -14654,11 +13854,9 @@ Case unchecked_scope (not_coded): A DNWELL polygon crossing VHVI or UHVI
 may have a close edge only in the non-exempt VHVI part; neither the
 full-polygon own check nor KLayout's subtraction proves that case.
 
-Layers involved: dnwell (64/18), vhvi (74/21), uhvi (74/22).
+All required layers: dnwell (64/18).
 
-Areas involved: UHVI.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+Exemption contexts: inside uhvi.
 
 Upstream findings: sky-klayout-dnwell-vhvi.
 
@@ -14711,12 +13909,9 @@ tops have no new output.
 Case other_fet_classes (not_coded): Other FET model classes and
 nonrectangular gate geometries lack this geometric check
 
-Layers involved: areaid.sc (81/4), poly (66/20), diff (65/20), nwell
-(64/20), lvtn (125/44), hvtp (78/44), hvi (75/20), LVS prune (84/44).
+All required layers: poly (66/20), diff (65/20).
 
-Areas involved: areaid.sc.
-
-Device classes involved: sky130_fd_pr__esd_nfet_01v8,
+At least one of: sky130_fd_pr__esd_nfet_01v8,
 sky130_fd_pr__esd_nfet_g5v0d10v5, sky130_fd_pr__esd_nfet_g5v0d10v5_nvt,
 sky130_fd_pr__esd_pfet_g5v0d10v5, sky130_fd_pr__nfet_01v8,
 sky130_fd_pr__nfet_01v8_lvt, sky130_fd_pr__nfet_03v3_nvt,
@@ -14730,6 +13925,8 @@ sky130_fd_pr__pfet_20v0, sky130_fd_pr__pfet_extenddrain,
 sky130_fd_pr__pfet_g5v0d10v5, sky130_fd_pr__pfet_g5v0d16v0,
 sky130_fd_pr__special_nfet_latch, sky130_fd_pr__special_nfet_pass,
 sky130_fd_pr__special_pfet_pass.
+
+Exemption contexts: FETs marked LVS prune, inside areaid.sc.
 
 Scope: All FET classes, including LV, LVT/HVT, native, HV, ESD and SRAM
 classes named in docs/rules/device-details.rst and its device pages. The
@@ -14781,12 +13978,7 @@ Case remaining_geometry (not_coded): A strip at or above 0.520 um cannot
 be assigned to the 0.350 um variant rather than the next 0.690 um variant
 from drawn geometry alone.
 
-Layers involved: poly (66/20), poly:res (66/13), psdm (94/20), rpm
-(86/20).
-
-Device classes involved: sky130_fd_pr__res_high_po_0p35.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required device classes: sky130_fd_pr__res_high_po_0p35.
 
 Upstream findings: sky-magic-rpm-name.
 
@@ -14824,9 +14016,11 @@ and meeting fixtures.
 Case remaining_geometry (not_coded): Named exemptions and typing contexts
 not isolated by the current fixtures
 
-Layers involved: diff (65/20), nsdm (93/44), psdm (94/20), tap (65/44).
+All of these groups must hold, each with at least one option:
 
-Scope: Read the quoted rule for feature alternatives and exceptions.
+Group 1, at least one of: diff (65/20), tap (65/44).
+
+Group 2, at least one of: nsdm (93/44), psdm (94/20).
 
 #### n/psd.9
 
@@ -14862,12 +14056,10 @@ N+ tap in nwell and P+ tap outside nwell; fixture OwnTest.test_npsd9.
 Case remaining_geometry (not_coded): Named diffusion exemptions and other
 active-typing contexts
 
-Layers involved: diff (65/20), nsdm (93/44), poly (66/20), psdm (94/20),
-tap (65/44).
+At least one of: diff (65/20), tap (65/44).
 
-Areas involved: areaid.zer.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+Exemption contexts: advSeal_6um* or cuPillarAdvSeal_6um* cells, wide die
+rings and gated_npn, inside areaid.zer.
 
 #### licon.11a
 
@@ -14902,12 +14094,8 @@ by poly.6; overlapping gate cuts are outside this separation predicate.
 Case unchecked_scope (not_coded): Tap-contact and overlapping gate-cut
 operands are not independently coded here to avoid duplicate outputs.
 
-Layers involved: areaid.sc (81/4), diff (65/20), licon1 (66/44), poly
-(66/20), tap (65/44).
-
-Areas involved: areaid.sc.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: areaid.sc (81/4), diff (65/20), licon1 (66/44), poly
+(66/20).
 
 Interpretation: Follow-up: The standard-cell gate operands explicitly
 include scnfet, scpfet, scnfetlvt and scpfethvt (4476-4477), at 50 nm.
@@ -14945,12 +14133,8 @@ by poly.6; overlapping gate cuts are outside this separation predicate.
 Case unchecked_scope (not_coded): Tap-contact and overlapping gate-cut
 operands are not independently coded here to avoid duplicate outputs.
 
-Layers involved: areaid.sc (81/4), diff (65/20), licon1 (66/44), poly
-(66/20), tap (65/44).
-
-Areas involved: areaid.sc.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: areaid.sc (81/4), diff (65/20), licon1 (66/44), poly
+(66/20).
 
 Interpretation: Follow-up: scpfethvt is an explicit operand of the 50 nm
 contact-spacing rule at 4476-4477.
@@ -14996,12 +14180,10 @@ Case remaining_geometry (not_coded): not coded m1.4a_a is
 in_cell6_m1.not(m1), met1 minus met1, always empty: the must-be-enclosed
 check (r794) is vacuous
 
-Layers involved: mcon (67/44), met1 (68/20).
+All required layers: mcon (67/44), met1 (68/20).
 
-Device classes involved: s8cell_ee_plus_sseln_a, s8cell_ee_plus_sseln_b,
+At least one of: s8cell_ee_plus_sseln_a, s8cell_ee_plus_sseln_b,
 s8cell_ee_plus_sselp_a, s8cell_ee_plus_sselp_b, s8fpls_pl8, s8fs_cmux4_fm.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
 
 Interpretation: Follow-up: The independent mconnotace.not(m1) at 1011 also
 checks missing metal in the named cells outside areaid.ce. The vacuous
@@ -15037,9 +14219,7 @@ Case unchecked_scope (not_coded): The union hvmarker can cover nwell
 outside HVI using RDL, UHVI or VHVI; neither deck independently checks the
 HVI containment.
 
-Layers involved: hvi (75/20), nwell (64/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: hvi (75/20), nwell (64/20).
 
 Upstream findings: sky-klayout-hvnwell-marker-union.
 
@@ -15071,11 +14251,9 @@ predicates; none implements this requirement.
 Case unchecked_scope (not_coded): KLayout checks raw core DIFF width at
 0.14 um, but does not independently check core TAP and every gate width.
 
-Layers involved: diff (65/20), tap (65/44).
+All required layers: areaid.ce (81/2).
 
-Areas involved: areaid.ce.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+At least one of: diff (65/20), tap (65/44), poly (66/20).
 
 #### nsd.c1a
 
@@ -15104,11 +14282,7 @@ Case unchecked_scope (not_coded): The 0.38 um core predicate is not
 checked in every case: generic width is 0.29 um and the 0.38 um spacing
 check is restricted to parallel edge pairs.
 
-Layers involved: nsdm (93/44).
-
-Areas involved: areaid.ce.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: nsdm (93/44), areaid.ce (81/2).
 
 #### nsd.c2a
 
@@ -15137,11 +14311,7 @@ Case unchecked_scope (not_coded): The 0.38 um core predicate is not
 checked in every case: generic width is 0.29 um and the 0.38 um spacing
 check is restricted to parallel edge pairs.
 
-Layers involved: nsdm (93/44).
-
-Areas involved: areaid.ce.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: nsdm (93/44), areaid.ce (81/2).
 
 #### psd.c1a
 
@@ -15170,11 +14340,7 @@ Case unchecked_scope (not_coded): The 0.38 um core predicate is not
 checked in every case: generic width is 0.29 um and the 0.38 um spacing
 check is restricted to parallel edge pairs.
 
-Layers involved: psdm (94/20).
-
-Areas involved: areaid.ce.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: psdm (94/20), areaid.ce (81/2).
 
 #### psd.c2a
 
@@ -15203,11 +14369,7 @@ Case unchecked_scope (not_coded): The 0.38 um core predicate is not
 checked in every case: generic width is 0.29 um and the 0.38 um spacing
 check is restricted to parallel edge pairs.
 
-Layers involved: psdm (94/20).
-
-Areas involved: areaid.ce.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: psdm (94/20), areaid.ce (81/2).
 
 #### nwell.9
 
@@ -15236,9 +14398,7 @@ Case unchecked_scope (not_coded): The union hvmarker can cover nwell
 outside HVI using RDL, UHVI or VHVI; neither deck independently checks the
 HVI containment.
 
-Layers involved: hvi (75/20), nwell (64/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: hvi (75/20), nwell (64/20).
 
 Interpretation: Form of ledger entry p047-hvnwell_dotdash.csv:3
 (hvnwell.9). The errors.csv words above retain the individual layer and
@@ -15285,11 +14445,9 @@ um gaps. The new poly.c1 output covers gate-attached core poly to a
 separate diff/tap shape; the detached exact allowance requires changing
 those existing sections.
 
-Layers involved: diff (65/20), poly (66/20), tap (65/44).
+All required layers: poly (66/20), areaid.ce (81/2).
 
-Areas involved: areaid.ce.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+At least one of: diff (65/20), tap (65/44).
 
 #### npcon.c6
 
@@ -15320,12 +14478,8 @@ Case unchecked_scope (not_coded): Core NPC enclosure of poly LICON
 includes both distance and missing-NPC outputs; identification is inferred
 from overlaps.
 
-Layers involved: areaid.ce (81/2), licon1 (66/44), npc (95/20), poly
+All required layers: areaid.ce (81/2), licon1 (66/44), npc (95/20), poly
 (66/20).
-
-Areas involved: areaid.ce.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
 
 Interpretation: Form of ledger entry p034-licon_dotdash.csv:31 (licon.18).
 The errors.csv words above retain the individual layer and case; coverage
@@ -15360,11 +14514,7 @@ predicates; none implements this requirement.
 Case unchecked_scope (not_coded): The 0.045 um core enclosure is stricter
 than 0.04 um, but enclosing() alone misses entirely absent metal.
 
-Layers involved: met2 (69/20), via (68/44).
-
-Areas involved: areaid.ce.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: met2 (69/20), via (68/44), areaid.ce (81/2).
 
 #### CSV record 2
 
@@ -15402,9 +14552,7 @@ drawing-purpose dimensions only; this table also covers mask/on-wafer
 critical dimensions. Scope restrictions, special contacts and
 process-specific figures are not inferred from the global raw checks.
 
-Layers involved: diff (65/20), tap (65/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: diff (65/20), tap (65/44).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -15446,9 +14594,7 @@ drawing-purpose dimensions only; this table also covers mask/on-wafer
 critical dimensions. Scope restrictions, special contacts and
 process-specific figures are not inferred from the global raw checks.
 
-Layers involved: pwde (124/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pwde (124/20).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -15490,9 +14636,7 @@ drawing-purpose dimensions only; this table also covers mask/on-wafer
 critical dimensions. Scope restrictions, special contacts and
 process-specific figures are not inferred from the global raw checks.
 
-Layers involved: poly (66/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: poly (66/20).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -15534,9 +14678,7 @@ drawing-purpose dimensions only; this table also covers mask/on-wafer
 critical dimensions. Scope restrictions, special contacts and
 process-specific figures are not inferred from the global raw checks.
 
-Layers involved: hvntm (125/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: hvntm (125/20).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -15578,9 +14720,7 @@ drawing-purpose dimensions only; this table also covers mask/on-wafer
 critical dimensions. Scope restrictions, special contacts and
 process-specific figures are not inferred from the global raw checks.
 
-Layers involved: ldntm (11/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: ldntm (11/44).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -15620,9 +14760,7 @@ drawing-purpose dimensions only; this table also covers mask/on-wafer
 critical dimensions. Scope restrictions, special contacts and
 process-specific figures are not inferred from the global raw checks.
 
-Layers involved: npc (95/20), poly (66/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: npc (95/20), poly (66/20).
 
 Interpretation: Nitride Poly Cut is NPC; Cut does not denote a copper back
 end. Both 0.27 um drawing-purpose minima are coded, with mask/on-wafer
@@ -15664,9 +14802,7 @@ drawing-purpose dimensions only; this table also covers mask/on-wafer
 critical dimensions. Scope restrictions, special contacts and
 process-specific figures are not inferred from the global raw checks.
 
-Layers involved: psdm (94/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: psdm (94/20).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -15708,9 +14844,7 @@ drawing-purpose dimensions only; this table also covers mask/on-wafer
 critical dimensions. Scope restrictions, special contacts and
 process-specific figures are not inferred from the global raw checks.
 
-Layers involved: nsdm (93/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: nsdm (93/44).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -15752,9 +14886,7 @@ drawing-purpose dimensions only; this table also covers mask/on-wafer
 critical dimensions. Scope restrictions, special contacts and
 process-specific figures are not inferred from the global raw checks.
 
-Layers involved: licon1 (66/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: licon1 (66/44).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -15794,9 +14926,7 @@ Case unchecked_scope (not_coded): Core LICON width/space is not 0.19/0.35
 um in the configured deck; generic 0.17 um cut checks and periphery-only
 spacing are insufficient.
 
-Layers involved: licon1 (66/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: licon1 (66/44).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -15836,9 +14966,7 @@ drawing-purpose dimensions only; this table also covers mask/on-wafer
 critical dimensions. Scope restrictions, special contacts and
 process-specific figures are not inferred from the global raw checks.
 
-Layers involved: li1 (67/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: li1 (67/20).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -15878,9 +15006,7 @@ drawing-purpose dimensions only; this table also covers mask/on-wafer
 critical dimensions. Scope restrictions, special contacts and
 process-specific figures are not inferred from the global raw checks.
 
-Layers involved: li1 (67/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: li1 (67/20).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -15921,9 +15047,7 @@ drawing-purpose dimensions only; this table also covers mask/on-wafer
 critical dimensions. Scope restrictions, special contacts and
 process-specific figures are not inferred from the global raw checks.
 
-Layers involved: mcon (67/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: mcon (67/44).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -15965,9 +15089,7 @@ drawing-purpose dimensions only; this table also covers mask/on-wafer
 critical dimensions. Scope restrictions, special contacts and
 process-specific figures are not inferred from the global raw checks.
 
-Layers involved: via (68/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: via (68/44).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -16007,9 +15129,7 @@ Case unchecked_scope (not_coded): CAPM width is checked at only 1 um,
 below this 2 um criterion; spacing is checked at 0.84 um. The raw plate
 and mask/on-wafer figures must not be conflated.
 
-Layers involved: capacitor (82/64), capm (89/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: capacitor (82/64), capm (89/44).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -16049,9 +15169,7 @@ Case unchecked_scope (not_coded): The configured VIA2 minimum is 0.2 um,
 below this 0.28/0.8 um process-option figure; the periphery module-cut
 exclusions remain.
 
-Layers involved: via (68/44), via2 (69/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: via (68/44), via2 (69/44).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -16091,9 +15209,7 @@ Case unchecked_scope (not_coded): The configured VIA2 minimum is 0.2 um,
 below this 0.28/0.8 um process-option figure; the periphery module-cut
 exclusions remain.
 
-Layers involved: via (68/44), via2 (69/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: via (68/44), via2 (69/44).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -16135,9 +15251,7 @@ drawing-purpose dimensions only; this table also covers mask/on-wafer
 critical dimensions. Scope restrictions, special contacts and
 process-specific figures are not inferred from the global raw checks.
 
-Layers involved: via (68/44), via2 (69/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: via (68/44), via2 (69/44).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -16173,9 +15287,7 @@ predicates; none implements this requirement.
 Case unchecked_scope (not_coded): The configured MET3 width/spacing is 0.3
 um, below the 0.36/0.8 um process-option values.
 
-Layers involved: met3 (70/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: met3 (70/20).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -16211,9 +15323,7 @@ predicates; none implements this requirement.
 Case unchecked_scope (not_coded): The configured MET3 width/spacing is 0.3
 um, below the 0.36/0.8 um process-option values.
 
-Layers involved: met3 (70/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: met3 (70/20).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -16255,9 +15365,7 @@ drawing-purpose dimensions only; this table also covers mask/on-wafer
 critical dimensions. Scope restrictions, special contacts and
 process-specific figures are not inferred from the global raw checks.
 
-Layers involved: via3 (70/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: via3 (70/44).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -16299,9 +15407,7 @@ drawing-purpose dimensions only; this table also covers mask/on-wafer
 critical dimensions. Scope restrictions, special contacts and
 process-specific figures are not inferred from the global raw checks.
 
-Layers involved: via4 (71/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: via4 (71/44).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -16341,9 +15447,7 @@ drawing-purpose dimensions only; this table also covers mask/on-wafer
 critical dimensions. Scope restrictions, special contacts and
 process-specific figures are not inferred from the global raw checks.
 
-Layers involved: met5 (72/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: met5 (72/20).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -16383,9 +15487,7 @@ drawing-purpose dimensions only; this table also covers mask/on-wafer
 critical dimensions. Scope restrictions, special contacts and
 process-specific figures are not inferred from the global raw checks.
 
-Layers involved: met5 (72/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: met5 (72/20).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -16421,9 +15523,7 @@ predicates; none implements this requirement.
 Case unchecked_scope (not_coded): Only 1.27 um PAD spacing is checked; the
 2 um PAD width and the mask/on-wafer dimensions are not checked.
 
-Layers involved: pad (76/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -16463,9 +15563,7 @@ drawing-purpose dimensions only; this table also covers mask/on-wafer
 critical dimensions. Scope restrictions, special contacts and
 process-specific figures are not inferred from the global raw checks.
 
-Layers involved: inductor (82/24).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: inductor (82/24).
 
 Interpretation: The criterion is not copper-backend-only merely because
 its name includes Cu or Cut; the actual process/layer scope is retained in
@@ -16504,9 +15602,7 @@ Case unchecked_scope (not_coded): Periphery MCON must be covered by LI;
 this supplies overlap for ordinary minimum cuts. Core cut coverage and the
 criterion's exact overlap convention are not established.
 
-Layers involved: li1 (67/20), mcon (67/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: li1 (67/20), mcon (67/44).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -16547,9 +15643,7 @@ Case unchecked_scope (not_coded): The configured separate-well distance is
 4.5 um, below this 6 um physical criterion; the net distinction and
 process option also remain unresolved.
 
-Layers involved: dnwell (64/18), nwell (64/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: dnwell (64/18), nwell (64/20).
 
 Interpretation: Magic sky130A.tech:4173-4174 checked all N-well to DNWELL
 spacing at 4.500 um with surround_ok and no net filter. Own nwell.7 and
@@ -16596,9 +15690,7 @@ at 20 by the own capm.6 output. No configured aspect-ratio check reads the
 second MiM plate identifier cap2m (97/44); the unqualified criterion does
 not exclude that MiM module.
 
-Layers involved: cap2m (97/44), capm (89/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: cap2m (97/44), capm (89/44).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -16647,9 +15739,7 @@ output owns 1.270 through 1.995 um.
 Case unchecked_scope (not_coded): The 2 um check uses MV well inferred
 from MV diffusion, omitting HVI-tagged empty wells.
 
-Layers involved: hvi (75/20), nwell (64/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: hvi (75/20), nwell (64/20).
 
 Interpretation: Magic sky130A.tech:1670-1675 and 4202-4205 checked
 HVI-inferred MV N-well to LV/MV N-well at 2.000 um; the own outputs cover
@@ -16692,9 +15782,7 @@ Case unchecked_scope (not_coded): Raw DIFF minima are 0.14/0.15 um and
 periphery TAP is 0.15 um, stricter than 0.12 um. Core TAP coverage and all
 raw-device cases are not established.
 
-Layers involved: diff (65/20), nwell (64/20), tap (65/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+At least one of: diff (65/20), tap (65/44).
 
 #### usage line 26
 
@@ -16733,9 +15821,7 @@ Case unchecked_scope (not_coded): The five fixed model widths and maximum
 slot-contact dimensions are not checked independently; the generic W/L
 option is a separate model.
 
-Device classes involved: sky130_fd_pr__res_high_po.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__res_high_po.
 
 #### usage line 26
 
@@ -16771,9 +15857,7 @@ Case unchecked_scope (not_coded): The five fixed model widths and maximum
 slot-contact dimensions are not checked independently; the generic W/L
 option is a separate model.
 
-Device classes involved: sky130_fd_pr__res_xhigh_po.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__res_xhigh_po.
 
 Interpretation: The own drawn URPM/POLYRES/NPC check finds a missing slot
 at either terminal head. PDK licon.1 rejects a legal xhigh slot without
@@ -16815,9 +15899,7 @@ Case unchecked_scope (not_coded): The raw cut size, count and internal
 array boundaries can change on GDS import. Diode-dependent and
 substrate-short cases are not fully established.
 
-Layers involved: licon1 (66/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: licon1 (66/44).
 
 #### CSV record 6
 
@@ -16860,9 +15942,7 @@ diode-dependent area/bonus cases are not established. Process tables with
 different layer thicknesses are not silently treated as the configured
 stack.
 
-Layers involved: li1 (67/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: li1 (67/20).
 
 Interpretation: The configured VIA ratio is 3 (stricter than the tables'
 6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
@@ -16905,9 +15985,7 @@ Case unchecked_scope (not_coded): The raw cut size, count and internal
 array boundaries can change on GDS import. Diode-dependent and
 substrate-short cases are not fully established.
 
-Layers involved: mcon (67/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: mcon (67/44).
 
 Interpretation: The configured VIA ratio is 3 (stricter than the tables'
 6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
@@ -16955,9 +16033,7 @@ diode-dependent area/bonus cases are not established. Process tables with
 different layer thicknesses are not silently treated as the configured
 stack.
 
-Layers involved: met1 (68/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: met1 (68/20).
 
 Interpretation: The configured VIA ratio is 3 (stricter than the tables'
 6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
@@ -17000,9 +16076,7 @@ Case unchecked_scope (not_coded): The raw cut size, count and internal
 array boundaries can change on GDS import. Diode-dependent and
 substrate-short cases are not fully established.
 
-Layers involved: via (68/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: via (68/44).
 
 Interpretation: The configured VIA ratio is 3 (stricter than the tables'
 6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
@@ -17050,9 +16124,7 @@ diode-dependent area/bonus cases are not established. Process tables with
 different layer thicknesses are not silently treated as the configured
 stack.
 
-Layers involved: met2 (69/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: met2 (69/20).
 
 Interpretation: The configured VIA ratio is 3 (stricter than the tables'
 6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
@@ -17096,9 +16168,7 @@ complete process-specific thickness, diode and exemption cases. INDM uses
 only 0.845 um rather than 4 um; the 2 um top-metal row is also looser than
 its figure.
 
-Layers involved: pad (76/20), via2 (69/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20), via2 (69/44).
 
 #### CSV record 12
 
@@ -17138,9 +16208,7 @@ complete process-specific thickness, diode and exemption cases. INDM uses
 only 0.845 um rather than 4 um; the 2 um top-metal row is also looser than
 its figure.
 
-Layers involved: met3 (70/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: met3 (70/20).
 
 #### CSV record 6
 
@@ -17175,9 +16243,7 @@ Case unchecked_scope (not_coded): The raw cut size, count and internal
 array boundaries can change on GDS import. Diode-dependent and
 substrate-short cases are not fully established.
 
-Layers involved: licon1 (66/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: licon1 (66/44).
 
 #### CSV record 7
 
@@ -17221,9 +16287,7 @@ diode-dependent area/bonus cases are not established. Process tables with
 different layer thicknesses are not silently treated as the configured
 stack.
 
-Layers involved: li1 (67/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: li1 (67/20).
 
 Interpretation: The configured VIA ratio is 3 (stricter than the tables'
 6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
@@ -17267,9 +16331,7 @@ Case unchecked_scope (not_coded): The raw cut size, count and internal
 array boundaries can change on GDS import. Diode-dependent and
 substrate-short cases are not fully established.
 
-Layers involved: mcon (67/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: mcon (67/44).
 
 Interpretation: The configured VIA ratio is 3 (stricter than the tables'
 6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
@@ -17318,9 +16380,7 @@ diode-dependent area/bonus cases are not established. Process tables with
 different layer thicknesses are not silently treated as the configured
 stack.
 
-Layers involved: met1 (68/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: met1 (68/20).
 
 Interpretation: The configured VIA ratio is 3 (stricter than the tables'
 6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
@@ -17364,9 +16424,7 @@ Case unchecked_scope (not_coded): The raw cut size, count and internal
 array boundaries can change on GDS import. Diode-dependent and
 substrate-short cases are not fully established.
 
-Layers involved: via (68/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: via (68/44).
 
 Interpretation: The configured VIA ratio is 3 (stricter than the tables'
 6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
@@ -17415,9 +16473,7 @@ diode-dependent area/bonus cases are not established. Process tables with
 different layer thicknesses are not silently treated as the configured
 stack.
 
-Layers involved: met2 (69/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: met2 (69/20).
 
 Interpretation: The configured VIA ratio is 3 (stricter than the tables'
 6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
@@ -17461,9 +16517,7 @@ Case unchecked_scope (not_coded): The raw cut size, count and internal
 array boundaries can change on GDS import. Diode-dependent and
 substrate-short cases are not fully established.
 
-Layers involved: via2 (69/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: via2 (69/44).
 
 Interpretation: The configured VIA ratio is 3 (stricter than the tables'
 6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
@@ -17512,9 +16566,7 @@ diode-dependent area/bonus cases are not established. Process tables with
 different layer thicknesses are not silently treated as the configured
 stack.
 
-Layers involved: met3 (70/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: met3 (70/20).
 
 Interpretation: The configured VIA ratio is 3 (stricter than the tables'
 6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
@@ -17553,9 +16605,7 @@ Case unchecked_scope (not_coded): The raw cut size, count and internal
 array boundaries can change on GDS import. Diode-dependent and
 substrate-short cases are not fully established.
 
-Layers involved: licon1 (66/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: licon1 (66/44).
 
 #### CSV record 7
 
@@ -17598,9 +16648,7 @@ diode-dependent area/bonus cases are not established. Process tables with
 different layer thicknesses are not silently treated as the configured
 stack.
 
-Layers involved: li1 (67/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: li1 (67/20).
 
 Interpretation: The configured VIA ratio is 3 (stricter than the tables'
 6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
@@ -17643,9 +16691,7 @@ Case unchecked_scope (not_coded): The raw cut size, count and internal
 array boundaries can change on GDS import. Diode-dependent and
 substrate-short cases are not fully established.
 
-Layers involved: mcon (67/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: mcon (67/44).
 
 Interpretation: The configured VIA ratio is 3 (stricter than the tables'
 6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
@@ -17693,9 +16739,7 @@ diode-dependent area/bonus cases are not established. Process tables with
 different layer thicknesses are not silently treated as the configured
 stack.
 
-Layers involved: met1 (68/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: met1 (68/20).
 
 Interpretation: The configured VIA ratio is 3 (stricter than the tables'
 6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
@@ -17738,9 +16782,7 @@ Case unchecked_scope (not_coded): The raw cut size, count and internal
 array boundaries can change on GDS import. Diode-dependent and
 substrate-short cases are not fully established.
 
-Layers involved: via (68/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: via (68/44).
 
 Interpretation: The configured VIA ratio is 3 (stricter than the tables'
 6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
@@ -17788,9 +16830,7 @@ diode-dependent area/bonus cases are not established. Process tables with
 different layer thicknesses are not silently treated as the configured
 stack.
 
-Layers involved: met2 (69/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: met2 (69/20).
 
 Interpretation: The configured VIA ratio is 3 (stricter than the tables'
 6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
@@ -17833,9 +16873,7 @@ Case unchecked_scope (not_coded): The raw cut size, count and internal
 array boundaries can change on GDS import. Diode-dependent and
 substrate-short cases are not fully established.
 
-Layers involved: via2 (69/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: via2 (69/44).
 
 Interpretation: The configured VIA ratio is 3 (stricter than the tables'
 6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
@@ -17883,9 +16921,7 @@ diode-dependent area/bonus cases are not established. Process tables with
 different layer thicknesses are not silently treated as the configured
 stack.
 
-Layers involved: met3 (70/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: met3 (70/20).
 
 Interpretation: The configured VIA ratio is 3 (stricter than the tables'
 6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
@@ -17924,9 +16960,7 @@ Case unchecked_scope (not_coded): The raw cut size, count and internal
 array boundaries can change on GDS import. Diode-dependent and
 substrate-short cases are not fully established.
 
-Layers involved: licon1 (66/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: licon1 (66/44).
 
 #### CSV record 7
 
@@ -17969,9 +17003,7 @@ diode-dependent area/bonus cases are not established. Process tables with
 different layer thicknesses are not silently treated as the configured
 stack.
 
-Layers involved: li1 (67/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: li1 (67/20).
 
 Interpretation: The configured VIA ratio is 3 (stricter than the tables'
 6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
@@ -18014,9 +17046,7 @@ Case unchecked_scope (not_coded): The raw cut size, count and internal
 array boundaries can change on GDS import. Diode-dependent and
 substrate-short cases are not fully established.
 
-Layers involved: mcon (67/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: mcon (67/44).
 
 Interpretation: The configured VIA ratio is 3 (stricter than the tables'
 6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
@@ -18064,9 +17094,7 @@ diode-dependent area/bonus cases are not established. Process tables with
 different layer thicknesses are not silently treated as the configured
 stack.
 
-Layers involved: met1 (68/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: met1 (68/20).
 
 Interpretation: The configured VIA ratio is 3 (stricter than the tables'
 6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
@@ -18109,9 +17137,7 @@ Case unchecked_scope (not_coded): The raw cut size, count and internal
 array boundaries can change on GDS import. Diode-dependent and
 substrate-short cases are not fully established.
 
-Layers involved: via (68/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: via (68/44).
 
 Interpretation: The configured VIA ratio is 3 (stricter than the tables'
 6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
@@ -18159,9 +17185,7 @@ diode-dependent area/bonus cases are not established. Process tables with
 different layer thicknesses are not silently treated as the configured
 stack.
 
-Layers involved: met2 (69/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: met2 (69/20).
 
 Interpretation: The configured VIA ratio is 3 (stricter than the tables'
 6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
@@ -18204,9 +17228,7 @@ Case unchecked_scope (not_coded): The raw cut size, count and internal
 array boundaries can change on GDS import. Diode-dependent and
 substrate-short cases are not fully established.
 
-Layers involved: via2 (69/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: via2 (69/44).
 
 Interpretation: The configured VIA ratio is 3 (stricter than the tables'
 6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
@@ -18254,9 +17276,7 @@ diode-dependent area/bonus cases are not established. Process tables with
 different layer thicknesses are not silently treated as the configured
 stack.
 
-Layers involved: met3 (70/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: met3 (70/20).
 
 Interpretation: The configured VIA ratio is 3 (stricter than the tables'
 6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
@@ -18299,9 +17319,7 @@ Case unchecked_scope (not_coded): The raw cut size, count and internal
 array boundaries can change on GDS import. Diode-dependent and
 substrate-short cases are not fully established.
 
-Layers involved: via3 (70/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: via3 (70/44).
 
 Interpretation: The configured VIA ratio is 3 (stricter than the tables'
 6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
@@ -18349,9 +17367,7 @@ diode-dependent area/bonus cases are not established. Process tables with
 different layer thicknesses are not silently treated as the configured
 stack.
 
-Layers involved: met4 (71/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: met4 (71/20).
 
 Interpretation: The configured VIA ratio is 3 (stricter than the tables'
 6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
@@ -18394,9 +17410,7 @@ Case unchecked_scope (not_coded): The raw cut size, count and internal
 array boundaries can change on GDS import. Diode-dependent and
 substrate-short cases are not fully established.
 
-Layers involved: via3 (70/44), via4 (71/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: via3 (70/44).
 
 Interpretation: The configured VIA ratio is 3 (stricter than the tables'
 6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
@@ -18444,9 +17458,7 @@ complete process-specific thickness, diode and exemption cases. INDM uses
 only 0.845 um rather than 4 um; the 2 um top-metal row is also looser than
 its figure.
 
-Layers involved: met4 (71/20), met5 (72/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: met4 (71/20).
 
 #### CSV record 6
 
@@ -18480,9 +17492,7 @@ Case unchecked_scope (not_coded): The raw cut size, count and internal
 array boundaries can change on GDS import. Diode-dependent and
 substrate-short cases are not fully established.
 
-Layers involved: licon1 (66/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: licon1 (66/44).
 
 #### CSV record 7
 
@@ -18525,9 +17535,7 @@ diode-dependent area/bonus cases are not established. Process tables with
 different layer thicknesses are not silently treated as the configured
 stack.
 
-Layers involved: li1 (67/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: li1 (67/20).
 
 Interpretation: The configured VIA ratio is 3 (stricter than the tables'
 6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
@@ -18570,9 +17578,7 @@ Case unchecked_scope (not_coded): The raw cut size, count and internal
 array boundaries can change on GDS import. Diode-dependent and
 substrate-short cases are not fully established.
 
-Layers involved: mcon (67/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: mcon (67/44).
 
 Interpretation: The configured VIA ratio is 3 (stricter than the tables'
 6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
@@ -18620,9 +17626,7 @@ diode-dependent area/bonus cases are not established. Process tables with
 different layer thicknesses are not silently treated as the configured
 stack.
 
-Layers involved: met1 (68/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: met1 (68/20).
 
 Interpretation: The configured VIA ratio is 3 (stricter than the tables'
 6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
@@ -18665,9 +17669,7 @@ Case unchecked_scope (not_coded): The raw cut size, count and internal
 array boundaries can change on GDS import. Diode-dependent and
 substrate-short cases are not fully established.
 
-Layers involved: via (68/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: via (68/44).
 
 Interpretation: The configured VIA ratio is 3 (stricter than the tables'
 6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
@@ -18715,9 +17717,7 @@ diode-dependent area/bonus cases are not established. Process tables with
 different layer thicknesses are not silently treated as the configured
 stack.
 
-Layers involved: met2 (69/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: met2 (69/20).
 
 Interpretation: The configured VIA ratio is 3 (stricter than the tables'
 6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
@@ -18760,9 +17760,7 @@ Case unchecked_scope (not_coded): The raw cut size, count and internal
 array boundaries can change on GDS import. Diode-dependent and
 substrate-short cases are not fully established.
 
-Layers involved: via2 (69/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: via2 (69/44).
 
 Interpretation: The configured VIA ratio is 3 (stricter than the tables'
 6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
@@ -18810,9 +17808,7 @@ diode-dependent area/bonus cases are not established. Process tables with
 different layer thicknesses are not silently treated as the configured
 stack.
 
-Layers involved: met3 (70/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: met3 (70/20).
 
 Interpretation: The configured VIA ratio is 3 (stricter than the tables'
 6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
@@ -18855,9 +17851,7 @@ Case unchecked_scope (not_coded): The raw cut size, count and internal
 array boundaries can change on GDS import. Diode-dependent and
 substrate-short cases are not fully established.
 
-Layers involved: via3 (70/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: via3 (70/44).
 
 Interpretation: The configured VIA ratio is 3 (stricter than the tables'
 6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
@@ -18905,9 +17899,7 @@ diode-dependent area/bonus cases are not established. Process tables with
 different layer thicknesses are not silently treated as the configured
 stack.
 
-Layers involved: met4 (71/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: met4 (71/20).
 
 Interpretation: The configured VIA ratio is 3 (stricter than the tables'
 6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
@@ -18950,9 +17942,7 @@ Case unchecked_scope (not_coded): The raw cut size, count and internal
 array boundaries can change on GDS import. Diode-dependent and
 substrate-short cases are not fully established.
 
-Layers involved: via3 (70/44), via4 (71/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: via3 (70/44).
 
 Interpretation: The configured VIA ratio is 3 (stricter than the tables'
 6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
@@ -19000,9 +17990,7 @@ diode-dependent area/bonus cases are not established. Process tables with
 different layer thicknesses are not silently treated as the configured
 stack.
 
-Layers involved: met4 (71/20), met5 (72/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: met4 (71/20).
 
 Interpretation: The configured VIA ratio is 3 (stricter than the tables'
 6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
@@ -19038,9 +18026,7 @@ predicates; none implements this requirement.
 Case unchecked_scope (not_coded): The 15 um spacing case for wide RDL with
 run length over 60 um is missed; generic RDL spacing is 10 um.
 
-Layers involved: pad (76/20), rdl (74/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20), rdl (74/20).
 
 Interpretation: The package does not run the DECA/Amkor assembly-specific
 mask-generation checks. KLayout MR_rdl.CON.1 prohibits RDL use
@@ -19254,9 +18240,8 @@ poly:short (66/15), prBndry (235/4), pwell:label (64/59), pwell:pin
 either. Magic snaps input coordinates instead of reporting a grid
 violation.
 
-Layers involved: diff (65/20), met1 (68/20), poly (66/20), tap (65/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: diff (65/20), met1 (68/20), poly (66/20), tap
+(65/44).
 
 Interpretation: Same 5 nm raw-drawing grid requirement as
 p018-x_dotdash.csv:3; all its omitted purposes remain unchecked.
@@ -19329,9 +18314,8 @@ Case technology_approval (not_geometric): Technology approval of
 exceptional hv_bb use is a process decision; terminal-net voltage
 annotations cannot establish that approval.
 
-Layers involved: diff (65/20), nwell (64/20), poly (66/20), text (83/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: diff (65/20), nwell (64/20), poly (66/20), text
+(83/44), hvi (75/20).
 
 #### hv.X.5
 
@@ -19361,9 +18345,8 @@ Case requirement (not_geometric): Technology approval of hv_lv use is a
 process decision that terminal-net voltage annotations cannot establish.
 The label-controlled geometry is recorded separately.
 
-Layers involved: diff (65/20), poly (66/20), text (83/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: diff (65/20), poly (66/20), text (83/44), hvi
+(75/20).
 
 #### CSV record 3
 
@@ -19392,9 +18375,7 @@ Case unchecked_scope (not_geometric): This criterion describes process
 behavior or manufacturability, not a quantity that the configured GDS
 decks can establish.
 
-Layers involved: met1 (68/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: met1 (68/20).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -19426,9 +18407,7 @@ Case unchecked_scope (not_geometric): This criterion describes process
 behavior or manufacturability, not a quantity that the configured GDS
 decks can establish.
 
-Layers involved: mcon (67/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: mcon (67/44).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -19460,9 +18439,7 @@ Case unchecked_scope (not_geometric): This criterion describes process
 behavior or manufacturability, not a quantity that the configured GDS
 decks can establish.
 
-Layers involved: via (68/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: via (68/44).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -19493,8 +18470,6 @@ predicates; none implements this requirement.
 Case unchecked_scope (not_geometric): This criterion describes process
 behavior or manufacturability, not a quantity that the configured GDS
 decks can establish.
-
-Scope: The quoted words define scope, alternatives and exemptions.
 
 No feature prerequisite: The quoted criterion concerns a process tolerance
 or a generated-mask/assembly operation without a published input drawing
@@ -19530,9 +18505,7 @@ Case unchecked_scope (not_geometric): This criterion describes process
 behavior or manufacturability, not a quantity that the configured GDS
 decks can establish.
 
-Layers involved: poly (66/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: poly (66/20).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -19564,7 +18537,7 @@ Case unchecked_scope (not_geometric): This criterion describes process
 behavior or manufacturability, not a quantity that the configured GDS
 decks can establish.
 
-Areas involved: WLCSP/polyimide process option.
+All required areas: WLCSP/polyimide process option.
 
 Scope: Additional polymer layers are named in the quoted criterion; their
 drawing GDS pairs are not published in these sources.
@@ -19597,9 +18570,7 @@ Case unchecked_scope (not_geometric): This is physical diffusion outgrowth
 after fabrication; no GDS operation can measure the manufactured junction
 extension.
 
-Layers involved: diff (65/20), nwell (64/20), tap (65/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: diff (65/20).
 
 #### line 65
 
@@ -19626,9 +18597,7 @@ Case unchecked_scope (not_geometric): This is physical diffusion outgrowth
 after fabrication; no GDS operation can measure the manufactured junction
 extension.
 
-Layers involved: diff (65/20), nwell (64/20), tap (65/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: diff (65/20).
 
 #### usage line 30
 
@@ -19655,10 +18624,7 @@ Case requirement (not_geometric): No configured deck implements: There is
 no equivalent varactor for 5V operation. The NHV or PHV devices should be
 connected as capacitors for use at 5V.
 
-Device classes involved: sky130_fd_pr__cap_var_lvt,
-sky130_fd_pr__cap_var_hvt.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+At least one of: sky130_fd_pr__cap_var_lvt, sky130_fd_pr__cap_var_hvt.
 
 #### operating range line 12
 
@@ -19686,9 +18652,7 @@ and on gate states. Establishing compliance through those states requires
 simultaneous, state-dependent terminal-voltage waveforms from simulation;
 one voltage per net does not establish it.
 
-Device classes involved: sky130_fd_pr__nfet_g5v0d16v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__nfet_g5v0d16v0.
 
 #### operating range line 13
 
@@ -19716,9 +18680,7 @@ and on gate states. Establishing compliance through those states requires
 simultaneous, state-dependent terminal-voltage waveforms from simulation;
 one voltage per net does not establish it.
 
-Device classes involved: sky130_fd_pr__nfet_g5v0d16v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__nfet_g5v0d16v0.
 
 #### operating range line 14
 
@@ -19746,9 +18708,7 @@ operating limit requires device operating currents from circuit
 simulation, including their operating-state dependence. The terminals' net
 voltages alone do not establish these currents.
 
-Device classes involved: sky130_fd_pr__npn_05v5, sky130_fd_pr__npn_11v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+At least one of: sky130_fd_pr__npn_05v5, sky130_fd_pr__npn_11v0.
 
 #### usage line 19
 
@@ -19777,11 +18737,9 @@ SKY130 process offers “free” NPN devices. The NPN uses the deep n-well as
 the collector. The device is not optimized, and must be used in the
 forward-active mode. The following sizes of NPN’s are available:
 
-Layers involved: npn (82/20).
+All required layers: npn (82/20).
 
-Device classes involved: sky130_fd_pr__npn_05v5, sky130_fd_pr__npn_11v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+At least one of: sky130_fd_pr__npn_05v5, sky130_fd_pr__npn_11v0.
 
 #### reverse-active line 27
 
@@ -19808,9 +18766,7 @@ predicates; none implements this requirement.
 Case requirement (not_geometric): A GDS does not give the operating bias
 or direction of BJT operation.
 
-Device classes involved: sky130_fd_pr__npn_05v5, sky130_fd_pr__npn_11v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+At least one of: sky130_fd_pr__npn_05v5, sky130_fd_pr__npn_11v0.
 
 #### operating range line 12
 
@@ -19838,9 +18794,7 @@ and on gate states. Establishing compliance through those states requires
 simultaneous, state-dependent terminal-voltage waveforms from simulation;
 one voltage per net does not establish it.
 
-Device classes involved: sky130_fd_pr__pfet_g5v0d16v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__pfet_g5v0d16v0.
 
 #### operating range line 13
 
@@ -19868,9 +18822,7 @@ and on gate states. Establishing compliance through those states requires
 simultaneous, state-dependent terminal-voltage waveforms from simulation;
 one voltage per net does not establish it.
 
-Device classes involved: sky130_fd_pr__pfet_g5v0d16v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__pfet_g5v0d16v0.
 
 #### operating range line 14
 
@@ -19898,9 +18850,7 @@ operating limit requires device operating currents from circuit
 simulation, including their operating-state dependence. The terminals' net
 voltages alone do not establish these currents.
 
-Device classes involved: sky130_fd_pr__pnp_05v5, sky130_fd_pr__pnp_05v5.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__pnp_05v5.
 
 #### reverse-active line 24
 
@@ -19927,9 +18877,7 @@ predicates; none implements this requirement.
 Case requirement (not_geometric): A GDS does not give the operating bias
 or direction of BJT operation.
 
-Device classes involved: sky130_fd_pr__pnp_05v5, sky130_fd_pr__pnp_05v5.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__pnp_05v5.
 
 #### operating range line 13
 
@@ -19957,9 +18905,7 @@ operating limit requires device operating currents from circuit
 simulation, including their operating-state dependence. The terminals' net
 voltages alone do not establish these currents.
 
-Device classes involved: sky130_fd_pr__res_high_po.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__res_high_po.
 
 #### operating range line 13
 
@@ -19987,9 +18933,7 @@ operating limit requires device operating currents from circuit
 simulation, including their operating-state dependence. The terminals' net
 voltages alone do not establish these currents.
 
-Device classes involved: sky130_fd_pr__res_xhigh_po.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__res_xhigh_po.
 
 #### temperature line 6
 
@@ -20016,7 +18960,7 @@ predicates; none implements this requirement.
 Case requirement (not_geometric): Device operating temperature and
 technology-option selection are absent from GDS.
 
-Device classes involved: sonos_e, sonos_p.
+At least one of: sonos_e, sonos_p.
 
 Scope: Technology-option temperature range as published; the original/star
 distinction is not inferred from GDS by these decks.
@@ -20047,7 +18991,7 @@ predicates; none implements this requirement.
 Case requirement (not_geometric): Device operating temperature and
 technology-option selection are absent from GDS.
 
-Device classes involved: sky130_fd_bs_flash__special_sonosfet_star.
+All required device classes: sky130_fd_bs_flash__special_sonosfet_star.
 
 Scope: Technology-option temperature range as published; the original/star
 distinction is not inferred from GDS by these decks.
@@ -20082,10 +19026,7 @@ maximum gate/channel or junction stress throughout operation needs
 simulation waveforms (and the operating temperature), beyond one annotated
 voltage per terminal net.
 
-Device classes involved: sky130_fd_pr__nfet_g5v0d10v5,
-sky130_fd_pr__pfet_g5v0d10v5.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__nfet_g5v0d10v5.
 
 #### HV Transistor Performance Degradation under HV Gate Stress (Section
 2.2.2 of EDR) line 17
@@ -20117,10 +19058,7 @@ maximum gate/channel or junction stress throughout operation needs
 simulation waveforms (and the operating temperature), beyond one annotated
 voltage per terminal net.
 
-Device classes involved: sky130_fd_pr__nfet_g5v0d10v5,
-sky130_fd_pr__pfet_g5v0d10v5.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__pfet_g5v0d10v5.
 
 #### HV Junction Leakage/breakdown line 25
 
@@ -20148,10 +19086,7 @@ maximum gate/channel or junction stress throughout operation needs
 simulation waveforms (and the operating temperature), beyond one annotated
 voltage per terminal net.
 
-Device classes involved: sky130_fd_pr__nfet_g5v0d10v5,
-sky130_fd_pr__pfet_g5v0d10v5.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__nfet_g5v0d10v5.
 
 #### HV Junction Leakage/breakdown line 26
 
@@ -20179,10 +19114,7 @@ maximum gate/channel or junction stress throughout operation needs
 simulation waveforms (and the operating temperature), beyond one annotated
 voltage per terminal net.
 
-Device classes involved: sky130_fd_pr__nfet_g5v0d10v5,
-sky130_fd_pr__pfet_g5v0d10v5.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__pfet_g5v0d10v5.
 
 #### VHV Transistor Performance Degradation under VHV Gate Stress line 177
 
@@ -20213,10 +19145,7 @@ maximum gate/channel or junction stress throughout operation needs
 simulation waveforms (and the operating temperature), beyond one annotated
 voltage per terminal net.
 
-Device classes involved: sky130_fd_pr__nfet_g5v0d16v0,
-sky130_fd_pr__pfet_g5v0d16v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__nfet_g5v0d16v0.
 
 #### VHV Transistor Performance Degradation under VHV Gate Stress line 178
 
@@ -20247,10 +19176,7 @@ maximum gate/channel or junction stress throughout operation needs
 simulation waveforms (and the operating temperature), beyond one annotated
 voltage per terminal net.
 
-Device classes involved: sky130_fd_pr__nfet_g5v0d16v0,
-sky130_fd_pr__pfet_g5v0d16v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__pfet_g5v0d16v0.
 
 #### VHV Junction Leakage/breakdown line 183
 
@@ -20278,10 +19204,7 @@ maximum gate/channel or junction stress throughout operation needs
 simulation waveforms (and the operating temperature), beyond one annotated
 voltage per terminal net.
 
-Device classes involved: sky130_fd_pr__nfet_g5v0d16v0,
-sky130_fd_pr__pfet_g5v0d16v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__nfet_g5v0d16v0.
 
 #### VHV Junction Leakage/breakdown line 184
 
@@ -20309,10 +19232,7 @@ maximum gate/channel or junction stress throughout operation needs
 simulation waveforms (and the operating temperature), beyond one annotated
 voltage per terminal net.
 
-Device classes involved: sky130_fd_pr__nfet_g5v0d16v0,
-sky130_fd_pr__pfet_g5v0d16v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__pfet_g5v0d16v0.
 
 #### requirement line 19
 
@@ -20341,14 +19261,11 @@ maximum gate/channel or junction stress throughout operation needs
 simulation waveforms (and the operating temperature), beyond one annotated
 voltage per terminal net.
 
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-vhvi (74/21).
+All required layers: diff (65/20), nwell (64/20), poly (66/20).
 
-Device classes involved: sky130_fd_pr__nfet_g5v0d10v5,
+At least one of: sky130_fd_pr__nfet_g5v0d10v5,
 sky130_fd_pr__pfet_g5v0d10v5, sky130_fd_pr__nfet_g5v0d16v0,
 sky130_fd_pr__pfet_g5v0d16v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
 
 #### requirement line 34
 
@@ -20377,14 +19294,11 @@ maximum gate/channel or junction stress throughout operation needs
 simulation waveforms (and the operating temperature), beyond one annotated
 voltage per terminal net.
 
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-vhvi (74/21).
+All required layers: diff (65/20), nwell (64/20), poly (66/20).
 
-Device classes involved: sky130_fd_pr__nfet_g5v0d10v5,
+At least one of: sky130_fd_pr__nfet_g5v0d10v5,
 sky130_fd_pr__pfet_g5v0d10v5, sky130_fd_pr__nfet_g5v0d16v0,
 sky130_fd_pr__pfet_g5v0d16v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
 
 #### requirement line 50
 
@@ -20410,14 +19324,11 @@ Case unchecked_scope (not_geometric): Technology approval is a process
 decision, not a terminal-voltage comparison. Neither geometry nor
 annotated terminal-net voltages establish the required approval.
 
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-vhvi (74/21).
+All required layers: diff (65/20), nwell (64/20), poly (66/20).
 
-Device classes involved: sky130_fd_pr__nfet_g5v0d10v5,
+At least one of: sky130_fd_pr__nfet_g5v0d10v5,
 sky130_fd_pr__pfet_g5v0d10v5, sky130_fd_pr__nfet_g5v0d16v0,
 sky130_fd_pr__pfet_g5v0d16v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
 
 #### requirement line 92
 
@@ -20444,14 +19355,11 @@ Case unchecked_scope (not_geometric): Technology approval is a process
 decision, not a terminal-voltage comparison. Neither geometry nor
 annotated terminal-net voltages establish the required approval.
 
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-vhvi (74/21).
+All required layers: diff (65/20), nwell (64/20), poly (66/20).
 
-Device classes involved: sky130_fd_pr__nfet_g5v0d10v5,
+At least one of: sky130_fd_pr__nfet_g5v0d10v5,
 sky130_fd_pr__pfet_g5v0d10v5, sky130_fd_pr__nfet_g5v0d16v0,
 sky130_fd_pr__pfet_g5v0d16v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
 
 #### requirement line 96
 
@@ -20478,14 +19386,11 @@ Case unchecked_scope (not_geometric): Technology approval is a process
 decision, not a terminal-voltage comparison. Neither geometry nor
 annotated terminal-net voltages establish the required approval.
 
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-vhvi (74/21).
+All required layers: diff (65/20), nwell (64/20), poly (66/20).
 
-Device classes involved: sky130_fd_pr__nfet_g5v0d10v5,
+At least one of: sky130_fd_pr__nfet_g5v0d10v5,
 sky130_fd_pr__pfet_g5v0d10v5, sky130_fd_pr__nfet_g5v0d16v0,
 sky130_fd_pr__pfet_g5v0d16v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
 
 #### requirement line 189
 
@@ -20514,14 +19419,11 @@ maximum gate/channel or junction stress throughout operation needs
 simulation waveforms (and the operating temperature), beyond one annotated
 voltage per terminal net.
 
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-vhvi (74/21).
+All required layers: diff (65/20), nwell (64/20), poly (66/20).
 
-Device classes involved: sky130_fd_pr__nfet_g5v0d10v5,
+At least one of: sky130_fd_pr__nfet_g5v0d10v5,
 sky130_fd_pr__pfet_g5v0d10v5, sky130_fd_pr__nfet_g5v0d16v0,
 sky130_fd_pr__pfet_g5v0d16v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
 
 #### requirement line 28
 
@@ -20550,14 +19452,11 @@ maximum gate/channel or junction stress throughout operation needs
 simulation waveforms (and the operating temperature), beyond one annotated
 voltage per terminal net.
 
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-vhvi (74/21).
+All required layers: diff (65/20), nwell (64/20), poly (66/20).
 
-Device classes involved: sky130_fd_pr__nfet_g5v0d10v5,
+At least one of: sky130_fd_pr__nfet_g5v0d10v5,
 sky130_fd_pr__pfet_g5v0d10v5, sky130_fd_pr__nfet_g5v0d16v0,
 sky130_fd_pr__pfet_g5v0d16v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
 
 #### usage line 131
 
@@ -20586,8 +19485,6 @@ Case requirement (not_geometric): Supply/model validity needs operating
 conditions; library intermix verification requires checking the composed
 design. The geometric decks do not validate the full library-usage
 statement.
-
-Scope: The quoted words define scope, alternatives and exemptions.
 
 No feature prerequisite: This requirement concerns libraries process or
 device information; its words define the feature prerequisite without a
@@ -20620,8 +19517,6 @@ conditions; library intermix verification requires checking the composed
 design. The geometric decks do not validate the full library-usage
 statement.
 
-Scope: The quoted words define scope, alternatives and exemptions.
-
 No feature prerequisite: This requirement concerns libraries process or
 device information; its words define the feature prerequisite without a
 published GDS pair.
@@ -20652,8 +19547,6 @@ Case requirement (not_geometric): Supply/model validity needs operating
 conditions; library intermix verification requires checking the composed
 design. The geometric decks do not validate the full library-usage
 statement.
-
-Scope: The quoted words define scope, alternatives and exemptions.
 
 No feature prerequisite: This requirement concerns libraries process or
 device information; its words define the feature prerequisite without a
@@ -20688,8 +19581,6 @@ conditions; library intermix verification requires checking the composed
 design. The geometric decks do not validate the full library-usage
 statement.
 
-Scope: The quoted words define scope, alternatives and exemptions.
-
 No feature prerequisite: This requirement concerns libraries process or
 device information; its words define the feature prerequisite without a
 published GDS pair.
@@ -20723,8 +19614,6 @@ Case requirement (not_geometric): Supply/model validity needs operating
 conditions; library intermix verification requires checking the composed
 design. The geometric decks do not validate the full library-usage
 statement.
-
-Scope: The quoted words define scope, alternatives and exemptions.
 
 No feature prerequisite: This requirement concerns libraries process or
 device information; its words define the feature prerequisite without a
@@ -20762,11 +19651,11 @@ Case requirement (needs_annotations): This check needs the caller's
 Power_Net_Hv/latchup GUI fields. Neither configured deck consumes those
 net annotations.
 
-Layers involved: areaid.hl (81/63), hvi (75/20), nwell (64/20).
+All required layers: hvi (75/20), nwell (64/20).
 
-Areas involved: areaid.hl.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+Exemption contexts: inside areaid.hl, cell s8tsg5_tx_ibias_gen, cell
+s8bbcnv_psoc3p_top_18, cell rainier_top, cell indus_top*, cell manas_top,
+cell ccg3_top.
 
 #### hv.X.3
 
@@ -20805,9 +19694,8 @@ diffusion and bulk nets. Neither configured deck consumes those
 annotations. The unspecified special bias conditions for crossing an nwell
 boundary are not defined numerically here.
 
-Layers involved: diff (65/20), nwell (64/20), poly (66/20), text (83/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: diff (65/20), nwell (64/20), poly (66/20), text
+(83/44), hvi (75/20).
 
 #### operating range line 12
 
@@ -20836,10 +19724,7 @@ those nets with their voltages. These annotations suffice to compare the
 terminal-voltage difference with this operating limit. No configured check
 consumes them.
 
-Device classes involved: sky130_fd_pr__model__cap_mim,
-sky130_fd_pr__cap_mim_m4.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+At least one of: sky130_fd_pr__model__cap_mim, sky130_fd_pr__cap_mim_m4.
 
 #### operating range line 13
 
@@ -20868,10 +19753,7 @@ those nets with their voltages. These annotations suffice to compare the
 terminal-voltage difference with this operating limit. No configured check
 consumes them.
 
-Device classes involved: sky130_fd_pr__cap_var_lvt,
-sky130_fd_pr__cap_var_hvt.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+At least one of: sky130_fd_pr__cap_var_lvt, sky130_fd_pr__cap_var_hvt.
 
 #### operating range line 18
 
@@ -20900,9 +19782,7 @@ those nets with their voltages. These annotations suffice to compare the
 terminal-voltage difference with this operating limit. No configured check
 consumes them.
 
-Device classes involved: sky130_fd_pr__cap_vpp_*.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__cap_vpp_*.
 
 #### operating range line 14
 
@@ -20930,7 +19810,7 @@ those nets with their voltages. These annotations suffice to compare the
 terminal-voltage difference with this operating limit. No configured check
 consumes them.
 
-Device classes involved: sky130_fd_pr__diode_pw2nd_05v5,
+At least one of: sky130_fd_pr__diode_pw2nd_05v5,
 sky130_fd_pr__diode_pw2nd_11v0, sky130_fd_pr__diode_pw2nd_05v5_nvt,
 sky130_fd_pr__diode_pw2nd_05v5_lvt, sky130_fd_pr__diode_pd2nw_05v5,
 sky130_fd_pr__diode_pd2nw_11v0, sky130_fd_pr__diode_pd2nw_05v5_hvt,
@@ -20941,15 +19821,7 @@ sky130_fd_pr__model__parasitic__diode_pw2dn,
 sky130_fd_pr__model__parasitic__diode_ps2dn, dnwdiode_psub_victim,
 dnwdiode_psub_aggressor, sky130_fd_pr__model__parasitic__diode_ps2nw,
 nwdiode_victim, nwdiode_aggressor, xesd_ndiode_h_X, xesd_ndiode_h_dnwl_X,
-xesd_pdiode_h_X (X = 100 or 200 or 300), sky130_fd_pr__diode_pw2nd_05v5,
-sky130_fd_pr__diode_pw2nd_11v0, sky130_fd_pr__diode_pd2nw_05v5,
-sky130_fd_pr__diode_pd2nw_11v0,
-sky130_fd_pr__model__parasitic__diode_ps2dn, dnwdiode_psub_victim,
-dnwdiode_psub_aggressor, nwdiode_victim, nwdiode_aggressor,
-xesd_ndiode_h_X, xesd_ndiode_h_dnwl_X, xesd_pdiode_h_X (X = 100 or 200 or
-300).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+xesd_pdiode_h_X (X = 100 or 200 or 300).
 
 #### operating range line 12
 
@@ -20979,10 +19851,8 @@ those nets with their voltages. These annotations suffice to compare the
 terminal-voltage difference with this operating limit. No configured check
 consumes them.
 
-Device classes involved: sky130_fd_pr__esd_nfet_01v8,
+At least one of: sky130_fd_pr__esd_nfet_01v8,
 sky130_fd_pr__esd_nfet_g5v0d10v5, sky130_fd_pr__esd_nfet_g5v0d10v5_nvt.
-
-Scope: The quoted words define scope, alternatives and exemptions.
 
 #### operating range line 13
 
@@ -21012,10 +19882,8 @@ those nets with their voltages. These annotations suffice to compare the
 terminal-voltage difference with this operating limit. No configured check
 consumes them.
 
-Device classes involved: sky130_fd_pr__esd_nfet_01v8,
+At least one of: sky130_fd_pr__esd_nfet_01v8,
 sky130_fd_pr__esd_nfet_g5v0d10v5, sky130_fd_pr__esd_nfet_g5v0d10v5_nvt.
-
-Scope: The quoted words define scope, alternatives and exemptions.
 
 #### operating range line 14
 
@@ -21046,10 +19914,8 @@ those nets with their voltages. These annotations suffice to compare the
 terminal-voltage difference with this operating limit. No configured check
 consumes them.
 
-Device classes involved: sky130_fd_pr__esd_nfet_01v8,
+At least one of: sky130_fd_pr__esd_nfet_01v8,
 sky130_fd_pr__esd_nfet_g5v0d10v5, sky130_fd_pr__esd_nfet_g5v0d10v5_nvt.
-
-Scope: The quoted words define scope, alternatives and exemptions.
 
 #### operating range line 12
 
@@ -21078,9 +19944,7 @@ those nets with their voltages. These annotations suffice to compare the
 terminal-voltage difference with this operating limit. No configured check
 consumes them.
 
-Device classes involved: sky130_fd_pr__nfet_01v8.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__nfet_01v8.
 
 #### operating range line 13
 
@@ -21109,9 +19973,7 @@ those nets with their voltages. These annotations suffice to compare the
 terminal-voltage difference with this operating limit. No configured check
 consumes them.
 
-Device classes involved: sky130_fd_pr__nfet_01v8.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__nfet_01v8.
 
 #### operating range line 14
 
@@ -21140,9 +20002,7 @@ those nets with their voltages. These annotations suffice to compare the
 terminal-voltage difference with this operating limit. No configured check
 consumes them.
 
-Device classes involved: sky130_fd_pr__nfet_01v8.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__nfet_01v8.
 
 #### operating range line 12
 
@@ -21171,9 +20031,7 @@ those nets with their voltages. These annotations suffice to compare the
 terminal-voltage difference with this operating limit. No configured check
 consumes them.
 
-Device classes involved: sky130_fd_pr__nfet_01v8_lvt.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__nfet_01v8_lvt.
 
 #### operating range line 13
 
@@ -21202,9 +20060,7 @@ those nets with their voltages. These annotations suffice to compare the
 terminal-voltage difference with this operating limit. No configured check
 consumes them.
 
-Device classes involved: sky130_fd_pr__nfet_01v8_lvt.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__nfet_01v8_lvt.
 
 #### operating range line 14
 
@@ -21233,9 +20089,7 @@ those nets with their voltages. These annotations suffice to compare the
 terminal-voltage difference with this operating limit. No configured check
 consumes them.
 
-Device classes involved: sky130_fd_pr__nfet_01v8_lvt.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__nfet_01v8_lvt.
 
 #### operating range line 12
 
@@ -21264,9 +20118,7 @@ those nets with their voltages. These annotations suffice to compare the
 terminal-voltage difference with this operating limit. No configured check
 consumes them.
 
-Device classes involved: sky130_fd_pr__nfet_03v3_nvt.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__nfet_03v3_nvt.
 
 #### operating range line 13
 
@@ -21295,9 +20147,7 @@ those nets with their voltages. These annotations suffice to compare the
 terminal-voltage difference with this operating limit. No configured check
 consumes them.
 
-Device classes involved: sky130_fd_pr__nfet_03v3_nvt.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__nfet_03v3_nvt.
 
 #### operating range line 14
 
@@ -21326,9 +20176,7 @@ those nets with their voltages. These annotations suffice to compare the
 terminal-voltage difference with this operating limit. No configured check
 consumes them.
 
-Device classes involved: sky130_fd_pr__nfet_03v3_nvt.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__nfet_03v3_nvt.
 
 #### operating range line 12
 
@@ -21357,9 +20205,7 @@ those nets with their voltages. These annotations suffice to compare the
 terminal-voltage difference with this operating limit. No configured check
 consumes them.
 
-Device classes involved: sky130_fd_pr__nfet_05v0_nvt.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__nfet_05v0_nvt.
 
 #### operating range line 13
 
@@ -21388,9 +20234,7 @@ those nets with their voltages. These annotations suffice to compare the
 terminal-voltage difference with this operating limit. No configured check
 consumes them.
 
-Device classes involved: sky130_fd_pr__nfet_05v0_nvt.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__nfet_05v0_nvt.
 
 #### operating range line 14
 
@@ -21419,9 +20263,7 @@ those nets with their voltages. These annotations suffice to compare the
 terminal-voltage difference with this operating limit. No configured check
 consumes them.
 
-Device classes involved: sky130_fd_pr__nfet_05v0_nvt.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__nfet_05v0_nvt.
 
 #### operating range line 12
 
@@ -21450,9 +20292,7 @@ those nets with their voltages. These annotations suffice to compare the
 terminal-voltage difference with this operating limit. No configured check
 consumes them.
 
-Device classes involved: sky130_fd_pr__nfet_20v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__nfet_20v0.
 
 #### operating range line 13
 
@@ -21481,9 +20321,7 @@ those nets with their voltages. These annotations suffice to compare the
 terminal-voltage difference with this operating limit. No configured check
 consumes them.
 
-Device classes involved: sky130_fd_pr__nfet_20v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__nfet_20v0.
 
 #### operating range line 14
 
@@ -21512,9 +20350,7 @@ those nets with their voltages. These annotations suffice to compare the
 terminal-voltage difference with this operating limit. No configured check
 consumes them.
 
-Device classes involved: sky130_fd_pr__nfet_20v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__nfet_20v0.
 
 #### operating range line 12
 
@@ -21543,9 +20379,7 @@ those nets with their voltages. These annotations suffice to compare the
 terminal-voltage difference with this operating limit. No configured check
 consumes them.
 
-Device classes involved: sky130_fd_pr__nfet_20v0_iso.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__nfet_20v0_iso.
 
 #### operating range line 13
 
@@ -21574,9 +20408,7 @@ those nets with their voltages. These annotations suffice to compare the
 terminal-voltage difference with this operating limit. No configured check
 consumes them.
 
-Device classes involved: sky130_fd_pr__nfet_20v0_iso.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__nfet_20v0_iso.
 
 #### operating range line 14
 
@@ -21605,9 +20437,7 @@ those nets with their voltages. These annotations suffice to compare the
 terminal-voltage difference with this operating limit. No configured check
 consumes them.
 
-Device classes involved: sky130_fd_pr__nfet_20v0_iso.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__nfet_20v0_iso.
 
 #### operating range line 12
 
@@ -21636,9 +20466,7 @@ those nets with their voltages. These annotations suffice to compare the
 terminal-voltage difference with this operating limit. No configured check
 consumes them.
 
-Device classes involved: sky130_fd_pr__nfet_20v0_nvt.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__nfet_20v0_nvt.
 
 #### operating range line 13
 
@@ -21667,9 +20495,7 @@ those nets with their voltages. These annotations suffice to compare the
 terminal-voltage difference with this operating limit. No configured check
 consumes them.
 
-Device classes involved: sky130_fd_pr__nfet_20v0_nvt.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__nfet_20v0_nvt.
 
 #### operating range line 14
 
@@ -21698,9 +20524,7 @@ those nets with their voltages. These annotations suffice to compare the
 terminal-voltage difference with this operating limit. No configured check
 consumes them.
 
-Device classes involved: sky130_fd_pr__nfet_20v0_nvt.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__nfet_20v0_nvt.
 
 #### operating range line 12
 
@@ -21729,9 +20553,7 @@ those nets with their voltages. These annotations suffice to compare the
 terminal-voltage difference with this operating limit. No configured check
 consumes them.
 
-Device classes involved: sky130_fd_pr__nfet_20v0_zvt.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__nfet_20v0_zvt.
 
 #### operating range line 13
 
@@ -21760,9 +20582,7 @@ those nets with their voltages. These annotations suffice to compare the
 terminal-voltage difference with this operating limit. No configured check
 consumes them.
 
-Device classes involved: sky130_fd_pr__nfet_20v0_zvt.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__nfet_20v0_zvt.
 
 #### operating range line 14
 
@@ -21791,9 +20611,7 @@ those nets with their voltages. These annotations suffice to compare the
 terminal-voltage difference with this operating limit. No configured check
 consumes them.
 
-Device classes involved: sky130_fd_pr__nfet_20v0_zvt.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__nfet_20v0_zvt.
 
 #### operating range line 14
 
@@ -21822,9 +20640,7 @@ those nets with their voltages. These annotations suffice to compare the
 terminal-voltage difference with this operating limit. No configured check
 consumes them.
 
-Device classes involved: sky130_fd_pr__nfet_g5v0d16v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__nfet_g5v0d16v0.
 
 #### operating range line 15
 
@@ -21853,9 +20669,7 @@ those nets with their voltages. These annotations suffice to compare the
 terminal-voltage difference with this operating limit. No configured check
 consumes them.
 
-Device classes involved: sky130_fd_pr__nfet_g5v0d16v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__nfet_g5v0d16v0.
 
 #### operating range line 12
 
@@ -21884,9 +20698,7 @@ those nets with their voltages. These annotations suffice to compare the
 terminal-voltage difference with this operating limit. No configured check
 consumes them.
 
-Device classes involved: sky130_fd_pr__nfet_g5v0d10v5.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__nfet_g5v0d10v5.
 
 #### operating range line 13
 
@@ -21915,9 +20727,7 @@ those nets with their voltages. These annotations suffice to compare the
 terminal-voltage difference with this operating limit. No configured check
 consumes them.
 
-Device classes involved: sky130_fd_pr__nfet_g5v0d10v5.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__nfet_g5v0d10v5.
 
 #### operating range line 14
 
@@ -21946,9 +20756,7 @@ those nets with their voltages. These annotations suffice to compare the
 terminal-voltage difference with this operating limit. No configured check
 consumes them.
 
-Device classes involved: sky130_fd_pr__nfet_g5v0d10v5.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__nfet_g5v0d10v5.
 
 #### operating range line 12
 
@@ -21977,9 +20785,7 @@ those nets with their voltages. These annotations suffice to compare the
 terminal-voltage difference with this operating limit. No configured check
 consumes them.
 
-Device classes involved: sky130_fd_pr__npn_05v5, sky130_fd_pr__npn_11v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+At least one of: sky130_fd_pr__npn_05v5, sky130_fd_pr__npn_11v0.
 
 #### operating range line 13
 
@@ -22008,9 +20814,7 @@ those nets with their voltages. These annotations suffice to compare the
 terminal-voltage difference with this operating limit. No configured check
 consumes them.
 
-Device classes involved: sky130_fd_pr__npn_05v5, sky130_fd_pr__npn_11v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+At least one of: sky130_fd_pr__npn_05v5, sky130_fd_pr__npn_11v0.
 
 #### operating range line 12
 
@@ -22039,9 +20843,7 @@ those nets with their voltages. These annotations suffice to compare the
 terminal-voltage difference with this operating limit. No configured check
 consumes them.
 
-Device classes involved: sky130_fd_pr__pfet_01v8.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__pfet_01v8.
 
 #### operating range line 13
 
@@ -22070,9 +20872,7 @@ those nets with their voltages. These annotations suffice to compare the
 terminal-voltage difference with this operating limit. No configured check
 consumes them.
 
-Device classes involved: sky130_fd_pr__pfet_01v8.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__pfet_01v8.
 
 #### operating range line 14
 
@@ -22101,9 +20901,7 @@ those nets with their voltages. These annotations suffice to compare the
 terminal-voltage difference with this operating limit. No configured check
 consumes them.
 
-Device classes involved: sky130_fd_pr__pfet_01v8.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__pfet_01v8.
 
 #### operating range line 12
 
@@ -22132,9 +20930,7 @@ those nets with their voltages. These annotations suffice to compare the
 terminal-voltage difference with this operating limit. No configured check
 consumes them.
 
-Device classes involved: sky130_fd_pr__pfet_01v8_hvt.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__pfet_01v8_hvt.
 
 #### operating range line 13
 
@@ -22163,9 +20959,7 @@ those nets with their voltages. These annotations suffice to compare the
 terminal-voltage difference with this operating limit. No configured check
 consumes them.
 
-Device classes involved: sky130_fd_pr__pfet_01v8_hvt.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__pfet_01v8_hvt.
 
 #### operating range line 14
 
@@ -22194,9 +20988,7 @@ those nets with their voltages. These annotations suffice to compare the
 terminal-voltage difference with this operating limit. No configured check
 consumes them.
 
-Device classes involved: sky130_fd_pr__pfet_01v8_hvt.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__pfet_01v8_hvt.
 
 #### operating range line 12
 
@@ -22225,9 +21017,7 @@ those nets with their voltages. These annotations suffice to compare the
 terminal-voltage difference with this operating limit. No configured check
 consumes them.
 
-Device classes involved: sky130_fd_pr__pfet_01v8_lvt.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__pfet_01v8_lvt.
 
 #### operating range line 13
 
@@ -22256,9 +21046,7 @@ those nets with their voltages. These annotations suffice to compare the
 terminal-voltage difference with this operating limit. No configured check
 consumes them.
 
-Device classes involved: sky130_fd_pr__pfet_01v8_lvt.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__pfet_01v8_lvt.
 
 #### operating range line 14
 
@@ -22287,9 +21075,7 @@ those nets with their voltages. These annotations suffice to compare the
 terminal-voltage difference with this operating limit. No configured check
 consumes them.
 
-Device classes involved: sky130_fd_pr__pfet_01v8_lvt.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__pfet_01v8_lvt.
 
 #### operating range line 12
 
@@ -22318,9 +21104,7 @@ those nets with their voltages. These annotations suffice to compare the
 terminal-voltage difference with this operating limit. No configured check
 consumes them.
 
-Device classes involved: sky130_fd_pr__pfet_20v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__pfet_20v0.
 
 #### operating range line 13
 
@@ -22349,9 +21133,7 @@ those nets with their voltages. These annotations suffice to compare the
 terminal-voltage difference with this operating limit. No configured check
 consumes them.
 
-Device classes involved: sky130_fd_pr__pfet_20v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__pfet_20v0.
 
 #### operating range line 14
 
@@ -22380,9 +21162,7 @@ those nets with their voltages. These annotations suffice to compare the
 terminal-voltage difference with this operating limit. No configured check
 consumes them.
 
-Device classes involved: sky130_fd_pr__pfet_20v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__pfet_20v0.
 
 #### operating range line 12
 
@@ -22411,10 +21191,8 @@ those nets with their voltages. These annotations suffice to compare the
 terminal-voltage difference with this operating limit. No configured check
 consumes them.
 
-Device classes involved: sky130_fd_pr__pfet_g5v0d10v5,
+At least one of: sky130_fd_pr__pfet_g5v0d10v5,
 sky130_fd_pr__esd_pfet_g5v0d10v5.
-
-Scope: The quoted words define scope, alternatives and exemptions.
 
 #### operating range line 13
 
@@ -22443,10 +21221,8 @@ those nets with their voltages. These annotations suffice to compare the
 terminal-voltage difference with this operating limit. No configured check
 consumes them.
 
-Device classes involved: sky130_fd_pr__pfet_g5v0d10v5,
+At least one of: sky130_fd_pr__pfet_g5v0d10v5,
 sky130_fd_pr__esd_pfet_g5v0d10v5.
-
-Scope: The quoted words define scope, alternatives and exemptions.
 
 #### operating range line 14
 
@@ -22475,10 +21251,8 @@ those nets with their voltages. These annotations suffice to compare the
 terminal-voltage difference with this operating limit. No configured check
 consumes them.
 
-Device classes involved: sky130_fd_pr__pfet_g5v0d10v5,
+At least one of: sky130_fd_pr__pfet_g5v0d10v5,
 sky130_fd_pr__esd_pfet_g5v0d10v5.
-
-Scope: The quoted words define scope, alternatives and exemptions.
 
 #### operating range line 14
 
@@ -22507,9 +21281,7 @@ those nets with their voltages. These annotations suffice to compare the
 terminal-voltage difference with this operating limit. No configured check
 consumes them.
 
-Device classes involved: sky130_fd_pr__pfet_g5v0d16v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__pfet_g5v0d16v0.
 
 #### operating range line 15
 
@@ -22538,9 +21310,7 @@ those nets with their voltages. These annotations suffice to compare the
 terminal-voltage difference with this operating limit. No configured check
 consumes them.
 
-Device classes involved: sky130_fd_pr__pfet_g5v0d16v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__pfet_g5v0d16v0.
 
 #### operating range line 12
 
@@ -22569,9 +21339,7 @@ those nets with their voltages. These annotations suffice to compare the
 terminal-voltage difference with this operating limit. No configured check
 consumes them.
 
-Device classes involved: sky130_fd_pr__pnp_05v5, sky130_fd_pr__pnp_05v5.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__pnp_05v5.
 
 #### operating range line 13
 
@@ -22600,9 +21368,7 @@ those nets with their voltages. These annotations suffice to compare the
 terminal-voltage difference with this operating limit. No configured check
 consumes them.
 
-Device classes involved: sky130_fd_pr__pnp_05v5, sky130_fd_pr__pnp_05v5.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__pnp_05v5.
 
 #### operating range line 12
 
@@ -22631,9 +21397,7 @@ those nets with their voltages. These annotations suffice to compare the
 terminal-voltage difference with this operating limit. No configured check
 consumes them.
 
-Device classes involved: sky130_fd_pr__res_high_po.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__res_high_po.
 
 #### operating range line 12
 
@@ -22662,9 +21426,7 @@ those nets with their voltages. These annotations suffice to compare the
 terminal-voltage difference with this operating limit. No configured check
 consumes them.
 
-Device classes involved: sky130_fd_pr__res_xhigh_po.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__res_xhigh_po.
 
 #### operating range line 14
 
@@ -22693,10 +21455,8 @@ those nets with their voltages. These annotations suffice to compare the
 terminal-voltage difference with this operating limit. No configured check
 consumes them.
 
-Device classes involved: sky130_fd_pr__special_nfet_pass,
+At least one of: sky130_fd_pr__special_nfet_pass,
 sky130_fd_pr__special_nfet_latch, sky130_fd_pr__special_pfet_pass.
-
-Scope: The quoted words define scope, alternatives and exemptions.
 
 #### operating range line 15
 
@@ -22725,10 +21485,8 @@ those nets with their voltages. These annotations suffice to compare the
 terminal-voltage difference with this operating limit. No configured check
 consumes them.
 
-Device classes involved: sky130_fd_pr__special_nfet_pass,
+At least one of: sky130_fd_pr__special_nfet_pass,
 sky130_fd_pr__special_nfet_latch, sky130_fd_pr__special_pfet_pass.
-
-Scope: The quoted words define scope, alternatives and exemptions.
 
 #### operating range line 16
 
@@ -22757,10 +21515,8 @@ those nets with their voltages. These annotations suffice to compare the
 terminal-voltage difference with this operating limit. No configured check
 consumes them.
 
-Device classes involved: sky130_fd_pr__special_nfet_pass,
+At least one of: sky130_fd_pr__special_nfet_pass,
 sky130_fd_pr__special_nfet_latch, sky130_fd_pr__special_pfet_pass.
-
-Scope: The quoted words define scope, alternatives and exemptions.
 
 #### footnote line 26
 
@@ -22787,8 +21543,6 @@ used only for substrate-noise isolation needs the caller to annotate the
 region's intended function. Geometry and LVS device identification alone
 do not establish that intended use. No configured check consumes this
 annotation.
-
-Scope: The quoted words define scope, alternatives and exemptions.
 
 No feature prerequisite: This requirement concerns layers process or
 device information; its words define the feature prerequisite without a
@@ -22822,11 +21576,7 @@ exemption condition is not validated by the configured decks. Its quoted
 words retain the review/bias conditions; a grid or angle check does not
 establish correct usage.
 
-Layers involved: areaid.hl (81/63), hvi (75/20), nwell (64/20).
-
-Areas involved: areaid.hl, areaid.hvn, areaid.hvnwell.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: areaid.hl (81/63), nwell (64/20).
 
 #### hvnwell section function
 
@@ -22854,11 +21604,9 @@ Case requirement (needs_annotations): Operating net voltages require
 caller annotations, which neither configured deck consumes. HVI marker
 geometry alone cannot establish the required bias classification.
 
-Layers involved: areaid.hl (81/63), hvi (75/20), nwell (64/20).
+All required layers: hvi (75/20), nwell (64/20).
 
-Areas involved: areaid.hl.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+Exemption contexts: inside areaid.hl.
 
 #### CSV record 40
 
@@ -22885,9 +21633,7 @@ Case unchecked_scope (needs_annotations): No configured deck checks the
 0.28 um low-leakage gate width on each side of the power-rail-connected
 low-VT PMOS. The named supply-rail membership is not consumed.
 
-Layers involved: lvtn (125/44), poly (66/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: lvtn (125/44), poly (66/20).
 
 ### whole_chip
 
@@ -22919,11 +21665,7 @@ Deck own: none.
 Case chip_context (whole_chip): The configured decks do not check this
 whole-chip requirement.
 
-Layers involved: areaid.mt (81/10).
-
-Areas involved: areaid.mt.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: areaid.mt (81/10).
 
 #### x.12d
 
@@ -22952,12 +21694,11 @@ Deck own: none.
 Case chip_context (whole_chip): The configured decks do not check this
 whole-chip requirement.
 
-Layers involved: areaid.mt (81/10), met1 (68/20), met2 (69/20), met3
-(70/20), met4 (71/20), met5 (72/20).
+All required layers: areaid.mt (81/10).
 
-Areas involved: areaid.mt.
+At least one of: met1 (68/20), met2 (69/20), met4 (71/20), met5 (72/20).
 
-Scope: Read the quoted rule for feature alternatives and exceptions.
+Exemption contexts: met3.dg.
 
 #### x.12d
 
@@ -22984,12 +21725,11 @@ Deck own: none.
 Case chip_context (whole_chip): The configured decks do not check this
 whole-chip requirement.
 
-Layers involved: areaid.mt (81/10), met1 (68/20), met2 (69/20), met3
-(70/20), met4 (71/20), met5 (72/20).
+All required layers: areaid.mt (81/10).
 
-Areas involved: areaid.mt.
+At least one of: met1 (68/20), met2 (69/20), met3 (70/20), met4 (71/20).
 
-Scope: Read the quoted rule for feature alternatives and exceptions.
+Exemption contexts: met5.dg.
 
 #### x.12e
 
@@ -23018,12 +21758,9 @@ Deck own: none.
 Case chip_context (whole_chip): The configured decks do not check this
 whole-chip requirement.
 
-Layers involved: areaid.mt (81/10), met1 (68/20), met2 (69/20), met3
-(70/20), met4 (71/20), met5 (72/20).
+At least one of: met1 (68/20), met2 (69/20), met4 (71/20), met5 (72/20).
 
-Areas involved: areaid.mt.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+Exemption contexts: met3.dg.
 
 #### x.12e
 
@@ -23050,12 +21787,9 @@ Deck own: none.
 Case chip_context (whole_chip): The configured decks do not check this
 whole-chip requirement.
 
-Layers involved: areaid.mt (81/10), met1 (68/20), met2 (69/20), met3
-(70/20), met4 (71/20), met5 (72/20).
+At least one of: met1 (68/20), met2 (69/20), met3 (70/20), met4 (71/20).
 
-Areas involved: areaid.mt.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+Exemption contexts: met5.dg.
 
 #### x.19
 
@@ -23080,9 +21814,7 @@ Deck own: none.
 Case chip_context (whole_chip): The configured decks do not check this
 whole-chip requirement.
 
-Layers involved: areaid.sl (81/1).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: areaid.sl (81/1).
 
 #### x.23a
 
@@ -23109,11 +21841,7 @@ Deck own: none.
 Case chip_context (whole_chip): The configured decks do not check this
 whole-chip requirement.
 
-Layers involved: areaid.sl (81/1), diff (65/20).
-
-Areas involved: areaid.sl.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: areaid.sl (81/1), diff (65/20).
 
 #### x.23b
 
@@ -23138,11 +21866,7 @@ Deck own: none.
 Case chip_context (whole_chip): The configured decks do not check this
 whole-chip requirement.
 
-Layers involved: areaid.sl (81/1), diff (65/20).
-
-Areas involved: areaid.sl.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: areaid.sl (81/1), diff (65/20).
 
 #### x.23c
 
@@ -23167,13 +21891,10 @@ Deck own: none.
 Case chip_context (whole_chip): The configured decks do not check this
 whole-chip requirement.
 
-Layers involved: areaid.sl (81/1), li1 (67/20), met1 (68/20), met2
-(69/20), met3 (70/20), met4 (71/20), met5 (72/20), poly (66/20), tap
-(65/44).
+All required layers: areaid.sl (81/1).
 
-Areas involved: areaid.sl.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+At least one of: li1 (67/20), met1 (68/20), met2 (69/20), met3 (70/20),
+met4 (71/20), met5 (72/20), poly (66/20), tap (65/44).
 
 #### x.23d
 
@@ -23200,11 +21921,9 @@ Deck own: none.
 Case chip_context (whole_chip): The configured decks do not check this
 whole-chip requirement.
 
-Layers involved: areaid.sl (81/1), poly (66/20), tap (65/44).
+All required layers: areaid.sl (81/1).
 
-Areas involved: areaid.sl.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+At least one of: tap (65/44), poly (66/20).
 
 #### x.23e
 
@@ -23231,12 +21950,10 @@ Deck own: none.
 Case chip_context (whole_chip): The configured decks do not check this
 whole-chip requirement.
 
-Layers involved: areaid.sl (81/1), li1 (67/20), met1 (68/20), met2
-(69/20), met3 (70/20), met4 (71/20), met5 (72/20).
+All required layers: areaid.sl (81/1).
 
-Areas involved: areaid.sl.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+At least one of: li1 (67/20), met1 (68/20), met2 (69/20), met3 (70/20),
+met4 (71/20), met5 (72/20).
 
 #### x.26
 
@@ -23261,9 +21978,7 @@ Deck own: none.
 Case chip_context (whole_chip): The configured decks do not check this
 whole-chip requirement.
 
-Layers involved: areaid.sl (81/1), diff (65/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: areaid.sl (81/1), diff (65/20).
 
 #### x.28
 
@@ -23290,11 +22005,9 @@ Deck own: none.
 Case chip_context (whole_chip): The configured decks do not check this
 whole-chip requirement.
 
-Layers involved: areaid.sl (81/1).
+All required layers: areaid.sl (81/1).
 
-Areas involved: areaid.sl.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required device classes: nfet.
 
 #### nsm.3a
 
@@ -23326,13 +22039,12 @@ Case requirement (whole_chip): The check needs the frame, blankings or
 seal-ring boundary. Neither deck implements the quoted requirement in this
 configuration; seal is false.
 
-Layers involved: areaid.dt (81/11), areaid.ft (81/12), cfom (23/0), cli1m
-(56/0), diff (65/20), fom (22/23), li1 (67/20), nsm (61/20), poly (66/20),
-tap (65/44).
+At least one of: cfom (23/0), cli1m (56/0), diff (65/20), fom (22/23), li1
+(67/20), poly (66/20), tap (65/44), met1 (68/20), met2 (69/20), met3
+(70/20), met4 (71/20), met5 (72/20), cmm1 (36/0), cmm2 (41/0), cmm3
+(34/0), cmm4 (51/0), cmm5 (59/0).
 
-Areas involved: areaid.dt, areaid.ft.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+Exemption contexts: frame blankings marked areaid.dt, s8Fab_crntic* cells.
 
 Interpretation: KLayout reads the identification/drawing layer but its
 FEOL/BEOL sections contain no check of this requirement. Grid/angle checks
@@ -23367,12 +22079,14 @@ Case requirement (whole_chip): The check needs the frame, blankings or
 seal-ring boundary. Neither deck implements the quoted requirement in this
 configuration; seal is false.
 
-Layers involved: areaid.dt (81/11), cfom (23/0), cli1m (56/0), diff
-(65/20), fom (22/23), li1 (67/20), nsm (61/20), poly (66/20), tap (65/44).
+All required layers: areaid.dt (81/11).
 
-Areas involved: areaid.dt.
+At least one of: cfom (23/0), cli1m (56/0), diff (65/20), fom (22/23), li1
+(67/20), poly (66/20), tap (65/44), met1 (68/20), met2 (69/20), met3
+(70/20), met4 (71/20), met5 (72/20), cmm1 (36/0), cmm2 (41/0), cmm3
+(34/0), cmm4 (51/0), cmm5 (59/0).
 
-Scope: The quoted words define scope, alternatives and exemptions.
+Exemption contexts: frame blankings.
 
 Interpretation: KLayout reads the identification/drawing layer but its
 FEOL/BEOL sections contain no check of this requirement. Grid/angle checks
@@ -23404,9 +22118,7 @@ Case requirement (whole_chip): The check needs the frame, blankings or
 seal-ring boundary. Neither deck implements the quoted requirement in this
 configuration; seal is false.
 
-Layers involved: rdl (74/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: rdl (74/20).
 
 Interpretation: KLayout MR_rdl.CON.1 at line 553 rejects any RDL use; this
 is not evidence that the specified relationship is computed.
@@ -23437,11 +22149,11 @@ Case requirement (whole_chip): The check needs the frame, blankings or
 seal-ring boundary. Neither deck implements the quoted requirement in this
 configuration; seal is false.
 
-Layers involved: areaid.dt (81/11), areaid.ft (81/12), rdl (74/20).
+All required layers: areaid.ft (81/12).
 
-Areas involved: areaid.dt, areaid.ft.
+At least one of: rdl (74/20), ccu1m (93/0).
 
-Scope: The quoted words define scope, alternatives and exemptions.
+Exemption contexts: blankings marked areaid.dt.
 
 Interpretation: KLayout MR_rdl.CON.1 at line 553 rejects any RDL use; this
 is not evidence that the specified relationship is computed.
@@ -23507,11 +22219,7 @@ predicates; none implements this requirement.
 Case chip_context (whole_chip): The configured decks do not check this
 whole-chip requirement.
 
-Layers involved: areaid.mt (81/10).
-
-Areas involved: areaid.mt.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: areaid.mt (81/10).
 
 Interpretation: Form of ledger entry p018-x_dotdash.csv:23
 (x.\n12a\n12b\n12c). The errors.csv words above retain the individual
@@ -23580,11 +22288,7 @@ predicates; none implements this requirement.
 Case chip_context (whole_chip): The configured decks do not check this
 whole-chip requirement.
 
-Layers involved: areaid.mt (81/10).
-
-Areas involved: areaid.mt.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: areaid.mt (81/10).
 
 Interpretation: Form of ledger entry p018-x_dotdash.csv:23
 (x.\n12a\n12b\n12c). The errors.csv words above retain the individual
@@ -23617,11 +22321,9 @@ Case requirement (whole_chip): The Nikon alignment-cross polarity/presence
 requirement concerns mask/frame data. Neither configured deck derives or
 checks the generated mask at the cross.
 
-Layers involved: cfom (23/0).
+All required layers: cfom (23/0).
 
-Areas involved: areaid.ft, nikon alignment cross.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required areas: areaid.ft, nikon alignment cross.
 
 Interpretation: This is a mask/alignment-mark rule, not a synonym for an
 ordinary drawing-layer width. Compatible and mask GDS purposes are not the
@@ -23652,11 +22354,9 @@ Case requirement (whole_chip): The Nikon alignment-cross polarity/presence
 requirement concerns mask/frame data. Neither configured deck derives or
 checks the generated mask at the cross.
 
-Layers involved: cdnm (48/0).
+All required layers: cdnm (48/0).
 
-Areas involved: areaid.ft, nikon alignment cross.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required areas: areaid.ft, nikon alignment cross.
 
 Interpretation: This is a mask/alignment-mark rule, not a synonym for an
 ordinary drawing-layer width. Compatible and mask GDS purposes are not the
@@ -23687,11 +22387,9 @@ Case requirement (whole_chip): The Nikon alignment-cross polarity/presence
 requirement concerns mask/frame data. Neither configured deck derives or
 checks the generated mask at the cross.
 
-Layers involved: cnwm (21/0).
+All required layers: cnwm (21/0).
 
-Areas involved: areaid.ft, nikon alignment cross.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required areas: areaid.ft, nikon alignment cross.
 
 Interpretation: This is a mask/alignment-mark rule, not a synonym for an
 ordinary drawing-layer width. Compatible and mask GDS purposes are not the
@@ -23722,11 +22420,9 @@ Case requirement (whole_chip): The Nikon alignment-cross polarity/presence
 requirement concerns mask/frame data. Neither configured deck derives or
 checks the generated mask at the cross.
 
-Layers involved: chvtpm (97/0).
+All required layers: chvtpm (97/0).
 
-Areas involved: areaid.ft, nikon alignment cross.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required areas: areaid.ft, nikon alignment cross.
 
 Interpretation: This is a mask/alignment-mark rule, not a synonym for an
 ordinary drawing-layer width. Compatible and mask GDS purposes are not the
@@ -23757,11 +22453,9 @@ Case requirement (whole_chip): The Nikon alignment-cross polarity/presence
 requirement concerns mask/frame data. Neither configured deck derives or
 checks the generated mask at the cross.
 
-Layers involved: clvtnm (25/0).
+All required layers: clvtnm (25/0).
 
-Areas involved: areaid.ft, nikon alignment cross.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required areas: areaid.ft, nikon alignment cross.
 
 Interpretation: This is a mask/alignment-mark rule, not a synonym for an
 ordinary drawing-layer width. Compatible and mask GDS purposes are not the
@@ -23792,11 +22486,9 @@ Case requirement (whole_chip): The Nikon alignment-cross polarity/presence
 requirement concerns mask/frame data. Neither configured deck derives or
 checks the generated mask at the cross.
 
-Layers involved: clvom (46/0).
+All required layers: clvom (46/0).
 
-Areas involved: areaid.ft, nikon alignment cross.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required areas: areaid.ft, nikon alignment cross.
 
 Interpretation: This is a mask/alignment-mark rule, not a synonym for an
 ordinary drawing-layer width. Compatible and mask GDS purposes are not the
@@ -23827,11 +22519,9 @@ Case requirement (whole_chip): The Nikon alignment-cross polarity/presence
 requirement concerns mask/frame data. Neither configured deck derives or
 checks the generated mask at the cross.
 
-Layers involved: cp1m (28/0).
+All required layers: cp1m (28/0).
 
-Areas involved: areaid.ft, nikon alignment cross.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required areas: areaid.ft, nikon alignment cross.
 
 Interpretation: This is a mask/alignment-mark rule, not a synonym for an
 ordinary drawing-layer width. Compatible and mask GDS purposes are not the
@@ -23862,11 +22552,9 @@ Case requirement (whole_chip): The Nikon alignment-cross polarity/presence
 requirement concerns mask/frame data. Neither configured deck derives or
 checks the generated mask at the cross.
 
-Layers involved: cntm (27/0).
+All required layers: cntm (27/0).
 
-Areas involved: areaid.ft, nikon alignment cross.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required areas: areaid.ft, nikon alignment cross.
 
 Interpretation: This is a mask/alignment-mark rule, not a synonym for an
 ordinary drawing-layer width. Compatible and mask GDS purposes are not the
@@ -23897,11 +22585,9 @@ Case requirement (whole_chip): The Nikon alignment-cross polarity/presence
 requirement concerns mask/frame data. Neither configured deck derives or
 checks the generated mask at the cross.
 
-Layers involved: chvntm (39/0).
+All required layers: chvntm (39/0).
 
-Areas involved: areaid.ft, nikon alignment cross.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required areas: areaid.ft, nikon alignment cross.
 
 Interpretation: This is a mask/alignment-mark rule, not a synonym for an
 ordinary drawing-layer width. Compatible and mask GDS purposes are not the
@@ -23932,11 +22618,9 @@ Case requirement (whole_chip): The Nikon alignment-cross polarity/presence
 requirement concerns mask/frame data. Neither configured deck derives or
 checks the generated mask at the cross.
 
-Layers involved: cldntm (11/0).
+All required layers: cldntm (11/0).
 
-Areas involved: areaid.ft, nikon alignment cross.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required areas: areaid.ft, nikon alignment cross.
 
 Interpretation: This is a mask/alignment-mark rule, not a synonym for an
 ordinary drawing-layer width. Compatible and mask GDS purposes are not the
@@ -23967,11 +22651,9 @@ Case requirement (whole_chip): The Nikon alignment-cross polarity/presence
 requirement concerns mask/frame data. Neither configured deck derives or
 checks the generated mask at the cross.
 
-Layers involved: cnpc (49/0).
+All required layers: cnpc (49/0).
 
-Areas involved: areaid.ft, nikon alignment cross.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required areas: areaid.ft, nikon alignment cross.
 
 Interpretation: This is a mask/alignment-mark rule, not a synonym for an
 ordinary drawing-layer width. Compatible and mask GDS purposes are not the
@@ -24002,11 +22684,9 @@ Case requirement (whole_chip): The Nikon alignment-cross polarity/presence
 requirement concerns mask/frame data. Neither configured deck derives or
 checks the generated mask at the cross.
 
-Layers involved: cnsdm (30/0).
+All required layers: cnsdm (30/0).
 
-Areas involved: areaid.ft, nikon alignment cross.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required areas: areaid.ft, nikon alignment cross.
 
 Interpretation: This is a mask/alignment-mark rule, not a synonym for an
 ordinary drawing-layer width. Compatible and mask GDS purposes are not the
@@ -24037,11 +22717,9 @@ Case requirement (whole_chip): The Nikon alignment-cross polarity/presence
 requirement concerns mask/frame data. Neither configured deck derives or
 checks the generated mask at the cross.
 
-Layers involved: cpsdm (32/0).
+All required layers: cpsdm (32/0).
 
-Areas involved: areaid.ft, nikon alignment cross.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required areas: areaid.ft, nikon alignment cross.
 
 Interpretation: This is a mask/alignment-mark rule, not a synonym for an
 ordinary drawing-layer width. Compatible and mask GDS purposes are not the
@@ -24072,11 +22750,9 @@ Case requirement (whole_chip): The Nikon alignment-cross polarity/presence
 requirement concerns mask/frame data. Neither configured deck derives or
 checks the generated mask at the cross.
 
-Layers involved: clicm1 (43/0).
+All required layers: clicm1 (43/0).
 
-Areas involved: areaid.ft, nikon alignment cross.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required areas: areaid.ft, nikon alignment cross.
 
 Interpretation: This is a mask/alignment-mark rule, not a synonym for an
 ordinary drawing-layer width. Compatible and mask GDS purposes are not the
@@ -24107,11 +22783,9 @@ Case requirement (whole_chip): The Nikon alignment-cross polarity/presence
 requirement concerns mask/frame data. Neither configured deck derives or
 checks the generated mask at the cross.
 
-Layers involved: cli1m (56/0).
+All required layers: cli1m (56/0).
 
-Areas involved: areaid.ft, nikon alignment cross.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required areas: areaid.ft, nikon alignment cross.
 
 Interpretation: This is a mask/alignment-mark rule, not a synonym for an
 ordinary drawing-layer width. Compatible and mask GDS purposes are not the
@@ -24142,9 +22816,7 @@ Case requirement (whole_chip): The Nikon alignment-cross polarity/presence
 requirement concerns mask/frame data. Neither configured deck derives or
 checks the generated mask at the cross.
 
-Areas involved: areaid.ft, nikon alignment cross.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required areas: areaid.ft, nikon alignment cross.
 
 Interpretation: This is a mask/alignment-mark rule, not a synonym for an
 ordinary drawing-layer width. Compatible and mask GDS purposes are not the
@@ -24175,11 +22847,9 @@ Case requirement (whole_chip): The Nikon alignment-cross polarity/presence
 requirement concerns mask/frame data. Neither configured deck derives or
 checks the generated mask at the cross.
 
-Layers involved: cmm1 (36/0).
+All required layers: cmm1 (36/0).
 
-Areas involved: areaid.ft, nikon alignment cross.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required areas: areaid.ft, nikon alignment cross.
 
 Interpretation: This is a mask/alignment-mark rule, not a synonym for an
 ordinary drawing-layer width. Compatible and mask GDS purposes are not the
@@ -24210,11 +22880,9 @@ Case requirement (whole_chip): The Nikon alignment-cross polarity/presence
 requirement concerns mask/frame data. Neither configured deck derives or
 checks the generated mask at the cross.
 
-Layers involved: cviam (40/0).
+All required layers: cviam (40/0).
 
-Areas involved: areaid.ft, nikon alignment cross.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required areas: areaid.ft, nikon alignment cross.
 
 Interpretation: This is a mask/alignment-mark rule, not a synonym for an
 ordinary drawing-layer width. Compatible and mask GDS purposes are not the
@@ -24245,11 +22913,9 @@ Case requirement (whole_chip): The Nikon alignment-cross polarity/presence
 requirement concerns mask/frame data. Neither configured deck derives or
 checks the generated mask at the cross.
 
-Layers involved: cmm2 (41/0).
+All required layers: cmm2 (41/0).
 
-Areas involved: areaid.ft, nikon alignment cross.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required areas: areaid.ft, nikon alignment cross.
 
 Interpretation: This is a mask/alignment-mark rule, not a synonym for an
 ordinary drawing-layer width. Compatible and mask GDS purposes are not the
@@ -24280,11 +22946,9 @@ Case requirement (whole_chip): The Nikon alignment-cross polarity/presence
 requirement concerns mask/frame data. Neither configured deck derives or
 checks the generated mask at the cross.
 
-Layers involved: cnsm (22/0).
+All required layers: cnsm (22/0).
 
-Areas involved: areaid.ft, nikon alignment cross.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required areas: areaid.ft, nikon alignment cross.
 
 Interpretation: This is a mask/alignment-mark rule, not a synonym for an
 ordinary drawing-layer width. Compatible and mask GDS purposes are not the
@@ -24315,11 +22979,9 @@ Case requirement (whole_chip): The Nikon alignment-cross polarity/presence
 requirement concerns mask/frame data. Neither configured deck derives or
 checks the generated mask at the cross.
 
-Layers involved: cpdm (37/0).
+All required layers: cpdm (37/0).
 
-Areas involved: areaid.ft, nikon alignment cross.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required areas: areaid.ft, nikon alignment cross.
 
 Interpretation: This is a mask/alignment-mark rule, not a synonym for an
 ordinary drawing-layer width. Compatible and mask GDS purposes are not the
@@ -24350,11 +23012,9 @@ Case requirement (whole_chip): The Nikon alignment-cross polarity/presence
 requirement concerns mask/frame data. Neither configured deck derives or
 checks the generated mask at the cross.
 
-Layers involved: cviam2 (44/0).
+All required layers: cviam2 (44/0).
 
-Areas involved: areaid.ft, nikon alignment cross.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required areas: areaid.ft, nikon alignment cross.
 
 Interpretation: This is a mask/alignment-mark rule, not a synonym for an
 ordinary drawing-layer width. Compatible and mask GDS purposes are not the
@@ -24385,11 +23045,9 @@ Case requirement (whole_chip): The Nikon alignment-cross polarity/presence
 requirement concerns mask/frame data. Neither configured deck derives or
 checks the generated mask at the cross.
 
-Layers involved: cmm3 (34/0).
+All required layers: cmm3 (34/0).
 
-Areas involved: areaid.ft, nikon alignment cross.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required areas: areaid.ft, nikon alignment cross.
 
 Interpretation: This is a mask/alignment-mark rule, not a synonym for an
 ordinary drawing-layer width. Compatible and mask GDS purposes are not the
@@ -24420,11 +23078,9 @@ Case requirement (whole_chip): The Nikon alignment-cross polarity/presence
 requirement concerns mask/frame data. Neither configured deck derives or
 checks the generated mask at the cross.
 
-Layers involved: cviam3 (50/0).
+All required layers: cviam3 (50/0).
 
-Areas involved: areaid.ft, nikon alignment cross.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required areas: areaid.ft, nikon alignment cross.
 
 Interpretation: This is a mask/alignment-mark rule, not a synonym for an
 ordinary drawing-layer width. Compatible and mask GDS purposes are not the
@@ -24455,11 +23111,9 @@ Case requirement (whole_chip): The Nikon alignment-cross polarity/presence
 requirement concerns mask/frame data. Neither configured deck derives or
 checks the generated mask at the cross.
 
-Layers involved: cmm4 (51/0).
+All required layers: cmm4 (51/0).
 
-Areas involved: areaid.ft, nikon alignment cross.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required areas: areaid.ft, nikon alignment cross.
 
 Interpretation: This is a mask/alignment-mark rule, not a synonym for an
 ordinary drawing-layer width. Compatible and mask GDS purposes are not the
@@ -24490,11 +23144,9 @@ Case requirement (whole_chip): The Nikon alignment-cross polarity/presence
 requirement concerns mask/frame data. Neither configured deck derives or
 checks the generated mask at the cross.
 
-Layers involved: cviam4 (58/0).
+All required layers: cviam4 (58/0).
 
-Areas involved: areaid.ft, nikon alignment cross.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required areas: areaid.ft, nikon alignment cross.
 
 Interpretation: This is a mask/alignment-mark rule, not a synonym for an
 ordinary drawing-layer width. Compatible and mask GDS purposes are not the
@@ -24525,11 +23177,9 @@ Case requirement (whole_chip): The Nikon alignment-cross polarity/presence
 requirement concerns mask/frame data. Neither configured deck derives or
 checks the generated mask at the cross.
 
-Layers involved: cmm5 (59/0).
+All required layers: cmm5 (59/0).
 
-Areas involved: areaid.ft, nikon alignment cross.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required areas: areaid.ft, nikon alignment cross.
 
 Interpretation: This is a mask/alignment-mark rule, not a synonym for an
 ordinary drawing-layer width. Compatible and mask GDS purposes are not the
@@ -24560,11 +23210,9 @@ Case requirement (whole_chip): The Nikon alignment-cross polarity/presence
 requirement concerns mask/frame data. Neither configured deck derives or
 checks the generated mask at the cross.
 
-Layers involved: crpm (96/0).
+All required layers: crpm (96/0).
 
-Areas involved: areaid.ft, nikon alignment cross.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required areas: areaid.ft, nikon alignment cross.
 
 Interpretation: This is a mask/alignment-mark rule, not a synonym for an
 ordinary drawing-layer width. Compatible and mask GDS purposes are not the
@@ -24626,13 +23274,14 @@ Case unchecked_scope (whole_chip): This is a scribe, test-module, frame or
 die-boundary requirement. The configured decks do not implement the quoted
 predicate; SEAL is false.
 
-Layers involved: diff (65/20), li1 (67/20), licon1 (66/44), mcon (67/44),
-met1 (68/20), met2 (69/20), met3 (70/20), met4 (71/20), met5 (72/20), poly
-(66/20), via (68/44), via2 (69/44), via3 (70/44), via4 (71/44).
+All of these groups must hold, each with at least one option:
 
-Areas involved: areaid.ft, areaid.mt.
+Group 1, at least one of: diff (65/20), li1 (67/20), licon1 (66/44), mcon
+(67/44), met1 (68/20), met2 (69/20), met3 (70/20), met4 (71/20), met5
+(72/20), poly (66/20), via (68/44), via2 (69/44), via3 (70/44), via4
+(71/44).
 
-Scope: The quoted words define scope, alternatives and exemptions.
+Group 2, at least one of: areaid.ft (81/12), areaid.mt (81/10).
 
 #### scribe.6a
 
@@ -24658,11 +23307,9 @@ Case unchecked_scope (whole_chip): This is a scribe, test-module, frame or
 die-boundary requirement. The configured decks do not implement the quoted
 predicate; SEAL is false.
 
-Layers involved: pad (76/20), text (83/44).
+All required layers: pad (76/20).
 
-Areas involved: areaid.ft, areaid.mt.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+At least one of: areaid.ft, areaid.mt.
 
 #### scribe.6d
 
@@ -24688,9 +23335,7 @@ Case unchecked_scope (whole_chip): This is a scribe, test-module, frame or
 die-boundary requirement. The configured decks do not implement the quoted
 predicate; SEAL is false.
 
-Areas involved: areaid.ft, areaid.mt.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required areas: areaid.ft, areaid.mt.
 
 #### scribe.6e
 
@@ -24716,9 +23361,7 @@ Case unchecked_scope (whole_chip): This is a scribe, test-module, frame or
 die-boundary requirement. The configured decks do not implement the quoted
 predicate; SEAL is false.
 
-Areas involved: areaid.ft, areaid.mt.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required areas: areaid.ft, areaid.mt.
 
 #### scribe.7
 
@@ -24791,7 +23434,9 @@ Case unchecked_scope (whole_chip): This is a scribe, test-module, frame or
 die-boundary requirement. The configured decks do not implement the quoted
 predicate; SEAL is false.
 
-Layers involved: capacitor (82/64), diff (65/20), dnwell (64/18), hvi
+All required areas: areaid.modulecut.
+
+At least one of: capacitor (82/64), diff (65/20), dnwell (64/18), hvi
 (75/20), hvntm (125/20), hvtp (78/44), hvtr (18/20), inductor (82/24),
 ldntm (11/44), li1 (67/20), licon1 (66/44), lvtn (125/44), mcon (67/44),
 met1 (68/20), met2 (69/20), met3 (70/20), met4 (71/20), met5 (72/20), ncm
@@ -24799,10 +23444,6 @@ met1 (68/20), met2 (69/20), met3 (70/20), met4 (71/20), met5 (72/20), ncm
 (76/20), pnp (82/44), poly (66/20), psdm (94/20), rpm (86/20), tap
 (65/44), tunm (80/20), vhvi (74/21), via (68/44), via2 (69/44), via3
 (70/44), via4 (71/44), rdl (74/20).
-
-Areas involved: areaid.modulecut, areaid.ft, areaid.mt.
-
-Scope: The quoted words define scope, alternatives and exemptions.
 
 #### scribe.8
 
@@ -24828,11 +23469,9 @@ Case unchecked_scope (whole_chip): This is a scribe, test-module, frame or
 die-boundary requirement. The configured decks do not implement the quoted
 predicate; SEAL is false.
 
-Layers involved: pad (76/20).
+All required layers: pad (76/20).
 
-Areas involved: areaid.ft, areaid.mt.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required areas: areaid.ft, areaid.mt.
 
 #### scribe.9
 
@@ -24858,11 +23497,9 @@ Case unchecked_scope (whole_chip): This is a scribe, test-module, frame or
 die-boundary requirement. The configured decks do not implement the quoted
 predicate; SEAL is false.
 
-Layers involved: pad (76/20).
+All required layers: pad (76/20).
 
-Areas involved: areaid.ft, areaid.mt.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required areas: areaid.ft, areaid.mt.
 
 #### scribe.10
 
@@ -24890,11 +23527,9 @@ Case unchecked_scope (whole_chip): This is a scribe, test-module, frame or
 die-boundary requirement. The configured decks do not implement the quoted
 predicate; SEAL is false.
 
-Layers involved: pad (76/20).
+All required layers: pad (76/20).
 
-Areas involved: areaid.ft, areaid.mt.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required areas: areaid.ft, areaid.mt.
 
 #### scribe.11
 
@@ -24922,11 +23557,9 @@ Case unchecked_scope (whole_chip): This is a scribe, test-module, frame or
 die-boundary requirement. The configured decks do not implement the quoted
 predicate; SEAL is false.
 
-Layers involved: pad (76/20).
+All required layers: pad (76/20).
 
-Areas involved: areaid.ft, areaid.mt.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required areas: areaid.ft, areaid.mt.
 
 #### scribe.12
 
@@ -24952,9 +23585,7 @@ Case unchecked_scope (whole_chip): This is a scribe, test-module, frame or
 die-boundary requirement. The configured decks do not implement the quoted
 predicate; SEAL is false.
 
-Areas involved: areaid.ft, areaid.mt.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required areas: areaid.ft, areaid.mt.
 
 #### scribe.13
 
@@ -24989,12 +23620,14 @@ Case unchecked_scope (whole_chip): This is a scribe, test-module, frame or
 die-boundary requirement. The configured decks do not implement the quoted
 predicate; SEAL is false.
 
-Layers involved: met1 (68/20), met2 (69/20), met3 (70/20), met4 (71/20),
-met5 (72/20), pad (76/20).
+All required layers: pad (76/20).
 
-Areas involved: areaid.ft, areaid.mt.
+All of these groups must hold, each with at least one option:
 
-Scope: The quoted words define scope, alternatives and exemptions.
+Group 1, at least one of: met1 (68/20), met2 (69/20), met3 (70/20), met4
+(71/20), met5 (72/20).
+
+Group 2, at least one of: areaid.ft (81/12), areaid.mt (81/10).
 
 #### scribe.14
 
@@ -25020,11 +23653,9 @@ Case unchecked_scope (whole_chip): This is a scribe, test-module, frame or
 die-boundary requirement. The configured decks do not implement the quoted
 predicate; SEAL is false.
 
-Layers involved: pad (76/20).
+All required layers: pad (76/20).
 
-Areas involved: areaid.ft, areaid.mt.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required areas: areaid.ft, areaid.mt.
 
 #### scribe.15
 
@@ -25050,11 +23681,9 @@ Case unchecked_scope (whole_chip): This is a scribe, test-module, frame or
 die-boundary requirement. The configured decks do not implement the quoted
 predicate; SEAL is false.
 
-Layers involved: pad (76/20).
+All required layers: pad (76/20).
 
-Areas involved: areaid.ft, areaid.mt.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required areas: areaid.ft, areaid.mt.
 
 #### scribe.16
 
@@ -25080,11 +23709,9 @@ Case unchecked_scope (whole_chip): This is a scribe, test-module, frame or
 die-boundary requirement. The configured decks do not implement the quoted
 predicate; SEAL is false.
 
-Layers involved: pad (76/20).
+All required layers: pad (76/20).
 
-Areas involved: areaid.ft, areaid.mt.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required areas: areaid.ft, areaid.mt.
 
 #### scribe.17
 
@@ -25110,11 +23737,9 @@ Case unchecked_scope (whole_chip): This is a scribe, test-module, frame or
 die-boundary requirement. The configured decks do not implement the quoted
 predicate; SEAL is false.
 
-Layers involved: met5 (72/20).
+All required layers: met5 (72/20).
 
-Areas involved: areaid.ft, areaid.mt.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required areas: areaid.ft, areaid.mt.
 
 #### scribe.18
 
@@ -25142,11 +23767,9 @@ Case unchecked_scope (whole_chip): This is a scribe, test-module, frame or
 die-boundary requirement. The configured decks do not implement the quoted
 predicate; SEAL is false.
 
-Layers involved: pad (76/20).
+All required layers: pad (76/20).
 
-Areas involved: areaid.ft, areaid.mt.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required areas: areaid.ft, areaid.mt.
 
 #### scribe.19
 
@@ -25172,9 +23795,7 @@ Case unchecked_scope (whole_chip): This is a scribe, test-module, frame or
 die-boundary requirement. The configured decks do not implement the quoted
 predicate; SEAL is false.
 
-Areas involved: areaid.ft, areaid.mt.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required areas: areaid.ft, areaid.mt.
 
 #### scribe.20
 
@@ -25201,11 +23822,9 @@ Case unchecked_scope (whole_chip): This is a scribe, test-module, frame or
 die-boundary requirement. The configured decks do not implement the quoted
 predicate; SEAL is false.
 
-Layers involved: pad (76/20).
+All required layers: pad (76/20).
 
-Areas involved: areaid.ft, areaid.mt.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required areas: areaid.ft, areaid.mt.
 
 #### scribe.21
 
@@ -25232,11 +23851,9 @@ Case unchecked_scope (whole_chip): This is a scribe, test-module, frame or
 die-boundary requirement. The configured decks do not implement the quoted
 predicate; SEAL is false.
 
-Layers involved: pad (76/20).
+All required layers: pad (76/20).
 
-Areas involved: areaid.ft, areaid.mt.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required areas: areaid.ft, areaid.mt.
 
 #### CSV record 52
 
@@ -25264,9 +23881,7 @@ Case unchecked_scope (whole_chip): This criterion needs the specified
 chip/frame density region and stepping window. Neither configured deck
 performs the criterion.
 
-Layers involved: cfom (23/0), poly (66/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: cfom (23/0), poly (66/20).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -25299,10 +23914,8 @@ Case unchecked_scope (whole_chip): This criterion needs the specified
 chip/frame density region and stepping window. Neither configured deck
 performs the criterion.
 
-Layers involved: met1 (68/20), met2 (69/20), met3 (70/20), met4 (71/20),
+At least one of: met1 (68/20), met2 (69/20), met3 (70/20), met4 (71/20),
 met5 (72/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -25336,9 +23949,7 @@ Case requirement (whole_chip): No configured deck implements: (ubm.-.-): 3
 | Min spacing between center of ubm and outer edge of the seal ring |
 250.00
 
-Layers involved: pad (76/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20).
 
 Interpretation: The package does not run the DECA/Amkor assembly-specific
 mask-generation checks. KLayout MR_rdl.CON.1 prohibits RDL use
@@ -25373,9 +23984,7 @@ Case requirement (whole_chip): No configured deck implements: (ubm.-.-): 6
 | 6 | Min spacing between center of ubm and outer edge of the seal ring |
 155.00 | 195.00
 
-Layers involved: pad (76/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20).
 
 Interpretation: The package does not run the DECA/Amkor assembly-specific
 mask-generation checks. KLayout MR_rdl.CON.1 prohibits RDL use
@@ -25410,9 +24019,7 @@ Case requirement (whole_chip): No configured deck implements: (bump.-.-):
 3 | 3 | Min spacing between bump and outer edge of the seal ring | 25.00 |
 25.00
 
-Layers involved: pad (76/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20).
 
 Interpretation: The package does not run the DECA/Amkor assembly-specific
 mask-generation checks. KLayout MR_rdl.CON.1 prohibits RDL use
@@ -25447,9 +24054,7 @@ Case requirement (whole_chip): No configured deck implements: (bump.-.-):
 4 | 4 | Min size of Chip_extent overlapping bump.dg | 750 X 1000 | 1000 X
 1000
 
-Layers involved: pad (76/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20).
 
 Interpretation: The package does not run the DECA/Amkor assembly-specific
 mask-generation checks. KLayout MR_rdl.CON.1 prohibits RDL use
@@ -25484,9 +24089,7 @@ Case requirement (whole_chip): No configured deck implements: (bump.-.-):
 5 | 5 | Max size of Chip_extent overlapping bump.dg | 6800 X 6800 | 6800 X
 6800
 
-Layers involved: pad (76/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20).
 
 Interpretation: The package does not run the DECA/Amkor assembly-specific
 mask-generation checks. KLayout MR_rdl.CON.1 prohibits RDL use
@@ -25521,15 +24124,13 @@ Deck own: none.
 Case published_guidance (flagged): The configured decks do not code this
 published flag or guideline. Published flags: NC.
 
-Layers involved: cdnm (48/0), cfom (23/0), chvntm (39/0), chvtpm (97/0),
+At least one of: cdnm (48/0), cfom (23/0), chvntm (39/0), chvtpm (97/0),
 chvtrm (98/0), cldntm (11/0), cli1m (56/0), clicm1 (43/0), clvom (46/0),
 clvtnm (25/0), cmm1 (36/0), cmm2 (41/0), cmm3 (34/0), cmm4 (51/0), cmm5
 (59/0), cncm (17/0), cnpc (49/0), cnsdm (30/0), cnsm (22/0), cntm (27/0),
 cnwm (21/0), conom (88/0), cp1m (28/0), cpdm (37/0), cpsdm (32/0), crpm
 (96/0), ctm1 (35/0), ctunm (20/0), cviam (40/0), cviam2 (44/0), cviam3
 (50/0), cviam4 (58/0).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
 
 #### x.8
 
@@ -25556,9 +24157,9 @@ Deck own: none.
 Case published_guidance (flagged): The configured decks do not code this
 published flag or guideline. Published flags: NC.
 
-Areas involved: coreid.
+All required layers: areaid.ce (81/2).
 
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required areas: coreid.
 
 #### x.15b
 
@@ -25586,9 +24187,7 @@ Deck own: none.
 Case published_guidance (flagged): The configured decks do not code this
 published flag or guideline. Published flags: EXEMPT.
 
-Layers involved: pad (76/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: pad (76/20).
 
 #### x.18
 
@@ -25619,12 +24218,10 @@ Deck own: none.
 Case published_guidance (flagged): The configured decks do not code this
 published flag or guideline. Published flags: RR.
 
-Layers involved: mcon (67/44), via (68/44), via2 (69/44), via3 (70/44),
+At least one of: mcon (67/44), via (68/44), via2 (69/44), via3 (70/44),
 via4 (71/44).
 
-Areas involved: areaid.core, areaid.standarc.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+Exemption contexts: single vias inside areaid.core or areaid.standarc.
 
 #### x.23f
 
@@ -25652,11 +24249,9 @@ Deck own: none.
 Case published_guidance (flagged): The configured decks do not code this
 published flag or guideline. Published flags: RR.
 
-Layers involved: areaid.st (81/53), tap (65/44).
+All required layers: areaid.st (81/53), tap (65/44).
 
-Areas involved: areaid.SubstrateCut, areaid.st.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required areas: areaid.SubstrateCut.
 
 #### x.27
 
@@ -25687,9 +24282,7 @@ Deck own: none.
 Case published_guidance (flagged): The configured decks do not code this
 published flag or guideline. Published flags: RR.
 
-Layers involved: areaid.sl (81/1), text (83/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: areaid.sl (81/1).
 
 #### difftap.12
 
@@ -25716,9 +24309,7 @@ Deck own: none.
 Case published_guidance (flagged): The configured decks do not code this
 published flag or guideline. Published flags: NC.
 
-Layers involved: diff (65/20), nwell (64/20), tap (65/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: diff (65/20), tap (65/44), nwell (64/20).
 
 #### licon.12
 
@@ -25747,9 +24338,7 @@ Deck own: none.
 Case published_guidance (flagged): The configured decks do not code this
 published flag or guideline. Published flags: NC.
 
-Layers involved: diff (65/20), licon1 (66/44), poly (66/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: diff (65/20), licon1 (66/44), poly (66/20).
 
 #### li.2.-
 
@@ -25778,9 +24367,7 @@ Deck own: none.
 Case published_guidance (flagged): The configured decks do not code this
 published flag or guideline. Published flags: NC.
 
-Layers involved: li1 (67/20), licon1 (66/44), mcon (67/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: li1 (67/20), licon1 (66/44), mcon (67/44).
 
 #### m1.pd.1
 
@@ -25806,9 +24393,7 @@ Deck own: none.
 
 Case published_guidance (flagged): not coded Published flags: RR, AL.
 
-Layers involved: met1 (68/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met1 (68/20).
 
 #### m1.pd.2a
 
@@ -25835,9 +24420,7 @@ Deck own: none.
 
 Case published_guidance (flagged): not coded Published flags: A, AL.
 
-Layers involved: met1 (68/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met1 (68/20).
 
 #### m1.pd.2b
 
@@ -25863,9 +24446,7 @@ Deck own: none.
 
 Case published_guidance (flagged): not coded Published flags: A, AL.
 
-Layers involved: met1 (68/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met1 (68/20).
 
 #### m2.pd.1
 
@@ -25891,9 +24472,7 @@ Deck own: none.
 
 Case published_guidance (flagged): not coded Published flags: RR.
 
-Layers involved: met2 (69/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met2 (69/20).
 
 #### m2.pd.2a
 
@@ -25920,9 +24499,7 @@ Deck own: none.
 
 Case published_guidance (flagged): not coded Published flags: A.
 
-Layers involved: met2 (69/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met2 (69/20).
 
 #### m2.pd.2b
 
@@ -25948,9 +24525,7 @@ Deck own: none.
 
 Case published_guidance (flagged): not coded Published flags: A.
 
-Layers involved: met2 (69/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met2 (69/20).
 
 #### m3.pd.1
 
@@ -25976,9 +24551,7 @@ Deck own: none.
 
 Case published_guidance (flagged): no density check Published flags: RR.
 
-Layers involved: met3 (70/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met3 (70/20).
 
 #### m3.pd.2a
 
@@ -26005,9 +24578,7 @@ Deck own: none.
 
 Case published_guidance (flagged): no density check Published flags: A.
 
-Layers involved: met3 (70/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met3 (70/20).
 
 #### m3.pd.2b
 
@@ -26033,9 +24604,7 @@ Deck own: none.
 
 Case published_guidance (flagged): no density check Published flags: A.
 
-Layers involved: met3 (70/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met3 (70/20).
 
 #### m4.pd.1
 
@@ -26061,9 +24630,7 @@ Deck own: none.
 
 Case published_guidance (flagged): no density check Published flags: RR.
 
-Layers involved: met4 (71/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met4 (71/20).
 
 #### m4.pd.2a
 
@@ -26090,9 +24657,7 @@ Deck own: none.
 
 Case published_guidance (flagged): no density check Published flags: A.
 
-Layers involved: met4 (71/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met4 (71/20).
 
 #### m4.pd.2b
 
@@ -26118,9 +24683,7 @@ Deck own: none.
 
 Case published_guidance (flagged): no density check Published flags: A.
 
-Layers involved: met4 (71/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met4 (71/20).
 
 #### mf.17
 
@@ -26149,7 +24712,7 @@ predicates; none implements this requirement.
 Case requirement (flagged): Published NC: Offset between fuse_shields
 center and fuse center No configured check was identified.
 
-Layers involved: met4.fuse (71/17), met4 (71/20).
+All required layers: met4.fuse (71/17), met4 (71/20).
 
 Scope: For this five-metal flow, fuse:dg is met4.fuse (71/17); the fuse
 metal is met4, as defined in table-c3-device-lvs-other.csv.
@@ -26185,10 +24748,7 @@ predicates; none implements this requirement.
 Case requirement (flagged): Published NC: Min space of N+ Hdiff inside HVI
 across non-abutting P+_tap No configured check was identified.
 
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: diff (65/20), hvi (75/20), tap (65/44).
 
 #### denmos.9a
 
@@ -26217,12 +24777,7 @@ predicates; none implements this requirement.
 Case requirement (flagged): Published NC: All bevels on nwell are 45
 degree, 0.43 µm from corners No configured check was identified.
 
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44).
-
-Device classes involved: sky130_fd_pr__nfet_g5v0d16v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__nfet_g5v0d16v0.
 
 #### denmos.9b
 
@@ -26251,12 +24806,7 @@ predicates; none implements this requirement.
 Case requirement (flagged): Published NC: All bevels on de_nFet_drain are
 45 degree, 0.05 µm from corners No configured check was identified.
 
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44).
-
-Device classes involved: sky130_fd_pr__nfet_g5v0d16v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__nfet_g5v0d16v0.
 
 #### depmos.9a
 
@@ -26285,12 +24835,7 @@ predicates; none implements this requirement.
 Case requirement (flagged): Published NC: All bevels on nwell hole are 45
 degree, 0.43 µm from corners No configured check was identified.
 
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44).
-
-Device classes involved: sky130_fd_pr__pfet_g5v0d16v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__pfet_g5v0d16v0.
 
 #### depmos.9b
 
@@ -26319,12 +24864,7 @@ predicates; none implements this requirement.
 Case requirement (flagged): Published NC: All bevels on de_pFet_drain are
 45 degree, 0.05 µm from corners No configured check was identified.
 
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44).
-
-Device classes involved: sky130_fd_pr__pfet_g5v0d16v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__pfet_g5v0d16v0.
 
 #### hv.X.6
 
@@ -26351,9 +24891,8 @@ predicates; none implements this requirement.
 Case requirement (flagged): Published NC: Nwell biased at voltages >= 7.2V
 must be tagged with text "shv_nwell" No configured check was identified.
 
-Layers involved: diff (65/20), nwell (64/20), text (83/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: diff (65/20), nwell (64/20), text (83/44), hvi
+(75/20).
 
 #### vhvi.vhv.1
 
@@ -26382,9 +24921,7 @@ Case requirement (flagged): Published NC: Terminals operating at nominal
 12V (maximum 16V) bias must be tagged as Very-High-Voltage (VHV) using
 vhvi:dg layer No configured check was identified.
 
-Layers involved: vhvi (74/21).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: vhvi (74/21).
 
 #### vhvi.vhv.2
 
@@ -26415,9 +24952,7 @@ drain-extended device can be tagged by vhvi:dg. A device with either
 source or drain (not both) tagged with vhvi:dg serves as a VHV propagation
 stopper No configured check was identified.
 
-Layers involved: vhvi (74/21).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: vhvi (74/21).
 
 #### vhvi.vhv.3
 
@@ -26446,9 +24981,7 @@ Case requirement (flagged): Published NC: Any feature connected to
 VHVSourceDrain becomes a very-high-voltage feature No configured check was
 identified.
 
-Layers involved: vhvi (74/21).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: vhvi (74/21).
 
 #### vhvi.vhv.4
 
@@ -26475,9 +25008,7 @@ predicates; none implements this requirement.
 Case requirement (flagged): Published NC: Any feature connected to VHVPoly
 becomes a very-high-voltage feature No configured check was identified.
 
-Layers involved: vhvi (74/21).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: vhvi (74/21).
 
 #### vhvi.vhv.6
 
@@ -26506,9 +25037,7 @@ Case requirement (flagged): Published NC: Poly resistor can act as a VHV
 propagation stopper. For this, it should be tagged with text "vhv_block"
 No configured check was identified.
 
-Layers involved: poly (66/20), text (83/44), vhvi (74/21).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: poly (66/20), text (83/44), vhvi (74/21).
 
 #### pwres.1.-
 
@@ -26535,12 +25064,7 @@ predicates; none implements this requirement.
 Case requirement (flagged): Published NC: Pwell resistor has to be
 enclosed by the res layer No configured check was identified.
 
-Layers involved: dnwell (64/18), li1 (67/20), licon1 (66/44), mcon
-(67/44), met1 (68/20), nwell (64/20), pwell (64/13), tap (65/44).
-
-Device classes involved: sky130_fd_pr__res_iso_pw.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__res_iso_pw.
 
 #### areaid.1
 
@@ -26568,9 +25092,9 @@ predicates; none implements this requirement.
 Case published_guidance (flagged): The configured decks do not code this
 published flag or guideline. Published flags: NC.
 
-Areas involved: coreid.
+All required layers: areaid.ce (81/2).
 
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required areas: coreid.
 
 Interpretation: Form of ledger entry p018-x_dotdash.csv:16 (x.8). The
 errors.csv words above retain the individual layer and case; coverage is
@@ -26605,9 +25129,7 @@ Case unchecked_scope (flagged): This is a device-usage recommendation.
 Analog suitability and the resistor-model choice are not determined by
 geometric DRC.
 
-Device classes involved: sky130_fd_pr__res_generic_po.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__res_generic_po.
 
 #### precision-resistor routing line 19
 
@@ -26633,9 +25155,7 @@ predicates; none implements this requirement.
 Case requirement (flagged): This is an explicit routing/placement
 recommendation; no overlap keepout for all routing/devices is coded.
 
-Layers involved: poly (66/20), rpm (86/20), urpm (79/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: poly (66/20), rpm (86/20), urpm (79/20).
 
 #### RF library choice line 70
 
@@ -26662,9 +25182,7 @@ predicates; none implements this requirement.
 Case requirement (flagged): Library selection is a published usage
 recommendation, not a geometric rule.
 
-Device classes involved: sky130_fd_pr_rf, sky130_fd_pr_rf2.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+At least one of: sky130_fd_pr_rf, sky130_fd_pr_rf2.
 
 #### CSV record 10
 
@@ -26698,9 +25216,7 @@ for optimized manufacturability, reliability and improved electrical
 performance (minimum width and spacing shall be limited to a localized
 area). | Best practice
 
-Layers involved: pad (76/20), rdl (74/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20), rdl (74/20).
 
 Interpretation: The package does not run the DECA/Amkor assembly-specific
 mask-generation checks. KLayout MR_rdl.CON.1 prohibits RDL use
@@ -26735,9 +25251,7 @@ Case requirement (flagged): No configured deck implements: (bump.-.-): 2a
 | 2a | Min/Max pitch spacing between bump (center to center) across the
 scribe | NC | 400.00 | 500.00
 
-Layers involved: pad (76/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20).
 
 Interpretation: The package does not run the DECA/Amkor assembly-specific
 mask-generation checks. KLayout MR_rdl.CON.1 prohibits RDL use
@@ -26768,8 +25282,6 @@ predicates; none implements this requirement.
 Case requirement (flagged): This is the published manual-merge convention.
 Individual spacing rules record any geometric predicates; no deck merges
 input data on behalf of this convention.
-
-Scope: The quoted words define scope, alternatives and exemptions.
 
 No feature prerequisite: This requirement concerns rules process or device
 information; its words define the feature prerequisite without a published
@@ -26807,11 +25319,7 @@ condition is not validated by the configured decks. Its quoted words
 retain the review/bias conditions; a grid or angle check does not
 establish correct usage.
 
-Layers involved: areaid.cr (81/51).
-
-Areas involved: areaid.cr, areaid.cri.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: areaid.cr (81/51).
 
 #### CSV record 46
 
@@ -26844,11 +25352,7 @@ condition is not validated by the configured decks. Its quoted words
 retain the review/bias conditions; a grid or angle check does not
 establish correct usage.
 
-Layers involved: areaid.ld (81/14), diff (65/20), tap (65/44).
-
-Areas involved: areaid.ld, areaid.low.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: areaid.ld (81/14).
 
 ### other_check
 
@@ -26877,9 +25381,7 @@ connectivity model used by extraction and LVS. A rule-verifying LVS
 connectivity check is needed to compare the extracted connection with the
 intended circuit; these DRC checks do not perform that comparison.
 
-Layers involved: capm (89/44), met2 (69/20), met3 (70/20), via2 (69/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: via2 (69/44).
 
 #### extd.4
 
@@ -26907,9 +25409,7 @@ predicates; none implements this requirement.
 Case requirement (other_check): The words explicitly assign valid
 cell/device recognition to LVS, which these decks do not run.
 
-Layers involved: areaid.en (81/57).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: areaid.en (81/57).
 
 #### extd.5
 
@@ -26937,9 +25437,7 @@ predicates; none implements this requirement.
 Case requirement (other_check): The words explicitly assign valid
 cell/device recognition to LVS, which these decks do not run.
 
-Layers involved: areaid.en (81/57).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: areaid.en (81/57).
 
 #### extd.6
 
@@ -26967,9 +25465,7 @@ predicates; none implements this requirement.
 Case requirement (other_check): The words explicitly assign valid
 cell/device recognition to LVS, which these decks do not run.
 
-Layers involved: areaid.en (81/57).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: areaid.en (81/57).
 
 #### extd.7
 
@@ -26997,9 +25493,7 @@ predicates; none implements this requirement.
 Case requirement (other_check): The words explicitly assign valid
 cell/device recognition to LVS, which these decks do not run.
 
-Layers involved: areaid.en (81/57).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: areaid.en (81/57).
 
 #### extd.8
 
@@ -27027,9 +25521,7 @@ predicates; none implements this requirement.
 Case requirement (other_check): The words explicitly assign valid
 cell/device recognition to LVS, which these decks do not run.
 
-Layers involved: areaid.en (81/57).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: areaid.en (81/57).
 
 #### viatop.7
 
@@ -27060,14 +25552,7 @@ The configured Magic antenna check has no ViaTop module or input purpose,
 and neither DRC deck implements the connection predicate. ViaTop is not
 VIA4.
 
-Scope: The quoted words define scope, alternatives and exemptions. ViaTop
-is the process-specific top-via module named by errors.csv. Its GDS pair
-is not published for this selected five-metal configuration; it is not
-identified with VIA4.
-
-No feature prerequisite: This requirement concerns viatop process or
-device information; its words define the feature prerequisite without a
-published GDS pair.
+All required layers: viatop (72/44).
 
 #### chvtpm.1
 
@@ -27094,9 +25579,7 @@ mask (as named in the quoted description). Neither configured deck runs
 the foundry CL/mask-generation check; a drawn compatible override is not
 evidence that the derived-mask rule is checked.
 
-Layers involved: chvtpm (97/0), hvtp (78/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: chvtpm (97/0), hvtp (78/44).
 
 Interpretation: The requirement is on generated mask geometry. It must be
 checked after the corresponding mask-generation algorithm; these decks
@@ -27127,9 +25610,7 @@ mask (as named in the quoted description). Neither configured deck runs
 the foundry CL/mask-generation check; a drawn compatible override is not
 evidence that the derived-mask rule is checked.
 
-Layers involved: chvtpm (97/0), hvtp (78/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: chvtpm (97/0), hvtp (78/44).
 
 Interpretation: The requirement is on generated mask geometry. It must be
 checked after the corresponding mask-generation algorithm; these decks
@@ -27161,9 +25642,9 @@ mask (as named in the quoted description). Neither configured deck runs
 the foundry CL/mask-generation check; a drawn compatible override is not
 evidence that the derived-mask rule is checked.
 
-Layers involved: chvtpm (97/0), hvtp (78/44), lvtn (125/44).
+All required layers: chvtpm (97/0), hvtp (78/44).
 
-Scope: The quoted words define scope, alternatives and exemptions.
+Exemption contexts: inside lvtn.
 
 Interpretation: The requirement is on generated mask geometry. It must be
 checked after the corresponding mask-generation algorithm; these decks
@@ -27195,9 +25676,7 @@ mask (as named in the quoted description). Neither configured deck runs
 the foundry CL/mask-generation check; a drawn compatible override is not
 evidence that the derived-mask rule is checked.
 
-Layers involved: chvtpm (97/0), hvtp (78/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: chvtpm (97/0), hvtp (78/44).
 
 Interpretation: The requirement is on generated mask geometry. It must be
 checked after the corresponding mask-generation algorithm; these decks
@@ -27228,9 +25707,7 @@ mask (as named in the quoted description). Neither configured deck runs
 the foundry CL/mask-generation check; a drawn compatible override is not
 evidence that the derived-mask rule is checked.
 
-Layers involved: clvtnm (25/0), lvtn (125/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: clvtnm (25/0), lvtn (125/44).
 
 Interpretation: The requirement is on generated mask geometry. It must be
 checked after the corresponding mask-generation algorithm; these decks
@@ -27261,9 +25738,7 @@ mask (as named in the quoted description). Neither configured deck runs
 the foundry CL/mask-generation check; a drawn compatible override is not
 evidence that the derived-mask rule is checked.
 
-Layers involved: clvtnm (25/0), lvtn (125/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: clvtnm (25/0), lvtn (125/44).
 
 Interpretation: The requirement is on generated mask geometry. It must be
 checked after the corresponding mask-generation algorithm; these decks
@@ -27294,9 +25769,7 @@ mask (as named in the quoted description). Neither configured deck runs
 the foundry CL/mask-generation check; a drawn compatible override is not
 evidence that the derived-mask rule is checked.
 
-Layers involved: cntm (27/0), nwell (64/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: cntm (27/0), nwell (64/20).
 
 Interpretation: The requirement is on generated mask geometry. It must be
 checked after the corresponding mask-generation algorithm; these decks
@@ -27327,9 +25800,7 @@ mask (as named in the quoted description). Neither configured deck runs
 the foundry CL/mask-generation check; a drawn compatible override is not
 evidence that the derived-mask rule is checked.
 
-Layers involved: cntm (27/0), nwell (64/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: cntm (27/0), nwell (64/20).
 
 Interpretation: The requirement is on generated mask geometry. It must be
 checked after the corresponding mask-generation algorithm; these decks
@@ -27361,9 +25832,7 @@ mask (as named in the quoted description). Neither configured deck runs
 the foundry CL/mask-generation check; a drawn compatible override is not
 evidence that the derived-mask rule is checked.
 
-Layers involved: cntm (27/0), nwell (64/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: cntm (27/0), nwell (64/20).
 
 Interpretation: The requirement is on generated mask geometry. It must be
 checked after the corresponding mask-generation algorithm; these decks
@@ -27395,9 +25864,7 @@ mask (as named in the quoted description). Neither configured deck runs
 the foundry CL/mask-generation check; a drawn compatible override is not
 evidence that the derived-mask rule is checked.
 
-Layers involved: cntm (27/0), nwell (64/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: cntm (27/0), nwell (64/20).
 
 Interpretation: The requirement is on generated mask geometry. It must be
 checked after the corresponding mask-generation algorithm; these decks
@@ -27429,9 +25896,7 @@ mask (as named in the quoted description). Neither configured deck runs
 the foundry CL/mask-generation check; a drawn compatible override is not
 evidence that the derived-mask rule is checked.
 
-Layers involved: cntm (27/0), ldntm (11/44), nwell (64/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: cntm (27/0), ldntm (11/44), nwell (64/20).
 
 Interpretation: The requirement is on generated mask geometry. It must be
 checked after the corresponding mask-generation algorithm; these decks
@@ -27462,9 +25927,7 @@ mask (as named in the quoted description). Neither configured deck runs
 the foundry CL/mask-generation check; a drawn compatible override is not
 evidence that the derived-mask rule is checked.
 
-Layers involved: chvntm (39/0), hvntm (125/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: chvntm (39/0), hvntm (125/20).
 
 Interpretation: The requirement is on generated mask geometry. It must be
 checked after the corresponding mask-generation algorithm; these decks
@@ -27495,9 +25958,7 @@ mask (as named in the quoted description). Neither configured deck runs
 the foundry CL/mask-generation check; a drawn compatible override is not
 evidence that the derived-mask rule is checked.
 
-Layers involved: chvntm (39/0), hvntm (125/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: chvntm (39/0), hvntm (125/20).
 
 Interpretation: The requirement is on generated mask geometry. It must be
 checked after the corresponding mask-generation algorithm; these decks
@@ -27529,9 +25990,7 @@ mask (as named in the quoted description). Neither configured deck runs
 the foundry CL/mask-generation check; a drawn compatible override is not
 evidence that the derived-mask rule is checked.
 
-Layers involved: chvntm (39/0), hvntm (125/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: chvntm (39/0), hvntm (125/20).
 
 Interpretation: The requirement is on generated mask geometry. It must be
 checked after the corresponding mask-generation algorithm; these decks
@@ -27563,9 +26022,7 @@ mask (as named in the quoted description). Neither configured deck runs
 the foundry CL/mask-generation check; a drawn compatible override is not
 evidence that the derived-mask rule is checked.
 
-Layers involved: chvntm (39/0), hvntm (125/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: chvntm (39/0), hvntm (125/20).
 
 Interpretation: The requirement is on generated mask geometry. It must be
 checked after the corresponding mask-generation algorithm; these decks
@@ -27596,9 +26053,7 @@ mask (as named in the quoted description). Neither configured deck runs
 the foundry CL/mask-generation check; a drawn compatible override is not
 evidence that the derived-mask rule is checked.
 
-Layers involved: chvntm (39/0), hvi (75/20), hvntm (125/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: chvntm (39/0), hvi (75/20), hvntm (125/20).
 
 Interpretation: The requirement is on generated mask geometry. It must be
 checked after the corresponding mask-generation algorithm; these decks
@@ -27630,9 +26085,9 @@ mask (as named in the quoted description). Neither configured deck runs
 the foundry CL/mask-generation check; a drawn compatible override is not
 evidence that the derived-mask rule is checked.
 
-Layers involved: chvntm (39/0), diff (65/20), hvntm (125/20), tap (65/44).
+All required layers: chvntm (39/0), tap (65/44).
 
-Scope: The quoted words define scope, alternatives and exemptions.
+Exemption contexts: along diff butting edge.
 
 Interpretation: The requirement is on generated mask geometry. It must be
 checked after the corresponding mask-generation algorithm; these decks
@@ -27664,9 +26119,7 @@ mask (as named in the quoted description). Neither configured deck runs
 the foundry CL/mask-generation check; a drawn compatible override is not
 evidence that the derived-mask rule is checked.
 
-Layers involved: chvntm (39/0), diff (65/20), hvntm (125/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: chvntm (39/0), diff (65/20), hvntm (125/20).
 
 Interpretation: The requirement is on generated mask geometry. It must be
 checked after the corresponding mask-generation algorithm; these decks
@@ -27697,9 +26150,7 @@ mask (as named in the quoted description). Neither configured deck runs
 the foundry CL/mask-generation check; a drawn compatible override is not
 evidence that the derived-mask rule is checked.
 
-Layers involved: chvntm (39/0), hvntm (125/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: chvntm (39/0), hvntm (125/20).
 
 Interpretation: The requirement is on generated mask geometry. It must be
 checked after the corresponding mask-generation algorithm; these decks
@@ -27729,8 +26180,6 @@ predicates; none implements this requirement.
 Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
 checks, not a rule-verifying RC extraction.
-
-Scope: The quoted words define scope, alternatives and exemptions.
 
 No feature prerequisite: This extraction/model-partition rule is generic
 across sheet, contact or modeled-device classes rather than requiring one
@@ -27762,8 +26211,6 @@ Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
 checks, not a rule-verifying RC extraction.
 
-Scope: The quoted words define scope, alternatives and exemptions.
-
 No feature prerequisite: This extraction/model-partition rule is generic
 across sheet, contact or modeled-device classes rather than requiring one
 particular GDS layer. The quoted words specify the extraction category.
@@ -27793,9 +26240,7 @@ Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
 checks, not a rule-verifying RC extraction.
 
-Layers involved: met3 (70/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: met3 (70/20).
 
 #### CSV record 7 .met2
 
@@ -27821,9 +26266,7 @@ Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
 checks, not a rule-verifying RC extraction.
 
-Layers involved: met2 (69/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: met2 (69/20).
 
 #### CSV record 8 .met1
 
@@ -27850,9 +26293,7 @@ Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
 checks, not a rule-verifying RC extraction.
 
-Layers involved: met1 (68/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: met1 (68/20).
 
 #### CSV record 9 .li1
 
@@ -27878,9 +26319,7 @@ Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
 checks, not a rule-verifying RC extraction.
 
-Layers involved: li1 (67/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: li1 (67/20).
 
 #### CSV record 10 .poly.1
 
@@ -27907,9 +26346,7 @@ Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
 checks, not a rule-verifying RC extraction.
 
-Layers involved: poly (66/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: poly (66/20).
 
 #### CSV record 11 .poly.2
 
@@ -27939,9 +26376,7 @@ Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
 checks, not a rule-verifying RC extraction.
 
-Layers involved: capacitor (82/64), poly (66/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: capacitor (82/64), poly (66/20).
 
 #### CSV record 12 .diff.1
 
@@ -27968,9 +26403,7 @@ Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
 checks, not a rule-verifying RC extraction.
 
-Layers involved: diff (65/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: diff (65/20).
 
 #### CSV record 13 .diff.2
 
@@ -28000,9 +26433,7 @@ Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
 checks, not a rule-verifying RC extraction.
 
-Layers involved: diff (65/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: diff (65/20).
 
 #### CSV record 14 .xnwvc.1
 
@@ -28030,12 +26461,9 @@ Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
 checks, not a rule-verifying RC extraction.
 
-Layers involved: nwell (64/20), poly (66/20), tap (65/44).
+All required layers: nwell (64/20), poly (66/20), tap (65/44).
 
-Device classes involved: sky130_fd_pr__cap_var_lvt,
-sky130_fd_pr__cap_var_hvt.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+At least one of: sky130_fd_pr__cap_var_lvt, sky130_fd_pr__cap_var_hvt.
 
 #### CSV record 17 .via
 
@@ -28061,9 +26489,7 @@ Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
 checks, not a rule-verifying RC extraction.
 
-Layers involved: via (68/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: via (68/44).
 
 #### CSV record 18 .mcon
 
@@ -28089,9 +26515,7 @@ Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
 checks, not a rule-verifying RC extraction.
 
-Layers involved: mcon (67/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: mcon (67/44).
 
 #### CSV record 19 .licon.1
 
@@ -28118,9 +26542,7 @@ Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
 checks, not a rule-verifying RC extraction.
 
-Layers involved: poly (66/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: poly (66/20).
 
 #### CSV record 20 .licon.2
 
@@ -28147,10 +26569,10 @@ Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
 checks, not a rule-verifying RC extraction.
 
-Layers involved: licon1 (66/44), mcon (67/44), poly (66/20), rpm (86/20),
-urpm (79/20), via (68/44), via2 (69/44), via3 (70/44), via4 (71/44).
+All required layers: poly (66/20), rpm (86/20), urpm (79/20).
 
-Scope: The quoted words define scope, alternatives and exemptions.
+At least one of: licon1 (66/44), mcon (67/44), via (68/44), via2 (69/44),
+via3 (70/44), via4 (71/44).
 
 #### CSV record 21 .licon.3
 
@@ -28177,10 +26599,8 @@ Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
 checks, not a rule-verifying RC extraction.
 
-Layers involved: licon1 (66/44), mcon (67/44), via (68/44), via2 (69/44),
+At least one of: licon1 (66/44), mcon (67/44), via (68/44), via2 (69/44),
 via3 (70/44), via4 (71/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
 
 #### CSV record 22 .licon.4
 
@@ -28207,9 +26627,9 @@ Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
 checks, not a rule-verifying RC extraction.
 
-Layers involved: diff (65/20), npn (82/20), pnp (82/44).
+All required layers: licon1 (66/44), diff (65/20).
 
-Scope: The quoted words define scope, alternatives and exemptions.
+At least one of: pnp (82/44), npn (82/20).
 
 #### CSV record 23 .licon.5
 
@@ -28236,9 +26656,9 @@ Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
 checks, not a rule-verifying RC extraction.
 
-Layers involved: npn (82/20), pnp (82/44), tap (65/44).
+All required layers: licon1 (66/44), tap (65/44).
 
-Scope: The quoted words define scope, alternatives and exemptions.
+At least one of: pnp (82/44), npn (82/20).
 
 #### CSV record 24 .licon.6
 
@@ -28265,9 +26685,7 @@ Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
 checks, not a rule-verifying RC extraction.
 
-Layers involved: pnp (82/44), tap (65/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pnp (82/44), tap (65/44).
 
 #### CSV record 25 .hrpoly.1
 
@@ -28295,10 +26713,10 @@ Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
 checks, not a rule-verifying RC extraction.
 
-Layers involved: licon1 (66/44), mcon (67/44), poly (66/20), rpm (86/20),
-urpm (79/20), via (68/44), via2 (69/44), via3 (70/44), via4 (71/44).
+All required layers: poly (66/20), rpm (86/20), urpm (79/20).
 
-Scope: The quoted words define scope, alternatives and exemptions.
+At least one of: licon1 (66/44), mcon (67/44), via (68/44), via2 (69/44),
+via3 (70/44), via4 (71/44).
 
 #### CSV record 26 .pwres.1
 
@@ -28326,9 +26744,7 @@ Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
 checks, not a rule-verifying RC extraction.
 
-Layers involved: pwell (64/13).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pwell (64/13).
 
 #### CSV record 2 .X.1
 
@@ -28355,10 +26771,8 @@ Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
 checks, not a rule-verifying RC extraction.
 
-Layers involved: licon1 (66/44), mcon (67/44), via (68/44), via2 (69/44),
+At least one of: licon1 (66/44), mcon (67/44), via (68/44), via2 (69/44),
 via3 (70/44), via4 (71/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
 
 #### CSV record 5 .mos.1
 
@@ -28385,9 +26799,7 @@ Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
 checks, not a rule-verifying RC extraction.
 
-Layers involved: diff (65/20), poly (66/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: diff (65/20), poly (66/20).
 
 #### CSV record 6 .mos.2
 
@@ -28414,9 +26826,7 @@ Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
 checks, not a rule-verifying RC extraction.
 
-Layers involved: li1 (67/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: li1 (67/20).
 
 #### CSV record 7 .mos.3
 
@@ -28443,9 +26853,7 @@ Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
 checks, not a rule-verifying RC extraction.
 
-Layers involved: mcon (67/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: mcon (67/44).
 
 #### CSV record 8 .mos.4
 
@@ -28472,12 +26880,7 @@ Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
 checks, not a rule-verifying RC extraction.
 
-Layers involved: diff (65/20), dnwell (64/18), nwell (64/20), poly
-(66/20).
-
-Device classes involved: sky130_fd_pr__nfet_20v0_iso.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__nfet_20v0_iso.
 
 #### CSV record 9 .mos.5
 
@@ -28505,12 +26908,7 @@ Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
 checks, not a rule-verifying RC extraction.
 
-Layers involved: diff (65/20), dnwell (64/18), nwell (64/20), poly
-(66/20).
-
-Device classes involved: sky130_fd_pr__nfet_20v0_iso.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__nfet_20v0_iso.
 
 #### CSV record 10 .mos.6
 
@@ -28537,12 +26935,7 @@ Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
 checks, not a rule-verifying RC extraction.
 
-Layers involved: diff (65/20), dnwell (64/18), nwell (64/20), poly
-(66/20).
-
-Device classes involved: sky130_fd_pr__pfet_20v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__pfet_20v0.
 
 #### CSV record 11 .mos.7
 
@@ -28570,12 +26963,7 @@ Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
 checks, not a rule-verifying RC extraction.
 
-Layers involved: diff (65/20), dnwell (64/18), nwell (64/20), poly
-(66/20).
-
-Device classes involved: sky130_fd_pr__nfet_20v0_iso.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__nfet_20v0_iso.
 
 #### CSV record 14 .res.1
 
@@ -28601,8 +26989,6 @@ predicates; none implements this requirement.
 Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
 checks, not a rule-verifying RC extraction.
-
-Scope: The quoted words define scope, alternatives and exemptions.
 
 No feature prerequisite: This extraction/model-partition rule is generic
 across sheet, contact or modeled-device classes rather than requiring one
@@ -28631,8 +27017,6 @@ predicates; none implements this requirement.
 Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
 checks, not a rule-verifying RC extraction.
-
-Scope: The quoted words define scope, alternatives and exemptions.
 
 No feature prerequisite: This extraction/model-partition rule is generic
 across sheet, contact or modeled-device classes rather than requiring one
@@ -28663,9 +27047,7 @@ Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
 checks, not a rule-verifying RC extraction.
 
-Layers involved: poly (66/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: poly (66/20).
 
 #### CSV record 17 .res.4
 
@@ -28690,8 +27072,6 @@ predicates; none implements this requirement.
 Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
 checks, not a rule-verifying RC extraction.
-
-Scope: The quoted words define scope, alternatives and exemptions.
 
 No feature prerequisite: This extraction/model-partition rule is generic
 across sheet, contact or modeled-device classes rather than requiring one
@@ -28722,9 +27102,7 @@ Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
 checks, not a rule-verifying RC extraction.
 
-Layers involved: diff (65/20), nwell (64/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+At least one of: diff (65/20), nwell (64/20).
 
 #### CSV record 19 .res.6
 
@@ -28752,9 +27130,7 @@ Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
 checks, not a rule-verifying RC extraction.
 
-Layers involved: poly (66/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: poly (66/20).
 
 #### CSV record 20 .res.7
 
@@ -28784,9 +27160,7 @@ Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
 checks, not a rule-verifying RC extraction.
 
-Layers involved: diff (65/20), poly (66/20), rpm (86/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: diff (65/20), poly (66/20), rpm (86/20).
 
 #### CSV record 21 .res.8
 
@@ -28816,9 +27190,7 @@ Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
 checks, not a rule-verifying RC extraction.
 
-Layers involved: diff (65/20), poly (66/20), rpm (86/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: diff (65/20), poly (66/20), rpm (86/20).
 
 #### CSV record 24 .cnwvc.1
 
@@ -28846,9 +27218,8 @@ Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
 checks, not a rule-verifying RC extraction.
 
-Layers involved: diff (65/20), poly (66/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+At least one of: diff (65/20), poly (66/20), li1 (67/20), met1 (68/20),
+met2 (69/20).
 
 #### CSV record 25 .cmimc.1
 
@@ -28877,9 +27248,7 @@ Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
 checks, not a rule-verifying RC extraction.
 
-Layers involved: capm (89/44), diff (65/20), poly (66/20), via2 (69/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: capm (89/44), via2 (69/44), met2 (69/20).
 
 #### CSV record 26 .crfesd.1
 
@@ -28906,9 +27275,8 @@ Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
 checks, not a rule-verifying RC extraction.
 
-Layers involved: diff (65/20), poly (66/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+At least one of: diff (65/20), poly (66/20), li1 (67/20), met1 (68/20),
+met2 (69/20).
 
 #### CSV record 27 .xcmvpp.1
 
@@ -28941,8 +27309,6 @@ Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
 checks, not a rule-verifying RC extraction.
 
-Scope: The quoted words define scope, alternatives and exemptions.
-
 No feature prerequisite: This extraction/model-partition rule is generic
 across sheet, contact or modeled-device classes rather than requiring one
 particular GDS layer. The quoted words specify the extraction category.
@@ -28972,9 +27338,7 @@ Case requirement (other_check): The missing resistor capacitance must be
 included in RC modeling; geometric DRC and the antenna extraction are not
 this capacitance check.
 
-Layers involved: poly (66/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: poly (66/20).
 
 #### verification recommendation line 124
 
@@ -29000,8 +27364,6 @@ predicates; none implements this requirement.
 
 Case requirement (other_check): The recommendation to use a verification
 flow is not a geometric predicate; the configured Magic DRC was retired.
-
-Scope: The quoted words define scope, alternatives and exemptions.
 
 No feature prerequisite: This requirement concerns docs process or device
 information; its words define the feature prerequisite without a published
@@ -29034,9 +27396,7 @@ matching full predicate is established in the configured Magic antenna
 extraction model for these process-specific pad/inductor or
 substrate-short cases.
 
-Layers involved: nwell (64/20), poly (66/20), tap (65/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: nwell (64/20), poly (66/20), tap (65/44).
 
 #### CSV record 14
 
@@ -29066,9 +27426,7 @@ matching full predicate is established in the configured Magic antenna
 extraction model for these process-specific pad/inductor or
 substrate-short cases.
 
-Layers involved: nwell (64/20), poly (66/20), tap (65/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: nwell (64/20), poly (66/20), tap (65/44).
 
 #### CSV record 14
 
@@ -29097,9 +27455,7 @@ matching full predicate is established in the configured Magic antenna
 extraction model for these process-specific pad/inductor or
 substrate-short cases.
 
-Layers involved: nwell (64/20), poly (66/20), tap (65/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: nwell (64/20), poly (66/20), tap (65/44).
 
 #### CSV record 18
 
@@ -29128,9 +27484,7 @@ matching full predicate is established in the configured Magic antenna
 extraction model for these process-specific pad/inductor or
 substrate-short cases.
 
-Layers involved: nwell (64/20), poly (66/20), tap (65/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: nwell (64/20), poly (66/20), tap (65/44).
 
 #### CSV record 18
 
@@ -29159,9 +27513,7 @@ matching full predicate is established in the configured Magic antenna
 extraction model for these process-specific pad/inductor or
 substrate-short cases.
 
-Layers involved: nwell (64/20), poly (66/20), tap (65/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: nwell (64/20), poly (66/20), tap (65/44).
 
 #### antenna device LVS convention line 32
 
@@ -29187,9 +27539,8 @@ predicates; none implements this requirement.
 Case requirement (other_check): This is a schematic/LVS convention for
 pAntennaShort and AntennaDiode, outside geometric DRC.
 
-Layers involved: diff (65/20), nwell (64/20), poly (66/20), tap (65/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: diff (65/20), nwell (64/20), poly (66/20), tap
+(65/44).
 
 #### footnote line 10
 
@@ -29215,8 +27566,6 @@ Case requirement (other_check): This footnote governs device/LVS
 identification, model selection, allowed overlaps or fixed-cell
 construction. The configured checks do not validate that recognition
 contract.
-
-Scope: The quoted words define scope, alternatives and exemptions.
 
 No feature prerequisite: This requirement concerns layers process or
 device information; its words define the feature prerequisite without a
@@ -29248,9 +27597,7 @@ identification, model selection, allowed overlaps or fixed-cell
 construction. The configured checks do not validate that recognition
 contract.
 
-Layers involved: poly (66/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: poly (66/20).
 
 #### footnote line 18
 
@@ -29277,8 +27624,6 @@ Case requirement (other_check): This footnote governs device/LVS
 identification, model selection, allowed overlaps or fixed-cell
 construction. The configured checks do not validate that recognition
 contract.
-
-Scope: The quoted words define scope, alternatives and exemptions.
 
 No feature prerequisite: This requirement concerns layers process or
 device information; its words define the feature prerequisite without a
@@ -29310,9 +27655,7 @@ identification, model selection, allowed overlaps or fixed-cell
 construction. The configured checks do not validate that recognition
 contract.
 
-Layers involved: poly (66/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: poly (66/20).
 
 #### footnote line 23
 
@@ -29341,12 +27684,9 @@ identification, model selection, allowed overlaps or fixed-cell
 construction. The configured checks do not validate that recognition
 contract.
 
-Layers involved: areaid.de (81/23), areaid.en (81/57), areaid.po (81/81),
-dnwell (64/18), npn (82/20), nwell (64/20), pnp (82/44), text (83/44).
+All required layers: dnwell (64/18).
 
-Areas involved: areaid.de, areaid.en, areaid.po.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+Exemption contexts: pwres, pnp, npn, areaid.en, areaid.de or areaid.po.
 
 #### footnote line 28
 
@@ -29373,9 +27713,7 @@ identification, model selection, allowed overlaps or fixed-cell
 construction. The configured checks do not validate that recognition
 contract.
 
-Layers involved: nwell (64/20), text (83/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: nwell (64/20), text (83/44).
 
 #### manual verification warning lines 29-32
 
@@ -29402,8 +27740,6 @@ predicates; none implements this requirement.
 Case requirement (other_check): This is a verification-flow requirement to
 review rules not checked automatically; geometric DRC cannot establish
 that a manual review occurred.
-
-Scope: The quoted words define scope, alternatives and exemptions.
 
 No feature prerequisite: This requirement concerns docs process or device
 information; its words define the feature prerequisite without a published
@@ -29435,8 +27771,6 @@ together with the specified standard cells is needed to establish clean
 intermixing. The package checks each supplied GDS; it does not establish
 that every possible library intermix passes.
 
-Scope: The quoted words define scope, alternatives and exemptions.
-
 No feature prerequisite: This requirement concerns libraries process or
 device information; its words define the feature prerequisite without a
 published GDS pair.
@@ -29467,11 +27801,9 @@ Deck own: none.
 Case unpublished_figure (no_figure): The required figure or allowed list
 is not published in these sources.
 
-Layers involved: diff:pin (65/16), li1:pin (67/16), met1:pin (68/16),
+At least one of: diff:pin (65/16), li1:pin (67/16), met1:pin (68/16),
 met2:pin (69/16), met3:pin (70/16), met4:pin (71/16), met5:pin (72/16),
 poly:pin (66/16).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
 
 #### dnwell.3a
 
@@ -29499,11 +27831,7 @@ Case requirement (no_figure): The table gives N/A for this flow; no
 numeric requirement is available here. Min spacing between deep nwells on
 same net inside UHVI.
 
-Layers involved: dnwell (64/18), uhvi (74/22).
-
-Areas involved: UHVI.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: dnwell (64/18), uhvi (74/22).
 
 #### dnwell.3b
 
@@ -29531,11 +27859,7 @@ Case requirement (no_figure): The table gives N/A for this flow; no
 numeric requirement is available here. Min spacing between deep-nwells
 inside UHVI and deep-nwell outside UHVI
 
-Layers involved: dnwell (64/18), nwell (64/20), uhvi (74/22).
-
-Areas involved: UHVI.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: dnwell (64/18), uhvi (74/22).
 
 #### dnwell.3c
 
@@ -29563,11 +27887,7 @@ Case requirement (no_figure): The table gives N/A for this flow; no
 numeric requirement is available here. Min spacing between deep-nwells
 inside UHVI and nwell outsideUHVI
 
-Layers involved: dnwell (64/18), nwell (64/20), uhvi (74/22).
-
-Areas involved: UHVI.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: dnwell (64/18), nwell (64/20), uhvi (74/22).
 
 #### dnwell.3d
 
@@ -29595,11 +27915,7 @@ Case requirement (no_figure): The table gives N/A for this flow; no
 numeric requirement is available here. Min spacing between deep-nwells
 inside UHVI on different nets
 
-Layers involved: dnwell (64/18), uhvi (74/22).
-
-Areas involved: UHVI.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: dnwell (64/18), uhvi (74/22).
 
 #### dnwell.6
 
@@ -29631,9 +27947,7 @@ list to a corresponding technology fixed_layout_model_map that is not
 published in these sources. No configured deck implements the RF-class
 membership/enclosure predicate.
 
-Layers involved: dnwell (64/18), nwell (64/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: dnwell (64/18), nwell (64/20).
 
 #### nwell.5a
 
@@ -29662,9 +27976,7 @@ this minimum dimension; no numeric value for this case was found in the
 pinned error splits either. A Boolean containment test alone would not
 establish the unspecified minimum.
 
-Layers involved: dnwell (64/18), nwell (64/20), uhvi (74/22).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: dnwell (64/18), nwell (64/20), uhvi (74/22).
 
 #### pwbm.1
 
@@ -29697,9 +28009,7 @@ minimum dimension; no numeric value for this case was found in the pinned
 error splits either. A Boolean containment test alone would not establish
 the unspecified minimum.
 
-Layers involved: pwbm (19/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pwbm (19/44).
 
 #### pwbm.2
 
@@ -29732,11 +28042,7 @@ minimum dimension; no numeric value for this case was found in the pinned
 error splits either. A Boolean containment test alone would not establish
 the unspecified minimum.
 
-Layers involved: pwbm (19/44), uhvi (74/22).
-
-Areas involved: UHVI.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pwbm (19/44), uhvi (74/22).
 
 #### pwbm.3
 
@@ -29770,11 +28076,7 @@ minimum dimension; no numeric value for this case was found in the pinned
 error splits either. A Boolean containment test alone would not establish
 the unspecified minimum.
 
-Layers involved: dnwell (64/18), pwbm (19/44), uhvi (74/22).
-
-Areas involved: UHVI.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: dnwell (64/18), uhvi (74/22).
 
 #### pwdem.1
 
@@ -29807,9 +28109,7 @@ minimum dimension; no numeric value for this case was found in the pinned
 error splits either. A Boolean containment test alone would not establish
 the unspecified minimum.
 
-Layers involved: pwde (124/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pwde (124/20).
 
 #### pwdem.2
 
@@ -29842,11 +28142,7 @@ minimum dimension; no numeric value for this case was found in the pinned
 error splits either. A Boolean containment test alone would not establish
 the unspecified minimum.
 
-Layers involved: pwde (124/20), uhvi (74/22).
-
-Areas involved: UHVI.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pwde (124/20), uhvi (74/22).
 
 #### pwdem.3
 
@@ -29879,11 +28175,7 @@ minimum dimension; no numeric value for this case was found in the pinned
 error splits either. A Boolean containment test alone would not establish
 the unspecified minimum.
 
-Layers involved: pwbm (19/44), pwde (124/20), uhvi (74/22).
-
-Areas involved: UHVI.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pwde (124/20), uhvi (74/22).
 
 #### difftap.2a
 
@@ -29917,13 +28209,11 @@ this minimum dimension; no numeric value for this case was found in the
 pinned error splits either. A Boolean containment test alone would not
 establish the unspecified minimum.
 
-Layers involved: diff (65/20), poly (66/20), tap (65/44).
+All required layers: diff (65/20), poly (66/20).
 
-Device classes involved: s8cell_ee_plus_sseln_a, s8cell_ee_plus_sseln_b,
+At least one of: s8cell_ee_plus_sseln_a, s8cell_ee_plus_sseln_b,
 s8cell_ee_plus_sselp_a, s8cell_ee_plus_sselp_b, s8fpls_pl8, s8fpls_rdrv4,
 s8fpls_rdrv4f, s8fpls_rdrv8.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
 
 #### capm.12
 
@@ -29947,9 +28237,9 @@ Deck own: none.
 
 Case unpublished_figure (no_figure): Maximum capm area unchecked
 
-Layers involved: capm (89/44).
+All required layers: capm (89/44).
 
-Device classes involved: sky130_fd_pr__cap_mim_m3_1.
+All required device classes: sky130_fd_pr__cap_mim_m3_1.
 
 Scope: MiM on met3 in this variant; the quoted manual describes the met2
 flow.
@@ -29983,11 +28273,7 @@ predicates; none implements this requirement.
 Case requirement (no_figure): The table gives N/A for this flow; no
 numeric requirement is available here. Min width of top_indmMetal
 
-Scope: The quoted words define scope, alternatives and exemptions.
-
-No feature prerequisite: This requirement concerns indm process or device
-information; its words define the feature prerequisite without a published
-GDS pair.
+All required layers: inductor (82/24).
 
 #### indm.2
 
@@ -30015,11 +28301,7 @@ Case requirement (no_figure): The table gives N/A for this flow; no
 numeric requirement is available here. Min spacing between two
 top_indmMetal
 
-Scope: The quoted words define scope, alternatives and exemptions.
-
-No feature prerequisite: This requirement concerns indm process or device
-information; its words define the feature prerequisite without a published
-GDS pair.
+All required layers: inductor (82/24).
 
 #### indm.3
 
@@ -30047,11 +28329,7 @@ Case requirement (no_figure): The table gives N/A for this flow; no
 numeric requirement is available here. top_padVia must be enclosed by
 top_indmMetal by atleast
 
-Scope: The quoted words define scope, alternatives and exemptions.
-
-No feature prerequisite: This requirement concerns indm process or device
-information; its words define the feature prerequisite without a published
-GDS pair.
+All required layers: inductor (82/24).
 
 #### indm.4
 
@@ -30078,11 +28356,7 @@ predicates; none implements this requirement.
 Case requirement (no_figure): The table gives N/A for this flow; no
 numeric requirement is available here. Min area of top_indmMetal
 
-Scope: The quoted words define scope, alternatives and exemptions.
-
-No feature prerequisite: This requirement concerns indm process or device
-information; its words define the feature prerequisite without a published
-GDS pair.
+All required layers: inductor (82/24).
 
 #### mf.23
 
@@ -30109,7 +28383,7 @@ predicates; none implements this requirement.
 Case requirement (no_figure): The row gives N/A for the minimum spacing
 between fuse center and met4; no finite spacing value is published here.
 
-Layers involved: met4.fuse (71/17), met4 (71/20).
+All required layers: met4.fuse (71/17), met4 (71/20).
 
 Scope: For this five-metal flow, fuse:dg is met4.fuse (71/17); the fuse
 metal is met4, as defined in table-c3-device-lvs-other.csv.
@@ -30144,12 +28418,11 @@ Case requirement (no_figure): The table gives N/A for this flow; no
 numeric requirement is available here. Min spacing between pwbm to difftap
 outside UHVI
 
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-pwbm (19/44), tap (65/44), uhvi (74/22).
+All required layers: pwbm (19/44).
 
-Areas involved: UHVI.
+At least one of: diff (65/20), tap (65/44).
 
-Scope: The quoted words define scope, alternatives and exemptions.
+Exemption contexts: inside uhvi.
 
 #### hv.poly.7
 
@@ -30174,9 +28447,7 @@ predicates; none implements this requirement.
 Case requirement (no_figure): No minimum overlap figure is published in
 this row; neither deck implements the ring-FET requirement.
 
-Layers involved: diff (65/20), poly (66/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: diff (65/20), poly (66/20), hvi (75/20).
 
 #### uhvi.7.-
 
@@ -30208,11 +28479,7 @@ Case requirement (no_figure): The table gives N/A for this flow; no
 numeric requirement is available here. natfet.dg must be enclosed by UHVI
 layer by at least
 
-Layers involved: uhvi (74/22).
-
-Areas involved: UHVI.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: uhvi (74/22).
 
 #### uhvi.8.-
 
@@ -30243,9 +28510,7 @@ predicates; none implements this requirement.
 Case requirement (no_figure): The table gives N/A for this flow; no
 numeric requirement is available here. Minimum width of natfet.dg
 
-Layers involved: uhvi (74/22).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: uhvi (74/22).
 
 #### uhvi.9.-
 
@@ -30276,9 +28541,7 @@ predicates; none implements this requirement.
 Case requirement (no_figure): The table gives N/A for this flow; no
 numeric requirement is available here. Minimum Space spacing of natfet.dg
 
-Layers involved: uhvi (74/22).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: uhvi (74/22).
 
 #### hvtp.c1
 
@@ -30304,11 +28567,7 @@ Case unchecked_scope (no_figure): errors.csv states a min/max enclosure
 but publishes no figure. Neither configured deck implements this generated
 core-HVTP enclosure predicate.
 
-Layers involved: hvtp (78/44), nwell (64/20).
-
-Areas involved: areaid.ce.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: hvtp (78/44), nwell (64/20), areaid.ce (81/2).
 
 #### CSV record 28
 
@@ -30335,9 +28594,7 @@ Case requirement (no_figure): Both Open Frame Mask minimum feature and
 space dimensions are N/A in this table. The source supplies no numeric
 figure to implement.
 
-Layers involved: areaid.ft (81/12).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: areaid.ft (81/12).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -30368,11 +28625,9 @@ Case requirement (no_figure): This page specifies no complete guard-ring
 dimensions or topology; generic latchup reach checks are not a proof of
 the correct ring.
 
-Layers involved: nwell (64/20), tap (65/44).
+All required layers: nwell (64/20), tap (65/44).
 
-Device classes involved: sky130_fd_pr__npn_05v5, sky130_fd_pr__npn_11v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+At least one of: sky130_fd_pr__npn_05v5, sky130_fd_pr__npn_11v0.
 
 #### guard rings line 24
 
@@ -30399,11 +28654,9 @@ Case requirement (no_figure): This page specifies no complete guard-ring
 dimensions or topology; generic latchup reach checks are not a proof of
 the correct ring.
 
-Layers involved: nwell (64/20), tap (65/44).
+All required layers: nwell (64/20), tap (65/44).
 
-Device classes involved: sky130_fd_pr__pnp_05v5, sky130_fd_pr__pnp_05v5.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__pnp_05v5.
 
 #### footnote line 25
 
@@ -30432,9 +28685,7 @@ Cu-inductor layer configurations without publishing their full mutually
 exclusive layer lists here. The unspecified list cannot be replaced by a
 guessed overlap predicate.
 
-Layers involved: inductor (82/24), met5 (72/20), rdl (74/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: inductor (82/24), met5 (72/20), rdl (74/20).
 
 ### not_coded
 
@@ -30465,10 +28716,8 @@ Deck own: none.
 Case remaining_geometry (not_coded): The configured decks do not code this
 requirement.
 
-Layers involved: cmm1 (36/0), cmm2 (41/0), cp1m (28/0), cviam (40/0), rdl
+At least one of: cmm1 (36/0), cmm2 (41/0), cp1m (28/0), cviam (40/0), rdl
 (74/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
 
 Interpretation: Value 0.001 um (the manual prints mm). KLayout checks
 drawn met1/via/met2 on 0.005 um under x.1b.
@@ -30498,11 +28747,9 @@ Deck own: none.
 Case remaining_geometry (not_coded): The configured decks do not code this
 requirement.
 
-Layers involved: diff (65/20), tap (65/44).
+All required layers: diff (65/20), tap (65/44).
 
-Areas involved: areaid.analog.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required areas: areaid.analog.
 
 #### x.9
 
@@ -30530,18 +28777,16 @@ Deck own: none.
 Case remaining_geometry (not_coded): The configured decks do not code this
 requirement.
 
-Layers involved: areaid.sl (81/1), cfom (23/0), cfom:mask_add (22/21),
-cfom:mask_drop (22/22), chvtpm:mask_add (97/43), chvtpm:mask_drop (97/42),
-cli1m:mask_add (115/43), cli1m:mask_drop (115/42), clicm1:mask_add
-(106/43), clicm1:mask_drop (106/42), clvtnm:mask_add (25/43),
-clvtnm:mask_drop (25/42), cnsdm:mask_add (29/21), cnsdm:mask_drop (29/22),
-cntm:mask_add (26/21), cntm:mask_drop (26/22), cp1m:mask_add (33/43),
-cp1m:mask_drop (33/42), cpsdm:mask_add (31/21), cpsdm:mask_drop (31/22),
-diff (65/20).
+At least one of: cfom:mask_add (22/21), cfom:mask_drop (22/22),
+chvtpm:mask_add (97/43), chvtpm:mask_drop (97/42), cli1m:mask_add
+(115/43), cli1m:mask_drop (115/42), clicm1:mask_add (106/43),
+clicm1:mask_drop (106/42), clvtnm:mask_add (25/43), clvtnm:mask_drop
+(25/42), cnsdm:mask_add (29/21), cnsdm:mask_drop (29/22), cntm:mask_add
+(26/21), cntm:mask_drop (26/22), cp1m:mask_add (33/43), cp1m:mask_drop
+(33/42), cpsdm:mask_add (31/21), cpsdm:mask_drop (31/22).
 
-Areas involved: areaid.sl.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+Exemption contexts: PMM/PDMM inside areaid.sl, advSeal_6um* or
+cuPillarAdvSeal_6um* cells.
 
 #### x.9
 
@@ -30569,17 +28814,15 @@ Deck own: none.
 Case remaining_geometry (not_coded): The configured decks do not code this
 requirement.
 
-Layers involved: areaid.sl (81/1), cfom:mask_add (22/21), cfom:mask_drop
-(22/22), chvtpm:mask_add (97/43), chvtpm:mask_drop (97/42), cli1m:mask_add
+At least one of: cfom:mask_add (22/21), cfom:mask_drop (22/22),
+chvtpm:mask_add (97/43), chvtpm:mask_drop (97/42), cli1m:mask_add
 (115/43), cli1m:mask_drop (115/42), clicm1:mask_add (106/43),
 clicm1:mask_drop (106/42), clvtnm:mask_add (25/43), clvtnm:mask_drop
 (25/42), cnsdm:mask_add (29/21), cnsdm:mask_drop (29/22), cntm:mask_add
 (26/21), cntm:mask_drop (26/22), cp1m:mask_add (33/43), cp1m:mask_drop
 (33/42), cpsdm:mask_add (31/21), cpsdm:mask_drop (31/22).
 
-Areas involved: areaid.sl.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+Exemption contexts: PMM/PDMM inside areaid.sl.
 
 #### x.11
 
@@ -30609,9 +28852,7 @@ Case layer_usage (not_coded): The quoted restriction of metal fuses to the
 named metal layer is a layer-usage predicate. No configured deck checks
 it; the LVS flag does not turn it into a schematic comparison.
 
-Layers involved: met2 (69/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met2 (69/20).
 
 #### x.11
 
@@ -30641,9 +28882,7 @@ Case layer_usage (not_coded): The quoted restriction of metal fuses to the
 named metal layer is a layer-usage predicate. No configured deck checks
 it; the LVS flag does not turn it into a schematic comparison.
 
-Layers involved: met3 (70/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met3 (70/20).
 
 #### x.11
 
@@ -30671,9 +28910,7 @@ Case layer_usage (not_coded): The quoted restriction of metal fuses to the
 named metal layer is a layer-usage predicate. No configured deck checks
 it; the LVS flag does not turn it into a schematic comparison.
 
-Layers involved: met4 (71/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met4 (71/20).
 
 #### x.15a
 
@@ -30704,26 +28941,25 @@ Deck own: none.
 Case remaining_geometry (not_coded): The configured decks do not code this
 requirement.
 
-Layers involved: areaid.ft (81/12), areaid.mt (81/10), areaid.sl (81/1),
-cdnm (48/0), cfom (23/0), cfom:mask_add (22/21), cfom:mask_drop (22/22),
-cfom:waffle_drop (22/24), chvntm (39/0), chvtpm (97/0), chvtpm:mask_add
-(97/43), chvtpm:mask_drop (97/42), chvtrm (98/0), cldntm (11/0), cli1m
-(56/0), cli1m:mask_add (115/43), cli1m:mask_drop (115/42), clicm1 (43/0),
-clicm1:mask_add (106/43), clicm1:mask_drop (106/42), clvom (46/0), clvtnm
-(25/0), clvtnm:mask_add (25/43), clvtnm:mask_drop (25/42), cmm1 (36/0),
-cmm1:waffle_drop (62/24), cmm2 (41/0), cmm2:waffle_drop (105/52), cmm3
-(34/0), cmm3:waffle_drop (107/24), cmm4 (51/0), cmm4:waffle_drop (112/4),
-cmm5 (59/0), cmm5:waffle_drop (117/4), cncm (17/0), cnpc (49/0), cnsdm
-(30/0), cnsdm:mask_add (29/21), cnsdm:mask_drop (29/22), cnsm (22/0), cntm
-(27/0), cntm:mask_add (26/21), cntm:mask_drop (26/22), cnwm (21/0), conom
-(88/0), cp1m (28/0), cp1m:mask_add (33/43), cp1m:mask_drop (33/42),
-cp1m:waffle_drop (33/24), cpdm (37/0), cpsdm (32/0), cpsdm:mask_add
-(31/21), cpsdm:mask_drop (31/22), crpm (96/0), ctm1 (35/0), ctunm (20/0),
-cviam (40/0), cviam2 (44/0), cviam3 (50/0), cviam4 (58/0), fom (22/23).
+At least one of: cdnm (48/0), cfom (23/0), cfom:mask_add (22/21),
+cfom:mask_drop (22/22), cfom:waffle_drop (22/24), chvntm (39/0), chvtpm
+(97/0), chvtpm:mask_add (97/43), chvtpm:mask_drop (97/42), chvtrm (98/0),
+cldntm (11/0), cli1m (56/0), cli1m:mask_add (115/43), cli1m:mask_drop
+(115/42), clicm1 (43/0), clicm1:mask_add (106/43), clicm1:mask_drop
+(106/42), clvom (46/0), clvtnm (25/0), clvtnm:mask_add (25/43),
+clvtnm:mask_drop (25/42), cmm1 (36/0), cmm1:waffle_drop (62/24), cmm2
+(41/0), cmm2:waffle_drop (105/52), cmm3 (34/0), cmm3:waffle_drop (107/24),
+cmm4 (51/0), cmm4:waffle_drop (112/4), cmm5 (59/0), cmm5:waffle_drop
+(117/4), cncm (17/0), cnpc (49/0), cnsdm (30/0), cnsdm:mask_add (29/21),
+cnsdm:mask_drop (29/22), cnsm (22/0), cntm (27/0), cntm:mask_add (26/21),
+cntm:mask_drop (26/22), cnwm (21/0), conom (88/0), cp1m (28/0),
+cp1m:mask_add (33/43), cp1m:mask_drop (33/42), cp1m:waffle_drop (33/24),
+cpdm (37/0), cpsdm (32/0), cpsdm:mask_add (31/21), cpsdm:mask_drop
+(31/22), crpm (96/0), ctm1 (35/0), ctunm (20/0), cviam (40/0), cviam2
+(44/0), cviam3 (50/0), cviam4 (58/0), fom (22/23).
 
-Areas involved: areaid.ft, areaid.mt, areaid.sl.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+Exemption contexts: FOM/P1M/metal waffle drop inside the die, inside
+areaid.mt, areaid.sl or areaid.ft.
 
 Interpretation: KLayout reads cfom (22/20, line 263) but never checks it.
 
@@ -30753,9 +28989,7 @@ Deck own: none.
 Case remaining_geometry (not_coded): The configured decks do not code this
 requirement.
 
-Layers involved: diff (65/20), poly (66/20), text (83/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: diff (65/20), poly (66/20), text (83/44).
 
 #### x.21
 
@@ -30781,11 +29015,9 @@ Deck own: none.
 Case remaining_geometry (not_coded): The configured decks do not code this
 requirement.
 
-Layers involved: LVS prune (84/44), areaid.mt (81/10), areaid.sc (81/4).
+All required layers: LVS prune (84/44).
 
-Areas involved: areaid.mt, areaid.sc.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+Exemption contexts: inside areaid.mt or areaid.sc.
 
 Interpretation: KLayout reads lvs_prune but never checks it.
 
@@ -30833,15 +29065,11 @@ Deck own: none.
 Case remaining_geometry (not_coded): Floating poly, li, met1-met5 and capm
 are flagged by neither deck
 
-Layers involved: capm (89/44), inductor (82/24), li1 (67/20), met1
-(68/20), met2 (69/20), met3 (70/20), met4 (71/20), met5 (72/20), poly
-(66/20), text (83/44).
+At least one of: capm (89/44), li1 (67/20), met1 (68/20), met2 (69/20),
+met3 (70/20), met4 (71/20), met5 (72/20), poly (66/20).
 
-Areas involved: areaid.stdcell.
-
-Device classes involved: s8blerf.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+Exemption contexts: areaid.stdcell, capacitors, inductor.dg, modulecut,
+s8blerf, text labels.
 
 Interpretation: LVS may still show a floating piece as an extra net.
 
@@ -30868,9 +29096,7 @@ Deck own: none.
 Case remaining_geometry (not_coded): The configured decks do not code this
 requirement.
 
-Layers involved: dnwell (64/18), nwell (64/20), text (83/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: dnwell (64/18), nwell (64/20), text (83/44).
 
 #### x.25
 
@@ -30896,11 +29122,10 @@ Deck own: none.
 Case remaining_geometry (not_coded): The configured decks do not code this
 requirement.
 
-Layers involved: pnp (82/44).
+All required layers: pnp (82/44).
 
-Device classes involved: s8rf_pnp, s8rf_pnp5x, s8tesd_iref_pnp.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+Exemption contexts: s8rf_pnp, s8rf_pnp5x, s8tesd_iref_pnp and stk14ecx_*
+cells.
 
 #### x.29
 
@@ -30926,9 +29151,7 @@ Deck own: none.
 Case remaining_geometry (not_coded): The configured decks do not code this
 requirement.
 
-Layers involved: diff (65/20), dnwell (64/18), nsdm (93/44), poly (66/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required device classes: nfet.
 
 #### dnwell.4
 
@@ -30953,9 +29176,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Dnwell can
 not overlap pnp:dg
 
-Layers involved: dnwell (64/18), pnp (82/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: dnwell (64/18), pnp (82/44).
 
 #### dnwell.7
 
@@ -30980,11 +29201,9 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Dnwell can
 not straddle areaid:substratecut
 
-Layers involved: dnwell (64/18).
+All required layers: dnwell (64/18).
 
-Areas involved: areaid.substratecut.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required areas: areaid.substratecut.
 
 #### nwell.5b
 
@@ -31011,9 +29230,7 @@ Deck own: none.
 Case remaining_geometry (not_coded): The configured decks do not code this
 requirement.
 
-Layers involved: nwell (64/20), uhvi (74/22).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: nwell (64/20), uhvi (74/22).
 
 #### pwbm.4
 
@@ -31045,11 +29262,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: dnwell inside
 UHVI must be enclosed by pwbm (exempt pwbm hole inside dnwell)
 
-Layers involved: dnwell (64/18), pwbm (19/44), uhvi (74/22).
-
-Areas involved: UHVI.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: dnwell (64/18), uhvi (74/22).
 
 #### pwbm.5
 
@@ -31081,11 +29294,7 @@ docs/rules/errors.csv r924 publishes 0.84 um for this predicate. No
 configured deck implements that geometric check; the split supplies a
 figure, so this is not a no_figure case.
 
-Layers involved: pwbm (19/44), uhvi (74/22).
-
-Areas involved: UHVI.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pwbm (19/44), uhvi (74/22).
 
 #### pwdem.4
 
@@ -31116,11 +29325,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: pwdem.dg must
 be enclosed by UHVI
 
-Layers involved: pwde (124/20), uhvi (74/22).
-
-Areas involved: UHVI.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pwde (124/20).
 
 #### pwdem.5
 
@@ -31151,11 +29356,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: pwdem.dg
 inside UHVI must be enclosed by deep nwell
 
-Layers involved: nwell (64/20), pwde (124/20), uhvi (74/22).
-
-Areas involved: UHVI.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pwde (124/20), uhvi (74/22).
 
 #### pwdem.6
 
@@ -31187,11 +29388,7 @@ docs/rules/errors.csv r923 (pwde.6) publishes 1.00 um for this predicate.
 No configured deck implements that geometric check; the split supplies a
 figure, so this is not a no_figure case.
 
-Layers involved: dnwell (64/18), pwde (124/20), uhvi (74/22).
-
-Areas involved: UHVI.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pwde (124/20), uhvi (74/22).
 
 #### hvtp.3
 
@@ -31220,9 +29417,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Min enclosure
 of pfet by hvtp
 
-Layers involved: hvtp (78/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: hvtp (78/44).
 
 Interpretation: KLayout FEOL checks width/spacing only for this implant;
 Magic derives device types but has no DRC operation implementing this
@@ -31253,9 +29448,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Min area of
 hvtp
 
-Layers involved: hvtp (78/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: hvtp (78/44).
 
 Interpretation: KLayout FEOL checks width/spacing only for this implant;
 Magic derives device types but has no DRC operation implementing this
@@ -31286,9 +29479,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Min area of
 hvtp Holes
 
-Layers involved: hvtp (78/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: hvtp (78/44).
 
 Interpretation: KLayout FEOL checks width/spacing only for this implant;
 Magic derives device types but has no DRC operation implementing this
@@ -31321,9 +29512,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Min enclosure
 of pfet by hvtr
 
-Layers involved: hvtr (18/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: hvtr (18/20).
 
 Interpretation: KLayout FEOL checks width/spacing only for this implant;
 Magic derives device types but has no DRC operation implementing this
@@ -31354,11 +29543,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Min spacing
 between lvtn and (nwell inside :drc_tag:`areaid.ce`)
 
-Layers involved: areaid.ce (81/2), lvtn (125/44), nwell (64/20).
-
-Areas involved: areaid.ce.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: areaid.ce (81/2), lvtn (125/44), nwell (64/20).
 
 Interpretation: KLayout FEOL checks width/spacing only for this implant;
 Magic derives device types but has no DRC operation implementing this
@@ -31389,9 +29574,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Min area of
 lvtn
 
-Layers involved: lvtn (125/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: lvtn (125/44).
 
 Interpretation: KLayout FEOL checks width/spacing only for this implant;
 Magic derives device types but has no DRC operation implementing this
@@ -31422,9 +29605,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Min area of
 lvtn Holes
 
-Layers involved: lvtn (125/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: lvtn (125/44).
 
 Interpretation: KLayout FEOL checks width/spacing only for this implant;
 Magic derives device types but has no DRC operation implementing this
@@ -31453,11 +29634,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Ncm
 overlapping areaid:ce is checked for core rules only
 
-Layers involved: ncm (92/44).
-
-Areas involved: areaid.ce.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: ncm (92/44), areaid.ce (81/2).
 
 Interpretation: KLayout FEOL checks width/spacing only for this implant;
 Magic derives device types but has no DRC operation implementing this
@@ -31488,9 +29665,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Ncm
 overlapping core cannot overlap N+diff in periphery
 
-Layers involved: diff (65/20), ncm (92/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: diff (65/20), ncm (92/44).
 
 Interpretation: KLayout FEOL checks width/spacing only for this implant;
 Magic derives device types but has no DRC operation implementing this
@@ -31519,9 +29694,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Manual merge
 ncm if space is below minimum
 
-Layers involved: ncm (92/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: ncm (92/44).
 
 Interpretation: KLayout FEOL checks width/spacing only for this implant;
 Magic derives device types but has no DRC operation implementing this
@@ -31554,9 +29727,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Min enclosure
 of P+diff by Ncm
 
-Layers involved: diff (65/20), ncm (92/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: diff (65/20), ncm (92/44).
 
 Interpretation: KLayout FEOL checks width/spacing only for this implant;
 Magic derives device types but has no DRC operation implementing this
@@ -31589,11 +29760,11 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Min enclosure
 of P+diff within (areaid:ed AndNot areaid:de) by Ncm
 
-Layers involved: diff (65/20), ncm (92/44).
+All required layers: diff (65/20).
 
-Areas involved: areaid.de, areaid.ed.
+All required areas: areaid.ed.
 
-Scope: The quoted words define scope, alternatives and exemptions.
+Exemption contexts: inside areaid.de.
 
 Interpretation: KLayout FEOL checks width/spacing only for this implant;
 Magic derives device types but has no DRC operation implementing this
@@ -31627,9 +29798,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Min space, no
 overlap, between ncm and (LVTN_gate) OR (diff containing lvtn)
 
-Layers involved: diff (65/20), lvtn (125/44), ncm (92/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: diff (65/20), lvtn (125/44), ncm (92/44).
 
 Interpretation: KLayout FEOL checks width/spacing only for this implant;
 Magic derives device types but has no DRC operation implementing this
@@ -31662,9 +29831,9 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Min space, no
 overlap, between ncm and nfet
 
-Layers involved: ncm (92/44).
+All required layers: ncm (92/44).
 
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: nfet.
 
 Interpretation: KLayout FEOL checks width/spacing only for this implant;
 Magic derives device types but has no DRC operation implementing this
@@ -31695,9 +29864,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Min area of
 ncm
 
-Layers involved: ncm (92/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: ncm (92/44).
 
 Interpretation: KLayout FEOL checks width/spacing only for this implant;
 Magic derives device types but has no DRC operation implementing this
@@ -31728,9 +29895,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Min area of
 ncm Holes
 
-Layers involved: ncm (92/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: ncm (92/44).
 
 Interpretation: KLayout FEOL checks width/spacing only for this implant;
 Magic derives device types but has no DRC operation implementing this
@@ -31759,9 +29924,7 @@ Deck own: none.
 Case remaining_geometry (not_coded): The configured decks do not code this
 requirement.
 
-Layers involved: diff (65/20), tap (65/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: diff (65/20).
 
 #### tunm.3
 
@@ -31788,9 +29951,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Extension of
 tunm beyond (poly and diff)
 
-Layers involved: diff (65/20), poly (66/20), tunm (80/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: diff (65/20), poly (66/20), tunm (80/20).
 
 Interpretation: KLayout MR_tunm.CON.1 at lines 460-463 rejects any TUNM
 use; this prohibition is recorded separately from the rule-specific
@@ -31821,9 +29982,9 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Min spacing
 of tunm to (poly and diff) outside tunm
 
-Layers involved: diff (65/20), poly (66/20), tunm (80/20).
+All required layers: diff (65/20), poly (66/20).
 
-Scope: The quoted words define scope, alternatives and exemptions.
+Exemption contexts: outside tunm.
 
 Interpretation: KLayout MR_tunm.CON.1 at lines 460-463 rejects any TUNM
 use; this prohibition is recorded separately from the rule-specific
@@ -31852,9 +30013,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: (poly and
 diff) may not straddle tunm
 
-Layers involved: diff (65/20), poly (66/20), tunm (80/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: diff (65/20), poly (66/20), tunm (80/20).
 
 Interpretation: KLayout MR_tunm.CON.1 at lines 460-463 rejects any TUNM
 use; this prohibition is recorded separately from the rule-specific
@@ -31884,9 +30043,7 @@ predicates; none implements this requirement.
 
 Case requirement (not_coded): No configured deck implements: Min tunm area
 
-Layers involved: tunm (80/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: tunm (80/20).
 
 Interpretation: KLayout MR_tunm.CON.1 at lines 460-463 rejects any TUNM
 use; this prohibition is recorded separately from the rule-specific
@@ -31919,11 +30076,7 @@ containment in areaid.ce. Magic bbox_missing tests a cell abutment
 boundary around recognized nsonos; KLayout instead prohibits all TUNM
 under MR_tunm.CON.1.
 
-Layers involved: areaid.ce (81/2), tunm (80/20).
-
-Areas involved: areaid.ce.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: areaid.ce (81/2), tunm (80/20).
 
 Interpretation: KLayout MR_tunm.CON.1 at lines 460-463 rejects any TUNM
 use; this prohibition is recorded separately from the rule-specific
@@ -31954,9 +30107,9 @@ Deck own: none.
 
 Case remaining_geometry (not_coded): Dummy-poly L unchecked
 
-Layers involved: poly (66/20), text (83/44).
+All required layers: poly (66/20), text (83/44).
 
-Device classes involved: sky130_fd_pr__esd_nfet_01v8,
+At least one of: sky130_fd_pr__esd_nfet_01v8,
 sky130_fd_pr__esd_nfet_g5v0d10v5, sky130_fd_pr__esd_nfet_g5v0d10v5_nvt,
 sky130_fd_pr__esd_pfet_g5v0d10v5, sky130_fd_pr__nfet_01v8,
 sky130_fd_pr__nfet_01v8_lvt, sky130_fd_pr__nfet_03v3_nvt,
@@ -31997,9 +30150,7 @@ Deck own: none.
 
 Case remaining_geometry (not_coded): No rule names it
 
-Layers involved: diff (65/20), diff:res (65/13), poly (66/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: diff (65/20), diff:res (65/13), poly (66/20).
 
 #### poly.16
 
@@ -32025,9 +30176,7 @@ Deck own: none.
 Case remaining_geometry (not_coded): The configured decks do not code this
 requirement.
 
-Layers involved: poly (66/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: poly (66/20).
 
 #### rpm.1c
 
@@ -32053,12 +30202,7 @@ Deck own: none.
 
 Case remaining_geometry (not_coded): Discrete width unchecked
 
-Layers involved: poly (66/20), poly:res (66/13), psdm (94/20), rpm
-(86/20).
-
-Device classes involved: sky130_fd_pr__res_high_po_0p69.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required device classes: sky130_fd_pr__res_high_po_0p69.
 
 #### rpm.1d
 
@@ -32084,12 +30228,7 @@ Deck own: none.
 
 Case remaining_geometry (not_coded): Discrete width unchecked
 
-Layers involved: poly (66/20), poly:res (66/13), psdm (94/20), rpm
-(86/20).
-
-Device classes involved: sky130_fd_pr__res_high_po_1p41.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required device classes: sky130_fd_pr__res_high_po_1p41.
 
 #### rpm.1e
 
@@ -32115,12 +30254,7 @@ Deck own: none.
 
 Case remaining_geometry (not_coded): Discrete width unchecked
 
-Layers involved: poly (66/20), poly:res (66/13), psdm (94/20), rpm
-(86/20).
-
-Device classes involved: sky130_fd_pr__res_high_po_2p85.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required device classes: sky130_fd_pr__res_high_po_2p85.
 
 #### rpm.1f
 
@@ -32146,12 +30280,7 @@ Deck own: none.
 
 Case remaining_geometry (not_coded): Discrete width unchecked
 
-Layers involved: poly (66/20), poly:res (66/13), psdm (94/20), rpm
-(86/20).
-
-Device classes involved: sky130_fd_pr__res_high_po_5p73.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required device classes: sky130_fd_pr__res_high_po_5p73.
 
 #### rpm.1h
 
@@ -32175,12 +30304,9 @@ Deck own: none.
 
 Case remaining_geometry (not_coded): Licon count unchecked
 
-Layers involved: li1 (67/20), licon1 (66/44), poly (66/20), poly:res
-(66/13), psdm (94/20), rpm (86/20).
+All required layers: licon1 (66/44).
 
-Device classes involved: sky130_fd_pr__res_high_po_0p69.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required device classes: sky130_fd_pr__res_high_po_0p69.
 
 #### rpm.1i
 
@@ -32204,12 +30330,9 @@ Deck own: none.
 
 Case remaining_geometry (not_coded): Licon count unchecked
 
-Layers involved: li1 (67/20), licon1 (66/44), poly (66/20), poly:res
-(66/13), psdm (94/20), rpm (86/20).
+All required layers: licon1 (66/44).
 
-Device classes involved: sky130_fd_pr__res_high_po_1p41.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required device classes: sky130_fd_pr__res_high_po_1p41.
 
 #### rpm.1j
 
@@ -32233,12 +30356,9 @@ Deck own: none.
 
 Case remaining_geometry (not_coded): Licon count unchecked
 
-Layers involved: li1 (67/20), licon1 (66/44), poly (66/20), poly:res
-(66/13), psdm (94/20), rpm (86/20).
+All required layers: licon1 (66/44).
 
-Device classes involved: sky130_fd_pr__res_high_po_2p85.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required device classes: sky130_fd_pr__res_high_po_2p85.
 
 #### rpm.1k
 
@@ -32262,12 +30382,9 @@ Deck own: none.
 
 Case remaining_geometry (not_coded): Licon count unchecked
 
-Layers involved: li1 (67/20), licon1 (66/44), poly (66/20), poly:res
-(66/13), psdm (94/20), rpm (86/20).
+All required layers: licon1 (66/44).
 
-Device classes involved: sky130_fd_pr__res_high_po_5p73.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required device classes: sky130_fd_pr__res_high_po_5p73.
 
 #### rpm.10
 
@@ -32299,9 +30416,7 @@ docs/rules/errors.csv r1059 publishes 2 um for this predicate. No
 configured deck implements that geometric check; the split supplies a
 figure, so this is not a no_figure case.
 
-Layers involved: pwbm (19/44), rpm (86/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: pwbm (19/44), rpm (86/20).
 
 Interpretation: Manual N/A; errors.csv r1059 gives 2 um
 
@@ -32332,13 +30447,9 @@ Deck own: none.
 Case remaining_geometry (not_coded): The configured decks do not code this
 requirement.
 
-Layers involved: diff (65/20), poly (66/20), pwbm (19/44), rpm (86/20).
+All required layers: pwbm (19/44), rpm (86/20).
 
-Device classes involved: s8usbpdv2_20sbu_sw_300ma_ovp,
-s8usbpdv2_20vconn_sw_300ma_ovp, s8usbpdv2_20vconn_sw_300ma_ovp_ngate_unit,
-s8usbpdv2_csa_top.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+Exemption contexts: listed s8usbpdv2* cells.
 
 #### varac.8
 
@@ -32365,13 +30476,10 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Min enclosure
 of Var_channel by hvtp
 
-Layers involved: hvtp (78/44), lvtn (125/44), nwell (64/20), poly (66/20),
-tap (65/44).
+All required layers: nwell (64/20), poly (66/20), tap (65/44), hvtp
+(78/44).
 
-Device classes involved: sky130_fd_pr__cap_var_lvt,
-sky130_fd_pr__cap_var_hvt.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+Exemption contexts: inside hvi, inside areaid.ce.
 
 #### photo.1
 
@@ -32396,11 +30504,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Rules
 dnwell.3 and nwell.5 are exempted for photoDiode
 
-Layers involved: areaid.po (81/81), dnwell (64/18), nwell (64/20).
-
-Device classes involved: sky130_fd_pr__photodiode.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__photodiode.
 
 #### photo.5
 
@@ -32425,13 +30529,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: photoDiode
 edges must be coincident with :drc_tag:`areaid.po`
 
-Layers involved: areaid.po (81/81), dnwell (64/18).
-
-Areas involved: areaid.po.
-
-Device classes involved: sky130_fd_pr__photodiode.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__photodiode.
 
 #### photo.6
 
@@ -32456,11 +30554,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: photoDiode
 must be enclosed by dnwell ring
 
-Layers involved: areaid.po (81/81), dnwell (64/18).
-
-Device classes involved: sky130_fd_pr__photodiode.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__photodiode.
 
 #### photo.7
 
@@ -32485,11 +30579,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: photoDiode
 must be enclosed by p+ tap ring
 
-Layers involved: areaid.po (81/81), dnwell (64/18), tap (65/44).
-
-Device classes involved: sky130_fd_pr__photodiode.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__photodiode.
 
 #### photo.8
 
@@ -32516,11 +30606,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Min/Max width
 of nwell inside photoDiode
 
-Layers involved: areaid.po (81/81), dnwell (64/18), nwell (64/20).
-
-Device classes involved: sky130_fd_pr__photodiode.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__photodiode.
 
 #### photo.9
 
@@ -32547,11 +30633,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Min/Max
 enclosure of nwell by photoDiode
 
-Layers involved: areaid.po (81/81), dnwell (64/18), nwell (64/20).
-
-Device classes involved: sky130_fd_pr__photodiode.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__photodiode.
 
 #### photo.10
 
@@ -32578,11 +30660,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Min/Max width
 of tap inside photoDiode
 
-Layers involved: areaid.po (81/81), dnwell (64/18), tap (65/44).
-
-Device classes involved: sky130_fd_pr__photodiode.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__photodiode.
 
 #### photo.11
 
@@ -32609,12 +30687,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Min/Max
 enclosure of tap by nwell inside photoDiode
 
-Layers involved: areaid.po (81/81), dnwell (64/18), nwell (64/20), tap
-(65/44).
-
-Device classes involved: sky130_fd_pr__photodiode.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__photodiode.
 
 #### licon.19
 
@@ -32641,9 +30714,7 @@ Deck own: none.
 Case remaining_geometry (not_coded): The configured decks do not code this
 requirement.
 
-Layers involved: licon1 (66/44), poly (66/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: licon1 (66/44), poly (66/20).
 
 #### vpp.1
 
@@ -32670,9 +30741,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Min width of
 capacitor:dg
 
-Layers involved: capacitor (82/64).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: capacitor (82/64).
 
 Interpretation: KLayout reads the identification/drawing layer but its
 FEOL/BEOL sections contain no check of this requirement. Grid/angle checks
@@ -32706,9 +30775,7 @@ Case requirement (not_coded): No configured deck implements: Max width of
 capacitor:dg; Rule not applicable for vpp_with_Met3Shield and
 vpp_with_LiShield and vpp_over_MOSCAP and vpp_with_Met5 and vpp_with_noLi
 
-Layers involved: capacitor (82/64).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: capacitor (82/64).
 
 Interpretation: KLayout reads the identification/drawing layer but its
 FEOL/BEOL sections contain no check of this requirement. Grid/angle checks
@@ -32739,9 +30806,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Min/Max width
 of cell name "s8rf_xcmvpp1p8x1p8_m3shield "
 
-Layers involved: capacitor (82/64).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: capacitor (82/64).
 
 Interpretation: KLayout reads the identification/drawing layer but its
 FEOL/BEOL sections contain no check of this requirement. Grid/angle checks
@@ -32776,10 +30841,9 @@ overlap vpp_with_Met3Shield and vpp_with_Met5PolyShield); (not applicable
 for vpp_over_Moscap or "s8rf2_xcmvppx4_2xnhvnative10x4" or
 vpp_with_LiShield)
 
-Layers involved: capacitor (82/64), diff (65/20), poly (66/20), tap
-(65/44).
+All required layers: capacitor (82/64).
 
-Scope: The quoted words define scope, alternatives and exemptions.
+At least one of: diff (65/20), poly (66/20), tap (65/44).
 
 Interpretation: KLayout reads the identification/drawing layer but its
 FEOL/BEOL sections contain no check of this requirement. Grid/angle checks
@@ -32808,9 +30872,9 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: capacitor:dg
 must not straddle (nwell or dnwell)
 
-Layers involved: capacitor (82/64), dnwell (64/18), nwell (64/20).
+All required layers: capacitor (82/64).
 
-Scope: The quoted words define scope, alternatives and exemptions.
+At least one of: dnwell (64/18), nwell (64/20).
 
 Interpretation: KLayout reads the identification/drawing layer but its
 FEOL/BEOL sections contain no check of this requirement. Grid/angle checks
@@ -32849,10 +30913,9 @@ than 2.25 µm² and run length less than 2.0um); Rule not applicable for
 vpp_with_Met3Shield and vpp_with_LiShield and vpp_over_MOSCAP and
 vpp_with_Met5 and vpp_with_noLi
 
-Layers involved: capacitor (82/64), li1 (67/20), met1 (68/20), met2
-(69/20), poly (66/20).
+All required layers: capacitor (82/64).
 
-Scope: The quoted words define scope, alternatives and exemptions.
+At least one of: li1 (67/20), met1 (68/20), met2 (69/20), poly (66/20).
 
 Interpretation: KLayout reads the identification/drawing layer but its
 FEOL/BEOL sections contain no check of this requirement. Grid/angle checks
@@ -32887,9 +30950,7 @@ density of met3.dg over capacitor.dg (not applicable for
 vpp_with_Met3Shield and vpp_with_LiShield and vpp_over_MOSCAP and
 vpp_with_Met5)
 
-Layers involved: capacitor (82/64), met3 (70/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: capacitor (82/64), met3 (70/20).
 
 Interpretation: KLayout reads the identification/drawing layer but its
 FEOL/BEOL sections contain no check of this requirement. Grid/angle checks
@@ -32922,9 +30983,7 @@ Case requirement (not_coded): No configured deck implements: Max pattern
 density of met4.dg over capacitor.dg (not applicable for
 vpp_with_Met3Shield and vpp_with_Met5 and vpp_over_MOSCAP)
 
-Layers involved: capacitor (82/64), met4 (71/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: capacitor (82/64), met4 (71/20).
 
 Interpretation: KLayout reads the identification/drawing layer but its
 FEOL/BEOL sections contain no check of this requirement. Grid/angle checks
@@ -32961,9 +31020,7 @@ vpp_with_Met3Shield and vpp_with_Met5 and vpp_over_MOSCAP and
 vpp_with_noLi); (one exception: rules does apply to cell
 "s8rf2_xcmvpp11p5x11p7_m1m4" and "s8rf2_xcmvpp_hd5_atlas*")
 
-Layers involved: capacitor (82/64), met5 (72/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: capacitor (82/64), met5 (72/20).
 
 Interpretation: KLayout reads the identification/drawing layer but its
 FEOL/BEOL sections contain no check of this requirement. Grid/angle checks
@@ -32994,9 +31051,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Min enclosure
 of capacitor:dg by nwell
 
-Layers involved: capacitor (82/64), nwell (64/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: capacitor (82/64), nwell (64/20).
 
 Interpretation: KLayout reads the identification/drawing layer but its
 FEOL/BEOL sections contain no check of this requirement. Grid/angle checks
@@ -33028,9 +31083,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Min spacing
 of capacitor:dg to nwell (not applicable for vpp_over_MOSCAP)
 
-Layers involved: capacitor (82/64), nwell (64/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: capacitor (82/64), nwell (64/20).
 
 Interpretation: KLayout reads the identification/drawing layer but its
 FEOL/BEOL sections contain no check of this requirement. Grid/angle checks
@@ -33061,9 +31114,7 @@ Case requirement (not_coded): No configured deck implements: vpp
 capacitors must not overlap; Rule checks for capacitor.dg overlapping more
 than one pwell pin
 
-Layers involved: capacitor (82/64), pwell (64/13).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: capacitor (82/64), pwell (64/13).
 
 Interpretation: KLayout reads the identification/drawing layer but its
 FEOL/BEOL sections contain no check of this requirement. Grid/angle checks
@@ -33095,9 +31146,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Min pattern
 density of (poly and diff) over capacitor.dg; (vpp_over_Moscap only)
 
-Layers involved: capacitor (82/64), diff (65/20), poly (66/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: capacitor (82/64), diff (65/20), poly (66/20).
 
 Interpretation: KLayout reads the identification/drawing layer but its
 FEOL/BEOL sections contain no check of this requirement. Grid/angle checks
@@ -33132,9 +31181,7 @@ met4 shapes inside capacitor.dg of cell
 "s8rf2_xcmvpp8p6x7p9_m3_lim5shield" must overlap with size 2.01 x 2.01 (no
 other met4 shapes allowed)
 
-Layers involved: capacitor (82/64), met4 (71/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: capacitor (82/64), met4 (71/20).
 
 Interpretation: KLayout reads the identification/drawing layer but its
 FEOL/BEOL sections contain no check of this requirement. Grid/angle checks
@@ -33169,9 +31216,7 @@ met4 shapes inside capacitor.dg of cell
 "s8rf2_xcmvpp11p5x11p7_m3_lim5shield" must overlap with size 2.01 x 2.01
 (no other met4 shapes allowed)
 
-Layers involved: capacitor (82/64), met4 (71/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: capacitor (82/64), met4 (71/20).
 
 Interpretation: KLayout reads the identification/drawing layer but its
 FEOL/BEOL sections contain no check of this requirement. Grid/angle checks
@@ -33206,9 +31251,7 @@ met4 shapes inside capacitor.dg of cell
 "s8rf2_xcmvpp4p4x4p6_m3_lim5shield" must overlap with size 1.5 x 1.5 (no
 other met4 shapes allowed)
 
-Layers involved: capacitor (82/64), met4 (71/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: capacitor (82/64), met4 (71/20).
 
 Interpretation: KLayout reads the identification/drawing layer but its
 FEOL/BEOL sections contain no check of this requirement. Grid/angle checks
@@ -33248,7 +31291,7 @@ Case waffle_density (not_coded): The geometric density windows on met1 and
 its cmm1 waffle-drop layer are not coded. The RC flag requires the rule at
 the IP level; a whole chip is not a prerequisite.
 
-Layers involved: cmm1:waffle_drop (62/24), met1 (68/20).
+All required layers: cmm1:waffle_drop (62/24), met1 (68/20).
 
 Scope: The geometric density windows read the cmm1 waffle-drop purpose.
 Required for IP; recommended at chip level. Cells below 40,000 um^2 are
@@ -33282,11 +31325,7 @@ Case remaining_geometry (not_coded): Magic doesn't model areaid.mt not
 coded; sky130A_mr.drc:1457: moduleCut.1 flags any areaid.mt, so the case
 can't arise
 
-Layers involved: areaid.mt (81/10), via (68/44).
-
-Areas involved: areaid.mt.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: areaid.mt (81/10), via (68/44).
 
 #### via.4b
 
@@ -33316,11 +31355,7 @@ Case remaining_geometry (not_coded): Magic doesn't model areaid.mt not
 coded; sky130A_mr.drc:1457: moduleCut.1 flags any areaid.mt, so the case
 can't arise
 
-Layers involved: areaid.mt (81/10), met1 (68/20), via (68/44).
-
-Areas involved: areaid.mt.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: areaid.mt (81/10), met1 (68/20), via (68/44).
 
 #### via.4c
 
@@ -33350,11 +31385,7 @@ Case remaining_geometry (not_coded): Magic doesn't model areaid.mt not
 coded; sky130A_mr.drc:1457: moduleCut.1 flags any areaid.mt, so the case
 can't arise
 
-Layers involved: areaid.mt (81/10), met1 (68/20), via (68/44).
-
-Areas involved: areaid.mt.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: areaid.mt (81/10), met1 (68/20), via (68/44).
 
 #### via.5b
 
@@ -33384,11 +31415,7 @@ Case remaining_geometry (not_coded): Magic doesn't model areaid.mt not
 coded; sky130A_mr.drc:1457: moduleCut.1 flags any areaid.mt, so the case
 can't arise
 
-Layers involved: areaid.mt (81/10), met1 (68/20), via (68/44).
-
-Areas involved: areaid.mt.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: areaid.mt (81/10), met1 (68/20), via (68/44).
 
 #### via.5c
 
@@ -33418,11 +31445,7 @@ Case remaining_geometry (not_coded): Magic doesn't model areaid.mt not
 coded; sky130A_mr.drc:1457: moduleCut.1 flags any areaid.mt, so the case
 can't arise
 
-Layers involved: areaid.mt (81/10), met1 (68/20), via (68/44).
-
-Areas involved: areaid.mt.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: areaid.mt (81/10), met1 (68/20), via (68/44).
 
 #### m2.-
 
@@ -33458,7 +31481,7 @@ Case waffle_density (not_coded): The geometric density windows on met2 and
 its cmm2 waffle-drop layer are not coded. The RC flag requires the rule at
 the IP level; a whole chip is not a prerequisite.
 
-Layers involved: cmm2:waffle_drop (105/52), met2 (69/20).
+All required layers: cmm2:waffle_drop (105/52), met2 (69/20).
 
 Scope: The geometric density windows read the cmm2 waffle-drop purpose.
 Required for IP; recommended at chip level. Cells below 40,000 um^2 are
@@ -33492,11 +31515,7 @@ Case remaining_geometry (not_coded): Magic doesn't model areaid.mt not
 coded; sky130A_mr.drc:1457: moduleCut.1 flags any areaid.mt, so the case
 can't arise
 
-Layers involved: areaid.mt (81/10), via2 (69/44).
-
-Areas involved: areaid.mt.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: areaid.mt (81/10), via2 (69/44).
 
 Interpretation: errors.csv r847.
 
@@ -33526,11 +31545,7 @@ Case remaining_geometry (not_coded): not coded; 4672's message cites
 via2.4a but checks via2.5 not coded; sky130A_mr.drc:1457: moduleCut.1
 flags any areaid.mt, so the case can't arise
 
-Layers involved: areaid.mt (81/10), met2 (69/20), via2 (69/44).
-
-Areas involved: areaid.mt.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: areaid.mt (81/10), met2 (69/20), via2 (69/44).
 
 Interpretation: Follow-up: Magic line 4672 names via2.4a - via2.4 but
 implements ordinary one-direction enclosure. KLayout via2.4 uses 0.04 um,
@@ -33570,7 +31585,7 @@ Case waffle_density (not_coded): The geometric density windows on met3 and
 its cmm3 waffle-drop layer are not coded. The RC flag requires the rule at
 the IP level; a whole chip is not a prerequisite.
 
-Layers involved: cmm3:waffle_drop (107/24), met3 (70/20).
+All required layers: cmm3:waffle_drop (107/24), met3 (70/20).
 
 Scope: The geometric density windows read the cmm3 waffle-drop purpose.
 Required for IP; recommended at chip level. Cells below 40,000 um^2 are
@@ -33602,11 +31617,7 @@ Case remaining_geometry (not_coded): not coded not coded; via3 in
 areaid.mt is left out of via3.1, and areaid.mt itself is flagged as
 moduleCut.1
 
-Layers involved: areaid.mt (81/10), via3 (70/44).
-
-Areas involved: areaid.mt.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: areaid.mt (81/10), via3 (70/44).
 
 #### nsm.3
 
@@ -33641,12 +31652,14 @@ cfom.mk, poly.dg, p1m.mk, li1.dg, cli1m.mk, metX.dg (X=1 to 5) and cmmX.mk
 (X=1 to 5). Exempt the following from the check: (a) cell name "nikon*"
 and (b) diff ring inside :drc_tag:`areaid.sl`
 
-Layers involved: areaid.sl (81/1), cfom (23/0), cli1m (56/0), diff
-(65/20), fom (22/23), li1 (67/20), nsm (61/20), poly (66/20), tap (65/44).
+All required layers: nsm (61/20).
 
-Areas involved: areaid.sl.
+At least one of: cfom (23/0), cli1m (56/0), diff (65/20), fom (22/23), li1
+(67/20), poly (66/20), tap (65/44), met1 (68/20), met2 (69/20), met3
+(70/20), met4 (71/20), met5 (72/20), cmm1 (36/0), cmm2 (41/0), cmm3
+(34/0), cmm4 (51/0), cmm5 (59/0).
 
-Scope: The quoted words define scope, alternatives and exemptions.
+Exemption contexts: diff ring inside areaid.sl, nikon* cells.
 
 Interpretation: KLayout reads the identification/drawing layer but its
 FEOL/BEOL sections contain no check of this requirement. Grid/angle checks
@@ -33686,7 +31699,7 @@ Case waffle_density (not_coded): The geometric density windows on met4 and
 its cmm4 waffle-drop layer are not coded. The RC flag requires the rule at
 the IP level; a whole chip is not a prerequisite.
 
-Layers involved: cmm4:waffle_drop (112/4), met4 (71/20).
+All required layers: cmm4:waffle_drop (112/4), met4 (71/20).
 
 Scope: The geometric density windows read the cmm4 waffle-drop purpose.
 Required for IP; recommended at chip level. Cells below 40,000 um^2 are
@@ -33717,9 +31730,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Max area of
 hugePad NOT top_metal
 
-Layers involved: pad (76/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20).
 
 #### mf.1
 
@@ -33746,7 +31757,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Min. and max
 width of fuse
 
-Layers involved: met4.fuse (71/17), met4 (71/20).
+All required layers: met4.fuse (71/17), met4 (71/20).
 
 Scope: For this five-metal flow, fuse:dg is met4.fuse (71/17); the fuse
 metal is met4, as defined in table-c3-device-lvs-other.csv.
@@ -33780,7 +31791,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Length of
 fuse
 
-Layers involved: met4.fuse (71/17), met4 (71/20).
+All required layers: met4.fuse (71/17), met4 (71/20).
 
 Scope: For this five-metal flow, fuse:dg is met4.fuse (71/17); the fuse
 metal is met4, as defined in table-c3-device-lvs-other.csv.
@@ -33814,7 +31825,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Spacing
 between centers of adjacent fuses
 
-Layers involved: met4.fuse (71/17), met4 (71/20).
+All required layers: met4.fuse (71/17), met4 (71/20).
 
 Scope: For this five-metal flow, fuse:dg is met4.fuse (71/17); the fuse
 metal is met4, as defined in table-c3-device-lvs-other.csv.
@@ -33849,7 +31860,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Spacing
 between center of fuse and fuse_metal (fuse shields are exempted)
 
-Layers involved: met4.fuse (71/17), met4 (71/20).
+All required layers: met4.fuse (71/17), met4 (71/20).
 
 Scope: For this five-metal flow, fuse:dg is met4.fuse (71/17); the fuse
 metal is met4, as defined in table-c3-device-lvs-other.csv.
@@ -33883,7 +31894,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Max.
 extension of fuse_metal beyond fuse boundary
 
-Layers involved: met4.fuse (71/17), met4 (71/20).
+All required layers: met4.fuse (71/17), met4 (71/20).
 
 Scope: For this five-metal flow, fuse:dg is met4.fuse (71/17); the fuse
 metal is met4, as defined in table-c3-device-lvs-other.csv.
@@ -33917,7 +31928,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Spacing (no
 overlapping) between fuse center and Metal1
 
-Layers involved: met4.fuse (71/17), met4 (71/20).
+All required layers: met4.fuse (71/17), met4 (71/20).
 
 Scope: For this five-metal flow, fuse:dg is met4.fuse (71/17); the fuse
 metal is met4, as defined in table-c3-device-lvs-other.csv.
@@ -33951,7 +31962,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Spacing (no
 overlapping) between fuse center and LI
 
-Layers involved: met4.fuse (71/17), met4 (71/20).
+All required layers: met4.fuse (71/17), met4 (71/20).
 
 Scope: For this five-metal flow, fuse:dg is met4.fuse (71/17); the fuse
 metal is met4, as defined in table-c3-device-lvs-other.csv.
@@ -33985,7 +31996,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Spacing (no
 overlapping) between fuse center and poly
 
-Layers involved: poly (66/20), met4.fuse (71/17), met4 (71/20).
+All required layers: poly (66/20), met4.fuse (71/17), met4 (71/20).
 
 Scope: For this five-metal flow, fuse:dg is met4.fuse (71/17); the fuse
 metal is met4, as defined in table-c3-device-lvs-other.csv.
@@ -34019,7 +32030,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Spacing (no
 overlapping) between fuse center and tap
 
-Layers involved: tap (65/44), met4.fuse (71/17), met4 (71/20).
+All required layers: tap (65/44), met4.fuse (71/17), met4 (71/20).
 
 Scope: For this five-metal flow, fuse:dg is met4.fuse (71/17); the fuse
 metal is met4, as defined in table-c3-device-lvs-other.csv.
@@ -34053,7 +32064,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Spacing (no
 overlapping) between fuse center and diff
 
-Layers involved: diff (65/20), met4.fuse (71/17), met4 (71/20).
+All required layers: diff (65/20), met4.fuse (71/17), met4 (71/20).
 
 Scope: For this five-metal flow, fuse:dg is met4.fuse (71/17); the fuse
 metal is met4, as defined in table-c3-device-lvs-other.csv.
@@ -34087,7 +32098,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Spacing (no
 overlapping) between fuse center and nwell
 
-Layers involved: nwell (64/20), met4.fuse (71/17), met4 (71/20).
+All required layers: nwell (64/20), met4.fuse (71/17), met4 (71/20).
 
 Scope: For this five-metal flow, fuse:dg is met4.fuse (71/17); the fuse
 metal is met4, as defined in table-c3-device-lvs-other.csv.
@@ -34121,7 +32132,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Size of
 fuse_shield
 
-Layers involved: met4.fuse (71/17), met4 (71/20).
+All required layers: met4.fuse (71/17), met4 (71/20).
 
 Scope: For this five-metal flow, fuse:dg is met4.fuse (71/17); the fuse
 metal is met4, as defined in table-c3-device-lvs-other.csv.
@@ -34155,7 +32166,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Min. spacing
 of center of fuse to fuse_shield
 
-Layers involved: met4.fuse (71/17), met4 (71/20).
+All required layers: met4.fuse (71/17), met4 (71/20).
 
 Scope: For this five-metal flow, fuse:dg is met4.fuse (71/17); the fuse
 metal is met4, as defined in table-c3-device-lvs-other.csv.
@@ -34189,7 +32200,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Max. spacing
 of center of fuse to fuse_shield
 
-Layers involved: met4.fuse (71/17), met4 (71/20).
+All required layers: met4.fuse (71/17), met4 (71/20).
 
 Scope: For this five-metal flow, fuse:dg is met4.fuse (71/17); the fuse
 metal is met4, as defined in table-c3-device-lvs-other.csv.
@@ -34223,7 +32234,7 @@ Case requirement (not_coded): No configured deck implements: Fuse_shields
 are only placed between periphery metal (i.e., without fuse:dg) and
 non-isolated edges of fuse as defined by mf.16
 
-Layers involved: met4.fuse (71/17), met4 (71/20).
+All required layers: met4.fuse (71/17), met4 (71/20).
 
 Scope: For this five-metal flow, fuse:dg is met4.fuse (71/17); the fuse
 metal is met4, as defined in table-c3-device-lvs-other.csv.
@@ -34259,7 +32270,7 @@ Case requirement (not_coded): No configured deck implements: The edge of a
 fuse is considered non-isolated if wider than or equal to mf.2 and spaced
 to fuse_metal by less than …
 
-Layers involved: met4.fuse (71/17), met4 (71/20).
+All required layers: met4.fuse (71/17), met4 (71/20).
 
 Scope: For this five-metal flow, fuse:dg is met4.fuse (71/17); the fuse
 metal is met4, as defined in table-c3-device-lvs-other.csv.
@@ -34295,7 +32306,7 @@ Case requirement (not_coded): No configured deck implements: Min and max
 space between fuse_shield and fuse_metal (opposite edges). Rule checked
 within 1 gridpoint.
 
-Layers involved: met4.fuse (71/17), met4 (71/20).
+All required layers: met4.fuse (71/17), met4 (71/20).
 
 Scope: For this five-metal flow, fuse:dg is met4.fuse (71/17); the fuse
 metal is met4, as defined in table-c3-device-lvs-other.csv.
@@ -34329,7 +32340,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Spacing (no
 overlapping) between fuse center and Metal2
 
-Layers involved: met4.fuse (71/17), met4 (71/20).
+All required layers: met4.fuse (71/17), met4 (71/20).
 
 Scope: For this five-metal flow, fuse:dg is met4.fuse (71/17); the fuse
 metal is met4, as defined in table-c3-device-lvs-other.csv.
@@ -34361,7 +32372,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Only one fuse
 per metal line allowed
 
-Layers involved: met4.fuse (71/17), met4 (71/20).
+All required layers: met4.fuse (71/17), met4 (71/20).
 
 Scope: For this five-metal flow, fuse:dg is met4.fuse (71/17); the fuse
 metal is met4, as defined in table-c3-device-lvs-other.csv.
@@ -34395,7 +32406,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Min spacing ,
 no overlap, between metal3 and fuse center
 
-Layers involved: met4.fuse (71/17), met4 (71/20).
+All required layers: met4.fuse (71/17), met4 (71/20).
 
 Scope: For this five-metal flow, fuse:dg is met4.fuse (71/17); the fuse
 metal is met4, as defined in table-c3-device-lvs-other.csv.
@@ -34429,7 +32440,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Min spacing
 between fuse_contact to fuse_contact
 
-Layers involved: met4.fuse (71/17), met4 (71/20).
+All required layers: met4.fuse (71/17), met4 (71/20).
 
 Scope: For this five-metal flow, fuse:dg is met4.fuse (71/17); the fuse
 metal is met4, as defined in table-c3-device-lvs-other.csv.
@@ -34464,7 +32475,7 @@ Case no_overlap (not_coded): The separate no-overlap condition in the
 words is Boolean and needs no numeric figure. No configured deck
 implements it.
 
-Layers involved: met4.fuse (71/17), met4 (71/20).
+All required layers: met4.fuse (71/17), met4 (71/20).
 
 Scope: For this five-metal flow, fuse:dg is met4.fuse (71/17); the fuse
 metal is met4, as defined in table-c3-device-lvs-other.csv.
@@ -34498,7 +32509,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Spacing (no
 overlapping) between fuse center and Metal5
 
-Layers involved: met4.fuse (71/17), met4 (71/20).
+All required layers: met4.fuse (71/17), met4 (71/20).
 
 Scope: For this five-metal flow, fuse:dg is met4.fuse (71/17); the fuse
 metal is met4, as defined in table-c3-device-lvs-other.csv.
@@ -34530,9 +32541,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Manual merge
 if space is below minimum
 
-Layers involved: hvi (75/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: hvi (75/20).
 
 #### hvi.4
 
@@ -34557,9 +32566,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Hvi must not
 overlap tunm
 
-Layers involved: hvi (75/20), tunm (80/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: hvi (75/20), tunm (80/20).
 
 #### hvnwell.10
 
@@ -34592,11 +32599,10 @@ short the connectivity through resistors); Exempt HnWell with li nets
 tagged "lv_net" using text.dg and Hnwell connected to nwell overlapping
 :drc_tag:`areaid.hl`
 
-Layers involved: areaid.hl (81/63), nwell (64/20), text (83/44).
+All required layers: nwell (64/20).
 
-Areas involved: areaid.hl.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+Exemption contexts: li nets tagged lv_net using text.dg, nwell overlapping
+areaid.hl.
 
 #### hvntm.X.1
 
@@ -34623,9 +32629,7 @@ Case requirement (not_coded): No configured deck implements: Hvntm can be
 drawn inside HVI. Drawn layer will be OR-ed with the CL and rechecked for
 CLDRC
 
-Layers involved: hvi (75/20), hvntm (125/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: hvi (75/20), hvntm (125/20).
 
 #### hvntm.3
 
@@ -34656,11 +32660,9 @@ Case requirement (not_coded): No configured deck implements: Min.
 enclosure of (n+_diff inside Hvi) but not overlapping :drc_tag:`areaid.ce`
 by hvntm
 
-Layers involved: areaid.ce (81/2), hvi (75/20), hvntm (125/20).
+All required layers: hvi (75/20), diff (65/20).
 
-Areas involved: areaid.ce.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+Exemption contexts: inside areaid.ce.
 
 #### hvntm.4
 
@@ -34689,9 +32691,9 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Space, no
 overlap, between n+_diff outside Hvi and hvntm
 
-Layers involved: hvi (75/20), hvntm (125/20).
+All required layers: hvntm (125/20).
 
-Scope: The quoted words define scope, alternatives and exemptions.
+Exemption contexts: outside hvi.
 
 #### hvntm.5
 
@@ -34720,9 +32722,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Space, no
 overlap, between p+_diff and hvntm
 
-Layers involved: hvntm (125/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: hvntm (125/20).
 
 #### hvntm.6a
 
@@ -34752,9 +32752,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Space, no
 overlap, between p+_tap and hvntm (except along the diff-butting edge)
 
-Layers involved: diff (65/20), hvntm (125/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: diff (65/20), hvntm (125/20).
 
 #### hvntm.6b
 
@@ -34783,9 +32781,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Space, no
 overlap, between p+_tap and hvntm along the diff-butting edge
 
-Layers involved: diff (65/20), hvntm (125/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: diff (65/20), hvntm (125/20).
 
 #### hvntm.7
 
@@ -34814,9 +32810,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: hvntm must
 enclose ESD_nwell_tap inside hvi by atleast
 
-Layers involved: hvi (75/20), hvntm (125/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: hvi (75/20), hvntm (125/20).
 
 #### hvntm.9
 
@@ -34841,11 +32835,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Hvntm must
 not overlap :drc_tag:`areaid.ce`
 
-Layers involved: areaid.ce (81/2), hvntm (125/20).
-
-Areas involved: areaid.ce.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: areaid.ce (81/2), hvntm (125/20).
 
 #### hvntm.10
 
@@ -34870,9 +32860,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Hvntm must
 overlap hvi
 
-Layers involved: hvi (75/20), hvntm (125/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: hvi (75/20), hvntm (125/20).
 
 #### denmos.3
 
@@ -34899,12 +32887,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Min width of
 de_nFet_source overlapping poly
 
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44).
-
-Device classes involved: sky130_fd_pr__nfet_g5v0d16v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__nfet_g5v0d16v0.
 
 #### denmos.5
 
@@ -34931,12 +32914,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Min/Max
 extension of de_nFet_source over nwell
 
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44).
-
-Device classes involved: sky130_fd_pr__nfet_g5v0d16v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__nfet_g5v0d16v0.
 
 #### denmos.8
 
@@ -34961,12 +32939,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: 90 degree
 angles are not permitted for nwell overlapping de_nFET_drain
 
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44).
-
-Device classes involved: sky130_fd_pr__nfet_g5v0d16v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__nfet_g5v0d16v0.
 
 #### denmos.10
 
@@ -34993,12 +32966,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Min enclosure
 of de_nFet_drain by nwell
 
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44).
-
-Device classes involved: sky130_fd_pr__nfet_g5v0d16v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__nfet_g5v0d16v0.
 
 #### denmos.11
 
@@ -35025,12 +32993,9 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Min spacing
 between p+ tap and (nwell overlapping de_nFet_drain)
 
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44).
+All required layers: tap (65/44).
 
-Device classes involved: sky130_fd_pr__nfet_g5v0d16v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__nfet_g5v0d16v0.
 
 #### denmos.12
 
@@ -35057,12 +33022,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Min spacing
 between nwells overlapping de_nFET_drain
 
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44).
-
-Device classes involved: sky130_fd_pr__nfet_g5v0d16v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__nfet_g5v0d16v0.
 
 #### denmos.13
 
@@ -35089,12 +33049,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements:
 de_nFet_source must be enclosed by nsdm by
 
-Layers involved: diff (65/20), hvi (75/20), nsdm (93/44), nwell (64/20),
-poly (66/20), tap (65/44).
-
-Device classes involved: sky130_fd_pr__nfet_g5v0d16v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__nfet_g5v0d16v0.
 
 #### denmos.14
 
@@ -35121,14 +33076,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: nvhv FETs
 must be enclosed by :drc_tag:`areaid.mt`
 
-Layers involved: areaid.mt (81/10), diff (65/20), hvi (75/20), nwell
-(64/20), poly (66/20), tap (65/44).
-
-Areas involved: areaid.mt.
-
-Device classes involved: sky130_fd_pr__nfet_g5v0d16v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__nfet_g5v0d16v0.
 
 #### depmos.3
 
@@ -35155,12 +33103,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Min width of
 de_pFet_source overlapping poly
 
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44).
-
-Device classes involved: sky130_fd_pr__pfet_g5v0d16v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__pfet_g5v0d16v0.
 
 #### depmos.5
 
@@ -35187,12 +33130,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Min/Max
 extension of de_pFet_source beyond nwell
 
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44).
-
-Device classes involved: sky130_fd_pr__pfet_g5v0d16v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__pfet_g5v0d16v0.
 
 #### depmos.8
 
@@ -35218,12 +33156,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: 90 degree
 angles are not permitted for nwell hole overlapping de_pFET_drain
 
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44).
-
-Device classes involved: sky130_fd_pr__pfet_g5v0d16v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__pfet_g5v0d16v0.
 
 #### depmos.10
 
@@ -35250,12 +33183,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Min enclosure
 of de_pFet_drain by nwell hole
 
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44).
-
-Device classes involved: sky130_fd_pr__pfet_g5v0d16v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__pfet_g5v0d16v0.
 
 #### depmos.11
 
@@ -35282,12 +33210,9 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Min spacing
 between n+ tap and (nwell hole enclosing de_pFET_drain)
 
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-tap (65/44).
+All required layers: tap (65/44).
 
-Device classes involved: sky130_fd_pr__pfet_g5v0d16v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__pfet_g5v0d16v0.
 
 #### depmos.12
 
@@ -35314,12 +33239,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements:
 de_pFet_source must be enclosed by psdm by
 
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-psdm (94/20), tap (65/44).
-
-Device classes involved: sky130_fd_pr__pfet_g5v0d16v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__pfet_g5v0d16v0.
 
 #### depmos.13
 
@@ -35347,14 +33267,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: pvhv fets(
 except those with W/L = 5.0/0.66) must be enclosed by :drc_tag:`areaid.mt`
 
-Layers involved: areaid.mt (81/10), diff (65/20), hvi (75/20), nwell
-(64/20), poly (66/20), tap (65/44).
-
-Areas involved: areaid.mt.
-
-Device classes involved: sky130_fd_pr__pfet_g5v0d16v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__pfet_g5v0d16v0.
 
 #### extd.1
 
@@ -35379,11 +33292,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Difftap
 cannot straddle areaid:en
 
-Layers involved: areaid.en (81/57).
-
-Areas involved: areaid.en.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: areaid.en (81/57).
 
 #### extd.2
 
@@ -35409,11 +33318,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: DiffTap must
 have 2 or 3 coincident edges with areaid:en if enclosed by areaid:en
 
-Layers involved: areaid.en (81/57).
-
-Areas involved: areaid.en.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: areaid.en (81/57).
 
 #### extd.3
 
@@ -35438,11 +33343,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Poly must not
 be entirely overlapping difftap in areaid:en
 
-Layers involved: areaid.en (81/57), poly (66/20).
-
-Areas involved: areaid.en.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: areaid.en (81/57), poly (66/20).
 
 #### hv.X.1
 
@@ -35467,9 +33368,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: High voltage
 source/drain regions must be tagged by diff:hv
 
-Layers involved: diff (65/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: diff (65/20), hvi (75/20).
 
 #### hv.X.3
 
@@ -35506,9 +33405,8 @@ Case label_geometry (not_coded): The label-controlled geometric exception
 and its required feature membership are not implemented by the configured
 decks.
 
-Layers involved: diff (65/20), nwell (64/20), poly (66/20), text (83/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: diff (65/20), nwell (64/20), poly (66/20), text
+(83/44), hvi (75/20).
 
 #### hv.X.4
 
@@ -35534,9 +33432,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Any piece of
 layout that is shorted to hv_source/drain becomes a high voltage feature.
 
-Layers involved: diff (65/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: diff (65/20), hvi (75/20).
 
 #### hv.X.5
 
@@ -35566,9 +33462,8 @@ Case label_geometry (not_coded): The label-controlled geometric exception
 and its required feature membership are not implemented by the configured
 decks.
 
-Layers involved: diff (65/20), poly (66/20), text (83/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: diff (65/20), poly (66/20), text (83/44), hvi
+(75/20).
 
 #### hv.nwell.1
 
@@ -35596,9 +33491,8 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Min spacing
 of nwell tagged with text "shv_nwell" to any nwell on different nets
 
-Layers involved: diff (65/20), nwell (64/20), text (83/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: diff (65/20), nwell (64/20), text (83/44), hvi
+(75/20).
 
 #### hv.diff.1a
 
@@ -35627,9 +33521,7 @@ Case requirement (not_coded): No configured deck implements: Minimum
 hv_source/drain spacing to diff for edges of hv_source/drain and diff not
 butting tap
 
-Layers involved: diff (65/20), tap (65/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: diff (65/20), tap (65/44), hvi (75/20).
 
 #### hv.diff.1b
 
@@ -35658,9 +33550,7 @@ Case requirement (not_coded): No configured deck implements: Minimum
 spacing of (n+/p+ diff resistors and diodes) connected to hv_source/drain
 to diff
 
-Layers involved: diff (65/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: diff (65/20), hvi (75/20).
 
 #### hv.diff.2
 
@@ -35689,9 +33579,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Minimum
 spacing of nwell connected to hv_source/drain to n+ diff
 
-Layers involved: diff (65/20), nwell (64/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: diff (65/20), nwell (64/20), hvi (75/20).
 
 #### hv.diff.3a
 
@@ -35718,9 +33606,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Minimum n+
 hv_source/drain spacing to nwell
 
-Layers involved: diff (65/20), nwell (64/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: diff (65/20), nwell (64/20), hvi (75/20).
 
 #### hv.diff.3b
 
@@ -35749,9 +33635,7 @@ Case requirement (not_coded): No configured deck implements: Minimum
 spacing of (n+ diff resistors and diodes) connected to hv_source/drain to
 nwell
 
-Layers involved: diff (65/20), nwell (64/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: diff (65/20), nwell (64/20), hvi (75/20).
 
 #### hv.poly.1
 
@@ -35780,9 +33664,8 @@ feature hvPoly (including hv poly resistors) can be drawn over only one
 diff region and is not allowed to cross nwell boundary except (1) as
 allowed in rule .X.3 and (2) nwell hole boundary in depmos
 
-Layers involved: diff (65/20), nwell (64/20), poly (66/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: diff (65/20), nwell (64/20), poly (66/20), hvi
+(75/20).
 
 #### hv.poly.2
 
@@ -35811,9 +33694,7 @@ Case requirement (not_coded): No configured deck implements: Min spacing
 of hvPoly (including hv poly resistor) on field to diff (diff butting
 hvPoly are excluded)
 
-Layers involved: diff (65/20), poly (66/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: diff (65/20), poly (66/20), hvi (75/20).
 
 #### hv.poly.3
 
@@ -35842,9 +33723,8 @@ Case requirement (not_coded): No configured deck implements: Min spacing
 of hvPoly (including hv poly resistor) on field to n-well (exempt poly
 stradding nwell in a denmos/depmos)
 
-Layers involved: diff (65/20), nwell (64/20), poly (66/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: diff (65/20), nwell (64/20), poly (66/20), hvi
+(75/20).
 
 #### hv.poly.4
 
@@ -35873,9 +33753,8 @@ Case requirement (not_coded): No configured deck implements: Enclosure of
 hvPoly (including hv poly resistor) on field by n-well (exempt poly
 stradding nwell in a denmos/depmos)
 
-Layers involved: diff (65/20), nwell (64/20), poly (66/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: diff (65/20), nwell (64/20), poly (66/20), hvi
+(75/20).
 
 #### hv.poly.6a
 
@@ -35904,9 +33783,7 @@ Case requirement (not_coded): No configured deck implements: Min extension
 of poly beyond hvFET_gate (exempt poly extending beyond diff along the S/D
 direction in a denmos/depmos)
 
-Layers involved: diff (65/20), poly (66/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: diff (65/20), poly (66/20), hvi (75/20).
 
 #### hv.poly.6b
 
@@ -35935,9 +33812,7 @@ Case requirement (not_coded): No configured deck implements: Extension of
 hv poly beyond FET_gate (including hvFET_gate; exempt poly extending
 beyond diff along the S/D direction in a denmos/depmos)
 
-Layers involved: diff (65/20), poly (66/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: diff (65/20), poly (66/20), hvi (75/20).
 
 #### hv.poly.8
 
@@ -35962,9 +33837,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Any poly gate
 abutting hv_source/drain becomes a hvFET_gate
 
-Layers involved: diff (65/20), poly (66/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: diff (65/20), poly (66/20), hvi (75/20).
 
 #### uhvi.1.-
 
@@ -35993,11 +33866,9 @@ straddle or layer-prohibition predicate; no numeric figure is needed. No
 configured deck implements this predicate, including its quoted
 exemptions.
 
-Layers involved: diff (65/20), tap (65/44), uhvi (74/22).
+All required layers: uhvi (74/22).
 
-Areas involved: UHVI.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+At least one of: diff (65/20), tap (65/44).
 
 #### uhvi.2.-
 
@@ -36026,11 +33897,7 @@ straddle or layer-prohibition predicate; no numeric figure is needed. No
 configured deck implements this predicate, including its quoted
 exemptions.
 
-Layers involved: poly (66/20), uhvi (74/22).
-
-Areas involved: UHVI.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: poly (66/20), uhvi (74/22).
 
 #### uhvi.3.-
 
@@ -36059,11 +33926,9 @@ straddle or layer-prohibition predicate; no numeric figure is needed. No
 configured deck implements this predicate, including its quoted
 exemptions.
 
-Layers involved: pwbm (19/44), uhvi (74/22).
+All required layers: pwbm (19/44), uhvi (74/22).
 
-Areas involved: areaid.lw, UHVI.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+Exemption contexts: inside areaid.lw.
 
 #### uhvi.4.-
 
@@ -36092,11 +33957,7 @@ straddle or layer-prohibition predicate; no numeric figure is needed. No
 configured deck implements this predicate, including its quoted
 exemptions.
 
-Layers involved: uhvi (74/22).
-
-Areas involved: UHVI.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: dnwell (64/18), uhvi (74/22).
 
 #### uhvi.5.-
 
@@ -36125,11 +33986,9 @@ straddle or layer-prohibition predicate; no numeric figure is needed. No
 configured deck implements this predicate, including its quoted
 exemptions.
 
-Layers involved: uhvi (74/22).
+All required layers: uhvi (74/22).
 
-Areas involved: areaid.ext, UHVI.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required areas: areaid.ext.
 
 #### uhvi.6.-
 
@@ -36158,11 +34017,7 @@ straddle or layer-prohibition predicate; no numeric figure is needed. No
 configured deck implements this predicate, including its quoted
 exemptions.
 
-Layers involved: dnwell (64/18), uhvi (74/22).
-
-Areas involved: UHVI.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: dnwell (64/18), uhvi (74/22).
 
 #### uhvi.10.-
 
@@ -36191,9 +34046,7 @@ straddle or layer-prohibition predicate; no numeric figure is needed. No
 configured deck implements this predicate, including its quoted
 exemptions.
 
-Layers involved: uhvi (74/22).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: uhvi (74/22).
 
 #### ulvt-.1
 
@@ -36223,9 +34076,7 @@ straddle or layer-prohibition predicate; no numeric figure is needed. No
 configured deck implements this predicate, including its quoted
 exemptions.
 
-Areas involved: areaid.low_vt.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required areas: areaid.low_vt.
 
 #### ulvt-.2
 
@@ -36255,11 +34106,9 @@ straddle or layer-prohibition predicate; no numeric figure is needed. No
 configured deck implements this predicate, including its quoted
 exemptions.
 
-Layers involved: pwbm (19/44).
+All required layers: pwbm (19/44).
 
-Areas involved: areaid.low_vt.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required areas: areaid.low_vt.
 
 #### ulvt-.3
 
@@ -36288,11 +34137,9 @@ straddle or layer-prohibition predicate; no numeric figure is needed. No
 configured deck implements this predicate, including its quoted
 exemptions.
 
-Layers involved: uhvi (74/22).
+All required layers: uhvi (74/22).
 
-Areas involved: areaid.low_vt, UHVI.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required areas: areaid.low_vt.
 
 #### vhvi.vhv.5
 
@@ -36322,11 +34169,9 @@ that is not a part of a drain-extended device (i.e., diff not areaid:en)
 must not be on the same net as VHVSourceDrain. Only diffusion inside
 :drc_tag:`areaid.ed` and LV diffusion tagged with vhvi:dg are exempted.
 
-Layers involved: areaid.ed (81/19), diff (65/20), vhvi (74/21).
+All required layers: diff (65/20), vhvi (74/21).
 
-Areas involved: areaid.ed, areaid.en.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+Exemption contexts: inside areaid.en, inside areaid.ed.
 
 #### vhvi.1.-
 
@@ -36353,9 +34198,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Min width of
 vhvi:dg
 
-Layers involved: vhvi (74/21).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: vhvi (74/21).
 
 #### vhvi.2.-
 
@@ -36380,11 +34223,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Vhvi:dg
 cannot overlap areaid:ce
 
-Layers involved: vhvi (74/21).
-
-Areas involved: areaid.ce.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: vhvi (74/21), areaid.ce (81/2).
 
 #### vhvi.3.-
 
@@ -36409,9 +34248,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: VHVGate must
 overlap hvi:dg
 
-Layers involved: hvi (75/20), vhvi (74/21).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: hvi (75/20), vhvi (74/21).
 
 #### vhvi.4.-
 
@@ -36438,9 +34275,7 @@ Case requirement (not_coded): No configured deck implements: Poly
 connected to the same net as a VHVSourceDrain must be tagged with vhvi:dg
 layer
 
-Layers involved: poly (66/20), vhvi (74/21).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: poly (66/20), vhvi (74/21).
 
 #### vhvi.5.-
 
@@ -36465,9 +34300,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Vhvi:dg
 cannot straddle VHVSourceDrain
 
-Layers involved: vhvi (74/21).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: vhvi (74/21).
 
 #### vhvi.6.-
 
@@ -36492,9 +34325,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Vhvi:dg
 overlapping VHVSourceDrain must not overlap poly
 
-Layers involved: poly (66/20), vhvi (74/21).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: poly (66/20), vhvi (74/21).
 
 #### vhvi.7.-
 
@@ -36519,9 +34350,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Vhvi:dg
 cannot straddle VHVPoly
 
-Layers involved: vhvi (74/21).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: vhvi (74/21).
 
 #### vhvi.8.-
 
@@ -36551,9 +34380,9 @@ Case requirement (not_coded): No configured deck implements: Min space
 between nwell tagged with vhvi:dg and deep nwell, nwell, or n+diff on a
 separate net (except for n+diff overlapping nwell tagged with vhvi:dg).
 
-Layers involved: diff (65/20), nwell (64/20), vhvi (74/21).
+All required layers: nwell (64/20), vhvi (74/21).
 
-Scope: The quoted words define scope, alternatives and exemptions.
+Exemption contexts: n+ diff overlapping nwell tagged with vhvi.
 
 #### pwres.2.-
 
@@ -36580,12 +34409,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Min/Max width
 of pwell resistor
 
-Layers involved: dnwell (64/18), li1 (67/20), licon1 (66/44), mcon
-(67/44), met1 (68/20), nwell (64/20), pwell (64/13), tap (65/44).
-
-Device classes involved: sky130_fd_pr__res_iso_pw.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__res_iso_pw.
 
 #### pwres.3.-
 
@@ -36612,12 +34436,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Min length of
 pwell resistor
 
-Layers involved: dnwell (64/18), li1 (67/20), licon1 (66/44), mcon
-(67/44), met1 (68/20), nwell (64/20), pwell (64/13), tap (65/44).
-
-Device classes involved: sky130_fd_pr__res_iso_pw.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__res_iso_pw.
 
 #### pwres.4.-
 
@@ -36644,12 +34463,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Max length of
 pwell resistor
 
-Layers involved: dnwell (64/18), li1 (67/20), licon1 (66/44), mcon
-(67/44), met1 (68/20), nwell (64/20), pwell (64/13), tap (65/44).
-
-Device classes involved: sky130_fd_pr__res_iso_pw.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__res_iso_pw.
 
 #### pwres.5.-
 
@@ -36676,12 +34490,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Min/Max
 spacing of tap inside the pwell resistor to nwell
 
-Layers involved: dnwell (64/18), li1 (67/20), licon1 (66/44), mcon
-(67/44), met1 (68/20), nwell (64/20), pwell (64/13), tap (65/44).
-
-Device classes involved: sky130_fd_pr__res_iso_pw.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__res_iso_pw.
 
 #### pwres.6.-
 
@@ -36708,12 +34517,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Min/Max width
 of tap inside the pwell resistor
 
-Layers involved: dnwell (64/18), li1 (67/20), licon1 (66/44), mcon
-(67/44), met1 (68/20), nwell (64/20), pwell (64/13), tap (65/44).
-
-Device classes involved: sky130_fd_pr__res_iso_pw.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__res_iso_pw.
 
 #### pwres.7a.-
 
@@ -36738,12 +34542,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Every
 pwres_terminal must enclose 12 licon1
 
-Layers involved: dnwell (64/18), li1 (67/20), licon1 (66/44), mcon
-(67/44), met1 (68/20), nwell (64/20), pwell (64/13), tap (65/44).
-
-Device classes involved: sky130_fd_pr__res_iso_pw.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__res_iso_pw.
 
 #### pwres.7b.-
 
@@ -36768,12 +34567,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Every
 pwres_terminal must enclose 12 mcons if routed through metal1
 
-Layers involved: dnwell (64/18), li1 (67/20), licon1 (66/44), mcon
-(67/44), met1 (68/20), nwell (64/20), pwell (64/13), tap (65/44).
-
-Device classes involved: sky130_fd_pr__res_iso_pw.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__res_iso_pw.
 
 #### pwres.8.-
 
@@ -36798,13 +34592,9 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Diff or poly
 is not allowed in the pwell resistor.
 
-Layers involved: diff (65/20), dnwell (64/18), li1 (67/20), licon1
-(66/44), mcon (67/44), met1 (68/20), nwell (64/20), poly (66/20), pwell
-(64/13), tap (65/44).
+All required device classes: sky130_fd_pr__res_iso_pw.
 
-Device classes involved: sky130_fd_pr__res_iso_pw.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+At least one of: diff (65/20), poly (66/20).
 
 #### pwres.10.-
 
@@ -36829,12 +34619,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: The res layer
 must abut pwres_terminal on opposite and parallel edges
 
-Layers involved: dnwell (64/18), li1 (67/20), licon1 (66/44), mcon
-(67/44), met1 (68/20), nwell (64/20), pwell (64/13), tap (65/44).
-
-Device classes involved: sky130_fd_pr__res_iso_pw.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__res_iso_pw.
 
 #### pwres.11.-
 
@@ -36861,12 +34646,7 @@ Case requirement (not_coded): No configured deck implements: The res layer
 must abut nwell on opposite and parallel edges not checked in Rule
 pwres.10
 
-Layers involved: dnwell (64/18), li1 (67/20), licon1 (66/44), mcon
-(67/44), met1 (68/20), nwell (64/20), pwell (64/13), tap (65/44).
-
-Device classes involved: sky130_fd_pr__res_iso_pw.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__res_iso_pw.
 
 #### rfdiode.1.-
 
@@ -36891,11 +34671,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Only 90
 degrees allowed for :drc_tag:`areaid.re`
 
-Layers involved: areaid.re (81/125).
-
-Areas involved: areaid.re.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: areaid.re (81/125).
 
 #### rfdiode.2.-
 
@@ -36921,11 +34697,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements:
 :drc_tag:`areaid.re` must be coincident with nwell for the rf nwell diode
 
-Layers involved: areaid.re (81/125), nwell (64/20).
-
-Areas involved: areaid.re.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: areaid.re (81/125), nwell (64/20).
 
 #### rfdiode.3.-
 
@@ -36954,12 +34726,8 @@ Case requirement (not_coded): No configured deck implements:
 for the rf pwell-deep nwell diode Allowed PNP layout Layout: pnppar
 Allowed NPN layout Layout: npnpar1x1
 
-Layers involved: areaid.re (81/125), npn (82/20), nwell (64/20), pnp
+All required layers: areaid.re (81/125), npn (82/20), nwell (64/20), pnp
 (82/44), pwell (64/13).
-
-Areas involved: areaid.re.
-
-Scope: The quoted words define scope, alternatives and exemptions.
 
 #### x.18b
 
@@ -36986,9 +34754,7 @@ Case requirement (not_coded): No configured deck implements: r326: 0.42
 min. enclosure of capm by moduleCutAREA; r328: 0.42 min. enclosure of
 cap2m by moduleCutAREA
 
-Layers involved: cap2m (97/44), capm (89/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: cap2m (97/44), capm (89/44).
 
 #### x.18a
 
@@ -37013,9 +34779,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: r327: 0.42
 min. spacing of moduleCutAREA & cap2m
 
-Layers involved: cap2m (97/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: cap2m (97/44).
 
 #### ulvt.3
 
@@ -37044,11 +34808,9 @@ straddle or layer-prohibition predicate; no numeric figure is needed. No
 configured deck implements this predicate, including its quoted
 exemptions.
 
-Layers involved: uhvi (74/22).
+All required layers: uhvi (74/22).
 
-Areas involved: areaid.low_vt, UHVI.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required areas: areaid.low_vt.
 
 Interpretation: Form of ledger entry p055-ulvt-_dotdash.csv:4 (ulvt-.3).
 The errors.csv words above retain the individual layer and case; coverage
@@ -37080,9 +34842,7 @@ predicates; none implements this requirement.
 Case remaining_geometry (not_coded): Drawn nsdm/psdm enclosure of diff by
 0.125 um
 
-Layers involved: diff (65/20), nsdm (93/44), psdm (94/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: diff (65/20), nsdm (93/44), psdm (94/20).
 
 Interpretation: Form of ledger entry p032-n_psd_dotdash.csv:5 (n/psd.5a).
 The errors.csv words above retain the individual layer and case; coverage
@@ -37116,9 +34876,7 @@ predicates; none implements this requirement.
 Case remaining_geometry (not_coded): Drawn nsdm/psdm enclosure of tap by
 0.125 um
 
-Layers involved: nsdm (93/44), psdm (94/20), tap (65/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: nsdm (93/44), psdm (94/20), tap (65/44).
 
 Interpretation: Form of ledger entry p032-n_psd_dotdash.csv:6 (n/psd.5b).
 The errors.csv words above retain the individual layer and case; coverage
@@ -37149,9 +34907,7 @@ predicates; none implements this requirement.
 
 Case remaining_geometry (not_coded): Drawn nsdm area (0.265 um^2)
 
-Layers involved: nsdm (93/44), psdm (94/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: nsdm (93/44), psdm (94/20).
 
 Interpretation: Form of ledger entry p032-n_psd_dotdash.csv:11
 (n/psd.10a). The errors.csv words above retain the individual layer and
@@ -37183,9 +34939,7 @@ predicates; none implements this requirement.
 Case remaining_geometry (not_coded): Area of holes in nsdm/psdm (0.265
 um^2)
 
-Layers involved: nsdm (93/44), psdm (94/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: nsdm (93/44), psdm (94/20).
 
 Interpretation: Form of ledger entry p032-n_psd_dotdash.csv:13 (n/psd.11).
 The errors.csv words above retain the individual layer and case; coverage
@@ -37217,11 +34971,7 @@ Case unchecked_scope (not_coded): No configured check implementing all of
 these core-area cases and figures was found; the source reading below
 records any generic stricter subchecks.
 
-Layers involved: nsdm (93/44), tap (65/44).
-
-Areas involved: areaid.ce.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: nsdm (93/44), tap (65/44), areaid.ce (81/2).
 
 #### psd.5a
 
@@ -37247,9 +34997,7 @@ predicates; none implements this requirement.
 Case remaining_geometry (not_coded): Drawn nsdm/psdm enclosure of diff by
 0.125 um
 
-Layers involved: diff (65/20), nsdm (93/44), psdm (94/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: diff (65/20), nsdm (93/44), psdm (94/20).
 
 Interpretation: Form of ledger entry p032-n_psd_dotdash.csv:5 (n/psd.5a).
 The errors.csv words above retain the individual layer and case; coverage
@@ -37283,9 +35031,7 @@ predicates; none implements this requirement.
 Case remaining_geometry (not_coded): Drawn nsdm/psdm enclosure of tap by
 0.125 um
 
-Layers involved: nsdm (93/44), psdm (94/20), tap (65/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: nsdm (93/44), psdm (94/20), tap (65/44).
 
 Interpretation: Form of ledger entry p032-n_psd_dotdash.csv:6 (n/psd.5b).
 The errors.csv words above retain the individual layer and case; coverage
@@ -37316,9 +35062,7 @@ predicates; none implements this requirement.
 
 Case remaining_geometry (not_coded): Drawn psdm area (0.255 um^2)
 
-Layers involved: nsdm (93/44), psdm (94/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: nsdm (93/44), psdm (94/20).
 
 Interpretation: Form of ledger entry p032-n_psd_dotdash.csv:12
 (n/psd.10b). The errors.csv words above retain the individual layer and
@@ -37350,9 +35094,7 @@ predicates; none implements this requirement.
 Case remaining_geometry (not_coded): Area of holes in nsdm/psdm (0.265
 um^2)
 
-Layers involved: nsdm (93/44), psdm (94/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: nsdm (93/44), psdm (94/20).
 
 Interpretation: Form of ledger entry p032-n_psd_dotdash.csv:13 (n/psd.11).
 The errors.csv words above retain the individual layer and case; coverage
@@ -37384,11 +35126,7 @@ Case unchecked_scope (not_coded): No configured check implementing all of
 these core-area cases and figures was found; the source reading below
 records any generic stricter subchecks.
 
-Layers involved: psdm (94/20), tap (65/44).
-
-Areas involved: areaid.ce.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: psdm (94/20), tap (65/44), areaid.ce (81/2).
 
 #### nwell.10
 
@@ -37418,11 +35156,7 @@ short the connectivity through resistors); Exempt HnWell with li nets
 tagged "lv_net" using text.dg and Hnwell connected to nwell overlapping
 :drc_tag:`areaid.hl`
 
-Layers involved: areaid.hl (81/63), nwell (64/20), text (83/44).
-
-Areas involved: areaid.hl.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: areaid.hl (81/63), nwell (64/20), text (83/44).
 
 Interpretation: Form of ledger entry p047-hvnwell_dotdash.csv:4
 (hvnwell.10). The errors.csv words above retain the individual layer and
@@ -37456,9 +35190,9 @@ predicates; none implements this requirement.
 
 Case remaining_geometry (not_coded): Dummy-poly L unchecked
 
-Layers involved: poly (66/20), text (83/44).
+All required layers: poly (66/20), text (83/44).
 
-Device classes involved: sky130_fd_pr__esd_nfet_01v8,
+At least one of: sky130_fd_pr__esd_nfet_01v8,
 sky130_fd_pr__esd_nfet_g5v0d10v5, sky130_fd_pr__esd_nfet_g5v0d10v5_nvt,
 sky130_fd_pr__esd_pfet_g5v0d10v5, sky130_fd_pr__nfet_01v8,
 sky130_fd_pr__nfet_01v8_lvt, sky130_fd_pr__nfet_03v3_nvt,
@@ -37575,9 +35309,7 @@ predicates; none implements this requirement.
 Case remaining_geometry (not_coded): The configured decks do not code this
 requirement.
 
-Layers involved: diff (65/20), tap (65/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: diff (65/20), tap (65/44).
 
 Interpretation: Form of ledger entry p026-difftap_dotdash.csv:16
 (difftap.13). The errors.csv words above retain the individual layer and
@@ -37608,9 +35340,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: r770:
 "licon1" in periphery must be enclosed by li1
 
-Layers involved: li1 (67/20), licon1 (66/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: li1 (67/20), licon1 (66/44).
 
 #### ct.c1
 
@@ -37636,11 +35366,7 @@ Case unchecked_scope (not_coded): No configured check implementing all of
 these core-area cases and figures was found; the source reading below
 records any generic stricter subchecks.
 
-Layers involved: li1 (67/20), mcon (67/44).
-
-Areas involved: areaid.ce.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: li1 (67/20), mcon (67/44), areaid.ce (81/2).
 
 #### m1.c1
 
@@ -37666,11 +35392,7 @@ Case unchecked_scope (not_coded): No configured check implementing all of
 these core-area cases and figures was found; the source reading below
 records any generic stricter subchecks.
 
-Layers involved: mcon (67/44), met1 (68/20).
-
-Areas involved: areaid.ce.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: mcon (67/44), met1 (68/20), areaid.ce (81/2).
 
 #### viatop.1
 
@@ -37700,14 +35422,7 @@ Case unchecked_scope (not_coded): No ViaTop module or input purpose is
 implemented in the configured sky130A five-metal decks. The documented
 0.42 um ViaTop must not be confused with 0.8 um VIA4.
 
-Scope: The quoted words define scope, alternatives and exemptions. ViaTop
-is the process-specific top-via module named by errors.csv. Its GDS pair
-is not published for this selected five-metal configuration; it is not
-identified with VIA4.
-
-No feature prerequisite: This requirement concerns viatop process or
-device information; its words define the feature prerequisite without a
-published GDS pair.
+All required layers: viatop (72/44).
 
 #### viatop.2
 
@@ -37736,14 +35451,7 @@ Case unchecked_scope (not_coded): No ViaTop module or input purpose is
 implemented in the configured sky130A five-metal decks. The documented
 0.42 um ViaTop must not be confused with 0.8 um VIA4.
 
-Scope: The quoted words define scope, alternatives and exemptions. ViaTop
-is the process-specific top-via module named by errors.csv. Its GDS pair
-is not published for this selected five-metal configuration; it is not
-identified with VIA4.
-
-No feature prerequisite: This requirement concerns viatop process or
-device information; its words define the feature prerequisite without a
-published GDS pair.
+All required layers: viatop (72/44).
 
 #### viatop.3
 
@@ -37772,14 +35480,7 @@ Case unchecked_scope (not_coded): No ViaTop module or input purpose is
 implemented in the configured sky130A five-metal decks. The documented
 0.42 um ViaTop must not be confused with 0.8 um VIA4.
 
-Scope: The quoted words define scope, alternatives and exemptions. ViaTop
-is the process-specific top-via module named by errors.csv. Its GDS pair
-is not published for this selected five-metal configuration; it is not
-identified with VIA4.
-
-No feature prerequisite: This requirement concerns viatop process or
-device information; its words define the feature prerequisite without a
-published GDS pair.
+All required layers: viatop (72/44).
 
 #### viatop.4
 
@@ -37809,12 +35510,7 @@ Case unchecked_scope (not_coded): No ViaTop module or input purpose is
 implemented in the configured sky130A five-metal decks. The documented
 0.42 um ViaTop must not be confused with 0.8 um VIA4.
 
-Layers involved: met5 (72/20).
-
-Scope: The quoted words define scope, alternatives and exemptions. ViaTop
-is the process-specific top-via module named by errors.csv. Its GDS pair
-is not published for this selected five-metal configuration; it is not
-identified with VIA4.
+All required layers: met5 (72/20), viatop (72/44).
 
 #### viatop.5
 
@@ -37843,12 +35539,7 @@ Case unchecked_scope (not_coded): No ViaTop module or input purpose is
 implemented in the configured sky130A five-metal decks. The documented
 0.42 um ViaTop must not be confused with 0.8 um VIA4.
 
-Layers involved: pad (76/20).
-
-Scope: The quoted words define scope, alternatives and exemptions. ViaTop
-is the process-specific top-via module named by errors.csv. Its GDS pair
-is not published for this selected five-metal configuration; it is not
-identified with VIA4.
+All required layers: pad (76/20), viatop (72/44).
 
 #### viatop.6
 
@@ -37877,12 +35568,7 @@ Case unchecked_scope (not_coded): No ViaTop module or input purpose is
 implemented in the configured sky130A five-metal decks. The documented
 0.42 um ViaTop must not be confused with 0.8 um VIA4.
 
-Layers involved: pad (76/20).
-
-Scope: The quoted words define scope, alternatives and exemptions. ViaTop
-is the process-specific top-via module named by errors.csv. Its GDS pair
-is not published for this selected five-metal configuration; it is not
-identified with VIA4.
+All required layers: pad (76/20), viatop (72/44).
 
 #### pwde.6
 
@@ -37913,11 +35599,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Min enclosure
 of pwdem:dg by deep nwell inside UHVI
 
-Layers involved: nwell (64/20), pwde (124/20), uhvi (74/22).
-
-Areas involved: UHVI.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: nwell (64/20), pwde (124/20), uhvi (74/22).
 
 Interpretation: Form of ledger entry p022-pwdem_dotdash.csv:7 (pwdem.6).
 The errors.csv words above retain the individual layer and case; coverage
@@ -37952,11 +35634,7 @@ straddle or layer-prohibition predicate; no numeric figure is needed. No
 configured deck implements this predicate, including its quoted
 exemptions.
 
-Layers involved: dnwell (64/18), uhvi (74/22).
-
-Areas involved: UHVI.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: dnwell (64/18), uhvi (74/22).
 
 Interpretation: Form of ledger entry p055-uhvi_dotdash_dotdash.csv:7
 (uhvi.6.-). The errors.csv words above retain the individual layer and
@@ -37991,11 +35669,7 @@ straddle or layer-prohibition predicate; no numeric figure is needed. No
 configured deck implements this predicate, including its quoted
 exemptions.
 
-Layers involved: poly (66/20), uhvi (74/22).
-
-Areas involved: UHVI.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: poly (66/20), uhvi (74/22).
 
 Interpretation: Form of ledger entry p055-uhvi_dotdash_dotdash.csv:3
 (uhvi.2.-). The errors.csv words above retain the individual layer and
@@ -38030,11 +35704,9 @@ straddle or layer-prohibition predicate; no numeric figure is needed. No
 configured deck implements this predicate, including its quoted
 exemptions.
 
-Layers involved: pwbm (19/44), uhvi (74/22).
+All required layers: pwbm (19/44), uhvi (74/22).
 
-Areas involved: areaid.lw, UHVI.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+Exemption contexts: inside areaid.lw.
 
 Interpretation: Form of ledger entry p055-uhvi_dotdash_dotdash.csv:4
 (uhvi.3.-). The errors.csv words above retain the individual layer and
@@ -38070,12 +35742,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Min/Max width
 of pwell resistor
 
-Layers involved: dnwell (64/18), li1 (67/20), licon1 (66/44), mcon
-(67/44), met1 (68/20), nwell (64/20), pwell (64/13), tap (65/44).
-
-Device classes involved: sky130_fd_pr__res_iso_pw.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__res_iso_pw.
 
 Interpretation: Form of ledger entry p056-pwres_dotdash_dotdash.csv:3
 (pwres.2.-). The errors.csv words above retain the individual layer and
@@ -38112,12 +35779,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Min/Max
 spacing of tap inside the pwell resistor to nwell
 
-Layers involved: dnwell (64/18), li1 (67/20), licon1 (66/44), mcon
-(67/44), met1 (68/20), nwell (64/20), pwell (64/13), tap (65/44).
-
-Device classes involved: sky130_fd_pr__res_iso_pw.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__res_iso_pw.
 
 Interpretation: Form of ledger entry p056-pwres_dotdash_dotdash.csv:6
 (pwres.5.-). The errors.csv words above retain the individual layer and
@@ -38151,12 +35813,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Min/Max width
 of tap inside the pwell resistor
 
-Layers involved: dnwell (64/18), li1 (67/20), licon1 (66/44), mcon
-(67/44), met1 (68/20), nwell (64/20), pwell (64/13), tap (65/44).
-
-Device classes involved: sky130_fd_pr__res_iso_pw.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__res_iso_pw.
 
 Interpretation: Form of ledger entry p056-pwres_dotdash_dotdash.csv:7
 (pwres.6.-). The errors.csv words above retain the individual layer and
@@ -38187,12 +35844,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Every
 pwres_terminal must enclose 12 licon1
 
-Layers involved: dnwell (64/18), li1 (67/20), licon1 (66/44), mcon
-(67/44), met1 (68/20), nwell (64/20), pwell (64/13), tap (65/44).
-
-Device classes involved: sky130_fd_pr__res_iso_pw.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__res_iso_pw.
 
 Interpretation: Form of ledger entry p056-pwres_dotdash_dotdash.csv:8
 (pwres.7a.-). The errors.csv words above retain the individual layer and
@@ -38223,12 +35875,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Every
 pwres_terminal must enclose 12 mcons if routed through metal1
 
-Layers involved: dnwell (64/18), li1 (67/20), licon1 (66/44), mcon
-(67/44), met1 (68/20), nwell (64/20), pwell (64/13), tap (65/44).
-
-Device classes involved: sky130_fd_pr__res_iso_pw.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__res_iso_pw.
 
 Interpretation: Form of ledger entry p056-pwres_dotdash_dotdash.csv:9
 (pwres.7b.-). The errors.csv words above retain the individual layer and
@@ -38259,13 +35906,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Diff or poly
 is not allowed in the pwell resistor.
 
-Layers involved: diff (65/20), dnwell (64/18), li1 (67/20), licon1
-(66/44), mcon (67/44), met1 (68/20), nwell (64/20), poly (66/20), pwell
-(64/13), tap (65/44).
-
-Device classes involved: sky130_fd_pr__res_iso_pw.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__res_iso_pw.
 
 Interpretation: Form of ledger entry p056-pwres_dotdash_dotdash.csv:10
 (pwres.8.-). The errors.csv words above retain the individual layer and
@@ -38296,13 +35937,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Diff or poly
 is not allowed in the pwell resistor.
 
-Layers involved: diff (65/20), dnwell (64/18), li1 (67/20), licon1
-(66/44), mcon (67/44), met1 (68/20), nwell (64/20), poly (66/20), pwell
-(64/13), tap (65/44).
-
-Device classes involved: sky130_fd_pr__res_iso_pw.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__res_iso_pw.
 
 Interpretation: Form of ledger entry p056-pwres_dotdash_dotdash.csv:10
 (pwres.8.-). The errors.csv words above retain the individual layer and
@@ -38334,12 +35969,7 @@ Case requirement (not_coded): No configured deck implements: The res layer
 must abut nwell on opposite and parallel edges not checked in Rule
 pwres.10
 
-Layers involved: dnwell (64/18), li1 (67/20), licon1 (66/44), mcon
-(67/44), met1 (68/20), nwell (64/20), pwell (64/13), tap (65/44).
-
-Device classes involved: sky130_fd_pr__res_iso_pw.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__res_iso_pw.
 
 Interpretation: Form of ledger entry p056-pwres_dotdash_dotdash.csv:13
 (pwres.11.-). The errors.csv words above retain the individual layer and
@@ -38370,12 +36000,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: The res layer
 must abut pwres_terminal on opposite and parallel edges
 
-Layers involved: dnwell (64/18), li1 (67/20), licon1 (66/44), mcon
-(67/44), met1 (68/20), nwell (64/20), pwell (64/13), tap (65/44).
-
-Device classes involved: sky130_fd_pr__res_iso_pw.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__res_iso_pw.
 
 Interpretation: Form of ledger entry p056-pwres_dotdash_dotdash.csv:12
 (pwres.10.-). The errors.csv words above retain the individual layer and
@@ -38406,11 +36031,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Only 90
 degrees allowed for :drc_tag:`areaid.re`
 
-Layers involved: areaid.re (81/125).
-
-Areas involved: areaid.re.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: areaid.re (81/125).
 
 Interpretation: Form of ledger entry p057-rfdiode_dotdash_dotdash.csv:2
 (rfdiode.1.-). The errors.csv words above retain the individual layer and
@@ -38441,11 +36062,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements:
 :drc_tag:`areaid.re` must be coincident with nwell for the rf nwell diode
 
-Layers involved: areaid.re (81/125), nwell (64/20).
-
-Areas involved: areaid.re.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: areaid.re (81/125), nwell (64/20).
 
 Interpretation: Form of ledger entry p057-rfdiode_dotdash_dotdash.csv:3
 (rfdiode.2.-). The errors.csv words above retain the individual layer and
@@ -38479,12 +36096,8 @@ Case requirement (not_coded): No configured deck implements:
 for the rf pwell-deep nwell diode Allowed PNP layout Layout: pnppar
 Allowed NPN layout Layout: npnpar1x1
 
-Layers involved: areaid.re (81/125), npn (82/20), nwell (64/20), pnp
+All required layers: areaid.re (81/125), npn (82/20), nwell (64/20), pnp
 (82/44), pwell (64/13).
-
-Areas involved: areaid.re.
-
-Scope: The quoted words define scope, alternatives and exemptions.
 
 Interpretation: Form of ledger entry p057-rfdiode_dotdash_dotdash.csv:4
 (rfdiode.3.-). The errors.csv words above retain the individual layer and
@@ -38517,9 +36130,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Ncm
 overlapping core cannot overlap N+diff in periphery
 
-Layers involved: diff (65/20), ncm (92/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: diff (65/20), ncm (92/44).
 
 Interpretation: Form of ledger entry p025-ncm_dotdash.csv:3 (ncm.X.3). The
 errors.csv words above retain the individual layer and case; coverage is
@@ -38553,11 +36164,7 @@ Case unchecked_scope (not_coded): No configured check implementing all of
 these core-area cases and figures was found; the source reading below
 records any generic stricter subchecks.
 
-Layers involved: ncm (92/44).
-
-Areas involved: areaid.ce.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: ncm (92/44), areaid.ce (81/2).
 
 #### ncm.c9
 
@@ -38584,11 +36191,7 @@ Case unchecked_scope (not_coded): No configured check implementing all of
 these core-area cases and figures was found; the source reading below
 records any generic stricter subchecks.
 
-Layers involved: ncm (92/44).
-
-Areas involved: areaid.ce.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: ncm (92/44), areaid.ce (81/2).
 
 #### ncm.c10
 
@@ -38614,11 +36217,7 @@ Case unchecked_scope (not_coded): No configured check implementing all of
 these core-area cases and figures was found; the source reading below
 records any generic stricter subchecks.
 
-Layers involved: ncm (92/44).
-
-Areas involved: areaid.ce.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: ncm (92/44), areaid.ce (81/2).
 
 #### ldntm.c3
 
@@ -38644,11 +36243,7 @@ Case unchecked_scope (not_coded): No configured check implementing all of
 these core-area cases and figures was found; the source reading below
 records any generic stricter subchecks.
 
-Layers involved: ldntm (11/44).
-
-Areas involved: areaid.ce.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: ldntm (11/44), areaid.ce (81/2).
 
 #### ldntm.c4
 
@@ -38674,11 +36269,7 @@ Case unchecked_scope (not_coded): No configured check implementing all of
 these core-area cases and figures was found; the source reading below
 records any generic stricter subchecks.
 
-Layers involved: ldntm (11/44).
-
-Areas involved: areaid.ce.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: ldntm (11/44), areaid.ce (81/2).
 
 #### ldntm.c5
 
@@ -38704,11 +36295,9 @@ Case unchecked_scope (not_coded): No configured check implementing all of
 these core-area cases and figures was found; the source reading below
 records any generic stricter subchecks.
 
-Layers involved: areaid.ce (81/2), ldntm (11/44).
+All required layers: ldntm (11/44).
 
-Areas involved: areaid.ce, areaid.ce.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+Exemption contexts: outside areaid.ce.
 
 #### ldntm.c6
 
@@ -38734,11 +36323,7 @@ Case unchecked_scope (not_coded): No configured check implementing all of
 these core-area cases and figures was found; the source reading below
 records any generic stricter subchecks.
 
-Layers involved: ldntm (11/44).
-
-Areas involved: areaid.ce.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: ldntm (11/44), areaid.ce (81/2).
 
 #### urpm.3
 
@@ -38766,9 +36351,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: r1047: 0.2
 min. enclosure of precResistor by rpm
 
-Layers involved: rpm (86/20), urpm (79/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: rpm (86/20), urpm (79/20).
 
 Interpretation: The name is an URPM form of p029-rpm_dotdash.csv:14
 (rpm.3), but the errors.csv description says enclosure by rpm. No URPM
@@ -38798,9 +36381,7 @@ Case requirement (not_coded): No configured deck implements: Hvntm can be
 drawn inside HVI. Drawn layer will be OR-ed with the CL and rechecked for
 CLDRC
 
-Layers involved: hvi (75/20), hvntm (125/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: hvi (75/20), hvntm (125/20).
 
 Interpretation: Form of ledger entry p049-hvntm_dotdash.csv:2 (hvntm.X.1).
 The errors.csv words above retain the individual layer and case; coverage
@@ -38833,9 +36414,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Min width of
 vhvi:dg
 
-Layers involved: vhvi (74/21).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: vhvi (74/21).
 
 Interpretation: Form of ledger entry p055-vhvi_dotdash_dotdash.csv:8
 (vhvi.1.-). The errors.csv words above retain the individual layer and
@@ -38866,11 +36445,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Vhvi:dg
 cannot overlap areaid:ce
 
-Layers involved: vhvi (74/21).
-
-Areas involved: areaid.ce.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: vhvi (74/21), areaid.ce (81/2).
 
 Interpretation: Form of ledger entry p055-vhvi_dotdash_dotdash.csv:9
 (vhvi.2.-). The errors.csv words above retain the individual layer and
@@ -38901,9 +36476,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: VHVGate must
 overlap hvi:dg
 
-Layers involved: hvi (75/20), vhvi (74/21).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: hvi (75/20), vhvi (74/21).
 
 Interpretation: Form of ledger entry p055-vhvi_dotdash_dotdash.csv:10
 (vhvi.3.-). The errors.csv words above retain the individual layer and
@@ -38936,9 +36509,7 @@ Case requirement (not_coded): No configured deck implements: Poly
 connected to the same net as a VHVSourceDrain must be tagged with vhvi:dg
 layer
 
-Layers involved: poly (66/20), vhvi (74/21).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: poly (66/20), vhvi (74/21).
 
 Interpretation: Form of ledger entry p055-vhvi_dotdash_dotdash.csv:11
 (vhvi.4.-). The errors.csv words above retain the individual layer and
@@ -38969,9 +36540,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Vhvi:dg
 cannot straddle VHVSourceDrain
 
-Layers involved: vhvi (74/21).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: vhvi (74/21).
 
 Interpretation: Form of ledger entry p055-vhvi_dotdash_dotdash.csv:12
 (vhvi.5.-). The errors.csv words above retain the individual layer and
@@ -39002,9 +36571,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Vhvi:dg
 overlapping VHVSourceDrain must not overlap poly
 
-Layers involved: poly (66/20), vhvi (74/21).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: poly (66/20), vhvi (74/21).
 
 Interpretation: Form of ledger entry p055-vhvi_dotdash_dotdash.csv:13
 (vhvi.6.-). The errors.csv words above retain the individual layer and
@@ -39035,9 +36602,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Vhvi:dg
 cannot straddle VHVPoly
 
-Layers involved: vhvi (74/21).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: vhvi (74/21).
 
 Interpretation: Form of ledger entry p055-vhvi_dotdash_dotdash.csv:14
 (vhvi.7.-). The errors.csv words above retain the individual layer and
@@ -39071,9 +36636,7 @@ Case requirement (not_coded): No configured deck implements: Min space
 between nwell tagged with vhvi:dg and deep nwell, nwell, or n+diff on a
 separate net (except for n+diff overlapping nwell tagged with vhvi:dg).
 
-Layers involved: diff (65/20), nwell (64/20), vhvi (74/21).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: diff (65/20), nwell (64/20), vhvi (74/21).
 
 Interpretation: Form of ledger entry p055-vhvi_dotdash_dotdash.csv:15
 (vhvi.8.-). The errors.csv words above retain the individual layer and
@@ -39106,9 +36669,7 @@ Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
 Ordinary PAD spacing is a separate rule.
 
-Layers involved: met1 (68/20), met4 (71/20), met5 (72/20), pad (76/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: met1 (68/20), pad (76/20).
 
 #### m1.x.1
 
@@ -39150,7 +36711,7 @@ Case waffle_density (not_coded): The geometric density windows on met1 and
 its cmm1 waffle-drop layer are not coded. The RC flag requires the rule at
 the IP level; a whole chip is not a prerequisite.
 
-Layers involved: cmm1:waffle_drop (62/24), met1 (68/20).
+All required layers: cmm1:waffle_drop (62/24), met1 (68/20).
 
 Scope: The geometric density windows read the cmm1 waffle-drop purpose.
 Required for IP; recommended at chip level. Cells below 40,000 um^2 are
@@ -39202,7 +36763,7 @@ Case waffle_density (not_coded): The geometric density windows on met2 and
 its cmm2 waffle-drop layer are not coded. The RC flag requires the rule at
 the IP level; a whole chip is not a prerequisite.
 
-Layers involved: cmm2:waffle_drop (105/52), met2 (69/20).
+All required layers: cmm2:waffle_drop (105/52), met2 (69/20).
 
 Scope: The geometric density windows read the cmm2 waffle-drop purpose.
 Required for IP; recommended at chip level. Cells below 40,000 um^2 are
@@ -39254,7 +36815,7 @@ Case waffle_density (not_coded): The geometric density windows on met3 and
 its cmm3 waffle-drop layer are not coded. The RC flag requires the rule at
 the IP level; a whole chip is not a prerequisite.
 
-Layers involved: cmm3:waffle_drop (107/24), met3 (70/20).
+All required layers: cmm3:waffle_drop (107/24), met3 (70/20).
 
 Scope: The geometric density windows read the cmm3 waffle-drop purpose.
 Required for IP; recommended at chip level. Cells below 40,000 um^2 are
@@ -39306,7 +36867,7 @@ Case waffle_density (not_coded): The geometric density windows on met4 and
 its cmm4 waffle-drop layer are not coded. The RC flag requires the rule at
 the IP level; a whole chip is not a prerequisite.
 
-Layers involved: cmm4:waffle_drop (112/4), met4 (71/20).
+All required layers: cmm4:waffle_drop (112/4), met4 (71/20).
 
 Scope: The geometric density windows read the cmm4 waffle-drop purpose.
 Required for IP; recommended at chip level. Cells below 40,000 um^2 are
@@ -39352,9 +36913,13 @@ KLayout reads drawing datatype 20 only. Magic imports block datatype 98
 (4121-4129), so its obstruction spacing does not check the published block
 geometry.
 
-Layers involved: met1.block (68/10), met1 (68/20), met2.block (69/10),
-met2 (69/20), met3.block (70/10), met3 (70/20), met4.block (71/10), met4
-(71/20), met5.block (72/10), met5 (72/20).
+All of these groups must hold, each with at least one option:
+
+Group 1, at least one of: met1.block (68/10), met2.block (69/10),
+met3.block (70/10), met4.block (71/10), met5.block (72/10).
+
+Group 2, at least one of: met1 (68/20), met2 (69/20), met3 (70/20), met4
+(71/20), met5 (72/20).
 
 Interpretation: The block-purpose rule is distinct from ordinary metal
 spacing. Magic obstruction checks do not establish this coverage because
@@ -39390,9 +36955,13 @@ KLayout reads drawing datatype 20 only. Magic imports block datatype 98
 (4121-4129), so its obstruction spacing does not check the published block
 geometry.
 
-Layers involved: met1.block (68/10), met1 (68/20), met2.block (69/10),
-met2 (69/20), met3.block (70/10), met3 (70/20), met4.block (71/10), met4
-(71/20), met5.block (72/10), met5 (72/20).
+All of these groups must hold, each with at least one option:
+
+Group 1, at least one of: met1.block (68/10), met2.block (69/10),
+met3.block (70/10), met4.block (71/10), met5.block (72/10).
+
+Group 2, at least one of: met1 (68/20), met2 (69/20), met3 (70/20), met4
+(71/20), met5 (72/20).
 
 Interpretation: The block-purpose rule is distinct from ordinary metal
 spacing. Magic obstruction checks do not establish this coverage because
@@ -39427,7 +36996,7 @@ KLayout reads drawing datatype 20 only. Magic imports block datatype 98
 (4121-4129), so its obstruction spacing does not check the published block
 geometry.
 
-Layers involved: li1.block (67/10), li1 (67/20).
+All required layers: li1.block (67/10), li1 (67/20).
 
 Interpretation: The block-purpose rule is distinct from ordinary metal
 spacing. Magic obstruction checks do not establish this coverage because
@@ -39459,7 +37028,7 @@ KLayout reads drawing datatype 20 only. Magic imports block datatype 98
 (4121-4129), so its obstruction spacing does not check the published block
 geometry.
 
-Layers involved: li1.block (67/10), li1 (67/20).
+All required layers: li1.block (67/10), li1 (67/20).
 
 Interpretation: The block-purpose rule is distinct from ordinary metal
 spacing. Magic obstruction checks do not establish this coverage because
@@ -39494,7 +37063,7 @@ KLayout reads drawing datatype 20 only. Magic imports block datatype 98
 (4121-4129), so its obstruction spacing does not check the published block
 geometry.
 
-Layers involved: prBndry.boundary (235/4).
+All required layers: prBndry.boundary (235/4).
 
 Interpretation: The block-purpose rule is distinct from ordinary metal
 spacing. Magic obstruction checks do not establish this coverage because
@@ -39530,8 +37099,8 @@ KLayout reads drawing datatype 20 only. Magic imports block datatype 98
 (4121-4129), so its obstruction spacing does not check the published block
 geometry.
 
-Layers involved: diff.boundary (65/4), tap.boundary (65/60), poly.boundary
-(66/4).
+At least one of: poly.boundary (66/4), diff.boundary (65/4), tap.boundary
+(65/60).
 
 Interpretation: The block-purpose rule is distinct from ordinary metal
 spacing. Magic obstruction checks do not establish this coverage because
@@ -39561,9 +37130,7 @@ Case unchecked_scope (not_coded): No configured deck checks this predicate
 on fom.dummy (22/23). Magic imports its own FOMFILL purpose 23/28 (4063),
 not the documented dummy purpose.
 
-Layers involved: fom (22/23).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: fom (22/23).
 
 #### fomdmy.1a
 
@@ -39589,9 +37156,7 @@ Case unchecked_scope (not_coded): No configured deck checks this predicate
 on fom.dummy (22/23). Magic imports its own FOMFILL purpose 23/28 (4063),
 not the documented dummy purpose.
 
-Layers involved: fom (22/23), fom.dummy (22/23).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: fom (22/23), fom.dummy (22/23).
 
 #### fomdmy.2
 
@@ -39617,9 +37182,7 @@ Case unchecked_scope (not_coded): No configured deck checks this predicate
 on fom.dummy (22/23). Magic imports its own FOMFILL purpose 23/28 (4063),
 not the documented dummy purpose.
 
-Layers involved: fom (22/23).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: fom (22/23).
 
 #### fomdmy.4
 
@@ -39646,9 +37209,7 @@ Case unchecked_scope (not_coded): No configured deck checks this predicate
 on fom.dummy (22/23). Magic imports its own FOMFILL purpose 23/28 (4063),
 not the documented dummy purpose.
 
-Layers involved: fom (22/23).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: fom (22/23).
 
 #### fomdmy.6
 
@@ -39675,9 +37236,7 @@ Case unchecked_scope (not_coded): No configured deck checks this predicate
 on fom.dummy (22/23). Magic imports its own FOMFILL purpose 23/28 (4063),
 not the documented dummy purpose.
 
-Layers involved: fom (22/23).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: fom (22/23).
 
 #### fomdmy.7
 
@@ -39706,9 +37265,9 @@ Case unchecked_scope (not_coded): No configured deck checks this predicate
 on fom.dummy (22/23). Magic imports its own FOMFILL purpose 23/28 (4063),
 not the documented dummy purpose.
 
-Layers involved: nsdm (93/44), psdm (94/20), fom.dummy (22/23).
+All required layers: fom.dummy (22/23).
 
-Scope: The quoted words define scope, alternatives and exemptions.
+At least one of: nsdm (93/44), psdm (94/20).
 
 #### fomdmy.8
 
@@ -39734,9 +37293,7 @@ Case unchecked_scope (not_coded): No configured deck checks this predicate
 on fom.dummy (22/23). Magic imports its own FOMFILL purpose 23/28 (4063),
 not the documented dummy purpose.
 
-Layers involved: nwell (64/20), fom.dummy (22/23).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: nwell (64/20), fom.dummy (22/23).
 
 #### fomdmy.9
 
@@ -39762,9 +37319,7 @@ Case unchecked_scope (not_coded): No configured deck checks this predicate
 on fom.dummy (22/23). Magic imports its own FOMFILL purpose 23/28 (4063),
 not the documented dummy purpose.
 
-Layers involved: nwell (64/20), fom.dummy (22/23).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: nwell (64/20), fom.dummy (22/23).
 
 #### fomdmy.10
 
@@ -39790,9 +37345,7 @@ Case unchecked_scope (not_coded): No configured deck checks this predicate
 on fom.dummy (22/23). Magic imports its own FOMFILL purpose 23/28 (4063),
 not the documented dummy purpose.
 
-Layers involved: fom (22/23).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: fom (22/23).
 
 #### fomdmy.11
 
@@ -39818,9 +37371,7 @@ Case unchecked_scope (not_coded): No configured deck checks this predicate
 on fom.dummy (22/23). Magic imports its own FOMFILL purpose 23/28 (4063),
 not the documented dummy purpose.
 
-Layers involved: fom (22/23).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: fom (22/23).
 
 #### fomdmy.12
 
@@ -39846,9 +37397,7 @@ Case unchecked_scope (not_coded): No configured deck checks this predicate
 on fom.dummy (22/23). Magic imports its own FOMFILL purpose 23/28 (4063),
 not the documented dummy purpose.
 
-Layers involved: fom (22/23).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: fom (22/23).
 
 #### fomdmy.13
 
@@ -39874,9 +37423,7 @@ Case unchecked_scope (not_coded): No configured deck checks this predicate
 on fom.dummy (22/23). Magic imports its own FOMFILL purpose 23/28 (4063),
 not the documented dummy purpose.
 
-Layers involved: fom (22/23).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: fom (22/23).
 
 #### mf.1&2
 
@@ -39906,7 +37453,7 @@ fuse should be rectangular; r1281: 0.8 min. width of metal4 fuse; r1282:
 0.8 max. width of metal4 fuse; r1283: 7.2 min. length of metal4 fuse;
 r1284: 7.2 max. length of metal4 fuse
 
-Layers involved: met4.fuse (71/17), met4 (71/20).
+All required layers: met4.fuse (71/17), met4 (71/20).
 
 Scope: For this five-metal flow, fuse:dg is met4.fuse (71/17); the fuse
 metal is met4, as defined in table-c3-device-lvs-other.csv.
@@ -39939,7 +37486,7 @@ Case requirement (not_coded): No configured deck implements: Fuse_shields
 are only placed between periphery metal (i.e., without fuse:dg) and
 non-isolated edges of fuse as defined by mf.16
 
-Layers involved: met4.fuse (71/17), met4 (71/20).
+All required layers: met4.fuse (71/17), met4 (71/20).
 
 Scope: For this five-metal flow, fuse:dg is met4.fuse (71/17); the fuse
 metal is met4, as defined in table-c3-device-lvs-other.csv.
@@ -39977,7 +37524,7 @@ Case requirement (not_coded): No configured deck implements: Fuse_shields
 are only placed between periphery metal (i.e., without fuse:dg) and
 non-isolated edges of fuse as defined by mf.16
 
-Layers involved: met4.fuse (71/17), met4 (71/20).
+All required layers: met4.fuse (71/17), met4 (71/20).
 
 Scope: For this five-metal flow, fuse:dg is met4.fuse (71/17); the fuse
 metal is met4, as defined in table-c3-device-lvs-other.csv.
@@ -40015,9 +37562,7 @@ Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
 Ordinary PAD spacing is a separate rule.
 
-Layers involved: met4 (71/20), met5 (72/20), pad (76/20), text (83/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20).
 
 #### pad.16
 
@@ -40043,9 +37588,7 @@ Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
 Ordinary PAD spacing is a separate rule.
 
-Layers involved: met4 (71/20), met5 (72/20), pad (76/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20).
 
 #### pad.4/4a
 
@@ -40071,9 +37614,7 @@ Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
 Ordinary PAD spacing is a separate rule.
 
-Layers involved: met4 (71/20), met5 (72/20), pad (76/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: met5 (72/20), pad (76/20).
 
 #### pad.5
 
@@ -40099,9 +37640,7 @@ Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
 Ordinary PAD spacing is a separate rule.
 
-Layers involved: met4 (71/20), met5 (72/20), pad (76/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: met4 (71/20), pad (76/20).
 
 #### pad.6
 
@@ -40131,9 +37670,9 @@ Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
 Ordinary PAD spacing is a separate rule.
 
-Layers involved: met4 (71/20), met5 (72/20), pad (76/20).
+All required layers: pad (76/20).
 
-Scope: The quoted words define scope, alternatives and exemptions.
+At least one of: met4 (71/20), met5 (72/20).
 
 #### pad.7
 
@@ -40163,9 +37702,9 @@ Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
 Ordinary PAD spacing is a separate rule.
 
-Layers involved: met4 (71/20), met5 (72/20), pad (76/20).
+All required layers: pad (76/20).
 
-Scope: The quoted words define scope, alternatives and exemptions.
+At least one of: met4 (71/20), met5 (72/20).
 
 #### pad.10
 
@@ -40191,9 +37730,7 @@ Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
 Ordinary PAD spacing is a separate rule.
 
-Layers involved: met4 (71/20), met5 (72/20), pad (76/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: met4 (71/20), pad (76/20).
 
 #### pad.11
 
@@ -40222,9 +37759,7 @@ Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
 Ordinary PAD spacing is a separate rule.
 
-Layers involved: met4 (71/20), met5 (72/20), pad (76/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20).
 
 #### pad.12
 
@@ -40250,9 +37785,7 @@ Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
 Ordinary PAD spacing is a separate rule.
 
-Layers involved: met4 (71/20), met5 (72/20), pad (76/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20).
 
 #### pad.13
 
@@ -40278,9 +37811,7 @@ Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
 Ordinary PAD spacing is a separate rule.
 
-Layers involved: met4 (71/20), met5 (72/20), pad (76/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20).
 
 #### pad.14
 
@@ -40306,9 +37837,7 @@ Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
 Ordinary PAD spacing is a separate rule.
 
-Layers involved: met4 (71/20), met5 (72/20), pad (76/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20).
 
 #### pad.15
 
@@ -40335,9 +37864,7 @@ Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
 Ordinary PAD spacing is a separate rule.
 
-Layers involved: met4 (71/20), met5 (72/20), pad (76/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20).
 
 #### pad.17
 
@@ -40365,9 +37892,9 @@ Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
 Ordinary PAD spacing is a separate rule.
 
-Layers involved: met4 (71/20), met5 (72/20), pad (76/20).
+All required layers: pad (76/20).
 
-Scope: The quoted words define scope, alternatives and exemptions.
+At least one of: met1 (68/20), met2 (69/20), met3 (70/20).
 
 #### pad.19
 
@@ -40394,10 +37921,9 @@ Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
 Ordinary PAD spacing is a separate rule.
 
-Layers involved: met1 (68/20), met2 (69/20), met3 (70/20), met4 (71/20),
-met5 (72/20), pad (76/20).
+All required layers: pad (76/20).
 
-Scope: The quoted words define scope, alternatives and exemptions.
+At least one of: met1 (68/20), met2 (69/20), met3 (70/20).
 
 #### pad.2.1
 
@@ -40423,9 +37949,7 @@ Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
 Ordinary PAD spacing is a separate rule.
 
-Layers involved: met4 (71/20), met5 (72/20), pad (76/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20).
 
 #### pad.3.1
 
@@ -40451,9 +37975,7 @@ Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
 Ordinary PAD spacing is a separate rule.
 
-Layers involved: met4 (71/20), met5 (72/20), pad (76/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20).
 
 #### pad.4.1
 
@@ -40479,9 +38001,7 @@ Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
 Ordinary PAD spacing is a separate rule.
 
-Layers involved: met4 (71/20), met5 (72/20), pad (76/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20).
 
 #### pad.5.1
 
@@ -40507,9 +38027,7 @@ Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
 Ordinary PAD spacing is a separate rule.
 
-Layers involved: met4 (71/20), met5 (72/20), pad (76/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20).
 
 #### pad.6.1
 
@@ -40536,9 +38054,7 @@ Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
 Ordinary PAD spacing is a separate rule.
 
-Layers involved: met4 (71/20), met5 (72/20), pad (76/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20).
 
 #### pad.6.1a
 
@@ -40564,9 +38080,7 @@ Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
 Ordinary PAD spacing is a separate rule.
 
-Layers involved: met4 (71/20), met5 (72/20), pad (76/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20).
 
 #### pad.6.1b
 
@@ -40592,9 +38106,7 @@ Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
 Ordinary PAD spacing is a separate rule.
 
-Layers involved: met4 (71/20), met5 (72/20), pad (76/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20).
 
 #### pad.6.1a/b
 
@@ -40621,9 +38133,7 @@ Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
 Ordinary PAD spacing is a separate rule.
 
-Layers involved: met4 (71/20), met5 (72/20), pad (76/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20).
 
 #### pad.7.1
 
@@ -40649,9 +38159,7 @@ Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
 Ordinary PAD spacing is a separate rule.
 
-Layers involved: met4 (71/20), met5 (72/20), pad (76/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20).
 
 #### pad.8.1
 
@@ -40677,9 +38185,7 @@ Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
 Ordinary PAD spacing is a separate rule.
 
-Layers involved: met4 (71/20), met5 (72/20), pad (76/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20).
 
 #### pad.2/3.1
 
@@ -40706,9 +38212,7 @@ Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
 Ordinary PAD spacing is a separate rule.
 
-Layers involved: met4 (71/20), met5 (72/20), pad (76/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20).
 
 #### pad.1.2
 
@@ -40734,9 +38238,7 @@ Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
 Ordinary PAD spacing is a separate rule.
 
-Layers involved: met4 (71/20), met5 (72/20), pad (76/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20).
 
 #### pad.2.2
 
@@ -40762,9 +38264,7 @@ Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
 Ordinary PAD spacing is a separate rule.
 
-Layers involved: met4 (71/20), met5 (72/20), pad (76/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20).
 
 #### pad.2.2a
 
@@ -40790,9 +38290,7 @@ Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
 Ordinary PAD spacing is a separate rule.
 
-Layers involved: met4 (71/20), met5 (72/20), pad (76/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20).
 
 #### pad.3.2
 
@@ -40818,9 +38316,7 @@ Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
 Ordinary PAD spacing is a separate rule.
 
-Layers involved: met4 (71/20), met5 (72/20), pad (76/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20).
 
 #### pad.4.2
 
@@ -40846,9 +38342,7 @@ Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
 Ordinary PAD spacing is a separate rule.
 
-Layers involved: met4 (71/20), met5 (72/20), pad (76/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20).
 
 #### pad.9.1
 
@@ -40874,9 +38368,7 @@ Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
 Ordinary PAD spacing is a separate rule.
 
-Layers involved: met4 (71/20), met5 (72/20), pad (76/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20).
 
 #### pad.6.2
 
@@ -40903,9 +38395,7 @@ Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
 Ordinary PAD spacing is a separate rule.
 
-Layers involved: met4 (71/20), met5 (72/20), pad (76/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20).
 
 #### pad.5.2.4
 
@@ -40931,9 +38421,7 @@ Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
 Ordinary PAD spacing is a separate rule.
 
-Layers involved: met4 (71/20), met5 (72/20), pad (76/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20).
 
 #### pad.7.2.1
 
@@ -40959,9 +38447,7 @@ Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
 Ordinary PAD spacing is a separate rule.
 
-Layers involved: met4 (71/20), met5 (72/20), pad (76/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20).
 
 #### pad.7.2.2
 
@@ -40988,9 +38474,7 @@ Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
 Ordinary PAD spacing is a separate rule.
 
-Layers involved: met4 (71/20), met5 (72/20), pad (76/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20).
 
 #### cupad.1
 
@@ -41016,10 +38500,7 @@ Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
 Ordinary PAD spacing is a separate rule.
 
-Layers involved: inductor (82/24), met4 (71/20), met5 (72/20), pad
-(76/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: inductor (82/24), pad (76/20).
 
 #### cupad.2
 
@@ -41046,10 +38527,7 @@ Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
 Ordinary PAD spacing is a separate rule.
 
-Layers involved: inductor (82/24), met4 (71/20), met5 (72/20), pad
-(76/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: inductor (82/24), pad (76/20).
 
 #### cupad.3
 
@@ -41076,10 +38554,7 @@ Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
 Ordinary PAD spacing is a separate rule.
 
-Layers involved: inductor (82/24), met4 (71/20), met5 (72/20), pad
-(76/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: inductor (82/24), pad (76/20).
 
 #### cupad.4
 
@@ -41106,10 +38581,7 @@ Case unchecked_scope (not_coded): No configured check implements the
 quoted bondpad cell, bevel, array, shielding or opening requirement.
 Ordinary PAD spacing is a separate rule.
 
-Layers involved: inductor (82/24), met4 (71/20), met5 (72/20), pad
-(76/20), rdl (74/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: inductor (82/24), pad (76/20).
 
 #### chipint.1
 
@@ -41135,11 +38607,7 @@ Case unchecked_scope (not_coded): No configured check measures the
 specified areaid-to-ESDID keepout. These are geometric 50/150 um
 distances, not operating-voltage annotations.
 
-Layers involved: areaid.ed (81/19), areaid.ld (81/14).
-
-Areas involved: areaid.ld.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: areaid.ed (81/19), areaid.ld (81/14).
 
 #### chipint.2
 
@@ -41165,11 +38633,7 @@ Case unchecked_scope (not_coded): No configured check measures the
 specified areaid-to-ESDID keepout. These are geometric 50/150 um
 distances, not operating-voltage annotations.
 
-Layers involved: areaid.ed (81/19), areaid.ij (81/17).
-
-Areas involved: areaid.ij.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: areaid.ed (81/19), areaid.ij (81/17).
 
 #### CSV record 4
 
@@ -41198,9 +38662,7 @@ Case requirement (not_coded): No configured deck implements: Minimum
 critical dimensions (feature size, space size): P-Well Block Mask | 0.84 |
 1.27 | PWBMCD | PWBMCDSP
 
-Layers involved: pwbm (19/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pwbm (19/44).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -41233,9 +38695,7 @@ Case requirement (not_coded): No configured deck implements: Minimum
 critical dimensions (feature size, space size): ONO Mask | 0.41 | 0.5 |
 ONOMCD | ONOMCDSP
 
-Layers involved: conom (88/0).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: conom (88/0).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -41268,9 +38728,7 @@ Case requirement (not_coded): No configured deck implements: Minimum
 critical dimensions (feature size, space size): Low Voltage Oxide | 0.6 |
 0.7 | LVOMCD | LVOMCDSPCSMC
 
-Layers involved: clvom (46/0).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: clvom (46/0).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -41303,9 +38761,7 @@ Case requirement (not_coded): No configured deck implements: Minimum
 critical dimensions (feature size, space size): N-tip Implant | 0.84 | 0.7
 | NTMCD | NTMCDSP
 
-Layers involved: cntm (27/0).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: cntm (27/0).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -41338,9 +38794,7 @@ Case requirement (not_coded): No configured deck implements: Minimum
 critical dimensions (feature size, space size): Pad Via | 1.2 | 1.27 |
 VIPDMCD | VIPDMCDSP
 
-Layers involved: pad (76/20), via (68/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20), via (68/44).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -41373,9 +38827,7 @@ Case requirement (not_coded): No configured deck implements: Minimum
 critical dimensions (feature size, space size): Inductor-TLM | 2.5 | 2.5 |
 INDMCD | INDMCDSP
 
-Layers involved: inductor (82/24).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: inductor (82/24).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -41408,7 +38860,7 @@ Case requirement (not_coded): No configured deck implements: Minimum
 critical dimensions (feature size, space size): Polyimide | 5 | 15 | PMMCD
 | PMMCDSP
 
-Areas involved: WLCSP/polyimide process option.
+All required areas: WLCSP/polyimide process option.
 
 Scope: The source names PMM/polyimide; its drawing GDS pair is not
 published in gds_layers.csv or these configured decks. No number was
@@ -41445,7 +38897,7 @@ Case requirement (not_coded): No configured deck implements: Minimum
 critical dimensions (feature size, space size): Polyimide_ExtFab | 5 | 15
 | PMM[E]CD | PMM[E]CDSP
 
-Areas involved: WLCSP/polyimide process option.
+All required areas: WLCSP/polyimide process option.
 
 Scope: The source names PMM/polyimide; its drawing GDS pair is not
 published in gds_layers.csv or these configured decks. No number was
@@ -41482,7 +38934,7 @@ Case requirement (not_coded): No configured deck implements: Minimum
 critical dimensions (feature size, space size): DECA PBO | 10 | 10 | PBOCD
 | PBOCDSP
 
-Areas involved: WLCSP/polyimide process option.
+All required areas: WLCSP/polyimide process option.
 
 Scope: The source names PBO; its drawing GDS pair is not published in
 gds_layers.csv or these configured decks. No number was invented.
@@ -41551,9 +39003,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Min width of
 tip implant opening | 0.1 | minTip_impW
 
-Layers involved: cntm (27/0), hvntm (125/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: cntm (27/0), hvntm (125/20).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -41584,10 +39034,8 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Min MM* PD
 range | 0.3 | MMPDrange
 
-Layers involved: met1 (68/20), met2 (69/20), met3 (70/20), met4 (71/20),
+At least one of: met1 (68/20), met2 (69/20), met3 (70/20), met4 (71/20),
 met5 (72/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -41619,9 +39067,8 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Precision
 resistor width to accommodate 6 contacts across | 2.03 | PRECRESW
 
-Layers involved: licon1 (66/44), poly (66/20), rpm (86/20), urpm (79/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: licon1 (66/44), poly (66/20), rpm (86/20), urpm
+(79/20).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -41654,9 +39101,7 @@ Case requirement (not_coded): No configured deck implements: Min spacing
 for created dnwell to pnp.dg (more restrictive than dnwell.4 rule) | 5 |
 cdnwPnpSpc
 
-Layers involved: dnwell (64/18), pnp (82/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: dnwell (64/18), pnp (82/44).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -41688,9 +39133,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Min/Max
 enclosure of nwell by deep nwell (for photo diode) | 1.08 | PDNwmDnwEnc
 
-Layers involved: nwell (64/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: nwell (64/20).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -41722,9 +39165,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Min/Max width
 of tap inside deep nwell (for photo diode) | 0.41 | PDTapCD
 
-Layers involved: nwell (64/20), tap (65/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: nwell (64/20), tap (65/44).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -41757,9 +39198,7 @@ Case requirement (not_coded): No configured deck implements: Min/Max
 enclosure of tap by nwell inside deep nwell (for photo diode) | 0.215 |
 PDTapNwmEnc
 
-Layers involved: nwell (64/20), tap (65/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: nwell (64/20), tap (65/44).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -41791,9 +39230,8 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Min. spac. of
 laser spot to diffused junction to ensure jct integrity | 0.6 | XLASJUN
 
-Layers involved: diff (65/20), met4 (71/20), tap (65/44), target (76/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: diff (65/20), met4 (71/20), tap (65/44), target
+(76/44).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -41824,9 +39262,8 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Max. width of
 a metal fuse line that can be removed reliably | 0.8 | FSW
 
-Layers involved: diff (65/20), met4 (71/20), tap (65/44), target (76/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: diff (65/20), met4 (71/20), tap (65/44), target
+(76/44).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -41858,9 +39295,8 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Min. L of
 met. fuse at which damage doesn't extend beyond ends | 6.605 | FSLE
 
-Layers involved: diff (65/20), met4 (71/20), tap (65/44), target (76/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: diff (65/20), met4 (71/20), tap (65/44), target
+(76/44).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -41891,9 +39327,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Max.
 extension of met2 beyond fuse boundary | 0.005 | FEXT
 
-Layers involved: met2 (69/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: met2 (69/20).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -41924,9 +39358,8 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Min. distance
 between laser spot and active junction | 0.545 | LASJCT
 
-Layers involved: diff (65/20), met4 (71/20), tap (65/44), target (76/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: diff (65/20), met4 (71/20), tap (65/44), target
+(76/44).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -41957,8 +39390,6 @@ predicates; none implements this requirement.
 
 Case requirement (not_coded): No configured deck implements: Max. increase
 in spot diameter at max. distance from focus (3 s) | 0.9 | LASCDTOL
-
-Scope: The quoted words define scope, alternatives and exemptions.
 
 No feature prerequisite: The quoted criterion concerns a process tolerance
 or a generated-mask/assembly operation without a published input drawing
@@ -41994,9 +39425,8 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Min space
 between fuse and any feature not connected to it | 0.2 | MinFuseSpace
 
-Layers involved: diff (65/20), met4 (71/20), tap (65/44), target (76/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: diff (65/20), met4 (71/20), tap (65/44), target
+(76/44).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -42027,9 +39457,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Enclosure of
 tap by nwell for pwell res | 0.22 | PTAP_NWL_SP
 
-Layers involved: nwell (64/20), pwell (64/13), tap (65/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: nwell (64/20), pwell (64/13), tap (65/44).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -42060,10 +39488,8 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Huge metal X
 min. W and L | 3 | HugeM
 
-Layers involved: met1 (68/20), met2 (69/20), met3 (70/20), met4 (71/20),
+At least one of: met1 (68/20), met2 (69/20), met3 (70/20), met4 (71/20),
 met5 (72/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -42094,9 +39520,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Min Nsdm area
 | 0.265 | MinNsdmArea
 
-Layers involved: nsdm (93/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: nsdm (93/44).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -42127,9 +39551,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Min Psdm area
 | 0.255 | MinPsdmArea
 
-Layers involved: psdm (94/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: psdm (94/20).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -42160,9 +39582,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Min N/Psdm
 hole area | 0.265 | MinNPsdmHole
 
-Layers involved: psdm (94/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: psdm (94/20).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -42193,9 +39613,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Large waffle
 size must be divisible by 4 | 7.2 | waffle_large
 
-Areas involved: waffle fill region.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required areas: waffle fill region.
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -42226,9 +39644,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Min enclosure
 of pad by pmm for Cu inductor (JNET-80) | 0 | padPMMEncInd
 
-Layers involved: inductor (82/24), pad (76/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: inductor (82/24), pad (76/20).
 
 Interpretation: The criterion is not copper-backend-only merely because
 its name includes Cu or Cut; the actual process/layer scope is retained in
@@ -42260,9 +39676,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Min enclosure
 of pmm by cu1m for Cu inductor (JNET-80) | 10.75 | pmmCu1mEncInd
 
-Layers involved: inductor (82/24).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: inductor (82/24).
 
 Interpretation: The criterion is not copper-backend-only merely because
 its name includes Cu or Cut; the actual process/layer scope is retained in
@@ -42293,7 +39707,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Min enclosure
 of pbo by cu1m per DECA 000348 Rev S | 10 | pboCu1mEnc
 
-Areas involved: WLCSP/polyimide process option.
+All required areas: WLCSP/polyimide process option.
 
 Scope: Additional polymer layers are named in the quoted criterion; their
 drawing GDS pairs are not published in these sources.
@@ -42328,7 +39742,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Min enclosure
 of pmm by pmm2 for radio flow in the die (JNET-80) | 13 | pmmPmm2EncInd
 
-Areas involved: WLCSP/polyimide process option.
+All required areas: WLCSP/polyimide process option.
 
 Scope: Additional polymer layers are named in the quoted criterion; their
 drawing GDS pairs are not published in these sources.
@@ -42362,7 +39776,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Min enclosure
 of pmm by pmm2 inside frame | 7.5 | pmmPmm2EncIndFrame
 
-Areas involved: WLCSP/polyimide process option.
+All required areas: WLCSP/polyimide process option.
 
 Scope: Additional polymer layers are named in the quoted criterion; their
 drawing GDS pairs are not published in these sources.
@@ -42396,9 +39810,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Min space
 between pmm2 and Inductor.dg | 7.5 | pmm2IndSpc
 
-Layers involved: inductor (82/24).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: inductor (82/24).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -42428,8 +39840,6 @@ predicates; none implements this requirement.
 
 Case requirement (not_coded): No configured deck implements: Min cu1m PD
 across full chip | 0.35 | MinCU1Mpd
-
-Scope: The quoted words define scope, alternatives and exemptions.
 
 No feature prerequisite: The quoted criterion concerns a process tolerance
 or a generated-mask/assembly operation without a published input drawing
@@ -42464,8 +39874,6 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Max cu1m PD
 across full chip | 0.45 | MaxCU1Mpd
 
-Scope: The quoted words define scope, alternatives and exemptions.
-
 No feature prerequisite: The quoted criterion concerns a process tolerance
 or a generated-mask/assembly operation without a published input drawing
 purpose. No GDS pair was inferred from a similar layer name.
@@ -42499,7 +39907,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Enclosure of
 etest module in die by cpmm2 | 0 | EtestCpmm2Enc
 
-Areas involved: WLCSP/polyimide process option.
+All required areas: WLCSP/polyimide process option.
 
 Scope: Additional polymer layers are named in the quoted criterion; their
 drawing GDS pairs are not published in these sources.
@@ -42533,9 +39941,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Keepout of
 active, poly, li and metal to NSM (TCS-2253) | 1 | NSMKeepout
 
-Layers involved: nsm (61/20), poly (66/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: nsm (61/20), poly (66/20).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -42568,11 +39974,13 @@ Case requirement (not_coded): No configured deck implements: 3 um keepout
 of active, poly, li and metal to areaid.dt/areaid.ft (TCS-2253) | 3 |
 NSMKeepout_3um
 
-Layers involved: areaid.dt (81/11), areaid.ft (81/12), poly (66/20).
+All of these groups must hold, each with at least one option:
 
-Areas involved: areaid.dt, areaid.ft.
+Group 1, at least one of: diff (65/20), tap (65/44), poly (66/20), li1
+(67/20), met1 (68/20), met2 (69/20), met3 (70/20), met4 (71/20), met5
+(72/20).
 
-Scope: The quoted words define scope, alternatives and exemptions.
+Group 2, at least one of: areaid.dt (81/11), areaid.ft (81/12).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -42605,9 +40013,7 @@ Case requirement (not_coded): No configured deck implements: Min NCM space
 to be used to preserve NCM CL algorithm (avoid LVL error) | 1.27 |
 NCM_0LVL
 
-Layers involved: ncm (92/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: ncm (92/44).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -42640,9 +40046,7 @@ Case requirement (not_coded): No configured deck implements: Min space of
 NCM between core and periphery due to existing layout restriction | 0.96 |
 NcmCorePeriSP
 
-Layers involved: ncm (92/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: ncm (92/44).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -42673,9 +40077,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Minimum
 scribe width | 50 | scribew
 
-Areas involved: areaid.ft, areaid.dt.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required areas: areaid.ft, areaid.dt.
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -42707,9 +40109,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: spacing of
 p-well outside deep n-well to deep n-well mask edge | 0.12 | NWDNWENCL
 
-Layers involved: dnwell (64/18), nwell (64/20), pwell (64/13).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: dnwell (64/18), nwell (64/20), pwell (64/13).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -42740,9 +40140,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Min space
 between HV poly | 0.28 | HVPoly_SP
 
-Layers involved: poly (66/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: poly (66/20).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -42773,9 +40171,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Min size of
 HVTip | 0.1 | HVTipMinSize
 
-Layers involved: cntm (27/0), hvntm (125/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: cntm (27/0), hvntm (125/20).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -42806,9 +40202,10 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Enclosure of
 fuses by polyimide | 12 | PimFuseEnc
 
-Layers involved: diff (65/20), met4 (71/20), tap (65/44), target (76/44).
+All required layers: diff (65/20), met4 (71/20), tap (65/44), target
+(76/44).
 
-Areas involved: WLCSP/polyimide process option.
+All required areas: WLCSP/polyimide process option.
 
 Scope: Additional polymer layers are named in the quoted criterion; their
 drawing GDS pairs are not published in these sources.
@@ -42842,7 +40239,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Enclosure of
 bondpad by polyimide (YUY-165) | 0.5 | PimPadEnc
 
-Areas involved: WLCSP/polyimide process option.
+All required areas: WLCSP/polyimide process option.
 
 Scope: Additional polymer layers are named in the quoted criterion; their
 drawing GDS pairs are not published in these sources.
@@ -42878,9 +40275,7 @@ Case requirement (not_coded): No configured deck implements: Enclosure of
 pad:dg by PBO inside inductor capture pad, with DECA online monitoring |
 4.5 | PBOPadEnc
 
-Layers involved: inductor (82/24), pad (76/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: inductor (82/24), pad (76/20).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -42911,9 +40306,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Enclosure of
 pad:dg by PBO per standard DECA rules | 7.5 | PBOPadEncDECA
 
-Layers involved: pad (76/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -42944,9 +40337,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Min Pim width
 over pad openings | 87 | PimOverPad_CD
 
-Layers involved: pad (76/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -42977,9 +40368,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Min/Max
 enclosure of pad.dg inside M5RDL by pmm | 0 | pmmM5RDLpadEnc
 
-Layers involved: pad (76/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -43011,9 +40400,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Min spacing
 of pmm to (rdl NOT (pad.dg sized by 0.5)) | 19.16 | pmmRDLspc
 
-Layers involved: pad (76/20), rdl (74/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20), rdl (74/20).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -43044,7 +40431,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Enclosure of
 laser targets in the die by polyimide | 30 | PimLaserEnc
 
-Areas involved: WLCSP/polyimide process option.
+All required areas: WLCSP/polyimide process option.
 
 Scope: Additional polymer layers are named in the quoted criterion; their
 drawing GDS pairs are not published in these sources.
@@ -43078,9 +40465,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Min width of
 capacitor:dg | 4.38 | VppWidth
 
-Layers involved: capacitor (82/64).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: capacitor (82/64).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -43111,9 +40496,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Max width of
 unit capacitor:dg | 8.58 | VppMaxWidth
 
-Layers involved: capacitor (82/64).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: capacitor (82/64).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -43144,9 +40527,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Min spacing
 between two capacitor:dg | 1.5 | VppSpc
 
-Layers involved: capacitor (82/64).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: capacitor (82/64).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -43178,10 +40559,9 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Min spacing
 of capacitor:dg to li1 or met1 or met2 or nwell | 1.5 | VppOtherSPc
 
-Layers involved: capacitor (82/64), li1 (67/20), met1 (68/20), met2
-(69/20), nwell (64/20).
+All required layers: capacitor (82/64).
 
-Scope: The quoted words define scope, alternatives and exemptions.
+At least one of: li1 (67/20), met1 (68/20), met2 (69/20), nwell (64/20).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -43212,9 +40592,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Min enclosure
 of capacitor by nwell | 1.5 | VppNwmEnc
 
-Layers involved: capacitor (82/64), nwell (64/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: capacitor (82/64), nwell (64/20).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -43246,9 +40624,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Min spacing
 of pmm to (rdl NOT (pad.dg sized by 0.5)) | 19.16 | pmmRDLspc
 
-Layers involved: pad (76/20), rdl (74/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20), rdl (74/20).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -43279,9 +40655,7 @@ complete predicate at the quoted figure and scope was identified. The
 concentration, latchup or resistivity purpose does not make its
 dimensional requirement non-geometric.
 
-Layers involved: diff (65/20), nwell (64/20), tap (65/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: diff (65/20), nwell (64/20), tap (65/44).
 
 #### line 78
 
@@ -43308,9 +40682,7 @@ complete predicate at the quoted figure and scope was identified. The
 concentration, latchup or resistivity purpose does not make its
 dimensional requirement non-geometric.
 
-Layers involved: diff (65/20), nwell (64/20), tap (65/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: diff (65/20), nwell (64/20), tap (65/44).
 
 #### line 79
 
@@ -43338,9 +40710,7 @@ complete predicate at the quoted figure and scope was identified. The
 concentration, latchup or resistivity purpose does not make its
 dimensional requirement non-geometric.
 
-Layers involved: diff (65/20), nwell (64/20), tap (65/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: diff (65/20).
 
 #### line 103
 
@@ -43367,9 +40737,9 @@ complete predicate at the quoted figure and scope was identified. The
 concentration, latchup or resistivity purpose does not make its
 dimensional requirement non-geometric.
 
-Layers involved: diff (65/20), nwell (64/20), tap (65/44).
+All required layers: nwell (64/20).
 
-Scope: The quoted words define scope, alternatives and exemptions.
+At least one of: diff (65/20), tap (65/44).
 
 #### line 104
 
@@ -43397,9 +40767,7 @@ complete predicate at the quoted figure and scope was identified. The
 concentration, latchup or resistivity purpose does not make its
 dimensional requirement non-geometric.
 
-Layers involved: diff (65/20), nwell (64/20), tap (65/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: nwell (64/20), tap (65/44).
 
 #### line 105
 
@@ -43426,9 +40794,7 @@ complete predicate at the quoted figure and scope was identified. The
 concentration, latchup or resistivity purpose does not make its
 dimensional requirement non-geometric.
 
-Layers involved: diff (65/20), nwell (64/20), tap (65/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: diff (65/20), nwell (64/20), tap (65/44).
 
 #### usage line 87
 
@@ -43455,9 +40821,7 @@ Case requirement (not_coded): No configured deck implements: The
 capacitors are fixed-size elements and must be used as-is; they can be
 used in multiples.
 
-Device classes involved: sky130_fd_pr__cap_vpp_*.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__cap_vpp_*.
 
 #### fixed VPP option line 51
 
@@ -43484,11 +40848,10 @@ predicates; none implements this requirement.
 Case requirement (not_coded): The fixed VPP cell footprint, shield and
 floating-layer configuration is not validated by these decks.
 
-Layers involved: capacitor (82/64).
+All required layers: capacitor (82/64).
 
-Device classes involved: sky130_fd_pr__cap_vpp_08p6x07p8_m1m2_noshield.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes:
+sky130_fd_pr__cap_vpp_08p6x07p8_m1m2_noshield.
 
 #### fixed VPP option line 52
 
@@ -43515,11 +40878,10 @@ predicates; none implements this requirement.
 Case requirement (not_coded): The fixed VPP cell footprint, shield and
 floating-layer configuration is not validated by these decks.
 
-Layers involved: capacitor (82/64).
+All required layers: capacitor (82/64).
 
-Device classes involved: sky130_fd_pr__cap_vpp_04p4x04p6_m1m2_noshield_o2.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes:
+sky130_fd_pr__cap_vpp_04p4x04p6_m1m2_noshield_o2.
 
 #### fixed VPP option line 53
 
@@ -43546,11 +40908,10 @@ predicates; none implements this requirement.
 Case requirement (not_coded): The fixed VPP cell footprint, shield and
 floating-layer configuration is not validated by these decks.
 
-Layers involved: capacitor (82/64).
+All required layers: capacitor (82/64).
 
-Device classes involved: sky130_fd_pr__cap_vpp_02p4x04p6_m1m2_noshield.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes:
+sky130_fd_pr__cap_vpp_02p4x04p6_m1m2_noshield.
 
 #### fixed VPP option line 54
 
@@ -43577,11 +40938,10 @@ predicates; none implements this requirement.
 Case requirement (not_coded): The fixed VPP cell footprint, shield and
 floating-layer configuration is not validated by these decks.
 
-Layers involved: capacitor (82/64).
+All required layers: capacitor (82/64).
 
-Device classes involved: sky130_fd_pr__cap_vpp_04p4x04p6_m1m2_noshield.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes:
+sky130_fd_pr__cap_vpp_04p4x04p6_m1m2_noshield.
 
 #### fixed VPP option line 55
 
@@ -43608,11 +40968,10 @@ predicates; none implements this requirement.
 Case requirement (not_coded): The fixed VPP cell footprint, shield and
 floating-layer configuration is not validated by these decks.
 
-Layers involved: capacitor (82/64).
+All required layers: capacitor (82/64).
 
-Device classes involved: sky130_fd_pr__cap_vpp_11p5x11p7_m1m2_noshield.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes:
+sky130_fd_pr__cap_vpp_11p5x11p7_m1m2_noshield.
 
 #### fixed VPP option line 56
 
@@ -43638,12 +40997,10 @@ predicates; none implements this requirement.
 Case requirement (not_coded): The fixed VPP cell footprint, shield and
 floating-layer configuration is not validated by these decks.
 
-Layers involved: capacitor (82/64).
+All required layers: capacitor (82/64).
 
-Device classes involved:
+All required device classes:
 sky130_fd_pr__cap_vpp_44p7x23p1_pol1m1m2m3m4m5_noshield.
-
-Scope: The quoted words define scope, alternatives and exemptions.
 
 #### fixed VPP option line 57
 
@@ -43670,12 +41027,10 @@ predicates; none implements this requirement.
 Case requirement (not_coded): The fixed VPP cell footprint, shield and
 floating-layer configuration is not validated by these decks.
 
-Layers involved: capacitor (82/64).
+All required layers: capacitor (82/64).
 
-Device classes involved:
+All required device classes:
 sky130_fd_pr__cap_vpp_02p7x06p1_m1m2m3m4_shieldl1_fingercap.
-
-Scope: The quoted words define scope, alternatives and exemptions.
 
 #### fixed VPP option line 58
 
@@ -43702,12 +41057,10 @@ predicates; none implements this requirement.
 Case requirement (not_coded): The fixed VPP cell footprint, shield and
 floating-layer configuration is not validated by these decks.
 
-Layers involved: capacitor (82/64).
+All required layers: capacitor (82/64).
 
-Device classes involved:
+All required device classes:
 sky130_fd_pr__cap_vpp_02p9x06p1_m1m2m3m4_shieldl1_fingercap2.
-
-Scope: The quoted words define scope, alternatives and exemptions.
 
 #### fixed VPP option line 59
 
@@ -43734,12 +41087,10 @@ predicates; none implements this requirement.
 Case requirement (not_coded): The fixed VPP cell footprint, shield and
 floating-layer configuration is not validated by these decks.
 
-Layers involved: capacitor (82/64).
+All required layers: capacitor (82/64).
 
-Device classes involved:
+All required device classes:
 sky130_fd_pr__cap_vpp_02p7x11p1_m1m2m3m4_shieldl1_fingercap.
-
-Scope: The quoted words define scope, alternatives and exemptions.
 
 #### fixed VPP option line 60
 
@@ -43766,12 +41117,10 @@ predicates; none implements this requirement.
 Case requirement (not_coded): The fixed VPP cell footprint, shield and
 floating-layer configuration is not validated by these decks.
 
-Layers involved: capacitor (82/64).
+All required layers: capacitor (82/64).
 
-Device classes involved:
+All required device classes:
 sky130_fd_pr__cap_vpp_02p7x21p1_m1m2m3m4_shieldl1_fingercap.
-
-Scope: The quoted words define scope, alternatives and exemptions.
 
 #### fixed VPP option line 61
 
@@ -43798,12 +41147,10 @@ predicates; none implements this requirement.
 Case requirement (not_coded): The fixed VPP cell footprint, shield and
 floating-layer configuration is not validated by these decks.
 
-Layers involved: capacitor (82/64).
+All required layers: capacitor (82/64).
 
-Device classes involved:
+All required device classes:
 sky130_fd_pr__cap_vpp_02p7x41p1_m1m2m3m4_shieldl1_fingercap.
-
-Scope: The quoted words define scope, alternatives and exemptions.
 
 #### fixed VPP option line 72
 
@@ -43830,12 +41177,10 @@ predicates; none implements this requirement.
 Case requirement (not_coded): The fixed VPP cell footprint, shield and
 floating-layer configuration is not validated by these decks.
 
-Layers involved: capacitor (82/64).
+All required layers: capacitor (82/64).
 
-Device classes involved:
+All required device classes:
 sky130_fd_pr__cap_vpp_11p5x11p7_l1m1m2m3m4_shieldm5.
-
-Scope: The quoted words define scope, alternatives and exemptions.
 
 #### fixed VPP option line 73
 
@@ -43862,12 +41207,10 @@ predicates; none implements this requirement.
 Case requirement (not_coded): The fixed VPP cell footprint, shield and
 floating-layer configuration is not validated by these decks.
 
-Layers involved: capacitor (82/64), poly (66/20).
+All required layers: capacitor (82/64), poly (66/20).
 
-Device classes involved:
+All required device classes:
 sky130_fd_pr__cap_vpp_11p5x11p7_l1m1m2m3m4_shieldpom5.
-
-Scope: The quoted words define scope, alternatives and exemptions.
 
 #### fixed VPP option line 74
 
@@ -43894,12 +41237,10 @@ predicates; none implements this requirement.
 Case requirement (not_coded): The fixed VPP cell footprint, shield and
 floating-layer configuration is not validated by these decks.
 
-Layers involved: capacitor (82/64).
+All required layers: capacitor (82/64).
 
-Device classes involved:
+All required device classes:
 sky130_fd_pr__cap_vpp_11p5x11p7_m1m2m3m4_shieldl1m5.
-
-Scope: The quoted words define scope, alternatives and exemptions.
 
 #### fixed VPP option line 75
 
@@ -43926,12 +41267,10 @@ predicates; none implements this requirement.
 Case requirement (not_coded): The fixed VPP cell footprint, shield and
 floating-layer configuration is not validated by these decks.
 
-Layers involved: capacitor (82/64).
+All required layers: capacitor (82/64).
 
-Device classes involved:
+All required device classes:
 sky130_fd_pr__cap_vpp_04p4x04p6_m1m2m3_shieldl1m5_floatm4.
-
-Scope: The quoted words define scope, alternatives and exemptions.
 
 #### fixed VPP option line 76
 
@@ -43958,12 +41297,10 @@ predicates; none implements this requirement.
 Case requirement (not_coded): The fixed VPP cell footprint, shield and
 floating-layer configuration is not validated by these decks.
 
-Layers involved: capacitor (82/64).
+All required layers: capacitor (82/64).
 
-Device classes involved:
+All required device classes:
 sky130_fd_pr__cap_vpp_08p6x07p8_m1m2m3_shieldl1m5_floatm4.
-
-Scope: The quoted words define scope, alternatives and exemptions.
 
 #### fixed VPP option line 77
 
@@ -43990,12 +41327,10 @@ predicates; none implements this requirement.
 Case requirement (not_coded): The fixed VPP cell footprint, shield and
 floating-layer configuration is not validated by these decks.
 
-Layers involved: capacitor (82/64).
+All required layers: capacitor (82/64).
 
-Device classes involved:
+All required device classes:
 sky130_fd_pr__cap_vpp_11p5x11p7_m1m2m3_shieldl1m5_floatm4.
-
-Scope: The quoted words define scope, alternatives and exemptions.
 
 #### fixed VPP option line 78
 
@@ -44022,12 +41357,10 @@ predicates; none implements this requirement.
 Case requirement (not_coded): The fixed VPP cell footprint, shield and
 floating-layer configuration is not validated by these decks.
 
-Layers involved: capacitor (82/64).
+All required layers: capacitor (82/64).
 
-Device classes involved:
+All required device classes:
 sky130_fd_pr__cap_vpp_11p5x11p7_l1m1m2m3_shieldm4.
-
-Scope: The quoted words define scope, alternatives and exemptions.
 
 #### fixed VPP option line 79
 
@@ -44054,12 +41387,10 @@ predicates; none implements this requirement.
 Case requirement (not_coded): The fixed VPP cell footprint, shield and
 floating-layer configuration is not validated by these decks.
 
-Layers involved: capacitor (82/64), poly (66/20).
+All required layers: capacitor (82/64), poly (66/20).
 
-Device classes involved:
+All required device classes:
 sky130_fd_pr__cap_vpp_06p8x06p1_l1m1m2m3_shieldpom4.
-
-Scope: The quoted words define scope, alternatives and exemptions.
 
 #### fixed VPP option line 80
 
@@ -44086,12 +41417,10 @@ predicates; none implements this requirement.
 Case requirement (not_coded): The fixed VPP cell footprint, shield and
 floating-layer configuration is not validated by these decks.
 
-Layers involved: capacitor (82/64).
+All required layers: capacitor (82/64).
 
-Device classes involved:
+All required device classes:
 sky130_fd_pr__cap_vpp_06p8x06p1_m1m2m3_shieldl1m4.
-
-Scope: The quoted words define scope, alternatives and exemptions.
 
 #### fixed VPP option line 81
 
@@ -44118,13 +41447,10 @@ predicates; none implements this requirement.
 Case requirement (not_coded): The fixed VPP cell footprint, shield and
 floating-layer configuration is not validated by these decks.
 
-Layers involved: capacitor (82/64).
+All required layers: capacitor (82/64).
 
-Device classes involved:
-sky130_fd_pr__cap_vpp_11p3x11p8_l1m1m2m3m4_shieldm5,
+At least one of: sky130_fd_pr__cap_vpp_11p3x11p8_l1m1m2m3m4_shieldm5,
 sky130_fd_pr__nfet_05v0_nvt.
-
-Scope: The quoted words define scope, alternatives and exemptions.
 
 #### usage line 21
 
@@ -44155,9 +41481,7 @@ list mvnfet/mvnfetesd/mvpfet, but omit native mvnnfet/nnfet. The raw POLY
 width is only 0.15 um in KLayout; neither the 0.5 um 3V-native nor 0.9 um
 5V-native model requirement is established.
 
-Device classes involved: sky130_fd_pr__nfet_03v3_nvt.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__nfet_03v3_nvt.
 
 #### usage line 23
 
@@ -44187,9 +41511,7 @@ list mvnfet/mvnfetesd/mvpfet, but omit native mvnnfet/nnfet. The raw POLY
 width is only 0.15 um in KLayout; neither the 0.5 um 3V-native nor 0.9 um
 5V-native model requirement is established.
 
-Device classes involved: sky130_fd_pr__nfet_05v0_nvt.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__nfet_05v0_nvt.
 
 #### allowed geometry line 21
 
@@ -44215,9 +41537,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck validates this
 model-specific allowed geometry independently of generic minima.
 
-Device classes involved: sky130_fd_pr__npn_05v5, sky130_fd_pr__npn_11v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+At least one of: sky130_fd_pr__npn_05v5, sky130_fd_pr__npn_11v0.
 
 #### allowed geometry line 22
 
@@ -44243,9 +41563,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck validates this
 model-specific allowed geometry independently of generic minima.
 
-Device classes involved: sky130_fd_pr__npn_05v5, sky130_fd_pr__npn_11v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+At least one of: sky130_fd_pr__npn_05v5, sky130_fd_pr__npn_11v0.
 
 #### allowed geometry line 23
 
@@ -44271,11 +41589,9 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck validates this
 model-specific allowed geometry independently of generic minima.
 
-Layers involved: poly (66/20).
+All required layers: poly (66/20).
 
-Device classes involved: sky130_fd_pr__npn_05v5, sky130_fd_pr__npn_11v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+At least one of: sky130_fd_pr__npn_05v5, sky130_fd_pr__npn_11v0.
 
 #### allowed geometry line 21
 
@@ -44301,9 +41617,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck validates this
 model-specific allowed geometry independently of generic minima.
 
-Device classes involved: sky130_fd_pr__pnp_05v5, sky130_fd_pr__pnp_05v5.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__pnp_05v5.
 
 #### allowed geometry line 22
 
@@ -44329,9 +41643,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck validates this
 model-specific allowed geometry independently of generic minima.
 
-Device classes involved: sky130_fd_pr__pnp_05v5, sky130_fd_pr__pnp_05v5.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__pnp_05v5.
 
 #### usage line 18
 
@@ -44356,9 +41668,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: The resistors
 have 5 different fixed widths, plus a variable W/L option.
 
-Device classes involved: sky130_fd_pr__res_high_po.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__res_high_po.
 
 #### allowed geometry line 20
 
@@ -44384,9 +41694,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck validates this
 model-specific allowed geometry independently of generic minima.
 
-Device classes involved: sky130_fd_pr__res_high_po_0p35.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__res_high_po_0p35.
 
 #### allowed geometry line 21
 
@@ -44412,9 +41720,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck validates this
 model-specific allowed geometry independently of generic minima.
 
-Device classes involved: sky130_fd_pr__res_high_po_0p69.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__res_high_po_0p69.
 
 #### allowed geometry line 22
 
@@ -44440,9 +41746,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck validates this
 model-specific allowed geometry independently of generic minima.
 
-Device classes involved: sky130_fd_pr__res_high_po_1p41.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__res_high_po_1p41.
 
 #### allowed geometry line 23
 
@@ -44468,9 +41772,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck validates this
 model-specific allowed geometry independently of generic minima.
 
-Device classes involved: sky130_fd_pr__res_high_po_2p85.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__res_high_po_2p85.
 
 Interpretation: The bullet prints 2p83, while this page's named model and
 numeric 2.85 um width identify 2p85. The quoted source words are retained.
@@ -44499,9 +41801,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck validates this
 model-specific allowed geometry independently of generic minima.
 
-Device classes involved: sky130_fd_pr__res_high_po_5p73.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__res_high_po_5p73.
 
 #### usage line 18
 
@@ -44526,9 +41826,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: The resistors
 have 5 different fixed widths, plus a variable W/L option.
 
-Device classes involved: sky130_fd_pr__res_xhigh_po.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__res_xhigh_po.
 
 #### allowed geometry line 20
 
@@ -44554,9 +41852,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck validates this
 model-specific allowed geometry independently of generic minima.
 
-Device classes involved: sky130_fd_pr__res_xhigh_po_0p35.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__res_xhigh_po_0p35.
 
 #### allowed geometry line 21
 
@@ -44582,9 +41878,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck validates this
 model-specific allowed geometry independently of generic minima.
 
-Device classes involved: sky130_fd_pr__res_xhigh_po_0p69.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__res_xhigh_po_0p69.
 
 #### allowed geometry line 22
 
@@ -44610,9 +41904,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck validates this
 model-specific allowed geometry independently of generic minima.
 
-Device classes involved: sky130_fd_pr__res_xhigh_po_1p41.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__res_xhigh_po_1p41.
 
 #### allowed geometry line 23
 
@@ -44638,9 +41930,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck validates this
 model-specific allowed geometry independently of generic minima.
 
-Device classes involved: sky130_fd_pr__res_xhigh_po_2p85.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__res_xhigh_po_2p85.
 
 Interpretation: The bullet prints 2p83, while this page's named model and
 numeric 2.85 um width identify 2p85. The quoted source words are retained.
@@ -44669,9 +41959,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck validates this
 model-specific allowed geometry independently of generic minima.
 
-Device classes involved: sky130_fd_pr__res_xhigh_po_5p73.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__res_xhigh_po_5p73.
 
 #### usage line 4
 
@@ -44710,10 +41998,8 @@ below in Figure 10. This cell is available in the S8 IP offerings and is
 monitored at e-test through the use of “pinned out” devices within the
 specific arrays.
 
-Device classes involved: sky130_fd_pr__special_nfet_pass,
+At least one of: sky130_fd_pr__special_nfet_pass,
 sky130_fd_pr__special_nfet_latch, sky130_fd_pr__special_pfet_pass.
-
-Scope: The quoted words define scope, alternatives and exemptions.
 
 #### VHV Reliability performance: line 209
 
@@ -44738,10 +42024,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Reliability
 performance:: a. VHV NMOS STI length = 1.585 um
 
-Device classes involved: sky130_fd_pr__nfet_g5v0d16v0,
-sky130_fd_pr__pfet_g5v0d16v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__nfet_g5v0d16v0.
 
 #### VHV Reliability performance: line 210
 
@@ -44766,10 +42049,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Reliability
 performance:: b. VHV PMOS STI length = 1.190 um
 
-Device classes involved: sky130_fd_pr__nfet_g5v0d16v0,
-sky130_fd_pr__pfet_g5v0d16v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required device classes: sky130_fd_pr__pfet_g5v0d16v0.
 
 #### requirement line 36
 
@@ -44800,14 +42080,8 @@ called half-fieldless and fieldless devices), where the hv junction does
 not abut field oxide edge. These devices also get the extra junction
 grading implant into the ringed gate with the HVPDM mask.
 
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-vhvi (74/21).
-
-Device classes involved: sky130_fd_pr__nfet_g5v0d10v5,
-sky130_fd_pr__pfet_g5v0d10v5, sky130_fd_pr__nfet_g5v0d16v0,
+At least one of: sky130_fd_pr__pfet_g5v0d10v5,
 sky130_fd_pr__pfet_g5v0d16v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
 
 #### requirement line 43
 
@@ -44834,14 +42108,11 @@ Case requirement (not_coded): No configured deck implements: Parasitic
 Isolation Field Leakage HV poly is prohibited from forming gates with
 adjacent hv diffusions, and from crossing well boundaries.
 
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-vhvi (74/21).
+All required layers: diff (65/20), nwell (64/20), poly (66/20).
 
-Device classes involved: sky130_fd_pr__nfet_g5v0d10v5,
+At least one of: sky130_fd_pr__nfet_g5v0d10v5,
 sky130_fd_pr__pfet_g5v0d10v5, sky130_fd_pr__nfet_g5v0d16v0,
 sky130_fd_pr__pfet_g5v0d16v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
 
 #### requirement line 48
 
@@ -44870,14 +42141,11 @@ of the back bias cannot be checked by the CAD flow at this time.
 Exceptions pass clean through DRC with the presence of the “hv_bb” tag on
 the hv poly.
 
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-vhvi (74/21).
+All required layers: diff (65/20), nwell (64/20), poly (66/20).
 
-Device classes involved: sky130_fd_pr__nfet_g5v0d10v5,
+At least one of: sky130_fd_pr__nfet_g5v0d10v5,
 sky130_fd_pr__pfet_g5v0d10v5, sky130_fd_pr__nfet_g5v0d16v0,
 sky130_fd_pr__pfet_g5v0d16v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
 
 #### requirement line 82
 
@@ -44904,14 +42172,11 @@ Case requirement (not_coded): No configured deck implements: hvpoly cannot
 form parasitic field isolation devices, unless this device is back-biased.
 Hence, the following rules are in place:
 
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-vhvi (74/21).
+All required layers: diff (65/20), nwell (64/20), poly (66/20).
 
-Device classes involved: sky130_fd_pr__nfet_g5v0d10v5,
+At least one of: sky130_fd_pr__nfet_g5v0d10v5,
 sky130_fd_pr__pfet_g5v0d10v5, sky130_fd_pr__nfet_g5v0d16v0,
 sky130_fd_pr__pfet_g5v0d16v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
 
 #### requirement line 106
 
@@ -44942,14 +42207,11 @@ shorted to hvSRCDRN, or to another high voltage feature. Nevertheless,
 these devices cannot act as sources of hv, and the hv propagation stops at
 the edge of this device.
 
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-vhvi (74/21).
+All required layers: diff (65/20), nwell (64/20), poly (66/20).
 
-Device classes involved: sky130_fd_pr__nfet_g5v0d10v5,
+At least one of: sky130_fd_pr__nfet_g5v0d10v5,
 sky130_fd_pr__pfet_g5v0d10v5, sky130_fd_pr__nfet_g5v0d16v0,
 sky130_fd_pr__pfet_g5v0d16v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
 
 #### requirement line 191
 
@@ -44979,14 +42241,11 @@ devices need to be designed with drain extentions (DE) fabricated by
 lightly doped Nwells and Pwellsrespectively. Under no circumstances the
 poly/extended drain overlap and field oxide length should be changed.
 
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-vhvi (74/21).
+All required layers: diff (65/20), nwell (64/20), poly (66/20).
 
-Device classes involved: sky130_fd_pr__nfet_g5v0d10v5,
+At least one of: sky130_fd_pr__nfet_g5v0d10v5,
 sky130_fd_pr__pfet_g5v0d10v5, sky130_fd_pr__nfet_g5v0d16v0,
 sky130_fd_pr__pfet_g5v0d16v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
 
 #### requirement line 199
 
@@ -45013,14 +42272,11 @@ Case requirement (not_coded): No configured deck implements: Parasitic
 Isolation Field Leakage Poly from a drain extended device is prohibited
 from forming gates with adjacent hv diffusions.
 
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-vhvi (74/21).
+All required layers: diff (65/20), nwell (64/20), poly (66/20).
 
-Device classes involved: sky130_fd_pr__nfet_g5v0d10v5,
+At least one of: sky130_fd_pr__nfet_g5v0d10v5,
 sky130_fd_pr__pfet_g5v0d10v5, sky130_fd_pr__nfet_g5v0d16v0,
 sky130_fd_pr__pfet_g5v0d16v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
 
 #### requirement line 206
 
@@ -45049,14 +42305,11 @@ performance: In order to preserve the reliability performance of the VHV
 FETs the Field Oxide (STI) length may not be changed from the values
 below:
 
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-vhvi (74/21).
+All required layers: diff (65/20), nwell (64/20), poly (66/20).
 
-Device classes involved: sky130_fd_pr__nfet_g5v0d10v5,
+At least one of: sky130_fd_pr__nfet_g5v0d10v5,
 sky130_fd_pr__pfet_g5v0d10v5, sky130_fd_pr__nfet_g5v0d16v0,
 sky130_fd_pr__pfet_g5v0d16v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
 
 #### requirement line 212
 
@@ -45081,14 +42334,11 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: A poly gate
 may never be directly connected to a VHV diffusion region.
 
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-vhvi (74/21).
+All required layers: diff (65/20), nwell (64/20), poly (66/20).
 
-Device classes involved: sky130_fd_pr__nfet_g5v0d10v5,
+At least one of: sky130_fd_pr__nfet_g5v0d10v5,
 sky130_fd_pr__pfet_g5v0d10v5, sky130_fd_pr__nfet_g5v0d16v0,
 sky130_fd_pr__pfet_g5v0d16v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
 
 #### requirement line 214
 
@@ -45114,14 +42364,11 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: Poly
 connecting two VHV nodes over field must be routed through LI or metal.
 
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-vhvi (74/21).
+All required layers: diff (65/20), nwell (64/20), poly (66/20).
 
-Device classes involved: sky130_fd_pr__nfet_g5v0d10v5,
+At least one of: sky130_fd_pr__nfet_g5v0d10v5,
 sky130_fd_pr__pfet_g5v0d10v5, sky130_fd_pr__nfet_g5v0d16v0,
 sky130_fd_pr__pfet_g5v0d16v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
 
 #### requirement line 229
 
@@ -45148,16 +42395,12 @@ Case requirement (not_coded): No configured deck implements: * Diff inside
 areaid.ed on the same net as VHVSourceDrain should be tagged with vhvi:dg.
 They serve as propagation stopper.
 
-Layers involved: areaid.ed (81/19), diff (65/20), hvi (75/20), nwell
-(64/20), poly (66/20), vhvi (74/21).
+All required layers: areaid.ed (81/19), diff (65/20), nwell (64/20), poly
+(66/20).
 
-Areas involved: areaid.ed.
-
-Device classes involved: sky130_fd_pr__nfet_g5v0d10v5,
+At least one of: sky130_fd_pr__nfet_g5v0d10v5,
 sky130_fd_pr__pfet_g5v0d10v5, sky130_fd_pr__nfet_g5v0d16v0,
 sky130_fd_pr__pfet_g5v0d16v0.
-
-Scope: The quoted words define scope, alternatives and exemptions.
 
 #### requirement line 231
 
@@ -45183,14 +42426,14 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: * Deep
 N-well, N-well, P-well, Diff, or Poly cannot be used as routing layers.
 
-Layers involved: diff (65/20), hvi (75/20), nwell (64/20), poly (66/20),
-vhvi (74/21).
+All of these groups must hold, each with at least one option:
 
-Device classes involved: sky130_fd_pr__nfet_g5v0d10v5,
+Group 1, at least one of: sky130_fd_pr__nfet_g5v0d10v5,
 sky130_fd_pr__pfet_g5v0d10v5, sky130_fd_pr__nfet_g5v0d16v0,
 sky130_fd_pr__pfet_g5v0d16v0.
 
-Scope: The quoted words define scope, alternatives and exemptions.
+Group 2, at least one of: diff (65/20), nwell (64/20), poly (66/20),
+dnwell (64/18), pwell (64/13).
 
 #### CSV record 4
 
@@ -45219,9 +42462,7 @@ Case unchecked_scope (not_coded): Magic declares antenna poly at 50, but
 transistor gates and poly share the active plane. Its traversal starts
 above that plane, so the poly sidewall check has no runtime output.
 
-Layers involved: poly (66/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: poly (66/20).
 
 Upstream findings: sky-magic-poly-antenna-plane.
 
@@ -45253,9 +42494,7 @@ Case unchecked_scope (not_coded): Magic declares antenna poly at 50, but
 transistor gates and poly share the active plane. Its traversal starts
 above that plane, so the poly sidewall check has no runtime output.
 
-Layers involved: poly (66/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: poly (66/20).
 
 Upstream findings: sky-magic-poly-antenna-plane.
 
@@ -45286,9 +42525,7 @@ Case unchecked_scope (not_coded): Magic declares antenna poly at 50, but
 transistor gates and poly share the active plane. Its traversal starts
 above that plane, so the poly sidewall check has no runtime output.
 
-Layers involved: poly (66/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: poly (66/20).
 
 Upstream findings: sky-magic-poly-antenna-plane.
 
@@ -45319,9 +42556,7 @@ Case unchecked_scope (not_coded): Magic declares antenna poly at 50, but
 transistor gates and poly share the active plane. Its traversal starts
 above that plane, so the poly sidewall check has no runtime output.
 
-Layers involved: poly (66/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: poly (66/20).
 
 Upstream findings: sky-magic-poly-antenna-plane.
 
@@ -45352,9 +42587,7 @@ Case unchecked_scope (not_coded): Magic declares antenna poly at 50, but
 transistor gates and poly share the active plane. Its traversal starts
 above that plane, so the poly sidewall check has no runtime output.
 
-Layers involved: poly (66/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: poly (66/20).
 
 Upstream findings: sky-magic-poly-antenna-plane.
 
@@ -45384,9 +42617,7 @@ Case requirement (not_coded): The configured per-plane checks are recorded
 under the antenna table rows. No full equivalence of every EGAR, diode,
 poly and process-stack case is established.
 
-Layers involved: diff (65/20), poly (66/20), tap (65/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: diff (65/20), poly (66/20), tap (65/44).
 
 #### CSV record 3
 
@@ -45415,9 +42646,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: (cpbo.-.-):
 wlcsp.1 | Min cpbo diameter over bond pad passivation opening | 20.00
 
-Layers involved: pad (76/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20).
 
 Interpretation: The package does not run the DECA/Amkor assembly-specific
 mask-generation checks. KLayout MR_rdl.CON.1 prohibits RDL use
@@ -45451,9 +42680,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: (cpbo.-.-):
 wlcsp.2 | Min bond pad passivation opening to create cpbo | 35.00
 
-Layers involved: pad (76/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20).
 
 Interpretation: The package does not run the DECA/Amkor assembly-specific
 mask-generation checks. KLayout MR_rdl.CON.1 prohibits RDL use
@@ -45486,9 +42713,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: (cpbo.-.-):
 wlcsp.3 | Min enclosure of cpbo over bond pad by pad:dg | 7.50
 
-Layers involved: pad (76/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20).
 
 Interpretation: The package does not run the DECA/Amkor assembly-specific
 mask-generation checks. KLayout MR_rdl.CON.1 prohibits RDL use
@@ -45529,9 +42754,7 @@ rounded corners. The via is not required to be centered within the
 passivation opening. Any offset is acceptable as long as the minimum
 overlap design rules are met | exempt x.3a
 
-Layers involved: pad (76/20), via (68/44), rdl (74/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20), via (68/44), rdl (74/20).
 
 Interpretation: The package does not run the DECA/Amkor assembly-specific
 mask-generation checks. KLayout MR_rdl.CON.1 prohibits RDL use
@@ -45572,9 +42795,7 @@ over etching. If room permits, the fillet width shall be 90% of the RDL 1
 UBM capture pad diameter and set back from pad shall be the same as the
 trace width. | add teardrop
 
-Layers involved: pad (76/20), rdl (74/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20), rdl (74/20).
 
 Interpretation: The package does not run the DECA/Amkor assembly-specific
 mask-generation checks. KLayout MR_rdl.CON.1 prohibits RDL use
@@ -45607,9 +42828,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: (rdl.-):
 wlcsp.1 | Min rdl pad diameter over bond pad | 40.00
 
-Layers involved: pad (76/20), rdl (74/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20), rdl (74/20).
 
 Interpretation: The package does not run the DECA/Amkor assembly-specific
 mask-generation checks. KLayout MR_rdl.CON.1 prohibits RDL use
@@ -45644,9 +42863,7 @@ Case requirement (not_coded): No configured deck implements: (rdl.-):
 wlcsp.3 | cpbo (with max width of 30x30 must be enclosed by rdl by at
 least | 10.00
 
-Layers involved: pad (76/20), rdl (74/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20), rdl (74/20).
 
 Interpretation: The package does not run the DECA/Amkor assembly-specific
 mask-generation checks. KLayout MR_rdl.CON.1 prohibits RDL use
@@ -45680,9 +42897,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: (cpmm2.-.-):
 x.1 | Capture pads are identified by (rdl and bump) enclosing pmm2
 
-Layers involved: pad (76/20), rdl (74/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20), rdl (74/20).
 
 Interpretation: The package does not run the DECA/Amkor assembly-specific
 mask-generation checks. KLayout MR_rdl.CON.1 prohibits RDL use
@@ -45717,9 +42932,7 @@ Case requirement (not_coded): No configured deck implements: (cpmm2.-.-):
 wlcsp.1 | Min spacing, no overlap, between cpbo and cpi2 on different nets
 | 25.00
 
-Layers involved: pad (76/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20).
 
 Interpretation: The package does not run the DECA/Amkor assembly-specific
 mask-generation checks. KLayout MR_rdl.CON.1 prohibits RDL use
@@ -45753,9 +42966,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: (cpmm2.-.-):
 wlcsp.2 | Min enclosure of cpbo by cpmm2 (no straddle) | 15.00
 
-Layers involved: pad (76/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20).
 
 Interpretation: The package does not run the DECA/Amkor assembly-specific
 mask-generation checks. KLayout MR_rdl.CON.1 prohibits RDL use
@@ -45788,9 +42999,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: (cpmm2.-.-):
 wlcsp.3 | Min cpmm2 pad diameter | 155.00
 
-Layers involved: pad (76/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20).
 
 Interpretation: The package does not run the DECA/Amkor assembly-specific
 mask-generation checks. KLayout MR_rdl.CON.1 prohibits RDL use
@@ -45824,9 +43033,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: (cpmm2.-.-):
 wlcsp.4 | Min diameter of rdl capture pad under cpmm2 | 235.00
 
-Layers involved: pad (76/20), rdl (74/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20), rdl (74/20).
 
 Interpretation: The package does not run the DECA/Amkor assembly-specific
 mask-generation checks. KLayout MR_rdl.CON.1 prohibits RDL use
@@ -45859,9 +43066,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: (cpmm2.-.-):
 wlcsp.5 | Min enclosure of rdl by cpmm2 | 15.00
 
-Layers involved: pad (76/20), rdl (74/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20), rdl (74/20).
 
 Interpretation: The package does not run the DECA/Amkor assembly-specific
 mask-generation checks. KLayout MR_rdl.CON.1 prohibits RDL use
@@ -45897,9 +43102,7 @@ wlcsp.6 | Minimum remaining fraction (polymer 2) size of full via
 size\nAdd a radius or chamfer on sharp corners of truncated 2nd polyimide
 via and corresponding RDL capture pad. | 0.5
 
-Layers involved: pad (76/20), via (68/44), rdl (74/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20), via (68/44), rdl (74/20).
 
 Interpretation: The package does not run the DECA/Amkor assembly-specific
 mask-generation checks. KLayout MR_rdl.CON.1 prohibits RDL use
@@ -45932,9 +43135,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: (ubm.-.-): 1
 | Min width of ubm (for parallel opposite edges) | 215.00
 
-Layers involved: pad (76/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20).
 
 Interpretation: The package does not run the DECA/Amkor assembly-specific
 mask-generation checks. KLayout MR_rdl.CON.1 prohibits RDL use
@@ -45967,9 +43168,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: (ubm.-.-): 2
 | pmm2 must be enclosed by ubm by atleast | 15.00
 
-Layers involved: pad (76/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20).
 
 Interpretation: The package does not run the DECA/Amkor assembly-specific
 mask-generation checks. KLayout MR_rdl.CON.1 prohibits RDL use
@@ -46002,9 +43201,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: (bump.-.-): 1
 | Min width of bump (for parallel opposite edges) | 264.00
 
-Layers involved: pad (76/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20).
 
 Interpretation: The package does not run the DECA/Amkor assembly-specific
 mask-generation checks. KLayout MR_rdl.CON.1 prohibits RDL use
@@ -46039,9 +43236,7 @@ Case requirement (not_coded): No configured deck implements: (bump.-.-): 2
 | Min/Max pitch spacing between bump (center to center w/2x snapGrid
 tolerance) | 400.00
 
-Layers involved: pad (76/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20).
 
 Interpretation: The package does not run the DECA/Amkor assembly-specific
 mask-generation checks. KLayout MR_rdl.CON.1 prohibits RDL use
@@ -46077,9 +43272,7 @@ Case requirement (not_coded): No configured deck implements: : 400 um |
 500 um | s8p-5r\ns8p-10r*\ns8pf-10r*\ns8pfn-20r*\ns8p12-10r*\ns8spf-10r* |
 400 um | 500 um
 
-Layers involved: pad (76/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20).
 
 Interpretation: The package does not run the DECA/Amkor assembly-specific
 mask-generation checks. KLayout MR_rdl.CON.1 prohibits RDL use
@@ -46113,9 +43306,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: (pi1.-.-): 1
 | 1 | Min width of pi1 (for parallel opposite edges) | 35.00 | 35.00
 
-Layers involved: pad (76/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20).
 
 Interpretation: The package does not run the DECA/Amkor assembly-specific
 mask-generation checks. KLayout MR_rdl.CON.1 prohibits RDL use
@@ -46148,9 +43339,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: (pi1.-.-): 2
 | 2 | Min spacing between pi1 | 20.00 | 20.00
 
-Layers involved: pad (76/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20).
 
 Interpretation: The package does not run the DECA/Amkor assembly-specific
 mask-generation checks. KLayout MR_rdl.CON.1 prohibits RDL use
@@ -46183,9 +43372,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: (pi1.-.-): 3
 | 3 | pi1 must be enclosed by pad by atleast | 7.50 | 7.50
 
-Layers involved: pad (76/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20).
 
 Interpretation: The package does not run the DECA/Amkor assembly-specific
 mask-generation checks. KLayout MR_rdl.CON.1 prohibits RDL use
@@ -46218,9 +43405,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: (rdl.-): 3 |
 3 | pi1 must be enclosed by rdl by atleast | 10.00 | 10.00
 
-Layers involved: pad (76/20), rdl (74/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20), rdl (74/20).
 
 Interpretation: The package does not run the DECA/Amkor assembly-specific
 mask-generation checks. KLayout MR_rdl.CON.1 prohibits RDL use
@@ -46254,9 +43439,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: (pi2.-.-): 1
 | 1 | Min width of pi2 (for parallel opposite edges) | 170.00 | 220.00
 
-Layers involved: pad (76/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20).
 
 Interpretation: The package does not run the DECA/Amkor assembly-specific
 mask-generation checks. KLayout MR_rdl.CON.1 prohibits RDL use
@@ -46290,9 +43473,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: (pi2.-.-): 3
 | 3 | Min spacing, no overlap, between pi1 and pi2 | 25.00 | 25.00
 
-Layers involved: pad (76/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20).
 
 Interpretation: The package does not run the DECA/Amkor assembly-specific
 mask-generation checks. KLayout MR_rdl.CON.1 prohibits RDL use
@@ -46326,9 +43507,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: (ubm.-.-): 1
 | 1 | Min width of ubm (for parallel opposite edges) | 215.00 | 250.00
 
-Layers involved: pad (76/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20).
 
 Interpretation: The package does not run the DECA/Amkor assembly-specific
 mask-generation checks. KLayout MR_rdl.CON.1 prohibits RDL use
@@ -46362,9 +43541,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: (ubm.-.-): 3
 | 3 | pi2 must be enclosed by ubm by atleast | 15.00 | 15.00
 
-Layers involved: pad (76/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20).
 
 Interpretation: The package does not run the DECA/Amkor assembly-specific
 mask-generation checks. KLayout MR_rdl.CON.1 prohibits RDL use
@@ -46398,9 +43575,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: (ubm.-.-): 4
 | 4 | ubm must be enclosed by rdl by atleast | 10.00 | 10.00
 
-Layers involved: pad (76/20), rdl (74/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20), rdl (74/20).
 
 Interpretation: The package does not run the DECA/Amkor assembly-specific
 mask-generation checks. KLayout MR_rdl.CON.1 prohibits RDL use
@@ -46434,9 +43609,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: (ubm.-.-): 5
 | 5 | Min spacing, no overlap, between pi1 and ubm | 10.00 | 10.00
 
-Layers involved: pad (76/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20).
 
 Interpretation: The package does not run the DECA/Amkor assembly-specific
 mask-generation checks. KLayout MR_rdl.CON.1 prohibits RDL use
@@ -46470,9 +43643,7 @@ predicates; none implements this requirement.
 Case requirement (not_coded): No configured deck implements: (bump.-.-): 1
 | 1 | Min width of bump (for parallel opposite edges) | 261.00 | 310.00
 
-Layers involved: pad (76/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20).
 
 Interpretation: The package does not run the DECA/Amkor assembly-specific
 mask-generation checks. KLayout MR_rdl.CON.1 prohibits RDL use
@@ -46507,9 +43678,7 @@ Case requirement (not_coded): No configured deck implements: (bump.-.-): 2
 | 2 | Min/Max pitch spacing between bump (center to center) | 400.00 |
 500.00
 
-Layers involved: pad (76/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: pad (76/20).
 
 Interpretation: The package does not run the DECA/Amkor assembly-specific
 mask-generation checks. KLayout MR_rdl.CON.1 prohibits RDL use
@@ -46541,9 +43710,7 @@ Case requirement (not_coded): No configured deck compares the (met5 AND
 pad AND rdl) footprint with the four published allowed sizes. This is a
 geometric footprint check, even though its purpose is LVS recognition.
 
-Layers involved: met5 (72/20), pad (76/20), rdl (74/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: met5 (72/20), pad (76/20), rdl (74/20).
 
 #### footnote line 21
 
@@ -46570,9 +43737,7 @@ Case requirement (not_coded): No configured deck checks the 0.17 um
 distance from capacitor.dg to the cell edge. The required distance is
 geometric, even though the words give LVS cleanliness as its purpose.
 
-Layers involved: capacitor (82/64).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: capacitor (82/64).
 
 #### footnote line 25
 
@@ -46601,9 +43766,7 @@ RDL-over-met5-Cu-inductor routing prohibition. The statement that this is
 not checkable by the published CAD flow does not make this geometric
 overlap non-geometric.
 
-Layers involved: inductor (82/24), met5 (72/20), rdl (74/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: inductor (82/24), met5 (72/20), rdl (74/20).
 
 #### footnote line 27
 
@@ -46630,13 +43793,8 @@ identified structures are covered by UHVI or areaid.low_vt. This marker
 containment is geometric, even though the table describes device
 recognition.
 
-Layers involved: uhvi (74/22).
-
-Areas involved: areaid.low_vt, UHVI.
-
-Scope: The quoted words define scope, alternatives and exemptions. The
-table names areaid.low_vt without an explicit GDS pair; no equivalence to
-another low-VT marker is assumed.
+No feature prerequisite: The requirement can be violated when both UHVI
+and areaid.low_vt markers are absent.
 
 #### footnote line 29
 
@@ -46663,10 +43821,7 @@ Case requirement (not_coded): No configured deck checks the
 mrp1/capacitor.dg overlap prohibition with the named-cell exception. This
 Boolean geometry needs no numeric figure.
 
-Layers involved: capacitor (82/64), poly.res (66/13), rpm (86/20).
-
-Scope: The quoted words define scope, alternatives and exemptions. mrp1 is
-the RPM-marked poly resistor, recognized from poly/res and rpm.
+All required layers: capacitor (82/64), poly.res (66/13), rpm (86/20).
 
 #### CSV record 107
 
@@ -46696,11 +43851,8 @@ condition is not validated by the configured decks. Its quoted words
 retain the review/bias conditions; a grid or angle check does not
 establish correct usage.
 
-Layers involved: areaid.ed (81/19), poly (66/20), tap (65/44).
-
-Areas involved: areaid.ed.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: areaid.ed (81/19), poly (66/20), tap (65/44), diff
+(65/20).
 
 #### CSV record 35
 
@@ -46729,12 +43881,9 @@ condition is not validated by the configured decks. Its quoted words
 retain the review/bias conditions; a grid or angle check does not
 establish correct usage.
 
-Layers involved: areaid.ed (81/19), nwell (64/20), pad (76/20), poly
-(66/20), tap (65/44).
+All required layers: areaid.ed (81/19), pad (76/20).
 
-Areas involved: areaid.ed, areaid.esd.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+At least one of: diff (65/20), tap (65/44).
 
 #### CSV record 47
 
@@ -46764,11 +43913,7 @@ condition is not validated by the configured decks. Its quoted words
 retain the review/bias conditions; a grid or angle check does not
 establish correct usage.
 
-Layers involved: areaid.ns (81/15).
-
-Areas involved: areaid.ns.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: areaid.ns (81/15).
 
 #### CSV record 48
 
@@ -46799,11 +43944,7 @@ condition is not validated by the configured decks. Its quoted words
 retain the review/bias conditions; a grid or angle check does not
 establish correct usage.
 
-Layers involved: areaid.ij (81/17), pad (76/20).
-
-Areas involved: areaid.ij, areaid.inj.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: areaid.ij (81/17), pad (76/20), diff (65/20).
 
 #### CSV record 54
 
@@ -46835,11 +43976,9 @@ condition is not validated by the configured decks. Its quoted words
 retain the review/bias conditions; a grid or angle check does not
 establish correct usage.
 
-Layers involved: areaid.sr (81/8), pad (76/20), tap (65/44).
+All required layers: areaid.sr (81/8), pad (76/20).
 
-Areas involved: areaid.sigpaddifff, areaid.sigpadwell, areaid.sr.
-
-Scope: The quoted words define scope, alternatives and exemptions.
+At least one of: diff (65/20), tap (65/44), nwell (64/20).
 
 ## not_applicable
 
@@ -46870,9 +44009,7 @@ Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
-Layers involved: mcon (67/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: mcon (67/44).
 
 ### ct.irdrop.2
 
@@ -46901,9 +44038,7 @@ Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
-Layers involved: mcon (67/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: mcon (67/44).
 
 ### ct.irdrop.3
 
@@ -46932,9 +44067,7 @@ Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
-Layers involved: mcon (67/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: mcon (67/44).
 
 ### vpp.13
 
@@ -46962,9 +44095,7 @@ predicates; none implements this requirement.
 
 Variant: This is a copper-only rule; sky130A uses the aluminium back end.
 
-Layers involved: capacitor (82/64), met1 (68/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: capacitor (82/64), met1 (68/20).
 
 ### vpp.14
 
@@ -46992,9 +44123,7 @@ predicates; none implements this requirement.
 
 Variant: This is a copper-only rule; sky130A uses the aluminium back end.
 
-Layers involved: capacitor (82/64), met2 (69/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: capacitor (82/64), met2 (69/20).
 
 ### m1.11
 
@@ -47021,9 +44150,7 @@ Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
-Layers involved: met1 (68/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met1 (68/20).
 
 ### m1.12
 
@@ -47050,9 +44177,7 @@ Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
-Layers involved: met1 (68/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met1 (68/20).
 
 ### m1.13
 
@@ -47079,9 +44204,7 @@ Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
-Layers involved: met1 (68/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met1 (68/20).
 
 ### m1.14
 
@@ -47108,9 +44231,7 @@ Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
-Layers involved: met1 (68/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met1 (68/20).
 
 ### m1.14a
 
@@ -47137,9 +44258,7 @@ Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
-Layers involved: met1 (68/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met1 (68/20).
 
 ### m1.15
 
@@ -47166,9 +44285,7 @@ Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
-Layers involved: mcon (67/44), met1 (68/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: mcon (67/44), met1 (68/20).
 
 ### via.11
 
@@ -47195,11 +44312,9 @@ Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
-Layers involved: areaid.mt (81/10), via (68/44).
+All required layers: via (68/44).
 
-Areas involved: areaid.mt.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+Exemption contexts: inside areaid.mt, outside areaid.mt.
 
 ### via.12
 
@@ -47226,9 +44341,7 @@ Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
-Layers involved: via (68/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: via (68/44).
 
 ### via.13
 
@@ -47255,9 +44368,7 @@ Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
-Layers involved: via (68/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: via (68/44).
 
 ### via.14
 
@@ -47284,9 +44395,7 @@ Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
-Layers involved: met1 (68/20), via (68/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met1 (68/20), via (68/44).
 
 ### via.irdrop.1
 
@@ -47314,9 +44423,7 @@ Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
-Layers involved: mcon (67/44), via (68/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: mcon (67/44), via (68/44).
 
 ### via.irdrop.2
 
@@ -47344,9 +44451,7 @@ Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
-Layers involved: mcon (67/44), via (68/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: mcon (67/44), via (68/44).
 
 ### via.irdrop.3
 
@@ -47374,9 +44479,7 @@ Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
-Layers involved: mcon (67/44), via (68/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: mcon (67/44), via (68/44).
 
 ### via.irdrop.4
 
@@ -47404,9 +44507,7 @@ Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
-Layers involved: mcon (67/44), via (68/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: mcon (67/44), via (68/44).
 
 ### via.14a
 
@@ -47433,9 +44534,7 @@ Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
-Layers involved: met1 (68/20), via (68/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met1 (68/20), via (68/44).
 
 ### m2.11
 
@@ -47462,9 +44561,7 @@ Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
-Layers involved: met2 (69/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met2 (69/20).
 
 ### m2.12
 
@@ -47491,9 +44588,7 @@ Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
-Layers involved: met2 (69/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met2 (69/20).
 
 ### m2.13
 
@@ -47520,9 +44615,7 @@ Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
-Layers involved: met2 (69/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met2 (69/20).
 
 ### m2.14
 
@@ -47549,9 +44642,7 @@ Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
-Layers involved: met2 (69/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met2 (69/20).
 
 ### m2.14a
 
@@ -47578,9 +44669,7 @@ Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
-Layers involved: met2 (69/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met2 (69/20).
 
 ### m2.15
 
@@ -47607,9 +44696,7 @@ Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
-Layers involved: met2 (69/20), via (68/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met2 (69/20), via (68/44).
 
 ### via2.1b
 
@@ -47636,11 +44723,7 @@ Deck own: not_applicable.
 
 Variant: value N/A in this flow; areaid.mt only
 
-Layers involved: areaid.mt (81/10), via2 (69/44).
-
-Areas involved: areaid.mt.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: areaid.mt (81/10), via2 (69/44).
 
 ### via2.1c
 
@@ -47666,11 +44749,7 @@ Deck own: not_applicable.
 
 Variant: value N/A in this flow; areaid.mt only
 
-Layers involved: areaid.mt (81/10), via2 (69/44).
-
-Areas involved: areaid.mt.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: areaid.mt (81/10), via2 (69/44).
 
 ### via2.1e
 
@@ -47697,11 +44776,7 @@ Deck own: not_applicable.
 
 Variant: value N/A in this flow; areaid.mt only
 
-Layers involved: areaid.mt (81/10), via2 (69/44).
-
-Areas involved: areaid.mt.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: areaid.mt (81/10), via2 (69/44).
 
 ### via2.1f
 
@@ -47728,11 +44803,9 @@ Deck own: not_applicable.
 Variant: value N/A in this flow (0.8/1.2 um via2s belong to another
 process variant)
 
-Layers involved: areaid.mt (81/10), via2 (69/44).
+All required layers: via2 (69/44).
 
-Areas involved: areaid.mt.
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+Exemption contexts: inside areaid.mt, outside areaid:mt.
 
 Interpretation: Read literally it would allow 0.8 and 1.2 um via2s outside
 areaid.mt, against via2.1a; its N/A value marks it as not for this flow.
@@ -47763,9 +44836,7 @@ Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
-Layers involved: via2 (69/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: via2 (69/44).
 
 ### via2.12
 
@@ -47792,9 +44863,7 @@ Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
-Layers involved: via2 (69/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: via2 (69/44).
 
 ### via2.13
 
@@ -47821,9 +44890,7 @@ Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
-Layers involved: via2 (69/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: via2 (69/44).
 
 ### via2.14
 
@@ -47850,9 +44917,7 @@ Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
-Layers involved: met2 (69/20), via2 (69/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met2 (69/20), via2 (69/44).
 
 ### via2.irdrop.1
 
@@ -47880,9 +44945,7 @@ Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
-Layers involved: mcon (67/44), via2 (69/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: mcon (67/44), via2 (69/44).
 
 ### via2.irdrop.2
 
@@ -47910,9 +44973,7 @@ Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
-Layers involved: mcon (67/44), via2 (69/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: mcon (67/44), via2 (69/44).
 
 ### via2.irdrop.3
 
@@ -47940,9 +45001,7 @@ Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
-Layers involved: mcon (67/44), via2 (69/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: mcon (67/44), via2 (69/44).
 
 ### via2.irdrop.4
 
@@ -47970,9 +45029,7 @@ Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
-Layers involved: mcon (67/44), via2 (69/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: mcon (67/44), via2 (69/44).
 
 ### m3.3a
 
@@ -47998,9 +45055,7 @@ Deck own: not_applicable.
 
 Variant: value N/A in the manual; m3.3c carries the figure
 
-Layers involved: met3 (70/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met3 (70/20).
 
 Interpretation: errors.csv names no check for it. m3.3a's text says 0.480
 um where m3.3c says 0.400 um.
@@ -48027,9 +45082,7 @@ Deck own: not_applicable.
 
 Variant: value N/A in the manual; m3.3d carries the figure
 
-Layers involved: met3 (70/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met3 (70/20).
 
 Interpretation: errors.csv names no check for it. m3.3a's text says 0.480
 um where m3.3c says 0.400 um. m3.3b and m3.3d both say 'excluding features
@@ -48058,9 +45111,7 @@ Deck own: not_applicable.
 Variant: value N/A in the manual: no one-side met3 enclosure of via2 in
 this flow
 
-Layers involved: met3 (70/20), via2 (69/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met3 (70/20), via2 (69/44).
 
 Interpretation: KLayout's via2.5 output (sky130A_mr.drc:1245) says 'min.
 m3 enclosure of via2' but measures met2, which is what the manual's via2.5
@@ -48089,9 +45140,7 @@ Deck own: not_applicable.
 
 Variant: value N/A in the manual
 
-Layers involved: met3 (70/20), via2 (69/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met3 (70/20), via2 (69/44).
 
 ### m3.7
 
@@ -48121,9 +45170,7 @@ Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
-Layers involved: met3 (70/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met3 (70/20).
 
 Interpretation: KLayout codes it anyway, outside any CU switch: met3 holes
 under 0.2 um2 are flagged.
@@ -48152,9 +45199,7 @@ Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
-Layers involved: met3 (70/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met3 (70/20).
 
 ### m3.12
 
@@ -48180,9 +45225,7 @@ Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
-Layers involved: met3 (70/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met3 (70/20).
 
 ### m3.13
 
@@ -48208,9 +45251,7 @@ Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
-Layers involved: met3 (70/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met3 (70/20).
 
 ### m3.14
 
@@ -48236,9 +45277,7 @@ Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
-Layers involved: met3 (70/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met3 (70/20).
 
 ### m3.14a
 
@@ -48264,9 +45303,7 @@ Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
-Layers involved: met3 (70/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met3 (70/20).
 
 ### m3.15
 
@@ -48292,9 +45329,7 @@ Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
-Layers involved: met3 (70/20), via2 (69/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met3 (70/20), via2 (69/44).
 
 Interpretation: The Al rule m3.4 (0.065) is coded by both.
 
@@ -48322,9 +45357,7 @@ Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
-Layers involved: via3 (70/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: via3 (70/44).
 
 ### via3.12
 
@@ -48350,9 +45383,7 @@ Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
-Layers involved: via2 (69/44), via3 (70/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: via2 (69/44).
 
 Interpretation: Its description says via2's; the manual means via3.
 
@@ -48380,9 +45411,7 @@ Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
-Layers involved: met3 (70/20), via3 (70/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met3 (70/20), via3 (70/44).
 
 ### via3.14
 
@@ -48408,9 +45437,7 @@ Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
-Layers involved: via3 (70/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: via3 (70/44).
 
 ### via3.irdrop.1
 
@@ -48437,9 +45464,7 @@ Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
-Layers involved: mcon (67/44), via3 (70/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: mcon (67/44), via3 (70/44).
 
 ### via3.irdrop.2
 
@@ -48466,9 +45491,7 @@ Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
-Layers involved: mcon (67/44), via3 (70/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: mcon (67/44), via3 (70/44).
 
 ### via3.irdrop.3
 
@@ -48495,9 +45518,7 @@ Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
-Layers involved: mcon (67/44), via3 (70/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: mcon (67/44), via3 (70/44).
 
 ### via3.irdrop.4
 
@@ -48524,9 +45545,7 @@ Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
-Layers involved: mcon (67/44), via3 (70/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: mcon (67/44), via3 (70/44).
 
 ### m4.4
 
@@ -48551,9 +45570,7 @@ Deck own: not_applicable.
 
 Variant: value N/A in the manual; m4.4a carries the figure
 
-Layers involved: met4 (71/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met4 (71/20).
 
 Interpretation: Neither deck exempts 1.42 um probe pads from m4.4a
 (stricter).
@@ -48586,9 +45603,7 @@ Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
-Layers involved: met4 (71/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met4 (71/20).
 
 Interpretation: KLayout codes it anyway, outside any CU switch: met4 holes
 under 0.2 um2 are flagged.
@@ -48617,9 +45632,7 @@ Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
-Layers involved: met4 (71/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met4 (71/20).
 
 ### m4.12
 
@@ -48645,9 +45658,7 @@ Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
-Layers involved: met4 (71/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met4 (71/20).
 
 ### m4.13
 
@@ -48674,9 +45685,7 @@ Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
-Layers involved: met4 (71/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met4 (71/20).
 
 ### m4.14
 
@@ -48702,9 +45711,7 @@ Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
-Layers involved: met4 (71/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met4 (71/20).
 
 ### m4.14a
 
@@ -48730,9 +45737,7 @@ Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
-Layers involved: met4 (71/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met4 (71/20).
 
 ### m4.15
 
@@ -48758,9 +45763,7 @@ Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
-Layers involved: met4 (71/20), via3 (70/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met4 (71/20), via3 (70/44).
 
 Interpretation: The Al rule m4.3 (0.065) is coded by both.
 
@@ -48788,9 +45791,7 @@ Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
-Layers involved: met4 (71/20), pad (76/20).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: met4 (71/20), pad (76/20).
 
 ### via4.irdrop.1
 
@@ -48817,9 +45818,7 @@ Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
-Layers involved: mcon (67/44), via4 (71/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: mcon (67/44), via4 (71/44).
 
 ### via4.irdrop.2
 
@@ -48846,9 +45845,7 @@ Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
-Layers involved: mcon (67/44), via4 (71/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: mcon (67/44), via4 (71/44).
 
 ### via4.irdrop.3
 
@@ -48875,9 +45872,7 @@ Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
-Layers involved: mcon (67/44), via4 (71/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: mcon (67/44), via4 (71/44).
 
 ### via4.irdrop.4
 
@@ -48904,9 +45899,7 @@ Deck own: not_applicable.
 
 Variant: Copper-only rule; this variant has an aluminium back end.
 
-Layers involved: mcon (67/44), via4 (71/44).
-
-Scope: Read the quoted rule for feature alternatives and exceptions.
+All required layers: mcon (67/44), via4 (71/44).
 
 ### CSV record 30
 
@@ -48934,9 +45927,7 @@ predicates; none implements this requirement.
 Variant: This criterion is for the copper back end, while sky130A uses
 aluminium.
 
-Layers involved: met1 (68/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: met1 (68/20).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -48968,9 +45959,7 @@ predicates; none implements this requirement.
 Variant: This criterion is for the copper back end, while sky130A uses
 aluminium.
 
-Layers involved: via (68/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: via (68/44).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -49002,9 +45991,7 @@ predicates; none implements this requirement.
 Variant: This criterion is for the copper back end, while sky130A uses
 aluminium.
 
-Layers involved: met2 (69/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: met2 (69/20).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -49036,9 +46023,7 @@ predicates; none implements this requirement.
 Variant: This criterion is for the copper back end, while sky130A uses
 aluminium.
 
-Layers involved: via (68/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: via (68/44).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -49070,9 +46055,7 @@ predicates; none implements this requirement.
 Variant: This criterion is for the copper back end, while sky130A uses
 aluminium.
 
-Layers involved: met3 (70/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: met3 (70/20).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -49104,9 +46087,7 @@ predicates; none implements this requirement.
 Variant: This criterion is for the copper back end, while sky130A uses
 aluminium.
 
-Layers involved: via3 (70/44).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: via3 (70/44).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
@@ -49138,9 +46119,7 @@ predicates; none implements this requirement.
 Variant: This criterion is for the copper back end, while sky130A uses
 aluminium.
 
-Layers involved: met4 (71/20).
-
-Scope: The quoted words define scope, alternatives and exemptions.
+All required layers: met4 (71/20).
 
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process

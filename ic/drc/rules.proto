@@ -51,6 +51,12 @@ message RuleEntry {
   string interpretation = 16;
   // Why no GDS of this variant can break a not_applicable entry.
   string not_applicable_because = 17;
+  // Named exemption contexts are relevant to interpretation, not required
+  // features of a layout that can violate this rule.
+  repeated string exemptions = 18;
+  // Explain a true exception to the mechanical needs/words checks. The
+  // source words remain authoritative; this is not an exemption context.
+  string needs_validation_override = 19;
 }
 
 enum Coverage {
@@ -106,15 +112,22 @@ message UncheckedCase {
 }
 
 message Needs {
-  // An inventory of relevant PDK features, not a Boolean applicability
-  // expression. Words and scope describe alternatives and relationships.
+  // All listed features are required for this rule to apply to a layout.
+  // Each any_of group additionally requires at least one of its features.
   repeated NeededLayer layers = 1;
   repeated string areas = 2;
   repeated string device_classes = 3;
   string scope = 4;
-  // Explicitly state why no particular layer, area or device is needed.
-  // Mutually exclusive with the feature inventories above.
+  // Explicitly state why no feature prerequisite is needed. Mutually
+  // exclusive with required features and any_of groups.
   string none_required_because = 5;
+  repeated NeedAnyOf any_of = 6;
+}
+
+message NeedAnyOf {
+  repeated NeededLayer layers = 1;
+  repeated string areas = 2;
+  repeated string device_classes = 3;
 }
 
 message NeededLayer {

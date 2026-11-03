@@ -90,12 +90,11 @@ containing the PDK subdirectories; the default is this package in the
 Bazel workspace. Each PDK's `rules_test` checks the generated document
 against the checked-in file.
 
-The SKY130 inventory has 1,349 read entries: 171 full, 138 partial,
-963 none and 77 not applicable. These include all 601 periphery-table
-records, 266 additional exact names from `errors.csv`, and 482 criteria,
-device-range and prose requirements. GF has 1,175 entries from 85 manual
-CSV tables and rule-bearing prose: 321 full, 254 partial, 546 none and
-54 not applicable. Both unread lists are empty. An unread entry would
+The SKY130 inventory includes periphery-table records, names from
+`errors.csv`, and criteria, device-range and prose requirements. The GF
+inventory includes manual CSV tables and rule-bearing prose. The current
+entry counts and coverage verdicts are in the two coverage documents
+linked above. Both unread lists are empty. An unread entry would
 have no coverage and be listed explicitly in `not_yet_read.txtpb`.
 That file is a temporary test allowance, not an exception for any user.
 
@@ -127,8 +126,11 @@ and compares the manuals as Bazel inputs. Checking the entries against
 the pinned CSV and prose sources comes later, with those sources pinned
 as Bazel repositories.
 
-An entry's feature inventory describes scope, with the rule's words
-stating alternatives and exceptions. It is not an applicability program.
+An entry's needs state the minimal feature prerequisites for violating its
+rule. All listed layers, areas and device classes are required together;
+each any-of group requires one option. Exemption contexts are recorded
+separately from needs. The quoted rule supplies the precise geometry and
+conditions within those prerequisites.
 Only a rule no GDS of this PDK variant can break is `not_applicable`;
 a rule needing another device or area is still read on its own terms.
 Unchecked cases each have one reason: `not_geometric`,
