@@ -32,9 +32,9 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class Entry:
-    """An entry of `known_violations`: why the block accepts a shortfall,
-    and, for a check that holds a PDK's figure, the worst ratio to it that
-    it accepts (`at_most`), None for one that holds none."""
+    """A listed shortfall's reason and optional pin. For a PDK figure,
+    `at_most` bounds its ratio; for redundant cuts it is their exact
+    count. Rules and guidelines arrive through separate BUILD attributes."""
 
     why: str
     at_most: float | None = None

@@ -1955,12 +1955,11 @@ target, as its other arguments do).
 
 **A matched group from moderate up asks for no MIM above its gates, a
 geometric intent of its own, `NO_MIM_ABOVE` (`NoMimAbove`): GF180MCU's
-G.MIM and G.MIMTM, a rule of the matching test on every PDK (decided by
+G.MIM and G.MIMTM, checked by matching intent on every PDK (decided by
 the user, 2026-10-30).** GF180MCU's MIM tables, option A's G.MIM and
 option B's G.MIMTM, gf180mcuD's, say "There cannot be any sensitive
 matching analog circuitry underneath MIM", a guideline that its deck
-doesn't code (drm_16), with no figure; the proposal makes it one of the
-matching test's rules, which are Ledare's own on every PDK, for groups
+doesn't code (drm_16), with no figure; matching checks it for groups
 from moderate up. The moderate and precise presets include the intent
 (circuit/intents.py's `MODERATE` and `PRECISE`), and the matching test
 holds it as "no MIM above", at moderate in `RULES`, last, as the intent's
@@ -2001,9 +2000,10 @@ class's least; its value the smallest ratio of a finger's to its least,
 against the multiple. sky130A answers it unchecked, as SkyWater publishes
 no matched-pair size guideline, and Ledare estimates it by MP.9's 2
 (proposals/done/estimates.md, decision 9), which the test holds there, the
-rule naming the estimate, and the sign-off table's matching line names,
-"non-minimum size against Ledare's rough estimate", as it names
-gf180mcuD's source, a guideline, where a group is checked (decision 5).
+rule naming the estimate. The sign-off table gives the figure its own
+Guidelines line, naming Ledare's rough estimate on sky130A and
+gf180mcuD's MP.9 where a group is checked ("Each process has separate
+Rules and Guidelines parts").
 A group short of
 it is listed as every matching rule is, "M1/M2: non-minimum size"; the
 blocks that lengthen their groups and those that list them, with their
@@ -3133,6 +3133,63 @@ item within its figure would read as one that names nothing).
 
 ## The sign-off table
 
+**Each process has separate Rules and Guidelines parts; guideline
+findings are on by default and a block declines one by ID, with a reason
+and a pin of each output's finding count.** The DRC line counts mandatory
+rule violations alone. The Guidelines part names each guideline's
+purposes and rates a declined finding Not OK with its reason. A moved
+or new finding appears in the committed table; a new finding count
+invalidates the decline. A framework reason applies only
+where recorded provenance shows Ledare generated the landing; a raw
+`Layout.add` landing belongs to the block. This follows the user's
+2026-11-03 choice:
+
+> I like the option 2 (on by default) approach. What would make this even
+> better than how Ledare works today is to place the guideline-level
+> checks separately from the hard rules in the sign-off list. That way,
+> a bypassed "Not OK" for a rule vs a guideline is more easy to tell apart
+
+The matched-cut guidelines retain decision 15's scope: Ledare judges
+CO.6iii and Vn.3iii/Vn.4iii on matched devices' cuts, counts the deck's
+findings outside it, and checks that the two judges agree on shared
+cuts. The user said on 2026-11-03:
+
+> I think Ledare's intents is a nice way to scope guidelines, especially
+> in the matching case, we should keep it, and perhaps use it more if
+> there are instances where it makes sense.
+
+The matching check keeps the symmetry, drops and Ledare's own matching
+figures required by intent in Rules. Its MP.1–MP.13 figures, MP.9 size
+and GF180MCU's G.MIM/G.MIMTM no-MIM item have guideline bases and go
+in Guidelines, still scoped by matching intent. A disagreement between
+the deck and `matched_cuts.py` fails and cannot be declined.
+SKY130's rough estimates of GF180MCU's LU.7, LU.9 and LU.10
+guidelines are also in Guidelines, labelled as Ledare's estimates.
+Preferred resistor current,
+contact coverage and redundant cuts keep their guideline basis.
+The separate `guideline_declines` BUILD attribute holds accepted
+guideline findings; `known_violations` holds rules. The output and
+count pin lets a reviewer read changed places in the committed table.
+*Rejected:* a hash of places, which breaks on unrelated moves and
+schematic edits and prints no readable difference; an ID alone, which
+would accept unseen new findings. SH.9, DFM.10, G.MIM/G.MIMTM and
+SKY130's precision-resistor keep-out were considered for new intent
+scopes. Their words do not limit them to a matched pair, or the existing
+check already uses intent; a new scope changes no current finding.
+
+*Rejected:* report-only guidelines, which leave option 2 unenforced;
+declining every guideline in every block, which hides real choices in
+boilerplate; one mixed list, which hides whether a bypassed Not OK is a
+rule or guideline.
+
+**The sign-off table names guideline checks in words in Check and puts
+their published IDs with the deck in What checked it.** Short names,
+such as "Diffusion resistor width" for `DF.1b`, describe the package's
+actual reading; other PDKs or outputs use their report descriptions
+until given a short name. *Rejected:* an ID as the check's name, which
+asks the reader to look up what was checked before they can understand
+its rating.
+
 **Every block and variant has a sign-off table, `<name>_signoff.md` in its
 package, or `signoff/<name>.md` in one with more than one, of every
 check's report on each of its processes, by what it lists, which a test
@@ -3211,9 +3268,9 @@ block isn't listed or counted, nor has what is the chip's a line.** Its
 columns are "Check | Result | What checked it", the check rated after
 its name, "DRC: OK", as the user decided on 2026-10-30
 (proposals/done/signoff.md, decision 9): OK where the check identified no
-issue; Not OK where it identified one, also one that the block accepts,
-in its BUILD.bazel or as the single cuts that its parameters state ("The
-redundant cuts hold every connection to two cuts ..."), whose result
+issue; Not OK where it identified one, also one that the block accepts
+in its BUILD.bazel, including cuts its parameters state remain single
+("The redundant cuts hold every connection to two cuts ..."), whose result
 says what it accepts and why, or that leaves the block unfinished;
 Unchecked where the block leaves the line unchecked, as it could change:
 what its BUILD.bazel's `unchecked` lists,
@@ -3263,13 +3320,14 @@ think are better kept in the docs I use to keep track of functionality
 gaps, such as layout_coverage.md or framework_feedback.md"), and the
 table's introduction names layout_coverage.md and says that the PDK's
 and the chip's checks aren't listed, so that a reader doesn't take its
-lines for every check that sign-off asks. Each process's heading counts
+lines for every check that sign-off asks. Each part's heading counts
 the block's three ratings first, in the user's order, OK, Unchecked,
 Not OK, then the Unsupported
 lines after a semicolon, each only where a line is of it, as the user
 asked on !305 ("I would prefer if the ones with a count of zero would
-not be listed"): "gf180mcuD: 11 OK, 1 Unchecked, 2 Not OK", "sky130A: 12
-OK; 3 Unsupported". No line of the chip's, as it is neither the block's
+not be listed"): "gf180mcuD rules: 11 OK, 1 Unchecked, 2 Not OK" and
+"sky130A guidelines: 12 OK; 3 Unsupported". No line of the chip's, as
+it is neither the block's
 gap nor Ledare's, and the count after a semicolon, as !305 had it, were
 proposed with !309, for the user to confirm. `lines`
 (ic/ledare/layout/signoff/table.py) rates every line and drops the
@@ -3327,9 +3385,9 @@ run and the matching test's rules leave out of its sources,
 a die's, ..." on the DRC line, "MP.6 is held in part: ..." on gf180mcuD's
 matching line, where a group was checked: pdks_and_tools.md, "What a check
 leaves out of a PDK's sources is the PDK's answer, ...", and, since 8b-4,
-the non-minimum size from each PDK's `matching` answer, on gf180mcuD's
-matching line its source, a guideline, and on sky130A's "Non-minimum size
-isn't checked: SkyWater publishes no matched-pair size guideline": "A
+the non-minimum size from each PDK's `matching` answer, on a separate
+Matched pair size guideline line, with its source on gf180mcuD and
+Ledare's rough estimate on sky130A: "A
 PDK's matched sizes are a multiple of each device class's least L and W,
 ..."); a figure that is a least, the tap contacts', as the worst value's
 ratio to it, below 1 where it falls short and at 1 too ("Worst 1.1 of at
@@ -3458,7 +3516,7 @@ falls short: one that is Not OK for the PDK's figures or Ledare's own
 rules alone, its estimate's items meeting it, is rated plainly Not OK,
 and its result says what the estimate held, "...; every group that it
 holds meets it" (the coordinator's call on !337). The heading counts
-"sky130A: 15 OK (2 against Ledare's estimates), 2 Not OK (1 against
+"sky130A rules: 15 OK (2 against Ledare's estimates), 2 Not OK (1 against
 Ledare's estimate)", the ratings' counts unchanged, and the introduction
 says, where a line is against an estimate, that such a line is held to a
 figure that the PDK doesn't publish, which Ledare chose, and isn't the
@@ -3829,11 +3887,13 @@ contact, and isn't the deck that Ledare runs).
 one cut breaks the rule whether or not a second would fit, and on a net
 that the block states keeps single cuts (`single_cuts`), or drawn by a
 via of the routing that its statement names (`at`), it is a shortfall
-that the block accepts, which the report lists apart and the sign-off
-table rates Not OK, naming it with its reason and its vias (two cuts by
-default, with a stated opt-out, decided by the user, 2026-10-31,
+that the block accepts only with a `guideline_declines` entry for each
+net and layer, pinned to its exact count. The report lists it apart;
+the sign-off table rates Not OK, naming it with its reason and its vias
+(two cuts by default, with a stated opt-out, decided by the user,
+2026-10-31,
 proposals/done/signoff.md's decision 19; Not OK as decision 9 rates every
-accepted shortfall; the statement's name and form, and no maximum count,
+accepted shortfall; the statement's name and form,
 the author's calls, pending the user's review; the vias by name agreed
 with the user, 2026-11-01, and their cuts recorded in the cell, the
 author's call, pending the user's review).** x.18, flagged RR,
@@ -3866,14 +3926,15 @@ in the sign-off checks' action, reads the cell flat:
   the vias that make one alone); one by a single cut is held;
 - a single cut on a net that the cell that holds it states keeps single
   cuts, as the cell records its statements (`Cell.single_cuts`), is a
-  shortfall that the block accepts: the report lists it apart, by item,
+  shortfall that `guideline_declines` accepts by item and exact count:
+  the report lists it apart, by item,
   with how many and the reason (`SignoffReport.stated`), and the sign-off
   table rates the line Not OK and names it among what the block accepts,
   "Accepts `vdd: via1` (2): ...", as the matching's and the voltages'
   lines name theirs ("A line of the sign-off table is rated OK, Not OK,
   ..."), so that the trade-off is read where the block's sign-off is. The
-  statement isn't a `known_violations` entry, as it tells the lowering
-  and the rows not to make room too;
+  statement stays in the parameters because it tells the lowering and
+  the rows not to make room; its acceptance is in `guideline_declines`;
 - of a statement that names the vias that keep one cut (`at`), only a
   single cut that one of them drew is: the lowering, which knows the
   owner of each shape that it draws, records each named via's cuts in the
@@ -3927,8 +3988,8 @@ built in !317).** GF180MCU's CO.6iii, "Minimum Metal1 overlap of contact
 on all sides for minimum contact resistance variation (guideline)", and
 the third items of 7.14's Vn.3 and Vn.4, "Minimum Metaln overlap of Vian
 on all sides for minimum Vian resistance variation (guideline)" and the
-same of Metal[n+1], 0.12 um each, are guidelines that its deck doesn't
-code (drm_16). On gf180mcuD a matched device's cuts are its contacts,
+same of Metal[n+1], 0.12 um each, are now geometric outputs of the
+package's guideline deck. On gf180mcuD a matched device's cuts are its
 under Metal1 straps, and every Via1 on the Metal1 that joins them, so the
 PDK's answer gives CO.6iii's figure and Vn.3iii's and Vn.4iii's for Via1,
 by Metal1 and by Metal2 (pdks_and_tools.md, "A PDK's matched cuts are each

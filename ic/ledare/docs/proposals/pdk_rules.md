@@ -9,7 +9,7 @@ builds it lands. Its [Steps](#steps) are step 1, which builds the index
 and its test with every row answered as things stand, and then the gaps
 that the index shows, which the user chooses among with the whole list in
 front of them. The rows that the merges since !318 changed are answered
-as of main 2e2e11f6 ([The inventory](#the-inventory)).
+as of main 2fefead2 ([The inventory](#the-inventory)).
 
 The user, on 2026-10-31, having read !317's list "GF180MCU guidelines
 still not held after this change":
@@ -749,9 +749,9 @@ section 5 gap shows.
   stands, takes the broader reading up as one later step, G9
   ([Decisions](#decisions), 4), and reads TCONOVLP on sky130A as the
   decision reads CO.6iii.
-- **signoff.md's decision 5**: a guideline with a figure fails like a
-  rule unless the block lists it. A later step that builds a check of
-  one, as G1 of PL.3b, holds it so.
+- **signoff.md's decision 5, revised by I5**: a guideline is on by
+  default in Guidelines, and fails unless declined with reason and pin.
+  G1's PL.3b follows it, whether the package or Ledare checks the case.
 - **estimates.md's "An estimate loosens no figure that Ledare holds" and
   "An estimate never changes what a layout draws"**: the index changes
   no figure and no drawing. A row whose answer would be a looser figure,
@@ -1256,7 +1256,7 @@ its report and sign-off line call the figure Ledare's
 
 | Step | What it builds | Kind | Rows it answers |
 |---|---|---|---|
-| G1 | A check of the space between gates on one diffusion, PL.3b's 0.26 µm for 3.3 V devices, a guideline with a figure that fails like a rule (decision 5). The rows draw 0.52 µm today, so it is expected to find nothing | Check | PL.3b |
+| G1 | A check of the space between gates on one diffusion, PL.3b's 0.26 µm for 3.3 V devices, on by default in the Guidelines part (decision 5). The package's guideline deck checks straight gates; G1 remains for compound COMP polygons. The rows draw 0.52 µm today | Check | PL.3b |
 | G2 | Poly in the electromigration check's network, at PL.10's 1 mA/µm, or a check of its own beside the resistor currents; with it, the runs of poly that carry a DC current below a width of Ledare's, twice the least, after MP.9's "2 or 3X" (another rule's figure of the same PDK), unless the step measures a better one | Check | PL.10; 5.3 item 4 |
 | G3 | Butted taps: a technique of the rows, a source region butted to its body's tap, with a statement that a block makes and a check of it | Intent, technique, check | LU.8; 14.3.4 item 3 |
 | G4 | Unrelated conductors over and under matched devices: poly and salicided diffusion, and what lies under, for transistor groups; every conductor for resistor and capacitor groups; and every other net's conductor over or under a res_high_po body, matched or not, which rcx.rst asks and neither extraction models | Check (the matching test's, by its intents; rcx.rst's, on every res_high_po) | MP.10; 5.4 item 3; rcx.rst |

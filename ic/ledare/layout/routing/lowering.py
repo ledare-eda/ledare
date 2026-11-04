@@ -1750,7 +1750,7 @@ def _lower(
     )
     _check_kept_off(gates, drawn, base_shapes)
     for _, shape in drawn:
-        layout.add(shape.layer, shape.rect, shape.net)
+        layout._add_generated(shape.layer, shape.rect, shape.net)
     # The wires that may meet a neighbour's at an edge where the cell abuts
     # it: the exported ones, and those marked to continue a native terminal
     # (a rail taken to the edge).

@@ -23,8 +23,9 @@ cut that the PDK's answer names (`RedundantCutRules.cuts`):
   cut breaks the rule, whether or not a second would fit;
 - a single cut on a net that the cell that holds it states keeps single
   cuts (`Layout.single_cuts`, `Cell.single_cuts`) is the block's stated
-  answer, the trade-off made in the open, which the report lists with the
-  statement's reason, as the sign-off table names it; of a statement that
+  technique. Its `guideline_declines` entry pins the item and count; the
+  report lists the statement's reason, as the sign-off table names it.
+  Of a statement that
   names the routing's vias that keep one cut (`at`), only a cut that one
   of those vias drew, as the cell records them (`Cell.named_cuts`), which
   the report lists with its via's name, and any other single cut on its

@@ -9,6 +9,7 @@ import tempfile
 from collections import defaultdict
 from collections.abc import Sequence
 from pathlib import Path
+from typing import cast
 
 import gdstk
 
@@ -16,6 +17,8 @@ from ic.drc import decks_pb2, report_pb2, rules_pb2, runner
 from ic.drc.resources import Resources, configuration
 from ic.ledare import arguments
 from ic.ledare.layout import cell_pb2, drc_report_pb2
+from ic.ledare.layout.cell import from_library
+from ic.ledare.layout.geometry import Rect, union_area
 from ic.ledare.pdk import pdk_pb2
 from ic.ledare.pdk.pdk import Pdk
 
@@ -55,6 +58,52 @@ def _rules(rules: Sequence[report_pb2.Rule]) -> list[drc_report_pb2.DrcRule]:
     ]
 
 
+def _origin(
+    output: str,
+    violation: report_pb2.Violation,
+    cells: dict[str, list[cell_pb2.Shape]],
+) -> cell_pb2.Shape.Source:
+    """Read the recorded source of a DMF.5 conductor landing, if known."""
+    if not output.startswith("DMF.5_"):
+        return cell_pb2.Shape.UNKNOWN
+    conductor = output.rsplit("_", 1)[-1]
+    layer = "poly" if conductor == "Poly2" else "m" + conductor.removeprefix("Metal")
+    if layer == "m" or not violation.places:
+        return cell_pb2.Shape.UNKNOWN
+    sources: set[int] = set()
+    for place in violation.places:
+        shapes = cells.get(place.cell)
+        if shapes is None or not place.HasField("bounds_nm"):
+            return cell_pb2.Shape.UNKNOWN
+        box = place.bounds_nm
+        cut = Rect(box.x0, box.y0, box.x1, box.y1)
+        contributing = [
+            (shape.source, Rect.of(shape.rect).grown(1))
+            for shape in shapes
+            if shape.layer == layer and Rect.of(shape.rect).grown(1).overlaps(cut)
+        ]
+        covered = [
+            Rect(
+                max(box.x0, cut.x0),
+                max(box.y0, cut.y0),
+                min(box.x1, cut.x1),
+                min(box.y1, cut.y1),
+            )
+            for _, box in contributing
+        ]
+        # KLayout can round a marker edge outward by 1 nm. Several
+        # recorded shapes may jointly cover one landing.
+        if union_area(covered) != cut.area:
+            return cell_pb2.Shape.UNKNOWN
+        sources.update(source for source, _ in contributing)
+    if cell_pb2.Shape.UNKNOWN in sources:
+        return cell_pb2.Shape.UNKNOWN
+    # A hand-drawn pad over generated metal is the block's intervention.
+    if cell_pb2.Shape.BLOCK in sources:
+        return cell_pb2.Shape.BLOCK
+    return cell_pb2.Shape.GENERATED
+
+
 def _identity(deck: decks_pb2.Deck) -> tuple[str, list[str]]:
     kind = deck.WhichOneof("runner")
     if kind == "magic_drc":
@@ -69,16 +118,40 @@ def _identity(deck: decks_pb2.Deck) -> tuple[str, list[str]]:
     raise ValueError(f"unknown DRC runner for {deck.id}")
 
 
-def adapt(report: report_pb2.Report) -> drc_report_pb2.DrcReport:
-    """Keep Ledare's rule names, counts and antenna figures from package data."""
+def adapt(
+    report: report_pb2.Report, cells: cell_pb2.Library | None = None
+) -> drc_report_pb2.DrcReport:
+    """Keep mandatory rules and guideline outputs separate in Ledare."""
     decks: list[drc_report_pb2.DrcDeck] = []
+    guidelines: list[report_pb2.Rule] = []
+    origins: list[drc_report_pb2.GuidelineOrigin] = []
+    by_cell = (
+        {cell.name: list(cell.geometry.shapes) for cell in cells.cells} if cells else {}
+    )
+    if cells is not None:
+        by_cell[cells.top] = [
+            cell_pb2.Shape(
+                layer=shape.layer,
+                rect=shape.rect.proto(),
+                net=shape.net,
+                source=cast(cell_pb2.Shape.Source, shape.source),
+            )
+            for _, shape in from_library(cells).flat()
+        ]
     combined: dict[tuple[str, str], int] = defaultdict(int)
     descriptions: list[str] = []
     for found in report.decks:
         config = found.configuration
-        # I5 gives guideline findings their own sign-off. Until then they
-        # cannot enter Ledare's mandatory DRC report or its gate.
         if config.id == "guidelines":
+            for rule in found.rules:
+                if rule.kind == rules_pb2.guideline:
+                    guidelines.append(rule)
+                    origins.extend(
+                        drc_report_pb2.GuidelineOrigin(
+                            source=_origin(rule.name, violation, by_cell)
+                        )
+                        for violation in rule.violations
+                    )
             continue
         if config.id not in _KINDS:
             raise ValueError(f"unknown DRC deck id: {config.id}")
@@ -137,6 +210,9 @@ def adapt(report: report_pb2.Report) -> drc_report_pb2.DrcReport:
         violations=report.violations,
         rules=rules,
         decks=decks,
+        guidelines=guidelines,
+        guideline_findings=report.guideline_findings,
+        guideline_origins=origins,
     )
 
 
@@ -144,17 +220,18 @@ def drc_report(
     pdk: Pdk | str,
     gds: Path,
     workdir: Path,
+    cells: Path | None = None,
 ) -> drc_report_pb2.DrcReport:
-    """Run the package's rule decks; I5 will run guideline decks."""
+    """Run all configured decks, keeping guideline findings separate."""
     name = pdk if isinstance(pdk, str) else pdk.name
     tops = [cell.name for cell in gdstk.read_gds(str(gds)).top_level()]
     if len(tops) != 1:
         raise ValueError(f"{gds} must have one top cell, got {tops}")
-    config = configuration(name)
-    rule_decks = [deck for deck in config.decks if deck.id != "guidelines"]
-    config.ClearField("decks")
-    config.decks.extend(rule_decks)
-    return adapt(runner.check(config, gds, tops[0], workdir, Resources.for_pdk(name)))
+    found = runner.check(
+        configuration(name), gds, tops[0], workdir, Resources.for_pdk(name)
+    )
+    library = cell_pb2.Library.FromString(cells.read_bytes()) if cells else None
+    return adapt(found, library)
 
 
 def report_drc(args: argparse.Namespace) -> bool:
@@ -162,7 +239,12 @@ def report_drc(args: argparse.Namespace) -> bool:
     with tempfile.TemporaryDirectory() as directory:
         workdir = Path(directory)
         try:
-            report = drc_report(args.pdk, Path(args.gds), workdir)
+            report = drc_report(
+                args.pdk,
+                Path(args.gds),
+                workdir,
+                Path(args.cells) if args.cells else None,
+            )
         except (runner.ToolError, ValueError, OSError):
             for log in sorted(workdir.rglob("*.log")):
                 sys.stderr.write(log.read_text())
@@ -186,6 +268,7 @@ def main(argv: Sequence[str]) -> int:
     drc = commands.add_parser("drc-report")
     for flag in ("--gds", "--pdk", "--report", "--files"):
         drc.add_argument(flag, required=True)
+    drc.add_argument("--cells")
     args = arguments.parse(parser, argv)
     return 0 if report_drc(args) else 1
 

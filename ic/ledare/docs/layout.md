@@ -530,6 +530,20 @@ committed file to (see
 moves what a check reports, or what the block lists, is published there
 with `bazel run :<name>_signoff_table -- --update`.
 
+Guideline-deck findings have their own Guidelines part of that table,
+separate from mandatory rules. They are on by default: an undeclined
+finding fails the block. A block can state `guideline_declines` in its
+`ledare_block` or `ledare_variant` call, by PDK and guideline ID, with
+`outputs` (each output's finding count) and `why` (for example,
+`{"gf180mcuD": {"DFM.2": {"outputs": {"DFM.2_Metal2": 1},
+"why": "..."}}}`). A new finding changes the count and fails the DRC
+test. The committed sign-off table shows the finding places for review.
+Its line remains Not OK with
+the block's reason. The DRC count and the Rules part count mandatory
+violations alone. A framework reason covers only a finding whose drawn
+landing Ledare records as generated; the report leaves unknown origins
+unassigned.
+
 The sign-off check, `:<block>_<pdk>_signoff_report`
 (`ic/ledare/layout/signoff`), holds the cells and the circuit that the
 layout action drew to the hazards of the PDK's catalogue that Ledare's

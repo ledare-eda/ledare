@@ -45,6 +45,46 @@ groups inside one module, not child cells. Child layouts keep fixed pins
 and are drawn independently of parents; parents place and connect them.
 Picture bands for child instances are still a proposal.
 
+**End pads on generated routes remain a framework gap.** Pictures,
+authored routing, rows, and `Layout.via` cannot ask for a landing wider
+than its line. A block can draw a pad by hand with `Layout.add`, or with
+`Layout.wire(width=)` (which records its shape as generated); that is
+possible today, though it bypasses the stated-technique direction in
+concepts.md. The framework reason for DMF.5 applies only to guideline
+findings whose landing's recorded provenance is a route Ledare generated.
+A block-drawn `Layout.add` landing needs the block's own answer, and a
+finding with unknown provenance gets no framework reason. The user's
+2026-11-03 direction is later work:
+
+> it seems like it would make sense to make Ledare use the wider pads by
+> default, and allow blocks to opt out of them with a "technique". Then,
+> these recommended checks could be silenced either with explicit opt-out,
+> or perhaps by some kind of intent.
+
+Default end pads where they fit, with an opt-out technique carrying the
+block's reason, would close this gap.
+
+The DAC/comparator has four GF180MCU DMF.5 Via1/Metal1 findings on
+ground-column landings it draws with `Layout.add` to reach the
+comparator rail. Their interim acceptance names that code and leaves
+an end-pad choice for a block-level decision; it is not a framework
+finding.
+
+**GF180MCU DFM.2 route widths await a layout decision.** The guideline
+deck finds 64 minimum-width routes in twelve block layouts: buffer
+(4, M3), inverter_x3 (2, M3), current_dac (12, M2), dac_comparator
+(4, M3), double_tail (4, M3), inverter (2, M3), miller_ota (18,
+M2/M3), ota_low_offset (6, M2/M3), power_switch (2, M3), rc_lowpass
+(2, M3), strongarm (4, M3) and strongarm_four_tracks (4, M3).
+Four Ledare layout fixtures add eight M3 findings. A probe of the
+marked pairs found room for a 5 nm outward widening without moving
+another wire or extending a block's published bounding box. Choosing
+it would change GDS and golden geometry; extraction, post-layout
+results and qualification tables would need rerunning. The interim
+`guideline_declines` pin today's output counts and say that the
+decision has not been weighed. They do not claim a block chose the
+current width as a trade-off.
+
 ## Reading the table
 
 * **yes**: the public construction API expresses the technique in the

@@ -7,6 +7,17 @@ load(":pool_estimates.bzl", "pool_estimates_tests")
 
 # What a test of a report of the resistor's, or of a block that places it,
 # reads it with (resistor_report_test.py).
+_SINGLE_CUT_DECLINES = {
+    "transistor": {
+        "sky130A": {"redundant_cuts": {
+            "b: mcon": {
+                "at_most": 2,
+                "why": "the least NMOS's source and drain hold one cut each",
+            },
+        }},
+    },
+}
+
 _REPORT_TEST_DEPS = [
     ":resistor",
     "//ic/ledare/pdk",
@@ -261,6 +272,7 @@ ledare_block(
         "why": "a test of an override of a check's figure, stricter than the estimate",
     }}},
     generator = "transistor:transistor",
+    guideline_declines = _SINGLE_CUT_DECLINES["transistor"],
     layout = "transistor:transistor_layout",
     parameters = {"sky130A": {
         "l": {"um": 0.15},

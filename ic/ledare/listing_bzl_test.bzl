@@ -92,9 +92,10 @@ def _checks_impl(ctx):
     for check, item in (("tap_contacts", "substrate"), ("tap_contacts", "n-well of X1:M7"), ("contact_coverage", "vdd: diff")):
         asserts.equals(env, [], _problems(known_violations = {"sky130A": {check: {item: {"at_most": 1.2, "why": _WHY}}}}))
 
-    # The redundant cuts' item is a net and a cut layer, without at_most.
+    # The redundant cuts' item is a net and a cut layer, pinned by count.
     _one(env, _problems(known_violations = {"sky130A": {"redundant_cuts": {"vdd": {"why": _WHY}}}}), "isn't a net and a layer")
-    asserts.equals(env, [], _problems(known_violations = {"sky130A": {"redundant_cuts": {"vdd: mcon": {"why": _WHY}}}}))
+    _one(env, _problems(known_violations = {"sky130A": {"redundant_cuts": {"vdd: mcon": {"why": _WHY}}}}), "needs at_most")
+    asserts.equals(env, [], _problems(known_violations = {"sky130A": {"redundant_cuts": {"vdd: mcon": {"at_most": 2, "why": _WHY}}}}))
 
     # The matched cuts' item is a device and a cut layer, with at_most.
     _one(env, _problems(known_violations = {"sky130A": {"matched_cuts": {"M1": {"at_most": 2.0, "why": _WHY}}}}), "isn't a device and a cut's layer")

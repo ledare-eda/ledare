@@ -7,6 +7,211 @@ load("//ic/blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
 load("//ic/ledare:ledare.bzl", "ledare_block", "ledare_variant", "picture_explain", "simulation_schedule")
 load("//ic/ledare:parallel.bzl", "parallel_py_test")
 
+_SINGLE_CUT_DECLINES = {
+    "double_tail": {
+        "gf180mcuD": {"redundant_cuts": {
+            "outn: contact": {
+                "at_most": 1,
+                "why": "the latch's accesses to the outputs, and to fn and fp, stand between native pins that the rows fix or with another net's native metal in their lanes, or their constraints contradict with two cuts",
+            },
+            "outn: via1": {
+                "at_most": 5,
+                "why": "the latch's accesses to the outputs, and to fn and fp, stand between native pins that the rows fix or with another net's native metal in their lanes, or their constraints contradict with two cuts",
+            },
+            "outn: via2": {
+                "at_most": 4,
+                "why": "the latch's accesses to the outputs, and to fn and fp, stand between native pins that the rows fix or with another net's native metal in their lanes, or their constraints contradict with two cuts",
+            },
+            "outn: via3": {
+                "at_most": 1,
+                "why": "the latch's accesses to the outputs, and to fn and fp, stand between native pins that the rows fix or with another net's native metal in their lanes, or their constraints contradict with two cuts",
+            },
+            "outp: contact": {
+                "at_most": 1,
+                "why": "the latch's accesses to the outputs, and to fn and fp, stand between native pins that the rows fix or with another net's native metal in their lanes, or their constraints contradict with two cuts",
+            },
+            "outp: via1": {
+                "at_most": 5,
+                "why": "the latch's accesses to the outputs, and to fn and fp, stand between native pins that the rows fix or with another net's native metal in their lanes, or their constraints contradict with two cuts",
+            },
+            "outp: via2": {
+                "at_most": 4,
+                "why": "the latch's accesses to the outputs, and to fn and fp, stand between native pins that the rows fix or with another net's native metal in their lanes, or their constraints contradict with two cuts",
+            },
+            "outp: via3": {
+                "at_most": 1,
+                "why": "the latch's accesses to the outputs, and to fn and fp, stand between native pins that the rows fix or with another net's native metal in their lanes, or their constraints contradict with two cuts",
+            },
+            "tail2: via1": {
+                "at_most": 5,
+                "why": "another net's native metal stands in the lanes of the latch's tail2 vias, and with two cuts on them the latch's gate accesses on fn, fp and clkb contradict the routing's constraints",
+            },
+        }},
+        "sky130A": {"redundant_cuts": {
+            "outn: mcon": {
+                "at_most": 2,
+                "why": "the latch's accesses to the outputs stand between native pins that the rows fix or with another net's native metal in their lanes, and fn's and fp's vias beside them lose their room too",
+            },
+            "outn: via1": {
+                "at_most": 5,
+                "why": "the latch's accesses to the outputs stand between native pins that the rows fix or with another net's native metal in their lanes, and fn's and fp's vias beside them lose their room too",
+            },
+            "outn: via2": {
+                "at_most": 4,
+                "why": "the latch's accesses to the outputs stand between native pins that the rows fix or with another net's native metal in their lanes, and fn's and fp's vias beside them lose their room too",
+            },
+            "outn: via3": {
+                "at_most": 1,
+                "why": "the latch's accesses to the outputs stand between native pins that the rows fix or with another net's native metal in their lanes, and fn's and fp's vias beside them lose their room too",
+            },
+            "outp: mcon": {
+                "at_most": 2,
+                "why": "the latch's accesses to the outputs stand between native pins that the rows fix or with another net's native metal in their lanes, and fn's and fp's vias beside them lose their room too",
+            },
+            "outp: via1": {
+                "at_most": 5,
+                "why": "the latch's accesses to the outputs stand between native pins that the rows fix or with another net's native metal in their lanes, and fn's and fp's vias beside them lose their room too",
+            },
+            "outp: via2": {
+                "at_most": 4,
+                "why": "the latch's accesses to the outputs stand between native pins that the rows fix or with another net's native metal in their lanes, and fn's and fp's vias beside them lose their room too",
+            },
+            "outp: via3": {
+                "at_most": 1,
+                "why": "the latch's accesses to the outputs stand between native pins that the rows fix or with another net's native metal in their lanes, and fn's and fp's vias beside them lose their room too",
+            },
+            "tail1: via1": {
+                "at_most": 8,
+                "why": "another net's native metal stands in the lanes of the input pair's tail1 vias, or their pads can't be proven apart from it",
+            },
+        }},
+    },
+    "double_tail_authored": {
+        "gf180mcuD": {"redundant_cuts": {
+            "fn: via1": {
+                "at_most": 4,
+                "why": "another net's native metal stands in the lane of the precharge's access to fn and fp, beside a second cut's pad; the room for the rest makes the cell 248.84 um^2 rather than 224.82 um^2",
+            },
+            "fn: via2": {
+                "at_most": 3,
+                "why": "another net's native metal stands in the lane of the precharge's access to fn and fp, beside a second cut's pad; the room for the rest makes the cell 248.84 um^2 rather than 224.82 um^2",
+            },
+            "fp: via1": {
+                "at_most": 4,
+                "why": "another net's native metal stands in the lane of the precharge's access to fn and fp, beside a second cut's pad; the room for the rest makes the cell 248.84 um^2 rather than 224.82 um^2",
+            },
+            "fp: via2": {
+                "at_most": 3,
+                "why": "another net's native metal stands in the lane of the precharge's access to fn and fp, beside a second cut's pad; the room for the rest makes the cell 248.84 um^2 rather than 224.82 um^2",
+            },
+            "outn: contact": {
+                "at_most": 1,
+                "why": "the feedback's vias: two cuts' pads can't be proven apart from the shapes beside them, or contradict the routing's constraints",
+            },
+            "outn: via1": {
+                "at_most": 5,
+                "why": "the feedback's vias: two cuts' pads can't be proven apart from the shapes beside them, or contradict the routing's constraints",
+            },
+            "outn: via2": {
+                "at_most": 4,
+                "why": "the feedback's vias: two cuts' pads can't be proven apart from the shapes beside them, or contradict the routing's constraints",
+            },
+            "outn: via3": {
+                "at_most": 1,
+                "why": "the feedback's vias: two cuts' pads can't be proven apart from the shapes beside them, or contradict the routing's constraints",
+            },
+            "outp: contact": {
+                "at_most": 1,
+                "why": "the feedback's vias: two cuts' pads can't be proven apart from the shapes beside them, or contradict the routing's constraints",
+            },
+            "outp: via1": {
+                "at_most": 5,
+                "why": "the feedback's vias: two cuts' pads can't be proven apart from the shapes beside them, or contradict the routing's constraints",
+            },
+            "outp: via2": {
+                "at_most": 4,
+                "why": "the feedback's vias: two cuts' pads can't be proven apart from the shapes beside them, or contradict the routing's constraints",
+            },
+            "outp: via3": {
+                "at_most": 1,
+                "why": "the feedback's vias: two cuts' pads can't be proven apart from the shapes beside them, or contradict the routing's constraints",
+            },
+            "tail2: via1": {
+                "at_most": 5,
+                "why": "another net's native metal stands in the lanes of tail2's vias, beside a second cut's pads",
+            },
+        }},
+        "sky130A": {"redundant_cuts": {
+            "fn: mcon": {
+                "at_most": 1,
+                "why": "another net's native metal stands in the lane of the switch's access to fn and fp, beside a second cut's pad",
+            },
+            "fn: via1": {
+                "at_most": 4,
+                "why": "another net's native metal stands in the lane of the switch's access to fn and fp, beside a second cut's pad",
+            },
+            "fn: via2": {
+                "at_most": 3,
+                "why": "another net's native metal stands in the lane of the switch's access to fn and fp, beside a second cut's pad",
+            },
+            "fp: mcon": {
+                "at_most": 1,
+                "why": "another net's native metal stands in the lane of the switch's access to fn and fp, beside a second cut's pad",
+            },
+            "fp: via1": {
+                "at_most": 4,
+                "why": "another net's native metal stands in the lane of the switch's access to fn and fp, beside a second cut's pad",
+            },
+            "fp: via2": {
+                "at_most": 3,
+                "why": "another net's native metal stands in the lane of the switch's access to fn and fp, beside a second cut's pad",
+            },
+            "outn: mcon": {
+                "at_most": 2,
+                "why": "the feedback's and the gates' crossings stand between native pins that the rows fix, and with two cuts on them clkb's access loses its room too",
+            },
+            "outn: via1": {
+                "at_most": 5,
+                "why": "the feedback's and the gates' crossings stand between native pins that the rows fix, and with two cuts on them clkb's access loses its room too",
+            },
+            "outn: via2": {
+                "at_most": 4,
+                "why": "the feedback's and the gates' crossings stand between native pins that the rows fix, and with two cuts on them clkb's access loses its room too",
+            },
+            "outn: via3": {
+                "at_most": 1,
+                "why": "the feedback's and the gates' crossings stand between native pins that the rows fix, and with two cuts on them clkb's access loses its room too",
+            },
+            "outp: mcon": {
+                "at_most": 2,
+                "why": "the feedback's and the gates' crossings stand between native pins that the rows fix, and with two cuts on them clkb's access loses its room too",
+            },
+            "outp: via1": {
+                "at_most": 5,
+                "why": "the feedback's and the gates' crossings stand between native pins that the rows fix, and with two cuts on them clkb's access loses its room too",
+            },
+            "outp: via2": {
+                "at_most": 4,
+                "why": "the feedback's and the gates' crossings stand between native pins that the rows fix, and with two cuts on them clkb's access loses its room too",
+            },
+            "outp: via3": {
+                "at_most": 1,
+                "why": "the feedback's and the gates' crossings stand between native pins that the rows fix, and with two cuts on them clkb's access loses its room too",
+            },
+            "tail1: via1": {
+                "at_most": 8,
+                "why": "another net's native metal stands in the lanes of tail1's vias, or their pads can't be proven apart from it",
+            },
+            "tail2: via1": {
+                "at_most": 7,
+                "why": "another net's native metal stands in the lanes of tail2's vias, beside a second cut's pads",
+            },
+        }},
+    },
+}
+
+_INTERIM_DFM2 = "not yet weighed: widening these routes is a layout change awaiting the user's decision; layout_coverage.md, DFM.2"
+
 package(default_visibility = ["//ic/blocks:users"])
 
 _PARAMETERS_FILES = {
@@ -176,6 +381,17 @@ _EXCURSIONS = {
 
 _VOLTAGES = excursions(_EXCURSIONS, "ideal clocks")
 
+_ORIGINAL_GUIDELINES_DOUBLE_TAIL = {
+    "gf180mcuD": {
+        "DFM.2": {
+            "outputs": {"DFM.2_Metal3": 4},
+            "why": _INTERIM_DFM2,
+        },
+        "matching": {item: entry for item, entry in _SHORTFALLS["gf180mcuD"].items() if item.endswith(": non-minimum size")},
+    },
+    "sky130A": {"matching": {item: entry for item, entry in _SHORTFALLS["sky130A"].items() if item.endswith(": non-minimum size")}},
+}
+
 ledare_block(
     name = "double_tail",
     srcs = [
@@ -186,9 +402,17 @@ ledare_block(
         "double_tail_spec.py",
     ],
     generator = "double_tail:double_tail",
+    guideline_declines = {
+        pdk: _ORIGINAL_GUIDELINES_DOUBLE_TAIL.get(pdk, {}) | _SINGLE_CUT_DECLINES["double_tail"].get(pdk, {})
+        for pdk in [
+            "gf180mcuD",
+            "sky130A",
+        ]
+        if pdk in _ORIGINAL_GUIDELINES_DOUBLE_TAIL or pdk in _SINGLE_CUT_DECLINES["double_tail"]
+    },
     known_violations = {
         pdk: {
-            "matching": _SHORTFALLS[pdk],
+            "matching": {item: entry for item, entry in _SHORTFALLS[pdk].items() if not item.endswith(": non-minimum size")},
             "voltages": _VOLTAGES[pdk],
         }
         for pdk in _SHORTFALLS
@@ -373,12 +597,25 @@ _KEPT = "the authored routing API's example of routes that depend on the paramet
 # a golden of them, are Ledare's tests:
 # //ic/framework_tests:double_tail_authored_variants_check_test_<pdk> and
 # :double_tail_authored_size_variants_golden.
+_ORIGINAL_GUIDELINES_DOUBLE_TAIL_AUTHORED = {
+    pdk: {"matching": {item: entry for item, entry in _AUTHORED_SHORTFALLS[pdk].items() if item.endswith(": non-minimum size")}}
+    for pdk in _AUTHORED_SHORTFALLS
+}
+
 ledare_variant(
     name = "double_tail_authored",
     block = ":double_tail",
+    guideline_declines = {
+        pdk: _ORIGINAL_GUIDELINES_DOUBLE_TAIL_AUTHORED.get(pdk, {}) | _SINGLE_CUT_DECLINES["double_tail_authored"].get(pdk, {})
+        for pdk in [
+            "gf180mcuD",
+            "sky130A",
+        ]
+        if pdk in _ORIGINAL_GUIDELINES_DOUBLE_TAIL_AUTHORED or pdk in _SINGLE_CUT_DECLINES["double_tail_authored"]
+    },
     known_violations = {
         pdk: {
-            "matching": _AUTHORED_SHORTFALLS[pdk],
+            "matching": {item: entry for item, entry in _AUTHORED_SHORTFALLS[pdk].items() if not item.endswith(": non-minimum size")},
             "voltages": _VOLTAGES[pdk],
         }
         for pdk in _AUTHORED_SHORTFALLS

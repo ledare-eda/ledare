@@ -510,7 +510,8 @@ highest and the lowest as the roles of a block's ports, `SUPPLY` and
 "The well bias is held on the circuit, ..."), not the descriptor's:
 - gf180mcuD's are LU.9 and LU.10 (14.3.1), among the guidelines that its
   deck doesn't code (drm_16), so `guideline` is set: they fail like a
-  rule unless the block lists them (proposals/done/signoff.md, decision 5), and
+  rule unless the block lists them (verification.md, "Each process has
+  separate Rules and Guidelines parts"), and
   the report and the sign-off table say "a guideline";
 - sky130A's is unchecked: SkyWater's latch-up rules are under NDA
   (known_issues, "Latchup and soft design rules"); Ledare estimates it

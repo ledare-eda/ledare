@@ -247,6 +247,9 @@ class SignoffTestTest(unittest.TestCase):
         self.ratios = {
             f.item: f.ratio for f in found.findings if f.hazard == "tap_contacts"
         }
+        self.stated_cuts = [
+            f"redundant_cuts|{s.item}|{s.cuts}|{s.why}" for s in found.stated
+        ]
         directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.report = directory / "signoff_report.binpb"
         self.report.write_bytes(found.SerializeToString())
@@ -262,7 +265,12 @@ class SignoffTestTest(unittest.TestCase):
             contextlib.redirect_stdout(printed),
         ):
             code = answers_reading.main(
-                ["signoff", f"--report={self.report}", *(f"--known={k}" for k in known)]
+                [
+                    "signoff",
+                    f"--report={self.report}",
+                    *(f"--known={k}" for k in self.stated_cuts),
+                    *(f"--known={k}" for k in known),
+                ]
             )
         return code, " ".join(printed.getvalue().split())
 

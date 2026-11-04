@@ -6,6 +6,25 @@ load("//ic/ledare:ledare.bzl", "ledare_block", "picture_explain")
 
 package(default_visibility = ["//ic/blocks:users"])
 
+# The routing parameters state why these single cuts remain; the BUILD
+# pins each guideline item and count for sign-off review.
+_REDUNDANT_CUT_DECLINES = {
+    "sky130A": {
+        "vss: mcon": {
+            "at_most": 12,
+            "why": "two cuts on its vias make M1/M2's compactness 5.26 against 5",
+        },
+        "vss: via1": {
+            "at_most": 16,
+            "why": "two cuts on its vias make M1/M2's compactness 5.26 against 5",
+        },
+        "vss: via2": {
+            "at_most": 16,
+            "why": "two cuts on its vias make M1/M2's compactness 5.26 against 5",
+        },
+    },
+}
+
 _PARAMETERS_FILES = {"sky130A": "parameters/sky130A.txtpb"}
 
 # SKY130's preferred 100 uA per um of res_high_po, a guideline beside its
@@ -38,7 +57,7 @@ ledare_block(
     generator = "resistor_preamp:resistor_preamp",
     # The loads over the current that SKY130 prefers, a guideline, each at
     # 3.86 of it.
-    known_violations = {"sky130A": {
+    guideline_declines = {"sky130A": {
         # The input pair's length against Ledare's rough estimate of matched
         # sizes on sky130A, GF180MCU's MP.9 (ic/ledare/pdk/
         # sky130A_estimates.txtpb).
@@ -53,6 +72,7 @@ ledare_block(
                 "why": _PREFERRED,
             },
         },
+        "redundant_cuts": _REDUNDANT_CUT_DECLINES["sky130A"],
     }},
     layout = "resistor_preamp_layout:resistor_preamp_layout",
     parameters_files = _PARAMETERS_FILES,

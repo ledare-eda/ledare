@@ -487,7 +487,13 @@ bazel test //ic/blocks/strongarm:all
 ```
 
 The tests check the variant again from scratch, and are what counts: a sweep
-is for exploring. One of them, `:strongarm_layout_golden`, pins the layout
+is for exploring. Its DRC column counts mandatory rule violations. A
+sweep does not gate guideline findings: it varies parameters before a
+block has decided which output counts and reasons to accept, and it does
+not carry the block's committed sign-off table or its acceptance list.
+Adopting a variant requires the block's tests, which judge and publish
+the guideline findings and fail on undeclined ones. One of those tests,
+`:strongarm_layout_golden`, pins the layout
 that the parameter files draw, so it fails if the variant draws another
 layout. Then update the block's golden file and commit
 it with the parameters, so that the diff shows which layouts changed (see

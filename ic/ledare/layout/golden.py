@@ -181,12 +181,16 @@ def _canonical(cell: cell_pb2.Cell) -> cell_pb2.Cell:
         return cell
     geometry = cell.geometry
     shapes = sorted(geometry.shapes, key=lambda s: (s.layer, s.net, *_rect(s.rect)))
+    # Provenance is checking metadata, not a change to the drawn geometry.
+    canonical_shapes = [
+        cell_pb2.Shape(layer=s.layer, net=s.net, rect=s.rect) for s in shapes
+    ]
     placements = sorted(geometry.placements, key=lambda p: p.name)
     dummies = sorted(geometry.dummies, key=lambda d: d.name)
     return cell_pb2.Cell(
         name=cell.name,
         geometry=cell_pb2.Geometry(
-            shapes=shapes,
+            shapes=canonical_shapes,
             placements=placements,
             pins=_pins(geometry.pins),
             dummies=dummies,

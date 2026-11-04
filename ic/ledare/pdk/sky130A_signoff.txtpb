@@ -104,6 +104,16 @@ tap_contacts {
 contact_coverage {
   source: "SkyWater's periphery rules, licon.12 and li.2"
   guideline: true
+  purposes {
+    purpose: electrical_performance
+    source: package_reading
+    reason: "The contact-coverage limit keeps wide source/drain regions connected through licon."
+  }
+  purposes {
+    purpose: electrical_performance
+    source: package_reading
+    reason: "Limiting unsupported LI length relative to width encourages contact coverage and limits the path resistance."
+  }
   limits {
     # licon.12: 5.7 um.
     diffusion_without_contact_nm: 5700

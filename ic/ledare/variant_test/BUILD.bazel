@@ -16,6 +16,33 @@ load("//ic/ledare/variant_test:sized.bzl", "NOTHING_TO_READ")
 # unfinished. Then a variant of a block without a layout, and what
 # fails where a variant and its block disagree on whether it has one.
 
+_SINGLE_CUT_DECLINES = {
+    "sized": {
+        "gf180mcuD": {"redundant_cuts": {
+            "s: via1": {
+                "at_most": 1,
+                "why": "the lowering finds no room for a second cut at its vias",
+            },
+            "s: via2": {
+                "at_most": 1,
+                "why": "the lowering finds no room for a second cut at its vias",
+            },
+        }},
+    },
+    "sized_long": {
+        "gf180mcuD": {"redundant_cuts": {
+            "s: via1": {
+                "at_most": 1,
+                "why": "the lowering finds no room for a second cut at its vias",
+            },
+            "s: via2": {
+                "at_most": 1,
+                "why": "the lowering finds no room for a second cut at its vias",
+            },
+        }},
+    },
+}
+
 proto_library(
     name = "sized_proto",
     srcs = ["sized.proto"],
@@ -34,6 +61,11 @@ py_proto_library(
     deps = [":sized_proto"],
 )
 
+_ORIGINAL_GUIDELINES_SIZED = {"gf180mcuD": {"DFM.2": {
+    "outputs": {"DFM.2_Metal3": 2},
+    "why": "not yet weighed: widening these routes is a layout change awaiting the user's decision; layout_coverage.md, DFM.2",
+}}}
+
 ledare_block(
     name = "sized",
     srcs = [
@@ -41,6 +73,14 @@ ledare_block(
         "sized_spec.py",
     ],
     generator = "sized:sized",
+    guideline_declines = {
+        pdk: _ORIGINAL_GUIDELINES_SIZED.get(pdk, {}) | _SINGLE_CUT_DECLINES["sized"].get(pdk, {})
+        for pdk in [
+            "gf180mcuD",
+            "sky130A",
+        ]
+        if pdk in _ORIGINAL_GUIDELINES_SIZED or pdk in _SINGLE_CUT_DECLINES["sized"]
+    },
     layout = "sized:sized_layout",
     parameters_files = {"gf180mcuD": "parameters/gf180mcuD.txtpb"},
     requirements_files = {"gf180mcuD": "requirements/gf180mcuD.txtpb"},
@@ -66,9 +106,22 @@ ledare_block(
 # In the block's own package, a variant may set any parameter, here the
 # length, which the block doesn't expose, and states its own schedule,
 # whose planning batches are then Ledare's default, not the block's.
+_ORIGINAL_GUIDELINES_SIZED_LONG = {"gf180mcuD": {"DFM.2": {
+    "outputs": {"DFM.2_Metal3": 2},
+    "why": "not yet weighed: widening these routes is a layout change awaiting the user's decision; layout_coverage.md, DFM.2",
+}}}
+
 ledare_variant(
     name = "sized_long",
     block = ":sized",
+    guideline_declines = {
+        pdk: _ORIGINAL_GUIDELINES_SIZED_LONG.get(pdk, {}) | _SINGLE_CUT_DECLINES["sized_long"].get(pdk, {})
+        for pdk in [
+            "gf180mcuD",
+            "sky130A",
+        ]
+        if pdk in _ORIGINAL_GUIDELINES_SIZED_LONG or pdk in _SINGLE_CUT_DECLINES["sized_long"]
+    },
     parameters = {"gf180mcuD": {"l": {"um": 1}}},
     signoff_table = "signoff/sized_long.md",
     simulations = simulation_schedule(stages = 2),

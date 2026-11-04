@@ -12,9 +12,37 @@ load("//ic/ledare/variant_test:sized.bzl", "NOTHING_TO_READ")
 
 # Its parameters merge in order, the block's, the file's and the dict's,
 # and so do its requirements, which it loosens (sized_wide_test).
+_SINGLE_CUT_DECLINES = {
+    "sized_unfinished": {
+        "gf180mcuD": {"redundant_cuts": {
+            "s: via1": {
+                "at_most": 1,
+                "why": "the lowering finds no room for a second cut at its vias",
+            },
+            "s: via2": {
+                "at_most": 1,
+                "why": "the lowering finds no room for a second cut at its vias",
+            },
+        }},
+    },
+    "sized_wide": {
+        "gf180mcuD": {"redundant_cuts": {
+            "s: via1": {
+                "at_most": 1,
+                "why": "the lowering finds no room for a second cut at its vias",
+            },
+            "s: via2": {
+                "at_most": 1,
+                "why": "the lowering finds no room for a second cut at its vias",
+            },
+        }},
+    },
+}
+
 ledare_variant(
     name = "sized_wide",
     block = "//ic/ledare/variant_test:sized",
+    guideline_declines = _SINGLE_CUT_DECLINES["sized_wide"],
     parameters = {"gf180mcuD": {"w": {"um": 3}}},
     parameters_files = {"gf180mcuD": "wide.txtpb"},
     requirements = {"gf180mcuD": {"max_area": {"square_meters": 50e-12}}},
@@ -120,9 +148,22 @@ block_info_test(
 # entry, not its block's, as its post-layout test reads it
 # (sized_unfinished_postlayout_arguments_test); its `name` and its GDS fail
 # to build, printing it.
+_ORIGINAL_GUIDELINES_SIZED_UNFINISHED = {"gf180mcuD": {"DFM.2": {
+    "outputs": {"DFM.2_Metal3": 2},
+    "why": "not yet weighed: widening these routes is a layout change awaiting the user's decision; layout_coverage.md, DFM.2",
+}}}
+
 ledare_variant(
     name = "sized_unfinished",
     block = "//ic/ledare/variant_test:sized",
+    guideline_declines = {
+        pdk: _ORIGINAL_GUIDELINES_SIZED_UNFINISHED.get(pdk, {}) | _SINGLE_CUT_DECLINES["sized_unfinished"].get(pdk, {})
+        for pdk in [
+            "gf180mcuD",
+            "sky130A",
+        ]
+        if pdk in _ORIGINAL_GUIDELINES_SIZED_UNFINISHED or pdk in _SINGLE_CUT_DECLINES["sized_unfinished"]
+    },
     known_violations = {"gf180mcuD": {"postlayout": {"schematic_only: unextracted": {
         "why": "a test of a variant's listed post-layout shortfall",
     }}}},

@@ -584,6 +584,74 @@ CHECKS = {
     ),
 }
 
+# The check items whose published basis is a guideline. The descriptor and
+# estimate files are the authority; the PDK conformance test checks this
+# small BUILD-time map against their flags. Matching has both kinds of item.
+GUIDELINE_CHECKS = {
+    "gf180mcuD": ["well_bias", "tap_contacts", "redundant_cuts", "matched_cuts"],
+    "sky130A": ["well_bias", "tap_contacts", "preferred_resistor_currents", "contact_coverage", "redundant_cuts"],
+}
+
+def is_guideline_item(pdk, check, item):
+    """Whether a listed check item belongs in `guideline_declines`.
+
+    Args:
+      pdk: The process name.
+      check: The check key.
+      item: The check's item name.
+
+    Returns:
+      True when its published basis is a guideline.
+    """
+    if check == "matching":
+        rule = item.rpartition(": ")[2]
+        return rule == "non-minimum size" or (pdk == "gf180mcuD" and rule == "no MIM above")
+    return check in GUIDELINE_CHECKS.get(pdk, [])
+
+def check_guideline_listings(name, processes, layout, known_violations, guideline_declines, spec = True):
+    """Keep rule and guideline acceptances apart, and validate both forms.
+
+    Args:
+      name: The target's name.
+      processes: The target's supported processes.
+      layout: Whether it draws a layout.
+      known_violations: Accepted rule shortfalls by process and check.
+      guideline_declines: Accepted guideline findings by process.
+      spec: Whether the target has a spec.
+    """
+    problems = []
+    if type(guideline_declines) != "dict":
+        fail("guideline_declines: %s's must be a dict from PDK to entries" % name)
+    for pdk, checks in known_violations.items():
+        for check, items in checks.items():
+            for item in items:
+                if is_guideline_item(pdk, check, item):
+                    problems.append("known_violations: %s on %s lists guideline %s's %s; use guideline_declines" % (name, pdk, check, item))
+    own = {}
+    for pdk, checks in guideline_declines.items():
+        if pdk not in processes or type(checks) != "dict" or not checks:
+            problems.append("guideline_declines: %s on %s needs a supported PDK and nonempty entries" % (name, pdk))
+            continue
+        for check, entry in checks.items():
+            if check in CHECKS:
+                own.setdefault(pdk, {})[check] = entry
+                if type(entry) != "dict":
+                    continue
+                for item in entry:
+                    if not is_guideline_item(pdk, check, item):
+                        problems.append("guideline_declines: %s on %s lists rule %s's %s; use known_violations" % (name, pdk, check, item))
+                continue
+            if type(entry) != "dict" or sorted(entry.keys()) != ["outputs", "why"] or type(entry["outputs"]) != "dict" or not entry["outputs"] or type(entry["why"]) != "string" or not entry["why"].strip():
+                problems.append("guideline_declines: %s on %s: %s needs outputs and why" % (name, pdk, check))
+                continue
+            for output, count in entry["outputs"].items():
+                if type(output) != "string" or not output.startswith(check + "_") or type(count) != "int" or count < 1:
+                    problems.append("guideline_declines: %s on %s: %s output %r needs a positive count under its ID" % (name, pdk, check, output))
+    if own:
+        problems += listing_problems(name, processes, layout, own, {}, spec = spec)
+    if problems:
+        fail("\n".join(problems))
+
 # The simulations that a target's spec checks may leave out, by the key of
 # `unsimulated` on `ledare_block` and `ledare_variant`, each the bench that
 # a test of the spec declares to ask for them (ic/ledare/spec/spec.py): a
@@ -1142,6 +1210,9 @@ def _entry_problem(check, rules, entry):
         at_most = entry["at_most"]
         if type(at_most) not in ("int", "float") or at_most <= 1:
             return "has at_most %r, not a number above 1, the worst ratio to the PDK's figure that it accepts" % (at_most,)
+    elif check == "redundant_cuts":
+        if type(entry.get("at_most")) != "int" or entry["at_most"] < 1:
+            return "needs at_most as the positive exact count of its stated single cuts"
     elif "at_most" in entry:
         return "has at_most, but %s holds no PDK's figure, only rules" % check
     return None

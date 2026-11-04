@@ -11,6 +11,115 @@ load("//ic/ledare/spec:simulation.bzl", "spec_simulations", "symmetry_simulation
 load(":known_failure_test.bzl", "fails_to_build_test", "violations")
 
 # What holds a Ledare action to one CPU (ic/ledare/single_cpu.bzl).
+_SINGLE_CUT_DECLINES = {
+    "mismatched": {
+        "gf180mcuD": {"redundant_cuts": {
+            "a: via1": {
+                "at_most": 1,
+                "why": "the lowering finds no room for a second cut at their vias",
+            },
+            "a: via2": {
+                "at_most": 1,
+                "why": "the lowering finds no room for a second cut at their vias",
+            },
+            "b: via1": {
+                "at_most": 1,
+                "why": "the lowering finds no room for a second cut at their vias",
+            },
+            "b: via2": {
+                "at_most": 1,
+                "why": "the lowering finds no room for a second cut at their vias",
+            },
+        }},
+    },
+    "mismatched_parent": {
+        "gf180mcuD": {"redundant_cuts": {
+            "a: via1": {
+                "at_most": 1,
+                "why": "the lowering finds no room for a second cut at their vias",
+            },
+            "a: via2": {
+                "at_most": 1,
+                "why": "the lowering finds no room for a second cut at their vias",
+            },
+            "a: via3": {
+                "at_most": 1,
+                "why": "connect joins the ports by one cut, as the fixture draws it",
+            },
+            "b: via1": {
+                "at_most": 1,
+                "why": "the lowering finds no room for a second cut at their vias",
+            },
+            "b: via2": {
+                "at_most": 1,
+                "why": "the lowering finds no room for a second cut at their vias",
+            },
+            "b: via3": {
+                "at_most": 1,
+                "why": "connect joins the ports by one cut, as the fixture draws it",
+            },
+            "g: via3": {
+                "at_most": 1,
+                "why": "connect joins the ports by one cut, as the fixture draws it",
+            },
+            "s: via3": {
+                "at_most": 1,
+                "why": "connect joins the ports by one cut, as the fixture draws it",
+            },
+        }},
+    },
+    "mismatched_parent_kept": {
+        "gf180mcuD": {"redundant_cuts": {
+            "a: via1": {
+                "at_most": 1,
+                "why": "the lowering finds no room for a second cut at their vias",
+            },
+            "a: via2": {
+                "at_most": 1,
+                "why": "the lowering finds no room for a second cut at their vias",
+            },
+            "a: via3": {
+                "at_most": 1,
+                "why": "connect joins the ports by one cut, as the fixture draws it",
+            },
+            "b: via1": {
+                "at_most": 1,
+                "why": "the lowering finds no room for a second cut at their vias",
+            },
+            "b: via2": {
+                "at_most": 1,
+                "why": "the lowering finds no room for a second cut at their vias",
+            },
+            "b: via3": {
+                "at_most": 1,
+                "why": "connect joins the ports by one cut, as the fixture draws it",
+            },
+            "g: via3": {
+                "at_most": 1,
+                "why": "connect joins the ports by one cut, as the fixture draws it",
+            },
+            "s: via3": {
+                "at_most": 1,
+                "why": "connect joins the ports by one cut, as the fixture draws it",
+            },
+        }},
+    },
+    "unfinished": {
+        "gf180mcuD": {"redundant_cuts": {
+            "b: contact": {
+                "at_most": 2,
+                "why": "the least NMOS's source and drain hold one cut each",
+            },
+        }},
+        "sky130A": {"redundant_cuts": {
+            "b: mcon": {
+                "at_most": 2,
+                "why": "the least NMOS's source and drain hold one cut each",
+            },
+        }},
+    },
+}
+
 _ONE_CPU = {
     "LEDARE_WORKERS": "1",
     "MKL_NUM_THREADS": "1",
@@ -63,6 +172,7 @@ ledare_block(
         "unfinished_spec.py",
     ],
     generator = "unfinished:unfinished",
+    guideline_declines = _SINGLE_CUT_DECLINES["unfinished"],
     known_violations = {"gf180mcuD": _UNFINISHED},
     layout = "unfinished:unfinished_layout",
     # Its least gate on each process: 0.36 by 0.28 um, as the rows draw it
@@ -142,6 +252,10 @@ _NO_DROPS = "a test block, whose spec refuses DC states, with $ and | and ' in i
 
 _NO_VOLTAGES = "a test block, whose spec refuses DC states and activities, with $ and | and ' in its reason as well"
 
+_ORIGINAL_GUIDELINES_MISMATCHED = {"gf180mcuD": {"matching": {
+    "M2/M1: non-minimum size": _MISMATCHES["matching"]["M2/M1: non-minimum size"],
+}}}
+
 ledare_block(
     name = "mismatched",
     srcs = [
@@ -149,7 +263,18 @@ ledare_block(
         "mismatched_spec.py",
     ],
     generator = "mismatched:mismatched",
-    known_violations = {"gf180mcuD": _MISMATCHES},
+    guideline_declines = {
+        pdk: _ORIGINAL_GUIDELINES_MISMATCHED.get(pdk, {}) | _SINGLE_CUT_DECLINES["mismatched"].get(pdk, {})
+        for pdk in [
+            "gf180mcuD",
+            "sky130A",
+        ]
+        if pdk in _ORIGINAL_GUIDELINES_MISMATCHED or pdk in _SINGLE_CUT_DECLINES["mismatched"]
+    },
+    known_violations = {"gf180mcuD": {
+        "matching": {item: entry for item, entry in _MISMATCHES["matching"].items() if not item.endswith(": non-minimum size")},
+        "symmetry": _MISMATCHES["symmetry"],
+    }},
     layout = "mismatched:mismatched_layout",
     parameters_files = {"gf180mcuD": "parameters/gf180mcuD.txtpb"},
     signoff_table = "signoff/mismatched.md",
@@ -188,6 +313,7 @@ py_test(
     srcs = ["reports_test.py"],
     args = [
         "--drc=$(rlocationpath :mismatched_gf180mcuD_drc_report.binpb)",
+        "--drc-signoff=$(rlocationpath :mismatched_gf180mcuD_signoff_report.binpb)",
         "--symmetry=$(rlocationpath :mismatched_gf180mcuD_symmetry_report)",
         "--matching=$(rlocationpath :mismatched_gf180mcuD_matching_report)",
         "--electromigration=$(rlocationpath :mismatched_gf180mcuD_electromigration_report)",
@@ -197,6 +323,8 @@ py_test(
         "--high_voltage_wells=$(rlocationpath :mismatched_gf180mcuD_high_voltage_wells_report)",
         "--unfinished-drc=gf180mcuD=$(rlocationpath :unfinished_gf180mcuD_drc_report.binpb)",
         "--unfinished-drc=sky130A=$(rlocationpath :unfinished_sky130A_drc_report.binpb)",
+        "--unfinished-signoff=gf180mcuD=$(rlocationpath :unfinished_gf180mcuD_signoff_report.binpb)",
+        "--unfinished-signoff=sky130A=$(rlocationpath :unfinished_sky130A_signoff_report.binpb)",
         "--unfinished-postlayout=gf180mcuD=$(rlocationpaths :unfinished_gf180mcuD_postlayout_report)",
         "--unfinished-postlayout=sky130A=$(rlocationpaths :unfinished_sky130A_postlayout_report)",
     ],
@@ -208,14 +336,17 @@ py_test(
         ":mismatched_gf180mcuD_matching_report",
         ":mismatched_gf180mcuD_preferred_resistor_currents_report",
         ":mismatched_gf180mcuD_resistor_currents_report",
+        ":mismatched_gf180mcuD_signoff_report.binpb",
         ":mismatched_gf180mcuD_symmetry_report",
         ":mismatched_gf180mcuD_voltages_report",
         ":unfinished_gf180mcuD_drc_report",
         ":unfinished_gf180mcuD_drc_report.binpb",
         ":unfinished_gf180mcuD_postlayout_report",
+        ":unfinished_gf180mcuD_signoff_report.binpb",
         ":unfinished_sky130A_drc_report",
         ":unfinished_sky130A_drc_report.binpb",
         ":unfinished_sky130A_postlayout_report",
+        ":unfinished_sky130A_signoff_report.binpb",
     ],
     # None of the block's code: the tests read the reports alone, and DRC's
     # the PDKs' sign-off files, by which it tells a hazard's rules.
@@ -256,6 +387,7 @@ ledare_block(
     ],
     children = {"mismatched": ":mismatched"},
     generator = "mismatched_parent:mismatched_parent",
+    guideline_declines = _SINGLE_CUT_DECLINES["mismatched_parent"],
     known_violations = {"gf180mcuD": {"matching": {"X1:M2/M1: no unrelated metal": {
         "why": "a test of what a parent adds: the wire of b across M1's gate",
     }}}},
@@ -594,7 +726,10 @@ layout_action_test(
     ],
     environment = _ONE_CPU | {"PATH": "/bin:/usr/bin:/usr/local/bin"},
     executable = "ic/ledare/layout/drc",
-    inputs = {"--gds": "ic/ledare/known_failure_test/unfinished_gf180mcuD.gds"},
+    inputs = {
+        "--cells": "ic/ledare/known_failure_test/unfinished_gf180mcuD_cells.binpb",
+        "--gds": "ic/ledare/known_failure_test/unfinished_gf180mcuD.gds",
+    },
     mnemonic = "LedareDrc",
     outputs = {
         "--files": "ic/ledare/known_failure_test/unfinished_gf180mcuD_drc_files",
@@ -615,12 +750,14 @@ check_arguments_test(
         "drc",
         "--report=_main/ic/ledare/known_failure_test/unfinished_gf180mcuD_drc_report.binpb",
         "--files=_main/ic/ledare/known_failure_test/unfinished_gf180mcuD_drc_files",
+        "--signoff-report=_main/ic/ledare/known_failure_test/unfinished_gf180mcuD_signoff_report.binpb",
         "--known=drc|M1.1||" + _UNFINISHED["drc"]["M1.1"]["why"],
         "--known=antenna|ANT.16_i_ANT.2||" + _UNFINISHED["antenna"]["ANT.16_i_ANT.2"]["why"],
     ],
     files = [
         "--files",
         "--report",
+        "--signoff-report",
     ],
     target_under_test = ":unfinished_gf180mcuD_drc_arguments",
 )
@@ -631,10 +768,12 @@ check_arguments_test(
         "drc",
         "--report=_main/ic/ledare/known_failure_test/unfinished_sky130A_drc_report.binpb",
         "--files=_main/ic/ledare/known_failure_test/unfinished_sky130A_drc_files",
+        "--signoff-report=_main/ic/ledare/known_failure_test/unfinished_sky130A_signoff_report.binpb",
     ],
     files = [
         "--files",
         "--report",
+        "--signoff-report",
     ],
     target_under_test = ":unfinished_sky130A_drc_arguments",
 )
@@ -706,9 +845,23 @@ check_arguments_test(
         )
         for check, items in sorted(_UNFINISHED.items())
         for item, entry in items.items()
+    ] + [
+        "--known=redundant_cuts|%s|%s|%s" % (
+            item,
+            entry["at_most"],
+            entry["why"],
+        )
+        for item, entry in _SINGLE_CUT_DECLINES["unfinished"]["gf180mcuD"]["redundant_cuts"].items()
     ] + ["--process=sky130A"] + [
         "--report=%s|_main/ic/ledare/known_failure_test/unfinished_sky130A_%s" % (check, file)
         for check, file in _TABLE_REPORTS
+    ] + [
+        "--known=redundant_cuts|%s|%s|%s" % (
+            item,
+            entry["at_most"],
+            entry["why"],
+        )
+        for item, entry in _SINGLE_CUT_DECLINES["unfinished"]["sky130A"]["redundant_cuts"].items()
     ],
     files = ["--report"],
     target_under_test = ":unfinished_signoff_table_arguments",
@@ -1491,6 +1644,7 @@ check_arguments_test(
         "matching",
         "--report=_main/ic/ledare/known_failure_test/mismatched_gf180mcuD_matching_report.binpb",
         "--known=matching|M2/M1: dummies||nothing beside the row's ends",
+        "--known=matching|M2/M1: non-minimum size||a test of known mismatches at the least length",
     ],
     files = ["--report"],
     target_under_test = ":mismatched_groups_matching_arguments",
@@ -1783,6 +1937,7 @@ check_arguments_test(
 ledare_variant(
     name = "mismatched_parent_kept",
     block = ":mismatched_parent",
+    guideline_declines = _SINGLE_CUT_DECLINES["mismatched_parent_kept"],
     known_violations = {"gf180mcuD": {"matching": {"X1:M2/M1: no unrelated metal": {
         "why": "a test of a variant of a parent: the parent's wire of b across M1's gate",
     }}}},

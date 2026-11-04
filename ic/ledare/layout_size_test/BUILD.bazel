@@ -4,6 +4,42 @@ load("//ic/ledare:ledare.bzl", "ledare_block")
 # gives the cells that its layout action drew to its spec tests before and
 # after layout: without them, `Spec.layout_size` raises, and both tests
 # fail.
+_SINGLE_CUT_DECLINES = {
+    "measured": {
+        "gf180mcuD": {"redundant_cuts": {
+            "d: contact": {
+                "at_most": 1,
+                "why": "the narrow transistor's source and drain hold one contact each",
+            },
+            "d: via1": {
+                "at_most": 1,
+                "why": "the narrow transistor's source and drain hold one contact each",
+            },
+            "d: via2": {
+                "at_most": 1,
+                "why": "the narrow transistor's source and drain hold one contact each",
+            },
+            "s: contact": {
+                "at_most": 1,
+                "why": "the narrow transistor's source and drain hold one contact each",
+            },
+            "s: via1": {
+                "at_most": 1,
+                "why": "the narrow transistor's source and drain hold one contact each",
+            },
+            "s: via2": {
+                "at_most": 1,
+                "why": "the narrow transistor's source and drain hold one contact each",
+            },
+        }},
+    },
+}
+
+_ORIGINAL_GUIDELINES_MEASURED = {"gf180mcuD": {"DFM.2": {
+    "outputs": {"DFM.2_Metal3": 2},
+    "why": "not yet weighed: widening these routes is a layout change awaiting the user's decision; layout_coverage.md, DFM.2",
+}}}
+
 ledare_block(
     name = "measured",
     srcs = [
@@ -11,6 +47,14 @@ ledare_block(
         "measured_spec.py",
     ],
     generator = "measured:measured",
+    guideline_declines = {
+        pdk: _ORIGINAL_GUIDELINES_MEASURED.get(pdk, {}) | _SINGLE_CUT_DECLINES["measured"].get(pdk, {})
+        for pdk in [
+            "gf180mcuD",
+            "sky130A",
+        ]
+        if pdk in _ORIGINAL_GUIDELINES_MEASURED or pdk in _SINGLE_CUT_DECLINES["measured"]
+    },
     layout = "measured:measured_layout",
     parameters_files = {"gf180mcuD": "parameters/gf180mcuD.txtpb"},
     spec = "measured_spec:MeasuredSpec",

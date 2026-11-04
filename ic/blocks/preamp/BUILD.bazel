@@ -6,6 +6,61 @@ load("//ic/ledare:ledare.bzl", "ledare_block", "picture_explain")
 
 package(default_visibility = ["//ic/blocks:users"])
 
+# The routing parameters state why these single cuts remain; the BUILD
+# pins each guideline item and count for sign-off review.
+_REDUNDANT_CUT_DECLINES = {
+    "gf180mcuD": {
+        "ibias: via1": {
+            "at_most": 3,
+            "why": "the tail's gate access and its via to ibias, and vss's landing, have no room for a second cut: their pads can't be proven apart from the shapes beside them, or native pins that the rows fix stand either side",
+        },
+        "ibias: via2": {
+            "at_most": 2,
+            "why": "the tail's gate access and its via to ibias, and vss's landing, have no room for a second cut: their pads can't be proven apart from the shapes beside them, or native pins that the rows fix stand either side",
+        },
+        "inn: via1": {
+            "at_most": 4,
+            "why": "second cuts on the quad's gate accesses contradict the routing's constraints, and the room for the rest makes the cell 642.04 um^2 rather than 577.69 um^2",
+        },
+        "inn: via2": {
+            "at_most": 8,
+            "why": "second cuts on the quad's gate accesses contradict the routing's constraints, and the room for the rest makes the cell 642.04 um^2 rather than 577.69 um^2",
+        },
+        "inp: via1": {
+            "at_most": 4,
+            "why": "second cuts on the quad's gate accesses contradict the routing's constraints, and the room for the rest makes the cell 642.04 um^2 rather than 577.69 um^2",
+        },
+        "inp: via2": {
+            "at_most": 8,
+            "why": "second cuts on the quad's gate accesses contradict the routing's constraints, and the room for the rest makes the cell 642.04 um^2 rather than 577.69 um^2",
+        },
+        "outn: via1": {
+            "at_most": 5,
+            "why": "the quads' accesses to the outputs have no room for a second cut's pads, and the room for the rest makes the cell 650.59 um^2 rather than 577.69 um^2",
+        },
+        "outn: via2": {
+            "at_most": 8,
+            "why": "the quads' accesses to the outputs have no room for a second cut's pads, and the room for the rest makes the cell 650.59 um^2 rather than 577.69 um^2",
+        },
+        "outp: via1": {
+            "at_most": 5,
+            "why": "the quads' accesses to the outputs have no room for a second cut's pads, and the room for the rest makes the cell 650.59 um^2 rather than 577.69 um^2",
+        },
+        "outp: via2": {
+            "at_most": 8,
+            "why": "the quads' accesses to the outputs have no room for a second cut's pads, and the room for the rest makes the cell 650.59 um^2 rather than 577.69 um^2",
+        },
+        "tail: via1": {
+            "at_most": 16,
+            "why": "another net's native metal stands in the lanes of the quads' tail vias, or native pins that the rows fix stand either side",
+        },
+        "tail: via2": {
+            "at_most": 6,
+            "why": "another net's native metal stands in the lanes of the quads' tail vias, or native pins that the rows fix stand either side",
+        },
+    },
+}
+
 _PARAMETERS_FILES = {
     "gf180mcuD": "parameters/gf180mcuD.txtpb",
 }
@@ -41,14 +96,19 @@ ledare_block(
         "preamp_spec.py",
     ],
     generator = "preamp:preamp",
+    guideline_declines = {"gf180mcuD": {
+        "matching": {
+            "M1/M2: non-minimum size": {"why": _MP9},
+            "M3/M4: non-minimum size": {"why": _MP9},
+        },
+        "redundant_cuts": _REDUNDANT_CUT_DECLINES["gf180mcuD"],
+    }},
     # See README.md, "Matching".
     known_violations = {"gf180mcuD": {
         "matching": {
             "M1/M2: dummies": {"why": _DUMMIES},
-            "M1/M2: non-minimum size": {"why": _MP9},
             "M3/M4: dummies": {"why": _DUMMIES},
             "M3/M4: interdigitation": {"why": "a plain mirrored pair: with two fingers each, M3 M4 | M3 M4 would have one a place, which falls short of current direction instead"},
-            "M3/M4: non-minimum size": {"why": _MP9},
         },
     }},
     layout = "preamp_layout:preamp_layout",

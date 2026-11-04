@@ -69,6 +69,8 @@ which the table's first line names. The file of arguments, which
                                    shard) and postlayout
     --known=<check>|<item>|<at_most>|<why> ...
                                    its `known_violations` on the process
+    --guideline-decline=<ID>|<output=count,...>|<why> ...
+                                   its pinned guideline declines
 """
 
 from __future__ import annotations
@@ -79,7 +81,7 @@ import os
 import re
 import sys
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, TypeVar
 
@@ -87,10 +89,13 @@ from google.protobuf import text_format
 from google.protobuf.message import Message
 from python.runfiles import runfiles
 
+from ic.drc import rules_pb2
 from ic.ledare import arguments, listing
 from ic.ledare.layout import (
     answers_reading,
+    cell_pb2,
     eda,
+    guidelines,
     matching_reading,
     mirror,
     reading,
@@ -143,11 +148,14 @@ _TOOLS = {
 # (proposals/done/signoff.md, "What is the chip's"), which has no line.
 _INTRO = (
     "What a foundry's sign-off asks of the block, on each of its processes, "
-    "a line per check: what came of it and what checked it, from the checks' "
+    "in separate Rules and Guidelines parts, a line per check: what came of "
+    "it and what checked it, from the checks' "
     "reports and the PDK's answers to what sign-off checks, with what the "
     "block accepts, and why. A check is OK where it identified no issue; Not "
-    "OK where it identified one, also one that the block accepts, in its "
-    "BUILD.bazel or as the single cuts that its parameters state; Unchecked "
+    "OK where it identified one, also one that the block accepts in its "
+    "BUILD.bazel, including cuts its parameters state remain single; a declined "
+    "guideline is Not OK in Guidelines, with its reason and exact finding "
+    "pin in BUILD.bazel; Unchecked "
     "where the block leaves it unchecked, as its "
     "BUILD.bazel lists, or as it has no layout or no spec; and Unsupported "
     "where Ledare can't check it yet in what the block has, as "
@@ -157,7 +165,7 @@ _INTRO = (
     "corners, which no block's check settles. A check of part of what its "
     "line names is rated on that part, but Unchecked where the block's "
     "BUILD.bazel leaves the rest out, as the spec's tests that it doesn't "
-    "simulate. A process's heading "
+    "simulate. Each part's heading "
     "counts the block's three ratings, then, after a semicolon, the "
     "Unsupported lines, each where a line is of it. A ratio is the worst "
     "value's to the figure that holds it, to two significant figures, and "
@@ -175,6 +183,7 @@ class Process:
     pdk: str
     reports: dict[str, list[str]] = field(default_factory=dict)
     known: list[str] = field(default_factory=list)
+    guideline_declines: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -237,7 +246,7 @@ def parse(argv: Sequence[str]) -> tuple[Options, Block]:
         elif name == "--process":
             process = Process(value)
             block.processes.append(process)
-        elif name in ("--report", "--known") and process is None:
+        elif name in ("--report", "--known", "--guideline-decline") and process is None:
             raise ValueError(f"{argument} names no process: give --process first")
         elif name == "--report" and process is not None:
             check, separator, path = value.partition("|")
@@ -246,6 +255,8 @@ def parse(argv: Sequence[str]) -> tuple[Options, Block]:
             process.reports.setdefault(check, []).append(path)
         elif name == "--known" and process is not None:
             process.known.append(value)
+        elif name == "--guideline-decline" and process is not None:
+            process.guideline_declines.append(value)
         else:
             raise ValueError(f"{argument}: no such argument")
     return options, block
@@ -324,8 +335,8 @@ class Reports:
 # How a line rates its check, as its first column says it after the check
 # (decided by the user, 2026-10-30, proposals/done/signoff.md, decision 9):
 # OK where the check identified no issue; Not OK where it identified one,
-# also one that the block accepts, in its BUILD.bazel or as the single
-# cuts that its parameters state, or that leaves the block unfinished;
+# also one that the block accepts in its BUILD.bazel, including cuts its
+# parameters state remain single, or that leaves the block unfinished;
 # Unchecked where the block leaves it unchecked, as it could change: what
 # its BUILD.bazel's `unchecked` lists (which a block without a
 # spec, or whose spec declares no DC state and no activity, must, as its
@@ -380,6 +391,7 @@ class Line:
     result: str
     status: str
     resting: str = ""
+    basis: str = "rule"
 
 
 def ratio(value: float) -> str:
@@ -715,6 +727,7 @@ def matching_left_out(
             signoff_pb2.Omission(
                 what="Non-minimum size",
                 reason=f"isn't checked: {sizes.unchecked.reason}",
+                guideline=sizes.guideline,
             )
         )
     elif kind == "least_multiple":
@@ -726,6 +739,7 @@ def matching_left_out(
             signoff_pb2.Omission(
                 what="Non-minimum size",
                 reason=f"holds {sizes.least_multiple:g} times each class's least L and W, {by}",
+                guideline=sizes.guideline,
             )
         )
     return omissions
@@ -926,6 +940,83 @@ def matching_line(
         status,
         _rests_on(held, taken, status, short),
     )
+
+
+def _matching_basis_lines(
+    report: verification_pb2.MatchingReport,
+    answers: signoff_pb2.Signoff,
+    listed: Listed,
+) -> list[Line]:
+    """Separate the PDK's matching guidelines from intent requirements."""
+    omissions = matching_left_out(answers, report.estimated)
+    sizes = answers.matching.sizes
+    guide_rules = {entry.name for entry in answers.matching.guideline_rules}
+    if sizes.guideline:
+        guide_rules.add("non-minimum size")
+    if not guide_rules and not any(item.guideline for item in omissions):
+        return [matching_line(report, listed, omissions)]
+
+    def selected(
+        keep_guidelines: bool,
+    ) -> tuple[verification_pb2.MatchingReport, Listed]:
+        separate = verification_pb2.MatchingReport()
+        separate.CopyFrom(report)
+        for group in separate.groups:
+            rules = [
+                rule
+                for rule in group.rules
+                if (rule.rule in guide_rules) == keep_guidelines
+            ]
+            del group.rules[:]
+            group.rules.extend(rules)
+        if not keep_guidelines:
+            separate.ClearField("estimated")
+        else:
+            separate.ClearField("untested")
+        known = [
+            line
+            for line in listed.known
+            if not line.startswith("matching|")
+            or (line.split("|", 2)[1].rpartition(": ")[2] in guide_rules)
+            == keep_guidelines
+        ]
+        return separate, replace(
+            listed,
+            known=known,
+            taken=listed.taken if keep_guidelines else listing.Taken({}, {}, {}),
+        )
+
+    rules_report, rules_listed = selected(False)
+    guide_report, guide_listed = selected(True)
+    rule_line = matching_line(
+        rules_report,
+        rules_listed,
+        [item for item in omissions if not item.guideline],
+    )
+    guide_line = matching_line(
+        guide_report,
+        guide_listed,
+        [item for item in omissions if item.guideline],
+    )
+    sources = [entry.source for entry in answers.matching.guideline_rules]
+    if sizes.guideline and sizes.source:
+        sources.append(sizes.source)
+    basis = _and(sorted(set(sources)))
+    return [
+        rule_line,
+        replace(
+            guide_line,
+            check="Matching guidance" if len(guide_rules) > 1 else "Matched pair size",
+            by=f"The matched groups' intents; {basis}; for matching variation",
+            result=_join(
+                [
+                    guide_line.result,
+                    "Intent scope: devices in matched groups; other devices are outside this guideline check",
+                ]
+            ),
+            basis="guideline",
+        ),
+    ]
 
 
 def _drops(group: verification_pb2.GroupParasitics) -> bool:
@@ -1348,6 +1439,7 @@ def signoff_line(
         findings=findings,
         errors=[error for error in report.errors if error.hazard == hazard],
         estimated=estimated,
+        stated=report.stated if hazard == "redundant_cuts" else [],
     )
     limits = {f.estimate: f.limit for f in findings if f.estimate}
     # What the block takes of the estimates of this hazard alone, on this
@@ -1869,6 +1961,7 @@ def lines(
     listed: Listed,
     layout: bool,
     spec: bool,
+    guideline_declines: Sequence[str] = (),
 ) -> list[Line]:
     """The table's lines on `pdk`, whose whole catalogue is `answers`
     (`signoff.load`), from its `reports`, by what `block` lists there: DRC,
@@ -1892,12 +1985,10 @@ def lines(
         found += [
             drc_line(drc, answers, listed, verdict),
             lvs_line(need(reports.lvs, "lvs")),
-            matching_line(
+            *_matching_basis_lines(
                 need(reports.matching, "matching"),
+                answers,
                 listed,
-                matching_left_out(
-                    answers, need(reports.matching, "matching").estimated
-                ),
             ),
             *symmetry_lines(need(reports.symmetry, "symmetry"), listed),
         ]
@@ -1933,34 +2024,57 @@ def lines(
             need(reports.high_voltage_wells, "high_voltage_wells"), block, listed
         ),
     }
+    purposes = {
+        "well_bias": "reliability",
+        "tap_contacts": "reliability",
+        "preferred_resistor_currents": "reliability and electrical performance",
+        "redundant_cuts": "manufacturing yield and reliability",
+        "matched_cuts": "matching variation and electrical performance",
+    }
     for hazard, answer in catalogue.hazards(answers):
         how = answer.WhichOneof("answer") if answer is not None else None
         if how is None:
-            found.append(
-                Line(
-                    _title(hazard),
-                    "",
-                    "Unanswered by the PDK's descriptor",
-                    UNSUPPORTED,
-                )
+            line = Line(
+                _title(hazard),
+                "",
+                "Unanswered by the PDK's descriptor",
+                UNSUPPORTED,
             )
         elif how == "unchecked":
             mine = own[hazard]() if layout and hazard in own else None
-            found.append(_unanswered_line(hazard, answer, mine, listed, pdk))
+            line = _unanswered_line(hazard, answer, mine, listed, pdk)
         elif not layout:
             continue
         elif hazard in own:
-            found.append(own[hazard]())
+            line = own[hazard]()
         elif how == "deck":
-            found.append(
-                deck_line(
-                    hazard, answer, need(reports.drc, "drc"), answers, listed, verdict
-                )
+            line = deck_line(
+                hazard, answer, need(reports.drc, "drc"), answers, listed, verdict
             )
         else:
-            found.append(
-                signoff_line(hazard, answer, need(reports.signoff, "signoff"), listed)
+            line = signoff_line(
+                hazard, answer, need(reports.signoff, "signoff"), listed
             )
+        if answer is not None and answer.guideline:
+            purpose = purposes.get(hazard)
+            if hazard == "contact_coverage" and answer.purposes:
+                named = sorted(
+                    {
+                        rules_pb2.GuidelinePurpose.Name(entry.purpose).replace("_", " ")
+                        for entry in answer.purposes
+                    }
+                )
+                purpose = _and(named) + " (the DRC package's reading)"
+            if purpose:
+                suffix = (
+                    purpose
+                    if purpose.startswith("purpose not stated")
+                    else f"for {purpose}"
+                )
+                by = f"{line.by}; {suffix}" if line.by else suffix.capitalize()
+                line = replace(line, by=by)
+            line = replace(line, basis="guideline")
+        found.append(line)
     if spec:
         found.append(spec_line(reports.spec, reports.postlayout, listed, layout))
     else:
@@ -1972,8 +2086,163 @@ def lines(
                 UNCHECKED,
             )
         )
+    if layout:
+        drc = need(reports.drc, "drc")
+        accepted = guidelines.declines(guideline_declines)
+        outside, _ = guidelines.scope(drc, need(reports.signoff, "signoff"))
+        scoped = sorted(
+            {
+                guidelines.guideline_id(output.name)
+                for output in drc.guidelines
+                if guidelines.is_matched_cut(guidelines.guideline_id(output.name))
+            }
+        )
+        found = [
+            replace(
+                line,
+                result=_join(
+                    [
+                        line.result,
+                        "Intent scope: matched devices' contacts and first vias, "
+                        "where resistance variation matters to matching; "
+                        "guideline-deck findings outside it: "
+                        + ", ".join(
+                            f"{name} {outside.get(name, 0)}" for name in scoped
+                        ),
+                    ]
+                ),
+            )
+            if line.check == "Matched cuts" and scoped
+            else line
+            for line in found
+        ]
+        found.extend(_package_guidelines(drc, accepted))
     # What the PDK can't support in the block isn't listed (`OK`).
     return [line for line in found if line.status != UNLISTED]
+
+
+# Short names for the package readings documented in each PDK's
+# ic/drc/<pdk>/guideline_rules.md. These describe the check, not its verdict
+# or threshold; the published ID stays with its source in "What checked it".
+_GUIDELINE_TITLES = {
+    "gf180mcuD": {
+        "DF.1b": "Diffusion resistor width",
+        "DFM.2": "Metal routing width and spacing",
+        "DMF.5": "Route end pads",
+        "G_HVNESD.3": "High-voltage NMOS ESD channel length",
+        "G_HVPESD.3": "High-voltage PMOS ESD channel length",
+        "LPW.Note1": "P-well resistor width",
+        "LVESD.3(a)": "Low-voltage ESD channel length",
+        "PL.3b": "Gate spacing for low diffusion resistance",
+        "SH.1": "Circular and arched shapes",
+        "SH.2": "Acute corners",
+        "SH.3": "Diffusion shoulders at gates",
+        "SH.4": "Tapered gates",
+        "SH.6": "Diffusion U-notch width",
+        "SH.7": "Diffusion loops at gates",
+        "SH.8": "Contacts on diffusion appendices",
+        "SH.9": "Resistor body corners",
+    },
+    "sky130A": {
+        "PRECISION_ROUTING": "Precision resistor routing keep-out",
+        "m2.3c": "Floating Metal2 spacing",
+        "x.23f": "Substrate taps at substrate-cut boundaries",
+    },
+}
+
+
+def _package_guidelines(
+    report: verification_pb2.DrcReport,
+    accepted: Mapping[str, tuple[dict[str, int], str]],
+) -> list[Line]:
+    """The guideline deck's outputs, one line per published ID."""
+    groups = guidelines.grouped(report)
+    result: list[Line] = []
+    for name, findings in sorted(groups.items()):
+        if guidelines.judged_by_ledare(name):
+            # Matched cuts and redundant cuts have Ledare judges whose
+            # intent and block statements the raw deck cannot see.
+            continue
+        outputs = [
+            output
+            for output in report.guidelines
+            if guidelines.guideline_id(output.name) == name
+        ]
+        check = (
+            _GUIDELINE_TITLES.get(report.pdk, {}).get(name)
+            or _join(
+                sorted({output.description for output in outputs if output.description})
+            )
+            or name
+        )
+        purposes = sorted(
+            {
+                rules_pb2.GuidelinePurpose.Name(purpose).replace("_", " ")
+                for output in outputs
+                for purpose in output.purposes
+            }
+        )
+        by = f"The DRC package's guideline deck ({name})"
+        if purposes:
+            by += f"; for {_and(purposes)}"
+        if not findings:
+            result.append(Line(check, by, "No findings", OK, basis="guideline"))
+            continue
+        if name == "DMF.5":
+            generated = sum(
+                finding.source == cell_pb2.Shape.GENERATED for finding in findings
+            )
+            unknown = sum(
+                finding.source == cell_pb2.Shape.UNKNOWN for finding in findings
+            )
+            block = len(findings) - generated - unknown
+            parts = []
+            if generated:
+                parts.append(
+                    f"{generated} finding{'s' if generated != 1 else ''} on "
+                    "generated-route landings: Ledare has no end-pad "
+                    "technique yet (layout_coverage.md, End pads on "
+                    "generated routes)"
+                )
+            if unknown:
+                parts.append(
+                    f"{unknown} finding{'s' if unknown != 1 else ''} have "
+                    "untraceable landing provenance: "
+                    + guidelines.places(
+                        [f for f in findings if f.source == cell_pb2.Shape.UNKNOWN]
+                    )
+                )
+            if block:
+                parts.append(
+                    f"{block} finding{'s' if block != 1 else ''} on "
+                    "block-drawn landings: "
+                    + guidelines.places(
+                        [f for f in findings if f.source == cell_pb2.Shape.BLOCK]
+                    )
+                )
+            if name in accepted:
+                prefix = (
+                    "Interim acceptance pending the user's decision"
+                    if accepted[name][1].startswith("not yet weighed:")
+                    else "Declined by the block"
+                )
+                parts.append(f"{prefix}: {accepted[name][1]}")
+            result.append(Line(check, by, _join(parts), NOT_OK, basis="guideline"))
+            continue
+        entry = accepted.get(name)
+        description = f"{len(findings)} finding{'s' if len(findings) != 1 else ''}"
+        if entry:
+            if entry[1].startswith("not yet weighed:"):
+                description += (
+                    f"; interim acceptance pending the user's decision: {entry[1]}"
+                )
+            else:
+                description += f"; declined by the block: {entry[1]}"
+            description += f"; at {guidelines.places(findings)}"
+        else:
+            description += f"; no block decline; at {guidelines.places(findings)}"
+        result.append(Line(check, by, description, NOT_OK, basis="guideline"))
+    return result
 
 
 # What a line's rating rests on where it is against one of Ledare's
@@ -1999,7 +2268,7 @@ def _rests(line: Line) -> bool:
     return _AGAINST in line.resting or "against the block's own figure" in line.resting
 
 
-def heading(pdk: str, found: Sequence[Line]) -> str:
+def heading(pdk: str, found: Sequence[Line], part: str = "") -> str:
     """A process's section's heading, with how many of its lines, `found` as
     `lines` gives them, are of each of the block's ratings, in the user's
     order, then, after a semicolon, how many are Unsupported, each only
@@ -2028,11 +2297,12 @@ def heading(pdk: str, found: Sequence[Line]) -> str:
             )
         return ", ".join(parts)
 
-    return f"## {pdk}: " + "; ".join(
+    summary = "; ".join(
         part
         for part in (counted((OK, UNCHECKED, NOT_OK)), counted((UNSUPPORTED,)))
         if part
     )
+    return f"## {pdk}{' ' + part if part else ''}" + (f": {summary}" if summary else "")
 
 
 def _rated(line: Line) -> str:
@@ -2167,6 +2437,7 @@ def render(block: Block, target: str) -> str:
             ),
             block.layout,
             block.spec,
+            process.guideline_declines,
         )
         sections.append((process.pdk, found))
     intro = _INTRO
@@ -2180,17 +2451,21 @@ def render(block: Block, target: str) -> str:
         intro,
     ]
     for pdk, found in sections:
-        out += [
-            "",
-            heading(pdk, found),
-            "",
-            "| Check | Result | What checked it |",
-            "|---|---|---|",
-            *(
-                f"| {_cell(_rated(line))} | {_cell(line.result)} | {_cell(line.by)} |"
-                for line in found
-            ),
-        ]
+        for part, basis in (("rules", "rule"), ("guidelines", "guideline")):
+            selected = [line for line in found if line.basis == basis]
+            if part == "guidelines" and not selected:
+                continue
+            out += [
+                "",
+                heading(pdk, selected, part),
+                "",
+                "| Check | Result | What checked it |",
+                "|---|---|---|",
+                *(
+                    f"| {_cell(_rated(line))} | {_cell(line.result)} | {_cell(line.by)} |"
+                    for line in selected
+                ),
+            ]
     return "\n".join(out) + "\n"
 
 

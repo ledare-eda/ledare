@@ -23,11 +23,7 @@ rules {
   whole {
     absent {
       reason: "The descriptor has no areaid.ce layer or coreid area."
-      layers {
-        name: "areaid.ce"
-        gds_layer: 81
-        gds_datatype: 2
-      }
+      layers { name: "areaid.ce" gds_layer: 81 gds_datatype: 2 }
     }
   }
   source_quote: "r1132: Unapproved cells contain areaid.ce layer"

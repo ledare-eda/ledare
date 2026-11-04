@@ -670,7 +670,13 @@ class CheckTest(unittest.TestCase):
             self.assertIn(f"magic {magic.magic_drc.style}", written.deck)
         self.assertEqual(
             sorted(path.name for path in files.iterdir()),
-            sorted(["drc.lyrdb", *(["own.lyrdb"] if "own" in ids else [])]),
+            sorted(
+                [
+                    "drc.lyrdb",
+                    *(["own.lyrdb"] if "own" in ids else []),
+                    *(["guidelines.lyrdb"] if "guidelines" in ids else []),
+                ]
+            ),
         )
         if "klayout_drc" in ids:
             config = next(d for d in configured.decks if d.id == "klayout_drc")
@@ -688,7 +694,14 @@ class CheckTest(unittest.TestCase):
             self.assertIn(f"script='{config.klayout_drc.deck}'", lyrdb)
             self.assertNotIn(str(self.directory), lyrdb)
             self.assertNotIn(str(pdk_lib.root(self.pdk)), lyrdb)
-        self.assertEqual(self._drc_test(report, files)[0], 0)
+        code, printed = self._drc_test(report, files)
+        if self.pdk.name == "gf180mcuD":
+            # This direct-GDS fixture has no cells/provenance input. The
+            # guideline reader must expose that uncertainty.
+            self.assertEqual(code, 1, printed)
+            self.assertIn("DMF.5: 13 landing(s) have no recorded source", printed)
+        else:
+            self.assertEqual(code, 0, printed)
         dirty = Cell("dirty")
         dirty.add("m2", Rect(0, 0, 100, 2000))
         dirty.freeze()

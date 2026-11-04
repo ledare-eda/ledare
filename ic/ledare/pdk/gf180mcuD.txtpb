@@ -918,7 +918,8 @@ signoff {
   # Metaln overlap of Vian on all sides for minimum Vian resistance
   # variation (guideline)" and "Minimum Metal[n+1] overlap of Vian on all
   # sides for minimum Vian resistance variation (guideline)", 0.12 um each,
-  # which the deck doesn't code (drm_16, "Rules not coded"). Ledare holds
+  # which the mandatory deck doesn't code (drm_16, "Rules not coded");
+  # the package's guideline deck checks the geometry. Ledare holds
   # them on the cuts of matched devices alone, transistors and resistors:
   # their contacts, under the Metal1 straps and heads that the rows and the
   # resistors draw at 0.12 um, and every Via1 on the Metal1 that joins them,

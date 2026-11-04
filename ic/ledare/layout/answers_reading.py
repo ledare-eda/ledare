@@ -58,7 +58,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ic.ledare import arguments, listing
-from ic.ledare.layout import cell_pb2, eda, verification_pb2
+from ic.ledare.layout import cell_pb2, eda, guidelines, verification_pb2
 from ic.ledare.layout.report_files import (
     read_report,
     runfile,
@@ -330,6 +330,13 @@ def check_drc(args: argparse.Namespace, outputs: Path) -> bool:
         for found in drc_problems(report, answers, listed, checked).values()
         for problem in found
     ]
+    problems += guidelines.problems(
+        report,
+        guidelines.declines(getattr(args, "guideline_decline", [])),
+        read_report(report_pb2.SignoffReport, args.signoff_report)
+        if getattr(args, "signoff_report", "")
+        else None,
+    )
     if problems:
         print("\nThe DRC check fails:")
         for problem in problems:
@@ -394,23 +401,46 @@ def signoff_problems(
     for error in report.errors:
         problems.append(f"{error.hazard} couldn't measure the cell: {error.reason}")
     short = {(f.hazard, f.item): f for f in report.findings if falls_short(f)}
+    stated: dict[tuple[str, str], int] = {}
+    for found in report.stated:
+        key = ("redundant_cuts", found.item)
+        stated[key] = stated.get(key, 0) + found.cuts
+    for (_, item), count in stated.items():
+        entry = known.get("redundant_cuts", {}).get(item)
+        if entry is None:
+            problems.append(
+                f"redundant_cuts: {item} has {count} stated single cuts; "
+                f"use guideline_declines on {report.pdk}"
+            )
+        elif entry.at_most != count:
+            problems.append(
+                f"redundant_cuts: {item} has {count} stated single cuts, "
+                f"not the {entry.at_most} pinned by guideline_declines"
+            )
     for (hazard, item), f in short.items():
         entry = known.get(hazard, {}).get(item)
         if entry is None:
+            attribute = (
+                "guideline_declines"
+                if hazard == "redundant_cuts"
+                else "known_violations"
+            )
             problems.append(
-                f"{hazard}: {describe_finding(f)}, which known_violations doesn't "
+                f"{hazard}: {describe_finding(f)}, which {attribute} doesn't "
                 f"list on {report.pdk}"
             )
         elif entry.at_most is not None and f.ratio > entry.at_most:
             problems.append(
                 f"{hazard}: {describe_finding(f)}, beyond the {entry.at_most:g} "
-                f"that known_violations accepts on {report.pdk}"
+                f"that {'guideline_declines' if hazard == 'redundant_cuts' else 'known_violations'} "
+                f"accepts on {report.pdk}"
             )
     for hazard, items in known.items():
         for item in items:
-            if (hazard, item) not in short:
+            if (hazard, item) not in short and (hazard, item) not in stated:
                 problems.append(
-                    f"known_violations lists {hazard}'s {item} on {report.pdk}, "
+                    f"{'guideline_declines' if hazard == 'redundant_cuts' else 'known_violations'} "
+                    f"lists {hazard}'s {item} on {report.pdk}, "
                     "which doesn't fall short, or is nothing that the check "
                     "measures: remove it"
                 )
@@ -570,6 +600,8 @@ def main(argv: Sequence[str]) -> int:
         help="drc|<rule>||<why>, or <hazard>|<rule>||<why> of a hazard that a "
         "deck answers, antenna|<rule>||<why>",
     )
+    drc.add_argument("--guideline-decline", action="append", default=[])
+    drc.add_argument("--signoff-report")
     signoff.add_argument(
         "--known",
         action="append",

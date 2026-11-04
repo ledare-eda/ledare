@@ -6,6 +6,81 @@ load("//ic/ledare:ledare.bzl", "ledare_block", "picture_explain")
 
 package(default_visibility = ["//ic/blocks:users"])
 
+# The routing parameters state why these single cuts remain; the BUILD
+# pins each guideline item and count for sign-off review.
+_REDUNDANT_CUT_DECLINES = {
+    "gf180mcuD": {
+        "bp: via1": {
+            "at_most": 2,
+            "why": "with tail's vias two cuts, second cuts' pads on them can't be proven apart from the shapes beside them",
+        },
+        "bp: via2": {
+            "at_most": 2,
+            "why": "with the other vias of f1, f2, p1, p2, pb, tail and bp two cuts, they stand between native pins that the rows fix",
+        },
+        "f1: via1": {
+            "at_most": 2,
+            "why": "second cuts on them contradict the routing's constraints, on the folding nodes' tracks in the upper sink row; they stand between native pins that the rows fix, on the folding nodes' tracks in the upper sink row",
+        },
+        "f1: via2": {
+            "at_most": 2,
+            "why": "second cuts on them contradict the routing's constraints, on the folding nodes' tracks in the upper sink row; they stand between native pins that the rows fix, on the folding nodes' tracks in the upper sink row",
+        },
+        "f2: via1": {
+            "at_most": 2,
+            "why": "second cuts on them contradict the routing's constraints, on the folding nodes' tracks in the upper sink row; they stand between native pins that the rows fix, on the folding nodes' tracks in the upper sink row",
+        },
+        "f2: via2": {
+            "at_most": 2,
+            "why": "second cuts on them contradict the routing's constraints, on the folding nodes' tracks in the upper sink row; they stand between native pins that the rows fix, on the folding nodes' tracks in the upper sink row",
+        },
+        "ibias: via2": {
+            "at_most": 2,
+            "why": "with p1's and p2's vias two cuts, they stand between native pins that the rows fix",
+        },
+        "inn: via2": {
+            "at_most": 2,
+            "why": "with p1's and p2's vias two cuts, they stand between native pins that the rows fix",
+        },
+        "inp: via2": {
+            "at_most": 2,
+            "why": "with p1's and p2's vias two cuts, they stand between native pins that the rows fix",
+        },
+        "nb: contact": {
+            "at_most": 2,
+            "why": "the bias stack's sources and drains on nb are fingers too narrow for two contacts",
+        },
+        "nb: via1": {
+            "at_most": 4,
+            "why": "the bias stack's sources and drains on nb are fingers too narrow for two contacts",
+        },
+        "p1: via1": {
+            "at_most": 1,
+            "why": "second cuts' pads by the axis, at y = 68.92 um, can't be proven apart from the shapes beside them",
+        },
+        "p2: via1": {
+            "at_most": 1,
+            "why": "second cuts' pads by the axis, at y = 68.92 um, can't be proven apart from the shapes beside them",
+        },
+        "pb: via1": {
+            "at_most": 4,
+            "why": "second cuts' pads on them can't be proven apart from the shapes beside them",
+        },
+        "tail: via1": {
+            "at_most": 2,
+            "why": "second cuts' pads on them can't be proven apart from the shapes beside them",
+        },
+        "vss: contact": {
+            "at_most": 2,
+            "why": "with two cuts on its vias, two of its connections between diffusion and m1 keep one contact, at (-8.29, 47.54) um",
+        },
+        "vss: via1": {
+            "at_most": 13,
+            "why": "with two cuts on its vias, two of its connections between diffusion and m1 keep one contact, at (-8.29, 47.54) um",
+        },
+    },
+}
+
 _PARAMETERS_FILES = {
     "gf180mcuD": "parameters/gf180mcuD.txtpb",
 }
@@ -44,6 +119,13 @@ ledare_block(
         "folded_cascode_spec.py",
     ],
     generator = "folded_cascode:folded_cascode",
+    guideline_declines = {"gf180mcuD": {
+        "redundant_cuts": _REDUNDANT_CUT_DECLINES["gf180mcuD"],
+        "well_bias": {
+            "M1": {"why": _SOURCE_TIED},
+            "M2": {"why": _SOURCE_TIED},
+        },
+    }},
     # See README.md, "Matching" and "Design".
     known_violations = {"gf180mcuD": {
         "matching": {
@@ -65,10 +147,6 @@ ledare_block(
         },
         "symmetry": {
             "M9/M10: same coupling": {"why": "x, the mirror's diode, is M7's drain, on M9's side, and has no mirror image (M8's drain is out), so in the channel between the mirror and the cascodes x's track and column stand among p1's, M9's drain's, on the left, and out's among p2's on the right: M9's drain couples 0.591 fF per finger to x, M10's 0.181 (README.md, Matching)"},
-        },
-        "well_bias": {
-            "M1": {"why": _SOURCE_TIED},
-            "M2": {"why": _SOURCE_TIED},
         },
     }},
     layout = "folded_cascode_layout:folded_cascode_layout",

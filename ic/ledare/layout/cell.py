@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import hashlib
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from google.protobuf.message import Message
 
@@ -31,9 +31,10 @@ class Shape:
     layer: str
     rect: Rect
     net: str = ""
+    source: int = field(default=cell_pb2.Shape.UNKNOWN, compare=False)
 
     def transformed(self, transform: Transform) -> Shape:
-        return Shape(self.layer, transform.rect(self.rect), self.net)
+        return Shape(self.layer, transform.rect(self.rect), self.net, self.source)
 
 
 @dataclass(frozen=True)
@@ -185,9 +186,15 @@ class Cell:
         if self._frozen:
             raise CellError(f"{self.name} is finished and can't change")
 
-    def add(self, layer: str, rect: Rect, net: str = "") -> Shape:
+    def add(
+        self,
+        layer: str,
+        rect: Rect,
+        net: str = "",
+        source: int = cell_pb2.Shape.UNKNOWN,
+    ) -> Shape:
         self._check_open()
-        shape = Shape(layer, rect, net)
+        shape = Shape(layer, rect, net, source)
         self.shapes.append(shape)
         return shape
 
@@ -259,7 +266,10 @@ class Cell:
         geometry.SetInParent()
         for shape in self.shapes:
             geometry.shapes.add(
-                layer=shape.layer, net=shape.net, rect=shape.rect.proto()
+                layer=shape.layer,
+                net=shape.net,
+                rect=shape.rect.proto(),
+                source=shape.source,
             )
         for instance in self.instances:
             t = instance.transform
@@ -311,8 +321,41 @@ class Cell:
     def library(self, pdk: str) -> cell_pb2.Library:
         """This cell and every cell below it, as data."""
         cells = self.cells()
+        encoded = {name: cell.proto() for name, cell in cells.items()}
+        # A GDS library has one cell of each name. Identical geometry may
+        # have been built along different paths, so combine its source
+        # conservatively before recording it for guideline attribution.
+        sources: dict[str, dict[bytes, cell_pb2.Shape.Source]] = {}
+        priority = {
+            cell_pb2.Shape.GENERATED: 0,
+            cell_pb2.Shape.UNKNOWN: 1,
+            cell_pb2.Shape.BLOCK: 2,
+        }
+
+        def key(shape: cell_pb2.Shape) -> bytes:
+            copy = cell_pb2.Shape()
+            copy.CopyFrom(shape)
+            copy.ClearField("source")
+            return copy.SerializeToString(deterministic=True)
+
+        def visit(cell: Cell) -> None:
+            by_shape = sources.setdefault(cell.name, {})
+            for shape in cell.proto().geometry.shapes:
+                identity = key(shape)
+                previous = by_shape.get(identity, cell_pb2.Shape.GENERATED)
+                if priority[shape.source] > priority[previous]:
+                    by_shape[identity] = shape.source
+                else:
+                    by_shape.setdefault(identity, previous)
+            for instance in cell.instances:
+                visit(instance.cell)
+
+        visit(self)
+        for name, proto in encoded.items():
+            for shape in proto.geometry.shapes:
+                shape.source = sources[name][key(shape)]
         return cell_pb2.Library(
-            cells=[cells[name].proto() for name in sorted(cells)],
+            cells=[encoded[name] for name in sorted(encoded)],
             top=self.name,
             pdk=pdk,
         )
@@ -323,6 +366,10 @@ class Cell:
         cell = self.proto()
         if cell.HasField("geometry"):
             geometry = cell.geometry
+            # Provenance changes how a DRC marker is attributed, not the
+            # geometry or identity of a cell shared by two instances.
+            for shape in geometry.shapes:
+                shape.ClearField("source")
 
             def key(message: Message) -> bytes:
                 return message.SerializeToString(deterministic=True)
@@ -406,7 +453,7 @@ def from_library(library: cell_pb2.Library) -> Cell:
         else:
             cell = Cell(name)
             for shape in proto.geometry.shapes:
-                cell.add(shape.layer, Rect.of(shape.rect), shape.net)
+                cell.add(shape.layer, Rect.of(shape.rect), shape.net, shape.source)
             for placement in proto.geometry.placements:
                 instance = cell.place(placement.name, make(placement.cell))
                 instance.transform = Transform(

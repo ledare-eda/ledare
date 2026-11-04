@@ -73,6 +73,13 @@ process without overrides has no key; a variant's are its own.""",
         "generator": """The schematic generator, "module:function", with
 the module's dotted path from the workspace's root, e.g.
 "ic.blocks.inverter.inverter:inverter".""",
+        "guideline_declines": """Dict from process to guideline ID or own
+check. A package-deck ID has `outputs`, a dict of output name to the
+exact number of findings, and `why`. An own check has its items and
+their `why` and optional `at_most`, as known_violations does; for
+`redundant_cuts`, `at_most` is the exact number of stated single cuts.
+Kept apart
+from rules' known_violations; a variant states its own.""",
         "known_violations": """Dict from process to what the block's
 checks find there that it accepts, as `ledare_block`'s `known_violations`
 has them: a dict from a check's key to a dict from each item to its

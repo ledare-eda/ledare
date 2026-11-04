@@ -14,8 +14,9 @@ from unittest import mock
 
 from google.protobuf import text_format
 
+from ic.drc import rules_pb2 as drc_rules_pb2
 from ic.ledare import listing, units_pb2
-from ic.ledare.layout import verification_pb2
+from ic.ledare.layout import cell_pb2, verification_pb2
 from ic.ledare.layout.signoff import (
     high_voltage_wells_report_pb2,
     report_pb2,
@@ -454,7 +455,8 @@ class LinesTest(unittest.TestCase):
         )
         self.assertEqual(
             found["Contact coverage"].by,
-            "SkyWater's periphery rules, licon.12 and li.2, a guideline",
+            "SkyWater's periphery rules, licon.12 and li.2, a guideline; "
+            "for electrical performance (the DRC package's reading)",
         )
         # Every item at the worst ratio, to two significant figures, by
         # name; the quantities that no figure holds, with the PDK's reason;
@@ -559,7 +561,16 @@ class LinesTest(unittest.TestCase):
             ],
         )
         cuts = table.signoff_line(
-            "redundant_cuts", answer, found, table.Listed((), (), _UNFINISHING)
+            "redundant_cuts",
+            answer,
+            found,
+            table.Listed(
+                tuple(
+                    f"redundant_cuts|{s.item}|{s.cuts}|{s.why}" for s in found.stated
+                ),
+                (),
+                _UNFINISHING,
+            ),
         )
         self.assertEqual(
             cuts.result,
@@ -589,7 +600,16 @@ class LinesTest(unittest.TestCase):
             ],
         )
         cuts = table.signoff_line(
-            "redundant_cuts", answer, found, table.Listed((), (), _UNFINISHING)
+            "redundant_cuts",
+            answer,
+            found,
+            table.Listed(
+                tuple(
+                    f"redundant_cuts|{s.item}|{s.cuts}|{s.why}" for s in found.stated
+                ),
+                (),
+                _UNFINISHING,
+            ),
         )
         self.assertEqual(
             cuts.result,
@@ -598,6 +618,24 @@ class LinesTest(unittest.TestCase):
             "`via.E.f1+1`): contradict. Accepts `vss: mcon` (2): room",
         )
         self.assertEqual(cuts.status, table.NOT_OK)
+
+    def test_stated_single_cut_count_requires_a_guideline_pin(self) -> None:
+        answer = signoff_lib.load(pdk_lib.load("gf180mcuD")).redundant_cuts
+        found = report_pb2.SignoffReport(
+            cell="toy",
+            pdk="gf180mcuD",
+            checked=["redundant_cuts"],
+            stated=[report_pb2.StatedSingleCuts(item="vdd: via1", cuts=2, why="room")],
+        )
+        unlisted = table.signoff_line("redundant_cuts", answer, found, table.Listed())
+        self.assertIn("use guideline_declines", unlisted.result)
+        changed = table.signoff_line(
+            "redundant_cuts",
+            answer,
+            found,
+            table.Listed(("redundant_cuts|vdd: via1|1|room",)),
+        )
+        self.assertIn("not the 1", changed.result)
 
     def test_a_least_reads_as_the_value_s_ratio_to_it(self) -> None:
         """A figure that is the least that a value may be, GF180MCU's LU.7:
@@ -1165,6 +1203,7 @@ class LinesTest(unittest.TestCase):
         found = _results(table.Reports(spec=_reports().spec), layout=False)
         # Not the hazards that nothing checks, which aren't listed.
         self.assertEqual(list(found), ["Layout", "Spec"])
+        self.assertFalse(any(line.basis == "guideline" for line in found.values()))
         self.assertEqual(
             found["Spec"],
             table.Line(
@@ -1677,10 +1716,11 @@ class EstimatesTest(unittest.TestCase):
                 "Well bias",
                 "Ledare's rough estimate, from another PDK's rule, GF180MCU's LU.9 "
                 "and LU.10, as SkyWater's latch-up rules are under NDA (known_issues, "
-                '"Latchup and soft design rules")',
+                '"Latchup and soft design rules"); for reliability',
                 "None falls short",
                 table.OK,
                 "against Ledare's rough estimate",
+                basis="guideline",
             ),
         )
         self.assertEqual(
@@ -1699,17 +1739,17 @@ class EstimatesTest(unittest.TestCase):
             found["Voltages"].by,
         )
         self.assertEqual(
-            found["Matching"].resting,
+            found["Matched pair size"].resting,
             "non-minimum size against Ledare's rough estimate",
         )
         self.assertIn(
             "Non-minimum size holds 2 times each class's least L and W, by Ledare's "
             "rough estimate, from another PDK's rule, GF180MCU's MP.9",
-            found["Matching"].result,
+            found["Matched pair size"].result,
         )
         self.assertEqual(
             table.heading("sky130A", list(found.values())),
-            "## sky130A: 17 OK (4 against Ledare's estimates)",
+            "## sky130A: 18 OK (4 against Ledare's estimates)",
         )
 
     def test_a_declined_estimate_leaves_its_line_unchecked(self) -> None:
@@ -1723,6 +1763,7 @@ class EstimatesTest(unittest.TestCase):
                 found["Well bias"].by,
                 "Ledare's rough estimate declined, as its BUILD.bazel lists: a test's",
                 table.UNCHECKED,
+                basis="guideline",
             ),
         )
         self.assertTrue(
@@ -2013,13 +2054,15 @@ class TwoPdksTest(unittest.TestCase):
         )
         line = {line.check: line for line in found}["Matching"]
         self.assertEqual((line.status, line.resting), (table.NOT_OK, ""))
+        size_line = {line.check: line for line in found}["Matched pair size"]
         self.assertIn(
             "by Ledare's rough estimate, from another PDK's rule, GF180MCU's "
-            "MP.9, as SkyWater publishes no matched-pair size guideline; every "
-            "group that it holds meets it",
-            line.result,
+            "MP.9, as SkyWater publishes no matched-pair size guideline",
+            size_line.result,
         )
-        self.assertEqual(line.result.count("Ledare's rough estimate"), 1, line)
+        self.assertEqual(
+            size_line.result.count("Ledare's rough estimate"), 1, size_line
+        )
         self.assertNotIn("Not OK (", table.heading("sky130A", found))
         (size,) = [r for r in group.rules if r.rule == "non-minimum size"]
         size.passed = False
@@ -2033,13 +2076,13 @@ class TwoPdksTest(unittest.TestCase):
             True,
             True,
         )
-        line = {line.check: line for line in found}["Matching"]
+        line = {line.check: line for line in found}["Matched pair size"]
         self.assertEqual(
             (line.status, line.resting),
             (table.NOT_OK, "non-minimum size against Ledare's rough estimate"),
         )
         self.assertIn(
-            "1 Not OK (1 against Ledare's estimate)", table.heading("sky130A", found)
+            "2 Not OK (1 against Ledare's estimate)", table.heading("sky130A", found)
         )
 
 
@@ -2106,9 +2149,10 @@ class MainTest(unittest.TestCase):
         )
         self.assertRegex(
             text,
-            r"## sky130A: \d+ OK \(\d against Ledare's estimates\)\n\n"
+            r"## sky130A rules: \d+ OK(?: \(\d against Ledare's estimates?\))?\n\n"
             r"\| Check \| Result \| What checked it \|\n\|---\|---\|---\|\n",
         )
+        self.assertIn("## sky130A guidelines:", text)
         self.assertIn("| Tap distance: OK | Worst 0.32 of 15 µm, `M3` | ", text)
         self.assertNotIn(table.UNLISTED, text)
         self.assertEqual(self._main(), (0, ""))
@@ -2137,6 +2181,106 @@ class MainTest(unittest.TestCase):
         self.arguments.append("--unchecked=drops|a | in it")
         self._main("--update")
         self.assertNotIn("a | in it", self.table.read_text())
+
+    def test_guideline_decline_argument_has_a_process(self) -> None:
+        with self.assertRaisesRegex(ValueError, "names no process"):
+            table.parse(["--guideline-decline=DFM.2|DFM.2_Metal3=1|why"])
+        _, block = table.parse(
+            ["--process=gf180mcuD", "--guideline-decline=DFM.2|DFM.2_Metal3=1|why"]
+        )
+        self.assertEqual(
+            block.processes[0].guideline_declines,
+            ["DFM.2|DFM.2_Metal3=1|why"],
+        )
+
+
+class PackageGuidelineTextTest(unittest.TestCase):
+    def test_guideline_names_and_sources(self) -> None:
+        for pdk, outputs, title, rule in (
+            ("gf180mcuD", ("DF.1b",), "Diffusion resistor width", "DF.1b"),
+            (
+                "gf180mcuD",
+                ("PL.3b_LV", "PL.3b_MV"),
+                "Gate spacing for low diffusion resistance",
+                "PL.3b",
+            ),
+            (
+                "sky130A",
+                ("PRECISION_ROUTING_diff", "PRECISION_ROUTING_m2"),
+                "Precision resistor routing keep-out",
+                "PRECISION_ROUTING",
+            ),
+        ):
+            with self.subTest(pdk=pdk, rule=rule):
+                report = verification_pb2.DrcReport(cell="toy", pdk=pdk)
+                for output in outputs:
+                    report.guidelines.add(
+                        name=output,
+                        kind=drc_rules_pb2.guideline,
+                        purposes=[drc_rules_pb2.electrical_performance],
+                    )
+                (line,) = table._package_guidelines(report, {})
+                self.assertEqual(line.check, title)
+                self.assertEqual(
+                    line.by,
+                    f"The DRC package's guideline deck ({rule}); for electrical performance",
+                )
+                self.assertEqual(line.status, table.OK)
+
+    def test_another_pdks_guideline_uses_its_report_description(self) -> None:
+        report = verification_pb2.DrcReport(cell="toy", pdk="another")
+        report.guidelines.add(
+            name="DF.1b",
+            description="Diffusion spacing",
+            kind=drc_rules_pb2.guideline,
+        )
+        (line,) = table._package_guidelines(report, {})
+        self.assertEqual(line.check, "Diffusion spacing")
+        self.assertIn("(DF.1b)", line.by)
+
+    def _report(self, source: int) -> verification_pb2.DrcReport:
+        report = verification_pb2.DrcReport(
+            cell="toy", pdk="gf180mcuD", guideline_findings=1
+        )
+        output = report.guidelines.add(
+            name="DMF.5_Via1_Metal1", kind=drc_rules_pb2.guideline
+        )
+        output.violations.add().places.add(cell="toy", value="cut at (1,2)")
+        report.guideline_origins.add(source=source)
+        return report
+
+    def test_block_unknown_and_generated_provenance_text(self) -> None:
+        for source, phrase in (
+            (cell_pb2.Shape.BLOCK, "block-drawn landings"),
+            (cell_pb2.Shape.UNKNOWN, "untraceable landing provenance"),
+            (cell_pb2.Shape.GENERATED, "layout_coverage.md, End pads"),
+        ):
+            with self.subTest(source=source):
+                line = table._package_guidelines(self._report(source), {})[0]
+                self.assertIn(phrase, line.result)
+                self.assertEqual(line.check, "Route end pads")
+                self.assertIn("(DMF.5)", line.by)
+                self.assertEqual(line.basis, "guideline")
+                self.assertEqual(line.status, table.NOT_OK)
+
+    def test_undeclined_finding_text(self) -> None:
+        report = self._report(cell_pb2.Shape.BLOCK)
+        report.guidelines[0].name = "DFM.2_Metal3"
+        line = table._package_guidelines(report, {})[0]
+        self.assertIn("no block decline", line.result)
+        self.assertIn("cut at (1,2)", line.result)
+        self.assertEqual(line.status, table.NOT_OK)
+
+    def test_declined_guideline_keeps_its_name_and_rule_source(self) -> None:
+        report = self._report(cell_pb2.Shape.BLOCK)
+        report.guidelines[0].name = "DFM.2_Metal3"
+        (line,) = table._package_guidelines(
+            report, {"DFM.2": ({"DFM.2_Metal3": 1}, "Keep the compact routing")}
+        )
+        self.assertEqual(line.check, "Metal routing width and spacing")
+        self.assertIn("(DFM.2)", line.by)
+        self.assertIn("declined by the block: Keep the compact routing", line.result)
+        self.assertEqual(line.status, table.NOT_OK)
 
 
 if __name__ == "__main__":
