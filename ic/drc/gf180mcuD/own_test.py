@@ -29,6 +29,7 @@ class OwnTest(unittest.TestCase):
         mirror: bool = False,
         pdk_error: bool = False,
         extra_guidelines: tuple[str, ...] = (),
+        extra_own: tuple[str, ...] = (),
     ) -> report_pb2.Report:
         self.serial += 1
         gds = self.directory / f"{self.serial}.gds"
@@ -65,7 +66,7 @@ class OwnTest(unittest.TestCase):
         self.assertEqual(guidelines, expected_guidelines, str(failures))
         self.assertEqual(
             own,
-            {rule} if rule and not is_guideline else set(),
+            ({rule} if rule and not is_guideline else set()) | set(extra_own),
             str(failures),
         )
         if pdk_error:
@@ -87,12 +88,128 @@ class OwnTest(unittest.TestCase):
             self.check(f.wide_top(0.600, both_stubs=True), rotation=rotation)
         self.check(f.wide_top(0.595, stub=False), pdk_error=True)
 
+    def test_mslot1_via_keepout(self) -> None:
+        """A central via hides a 30.005 um line from the PDK morphology."""
+        for level in range(1, 6):
+            with self.subTest(level=level):
+                self.check(f.wide_metal_via(level, 30.005), f"MSLOT{level}.1")
+                self.check(f.wide_metal_via(level, 30.000))
+                self.check(f.wide_metal_via(level, 30.005, False), pdk_error=True)
+        for level in (1, 5):
+            self.check(f.wide_metal_via(level, 30.005, jog=True), f"MSLOT{level}.1")
+
+    def test_mslot_exemptions(self) -> None:
+        """All four PDK exemption classes remove only the covered metal."""
+        for kind in (
+            "pad",
+            "fusetop",
+            "fusewindow_d",
+            "ubm_peri",
+            "ubm_array",
+            "ubm_plate",
+        ):
+            with self.subTest(kind=kind):
+                self.check(f.wide_metal_exempt(kind))
+        report = self.check(f.wide_metal_exempt("pad", partial=True), "MSLOT5.1")
+        own = next(d for d in report.decks if d.configuration.id == "own")
+        marker = next(r for r in own.rules if r.name == "MSLOT5.1")
+        self.assertGreaterEqual(
+            min(v.places[0].bounds_nm.x0 for v in marker.violations), 7000
+        )
+
+    def test_mslot_below_and_slot(self) -> None:
+        """Each below cut hides a core, while a legal slot divides it."""
+        for level in range(1, 6):
+            with self.subTest(level=level):
+                self.check(f.wide_metal_below(level, 30.005), f"MSLOT{level}.1")
+                self.check(f.wide_metal_below(level, 30.000))
+        for level in range(1, 6):
+            with self.subTest(slot_level=level):
+                self.check(f.slotted_wide_metal(level))
+
+    def test_pl4_partial_endcap(self) -> None:
+        """DF.6 holds a gate end inside a compound COMP outline."""
+        cell = f.poly_end_inside(0.220)
+        poly_end = max(
+            polygon.bounding_box()[1][0]
+            for polygon in cell.polygons
+            if (polygon.layer, polygon.datatype) == f.LAYERS["poly"]
+        )
+        jog_start = min(
+            polygon.bounding_box()[0][0]
+            for polygon in cell.polygons
+            if (polygon.layer, polygon.datatype) == f.LAYERS["comp"]
+            and polygon.bounding_box()[0][1] >= 2.0
+        )
+        self.assertLessEqual(jog_start - poly_end, 0.300 + 1e-9)
+        for medium_voltage, df6, pl4 in (
+            (False, "DF.6_LV", "PL.4_LV"),
+            (True, "DF.6_MV", "PL.4_MV"),
+        ):
+            report = self.check(
+                f.poly_end_inside(-0.100, medium_voltage), pdk_error=True
+            )
+            pdk = next(d for d in report.decks if d.configuration.id == "klayout_drc")
+            self.assertIn(df6, {r.name for r in pdk.rules if r.violations})
+            report = self.check(
+                f.poly_end_inside(0.215, medium_voltage), pdk_error=True
+            )
+            pdk = next(d for d in report.decks if d.configuration.id == "klayout_drc")
+            self.assertIn(pl4, {r.name for r in pdk.rules if r.violations})
+            self.check(f.poly_end_inside(0.220, medium_voltage))
+
     def test_mt2b_narrow_l_u_ring_outlines(self) -> None:
         """L, U and ring outlines use narrow spacing; a plate uses wide."""
         for outline in ("l", "u", "ring"):
             with self.subTest(outline=outline):
                 self.check(f.narrow_top_outline(outline))
         self.check(f.wide_top(0.595), "MT.2b")
+
+    def test_mt2b_jogged_plate(self) -> None:
+        """A wide core remains selected through a notch and edge jog."""
+        self.check(f.jogged_wide_top(0.595), "MT.2b", 90, True)
+        self.check(f.jogged_wide_top(0.600))
+
+    def test_metal_notches(self) -> None:
+        """Each drawn metal's PDK spacing output includes a U notch."""
+        for layer, limit, rule in (
+            ("m1", 0.230, "M1.2a"),
+            ("m2", 0.280, "M2.2a"),
+            ("m3", 0.280, "M3.2a"),
+            ("m4", 0.280, "M4.2a"),
+            ("m5", 0.460, "MT.2a"),
+        ):
+            report = self.check(f.notched_layer(layer, limit - 0.005), pdk_error=True)
+            pdk = next(d for d in report.decks if d.configuration.id == "klayout_drc")
+            self.assertIn(rule, {r.name for r in pdk.rules if r.violations})
+            self.check(f.notched_layer(layer, limit))
+
+    def test_front_end_notches(self) -> None:
+        """The PDK's spacing predicates also see merged FEOL U mouths."""
+        for layer, limit, rule in (
+            ("nwell", 0.600, "NW.2a_LV"),
+            ("comp", 0.280, "DF.3a_LV"),
+            ("poly", 0.240, "PL.3a"),
+            ("nplus", 0.400, "NP.2"),
+            ("pplus", 0.400, "PP.2"),
+            ("sab", 0.420, "SB.2"),
+        ):
+            extra = ("SH.6",) if layer == "comp" else ()
+            report = self.check(
+                f.notched_layer(layer, limit - 0.005),
+                pdk_error=True,
+                extra_guidelines=extra,
+            )
+            pdk = next(d for d in report.decks if d.configuration.id == "klayout_drc")
+            self.assertIn(rule, {r.name for r in pdk.rules if r.violations})
+            self.check(f.notched_layer(layer, limit), extra_guidelines=extra)
+
+    def test_contact_notch_spacing(self) -> None:
+        """An open U of legal contact squares uses CO.2a's 0.25 um gap."""
+        report = self.check(f.contact_notch(0.245), pdk_error=True)
+        pdk = next(d for d in report.decks if d.configuration.id == "klayout_drc")
+        self.assertIn("CO.2a", {r.name for r in pdk.rules if r.violations})
+        self.check(f.contact_notch(0.250))
 
     def test_co2b(self) -> None:
         """A 4x4 block plus a narrow row tests the PDK's cluster skip.
@@ -180,6 +297,31 @@ class OwnTest(unittest.TestCase):
         self.check(f.gate_cover(True), "DF.6_MV")
         self.check(f.gate_end(0.235), pdk_error=True)
         self.check(f.gate_end(0.240))
+
+    def test_df6_compound_gate(self) -> None:
+        """A merged L gate retains its overhang with other Poly2 present."""
+        for extra_poly, split_gate in ((False, False), (True, False), (True, True)):
+            self.check(
+                f.gate_cover_compound(True, extra_poly, split_gate),
+                "DF.6_LV",
+                extra_guidelines=("SH.3",),
+            )
+        for extra_poly, split_gate in ((False, False), (True, False), (True, True)):
+            self.check(f.gate_cover_compound(False, extra_poly, split_gate))
+
+    def test_df6_nonrectangular_poly(self) -> None:
+        """Poly2 outside COMP does not remove the clipped gate body."""
+        for kind in ("fingers", "landing", "merged_poly"):
+            with self.subTest(kind=kind):
+                self.check(f.gate_with_poly_appendage(kind), "DF.6_LV")
+                report = self.check(
+                    f.gate_with_poly_appendage(kind, 0.235), pdk_error=True
+                )
+                pdk = next(
+                    d for d in report.decks if d.configuration.id == "klayout_drc"
+                )
+                self.assertIn("DF.6_LV", {r.name for r in pdk.rules if r.violations})
+                self.check(f.gate_with_poly_appendage(kind, 0.240))
 
     def test_mimtm10(self) -> None:
         """Only Via3 on the bottom plate beyond FuseTop is omitted.
@@ -410,7 +552,10 @@ class OwnTest(unittest.TestCase):
             # The SH.4 taper has two actual Poly2 bends inside COMP.
             expected = extra + (("SH.5",) if rule == "SH.4" else ())
             report = self.check(
-                f.shape_guideline(rule), rule, extra_guidelines=expected
+                f.shape_guideline(rule),
+                rule,
+                extra_guidelines=expected,
+                extra_own=("DF.6_LV",) if rule == "SH.3" else (),
             )
             if rule == "SH.4":
                 guide = next(
@@ -445,6 +590,21 @@ class OwnTest(unittest.TestCase):
             self.check(f.implant_well_case(implant, 0.155), rule, 90, True)
             self.check(f.implant_well_case(implant, 0.160))
 
+    def test_jogged_implant_well_cases(self) -> None:
+        """The implant keyed near-well limit survives an orthogonal jog."""
+        for implant, rule in (("nplus", "NP.5di"), ("pplus", "PP.5dii")):
+            cell = f.jogged_implant_well_case(implant, 0.155)
+            side = 0 if implant == "nplus" else 1
+            near_edges = {
+                round(polygon.bounding_box()[side][1], 3)
+                for polygon in cell.polygons
+                if (polygon.layer, polygon.datatype) == f.LAYERS[implant]
+            }
+            expected = {0.280, 0.325} if implant == "nplus" else {-0.325, -0.280}
+            self.assertEqual(near_edges, expected)
+            self.check(cell, rule)
+            self.check(f.jogged_implant_well_case(implant, 0.160))
+
     def test_df11(self) -> None:
         """A step in a butt boundary shortens one edge of wide COMP.
 
@@ -460,12 +620,19 @@ class OwnTest(unittest.TestCase):
         """A bent Poly2 corner straddles a stepped COMP shoulder.
 
         The corner lies one grid step inside the shoulder, so the
-        PDK's 100 nm square is not wholly inside COMP. A straight
-        gate controls the same implant and gate-cap context.
+        PDK's 100 nm square is not wholly inside COMP. A straight gate
+        controls the same implant and gate-cap context.
         """
         # The same bend is SH.5's one active Poly2 bend after rotation.
+        # DF.6 is a duplicate here: the selector reads the arm's end
+        # edges as S/D sides, not a missing overhang above the arm.
         report = self.check(
-            f.poly_bend(0.005), "PL.6", 90, True, extra_guidelines=("SH.5",)
+            f.poly_bend(0.005),
+            "PL.6",
+            90,
+            True,
+            extra_guidelines=("SH.5",),
+            extra_own=("DF.6_LV",),
         )
         guide = next(
             deck for deck in report.decks if deck.configuration.id == "guidelines"
@@ -512,6 +679,12 @@ class OwnTest(unittest.TestCase):
         self.check(f.high_res_body("basic"))
         self.check(f.high_res_body("unmarked"), "HRES.12a")
 
+    def test_hres5_unmarked_body_forbidden_by_hres12a(self) -> None:
+        """An unmarked body cannot evade spacing as a valid resistor."""
+        self.check(f.high_res_body("unmarked_space", 0.295), "HRES.12a")
+        self.check(f.high_res_body("space", 0.295), "HRES.5")
+        self.check(f.high_res_body("space", 0.300))
+
     def test_butted_implant_spaces(self) -> None:
         """A separate active neighbour isolates each excluded implant.
 
@@ -531,6 +704,26 @@ class OwnTest(unittest.TestCase):
         for rule, implant in (("NP.3ci", "nplus"), ("PP.3cii", "pplus")):
             self.check(f.butted_near_well(implant, 0.155), rule, 90, True)
             self.check(f.butted_near_well(implant, 0.160))
+
+    def test_butted_implant_spaces_with_second_butt(self) -> None:
+        """A butt at the other active's far edge does not hide the gap."""
+        for rule, implant, well, limit in (
+            ("NP.3a", "nplus", True, 0.160),
+            ("NP.3cii", "nplus", False, 0.080),
+            ("PP.3a", "pplus", False, 0.160),
+            ("PP.3ci", "pplus", True, 0.080),
+        ):
+            self.check(
+                f.second_butt(implant, limit - 0.005, well),
+                rule,
+            )
+            self.check(f.second_butt(implant, limit, well))
+        for rule, implant in (("NP.3ci", "nplus"), ("PP.3cii", "pplus")):
+            self.check(
+                f.second_butt(implant, 0.155, near=True),
+                rule,
+            )
+            self.check(f.second_butt(implant, 0.160, near=True))
 
 
 if __name__ == "__main__":

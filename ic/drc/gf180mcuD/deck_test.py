@@ -1077,8 +1077,8 @@ class DeckTest(unittest.TestCase):
     def test_pl6_gate_bend(self) -> None:
         """A 90 degree L gate is forbidden; a straight gate meets PL.6.
 
-        Both extend past the active boundary and have legal width, so
-        the bend inside COMP is the only changed feature.
+        Both extend past the active boundary and have legal width. The
+        bend's legal end cap also draws the own deck's duplicate DF.6.
         """
         for bad in (True, False):
             with self.subTest(bad=bad):
@@ -1093,7 +1093,7 @@ class DeckTest(unittest.TestCase):
                     Resources.for_pdk("gf180mcuD"),
                 )
                 marked = {r.name for d in report.decks for r in d.rules if r.violations}
-                self.assertEqual(marked, {"PL.6"} if bad else set())
+                self.assertEqual(marked, {"PL.6", "DF.6_LV"} if bad else set())
 
     def test_np5a(self) -> None:
         """Nplus overlaps the N-channel gate by 225/230 nm at one edge."""

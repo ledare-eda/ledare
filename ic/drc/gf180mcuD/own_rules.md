@@ -6,7 +6,7 @@ output uses the published GF rule ID and says it is the package's
 coding. The rule ledger gives the pinned manual row, source code line,
 selected geometry and remaining cases. These checks do not replace the
 PDK deck. The fixtures are drawn with gdstk in `fixtures.py`; a bad
-fixture reaches only its named own output and a meeting fixture passes
+fixture names each own output it reaches and a meeting fixture passes
 the rule decks.
 
 The source reading used the GF design manual at
@@ -14,12 +14,27 @@ The source reading used the GF design manual at
 rule decks in the pinned variant D PDK. The manual checkout was read
 as external data under isolated Python.
 
-## D4: partly coded PDK rules
+## D4 rule gaps and D9 geometry
 
-- `DF.6_LV/MV`: a rectangular ordinary gate over a COMP end can evade
-  the PDK's edge enclosure. `test_df6` uses both voltage classes, a
-  transformed child and an interior-gate control. Compound gates
-  remain outside this selector.
+D9 adds fixtures for compound and jogged outlines to the relevant
+entries below. `test_pl4_partial_endcap` also keeps ordinary rectangular
+Poly2 ends out of the PL.6 bend selector. `test_mslot1_via_keepout`
+checks the 30 um slotting boundary on all five metals: a via can hide
+an unslotted wide line from the PDK's second width opening, which the
+package now reports. This is bug `gf180-mslot-via-width`. The ledger
+retains the other PDK slotting cases.
+
+- `DF.6_LV/MV`: a gate over a COMP end can evade the PDK's edge
+  enclosure. `test_df6` uses both voltage classes, a transformed child
+  and an interior-gate control.
+  `test_df6_compound_gate` covers a merged orthogonal COMP gate under
+  straight or split Poly2 with an unrelated Poly2 square.
+  `test_df6_nonrectangular_poly` covers a joined finger, a contact
+  landing and interconnect merged into the gate's Poly2. Slanted
+  boundaries remain outside these fixtures. A 90 degree Poly2 bend
+  inside COMP already breaks PL.6. The selector picks one gate-width
+  direction per merged body, so it can read the perpendicular arm's
+  legal end cap as an S/D side and duplicate the finding under DF.6.
 - `DF.11`: the PDK checks the width of all COMP, not the short edge of
   a jogged NCOMP/PCOMP butt. `test_df11` puts the shared edge at 295
   and 300 nm, with a rotated child.
@@ -31,9 +46,11 @@ as external data under isolated Python.
   child. The block scan found and
   removed a false positive caused by using edge-pair marker polygons
   in place of the selected active polygon.
-- `PL.6`: the PDK requires a 100 nm square around a Poly2 bend to lie
-  wholly inside COMP. `test_pl6` places a bend 5 nm inside a stepped
-  COMP edge while other gate widths and end caps remain legal.
+- `PL.6`: the own selector considers bends of nonrectangular Poly2
+  bodies that touch COMP, then excludes bends whose 100 nm square lies
+  wholly inside it. `test_pl6` places a bend 5 nm inside a stepped
+  COMP edge; `test_pl4_partial_endcap` keeps rectangular end caps with
+  the PDK's PL.4 check.
 - `NP.3a`, `NP.3c.I/II`, `PP.3a`, `PP.3c.I/II`: the PDK
   drops a whole implant when it touches a butted active junction. The
   own deck measures that implant to a separate opposite active and
@@ -65,8 +82,9 @@ as external data under isolated Python.
   `test_mt2b` checks 595/600 nm, rotation, two stubbed plates and the
   plain PDK case. The Mn.2b-style morphological opening excludes
   narrow L, U and ring outlines whose boxes exceed 10 um. Oblique
-  and compound wide boundaries remain open.
-  `test_mt2b_narrow_l_u_ring_outlines` pins those controls.
+  wide boundaries remain open.
+  `test_mt2b_narrow_l_u_ring_outlines` pins those controls, and
+  `test_mt2b_jogged_plate` covers a notched wide plate.
 - `PRES.4`, `PRES.6`, `PRES.9a`: the PDK omits SAB-covered other
   Poly2, a width-side SAB underhang and a wholly absent RES_MK.
   `test_precision_resistor_gaps` checks 595/600 nm, underhang,

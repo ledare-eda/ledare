@@ -1,0 +1,36 @@
+# MSLOT.1: the PDK removes via keepouts before measuring a wide line.
+# Retain the metal under a via, and report only a polygon for which the
+# PDK's same morphology has no surviving marker. Subtract the PDK's
+# five-micron exemptions: Metal4/FuseTop, Metal5/Pad, Metal5/
+# FuseWindow_D, and Metal5 with any of the three UBM purposes.
+# Incoming GDS can carry a slot purpose, so subtract it too.
+[
+  [metal1, input(34, 3), contact, via1],
+  [metal2, input(36, 3), via1, via2],
+  [metal3, input(42, 3), via2, via3],
+  [metal4, input(46, 3), via3, via4],
+  [metal5, input(81, 3), via4, polygon_layer]
+].each_with_index do |(metal, slot, below, above), index|
+  # The package's absent-slot case requires a real via in the plate.
+  # Preserve the uncovered portion when a plate only partly meets an
+  # exemption; the output marker then identifies the offending part.
+  exemptions = ((metal4 & fusetop).sized(5.0) |
+                (metal5 & input(37, 0)).sized(5.0) |
+                (metal5 & input(96, 1)).sized(5.0) |
+                (metal5 & input(183, 0)).sized(5.0) |
+                (metal5 & input(184, 0)).sized(5.0) |
+                (metal5 & input(185, 0)).sized(5.0))
+  selected = metal.merged.not(slot).not(exemptions)
+  preselected = selected.sized(0, -15.0).sized(-15.0, 0)
+                        .sized(0, 15.0).sized(15.0, 0)
+  full_core = preselected.sized(0, -15.0).sized(-15.0, 0)
+                         .sized(0, 15.0).sized(15.0, 0)
+  via_keepouts = below.sized(0.2) | above.sized(0.2)
+  pdk_core = (preselected - via_keepouts).sized(0, -15.0)
+                                           .sized(-15.0, 0)
+                                           .sized(0, 15.0)
+                                           .sized(15.0, 0)
+  missed = selected.interacting(full_core).interacting(via_keepouts)
+                   .not_interacting(pdk_core)
+  missed.output("MSLOT#{index + 1}.1", "MSLOT#{index + 1}.1, the package's coding: unslotted metal wider than 30 um hidden by via keepout")
+end
