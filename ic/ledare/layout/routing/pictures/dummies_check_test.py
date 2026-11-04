@@ -4,7 +4,6 @@ and one beside end fingers of one finger of the least length
 dummies that their cells report among the devices that LVS compares.
 
 Usage: dummies_check_test.py <pdk> <magic rlocation> <netgen rlocation>
-       <strmrun rlocation>
 """
 
 from __future__ import annotations
@@ -26,7 +25,7 @@ from ic.ledare.layout.routing.pictures.picture import parse
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdks
 
-PDK = MAGIC = NETGEN = KLAYOUT = ""
+PDK = MAGIC = NETGEN = ""
 
 
 def runfile(name: str) -> Path:
@@ -63,9 +62,7 @@ class DummiesCheckTest(unittest.TestCase):
                 directory.mkdir(parents=True, exist_ok=True)
                 drawing = directory / "layout.gds"
                 gds.write(cell, tech, drawing)
-                drc = drc_check.drc_report(
-                    pdk, drawing, directory / "drc", runfile(MAGIC), runfile(KLAYOUT)
-                )
+                drc = drc_check.drc_report(pdk, drawing, directory / "drc")
                 self.assertEqual(drc.violations, 0, drc)
                 spice = directory / "schematic.spice"
                 spice.write_text(
@@ -85,6 +82,6 @@ class DummiesCheckTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    PDK, MAGIC, NETGEN, KLAYOUT = sys.argv[1:5]
-    del sys.argv[1:5]
+    PDK, MAGIC, NETGEN = sys.argv[1:4]
+    del sys.argv[1:4]
     unittest.main()

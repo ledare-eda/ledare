@@ -224,6 +224,12 @@ class CapacitorClass:
             raise PdkError(
                 f"{d.cell} must be at least {d.min_width_nm} by {d.min_length_nm} nm"
             )
+        if d.max_aspect_ratio and max(width_nm, length_nm) > (
+            d.max_aspect_ratio * min(width_nm, length_nm)
+        ):
+            raise PdkError(
+                f"{d.cell} must have aspect ratio at most {d.max_aspect_ratio:g}"
+            )
         self.pdk.check_on_grid(f"{d.cell} width", width_nm)
         self.pdk.check_on_grid(f"{d.cell} length", length_nm)
         return parts.PdkCapacitor(d.cell, d.name, width_nm, length_nm, multiplier)

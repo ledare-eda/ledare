@@ -8,7 +8,7 @@ What a foundry's sign-off asks of the block, on each of its processes, a line pe
 
 | Check | Result | What checked it |
 |---|---|---|
-| DRC: Not OK | Accepts `M1.1` (1 violation): a test of a listed DRC violation: a stub narrower than m1's least. Listing it marks the block unfinished: no other block can use it. Density isn't checked: its rules are a die's, which fill brings up to their coverage; a block alone can't be held to them | KLayout's `gf180mcu.drc` with `variant=D` and `decks=all,-density` |
+| DRC: Not OK | Accepts `M1.1` (1 violation): a test of a listed DRC violation: a stub narrower than m1's least. Listing it marks the block unfinished: no other block can use it. Density isn't checked: its rules are a die's, which fill brings up to their coverage; a block alone can't be held to them | KLayout's `gf180mcu.drc` with `variant=D` and `decks=all,-density`; the DRC package's `own.drc` |
 | LVS: OK | Devices, sizes, connections and bodies match | Magic's extraction, compared with the schematic by netgen |
 | Matching: OK | No matched group | The matched groups' geometric intents |
 | Symmetry: OK | No mirrored pairs, nor a matched group whose intents ask for a parasitic rule but the drops: nothing to compare |  |
@@ -28,7 +28,7 @@ What a foundry's sign-off asks of the block, on each of its processes, a line pe
 
 | Check | Result | What checked it |
 |---|---|---|
-| DRC: OK | No violations. Density isn't checked: its rules are a die's, in windows of 700 um, which fill brings up to their coverage; a block alone can't be held to them | Magic's `drc(full)` with `maskhints=RPM`; KLayout's `sky130A_mr.drc` with `feol=true`, `beol=true`, `offgrid=true`, `seal=false` and `thr=1` |
+| DRC: OK | No violations. Density isn't checked: its rules are a die's, in windows of 700 um, which fill brings up to their coverage; a block alone can't be held to them | KLayout's `sky130A_mr.drc` with `feol=true`, `beol=true`, `offgrid=true`, `seal=false` and `thr=1`; the DRC package's `own.drc` |
 | LVS: OK | Devices, sizes, connections and bodies match | Magic's extraction, compared with the schematic by netgen |
 | Matching: OK | No matched group | The matched groups' geometric intents |
 | Symmetry: OK | No mirrored pairs, nor a matched group whose intents ask for a parasitic rule but the drops: nothing to compare |  |

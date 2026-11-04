@@ -2,7 +2,6 @@
 terminals' labels (capacitor_cases.py), pass DRC and LVS on a PDK.
 
 Usage: capacitors_check_test.py <pdk> <magic rlocation> <netgen rlocation>
-       <strmrun rlocation>
 """
 
 from __future__ import annotations
@@ -24,7 +23,7 @@ from ic.ledare.layout.routing.renaming import drawn, fingerprints
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdks
 
-PDK = MAGIC = NETGEN = KLAYOUT = ""
+PDK = MAGIC = NETGEN = ""
 
 
 def runfile(name: str) -> Path:
@@ -58,9 +57,7 @@ class CapacitorsCheckTest(unittest.TestCase):
                 directory.mkdir(parents=True, exist_ok=True)
                 drawing = directory / "layout.gds"
                 gds.write(cell, Tech(pdk), drawing)
-                drc = drc_check.drc_report(
-                    pdk, drawing, directory / "drc", runfile(MAGIC), runfile(KLAYOUT)
-                )
+                drc = drc_check.drc_report(pdk, drawing, directory / "drc")
                 self.assertEqual(drc.violations, 0, drc)
                 spice = directory / "schematic.spice"
                 spice.write_text(
@@ -97,6 +94,6 @@ class CapacitorsCheckTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    PDK, MAGIC, NETGEN, KLAYOUT = sys.argv[1:5]
-    del sys.argv[1:5]
+    PDK, MAGIC, NETGEN = sys.argv[1:4]
+    del sys.argv[1:4]
     unittest.main()

@@ -11,10 +11,11 @@
 # `signoff.load`), so that an edit of one reruns them alone, and an edit
 # that changes no answer, as a comment's, its compile alone
 # (decisions/pdks_and_tools.md, "A sign-off answer is in a file that only
-# its readers load"). Each is answered by one of the descriptor's decks and
-# the rules of it that report the hazard, by the figures that Ledare's check
-# reads, with their source and each with a comment naming its rule, or as
-# unchecked, with the reason. A hazard whose check isn't built yet is
+# its readers load"). Each is answered by a deck in the package's
+# configuration, `ic/drc/gf180mcuD/decks.txtpb`, and the rules of it that
+# report the hazard, by the figures that Ledare's check reads, with their
+# source and each with a comment naming its rule, or as unchecked, with the
+# reason. A hazard whose check isn't built yet is
 # unchecked, naming the step of proposals/done/signoff.md that builds it.
 # They are GF's answers alone, as Ledare reads them: what GF doesn't
 # publish, Ledare estimates apart, in gf180mcuD_estimates.txtpb.

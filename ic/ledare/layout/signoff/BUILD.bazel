@@ -33,6 +33,7 @@ py_library(
     srcs = ["catalogue.py"],
     deps = [
         ":hazards",
+        "//ic/drc:decks_py_pb2",
         "//ic/ledare/pdk:pdk_py_pb2",
         "//ic/ledare/pdk:signoff_py_pb2",
     ],
@@ -964,15 +965,7 @@ py_library(
         name = "conformance_" + pdk,
         size = "small",
         srcs = ["conformance_test.py"],
-        args = [
-            pdk,
-            "$(rlocationpath //tools/magic)",
-            "$(rlocationpath //tools/klayout:strmrun)",
-        ],
-        data = [
-            "//tools/klayout:strmrun",
-            "//tools/magic",
-        ],
+        args = [pdk],
         main = "conformance_test.py",
         deps = [
             ":catalogue",
@@ -1007,7 +1000,6 @@ py_library(
             "//ic/ledare/pdk:signoff_estimates_listed",
             "//ic/ledare/pdk:signoff_py_pb2",
             "//ic/ledare/pdk:voltages_estimates_listed",
-            "@rules_python//python/runfiles",
         ] + [
             # Ledare's estimates of the checks' figures that the PDK leaves
             # out, which the checks hold, and so the fixtures.

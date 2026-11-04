@@ -30,7 +30,7 @@ from ic.ledare.layout.block_golden import CHANGES
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdks
 
-PDK = MAGIC = NETGEN = KLAYOUT = ""
+PDK = MAGIC = NETGEN = ""
 
 # The smallest set of size variants of the construction's own sizes that
 # takes the other side of each choice that those sizes take one side of (a
@@ -91,9 +91,7 @@ class DoubleTailAuthoredVariantsCheckTest(unittest.TestCase):
                         block.package, dummies.by_module(cell), pdk.descriptor
                     )
                 )
-                drc = drc_check.drc_report(
-                    pdk, drawing, directory / "drc", runfile(MAGIC), runfile(KLAYOUT)
-                )
+                drc = drc_check.drc_report(pdk, drawing, directory / "drc")
                 self.assertEqual(drc.violations, 0, drc)
                 lvs = lvs_check.lvs_report(
                     runfile(MAGIC),
@@ -107,6 +105,6 @@ class DoubleTailAuthoredVariantsCheckTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    PDK, MAGIC, NETGEN, KLAYOUT = sys.argv[1:5]
+    PDK, MAGIC, NETGEN = sys.argv[1:4]
     del sys.argv[1:]
     unittest.main()

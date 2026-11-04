@@ -584,6 +584,10 @@ layout_action_test(
 # process, on one CPU, writing its report and the decks' files.
 layout_action_test(
     name = "unfinished_drc_report_test",
+    absent = [
+        "--magic",
+        "--klayout",
+    ],
     arguments = [
         "drc-report",
         "--pdk=gf180mcuD",
@@ -597,10 +601,6 @@ layout_action_test(
         "--report": "ic/ledare/known_failure_test/unfinished_gf180mcuD_drc_report.binpb",
     },
     target_under_test = ":unfinished_gf180mcuD_drc_report",
-    tools = {
-        "--klayout": "tools/klayout/strmrun",
-        "--magic": "+http_archive+magic/magic",
-    },
 )
 
 # The DRC and LVS tests' arguments, from DRC's and LVS's providers: their

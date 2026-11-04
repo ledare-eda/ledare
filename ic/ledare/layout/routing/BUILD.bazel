@@ -121,10 +121,8 @@ py_test(
             pdk,
             "$(rlocationpath //tools/magic)",
             "$(rlocationpath @eda//:netgen)",
-            "$(rlocationpath //tools/klayout:strmrun)",
         ],
         data = [
-            "//tools/klayout:strmrun",
             "//tools/magic",
             "@eda//:netgen",
         ],
@@ -180,10 +178,8 @@ py_test(
             pdk,
             "$(rlocationpath //tools/magic)",
             "$(rlocationpath @eda//:netgen)",
-            "$(rlocationpath //tools/klayout:strmrun)",
         ],
         data = [
-            "//tools/klayout:strmrun",
             "//tools/magic",
             "@eda//:netgen",
         ],
@@ -297,10 +293,8 @@ py_library(
             pdk,
             "$(rlocationpath //tools/magic)",
             "$(rlocationpath @eda//:netgen)",
-            "$(rlocationpath //tools/klayout:strmrun)",
         ],
         data = [
-            "//tools/klayout:strmrun",
             "//tools/magic",
             "@eda//:netgen",
         ],

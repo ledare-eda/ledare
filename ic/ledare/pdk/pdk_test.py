@@ -177,13 +177,6 @@ class DescriptorTest(unittest.TestCase):
             verification = loaded.descriptor.verification
             self.assertTrue((root / verification.magicrc).is_file())
             self.assertTrue((root / verification.netgen_setup).is_file())
-            self.assertTrue(
-                verification.HasField("magic_drc")
-                or verification.HasField("klayout_drc"),
-                name,
-            )
-            if verification.HasField("klayout_drc"):
-                self.assertTrue((root / verification.klayout_drc.deck).is_file())
 
 
 def _number(text: str) -> float | None:
@@ -232,6 +225,20 @@ class LookupTest(unittest.TestCase):
         self.assertEqual(resistor.width_nm, 350)
         capacitor = sky130.capacitor_class("mim").capacitor(w=5000, l=5000)
         self.assertEqual(capacitor.cell, "sky130_fd_pr__cap_mim_m3_1")
+
+    def test_mim_aspect_ratio(self) -> None:
+        sky = pdk.load("sky130A").capacitor_class("mim")
+        self.assertEqual(sky.descriptor.max_aspect_ratio, 20)
+        sky.capacitor(w=2000, l=40000)
+        sky.capacitor(w=40000, l=2000)
+        with self.assertRaisesRegex(pdk.PdkError, "aspect ratio at most 20"):
+            sky.capacitor(w=2000, l=40005)
+        with self.assertRaisesRegex(pdk.PdkError, "aspect ratio at most 20"):
+            sky.capacitor(w=40005, l=2000)
+        self.assertEqual(
+            pdk.load("gf180mcuD").capacitor_class("mim").descriptor.max_aspect_ratio,
+            0,
+        )
 
     def test_grid(self) -> None:
         sky130 = pdk.load("sky130A")

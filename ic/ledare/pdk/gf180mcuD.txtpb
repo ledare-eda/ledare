@@ -494,14 +494,6 @@ simulation {
 verification {
   magicrc: "gf180mcuD/libs.tech/magic/gf180mcuD.magicrc"
   netgen_setup: "gf180mcuD/libs.tech/netgen/gf180mcuD_setup.tcl"
-  # The PDK's signoff deck.
-  klayout_drc {
-    deck: "gf180mcuD/libs.tech/klayout/tech/drc/gf180mcu.drc"
-    variables { name: "variant" value: "D" }
-    # The density rules are for whole dies, which fill shapes bring up to the
-    # required coverage; a block alone can't meet them.
-    variables { name: "decks" value: "all,-density" }
-  }
 }
 
 klayout_layer_properties: "gf180mcuD/libs.tech/klayout/tech/gf180mcu.lyp"

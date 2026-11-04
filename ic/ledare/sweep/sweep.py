@@ -608,9 +608,7 @@ def _check_variant(
             block, filled.pdk, schematic.package, cell, instance, simulations, report
         )
     report.signoff.CopyFrom(signoff(cell, schematic.package, pdk))
-    report.drc.CopyFrom(
-        drc_check.drc_report(pdk, gds, directory / "drc", block.magic, block.klayout)
-    )
+    report.drc.CopyFrom(drc_check.drc_report(pdk, gds, directory / "drc"))
     try:
         post_layout = lvs_check.extract_verified(
             block.magic,

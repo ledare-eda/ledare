@@ -9,6 +9,7 @@ from collections.abc import Callable
 
 from google.protobuf import text_format
 
+from ic.drc.resources import configuration
 from ic.ledare.layout.signoff import catalogue
 from ic.ledare.layout.tech import (
     NODE_LAYERS,
@@ -689,13 +690,13 @@ class DescriptorTest(unittest.TestCase):
     def test_every_hazard_is_answered(self) -> None:
         """Every hazard of `Signoff`, found by reflection, in the descriptor
         or in the PDK's sign-off file (`signoff.load`): by a deck that the
-        descriptor runs and its rules, by figures with their source, or as
+        package runs and its rules, by figures with their source, or as
         unchecked with a reason (`catalogue.unanswered`)."""
         for name in _PDKS:
             with self.subTest(pdk=name):
                 pdk = pdk_lib.load(name)
                 answers = signoff_lib.load(pdk)
-                self.assertEqual(catalogue.unanswered(pdk.descriptor, answers), [])
+                self.assertEqual(catalogue.unanswered(configuration(name), answers), [])
 
     def test_the_answers_are_split_by_their_readers(self) -> None:
         """The descriptor answers the hazards that programs which draw or
@@ -730,7 +731,7 @@ class DescriptorTest(unittest.TestCase):
             answers = signoff_pb2.Signoff()
             answers.CopyFrom(whole)
             change(answers)
-            return catalogue.unanswered(loaded.descriptor, answers)
+            return catalogue.unanswered(configuration(loaded.name), answers)
 
         def magic(signoff: signoff_pb2.Signoff) -> None:
             signoff.antenna.deck.deck = pdk_pb2.DeckRules.MAGIC_DRC
@@ -773,14 +774,14 @@ class DescriptorTest(unittest.TestCase):
             (
                 magic,
                 [
-                    "antenna: a deck that the descriptor doesn't run",
+                    "antenna: a deck that the package doesn't run",
                     "antenna: a deck whose rules have no names to answer by",
                 ],
             ),
             (
                 magic_antenna,
                 [
-                    "antenna: a deck that the descriptor doesn't run",
+                    "antenna: a deck that the package doesn't run",
                     "antenna: rules of a deck that checks it alone",
                 ],
             ),

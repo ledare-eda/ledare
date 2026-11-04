@@ -15,7 +15,7 @@ from ic.ledare.layout.routing import assistance_case as cases
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdks
 
-PDK = MAGIC = NETGEN = KLAYOUT = ""
+PDK = MAGIC = NETGEN = ""
 KINDS = (False, True)
 
 
@@ -44,9 +44,7 @@ class AssistanceCheckTest(unittest.TestCase):
                         case.block.package, dummies.by_module(case.cell), pdk.descriptor
                     )
                 )
-                drc = drc_check.drc_report(
-                    pdk, drawing, directory / "drc", runfile(MAGIC), runfile(KLAYOUT)
-                )
+                drc = drc_check.drc_report(pdk, drawing, directory / "drc")
                 self.assertEqual(drc.violations, 0, drc)
                 lvs = lvs_check.lvs_report(
                     runfile(MAGIC),
@@ -60,6 +58,6 @@ class AssistanceCheckTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    PDK, MAGIC, NETGEN, KLAYOUT = sys.argv[1:5]
-    del sys.argv[1:5]
+    PDK, MAGIC, NETGEN = sys.argv[1:4]
+    del sys.argv[1:4]
     unittest.main()

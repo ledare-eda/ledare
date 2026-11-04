@@ -317,8 +317,7 @@ def check_drc(args: argparse.Namespace, outputs: Path) -> bool:
         for rule in deck.rules:
             finding = drc_finding(answers, deck, rule)
             print(f"    {describe_drc_rule(finding, listed)}")
-            # Magic's antenna check's, under the rule of their plane, as
-            # eda.Antenna.rule describes it.
+            # Magic's antenna check's, under the rule of their plane.
             for violation in deck.antennas:
                 if rule.description == (
                     f"Antenna violation detected at plane {violation.plane}"

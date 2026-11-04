@@ -51,8 +51,7 @@ high-voltage wells' check, which reads the drawn marker, its drawn well
 without it, on a net above the rule's voltage
 (`test_the_high_voltage_wells_check_finds_its_fixture`).
 
-Run for each PDK: conformance_test.py <pdk> <magic rlocation> <strmrun
-rlocation>.
+Run for each PDK: conformance_test.py <pdk>.
 """
 
 from __future__ import annotations
@@ -63,8 +62,6 @@ import unittest
 from collections.abc import Collection
 from pathlib import Path
 from typing import Any
-
-from python.runfiles import runfiles
 
 from ic.ledare.layout import (
     answers_reading,
@@ -105,15 +102,6 @@ from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk import signoff as signoff_lib
 
 PDK = ""
-MAGIC = ""
-STRMRUN = ""
-
-
-def _runfile(path: str) -> Path:
-    files = runfiles.Create()
-    located = files.Rlocation(path) if files is not None else None
-    assert located is not None, path
-    return Path(located)
 
 
 def reported(
@@ -324,9 +312,7 @@ class ConformanceTest(unittest.TestCase):
             return verification_pb2.DrcReport(cell=cell.name), signoff, workdir
         path = self.directory / f"{hazard}.gds"
         gds.write(cell, Tech(self.pdk), path)
-        drc = drc_check.drc_report(
-            self.pdk, path, workdir, _runfile(MAGIC), _runfile(STRMRUN)
-        )
+        drc = drc_check.drc_report(self.pdk, path, workdir)
         return drc, signoff, workdir
 
     def test_the_tap_distance_is_the_nmos_s_around_the_well(self) -> None:
@@ -492,7 +478,7 @@ class ConformanceTest(unittest.TestCase):
                 answer = getattr(self.answers, hazard)
                 drc, signoff, workdir = self._reports(hazard)
                 # KLayout's report lists every rule that its deck checked.
-                lyrdb = workdir / "drc.lyrdb"
+                lyrdb = workdir / "klayout_drc" / "drc.lyrdb"
                 checked = (
                     eda.read_klayout_categories(lyrdb)
                     if answer.WhichOneof("answer") == "deck"
@@ -805,6 +791,6 @@ class ConformanceTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    PDK, MAGIC, STRMRUN = sys.argv[1:4]
-    del sys.argv[1:4]
+    PDK = sys.argv[1]
+    del sys.argv[1:2]
     unittest.main()

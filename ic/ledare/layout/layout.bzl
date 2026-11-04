@@ -190,20 +190,15 @@ block_layout = rule(
 
 def _layout_drc_impl(ctx):
     layout = ctx.attr.layout[LedareLayoutInfo]
-    magic = ctx.attr._magic[DefaultInfo].files_to_run
-    klayout = ctx.attr._klayout[DefaultInfo].files_to_run
     report = ctx.outputs.report
     files = ctx.actions.declare_directory(ctx.attr.files)
     single_cpu_action(
         ctx,
         runner = ctx.attr._drc[DefaultInfo].files_to_run,
-        tools = [magic, klayout],
         args = [
             "drc-report",
             "--gds=" + layout.gds.path,
             "--pdk=" + layout.pdk,
-            "--magic=" + magic.executable.path,
-            "--klayout=" + klayout.executable.path,
             "--report=" + report.path,
             "--files=" + files.path,
         ],
@@ -221,7 +216,7 @@ def _layout_drc_impl(ctx):
         LedareDrcInfo(files = files, report = report),
     ]
 
-# DRC of a layout with the decks that its PDK's descriptor names,
+# DRC of a layout with the decks that ic/drc configures,
 # `name_<pdk>_drc_report` (`drc-report` of ic/ledare/layout/drc_check.py): a
 # build action, which writes its report whether or not the layout passes,
 # and fails, with the decks' logs, where a deck does; the DRC test reads the
@@ -238,8 +233,6 @@ layout_drc = rule(
         "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
         "report": attr.output(mandatory = True),
         "_drc": attr.label(default = "//ic/ledare/layout:drc", executable = True, cfg = "exec"),
-        "_klayout": attr.label(default = "//tools/klayout:strmrun", executable = True, cfg = "exec"),
-        "_magic": attr.label(default = "//tools/magic", executable = True, cfg = "exec"),
     },
 )
 

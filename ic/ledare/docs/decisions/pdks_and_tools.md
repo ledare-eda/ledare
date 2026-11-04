@@ -16,8 +16,9 @@ across Ledare. See "Recording decisions" in AGENTS.md before adding one.
 **A removed PDK descriptor field reserves its number, not its name.**
 Protobuf's C++ text-format reader silently skips reserved names, so
 reserving one would hide a stale descriptor field instead of rejecting
-it. pdk.proto's removed `max_tap_distance_nm` and `electromigration`
-fields reserve numbers alone. *Rejected:* reserving their names too
+it. pdk.proto's removed `max_tap_distance_nm`, `electromigration` and
+`Verification`'s DRC deck fields reserve numbers alone. *Rejected:*
+reserving their names too
 (silently loses the stale values in a C++ reader). Block layout-choice
 parameters follow their separate deletion rule in blocks.md, "A parameter
 that no layout of the block draws is deleted from its proto, with no
@@ -117,11 +118,11 @@ model files, in which each section of a library is a file of its own
 PDK data).
 
 **DRC, LVS and extraction depend on a PDK's files, not on Ledare's copies of
-its models.** They read the PDK's decks and setup but no models, so their
-tools depend on `//ic/ledare/pdk:<pdk>_verification`, the descriptor and
-the PDK's files, the DRC tests, which read the PDK's answers alone, on
-`//ic/ledare/pdk:<pdk>_signoff` ("A sign-off answer is in a file that only
-its readers load, ..."), and `:<pdk>` adds the copies for what
+its models.** DRC reads ic/drc's deck configuration and the PDK's files,
+while extraction and LVS read Ledare's descriptor and the PDK's setup;
+none reads Ledare's model copies. The DRC tests read the PDK's answers
+from `//ic/ledare/pdk:<pdk>_signoff` ("A sign-off answer is in a file
+that only its readers load, ..."), and `:<pdk>` adds the copies for what
 simulates, so that a change to the copies reruns no block's DRC, LVS or
 extraction, as it reran every one on both PDKs while `:<pdk>` held them
 (!253). *Rejected:* one target with the copies (every change to them
@@ -181,7 +182,7 @@ its sign-off file, which only the checks and tests that read it load
 (decided by the user, 2026-10-30: "A sign-off answer is in a file that
 only its readers load, ...", below). Its message's oneof `answer` is, in
 this order of preference:
-- `deck`: one of the descriptor's decks, which DRC's action runs, and
+- `deck`: one of ic/drc's configured decks, which DRC's action runs, and
   the rules of it that report the hazard, by the names that the DRC
   report gives them (`DrcRule.name`), which only tests read: the
   conformance suite (below), and a block's DRC test, which judges a rule
@@ -206,7 +207,7 @@ is the PDK's answer, ...") and `matching` ("A PDK's matched sizes are a
 multiple of each device class's least L and W, ..."), which are none,
 aren't, as
 `requirements.lifetime` finds a requirement by its type, and fails a PDK whose two files leave one unset, its answer
-empty, figures empty or without their source, a deck that it doesn't run,
+empty, figures empty or without their source, a deck that ic/drc doesn't run,
 without rules or, a deck of the hazard alone, with them, Magic's DRC, or
 an unchecked hazard without a reason; so a new PDK answers every hazard,
 and a new hazard fails every PDK until each answers it. A floating gate and a
@@ -228,15 +229,17 @@ figures would be split between `layout` and their own message); in
 `DeviceClass` (it states what generators and netlists ask for, and would
 grow with what none of them reads); an optional field per hazard, unset
 for unchecked (the silent default that `max_tap_distance_nm`'s 0 was:
-"a PDK without a latch-up distance allows any", without a word); a deck
-of Ledare's own per PDK for the rules that the PDK's decks don't code
-(the same rule written once per PDK, and the nets rebuilt from the GDS
-that Ledare's cells and circuits already have); for an answer by Magic's
-DRC, rule names parsed from its descriptions' trailing "(met1.6)" (a
+"a PDK without a latch-up distance allows any", without a word); for an
+answer by Magic's DRC, rule names parsed from its descriptions' trailing
+"(met1.6)" (a
 convention of the tech file's authors that no rule must keep, so that a
 rule without one would fail the conformance suite, or a description that
 changed its wording would rename it; no hazard is answered by Magic's DRC,
-and the step that answers one gives its rules names first).
+and the step that answers one gives its rules names first). The DRC package's
+own rules are written once for each PDK. A rule that reads nets rebuilds
+them from the GDS, as a deck does. Hazards remain Ledare's answers,
+checked on Ledare's nets where their checks read them; the package's own
+decks answer no Ledare hazard today.
 
 **A reader that requires a hazard's figures validates its answer through
 `pdk.figures.required`.** An unset answer, a deck, an unchecked answer or
@@ -445,11 +448,10 @@ Each class has its own figures:
   rules of one step, as the manual gives both;
 - sky130A's both 6 um, SkyWater's figure outside areaid.ld, the area that
   a chip marks low tap density, so that it holds a block wherever a chip
-  places it (proposals/done/signoff.md, decision 4). Magic's drc(full) holds
-  every diffusion within 15 um of a tap (LU.2, LU.2.1 and LU.3), its
-  coding of SkyWater's "15um between taps" inside areaid.ld, as it writes
-  the marker over the GDS that it outputs rather than reading it; Ledare's
-  own fixtures that 6 um would refuse draw at Magic's 15 um (rows.md, "A
+  places it (proposals/done/signoff.md, decision 4). The package's own
+  deck holds every diffusion within 15 um of a contacted tap (LU.2,
+  LU.2.1 and LU.3); Ledare's
+  own fixtures that 6 um would refuse draw at 15 um (rows.md, "A
   fixture of Ledare's whose subject isn't the tap distance draws sky130A
   at Magic's 15 um, ...").
 
@@ -467,9 +469,9 @@ PDK's rule may have steps that no flat value states:
 proposals/done/signoff.md, "Latch-up: the tap distance by its context");
 DF.13 and DF.14 alone, as the deck checks them (to a diffusion's nearest
 point, so that a long run with one end near its tap passes, and 20 um
-where LU.3 allows 15); sky130A's 15 um, as Magic checks (it holds only
-where a chip marks the block low tap density, 50 um or more from the pad
-frame, which no use states).
+where LU.3 allows 15); sky130A's 15 um, as the package checks
+(it holds only where a chip marks the block low tap density,
+50 um or more from the pad frame, which no use states).
 
 **A PDK's well bias is its rules by their names, the n-well's and the
 substrate's, which state no figure: GF180MCU's LU.9 and LU.10, a

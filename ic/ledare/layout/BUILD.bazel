@@ -168,6 +168,7 @@ py_test(
     srcs = ["tech_test.py"],
     deps = [
         ":cells",
+        "//ic/drc:resources",
         "//ic/ledare/layout/signoff:catalogue",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD_signoff",
@@ -778,9 +779,15 @@ py_library(
     deps = [
         ":cell_py_pb2",
         ":drc_report_py_pb2",
-        ":eda",
+        "//ic/drc:decks_py_pb2",
+        "//ic/drc:report_py_pb2",
+        "//ic/drc:resources",
+        "//ic/drc:rules_py_pb2",
+        "//ic/drc:runner",
         "//ic/ledare:arguments",
         "//ic/ledare/pdk",
+        "//ic/ledare/pdk:pdk_py_pb2",
+        "@pypi//gdstk",
     ],
 )
 
@@ -842,17 +849,14 @@ parallel_py_test(
     ],
 )
 
-# DRC of a block's layout with its PDK's decks, `<block>_<pdk>_drc_report`
+# DRC of a block's layout through ic/drc, `<block>_<pdk>_drc_report`
 # (`drc_check drc-report`), and LVS, `<block>_<pdk>_lvs_report`: build actions,
-# whose reports the block's DRC and LVS tests read (layout.bzl). Each
-# carries every PDK's files of the decks that it runs.
+# whose reports the block's DRC and LVS tests read (layout.bzl).
 py_binary(
     name = "drc",
     main_module = "ic.ledare.layout.drc_check",
     deps = [
         ":drc_check",
-        "//ic/ledare/pdk:gf180mcuD_verification",
-        "//ic/ledare/pdk:sky130A_verification",
     ],
 )
 
@@ -1186,7 +1190,7 @@ py_test(
     ],
 )
 
-# Runs Magic, netgen and KLayout on known good and bad layouts, on each PDK.
+# Checks package DRC and Magic/netgen LVS on known good and bad layouts.
 [
     parallel_py_test(
         name = "check_test_" + pdk,
@@ -1197,10 +1201,8 @@ py_test(
             pdk,
             "$(rlocationpath //tools/magic)",
             "$(rlocationpath @eda//:netgen)",
-            "$(rlocationpath //tools/klayout:strmrun)",
         ],
         data = [
-            "//tools/klayout:strmrun",
             "//tools/magic",
             "@eda//:netgen",
         ],
@@ -1222,6 +1224,9 @@ py_test(
             ":places",
             ":reading",
             ":verification_py_pb2",
+            "//ic/drc:report_py_pb2",
+            "//ic/drc:resources",
+            "//ic/drc:rules_py_pb2",
             "//ic/ledare:parameters_py_pb2",
             "//ic/ledare:units",
             "//ic/ledare:units_py_pb2",
@@ -1265,10 +1270,8 @@ py_test(
             pdk,
             "$(rlocationpath //tools/magic)",
             "$(rlocationpath @eda//:netgen)",
-            "$(rlocationpath //tools/klayout:strmrun)",
         ],
         data = [
-            "//tools/klayout:strmrun",
             "//tools/magic",
             "@eda//:netgen",
         ],
@@ -1354,10 +1357,8 @@ py_test(
             pdk,
             "$(rlocationpath //tools/magic)",
             "$(rlocationpath @eda//:netgen)",
-            "$(rlocationpath //tools/klayout:strmrun)",
         ],
         data = [
-            "//tools/klayout:strmrun",
             "//tools/magic",
             "@eda//:netgen",
         ],

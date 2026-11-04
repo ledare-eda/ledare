@@ -69,6 +69,8 @@ capacitor_classes {
   # The PDK's generator's minimum; Magic's DRC allows 1 um (capm.1).
   min_width_nm: 2000
   min_length_nm: 2000
+  # Criteria page MiM_AR = 20; capm.6 in the package's own deck checks it.
+  max_aspect_ratio: 20
   # As the PDK's xschem symbol writes it.
   spice { width: "w" length: "l" parallel: "mf" }
 }
@@ -310,50 +312,6 @@ simulation {
 verification {
   magicrc: "sky130A/libs.tech/magic/sky130A.magicrc"
   netgen_setup: "sky130A/libs.tech/netgen/sky130A_setup.tcl"
-  # Magic's default style, drc(fast), skips rules.
-  magic_drc {
-    style: "drc(full)"
-    # rpm.1 checks RPM 1.27 um wide on a layer that Magic makes up from a
-    # resistor's poly (0.75 um wide for one resistor), unless it keeps the
-    # drawn RPM as a mask hint.
-    mask_hints: "RPM"
-  }
-  # Magic ignores the drawn implants and nitride poly cut, which go to the
-  # masks as drawn; the PDK's KLayout deck of the manufacturing rules checks
-  # them (npc.1, npc.2, licon.13, nsdm.1, nsdm.2, psdm.1, psdm.2), with the
-  # back end and the grid.
-  klayout_drc {
-    deck: "sky130A/libs.tech/klayout/drc/sky130A_mr.drc"
-    variables { name: "feol" value: "true" }
-    variables { name: "beol" value: "true" }
-    variables { name: "offgrid" value: "true" }
-    # A block isn't a die's seal ring, whose cuts may be rings; the deck
-    # takes a layout for one unless told otherwise.
-    variables { name: "seal" value: "false" }
-    # The deck's name for Ledare's `threads`.
-    variables { name: "thr" value: "1" }
-  }
-  # SkyWater's antenna rules (rules/antenna.html), which neither deck above
-  # checks, as Magic codes them in the tech file's extraction style
-  # (sky130A.tech, `model partial` and its `antenna` and `tiedown` lines),
-  # checked by `antennacheck` as the PDK's check_antenna.py runs it. Its
-  # figures are no looser than SkyWater's. Its ratios are SkyWater's,
-  # but for via, 3 with K 18 against via.1's 6 with K 36. A sidewall's
-  # thickness is its own `height` line: m1 and m2 0.36 um against
-  # SkyWater's 0.35, m3 and m4 0.845 against 0.8, m5 1.26 against 1.2.
-  # Though its comment says "checks w/diode diffusion are not modeled", it
-  # credits every diffusion that isn't a channel (`tiedown alldiffnonfet`)
-  # that the gate's node reaches through the layers up to the one checked,
-  # as SkyWater credits a diode: the limit becomes the ratio, plus the
-  # bonus, plus K times the diffusion's area in um^2. So 1 um^2 of n+
-  # diffusion on a least nfet's 300 um m1 wire raised m1's limit from 400
-  # to 3000 (proposals/done/signoff.md, step 1's probe). Ledare's Magic checks
-  # each gate's node at each plane in the pieces that the plane and those made
-  # before it join, through every kind of contact, each from the first of its
-  # gates that it visits (tools/magic/antenna_from_each_gate.patch). The MiM
-  # plates count as made before metal4 and metal5, which mimcc and mim2cc
-  # join them to, though the tech file's planeorder puts them after metal5.
-  magic_antenna { style: "ngspice()" }
 }
 
 klayout_layer_properties: "sky130A/libs.tech/klayout/tech/sky130A.lyp"

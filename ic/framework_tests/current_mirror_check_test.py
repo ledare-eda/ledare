@@ -16,7 +16,7 @@ from ic.ledare.layout import drc_check, dummies, gds, lvs_check
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdks
 
-PDK = MAGIC = NETGEN = KLAYOUT = ""
+PDK = MAGIC = NETGEN = ""
 
 
 def runfile(name: str) -> Path:
@@ -42,9 +42,7 @@ class MirrorCheckTest(unittest.TestCase):
                 case.block.package, dummies.by_module(case.cell), pdk.descriptor
             )
         )
-        drc = drc_check.drc_report(
-            pdk, drawing, directory / "drc", runfile(MAGIC), runfile(KLAYOUT)
-        )
+        drc = drc_check.drc_report(pdk, drawing, directory / "drc")
         self.assertEqual(drc.violations, 0, drc)
         lvs = lvs_check.lvs_report(
             runfile(MAGIC),
@@ -58,6 +56,6 @@ class MirrorCheckTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    PDK, MAGIC, NETGEN, KLAYOUT = sys.argv[1:5]
+    PDK, MAGIC, NETGEN = sys.argv[1:4]
     del sys.argv[1:5]
     unittest.main()
