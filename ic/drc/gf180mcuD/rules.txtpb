@@ -223,7 +223,7 @@ decks {
   }
   files {
     path: "gf180mcuD/guideline_sections/dmf5.drc"
-    sha256: "c1e8d610b6883a34fadd0222a356cac7d8c7894c0259093cfdcb07265ddf73a8"
+    sha256: "2baa645f490319f6d270b382a5ff02b340dfdd2087934a613139259bd2fdd9a4"
   }
   files {
     path: "gf180mcuD/guideline_sections/esd_fingers.drc"
@@ -235,7 +235,7 @@ decks {
   }
   files {
     path: "gf180mcuD/guideline_sections/pl3b.drc"
-    sha256: "05013e309c2336762c70ea40b26d26bc79dfff21d668ceab262373c1e6f453cd"
+    sha256: "423bd7dc2e29732be1929624750016bca5f1d8702e679f0aedce20d77ba8673f"
   }
   files {
     path: "gf180mcuD/guideline_sections/redundant_cuts.drc"
@@ -247,7 +247,7 @@ decks {
   }
   files {
     path: "gf180mcuD/guideline_sections/shapes.drc"
-    sha256: "b5d42e0f3d238726a1229e6c1e40861dc140388ed6f4b3067debc1ffc34649cc"
+    sha256: "1ff4e8a7d9611f2cb83f79bfd5c6340e2700bac4220d7089af405edcf3638a13"
   }
   files {
     path: "gf180mcuD/guidelines.drc"
@@ -255,7 +255,7 @@ decks {
   }
   files {
     path: "gf180mcuD/own.drc"
-    sha256: "7dc96129984c20ca44d4167ec6de854aee38229c867e0f91eeeadfa833af1259"
+    sha256: "f0fb867d5d49977305a62fe3b83af37378a51dba4b210e7f248f8077d0e0c655"
   }
   files {
     path: "gf180mcuD/sections/active.drc"
@@ -271,7 +271,7 @@ decks {
   }
   files {
     path: "gf180mcuD/sections/dummy_rows.drc"
-    sha256: "bf8340527bbbe8d6bce3d61a37865b55943ecae7e9a0c305f26807fb463100f2"
+    sha256: "b5fddf0125a3bb37cb509e27b8b34b7f971425a394feb1e42a0877f404df9df0"
   }
   files {
     path: "gf180mcuD/sections/geometry.drc"
@@ -317,7 +317,7 @@ decks {
   }
   files {
     path: "gf180mcuD/guideline_sections/dmf5.drc"
-    sha256: "c1e8d610b6883a34fadd0222a356cac7d8c7894c0259093cfdcb07265ddf73a8"
+    sha256: "2baa645f490319f6d270b382a5ff02b340dfdd2087934a613139259bd2fdd9a4"
   }
   files {
     path: "gf180mcuD/guideline_sections/esd_fingers.drc"
@@ -329,7 +329,7 @@ decks {
   }
   files {
     path: "gf180mcuD/guideline_sections/pl3b.drc"
-    sha256: "05013e309c2336762c70ea40b26d26bc79dfff21d668ceab262373c1e6f453cd"
+    sha256: "423bd7dc2e29732be1929624750016bca5f1d8702e679f0aedce20d77ba8673f"
   }
   files {
     path: "gf180mcuD/guideline_sections/redundant_cuts.drc"
@@ -341,7 +341,7 @@ decks {
   }
   files {
     path: "gf180mcuD/guideline_sections/shapes.drc"
-    sha256: "b5d42e0f3d238726a1229e6c1e40861dc140388ed6f4b3067debc1ffc34649cc"
+    sha256: "1ff4e8a7d9611f2cb83f79bfd5c6340e2700bac4220d7089af405edcf3638a13"
   }
   files {
     path: "gf180mcuD/guidelines.drc"
@@ -349,7 +349,7 @@ decks {
   }
   files {
     path: "gf180mcuD/own.drc"
-    sha256: "7dc96129984c20ca44d4167ec6de854aee38229c867e0f91eeeadfa833af1259"
+    sha256: "f0fb867d5d49977305a62fe3b83af37378a51dba4b210e7f248f8077d0e0c655"
   }
   files {
     path: "gf180mcuD/sections/active.drc"
@@ -365,7 +365,7 @@ decks {
   }
   files {
     path: "gf180mcuD/sections/dummy_rows.drc"
-    sha256: "bf8340527bbbe8d6bce3d61a37865b55943ecae7e9a0c305f26807fb463100f2"
+    sha256: "b5fddf0125a3bb37cb509e27b8b34b7f971425a394feb1e42a0877f404df9df0"
   }
   files {
     path: "gf180mcuD/sections/geometry.drc"
@@ -2801,7 +2801,9 @@ rules {
     scope: "The resistor model is named nwell in analog/model_parameters/LV/tables_clear/25_Resistor_Models.csv and sm141064.spice."
   }
   reading { confidence: high followed_up: true }
-  interpretation: "on GF\'s \'Rules not coded\' list (drm_16)"
+  interpretation: "on GF\'s \'Rules not coded\' list (drm_16). The gate gap must cross COMP; a field slot in a connected U is outside the pictured rule."
+  fixtures: "gf180mcuD/guideline_test.py::test_pl3b_field_slot"
+  fixtures: "gf180mcuD/guideline_test.py::test_pl3b_compound_mv_boundary"
   decks { deck: "own" coverage: none }
   decks { deck: "guidelines" coverage: none }
 }
@@ -4166,30 +4168,24 @@ rules {
   unit: "um"
   flags: "*"
   flags: "guideline"
-  coverage: partial
+  coverage: full
   decks { deck: "klayout_drc" coverage: none missing: "not coded (guideline)" }
   decks { deck: "own" coverage: none }
   decks {
     deck: "guidelines"
-    coverage: partial
+    coverage: full
     outputs {
       name: "PL.3b_LV"
       file: "gf180mcuD/guideline_sections/pl3b.drc"
-      line: 7
-      end_line: 8
+      line: 27
+      end_line: 28
     }
     outputs {
       name: "PL.3b_MV"
       file: "gf180mcuD/guideline_sections/pl3b.drc"
-      line: 9
-      end_line: 10
+      line: 29
+      end_line: 30
     }
-    missing: "Spaces between gates on compound COMP polygons remain untested."
-  }
-  cases {
-    name: "remaining_geometry"
-    reason: not_coded
-    words: "Spaces between gates on compound COMP polygons remain untested."
   }
   needs {
     layers { name: "COMP" layer: 22 datatype: 0 }
@@ -23945,7 +23941,7 @@ rules {
   section: "51_Dummy_COMP_136.csv"
   words: "All area between active polygons (COMP) (with spacing greater than equal to this rule) must be filled with “Dummy COMP” except area marked by NDMY, RES_MK, Pad and IND_MK, as well as the Region define by DCF.6a, 6b, 6c, 6d, 6e. Use rules DCF.1c to DCF.13 to drawn “Dummy COMP”"
   figure: "20"
-  unit: "um2"
+  unit: "um"
   flags: "For DRC"
   coverage: partial
   decks {
@@ -23979,6 +23975,7 @@ rules {
   }
   decks { deck: "own" coverage: none }
   decks { deck: "guidelines" coverage: none }
+  interpretation: "The manual table prints 20 without a unit. The pinned KLayout derivation applies 10 um erosion and expansion to identify empty gaps at least 20 um wide; the package uses that linear reading for the nearby-row checks."
 }
 rules {
   key: "51_Dummy_COMP_136.csv:5:DCF.1b"
@@ -24617,16 +24614,11 @@ rules {
   figure: "80"
   unit: "um"
   flags: "For DRC"
-  coverage: partial
+  coverage: full
   decks {
     deck: "klayout_drc"
     coverage: none
-    missing: "No intervening row of dummy COMP or substrate ties between the large exclusion/inductor/resistor marker and active channel is checked. DCF.8b and DCF.11b are marked For DRC in the manual; no output implements them."
-  }
-  cases {
-    name: "remaining_geometry"
-    reason: not_coded
-    words: "Channels beyond the nearest one on each side and row continuity remain untested."
+    missing: "The pinned KLayout deck has no output for these For DRC rules; the package's own deck checks them."
   }
   needs {
     layers { name: "COMP" layer: 22 datatype: 0 }
@@ -24635,17 +24627,20 @@ rules {
     areas: "dummy COMP fill"
   }
   reading { confidence: high followed_up: true }
+  interpretation: "DCF.1a requires dummy COMP fill at active gaps of 20 um or more; this package reads the required intervening row in that first 20 um beside a large exclusion marker. DCF.2a allows 3 um between adjacent 5 x 5 um dummy COMP squares, so a row may contain gaps up to 3 um. The between test uses row geometry, including rings and L legs, rather than polygon bbox centres."
+  fixtures: "gf180mcuD/own_test.py::test_dcf_row_ring_l_and_fill"
+  fixtures: "gf180mcuD/own_test.py::test_dcf_channel_distance_boundary"
+  fixtures: "gf180mcuD/own_test.py::test_dcf_dummy_square_gap_boundary"
   upstream_bugs: "gf180-dummy-required-rows"
   decks {
     deck: "own"
-    coverage: partial
+    coverage: full
     outputs {
       name: "DCF.8b"
       file: "gf180mcuD/sections/dummy_rows.drc"
-      line: 34
-      end_line: 35
+      line: 81
+      end_line: 82
     }
-    missing: "Channels beyond the nearest one on each side and row continuity remain untested."
   }
   decks { deck: "guidelines" coverage: none }
 }
@@ -24778,16 +24773,11 @@ rules {
   figure: "80"
   unit: "um"
   flags: "For DRC"
-  coverage: partial
+  coverage: full
   decks {
     deck: "klayout_drc"
     coverage: none
-    missing: "No intervening row of dummy COMP or substrate ties between the large exclusion/inductor/resistor marker and active channel is checked. DCF.8b and DCF.11b are marked For DRC in the manual; no output implements them."
-  }
-  cases {
-    name: "remaining_geometry"
-    reason: not_coded
-    words: "Channels beyond the nearest one on each side and row continuity remain untested."
+    missing: "The pinned KLayout deck has no output for these For DRC rules; the package's own deck checks them."
   }
   needs {
     layers { name: "COMP" layer: 22 datatype: 0 }
@@ -24796,17 +24786,20 @@ rules {
     areas: "dummy COMP fill"
   }
   reading { confidence: high followed_up: true }
+  interpretation: "DCF.1a's 20 um fill threshold bounds this package's channel search beside a large NDMY marker. DCF.2a allows 3 um between dummy COMP squares in a row. The between test uses intersected row geometry, so a ring or L leg can qualify."
+  fixtures: "gf180mcuD/own_test.py::test_dcf_row_ring_l_and_fill"
+  fixtures: "gf180mcuD/own_test.py::test_dcf_channel_distance_boundary"
+  fixtures: "gf180mcuD/own_test.py::test_dcf_dummy_square_gap_boundary"
   upstream_bugs: "gf180-dummy-required-rows"
   decks {
     deck: "own"
-    coverage: partial
+    coverage: full
     outputs {
       name: "DCF.11b"
       file: "gf180mcuD/sections/dummy_rows.drc"
-      line: 36
-      end_line: 37
+      line: 83
+      end_line: 84
     }
-    missing: "Channels beyond the nearest one on each side and row continuity remain untested."
   }
   decks { deck: "guidelines" coverage: none }
 }
@@ -24865,16 +24858,11 @@ rules {
   figure: "80"
   unit: "um"
   flags: ""
-  coverage: none
+  coverage: full
   decks {
     deck: "klayout_drc"
     coverage: none
-    missing: "No intervening row of dummy COMP or substrate ties between the large exclusion/inductor/resistor marker and active channel is checked. DCF.8b and DCF.11b are marked For DRC in the manual; no output implements them."
-  }
-  cases {
-    name: "unchecked_geometry"
-    reason: not_coded
-    words: "No intervening row of dummy COMP or substrate ties between the large exclusion/inductor/resistor marker and active channel is checked. DCF.8b and DCF.11b are marked For DRC in the manual; no output implements them."
+    missing: "The pinned KLayout deck has no DCF.13 output; the package's own deck checks both IND_MK clauses."
   }
   needs {
     layers { name: "IND_MK" layer: 151 datatype: 5 }
@@ -24882,8 +24870,19 @@ rules {
   }
   reading { confidence: high followed_up: true }
   upstream_bugs: "gf180-dummy-required-rows"
-  decks { deck: "own" coverage: none }
+  decks {
+    deck: "own"
+    coverage: full
+    outputs {
+      name: "DCF.13"
+      file: "gf180mcuD/sections/dummy_rows.drc"
+      line: 85
+      end_line: 87
+    }
+  }
   decks { deck: "guidelines" coverage: none }
+  interpretation: "DCF.13's empty flags cell does not weaken its two requirements: no dummy COMP under IND_MK, and a row for markers larger than 80 um on both sides. The row check uses DCF.1a's 20 um fill reach and DCF.2a's 3 um dummy-COMP spacing."
+  fixtures: "gf180mcuD/own_test.py::test_dcf13_ind_mk"
 }
 rules {
   key: "52_Dummy_Poly2_141.csv:4:DPF.1"
@@ -38608,30 +38607,24 @@ rules {
   words: "- Poly 2 space on active for low active sheet resistivity (guideline)"
   flags: "*"
   flags: "Rules not coded"
-  coverage: partial
+  coverage: full
   decks { deck: "klayout_drc" coverage: none missing: "not coded (guideline)" }
   decks { deck: "own" coverage: none }
   decks {
     deck: "guidelines"
-    coverage: partial
+    coverage: full
     outputs {
       name: "PL.3b_LV"
       file: "gf180mcuD/guideline_sections/pl3b.drc"
-      line: 7
-      end_line: 8
+      line: 27
+      end_line: 28
     }
     outputs {
       name: "PL.3b_MV"
       file: "gf180mcuD/guideline_sections/pl3b.drc"
-      line: 9
-      end_line: 10
+      line: 29
+      end_line: 30
     }
-    missing: "Spaces between gates on compound COMP polygons remain untested."
-  }
-  cases {
-    name: "remaining_geometry"
-    reason: not_coded
-    words: "Spaces between gates on compound COMP polygons remain untested."
   }
   needs {
     layers { name: "COMP" layer: 22 datatype: 0 }
@@ -41978,7 +41971,7 @@ rules {
   }
   section: "drm_05_1.rst"
   words: "**SH.3**: Avoid COMP and poly intercepting with one side COMP wider and other side (as shown below)"
-  coverage: partial
+  coverage: full
   decks {
     deck: "klayout_drc"
     coverage: none
@@ -41987,19 +41980,13 @@ rules {
   decks { deck: "own" coverage: none }
   decks {
     deck: "guidelines"
-    coverage: partial
+    coverage: full
     outputs {
       name: "SH.3"
       file: "gf180mcuD/guideline_sections/shapes.drc"
-      line: 13
-      end_line: 14
+      line: 62
+      end_line: 63
     }
-    missing: "Other asymmetric COMP/Poly2 crossings outside a concave shoulder remain a visual guideline."
-  }
-  cases {
-    name: "remaining_geometry"
-    reason: not_coded
-    words: "Other asymmetric COMP/Poly2 crossings outside a concave shoulder remain a visual guideline."
   }
   needs {
     layers { name: "COMP" layer: 22 datatype: 0 }
@@ -42007,6 +41994,9 @@ rules {
     areas: "DFM shape/pattern guideline"
   }
   reading { confidence: high followed_up: true }
+  interpretation: "Figure sh3.png has COMP on both sides of the gate, with unequal transverse extents. A gate at a COMP end is outside that figure. The deck samples each side through 0.5 um beyond the gate to find a nearby step and takes the crossing direction from Poly2's passage through COMP."
+  fixtures: "gf180mcuD/guideline_test.py::test_sh3_end_width_invariance"
+  fixtures: "gf180mcuD/guideline_test.py::test_sh3_far_step"
   fixtures: "gf180mcuD/guideline_test.py::test_sh3_sh4_sh6_memory_mark_exceptions"
   kind: guideline
   purposes: manufacturing_yield
@@ -42025,7 +42015,7 @@ rules {
   }
   section: "drm_05_1.rst"
   words: "**SH.4**: Neither COMP nor poly can be tapered within in the intersect area. (Exceptions only for pre-tested SRAM and other memory cells with mark layer)."
-  coverage: partial
+  coverage: full
   decks {
     deck: "klayout_drc"
     coverage: none
@@ -42034,19 +42024,13 @@ rules {
   decks { deck: "own" coverage: none }
   decks {
     deck: "guidelines"
-    coverage: partial
+    coverage: full
     outputs {
       name: "SH.4"
       file: "gf180mcuD/guideline_sections/shapes.drc"
-      line: 18
-      end_line: 19
+      line: 67
+      end_line: 68
     }
-    missing: "A taper whose intersection is orthogonal after clipping remains a visual guideline."
-  }
-  cases {
-    name: "remaining_geometry"
-    reason: not_coded
-    words: "A taper whose intersection is orthogonal after clipping remains a visual guideline."
   }
   needs {
     layers { name: "COMP" layer: 22 datatype: 0 }
@@ -42091,8 +42075,8 @@ rules {
     outputs {
       name: "SH.5"
       file: "gf180mcuD/guideline_sections/shapes.drc"
-      line: 34
-      end_line: 35
+      line: 83
+      end_line: 84
     }
   }
   needs {
@@ -42137,15 +42121,15 @@ rules {
     outputs {
       name: "SH.6"
       file: "gf180mcuD/guideline_sections/shapes.drc"
-      line: 72
-      end_line: 73
+      line: 124
+      end_line: 125
     }
-    missing: "U shapes with shorter arms, a mouth at least 1 um wide, or shallow Y remain visual guidelines."
+    missing: "The SH.6 figure does not distinguish a shallow U from a short boundary jog; those forms remain outside the pictured selector."
   }
   cases {
     name: "remaining_geometry"
-    reason: not_coded
-    words: "U shapes with shorter arms, a mouth at least 1 um wide, or shallow Y remain visual guidelines."
+    reason: no_figure
+    words: "The SH.6 figure does not distinguish a shallow U from a short boundary jog; those forms remain outside the pictured selector."
   }
   needs {
     layers { name: "COMP" layer: 22 datatype: 0 }
@@ -42170,7 +42154,7 @@ rules {
   }
   section: "drm_05_1.rst"
   words: "**SH.7**: Following shape of COMP forming transistors shall be avoided in general and more importantly when X and /or Y dimensions are less than 5um. (Exceptions are only for proven memory cells with SRAM bit cell marking layer (Gmcell)."
-  coverage: partial
+  coverage: full
   decks {
     deck: "klayout_drc"
     coverage: none
@@ -42179,19 +42163,13 @@ rules {
   decks { deck: "own" coverage: none }
   decks {
     deck: "guidelines"
-    coverage: partial
+    coverage: full
     outputs {
       name: "SH.7"
       file: "gf180mcuD/guideline_sections/shapes.drc"
-      line: 77
-      end_line: 78
+      line: 170
+      end_line: 171
     }
-    missing: "Open COMP loops forming transistors remain a visual guideline."
-  }
-  cases {
-    name: "remaining_geometry"
-    reason: not_coded
-    words: "Open COMP loops forming transistors remain a visual guideline."
   }
   needs {
     layers { name: "COMP" layer: 22 datatype: 0 }
@@ -42199,6 +42177,8 @@ rules {
     areas: "DFM shape/pattern guideline"
   }
   reading { confidence: high followed_up: true }
+  interpretation: "Figure sh7.png shows a closed COMP ring with four gate crossings. The deck checks that ring and the analogous open U only when gates cross both arms and the floor; three gates on one arm do not match the figure."
+  fixtures: "gf180mcuD/guideline_test.py::test_sh7_one_arm"
   kind: guideline
   purposes: manufacturing_yield
   purpose_words: "Manual entry does not state these purposes; see package readings."
@@ -42229,15 +42209,15 @@ rules {
     outputs {
       name: "SH.8"
       file: "gf180mcuD/guideline_sections/shapes.drc"
-      line: 114
-      end_line: 115
+      line: 207
+      end_line: 208
     }
-    missing: "Diagonal and wider contact appendices remain a visual guideline."
+    missing: "The SH.8 figure shows only an orthogonal contact appendix; it gives no boundary for diagonal spurs."
   }
   cases {
     name: "remaining_geometry"
-    reason: not_coded
-    words: "Diagonal and wider contact appendices remain a visual guideline."
+    reason: no_figure
+    words: "The SH.8 figure shows only an orthogonal contact appendix; it gives no boundary for diagonal spurs."
   }
   needs {
     layers { name: "COMP" layer: 22 datatype: 0 }
@@ -42245,6 +42225,8 @@ rules {
     areas: "DFM shape/pattern guideline"
   }
   reading { confidence: high followed_up: true }
+  interpretation: "Figure sh8.png shows a minimum-rule orthogonal tab. The deck reads a 0.36 to 0.50 um neck: 0.36 um is a 0.22 um contact with CO.4's 0.07 um enclosure on each side; 0.50 um is the package's own upper cap, not a manual figure. A wider tab is outside that pictured minimum-rule form."
+  fixtures: "gf180mcuD/guideline_test.py::test_sh8_minimum_tab_cap"
   kind: guideline
   purposes: manufacturing_yield
   purpose_words: "Manual entry does not state these purposes; see package readings."
@@ -42275,15 +42257,15 @@ rules {
     outputs {
       name: "SH.9"
       file: "gf180mcuD/guideline_sections/shapes.drc"
-      line: 121
-      end_line: 122
+      line: 245
+      end_line: 246
     }
-    missing: "The coded concave-corner proxy is broader than the illustrated contacted sections; straight resistor sections with misplaced contacts remain a visual guideline."
+    missing: "Which contacted heads belong to separate resistor devices, and whether they share a net, require device identities and net connectivity absent from GDS."
   }
   cases {
-    name: "remaining_geometry"
-    reason: not_coded
-    words: "The coded concave-corner proxy is broader than the illustrated contacted sections; straight resistor sections with misplaced contacts remain a visual guideline."
+    name: "resistor_device_context"
+    reason: not_geometric
+    words: "Which contacted heads belong to separate resistor devices, and whether they share a net, require device identities and net connectivity absent from GDS."
   }
   needs {
     layers { name: "COMP" layer: 22 datatype: 0 }
@@ -42292,7 +42274,9 @@ rules {
     areas: "DFM shape/pattern guideline"
   }
   reading { confidence: high followed_up: true }
-  interpretation: "The own check reads SH.9 more broadly than the figure: a concave resistor-body corner is a proxy for a stepped section even without contacts. The figure gives no measurable section boundary."
+  interpretation: "Figure sh9.png shows types a/b as a contacted width step and type c as a contact column that does not span a head. The guideline deck checks the geometric width step and contact-column reach on Poly2 resistor bodies. A concave corner remains a broader proxy, even without contacts. Whether two contacted heads belong to separate devices or nets needs circuit device-recognition and LVS context outside GDS."
+  fixtures: "gf180mcuD/guideline_test.py::test_sh9_type_c_contact_column"
+  fixtures: "gf180mcuD/guideline_test.py::test_sh9_types_a_b_contact_step"
   kind: guideline
   purposes: manufacturing_yield
   purposes: matching_variation
@@ -42664,63 +42648,63 @@ rules {
     outputs {
       name: "DMF.5_Contact_Poly2"
       file: "gf180mcuD/guideline_sections/dmf5.drc"
-      line: 67
-      end_line: 68
+      line: 70
+      end_line: 71
     }
     outputs {
       name: "DMF.5_Via1_Metal1"
       file: "gf180mcuD/guideline_sections/dmf5.drc"
-      line: 67
-      end_line: 68
+      line: 70
+      end_line: 71
     }
     outputs {
       name: "DMF.5_Via1_Metal2"
       file: "gf180mcuD/guideline_sections/dmf5.drc"
-      line: 67
-      end_line: 68
+      line: 70
+      end_line: 71
     }
     outputs {
       name: "DMF.5_Via2_Metal2"
       file: "gf180mcuD/guideline_sections/dmf5.drc"
-      line: 67
-      end_line: 68
+      line: 70
+      end_line: 71
     }
     outputs {
       name: "DMF.5_Via2_Metal3"
       file: "gf180mcuD/guideline_sections/dmf5.drc"
-      line: 67
-      end_line: 68
+      line: 70
+      end_line: 71
     }
     outputs {
       name: "DMF.5_Via3_Metal3"
       file: "gf180mcuD/guideline_sections/dmf5.drc"
-      line: 67
-      end_line: 68
+      line: 70
+      end_line: 71
     }
     outputs {
       name: "DMF.5_Via3_Metal4"
       file: "gf180mcuD/guideline_sections/dmf5.drc"
-      line: 67
-      end_line: 68
+      line: 70
+      end_line: 71
     }
     outputs {
       name: "DMF.5_Via4_Metal4"
       file: "gf180mcuD/guideline_sections/dmf5.drc"
-      line: 67
-      end_line: 68
+      line: 70
+      end_line: 71
     }
     outputs {
       name: "DMF.5_Via4_Metal5"
       file: "gf180mcuD/guideline_sections/dmf5.drc"
-      line: 67
-      end_line: 68
+      line: 70
+      end_line: 71
     }
-    missing: "The actual line width relative to its landing pad remains a visual guideline."
+    missing: "The DMF.5 figure shows a straight end landing; it gives no boundary for branched or oblique terminals."
   }
   cases {
-    name: "remaining_geometry"
-    reason: not_coded
-    words: "The actual line width relative to its landing pad remains a visual guideline."
+    name: "other_terminal_forms"
+    reason: no_figure
+    words: "The DMF.5 figure shows a straight end landing; it gives no boundary for branched or oblique terminals."
   }
   needs {
     areas: "DFM shape/pattern guideline"
@@ -42733,7 +42717,7 @@ rules {
     }
   }
   reading { confidence: high followed_up: true }
-  interpretation: "The manual figure gives no numerical end reach. The package requires the connected conductor to terminate within 0.150 um beyond the cut across a 1.000 um lateral corridor; other terminal forms remain a visual reading."
+  interpretation: "Figure dmf5.png shows an end landing on a line narrower than its pad. The package checks lines at most twice the cut width: for a wider line with a centred 260 nm Via1 cut, metal extends more than 130 nm beyond each cut edge, versus the pictured pad's 60 nm beyond that same edge. A still wider pad adds no benefit shown by the figure. The conductor ends within 0.150 um of the cut across a 1.000 um corridor; branched or oblique terminals remain outside this selector."
   kind: guideline
   purposes: manufacturing_yield
   purpose_words: "Manual entry does not state these purposes; see package readings."

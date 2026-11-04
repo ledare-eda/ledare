@@ -54,6 +54,9 @@ end
         line = lines.min_by { |span| span[1] - span[0] }
         line_width = line[1] - line[0]
         cut_width = vertical ? cb.width : cb.height
+        # The figure shows a line narrower than its end pad. For a 260 nm
+        # Via1 cut, a centred line just above 520 nm has >130 nm metal
+        # beyond each cut edge; the pictured pad asks for only 60 nm.
         next if line_width > 2 * cut_width
         left_excess = line[0] - pad[0]
         right_excess = pad[1] - line[1]
@@ -65,5 +68,5 @@ end
     end
   end
   dmf5_findings.output(
-    "DMF.5_#{cut_name}_#{conductor_name}", "DMF.5, the package's coding, guideline: #{cut_name} end pad on #{conductor_name} terminates within 0.150 um of the cut and is less than the PDK cut enclosure wider on either side of its attached line; basis: manual figure DMF.5")
+    "DMF.5_#{cut_name}_#{conductor_name}", "DMF.5, the package's coding, guideline: #{cut_name} end pad on #{conductor_name} terminates within 0.150 um of the cut and is less than the PDK cut enclosure wider on either side of its attached line of width <=2x the cut; basis: manual figure DMF.5")
 end

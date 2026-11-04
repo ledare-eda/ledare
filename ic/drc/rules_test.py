@@ -525,9 +525,9 @@ class RulesTest(unittest.TestCase):
         )
         for rule_id in ("DCF.8b", "DCF.11b"):
             rule = next(rule for rule in data.rules if rule.id == rule_id)
-            self.assertEqual(rule.coverage, pb.partial)
+            self.assertEqual(rule.coverage, pb.full)
             self.assertIn("For DRC", rule.flags)
-            self.assertEqual(rule.cases[0].reason, pb.UncheckedCase.not_coded)
+            self.assertFalse(rule.cases)
             self.assertEqual(
                 {output.name for deck in rule.decks for output in deck.outputs},
                 {rule_id},

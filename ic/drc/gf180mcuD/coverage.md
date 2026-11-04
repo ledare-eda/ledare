@@ -2,9 +2,9 @@
 
 | Coverage | Entries |
 |---|---:|
-| full | 333 |
-| partial | 233 |
-| none | 403 |
+| full | 336 |
+| partial | 231 |
+| none | 402 |
 | not_applicable | 51 |
 | Not yet read | 0 |
 
@@ -145,7 +145,7 @@ The manuals' full inventory is not checked yet.
 | flagged | 8 | 100 |
 | other_check | 70 | 36 |
 | no_figure | 1 | 5 |
-| not_coded | 146 | 102 |
+| not_coded | 144 | 101 |
 
 ## full
 
@@ -10415,6 +10415,130 @@ All required layers: COMP_Dummy (22/4).
 
 All required areas: dummy COMP fill.
 
+### DCF.8b
+
+Entry: 51_Dummy_COMP_136.csv:22:DCF.8b.
+
+> There must be at least one row of dummy COMP (or substrate tie) between
+> RES_MK layer and the transistor channel active if RES_MK layer's both
+> side (x and y) dimensions are greater than:
+
+Source: 51_Dummy_COMP_136.csv, CSV record 22.
+
+Published figure: 80 um.
+
+Published flags: For DRC.
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/own_test.py::test_dcf_row_ring_l_and_fill,
+gf180mcuD/own_test.py::test_dcf_channel_distance_boundary,
+gf180mcuD/own_test.py::test_dcf_dummy_square_gap_boundary.
+
+Deck klayout_drc: none. Its limits: The pinned KLayout deck has no output
+for these For DRC rules; the package's own deck checks them.
+
+Deck own: full.
+
+- Output: DCF.8b. Source: gf180mcuD/sections/dummy_rows.drc:81.
+
+Deck guidelines: none.
+
+All required layers: COMP (22/0), Poly2 (30/0), RES_MK (110/5).
+
+All required areas: dummy COMP fill.
+
+Interpretation: DCF.1a requires dummy COMP fill at active gaps of 20 um or
+more; this package reads the required intervening row in that first 20 um
+beside a large exclusion marker. DCF.2a allows 3 um between adjacent 5 x 5
+um dummy COMP squares, so a row may contain gaps up to 3 um. The between
+test uses row geometry, including rings and L legs, rather than polygon
+bbox centres.
+
+Upstream findings: gf180-dummy-required-rows.
+
+### DCF.11b
+
+Entry: 51_Dummy_COMP_136.csv:26:DCF.11b.
+
+> There must be at least one row of dummy COMP (or substrate tie) between
+> NDMY layer and the transistor channel active if NDMY layer's both side
+> (x and y) dimensions are greater than:
+
+Source: 51_Dummy_COMP_136.csv, CSV record 26.
+
+Published figure: 80 um.
+
+Published flags: For DRC.
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/own_test.py::test_dcf_row_ring_l_and_fill,
+gf180mcuD/own_test.py::test_dcf_channel_distance_boundary,
+gf180mcuD/own_test.py::test_dcf_dummy_square_gap_boundary.
+
+Deck klayout_drc: none. Its limits: The pinned KLayout deck has no output
+for these For DRC rules; the package's own deck checks them.
+
+Deck own: full.
+
+- Output: DCF.11b. Source: gf180mcuD/sections/dummy_rows.drc:83.
+
+Deck guidelines: none.
+
+All required layers: COMP (22/0), Poly2 (30/0), NDMY (111/5).
+
+All required areas: dummy COMP fill.
+
+Interpretation: DCF.1a's 20 um fill threshold bounds this package's
+channel search beside a large NDMY marker. DCF.2a allows 3 um between
+dummy COMP squares in a row. The between test uses intersected row
+geometry, so a ring or L leg can qualify.
+
+Upstream findings: gf180-dummy-required-rows.
+
+### DCF.13
+
+Entry: 51_Dummy_COMP_136.csv:28:DCF.13.
+
+> Dummy COMP should not exist under IND_MK layer There must be at least
+> one row of dummy COMP (or substrate tie) between IND_MK layer and the
+> transistor channel active if IND_MK layer's both side (x and y)
+> dimensions are greater than:
+
+Source: 51_Dummy_COMP_136.csv, CSV record 28.
+
+Published figure: 80 um.
+
+Published flags: .
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/own_test.py::test_dcf13_ind_mk.
+
+Deck klayout_drc: none. Its limits: The pinned KLayout deck has no DCF.13
+output; the package's own deck checks both IND_MK clauses.
+
+Deck own: full.
+
+- Output: DCF.13. Source: gf180mcuD/sections/dummy_rows.drc:85.
+
+Deck guidelines: none.
+
+All required layers: IND_MK (151/5).
+
+All required areas: dummy COMP fill.
+
+Interpretation: DCF.13's empty flags cell does not weaken its two
+requirements: no dummy COMP under IND_MK, and a row for markers larger
+than 80 um on both sides. The row check uses DCF.1a's 20 um fill reach and
+DCF.2a's 3 um dummy-COMP spacing.
+
+Upstream findings: gf180-dummy-required-rows.
+
 ### DPF.2b
 
 Entry: 52_Dummy_Poly2_141.csv:6:DPF.2b.
@@ -11905,7 +12029,7 @@ Entry: 51_Dummy_COMP_136.csv:4:DCF.1a.
 
 Source: 51_Dummy_COMP_136.csv, CSV record 4.
 
-Published figure: 20 um2.
+Published figure: 20 um.
 
 Published flags: For DRC.
 
@@ -11937,6 +12061,11 @@ All required layers: COMP (22/0).
 All required areas: dummy COMP fill.
 
 Exemption contexts: NDMY area, RES_MK area, Pad area, IND_MK area.
+
+Interpretation: The manual table prints 20 without a unit. The pinned
+KLayout derivation applies 10 um erosion and expansion to identify empty
+gaps at least 20 um wide; the package uses that linear reading for the
+nearby-row checks.
 
 ### flagged
 
@@ -20690,44 +20819,6 @@ All required areas: dummy COMP fill.
 
 Upstream findings: gf180-dummy-overlap.
 
-#### DCF.8b
-
-Entry: 51_Dummy_COMP_136.csv:22:DCF.8b.
-
-> There must be at least one row of dummy COMP (or substrate tie) between
-> RES_MK layer and the transistor channel active if RES_MK layer's both
-> side (x and y) dimensions are greater than:
-
-Source: 51_Dummy_COMP_136.csv, CSV record 22.
-
-Published figure: 80 um.
-
-Published flags: For DRC.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No intervening row of dummy COMP or
-substrate ties between the large exclusion/inductor/resistor marker and
-active channel is checked. DCF.8b and DCF.11b are marked For DRC in the
-manual; no output implements them.
-
-Deck own: partial. Its limits: Channels beyond the nearest one on each
-side and row continuity remain untested.
-
-- Output: DCF.8b. Source: gf180mcuD/sections/dummy_rows.drc:34.
-
-Deck guidelines: none.
-
-Case remaining_geometry (not_coded): Channels beyond the nearest one on
-each side and row continuity remain untested.
-
-All required layers: COMP (22/0), Poly2 (30/0), RES_MK (110/5).
-
-All required areas: dummy COMP fill.
-
-Upstream findings: gf180-dummy-required-rows.
-
 #### DCF.11a
 
 Entry: 51_Dummy_COMP_136.csv:25:DCF.11a.
@@ -20771,44 +20862,6 @@ All required layers: COMP_Dummy (22/4), NDMY (111/5).
 All required areas: dummy COMP fill.
 
 Upstream findings: gf180-dummy-overlap.
-
-#### DCF.11b
-
-Entry: 51_Dummy_COMP_136.csv:26:DCF.11b.
-
-> There must be at least one row of dummy COMP (or substrate tie) between
-> NDMY layer and the transistor channel active if NDMY layer's both side
-> (x and y) dimensions are greater than:
-
-Source: 51_Dummy_COMP_136.csv, CSV record 26.
-
-Published figure: 80 um.
-
-Published flags: For DRC.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No intervening row of dummy COMP or
-substrate ties between the large exclusion/inductor/resistor marker and
-active channel is checked. DCF.8b and DCF.11b are marked For DRC in the
-manual; no output implements them.
-
-Deck own: partial. Its limits: Channels beyond the nearest one on each
-side and row continuity remain untested.
-
-- Output: DCF.11b. Source: gf180mcuD/sections/dummy_rows.drc:36.
-
-Deck guidelines: none.
-
-Case remaining_geometry (not_coded): Channels beyond the nearest one on
-each side and row continuity remain untested.
-
-All required layers: COMP (22/0), Poly2 (30/0), NDMY (111/5).
-
-All required areas: dummy COMP fill.
-
-Upstream findings: gf180-dummy-required-rows.
 
 #### DCF.12
 
@@ -31220,8 +31273,11 @@ Source: 13_Nwell31.csv, CSV record 11.
 
 Published flags: *.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/guideline_test.py::test_pl3b_field_slot,
+gf180mcuD/guideline_test.py::test_pl3b_compound_mv_boundary.
 
 Deck klayout_drc: none. Its limits: not coded (LVS marking)
 
@@ -31247,7 +31303,8 @@ Scope: The resistor model is named nwell in
 analog/model_parameters/LV/tables_clear/25_Resistor_Models.csv and
 sm141064.spice.
 
-Interpretation: on GF's 'Rules not coded' list (drm_16)
+Interpretation: on GF's 'Rules not coded' list (drm_16). The gate gap must
+cross COMP; a field slot in a connected U is outside the pictured rule.
 
 #### DF.15a
 
@@ -33731,44 +33788,6 @@ All required layers: COMP_Dummy (22/4).
 All required areas: dummy COMP fill.
 
 Upstream findings: gf180-dummy-shapes.
-
-#### DCF.13
-
-Entry: 51_Dummy_COMP_136.csv:28:DCF.13.
-
-> Dummy COMP should not exist under IND_MK layer There must be at least
-> one row of dummy COMP (or substrate tie) between IND_MK layer and the
-> transistor channel active if IND_MK layer's both side (x and y)
-> dimensions are greater than:
-
-Source: 51_Dummy_COMP_136.csv, CSV record 28.
-
-Published figure: 80 um.
-
-Published flags: .
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No intervening row of dummy COMP or
-substrate ties between the large exclusion/inductor/resistor marker and
-active channel is checked. DCF.8b and DCF.11b are marked For DRC in the
-manual; no output implements them.
-
-Deck own: none.
-
-Deck guidelines: none.
-
-Case unchecked_geometry (not_coded): No intervening row of dummy COMP or
-substrate ties between the large exclusion/inductor/resistor marker and
-active channel is checked. DCF.8b and DCF.11b are marked For DRC in the
-manual; no output implements them.
-
-All required layers: IND_MK (151/5).
-
-All required areas: dummy COMP fill.
-
-Upstream findings: gf180-dummy-required-rows.
 
 #### DPF.12
 
@@ -37547,6 +37566,8 @@ Evidence: source reading, high confidence; followed up. Rule fixtures are
 referenced below.
 
 Fixture references:
+gf180mcuD/guideline_test.py::test_sh3_end_width_invariance,
+gf180mcuD/guideline_test.py::test_sh3_far_step,
 gf180mcuD/guideline_test.py::test_sh3_sh4_sh6_memory_mark_exceptions.
 
 Deck klayout_drc: none. Its limits: The configured deck does not implement
@@ -37555,17 +37576,18 @@ part of the manual; no unstated numerical threshold is inferred.
 
 Deck own: none.
 
-Deck guidelines: partial. Its limits: Other asymmetric COMP/Poly2
-crossings outside a concave shoulder remain a visual guideline.
+Deck guidelines: full.
 
-- Output: SH.3. Source: gf180mcuD/guideline_sections/shapes.drc:13.
-
-Case remaining_geometry (not_coded): Other asymmetric COMP/Poly2 crossings
-outside a concave shoulder remain a visual guideline.
+- Output: SH.3. Source: gf180mcuD/guideline_sections/shapes.drc:62.
 
 All required layers: COMP (22/0), Poly2 (30/0).
 
 All required areas: DFM shape/pattern guideline.
+
+Interpretation: Figure sh3.png has COMP on both sides of the gate, with
+unequal transverse extents. A gate at a COMP end is outside that figure.
+The deck samples each side through 0.5 um beyond the gate to find a nearby
+step and takes the crossing direction from Poly2's passage through COMP.
 
 #### SH.4; lines 27-27
 
@@ -37596,13 +37618,9 @@ part of the manual; no unstated numerical threshold is inferred.
 
 Deck own: none.
 
-Deck guidelines: partial. Its limits: A taper whose intersection is
-orthogonal after clipping remains a visual guideline.
+Deck guidelines: full.
 
-- Output: SH.4. Source: gf180mcuD/guideline_sections/shapes.drc:18.
-
-Case remaining_geometry (not_coded): A taper whose intersection is
-orthogonal after clipping remains a visual guideline.
+- Output: SH.4. Source: gf180mcuD/guideline_sections/shapes.drc:67.
 
 All required layers: COMP (22/0), Poly2 (30/0).
 
@@ -37637,13 +37655,15 @@ part of the manual; no unstated numerical threshold is inferred.
 
 Deck own: none.
 
-Deck guidelines: partial. Its limits: U shapes with shorter arms, a mouth
-at least 1 um wide, or shallow Y remain visual guidelines.
+Deck guidelines: partial. Its limits: The SH.6 figure does not distinguish
+a shallow U from a short boundary jog; those forms remain outside the
+pictured selector.
 
-- Output: SH.6. Source: gf180mcuD/guideline_sections/shapes.drc:72.
+- Output: SH.6. Source: gf180mcuD/guideline_sections/shapes.drc:124.
 
-Case remaining_geometry (not_coded): U shapes with shorter arms, a mouth
-at least 1 um wide, or shallow Y remain visual guidelines.
+Case remaining_geometry (no_figure): The SH.6 figure does not distinguish
+a shallow U from a short boundary jog; those forms remain outside the
+pictured selector.
 
 All required layers: COMP (22/0).
 
@@ -37667,8 +37687,10 @@ does not state that purpose.
 
 Source: drm_05_1.rst, SH.7; lines 48-48.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/guideline_test.py::test_sh7_one_arm.
 
 Deck klayout_drc: none. Its limits: The configured deck does not implement
 this qualitative shape/pattern preference. The cited illustration remains
@@ -37676,17 +37698,18 @@ part of the manual; no unstated numerical threshold is inferred.
 
 Deck own: none.
 
-Deck guidelines: partial. Its limits: Open COMP loops forming transistors
-remain a visual guideline.
+Deck guidelines: full.
 
-- Output: SH.7. Source: gf180mcuD/guideline_sections/shapes.drc:77.
-
-Case remaining_geometry (not_coded): Open COMP loops forming transistors
-remain a visual guideline.
+- Output: SH.7. Source: gf180mcuD/guideline_sections/shapes.drc:170.
 
 All required layers: COMP (22/0), Poly2 (30/0).
 
 All required areas: DFM shape/pattern guideline.
+
+Interpretation: Figure sh7.png shows a closed COMP ring with four gate
+crossings. The deck checks that ring and the analogous open U only when
+gates cross both arms and the floor; three gates on one arm do not match
+the figure.
 
 #### SH.8; lines 55-55
 
@@ -37705,8 +37728,10 @@ does not state that purpose.
 
 Source: drm_05_1.rst, SH.8; lines 55-55.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/guideline_test.py::test_sh8_minimum_tab_cap.
 
 Deck klayout_drc: none. Its limits: The configured deck does not implement
 this qualitative shape/pattern preference. The cited illustration remains
@@ -37714,17 +37739,23 @@ part of the manual; no unstated numerical threshold is inferred.
 
 Deck own: none.
 
-Deck guidelines: partial. Its limits: Diagonal and wider contact
-appendices remain a visual guideline.
+Deck guidelines: partial. Its limits: The SH.8 figure shows only an
+orthogonal contact appendix; it gives no boundary for diagonal spurs.
 
-- Output: SH.8. Source: gf180mcuD/guideline_sections/shapes.drc:114.
+- Output: SH.8. Source: gf180mcuD/guideline_sections/shapes.drc:207.
 
-Case remaining_geometry (not_coded): Diagonal and wider contact appendices
-remain a visual guideline.
+Case remaining_geometry (no_figure): The SH.8 figure shows only an
+orthogonal contact appendix; it gives no boundary for diagonal spurs.
 
 All required layers: COMP (22/0), Contact (33/0).
 
 All required areas: DFM shape/pattern guideline.
+
+Interpretation: Figure sh8.png shows a minimum-rule orthogonal tab. The
+deck reads a 0.36 to 0.50 um neck: 0.36 um is a 0.22 um contact with
+CO.4's 0.07 um enclosure on each side; 0.50 um is the package's own upper
+cap, not a manual figure. A wider tab is outside that pictured
+minimum-rule form.
 
 #### SH.9; lines 62-62
 
@@ -37744,8 +37775,12 @@ Purpose matching_variation: stated; manual phrase: matched pair
 
 Source: drm_05_1.rst, SH.9; lines 62-62.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references:
+gf180mcuD/guideline_test.py::test_sh9_type_c_contact_column,
+gf180mcuD/guideline_test.py::test_sh9_types_a_b_contact_step.
 
 Deck klayout_drc: none. Its limits: The configured deck does not implement
 this qualitative shape/pattern preference. The cited illustration remains
@@ -37753,23 +37788,26 @@ part of the manual; no unstated numerical threshold is inferred.
 
 Deck own: none.
 
-Deck guidelines: partial. Its limits: The coded concave-corner proxy is
-broader than the illustrated contacted sections; straight resistor
-sections with misplaced contacts remain a visual guideline.
+Deck guidelines: partial. Its limits: Which contacted heads belong to
+separate resistor devices, and whether they share a net, require device
+identities and net connectivity absent from GDS.
 
-- Output: SH.9. Source: gf180mcuD/guideline_sections/shapes.drc:121.
+- Output: SH.9. Source: gf180mcuD/guideline_sections/shapes.drc:245.
 
-Case remaining_geometry (not_coded): The coded concave-corner proxy is
-broader than the illustrated contacted sections; straight resistor
-sections with misplaced contacts remain a visual guideline.
+Case resistor_device_context (not_geometric): Which contacted heads belong
+to separate resistor devices, and whether they share a net, require device
+identities and net connectivity absent from GDS.
 
 All required layers: COMP (22/0), Poly2 (30/0), RES_MK (110/5).
 
 All required areas: DFM shape/pattern guideline.
 
-Interpretation: The own check reads SH.9 more broadly than the figure: a
-concave resistor-body corner is a proxy for a stepped section even without
-contacts. The figure gives no measurable section boundary.
+Interpretation: Figure sh9.png shows types a/b as a contacted width step
+and type c as a contact column that does not span a head. The guideline
+deck checks the geometric width step and contact-column reach on Poly2
+resistor bodies. A concave corner remains a broader proxy, even without
+contacts. Whether two contacted heads belong to separate devices or nets
+needs circuit device-recognition and LVS context outside GDS.
 
 #### DMF.1; lines 4-4
 
@@ -38058,48 +38096,51 @@ part of the manual; no unstated numerical threshold is inferred.
 
 Deck own: none.
 
-Deck guidelines: partial. Its limits: The actual line width relative to
-its landing pad remains a visual guideline.
+Deck guidelines: partial. Its limits: The DMF.5 figure shows a straight
+end landing; it gives no boundary for branched or oblique terminals.
 
 - Output: DMF.5_Contact_Poly2. Source:
-gf180mcuD/guideline_sections/dmf5.drc:67.
+gf180mcuD/guideline_sections/dmf5.drc:70.
 
 - Output: DMF.5_Via1_Metal1. Source:
-gf180mcuD/guideline_sections/dmf5.drc:67.
+gf180mcuD/guideline_sections/dmf5.drc:70.
 
 - Output: DMF.5_Via1_Metal2. Source:
-gf180mcuD/guideline_sections/dmf5.drc:67.
+gf180mcuD/guideline_sections/dmf5.drc:70.
 
 - Output: DMF.5_Via2_Metal2. Source:
-gf180mcuD/guideline_sections/dmf5.drc:67.
+gf180mcuD/guideline_sections/dmf5.drc:70.
 
 - Output: DMF.5_Via2_Metal3. Source:
-gf180mcuD/guideline_sections/dmf5.drc:67.
+gf180mcuD/guideline_sections/dmf5.drc:70.
 
 - Output: DMF.5_Via3_Metal3. Source:
-gf180mcuD/guideline_sections/dmf5.drc:67.
+gf180mcuD/guideline_sections/dmf5.drc:70.
 
 - Output: DMF.5_Via3_Metal4. Source:
-gf180mcuD/guideline_sections/dmf5.drc:67.
+gf180mcuD/guideline_sections/dmf5.drc:70.
 
 - Output: DMF.5_Via4_Metal4. Source:
-gf180mcuD/guideline_sections/dmf5.drc:67.
+gf180mcuD/guideline_sections/dmf5.drc:70.
 
 - Output: DMF.5_Via4_Metal5. Source:
-gf180mcuD/guideline_sections/dmf5.drc:67.
+gf180mcuD/guideline_sections/dmf5.drc:70.
 
-Case remaining_geometry (not_coded): The actual line width relative to its
-landing pad remains a visual guideline.
+Case other_terminal_forms (no_figure): The DMF.5 figure shows a straight
+end landing; it gives no boundary for branched or oblique terminals.
 
 All required areas: DFM shape/pattern guideline.
 
 At least one of: Contact (33/0), Via1 (35/0), Via2 (38/0), Via3 (40/0),
 Via4 (41/0).
 
-Interpretation: The manual figure gives no numerical end reach. The
-package requires the connected conductor to terminate within 0.150 um
-beyond the cut across a 1.000 um lateral corridor; other terminal forms
-remain a visual reading.
+Interpretation: Figure dmf5.png shows an end landing on a line narrower
+than its pad. The package checks lines at most twice the cut width: for a
+wider line with a centred 260 nm Via1 cut, metal extends more than 130 nm
+beyond each cut edge, versus the pictured pad's 60 nm beyond that same
+edge. A still wider pad adds no benefit shown by the figure. The conductor
+ends within 0.150 um of the cut across a 1.000 um corridor; branched or
+oblique terminals remain outside this selector.
 
 #### DMF.6; lines 46-46
 
@@ -40039,8 +40080,12 @@ Purpose matching_variation: stated; manual phrase: matched pair
 
 Source: drm_05_1.rst, SH.9; lines 62-62.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references:
+gf180mcuD/guideline_test.py::test_sh9_type_c_contact_column,
+gf180mcuD/guideline_test.py::test_sh9_types_a_b_contact_step.
 
 Deck klayout_drc: none. Its limits: The configured deck does not implement
 this qualitative shape/pattern preference. The cited illustration remains
@@ -40048,23 +40093,26 @@ part of the manual; no unstated numerical threshold is inferred.
 
 Deck own: none.
 
-Deck guidelines: partial. Its limits: The coded concave-corner proxy is
-broader than the illustrated contacted sections; straight resistor
-sections with misplaced contacts remain a visual guideline.
+Deck guidelines: partial. Its limits: Which contacted heads belong to
+separate resistor devices, and whether they share a net, require device
+identities and net connectivity absent from GDS.
 
-- Output: SH.9. Source: gf180mcuD/guideline_sections/shapes.drc:121.
+- Output: SH.9. Source: gf180mcuD/guideline_sections/shapes.drc:245.
 
-Case remaining_geometry (not_coded): The coded concave-corner proxy is
-broader than the illustrated contacted sections; straight resistor
-sections with misplaced contacts remain a visual guideline.
+Case resistor_device_context (not_geometric): Which contacted heads belong
+to separate resistor devices, and whether they share a net, require device
+identities and net connectivity absent from GDS.
 
 All required layers: COMP (22/0), Poly2 (30/0), RES_MK (110/5).
 
 All required areas: DFM shape/pattern guideline.
 
-Interpretation: The own check reads SH.9 more broadly than the figure: a
-concave resistor-body corner is a proxy for a stepped section even without
-contacts. The figure gives no measurable section boundary.
+Interpretation: Figure sh9.png shows types a/b as a contacted width step
+and type c as a contact column that does not span a head. The guideline
+deck checks the geometric width step and contact-column reach on Poly2
+resistor bodies. A concave corner remains a broader proxy, even without
+contacts. Whether two contacted heads belong to separate devices or nets
+needs circuit device-recognition and LVS context outside GDS.
 
 #### DFM.10; lines 74-74
 
@@ -40499,15 +40547,11 @@ Deck klayout_drc: none. Its limits: not coded (guideline)
 
 Deck own: none.
 
-Deck guidelines: partial. Its limits: Spaces between gates on compound
-COMP polygons remain untested.
+Deck guidelines: full.
 
-- Output: PL.3b_LV. Source: gf180mcuD/guideline_sections/pl3b.drc:7.
+- Output: PL.3b_LV. Source: gf180mcuD/guideline_sections/pl3b.drc:27.
 
-- Output: PL.3b_MV. Source: gf180mcuD/guideline_sections/pl3b.drc:9.
-
-Case remaining_geometry (not_coded): Spaces between gates on compound COMP
-polygons remain untested.
+- Output: PL.3b_MV. Source: gf180mcuD/guideline_sections/pl3b.drc:29.
 
 All required layers: COMP (22/0), Poly2 (30/0).
 
@@ -40781,15 +40825,11 @@ Deck klayout_drc: none. Its limits: not coded (guideline)
 
 Deck own: none.
 
-Deck guidelines: partial. Its limits: Spaces between gates on compound
-COMP polygons remain untested.
+Deck guidelines: full.
 
-- Output: PL.3b_LV. Source: gf180mcuD/guideline_sections/pl3b.drc:7.
+- Output: PL.3b_LV. Source: gf180mcuD/guideline_sections/pl3b.drc:27.
 
-- Output: PL.3b_MV. Source: gf180mcuD/guideline_sections/pl3b.drc:9.
-
-Case remaining_geometry (not_coded): Spaces between gates on compound COMP
-polygons remain untested.
+- Output: PL.3b_MV. Source: gf180mcuD/guideline_sections/pl3b.drc:29.
 
 All required layers: COMP (22/0), Poly2 (30/0).
 
@@ -40961,7 +41001,7 @@ Deck own: none.
 
 Deck guidelines: full.
 
-- Output: SH.5. Source: gf180mcuD/guideline_sections/shapes.drc:34.
+- Output: SH.5. Source: gf180mcuD/guideline_sections/shapes.drc:83.
 
 All required layers: COMP (22/0), Poly2 (30/0).
 

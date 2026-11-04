@@ -9,13 +9,11 @@ rules {
       answer: "Has: the rows\' shared regions, 0.52 µm with a contact between each two gates (`source_drain`, mos.py)"
     }
     check {
-      answer: "Has in part: the package guideline deck checks spacing of straight gates (!360, moved in !366); G1 remains for compound COMP polygons."
+      answer: "Has: the package guideline deck checks gate spacing on both straight and compound COMP polygons."
       refs { ledger_key: "16_Poly2_42.csv:7:PL.3b" }
-      later_steps: "G1"
     }
     outcome {
       answer: "No: nothing gives how a region\'s sheet resistance rises as the space between its gates shrinks; G1\'s check holds the space"
-      later_steps: "G1"
     }
   }
   source_quote: "Poly2 Space on COMP for low active sheet resistivity (guideline)"
@@ -729,9 +727,8 @@ rules {
       answer: "Has: the rows share diffusion only between groups of one finger width (`mos_row`); a block\'s own `Layout.add` could draw otherwise"
     }
     check {
-      answer: "Has in part: the package\'s shape checks landed in !360; G14 remains for the uncoded geometries. The package guideline deck checks this guideline in part; the ledger indexes its remaining cases."
+      answer: "Has: the package guideline deck checks unequal COMP extents on the two sides of a gate, including compound COMP."
       refs { ledger_key: "drm_05_1.rst:20:prose" }
-      later_steps: "G14"
     }
     outcome {
       answer: "No: lithography, as the legend\'s; the models take W as drawn"
@@ -749,9 +746,8 @@ rules {
       answer: "Has: the rows\' rectangles; a step at a gate only by `Layout.add`"
     }
     check {
-      answer: "Has in part: the package\'s shape checks landed in !360; G14 remains for the uncoded geometries. The package guideline deck checks this guideline in part; the ledger indexes its remaining cases."
+      answer: "Has: the package guideline deck checks tapered edges within the COMP/Poly2 intersection."
       refs { ledger_key: "drm_05_1.rst:27:prose" }
-      later_steps: "G14"
     }
     outcome { answer: "No: as SH.3" }
   }
@@ -784,9 +780,8 @@ rules {
       answer: "Has: the rows draw each run of diffusion and each tap as a rectangle; rectangles of `Layout.add` could merge into a U"
     }
     check {
-      answer: "Has in part: the package\'s shape checks landed in !360; G14 remains for the uncoded geometries. The package guideline deck checks this guideline in part; the ledger indexes its remaining cases."
+      answer: "Has in part: the package guideline deck checks pictured U notches at any mouth width; shallow U forms remain in the ledger."
       refs { ledger_key: "drm_05_1.rst:41:prose" }
-      later_steps: "G14"
     }
     outcome { answer: "No: yield" }
   }
@@ -795,18 +790,17 @@ rules {
 rules {
   id: "SH.7"
   source: "ic/ledare/docs/proposals/pdk_rules.md:970"
-  words: "No L- or T-shaped COMP forming transistors, \"more importantly when X and /or Y dimensions are less than 5um\""
+  words: "Avoid the pictured closed COMP ring forming transistors, more importantly when X or Y is less than 5 um"
   parts {
     intent { answer: "All" }
     technique { answer: "Has: as SH.3" }
     check {
-      answer: "Has in part: the package\'s shape checks landed in !360; G14 remains for the uncoded geometries. The package guideline deck checks this guideline in part; the ledger indexes its remaining cases."
+      answer: "Has: the package guideline deck checks the pictured closed ring and an analogous open U with a gate on each arm and the floor."
       refs { ledger_key: "drm_05_1.rst:48:prose" }
-      later_steps: "G14"
     }
     outcome { answer: "No: as SH.3" }
   }
-  source_quote: "No L- or T-shaped COMP forming transistors, \"more importantly when X and /or Y dimensions are less than 5um\""
+  source_quote: "Avoid the pictured closed COMP ring forming transistors, more importantly when X or Y is less than 5 um"
 }
 rules {
   id: "SH.8"
@@ -818,9 +812,8 @@ rules {
       answer: "Has: the rows\' contacts stand in their source and drain regions, and taps are rows of their own"
     }
     check {
-      answer: "Has in part: the package\'s shape checks landed in !360; G14 remains for the uncoded geometries. The package guideline deck checks this guideline in part; the ledger indexes its remaining cases."
+      answer: "Has in part: the package guideline deck checks orthogonal contact appendices with a 0.36 to 0.50 um neck; diagonal appendices remain in the ledger."
       refs { ledger_key: "drm_05_1.rst:55:prose" }
-      later_steps: "G14"
     }
     outcome { answer: "No: yield" }
   }
@@ -836,9 +829,9 @@ rules {
       answer: "Has: each strip has heads of its own, contacted across its width, \"one slot, or as many squares as fit\" (passives.py)"
     }
     check {
-      answer: "Has in part: the package\'s shape checks landed in !360; G14 remains for the uncoded geometries. The package guideline deck checks this guideline in part; the ledger indexes its remaining cases."
+      answer: "Has in part: the package guideline deck checks width steps and incomplete contact columns. G27 must identify separate resistor devices, their heads and nets for the remaining forms."
       refs { ledger_key: "drm_05_1.rst:62:prose" }
-      later_steps: "G14"
+      later_steps: "G27"
     }
     outcome { answer: "Has: the models\' heads (`heads_in_model`)" }
   }
@@ -946,13 +939,12 @@ rules {
   parts {
     intent { answer: "All" }
     technique {
-      answer: "Has in part: the rows\' heads are poly pads wider than the gates. G13 draws end pads by default where room allows, unless a block states an opt-out"
+      answer: "Has in part: the rows\' heads are poly pads wider than the gates. G13 draws end pads by default for lines at most twice the cut width where room allows, unless a block states an opt-out"
       later_steps: "G13"
     }
     check {
-      answer: "Has in part: the package guideline deck checks cut-pad geometry (!366). G14 checks that each pad is wider than its line by the cut\'s PDK enclosure on each side; the ledger case answers that remainder. Sign-off rates a block\'s opt-out Not OK and names its reason."
+      answer: "Has in part: the package guideline deck checks the cut-pad excess on end landings for lines at most twice the cut width. The figure does not ask for a wider pad on wider lines; branched or oblique terminals remain outside the selector."
       refs { ledger_key: "drm_05_2.rst:39:prose" }
-      later_steps: "G14"
     }
     outcome { answer: "No: yield" }
   }
@@ -1738,9 +1730,8 @@ rules {
       later_steps: "G26"
     }
     check {
-      answer: "Has in part: the package checks the nearest channel on each side (!360); G26 remains for farther channels and row continuity."
+      answer: "Has: the package checks every marker/channel pair and requires one continuous dummy COMP or contacted tie row across the channel."
       refs { ledger_key: "51_Dummy_COMP_136.csv:22:DCF.8b" }
-      later_steps: "G26"
     }
     outcome { answer: "No: as DE.1\'s" }
   }
@@ -1757,9 +1748,8 @@ rules {
       later_steps: "G26"
     }
     check {
-      answer: "Has in part: the package checks the nearest channel on each side (!360); G26 remains for farther channels and row continuity."
+      answer: "Has: the package checks every marker/channel pair and requires one continuous dummy COMP or contacted tie row across the channel."
       refs { ledger_key: "51_Dummy_COMP_136.csv:26:DCF.11b" }
-      later_steps: "G26"
     }
     outcome { answer: "No: as DE.1\'s" }
   }
@@ -5679,20 +5669,6 @@ rules {
       absent {
         reason: "The descriptor cannot draw every feature this case needs."
         layers { name: "COMP_Dummy" gds_layer: 22 gds_datatype: 4 }
-        layers { name: "IND_MK" gds_layer: 151 gds_datatype: 5 }
-      }
-    }
-  }
-}
-rules {
-  id: "DCF.13"
-  source: "51_Dummy_COMP_136.csv:28:DCF.13"
-  ledger_case {
-    key: "51_Dummy_COMP_136.csv:28:DCF.13"
-    name: "unchecked_geometry"
-    whole {
-      absent {
-        reason: "The descriptor lacks a prerequisite of this rule."
         layers { name: "IND_MK" gds_layer: 151 gds_datatype: 5 }
       }
     }
@@ -12482,15 +12458,6 @@ rules {
   }
 }
 rules {
-  id: "PL.3b"
-  source: "16_Poly2_42.csv:7:PL.3b"
-  ledger_case {
-    key: "16_Poly2_42.csv:7:PL.3b"
-    name: "remaining_geometry"
-    not_yet: "G1"
-  }
-}
-rules {
   id: "PRES.9"
   source: "33_ANALOG_DEVICE1_80.csv:10:PRES.9a"
   ledger_case {
@@ -12509,62 +12476,13 @@ rules {
   }
 }
 rules {
-  id: "DCF.8b"
-  source: "51_Dummy_COMP_136.csv:22:DCF.8b"
-  ledger_case {
-    key: "51_Dummy_COMP_136.csv:22:DCF.8b"
-    name: "remaining_geometry"
-    not_yet: "G26"
-  }
-}
-rules {
-  id: "DCF.11b"
-  source: "51_Dummy_COMP_136.csv:26:DCF.11b"
-  ledger_case {
-    key: "51_Dummy_COMP_136.csv:26:DCF.11b"
-    name: "remaining_geometry"
-    not_yet: "G26"
-  }
-}
-rules {
-  id: "PL.3b"
-  source: "70_not_coded_rules_187.csv:8:PL.3b"
-  ledger_case {
-    key: "70_not_coded_rules_187.csv:8:PL.3b"
-    name: "remaining_geometry"
-    not_yet: "G1"
-  }
-}
-rules {
-  source: "drm_05_1.rst:20:prose"
-  ledger_case {
-    key: "drm_05_1.rst:20:prose"
-    name: "remaining_geometry"
-    not_yet: "G14"
-  }
-}
-rules {
-  source: "drm_05_1.rst:27:prose"
-  ledger_case {
-    key: "drm_05_1.rst:27:prose"
-    name: "remaining_geometry"
-    not_yet: "G14"
-  }
-}
-rules {
   source: "drm_05_1.rst:41:prose"
   ledger_case {
     key: "drm_05_1.rst:41:prose"
     name: "remaining_geometry"
-    not_yet: "G14"
-  }
-}
-rules {
-  source: "drm_05_1.rst:48:prose"
-  ledger_case {
-    key: "drm_05_1.rst:48:prose"
-    name: "remaining_geometry"
-    not_yet: "G14"
+    whole {
+      unchecked: "No Ledare check closes this package case: The SH.6 figure does not distinguish a shallow U from a short boundary jog; the package selector leaves those forms for visual review."
+    }
   }
 }
 rules {
@@ -12572,15 +12490,17 @@ rules {
   ledger_case {
     key: "drm_05_1.rst:55:prose"
     name: "remaining_geometry"
-    not_yet: "G14"
+    whole {
+      unchecked: "No Ledare check closes this package case: The SH.8 figure shows only an orthogonal contact appendix; it gives no boundary for diagonal spurs."
+    }
   }
 }
 rules {
   source: "drm_05_1.rst:62:prose"
   ledger_case {
     key: "drm_05_1.rst:62:prose"
-    name: "remaining_geometry"
-    not_yet: "G14"
+    name: "resistor_device_context"
+    not_yet: "G27"
   }
 }
 rules {
@@ -12629,8 +12549,10 @@ rules {
   source: "drm_05_2.rst:39:prose"
   ledger_case {
     key: "drm_05_2.rst:39:prose"
-    name: "remaining_geometry"
-    not_yet: "G14"
+    name: "other_terminal_forms"
+    whole {
+      unchecked: "No Ledare check closes this package case: The DMF.5 figure shows a straight end landing; it gives no boundary for branched or oblique terminals."
+    }
   }
 }
 rules {
@@ -13412,7 +13334,7 @@ rules {
       answer: "The package reads the layout geometry with its configured decks."
     }
     check {
-      answer: "Has in part: the package guideline deck checks geometry; its remaining cases have separate index answers."
+      answer: "Has: the package guideline deck checks the selected geometry."
       refs { ledger_key: "70_not_coded_rules_187.csv:8:PL.3b" }
     }
     outcome {
@@ -13656,7 +13578,7 @@ rules {
       answer: "The package reads the layout geometry with its configured decks."
     }
     check {
-      answer: "Has in part: the package guideline deck checks geometry; its remaining cases have separate index answers."
+      answer: "Has: the package guideline deck checks the selected geometry."
       refs { ledger_key: "drm_05_1.rst:20:prose" }
     }
     outcome {
@@ -13682,7 +13604,7 @@ rules {
       answer: "The package reads the layout geometry with its configured decks."
     }
     check {
-      answer: "Has in part: the package guideline deck checks geometry; its remaining cases have separate index answers."
+      answer: "Has: the package guideline deck checks the selected geometry."
       refs { ledger_key: "drm_05_1.rst:27:prose" }
     }
     outcome {
@@ -13756,7 +13678,7 @@ rules {
       answer: "The package reads the layout geometry with its configured decks."
     }
     check {
-      answer: "Has in part: the package guideline deck checks geometry; its remaining cases have separate index answers."
+      answer: "Has: the package guideline deck checks the pictured closed ring and an analogous open U."
       refs { ledger_key: "drm_05_1.rst:48:prose" }
     }
     outcome {

@@ -2,11 +2,12 @@
 # check_built is about Ledare's drawable layers and classes.
 steps {
   id: "G1"
-  work: "The package's PL.3b check of straight gates landed in !360 and moved to the guideline deck in !366. G1 remains for compound COMP polygons; the rows draw 0.52 µm today."
+  work: "The package's PL.3b check of straight gates landed in !360 and moved to the guideline deck in !366. It now checks compound COMP polygons too; the rows draw 0.52 µm today."
   owner: "ic/drc"
-  check_built: false
+  check_built: true
   built_parts { work: "PL.3b spacing on straight gates" mr: "!360" }
   built_parts { work: "PL.3b as a guideline-deck check" mr: "!366" }
+  built_parts { work: "PL.3b spacing on compound COMP" mr: "!385" }
 }
 steps {
   id: "G2"
@@ -76,13 +77,13 @@ steps {
 }
 steps {
   id: "G13"
-  work: "Relaxed width, space, enclosure and end cap where Ledare's measure finds room, on by default. Ledare reads the PDK's 5.3 item 2 range of 10 % to 20 % at its lower end, rounded to the grid, for 5.3's items and derives its own figures for DFM.2, DMF.6, DFM.7, DFM.8 and DFM.11. For DFM.11, G13 supplies Ledare's farther-apart spacing figure and G14 checks other gate topologies. DMF.5 joins G13: each cut gets an end pad wider than its line by that cut's PDK enclosure on each side. A block may state an opt-out technique with a reason; the check counts its findings and the Guidelines line rates Not OK, naming \"Accepts ... (count): <why>\" as G8 does. Covered findings do not fail the block; a finding covered by neither an opt-out nor a decline does. A decline remains Not OK with its reason. Its spaces of 5.3 item 2 hold 5.3 item 6 too: lines spread apart where room allows, and a Guidelines check of runs that stay parallel at the least space beyond a length of Ledare's, which the sign-off names as Ledare's. The MR that builds G13 records its decision in decisions/"
+  work: "Relaxed width, space, enclosure and end cap where Ledare's measure finds room, on by default. Ledare reads the PDK's 5.3 item 2 range of 10 % to 20 % at its lower end, rounded to the grid, for 5.3's items and derives its own figures for DFM.2, DMF.6, DFM.7, DFM.8 and DFM.11. For DFM.11, G13 supplies Ledare's farther-apart spacing figure and G14 checks other gate topologies. DMF.5 joins G13 for lines at most twice the cut width: each cut gets an end pad wider than its line by that cut's PDK enclosure on each side. A block may state an opt-out technique with a reason; the check counts its findings and the Guidelines line rates Not OK, naming \"Accepts ... (count): <why>\" as G8 does. Covered findings do not fail the block; a finding covered by neither an opt-out nor a decline does. A decline remains Not OK with its reason. Its spaces of 5.3 item 2 hold 5.3 item 6 too: lines spread apart where room allows, and a Guidelines check of runs that stay parallel at the least space beyond a length of Ledare's, which the sign-off names as Ledare's. The MR that builds G13 records its decision in decisions/"
   owner: "ic/ledare"
   check_built: false
 }
 steps {
   id: "G14"
-  work: "The package's shape checks landed in !360 and moved to its guideline deck in !366. DMF.5's geometric part is built there too; its line-width preference and other uncoded shape guidance remain, including DMF.1's other bus geometries and DFM.11's other gate topologies. G13 supplies DFM.11's farther-apart spacing figure. Draft !361 is closed. G13 draws DMF.5's end pads; G14 checks them."
+  work: "The package's shape checks landed in !360 and moved to its guideline deck in !366. D7 adds unequal COMP extents, broad U mouths, the pictured open transistor loop, small orthogonal contact appendices, SH.9's geometric contact-column form, and DMF.5's narrow-line pad excess. DMF.1's other bus geometries and DFM.11's other gate topologies still name G14, so its check remains open. SH.9's device and net context belongs to G27. The ledger names visual forms outside the pictured selectors. G13 draws DMF.5's end pads within the same narrow-line scope and supplies DFM.11's farther-apart spacing figure."
   owner: "ic/drc"
   check_built: false
   built_parts { work: "G14 shape checks, excluding DMF.5" mr: "!360" }
@@ -91,6 +92,10 @@ steps {
     mr: "!366"
   }
   built_parts { work: "DMF.5 cut-pad geometry as a guideline" mr: "!366" }
+  built_parts {
+    work: "SH.3, SH.4, SH.6 to SH.9 shapes and DMF.5 narrow-line pads"
+    mr: "!385"
+  }
 }
 steps {
   id: "G15"
@@ -162,10 +167,14 @@ steps {
 }
 steps {
   id: "G26"
-  work: "The package's nearest-side checks for DCF.8b and DCF.11b landed in !360. G26 remains for farther channels, row continuity, and the rows' drawing of a missing row."
-  owner: "ic/drc"
-  check_built: false
+  work: "The package's nearest-side checks for DCF.8b and DCF.11b landed in !360. D7 checks channels within the DCF.1a 20 um fill gap and row coverage that permits DCF.2a's 3 um dummy-COMP pitch. The rows' drawing of a missing row remains Ledare technique work."
+  owner: "ic/ledare"
+  check_built: true
   built_parts { work: "DCF.8b and DCF.11b nearest-side checks" mr: "!360" }
+  built_parts {
+    work: "DCF.8b and DCF.11b farther channels and row continuity"
+    mr: "!385"
+  }
 }
 steps {
   id: "D3"
@@ -205,7 +214,7 @@ steps {
 }
 steps {
   id: "G27"
-  work: "What a device's class implies, from the circuit: Ledare's extraction tested against SkyWater's extraction rules (rcx), each held or naming the reader that Ledare lacks; Ledare's LVS against the device-recognition rules of the devices that it draws (GF180MCU's truth table, HRES's Resistor layer, via2's connections, the antenna devices' convention); and each device's W and L against its class's model bins and allowed sizes"
+  work: "What a device's class implies, from the circuit: Ledare's extraction tested against SkyWater's extraction rules (rcx), each held or naming the reader that Ledare lacks; Ledare's LVS against the device-recognition rules of the devices that it draws (GF180MCU's truth table, HRES's Resistor layer, via2's connections, the antenna devices' convention); and each device's W and L against its class's model bins and allowed sizes; SH.9's separate resistor heads and their nets"
   owner: "ic/ledare"
   check_built: false
 }
