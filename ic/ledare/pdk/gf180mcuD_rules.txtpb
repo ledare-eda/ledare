@@ -176,7 +176,7 @@ rules {
       later_steps: "G5"
     }
     outcome {
-      answer: "Has in part: the extraction gives the plates\' coupling to the nets below; the guideline gives no other cause"
+      answer: "Has in part: the extraction gives the plates\' coupling to the nets below. Of another cause: No, the guideline gives none"
     }
   }
   source_quote: "- There cannot be any sensitive matching analog circuitry underneath MIM (Guideline)"
@@ -1130,7 +1130,8 @@ rules {
   words: "\"In applications where DC voltage drops are critical, avoid using narrow poly2 or diffusion lines\""
   parts {
     intent {
-      answer: "Has in part: the symmetry test\'s drops, where a group asks for them"
+      answer: "Has in part: the symmetry test\'s drops, where a group asks for them. Elsewhere: G2, whose check holds every run of poly that carries a DC current, with no statement"
+      later_steps: "G2"
     }
     technique {
       answer: "Has: a device\'s diffusion is its fingers\'; poly carries no wiring but a gate\'s head"
@@ -1140,7 +1141,7 @@ rules {
       later_steps: "G2"
     }
     outcome {
-      answer: "Has in part: the extraction\'s resistances at the nominal sheet resistance; the local increase that it warns of isn\'t modelled"
+      answer: "Has in part: the extraction\'s resistances at the nominal sheet resistance. The local increase that it warns of: No, nothing read gives a model of it"
     }
   }
   source_quote: "\"In applications where DC voltage drops are critical, avoid using narrow poly2 or diffusion lines\""
@@ -1173,7 +1174,8 @@ rules {
     intent { answer: "Has: `Sensitive` and `Aggressor` (intents.md)" }
     technique { answer: "Has: pictures\' spacing and shields" }
     check {
-      answer: "Has in part: `Spec.coupling`\'s limits, from extraction, which hold the coupling that the rule is for; of length itself, none"
+      answer: "Has in part: `Spec.coupling`\'s limits, from extraction, where a block declares them, which hold the coupling that the rule is for. Long parallel runs at the least space: G13, which spreads lines apart where room allows and checks such runs in the Guidelines part, at a figure of Ledare\'s"
+      later_steps: "G13"
     }
     outcome { answer: "Has: the extracted coupling, in the spec after layout" }
   }
@@ -1185,11 +1187,13 @@ rules {
   words: "\"Use top-metal as power supply, ground, and bus signal and global interconnect\""
   parts {
     intent {
-      answer: "Has in part: the ports\' `supply` and `ground` roles, which the schematic states; the top metal\'s use is mostly the chip\'s, whose wiring is global"
+      answer: "Has in part: the ports\' `supply` and `ground` roles, which the schematic states. The rest is the chip\'s: the top metal\'s use for global wiring"
     }
     technique { answer: "Has: pictures choose each run\'s layer" }
     check {
-      answer: "Has in part: what the rule is for, the drops and electromigration, from extraction"
+      answer: "Has in part: the electromigration check, every block\'s, and the drops and the spec\'s measurements after layout where its spec states a limit. A block whose spec states none: G28"
+      refs { check: "electromigration" }
+      later_steps: "G28"
     }
     outcome {
       answer: "Has: the extraction\'s resistance, the drops and the electromigration check"
@@ -1279,7 +1283,7 @@ rules {
       later_steps: "G4"
     }
     outcome {
-      answer: "Has in part: the extraction\'s coupling; stress and passivation aren\'t modelled"
+      answer: "Has in part: the extraction\'s coupling. Stress and passivation: No, nothing read gives a model of them"
     }
   }
   source_quote: "\"Do not allow any unrelated metal/poly2/salicided diffusion routing above or below the precision matching components (resistors, capacitors and transistors)\""
@@ -1294,7 +1298,8 @@ rules {
       answer: "Has: a resistor\'s width, length and strips are parameters"
     }
     check {
-      answer: "Has in part: a spec\'s Monte Carlo limits, where a block\'s spec states them, which price a resistor\'s area by its spread, the voltage divider\'s ratio on both PDKs among them (estimates.md\'s step 2, !323)"
+      answer: "Has in part: a spec\'s Monte Carlo limits, where a block\'s spec states them, which price a resistor\'s area by its spread, the voltage divider\'s ratio on both PDKs among them (estimates.md\'s step 2, !323). A block whose spec states none: G28"
+      later_steps: "G28"
     }
     outcome {
       answer: "sky130A: Has, Monte Carlo varies res_high_po. gf180mcuD: Has, Monte Carlo varies `poly_high` by Ledare\'s estimate (estimates.md\'s step 1a, !319) and `poly_p` by GF\'s own figure (its step 6, !335)"
@@ -1608,7 +1613,7 @@ rules {
       later_steps: "G5"
     }
     outcome {
-      answer: "Has in part: Monte Carlo\'s area scaling; the edges\' variation beyond it isn\'t modelled"
+      answer: "Has in part: Monte Carlo\'s area scaling. The edges\' variation beyond it: No, lithography, as the legend\'s"
     }
   }
   source_quote: "Do not use smallest design rule lines and widths. Minimum device dimensions (L and W) used for matched pair shall be 2 or 3X to the minimum design rules in that technology for those devices."
@@ -1625,14 +1630,15 @@ rules {
   parts {
     intent { answer: "Has: groups at precise" }
     technique {
-      answer: "Has in part: `clear` rows, and `same_metal(..., coverage=\"none\")`, as 5.4 item 3\'s"
+      answer: "Has in part: `clear` rows, and `same_metal(..., coverage=\"none\")`, as 5.4 item 3\'s. Poly, diffusion, what lies under, and passives: G4"
+      later_steps: "G4"
     }
     check {
       answer: "Has in part: \"no unrelated metal\" (precise), other nets\' metal over the gates at most 1 %, a tolerance of Ledare\'s own (`left_out`). Poly, diffusion, what lies under: G4. Passives: G4"
       later_steps: "G4"
     }
     outcome {
-      answer: "Has in part: the extraction\'s coupling; stress and passivation aren\'t modelled"
+      answer: "Has in part: the extraction\'s coupling. Stress and passivation: No, nothing read gives a model of them"
     }
   }
   source_quote: "There shall not be any unrelated (not as a direct part of the device or its direct connection) conductors (metal, poly or salicided diffusion), over or under the matched pair devices."
@@ -1870,7 +1876,7 @@ rules {
     intent { answer: "Has: the spec\'s power limits" }
     technique { answer: "Has: sizes" }
     check {
-      answer: "Has in part: the spec\'s power and energy limits, where a block\'s spec states them"
+      answer: "Has: the spec\'s power limit, which every block\'s spec states (decisions.md, \"What a use requires of a block is data, ...\"); its energy, where the spec states a limit"
     }
     outcome { answer: "Has: the spec\'s energy and power measurements" }
   }
@@ -2567,9 +2573,7 @@ rules {
   ledger_case {
     key: "13_Nwell31.csv:5:NW.2a"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: Both LV and MV spacing results inside YMTP_MK are discarded. Y.NW.2b replaces only different-potential spacing; no YMTP equal-potential replacement check exists."
-    }
+    not_yet: "D11"
   }
 }
 rules {
@@ -2620,9 +2624,7 @@ rules {
   ledger_case {
     key: "14_COMP33_1.csv:14:DF.4d"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: Y.DF.4d allows the YMTP overlap exception. NEO_EE_MK replaces DF.4d only in its published 3.3 V column, but the MV baseline also removes this mark; MV NeoEE-marked NCOMP has no 0.16 um overlap check."
-    }
+    not_yet: "D11"
   }
 }
 rules {
@@ -2668,9 +2670,7 @@ rules {
   ledger_case {
     key: "16_Poly2_42.csv:8:PL.4"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: OTP and YMTP use O.PL.4 = 0.14 um and Y.PL.4_MV = 0.16 um; LDMOS uses MDN.10b/c and MDP.9b/c. Baseline enclosed alone misses Poly2 not extending outside COMP when COMP is not enclosed by that Poly2; DF.6 and PL.6 do not establish a complete end-cap check for every topology."
-    }
+    not_yet: "D9"
   }
 }
 rules {
@@ -2679,9 +2679,7 @@ rules {
   ledger_case {
     key: "16_Poly2_42.csv:9:PL.5a"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: OTP permits zero space and YMTP/SRAM have their own space figures. The ordinary MV input uses outside(sramcore) on whole Poly2 polygons: an interconnect crossing a SRAM boundary is dropped whole, including its ordinary-region part and spacing to external COMP."
-    }
+    not_yet: "D11"
   }
 }
 rules {
@@ -2690,9 +2688,7 @@ rules {
   ledger_case {
     key: "16_Poly2_42.csv:10:PL.5b"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: OTP permits zero space and YMTP/SRAM have their own space figures. The ordinary MV input uses outside(sramcore) on whole Poly2 polygons: an interconnect crossing a SRAM boundary is dropped whole, including its ordinary-region part and spacing to external COMP."
-    }
+    not_yet: "D11"
   }
 }
 rules {
@@ -2742,9 +2738,7 @@ rules {
   ledger_case {
     key: "17_Nplus_44.csv:5:NP.3a"
     name: "remaining_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: Multiple separate butts and boundary-touching implant edges remain untested."
-    }
+    not_yet: "D9"
   }
 }
 rules {
@@ -2783,9 +2777,7 @@ rules {
   ledger_case {
     key: "17_Nplus_44.csv:7:NP.3c.I"
     name: "remaining_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: Compound well-edge and butt geometries remain untested."
-    }
+    not_yet: "D9"
   }
 }
 rules {
@@ -2794,9 +2786,7 @@ rules {
   ledger_case {
     key: "17_Nplus_44.csv:7:NP.3c.II"
     name: "remaining_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: Compound well-edge and butt geometries remain untested."
-    }
+    not_yet: "D9"
   }
 }
 rules {
@@ -2835,9 +2825,7 @@ rules {
   ledger_case {
     key: "17_Nplus_44.csv:15:NP.5d.I"
     name: "remaining_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: Nonparallel implant and COMP edges remain untested."
-    }
+    not_yet: "D9"
   }
 }
 rules {
@@ -2855,9 +2843,7 @@ rules {
   ledger_case {
     key: "18_Pplus_48.csv:5:PP.3a"
     name: "remaining_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: Multiple separate butts and boundary-touching implant edges remain untested."
-    }
+    not_yet: "D9"
   }
 }
 rules {
@@ -2896,9 +2882,7 @@ rules {
   ledger_case {
     key: "18_Pplus_48.csv:7:PP.3c.I"
     name: "remaining_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: Compound well-edge and butt geometries remain untested."
-    }
+    not_yet: "D9"
   }
 }
 rules {
@@ -2907,9 +2891,7 @@ rules {
   ledger_case {
     key: "18_Pplus_48.csv:7:PP.3c.II"
     name: "remaining_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: Compound well-edge and butt geometries remain untested."
-    }
+    not_yet: "D9"
   }
 }
 rules {
@@ -2948,9 +2930,7 @@ rules {
   ledger_case {
     key: "18_Pplus_48.csv:15:PP.5d.II"
     name: "remaining_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: Nonparallel implant and COMP edges remain untested."
-    }
+    not_yet: "D9"
   }
 }
 rules {
@@ -3141,9 +3121,7 @@ rules {
   ledger_case {
     key: "33_ANALOG_DEVICE3_84.csv:6:HRES.5"
     name: "remaining_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: RESISTOR within 0.3 um of (or over) a PRES or other SAB-covered Poly2; unrelated Poly2 inside RESISTOR"
-    }
+    not_yet: "D9"
   }
 }
 rules {
@@ -3152,9 +3130,7 @@ rules {
   ledger_case {
     key: "33_ANALOG_DEVICE3_84.csv:10:HRES.9"
     name: "remaining_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: SAB narrower than an HRES\'s Poly2 on both sides"
-    }
+    not_yet: "D9"
   }
 }
 rules {
@@ -3190,9 +3166,7 @@ rules {
   ledger_case {
     key: "35_MIM2_88.csv:14:MIMTM.12"
     name: "connectivity"
-    whole {
-      unchecked: "No Ledare check closes this package case: MIM_L_MK length identification is left to LVS; mim_b.rb declares no active check of this marking requirement."
-    }
+    not_yet: "G18"
   }
 }
 rules {
@@ -3201,9 +3175,7 @@ rules {
   ledger_case {
     key: "35_MIM2_88.csv:15:G.MIMTM"
     name: "published_guidance"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: not coded (guideline: no sensitive matched circuitry under a MIM) Published flags: guideline."
-    }
+    not_yet: "G5"
   }
 }
 rules {
@@ -3212,9 +3184,7 @@ rules {
   ledger_case {
     key: "39_Dummy_layers_104.csv:2:DE.1"
     name: "published_guidance"
-    whole {
-      unchecked: "No Ledare check closes this package case: not coded (guideline) Published flags: *."
-    }
+    not_yet: "G16"
   }
 }
 rules {
@@ -3338,9 +3308,7 @@ rules {
   ledger_case {
     key: "27_ANTENNA1_66.csv:4:ANT.2"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: The ratio helper adds area(nwell) to diode COMP area in the denominator. A gate connected to an Nwell tap can gain an arbitrarily large well-area credit beyond ANT.16\'s COMP-only correction."
-    }
+    not_yet: "D10"
   }
 }
 rules {
@@ -3349,9 +3317,7 @@ rules {
   ledger_case {
     key: "27_ANTENNA1_66.csv:5:ANT.3"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: The ratio helper adds area(nwell) to diode COMP area in the denominator. A gate connected to an Nwell tap can gain an arbitrarily large well-area credit beyond ANT.16\'s COMP-only correction."
-    }
+    not_yet: "D10"
   }
 }
 rules {
@@ -3360,9 +3326,7 @@ rules {
   ledger_case {
     key: "27_ANTENNA1_66.csv:6:ANT.4"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: The ratio helper adds area(nwell) to diode COMP area in the denominator. A gate connected to an Nwell tap can gain an arbitrarily large well-area credit beyond ANT.16\'s COMP-only correction."
-    }
+    not_yet: "D10"
   }
 }
 rules {
@@ -3371,9 +3335,7 @@ rules {
   ledger_case {
     key: "27_ANTENNA1_66.csv:7:ANT.5"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: The ratio helper adds area(nwell) to diode COMP area in the denominator. A gate connected to an Nwell tap can gain an arbitrarily large well-area credit beyond ANT.16\'s COMP-only correction."
-    }
+    not_yet: "D10"
   }
 }
 rules {
@@ -3382,9 +3344,7 @@ rules {
   ledger_case {
     key: "27_ANTENNA1_66.csv:8:ANT.6"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: The ratio helper adds area(nwell) to diode COMP area in the denominator. A gate connected to an Nwell tap can gain an arbitrarily large well-area credit beyond ANT.16\'s COMP-only correction."
-    }
+    not_yet: "D10"
   }
 }
 rules {
@@ -3393,9 +3353,7 @@ rules {
   ledger_case {
     key: "27_ANTENNA1_66.csv:9:ANT.7"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: Metal5 is this variant\'s MetalTop and receives the 1.19 um-thickness ratio check, but diode correction adds connected Nwell area instead of only the COMP area specified by ANT.16."
-    }
+    not_yet: "D10"
   }
 }
 rules {
@@ -3404,9 +3362,7 @@ rules {
   ledger_case {
     key: "27_ANTENNA1_66.csv:11:ANT.9"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: The ratio helper adds area(nwell) to diode COMP area in the denominator. A gate connected to an Nwell tap can gain an arbitrarily large well-area credit beyond ANT.16\'s COMP-only correction."
-    }
+    not_yet: "D10"
   }
 }
 rules {
@@ -3415,9 +3371,7 @@ rules {
   ledger_case {
     key: "27_ANTENNA1_66.csv:12:ANT.10"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: The ratio helper adds area(nwell) to diode COMP area in the denominator. A gate connected to an Nwell tap can gain an arbitrarily large well-area credit beyond ANT.16\'s COMP-only correction."
-    }
+    not_yet: "D10"
   }
 }
 rules {
@@ -3426,9 +3380,7 @@ rules {
   ledger_case {
     key: "27_ANTENNA1_66.csv:13:ANT.11"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: The ratio helper adds area(nwell) to diode COMP area in the denominator. A gate connected to an Nwell tap can gain an arbitrarily large well-area credit beyond ANT.16\'s COMP-only correction."
-    }
+    not_yet: "D10"
   }
 }
 rules {
@@ -3437,9 +3389,7 @@ rules {
   ledger_case {
     key: "27_ANTENNA1_66.csv:14:ANT.12"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: The ratio helper adds area(nwell) to diode COMP area in the denominator. A gate connected to an Nwell tap can gain an arbitrarily large well-area credit beyond ANT.16\'s COMP-only correction."
-    }
+    not_yet: "D10"
   }
 }
 rules {
@@ -3448,9 +3398,7 @@ rules {
   ledger_case {
     key: "27_ANTENNA1_66.csv:16:ANT.14"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: The helper adds connected Nwell area to the diode correction. In addition, the Via3 and Metal4 stages connect FuseTop at Via3 for option B even though variant D uses Via4/Metal5; process-stage connectivity is not consistently option/stack-correct."
-    }
+    not_yet: "D10"
   }
 }
 rules {
@@ -3459,9 +3407,7 @@ rules {
   ledger_case {
     key: "27_ANTENNA1_66.csv:17:ANT.15"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: The helper adds connected Nwell area to the diode correction. In addition, the Via3 and Metal4 stages connect FuseTop at Via3 for option B even though variant D uses Via4/Metal5; process-stage connectivity is not consistently option/stack-correct."
-    }
+    not_yet: "D10"
   }
 }
 rules {
@@ -6453,9 +6399,7 @@ rules {
   ledger_case {
     key: "55_Latch-up_152.csv:10:LU.3"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: DF.13/14 perform only baseline diffusion-to-tap proximity. They do not evaluate every boundary point, the 50 um neighborhood and x/y-dependent 50/30/15 um limits, or all DNWELL tap regions."
-    }
+    has_check: "tap_distance"
   }
 }
 rules {
@@ -6464,9 +6408,7 @@ rules {
   ledger_case {
     key: "55_Latch-up_152.csv:11:LU.3"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: DF.13/14 perform only baseline diffusion-to-tap proximity. They do not evaluate every boundary point, the 50 um neighborhood and x/y-dependent 50/30/15 um limits, or all DNWELL tap regions."
-    }
+    has_check: "tap_distance"
   }
 }
 rules {
@@ -6475,9 +6417,7 @@ rules {
   ledger_case {
     key: "55_Latch-up_152.csv:12:LU.3"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: DF.13/14 perform only baseline diffusion-to-tap proximity. They do not evaluate every boundary point, the 50 um neighborhood and x/y-dependent 50/30/15 um limits, or all DNWELL tap regions."
-    }
+    has_check: "tap_distance"
   }
 }
 rules {
@@ -6486,9 +6426,7 @@ rules {
   ledger_case {
     key: "55_Latch-up_152.csv:13:LU.3"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: DF.13/14 perform only baseline diffusion-to-tap proximity. They do not evaluate every boundary point, the 50 um neighborhood and x/y-dependent 50/30/15 um limits, or all DNWELL tap regions."
-    }
+    has_check: "tap_distance"
   }
 }
 rules {
@@ -6497,9 +6435,7 @@ rules {
   ledger_case {
     key: "55_Latch-up_152.csv:14:LU.4"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: DF.13/14 perform only baseline diffusion-to-tap proximity. They do not evaluate every boundary point, the 50 um neighborhood and x/y-dependent 50/30/15 um limits, or all DNWELL tap regions."
-    }
+    has_check: "tap_distance"
   }
 }
 rules {
@@ -6508,9 +6444,7 @@ rules {
   ledger_case {
     key: "55_Latch-up_152.csv:15:LU.4"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: DF.13/14 perform only baseline diffusion-to-tap proximity. They do not evaluate every boundary point, the 50 um neighborhood and x/y-dependent 50/30/15 um limits, or all DNWELL tap regions."
-    }
+    has_check: "tap_distance"
   }
 }
 rules {
@@ -6519,9 +6453,7 @@ rules {
   ledger_case {
     key: "55_Latch-up_152.csv:16:LU.4"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: DF.13/14 perform only baseline diffusion-to-tap proximity. They do not evaluate every boundary point, the 50 um neighborhood and x/y-dependent 50/30/15 um limits, or all DNWELL tap regions."
-    }
+    has_check: "tap_distance"
   }
 }
 rules {
@@ -6530,9 +6462,7 @@ rules {
   ledger_case {
     key: "55_Latch-up_152.csv:17:LU.4"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: DF.13/14 perform only baseline diffusion-to-tap proximity. They do not evaluate every boundary point, the 50 um neighborhood and x/y-dependent 50/30/15 um limits, or all DNWELL tap regions."
-    }
+    has_check: "tap_distance"
   }
 }
 rules {
@@ -6573,9 +6503,7 @@ rules {
   ledger_case {
     key: "55_Latch-up_152.csv:23:LU.8"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: GF publishes this as a latch-up guideline and lists it as not coded. Contact-area maximization, preferred butting and supply-potential assignment are not verified."
-    }
+    not_yet: "G3"
   }
 }
 rules {
@@ -6584,9 +6512,7 @@ rules {
   ledger_case {
     key: "55_Latch-up_152.csv:24:LU.9"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: GF publishes this as a latch-up guideline and lists it as not coded. Contact-area maximization, preferred butting and supply-potential assignment are not verified."
-    }
+    has_check: "well_bias"
   }
 }
 rules {
@@ -6595,9 +6521,7 @@ rules {
   ledger_case {
     key: "55_Latch-up_152.csv:25:LU.10"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: GF publishes this as a latch-up guideline and lists it as not coded. Contact-area maximization, preferred butting and supply-potential assignment are not verified."
-    }
+    has_check: "well_bias"
   }
 }
 rules {
@@ -7738,9 +7662,7 @@ rules {
   ledger_case {
     key: "68_ESD8_Metal_Slotting_183.csv:2:MSLOT.1"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: The width morphology removes via keepouts and broad exemption areas before testing; it does not establish all metal shapes wider than 30 um."
-    }
+    not_yet: "D9"
   }
 }
 rules {
@@ -7970,9 +7892,7 @@ rules {
   ledger_case {
     key: "08_Topological_Truth_Table15.csv:6:prose"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: DF.12 checks that COMP has an implant, but there is no complete device-specific truth-table validator of the required/forbidden layers and marking identities. Device identification and comparison are left to LVS."
-    }
+    not_yet: "G27"
   }
 }
 rules {
@@ -7995,9 +7915,7 @@ rules {
   ledger_case {
     key: "08_Topological_Truth_Table15.csv:8:prose"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: DF.12 checks that COMP has an implant, but there is no complete device-specific truth-table validator of the required/forbidden layers and marking identities. Device identification and comparison are left to LVS."
-    }
+    not_yet: "G27"
   }
 }
 rules {
@@ -8370,9 +8288,7 @@ rules {
   ledger_case {
     key: "08_Topological_Truth_Table15.csv:38:prose"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: DF.12 checks that COMP has an implant, but there is no complete device-specific truth-table validator of the required/forbidden layers and marking identities. Device identification and comparison are left to LVS."
-    }
+    not_yet: "D11"
   }
 }
 rules {
@@ -8381,9 +8297,7 @@ rules {
   ledger_case {
     key: "08_Topological_Truth_Table15.csv:39:prose"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: DF.12 checks that COMP has an implant, but there is no complete device-specific truth-table validator of the required/forbidden layers and marking identities. Device identification and comparison are left to LVS."
-    }
+    not_yet: "D11"
   }
 }
 rules {
@@ -8392,9 +8306,7 @@ rules {
   ledger_case {
     key: "08_Topological_Truth_Table15.csv:40:prose"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: DF.12 checks that COMP has an implant, but there is no complete device-specific truth-table validator of the required/forbidden layers and marking identities. Device identification and comparison are left to LVS."
-    }
+    not_yet: "D11"
   }
 }
 rules {
@@ -8403,9 +8315,7 @@ rules {
   ledger_case {
     key: "08_Topological_Truth_Table15.csv:41:prose"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: DF.12 checks that COMP has an implant, but there is no complete device-specific truth-table validator of the required/forbidden layers and marking identities. Device identification and comparison are left to LVS."
-    }
+    not_yet: "D11"
   }
 }
 rules {
@@ -8470,9 +8380,7 @@ rules {
   ledger_case {
     key: "08_Topological_Truth_Table15.csv:46:prose"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: No complete device-specific layer/marker truth-table validation exists. Identifying the intended structure and checking the complete layer combination requires device recognition/LVS."
-    }
+    not_yet: "D11"
   }
 }
 rules {
@@ -8481,9 +8389,7 @@ rules {
   ledger_case {
     key: "08_Topological_Truth_Table15.csv:47:prose"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: No complete device-specific layer/marker truth-table validation exists. Identifying the intended structure and checking the complete layer combination requires device recognition/LVS."
-    }
+    not_yet: "G27"
   }
 }
 rules {
@@ -8492,9 +8398,7 @@ rules {
   ledger_case {
     key: "08_Topological_Truth_Table15.csv:48:prose"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: No complete device-specific layer/marker truth-table validation exists. Identifying the intended structure and checking the complete layer combination requires device recognition/LVS."
-    }
+    not_yet: "D11"
   }
 }
 rules {
@@ -8503,9 +8407,7 @@ rules {
   ledger_case {
     key: "08_Topological_Truth_Table15.csv:49:prose"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: No complete device-specific layer/marker truth-table validation exists. Identifying the intended structure and checking the complete layer combination requires device recognition/LVS."
-    }
+    not_yet: "D11"
   }
 }
 rules {
@@ -8514,9 +8416,7 @@ rules {
   ledger_case {
     key: "08_Topological_Truth_Table15.csv:50:prose"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: No complete device-specific layer/marker truth-table validation exists. Identifying the intended structure and checking the complete layer combination requires device recognition/LVS."
-    }
+    not_yet: "G27"
   }
 }
 rules {
@@ -8539,9 +8439,7 @@ rules {
   ledger_case {
     key: "08_Topological_Truth_Table15.csv:52:prose"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: No complete device-specific layer/marker truth-table validation exists. Identifying the intended structure and checking the complete layer combination requires device recognition/LVS."
-    }
+    not_yet: "D11"
   }
 }
 rules {
@@ -8564,9 +8462,7 @@ rules {
   ledger_case {
     key: "08_Topological_Truth_Table15.csv:54:prose"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: No complete device-specific layer/marker truth-table validation exists. Identifying the intended structure and checking the complete layer combination requires device recognition/LVS."
-    }
+    not_yet: "D11"
   }
 }
 rules {
@@ -8589,9 +8485,7 @@ rules {
   ledger_case {
     key: "08_Topological_Truth_Table15.csv:56:prose"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: DF.12 checks that COMP has an implant, but there is no complete device-specific truth-table validator of the required/forbidden layers and marking identities. Device identification and comparison are left to LVS."
-    }
+    not_yet: "D11"
   }
 }
 rules {
@@ -8614,9 +8508,7 @@ rules {
   ledger_case {
     key: "08_Topological_Truth_Table15.csv:59:prose"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: No complete device-specific layer/marker truth-table validation exists. Identifying the intended structure and checking the complete layer combination requires device recognition/LVS."
-    }
+    not_yet: "G18"
   }
 }
 rules {
@@ -8849,9 +8741,7 @@ rules {
   ledger_case {
     key: "08_Topological_Truth_Table15.csv:77:prose"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: DF.12 checks that COMP has an implant, but there is no complete device-specific truth-table validator of the required/forbidden layers and marking identities. Device identification and comparison are left to LVS."
-    }
+    not_yet: "G27"
   }
 }
 rules {
@@ -9112,9 +9002,7 @@ rules {
   ledger_case {
     key: "28_ANTENNA2_67.csv:2:ANT.16"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: The MF=2/15 correction is implemented, but area(nwell) is added to COMP diode area; a large connected well creates unallowed credit. No reverse-bias/voltage check proves the diode is connected in the required polarity."
-    }
+    not_yet: "D10"
   }
 }
 rules {
@@ -9123,9 +9011,7 @@ rules {
   ledger_case {
     key: "28_ANTENNA2_67.csv:2:ANT.16"
     name: "reverse_bias"
-    whole {
-      unchecked: "No Ledare check closes this package case: The required diode polarity and substrate voltage need operating-voltage annotations; the deck receives none."
-    }
+    not_yet: "G15"
   }
 }
 rules {
@@ -10672,7 +10558,7 @@ rules {
     key: "70_not_coded_rules_187.csv:23:10.6.2"
     name: "unchecked_geometry"
     whole {
-      unchecked: "No Ledare check holds this remaining case: The appendix names an uncoded guideline group or historical section reference. No enabled implementation of that stated guideline group was found."
+      no_requirement: "A section, answered by the rows of its guidelines: MP.1 to MP.13 and 10.6\'s notes."
     }
   }
 }
@@ -10777,9 +10663,7 @@ rules {
   ledger_case {
     key: "70_not_coded_rules_187.csv:32:LU.8"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: GF publishes this as a latch-up guideline and lists it as not coded. Contact-area maximization, preferred butting and supply-potential assignment are not verified."
-    }
+    not_yet: "G3"
   }
 }
 rules {
@@ -10788,9 +10672,7 @@ rules {
   ledger_case {
     key: "70_not_coded_rules_187.csv:33:LU.9"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: GF publishes this as a latch-up guideline and lists it as not coded. Contact-area maximization, preferred butting and supply-potential assignment are not verified."
-    }
+    has_check: "well_bias"
   }
 }
 rules {
@@ -10799,9 +10681,7 @@ rules {
   ledger_case {
     key: "70_not_coded_rules_187.csv:34:LU.10"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: GF publishes this as a latch-up guideline and lists it as not coded. Contact-area maximization, preferred butting and supply-potential assignment are not verified."
-    }
+    has_check: "well_bias"
   }
 }
 rules {
@@ -10866,9 +10746,7 @@ rules {
   ledger_case {
     key: "70_not_coded_rules_187.csv:39:DE.1"
     name: "published_guidance"
-    whole {
-      unchecked: "No Ledare check closes this package case: not coded (guideline) Published flags: *."
-    }
+    not_yet: "G16"
   }
 }
 rules {
@@ -11086,7 +10964,7 @@ rules {
     key: "drm_02.rst:8:prose"
     name: "unchecked_geometry"
     whole {
-      unchecked: "No Ledare check holds this remaining case: Foundry approval of deviations is administrative evidence outside GDS and is not determined by a geometric deck."
+      unchecked: "Can\'t: a deviation from the rules, a waiver, is approved by GlobalFoundries, a procedure that no layout and none of Ledare\'s data shows. A block that breaks a rule that DRC checks lists it, and is unfinished."
     }
   }
 }
@@ -11096,9 +10974,7 @@ rules {
   ledger_case {
     key: "drm_03.rst:8:prose"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: Several space() checks include notches, but there is no complete notch check of every manual layer and purpose."
-    }
+    not_yet: "D9"
   }
 }
 rules {
@@ -11136,9 +11012,7 @@ rules {
   ledger_case {
     key: "drm_04_1.rst:22:prose"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: Label polygons are read for grid/angle but no active-circuit or wrong-label-placement validator exists; device/pin interpretation belongs to LVS."
-    }
+    has_check: "Layout.finish"
   }
 }
 rules {
@@ -11156,9 +11030,7 @@ rules {
   ledger_case {
     key: "drm_04_1.rst:32:prose"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: No check requires Metal1_Res through Metal5_Res on metal resistors; the markings are for LVS."
-    }
+    not_yet: "D11"
   }
 }
 rules {
@@ -11167,9 +11039,7 @@ rules {
   ledger_case {
     key: "drm_04_1.rst:34:prose"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: OTP-specific checks select existing OTP_MK. No check identifies an intended OTP cell lacking its mark."
-    }
+    not_yet: "D11"
   }
 }
 rules {
@@ -11178,9 +11048,7 @@ rules {
   ledger_case {
     key: "drm_04_1.rst:36:prose"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: The GDS cannot establish IP-vendor provenance. The deck reads these marks and checks some associated geometry despite the manual saying they are not supported in this PDK update."
-    }
+    not_yet: "D11"
   }
 }
 rules {
@@ -11303,9 +11171,7 @@ rules {
   ledger_case {
     key: "drm_05_3.rst:12:prose"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: No check implements this DFM preference or workflow. Minimum geometry checks do not enforce the recommended additional margins, routing choice or redundancy."
-    }
+    not_yet: "G2"
   }
 }
 rules {
@@ -11314,9 +11180,7 @@ rules {
   ledger_case {
     key: "drm_05_3.rst:14:prose"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: No check implements this DFM preference or workflow. Minimum geometry checks do not enforce the recommended additional margins, routing choice or redundancy."
-    }
+    not_yet: "G19"
   }
 }
 rules {
@@ -11325,9 +11189,7 @@ rules {
   ledger_case {
     key: "drm_05_3.rst:16:prose"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: No check implements this DFM preference or workflow. Minimum geometry checks do not enforce the recommended additional margins, routing choice or redundancy."
-    }
+    not_yet: "G13"
   }
 }
 rules {
@@ -11336,9 +11198,7 @@ rules {
   ledger_case {
     key: "drm_05_3.rst:18:prose"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: No check implements this DFM preference or workflow. Minimum geometry checks do not enforce the recommended additional margins, routing choice or redundancy."
-    }
+    not_yet: "G28"
   }
 }
 rules {
@@ -11358,9 +11218,7 @@ rules {
   ledger_case {
     key: "drm_05_3.rst:24:prose"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: No check implements this DFM preference or workflow. Minimum geometry checks do not enforce the recommended additional margins, routing choice or redundancy."
-    }
+    has_check: "drc"
   }
 }
 rules {
@@ -11369,9 +11227,7 @@ rules {
   ledger_case {
     key: "drm_05_4.rst:4:prose"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: No check enforces this analog-design preference. Resistor type, precision/matching intent, signal polarity and accuracy targets are not supplied by the GDS alone."
-    }
+    has_check: "drc"
   }
 }
 rules {
@@ -11380,9 +11236,7 @@ rules {
   ledger_case {
     key: "drm_05_4.rst:6:prose"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: The manual recommends a protective diode wherever possible. It is optional design guidance; the deck does not prescribe this repair or verify its operating-bias choice."
-    }
+    not_yet: "G15"
   }
 }
 rules {
@@ -11400,9 +11254,7 @@ rules {
   ledger_case {
     key: "drm_05_4.rst:10:prose"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: No check enforces this analog-design preference. Resistor type, precision/matching intent, signal polarity and accuracy targets are not supplied by the GDS alone."
-    }
+    not_yet: "G28"
   }
 }
 rules {
@@ -11411,9 +11263,7 @@ rules {
   ledger_case {
     key: "drm_05_4.rst:12:prose"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: This refers designers to mismatch guidance and characterization data; it states no separate limit for the deck to check."
-    }
+    has_check: "matching"
   }
 }
 rules {
@@ -11423,7 +11273,7 @@ rules {
     key: "drm_06.rst:4:prose"
     name: "unchecked_geometry"
     whole {
-      unchecked: "No Ledare check holds this remaining case: The deck cannot establish tapeout submission completeness, hierarchy policy or that every required signoff/waiver has been completed."
+      chip: "The chip\'s: the tapeout submission. A block\'s GDS is a cell per module, and DRC is its own check."
     }
   }
 }
@@ -11434,7 +11284,7 @@ rules {
     key: "drm_06.rst:6:prose"
     name: "unchecked_geometry"
     whole {
-      unchecked: "No Ledare check holds this remaining case: The deck cannot establish tapeout submission completeness, hierarchy policy or that every required signoff/waiver has been completed."
+      chip: "The chip\'s: the tapeout submission. A block\'s GDS is a cell per module, and DRC is its own check."
     }
   }
 }
@@ -11445,7 +11295,7 @@ rules {
     key: "drm_06.rst:8:prose"
     name: "unchecked_geometry"
     whole {
-      unchecked: "No Ledare check holds this remaining case: The deck cannot establish tapeout submission completeness, hierarchy policy or that every required signoff/waiver has been completed."
+      chip: "The chip\'s: the tapeout submission. A block\'s GDS is a cell per module, and DRC is its own check."
     }
   }
 }
@@ -11455,9 +11305,7 @@ rules {
   ledger_case {
     key: "drm_07_05.rst:4:prose"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: The whole-Nwell-inside-RES_MK selector misses a shorter resistor marker on an extended well."
-    }
+    not_yet: "D11"
   }
 }
 rules {
@@ -11467,7 +11315,10 @@ rules {
     key: "drm_07_07.rst:4:prose"
     name: "unchecked_geometry"
     whole {
-      unchecked: "No Ledare check closes this package case: The deck checks already intersecting oxide/COMP marks, but has no operating-voltage annotation to identify all 5V/6V areas missing Dualgate."
+      absent {
+        reason: "The descriptor\'s layout has no Dualgate, so no block draws a 5 or 6 V device; its thick_oxide class has no layout."
+        layers { name: "Dualgate" gds_layer: 55 gds_datatype: 0 }
+      }
     }
   }
 }
@@ -11491,9 +11342,7 @@ rules {
   ledger_case {
     key: "drm_08.rst:15:prose"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: This is one possible repair for an antenna violation, not a required diode choice. The deck checks antenna ratios but does not recommend or flag this optional NMOS/PMOS diode construction; the device layers and connection can be read from GDS."
-    }
+    has_check: "antenna"
   }
 }
 rules {
@@ -11502,9 +11351,7 @@ rules {
   ledger_case {
     key: "drm_08.rst:17:prose"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: This is a permitted repair method, not a separate implemented layout construction check."
-    }
+    has_check: "antenna"
   }
 }
 rules {
@@ -11541,9 +11388,7 @@ rules {
   ledger_case {
     key: "drm_09.rst:6:prose"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: The preference to increase pad pitch/size and meet assembly-house constraints is not evaluated."
-    }
+    whole { chip: "The chip\'s: bond pads." }
   }
 }
 rules {
@@ -11580,9 +11425,7 @@ rules {
   ledger_case {
     key: "drm_09_3.rst:8:prose"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: Bond force, time, power, pull/shear and cross-section tests are physical assembly evidence outside a GDS."
-    }
+    whole { chip: "The chip\'s: circuit under a pad and its bonding." }
   }
 }
 rules {
@@ -11625,9 +11468,7 @@ rules {
   ledger_case {
     key: "drm_09_4_4.rst:4:prose"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: Exact alignment-mark size/location is deferred to the assembly house; no parameter or check exists in the configured deck."
-    }
+    whole { chip: "The chip\'s: a flip-chip alignment mark in the top metal." }
   }
 }
 rules {
@@ -11651,9 +11492,7 @@ rules {
   ledger_case {
     key: "drm_10_03.rst:4:prose"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: HRES.4 checks overlap only for Poly2 already interacting Resistor and the resistor selectors; a completely missing Resistor mark cannot establish the intended HRES class."
-    }
+    not_yet: "G27"
   }
 }
 rules {
@@ -11677,9 +11516,7 @@ rules {
   ledger_case {
     key: "drm_10_6.rst:26:prose"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: No matching identities or systematic-mismatch checks are supplied."
-    }
+    not_yet: "G5"
   }
 }
 rules {
@@ -11688,9 +11525,7 @@ rules {
   ledger_case {
     key: "drm_10_6.rst:63:prose"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: No target mismatch, matching intent or recommended W/L enlargement is checked."
-    }
+    not_yet: "G5"
   }
 }
 rules {
@@ -11699,9 +11534,7 @@ rules {
   ledger_case {
     key: "drm_10_6.rst:67:prose"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: Consulting the circuit designer to choose critical matching pairs and then applying matching guidance is a design procedure, not a GDS rule with a required figure."
-    }
+    has_check: "matching"
   }
 }
 rules {
@@ -11739,9 +11572,7 @@ rules {
   ledger_case {
     key: "drm_10_13.rst:4:prose"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: No intended-cell/type annotation establishes that YMTP_MK is restricted to YMTP cells; the marker simply changes selected geometry checks."
-    }
+    not_yet: "D11"
   }
 }
 rules {
@@ -12013,7 +11844,7 @@ rules {
     key: "drm_13.rst:20:prose"
     name: "unchecked_geometry"
     whole {
-      unchecked: "No Ledare check holds this remaining case: Submitting a hierarchical database for foundry generation is a workflow requirement, not a geometric check."
+      chip: "The chip\'s: fill, which the foundry generates from the chip\'s database."
     }
   }
 }
@@ -12117,7 +11948,7 @@ rules {
     key: "drm_14_1.rst:7:prose"
     name: "unchecked_geometry"
     whole {
-      unchecked: "No Ledare check holds this remaining case: The configured decks do not evaluate operating voltage, waveform/duty cycle, loading, temperature, target stability or lifetime. This requirement needs the electrical/reliability data specified in its words."
+      unchecked: "Can\'t, below 0 °C: the manual refers hot-carrier degradation there to R-QR-MI-008, which isn\'t published (the pinned manual names it in drm_14_1.rst alone), and the models don\'t age. The range of -40 to 125 °C is the use\'s, and the electromigration check fails a use hotter than its columns."
     }
   }
 }
@@ -12127,9 +11958,7 @@ rules {
   ledger_case {
     key: "drm_14_1.rst:12:prose"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: The configured decks do not evaluate operating voltage, waveform/duty cycle, loading, temperature, target stability or lifetime. This requirement needs the electrical/reliability data specified in its words."
-    }
+    has_check: "voltages"
   }
 }
 rules {
@@ -12138,9 +11967,7 @@ rules {
   ledger_case {
     key: "drm_14_1.rst:14:prose"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: The configured decks do not evaluate operating voltage, waveform/duty cycle, loading, temperature, target stability or lifetime. This requirement needs the electrical/reliability data specified in its words."
-    }
+    has_check: "voltages"
   }
 }
 rules {
@@ -12149,9 +11976,7 @@ rules {
   ledger_case {
     key: "drm_14_1.rst:16:prose"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: The configured decks do not evaluate operating voltage, waveform/duty cycle, loading, temperature, target stability or lifetime. This requirement needs the electrical/reliability data specified in its words."
-    }
+    has_check: "voltages"
   }
 }
 rules {
@@ -12160,9 +11985,7 @@ rules {
   ledger_case {
     key: "drm_14_1.rst:21:prose"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: The configured decks do not evaluate operating voltage, waveform/duty cycle, loading, temperature, target stability or lifetime. This requirement needs the electrical/reliability data specified in its words."
-    }
+    whole { chip: "The chip\'s: burn-in, a test of the packaged chip." }
   }
 }
 rules {
@@ -12171,9 +11994,7 @@ rules {
   ledger_case {
     key: "drm_14_1.rst:33:prose"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: The configured decks do not evaluate operating voltage, waveform/duty cycle, loading, temperature, target stability or lifetime. This requirement needs the electrical/reliability data specified in its words."
-    }
+    has_check: "voltages"
   }
 }
 rules {
@@ -12209,9 +12030,7 @@ rules {
   ledger_case {
     key: "drm_14_1.rst:41:prose"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: The configured decks do not evaluate operating voltage, waveform/duty cycle, loading, temperature, target stability or lifetime. This requirement needs the electrical/reliability data specified in its words."
-    }
+    not_yet: "G12"
   }
 }
 rules {
@@ -12220,9 +12039,7 @@ rules {
   ledger_case {
     key: "drm_14_1.rst:43:prose"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: The configured decks do not evaluate operating voltage, waveform/duty cycle, loading, temperature, target stability or lifetime. This requirement needs the electrical/reliability data specified in its words."
-    }
+    has_check: "postlayout"
   }
 }
 rules {
@@ -12240,9 +12057,7 @@ rules {
   ledger_case {
     key: "drm_14_1.rst:51:prose"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: The configured decks do not evaluate operating voltage, waveform/duty cycle, loading, temperature, target stability or lifetime. This requirement needs the electrical/reliability data specified in its words."
-    }
+    has_check: "voltages"
   }
 }
 rules {
@@ -12251,9 +12066,7 @@ rules {
   ledger_case {
     key: "drm_14_1.rst:53:prose"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: The configured decks do not evaluate operating voltage, waveform/duty cycle, loading, temperature, target stability or lifetime. This requirement needs the electrical/reliability data specified in its words."
-    }
+    has_check: "voltages"
   }
 }
 rules {
@@ -12262,9 +12075,7 @@ rules {
   ledger_case {
     key: "drm_14_2.rst:4:prose"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: No lifetime/current/temperature model is evaluated by geometric DRC."
-    }
+    has_check: "electromigration"
   }
 }
 rules {
@@ -12273,9 +12084,7 @@ rules {
   ledger_case {
     key: "drm_14_2.rst:35:prose"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: The temperature-dependent current-density formula is not evaluated. Current waveform, junction temperature and lifetime are not inputs."
-    }
+    has_check: "electromigration"
   }
 }
 rules {
@@ -12313,9 +12122,7 @@ rules {
   ledger_case {
     key: "drm_14_3_4.rst:6:prose"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: No implementation checks this relative-placement, guard-ring, contact-maximization or width preference; supplies and body-bias intent are not provided."
-    }
+    not_yet: "D11"
   }
 }
 rules {
@@ -12324,9 +12131,7 @@ rules {
   ledger_case {
     key: "drm_14_3_4.rst:8:prose"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: No implementation checks this relative-placement, guard-ring, contact-maximization or width preference; supplies and body-bias intent are not provided."
-    }
+    not_yet: "D11"
   }
 }
 rules {
@@ -12335,9 +12140,7 @@ rules {
   ledger_case {
     key: "drm_14_3_4.rst:10:prose"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: No implementation checks this relative-placement, guard-ring, contact-maximization or width preference; supplies and body-bias intent are not provided."
-    }
+    not_yet: "G3"
   }
 }
 rules {
@@ -12346,9 +12149,7 @@ rules {
   ledger_case {
     key: "drm_14_3_4.rst:12:prose"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: No implementation checks this relative-placement, guard-ring, contact-maximization or width preference; supplies and body-bias intent are not provided."
-    }
+    not_yet: "G6"
   }
 }
 rules {
@@ -12357,9 +12158,7 @@ rules {
   ledger_case {
     key: "drm_14_3_4.rst:14:prose"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: No implementation checks this relative-placement, guard-ring, contact-maximization or width preference; supplies and body-bias intent are not provided."
-    }
+    not_yet: "G6"
   }
 }
 rules {
@@ -12368,9 +12167,7 @@ rules {
   ledger_case {
     key: "drm_14_4.rst:4:prose"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: ESD current paths, transients and parasitic conduction require electrical analysis; the deck performs no ESD simulation or qualification."
-    }
+    whole { chip: "The chip\'s: ESD (14.4)." }
   }
 }
 rules {
@@ -12379,9 +12176,7 @@ rules {
   ledger_case {
     key: "drm_14_4.rst:7:prose"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: No ESD-path resistance/current analysis or complete device/ring/core identification is performed."
-    }
+    whole { chip: "The chip\'s: ESD (14.4)." }
   }
 }
 rules {
@@ -12390,9 +12185,7 @@ rules {
   ledger_case {
     key: "drm_14_4.rst:32:prose"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "The protected node\'s limit and the ESD device\'s Vt2 require an ESD breakdown measurement and comparison; `voltages` checks operating node voltages, not second breakdown."
-    }
+    whole { chip: "The chip\'s: ESD (14.4)." }
   }
 }
 rules {
@@ -12597,9 +12390,7 @@ rules {
   ledger_case {
     key: "drm_14_6_1.rst:4:prose"
     name: "unchecked_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: mslot.rb uses morphology after removing via/mark keepouts; it does not establish every wider-than-30 um topology."
-    }
+    not_yet: "D9"
   }
 }
 rules {
@@ -12678,7 +12469,7 @@ rules {
     key: "drm_02.rst:14:prose"
     name: "unchecked_geometry"
     whole {
-      unchecked: "No Ledare check holds this remaining case: The deck does not establish tapeout acceptance, completeness of all signoff tests, or foundry waiver approval."
+      unchecked: "Can\'t: the rest of the rule, DRC passed, is the block\'s own check; tapeout acceptance and the waivers of rule violations are GlobalFoundries\' procedure, which no layout and none of Ledare\'s data shows."
     }
   }
 }
@@ -12688,7 +12479,7 @@ rules {
   ledger_case {
     key: "drm_10_6_1.rst:8:prose"
     name: "unchecked_geometry"
-    not_yet: "G5"
+    has_check: "matching"
   }
 }
 rules {
@@ -12697,7 +12488,7 @@ rules {
   ledger_case {
     key: "drm_10_6_1.rst:15:prose"
     name: "unchecked_geometry"
-    not_yet: "G5"
+    has_check: "matching"
   }
 }
 rules {
@@ -12706,7 +12497,7 @@ rules {
   ledger_case {
     key: "drm_10_6_1.rst:24:prose"
     name: "unchecked_geometry"
-    not_yet: "G5"
+    not_yet: "D11"
   }
 }
 rules {
@@ -12788,7 +12579,10 @@ rules {
     key: "drm_14_3_4.rst:4:prose"
     name: "unchecked_geometry"
     whole {
-      unchecked: "No Ledare check closes this package case: No check enforces maximizing available spacing and guard-ring insertion based on space available after placement."
+      absent {
+        reason: "High-voltage devices are the 5 and 6 V devices, and the descriptor\'s layout has no Dualgate, so no block draws one; its thick_oxide class has no layout."
+        layers { name: "Dualgate" gds_layer: 55 gds_datatype: 0 }
+      }
     }
   }
 }
@@ -12798,9 +12592,7 @@ rules {
   ledger_case {
     key: "14_COMP33_1.csv:17:DF.6"
     name: "remaining_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: Compound or diagonal gate boundaries beyond the straight-gate selector remain untested."
-    }
+    not_yet: "D9"
   }
 }
 rules {
@@ -12809,9 +12601,7 @@ rules {
   ledger_case {
     key: "16_Poly2_42.csv:7:PL.3b"
     name: "remaining_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: Spaces between gates on compound COMP polygons remain untested."
-    }
+    not_yet: "G1"
   }
 }
 rules {
@@ -12820,9 +12610,7 @@ rules {
   ledger_case {
     key: "33_ANALOG_DEVICE1_80.csv:10:PRES.9a"
     name: "remaining_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: Poly2 shapes with an ambiguous resistor signature remain untested."
-    }
+    not_yet: "D9"
   }
 }
 rules {
@@ -12831,9 +12619,7 @@ rules {
   ledger_case {
     key: "33_ANALOG_DEVICE3_84.csv:13:HRES.12a"
     name: "remaining_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: Poly2 shapes with an ambiguous resistor signature remain untested."
-    }
+    not_yet: "D9"
   }
 }
 rules {
@@ -12842,9 +12628,7 @@ rules {
   ledger_case {
     key: "51_Dummy_COMP_136.csv:22:DCF.8b"
     name: "remaining_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: Channels beyond the nearest one on each side and row continuity remain untested."
-    }
+    not_yet: "G26"
   }
 }
 rules {
@@ -12853,9 +12637,7 @@ rules {
   ledger_case {
     key: "51_Dummy_COMP_136.csv:26:DCF.11b"
     name: "remaining_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: Channels beyond the nearest one on each side and row continuity remain untested."
-    }
+    not_yet: "G26"
   }
 }
 rules {
@@ -12864,9 +12646,7 @@ rules {
   ledger_case {
     key: "70_not_coded_rules_187.csv:8:PL.3b"
     name: "remaining_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: Spaces between gates on compound COMP polygons remain untested."
-    }
+    not_yet: "G1"
   }
 }
 rules {
@@ -12874,9 +12654,7 @@ rules {
   ledger_case {
     key: "drm_05_1.rst:20:prose"
     name: "remaining_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: Other asymmetric COMP/Poly2 crossings outside a concave shoulder remain a visual guideline."
-    }
+    not_yet: "G14"
   }
 }
 rules {
@@ -12884,9 +12662,7 @@ rules {
   ledger_case {
     key: "drm_05_1.rst:27:prose"
     name: "remaining_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: A taper whose intersection is orthogonal after clipping remains a visual guideline."
-    }
+    not_yet: "G14"
   }
 }
 rules {
@@ -12894,9 +12670,7 @@ rules {
   ledger_case {
     key: "drm_05_1.rst:41:prose"
     name: "remaining_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: U shapes with shorter arms, a mouth at least 1 um wide, or shallow Y remain visual guidelines."
-    }
+    not_yet: "G14"
   }
 }
 rules {
@@ -12904,9 +12678,7 @@ rules {
   ledger_case {
     key: "drm_05_1.rst:48:prose"
     name: "remaining_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: Open COMP loops forming transistors remain a visual guideline."
-    }
+    not_yet: "G14"
   }
 }
 rules {
@@ -12914,9 +12686,7 @@ rules {
   ledger_case {
     key: "drm_05_1.rst:55:prose"
     name: "remaining_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: Diagonal and wider contact appendices remain a visual guideline."
-    }
+    not_yet: "G14"
   }
 }
 rules {
@@ -12924,9 +12694,7 @@ rules {
   ledger_case {
     key: "drm_05_1.rst:62:prose"
     name: "remaining_geometry"
-    whole {
-      unchecked: "No Ledare check closes this package case: The coded concave-corner proxy is broader than the illustrated contacted sections; straight resistor sections with misplaced contacts remain a visual guideline."
-    }
+    not_yet: "G14"
   }
 }
 rules {
@@ -12934,9 +12702,7 @@ rules {
   ledger_case {
     key: "drm_05_1.rst:6:prose"
     name: "remaining_scope"
-    whole {
-      unchecked: "No Ledare check closes this package case: The GDS does not identify lettering, the full class of arc shapes, or whether a minimum metal dimension could be relaxed in this design."
-    }
+    has_check: "Layout.finish"
   }
 }
 rules {
@@ -12944,9 +12710,7 @@ rules {
   ledger_case {
     key: "drm_05_1.rst:13:prose"
     name: "remaining_scope"
-    whole {
-      unchecked: "No Ledare check closes this package case: The GDS does not identify lettering, the full class of arc shapes, or whether a minimum metal dimension could be relaxed in this design."
-    }
+    has_check: "Layout.finish"
   }
 }
 rules {
@@ -12998,9 +12762,7 @@ rules {
   ledger_case {
     key: "drm_05_3.rst:20:prose"
     name: "connection_intent"
-    whole {
-      unchecked: "No Ledare check closes this package case: The GDS overlap does not establish current path, required redundancy, or whether extra cuts fit at another connection."
-    }
+    has_check: "redundant_cuts"
   }
 }
 rules {
@@ -13116,8 +12878,18 @@ rules {
   id: "Guideline"
   source: "35_MIM2_88.csv:15:G.MIMTM"
   words: "There cannot be any sensitive matching analog circuitry underneath MIM."
-  whole {
-    unchecked: "No Ledare check holds this published guideline: published_guidance: not coded (guideline: no sensitive matched circuitry under a MIM) Published flags: guideline."
+  parts {
+    intent { answer: "Has: groups from moderate up (`NoMimAbove`)" }
+    technique {
+      answer: "Has: the block\'s placement; no rule of placement keeps a MIM off a group\'s gates, and the check finds one there"
+    }
+    check {
+      answer: "Has: the matching test\'s \"no MIM above\", on transistor groups. Resistor and capacitor groups: G5"
+      later_steps: "G5"
+    }
+    outcome {
+      answer: "Has in part: the extraction gives the plates\' coupling to the nets below. Of another cause: No, the guideline gives none"
+    }
   }
   source_quote: "There cannot be any sensitive matching analog circuitry underneath MIM."
   purposes {
@@ -13790,7 +13562,7 @@ rules {
   source: "70_not_coded_rules_187.csv:23:10.6.2"
   words: "- Matched pair layout guidelines"
   whole {
-    unchecked: "No Ledare check holds this published guideline: unchecked_geometry: The appendix names an uncoded guideline group or historical section reference. No enabled implementation of that stated guideline group was found."
+    no_requirement: "A section, answered by the rows of its guidelines: MP.1 to MP.13 and 10.6\'s notes."
   }
   source_quote: "- Matched pair layout guidelines"
   purposes {
@@ -13804,7 +13576,7 @@ rules {
   source: "70_not_coded_rules_187.csv:27:11.0"
   words: "- SCRIBE LINE & GUARD RING GUIDELINES (Except Guard Ring design rule check)"
   whole {
-    unchecked: "No Ledare check holds this published guideline: unchecked_geometry: The appendix names an uncoded guideline group or historical section reference. No enabled implementation of that stated guideline group was found."
+    chip: "The chip\'s: today\'s section 12, the scribe line and the seal ring\'s guard ring."
   }
   source_quote: "- SCRIBE LINE & GUARD RING GUIDELINES (Except Guard Ring design rule check)"
   purposes {
@@ -13823,7 +13595,7 @@ rules {
   source: "70_not_coded_rules_187.csv:30:13.0"
   words: "- RELIABILITY GUIDELINES (Except Latchup rules)"
   whole {
-    unchecked: "No Ledare check holds this published guideline: unchecked_geometry: The appendix names an uncoded guideline group or historical section reference. No enabled implementation of that stated guideline group was found."
+    no_requirement: "A section, today\'s 14, answered by the rows of its rules and guidelines."
   }
   source_quote: "- RELIABILITY GUIDELINES (Except Latchup rules)"
   purposes { purpose: reliability source: stated manual_words: "RELIABILITY" }
@@ -13856,8 +13628,14 @@ rules {
   id: "LU.8"
   source: "70_not_coded_rules_187.csv:32:LU.8"
   words: "- Guideline and not codeable"
-  whole {
-    unchecked: "No Ledare check holds this published guideline: unchecked_geometry: GF publishes this as a latch-up guideline and lists it as not coded. Contact-area maximization, preferred butting and supply-potential assignment are not verified."
+  parts {
+    intent { answer: "G3" later_steps: "G3" }
+    technique {
+      answer: "G3: tap rows aren\'t butted to sources"
+      later_steps: "G3"
+    }
+    check { answer: "G3" later_steps: "G3" }
+    outcome { answer: "No: latch-up, as the legend\'s" }
   }
   source_quote: "- Guideline and not codeable"
   purposes {
@@ -13870,8 +13648,18 @@ rules {
   id: "LU.9"
   source: "70_not_coded_rules_187.csv:33:LU.9"
   words: "- Guideline and not codeable"
-  whole {
-    unchecked: "No Ledare check holds this published guideline: unchecked_geometry: GF publishes this as a latch-up guideline and lists it as not coded. Contact-area maximization, preferred butting and supply-potential assignment are not verified."
+  parts {
+    intent { answer: "All" }
+    technique {
+      answer: "Has: a PMOS\'s body on its port\'s net, as the schematic draws it"
+    }
+    check {
+      answer: "Has: `well_bias` (decision 6)"
+      refs { check: "well_bias" }
+    }
+    outcome {
+      answer: "No: latch-up, as the legend\'s; a body\'s bias is simulated, as the circuit draws it"
+    }
   }
   source_quote: "- Guideline and not codeable"
   purposes {
@@ -13884,8 +13672,14 @@ rules {
   id: "LU.10"
   source: "70_not_coded_rules_187.csv:34:LU.10"
   words: "- Guideline and not codeable"
-  whole {
-    unchecked: "No Ledare check holds this published guideline: unchecked_geometry: GF publishes this as a latch-up guideline and lists it as not coded. Contact-area maximization, preferred butting and supply-potential assignment are not verified."
+  parts {
+    intent { answer: "All" }
+    technique { answer: "As LU.9, the substrate" }
+    check {
+      answer: "Has: `well_bias`"
+      refs { check: "well_bias" }
+    }
+    outcome { answer: "As LU.9" }
   }
   source_quote: "- Guideline and not codeable"
   purposes {
@@ -14235,8 +14029,19 @@ rules {
   id: "drm_05_2.rst:32:prose"
   source: "drm_05_2.rst:32:prose"
   words: "**DMF.4**: In the following active (COMP) contacts Layout-b is better than that of layout-a and layout-C is the best."
-  whole {
-    unchecked: "No Ledare check holds this published guideline: unchecked_geometry: The configured deck does not implement this qualitative shape/pattern preference. The cited illustration remains part of the manual; no unstated numerical threshold is inferred."
+  parts {
+    intent { answer: "All" }
+    technique {
+      answer: "Has: a column of contacts in every source and drain region (mos.py)"
+    }
+    check {
+      answer: "G20: an estimate of Ledare\'s for gf180mcuD\'s `contact_coverage` in DMF.4\'s own form, from CO.2a\'s contact space ([Decisions](#decisions), 7)"
+      refs { check: "contact_coverage" }
+      later_steps: "G20"
+    }
+    outcome {
+      answer: "Not yet: each transistor\'s source and drain squares, nrs and nrd, which the models\' cards read with their rsh (7 Ω a square on gf180mcuD\'s) and Ledare\'s netlists don\'t give, a proposal of its own, as SA and SB are (estimates.md, decision 10)"
+    }
   }
   source_quote: "**DMF.4**: In the following active (COMP) contacts Layout-b is better than that of layout-a and layout-C is the best."
   purposes {
@@ -14317,8 +14122,22 @@ rules {
   id: "drm_05_2.rst:67:prose"
   source: "drm_05_2.rst:67:prose"
   words: "**DFM.9**: For substrate tap effectiveness: Layout-b is better than layout-a, layout-c is more effective than layout-b and layout-d is the best. Layout-a shall be avoided."
-  whole {
-    unchecked: "No Ledare check holds this published guideline: unchecked_geometry: The configured deck does not implement this qualitative shape/pattern preference. The cited illustration remains part of the manual; no unstated numerical threshold is inferred."
+  parts {
+    intent {
+      answer: "G6: a block\'s statement of the devices that a ring surrounds, as a ring is the block\'s choice"
+      later_steps: "G6"
+    }
+    technique {
+      answer: "Has in part: tap rows beside the device rows (layout b). A ring: G6"
+      later_steps: "G6"
+    }
+    check {
+      answer: "Has in part: `tap_distance` and `tap_contacts` hold what the taps serve. A ring: G6"
+      refs { check: "tap_contacts" }
+      refs { check: "tap_distance" }
+      later_steps: "G6"
+    }
+    outcome { answer: "No: latch-up, as the legend\'s" }
   }
   source_quote: "**DFM.9**: For substrate tap effectiveness: Layout-b is better than layout-a, layout-c is more effective than layout-b and layout-d is the best. Layout-a shall be avoided."
   purposes {
@@ -14331,8 +14150,14 @@ rules {
   id: "drm_05_2.rst:74:prose"
   source: "drm_05_2.rst:74:prose"
   words: "**DFM.10**: In the following layout if T1 , T2 and T3 are indential devices (expected same WXL) then T2 to T3 matching is better than that to T1, T1 will have higher drain resistance due to contact at the active corner."
-  whole {
-    unchecked: "No Ledare check holds this published guideline: unchecked_geometry: The configured deck does not implement this qualitative shape/pattern preference. The cited illustration remains part of the manual; no unstated numerical threshold is inferred."
+  parts {
+    intent { answer: "Has: groups" }
+    technique { answer: "Has: a column of contacts in every region" }
+    check {
+      answer: "Has in part: the matching test\'s same metal and same diffusion lengths, tolerances of Ledare\'s own. Where a region\'s contacts stand: G20"
+      later_steps: "G20"
+    }
+    outcome { answer: "Not yet: as DMF.4" }
   }
   source_quote: "**DFM.10**: In the following layout if T1 , T2 and T3 are indential devices (expected same WXL) then T2 to T3 matching is better than that to T1, T1 will have higher drain resistance due to contact at the active corner."
   purposes {
@@ -14420,8 +14245,21 @@ rules {
   id: "drm_05_3.rst:12:prose"
   source: "drm_05_3.rst:12:prose"
   words: "(4) Narrow polysilicon and diffusion lines are particularly susceptible to localized increases in sheet resistance in a salicide process. In applications where DC voltage drops are critical, avoid using narrow poly2 or diffusion lines."
-  whole {
-    unchecked: "No Ledare check holds this published guideline: unchecked_geometry: No check implements this DFM preference or workflow. Minimum geometry checks do not enforce the recommended additional margins, routing choice or redundancy."
+  parts {
+    intent {
+      answer: "Has in part: the symmetry test\'s drops, where a group asks for them. Elsewhere: G2, whose check holds every run of poly that carries a DC current, with no statement"
+      later_steps: "G2"
+    }
+    technique {
+      answer: "Has: a device\'s diffusion is its fingers\'; poly carries no wiring but a gate\'s head"
+    }
+    check {
+      answer: "G2: each poly run\'s current, from G2\'s network, where its width is below a figure of Ledare\'s; diffusion carries its finger\'s current alone"
+      later_steps: "G2"
+    }
+    outcome {
+      answer: "Has in part: the extraction\'s resistances at the nominal sheet resistance. The local increase that it warns of: No, nothing read gives a model of it"
+    }
   }
   source_quote: "(4) Narrow polysilicon and diffusion lines are particularly susceptible to localized increases in sheet resistance in a salicide process. In applications where DC voltage drops are critical, avoid using narrow poly2 or diffusion lines."
   purposes {
@@ -14439,8 +14277,19 @@ rules {
   id: "drm_05_3.rst:14:prose"
   source: "drm_05_3.rst:14:prose"
   words: "(5) Since thin-gate-oxide integrity is driven by random process defects, avoid using large gate oxide areas as decoupling capacitors. Follow the antenna ratio rules to ensure reliable gate oxides."
-  whole {
-    unchecked: "No Ledare check holds this published guideline: unchecked_geometry: No check implements this DFM preference or workflow. Minimum geometry checks do not enforce the recommended additional margins, routing choice or redundancy."
+  parts {
+    intent { answer: "All" }
+    technique {
+      answer: "Has: a MOSFET as a capacitor is a block\'s choice; no class of MOS capacitor"
+    }
+    check {
+      answer: "G19: a MOSFET wired as a capacitor, its drain, source and body on one net, above a gate area of Ledare\'s. Antenna: Has, the deck (`antenna`)"
+      refs { check: "antenna" }
+      later_steps: "G19"
+    }
+    outcome {
+      answer: "No: yield, as the legend\'s, the oxide\'s random defects"
+    }
   }
   source_quote: "(5) Since thin-gate-oxide integrity is driven by random process defects, avoid using large gate oxide areas as decoupling capacitors. Follow the antenna ratio rules to ensure reliable gate oxides."
   purposes {
@@ -14458,8 +14307,14 @@ rules {
   id: "drm_05_3.rst:16:prose"
   source: "drm_05_3.rst:16:prose"
   words: "(6) Avoid long parallel routing of intra-layer metal lines. This practice reduces coupling capacitance, improves circuit performance and suppresses cross-talk."
-  whole {
-    unchecked: "No Ledare check holds this published guideline: unchecked_geometry: No check implements this DFM preference or workflow. Minimum geometry checks do not enforce the recommended additional margins, routing choice or redundancy."
+  parts {
+    intent { answer: "Has: `Sensitive` and `Aggressor` (intents.md)" }
+    technique { answer: "Has: pictures\' spacing and shields" }
+    check {
+      answer: "Has in part: `Spec.coupling`\'s limits, from extraction, where a block declares them, which hold the coupling that the rule is for. Long parallel runs at the least space: G13, which spreads lines apart where room allows and checks such runs in the Guidelines part, at a figure of Ledare\'s"
+      later_steps: "G13"
+    }
+    outcome { answer: "Has: the extracted coupling, in the spec after layout" }
   }
   source_quote: "(6) Avoid long parallel routing of intra-layer metal lines. This practice reduces coupling capacitance, improves circuit performance and suppresses cross-talk."
   purposes {
@@ -14478,8 +14333,19 @@ rules {
   id: "drm_05_3.rst:18:prose"
   source: "drm_05_3.rst:18:prose"
   words: "(7) Use top-metal as power supply, ground, and bus signal and global interconnect since it has the lowest resistivity."
-  whole {
-    unchecked: "No Ledare check holds this published guideline: unchecked_geometry: No check implements this DFM preference or workflow. Minimum geometry checks do not enforce the recommended additional margins, routing choice or redundancy."
+  parts {
+    intent {
+      answer: "Has in part: the ports\' `supply` and `ground` roles, which the schematic states. The rest is the chip\'s: the top metal\'s use for global wiring"
+    }
+    technique { answer: "Has: pictures choose each run\'s layer" }
+    check {
+      answer: "Has in part: the electromigration check, every block\'s, and the drops and the spec\'s measurements after layout where its spec states a limit. A block whose spec states none: G28"
+      refs { check: "electromigration" }
+      later_steps: "G28"
+    }
+    outcome {
+      answer: "Has: the extraction\'s resistance, the drops and the electromigration check"
+    }
   }
   source_quote: "(7) Use top-metal as power supply, ground, and bus signal and global interconnect since it has the lowest resistivity."
   purposes {
@@ -14537,8 +14403,16 @@ rules {
   id: "drm_05_3.rst:24:prose"
   source: "drm_05_3.rst:24:prose"
   words: "(10) As product labels are placed in the chip area and not in the scribe line, labels and logos must obey the design rules in this manual so as to prevent impact to circuit functionality. GlobalFoundries does not provide logo block marking layer to suppress DRC on logos."
-  whole {
-    unchecked: "No Ledare check holds this published guideline: unchecked_geometry: No check implements this DFM preference or workflow. Minimum geometry checks do not enforce the recommended additional margins, routing choice or redundancy."
+  parts {
+    intent { answer: "All" }
+    technique {
+      answer: "Has: a cell\'s labels are its pins\' text, on the PDK\'s label layers; no block draws a logo"
+    }
+    check {
+      answer: "Has: DRC, which checks the label layers as every layer"
+      refs { check: "drc" }
+    }
+    outcome { answer: "No: yield, as the legend\'s" }
   }
   source_quote: "(10) As product labels are placed in the chip area and not in the scribe line, labels and logos must obey the design rules in this manual so as to prevent impact to circuit functionality. GlobalFoundries does not provide logo block marking layer to suppress DRC on logos."
   purposes {
@@ -14556,8 +14430,13 @@ rules {
   id: "drm_05_4.rst:4:prose"
   source: "drm_05_4.rst:4:prose"
   words: "1. For all type of analog resistors follow relevant resistor rules rather than standard layer/routing rules."
-  whole {
-    unchecked: "No Ledare check holds this published guideline: unchecked_geometry: No check enforces this analog-design preference. Resistor type, precision/matching intent, signal polarity and accuracy targets are not supplied by the GDS alone."
+  parts {
+    intent { answer: "All" }
+    technique {
+      answer: "Has: the descriptor\'s HRES and PRES rules draw `poly_high` and `poly_p` (passives.py)"
+    }
+    check { answer: "Has: the deck\'s HRES and PRES rules" }
+    outcome { answer: "Has: the resistor\'s model" }
   }
   source_quote: "1. For all type of analog resistors follow relevant resistor rules rather than standard layer/routing rules."
   purposes {
@@ -14570,8 +14449,17 @@ rules {
   id: "drm_05_4.rst:6:prose"
   source: "drm_05_4.rst:6:prose"
   words: "2. Wherever possible use small Nplus/Psub diode in LV/HV area to the top metal lines connected to MIM/Gate Oxide capacitors, for the protection of PID. While connecting the diode polarity of the signal coming have to be taken care so that diode does not get forward biased in normal operation. The details are available in PID rules."
-  whole {
-    unchecked: "No Ledare check holds this published guideline: unchecked_geometry: The manual recommends a protective diode wherever possible. It is optional design guidance; the deck does not prescribe this repair or verify its operating-bias choice."
+  parts {
+    intent { answer: "All" }
+    technique {
+      answer: "G15: no diode class; authored routing can take a gate\'s wire up a layer"
+      later_steps: "G15"
+    }
+    check {
+      answer: "Has: the deck\'s antenna rules, ANT.14 and ANT.15 for a MIM\'s top plate (`antenna`)"
+      refs { check: "antenna" }
+    }
+    outcome { answer: "No: plasma damage, as the legend\'s" }
   }
   source_quote: "2. Wherever possible use small Nplus/Psub diode in LV/HV area to the top metal lines connected to MIM/Gate Oxide capacitors, for the protection of PID. While connecting the diode polarity of the signal coming have to be taken care so that diode does not get forward biased in normal operation. The details are available in PID rules."
   purposes {
@@ -14584,8 +14472,19 @@ rules {
   id: "drm_05_4.rst:8:prose"
   source: "drm_05_4.rst:8:prose"
   words: "3. Do not allow any unrelated metal/poly2/salicided diffusion routing above or below the precision matching components (resistors, capacitors and transistors)."
-  whole {
-    unchecked: "No Ledare check holds this published guideline: unchecked_geometry: No check enforces this analog-design preference. Resistor type, precision/matching intent, signal polarity and accuracy targets are not supplied by the GDS alone."
+  parts {
+    intent { answer: "Has: groups at precise" }
+    technique {
+      answer: "Has in part: `clear` rows and placement, and `same_metal(..., coverage=\"none\")`, which the lowering\'s solve holds, keeping all metal off a transistor group\'s gates (!320). Resistors, capacitors, poly and diffusion: G4"
+      later_steps: "G4"
+    }
+    check {
+      answer: "Has: the matching test\'s \"no unrelated metal\", over transistor groups\' gates, at most 1 %, a tolerance of Ledare\'s own. Poly, diffusion, what lies under them, resistor and capacitor groups: G4"
+      later_steps: "G4"
+    }
+    outcome {
+      answer: "Has in part: the extraction\'s coupling. Stress and passivation: No, nothing read gives a model of them"
+    }
   }
   source_quote: "3. Do not allow any unrelated metal/poly2/salicided diffusion routing above or below the precision matching components (resistors, capacitors and transistors)."
   purposes {
@@ -14603,8 +14502,18 @@ rules {
   id: "drm_05_4.rst:10:prose"
   source: "drm_05_4.rst:10:prose"
   words: "4. For better resistor accuracy, it is better to use wider and longer resistors rather than narrow and short."
-  whole {
-    unchecked: "No Ledare check holds this published guideline: unchecked_geometry: No check enforces this analog-design preference. Resistor type, precision/matching intent, signal polarity and accuracy targets are not supplied by the GDS alone."
+  parts {
+    intent { answer: "Has: groups" }
+    technique {
+      answer: "Has: a resistor\'s width, length and strips are parameters"
+    }
+    check {
+      answer: "Has in part: a spec\'s Monte Carlo limits, where a block\'s spec states them, which price a resistor\'s area by its spread, the voltage divider\'s ratio on both PDKs among them (estimates.md\'s step 2, !323). A block whose spec states none: G28"
+      later_steps: "G28"
+    }
+    outcome {
+      answer: "sky130A: Has, Monte Carlo varies res_high_po. gf180mcuD: Has, Monte Carlo varies `poly_high` by Ledare\'s estimate (estimates.md\'s step 1a, !319) and `poly_p` by GF\'s own figure (its step 6, !335)"
+    }
   }
   source_quote: "4. For better resistor accuracy, it is better to use wider and longer resistors rather than narrow and short."
   purposes {
@@ -14622,8 +14531,13 @@ rules {
   id: "drm_05_4.rst:12:prose"
   source: "drm_05_4.rst:12:prose"
   words: "5. For better resistor/capacitor/transistor matching, refer to the device mismatch guidelines in the design rule document and the device characterization report for mismatch data."
-  whole {
-    unchecked: "No Ledare check holds this published guideline: unchecked_geometry: This refers designers to mismatch guidance and characterization data; it states no separate limit for the deck to check."
+  parts {
+    intent { answer: "Has: groups" }
+    technique { answer: "Has: the rows of 10.6.2 below" }
+    check { answer: "Has: the matching test" }
+    outcome {
+      answer: "Has: Monte Carlo from the models, and gf180mcuD\'s MIM by Ledare\'s reading of GF\'s matching figure (the descriptor; estimates.md, \"The principle, restated\"). gf180mcuD\'s resistors: as item 4"
+    }
   }
   source_quote: "5. For better resistor/capacitor/transistor matching, refer to the device mismatch guidelines in the design rule document and the device characterization report for mismatch data."
   purposes {
@@ -14687,9 +14601,7 @@ rules {
   id: "drm_09.rst:6:prose"
   source: "drm_09.rst:6:prose"
   words: "The bond pad pitch and size should be increased whenever possible, to facilitate bonding and wafer sorting. Wafer sort and assembly capabilities may impose additional constraints. It is the customer\'s responsibility to take these additional constraints into consideration during layout."
-  whole {
-    unchecked: "No Ledare check holds this published guideline: unchecked_geometry: The preference to increase pad pitch/size and meet assembly-house constraints is not evaluated."
-  }
+  whole { chip: "The chip\'s: bond pads." }
   source_quote: "The bond pad pitch and size should be increased whenever possible, to facilitate bonding and wafer sorting. Wafer sort and assembly capabilities may impose additional constraints. It is the customer\'s responsibility to take these additional constraints into consideration during layout."
   purposes {
     purpose: manufacturing_yield
@@ -14715,9 +14627,7 @@ rules {
   id: "drm_09_3.rst:8:prose"
   source: "drm_09_3.rst:8:prose"
   words: "It is strongly recommended to optimize the bonding parameters (bond force, time and power) when using CUP for the first time in the design. Bonding parameters used for pads with no circuits underneath the pad may not necessarily be optimized for CUP application. After performing a design of experiments with bonding parameters, wire-pull and ball-shear tests should be performed to ensure mechanical stability of CUP bond pads (no lift-off or cratering of balls for optimized bonding parameters). Cross section of pad area should be taken to make sure that there is no crack underneath the bond pad. By following the design rules described in this section, robust CUP designs can be achieved but because bonding parameters may differ from one assembly house to the other, some optimization may be necessary for CUP bond pads when used for the first time."
-  whole {
-    unchecked: "No Ledare check holds this published guideline: unchecked_geometry: Bond force, time, power, pull/shear and cross-section tests are physical assembly evidence outside a GDS."
-  }
+  whole { chip: "The chip\'s: circuit under a pad and its bonding." }
   source_quote: "It is strongly recommended to optimize the bonding parameters (bond force, time and power) when using CUP for the first time in the design. Bonding parameters used for pads with no circuits underneath the pad may not necessarily be optimized for CUP application. After performing a design of experiments with bonding parameters, wire-pull and ball-shear tests should be performed to ensure mechanical stability of CUP bond pads (no lift-off or cratering of balls for optimized bonding parameters). Cross section of pad area should be taken to make sure that there is no crack underneath the bond pad. By following the design rules described in this section, robust CUP designs can be achieved but because bonding parameters may differ from one assembly house to the other, some optimization may be necessary for CUP bond pads when used for the first time."
   purposes {
     purpose: reliability
@@ -14742,8 +14652,17 @@ rules {
   id: "drm_10_6.rst:26:prose"
   source: "drm_10_6.rst:26:prose"
   words: "*This systematic mismatch is very much layout dependent. It is this systematic mismatch, which shall be minimized during the layout and these guidelines for the layout helps to minimize this systematic mismatch.*"
-  whole {
-    unchecked: "No Ledare check holds this published guideline: unchecked_geometry: No matching identities or systematic-mismatch checks are supplied."
+  parts {
+    intent { answer: "Has: groups" }
+    technique {
+      answer: "Has: the rows mark a matched group\'s devices (`Group.matched`)"
+    }
+    check {
+      answer: "Has: the matching test, on transistor groups. Resistor and capacitor groups: G5"
+      refs { check: "matching" }
+      later_steps: "G5"
+    }
+    outcome { answer: "Has: Monte Carlo and gradients, on transistors" }
   }
   source_quote: "*This systematic mismatch is very much layout dependent. It is this systematic mismatch, which shall be minimized during the layout and these guidelines for the layout helps to minimize this systematic mismatch.*"
   purposes {
@@ -14756,8 +14675,17 @@ rules {
   id: "drm_10_6.rst:63:prose"
   source: "drm_10_6.rst:63:prose"
   words: "The above equation (ii) also suggests that for random device mismatch it is better to have big length “L” and width “W” for the device to minimize mismatch standard deviation for a given process."
-  whole {
-    unchecked: "No Ledare check holds this published guideline: unchecked_geometry: No target mismatch, matching intent or recommended W/L enlargement is checked."
+  parts {
+    intent { answer: "Has: groups from moderate up (`NonMinimumSize`)" }
+    technique { answer: "Has: the schematic\'s sizes" }
+    check {
+      answer: "Has: the matching test\'s \"non-minimum size\", twice the least, on transistor groups. Resistor and capacitor groups: G5"
+      refs { check: "matching" }
+      later_steps: "G5"
+    }
+    outcome {
+      answer: "Has in part: Monte Carlo\'s area scaling. The edges\' variation beyond it: No, lithography, as the legend\'s"
+    }
   }
   source_quote: "The above equation (ii) also suggests that for random device mismatch it is better to have big length “L” and width “W” for the device to minimize mismatch standard deviation for a given process."
   purposes {
@@ -14770,8 +14698,13 @@ rules {
   id: "drm_10_6.rst:67:prose"
   source: "drm_10_6.rst:67:prose"
   words: "- Layout engineers shall consult the circuit design engineer to identify which device pairs are critical for matching. - The layout engineers then shall follow these guidelines to draw matched pair to minimize systematic mismatch. - These are just guidelines for better matching of devices"
-  whole {
-    unchecked: "No Ledare check holds this published guideline: unchecked_geometry: Consulting the circuit designer to choose critical matching pairs and then applying matching guidance is a design procedure, not a GDS rule with a required figure."
+  parts {
+    intent { answer: "Has: groups" }
+    technique {
+      answer: "Has: the rows mark a matched group\'s devices (`Group.matched`)"
+    }
+    check { answer: "Has: the matching test reads the groups" }
+    outcome { answer: "Has: Monte Carlo and gradients, on transistors" }
   }
   source_quote: "- Layout engineers shall consult the circuit design engineer to identify which device pairs are critical for matching. - The layout engineers then shall follow these guidelines to draw matched pair to minimize systematic mismatch. - These are just guidelines for better matching of devices"
   purposes {
@@ -14835,8 +14768,17 @@ rules {
   id: "drm_14_1.rst:7:prose"
   source: "drm_14_1.rst:7:prose"
   words: "Circuit designers typically design their circuit for operation between -40 deg C to 125 deg C . For operation below 0 deg C, customer is requested to take note of HCI degradation effects by referring to the Reference Document R-QR-MI-008 APPLICATION NOTE: Guidelines for Circuit Design in GlobalFoundries 0.22/0.18 :math:`{\\mu m}` Baseline Process Technology to Guard Against Hot-Carrier-Induced Degradation."
-  whole {
-    unchecked: "No Ledare check holds this published guideline: unchecked_geometry: The configured decks do not evaluate operating voltage, waveform/duty cycle, loading, temperature, target stability or lifetime. This requirement needs the electrical/reliability data specified in its words."
+  parts {
+    intent {
+      answer: "Has: the use\'s lifetime (`ledare.Lifetime`) and the spec\'s conditions"
+    }
+    technique { answer: "Has: sizes" }
+    check {
+      answer: "Has: the electromigration check fails a use hotter than its columns. Below 0 °C: No, R-QR-MI-008 isn\'t published (`aging`)"
+    }
+    outcome {
+      answer: "Has: simulation at the conditions\' temperatures. Hot carriers: No, the models don\'t age"
+    }
   }
   source_quote: "Circuit designers typically design their circuit for operation between -40 deg C to 125 deg C . For operation below 0 deg C, customer is requested to take note of HCI degradation effects by referring to the Reference Document R-QR-MI-008 APPLICATION NOTE: Guidelines for Circuit Design in GlobalFoundries 0.22/0.18 :math:`{\\mu m}` Baseline Process Technology to Guard Against Hot-Carrier-Induced Degradation."
   purposes {
@@ -14849,8 +14791,16 @@ rules {
   id: "drm_14_1.rst:33:prose"
   source: "drm_14_1.rst:33:prose"
   words: "The following guidelines will help to improve hot carrier reliability in circuit design. Power supply voltage must be controlled to within 10% over Vdd (Vddmax)."
-  whole {
-    unchecked: "No Ledare check holds this published guideline: unchecked_geometry: The configured decks do not evaluate operating voltage, waveform/duty cycle, loading, temperature, target stability or lifetime. This requirement needs the electrical/reliability data specified in its words."
+  parts {
+    intent { answer: "Has: the use\'s supplies (`ledare.Lifetime`)" }
+    technique { answer: "Has: sizes and bias" }
+    check {
+      answer: "Has: `voltages`, every time point of the activities against each class\'s DC maximum (decision 7), the strictest reading of \"any significant amount of time\""
+      refs { check: "voltages" }
+    }
+    outcome {
+      answer: "Has: the DC states and activities that `voltages` reads"
+    }
   }
   source_quote: "The following guidelines will help to improve hot carrier reliability in circuit design. Power supply voltage must be controlled to within 10% over Vdd (Vddmax)."
   purposes { purpose: reliability source: stated manual_words: "reliability" }
@@ -14859,8 +14809,17 @@ rules {
   id: "drm_14_1.rst:37:prose"
   source: "drm_14_1.rst:37:prose"
   words: "a. Use minimum-channel FETs only when necessary. Hot carrier effect is more pronounced for FETs with shorter channel lengths. Linear region FET parameters (such as linear drive current, maximum Tran conductance) are more severely affected by hot carriers than saturation region FET parameters (such as saturation drive current) in forward mode of operation."
-  whole {
-    unchecked: "No Ledare check holds this published guideline: unchecked_geometry: The configured decks do not evaluate operating voltage, waveform/duty cycle, loading, temperature, target stability or lifetime. This requirement needs the electrical/reliability data specified in its words."
+  parts {
+    intent {
+      answer: "All; a block declines or overrides G21\'s figure, with why, where the least length is necessary"
+      later_steps: "G21"
+    }
+    technique { answer: "Has: L is a parameter" }
+    check {
+      answer: "G21: a rough figure of Ledare\'s on the guideline\'s own form, a device at the least length that the activities give both a drain current and a \\|V_DS\\| above a fraction of its class\'s maximum ([Decisions](#decisions), 8), where estimates.md found nothing to base a lifetime on"
+      later_steps: "G21"
+    }
+    outcome { answer: "No: aging, as the legend\'s" }
   }
   source_quote: "a. Use minimum-channel FETs only when necessary. Hot carrier effect is more pronounced for FETs with shorter channel lengths. Linear region FET parameters (such as linear drive current, maximum Tran conductance) are more severely affected by hot carriers than saturation region FET parameters (such as saturation drive current) in forward mode of operation."
   purposes { purpose: reliability source: stated manual_words: "Hot carrier" }
@@ -14869,8 +14828,17 @@ rules {
   id: "drm_14_1.rst:39:prose"
   source: "drm_14_1.rst:39:prose"
   words: "b. For applications where stability of linear region drive current or Tran conductance of an NMOSFET is critical and the very same NMOSFET is subjected to high drain-to-source voltage during circuit operation, longer than minimum channel FETs must be used."
-  whole {
-    unchecked: "No Ledare check holds this published guideline: unchecked_geometry: The configured decks do not evaluate operating voltage, waveform/duty cycle, loading, temperature, target stability or lifetime. This requirement needs the electrical/reliability data specified in its words."
+  parts {
+    intent {
+      answer: "G21: the block\'s statement of the devices whose linear-region drive current or transconductance is critical, the guideline\'s own condition"
+      later_steps: "G21"
+    }
+    technique { answer: "Has: as a" }
+    check {
+      answer: "G21: as a, of the devices that the block states"
+      later_steps: "G21"
+    }
+    outcome { answer: "No: as a" }
   }
   source_quote: "b. For applications where stability of linear region drive current or Tran conductance of an NMOSFET is critical and the very same NMOSFET is subjected to high drain-to-source voltage during circuit operation, longer than minimum channel FETs must be used."
   purposes {
@@ -14883,8 +14851,18 @@ rules {
   id: "drm_14_1.rst:41:prose"
   source: "drm_14_1.rst:41:prose"
   words: "c. Review circuits with high capacitive load (e.g. pads driving off-chip load), fan out (e.g. clock tree), slow input ramp, high duty cycles for voltages over Vddmax because such circuits may have NMOSFETs that are spending a significant fraction of time in the worst-case stress bias condition. In the event of high fanout (>10), speed-critical circuits should preferably be partitioned so that each driver has smaller number of fanouts."
-  whole {
-    unchecked: "No Ledare check holds this published guideline: unchecked_geometry: The configured decks do not evaluate operating voltage, waveform/duty cycle, loading, temperature, target stability or lifetime. This requirement needs the electrical/reliability data specified in its words."
+  parts {
+    intent {
+      answer: "G12: the block\'s statement of its speed-critical nets, the guideline\'s own condition"
+      later_steps: "G12"
+    }
+    technique { answer: "Has: sizes and topology" }
+    check {
+      answer: "Has: `voltages` holds every time of the activities to the DC maximum (decision 7). Fanout above 10: G12"
+      refs { check: "voltages" }
+      later_steps: "G12"
+    }
+    outcome { answer: "No: as a" }
   }
   source_quote: "c. Review circuits with high capacitive load (e.g. pads driving off-chip load), fan out (e.g. clock tree), slow input ramp, high duty cycles for voltages over Vddmax because such circuits may have NMOSFETs that are spending a significant fraction of time in the worst-case stress bias condition. In the event of high fanout (>10), speed-critical circuits should preferably be partitioned so that each driver has smaller number of fanouts."
   purposes {
@@ -14897,8 +14875,13 @@ rules {
   id: "drm_14_1.rst:43:prose"
   source: "drm_14_1.rst:43:prose"
   words: "d. Minimize switching time and current in the circuits. Digital circuits degrade primarily during switching. Turn off switching in parts of the circuit whenever possible."
-  whole {
-    unchecked: "No Ledare check holds this published guideline: unchecked_geometry: The configured decks do not evaluate operating voltage, waveform/duty cycle, loading, temperature, target stability or lifetime. This requirement needs the electrical/reliability data specified in its words."
+  parts {
+    intent { answer: "Has: the spec\'s power limits" }
+    technique { answer: "Has: sizes" }
+    check {
+      answer: "Has: the spec\'s power limit, which every block\'s spec states (decisions.md, \"What a use requires of a block is data, ...\"); its energy, where the spec states a limit"
+    }
+    outcome { answer: "Has: the spec\'s energy and power measurements" }
   }
   source_quote: "d. Minimize switching time and current in the circuits. Digital circuits degrade primarily during switching. Turn off switching in parts of the circuit whenever possible."
   purposes {
@@ -14911,8 +14894,16 @@ rules {
   id: "drm_14_1.rst:45:prose"
   source: "drm_14_1.rst:45:prose"
   words: "e. Longer than minimum channel length should be used in circuits where NMOSFETs are used in bi-directional mode. Because degradation is confined near the drain end of the MOSFETs, reverse drain current shows more degradation than forward drain current."
-  whole {
-    unchecked: "No Ledare check holds this published guideline: unchecked_geometry: The configured decks do not evaluate operating voltage, waveform/duty cycle, loading, temperature, target stability or lifetime. This requirement needs the electrical/reliability data specified in its words."
+  parts {
+    intent {
+      answer: "All: every NMOS in bi-directional mode, which the activities\' currents show"
+    }
+    technique { answer: "Has: as a" }
+    check {
+      answer: "G21: an NMOS at the least length whose drain current reverses"
+      later_steps: "G21"
+    }
+    outcome { answer: "No: as a" }
   }
   source_quote: "e. Longer than minimum channel length should be used in circuits where NMOSFETs are used in bi-directional mode. Because degradation is confined near the drain end of the MOSFETs, reverse drain current shows more degradation than forward drain current."
   purposes {
@@ -14926,7 +14917,7 @@ rules {
   source: "drm_14_3_4.rst:6:prose"
   words: "1. Place HVNMOS and HVPMOS as far apart as possible with double guard ring."
   whole {
-    unchecked: "No Ledare check holds this published guideline: unchecked_geometry: No implementation checks this relative-placement, guard-ring, contact-maximization or width preference; supplies and body-bias intent are not provided."
+    unchecked: "Doesn\'t apply, pending D11: high-voltage devices are the 5 and 6 V devices under Dualgate (55/0), which the descriptor\'s layout doesn\'t have, so no block draws one; its thick_oxide class has no layout. The ledger\'s needs don\'t name Dualgate, so the index can\'t answer it absent until D11 adds it."
   }
   source_quote: "1. Place HVNMOS and HVPMOS as far apart as possible with double guard ring."
   purposes {
@@ -14940,7 +14931,7 @@ rules {
   source: "drm_14_3_4.rst:8:prose"
   words: "2. Place double guard ring (substrate tap connected to VSS and Nwell connected to VDD) between High Voltage and low voltage (or medium voltage) devices."
   whole {
-    unchecked: "No Ledare check holds this published guideline: unchecked_geometry: No implementation checks this relative-placement, guard-ring, contact-maximization or width preference; supplies and body-bias intent are not provided."
+    unchecked: "Doesn\'t apply, pending D11: high-voltage devices are the 5 and 6 V devices under Dualgate (55/0), which the descriptor\'s layout doesn\'t have, so no block draws one; its thick_oxide class has no layout. The ledger\'s needs don\'t name Dualgate, so the index can\'t answer it absent until D11 adds it."
   }
   source_quote: "2. Place double guard ring (substrate tap connected to VSS and Nwell connected to VDD) between High Voltage and low voltage (or medium voltage) devices."
   purposes {
@@ -14953,8 +14944,11 @@ rules {
   id: "drm_14_3_4.rst:10:prose"
   source: "drm_14_3_4.rst:10:prose"
   words: "3. Use butted source and substrate contacts as much as possible. If because of required body bias reason they cannot be butted then keep minimum distance between source active region and the substrate-tap active regions."
-  whole {
-    unchecked: "No Ledare check holds this published guideline: unchecked_geometry: No implementation checks this relative-placement, guard-ring, contact-maximization or width preference; supplies and body-bias intent are not provided."
+  parts {
+    intent { answer: "G3" later_steps: "G3" }
+    technique { answer: "G3" later_steps: "G3" }
+    check { answer: "G3" later_steps: "G3" }
+    outcome { answer: "No: latch-up, as the legend\'s" }
   }
   source_quote: "3. Use butted source and substrate contacts as much as possible. If because of required body bias reason they cannot be butted then keep minimum distance between source active region and the substrate-tap active regions."
   purposes {
@@ -14967,8 +14961,14 @@ rules {
   id: "drm_14_3_4.rst:12:prose"
   source: "drm_14_3_4.rst:12:prose"
   words: "4. Maximize the number of contacts and metal width in all guard rings."
-  whole {
-    unchecked: "No Ledare check holds this published guideline: unchecked_geometry: No implementation checks this relative-placement, guard-ring, contact-maximization or width preference; supplies and body-bias intent are not provided."
+  parts {
+    intent { answer: "All" }
+    technique {
+      answer: "G6. Tap rows\' contacts: Has, as LU.7"
+      later_steps: "G6"
+    }
+    check { answer: "G6" later_steps: "G6" }
+    outcome { answer: "No: as item 3" }
   }
   source_quote: "4. Maximize the number of contacts and metal width in all guard rings."
   purposes {
@@ -14981,8 +14981,11 @@ rules {
   id: "drm_14_3_4.rst:14:prose"
   source: "drm_14_3_4.rst:14:prose"
   words: "5. Widen the widths of guard rings if found emptier space after the complete block layout."
-  whole {
-    unchecked: "No Ledare check holds this published guideline: unchecked_geometry: No implementation checks this relative-placement, guard-ring, contact-maximization or width preference; supplies and body-bias intent are not provided."
+  parts {
+    intent { answer: "All" }
+    technique { answer: "G6" later_steps: "G6" }
+    check { answer: "G6" later_steps: "G6" }
+    outcome { answer: "No: as item 3" }
   }
   source_quote: "5. Widen the widths of guard rings if found emptier space after the complete block layout."
   purposes {
@@ -14995,9 +14998,7 @@ rules {
   id: "drm_14_4.rst:4:prose"
   source: "drm_14_4.rst:4:prose"
   words: "The design and layout guidelines provided in this section are intended as a baseline guide for whole-chip ESD design and implementation. In order to achieve robust whole-chip ESD protection, all possible current paths, both intentional and parasitic paths, that is likely to conduct the ESD current during an ESD event must be evaluated at design phase."
-  whole {
-    unchecked: "No Ledare check holds this published guideline: unchecked_geometry: ESD current paths, transients and parasitic conduction require electrical analysis; the deck performs no ESD simulation or qualification."
-  }
+  whole { chip: "The chip\'s: ESD (14.4)." }
   source_quote: "The design and layout guidelines provided in this section are intended as a baseline guide for whole-chip ESD design and implementation. In order to achieve robust whole-chip ESD protection, all possible current paths, both intentional and parasitic paths, that is likely to conduct the ESD current during an ESD event must be evaluated at design phase."
   purposes {
     purpose: reliability
@@ -15009,9 +15010,7 @@ rules {
   id: "drm_14_4.rst:7:prose"
   source: "drm_14_4.rst:7:prose"
   words: "It is important that the ESD current path provided by the ESD protection device is the lowest resistance path, away from the node being protected. Guard rings must be used around ESD device, and ESD devices should be placed as far as possible from the core."
-  whole {
-    unchecked: "No Ledare check holds this published guideline: unchecked_geometry: No ESD-path resistance/current analysis or complete device/ring/core identification is performed."
-  }
+  whole { chip: "The chip\'s: ESD (14.4)." }
   source_quote: "It is important that the ESD current path provided by the ESD protection device is the lowest resistance path, away from the node being protected. Guard rings must be used around ESD device, and ESD devices should be placed as far as possible from the core."
   purposes {
     purpose: reliability
@@ -15108,8 +15107,16 @@ rules {
   id: "drm_10_6_1.rst:8:prose"
   source: "drm_10_6_1.rst:8:prose"
   words: "(a) NMOS Matched pair: Two NMOS of same type (same operating voltage and process layers) required to be matched in electrical characteristics. (S: Source, D: Drain, G: Gate)"
-  whole {
-    unchecked: "No Ledare check holds this published guideline: unchecked_geometry: No matching-pair identities, required device types or operating-voltage equivalence are annotated or checked."
+  parts {
+    intent { answer: "Has: groups, of one polarity" }
+    technique {
+      answer: "Has: the circuit\'s validation (one polarity, cell, finger width and length) and the rows"
+    }
+    check {
+      answer: "Has: the matching test reads the groups"
+      refs { check: "matching" }
+    }
+    outcome { answer: "Has: Monte Carlo and gradients" }
   }
   source_quote: "(a) NMOS Matched pair: Two NMOS of same type (same operating voltage and process layers) required to be matched in electrical characteristics. (S: Source, D: Drain, G: Gate)"
   purposes {
@@ -15122,8 +15129,16 @@ rules {
   id: "drm_10_6_1.rst:15:prose"
   source: "drm_10_6_1.rst:15:prose"
   words: "(b) PMOS Matched pair: Two PMOS of same type (same operating voltage and process layers) required to be matched in electrical characteristics. (S: Source, D: Drain, G: Gate)"
-  whole {
-    unchecked: "No Ledare check holds this published guideline: unchecked_geometry: No matching-pair identities, required device types or operating-voltage equivalence are annotated or checked."
+  parts {
+    intent { answer: "Has: groups, of one polarity" }
+    technique {
+      answer: "Has: the circuit\'s validation (one polarity, cell, finger width and length) and the rows"
+    }
+    check {
+      answer: "Has: the matching test reads the groups"
+      refs { check: "matching" }
+    }
+    outcome { answer: "Has: Monte Carlo and gradients" }
   }
   source_quote: "(b) PMOS Matched pair: Two PMOS of same type (same operating voltage and process layers) required to be matched in electrical characteristics. (S: Source, D: Drain, G: Gate)"
   purposes {
@@ -15137,7 +15152,7 @@ rules {
   source: "drm_10_6_1.rst:24:prose"
   words: "Two BJT transistors (NPNs or PNPs) of same type (same operating voltage and process layers) required to be matched in electrical characteristics: (E: Emitter, B: Base, C: Collector)."
   whole {
-    unchecked: "No Ledare check holds this published guideline: unchecked_geometry: No matching-pair identities, required device types or operating-voltage equivalence are annotated or checked."
+    unchecked: "Doesn\'t apply, pending D11: the descriptor has no BJT class (the pinned library\'s npn_* and pnp_* cells), so no block draws a pair of them. The ledger\'s needs name a scope in words alone, so the index can\'t answer it absent until D11 names the classes."
   }
   source_quote: "Two BJT transistors (NPNs or PNPs) of same type (same operating voltage and process layers) required to be matched in electrical characteristics: (E: Emitter, B: Base, C: Collector)."
   purposes {
@@ -15150,8 +15165,19 @@ rules {
   id: "drm_10_6_1.rst:33:prose"
   source: "drm_10_6_1.rst:33:prose"
   words: "Two identical (same operating voltage and process layers) capacitor (e.g MIM Caps) required to be matched in electrical characteristics. (T1: Capacitor top plate terminal, T2: capacitor\'s bottom plate terminal)."
-  whole {
-    unchecked: "No Ledare check holds this published guideline: unchecked_geometry: No matching-pair identities, required device types or operating-voltage equivalence are annotated or checked."
+  parts {
+    intent { answer: "Has: groups" }
+    technique {
+      answer: "Has: unit capacitors of one size. Their drawing as a group: G5"
+      later_steps: "G5"
+    }
+    check {
+      answer: "G5: the matching test names a group of capacitors \"not checked\" today"
+      later_steps: "G5"
+    }
+    outcome {
+      answer: "Has: the MIM\'s mismatch by Ledare\'s reading of GF\'s matching figure"
+    }
   }
   source_quote: "Two identical (same operating voltage and process layers) capacitor (e.g MIM Caps) required to be matched in electrical characteristics. (T1: Capacitor top plate terminal, T2: capacitor\'s bottom plate terminal)."
   purposes {
@@ -15164,8 +15190,19 @@ rules {
   id: "drm_10_6_1.rst:42:prose"
   source: "drm_10_6_1.rst:42:prose"
   words: "Two identical (same operating voltage and process layers) resistors (e.g Poly resistors) required to be matched in electrical characteristics. (T1: resistors one terminal, T2: Resistor\'s other terminal)."
-  whole {
-    unchecked: "No Ledare check holds this published guideline: unchecked_geometry: No matching-pair identities, required device types or operating-voltage equivalence are annotated or checked."
+  parts {
+    intent { answer: "Has: groups" }
+    technique {
+      answer: "Has: unit strips of one width. Their drawing as a group: G5"
+      later_steps: "G5"
+    }
+    check {
+      answer: "G5: the matching test names a group of resistors \"not checked\" today"
+      later_steps: "G5"
+    }
+    outcome {
+      answer: "Has: Monte Carlo varies `poly_high` by Ledare\'s estimate and `poly_p` by GF\'s own figure"
+    }
   }
   source_quote: "Two identical (same operating voltage and process layers) resistors (e.g Poly resistors) required to be matched in electrical characteristics. (T1: resistors one terminal, T2: Resistor\'s other terminal)."
   purposes {

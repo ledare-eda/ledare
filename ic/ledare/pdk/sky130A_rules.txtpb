@@ -148,7 +148,7 @@ rules {
   source: "p026-difftap_dotdash.csv:15"
   words: "\"ESD_nwell_tap is considered shorted to the abutting diff\""
   whole {
-    unchecked: "The rule describes an ESD_nwell_tap short, but the descriptor has no such device class; the ledger\'s needs list only base layers, so this case remains unanswered for a custom layout."
+    unchecked: "Doesn\'t apply, pending D11: an ESD_nwell_tap is an n+ tap in an n-well ringed by n+ diffusion inside areaid.ed (81/19) (layers, Table C3), which the descriptor\'s layout doesn\'t have. The ledger\'s needs name diff, tap and nwell alone, so the index can\'t answer it absent until D11 adds areaid.ed to them."
   }
   source_quote: "ESD_nwell_tap is considered shorted to the abutting diff"
   purposes {
@@ -980,9 +980,7 @@ rules {
   ledger_case {
     key: "p018-x_dotdash.csv:7"
     name: "module_cut_angles"
-    whole {
-      unchecked: "No Ledare check closes this package case: Non-Manhattan via3 (70/44) or via4 (71/44) in areaid.mt (81/10) can evade these rectangle/angle outputs. moduleCut.1 rejects the area marker separately; it is not a check of cut angles."
-    }
+    has_check: "Layout.finish"
   }
 }
 rules {
@@ -2017,9 +2015,7 @@ rules {
   ledger_case {
     key: "p025-ncm_dotdash.csv:8"
     name: "requirement"
-    whole {
-      unchecked: "The ledger needs do not establish this absence; no Ledare check closes: No configured deck implements: Min enclosure of P+diff within (areaid:ed AndNot areaid:de) by Ncm"
-    }
+    not_yet: "D11"
   }
 }
 rules {
@@ -2106,9 +2102,7 @@ rules {
   ledger_case {
     key: "p026-difftap_dotdash.csv:15"
     name: "published_guidance"
-    whole {
-      unchecked: "No Ledare check closes this package case: The configured decks do not code this published flag or guideline. Published flags: NC."
-    }
+    not_yet: "D11"
   }
 }
 rules {
@@ -2140,9 +2134,7 @@ rules {
   ledger_case {
     key: "p027-tunm_dotdash.csv:5"
     name: "requirement"
-    whole {
-      unchecked: "No Ledare check closes this package case: No configured deck implements: Min spacing of tunm to (poly and diff) outside tunm"
-    }
+    not_yet: "D11"
   }
 }
 rules {
@@ -2195,7 +2187,7 @@ rules {
     key: "p028-poly_dotdash.csv:2"
     name: "unpublished_figure"
     whole {
-      unchecked: "No Ledare check closes this package case: The MRGA\'s allowed W/L set beyond the pinned model-bin domains"
+      unchecked: "Can\'t: spec 001-02735, the MRGA, isn\'t in the pinned sources, and it is the list that SkyWater\'s deck holds every FET\'s W and L to, Ledare\'s nfet_01v8 and pfet_01v8 likely among them. The pinned errors.csv has 93 poly.x.1 lines and gives no list: an invalid nfet or pfet (r543, r544), an nhvnative outside the FGR (r545), an invalid W/L of 13 other devices with \"Please see MRGA\" (r569 to r644), and 77 RF FETs named by cells whose names carry their W and L (sky130rf_*), which the descriptor doesn\'t have. The models\' bins, the one basis found, are what the package\'s own deck reads of rectangular gates (fet_bins.drc)."
     }
   }
 }
@@ -2584,9 +2576,7 @@ rules {
   ledger_case {
     key: "p036-capm_dotdash.csv:13"
     name: "unpublished_figure"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: Maximum capm area unchecked"
-    }
+    not_yet: "D9"
   }
 }
 rules {
@@ -2992,9 +2982,7 @@ rules {
   ledger_case {
     key: "p041-via2_dotdash.csv:2"
     name: "connectivity"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: The layer connection defines the connectivity model used by extraction and LVS. A rule-verifying LVS connectivity check is needed to compare the extracted connection with the intended circuit; these DRC checks do not perform that comparison."
-    }
+    not_yet: "G27"
   }
 }
 rules {
@@ -3666,9 +3654,7 @@ rules {
   ledger_case {
     key: "p047-hvnwell_dotdash.csv:4"
     name: "requirement"
-    whole {
-      unchecked: "No Ledare check closes this package case: No configured deck implements: LVnwell and HnWell should not be on the same net (for the purposes of this check, short the connectivity through resistors); Exempt HnWell with li nets tagged \"lv_net\" using text.dg and Hnwell connected to nwell overlapping :drc_tag:`areaid.hl`"
-    }
+    not_yet: "D11"
   }
 }
 rules {
@@ -7493,7 +7479,7 @@ rules {
     key: "errors.csv:scribe.7"
     name: "unchecked_scope"
     whole {
-      unchecked: "The ledger needs do not establish this absence; no Ledare check closes: This is a scribe, test-module, frame or die-boundary requirement. The configured decks do not implement the quoted predicate; SEAL is false."
+      chip: "The chip\'s: areaid:ModuleCut marks a test module or the scribe line, which no block draws."
     }
   }
 }
@@ -9600,9 +9586,7 @@ rules {
   ledger_case {
     key: "docs/rules/assumptions.rst:line 49"
     name: "unchecked_scope"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: This is a geometric dimension, and no complete predicate at the quoted figure and scope was identified. The concentration, latchup or resistivity purpose does not make its dimensional requirement non-geometric."
-    }
+    not_yet: "D9"
   }
 }
 rules {
@@ -9612,7 +9596,7 @@ rules {
     key: "docs/rules/assumptions.rst:line 64"
     name: "unchecked_scope"
     whole {
-      unchecked: "No Ledare check holds this remaining case: This is physical diffusion outgrowth after fabrication; no GDS operation can measure the manufactured junction extension."
+      unchecked: "Can\'t: a source or drain\'s outdiffusion past the isolation edge (the criteria page\'s LDST) is a property of the processed wafer, which no layout and none of Ledare\'s data shows; the drawn spaces that the decks check are derived from it."
     }
   }
 }
@@ -9623,7 +9607,7 @@ rules {
     key: "docs/rules/assumptions.rst:line 65"
     name: "unchecked_scope"
     whole {
-      unchecked: "No Ledare check holds this remaining case: This is physical diffusion outgrowth after fabrication; no GDS operation can measure the manufactured junction extension."
+      unchecked: "Can\'t: as LDST, the outdiffusion of 6 V devices\' sources and drains, a property of the processed wafer, which no layout and none of Ledare\'s data shows."
     }
   }
 }
@@ -9633,9 +9617,7 @@ rules {
   ledger_case {
     key: "docs/rules/assumptions.rst:line 77"
     name: "unchecked_scope"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: Raw DIFF minima are 0.14/0.15 um and periphery TAP is 0.15 um, stricter than 0.12 um. Core TAP coverage and all raw-device cases are not established."
-    }
+    not_yet: "D9"
   }
 }
 rules {
@@ -9644,9 +9626,7 @@ rules {
   ledger_case {
     key: "docs/rules/assumptions.rst:line 78"
     name: "unchecked_scope"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: This is a geometric dimension, and no complete predicate at the quoted figure and scope was identified. The concentration, latchup or resistivity purpose does not make its dimensional requirement non-geometric."
-    }
+    not_yet: "D9"
   }
 }
 rules {
@@ -9655,9 +9635,7 @@ rules {
   ledger_case {
     key: "docs/rules/assumptions.rst:line 79"
     name: "unchecked_scope"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: This is a geometric dimension, and no complete predicate at the quoted figure and scope was identified. The concentration, latchup or resistivity purpose does not make its dimensional requirement non-geometric."
-    }
+    has_check: "contact_coverage"
   }
 }
 rules {
@@ -9666,9 +9644,7 @@ rules {
   ledger_case {
     key: "docs/rules/assumptions.rst:line 103"
     name: "unchecked_scope"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: This is a geometric dimension, and no complete predicate at the quoted figure and scope was identified. The concentration, latchup or resistivity purpose does not make its dimensional requirement non-geometric."
-    }
+    not_yet: "D9"
   }
 }
 rules {
@@ -9677,9 +9653,7 @@ rules {
   ledger_case {
     key: "docs/rules/assumptions.rst:line 104"
     name: "unchecked_scope"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: This is a geometric dimension, and no complete predicate at the quoted figure and scope was identified. The concentration, latchup or resistivity purpose does not make its dimensional requirement non-geometric."
-    }
+    not_yet: "D9"
   }
 }
 rules {
@@ -9688,9 +9662,7 @@ rules {
   ledger_case {
     key: "docs/rules/assumptions.rst:line 105"
     name: "unchecked_scope"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: This is a geometric dimension, and no complete predicate at the quoted figure and scope was identified. The concentration, latchup or resistivity purpose does not make its dimensional requirement non-geometric."
-    }
+    not_yet: "D9"
   }
 }
 rules {
@@ -11144,9 +11116,7 @@ rules {
   ledger_case {
     key: "docs/rules/device-details/res_high/index.rst:allowed geometry line 20"
     name: "requirement"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: No configured deck validates this model-specific allowed geometry independently of generic minima."
-    }
+    not_yet: "G27"
   }
 }
 rules {
@@ -11430,9 +11400,7 @@ rules {
   ledger_case {
     key: "docs/rules/hv.rst:HV Transistor Performance Degradation under HV Gate Stress (Section 2.2.2 of EDR) line 16"
     name: "requirement"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: These stress/failure criteria apply across circuit states and, for HV, at the stated temperature. Checking the maximum gate/channel or junction stress throughout operation needs simulation waveforms (and the operating temperature), beyond one annotated voltage per terminal net."
-    }
+    has_check: "voltages"
   }
 }
 rules {
@@ -11441,9 +11409,7 @@ rules {
   ledger_case {
     key: "docs/rules/hv.rst:HV Transistor Performance Degradation under HV Gate Stress (Section 2.2.2 of EDR) line 17"
     name: "requirement"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: These stress/failure criteria apply across circuit states and, for HV, at the stated temperature. Checking the maximum gate/channel or junction stress throughout operation needs simulation waveforms (and the operating temperature), beyond one annotated voltage per terminal net."
-    }
+    has_check: "voltages"
   }
 }
 rules {
@@ -11452,9 +11418,7 @@ rules {
   ledger_case {
     key: "docs/rules/hv.rst:HV Junction Leakage/breakdown line 25"
     name: "requirement"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: These stress/failure criteria apply across circuit states and, for HV, at the stated temperature. Checking the maximum gate/channel or junction stress throughout operation needs simulation waveforms (and the operating temperature), beyond one annotated voltage per terminal net."
-    }
+    has_check: "voltages"
   }
 }
 rules {
@@ -11463,9 +11427,7 @@ rules {
   ledger_case {
     key: "docs/rules/hv.rst:HV Junction Leakage/breakdown line 26"
     name: "requirement"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: These stress/failure criteria apply across circuit states and, for HV, at the stated temperature. Checking the maximum gate/channel or junction stress throughout operation needs simulation waveforms (and the operating temperature), beyond one annotated voltage per terminal net."
-    }
+    has_check: "voltages"
   }
 }
 rules {
@@ -11474,9 +11436,7 @@ rules {
   ledger_case {
     key: "docs/rules/hv.rst:HV Source to Drain Punch-through line 41"
     name: "unchecked_scope"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: The 0.5 um minimum is coded for MV FET gate tiles, not every raw POLY AND DIFF inside HVI."
-    }
+    not_yet: "D11"
   }
 }
 rules {
@@ -11569,9 +11529,7 @@ rules {
   ledger_case {
     key: "docs/rules/hv.rst:requirement line 19"
     name: "unchecked_scope"
-    whole {
-      unchecked: "No Ledare check closes this package case: These stress/failure criteria apply across circuit states and, for HV, at the stated temperature. Checking the maximum gate/channel or junction stress throughout operation needs simulation waveforms (and the operating temperature), beyond one annotated voltage per terminal net."
-    }
+    has_check: "voltages"
   }
 }
 rules {
@@ -11580,9 +11538,7 @@ rules {
   ledger_case {
     key: "docs/rules/hv.rst:requirement line 34"
     name: "unchecked_scope"
-    whole {
-      unchecked: "No Ledare check closes this package case: These stress/failure criteria apply across circuit states and, for HV, at the stated temperature. Checking the maximum gate/channel or junction stress throughout operation needs simulation waveforms (and the operating temperature), beyond one annotated voltage per terminal net."
-    }
+    has_check: "voltages"
   }
 }
 rules {
@@ -11591,9 +11547,7 @@ rules {
   ledger_case {
     key: "docs/rules/hv.rst:requirement line 36"
     name: "requirement"
-    whole {
-      unchecked: "No Ledare check closes this package case: No configured deck implements: In addition, hv p-channel devices are required to be laid out as ring devices (also called half-fieldless and fieldless devices), where the hv junction does not abut field oxide edge. These devices also get the extra junction grading implant into the ringed gate with the HVPDM mask."
-    }
+    not_yet: "D11"
   }
 }
 rules {
@@ -11602,9 +11556,7 @@ rules {
   ledger_case {
     key: "docs/rules/hv.rst:requirement line 43"
     name: "requirement"
-    whole {
-      unchecked: "The ledger needs do not establish this absence; no Ledare check closes: No configured deck implements: Parasitic Isolation Field Leakage HV poly is prohibited from forming gates with adjacent hv diffusions, and from crossing well boundaries."
-    }
+    not_yet: "D11"
   }
 }
 rules {
@@ -11613,9 +11565,7 @@ rules {
   ledger_case {
     key: "docs/rules/hv.rst:requirement line 48"
     name: "requirement"
-    whole {
-      unchecked: "No Ledare check closes this package case: No configured deck implements: The presence of the back bias cannot be checked by the CAD flow at this time. Exceptions pass clean through DRC with the presence of the “hv_bb” tag on the hv poly."
-    }
+    not_yet: "D11"
   }
 }
 rules {
@@ -11624,9 +11574,7 @@ rules {
   ledger_case {
     key: "docs/rules/hv.rst:requirement line 50"
     name: "unchecked_scope"
-    whole {
-      unchecked: "No Ledare check closes this package case: Technology approval is a process decision, not a terminal-voltage comparison. Neither geometry nor annotated terminal-net voltages establish the required approval."
-    }
+    not_yet: "D11"
   }
 }
 rules {
@@ -11635,9 +11583,7 @@ rules {
   ledger_case {
     key: "docs/rules/hv.rst:requirement line 82"
     name: "requirement"
-    whole {
-      unchecked: "No Ledare check closes this package case: No configured deck implements: hvpoly cannot form parasitic field isolation devices, unless this device is back-biased. Hence, the following rules are in place:"
-    }
+    not_yet: "D11"
   }
 }
 rules {
@@ -11646,9 +11592,7 @@ rules {
   ledger_case {
     key: "docs/rules/hv.rst:requirement line 92"
     name: "unchecked_scope"
-    whole {
-      unchecked: "No Ledare check closes this package case: Technology approval is a process decision, not a terminal-voltage comparison. Neither geometry nor annotated terminal-net voltages establish the required approval."
-    }
+    not_yet: "D11"
   }
 }
 rules {
@@ -11657,9 +11601,7 @@ rules {
   ledger_case {
     key: "docs/rules/hv.rst:requirement line 96"
     name: "unchecked_scope"
-    whole {
-      unchecked: "No Ledare check closes this package case: Technology approval is a process decision, not a terminal-voltage comparison. Neither geometry nor annotated terminal-net voltages establish the required approval."
-    }
+    not_yet: "D11"
   }
 }
 rules {
@@ -11668,9 +11610,7 @@ rules {
   ledger_case {
     key: "docs/rules/hv.rst:requirement line 106"
     name: "requirement"
-    whole {
-      unchecked: "No Ledare check closes this package case: No configured deck implements: Poly resistors can become high voltage features if the poly is electrically shorted to hvSRCDRN, or to another high voltage feature. Nevertheless, these devices cannot act as sources of hv, and the hv propagation stops at the edge of this device."
-    }
+    not_yet: "D11"
   }
 }
 rules {
@@ -11679,9 +11619,7 @@ rules {
   ledger_case {
     key: "docs/rules/hv.rst:requirement line 189"
     name: "unchecked_scope"
-    whole {
-      unchecked: "No Ledare check closes this package case: These stress/failure criteria apply across circuit states and, for HV, at the stated temperature. Checking the maximum gate/channel or junction stress throughout operation needs simulation waveforms (and the operating temperature), beyond one annotated voltage per terminal net."
-    }
+    not_yet: "D11"
   }
 }
 rules {
@@ -11690,9 +11628,7 @@ rules {
   ledger_case {
     key: "docs/rules/hv.rst:requirement line 191"
     name: "requirement"
-    whole {
-      unchecked: "No Ledare check closes this package case: No configured deck implements: The VHV devices need to be designed with drain extentions (DE) fabricated by lightly doped Nwells and Pwellsrespectively. Under no circumstances the poly/extended drain overlap and field oxide length should be changed."
-    }
+    not_yet: "D11"
   }
 }
 rules {
@@ -11701,9 +11637,7 @@ rules {
   ledger_case {
     key: "docs/rules/hv.rst:requirement line 199"
     name: "requirement"
-    whole {
-      unchecked: "The ledger needs do not establish this absence; no Ledare check closes: No configured deck implements: Parasitic Isolation Field Leakage Poly from a drain extended device is prohibited from forming gates with adjacent hv diffusions."
-    }
+    not_yet: "D11"
   }
 }
 rules {
@@ -11712,9 +11646,7 @@ rules {
   ledger_case {
     key: "docs/rules/hv.rst:requirement line 206"
     name: "requirement"
-    whole {
-      unchecked: "No Ledare check closes this package case: No configured deck implements: Reliability performance: In order to preserve the reliability performance of the VHV FETs the Field Oxide (STI) length may not be changed from the values below:"
-    }
+    not_yet: "D11"
   }
 }
 rules {
@@ -11723,9 +11655,7 @@ rules {
   ledger_case {
     key: "docs/rules/hv.rst:requirement line 212"
     name: "requirement"
-    whole {
-      unchecked: "No Ledare check closes this package case: No configured deck implements: A poly gate may never be directly connected to a VHV diffusion region."
-    }
+    not_yet: "D11"
   }
 }
 rules {
@@ -11734,9 +11664,7 @@ rules {
   ledger_case {
     key: "docs/rules/hv.rst:requirement line 214"
     name: "requirement"
-    whole {
-      unchecked: "No Ledare check closes this package case: No configured deck implements: Poly connecting two VHV nodes over field must be routed through LI or metal."
-    }
+    not_yet: "D11"
   }
 }
 rules {
@@ -11759,9 +11687,7 @@ rules {
   ledger_case {
     key: "docs/rules/hv.rst:requirement line 231"
     name: "requirement"
-    whole {
-      unchecked: "No Ledare check closes this package case: No configured deck implements: * Deep N-well, N-well, P-well, Diff, or Poly cannot be used as routing layers."
-    }
+    not_yet: "D11"
   }
 }
 rules {
@@ -11770,9 +11696,7 @@ rules {
   ledger_case {
     key: "docs/rules/rcx/resistance-rules.csv:CSV record 2 .X"
     name: "requirement"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: This requirement specifies parasitic extraction/model partitioning. The package runs geometric and antenna checks, not a rule-verifying RC extraction."
-    }
+    not_yet: "G27"
   }
 }
 rules {
@@ -11781,9 +11705,7 @@ rules {
   ledger_case {
     key: "docs/rules/rcx/resistance-rules.csv:CSV record 5 .X"
     name: "requirement"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: This requirement specifies parasitic extraction/model partitioning. The package runs geometric and antenna checks, not a rule-verifying RC extraction."
-    }
+    not_yet: "G27"
   }
 }
 rules {
@@ -11792,9 +11714,7 @@ rules {
   ledger_case {
     key: "docs/rules/rcx/resistance-rules.csv:CSV record 6 .met3"
     name: "requirement"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: This requirement specifies parasitic extraction/model partitioning. The package runs geometric and antenna checks, not a rule-verifying RC extraction."
-    }
+    not_yet: "G27"
   }
 }
 rules {
@@ -11803,9 +11723,7 @@ rules {
   ledger_case {
     key: "docs/rules/rcx/resistance-rules.csv:CSV record 7 .met2"
     name: "requirement"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: This requirement specifies parasitic extraction/model partitioning. The package runs geometric and antenna checks, not a rule-verifying RC extraction."
-    }
+    not_yet: "G27"
   }
 }
 rules {
@@ -11814,9 +11732,7 @@ rules {
   ledger_case {
     key: "docs/rules/rcx/resistance-rules.csv:CSV record 8 .met1"
     name: "requirement"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: This requirement specifies parasitic extraction/model partitioning. The package runs geometric and antenna checks, not a rule-verifying RC extraction."
-    }
+    not_yet: "G27"
   }
 }
 rules {
@@ -11825,9 +11741,7 @@ rules {
   ledger_case {
     key: "docs/rules/rcx/resistance-rules.csv:CSV record 9 .li1"
     name: "requirement"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: This requirement specifies parasitic extraction/model partitioning. The package runs geometric and antenna checks, not a rule-verifying RC extraction."
-    }
+    not_yet: "G27"
   }
 }
 rules {
@@ -11836,9 +11750,7 @@ rules {
   ledger_case {
     key: "docs/rules/rcx/resistance-rules.csv:CSV record 10 .poly.1"
     name: "requirement"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: This requirement specifies parasitic extraction/model partitioning. The package runs geometric and antenna checks, not a rule-verifying RC extraction."
-    }
+    not_yet: "G27"
   }
 }
 rules {
@@ -11861,9 +11773,7 @@ rules {
   ledger_case {
     key: "docs/rules/rcx/resistance-rules.csv:CSV record 12 .diff.1"
     name: "requirement"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: This requirement specifies parasitic extraction/model partitioning. The package runs geometric and antenna checks, not a rule-verifying RC extraction."
-    }
+    not_yet: "G27"
   }
 }
 rules {
@@ -11872,9 +11782,7 @@ rules {
   ledger_case {
     key: "docs/rules/rcx/resistance-rules.csv:CSV record 13 .diff.2"
     name: "requirement"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: This requirement specifies parasitic extraction/model partitioning. The package runs geometric and antenna checks, not a rule-verifying RC extraction."
-    }
+    not_yet: "G27"
   }
 }
 rules {
@@ -11898,9 +11806,7 @@ rules {
   ledger_case {
     key: "docs/rules/rcx/resistance-rules.csv:CSV record 17 .via"
     name: "requirement"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: This requirement specifies parasitic extraction/model partitioning. The package runs geometric and antenna checks, not a rule-verifying RC extraction."
-    }
+    not_yet: "G27"
   }
 }
 rules {
@@ -11909,9 +11815,7 @@ rules {
   ledger_case {
     key: "docs/rules/rcx/resistance-rules.csv:CSV record 18 .mcon"
     name: "requirement"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: This requirement specifies parasitic extraction/model partitioning. The package runs geometric and antenna checks, not a rule-verifying RC extraction."
-    }
+    not_yet: "G27"
   }
 }
 rules {
@@ -11920,9 +11824,7 @@ rules {
   ledger_case {
     key: "docs/rules/rcx/resistance-rules.csv:CSV record 19 .licon.1"
     name: "requirement"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: This requirement specifies parasitic extraction/model partitioning. The package runs geometric and antenna checks, not a rule-verifying RC extraction."
-    }
+    not_yet: "G27"
   }
 }
 rules {
@@ -11945,9 +11847,7 @@ rules {
   ledger_case {
     key: "docs/rules/rcx/resistance-rules.csv:CSV record 21 .licon.3"
     name: "requirement"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: This requirement specifies parasitic extraction/model partitioning. The package runs geometric and antenna checks, not a rule-verifying RC extraction."
-    }
+    not_yet: "G27"
   }
 }
 rules {
@@ -12028,9 +11928,7 @@ rules {
   ledger_case {
     key: "docs/rules/rcx/capacitance-rules.csv:CSV record 2 .X.1"
     name: "requirement"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: This requirement specifies parasitic extraction/model partitioning. The package runs geometric and antenna checks, not a rule-verifying RC extraction."
-    }
+    not_yet: "G27"
   }
 }
 rules {
@@ -12039,9 +11937,7 @@ rules {
   ledger_case {
     key: "docs/rules/rcx/capacitance-rules.csv:CSV record 5 .mos.1"
     name: "requirement"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: This requirement specifies parasitic extraction/model partitioning. The package runs geometric and antenna checks, not a rule-verifying RC extraction."
-    }
+    not_yet: "G27"
   }
 }
 rules {
@@ -12050,9 +11946,7 @@ rules {
   ledger_case {
     key: "docs/rules/rcx/capacitance-rules.csv:CSV record 6 .mos.2"
     name: "requirement"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: This requirement specifies parasitic extraction/model partitioning. The package runs geometric and antenna checks, not a rule-verifying RC extraction."
-    }
+    not_yet: "G27"
   }
 }
 rules {
@@ -12061,9 +11955,7 @@ rules {
   ledger_case {
     key: "docs/rules/rcx/capacitance-rules.csv:CSV record 7 .mos.3"
     name: "requirement"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: This requirement specifies parasitic extraction/model partitioning. The package runs geometric and antenna checks, not a rule-verifying RC extraction."
-    }
+    not_yet: "G27"
   }
 }
 rules {
@@ -12128,9 +12020,7 @@ rules {
   ledger_case {
     key: "docs/rules/rcx/capacitance-rules.csv:CSV record 14 .res.1"
     name: "requirement"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: This requirement specifies parasitic extraction/model partitioning. The package runs geometric and antenna checks, not a rule-verifying RC extraction."
-    }
+    not_yet: "G27"
   }
 }
 rules {
@@ -12139,9 +12029,7 @@ rules {
   ledger_case {
     key: "docs/rules/rcx/capacitance-rules.csv:CSV record 15 .res.2"
     name: "requirement"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: This requirement specifies parasitic extraction/model partitioning. The package runs geometric and antenna checks, not a rule-verifying RC extraction."
-    }
+    not_yet: "D11"
   }
 }
 rules {
@@ -12150,9 +12038,7 @@ rules {
   ledger_case {
     key: "docs/rules/rcx/capacitance-rules.csv:CSV record 16 .res.3"
     name: "requirement"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: This requirement specifies parasitic extraction/model partitioning. The package runs geometric and antenna checks, not a rule-verifying RC extraction."
-    }
+    not_yet: "D11"
   }
 }
 rules {
@@ -12161,9 +12047,7 @@ rules {
   ledger_case {
     key: "docs/rules/rcx/capacitance-rules.csv:CSV record 17 .res.4"
     name: "requirement"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: This requirement specifies parasitic extraction/model partitioning. The package runs geometric and antenna checks, not a rule-verifying RC extraction."
-    }
+    not_yet: "G27"
   }
 }
 rules {
@@ -12172,9 +12056,7 @@ rules {
   ledger_case {
     key: "docs/rules/rcx/capacitance-rules.csv:CSV record 18 .res.5"
     name: "requirement"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: This requirement specifies parasitic extraction/model partitioning. The package runs geometric and antenna checks, not a rule-verifying RC extraction."
-    }
+    not_yet: "D11"
   }
 }
 rules {
@@ -12183,9 +12065,7 @@ rules {
   ledger_case {
     key: "docs/rules/rcx/capacitance-rules.csv:CSV record 19 .res.6"
     name: "requirement"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: This requirement specifies parasitic extraction/model partitioning. The package runs geometric and antenna checks, not a rule-verifying RC extraction."
-    }
+    not_yet: "G27"
   }
 }
 rules {
@@ -12194,9 +12074,7 @@ rules {
   ledger_case {
     key: "docs/rules/rcx/capacitance-rules.csv:CSV record 20 .res.7"
     name: "requirement"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: This requirement specifies parasitic extraction/model partitioning. The package runs geometric and antenna checks, not a rule-verifying RC extraction."
-    }
+    not_yet: "G27"
   }
 }
 rules {
@@ -12205,9 +12083,7 @@ rules {
   ledger_case {
     key: "docs/rules/rcx/capacitance-rules.csv:CSV record 21 .res.8"
     name: "requirement"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: This requirement specifies parasitic extraction/model partitioning. The package runs geometric and antenna checks, not a rule-verifying RC extraction."
-    }
+    not_yet: "G27"
   }
 }
 rules {
@@ -12216,9 +12092,7 @@ rules {
   ledger_case {
     key: "docs/rules/rcx/capacitance-rules.csv:CSV record 24 .cnwvc.1"
     name: "requirement"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: This requirement specifies parasitic extraction/model partitioning. The package runs geometric and antenna checks, not a rule-verifying RC extraction."
-    }
+    not_yet: "D11"
   }
 }
 rules {
@@ -12227,9 +12101,7 @@ rules {
   ledger_case {
     key: "docs/rules/rcx/capacitance-rules.csv:CSV record 25 .cmimc.1"
     name: "requirement"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: This requirement specifies parasitic extraction/model partitioning. The package runs geometric and antenna checks, not a rule-verifying RC extraction."
-    }
+    not_yet: "G27"
   }
 }
 rules {
@@ -12238,9 +12110,7 @@ rules {
   ledger_case {
     key: "docs/rules/rcx/capacitance-rules.csv:CSV record 26 .crfesd.1"
     name: "requirement"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: This requirement specifies parasitic extraction/model partitioning. The package runs geometric and antenna checks, not a rule-verifying RC extraction."
-    }
+    not_yet: "D11"
   }
 }
 rules {
@@ -12249,9 +12119,7 @@ rules {
   ledger_case {
     key: "docs/rules/rcx/capacitance-rules.csv:CSV record 27 .xcmvpp.1"
     name: "requirement"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: This requirement specifies parasitic extraction/model partitioning. The package runs geometric and antenna checks, not a rule-verifying RC extraction."
-    }
+    not_yet: "D11"
   }
 }
 rules {
@@ -12260,9 +12128,7 @@ rules {
   ledger_case {
     key: "docs/rules/rcx.rst:manual capacitance line 117"
     name: "requirement"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: The missing resistor capacitance must be included in RC modeling; geometric DRC and the antenna extraction are not this capacitance check."
-    }
+    not_yet: "G27"
   }
 }
 rules {
@@ -12287,7 +12153,7 @@ rules {
     key: "docs/known_issues.rst:verification recommendation line 124"
     name: "requirement"
     whole {
-      unchecked: "No Ledare check holds this remaining case: The configured package already runs Magic DRC; the recommendation to use a verification flow is not itself a geometric predicate."
+      unchecked: "Asks nothing of a layout: it recommends Magic\'s checks beside Calibre\'s to flows that use Calibre, which Ledare\'s doesn\'t. Ledare\'s DRC runs the package\'s decks, which took over Magic\'s DRC on sky130A (D6), and Magic\'s antenna check."
     }
   }
 }
@@ -12298,7 +12164,7 @@ rules {
     key: "docs/rules/antenna/table-Ia-antenna-rules-s8d.csv:CSV record 4"
     name: "unchecked_scope"
     whole {
-      unchecked: "No Ledare check holds this remaining case: Magic declares antenna poly at 50, but transistor gates and poly share the active plane. Its traversal starts above that plane, so the poly sidewall check has no runtime output."
+      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8D*). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
     }
   }
 }
@@ -12309,7 +12175,7 @@ rules {
     key: "docs/rules/antenna/table-Ia-antenna-rules-s8d.csv:CSV record 5"
     name: "unchecked_scope"
     whole {
-      unchecked: "No Ledare check holds this remaining case: The raw cut size, count and internal array boundaries can change on GDS import. Diode-dependent and substrate-short cases are not fully established."
+      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8D*). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
     }
   }
 }
@@ -12320,7 +12186,7 @@ rules {
     key: "docs/rules/antenna/table-Ia-antenna-rules-s8d.csv:CSV record 6"
     name: "unchecked_scope"
     whole {
-      unchecked: "No Ledare check holds this remaining case: Magic implements a connected-gate antenna ratio for this plane, but all raw cut geometry, pAntennaShort and diode-dependent area/bonus cases are not established. Process tables with different layer thicknesses are not silently treated as the configured stack."
+      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8D*). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
     }
   }
 }
@@ -12331,7 +12197,7 @@ rules {
     key: "docs/rules/antenna/table-Ia-antenna-rules-s8d.csv:CSV record 7"
     name: "unchecked_scope"
     whole {
-      unchecked: "No Ledare check holds this remaining case: The raw cut size, count and internal array boundaries can change on GDS import. Diode-dependent and substrate-short cases are not fully established."
+      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8D*). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
     }
   }
 }
@@ -12342,7 +12208,7 @@ rules {
     key: "docs/rules/antenna/table-Ia-antenna-rules-s8d.csv:CSV record 8"
     name: "unchecked_scope"
     whole {
-      unchecked: "No Ledare check holds this remaining case: Magic implements a connected-gate antenna ratio for this plane, but all raw cut geometry, pAntennaShort and diode-dependent area/bonus cases are not established. Process tables with different layer thicknesses are not silently treated as the configured stack."
+      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8D*). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
     }
   }
 }
@@ -12353,7 +12219,7 @@ rules {
     key: "docs/rules/antenna/table-Ia-antenna-rules-s8d.csv:CSV record 9"
     name: "unchecked_scope"
     whole {
-      unchecked: "No Ledare check holds this remaining case: The raw cut size, count and internal array boundaries can change on GDS import. Diode-dependent and substrate-short cases are not fully established."
+      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8D*). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
     }
   }
 }
@@ -12364,7 +12230,7 @@ rules {
     key: "docs/rules/antenna/table-Ia-antenna-rules-s8d.csv:CSV record 10"
     name: "unchecked_scope"
     whole {
-      unchecked: "No Ledare check holds this remaining case: Magic implements a connected-gate antenna ratio for this plane, but all raw cut geometry, pAntennaShort and diode-dependent area/bonus cases are not established. Process tables with different layer thicknesses are not silently treated as the configured stack."
+      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8D*). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
     }
   }
 }
@@ -12389,7 +12255,7 @@ rules {
     key: "docs/rules/antenna/table-Ia-antenna-rules-s8d.csv:CSV record 12"
     name: "unchecked_scope"
     whole {
-      unchecked: "No Ledare check holds this remaining case: The generic conductor/cut antenna operation checks some of this rule. It does not implement this table\'s complete process-specific thickness, diode and exemption cases. INDM uses only 0.845 um rather than 4 um; the 2 um top-metal row is also looser than its figure."
+      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8D*). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
     }
   }
 }
@@ -12400,7 +12266,7 @@ rules {
     key: "docs/rules/antenna/table-Ia-antenna-rules-s8d.csv:CSV record 13"
     name: "unchecked_scope"
     whole {
-      unchecked: "No Ledare check holds this remaining case: A connectivity-aware antenna check must recognize pAntennaShort and apply the specified exemption. No matching full predicate is established in the configured Magic antenna extraction model for these process-specific pad/inductor or substrate-short cases."
+      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8D*). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
     }
   }
 }
@@ -12411,7 +12277,7 @@ rules {
     key: "docs/rules/antenna/table-Ib-antenna-rules-s8tnv-5r.csv:CSV record 5"
     name: "unchecked_scope"
     whole {
-      unchecked: "No Ledare check holds this remaining case: Magic declares antenna poly at 50, but transistor gates and poly share the active plane. Its traversal starts above that plane, so the poly sidewall check has no runtime output."
+      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8TNV-5R). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
     }
   }
 }
@@ -12422,7 +12288,7 @@ rules {
     key: "docs/rules/antenna/table-Ib-antenna-rules-s8tnv-5r.csv:CSV record 6"
     name: "unchecked_scope"
     whole {
-      unchecked: "No Ledare check holds this remaining case: The raw cut size, count and internal array boundaries can change on GDS import. Diode-dependent and substrate-short cases are not fully established."
+      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8TNV-5R). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
     }
   }
 }
@@ -12433,7 +12299,7 @@ rules {
     key: "docs/rules/antenna/table-Ib-antenna-rules-s8tnv-5r.csv:CSV record 7"
     name: "unchecked_scope"
     whole {
-      unchecked: "No Ledare check holds this remaining case: Magic implements a connected-gate antenna ratio for this plane, but all raw cut geometry, pAntennaShort and diode-dependent area/bonus cases are not established. Process tables with different layer thicknesses are not silently treated as the configured stack."
+      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8TNV-5R). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
     }
   }
 }
@@ -12444,7 +12310,7 @@ rules {
     key: "docs/rules/antenna/table-Ib-antenna-rules-s8tnv-5r.csv:CSV record 8"
     name: "unchecked_scope"
     whole {
-      unchecked: "No Ledare check holds this remaining case: The raw cut size, count and internal array boundaries can change on GDS import. Diode-dependent and substrate-short cases are not fully established."
+      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8TNV-5R). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
     }
   }
 }
@@ -12455,7 +12321,7 @@ rules {
     key: "docs/rules/antenna/table-Ib-antenna-rules-s8tnv-5r.csv:CSV record 9"
     name: "unchecked_scope"
     whole {
-      unchecked: "No Ledare check holds this remaining case: Magic implements a connected-gate antenna ratio for this plane, but all raw cut geometry, pAntennaShort and diode-dependent area/bonus cases are not established. Process tables with different layer thicknesses are not silently treated as the configured stack."
+      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8TNV-5R). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
     }
   }
 }
@@ -12466,7 +12332,7 @@ rules {
     key: "docs/rules/antenna/table-Ib-antenna-rules-s8tnv-5r.csv:CSV record 10"
     name: "unchecked_scope"
     whole {
-      unchecked: "No Ledare check holds this remaining case: The raw cut size, count and internal array boundaries can change on GDS import. Diode-dependent and substrate-short cases are not fully established."
+      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8TNV-5R). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
     }
   }
 }
@@ -12477,7 +12343,7 @@ rules {
     key: "docs/rules/antenna/table-Ib-antenna-rules-s8tnv-5r.csv:CSV record 11"
     name: "unchecked_scope"
     whole {
-      unchecked: "No Ledare check holds this remaining case: Magic implements a connected-gate antenna ratio for this plane, but all raw cut geometry, pAntennaShort and diode-dependent area/bonus cases are not established. Process tables with different layer thicknesses are not silently treated as the configured stack."
+      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8TNV-5R). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
     }
   }
 }
@@ -12488,7 +12354,7 @@ rules {
     key: "docs/rules/antenna/table-Ib-antenna-rules-s8tnv-5r.csv:CSV record 12"
     name: "unchecked_scope"
     whole {
-      unchecked: "No Ledare check holds this remaining case: The raw cut size, count and internal array boundaries can change on GDS import. Diode-dependent and substrate-short cases are not fully established."
+      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8TNV-5R). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
     }
   }
 }
@@ -12499,7 +12365,7 @@ rules {
     key: "docs/rules/antenna/table-Ib-antenna-rules-s8tnv-5r.csv:CSV record 13"
     name: "unchecked_scope"
     whole {
-      unchecked: "No Ledare check holds this remaining case: Magic implements a connected-gate antenna ratio for this plane, but all raw cut geometry, pAntennaShort and diode-dependent area/bonus cases are not established. Process tables with different layer thicknesses are not silently treated as the configured stack."
+      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8TNV-5R). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
     }
   }
 }
@@ -12510,7 +12376,7 @@ rules {
     key: "docs/rules/antenna/table-Ib-antenna-rules-s8tnv-5r.csv:CSV record 14"
     name: "unchecked_scope"
     whole {
-      unchecked: "No Ledare check holds this remaining case: A connectivity-aware antenna check must recognize pAntennaShort and apply the specified exemption. No matching full predicate is established in the configured Magic antenna extraction model for these process-specific pad/inductor or substrate-short cases."
+      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8TNV-5R). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
     }
   }
 }
@@ -12521,7 +12387,7 @@ rules {
     key: "docs/rules/antenna/table-Ic-antenna-rules-s8tm.csv:CSV record 5"
     name: "unchecked_scope"
     whole {
-      unchecked: "No Ledare check holds this remaining case: Magic declares antenna poly at 50, but transistor gates and poly share the active plane. Its traversal starts above that plane, so the poly sidewall check has no runtime output."
+      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8TM-5R*, S8TMC-5R*, S8TMA-5R*). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
     }
   }
 }
@@ -12532,7 +12398,7 @@ rules {
     key: "docs/rules/antenna/table-Ic-antenna-rules-s8tm.csv:CSV record 6"
     name: "unchecked_scope"
     whole {
-      unchecked: "No Ledare check holds this remaining case: The raw cut size, count and internal array boundaries can change on GDS import. Diode-dependent and substrate-short cases are not fully established."
+      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8TM-5R*, S8TMC-5R*, S8TMA-5R*). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
     }
   }
 }
@@ -12543,7 +12409,7 @@ rules {
     key: "docs/rules/antenna/table-Ic-antenna-rules-s8tm.csv:CSV record 7"
     name: "unchecked_scope"
     whole {
-      unchecked: "No Ledare check holds this remaining case: Magic implements a connected-gate antenna ratio for this plane, but all raw cut geometry, pAntennaShort and diode-dependent area/bonus cases are not established. Process tables with different layer thicknesses are not silently treated as the configured stack."
+      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8TM-5R*, S8TMC-5R*, S8TMA-5R*). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
     }
   }
 }
@@ -12554,7 +12420,7 @@ rules {
     key: "docs/rules/antenna/table-Ic-antenna-rules-s8tm.csv:CSV record 8"
     name: "unchecked_scope"
     whole {
-      unchecked: "No Ledare check holds this remaining case: The raw cut size, count and internal array boundaries can change on GDS import. Diode-dependent and substrate-short cases are not fully established."
+      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8TM-5R*, S8TMC-5R*, S8TMA-5R*). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
     }
   }
 }
@@ -12565,7 +12431,7 @@ rules {
     key: "docs/rules/antenna/table-Ic-antenna-rules-s8tm.csv:CSV record 9"
     name: "unchecked_scope"
     whole {
-      unchecked: "No Ledare check holds this remaining case: Magic implements a connected-gate antenna ratio for this plane, but all raw cut geometry, pAntennaShort and diode-dependent area/bonus cases are not established. Process tables with different layer thicknesses are not silently treated as the configured stack."
+      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8TM-5R*, S8TMC-5R*, S8TMA-5R*). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
     }
   }
 }
@@ -12576,7 +12442,7 @@ rules {
     key: "docs/rules/antenna/table-Ic-antenna-rules-s8tm.csv:CSV record 10"
     name: "unchecked_scope"
     whole {
-      unchecked: "No Ledare check holds this remaining case: The raw cut size, count and internal array boundaries can change on GDS import. Diode-dependent and substrate-short cases are not fully established."
+      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8TM-5R*, S8TMC-5R*, S8TMA-5R*). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
     }
   }
 }
@@ -12587,7 +12453,7 @@ rules {
     key: "docs/rules/antenna/table-Ic-antenna-rules-s8tm.csv:CSV record 11"
     name: "unchecked_scope"
     whole {
-      unchecked: "No Ledare check holds this remaining case: Magic implements a connected-gate antenna ratio for this plane, but all raw cut geometry, pAntennaShort and diode-dependent area/bonus cases are not established. Process tables with different layer thicknesses are not silently treated as the configured stack."
+      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8TM-5R*, S8TMC-5R*, S8TMA-5R*). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
     }
   }
 }
@@ -12598,7 +12464,7 @@ rules {
     key: "docs/rules/antenna/table-Ic-antenna-rules-s8tm.csv:CSV record 12"
     name: "unchecked_scope"
     whole {
-      unchecked: "No Ledare check holds this remaining case: The raw cut size, count and internal array boundaries can change on GDS import. Diode-dependent and substrate-short cases are not fully established."
+      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8TM-5R*, S8TMC-5R*, S8TMA-5R*). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
     }
   }
 }
@@ -12609,7 +12475,7 @@ rules {
     key: "docs/rules/antenna/table-Ic-antenna-rules-s8tm.csv:CSV record 13"
     name: "unchecked_scope"
     whole {
-      unchecked: "No Ledare check holds this remaining case: Magic implements a connected-gate antenna ratio for this plane, but all raw cut geometry, pAntennaShort and diode-dependent area/bonus cases are not established. Process tables with different layer thicknesses are not silently treated as the configured stack."
+      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8TM-5R*, S8TMC-5R*, S8TMA-5R*). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
     }
   }
 }
@@ -12620,7 +12486,7 @@ rules {
     key: "docs/rules/antenna/table-Ic-antenna-rules-s8tm.csv:CSV record 14"
     name: "unchecked_scope"
     whole {
-      unchecked: "No Ledare check holds this remaining case: A connectivity-aware antenna check must recognize pAntennaShort and apply the specified exemption. No matching full predicate is established in the configured Magic antenna extraction model for these process-specific pad/inductor or substrate-short cases."
+      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8TM-5R*, S8TMC-5R*, S8TMA-5R*). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
     }
   }
 }
@@ -12631,7 +12497,7 @@ rules {
     key: "docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 5"
     name: "unchecked_scope"
     whole {
-      unchecked: "No Ledare check holds this remaining case: Magic declares antenna poly at 50, but transistor gates and poly share the active plane. Its traversal starts above that plane, so the poly sidewall check has no runtime output."
+      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8P-5R, SP8P-5R, S8P-10R*). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
     }
   }
 }
@@ -12642,7 +12508,7 @@ rules {
     key: "docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 6"
     name: "unchecked_scope"
     whole {
-      unchecked: "No Ledare check holds this remaining case: The raw cut size, count and internal array boundaries can change on GDS import. Diode-dependent and substrate-short cases are not fully established."
+      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8P-5R, SP8P-5R, S8P-10R*). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
     }
   }
 }
@@ -12653,7 +12519,7 @@ rules {
     key: "docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 7"
     name: "unchecked_scope"
     whole {
-      unchecked: "No Ledare check holds this remaining case: Magic implements a connected-gate antenna ratio for this plane, but all raw cut geometry, pAntennaShort and diode-dependent area/bonus cases are not established. Process tables with different layer thicknesses are not silently treated as the configured stack."
+      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8P-5R, SP8P-5R, S8P-10R*). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
     }
   }
 }
@@ -12664,7 +12530,7 @@ rules {
     key: "docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 8"
     name: "unchecked_scope"
     whole {
-      unchecked: "No Ledare check holds this remaining case: The raw cut size, count and internal array boundaries can change on GDS import. Diode-dependent and substrate-short cases are not fully established."
+      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8P-5R, SP8P-5R, S8P-10R*). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
     }
   }
 }
@@ -12675,7 +12541,7 @@ rules {
     key: "docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 9"
     name: "unchecked_scope"
     whole {
-      unchecked: "No Ledare check holds this remaining case: Magic implements a connected-gate antenna ratio for this plane, but all raw cut geometry, pAntennaShort and diode-dependent area/bonus cases are not established. Process tables with different layer thicknesses are not silently treated as the configured stack."
+      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8P-5R, SP8P-5R, S8P-10R*). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
     }
   }
 }
@@ -12686,7 +12552,7 @@ rules {
     key: "docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 10"
     name: "unchecked_scope"
     whole {
-      unchecked: "No Ledare check holds this remaining case: The raw cut size, count and internal array boundaries can change on GDS import. Diode-dependent and substrate-short cases are not fully established."
+      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8P-5R, SP8P-5R, S8P-10R*). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
     }
   }
 }
@@ -12697,7 +12563,7 @@ rules {
     key: "docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 11"
     name: "unchecked_scope"
     whole {
-      unchecked: "No Ledare check holds this remaining case: Magic implements a connected-gate antenna ratio for this plane, but all raw cut geometry, pAntennaShort and diode-dependent area/bonus cases are not established. Process tables with different layer thicknesses are not silently treated as the configured stack."
+      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8P-5R, SP8P-5R, S8P-10R*). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
     }
   }
 }
@@ -12708,7 +12574,7 @@ rules {
     key: "docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 12"
     name: "unchecked_scope"
     whole {
-      unchecked: "No Ledare check holds this remaining case: The raw cut size, count and internal array boundaries can change on GDS import. Diode-dependent and substrate-short cases are not fully established."
+      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8P-5R, SP8P-5R, S8P-10R*). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
     }
   }
 }
@@ -12719,7 +12585,7 @@ rules {
     key: "docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 13"
     name: "unchecked_scope"
     whole {
-      unchecked: "No Ledare check holds this remaining case: Magic implements a connected-gate antenna ratio for this plane, but all raw cut geometry, pAntennaShort and diode-dependent area/bonus cases are not established. Process tables with different layer thicknesses are not silently treated as the configured stack."
+      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8P-5R, SP8P-5R, S8P-10R*). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
     }
   }
 }
@@ -12730,7 +12596,7 @@ rules {
     key: "docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 14"
     name: "unchecked_scope"
     whole {
-      unchecked: "No Ledare check holds this remaining case: The raw cut size, count and internal array boundaries can change on GDS import. Diode-dependent and substrate-short cases are not fully established."
+      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8P-5R, SP8P-5R, S8P-10R*). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
     }
   }
 }
@@ -12741,7 +12607,7 @@ rules {
     key: "docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 15"
     name: "unchecked_scope"
     whole {
-      unchecked: "No Ledare check holds this remaining case: Magic implements a connected-gate antenna ratio for this plane, but all raw cut geometry, pAntennaShort and diode-dependent area/bonus cases are not established. Process tables with different layer thicknesses are not silently treated as the configured stack."
+      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8P-5R, SP8P-5R, S8P-10R*). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
     }
   }
 }
@@ -12752,7 +12618,7 @@ rules {
     key: "docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 16"
     name: "unchecked_scope"
     whole {
-      unchecked: "No Ledare check holds this remaining case: The raw cut size, count and internal array boundaries can change on GDS import. Diode-dependent and substrate-short cases are not fully established."
+      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8P-5R, SP8P-5R, S8P-10R*). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
     }
   }
 }
@@ -12763,7 +12629,7 @@ rules {
     key: "docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 17"
     name: "unchecked_scope"
     whole {
-      unchecked: "No Ledare check holds this remaining case: The generic conductor/cut antenna operation checks some of this rule. It does not implement this table\'s complete process-specific thickness, diode and exemption cases. INDM uses only 0.845 um rather than 4 um; the 2 um top-metal row is also looser than its figure."
+      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8P-5R, SP8P-5R, S8P-10R*). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
     }
   }
 }
@@ -12774,7 +12640,7 @@ rules {
     key: "docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 18"
     name: "unchecked_scope"
     whole {
-      unchecked: "No Ledare check holds this remaining case: A connectivity-aware antenna check must recognize pAntennaShort and apply the specified exemption. No matching full predicate is established in the configured Magic antenna extraction model for these process-specific pad/inductor or substrate-short cases."
+      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8P-5R, SP8P-5R, S8P-10R*). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
     }
   }
 }
@@ -12784,9 +12650,7 @@ rules {
   ledger_case {
     key: "docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 5"
     name: "unchecked_scope"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: Magic declares antenna poly at 50, but transistor gates and poly share the active plane. Its traversal starts above that plane, so the poly sidewall check has no runtime output."
-    }
+    not_yet: "D10"
   }
 }
 rules {
@@ -12795,9 +12659,7 @@ rules {
   ledger_case {
     key: "docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 6"
     name: "unchecked_scope"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: The raw cut size, count and internal array boundaries can change on GDS import. Diode-dependent and substrate-short cases are not fully established."
-    }
+    not_yet: "D10"
   }
 }
 rules {
@@ -12806,9 +12668,7 @@ rules {
   ledger_case {
     key: "docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 7"
     name: "unchecked_scope"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: Magic implements a connected-gate antenna ratio for this plane, but all raw cut geometry, pAntennaShort and diode-dependent area/bonus cases are not established. Process tables with different layer thicknesses are not silently treated as the configured stack."
-    }
+    not_yet: "D10"
   }
 }
 rules {
@@ -12817,9 +12677,7 @@ rules {
   ledger_case {
     key: "docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 8"
     name: "unchecked_scope"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: The raw cut size, count and internal array boundaries can change on GDS import. Diode-dependent and substrate-short cases are not fully established."
-    }
+    not_yet: "D10"
   }
 }
 rules {
@@ -12828,9 +12686,7 @@ rules {
   ledger_case {
     key: "docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 9"
     name: "unchecked_scope"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: Magic implements a connected-gate antenna ratio for this plane, but all raw cut geometry, pAntennaShort and diode-dependent area/bonus cases are not established. Process tables with different layer thicknesses are not silently treated as the configured stack."
-    }
+    not_yet: "D10"
   }
 }
 rules {
@@ -12839,9 +12695,7 @@ rules {
   ledger_case {
     key: "docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 10"
     name: "unchecked_scope"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: The raw cut size, count and internal array boundaries can change on GDS import. Diode-dependent and substrate-short cases are not fully established."
-    }
+    not_yet: "D10"
   }
 }
 rules {
@@ -12850,9 +12704,7 @@ rules {
   ledger_case {
     key: "docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 11"
     name: "unchecked_scope"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: Magic implements a connected-gate antenna ratio for this plane, but all raw cut geometry, pAntennaShort and diode-dependent area/bonus cases are not established. Process tables with different layer thicknesses are not silently treated as the configured stack."
-    }
+    not_yet: "D10"
   }
 }
 rules {
@@ -12861,9 +12713,7 @@ rules {
   ledger_case {
     key: "docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 12"
     name: "unchecked_scope"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: The raw cut size, count and internal array boundaries can change on GDS import. Diode-dependent and substrate-short cases are not fully established."
-    }
+    not_yet: "D10"
   }
 }
 rules {
@@ -12872,9 +12722,7 @@ rules {
   ledger_case {
     key: "docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 13"
     name: "unchecked_scope"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: Magic implements a connected-gate antenna ratio for this plane, but all raw cut geometry, pAntennaShort and diode-dependent area/bonus cases are not established. Process tables with different layer thicknesses are not silently treated as the configured stack."
-    }
+    not_yet: "D10"
   }
 }
 rules {
@@ -12883,9 +12731,7 @@ rules {
   ledger_case {
     key: "docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 14"
     name: "unchecked_scope"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: The raw cut size, count and internal array boundaries can change on GDS import. Diode-dependent and substrate-short cases are not fully established."
-    }
+    not_yet: "D10"
   }
 }
 rules {
@@ -12894,9 +12740,7 @@ rules {
   ledger_case {
     key: "docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 15"
     name: "unchecked_scope"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: Magic implements a connected-gate antenna ratio for this plane, but all raw cut geometry, pAntennaShort and diode-dependent area/bonus cases are not established. Process tables with different layer thicknesses are not silently treated as the configured stack."
-    }
+    not_yet: "D10"
   }
 }
 rules {
@@ -12905,9 +12749,7 @@ rules {
   ledger_case {
     key: "docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 16"
     name: "unchecked_scope"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: The raw cut size, count and internal array boundaries can change on GDS import. Diode-dependent and substrate-short cases are not fully established."
-    }
+    not_yet: "D10"
   }
 }
 rules {
@@ -12916,9 +12758,7 @@ rules {
   ledger_case {
     key: "docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 17"
     name: "unchecked_scope"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: Magic implements a connected-gate antenna ratio for this plane, but all raw cut geometry, pAntennaShort and diode-dependent area/bonus cases are not established. Process tables with different layer thicknesses are not silently treated as the configured stack."
-    }
+    not_yet: "D10"
   }
 }
 rules {
@@ -12927,9 +12767,7 @@ rules {
   ledger_case {
     key: "docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 18"
     name: "unchecked_scope"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: A connectivity-aware antenna check must recognize pAntennaShort and apply the specified exemption. No matching full predicate is established in the configured Magic antenna extraction model for these process-specific pad/inductor or substrate-short cases."
-    }
+    not_yet: "D10"
   }
 }
 rules {
@@ -12938,9 +12776,7 @@ rules {
   ledger_case {
     key: "docs/rules/antenna.rst:EGAR condition line 54"
     name: "requirement"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: The configured per-plane checks are recorded under the antenna table rows. No full equivalence of every EGAR, diode, poly and process-stack case is established."
-    }
+    not_yet: "D10"
   }
 }
 rules {
@@ -12949,9 +12785,7 @@ rules {
   ledger_case {
     key: "docs/rules/antenna.rst:antenna device LVS convention line 32"
     name: "requirement"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: This is a schematic/LVS convention for pAntennaShort and AntennaDiode, outside geometric DRC."
-    }
+    not_yet: "G27"
   }
 }
 rules {
@@ -12960,9 +12794,7 @@ rules {
   ledger_case {
     key: "docs/rules/hv.rst:requirement line 28"
     name: "unchecked_scope"
-    whole {
-      unchecked: "No Ledare check closes this package case: These stress/failure criteria apply across circuit states and, for HV, at the stated temperature. Checking the maximum gate/channel or junction stress throughout operation needs simulation waveforms (and the operating temperature), beyond one annotated voltage per terminal net."
-    }
+    has_check: "voltages"
   }
 }
 rules {
@@ -13544,9 +13376,7 @@ rules {
   ledger_case {
     key: "docs/rules/summary.rst:manual merge line 14"
     name: "requirement"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: This is the published manual-merge convention. Individual spacing rules record any geometric predicates; no deck merges input data on behalf of this convention."
-    }
+    has_check: "Layout.finish"
   }
 }
 rules {
@@ -13555,9 +13385,7 @@ rules {
   ledger_case {
     key: "docs/rules/layers/table-f2a-lvs-key.rst:footnote line 10"
     name: "requirement"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: This footnote governs device/LVS identification, model selection, allowed overlaps or fixed-cell construction. The configured checks do not validate that recognition contract."
-    }
+    not_yet: "D11"
   }
 }
 rules {
@@ -13566,9 +13394,7 @@ rules {
   ledger_case {
     key: "docs/rules/layers/table-f2a-lvs-key.rst:footnote line 14"
     name: "requirement"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: This footnote governs device/LVS identification, model selection, allowed overlaps or fixed-cell construction. The configured checks do not validate that recognition contract."
-    }
+    not_yet: "D11"
   }
 }
 rules {
@@ -13577,9 +13403,7 @@ rules {
   ledger_case {
     key: "docs/rules/layers/table-f2a-lvs-key.rst:footnote line 18"
     name: "requirement"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: This footnote governs device/LVS identification, model selection, allowed overlaps or fixed-cell construction. The configured checks do not validate that recognition contract."
-    }
+    not_yet: "D11"
   }
 }
 rules {
@@ -13588,9 +13412,7 @@ rules {
   ledger_case {
     key: "docs/rules/layers/table-f2a-lvs-key.rst:footnote line 20"
     name: "requirement"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: This footnote governs device/LVS identification, model selection, allowed overlaps or fixed-cell construction. The configured checks do not validate that recognition contract."
-    }
+    not_yet: "D11"
   }
 }
 rules {
@@ -13657,9 +13479,7 @@ rules {
   ledger_case {
     key: "docs/rules/layers/table-f2a-lvs-key.rst:footnote line 26"
     name: "requirement"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: Checking that a marked region is used only for substrate-noise isolation needs the caller to annotate the region\'s intended function. Geometry and LVS device identification alone do not establish that intended use. No configured check consumes this annotation."
-    }
+    not_yet: "D11"
   }
 }
 rules {
@@ -13668,9 +13488,7 @@ rules {
   ledger_case {
     key: "docs/rules/layers/table-f2a-lvs-key.rst:footnote line 27"
     name: "requirement"
-    whole {
-      unchecked: "No Ledare check closes this package case: No configured deck checks that the identified structures are covered by UHVI or areaid.low_vt. This marker containment is geometric, even though the table describes device recognition."
-    }
+    not_yet: "D11"
   }
 }
 rules {
@@ -13837,7 +13655,7 @@ rules {
     key: "docs/verification.rst:manual verification warning lines 29-32"
     name: "requirement"
     whole {
-      unchecked: "No Ledare check holds this remaining case: This is a verification-flow requirement to review rules not checked automatically; geometric DRC cannot establish that a manual review occurred."
+      unchecked: "Can\'t: it asks the designer to verify by hand the rules that the decks can\'t, a procedure that no layout shows. Ledare\'s rules index is that record: each rule that no deck checks in full has its answer here, which the index\'s test holds complete."
     }
   }
 }
@@ -13848,7 +13666,7 @@ rules {
     key: "docs/contents/libraries/foundry-provided.rst:usage line 103"
     name: "requirement"
     whole {
-      unchecked: "No Ledare check holds this remaining case: A combined-layout DRC check of the block together with the specified standard cells is needed to establish clean intermixing. The package checks each supplied GDS; it does not establish that every possible library intermix passes."
+      chip: "The chip\'s: whether a block stays DRC clean among sky130_fd_sc_hd cells is a check of the composed chip, where they meet; DRC checks each block\'s own GDS."
     }
   }
 }
@@ -13858,9 +13676,7 @@ rules {
   ledger_case {
     key: "docs/contents/libraries/foundry-provided.rst:usage line 131"
     name: "requirement"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: Supply/model validity needs operating conditions; library intermix verification requires checking the composed design. The geometric decks do not validate the full library-usage statement."
-    }
+    not_yet: "D11"
   }
 }
 rules {
@@ -13869,9 +13685,7 @@ rules {
   ledger_case {
     key: "docs/contents/libraries/foundry-provided.rst:usage line 141"
     name: "requirement"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: Supply/model validity needs operating conditions; library intermix verification requires checking the composed design. The geometric decks do not validate the full library-usage statement."
-    }
+    not_yet: "D11"
   }
 }
 rules {
@@ -13880,9 +13694,7 @@ rules {
   ledger_case {
     key: "docs/contents/libraries/foundry-provided.rst:usage line 177"
     name: "requirement"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: Supply/model validity needs operating conditions; library intermix verification requires checking the composed design. The geometric decks do not validate the full library-usage statement."
-    }
+    not_yet: "D11"
   }
 }
 rules {
@@ -13891,9 +13703,7 @@ rules {
   ledger_case {
     key: "docs/contents/libraries/foundry-provided.rst:usage line 217"
     name: "requirement"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: Supply/model validity needs operating conditions; library intermix verification requires checking the composed design. The geometric decks do not validate the full library-usage statement."
-    }
+    not_yet: "D11"
   }
 }
 rules {
@@ -13902,9 +13712,7 @@ rules {
   ledger_case {
     key: "docs/contents/libraries/foundry-provided.rst:usage line 247"
     name: "requirement"
-    whole {
-      unchecked: "No Ledare check holds this remaining case: Supply/model validity needs operating conditions; library intermix verification requires checking the composed design. The geometric decks do not validate the full library-usage statement."
-    }
+    not_yet: "D11"
   }
 }
 rules {
@@ -13998,9 +13806,7 @@ rules {
   ledger_case {
     key: "p028-poly_dotdash.csv:2"
     name: "other_fet_classes"
-    whole {
-      unchecked: "No Ledare check closes this package case: Other FET model classes and nonrectangular gate geometries lack this geometric check"
-    }
+    not_yet: "G27"
   }
 }
 rules {
@@ -14165,7 +13971,7 @@ rules {
   source: "docs/known_issues.rst:verification recommendation line 124"
   words: "At the moment, if you are required to use Calibre as part of your design flow, it is recommended that you also use the open source tool Magic to check for errors and fix any issues reported."
   whole {
-    unchecked: "No Ledare check holds this published guideline: requirement: The recommendation to use a verification flow is not a geometric predicate; the configured Magic DRC was retired."
+    unchecked: "Asks nothing of a layout: it recommends Magic\'s checks beside Calibre\'s to flows that use Calibre, which Ledare\'s doesn\'t. Ledare\'s DRC runs the package\'s decks, which took over Magic\'s DRC on sky130A (D6), and Magic\'s antenna check."
   }
   source_quote: "At the moment, if you are required to use Calibre as part of your design flow, it is recommended that you also use the open source tool Magic to check for errors and fix any issues reported."
   purposes {

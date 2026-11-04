@@ -16,8 +16,8 @@ steps {
 }
 steps {
   id: "G3"
-  work: "Butted taps: a technique of the rows, a source region butted to its body's tap, with a statement that a block makes and a check of it"
-  owner: "ic/drc"
+  work: "Butted taps: a technique of the rows, a source region butted to its body's tap, with a statement that a block makes and a check of it, Ledare's, as the check reads the statement"
+  owner: "ic/ledare"
   check_built: false
 }
 steps {
@@ -76,7 +76,7 @@ steps {
 }
 steps {
   id: "G13"
-  work: "Relaxed width, space, enclosure and end cap where Ledare's measure finds room, on by default. Ledare reads the PDK's 5.3 item 2 range of 10 % to 20 % at its lower end, rounded to the grid, for 5.3's items and derives its own figures for DFM.2, DMF.6, DFM.7, DFM.8 and DFM.11. DMF.5 joins G13: each cut gets an end pad wider than its line by that cut's PDK enclosure on each side. A block may state an opt-out technique with a reason; the check counts its findings and the Guidelines line rates Not OK, naming \"Accepts ... (count): <why>\" as G8 does. Covered findings do not fail the block; a finding covered by neither an opt-out nor a decline does. A decline remains Not OK with its reason. The MR that builds G13 records its decision in decisions/"
+  work: "Relaxed width, space, enclosure and end cap where Ledare's measure finds room, on by default. Ledare reads the PDK's 5.3 item 2 range of 10 % to 20 % at its lower end, rounded to the grid, for 5.3's items and derives its own figures for DFM.2, DMF.6, DFM.7, DFM.8 and DFM.11. DMF.5 joins G13: each cut gets an end pad wider than its line by that cut's PDK enclosure on each side. A block may state an opt-out technique with a reason; the check counts its findings and the Guidelines line rates Not OK, naming \"Accepts ... (count): <why>\" as G8 does. Covered findings do not fail the block; a finding covered by neither an opt-out nor a decline does. A decline remains Not OK with its reason. Its spaces of 5.3 item 2 hold 5.3 item 6 too: lines spread apart where room allows, and a Guidelines check of runs that stay parallel at the least space beyond a length of Ledare's, which the sign-off names as Ledare's. The MR that builds G13 records its decision in decisions/"
   owner: "ic/ledare"
   check_built: false
 }
@@ -94,14 +94,14 @@ steps {
 }
 steps {
   id: "G15"
-  work: "Antenna diodes: a diode class and its drawing (layout_coverage.md, \"Diodes\")"
+  work: "Antenna diodes: a diode class and its drawing (layout_coverage.md, \"Diodes\"), and a check that each diode is reverse-biased at the DC states and in the activities, as ANT.16 asks of a diode added for a ratio"
   owner: "ic/ledare"
   check_built: false
 }
 steps {
   id: "G16"
-  work: "The package's MIM-bottom-plate part landed in !360. G16 remains for a block's stated fill-sensitive areas and a check that NDMY and PMNDMY cover those areas alone."
-  owner: "ic/drc"
+  work: "The package's MIM-bottom-plate part landed in !360 and stays the package's. G16 remains, Ledare's, as its check reads a block's statement: a block's stated fill-sensitive areas and a check that NDMY and PMNDMY cover those areas alone."
+  owner: "ic/ledare"
   check_built: false
   built_parts { work: "NDMY over a MIM bottom plate" mr: "!360" }
 }
@@ -177,5 +177,35 @@ steps {
   id: "D4"
   work: "Package checks for the remaining GF180MCU geometry that Ledare draws"
   owner: "ic/drc"
+  check_built: false
+}
+steps {
+  id: "D9"
+  work: "Package checks for the remaining geometric cases that Ledare draws and that no other step names: SKY130's criteria MINPWWID, MINFWR, SDM3, NPNWLU, XNWESD and XNWPTS and capm.12; GF180MCU's compound and topological cases of DF.6, PL.4, NP.3a, NP.3c, NP.5d, PP.3a, PP.3c, PP.5d, HRES.5, HRES.9, PRES.9a and HRES.12a, MSLOT.1 and 14.6.1's slots, and 3.3's notches"
+  owner: "ic/drc"
+  check_built: false
+}
+steps {
+  id: "D10"
+  work: "The antenna rules where the configured antenna checks fall short, in the package's own decks: on SKY130, the table of sky130A's metal stack read and the other tables' entries answered, the raw cuts' area and count, poly's sidewall, the diode bonus and pAntennaShort; on GF180MCU, ANT.2 to ANT.16's diode credit of COMP alone and the MIM's stages for option B on five metals"
+  owner: "ic/drc"
+  check_built: false
+}
+steps {
+  id: "D11"
+  work: "The ledger's needs that the index's exceptions rest on: a rule's layer or device class that its words or tables define and its needs leave out (hvi of hv.rst's rules, areaid.ed, tunm, lvtn and the LVS key's devices, the truth table's devices, the resistor and cell classes), and needs of a case where it needs more than its rule (YMTP_MK, NEO_EE_MK, OTP_MK, SRAM marks); then the index answers those rows absent"
+  owner: "ic/drc"
+  check_built: false
+}
+steps {
+  id: "G27"
+  work: "What a device's class implies, from the circuit: Ledare's extraction tested against SkyWater's extraction rules (rcx), each held or naming the reader that Ledare lacks; Ledare's LVS against the device-recognition rules of the devices that it draws (GF180MCU's truth table, HRES's Resistor layer, via2's connections, the antenna devices' convention); and each device's W and L against its class's model bins and allowed sizes"
+  owner: "ic/ledare"
+  check_built: false
+}
+steps {
+  id: "G28"
+  work: "Guidelines that only a spec's stated limit holds: in the sign-off table's Guidelines part, a line per block for each, OK where its spec states a limit that holds it, and Unchecked where it states none, its result saying so, as the block could state one"
+  owner: "ic/ledare"
   check_built: false
 }

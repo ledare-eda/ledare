@@ -286,6 +286,26 @@ def _reference(
         )
 
 
+def _rest_named(part: ledare.Part, entries: dict[str, drc.RuleEntry]) -> bool:
+    """Whether a part held in part says where the rest of it is answered.
+
+    The rest is a later step, which the proposals' waiting counts include;
+    the ledger's open cases that a cited entry has, each answered by a row
+    of its own; the chip's; or "No", with why it can't be done.
+    """
+    if part.later_steps:
+        return True
+    if re.search(r"\bNo(?=[:,]|$)", part.answer) or "the chip's" in part.answer:
+        return True
+    return any(
+        ref.WhichOneof("target") == "ledger_key"
+        and ref.ledger_key in entries
+        and entries[ref.ledger_key].coverage not in (drc.full, drc.not_applicable)
+        and bool(entries[ref.ledger_key].cases)
+        for ref in part.refs
+    )
+
+
 def _parts(
     parts: ledare.FourParts,
     label: str,
@@ -316,6 +336,12 @@ def _parts(
             ),
             f"{label}/{name}: a missing PDK figure is not impossibility",
         )
+        if re.search(r"\bHas in part\b", part.answer):
+            _require(
+                _rest_named(part, entries),
+                f"{label}/{name}: a part answered in part names no step, "
+                "ledger cases, the chip or reason for its rest",
+            )
     if source is not None and source.coverage == drc.full:
         check = parts.check
         _require(
