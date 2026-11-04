@@ -32,6 +32,14 @@ table below, and read its guide and its area decisions. Of an area file in
 | Change PDK descriptors or EDA tooling | [layout.md, Adding a PDK](ic/ledare/docs/layout.md#adding-a-pdk) | [PDKs and tools](ic/ledare/docs/decisions/pdks_and_tools.md) |
 | Anything else (the netlister, the circuit format or parser, the build macros, golden tests, ...) | The guide that covers it | The files that [decisions.md](ic/ledare/docs/decisions.md)'s table names for it |
 
+## Before changing the DRC package
+
+Read [ic/drc/README.md](ic/drc/README.md), what the package runs and how,
+and [ic/drc/docs/decisions.md](ic/drc/docs/decisions.md), the decisions
+that every change to its decks, runners, reports or configuration must
+respect. How Ledare uses the package is Ledare's change: see the table's
+row for DRC, LVS, extraction or matching checks.
+
 ## Recording decisions
 
 Every agent reads concepts.md and decisions.md before every change, and
