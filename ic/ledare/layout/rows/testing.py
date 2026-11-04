@@ -25,7 +25,14 @@ from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.rows import mirroring, native, planning
-from ic.ledare.layout.rows.declarations import CellRow, RowsError, Sd, Taps, Transistors
+from ic.ledare.layout.rows.declarations import (
+    CellRow,
+    RowsError,
+    Sd,
+    Taps,
+    Transistors,
+    parse_row,
+)
 from ic.ledare.layout.rows.native import NativeRows
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdk_lib
@@ -447,12 +454,10 @@ def rows_of(picture: str, sd: Sd | None = None) -> tuple[CellRow, ...]:
             continue
         if words.count("|") > 1:
             raise RowsError(f"{source}: a row has at most one `|`")
-        right: tuple[str, ...] | None = None
-        left = tuple(words)
-        if "|" in words:
-            axis = words.index("|")
-            left, right = tuple(words[:axis]), tuple(words[axis + 1 :])
-        rows.append(Transistors(left, right, sd=sd, name=name, source=source))
+        left, right, marks = parse_row(text)
+        rows.append(
+            Transistors(left, right, sd=sd, name=name, marks=marks, source=source)
+        )
     if not rows:
         raise RowsError("the picture has no rows")
     return tuple(rows)

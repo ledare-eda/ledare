@@ -199,7 +199,9 @@ def _unfinished(
     """What of `finish`'s checks an unrouted placement of `rows` fails,
     which `finish` itself can't run, the rows' nets being open: its shapes
     off the grid, the rows' dummies other than they state
-    (`techniques.undummied`), and shapes of different nets that touch,
+    (`techniques.undummied`), their diffusion between neighbours other than
+    their marks state (`techniques.unmarked_sharing`), and shapes of
+    different nets that touch,
     through a cut or a well (`connectivity`'s shorts)."""
     tech = Tech(pdk)
     grid = tech.grid
@@ -215,6 +217,9 @@ def _unfinished(
     }
     cells = [r.declaration for r in native.rows if isinstance(r.declaration, CellRow)]
     problems += techniques.undummied(cell.shapes, native.bbox, cells, mosfets)
+    problems += techniques.unmarked_sharing(
+        tech, cell.shapes, native.bbox, cells, mosfets
+    )
     problems += [
         p.message for p in connectivity.check(cell.shapes, tech) if p.kind == "short"
     ]
@@ -384,6 +389,35 @@ def _mixed(t: _Kind) -> _Rows:
     }
     picture = f"tap {t.bulk}\nM1 M2\nM3 M4 M5\ntap {t.bulk}"
     return _Rows(_block(f"mixed_{t.name}", devices, internal=("k", "e")), picture)
+
+
+def _marked(t: _Kind) -> _Rows:
+    """Neighbours that a sharing mark joins at two widths, sharing a region
+    stepped between them: the wider of one finger on the left, beside the
+    narrowest fingers that take a contact; the wider of two fingers on the
+    right, on one gate net with the narrower, whose head then spans the
+    step; and halves of a mirrored row that step alike, the wider beside
+    the axis. And neighbours of one width that a break mark keeps apart."""
+    b, n = t.bulk, t.narrow
+    devices = {
+        "M1": (t(2000), "a", "g1", "m1", b),
+        "M2": (t(n), "m1", "g2", "c", b),
+        "M3": (t(n, fingers=2), "m2", "g3", "e", b),
+        "M4": (t(3000, fingers=2), "m2", "g3", "f", b),
+        "M5": (t(1000), "p", "g5", "q", b),
+        "M6": (t(1000), "q", "g6", "r", b),
+        "M7": (t(n), "x1", "h", "n1", b),
+        "M8": (t(2000), "n1", "k", "t", b),
+        "M9": (t(2000), "n2", "k", "t", b),
+        "M10": (t(n), "x2", "h", "n2", b),
+    }
+    picture = (
+        f"tap {b}\nM1 ~ M2\nM3 ~ M4\ntap {b}\nM5 / M6\nM7 ~ M8 | M9 ~ M10\ntap {b}"
+    )
+    internal = ("m1", "m2", "q", "n1", "n2", "t")
+    pairs = (("M7", "M10"), ("M8", "M9"))
+    block = _block(f"marked_{t.name}", devices, internal=internal, pairs=pairs)
+    return _Rows(block, picture)
 
 
 def _gap(t: _Kind) -> _Rows:
@@ -838,6 +872,7 @@ _ONE: dict[str, Callable[[_Kind], _Rows]] = {
     "symmetric": _symmetric,
     "unalike": _unalike,
     "mixed": _mixed,
+    "marked": _marked,
     "gap": _gap,
     "no_twins": _no_twins,
     "dummies_at_bulk": _dummies_at_bulk,
@@ -1084,6 +1119,9 @@ class RowsCheckTest(unittest.TestCase):
 
     def test_mixed_widths_and_lengths(self) -> None:
         self._passes("mixed_n", "mixed_p")
+
+    def test_marks_between_neighbours(self) -> None:
+        self._passes("marked_n", "marked_p")
 
     def test_rows_of_both_polarities(self) -> None:
         self._passes(

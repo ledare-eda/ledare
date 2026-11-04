@@ -118,6 +118,81 @@ fingers of a place share diffusion, as do neighbouring places on the same
 net: a multiplier is a parallel device to LVS and to simulation alike, so
 nothing requires it to have diffusion of its own.
 
+**A mark between two neighbours in a row's string states their
+diffusion: `~` that they share it, at any widths, stepped between them
+where they differ, and `/` that they don't; without a mark, they share it
+where their facing ends meet on one net at one width.** A mark stands
+apart from the names, as the axis does: `row("MD3 ~ M3 | M4 ~ MD4",
+...)`, `row("M7 / M5", ...)`. A `~` fixes the net between its
+neighbours, and so their turnings: planning turns the row's groups to
+put one net there, or refuses the row, naming the two devices and the
+nets that their ends can be on. A mirrored row's right half has the same
+marks at the mirrored places, written out, and a right half whose marks
+aren't the left's images is refused, as a row is a drawing of the layout,
+to be read ("A row's axis mirrors the schematic's pairs" rejects filling
+in a row's right half from the pairs). `~` and `/` appear in neither
+the row strings nor the pictures, and leave room for later marks, such
+as uncontacted stacks, whose gates' space PL.3b's guideline asks and
+proposals/pdk_rules.md's G1 would check, and butted taps (its G3).
+
+The library's rule for a step: the wider group's end region, as long as
+at a diffusion's end (`Dimensions.end`, 265 nm on sky130A and 440 nm on
+gf180mcuD) and as tall as its fingers, with its contacts where they are
+at a diffusion's end, then the narrower width across the whole region,
+at least poly's space to diffusion (`tech.space("poly", "diff")`) from
+the narrower gate (`mos.step_room`), bottom-aligned as every row is. So
+each gate keeps the diffusion past it that a diffusion's end keeps
+(SKY130's poly.7, GF180MCU's DF.6), and the narrower gate's end cap its
+space to the step (SKY130's poly.4, GF180MCU's PL.5b); the region is at
+least 340 nm long on sky130A (280 to 390 nm between groups of one
+width) and 540 nm on gf180mcuD (520 nm), and the wider gate stands the
+further from the step, as GF180MCU's DFM.11 recommends (its layout c).
+The region is drawn as two overlapping rectangles, the wider end region
+and the narrower width across it, so that each finger's diffusion, as the
+fingers' recognition and the sign-off checks read it, is a rectangle of
+its own width. Magic takes a finger's W from its gate's edges beside
+diffusion, which the step leaves whole, and divides a shared region's
+AS/AD/PS/PD equally between the devices sharing it, as at one width,
+the net's totals right; both PDKs' netgen setups delete those and
+compare W and L, so LVS doesn't see the step. The matching test reads a
+step as the wider finger's diffusion end, whose band of diffusion stops
+there, and the narrower finger's diffusion as running on, as its band
+does. `finish` checks the drawn cell against the marks
+(`techniques.unmarked_sharing`): a step only where a `~` stands, at those
+distances; shared diffusion where a `~` stands; and none where a `/`
+does, as no deck knows the marks, and sky130A's own deck holds a gate's
+end cap to diffusion only by Magic's assumptions' 0.065 um, not
+poly.4's 0.075 um (its ledger's case "gate_field_poly"). A group
+narrower than both its neighbours, a `~` on each side, as a dummy
+switch between two switches on its node (`M1 ~ MD1 ~ M2`), draws a U of
+diffusion, which GF180MCU's SH.6 guideline advises against: the rows
+draw it where the marks state it, and gf180mcuD's rules index answers
+SH.6 and SH.7 so. The package's guideline deck reads the U as SH.6, and
+as SH.7 where a gate stands on each arm and on its floor; a block's DRC
+test fails on those findings unless the block declines them, as any
+guideline's (verification.md, "Each process has separate Rules and
+Guidelines parts ..."). A block avoids the U by its sizes: a switch of
+two fingers has a dummy switch half as wide of one finger as wide as
+the switch's (`dummy_switch_size`), with no step between them.
+*Rejected:* a flag on the row (`stepped=True`: it steps every pair of
+widths in the row that faces one net, and states no "never"); sharing
+at any widths without a mark (it would change the double tail's input
+row on both PDKs and its NMOS latch's on sky130A, the folded cascode's
+cascode rows on gf180mcuD, the StrongARM's PMOS row on gf180mcuD, and the
+size variants of the double tail and of the StrongARM; and it wouldn't
+lift the double tail's "M1/M2: dummies" or the StrongARM's "M5/M6:
+dummies", the matched device being the wider); a figure for poly.7 and
+DF.6 in the descriptors (an edit of a descriptor's value reruns every
+layout, spec check, LVS and extraction on both PDKs,
+proposals/framework_feedback.md, "An edit to a PDK's descriptor ..."),
+where a diffusion's end already keeps them; a step at the least distance
+from the wider gate, or midway (DFM.11 keeps the wider gate further);
+contacts across the narrower width only (less contact for the wider
+device, for nothing); a mark written against the names (`MD3~M3`, as
+"|" isn't); refusing a `~` on each side of a narrower group (it would
+rule out a dummy switch between two switches on its node, for a yield
+guideline).
+
 **Taps are rows.** `tap("vss", name=...)` is a row of substrate taps for
 the NMOS rows whose bulk is `vss`; `tap("vdd", name=...)` of well taps
 for the PMOS rows. The rows' checks require every transistor row to have
@@ -555,9 +630,10 @@ gate and its source and drain.
 Dummies at a row's ends don't reach every diffusion end that the rule
 finds: at an axis where the halves' nets differ (the StrongARM's NMOS
 latch, a quad of a finger a place), and beside a neighbour of another
-width (the double tail's pair beside its tail). A block lists those in
-its `known_violations`, under `matching` (`M3/M4: dummies`). And dummies
-cost area: with a dummy at each end of
+width (the double tail's pair beside its tail), which a `~` between them
+doesn't change for the wider, whose diffusion the rule takes to end at
+the step. A block lists those in its `known_violations`, under `matching`
+(`M3/M4: dummies`). And dummies cost area: with a dummy at each end of
 every row (a scratch probe on the blocks' parameters, under the rows
 engine), the current mirror's row, which ends on `vss`, met the dummies
 rule and brought its diffusion lengths from 68 to 30 % apart on SKY130

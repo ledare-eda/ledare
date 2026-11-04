@@ -1305,7 +1305,7 @@ py_test(
 [
     py_test(
         name = "rows_check_test_" + pdk,
-        # Medium: running the PDK's DRC decks on each of its 44 layouts, and
+        # Medium: running the PDK's DRC decks on each of its 46 layouts, and
         # Magic's extraction and netgen on the three routed ones, four at a
         # time, took 7 to 9 s alone and 21 to 26 s with other jobs running.
         size = "medium",

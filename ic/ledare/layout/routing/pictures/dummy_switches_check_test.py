@@ -1,6 +1,7 @@
-"""A switch and its dummy switch beside it, sharing its node's diffusion
-(dummy_switch_cases.py), drawn from pictures, pass `Layout.finish`'s
-check of dummy switches, DRC and LVS on a PDK.
+"""A switch and its dummy switch beside it, sharing its node's diffusion,
+at one width and stepped between two (dummy_switch_cases.py), drawn from
+pictures, pass `Layout.finish`'s checks of dummy switches and of the
+rows' marks, DRC and LVS on a PDK.
 
 Usage: dummy_switches_check_test.py <pdk> <magic rlocation> <netgen rlocation>
 """

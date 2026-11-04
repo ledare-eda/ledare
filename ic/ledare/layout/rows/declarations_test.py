@@ -21,6 +21,12 @@ from ic.ledare.layout.rows.declarations import (
     tap,
 )
 
+# What is wrong with a mark that isn't between two names, by the mark.
+_MISPLACED = (
+    '"{}" stands between two devices\' names, as in "M1 ~ M2": a mark at a '
+    "row's end, or beside its axis, where the nets decide, joins nothing"
+)
+
 
 def _here(offset: int = 0) -> str:
     """This file's name and the line of the call, `offset` lines on: the
@@ -117,6 +123,25 @@ class ItemsTest(unittest.TestCase):
             "after it, as Python's",
             "MP\nMN": "a row string is one row; declare each row with a row(...) "
             "of its own, from the top down",
+            # Marks stand apart from the names, between two of a half.
+            "MD3~M3": '"MD3~M3" isn\'t a device\'s name; "~", a mark, stands '
+            'apart from the names, as in "M1 ~ M2"',
+            "M7 /M5": '"/M5" isn\'t a device\'s name; "/", a mark, stands apart '
+            'from the names, as in "M1 / M2"',
+            "~ M1 M2": _MISPLACED.format("~"),
+            "M1 M2 /": _MISPLACED.format("/"),
+            "M1 ~ ~ M2": _MISPLACED.format("~"),
+            "M1 ~ / M2": _MISPLACED.format("/"),
+            "M1 ~ | M2": _MISPLACED.format("~"),
+            "M1 | / M2": _MISPLACED.format("/"),
+            "MD3 ~ M3 | M4 MD4": "its right half's marks aren't the mirror images "
+            'of its left half\'s: a mirrored row is written "MD3 ~ M3 | M4 ~ MD4", '
+            "each mark at the mirrored place, as the halves are drawn as mirror "
+            "images",
+            "A ~ B / C | C ~ B / A": "its right half's marks aren't the mirror "
+            "images of its left half's: a mirrored row is written "
+            '"MD3 ~ M3 | M4 ~ MD4", each mark at the mirrored place, as the halves '
+            "are drawn as mirror images",
         }
         for text, message in cases.items():
             with self.subTest(text):
@@ -127,6 +152,24 @@ class ItemsTest(unittest.TestCase):
                     f"{_here(-3)}: row({declarations._quote(text)}, "
                     f'sd="up"): {message}',
                 )
+
+    def test_marks_between_neighbours(self) -> None:
+        """A mark between two names of a half, which a mirrored row's right
+        half has at the mirrored places; none where no mark is."""
+        made = row("MD3 ~ M3 | M4 ~ MD4", sd="down")
+        self.assertEqual((made.left, made.right), (("MD3", "M3"), ("M4", "MD4")))
+        self.assertEqual(made.marks, ("~",))
+        made = row("A ~ B C / D", sd="up")
+        self.assertEqual(made.left, ("A", "B", "C", "D"))
+        self.assertEqual(made.marks, ("~", "", "/"))
+        made = row("A / B ~ C | C' ~ B' / A'", sd="up")
+        self.assertEqual(made.marks, ("/", "~"))
+        self.assertEqual(row("M1 M2 | M2 M1", sd="up").marks, ())
+        self.assertEqual(
+            declarations.parse_row("A ~ B | B ~ A"), (("A", "B"), ("B", "A"), ("~",))
+        )
+        with self.assertRaisesRegex(RowsError, '^"A ~": "~" stands between'):
+            declarations.parse_row("A ~")
 
     def test_a_turning_that_isnt_one_is_an_error(self) -> None:
         """At once, after the line of the call of `row`: one that is none of
@@ -154,6 +197,11 @@ class ItemsTest(unittest.TestCase):
                 'row("M4 M4", sd="down", dummies=1, name="mirror")',
             ),
             (row("M5", sd="up"), 'row("M5", sd="up")'),
+            (
+                row("MD3 ~ M3 | M4 ~ MD4", sd="down"),
+                'row("MD3 ~ M3 | M4 ~ MD4", sd="down")',
+            ),
+            (row("A ~ B C / D", sd="up"), 'row("A ~ B C / D", sd="up")'),
             # What a row string can't write, by the constructor.
             (
                 Transistors(("M1", "M2"), (), sd="up"),
@@ -162,6 +210,10 @@ class ItemsTest(unittest.TestCase):
             (
                 Transistors(("M|1",), sd="up", dummies=-1),
                 'Transistors(("M|1",), sd="up", dummies=-1)',
+            ),
+            (
+                Transistors(("A", "B"), sd="up", marks=("=",)),
+                'Transistors(("A", "B"), sd="up", marks=("=",))',
             ),
         ]
         for made, code in cases:
