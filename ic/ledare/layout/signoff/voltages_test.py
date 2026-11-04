@@ -565,6 +565,14 @@ class TransientsTest(unittest.TestCase):
         self.assertAlmostEqual(ds.time_s, 4e-9)
         self.assertEqual([(c.node, c.volts) for c in ds.causes], [("d", 2.0)])
         self.assertEqual(found["V_GB"].unchecked, "SkyWater's ranges give none")
+        # The longest time past its figure in a period, which needn't be
+        # where it is worst: the gate is past 1.95 V for as long at ff as at
+        # tt, the earlier kept.
+        self.assertEqual((gs.past.state, gs.past.condition), ("rising", "tt"))
+        self.assertGreater(gs.past.seconds, 0.5e-9)
+        self.assertAlmostEqual(gs.past.fraction, gs.past.seconds / 4e-9)
+        self.assertEqual((ds.past.state, ds.past.condition), ("falling", "tt"))
+        self.assertFalse(found["V_GD"].HasField("past"))
 
     def test_a_time_is_held_within_the_transients_tolerance(self) -> None:
         """A transient converges each node to its own reltol, 1e-3, not the
@@ -622,6 +630,76 @@ class TransientsTest(unittest.TestCase):
                 {At("rising", "tt"): VoltageWaveforms(self.TIMES, {})},
                 SUPPLIES,
             )
+
+
+class TimePastTest(unittest.TestCase):
+    """How long a quantity stays past its figure in a period: where its
+    excess, its value less its tolerance and its figure, is above 0, linear
+    between the transient's times, each excursion summed."""
+
+    def test_linear_between_the_times(self) -> None:
+        """An excess that rises from -1 to 1 and falls to -1 again over 2 ns
+        is above 0 from 0.5 ns to 1.5 ns; one at 0 at a time counts it as
+        past only where it is above."""
+        times = np.array([0.0, 1e-9, 2e-9])
+        self.assertAlmostEqual(
+            voltages.time_past(times, np.array([-1.0, 1.0, -1.0])), 1e-9
+        )
+        self.assertAlmostEqual(
+            voltages.time_past(times, np.array([-1.0, 3.0, -1.0])), 1.5e-9
+        )
+        self.assertAlmostEqual(
+            voltages.time_past(times, np.array([1.0, 1.0, 0.0])), 2e-9
+        )
+        self.assertEqual(voltages.time_past(times, np.array([0.0, -1.0, 0.0])), 0.0)
+
+    def test_each_excursion_summed(self) -> None:
+        times = np.arange(0.0, 5e-9, 1e-9)
+        self.assertAlmostEqual(
+            voltages.time_past(times, np.array([1.0, -1.0, -1.0, 1.0, 1.0])),
+            0.5e-9 + 1.5e-9,
+        )
+
+    def test_a_value_at_its_figure_within_its_tolerance_isnt_past_it(self) -> None:
+        """A gate on gf180mcuD's rail at 1.1 of the supply, 3.63 V, the
+        figure itself, stays within it for as long as the rail lasts, and is
+        past it only where a kick puts it beyond its tolerance: the time past
+        holds a time to the figure as `over` does."""
+        times = np.arange(2e-9, 6.01e-9, 0.5e-9)
+        gate = np.array([0.0, 3.63, 3.63, 3.8, 3.63, 3.63, 3.63, 0.0, 0.0])
+        found = {
+            f.quantity: f
+            for f in voltages.transient_findings(
+                _limits(GF180),
+                [_top(NMOS)],
+                {
+                    At("cycling", "ss"): VoltageWaveforms(
+                        times,
+                        {
+                            "M1": {
+                                "d": np.zeros(9),
+                                "g": gate,
+                                "s": np.zeros(9),
+                                "b": np.zeros(9),
+                            }
+                        },
+                    )
+                },
+                {"ss": 3.63},
+            )
+        }
+        gs = found["V_GS"]
+        self.assertTrue(gs.over)
+        # Past 3.63 V by more than its tolerance only on either side of
+        # 3.8 V, linear between the times to 3.63 V, which is within it.
+        excess = 3.8 - (TRANSIENT_RELTOL * 3.8 + 2 * 1e-6) - 3.63
+        rising = excess / (excess + TRANSIENT_RELTOL * 3.63 + 2e-6)
+        self.assertAlmostEqual(gs.past.seconds, 2 * 0.5e-9 * rising, delta=1e-15)
+        self.assertAlmostEqual(gs.past.fraction, gs.past.seconds / 4e-9)
+        self.assertEqual((gs.past.state, gs.past.condition), ("cycling", "ss"))
+        # Within its figure, a quantity has no time past it.
+        self.assertFalse(found["V_DS"].over)
+        self.assertFalse(found["V_DS"].HasField("past"))
 
 
 def _midway(spec: Spec[Any, Any], conditions: Sequence[Condition]) -> VoltageReadings:
@@ -861,6 +939,19 @@ class MeasureTargetTest(unittest.TestCase):
         )
         self.assertAlmostEqual(ds.causes[0].volts, 3.63 + 0.4)
         self.assertAlmostEqual(ds.causes[0].beyond_v, 0.4)
+        # Over its figure over a period, it keeps its value beyond its
+        # tolerance and its time past the figure, by which its test holds it
+        # to a block's own figure for its class's transients; a finding
+        # within its figure keeps neither, so that a block without one
+        # writes the report that it wrote.
+        self.assertAlmostEqual(ds.beyond_v, 4.03 - (TRANSIENT_RELTOL * 4.03 + 2e-6))
+        self.assertEqual(
+            (ds.past.state, ds.past.condition), ("cycling", "tt, 125 °C, vdd 3.63 V")
+        )
+        self.assertGreater(ds.past.fraction, 0)
+        within = next(f for f in report.transients if not f.over)
+        self.assertFalse(within.HasField("past"))
+        self.assertEqual(within.beyond_v, 0.0)
 
     def test_unchecked_and_what_keeps_it_from_measuring(self) -> None:
         """Unchecked as pool_measuring_test.py holds it, by the voltages'

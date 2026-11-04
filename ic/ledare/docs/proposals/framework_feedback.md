@@ -616,6 +616,26 @@ history.
 
 ## Footguns
 
+- **The voltage test and its sign-off line mark the report that they
+  judge, so judging it twice judges a marked report** (!380).
+  `voltages_reading.as_taken` sets an overridden estimate's items' figure,
+  ratio and `over`, `own_figures` clears `over` of an item within the
+  block's own transient figure, and `known_problems` marks what each entry
+  accepts, all on the report given. The table reads each report once, so
+  its lines are right, but a second `table.voltages_line` on the same
+  report, as a test of two listings wrote first, finds the items within
+  the figure no longer over and refuses the figure as holding nothing; a
+  test that compares two listings must build the report twice. *Proposal:*
+  judge a copy, or make each pass idempotent, keeping the measured `over`
+  apart from the judged one.
+- **`//ic/blocks:all` holds the aggregate suites of every block's checks**
+  (!380). A run of the blocks' targets by name that names
+  `//ic/blocks:all`, for the root package's own tests (the voltages'
+  reasons, the area table), takes `drc_tests`, `spec_tests` and the rest,
+  every block's tests: beside //ic/ledare/... and
+  //ic/framework_tests/..., 1515 tests with it and 834 without.
+  *Proposal:* the suites in a package of their own, `//ic/blocks/suites`,
+  so that the root's `:all` holds its own targets alone.
 - **A parent's connects take their heights in the order it joins the
   nets, and the refusal names neither the room nor what took it**
   (!346). `Layout.connect` puts each net's wire at the lowest height

@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import unittest
 
+from ic.ledare import listing
 from ic.ledare.layout.signoff import (
     high_voltage_wells_report_pb2,
     resistor_currents_report_pb2,
@@ -59,7 +60,7 @@ class VoltagesTest(unittest.TestCase):
             ],
         )
         self.assertEqual(
-            shortfalls.voltages(report),
+            shortfalls.voltages(report, {}),
             ["y: forward bias", "y: overshoot", "z: overshoot", "M5: V_DS"],
         )
 
@@ -86,14 +87,43 @@ class VoltagesTest(unittest.TestCase):
         report.transients[0].ratio = float("inf")
         report.transients[0].over = True
         self.assertEqual(
-            shortfalls.voltages(report), ["M1: forward V_DB", "core: supply"]
+            shortfalls.voltages(report, {}), ["M1: forward V_DB", "core: supply"]
         )
+
+    def test_held_to_the_blocks_own_figure_for_its_transients(self) -> None:
+        """An item that the block's own figure for its class's transients
+        holds and that meets it counts no entry, as the voltage test needs
+        none for it; a forward bias, which no such figure holds, still
+        counts; and the report that the sweep records is the check's, the
+        figure applied to a copy."""
+        report = voltages_report_pb2.VoltagesReport(
+            cell="block",
+            pdk="sky130A",
+            supply_v=1.9494,
+            transients=[
+                _kicked("M1: V_GS", 2.1, 1.95, ("y", 0.15, 2.099)),
+                _kicked("M3: forward V_DB", 0.15, 0.1, ("y", 0.2, 2.149)),
+            ],
+        )
+        for finding in report.transients:
+            finding.device_class = "core"
+            finding.beyond_v = finding.volts - 0.004
+            finding.past.CopyFrom(
+                voltages_report_pb2.TimePast(fraction=0.03, seconds=6e-11)
+            )
+        self.assertEqual(
+            shortfalls.voltages(report, {}), ["y: forward bias", "y: overshoot"]
+        )
+        figures = {"core": listing.TransientFigure(1.1, 0.05, "a test's")}
+        self.assertEqual(shortfalls.voltages(report, figures), ["y: forward bias"])
+        self.assertTrue(report.transients[0].over)
+        self.assertFalse(report.transients[0].HasField("transient_figure"))
 
     def test_none_within_the_figures(self) -> None:
         report = voltages_report_pb2.VoltagesReport(
             supply_v=1.8, transients=[_kicked("M4: V_GS", 1.0, 1.95)]
         )
-        self.assertEqual(shortfalls.voltages(report), [])
+        self.assertEqual(shortfalls.voltages(report, {}), [])
 
 
 class ResistorCurrentsTest(unittest.TestCase):
@@ -108,7 +138,7 @@ class ResistorCurrentsTest(unittest.TestCase):
             ],
             transients=[finding(item="R2", ratio=2.0, over=True)],
         )
-        self.assertEqual(shortfalls.resistor_currents(report), ["R1"])
+        self.assertEqual(shortfalls.resistor_currents(report, {}), ["R1"])
 
 
 class HighVoltageWellsTest(unittest.TestCase):
@@ -121,7 +151,7 @@ class HighVoltageWellsTest(unittest.TestCase):
                 finding(item="vss"),
             ]
         )
-        self.assertEqual(shortfalls.high_voltage_wells(report), ["vdd"])
+        self.assertEqual(shortfalls.high_voltage_wells(report, {}), ["vdd"])
 
 
 if __name__ == "__main__":

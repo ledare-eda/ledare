@@ -100,6 +100,10 @@ the table alone (`--declined-estimate`, `--estimate-override`,
 its report keeps each item's value where an estimate holds it, so that a
 decline or an override reruns no check (pdks_and_tools.md, "A check's
 figure that the PDK leaves out is filled from Ledare's estimate ...").
+A block's own figure for its devices' transients reaches the block's sweep
+too, never an action ("A block may hold its devices' transients to a
+figure of its own, ..."; specs.md, "A sweep has two sign-off columns,
+...").
 *Rejected:* the listing in the action (each edit would rerun the check, an
 activity's minutes, and step 2d would rerun every check); simulating every
 block with and without each estimate, so that a decline reached the tests
@@ -374,11 +378,11 @@ tolerance in one module with the measuring steps (the voltage test, which
 holds a node within its tolerance, would load the checks' measuring).
 
 **A check's accepted shortfalls are entries of `known_violations`, and its
-opt-out a key of `unchecked`; no check adds an attribute of its own
-(decided by the user: proposals/done/signoff.md, decision 1).** Two attributes
-of `ledare_block` and `ledare_variant` tell every check what the block
-accepts and where the check has nothing to read, each the target's own,
-not a variant's block's:
+opt-out a key of `unchecked`; no check adds an attribute of its own for
+either (decided by the user: proposals/done/signoff.md, decision 1).**
+Two attributes of `ledare_block` and `ledare_variant` tell every check
+what the block accepts and where the check has nothing to read, each the
+target's own, not a variant's block's:
 `known_violations = {"<pdk>": {"<check>": {"<item>": {"at_most": 1.3,
 "why": "..."}}}}` and `unchecked = {"<check>": "why"}`.
 - A check is named by one key. An item is the shortfall as the check's
@@ -412,7 +416,12 @@ not a variant's block's:
   block rests on the estimate, the opposite of `unchecked`'s rule, which a
   reader would otherwise have to tell by a key's prefix; and `ESTIMATES`
   in listing.bzl, `CHECKS`' sibling, is what a BUILD file's are checked
-  against when it loads.
+  against when it loads. Nor is `transient_figures`, a block's own figure
+  for a class's transients in place of the voltage figures that hold them
+  at DC ("A block may hold its devices' transients to a figure of its own,
+  ..."): it states the figure that holds the items, and accepts no
+  shortfall, which `known_violations` does, so that a line within it is
+  OK, against the block's own figure.
 - A check that they serve is strict both ways, and keeps running: it fails
   on a shortfall that isn't listed, on a listed one beyond its `at_most`
   or that no longer falls short, and on an entry that names nothing that
@@ -2588,7 +2597,9 @@ supplies: the highest supply that the use states against every class of
 its devices, and each device's terminals at each DC state that its spec
 declares and at every time of each of its activities' periods, at every
 condition of the electromigration check's pool, a transient by the
-figures that hold DC.** Its
+figures that hold DC unless the block gives its own for the class
+("A block may hold its devices' transients to a figure of its own,
+...").** Its
 action, `:<block>_<pdk>_voltages_report` (ic/ledare/layout/signoff/
 voltages.py; its program voltages_main.py), which `_layout_checks` in
 ledare.bzl makes for every block with a layout, with its test,
@@ -2616,8 +2627,11 @@ figures are each class's and polarity's, ..."), in three parts
   and how far into the period, held to the figure that holds it at DC
   (decision 7: GF180MCU's manual allows an excursion beyond its DC maximum
   only at a duty cycle that it doesn't quantify, and outside SKY130's
-  ranges a result means nothing at a time as at DC), in the report's
-  `transients`, an item named as at DC.
+  ranges a result means nothing at a time as at DC), and, of one over it,
+  the longest time in a period that it stays past it, in the report's
+  `transients`, an item named as at DC; a block may hold a class's
+  transients to its own figure, a peak and a time past the DC figure,
+  with why (below).
 
 The parts read the use's supplies as it states them: the pool simulates
 them uncapped (`use_supplies`), where a test's above a figure are capped
@@ -2699,6 +2713,100 @@ never holds, which the electromigration check leaves out for the same
 reason; "A switching block's wires are held over the period that each
 activity's transient ends with, ...").
 
+**A block may hold its devices' transients to a figure of its own, a
+peak and a duty cycle by device class, with why, in place of the figures
+that hold them at DC, which the check measures and the test holds them
+to, and whose default stays the DC figure (decided by the user, amending
+proposals/done/signoff.md's decision 7).** `transient_figures = {"<pdk>":
+{"<class>": {"peak": 1.05, "duty": 0.05, "why": "..."}}}`, on
+`ledare_block` and `ledare_variant`, each the target's own, a parent's
+holding its children's devices flat, as their checks do: `peak`, above 1,
+the most that a value may be as a ratio to the figure that holds it at
+DC, and `duty`, above 0 and below 1, the most of a period that it may stay
+past that figure, by PDK, as a figure is one PDK's. The user agreed that
+a block may give its own figure, with why; that the default stays the DC
+figure, as no published number gives a framework-wide one; that it holds
+on both PDKs, a sky130A block's reason saying what it rests on, the
+models used a little past their validated range, briefly; that it is a
+peak and a duty cycle, each measured, so that the check verifies the
+block's claim rather than taking it, as TDDB depends on the time at the
+voltage; and that a junction's forward bias, another hazard with its own
+figure, stays held as before. So a figure holds every quantity whose
+figure is a most, a gate's to each other terminal, the drain to the
+source, a junction's reverse bias and a resistor's or a capacitor's
+across it, those that Ledare's estimates hold too, as sky130A's |V_GB|,
+and never the forward bias, by its class, a ratio covering each
+quantity's figure, so that the reason is one per class and PDK. The
+action measures what the test holds a figure to, from the waveforms that
+it reads already, every time of the period that each activity's
+transient ends with (`entering.period`, ngspice's own times, as `Tran`
+asks for no interpolation): of each finding over its figure over a
+period, its value beyond its tolerance (`beyond_v`) and the longest time
+in a period, over the activities and conditions, at which its value is
+beyond its figure by more than its tolerance, linear between the times,
+its excursions summed (voltages.py's `time_past`; the report's `past`),
+which is the time when the exact value is past the figure, by the rule
+that makes a time over it, so that a rail that is the figure, as
+gf180mcuD's 3.63 V at 1.1 of the supply, counts none (!380 measured what
+the opposite bound would count); a finding within its figure keeps
+neither, so that a block without one writes the report that it wrote, and
+no request of the pool changes. The figure reaches the voltage test, the
+sign-off table and the block's sweep
+(`--transient-figure=<pdk>|<class>|<peak>|<duty>|<why>`, listing.bzl's
+`transient_figure_arguments`), never the check's action, so that an edit
+of a figure reruns them alone. The test holds each finding of the class
+over its figure over a period to it (voltages_reading.py's
+`own_figures`): it meets it where its value beyond its tolerance is at
+most `peak` times its DC figure and its time past that figure at most
+`duty` of a period, and then needs no entry of `known_violations`, so that
+a node's entry that covered it alone is stale; one that doesn't meet it
+stays over, and is listed as one at DC is ("A switching block lists each
+node that its activities kick past a rail, ..."). The figure doesn't hold
+an item whose figure the block gives its own in place of Ledare's
+estimate of (`estimate_overrides`), which is held to that, as the action
+measured its time past the estimate's figure; the class's other items it
+holds. A figure is refused where no item of its class is over its DC
+figure over the periods, or where none that it holds meets it, as nothing
+in the block rests on it; the BUILD file fails to load on a figure in a
+block without a layout, on a process that the block lacks, and on a peak
+or a duty out of its range or a blank why. Where the test fails, it
+prints the least figure for each class that would hold every one of its
+items over its DC figure, those that the block's figure meets among
+them, but those that an override of an estimate holds, which no such
+figure would, a peak as an `at_most` stands two tolerances above the
+worst ratio and a duty a point of a period above the longest time past,
+rounded up to a whole percent, a point above how far holding the logic
+blocks' items to three tolerances in place of one moved their times past
+(!380), or, where that duty reaches a whole period, that no figure holds
+them. *Rejected:*
+- a figure in `known_violations`' `voltages`, "core: transients" (an entry
+  is an accepted shortfall, which rates the line Not OK);
+- the default presented as Ledare's estimate of a transient's figure
+  (every line of a block with an activity would read "against Ledare's
+  rough estimate", the heading counting each, for figures that are the
+  PDK's own);
+- `estimate_overrides` reused (an estimate in a file of Ledare's of what
+  the PDK does publish, its DC figure, and "an estimate loosens no figure
+  that Ledare holds");
+- the figure in the use's requirements (it is the author's call on the
+  devices' life, not the use's, and an edit of a requirement reruns the
+  pool's planning);
+- volts by class (gf180mcuD's thick oxide has a 6 V gate and a 6.6 V
+  V_DS, so that one figure would be below one of its DC figures) or by
+  class and quantity (up to six numbers a class for one reason);
+- a time past the figure within the tolerance, the opposite bound (it
+  measures the rail, above), or the duty held within a tolerance of its
+  own (the time already counts only what is certainly past);
+- an item past the block's figure refused, rather than listed (a class's
+  one figure would then rise to its worst item, where a comparator may
+  hold most of its nodes to a figure and list one that stays past its
+  rail);
+- a figure refused when the BUILD file loads for a class whose voltage
+  figures the block also overrides an estimate of (it refused the whole
+  class for one estimate's items, even an estimate that the figure never
+  holds, as the forward bias's, !380's review);
+- the forward bias by the same figure (the user's: it is another hazard).
+
 **The voltage check reads the electromigration check's simulations,
 whose benches keep the terminals' voltages, with no request changed by
 what they keep.** The pool's last stage at a DC state holds each device at its
@@ -2739,16 +2847,21 @@ where it is worst, ..."), rather than per item, a device and a quantity,
 as 7b listed them: 189 entries were too much data for saying that a block
 falls short, where 17 nodes on each PDK put them there. The margin, the
 constant and the shared file of reasons, ic/blocks/voltages.bzl, are
-choices of steps 7b and 7c. A switching block states `_EXCURSIONS`, by
-PDK, each node and, for each cause of the items over their figures that
-it covers, "forward bias" (a junction's forward bias) or "overshoot" (any
-other quantity), an `at_most`: the largest over those items of each one's
-ratio and two of its tolerances as fractions of its figure, rounded up to
-a hundredth (voltages_reading.py's `margin`, `at_most` and
-`entry_at_most`). Two tolerances, as two solutions of the transient, the
-one that an entry lists and a later one, may each sit a tolerance from the
-exact value, on either side, so that convergence fails no test, and a
-change of the block or of its bench that moves an item further fails it.
+choices of steps 7b and 7c. An item that the block's own figure for its
+class's transients holds and that meets it is no longer over, and needs
+no entry; a node's entry that then covers nothing is stale, as the test
+fails it ("A block may hold its devices' transients to a figure of its
+own, ..."), and one past that figure is listed here. A switching block
+states `_EXCURSIONS`, by PDK, each node and, for each cause of the items
+over their figures that it covers, "forward bias" (a junction's forward
+bias) or "overshoot" (any other quantity), an `at_most`: the largest over
+those items of each one's ratio and two of its tolerances as fractions of
+its figure, rounded up to a hundredth (voltages_reading.py's `margin`,
+`at_most` and `entry_at_most`). Two tolerances, as two solutions of the
+transient, the one that an entry lists and a later one, may each sit a
+tolerance from the exact value, on either side, so that convergence fails
+no test, and a change of the block or of its bench that moves an item
+further fails it.
 Each item's own tolerance, as quantities differ: a forward bias is the
 difference of two nodes near the supply, whose tolerance is 0.04 of
 SKY130's 0.1 V figure, and 0.074 of the same 0.1 V, Ledare's estimate,
@@ -3531,6 +3644,36 @@ reader adds); the spec lines that rest on a mismatch estimate counted too
 (their words are of a model's data, which every Monte Carlo result of the
 PDK rests on, and the count is of check figures held to a figure that the
 PDK doesn't publish).
+
+**A Voltages line whose transients the block's own figure for a class
+holds is rated against it, "Voltages: OK, transients against the block's
+own figure", says apart what the figure holds, with the figure and the
+block's reason, and is counted in its process's heading, "11 OK (1 with
+transients against the block's own figure)" (the coordinator's call on
+!380).** The figure is the block's judgment in place of a PDK's figure, as
+an estimate is Ledare's, so the words follow the rating as an estimate's
+do ("A line whose check holds one of Ledare's estimates of a check's
+figure ..."): an OK line rests on it where it holds an item, and a Not OK
+line only where an item that it holds falls short, a line Not OK for a
+forward bias that the figure doesn't hold reading plainly Not OK, its
+result saying that the figure's items are within it. Its result gives,
+apart from the worst of what the DC figures hold, how many items the
+figure holds within it, the figure, their worst ratio to the DC figure and
+their longest time past it, each naming its items, and why the block gives
+it, as its BUILD.bazel says; an item past it, which the block lists, is
+named so; and what checked it says that the class's transients are held by
+the block's own figure, in place of the figures that hold them at DC. The
+introduction says, where a line rests on one, that it holds the items to a
+peak and a time past the DC figure that the block's BUILD.bazel gives, the
+block's judgment, not the foundry's or the PDK's figure. *Rejected:* the
+line uncounted, as the block's own figure in place of an estimate is (a
+line that the PDK's own figure would rate Not OK reads OK on the block's
+claim, which a reader of the heading should see); a count "against the
+block's own figure" (an override of an estimate's line reads so too, which
+isn't counted, !380's review); counting both kinds (the introduction of
+every table with a line against an estimate, which says what its headings
+count, would change); a rating of its own (the figure holds the items as a
+figure does, and the words say whose it is).
 
 
 ## The tap distance

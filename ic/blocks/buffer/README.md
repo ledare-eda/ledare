@@ -258,13 +258,20 @@ stage's gates kicked furthest, to 3.77 V and 2.12 V, the copies' output
 and the first stage's own kick back, and the second stage's to 3.73 V and
 2.06 V, which the first stage's output gives it
 ([inverter](../inverter#electromigration); proposals/done/signoff.md, step 7).
-`known_violations` lists the three nodes that put them there on each PDK,
-each with a bound for each cause of its items, a forward bias or an
-overshoot (`_BUFFER_EXCURSIONS` in BUILD.bazel): `mid`, between the
-stages, which puts 8 of the items over their figures on gf180mcuD and 9 on
-sky130A; the input `a`, 6 and 4; and the output `y`, 2 and 4. inverter_x3
-lists the two that put its 8 and 8 there (`_INVERTER_X3_EXCURSIONS`): its
-input `a`, 6 and 4, and its output `y`, 2 and 4. On gf180mcuD, `mid`
+Three nodes put them there on each PDK: `mid`, between the stages, which
+puts 8 of the items over their figures on gf180mcuD and 9 on sky130A; the
+input `a`, 6 and 4; and the output `y`, 2 and 4; and two put inverter_x3's
+8 and 8 there, its input `a`, 6 and 4, and its output `y`, 2 and 4. Each
+is past its figure for at most 2.7 % of the 5 ns period on gf180mcuD and
+3.5 % of the 2 ns on sky130A. The buffer and inverter_x3 each give the
+logic blocks' own figure for their core devices' transients in place of
+the DC figures (`transient_figures` in BUILD.bazel,
+`LOGIC_TRANSIENT_FIGURES` in ic/blocks/voltages.bzl), as the inverter
+does ([inverter](../inverter#electromigration)), which every overshoot
+meets; the buffer's holds its stages' devices too, flat. It doesn't hold
+a junction's forward bias: on sky130A the buffer lists `mid`, which
+forward-biases the first stage's PMOS drain junction past 0.1 V, with its
+bound (`_BUFFER_EXCURSIONS` in BUILD.bazel). On gf180mcuD, `mid`
 kicked to 3.73 V forward-biases the first stage's PMOS drain junction by
 0.103 V, 1.03 of 0.1 V, Ledare's rough estimate of a core PMOS's forward
 bias (SKY130's range), which it meets within the transient's tolerance,

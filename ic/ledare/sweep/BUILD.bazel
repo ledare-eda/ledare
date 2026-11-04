@@ -47,6 +47,7 @@ py_library(
         "//ic/ledare:arguments",
         "//ic/ledare:child",
         "//ic/ledare:children",
+        "//ic/ledare:listing",
         "//ic/ledare:parameters",
         "//ic/ledare:requirements",
         "//ic/ledare/circuit:circuit_py_pb2",
@@ -111,6 +112,7 @@ py_test(
     deps = [
         ":sweep",
         ":sweep_py_pb2",
+        "//ic/ledare:listing",
         "//ic/ledare:parameters",
         "//ic/ledare:parameters_py_pb2",
         "//ic/ledare:units",

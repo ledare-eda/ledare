@@ -2,7 +2,7 @@
 block lists, and the lines that a check's test reads."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts", "unittest")
-load(":listing.bzl", "CHECKS", "ESTIMATES", "estimate_arguments", "estimate_figure_arguments", "estimate_problems", "estimate_reason_arguments", "known_arguments", "known_child_arguments", "listing_problems", "planned_estimate_arguments", "sweep_estimate_arguments", "unchecked_arguments", "unfinished", "unsimulated_arguments", "unsimulated_problems")
+load(":listing.bzl", "CHECKS", "ESTIMATES", "estimate_arguments", "estimate_figure_arguments", "estimate_problems", "estimate_reason_arguments", "known_arguments", "known_child_arguments", "listing_problems", "planned_estimate_arguments", "sweep_estimate_arguments", "transient_figure_arguments", "transient_figure_problems", "unchecked_arguments", "unfinished", "unsimulated_arguments", "unsimulated_problems")
 load(":users.bzl", "USERS")
 
 visibility(USERS)
@@ -638,6 +638,46 @@ def _estimates_impl(ctx):
 
 _estimates_test = unittest.make(_estimates_impl)
 
+def _transient(transient_figures, layout = True):
+    return transient_figure_problems("t", ["gf180mcuD", "sky130A"], transient_figures, layout = layout)
+
+def _figure(peak = 1.05, duty = 0.05, why = _WHY):
+    return {"duty": duty, "peak": peak, "why": why}
+
+def _transient_figures_impl(ctx):
+    """A block's own figures for its devices' transients, and their lines.
+
+    By a PDK of the block's and a device class, a peak above 1, a duty
+    above 0 and below 1 and why, in a block with a layout; their lines,
+    with the reasons, for the voltage test and the table alone.
+    """
+    env = unittest.begin(ctx)
+    asserts.equals(env, [], _transient({}))
+    asserts.equals(env, [], _transient({"gf180mcuD": {"core": _figure()}, "sky130A": {"core": _figure(peak = 1.1)}}))
+    _one(env, _transient({"gf180mcuD": {"core": _figure()}}, layout = False), "has no layout")
+    _one(env, _transient({"ihp": {"core": _figure()}}), "on ihp", "only on gf180mcuD, sky130A")
+    _one(env, _transient({"sky130A": {}}), "not a dict from each device class")
+    _one(env, _transient({"sky130A": {"co|re": _figure()}}), "isn't a device class's name")
+    _one(env, _transient({"sky130A": {"core": _figure(peak = 1)}}), "has peak 1, not a number above 1")
+    _one(env, _transient({"sky130A": {"core": _figure(duty = 0)}}), "has duty 0, not a fraction above 0 and below 1")
+    _one(env, _transient({"sky130A": {"core": _figure(duty = 1.0)}}), "has duty 1.0, not a fraction")
+    _one(env, _transient({"sky130A": {"core": _figure(why = " ")}}), "has a why that is blank")
+    _one(env, _transient({"sky130A": {"core": _figure(why = "a\nb")}}), "has a why that has a line feed")
+    _one(env, _transient({"sky130A": {"core": {"peak": 1.1, "why": _WHY}}}), "has no duty")
+    _one(env, _transient({"sky130A": {"core": dict(_figure(), at_most = 1.1)}}), "has at_most, which no figure takes")
+
+    asserts.equals(env, [
+        "--transient-figure=sky130A|core|1.1|0.05|" + _WHY,
+        "--transient-figure=sky130A|thick_oxide|1.05|0.1|" + _WHY,
+    ], transient_figure_arguments({
+        "gf180mcuD": {"core": _figure()},
+        "sky130A": {"core": _figure(peak = 1.1), "thick_oxide": _figure(duty = 0.1)},
+    }, ["sky130A"]))
+    asserts.equals(env, [], transient_figure_arguments({}, ["sky130A"]))
+    return unittest.end(env)
+
+_transient_figures_test = unittest.make(_transient_figures_impl)
+
 def listing_bzl_test_suite(name):
     """The tests of listing.bzl, `<name>_<case>` each, and `name`, a suite.
 
@@ -658,6 +698,7 @@ def listing_bzl_test_suite(name):
         "lines": _lines_test,
         "reasons": _reasons_test,
         "resistor_currents": _resistor_currents_test,
+        "transient_figures": _transient_figures_test,
         "unfinished": _unfinished_test,
         "unsimulated": _unsimulated_test,
         "voltages": _voltages_test,

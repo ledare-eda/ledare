@@ -125,8 +125,12 @@ with those that it lists (a sweep doesn't read them), as `em` counts its
 own: a hazard's item, `tap_distance: M3`; a node and the cause that put
 the voltages of devices on it over their figures, `y: overshoot`, as a
 block lists them, or an item that no node puts there, `core: supply`; a
-resistor; a net. It is `-` if nothing was measured: no check ran, as the
-PDK answers each unchecked (which the sign-off table doesn't list),
+resistor; a net. `volts` holds the voltages to the block's own figure for
+a class's transients where its BUILD.bazel gives one
+(`transient_figures`), as its voltage test does, so that an item within
+it counts nothing, and to Ledare's estimates whatever the block declines
+or overrides of them. It is `-` if nothing was measured: no check ran, as
+the PDK answers each unchecked (which the sign-off table doesn't list),
 or, for `volts`, a spec that declares no DC state and no activity, which
 the sign-off table rates Unchecked; and `error` if a check couldn't
 measure, which `report.txtpb` explains (a use that states no lifetime,
@@ -136,21 +140,24 @@ widths, with `tests: "test_delay"` and `tests: "test_area"` (about 11 s at
 
 ```
 variant  size µm  DRC  LVS  sym  match  em  signoff  volts  area                 delay            energy         energy_budget
-base     3.4x6.5  0    ok   -    -      ok  ok       2      22.2µm^2 / 22.2µm^2  64.5ps / 68.3ps  169fJ / 179fJ  170fJ / 181fJ
-w1.5     3.4x8.3  0    ok   -    -      ok  ok       2      28.3µm^2 / 28.3µm^2  52ps / 55.1ps    196fJ / 209fJ  198fJ / 211fJ
+base     3.5x7.4  0    ok   -    -      ok  ok       ok     26.1µm^2 / 26.1µm^2  64.5ps / 70.1ps  169fJ / 184fJ  170fJ / 185fJ
+w1.5     3.5x9.2  0    ok   -    -      ok  ok       1      32.3µm^2 / 32.3µm^2  52ps / 56.2ps    196fJ / 213fJ  198fJ / 216fJ
 ```
 
-Its 2 are the nodes that the inverter lists on gf180mcuD, `a` and `y`,
-each kicked past a rail by its activity, which put 8 of its devices'
-quantities over 3.63 V; on sky130A it is 3, `y`'s forward bias of the
-PMOS's drain too. With a layout, `volts` simulates nothing more than
-`em`: the variant simulates its DC states and activities once, which `em`
-and each of `volts`' checks read, as their actions read the pool; those
-checks took 0.1 to 0.2 s a variant of the inverter, of about 6 s on
-gf180mcuD and 12.5 s on sky130A, and `signoff` a few milliseconds.
-`report.txtpb` has each check's report: the sign-off checks'
-findings, each device's quantities at their worst with the nodes that put
-them there, each resistor's current and each well's net.
+Its activity kicks its input `a` and its output `y` past a rail, which
+put 8 of its devices' quantities over 3.63 V, each within the inverter's
+own figure for its core devices' transients: so the base counts nothing,
+as its voltage test lists nothing on gf180mcuD. At 1.5 times its widths,
+`y` forward-biases the PMOS's drain junction past Ledare's rough estimate
+of 0.1 V too, which no such figure holds, `y: forward bias`; on sky130A
+the base counts that 1 as well. With a layout, `volts` simulates nothing
+more than `em`: the variant simulates its DC states and activities once,
+which `em` and each of `volts`' checks read, as their actions read the
+pool; those checks took 0.1 to 0.2 s a variant of the inverter, of about
+6 s on gf180mcuD and 12.5 s on sky130A, and `signoff` a few milliseconds.
+`report.txtpb` has each check's report: the sign-off checks' findings,
+each device's quantities at their worst with the nodes that put them
+there, each resistor's current and each well's net.
 
 A spec that measures its offset under gradients across the die
 (`Gradients`, as the StrongARM's and the other specs of the blocks

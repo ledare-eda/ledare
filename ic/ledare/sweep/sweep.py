@@ -51,7 +51,7 @@ from google.protobuf import text_format
 from google.protobuf.message import Message
 from python.runfiles import runfiles
 
-from ic.ledare import arguments, parameters
+from ic.ledare import arguments, listing, parameters
 from ic.ledare import child as child_lib
 from ic.ledare import children as children_lib
 from ic.ledare import requirements as requirements_lib
@@ -191,6 +191,12 @@ def merged(
     )
 
 
+# A block's own figures for its devices' transients on a process, by device
+# class (`listing.transient_figures`), which a check's function of its
+# report's shortfalls is given (layout/signoff/shortfalls.py).
+Figures = Mapping[str, listing.TransientFigure]
+
+
 @dataclass(frozen=True)
 class PoolCheck:
     """A check that reads the electromigration check's pool beside it, as a
@@ -232,11 +238,13 @@ class PoolCheck:
         writes it of what it loads (pool.py's `main`)."""
         return importlib.import_module(self.program).measure(given)
 
-    def count(self, report: Message) -> int:
+    def count(self, report: Message, figures: Figures) -> int:
         """How many shortfalls `report`, of this check, has, as the target's
-        `known_violations` keys them, nothing listed (`shortfalls`)."""
+        `known_violations` keys them, nothing listed (`shortfalls`), each
+        held to the block's own figure for its class's transients where
+        `figures`, by class, gives one, which only the voltages read."""
         module_name, _, function = self.shortfalls.partition(":")
-        found = getattr(importlib.import_module(module_name), function)(report)
+        found = getattr(importlib.import_module(module_name), function)(report, figures)
         return len(found)
 
 
@@ -276,6 +284,12 @@ class Block:
     # reads, as its pool's actions get them (`limits`).
     declined_estimates: Mapping[str, Collection[str]] = field(default_factory=dict)
     estimate_overrides: Mapping[str, Mapping[str, float]] = field(default_factory=dict)
+    # Its own figures for its devices' transients, by process, then device
+    # class, by which its `volts` column counts the voltages as its voltage
+    # test holds them (`--transient-figure`, decided by the user on !380);
+    # what it takes of Ledare's estimates of a check's figures it gets
+    # none of, so that the column counts against those estimates.
+    transient_figures: Mapping[str, Figures] = field(default_factory=dict)
 
 
 def taken(
@@ -1191,11 +1205,15 @@ def _signoff(report: report_pb2.SignoffReport) -> str:
     return str(count) if count else "ok"
 
 
-def _volts(variant: sweep_pb2.VariantReport, checks: Sequence[PoolCheck]) -> str:
+def _volts(
+    variant: sweep_pb2.VariantReport, checks: Sequence[PoolCheck], figures: Figures
+) -> str:
     """How many shortfalls the checks that read the electromigration check's
     pool beside it find, over all of `checks` that the variant ran, each as
-    the target's `known_violations` keys them (`PoolCheck.count`), the
-    block's known shortfalls too: of the voltages, a node and a cause, "fn:
+    the target's `known_violations` keys them (`PoolCheck.count`), each held
+    to the block's own figure for its class's transients where `figures`
+    gives one, as its voltage test holds it, the block's known shortfalls
+    too: of the voltages, a node and a cause, "fn:
     overshoot", or an item that no node puts over its figure; a resistor; a
     net: "ok" if none; "-" if none of them measured anything (a spec without
     a DC state or an activity, a PDK that answers each as unchecked); "error"
@@ -1211,7 +1229,7 @@ def _volts(variant: sweep_pb2.VariantReport, checks: Sequence[PoolCheck]) -> str
         if found.unchecked:
             continue
         measured = True
-        count += pooled.count(found)
+        count += pooled.count(found, figures)
     if not measured:
         return "-"
     return str(count) if count else "ok"
@@ -1231,7 +1249,9 @@ def _undeclared(found: sweep_pb2.UndeclaredInstance) -> str:
     )
 
 
-def table(report: sweep_pb2.SweepReport, pool_checks: Sequence[PoolCheck]) -> str:
+def table(
+    report: sweep_pb2.SweepReport, pool_checks: Sequence[PoolCheck], figures: Figures
+) -> str:
     """A table of the variants: layout size, DRC, LVS, symmetry, matching
     and electromigration, the sign-off checks of the cell and the circuit,
     the checks that read the electromigration check's pool beside it,
@@ -1293,7 +1313,7 @@ def table(report: sweep_pb2.SweepReport, pool_checks: Sequence[PoolCheck]) -> st
             if variant.HasField("electromigration")
             else "-",
             _signoff(variant.signoff) if variant.HasField("signoff") else "-",
-            _volts(variant, pool_checks),
+            _volts(variant, pool_checks, figures),
         ]
         if listed:
             count = len(variant.undeclared)
@@ -1521,6 +1541,13 @@ def main(argv: Sequence[str]) -> int:
     parser.add_argument(
         "--estimate-override", action="append", default=[], help="pdk|estimate|value"
     )
+    # The block's own figures for its devices' transients.
+    parser.add_argument(
+        "--transient-figure",
+        action="append",
+        default=[],
+        help="pdk|class|peak|duty|why",
+    )
     args = arguments.parse(parser, argv)
     children: dict[str, list[str]] = {}
     for entry in args.children:
@@ -1560,6 +1587,7 @@ def main(argv: Sequence[str]) -> int:
         pool_checks=tuple(PoolCheck.parse(entry) for entry in args.pool_checks),
         declined_estimates=declined,
         estimate_overrides=overrides,
+        transient_figures=listing.transient_figures(args.transient_figure),
     )
     sweep_path = _user_path(args.sweep)
     sweep = with_tests(
@@ -1579,6 +1607,6 @@ def main(argv: Sequence[str]) -> int:
     )
     report = run(block, sweep, output, jobs, args.workers)
     print()
-    print(table(report, block.pool_checks))
+    print(table(report, block.pool_checks, block.transient_figures.get(sweep.pdk, {})))
     print(f"\nReport, parameters, layouts and netlists: {output}")
     return 1 if any(variant.error for variant in report.variants) else 0

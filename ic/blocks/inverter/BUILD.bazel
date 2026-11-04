@@ -1,7 +1,7 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//ic/blocks:voltages.bzl", "excursions")
+load("//ic/blocks:voltages.bzl", "LOGIC_TRANSIENT_FIGURES", "excursions")
 load("//ic/ledare:layout_check_test.bzl", "check_arguments_test")
 load("//ic/ledare:ledare.bzl", "ledare_block", "picture_explain")
 
@@ -45,24 +45,19 @@ _PARAMETERS_FILES = {
 
 # What the activity's transient puts beyond the voltage figures that hold DC
 # (decisions/verification.md, "A switching block lists each node that its
-# activities kick past a rail, ..."), by PDK: each node that puts items over
-# their figures, as the voltage test's failure prints it, with an `at_most`
-# for each cause of its items, "forward bias" or "overshoot", the largest over
-# its items of that cause, each two of its tolerances above its worst ratio,
-# rounded up to a hundredth (voltages_reading.py's `at_most`), of which
-# ic/blocks/voltages.bzl makes an entry each with its cause's reason, its
-# input from copies of the inverter (README.md, "Electromigration").
+# activities kick past a rail, ..."), by PDK, that the logic blocks' own
+# figure for their core devices' transients, `transient_figures` below,
+# doesn't hold: each node that puts items over their figures, as the voltage
+# test's failure prints it, with an `at_most` for each cause of its items,
+# the largest over its items of that cause, each two of its tolerances above
+# its worst ratio, rounded up to a hundredth (voltages_reading.py's
+# `at_most`), of which ic/blocks/voltages.bzl makes an entry each with its
+# cause's reason, its input from copies of the inverter (README.md,
+# "Electromigration"). The overshoot is within that figure on both PDKs; the
+# forward bias, which it doesn't hold, stays on sky130A.
 _EXCURSIONS = {
-    "gf180mcuD": {
-        "a": {"overshoot": 1.05},
-        "y": {"overshoot": 1.04},
-    },
     "sky130A": {
-        "a": {"overshoot": 1.1},
-        "y": {
-            "forward bias": 1.15,
-            "overshoot": 1.07,
-        },
+        "y": {"forward bias": 1.15},
     },
 }
 
@@ -95,6 +90,9 @@ ledare_block(
         "sky130A": "requirements/sky130A.txtpb",
     },
     spec = "inverter_spec:InverterSpec",
+    # The logic blocks' own figure for its core devices' transients, in
+    # place of those that hold DC, with why (ic/blocks/voltages.bzl).
+    transient_figures = LOGIC_TRANSIENT_FIGURES,
     deps = [
         ":inverter_py_pb2",
         "//ic/blocks:drivers",

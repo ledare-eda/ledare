@@ -32,11 +32,13 @@ ALLOWED_MODULES = (
     "ic.blocks",
     # The blocks of the framework's tests: the known failures, which place
     # each other, the block that reads its requirements' message, the block
-    # whose variants read its parameters' message, and the resistor of
-    # Ledare's estimates, which a parent places.
+    # whose variants read its parameters' message, the resistor of Ledare's
+    # estimates, which a parent places, and the transistor of a block's own
+    # figure for its transients.
     "ic.ledare.estimates_test",
     "ic.ledare.known_failure_test",
     "ic.ledare.requirements_files_test",
+    "ic.ledare.transient_figures_test",
     "ic.ledare.variant_test",
     "ic.ledare.analysis",
     "ic.ledare.pdk.pdk",

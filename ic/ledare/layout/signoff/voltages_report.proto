@@ -134,6 +134,44 @@ message VoltageFinding {
   string known = 14;
   double at_most = 15;
   string known_by = 19;
+  // Of a finding over its figure over the activities' periods, how long
+  // it stays past it in a period (`TimePast`), by which, with `beyond_v`,
+  // which such a finding keeps too, its test holds it to a block's own
+  // figure for its class's transients in place of the figure that holds it
+  // at DC (decisions/verification.md, "A block may hold its devices'
+  // transients to a figure of its own, ..."). Unset of every other finding,
+  // as none stays past its figure for any time.
+  TimePast past = 22;
+  // The target's own figure for the transients of the finding's class, as
+  // its test marks it, where it gives one that holds the finding.
+  OwnTransientFigure transient_figure = 23;
+}
+
+// How long a finding over its figure over an activity's period stays past
+// it: the most, over the activities and conditions, of the time in one
+// period at which its value is beyond its figure by more than its
+// tolerance, as a time is over it (holding.py's `tolerance`), linear
+// between the transient's times, its excursions in the period summed, as a
+// fraction of the period and in seconds; and where, the activity, by the
+// name of the spec's method, and the condition, as `Condition.describe`
+// says it, the earliest where several are as long.
+message TimePast {
+  double fraction = 1;
+  double seconds = 2;
+  string state = 3;
+  string condition = 4;
+}
+
+// A target's own figure for the transients of a class of its devices, in
+// place of the figures that hold them at DC, as its BUILD.bazel gives it
+// (`transient_figures`), with whether a finding meets it: its value beyond
+// its tolerance at most `peak` times the figure that holds it at DC, and
+// its time past that figure (`TimePast`) at most `duty` of a period.
+message OwnTransientFigure {
+  double peak = 1;
+  double duty = 2;
+  string why = 3;
+  bool met = 4;
 }
 
 // A node that may put a finding where it is: its net, named in the block's

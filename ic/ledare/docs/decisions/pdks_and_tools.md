@@ -423,7 +423,8 @@ check's figures decided before the check that reads them).
 check" is a hazard of its own only where no other check covers it, and
 otherwise part of what it qualifies.** The hazards: aging (hot carriers,
 BTI and TDDB, with the duty cycle of a gate's excursions that TDDB
-lifetime would allow), stress migration, density gradients, self-heating
+lifetime would allow, of which a block may give its own figure to the
+voltage check), stress migration, density gradients, self-heating
 and injection into the substrate, each unchecked with what is missing.
 The rest:
 - the voltages' (step 6): SKY130's lack of limits for a device's life
@@ -550,7 +551,12 @@ report and the sign-off table say (proposals/done/signoff.md, decision 3):
   class, by res_high_po's 5.0 V (`estimated_poly_resistor_voltage`),
   each held by the voltage check alone, never by the cap of a test's
   supplies, which reads the descriptor, and the reverse bias stays
-  unchecked;
+  unchecked; a transient is held by the same figures, as the manual
+  allows a gate past its DC maximum only at a duty cycle that it doesn't
+  quantify (14.1.4.2), unless a block gives its own figure for a class's
+  transients, a peak and a duty cycle, with why, which is the block's,
+  not GF's (verification.md, "A block may hold its devices' transients to
+  a figure of its own, ...");
 - sky130A's are SkyWater's device details' ranges where its models are
   valid: V_GS's, V_DS's and V_BS's, held by magnitude, |V_GD| by V_GS's
   figure, the swap of drain and source (1.95 V for the 1.8 V devices,
@@ -561,7 +567,9 @@ report and the sign-off table say (proposals/done/signoff.md, decision 3):
   Ledare estimates apart by each class's V_GS figure
   (`estimated_gate_body_voltage`, "Estimates", below), held by the voltage
   check alone, never by the cap of a test's supplies, which reads the
-  descriptor.
+  descriptor; a transient by the same ranges, unless a block gives its own
+  figure for a class's transients, its reason saying that the models are
+  then used past their range, which is the block's call, not SkyWater's.
 
 `DescriptorTest` requires a figure or a reason of every one, for every
 class of the descriptor and no other. *Rejected:* SKY130's signed ranges

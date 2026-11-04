@@ -383,6 +383,7 @@ _PROTO_MODULES = {
     "ic.ledare.spec.preparation_pb2": "//ic/ledare/spec:preparation_py_pb2",
     "ic.ledare.spec.spec_report_pb2": "//ic/ledare/spec:spec_report_py_pb2",
     "ic.ledare.sweep.sweep_pb2": "//ic/ledare/sweep:sweep_py_pb2",
+    "ic.ledare.transient_figures_test.kicked_pb2": "//ic/ledare/transient_figures_test:kicked_py_pb2",
     "ic.ledare.units_pb2": "//ic/ledare:units_py_pb2",
     "ic.ledare.variant_test.sized_pb2": "//ic/ledare/variant_test:sized_py_pb2",
 }

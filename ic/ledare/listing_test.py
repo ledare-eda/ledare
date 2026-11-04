@@ -6,10 +6,12 @@ import unittest
 
 from ic.ledare.listing import (
     Entry,
+    TransientFigure,
     declined,
     known,
     known_children,
     overridden,
+    transient_figures,
     unchecked,
 )
 
@@ -132,6 +134,41 @@ class EstimatesTest(unittest.TestCase):
             overridden(["estimated_resistor_mismatch|why"])
         with self.assertRaisesRegex(ValueError, "names estimated_x on gf180mcuD twice"):
             overridden(["gf180mcuD|estimated_x|a", "gf180mcuD|estimated_x|b"])
+
+
+class TransientFiguresTest(unittest.TestCase):
+    def test_reads_figures_by_pdk_and_class(self) -> None:
+        self.assertEqual(
+            transient_figures(
+                [
+                    "gf180mcuD|core|1.05|0.05|why, with | in it",
+                    "sky130A|core|1.1|0.05|another",
+                    "sky130A|thick_oxide|1.2|0.1|a third",
+                ]
+            ),
+            {
+                "gf180mcuD": {"core": TransientFigure(1.05, 0.05, "why, with | in it")},
+                "sky130A": {
+                    "core": TransientFigure(1.1, 0.05, "another"),
+                    "thick_oxide": TransientFigure(1.2, 0.1, "a third"),
+                },
+            },
+        )
+        self.assertEqual(transient_figures([]), {})
+
+    def test_refuses_what_no_rule_writes(self) -> None:
+        for argument in (
+            "sky130A|core|1.1|0.05",
+            "|core|1.1|0.05|why",
+            "sky130A||1.1|0.05|why",
+        ):
+            with self.subTest(argument=argument):
+                with self.assertRaisesRegex(ValueError, r"isn't <pdk>\|<class>"):
+                    transient_figures([argument])
+        with self.assertRaisesRegex(ValueError, "names core on sky130A twice"):
+            transient_figures(["sky130A|core|1.1|0.05|a", "sky130A|core|1.2|0.1|b"])
+        with self.assertRaises(ValueError):
+            transient_figures(["sky130A|core|high|0.05|why"])
 
 
 if __name__ == "__main__":

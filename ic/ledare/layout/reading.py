@@ -22,6 +22,7 @@ contain, so that a new hazard reruns none of these tests.
     reading voltages --report=<rlocation> --block=<label>
         [--unchecked=voltages|<why>]
         [--known=voltages|<device>: <quantity>|<at_most>|<why> ...]
+        [--transient-figure=<pdk>|<class>|<peak>|<duty>|<why> ...]
     reading resistor_currents --report=<rlocation> --block=<label>
         [--unchecked=resistor_currents|<why>]
         [--known=resistor_currents|<resistor>|<at_most>|<why> ...]
@@ -48,8 +49,10 @@ rules, "M1/M2: dummies" (ic/ledare/layout/matching_reading.py).
 children list for the check. `voltages` judges the voltage check's report
 (ic/ledare/layout/signoff/voltages_reading.py) by what the target lists
 for it, a device and a quantity, "M3: V_GS", or a class and its supply,
-"core: supply". `resistor_currents` judges the resistor current check's
-report (ic/ledare/layout/signoff/resistor_currents_reading.py) by what the
+"core: supply", and by its own figures for its devices' transients, by
+class, in place of the figures that hold them at DC. `resistor_currents`
+judges the resistor current check's report
+(ic/ledare/layout/signoff/resistor_currents_reading.py) by what the
 target lists for it, a resistor, "R1", and `preferred_resistor_currents`
 its guideline's, the current that the PDK prefers, alike, and
 `high_voltage_wells` the high-voltage wells' check's
@@ -637,10 +640,17 @@ def check_electromigration(args: argparse.Namespace, outputs: Path) -> bool:
 
 def check_voltages(args: argparse.Namespace, outputs: Path) -> bool:
     """The voltage test: the report that its action wrote, by the target's
-    opt-out and the shortfalls that it lists."""
+    opt-out, its own figures for its devices' transients and the shortfalls
+    that it lists."""
     report = read_report(voltages_report_pb2.VoltagesReport, args.report)
     known = pool_reading.known(args.known, voltages_reading.CHECK)
-    taking = voltages_reading.as_taken(report, _taken(args, report.pdk))
+    taken = _taken(args, report.pdk)
+    taking = voltages_reading.as_taken(report, taken)
+    taking += voltages_reading.own_figures(
+        report,
+        listing.transient_figures(args.transient_figure).get(report.pdk, {}),
+        taken,
+    )
     problems = taking + voltages_reading.judge(
         report,
         args.block,
@@ -653,7 +663,7 @@ def check_voltages(args: argparse.Namespace, outputs: Path) -> bool:
         print("\nThe voltage check fails:")
         for problem in problems:
             print(f"  {problem}")
-        listed = voltages_reading.to_list(report, known)
+        listed = voltages_reading.to_list(report, known, taken)
         if listed:
             print(f"\n{listed}")
     return not problems
@@ -786,6 +796,14 @@ def main(argv: Sequence[str]) -> int:
         action="append",
         default=[],
         help="voltages|<device>: <quantity>|<at_most>|<why>",
+    )
+    # The target's own figures for its devices' transients, which are no
+    # check's listing.
+    voltages.add_argument(
+        "--transient-figure",
+        action="append",
+        default=[],
+        help="<pdk>|<class>|<peak>|<duty>|<why>",
     )
     for command, key, item in (
         (resistor_currents, "resistor_currents", "<resistor>|<at_most>"),

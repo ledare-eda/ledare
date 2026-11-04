@@ -29,7 +29,12 @@ are valid (SKY130's), as their `kind` says. In two parts, the cheaper first:
    terminal's voltage beside its current: where a node leaves its supplies,
    a gate's driver's overshoot, a comparator's kickback, a node coupled
    through a capacitor. Each quantity's worst over every time, held to the
-   figure that holds it at DC (proposals/done/signoff.md, decision 7).
+   figure that holds it at DC (proposals/done/signoff.md, decision 7), and,
+   of one over it, the longest time in a period that it stays past it
+   (`time_past`), by which, with its value beyond its tolerance, its test
+   holds it to a block's own figure for its class's transients where the
+   block gives one (decisions/verification.md, "A block may hold its
+   devices' transients to a figure of its own, ...").
 
 A value meets its figure within the tolerance of the analysis that gave it
 (`holding.tolerance`, in volts): each quantity is the difference of
@@ -388,6 +393,23 @@ def _causes(
     ]
 
 
+def time_past(times: Series, excess: Series) -> float:
+    """The time, in seconds, at which `excess`, a quantity less its tolerance
+    and its figure at each of `times`, is above 0: linear between the
+    times, as a waveform is between a transient's times
+    (electromigration/entering.py's `period`), each excursion summed."""
+    first, second = excess[:-1], excess[1:]
+    steps = np.diff(times)
+    within = (first > 0) & (second > 0)
+    crossing = (first > 0) != (second > 0)
+    span = np.abs(first) + np.abs(second)
+    share = np.divide(
+        np.maximum(first, second), span, out=np.zeros_like(span), where=crossing
+    )
+    whole = np.where(within, steps, 0.0)
+    return float(np.sum(whole + np.where(crossing, steps * share, 0.0)))
+
+
 def _class_figures(
     limits: pdk_pb2.VoltageFigures, of: str, name: str
 ) -> pdk_pb2.TerminalVoltages | pdk_pb2.PassiveVoltages:
@@ -525,7 +547,10 @@ def _findings(
     of each condition, which `supplies` keys by the condition's
     description; in the order of `devices`, then of `QUANTITIES`, each
     named as an item names it (`items.device`), and, where `timed`, with how
-    far into its period it is worst."""
+    far into its period it is worst and, of one over its figure, the longest
+    time in a period that it stays beyond it by more than its tolerance
+    (`time_past`), as a fraction of the period, the earliest where several
+    are as long."""
     found: list[voltages_report_pb2.VoltageFinding] = []
     for device in devices:
         named = items.device(device.instances, device.device.name)
@@ -533,6 +558,9 @@ def _findings(
         read: list[_Read] = []
         worst: dict[str, tuple[float, float, At, float]] = {}
         beyond: dict[str, float] = {}
+        # Of a period, each quantity's longest time past its figure, as a
+        # fraction of its period, in seconds, and where.
+        past: dict[str, tuple[float, float, At]] = {}
         for at, reading in readings.items():
             terminals = reading.volts.get(device.flat)
             if terminals is None:
@@ -561,6 +589,15 @@ def _findings(
                     )
                 most = float(np.max(series - within[quantity]))
                 beyond[quantity] = max(beyond.get(quantity, -math.inf), most)
+                figure = holding_figures[quantity]
+                if timed and figure.HasField("at_most"):
+                    seconds = time_past(
+                        reading.times,
+                        series - within[quantity] - figure.at_most.volts,
+                    )
+                    fraction = seconds / float(reading.times[-1] - reading.times[0])
+                    if quantity not in past or fraction > past[quantity][0]:
+                        past[quantity] = (fraction, seconds, at)
         for quantity, (value, tolerance_v, at, into) in worst.items():
             finding = voltages_report_pb2.VoltageFinding(
                 item=item(named, quantity),
@@ -583,6 +620,16 @@ def _findings(
                 f"class {finding.device_class}'s {quantity}",
                 beyond[quantity],
             )
+            if finding.over and quantity in past:
+                fraction, seconds, where = past[quantity]
+                finding.past.CopyFrom(
+                    voltages_report_pb2.TimePast(
+                        fraction=fraction,
+                        seconds=seconds,
+                        state=where.state,
+                        condition=where.condition,
+                    )
+                )
             found.append(finding)
     return found
 
@@ -627,8 +674,9 @@ def transient_findings(
     quantities' worst over every time of `periods`, its terminals' voltages
     over the period of each activity at each condition, against the figure
     that holds it at DC, within the transient's tolerance at each time, with
-    how far into the period it is worst and the nodes that may put it there,
-    at the supply of each condition, `supplies`."""
+    how far into the period it is worst, the nodes that may put it there, at
+    the supply of each condition, `supplies`, and, of one over its figure,
+    how long it stays past it (`time_past`)."""
     return _findings(limits, devices, periods, supplies, TRANSIENT_RELTOL, timed=True)
 
 
@@ -724,10 +772,12 @@ def measure_target(
                 if _holds(fill, finding):
                     finding.estimate = words.estimate
         # The value beyond its tolerance is kept where an estimate holds
-        # the finding alone, as only those does a test hold again, to a
-        # block's own figure in the estimate's place.
+        # the finding, and of a finding over its figure over a period, as
+        # only those does a test hold again: to a block's own figure in the
+        # estimate's place, or to its own figure for its class's transients
+        # in place of the one that holds them at DC.
         for finding in [*report.supplies, *measured]:
-            if not finding.estimate:
+            if not finding.estimate and not finding.HasField("past"):
                 finding.ClearField("beyond_v")
     except (*pool_measuring.ERRORS, VoltagesError) as error:
         # What the block's use, its circuit or the PDK's descriptor gives the
