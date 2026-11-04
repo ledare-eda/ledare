@@ -92,12 +92,19 @@ as external data under isolated Python.
   with the PDK. `test_omitted_geometry_purposes` breaks and meets each.
 
 ## D7: dummy rows
+
 - `DCF.8b` and `DCF.11b` are marked "For DRC". A RES_MK or NDMY
-  polygon with both dimensions above 80 um needs an intervening
-  dummy COMP row or contacted substrate tie before the nearest
-  channel in each compass direction. `test_dcf_rows` checks both
-  markers at 80.000/80.005 um, a tie and a transformed child.
-  Distant channels and row continuity remain open cases.
+  polygon with both dimensions above 80 um needs an intervening dummy
+  COMP row or contacted substrate tie between it and channel active.
+  The package reads this within DCF.1a's 20 um fill reach. DCF.2a
+  permits 3 um between adjacent dummy COMP squares, so a row can have
+  gaps up to that size. `test_dcf_rows` and the review fixtures check
+  the strict marker boundary, farther channels, a ring, an L leg,
+  spaced squares and the 20 um boundary. Drawing a missing row remains
+  outside the package's geometric check.
+- `DCF.13` applies the same large-marker row reading to IND_MK and
+  also flags dummy COMP under IND_MK. The descriptor cannot draw
+  IND_MK today, but the package check covers incoming GDS that uses it.
 
 ## MIM fill exclusion reading
 

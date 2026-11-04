@@ -820,3 +820,319 @@ def via_line(
     box(cell, upper, (-0.4, 0.3, 0.8, 1.2))
     box(cell, f"via{level}", (0.07, 0.60, 0.33, 0.86))
     return cell
+
+
+def compound_gate_pair(space: float, connected: bool = True) -> gdstk.Cell:
+    """Two gates separated by a notch, with or without a COMP path below it."""
+    cell = gdstk.Cell("compound_gate_pair")
+    comp_number, comp_type = LAYERS["comp"]
+    cell.add(
+        *gdstk.boolean(
+            gdstk.rectangle((0, 0), (3, 1)),
+            gdstk.rectangle((0.80, 0 if not connected else 0.55), (0.90, 1)),
+            "not",
+            layer=comp_number,
+            datatype=comp_type,
+        )
+    )
+    box(cell, "poly", (0.40, -0.30, 0.70, 1.30))
+    box(cell, "poly", (0.70 + space, -0.30, 1.00 + space, 1.30))
+    return cell
+
+
+def pl3b_field_slot(medium_voltage: bool = False) -> gdstk.Cell:
+    """Reviewer U-shaped COMP, with the 255 nm gate gap in field."""
+    cell = gdstk.Cell("pl3b_slot_mv" if medium_voltage else "pl3b_slot")
+    number, datatype = LAYERS["comp"]
+    cell.add(
+        gdstk.Polygon(
+            [
+                (0, 0),
+                (2.25, 0),
+                (2.25, 3),
+                (1.25, 3),
+                (1.25, 0.5),
+                (1, 0.5),
+                (1, 3),
+                (0, 3),
+            ],
+            layer=number,
+            datatype=datatype,
+        )
+    )
+    box(cell, "nplus", (-0.3, -0.3, 2.55, 3.3))
+    box(cell, "poly", (-0.3, 1.5, 1, 1.8))
+    box(cell, "poly", (1.255, 1.5, 2.55, 1.8))
+    if medium_voltage:
+        box(cell, "dualgate", (-0.4, -0.4, 2.65, 3.4))
+    return cell
+
+
+def open_transistor_loop(three_gates: bool = True) -> gdstk.Cell:
+    cell = comp_u(1.000)
+    cell.name = "open_transistor_loop"
+    box(cell, "poly", (-0.3, 1.25, 0.8, 1.55))
+    box(cell, "poly", (1.2, 1.25, 2.3, 1.55))
+    if three_gates:
+        box(cell, "poly", (0.85, -0.3, 1.15, 1.1))
+    return cell
+
+
+def wide_comp_tab(contact_on_tab: bool = True) -> gdstk.Cell:
+    cell = gdstk.Cell("wide_comp_tab")
+    box(cell, "comp", (0, 0, 2, 2))
+    box(cell, "comp", (2, 0.8, 2.5, 1.2))
+    box(cell, "nplus", (-0.25, -0.25, 2.75, 2.25))
+    x = 2.14 if contact_on_tab else 0.89
+    box(cell, "contact", (x, 0.89, x + 0.22, 1.11))
+    box(cell, "m1", (x - 0.12, 0.77, x + 0.34, 1.23))
+    return cell
+
+
+def wide_via_line(line_width: float, pad_excess: float) -> gdstk.Cell:
+    cell = gdstk.Cell("wide_via_line")
+    center = line_width / 2
+    box(cell, "m1", (0, 0, line_width, 0.75))
+    box(cell, "m1", (-pad_excess, 0.30, line_width + pad_excess, 0.92))
+    box(cell, "m2", (-0.3, 0.3, line_width + 0.3, 1.1))
+    box(cell, "via1", (center - 0.13, 0.60, center + 0.13, 0.86))
+    return cell
+
+
+def wide_poly_contact_line(line_width: float, pad_excess: float) -> gdstk.Cell:
+    cell = gdstk.Cell("wide_poly_contact_line")
+    center = line_width / 2
+    box(cell, "poly", (0, 0, line_width, 0.75))
+    box(cell, "poly", (-pad_excess, 0.30, line_width + pad_excess, 0.89))
+    box(cell, "contact", (center - 0.11, 0.60, center + 0.11, 0.82))
+    box(cell, "m1", (-0.2, 0.3, line_width + 0.2, 1.02))
+    return cell
+
+
+def dummy_row_farther(marker: str, side: float) -> gdstk.Cell:
+    cell = dummy_row(marker, side, row=True)
+    # Behind the first channel, beyond a row that covers only y=19..22.
+    x = side + 12
+    box(cell, "comp", (x, 22.5, x + 2, 23.5))
+    box(cell, "nplus", (x - 0.25, 22.25, x + 2.25, 23.75))
+    box(cell, "poly", (x + 0.75, 22.20, x + 1.05, 23.80))
+    return cell
+
+
+def dummy_row_split(marker: str, side: float) -> gdstk.Cell:
+    cell = dummy_row(marker, side)
+    for bottom, top in ((15, 18), (22, 25)):
+        box(cell, "comp", (side + 0.5, bottom, side + 1.5, top))
+        box(cell, "pplus", (side + 0.3, bottom - 0.2, side + 1.7, top + 0.2))
+        y = (bottom + top) / 2
+        box(cell, "contact", (side + 0.89, y - 0.11, side + 1.11, y + 0.11))
+        box(cell, "m1", (side + 0.5, y - 0.3, side + 1.5, y + 0.3))
+    return cell
+
+
+def dcf_review_row(kind: str, marker: str = "ndmy", fill_gap: float = 3) -> gdstk.Cell:
+    """Ring, L leg, 3 um fill pitch, strip and missing-row controls."""
+    name = "dcf_" + kind
+    if kind == "fill" and fill_gap != 3:
+        name += "_gap" + str(fill_gap).replace(".", "p")
+    cell = gdstk.Cell(name)
+    box(cell, marker, (0, 0, 80.005, 80.005))
+    box(cell, "comp", (100, 20, 102, 30 if kind in ("fill", "strip") else 21))
+    box(
+        cell,
+        "nplus",
+        (99.75, 19.75, 102.25, 30.25 if kind in ("fill", "strip") else 21.25),
+    )
+    box(
+        cell,
+        "poly",
+        (100.75, 19.7, 101.05, 30.3 if kind in ("fill", "strip") else 21.3),
+    )
+    if kind == "ring":
+        for layer, outer, inner in (
+            ("comp", (-3, -3, 83, 83), (-2, -2, 82, 82)),
+            ("pplus", (-3.2, -3.2, 83.2, 83.2), (-1.8, -1.8, 81.8, 81.8)),
+        ):
+            number, datatype = LAYERS[layer]
+            cell.add(
+                *gdstk.boolean(
+                    gdstk.rectangle(outer[:2], outer[2:]),
+                    gdstk.rectangle(inner[:2], inner[2:]),
+                    "not",
+                    layer=number,
+                    datatype=datatype,
+                )
+            )
+        box(cell, "contact", (82.39, 40, 82.61, 40.22))
+    elif kind == "lrow":
+        for layer, coordinates in (
+            (
+                "comp",
+                [(82.5, 19), (83.5, 19), (83.5, 90), (200, 90), (200, 91), (82.5, 91)],
+            ),
+            (
+                "pplus",
+                [
+                    (82.3, 18.8),
+                    (83.7, 18.8),
+                    (83.7, 89.8),
+                    (200.2, 89.8),
+                    (200.2, 91.2),
+                    (82.3, 91.2),
+                ],
+            ),
+        ):
+            number, datatype = LAYERS[layer]
+            cell.add(gdstk.Polygon(coordinates, layer=number, datatype=datatype))
+        box(cell, "contact", (82.89, 20.39, 83.11, 20.61))
+    elif kind == "fill":
+        y = 0.0
+        while y < 82:
+            box(cell, "dummy_comp", (90, y, 95, y + 5))
+            y += 5 + fill_gap
+    elif kind == "strip":
+        box(cell, "dummy_comp", (90, -5, 91, 90))
+    return cell
+
+
+def dcf_distance(marker: str, separation: float) -> gdstk.Cell:
+    cell = gdstk.Cell("dcf_distance_" + str(separation).replace(".", "p"))
+    side = 80.005
+    box(cell, marker, (0, 0, side, side))
+    x = side + separation
+    box(cell, "comp", (x, 20, x + 2, 21))
+    box(cell, "nplus", (x - 0.25, 19.75, x + 2.25, 21.25))
+    box(cell, "poly", (x + 0.75, 19.7, x + 1.05, 21.3))
+    return cell
+
+
+def sh3_review(kind: str, width: float = 0.4) -> gdstk.Cell:
+    name = "sh3_" + kind
+    if kind == "end_width":
+        name = f"sh3_end_w{round(width * 10):02d}"
+    elif kind == "control":
+        name = "sh3_ctrl"
+    cell = gdstk.Cell(name)
+    number, datatype = LAYERS["comp"]
+    if kind == "far_step":
+        cell.add(
+            gdstk.Polygon(
+                [(0, 0), (3, 0), (3, 0.6), (1.6, 0.6), (1.6, 1), (0, 1)],
+                layer=number,
+                datatype=datatype,
+            )
+        )
+        box(cell, "poly", (1, -0.3, 1.3, 1.3))
+    elif kind == "offset":
+        cell.add(
+            gdstk.Polygon(
+                [
+                    (0, 0),
+                    (1.15, 0),
+                    (1.15, 0.2),
+                    (3, 0.2),
+                    (3, 1.2),
+                    (1.15, 1.2),
+                    (1.15, 1),
+                    (0, 1),
+                ],
+                layer=number,
+                datatype=datatype,
+            )
+        )
+        box(cell, "poly", (1, -0.3, 1.3, 1.5))
+    else:
+        xend = 1.5 if kind == "end_width" else 1.2 if kind == "end" else 3
+        box(cell, "comp", (0, 0, xend, width if kind == "end_width" else 1))
+        if kind == "end_width":
+            box(cell, "poly", (1, -0.3, 2, width + 0.3))
+        else:
+            box(cell, "poly", (1, -0.3, 1.3, 1.3))
+    return cell
+
+
+def sh7_one_arm() -> gdstk.Cell:
+    cell = gdstk.Cell("sh7_onearm")
+    number, datatype = LAYERS["comp"]
+    cell.add(
+        gdstk.Polygon(
+            [
+                (0, 0),
+                (2, 0),
+                (2, 6),
+                (1.5, 6),
+                (1.5, 0.8),
+                (0.5, 0.8),
+                (0.5, 6),
+                (0, 6),
+            ],
+            layer=number,
+            datatype=datatype,
+        )
+    )
+    for y in (2, 3, 4):
+        box(cell, "poly", (-0.3, y, 0.8, y + 0.3))
+    return cell
+
+
+def sh8_tab(width: float, body_width: float = 2) -> gdstk.Cell:
+    if body_width == 10:
+        name = "sh8_bigtab"
+    elif width == 0.4:
+        name = "sh8_min"
+    else:
+        name = "sh8_tab_" + str(width).replace(".", "p")
+    cell = gdstk.Cell(name)
+    center = body_width / 2
+    length = 3 if body_width == 10 else 0.5
+    offset = 1.39 if body_width == 10 else 0.14
+    box(cell, "comp", (0, 0, body_width, body_width))
+    box(
+        cell,
+        "comp",
+        (body_width, center - width / 2, body_width + length, center + width / 2),
+    )
+    box(
+        cell,
+        "contact",
+        (body_width + offset, center - 0.11, body_width + offset + 0.22, center + 0.11),
+    )
+    return cell
+
+
+def sh8_long_thin_tab() -> gdstk.Cell:
+    """Reviewer's 0.6 um tab on a 1 by 30 um COMP strip."""
+    cell = gdstk.Cell("sh8_long")
+    box(cell, "comp", (0, 0, 1, 30))
+    box(cell, "comp", (1, 14.7, 1.5, 15.3))
+    box(cell, "contact", (1.12, 14.89, 1.34, 15.11))
+    return cell
+
+
+def sh9_contact_column(partial: bool) -> gdstk.Cell:
+    """Type-c head: a lone contact versus a column across the strip."""
+    cell = gdstk.Cell("sh9_contact_column")
+    box(cell, "poly", (0, 0, 5, 2))
+    box(cell, "sab", (-0.3, -0.3, 5.3, 2.3))
+    box(cell, "res_mk", (-0.3, -0.3, 5.3, 2.3))
+    for x in (0.2, 4.58):
+        for y in (0.89,) if partial and x == 0.2 else (0.2, 0.89, 1.58):
+            box(cell, "contact", (x, y, x + 0.22, y + 0.22))
+    return cell
+
+
+def sh9_contact_step() -> gdstk.Cell:
+    """Types a/b: a narrow section joins a wider contacted head."""
+    cell = gdstk.Cell("sh9_contact_step")
+    number, datatype = LAYERS["poly"]
+    cell.add(
+        gdstk.Polygon(
+            [(0, 0), (3, 0), (3, 0.7), (5, 0.7), (5, 1.3), (3, 1.3), (3, 2), (0, 2)],
+            layer=number,
+            datatype=datatype,
+        )
+    )
+    box(cell, "sab", (-0.3, -0.3, 5.3, 2.3))
+    box(cell, "res_mk", (-0.3, -0.3, 5.3, 2.3))
+    box(cell, "contact", (2.8, 0.89, 3.02, 1.11))
+    return cell

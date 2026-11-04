@@ -4,7 +4,27 @@ lv_gate = gate.not_interacting(dualgate | v5_xtor)
 mv_gate = gate.interacting(dualgate | v5_xtor)
 lv_covered = lv_gate.space(0.240, euclidian).polygons(0.001)
 mv_covered = mv_gate.space(0.240, euclidian).polygons(0.001)
-lv_gate.space(0.260, euclidian).not_interacting(lv_covered).polygons.inside(comp).output(
+# A pair can share one connected COMP even when its shortest gap crosses
+# a notch in that COMP. Test each COMP polygon separately: the global
+# gate space would also pair gates on unrelated diffusion islands.
+def gate_spaces_on_comp(gates, covered, comp, limit)
+  findings = polygon_layer
+  comp.merged.data.each do |body|
+    island = polygon_layer
+    island.data.insert(body)
+    island_gates = gates.interacting(island)
+    island_gates.space(limit, euclidian).not_interacting(covered).polygons.data.each do |gap|
+      # A connected U can put two gate arms across a field slot. Only
+      # a space that actually crosses COMP is the pictured PL.3b case.
+      middle = gap.bbox.center
+      probe = RBA::Box.new(middle.x, middle.y, middle.x + 1, middle.y + 1)
+      findings.data.insert(gap) unless (RBA::Region.new(probe) & RBA::Region.new(body)).is_empty?
+    end
+  end
+  findings
+end
+
+gate_spaces_on_comp(lv_gate, lv_covered, comp, 0.260).output(
   "PL.3b_LV", "PL.3b_LV, the package's coding, guideline: gate space on one COMP for low active sheet resistance < 0.260 um")
-mv_gate.space(0.400, euclidian).not_interacting(mv_covered).polygons.inside(comp).output(
+gate_spaces_on_comp(mv_gate, mv_covered, comp, 0.400).output(
   "PL.3b_MV", "PL.3b_MV, the package's coding, guideline: 5/6 V gate space on one COMP for low active sheet resistance < 0.400 um")

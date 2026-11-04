@@ -6,15 +6,16 @@ geometric cases belong to D9; its shape guidance belongs to G14, with
 DFM.11's spacing figure in G13. D5's fixtures cover drawn-layer rules
 except SKY130's x.2 seventh record (`p018-x_dotdash.csv:7`); !383 added
 x.2a and other x.2, x.3 and x.3a fixtures. By decision 5, fixtures for
-layers no block draws wait. D7 is partial: G1's compound COMP polygons,
-G14's SH.3, SH.4, SH.6 to SH.9, DMF.1's other bus geometries, DMF.5's
-line-width check and DFM.11's other gate topologies remain, as do G26's
-farther channels and row continuity. G3's check and G16's stated areas,
-which read a block's statement, are Ledare's now (decision 4). D8 is
+layers no block draws wait. D7 (!385) builds G1's compound COMP and G26's
+channel and row checks, and adds SH.3, SH.4, SH.6 to SH.9 and DMF.5's
+narrow-line pad check to G14. G14 remains open for DMF.1 and DFM.11's
+other geometries. The ledger names visual forms outside the pictured
+selectors; SH.9's device and net context belongs to G27. G3's check,
+G16's stated areas and G26's row drawing remain Ledare work. D8 is
 deferred by the user's decision below: 112 source-reading findings are
-recorded, none sent upstream. Of them, 38 are reproduced, 58 confirmed by
-source, 15 interpretations and one medium confidence. The !369 to !374
-integration chain is merged: pinned sources and completeness test,
+recorded, none sent upstream. Of them, 38 are reproduced, 58 confirmed
+by source, 15 interpretations and one medium confidence. The !369 to
+!374 integration chain is merged: pinned sources and completeness test,
 visibility, Ledare DRC using the package, the rules index, docs and
 guideline sign-off.
 

@@ -9,7 +9,7 @@ from pathlib import Path
 
 import gdstk
 
-from ic.drc import report_pb2, runner
+from ic.drc import decks_pb2, report_pb2, runner
 from ic.drc.gf180mcuD import fixtures as f
 from ic.drc.resources import Resources, configuration
 
@@ -259,7 +259,8 @@ class OwnTest(unittest.TestCase):
         """
         self.check(f.comp_u(0.995), "SH.6", 90, True)
         self.check(f.gmcell_cover(f.comp_u(0.995)))
-        self.check(f.comp_u(1.000))
+        self.check(f.comp_u(1.000), "SH.6")
+        self.check(f.comp_u(1.200), "SH.6")
         self.check(f.comp_step())
 
     def test_sb9(self) -> None:
@@ -352,6 +353,50 @@ class OwnTest(unittest.TestCase):
             self.check(f.dummy_row(marker, 80.005), rule, 90, True)
             self.check(f.dummy_row(marker, 80.000))
             self.check(f.dummy_row(marker, 80.005, True))
+            self.check(f.dummy_row_farther(marker, 80.005), rule)
+            self.check(f.dummy_row_split(marker, 80.005), rule)
+
+    def test_dcf_row_ring_l_and_fill(self) -> None:
+        for marker, rule in (("res_mk", "DCF.8b"), ("ndmy", "DCF.11b")):
+            for kind in ("ring", "lrow", "fill", "strip"):
+                self.assert_dcf_finding(f.dcf_review_row(kind, marker), rule, False)
+            self.assert_dcf_finding(f.dcf_review_row("missing", marker), rule, True)
+
+    def test_dcf_channel_distance_boundary(self) -> None:
+        for marker, rule in (("res_mk", "DCF.8b"), ("ndmy", "DCF.11b")):
+            self.assert_dcf_finding(f.dcf_distance(marker, 19.995), rule, True)
+            self.assert_dcf_finding(f.dcf_distance(marker, 20.005), rule, False)
+
+    def test_dcf_dummy_square_gap_boundary(self) -> None:
+        for marker, rule in (("res_mk", "DCF.8b"), ("ndmy", "DCF.11b")):
+            self.assert_dcf_finding(f.dcf_review_row("fill", marker, 3), rule, False)
+            self.assert_dcf_finding(f.dcf_review_row("fill", marker, 3.005), rule, True)
+
+    def test_dcf13_ind_mk(self) -> None:
+        self.assert_dcf_finding(f.dcf_distance("ind_mk", 19.995), "DCF.13", True)
+        self.assert_dcf_finding(f.dcf_distance("ind_mk", 20.005), "DCF.13", False)
+        cell = f.dcf_review_row("strip", "ind_mk")
+        self.assert_dcf_finding(cell, "DCF.13", False)
+        f.box(cell, "dummy_comp", (10, 10, 15, 15))
+        self.assert_dcf_finding(cell, "DCF.13", True)
+
+    def assert_dcf_finding(self, cell: gdstk.Cell, rule: str, broken: bool) -> None:
+        self.serial += 1
+        gds = self.directory / f"{self.serial}.gds"
+        f.write(gds, cell)
+        full = configuration("gf180mcuD")
+        own_deck = next(deck for deck in full.decks if deck.id == "own")
+        config = decks_pb2.Decks(pdk=full.pdk, decks=[own_deck])
+        report = runner.check(
+            config,
+            gds,
+            "fixture",
+            self.directory / str(self.serial),
+            Resources.for_pdk("gf180mcuD"),
+        )
+        own = next(deck for deck in report.decks if deck.configuration.id == "own")
+        found = {item.name for item in own.rules if item.violations}
+        self.assertEqual(rule in found, broken, f"{rule}: {cell.name}")
 
     def test_shape_figures(self) -> None:
         """The five qualitative figures use their distinguishing geometry.

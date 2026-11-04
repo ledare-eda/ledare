@@ -52,6 +52,113 @@ class GuidelineTest(unittest.TestCase):
             f.box(cell, "poly", (-0.3, -0.3, 0.52, 0.52))
             self.assert_finding(cell, "CO.6iii", broken)
 
+    def test_pl3b_compound_comp(self) -> None:
+        for space, connected, broken in (
+            (0.255, True, True),
+            (0.260, True, False),
+            (0.255, False, False),
+        ):
+            result = self.report(f.compound_gate_pair(space, connected))
+            found = {rule.name for rule in result.decks[0].rules if rule.violations}
+            self.assertEqual("PL.3b_LV" in found, broken)
+
+    def test_pl3b_field_slot(self) -> None:
+        for medium_voltage in (False, True):
+            result = self.report(f.pl3b_field_slot(medium_voltage))
+            found = {rule.name for rule in result.decks[0].rules if rule.violations}
+            self.assertNotIn("PL.3b_MV" if medium_voltage else "PL.3b_LV", found)
+
+    def test_pl3b_compound_mv_boundary(self) -> None:
+        for space, broken in ((0.395, True), (0.400, False)):
+            cell = f.compound_gate_pair(space)
+            f.box(cell, "dualgate", (-0.4, -0.4, 3.4, 1.4))
+            result = self.report(cell)
+            found = {rule.name for rule in result.decks[0].rules if rule.violations}
+            self.assertEqual("PL.3b_MV" in found, broken)
+
+    def test_sh3_end_width_invariance(self) -> None:
+        for width in (0.4, 0.6):
+            result = self.report(f.sh3_review("end_width", width))
+            found = {rule.name for rule in result.decks[0].rules if rule.violations}
+            self.assertNotIn("SH.3", found)
+
+    def test_sh3_far_step(self) -> None:
+        for kind, broken in (
+            ("far_step", True),
+            ("offset", True),
+            ("end", False),
+            ("control", False),
+        ):
+            result = self.report(f.sh3_review(kind))
+            found = {rule.name for rule in result.decks[0].rules if rule.violations}
+            self.assertEqual("SH.3" in found, broken, kind)
+
+    def test_sh7_one_arm(self) -> None:
+        result = self.report(f.sh7_one_arm())
+        found = {rule.name for rule in result.decks[0].rules if rule.violations}
+        self.assertNotIn("SH.7", found)
+        self.assertIn("SH.6", found)
+
+    def test_sh8_minimum_tab_cap(self) -> None:
+        for width, broken in (
+            (0.400, True),
+            (0.495, True),
+            (0.505, False),
+            (0.600, False),
+        ):
+            result = self.report(f.sh8_tab(width))
+            found = {rule.name for rule in result.decks[0].rules if rule.violations}
+            self.assertEqual("SH.8" in found, broken, width)
+        big = f.sh8_tab(4, 10)
+        result = self.report(big)
+        found = {rule.name for rule in result.decks[0].rules if rule.violations}
+        self.assertNotIn("SH.8", found)
+
+        result = self.report(f.sh8_long_thin_tab())
+        found = {rule.name for rule in result.decks[0].rules if rule.violations}
+        self.assertNotIn("SH.8", found)
+
+    def test_sh9_type_c_contact_column(self) -> None:
+        for partial in (True, False):
+            result = self.report(f.sh9_contact_column(partial))
+            found = {rule.name for rule in result.decks[0].rules if rule.violations}
+            self.assertEqual("SH.9" in found, partial)
+
+    def test_sh9_types_a_b_contact_step(self) -> None:
+        result = self.report(f.sh9_contact_step())
+        found = {rule.name for rule in result.decks[0].rules if rule.violations}
+        self.assertIn("SH.9", found)
+
+    def test_sh7_open_transistor_loop(self) -> None:
+        for three_gates in (False, True):
+            result = self.report(f.open_transistor_loop(three_gates))
+            found = {rule.name for rule in result.decks[0].rules if rule.violations}
+            self.assertEqual("SH.7" in found, three_gates)
+            self.assertIn("SH.6", found)
+
+    def test_sh8_wider_appendix(self) -> None:
+        for on_tab in (False, True):
+            result = self.report(f.wide_comp_tab(on_tab))
+            found = {rule.name for rule in result.decks[0].rules if rule.violations}
+            self.assertEqual("SH.8" in found, on_tab)
+
+    def test_dmf5_wide_line(self) -> None:
+        for draw, threshold, name in (
+            (f.wide_via_line, 0.520, "DMF.5_Via1_Metal1"),
+            (f.wide_poly_contact_line, 0.440, "DMF.5_Contact_Poly2"),
+        ):
+            with self.subTest(name=name):
+                for width, excess, broken in (
+                    (threshold, 0.055, True),
+                    (threshold, 0.070, False),
+                    (threshold + 0.005, 0.055, False),
+                ):
+                    result = self.report(draw(width, excess))
+                    found = {
+                        rule.name for rule in result.decks[0].rules if rule.violations
+                    }
+                    self.assertEqual(name in found, broken)
+
     def test_via_enclosures(self) -> None:
         metals = ("m1", "m2", "m3", "m4", "m5")
         for level in range(1, 5):

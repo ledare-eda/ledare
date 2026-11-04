@@ -8,20 +8,24 @@ When stacked cuts share a place, each relevant cut or landing output can
 report it; summed category counts can exceed distinct places.
 
 - `PL.3b_LV/MV` checks the manual's 0.260/0.400 um spacing between
-  gates on one COMP. `test_pl3b` checks one grid step below and at
-  both figures; PL.3a's 0.240 um mandatory case stays in the PDK deck.
+  gates on one connected COMP where the gate gap crosses COMP. The
+  compound notch is checked; a field slot in a U is excluded.
+  `test_pl3b` checks one grid step below and at both figures. PL.3a's
+  0.240 um mandatory case stays in the PDK deck.
 - `SH.3`, `SH.4`, `SH.6` to `SH.9` read chapter 5's pictured shape
   preferences. `test_shape_figures` isolates shoulder, taper, loop,
-  appendix and resistor kink. `test_sh6` checks a 0.995/1.000 um U
-  mouth and excludes a short boundary jog. These selectors cover the
-  stated pictured geometry, with the ledger retaining visual forms
-  they cannot establish. SH.8 uses a 0.500 um appendix neck, the
-  PDK's 0.360 um contact landing plus two 0.070 um enclosures. SH.9
-  labels its broader concave-corner reading, including contact-free
-  kinks. SH.3, SH.4 and SH.6 exclude all seven published memory marks
-  in the layer map, as SH.5 does;
-  `test_sh3_sh4_sh6_memory_mark_exceptions` pins those controls. The
-  other shapes still exclude Gmcell.
+  appendix and resistor kink. SH.3 compares COMP spans on both sides
+  of a gate, including a step 0.5 um from it; a COMP end is outside the
+  pictured case. `test_sh6` checks a 0.995/1.000 um U mouth and excludes
+  a short boundary jog. SH.7 checks the pictured closed ring and its
+  open U with a gate on each arm and the floor. SH.8 checks orthogonal
+  contacted appendices with a 0.36 to 0.50 um neck. The 0.36 um basis
+  is the PDK's contact landing; 0.50 um is the package's upper cap.
+  SH.9 checks width steps and incomplete contact columns on rectangular
+  heads. Separate resistor heads need circuit context absent from GDS.
+  All shape selectors exclude the seven published memory marks in the
+  layer map; `test_sh3_sh4_sh6_memory_mark_exceptions` pins controls.
+  The ledger retains visual forms outside the pictured selectors.
 - `SH.5` reports the pictured Poly2 bend inside COMP. The manual also
   applies this advice to analog blocks, so every block is in scope.
   Its stated consequence is degraded speed and timing accuracy,
@@ -45,9 +49,14 @@ report it; summed category counts can exceed distinct places.
   the PDK's cut enclosure on each side, 0.070 um for Poly2 contacts
   and 0.060 um for vias. The connected conductor must also stop within
   0.150 um beyond the cut throughout a 1.000 um lateral corridor, a
-  conservative package reading of the pictured terminal.
+  conservative package reading of the pictured terminal. The figure
+  shows a narrow line; the pad check applies when the line is at most
+  twice the cut width. Above that width, a centred cut already has
+  more than 0.130 um metal beyond each edge of a 0.260 um Via1 cut,
+  against the pictured pad's 0.060 um beyond the same cut edge.
   `test_dmf5` checks every via level, an offset
-  pad, the 0.070 um contact boundary, rotations and a crossing-line control.
+  pad, the 0.070 um contact boundary, rotations, a crossing-line
+  control and both sides of the twice-cut-width boundary.
 - `CO.6iii` and `V1.3iii` to `V4.4iii` use the manual's 0.120 um
   all-side metal enclosure for lower contact or via resistance
   variation. `guideline_test` checks 0.115 and 0.120 um on each side
@@ -83,11 +92,13 @@ report it; summed category counts can exceed distinct places.
   parallel routed metal lines
   when both width and gap are at their mandatory minima over at least
   1 um and when both outside edges have enough same-layer clearance
-  to increase pitch by 0.005 um. Metal1 is 0.230/0.230 um, Metal2 to Metal4 0.280/0.280 um,
+  to increase pitch by 0.005 um. Metal1 is 0.230/0.230 um;
+  Metal2 to Metal4 are 0.280/0.280 um,
   and variant D's MetalTop is 0.440/0.460 um. The fixture checks every
   level, blocked routing, an isolated stub and a same-polygon notch.
-  Whether the design can actually relax pitch remains for the block designer.
+  Whether the design can relax pitch remains for the block designer.
 
 The standard-cell findings file records exact markers from 498 pinned
 GDS tops. [Block findings](block_findings.md) records measured guideline
-outputs for block GDS files. These are findings, not mandatory rule failures.
+outputs for block GDS files. These are findings, not mandatory rule
+failures.

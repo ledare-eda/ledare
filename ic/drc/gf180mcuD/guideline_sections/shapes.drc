@@ -10,8 +10,57 @@ shape_gate = shape_comp & shape_poly
 
 # SH.3 is the L-shaped COMP shoulder crossed by Poly2 in the figure.
 poly_turns = shape_poly.corners(90).sized(0.100)
-shape_comp.corners(90).interacting(shape_poly).not_interacting(poly_turns).output(
-  "SH.3", "SH.3, the package's coding, guideline: Poly2 crosses a concave COMP shoulder; basis: manual figure SH.3")
+sh3_shoulders = shape_comp.corners(90).interacting(shape_poly).not_interacting(poly_turns)
+
+# The pictured shoulder is one way for COMP to have different extents
+# on the two sides of a gate. Compare those extents directly too; a
+# compound COMP may have its step outside the immediate gate overlap.
+def comp_axis_span(region, station, center, vertical)
+  bb = region.bbox
+  slab = vertical ? RBA::Box.new(station, bb.bottom, station + 1, bb.top) :
+                    RBA::Box.new(bb.left, station, bb.right, station + 1)
+  intervals = []
+  (region & RBA::Region.new(slab)).each do |part|
+    edge = part.bbox
+    low, high = vertical ? [edge.bottom, edge.top] : [edge.left, edge.right]
+    intervals << [low, high] if low <= center && center <= high
+  end
+  intervals.max_by { |low, high| high - low }
+end
+
+sh3_asymmetric = polygon_layer
+merged_comp = shape_comp.merged
+shape_gate.data.each do |gate_body|
+  gate_box = gate_body.bbox
+  one_gate = polygon_layer
+  one_gate.data.insert(gate_body)
+  shape_poly.interacting(one_gate).data.each do |poly_body|
+    poly_box = poly_body.bbox
+    merged_comp.data.each do |comp_body|
+      region = RBA::Region.new(comp_body)
+      next if (region & RBA::Region.new(gate_body)).is_empty?
+      comp_box = comp_body.bbox
+      # The crossing direction comes from the Poly2 passage through COMP,
+      # not the aspect ratio of their clipped overlap.
+      vertical = poly_box.bottom < comp_box.bottom && poly_box.top > comp_box.top
+      vertical = false if poly_box.left < comp_box.left && poly_box.right > comp_box.right
+      at = vertical ? gate_box.center.y : gate_box.center.x
+      # Follow the two source/drain sides 0.5 um past the gate edge; the
+      # pictured step may lie beyond the immediate Poly2/COMP overlap.
+      [1, 500].each do |reach|
+        side_a = comp_axis_span(region, (vertical ? gate_box.left : gate_box.bottom) - reach, at, vertical)
+        side_b = comp_axis_span(region, (vertical ? gate_box.right : gate_box.top) + reach, at, vertical)
+        # A COMP end has no diffusion on one side, unlike the SH.3 figure.
+        if side_a && side_b && side_a != side_b
+          sh3_asymmetric.data.insert(gate_body)
+          break
+        end
+      end
+    end
+  end
+end
+(sh3_shoulders | sh3_asymmetric).merged.output(
+  "SH.3", "SH.3, the package's coding, guideline: unequal COMP extents on two sides of a Poly2 gate; basis: manual figure SH.3")
 
 # SH.4 forbids a taper in either intersecting shape. The diagonal edge
 # is inside the actual COMP/Poly2 overlap, not a harmless field jog.
@@ -36,10 +85,13 @@ sh5_vertices.inside(shape_comp).output(
 
 # SH.6 has two inward-facing walls joined by a floor. A short jog is
 # not a U; KLayout's notch operator also returns such jogs. Both floor
-# corners must be concave; both walls must be at least as long as the
-# mouth is wide, as in the manual's U figure.
+# corners must be concave and the walls must reach at least the mouth
+# width, distinguishing the pictured U from a short boundary jog. The
+# manual emphasizes mouths below 1 um, but sets no upper cutoff.
 sh6_u = polygon_layer
-shape_comp.data.each do |body|
+# A closed ring has a hole but no open U mouth; keep SH.6 on open bodies.
+sh6_source = merged_comp.not_interacting(shape_comp.with_holes(1..nil))
+sh6_source.data.each do |body|
   points = []
   body.each_point_hull { |point| points << point }
   count = points.length
@@ -56,9 +108,9 @@ shape_comp.data.each do |body|
     x1, y1 = b.x - a.x, b.y - a.y
     x2, y2 = c.x - b.x, c.y - b.y
     x3, y3 = d.x - c.x, d.y - c.y
-    u_x = y1.zero? && y2.nonzero? && y3.zero? && x1 * x3 < 0 && y2.abs < 1000 &&
+    u_x = y1.zero? && y2.nonzero? && y3.zero? && x1 * x3 < 0 &&
           x1.abs >= y2.abs && x3.abs >= y2.abs
-    u_y = x1.zero? && x2.nonzero? && x3.zero? && y1 * y3 < 0 && x2.abs < 1000 &&
+    u_y = x1.zero? && x2.nonzero? && x3.zero? && y1 * y3 < 0 &&
           y1.abs >= x2.abs && y3.abs >= x2.abs
     next unless u_x || u_y
     first_turn = x1 * y2 - y1 * x2
@@ -70,17 +122,58 @@ shape_comp.data.each do |body|
   end
 end
 sh6_u.output(
-  "SH.6", "SH.6, the package's coding, guideline: COMP U notch narrower than 1.0 um; basis: manual figure SH.6")
+  "SH.6", "SH.6, the package's coding, guideline: COMP U notch of any width; the manual especially warns below 1.0 um; basis: manual figure SH.6")
 
 # SH.7's pictured loop has a hole and four gates. A COMP loop with at
 # least one gate is the structural case that the manual says to avoid.
-ordinary_comp.with_holes(1..nil).interacting(ordinary_gate).output(
-  "SH.7", "SH.7, the package's coding, guideline: transistor COMP loop; basis: manual figure SH.7")
+sh7_closed = shape_comp.with_holes(1..nil).interacting(shape_gate)
+
+# An open version of the pictured ring has gates on both arms and floor.
+sh7_open = polygon_layer
+sh6_u.data.each do |body|
+  one = polygon_layer
+  one.data.insert(body)
+  points = []
+  body.each_point_hull { |point| points << point }
+  signed_area = 0
+  points.length.times do |index|
+    a, b = points[index], points[(index + 1) % points.length]
+    signed_area += a.x * b.y - a.y * b.x
+  end
+  corners = points.each_index.filter_map do |index|
+    before, at, after = points[(index - 1) % points.length], points[index], points[(index + 1) % points.length]
+    turn = (at.x - before.x) * (after.y - at.y) - (at.y - before.y) * (after.x - at.x)
+    at if turn * signed_area < 0
+  end
+  next unless corners.length == 2
+  first, second = corners
+  next unless first.x == second.x || first.y == second.y
+  sides = [false, false, false]
+  shape_gate.interacting(one).data.each do |crossing|
+    center = crossing.bbox.center
+    if first.y == second.y
+      low, high = [first.x, second.x].minmax
+      sides[0] = true if center.x < low
+      sides[1] = true if center.x > high
+      floor_below = first.y < body.bbox.center.y
+      sides[2] = true if floor_below ? center.y < first.y : center.y > first.y
+    else
+      low, high = [first.y, second.y].minmax
+      sides[0] = true if center.y < low
+      sides[1] = true if center.y > high
+      floor_left = first.x < body.bbox.center.x
+      sides[2] = true if floor_left ? center.x < first.x : center.x > first.x
+    end
+  end
+  sh7_open.data.insert(body) if sides.all?
+end
+(sh7_closed | sh7_open).merged.output(
+  "SH.7", "SH.7, the package's coding, guideline: closed or open transistor COMP loop; basis: manual figure SH.7")
 
 # SH.8 shows the cut on the spur itself, beyond two concave corners.
 # A cut on the adjoining main strip, even near a corner, is not that case.
 appendices = polygon_layer
-ordinary_comp.merged.data.each do |body|
+merged_comp.data.each do |body|
   points = []
   body.each_point_hull { |point| points << point }
   count = points.length
@@ -111,12 +204,43 @@ ordinary_comp.merged.data.each do |body|
     appendices.data.insert(RBA::Box.new(xs.min, ys.min, xs.max, ys.max))
   end
 end
-contact.not_outside(appendices).not_interacting(ordinary_comp.not(appendices)).output(
-  "SH.8", "SH.8, the package's coding, guideline: contact on exterior COMP appendix; figure SH.8, 0.50 um neck = 0.36 um cut landing + 2 x CO.4 enclosure")
+contact.not_outside(appendices).not_interacting(shape_comp.not(appendices)).output(
+  "SH.8", "SH.8, the package's coding, guideline: contact on exterior COMP appendix with a 0.36-0.50 um neck; 0.36 um is cut plus two CO.4 enclosures, 0.50 um is the package's upper cap; basis: manual figure SH.8")
 
-# SH.9 type-a/b shows resistor sections with a width step and contacts.
-# This selector reads a bent body more broadly, including contact-free
-# kinks, because the figure gives no geometric boundary for a section.
-resistor_body = ordinary_poly.interacting(sab).interacting(res_mk)
-resistor_body.corners(90).output(
-  "SH.9", "SH.9, the package's broader reading, guideline: concave resistor body corner, including contact-free kinks; figure SH.9 type-a/b shows resistor sections and contacts but gives no geometric section boundary")
+# SH.9 type-a/b shows a width step, with a shared contact at the step.
+# The concave-corner selector also reports a contact-free step; the
+# figure gives no separate numerical section boundary. Type-c shows
+# one contact at a broad head rather than a column across its width.
+resistor_body = shape_poly.interacting(sab).interacting(res_mk)
+sh9_short_heads = polygon_layer
+resistor_body.merged.data.each do |body|
+  points = []
+  body.each_point_hull { |point| points << point }
+  next unless points.length == 4 # a stepped body is already read above
+  bb = body.bbox
+  along_x = bb.width >= bb.height
+  one = polygon_layer
+  one.data.insert(body)
+  cuts = []
+  contact.interacting(one).data.each { |cut| cuts << cut }
+  [true, false].each do |first_end|
+    at = if along_x
+           first_end ? bb.left : bb.right
+         else
+           first_end ? bb.bottom : bb.top
+         end
+    head = cuts.select do |cut|
+      station = along_x ? cut.bbox.center.x : cut.bbox.center.y
+      (station - at).abs <= 500
+    end
+    next if head.empty?
+    low = head.map { |cut| along_x ? cut.bbox.bottom : cut.bbox.left }.min
+    high = head.map { |cut| along_x ? cut.bbox.top : cut.bbox.right }.max
+    body_low, body_high = along_x ? [bb.bottom, bb.top] : [bb.left, bb.right]
+    # 0.36 um is a cut plus CO.4 enclosure on both sides. A head with
+    # more unused width than this has the type-c missing-column form.
+    sh9_short_heads.data.insert(body) if low - body_low > 360 || body_high - high > 360
+  end
+end
+(resistor_body.corners(90) | sh9_short_heads).merged.output(
+  "SH.9", "SH.9, the package's coding, guideline: resistor width step or contacted rectangular head with a contact column falling more than 0.36 um short of an edge; 0.36 um is cut plus two CO.4 enclosures; basis: manual figure SH.9 types a-c")

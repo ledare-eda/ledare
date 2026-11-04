@@ -1,37 +1,87 @@
 # DCF.8b and DCF.11b apply only if both marker dimensions exceed 80 um.
-# For each large marker inspect the nearest channel in each compass
-# direction. An intervening dummy COMP or contacted substrate tie is
-# the qualifying row in these manual "For DRC" rules.
+# DCF.1a requires dummy COMP in 20 um active gaps. Search the channel
+# active within that first 20 um around a large exclusion marker; farther
+# active is governed by the fill rule. DCF.2a allows a 3 um gap between
+# adjacent 5 x 5 um dummy COMP squares in one intervening row.
 substrate_tie = pcomp.interacting(contact).not(nwell | dnwell)
 intervening_row = dummy_comp | substrate_tie
 channel = gate.not_interacting(res_mk | resistor)
-span = (comp | res_mk | ndmy).data.bbox
-search_radius = Math.hypot(span.width, span.height) / 1000.0 + 1.0
+row_shapes = intervening_row.merged.data
+channel_active = comp.interacting(channel)
+search_radius = 20.000
 
-def missing_dummy_rows(markers, channel, rows, search_radius)
+def row_crosses_channel(marker_body, channel_body, rows)
+  marker_box = marker_body.bbox
+  channel_box = channel_body.bbox
+  x_gap = [channel_box.left - marker_box.right, marker_box.left - channel_box.right, 0].max
+  y_gap = [channel_box.bottom - marker_box.top, marker_box.bottom - channel_box.top, 0].max
+  horizontal = x_gap >= y_gap
+  near, far = if horizontal
+                channel_box.left >= marker_box.right ? [marker_box.right, channel_box.left] :
+                  [channel_box.right, marker_box.left]
+              else
+                channel_box.bottom >= marker_box.top ? [marker_box.top, channel_box.bottom] :
+                  [channel_box.top, marker_box.bottom]
+              end
+  corridor = if horizontal
+               RBA::Box.new(near + 1, channel_box.bottom - 3000,
+                            far - 1, channel_box.top + 3000)
+             else
+               RBA::Box.new(channel_box.left - 3000, near + 1,
+                            channel_box.right + 3000, far - 1)
+             end
+  return false if corridor.empty?
+  # Intersect the actual row with the between region: a ring or L leg
+  # can qualify even when the whole polygon's bbox centre does not.
+  intervals = []
+  (rows & RBA::Region.new(corridor)).each do |part|
+    bb = part.bbox
+    low, high = horizontal ? [bb.bottom, bb.top] : [bb.left, bb.right]
+    intervals << [low, high]
+  end
+  covered = horizontal ? channel_box.bottom : channel_box.left
+  finish = horizontal ? channel_box.top : channel_box.right
+  started = false
+  intervals.sort_by(&:first).each do |low, high|
+    unless started
+      # A row must actually reach the near edge; spacing alone cannot
+      # make a row wholly above or below this channel count.
+      next unless low <= covered && high > covered
+      started = true
+    else
+      next if high <= covered
+      return false if low - covered > 3000
+    end
+    covered = [covered, high].max
+    return true if covered >= finish
+  end
+  false
+end
+
+def missing_dummy_rows(markers, channel, active, rows, search_radius)
   findings = polygon_layer
   markers.with_bbox_width(80.001..nil).with_bbox_height(80.001..nil).data.each do |shape|
     one = polygon_layer
     one.data.insert(shape)
-    nearest = {}
-    one.separation(channel, search_radius, euclidian).data.each do |pair|
-      a = pair.first.bbox.center
-      b = pair.second.bbox.center
-      dx = b.x - a.x
-      dy = b.y - a.y
-      direction = dx.abs >= dy.abs ? (dx < 0 ? :west : :east) : (dy < 0 ? :south : :north)
-      old = nearest[direction]
-      nearest[direction] = pair if old.nil? || pair.distance < old.distance
-    end
-    nearest.each_value do |pair|
-      bridge = RBA::Region.new(pair.polygon(1))
-      findings.data.insert(bridge) if (bridge & rows.data).is_empty?
+    channel.data.each do |channel_body|
+      one_channel = polygon_layer
+      one_channel.data.insert(channel_body)
+      pair = nil
+      local_active = active.interacting(one_channel)
+      one.separation(local_active, search_radius, euclidian).data.each do |candidate|
+        pair = candidate if pair.nil? || candidate.distance < pair.distance
+      end
+      next if pair.nil?
+      findings.data.insert(pair.polygon(1)) unless row_crosses_channel(shape, channel_body, rows)
     end
   end
   findings
 end
 
-missing_dummy_rows(res_mk, channel, intervening_row, search_radius).output(
+missing_dummy_rows(res_mk, channel, channel_active, row_shapes, search_radius).output(
   "DCF.8b", "DCF.8b, the package's coding, For DRC: large RES_MK to channel lacks intervening dummy COMP or contacted substrate tie")
-missing_dummy_rows(ndmy, channel, intervening_row, search_radius).output(
+missing_dummy_rows(ndmy, channel, channel_active, row_shapes, search_radius).output(
   "DCF.11b", "DCF.11b, the package's coding, For DRC: large NDMY to channel lacks intervening dummy COMP or contacted substrate tie")
+(missing_dummy_rows(ind_mk, channel, channel_active, row_shapes, search_radius) |
+ (dummy_comp & ind_mk)).output(
+  "DCF.13", "DCF.13, the package's coding: no dummy COMP under IND_MK and an intervening row to channel active beside a marker larger than 80 um")

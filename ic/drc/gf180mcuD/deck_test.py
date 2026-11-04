@@ -573,7 +573,9 @@ class DeckTest(unittest.TestCase):
         """
         self.check_via("upper_adjacent", "4c")
 
-    def check_dummy(self, kind: str, output: set[str]) -> None:
+    def check_dummy(
+        self, kind: str, output: set[str], inside_output: set[str] | None = None
+    ) -> None:
         for relation in ("inside", "breaking", "meeting"):
             with self.subTest(kind=kind, relation=relation):
                 name = f"dummy_{kind}_{relation}"
@@ -587,7 +589,10 @@ class DeckTest(unittest.TestCase):
                     Resources.for_pdk("gf180mcuD"),
                 )
                 marked = {r.name for d in report.decks for r in d.rules if r.violations}
-                self.assertEqual(marked, output if relation == "breaking" else set())
+                expected = output if relation == "breaking" else set()
+                if relation == "inside" and inside_output is not None:
+                    expected = inside_output
+                self.assertEqual(marked, expected)
 
     def test_dcf11a_containment_gap(self) -> None:
         """NDMY containment escapes DCF.11a's separation expression.
@@ -600,10 +605,11 @@ class DeckTest(unittest.TestCase):
     def test_dpf14_containment_gap(self) -> None:
         """IND_MK containment escapes DPF.14 despite its 3 um spacing.
 
+        DCF.13 reports the dummy COMP overlap inside IND_MK.
         The nearby control activates DPF.14 and DCF.12 because a dummy
         poly over dummy COMP is required by the deck's DPF.1 context.
         """
-        self.check_dummy("ind", {"DPF.14", "DCF.12"})
+        self.check_dummy("ind", {"DPF.14", "DCF.12"}, {"DCF.13"})
 
     def test_dm3_containment_gap(self) -> None:
         """Circuit M1 containing dummy M1 escapes DM1.3's separation.
