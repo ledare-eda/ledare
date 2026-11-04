@@ -3,7 +3,6 @@ on four tracks, drawn from routing pictures, pass DRC, LVS and the
 parasitic-symmetry check on a PDK.
 
 Usage: crossings_check_test.py <pdk> <magic rlocation> <netgen rlocation>
-       <strmrun rlocation>
 """
 
 from __future__ import annotations
@@ -34,7 +33,7 @@ from ic.ledare.layout.signoff.tap_distance_testing import fixture_pdk
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdks
 
-PDK = MAGIC = NETGEN = KLAYOUT = ""
+PDK = MAGIC = NETGEN = ""
 
 # The cases whose rows sky130A's 6 um refuses, 6.35 to 9.45 um from their
 # taps, which draw it at Magic's 15 um, which its DRC checks; the latch
@@ -99,9 +98,7 @@ class CrossingsCheckTest(unittest.TestCase):
                 directory.mkdir(parents=True, exist_ok=True)
                 drawing = directory / "layout.gds"
                 gds.write(cell, Tech(pdk), drawing)
-                drc = drc_check.drc_report(
-                    pdk, drawing, directory / "drc", runfile(MAGIC), runfile(KLAYOUT)
-                )
+                drc = drc_check.drc_report(pdk, drawing, directory / "drc")
                 self.assertEqual(drc.violations, 0, drc)
                 drawn = dummies.by_module(cell)
                 spice = directory / "schematic.spice"
@@ -153,6 +150,6 @@ class CrossingsCheckTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    PDK, MAGIC, NETGEN, KLAYOUT = sys.argv[1:5]
-    del sys.argv[1:5]
+    PDK, MAGIC, NETGEN = sys.argv[1:4]
+    del sys.argv[1:4]
     unittest.main()

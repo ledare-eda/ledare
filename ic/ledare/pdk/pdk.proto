@@ -121,6 +121,8 @@ message CapacitorClass {
   // The cell Magic extracts the capacitor as, if it isn't `cell`; the PDK's
   // netgen setup equates the two.
   string extracted_cell = 8;
+  // Maximum longer/shorter plate dimension, if the PDK specifies one.
+  double max_aspect_ratio = 9;
 }
 
 // Names of a cell's SPICE parameters for geometry, which differ between PDKs.
@@ -322,47 +324,10 @@ message Param {
 }
 
 message Verification {
-  // Relative to the PDK root.
+  // Relative to the PDK root; extraction and LVS keep these files.
   string magicrc = 1;
   string netgen_setup = 2;
-
-  // How layouts are checked against the design rules: with Magic's deck,
-  // KLayout's or both, and Magic's antenna check. A layout passes if it
-  // passes every deck that is set.
-  MagicDrc magic_drc = 3;
-  KlayoutDrc klayout_drc = 4;
-  MagicAntenna magic_antenna = 5;
-}
-
-// DRC in Magic, with its setup from `magicrc`.
-message MagicDrc {
-  // The DRC style (rule deck) of the tech file, e.g. "drc(full)".
-  string style = 1;
-  // GDS layers (by the tech file's CIF names) that Magic keeps as drawn when
-  // it reads a GDS file (`gds maskhints`), for the rules that check them on
-  // a layer it would otherwise make up from its own (e.g. SKY130's "RPM").
-  repeated string mask_hints = 2;
-}
-
-// The antenna rules of an extraction style of the tech file of `magicrc`,
-// which Magic's `antennacheck` checks on the cell that it extracts, as
-// SKY130's own libs.tech/magic/check_antenna.py runs it: a deck of DRC's,
-// each of whose violations is a gate whose node's conductors, on a plane
-// and below, are over the plane's limit (decisions/verification.md,
-// "SKY130's antenna rules are Magic's `antennacheck`, ...").
-message MagicAntenna {
-  // The extraction style whose `antenna`, `model` and `tiedown` lines it
-  // checks, e.g. "ngspice()".
-  string style = 1;
-}
-
-// DRC with a KLayout rule deck, run by //tools/klayout. Ledare sets the deck's
-// `input`, `report`, `topcell` and `threads` variables.
-message KlayoutDrc {
-  // Relative to the PDK root.
-  string deck = 1;
-  // The deck's other variables (`-rd name=value` on KLayout's command line).
-  repeated Param variables = 2;
+  reserved 3, 4, 5;
 }
 
 // How Ledare draws layouts on the PDK: its layers, by Ledare's names, and the
@@ -581,7 +546,7 @@ message DescriptorSignoff {
   MatchedCuts matched_cuts = 19;
 }
 
-// A hazard that one of the descriptor's decks checks, and the rules of it
+// A hazard that one of the DRC package's decks checks, and the rules of it
 // that report the hazard, which only tests read: the conformance test
 // (ic/ledare/layout/signoff/conformance_test.py), and a block's DRC test,
 // which judges a rule that an answer claims under the hazard's key
@@ -589,15 +554,17 @@ message DescriptorSignoff {
 message DeckRules {
   enum Deck {
     DECK_UNSPECIFIED = 0;
-    // `Verification.magic_drc`, whose rules have no names in its report,
+    // The package's `magic_drc`, whose rules have no names in its report,
     // only descriptions, so that no answer can name it until they do
     // (ic/ledare/layout/signoff/catalogue.py's UNNAMED).
     MAGIC_DRC = 1;
-    // `Verification.klayout_drc`.
+    // The package's `klayout_drc`.
     KLAYOUT_DRC = 2;
-    // `Verification.magic_antenna`, a deck of the antenna alone, every
+    // The package's `magic_antenna`, a deck of the antenna alone, every
     // violation of which is the hazard's.
     MAGIC_ANTENNA = 3;
+    // The package's `own` deck; no Ledare hazard names it.
+    OWN = 4;
   }
   Deck deck = 1;
   // As the deck names them in its report (`DrcRule.name` in

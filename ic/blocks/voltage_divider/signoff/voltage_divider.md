@@ -8,7 +8,7 @@ What a foundry's sign-off asks of the block, on each of its processes, a line pe
 
 | Check | Result | What checked it |
 |---|---|---|
-| DRC: OK | No violations. Density isn't checked: its rules are a die's, which fill brings up to their coverage; a block alone can't be held to them | KLayout's `gf180mcu.drc` with `variant=D` and `decks=all,-density` |
+| DRC: OK | No violations. Density isn't checked: its rules are a die's, which fill brings up to their coverage; a block alone can't be held to them | KLayout's `gf180mcu.drc` with `variant=D` and `decks=all,-density`; the DRC package's `own.drc` |
 | LVS: OK | Devices, sizes, connections and bodies match | Magic's extraction, compared with the schematic by netgen |
 | Matching: Unsupported | No group checked. `R0/R1/R2` not checked: its members are resistors, which have no rules yet | The geometric intents of `R0/R1/R2` (moderate) |
 | Symmetry: Unsupported | No mirrored pairs, and no group compared by a parasitic rule but the drops. `R0/R1/R2` not compared: groups of resistors aren't compared yet |  |
@@ -28,7 +28,7 @@ What a foundry's sign-off asks of the block, on each of its processes, a line pe
 
 | Check | Result | What checked it |
 |---|---|---|
-| DRC: OK | No violations. Density isn't checked: its rules are a die's, in windows of 700 um, which fill brings up to their coverage; a block alone can't be held to them | Magic's `drc(full)` with `maskhints=RPM`; KLayout's `sky130A_mr.drc` with `feol=true`, `beol=true`, `offgrid=true`, `seal=false` and `thr=1` |
+| DRC: OK | No violations. Density isn't checked: its rules are a die's, in windows of 700 um, which fill brings up to their coverage; a block alone can't be held to them | KLayout's `sky130A_mr.drc` with `feol=true`, `beol=true`, `offgrid=true`, `seal=false` and `thr=1`; the DRC package's `own.drc` |
 | LVS: OK | Devices, sizes, connections and bodies match | Magic's extraction, compared with the schematic by netgen |
 | Matching: Unsupported | No group checked. `R0/R1/R2` not checked: its members are resistors, which have no rules yet | The geometric intents of `R0/R1/R2` (moderate) |
 | Symmetry: Unsupported | No mirrored pairs, and no group compared by a parasitic rule but the drops. `R0/R1/R2` not compared: groups of resistors aren't compared yet |  |

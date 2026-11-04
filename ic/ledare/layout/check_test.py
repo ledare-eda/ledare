@@ -1,6 +1,6 @@
 """Tests that DRC and LVS find what they should, on each PDK.
 
-Usage: check_test.py <pdk> <magic rlocation> <netgen rlocation> <strmrun rlocation>
+Usage: check_test.py <pdk> <magic rlocation> <netgen rlocation>
 """
 
 from __future__ import annotations
@@ -21,6 +21,8 @@ import numpy as np
 from google.protobuf import text_format
 from python.runfiles import runfiles
 
+from ic.drc import report_pb2, rules_pb2
+from ic.drc.resources import configuration
 from ic.ledare import units, units_pb2
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import (
@@ -69,7 +71,6 @@ from ic.ledare.spec.spec import Spec
 PDK = ""
 MAGIC = ""
 NETGEN = ""
-STRMRUN = ""
 
 
 def _runfile(path: str) -> Path:
@@ -505,7 +506,6 @@ class CheckTest(unittest.TestCase):
         self.tech = Tech(self.pdk)
         self.magic = _runfile(MAGIC)
         self.netgen = _runfile(NETGEN)
-        self.strmrun = _runfile(STRMRUN)
         self.directory = Path(tempfile.mkdtemp())
         self.block = _nfet(self.pdk, 1)
         self.gds = self._write(_cell(self.block, self.pdk, _one), "nfet.gds")
@@ -535,18 +535,34 @@ class CheckTest(unittest.TestCase):
         text = netlister.subcircuits(block.package, self.pdk.descriptor)
         return text.replace(block.name, self.block.name)
 
-    def _drc(self, gds: Path) -> eda.Drc:
-        """Runs the PDK's DRC deck, as the layout tests of blocks do."""
-        _, result = eda.pdk_drc(
-            self.pdk, gds, self.directory / "drc", self.magic, self.strmrun
-        )
-        return result
+    def _drc(self, gds: Path) -> verification_pb2.DrcReport:
+        """Runs every configured deck, as block layout tests do."""
+        return drc_check.drc_report(self.pdk, gds, self.directory / "drc")
 
     def test_drc_passes_a_clean_layout(self) -> None:
         result = self._drc(self.gds)
-        self.assertEqual(
-            (result.cell, result.violations, result.rules), (self.block.name, 0, {})
+        self.assertEqual((result.cell, result.violations), (self.block.name, 0))
+
+    def test_guideline_findings_do_not_enter_drc_gate(self) -> None:
+        configured = {deck.id: deck for deck in configuration(self.pdk.name).decks}
+        report = report_pb2.Report(
+            cell=self.block.name,
+            pdk=self.pdk.name,
+            violations=1,
+            guideline_findings=3,
         )
+        rules = report.decks.add(configuration=configured["own"], violations=1)
+        rules.rules.add(name="mandatory", kind=rules_pb2.rule).violations.add()
+        rules.rules.add(name="soft", kind=rules_pb2.guideline).violations.add()
+        guidelines = report.decks.add(
+            configuration=configured["guidelines"], guideline_findings=2
+        )
+        guidelines.rules.add(name="advice", kind=rules_pb2.guideline).violations.add()
+        adapted = drc_check.adapt(report)
+        self.assertEqual(adapted.violations, 1)
+        self.assertEqual([rule.name for rule in adapted.rules], ["mandatory"])
+        self.assertEqual([deck.kind for deck in adapted.decks], [pdk_pb2.DeckRules.OWN])
+        self.assertEqual([rule.name for rule in adapted.decks[0].rules], ["mandatory"])
 
     def test_drc_finds_a_narrow_wire(self) -> None:
         dirty = Cell("dirty")
@@ -554,8 +570,12 @@ class CheckTest(unittest.TestCase):
         dirty.freeze()
         result = self._drc(self._write(dirty, "dirty.gds"))
         self.assertGreater(result.violations, 0)
-        self.assertEqual(sum(result.rules.values()), result.violations)
-        self.assertTrue(any("width" in rule for rule in result.rules), result.rules)
+        self.assertEqual(
+            sum(rule.violations for rule in result.rules), result.violations
+        )
+        self.assertTrue(
+            any("width" in rule.description for rule in result.rules if rule.violations)
+        )
 
     def test_drc_needs_one_top_cell(self) -> None:
         library = gdstk.Library()
@@ -563,7 +583,7 @@ class CheckTest(unittest.TestCase):
             library.new_cell(name).add(gdstk.rectangle((0, 0), (1, 1), layer=1))
         gds = self.directory / "two.gds"
         library.write_gds(str(gds))
-        with self.assertRaisesRegex(eda.ToolError, "one top cell"):
+        with self.assertRaisesRegex(ValueError, "one top cell"):
             self._drc(gds)
 
     def test_drc_checks_the_drawn_implants(self) -> None:
@@ -580,31 +600,6 @@ class CheckTest(unittest.TestCase):
                 result = self._drc(self._write(dirty, f"narrow_{layer}.gds"))
                 self.assertGreater(result.violations, 0)
 
-    def test_klayout_drc_fails_when_the_deck_fails(self) -> None:
-        """The deck exits successfully whether or not it finds violations;
-        a deck that stops with an error must not pass."""
-        if not self.pdk.descriptor.verification.HasField("klayout_drc"):
-            self.skipTest(f"{PDK} has no KLayout DRC deck")
-        deck = self.directory / "broken.drc"
-        deck.write_text('raise "broken"\n')
-        descriptor = pdk_pb2.Pdk()
-        descriptor.CopyFrom(self.pdk.descriptor)
-        # An absolute path, which replaces the PDK's root.
-        descriptor.verification.klayout_drc.deck = str(deck)
-        broken = pdk_lib.Pdk(descriptor)
-        with self.assertRaisesRegex(eda.ToolError, "klayout failed"):
-            eda.klayout_drc(self.strmrun, broken, self.gds, self.directory / "drc")
-
-    def test_drc_style_must_exist(self) -> None:
-        with self.assertRaisesRegex(eda.ToolError, "no DRC style"):
-            eda.drc(self.magic, self.pdk, self.gds, self.directory / "drc", "drc(nope)")
-
-    def test_antenna_style_must_exist(self) -> None:
-        with self.assertRaisesRegex(eda.ToolError, "no extraction style"):
-            eda.antenna(
-                self.magic, self.pdk, self.gds, self.directory / "ant", "nope()"
-            )
-
     def _drc_action(self, gds: Path, name: str) -> tuple[Path, Path]:
         """DRC of `gds` as its build action runs it: the report and the
         directory of KLayout's report that it writes."""
@@ -615,8 +610,6 @@ class CheckTest(unittest.TestCase):
                 "drc-report",
                 f"--gds={gds}",
                 f"--pdk={self.pdk.name}",
-                f"--magic={self.magic}",
-                f"--klayout={self.strmrun}",
                 f"--report={report}",
                 f"--files={files}",
             ]
@@ -654,24 +647,33 @@ class CheckTest(unittest.TestCase):
         its deck's report where the deck names its rules (KLayout's)."""
         report, files = self._drc_action(self.gds, "clean")
         written = verification_pb2.DrcReport.FromString(report.read_bytes())
-        verification = self.pdk.descriptor.verification
+        configured = configuration(self.pdk.name)
+        ids = {deck.id for deck in configured.decks}
         kinds = (
             (pdk_pb2.DeckRules.MAGIC_DRC, "magic_drc"),
             (pdk_pb2.DeckRules.KLAYOUT_DRC, "klayout_drc"),
             (pdk_pb2.DeckRules.MAGIC_ANTENNA, "magic_antenna"),
+            (pdk_pb2.DeckRules.OWN, "own"),
         )
         self.assertEqual(
             [deck.kind for deck in written.decks],
-            [kind for kind, field in kinds if verification.HasField(field)],
+            [kind for kind, field in kinds if field in ids],
         )
-        if verification.HasField("magic_drc"):
-            self.assertIn(f"magic {verification.magic_drc.style}", written.deck)
-            self.assertNotIn("maskhints", written.deck)
+        for deck in written.decks:
+            if deck.kind == pdk_pb2.DeckRules.OWN:
+                self.assertTrue(deck.rules)
+                self.assertTrue(all(rule.violations == 0 for rule in deck.rules))
+            else:
+                self.assertFalse(deck.rules)
+        if "magic_drc" in ids:
+            magic = next(d for d in configured.decks if d.id == "magic_drc")
+            self.assertIn(f"magic {magic.magic_drc.style}", written.deck)
         self.assertEqual(
-            [path.name for path in files.iterdir()],
-            (["drc.lyrdb"] if verification.HasField("klayout_drc") else []),
+            sorted(path.name for path in files.iterdir()),
+            sorted(["drc.lyrdb", *(["own.lyrdb"] if "own" in ids else [])]),
         )
-        if verification.HasField("klayout_drc"):
+        if "klayout_drc" in ids:
+            config = next(d for d in configured.decks if d.id == "klayout_drc")
             (klayout,) = [
                 deck
                 for deck in written.decks
@@ -679,11 +681,11 @@ class CheckTest(unittest.TestCase):
             ]
             self.assertEqual(
                 list(klayout.options),
-                [f"{v.name}={v.value}" for v in verification.klayout_drc.variables],
+                [f"{v.name}={v.value}" for v in config.klayout_drc.variables],
             )
             lyrdb = (files / "drc.lyrdb").read_text()
             self.assertIn("<original-file>nfet.gds</original-file>", lyrdb)
-            self.assertIn(f"script='{verification.klayout_drc.deck}'", lyrdb)
+            self.assertIn(f"script='{config.klayout_drc.deck}'", lyrdb)
             self.assertNotIn(str(self.directory), lyrdb)
             self.assertNotIn(str(pdk_lib.root(self.pdk)), lyrdb)
         self.assertEqual(self._drc_test(report, files)[0], 0)
@@ -700,7 +702,7 @@ class CheckTest(unittest.TestCase):
         self.assertEqual(code, 1, printed)
         self.assertIn(f"DRC of dirty on {self.pdk.name}: {written.violations}", printed)
         for deck in written.decks:
-            named = deck.kind == pdk_pb2.DeckRules.KLAYOUT_DRC
+            named = deck.kind in (pdk_pb2.DeckRules.KLAYOUT_DRC, pdk_pb2.DeckRules.OWN)
             self.assertTrue(all(bool(rule.name) == named for rule in deck.rules))
 
     def test_drc_checks_the_antennas(self) -> None:
@@ -711,7 +713,9 @@ class CheckTest(unittest.TestCase):
         um, the antenna's, as the PDK's answer claims every violation of
         the deck: it passes with the rule listed under `antenna`, and fails
         with it under `drc`, naming the key."""
-        if not self.pdk.descriptor.verification.HasField("magic_antenna"):
+        if "magic_antenna" not in {
+            deck.id for deck in configuration(self.pdk.name).decks
+        }:
             self.skipTest(f"{PDK}'s KLayout deck checks its antennas")
         cell = fixtures.antenna(self.pdk)
         report, files = self._drc_action(self._write(cell, "antenna.gds"), "antenna")
@@ -774,14 +778,12 @@ class CheckTest(unittest.TestCase):
         two = self.directory / "two.gds"
         library.write_gds(str(two))
         report = self.directory / "two.binpb"
-        with self.assertRaisesRegex(eda.ToolError, "one top cell"):
+        with self.assertRaisesRegex(ValueError, "one top cell"):
             drc_check.main(
                 [
                     "drc-report",
                     f"--gds={two}",
                     f"--pdk={self.pdk.name}",
-                    f"--magic={self.magic}",
-                    f"--klayout={self.strmrun}",
                     f"--report={report}",
                     f"--files={self.directory / 'two_files'}",
                 ]
@@ -1088,10 +1090,12 @@ ext2spice -o small.spice small
         top.place("X2", dirty).move(0, box.height + 2000)
         top.freeze()
         gds = self._write(top, "dirty_hierarchy.gds")
-        result = eda.drc(self.magic, self.pdk, gds, self.directory / "drc", "drc(full)")
+        result = drc_check.drc_report(self.pdk, gds, self.directory / "drc")
         self.assertEqual(result.cell, "top")
         self.assertGreater(result.violations, 0)
-        self.assertTrue(any("width" in rule for rule in result.rules), result.rules)
+        self.assertTrue(
+            any("width" in rule.description for rule in result.rules if rule.violations)
+        )
 
     def test_hierarchical_layout_is_extracted_flat(self) -> None:
         """One subcircuit, with the chain's ports and all of its
@@ -1527,6 +1531,6 @@ class ArgumentsTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    PDK, MAGIC, NETGEN, STRMRUN = sys.argv[1:5]
-    del sys.argv[1:5]
+    PDK, MAGIC, NETGEN = sys.argv[1:4]
+    del sys.argv[1:4]
     unittest.main()

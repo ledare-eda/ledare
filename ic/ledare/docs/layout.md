@@ -1076,6 +1076,9 @@ diff -r scratch/before scratch/after
    `<pdk>_signoff.binpb` (`:<pdk>_descriptor_binpb` and
    `:<pdk>_signoff_binpb`, for each PDK of `pdks.bzl`), so a file that
    doesn't parse fails at its compile, naming the line.
+   Configure the DRC decks in `ic/drc/<pdk>/decks.txtpb`; Ledare's
+   `Verification` keeps only Magic's extraction setup and netgen's LVS
+   setup.
    Its `tap_distance` gives each device class's latch-up distance, each
    rule a table of steps by the space from an n-well to n-diffusion, which
    the rows keep to and the sign-off test holds a layout to: as figures,

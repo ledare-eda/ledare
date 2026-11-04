@@ -24,23 +24,23 @@ message DrcReport {
   // Every deck's, a rule that two decks name and describe alike counted
   // once with the violations of both.
   repeated DrcRule rules = 5;
-  // Each deck that the PDK's descriptor names, in the order run, with the
+  // Each deck that the DRC package configures, in the order run, with the
   // options that it ran with and what it found.
   repeated DrcDeck decks = 6;
 }
 
 // A DRC deck that ran, and what it found.
 message DrcDeck {
-  // Which of the descriptor's decks it is, as a hazard's answer names a deck
+  // Which of the package's decks it is, as a hazard's answer names a deck
   // (`DeckRules.deck` in ic/ledare/pdk/pdk.proto), so that a reader matches
   // an answer to the deck that ran it.
   DeckRules.Deck kind = 1;
   // Magic's DRC style, e.g. "drc(full)", "antennacheck" for Magic's antenna
   // check, or the KLayout deck's file, e.g. "sky130A_mr.drc".
   string deck = 2;
-  // What the descriptor runs it with, each "name=value": the KLayout deck's
-  // variables ("feol=true"), Magic's mask hints ("maskhints=RPM"), the
-  // extraction style whose antenna rules Magic checks ("style=ngspice()");
+  // What the package runs it with, each "name=value": the KLayout deck's
+  // variables ("feol=true"), or the extraction style whose antenna rules
+  // Magic checks ("style=ngspice()");
   // not those that Ledare sets for every run (the input, the top cell, the
   // threads).
   repeated string options = 3;

@@ -19,7 +19,6 @@ their GDS files are in the test's outputs, and the tools' reports too for
 a case that fails.
 
 Usage: rows_check_test.py <pdk> <magic rlocation> <netgen rlocation>
-       <strmrun rlocation>
 """
 
 from __future__ import annotations
@@ -78,7 +77,6 @@ from ic.ledare.schematic.schematic import (
 PDK = ""
 MAGIC = ""
 NETGEN = ""
-STRMRUN = ""
 
 # Cases checked at once. Each runs Magic and KLayout, and netgen if it is
 # routed, one after the other.
@@ -979,7 +977,7 @@ def _check(
     gds.write(cell, Tech(pdk), path)
     shutil.copy(path, outputs)
     magic = _runfile(MAGIC)
-    drc = drc_check.drc_report(pdk, path, workdir / "drc", magic, _runfile(STRMRUN))
+    drc = drc_check.drc_report(pdk, path, workdir / "drc")
     result = _Result(cell=cell, drc=drc, routed=case.routed, problems=case.problems)
     if case.routed:
         spice = workdir / "schematic.spice"
@@ -1133,6 +1131,6 @@ class RowsCheckTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    PDK, MAGIC, NETGEN, STRMRUN = sys.argv[1:5]
-    del sys.argv[1:5]
+    PDK, MAGIC, NETGEN = sys.argv[1:4]
+    del sys.argv[1:4]
     unittest.main()

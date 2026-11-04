@@ -3,7 +3,6 @@ layout rules pass its DRC deck and LVS, over a few sizes, and that
 extraction leaves each class's heads to its model.
 
 Usage: passives_check_test.py <pdk> <magic rlocation> <netgen rlocation>
-       <strmrun rlocation>
 """
 
 from __future__ import annotations
@@ -12,13 +11,14 @@ import os
 import sys
 import tempfile
 import unittest
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from python.runfiles import runfiles
 
 from ic.ledare import units, units_pb2
 from ic.ledare.layout import drc_check, eda, gds, lvs_check, names
+from ic.ledare.layout.cell import Pin
 from ic.ledare.layout.layout import Cell, Devices, Layout, Rect, layout
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdk_lib
@@ -35,7 +35,6 @@ from ic.ledare.sim import netlister
 PDK = ""
 MAGIC = ""
 NETGEN = ""
-STRMRUN = ""
 
 
 def _runfile(path: str) -> Path:
@@ -68,7 +67,17 @@ def rc_layout(p: units_pb2.Length, layout: Layout) -> None:
     layout.route("a", r.terminal("R", "a"), x_a)
     layout.route("b", r.terminal("R", "b"), x_b)
     layout.route("b", c.terminal("C", "a"), x_b)
-    layout.route("vss", c.terminal("C", "b"), x_vss)
+    bottom = c.terminal("C", "b")
+    if layout.pdk.name == "gf180mcuD":
+        # Reach GF's MIM bottom plate through Via4. Via3 on its Metal4
+        # conductor outside FuseTop is forbidden by MIMTM.10.
+        x_bottom = layout.tech.snap_down(bottom.rect.cx)
+        y_bottom = layout.tech.snap_down(bottom.rect.cy)
+        layout.via("vss", x_bottom, y_bottom, "m4", "m5")
+        layout.wire("vss", "m5", (x_bottom, y_bottom), (x_vss, y_bottom))
+        layout.via("vss", x_vss, y_bottom, "m3", "m5")
+    else:
+        layout.route("vss", bottom, x_vss)
     layout.route("vss", r.terminal("R", "body"), x_vss)
     for net, x in (("a", x_a), ("b", x_b), ("vss", x_vss)):
         layout.column(net, x)
@@ -83,11 +92,34 @@ def two_rc(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
 
 @layout(schematic=two_rc)
 def two_rc_layout(p: units_pb2.Length, layout: Layout) -> None:
-    layout.side_by_side(
-        layout.instance("X1", rc_layout), layout.instance("X2", rc_layout)
-    )
+    first = layout.instance("X1", rc_layout)
+    second = layout.instance("X2", rc_layout)
+    layout.side_by_side(first, second)
     for net in ("vss", "n", "a", "y"):
-        layout.connect(net)
+        if net == "vss" and layout.pdk.name == "gf180mcuD":
+            _bridge_vss_above(layout, [first.pin(net), second.pin(net)])
+        else:
+            layout.connect(net)
+
+
+def _bridge_vss_above(
+    layout: Layout, pins: Sequence[Pin], column_x: int | None = None
+) -> None:
+    """Join GF MIM ground on Metal5 without merging Via3 into its plate."""
+    tech = layout.tech
+    y = tech.snap_up(max(pin.rect.y1 for pin in pins) + 5000)
+    xs: list[int] = []
+    for pin in pins:
+        x = tech.snap_down(pin.rect.cx)
+        xs.append(x)
+        layout.wire("vss", "m3", (x, tech.snap_down(pin.rect.cy)), (x, y))
+        layout.via("vss", x, y, "m3", "m5")
+    if column_x is not None:
+        xs.append(column_x)
+        layout.via("vss", column_x, y, "m3", "m5")
+    layout.wire("vss", "m5", (min(xs), y), (max(xs), y))
+    half = tech.width("m5") // 2
+    layout.pin("vss", "m5", Rect(min(xs) - half, y - half, max(xs) + half, y + half))
 
 
 @generator(
@@ -118,8 +150,11 @@ def rc_and_r_layout(p: units_pb2.Length, layout: Layout) -> None:
         layout.route(net, r.terminal("R", terminal), x)
         layout.column(net, x)
     # vss is a port, so its wire spans the cell, over this cell's column.
-    y = layout.connect("vss")
-    layout.via("vss", x_vss, y, "m3", "m4", landed=("m3", "m4"))
+    if layout.pdk.name == "gf180mcuD":
+        _bridge_vss_above(layout, [x1.pin("vss")], x_vss)
+    else:
+        y = layout.connect("vss")
+        layout.via("vss", x_vss, y, "m3", "m4", landed=("m3", "m4"))
     for net in ("a", "b"):
         layout.connect(net)
 
@@ -134,7 +169,6 @@ class PassivesCheckTest(unittest.TestCase):
         self.pdk = pdk_lib.load(PDK)
         self.magic = _runfile(MAGIC)
         self.netgen = _runfile(NETGEN)
-        self.strmrun = _runfile(STRMRUN)
         outputs = os.environ.get("TEST_UNDECLARED_OUTPUTS_DIR")
         self.outputs = Path(outputs) if outputs else Path(tempfile.mkdtemp())
 
@@ -162,9 +196,7 @@ class PassivesCheckTest(unittest.TestCase):
         gds.write(cell, Tech(self.pdk), path)
         spice = directory / f"{name}.spice"
         spice.write_text(netlister.subcircuits(block.package, self.pdk.descriptor))
-        drc = drc_check.drc_report(
-            self.pdk, path, directory / "drc", self.magic, self.strmrun
-        )
+        drc = drc_check.drc_report(self.pdk, path, directory / "drc")
         self.assertEqual(drc.violations, 0, f"{name}: {drc}")
         lvs = lvs_check.lvs_report(
             self.magic, self.netgen, self.pdk, path, spice, directory / "lvs"
@@ -505,30 +537,10 @@ class PassivesCheckTest(unittest.TestCase):
                 with self.subTest(resistor_class=c.name, end=end):
                     self.assertGreaterEqual(with_heads, other)
 
-    def test_magic_drc_needs_mask_hints(self) -> None:
-        """Magic's DRC checks some layers on shapes it makes up, unless it
-        keeps the drawn ones as mask hints: on SKY130, RPM, which is
-        narrower than rpm.1 allows around a single resistor."""
-        hints = self.pdk.descriptor.verification.magic_drc.mask_hints
-        if not hints:
-            self.skipTest(f"{self.pdk.name} has no mask hints")
-        gds_path = self._check(
-            "mask_hints",
-            self._resistors(5),
-            lambda layout: [layout.resistors("R0")],
-        )
-        style = self.pdk.descriptor.verification.magic_drc.style
-        workdir = self.outputs / "mask_hints" / "drc_without_hints"
-        result = eda.drc(self.magic, self.pdk, gds_path, workdir, style)
-        self.assertGreater(result.violations, 0)
-        self.assertTrue(any("rpm.1" in rule for rule in result.rules), result.rules)
-
     def test_mask_hints_beside_a_block(self) -> None:
-        """A resistor in a cell, beside a block, keeps its mask hints where
-        Magic checks the two together. Magic copies the cell's and its
-        blocks' shapes there into one flat cell, and copied only the blocks'
-        mask hints (see mask_hints_of_the_top_cell.patch in //tools/magic):
-        on SKY130, the resistor failed rpm.1."""
+        """A parent resistor beside a child keeps its drawn mask purposes
+        through Magic's GDS import for extraction and LVS. The same
+        composed layout must pass the package's DRC decks."""
         size = units.um(20)
         self._verify(
             "mask_hints_beside_a_block",
@@ -538,6 +550,6 @@ class PassivesCheckTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    PDK, MAGIC, NETGEN, STRMRUN = sys.argv[1:5]
-    del sys.argv[1:5]
+    PDK, MAGIC, NETGEN = sys.argv[1:4]
+    del sys.argv[1:4]
     unittest.main()

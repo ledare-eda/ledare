@@ -241,26 +241,28 @@ electromigration report would lose what it measured beside current with
 no way out).
 
 **A report says what ran and what it left out, as a hazard's answer
-names it.** DRC's says each deck that the descriptor names, with the
+names it.** DRC's says each deck that ic/drc configures, with the
 options that it runs with and what it found (`DrcDeck`), as the sign-off
-table's line does ("Magic's `drc(full)`; KLayout's `sky130A_mr.drc` with
-`feol`, ..."), Magic's `antennacheck` among them, with each of its
+table's line does ("KLayout's `sky130A_mr.drc` with `feol`, ...; the
+package's `own.drc`"), Magic's `antennacheck` among them, with each of its
 violations' figure and place (`AntennaViolation`). A deck's kind is
-`DeckRules.Deck` of pdk.proto, the enum by which a hazard's answer names
-the deck that checks it, and each rule has its name in the deck's report
-(`DrcRule.name`, a KLayout category, "ANT.1"; Magic names its rules by
-description alone), as the answer's `rules` name them, so that the
-sign-off table, the conformance suite and step 2d match a hazard to the
-rules of the deck that ran it exactly. The electromigration
+`DeckRules.Deck` of pdk.proto, mapped to the package's deck ids, by which
+a hazard's answer names the deck that checks it. The package's `own`
+deck has no hazard answer today. Each rule has its name in the deck's
+report (`DrcRule.name`, a KLayout category, "ANT.1"; Magic names its
+rules by description alone), as the answer's `rules` name them.
+The sign-off table, the conformance suite and step 2d match a hazard
+to the rules of the deck that ran it exactly. The electromigration
 report says the spec's reasons for declaring no DC state or no activity
 (`no_operating_point`, `no_activity`), and the symmetry report the typical
 DC state at which it took the groups' drops, or the spec's reason for
 declaring none (`typical_state`, `no_operating_point`). The decks' string
 (`deck`) stays as it was, for people. Of the decks' files, the action
-keeps KLayout's report of where each violation is
-(`<name>_drc_files/drc.lyrdb`), the GDS named by its file's name and the
-deck by its path in the PDK, so that it is the same wherever it ran; the
-logs, which name the run's paths and time, print where a deck fails.
+keeps KLayout's native reports (`<name>_drc_files/drc.lyrdb` for the
+PDK's deck, `own.lyrdb` for the package's), the GDS named by its file's
+name and each deck by its configured path, so that they are the same
+wherever they ran; the logs, which name the run's paths and time, print
+where a deck fails.
 *Rejected:* a deck's tool as a string ("klayout"),
 which a reader would map to an answer's deck by a table of its own; an
 enum of the report's own, mirroring `DeckRules.Deck` (two lists
@@ -523,25 +525,24 @@ post-layout shortfall would reach a parent and a chip).
 
 ## DRC and LVS
 
-**The PDK's descriptor names its DRC decks: KLayout's for GF180MCU, Magic's
-and KLayout's, and Magic's antenna check, for SKY130.** GF180MCU's signoff
-deck is KLayout's, and Magic's deck accepted an `lvpwell` layer without deep
-n-well in an early probe, so it is not a substitute. SKY130's signoff deck is
-Magic's, but Magic ignores the drawn implants (NSDM, PSDM) and nitride poly
-cut (NPC): it types diffusion with them and makes its own when it writes GDS,
-while Ledare's GDS goes to the masks as drawn. So SKY130's descriptor also
-names the PDK's KLayout deck of its manufacturing rules (`sky130A_mr.drc`,
+**The DRC package configures each PDK's decks and its own rules; Ledare
+checks every layout with all of them.** GF180MCU's signoff deck is
+KLayout's, and Magic's deck accepted an `lvpwell` layer without deep
+n-well in an early probe, so it is not a substitute. SKY130 uses the PDK's
+KLayout deck and the package's own deck; Magic runs its antenna check.
+SkyWater's own signoff deck is Calibre's, under NDA. The KLayout deck
+checks manufacturing rules (`sky130A_mr.drc`,
 front end, back end and grid), which checks their width and space (npc.1,
 npc.2, nsdm.1, nsdm.2, psdm.1, psdm.2), NSDM and PSDM over the same diffusion,
 and diffusion contacts' space to NPC (licon.13). It takes half a second for a
 block. A layout passes if it passes every deck; a test checks that narrow
-implants fail on both PDKs. NPC's enclosure of poly contacts (licon.15, 0.1
-µm) is in neither of SKY130's decks (the KLayout deck's licon.6 is for the
-SRAM core), so only the descriptor's rule, with which rows and resistors draw
-NPC, keeps it. Layout tests get both tools and run the decks the descriptor
-names. Magic still extracts and does LVS on both. *Rejected:* checking the
-implant rules in Python over the layout tests' layouts (they would be Ledare's
-reading of the rules, and blocks' layouts would go unchecked).
+implants fail on both PDKs. The package's own deck now codes NPC's 0.1 µm
+enclosure of poly contacts (licon.15); the descriptor's drawing rule
+keeps the NPC that Ledare draws at that figure. Magic still
+extracts and does LVS on both. *Rejected:* checking implant rules only in
+Python over layout tests' specimens (blocks' layouts would go unchecked).
+The package's decks now check every block layout, including their own
+PDK-specific readings of rules missing from the supplied decks.
 
 **KLayout DRC leaves out the density rules, and counts the report's items.**
 GF180MCU's density rules (COMP, Poly2 and metal coverage: `DCF.1b`, `DCF.1d`,
@@ -554,52 +555,23 @@ exit, no report, or a report without rules, as when the options select none) is
 an error. A violation in a subcell is one item, however often the cell is used.
 Ledare passes the top cell, after checking there is exactly one.
 
-**DRC in Magic is the `drc(full)` deck, counted by error area.** Magic's default
-deck is `drc(fast)`, which skips rules. Its error count is per cell (an error
-in a subcell counts again in every cell using it), so violations are the error
-areas Magic lists for the top cell; a nonzero count with nothing listed is an
-error. The DRC and LVS code checks that the GDS has exactly one top cell:
-Magic silently creates an empty cell when asked to load one that doesn't
-exist, and an empty cell passes DRC.
-
-**Magic's DRC keeps drawn layers its rules need as mask hints.** For some
-layers, Magic's DRC checks a layer it makes up from its own types rather
-than the drawn one: SKY130's RPM is the resistor's poly grown by 0.2 um,
-0.75 um wide around a single 0.35 um resistor, so rpm.1 (1.27 um) failed
-however wide the drawn RPM was, and the PDK's own generated resistor fails
-it too. With `gds maskhints`, Magic keeps the drawn layer and checks the
-union. The descriptor lists the layers (`MagicDrc.mask_hints`: SKY130's
-`RPM`), and a test checks that a resistor fails rpm.1 without them.
-*Rejected:* `gds maskhints yes` (it also keeps the drawn HVI, which could
-change the results of 5 V devices); placing resistors in pairs, whose made
-up RPMs merge (a single resistor would still fail).
-
-**Magic is patched to keep a cell's own mask hints beside its subcells.**
-Where a cell's shapes interact with its subcells', Magic's DRC checks them
-together in a flat copy, which got the subcells' mask hints but not the
-cell's, so a resistor beside a block failed rpm.1 on SKY130
-(`tools/magic/mask_hints_of_the_top_cell.patch`; a test draws one).
-*Rejected:* running DRC on a flattened copy of the GDS (!101: a flat GDS
-and code in Ledare for every DRC with mask hints, around a bug that stays
-in Ledare's Magic); resistors kept away from blocks (a layout rule that
-only Magic's bug asks for).
-
 **SKY130's antenna rules are Magic's `antennacheck`, a third deck of
 DRC's action, whose violations are the gate nodes and planes that
 `antennacheck debug` prints.** Neither of SKY130's DRC decks checks
 antennas. Magic codes SkyWater's rules (rules/antenna.html) in its tech
 file's extraction style, no looser than SkyWater's figures, and credits
 the diffusion that a gate's node reaches as SkyWater credits a diode (the
-descriptor's comments; proposals/done/signoff.md, "SKY130's antenna rules").
-The descriptor names it, `Verification.magic_antenna`, with that style,
-which Ledare sets only where it isn't Magic's own. `eda.antenna` runs it
-after the other decks, in a directory of its own, whose files the action
-keeps none of, as the PDK's `libs.tech/magic/check_antenna.py` does
+proposals/done/signoff.md, "SKY130's antenna rules"). The package
+configures it as `magic_antenna` with the extraction style `ngspice()`.
+The package runs it after the other PDK decks, in a directory of its own,
+whose files the action keeps none of, as the PDK's
+`libs.tech/magic/check_antenna.py` does
 (`select top cell`, `expand`, `extract do local`, `extract no all`,
 `extract all`, then `antennacheck debug` and `antennacheck`), on Ledare's
 GDS, read as extraction reads it, without the DRC deck's mask hints, by
-Ledare's Magic, which checks each piece of a node (below). A violation is
-a piece of a gate's node, what a plane and those below join to its gates
+the repository's patched Magic, which checks each piece of a node
+(below). A violation is a piece of a gate's node, what a plane and those
+below join to its gates
 there, whose conductors on the plane are over the plane's limit, five
 lines among Magic's errors, and its rule is the plane's
 ("Antenna violation detected at plane metal1"). The report keeps each
@@ -628,7 +600,7 @@ GF180MCU's KLayout deck checks antennas already (`antenna.rb`).
   (Ledare would rewrite the PDK's file, a deck reports what breaks its
   rules, as the other decks do, and GF180MCU's deck couldn't give one);
 - an action and a test of its own (its violations are a deck's, which
-  DRC's action runs as it runs every deck that the descriptor names, and a
+  DRC's action runs with every deck that the package configures, and a
   sweep counts in `DRC`);
 - the extraction's warnings in its report ("device missing 1 terminal",
   framework_feedback.md): they are about the netlist that LVS compares,
@@ -699,7 +671,7 @@ alone, or counts the wire over both gates, misses it.
 **The DRC test reads `drc` and each hazard that a deck answers under its
 own key, which it tells by the PDK's answer, from the descriptor that it
 loads itself (proposals/done/signoff.md, "Exceptions and opt-outs").**
-DRC's action runs every deck that the descriptor names, and a hazard of
+DRC's action runs every deck that the package configures, and a hazard of
 the catalogue that a deck answers (`antenna`) is a check of its own, which
 the sign-off table gives a line of its own. So a rule that fails is the
 hazard's whose answer claims it (`catalogue.claims`: a rule that the
@@ -3607,8 +3579,9 @@ connection to two cuts ..."), and, since 8c, of the matched cuts, each
 matched device's cut layer that the metal over it encloses by less than
 the PDK's figure ("The matched cuts hold each matched device's contacts
 ..."). Its program is Ledare's, the same for every block, with every PDK's
-descriptor, as DRC's carries every PDK's decks; it holds no judging code,
-not the catalogue that the DRC test judges by: report.py and catalogue.py
+descriptor, as DRC's package runner carries every PDK's configuration;
+it holds no judging code, not the catalogue that the DRC test judges by:
+report.py and catalogue.py
 both find the hazards through a library of their own, `:hazards`. The
 test, answers_reading.py's `signoff`, reads `known_violations` under each
 hazard's key: - an item of the tap distance or the well bias is a device

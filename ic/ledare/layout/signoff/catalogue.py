@@ -11,15 +11,16 @@ the sign-off file's (`signoff.load`)."""
 
 from __future__ import annotations
 
+from ic.drc import decks_pb2
 from ic.ledare.layout.signoff.hazards import hazards
 from ic.ledare.pdk import pdk_pb2, signoff_pb2
 
-# The decks that a hazard's answer may name, by the field of `Verification`
-# that runs each.
+# The package's deck ids that a hazard's answer may name.
 DECKS = {
     pdk_pb2.DeckRules.MAGIC_DRC: "magic_drc",
     pdk_pb2.DeckRules.KLAYOUT_DRC: "klayout_drc",
     pdk_pb2.DeckRules.MAGIC_ANTENNA: "magic_antenna",
+    pdk_pb2.DeckRules.OWN: "own",
 }
 
 # The decks of one hazard, every violation of which is the hazard's, so
@@ -52,11 +53,11 @@ def claims(answer: pdk_pb2.DeckRules, kind: pdk_pb2.DeckRules.Deck, rule: str) -
     return kind == answer.deck and (kind in WHOLE or rule in answer.rules)
 
 
-def unanswered(descriptor: pdk_pb2.Pdk, answers: signoff_pb2.Signoff) -> list[str]:
-    """What `answers`, the whole catalogue of `descriptor`'s PDK
+def unanswered(config: decks_pb2.Decks, answers: signoff_pb2.Signoff) -> list[str]:
+    """What `answers`, the whole catalogue of `config`'s PDK
     (`signoff.load`), leaves unanswered, a line per hazard: a hazard unset
     or with an empty answer; figures that are empty or without their source;
-    a deck that the descriptor doesn't run, or without the rules that report
+    a deck that the package doesn't run, or without the rules that report
     the hazard, or with rules where the deck is the hazard's alone
     (`WHOLE`), or whose rules have no names to answer by (`UNNAMED`), or
     that claims a rule that another hazard's answer claims too (`claims`),
@@ -90,8 +91,8 @@ def unanswered(descriptor: pdk_pb2.Pdk, answers: signoff_pb2.Signoff) -> list[st
                 found.append(f"{name}: unchecked without a reason")
         elif answer == "deck":
             runs = DECKS.get(hazard.deck.deck)
-            if runs is None or not descriptor.verification.HasField(runs):
-                found.append(f"{name}: a deck that the descriptor doesn't run")
+            if runs is None or runs not in {deck.id for deck in config.decks}:
+                found.append(f"{name}: a deck that the package doesn't run")
             if hazard.deck.deck in WHOLE:
                 if hazard.deck.rules:
                     found.append(f"{name}: rules of a deck that checks it alone")

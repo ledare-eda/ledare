@@ -1,4 +1,4 @@
-"""Runs Magic, netgen and KLayout on layouts, with a PDK's setup files."""
+"""Runs Magic extraction and netgen LVS, and reads KLayout rule names."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ import subprocess
 import xml.etree.ElementTree as ElementTree
 from collections import defaultdict
 from collections.abc import Collection, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 
 import gdstk
@@ -19,7 +19,6 @@ from python.runfiles import runfiles
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import extracted_marks, names
 from ic.ledare.pdk import pdk as pdk_lib
-from ic.ledare.pdk import pdk_pb2
 from ic.ledare.pdk.pdk import Pdk
 
 # Lines the Tcl scripts below print for this module to parse.
@@ -145,12 +144,10 @@ def run_magic(magic: Path, pdk: Pdk, script: str, workdir: Path) -> list[str]:
     return _marked(_magic(magic, pdk, script, workdir).stdout)
 
 
-def _load_top_cell(gds: Path, mask_hints: Sequence[str] = ()) -> str:
-    """Tcl that reads `gds` and loads its single top cell as `cell`, keeping
-    the GDS layers `mask_hints` as drawn (see MagicDrc in pdk.proto)."""
-    hints = f"gds maskhints {_tcl_string(','.join(mask_hints))}\n" if mask_hints else ""
+def _load_top_cell(gds: Path) -> str:
+    """Tcl that reads `gds` and loads its single top cell as `cell`."""
     return f"""
-{hints}gds read {_tcl_string(str(gds))}
+gds read {_tcl_string(str(gds))}
 set tops {{}}
 foreach name [cellname list top] {{
     if {{$name != "(UNNAMED)"}} {{ lappend tops $name }}
@@ -174,122 +171,6 @@ def _cell(lines: list[str], gds: Path) -> str:
     raise ToolError(f"magic did not read {gds}")
 
 
-@dataclass(frozen=True)
-class Antenna:
-    """A violation of Magic's `antennacheck`, as `antennacheck debug` prints
-    it: a piece of a gate's node, what `plane` ("metal1", or "metal1
-    contact" for its cuts) and the planes made before it join to its gates,
-    through every kind of contact, whose conductors on the plane are over
-    the plane's limit (see AntennaViolation in drc_report.proto). Ledare's
-    Magic checks each piece once, from the first of its gates that it
-    visits (tools/magic/antenna_from_each_gate.patch). Magic's effective
-    `ratio` and `limit` are each scaled by the largest of the tech file's
-    ratios, so only `figure`, their ratio, is the piece's figure against its
-    plane's limit. `gate` and `antenna` are a rectangle of one of the gates
-    that it reached and one of the conductors on the plane, the last of each
-    that Magic visited, in nm in the top cell, (x0, y0, x1, y1)."""
-
-    cell: str
-    plane: str
-    ratio: float
-    limit: float
-    gate: tuple[int, int, int, int]
-    antenna: tuple[int, int, int, int]
-
-    @property
-    def figure(self) -> float:
-        return self.ratio / self.limit
-
-    @property
-    def rule(self) -> str:
-        """The rule that it breaks, as Magic describes it."""
-        return f"Antenna violation detected at plane {self.plane}"
-
-
-@dataclass
-class Drc:
-    cell: str
-    violations: int
-    # Violations by rule description.
-    rules: dict[str, int]
-    # Violations by the rule's name in the deck's report, a KLayout deck's
-    # category ("" for Magic, which names a rule only by its description),
-    # and its description.
-    named: dict[tuple[str, str], int] = field(default_factory=dict)
-    # Magic's antenna check's violations, the worst first.
-    antennas: list[Antenna] = field(default_factory=list)
-
-
-def drc(
-    magic: Path,
-    pdk: Pdk,
-    gds: Path,
-    workdir: Path,
-    style: str,
-    mask_hints: Sequence[str] = (),
-) -> Drc:
-    """Runs Magic's DRC with rule deck `style` on the top cell of `gds`,
-    keeping the GDS layers `mask_hints` as drawn."""
-    script = (
-        _load_top_cell(gds, mask_hints)
-        + f"""
-drc style {style}
-if {{[drc list style] != {_tcl_string(style)}}} {{
-    puts "{_MARK} STYLE [drc list style]"
-    quit -noprompt
-}}
-drc euclidean on
-select top cell
-# Error areas can extend past the cell's bounding box, and errors are only
-# listed inside the box.
-box grow c 10um
-drc check
-drc catchup
-puts "{_MARK} COUNT [drc listall count total]"
-foreach {{why boxes}} [drc listall why] {{
-    puts "{_MARK} RULE [llength $boxes] $why"
-}}
-"""
-    )
-    lines = run_magic(magic, pdk, script, workdir)
-    cell = _cell(lines, gds)
-    rules: dict[str, int] = {}
-    count = None
-    for line in lines:
-        if line.startswith("STYLE "):
-            raise ToolError(f"magic has no DRC style {style!r}, but {line[6:]!r}")
-        if line.startswith("COUNT "):
-            count = int(line.split()[1] or 0)
-        match = re.fullmatch(r"RULE (\d+) (.*)", line)
-        if match:
-            rules[match[2]] = rules.get(match[2], 0) + int(match[1])
-    if count is None:
-        raise ToolError(f"magic did not check {gds}; see {workdir / 'magic.log'}")
-    # The count is per cell, so an error in a subcell counts once in it and
-    # again in each cell that uses it; the listed error areas are the errors
-    # of the layout as a whole.
-    violations = sum(rules.values())
-    if count and not violations:
-        raise ToolError(f"magic counted {count} errors in {gds} but listed none")
-    return Drc(cell, violations, rules, {("", why): n for why, n in rules.items()})
-
-
-# Threads for a KLayout DRC run's operations. Tests run in parallel, and a
-# block's layout takes seconds on one thread.
-_KLAYOUT_THREADS = 1
-
-# Deck variables that klayout_drc sets itself.
-_KLAYOUT_VARIABLES = ("input", "report", "topcell", "threads")
-
-
-def _top_cell(gds: Path) -> str:
-    """The name of the single top cell of `gds`."""
-    tops = [cell.name for cell in gdstk.read_gds(str(gds)).top_level()]
-    if len(tops) != 1:
-        raise ToolError(f"{gds} must have one top cell, not {' '.join(tops)!r}")
-    return tops[0]
-
-
 def _report_categories(
     categories: ElementTree.Element | None, path: str = ""
 ) -> dict[str, str]:
@@ -302,338 +183,12 @@ def _report_categories(
     return found
 
 
-def _unquote(quoted: str) -> str:
-    """Undoes KLayout's tl::to_quoted_string, without the quotes: backslash
-    escapes, with bytes other than printable ASCII as octal (of UTF-8)."""
-    escapes = {"n": b"\n", "r": b"\r", "t": b"\t"}
-    raw = re.sub(
-        rb"\\([0-7]{3}|.)",
-        lambda m: (
-            bytes([int(m[1], 8)])
-            if len(m[1]) == 3
-            else escapes.get(m[1].decode("latin-1"), m[1])
-        ),
-        quoted.encode(),
-    )
-    return raw.decode()
-
-
-def _category_path(reference: str) -> str:
-    """An item's category (e.g. "'M1.1'", or "a.'b.c'") as a path of names."""
-    names = re.findall(r"'((?:[^'\\]|\\.)*)'|([^.']+)", reference)
-    return ".".join(_unquote(quoted) if quoted else plain for quoted, plain in names)
-
-
-def read_klayout_report(report: Path, cell: str) -> dict[str, int]:
-    """The violations in a KLayout DRC report of `cell`, by the description of
-    their rule. A violation in a subcell counts once, not once per instance.
-    """
-    rules: dict[str, int] = {}
-    for (_, description), count in read_klayout_rules(report, cell).items():
-        rules[description] = rules.get(description, 0) + count
-    return rules
-
-
-def read_klayout_rules(report: Path, cell: str) -> dict[tuple[str, str], int]:
-    """The violations in a KLayout DRC report of `cell`, by their rule's
-    category, as the deck names it ("M1.1", or "a.b" for a category in
-    another), and its description, as `read_klayout_report` counts them."""
-    root = ElementTree.parse(report).getroot()
-    if root.findtext("top-cell") != cell:
-        raise ToolError(f"{report} is of {root.findtext('top-cell')!r}, not {cell!r}")
-    descriptions = _report_categories(root.find("categories"))
-    # KLayout makes a category for every rule the deck checks, violated or
-    # not. A deck whose options select no rules still exits successfully.
-    if not descriptions:
-        raise ToolError(f"{report} has no rules: the deck checked nothing")
-    rules: dict[tuple[str, str], int] = {}
-    for item in root.iterfind("items/item"):
-        path = _category_path(item.findtext("category") or "")
-        rule = (path, descriptions.get(path, path))
-        rules[rule] = rules.get(rule, 0) + 1
-    return rules
-
-
 def read_klayout_categories(report: Path) -> list[str]:
     """Every rule that the deck of a KLayout DRC report checked, violated or
-    not, by its category's name, as `read_klayout_rules` names them,
+    not, by its category's name,
     sorted: KLayout makes a category for each."""
     root = ElementTree.parse(report).getroot()
     return sorted(_report_categories(root.find("categories")))
-
-
-def _portable(report: Path, gds: Path, deck: Path, name: str) -> None:
-    """Rewrites the KLayout report `report` of `gds` by the deck at `deck`
-    so that it is the same wherever the deck ran: the GDS named by its
-    file's name, and the deck by `name`, its path in the PDK's root as the
-    descriptor names it, where KLayout writes their absolute paths, as
-    given or with their links resolved."""
-    text = report.read_text()
-    for path, portable in ((gds, gds.name), (deck, name)):
-        for absolute in sorted({str(path), str(path.resolve())}, key=len, reverse=True):
-            text = text.replace(absolute, portable)
-    report.write_text(text)
-
-
-def klayout_drc(strmrun: Path, pdk: Pdk, gds: Path, workdir: Path) -> Drc:
-    """Runs the PDK's KLayout DRC deck on the top cell of `gds`.
-
-    Violations are the items of the report the deck writes; see
-    `read_klayout_report`.
-    """
-    config = pdk.descriptor.verification.klayout_drc
-    if not config.deck:
-        raise ToolError(f"{pdk.name} has no KLayout DRC deck")
-    reserved = [v.name for v in config.variables if v.name in _KLAYOUT_VARIABLES]
-    if reserved:
-        raise ToolError(
-            f"{pdk.name}'s KLayout DRC sets {', '.join(reserved)}, which Ledare sets"
-        )
-    cell = _top_cell(gds)
-    workdir.mkdir(parents=True, exist_ok=True)
-    report = workdir / "drc.lyrdb"
-    # The deck can exit successfully without writing a report.
-    report.unlink(missing_ok=True)
-    variables = {v.name: v.value for v in config.variables} | {
-        "input": str(gds),
-        "report": str(report),
-        "topcell": cell,
-        "threads": str(_KLAYOUT_THREADS),
-    }
-    command = [str(strmrun)]
-    for name, value in variables.items():
-        command += ["-v", f"{name}={value}"]
-    deck = pdk_lib.root(pdk) / config.deck
-    command.append(str(deck))
-    environment = _environment(pdk)
-    # Set by `bazel run`; the launcher would change to it.
-    environment.pop("BUILD_WORKING_DIRECTORY", None)
-    result = subprocess.run(
-        command,
-        cwd=workdir,
-        env=environment,
-        stdin=subprocess.DEVNULL,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    log = workdir / "klayout.log"
-    log.write_text(result.stdout + result.stderr)
-    # The deck exits successfully whether or not it finds violations, but not
-    # when it fails.
-    if result.returncode != 0:
-        raise ToolError(f"klayout failed; see {log}")
-    if not report.exists():
-        raise ToolError(f"klayout wrote no report; see {log}")
-    _portable(report, gds, deck, config.deck)
-    named = read_klayout_rules(report, cell)
-    rules: dict[str, int] = {}
-    for (_, description), count in named.items():
-        rules[description] = rules.get(description, 0) + count
-    return Drc(cell, sum(named.values()), rules, named)
-
-
-# A violation as `antennacheck debug` prints it among Magic's errors (see
-# antennacheckVisit in Magic's extflat/EFantenna.c): rectangles in Magic's
-# units.
-_ANTENNA = re.compile(
-    r"^Cell: (?P<cell>.*)\n"
-    r"Antenna violation detected at plane (?P<plane>.*)\n"
-    r"Effective antenna ratio (?P<ratio>\S+) > limit (?P<limit>\S+)\n"
-    r"Gate rect \((?P<g0>-?\d+) (?P<g1>-?\d+)\) to \((?P<g2>-?\d+) (?P<g3>-?\d+)\)\n"
-    r"Antenna rect \((?P<a0>-?\d+) (?P<a1>-?\d+)\) to \((?P<a2>-?\d+) (?P<a3>-?\d+)\)$",
-    re.MULTILINE,
-)
-
-
-def read_antennacheck(errors: str, um_per_unit: float) -> list[Antenna]:
-    """The violations that `antennacheck debug` printed among Magic's
-    errors, `errors`, the worst first, their rectangles in nm (`um_per_unit`
-    um to a unit of Magic's). A violation begun that can't be read is an
-    error, so that none is lost to a change in how Magic prints them."""
-
-    def rect(match: re.Match[str], key: str) -> tuple[int, int, int, int]:
-        x0, y0, x1, y1 = (
-            round(int(match[f"{key}{i}"]) * um_per_unit * 1000) for i in range(4)
-        )
-        return x0, y0, x1, y1
-
-    found = [
-        Antenna(
-            cell=match["cell"],
-            plane=match["plane"],
-            ratio=float(match["ratio"]),
-            limit=float(match["limit"]),
-            gate=rect(match, "g"),
-            antenna=rect(match, "a"),
-        )
-        for match in _ANTENNA.finditer(errors)
-    ]
-    begun = sum(
-        line.startswith("Antenna violation detected") for line in errors.splitlines()
-    )
-    if begun != len(found):
-        raise ToolError(
-            f"magic printed {begun} antenna violations, of which {len(found)} "
-            "can be read"
-        )
-    return sorted(found, key=lambda a: (-a.figure, a.cell, a.plane, a.gate, a.antenna))
-
-
-def antenna(magic: Path, pdk: Pdk, gds: Path, workdir: Path, style: str) -> Drc:
-    """Runs Magic's antenna check, `antennacheck`, with the antenna rules of
-    extraction style `style`, on the top cell of `gds`, as SKY130's own
-    libs.tech/magic/check_antenna.py runs it: it extracts the cell, each of
-    its cells into a .ext file in `workdir`, and checks each gate's node,
-    plane by plane, in the pieces that each plane and those made before it
-    join (see `Antenna`).
-
-    Its violations are those that `antennacheck debug` prints, a piece of a
-    node at a plane each (`read_antennacheck`), counted by the rule of the
-    plane: not Magic's feedback entries, which mark each tile of the gates
-    and of the antenna, among the extraction's own warnings. Those that the
-    check adds must agree with them, as Magic's DRC's count must with its
-    error areas. A layout in which Magic finds nothing to extract, without
-    conductors, has no gates to check.
-    """
-    # The style is set only where it isn't Magic's own, which the PDK's
-    # script runs with, as setting it loads it again.
-    script = (
-        _load_top_cell(gds)
-        + f"""
-if {{[extract list style] != {_tcl_string(style)}}} {{
-    extract style {_tcl_string(style)}
-}}
-if {{[extract list style] != {_tcl_string(style)}}} {{
-    puts "{_MARK} STYLE [extract list style]"
-    quit -noprompt
-}}
-select top cell
-expand
-extract do local
-extract no all
-extract all
-puts "{_MARK} SCALE [cif scale out]"
-puts "{_MARK} BEFORE [feedback count]"
-antennacheck debug
-antennacheck
-puts "{_MARK} AFTER [feedback count]"
-"""
-    )
-    result = _magic(magic, pdk, script, workdir)
-    lines = _marked(result.stdout)
-    cell = _cell(lines, gds)
-    figures: dict[str, float] = {}
-    for line in lines:
-        if line.startswith("STYLE "):
-            raise ToolError(
-                f"magic has no extraction style {style!r}, but {line[6:]!r}"
-            )
-        key, _, value = line.partition(" ")
-        if key in ("SCALE", "BEFORE", "AFTER"):
-            try:
-                figures[key] = float(value)
-            except ValueError:
-                raise ToolError(
-                    f"magic printed {key} {value!r}; see {workdir / 'magic.log'}"
-                ) from None
-    if "There is nothing here to extract." in result.stderr:
-        return Drc(cell, 0, {})
-    if "antennacheck finished." not in result.stdout or len(figures) != 3:
-        raise ToolError(
-            f"magic did not check the antennas of {gds}; see {workdir / 'magic.log'}"
-        )
-    found = read_antennacheck(result.stderr, figures["SCALE"])
-    marked = int(figures["AFTER"] - figures["BEFORE"])
-    if bool(marked) != bool(found):
-        raise ToolError(
-            f"magic marked {marked} antenna errors in {gds} but printed "
-            f"{len(found)} violations; see {workdir / 'magic.log'}"
-        )
-    rules: dict[str, int] = {}
-    for violation in found:
-        rules[violation.rule] = rules.get(violation.rule, 0) + 1
-    named = {("", rule): count for rule, count in rules.items()}
-    return Drc(cell, len(found), rules, named, found)
-
-
-@dataclass
-class Deck:
-    """A DRC deck that ran: which of the descriptor's it is (`kind`, as a
-    hazard's answer names a deck), its tool ("magic" or "klayout"), the
-    deck (Magic's style, "antennacheck", or the KLayout deck's file's
-    name), the options that the descriptor runs it with ("name=value"), and
-    what it found."""
-
-    kind: pdk_pb2.DeckRules.Deck
-    tool: str
-    deck: str
-    options: list[str]
-    result: Drc
-
-    def describe(self) -> str:
-        """The deck for people, as `DrcReport.deck` has always given it: its
-        tool and deck, and a KLayout deck's variables, "magic drc(full)",
-        "klayout gf180mcu.drc variant=D decks=all,-density"; Magic's mask
-        hints are among `options` alone."""
-        shown = self.options if self.kind == pdk_pb2.DeckRules.KLAYOUT_DRC else []
-        return " ".join([self.tool, self.deck, *shown])
-
-
-def pdk_drc(
-    pdk: Pdk, gds: Path, workdir: Path, magic: Path, strmrun: Path
-) -> tuple[list[Deck], Drc]:
-    """Runs the DRC decks the PDK's descriptor names, in Magic and in KLayout
-    (`strmrun`, from //tools/klayout), on the top cell of `gds`: Magic's
-    and KLayout's rule decks, and then Magic's antenna check, which
-    extracts the cell in `workdir`'s `antenna`, apart from the DRC decks'
-    files.
-
-    Returns each deck that ran, with what it found, and the result of them
-    all, with the violations of every deck.
-    """
-    verification = pdk.descriptor.verification
-    decks: list[Deck] = []
-    if verification.HasField("magic_drc"):
-        config = verification.magic_drc
-        hints = (
-            [f"maskhints={','.join(config.mask_hints)}"] if config.mask_hints else []
-        )
-        result = drc(magic, pdk, gds, workdir, config.style, config.mask_hints)
-        decks.append(
-            Deck(pdk_pb2.DeckRules.MAGIC_DRC, "magic", config.style, hints, result)
-        )
-    if verification.HasField("klayout_drc"):
-        variables = [f"{v.name}={v.value}" for v in verification.klayout_drc.variables]
-        deck = Path(verification.klayout_drc.deck).name
-        result = klayout_drc(strmrun, pdk, gds, workdir)
-        decks.append(
-            Deck(pdk_pb2.DeckRules.KLAYOUT_DRC, "klayout", deck, variables, result)
-        )
-    if verification.HasField("magic_antenna"):
-        style = verification.magic_antenna.style
-        result = antenna(magic, pdk, gds, workdir / "antenna", style)
-        decks.append(
-            Deck(
-                pdk_pb2.DeckRules.MAGIC_ANTENNA,
-                "magic",
-                "antennacheck",
-                [f"style={style}"],
-                result,
-            )
-        )
-    if not decks:
-        raise ToolError(f"{pdk.name} has no DRC deck")
-    rules: dict[str, int] = {}
-    named: dict[tuple[str, str], int] = {}
-    for found in decks:
-        for rule, count in found.result.rules.items():
-            rules[rule] = rules.get(rule, 0) + count
-        for key, count in found.result.named.items():
-            named[key] = named.get(key, 0) + count
-    violations = sum(found.result.violations for found in decks)
-    antennas = [a for found in decks for a in found.result.antennas]
-    return decks, Drc(decks[0].result.cell, violations, rules, named, antennas)
 
 
 def extract(magic: Path, pdk: Pdk, gds: Path, workdir: Path) -> tuple[str, Path]:

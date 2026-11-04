@@ -17,7 +17,7 @@ from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdks
 from ic.ledare.sim import netlister
 
-PDK = MAGIC = NETGEN = KLAYOUT = ""
+PDK = MAGIC = NETGEN = ""
 
 
 def runfile(name: str) -> Path:
@@ -39,9 +39,7 @@ class NotchCheckTest(unittest.TestCase):
         spice = directory / "schematic.spice"
         gds.write(case.cell, Tech(pdk), drawing)
         spice.write_text(netlister.subcircuits(case.block.package, pdk.descriptor))
-        drc = drc_check.drc_report(
-            pdk, drawing, directory / "drc", runfile(MAGIC), runfile(KLAYOUT)
-        )
+        drc = drc_check.drc_report(pdk, drawing, directory / "drc")
         self.assertEqual(drc.violations, 0, drc)
         lvs = lvs_check.lvs_report(
             runfile(MAGIC), runfile(NETGEN), pdk, drawing, spice, directory / "lvs"
@@ -50,6 +48,6 @@ class NotchCheckTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    PDK, MAGIC, NETGEN, KLAYOUT = sys.argv[1:5]
-    del sys.argv[1:5]
+    PDK, MAGIC, NETGEN = sys.argv[1:4]
+    del sys.argv[1:4]
     unittest.main()

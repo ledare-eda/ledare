@@ -136,6 +136,7 @@ _TOOLS = {
     pdk_pb2.DeckRules.MAGIC_DRC: "Magic's",
     pdk_pb2.DeckRules.KLAYOUT_DRC: "KLayout's",
     pdk_pb2.DeckRules.MAGIC_ANTENNA: "Magic's",
+    pdk_pb2.DeckRules.OWN: "the DRC package's",
 }
 
 # What the table says first; it names what is the chip's
