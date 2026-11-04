@@ -244,6 +244,57 @@ class IndexTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "absent class is drawable"):
             rules_index.validate(index, ledger, descriptor, steps, listing, root)
 
+    def test_case_need_is_required_for_absence(self) -> None:
+        index, ledger, descriptor, steps, listing, root = _inputs()
+        key = (
+            "13_Nwell31.csv:5:NW.2a" if index.pdk == "gf180mcuD" else "errors.csv:nsd.8"
+        )
+        source = next(rule for rule in ledger.rules if rule.key == key)
+        case = next(item for item in source.cases if item.HasField("needs"))
+        row = next(
+            row.ledger_case
+            for row in index.rules
+            if row.WhichOneof("answer") == "ledger_case"
+            and row.ledger_case.key == key
+            and row.ledger_case.name == case.name
+        )
+        self.assertEqual(row.whole.WhichOneof("answer"), "absent")
+        rules_index.validate(index, ledger, descriptor, steps, listing, root)
+        missing = row.whole.absent
+        if missing.layers:
+            layer = missing.layers[0]
+            drawable = descriptor.layout.layers.add()
+            drawable.name = layer.name
+            drawable.gds.layer = layer.gds_layer
+            drawable.gds.datatype = layer.gds_datatype
+            expected = "absent layer is drawable"
+        else:
+            descriptor.device_classes.add(name=missing.classes[0])
+            expected = "absent class is drawable"
+        with self.assertRaisesRegex(ValueError, expected):
+            rules_index.validate(index, ledger, descriptor, steps, listing, root)
+
+        index, ledger, descriptor, steps, listing, root = _inputs()
+        source = next(rule for rule in ledger.rules if rule.key == key)
+        case = next(item for item in source.cases if item.HasField("needs"))
+        case.ClearField("needs")
+        with self.assertRaisesRegex(ValueError, "absent .* is not a need"):
+            rules_index.validate(index, ledger, descriptor, steps, listing, root)
+
+    def test_case_choice_absence_needs_every_option(self) -> None:
+        index, ledger, descriptor, steps, listing, root = _inputs()
+        if index.pdk != "gf180mcuD":
+            self.skipTest("GF180MCU case choice only")
+        row = next(
+            row.ledger_case
+            for row in index.rules
+            if row.WhichOneof("answer") == "ledger_case"
+            and row.ledger_case.key == "14_COMP33_1.csv:14:DF.4d"
+        )
+        del row.whole.absent.layers[-1]
+        with self.assertRaisesRegex(ValueError, "do not explain inapplicability"):
+            rules_index.validate(index, ledger, descriptor, steps, listing, root)
+
     def test_unrelated_absence_fails(self) -> None:
         index, ledger, descriptor, steps, listing, root = _inputs()
         if index.pdk == "gf180mcuD":

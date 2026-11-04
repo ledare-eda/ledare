@@ -2578,6 +2578,7 @@ rules {
     name: "unchecked_geometry"
     reason: not_coded
     words: "Both LV and MV spacing results inside YMTP_MK are discarded. Y.NW.2b replaces only different-potential spacing; no YMTP equal-potential replacement check exists."
+    needs { layers { name: "YMTP_MK" layer: 86 datatype: 17 } }
   }
   needs { layers { name: "Nwell" layer: 21 datatype: 0 } }
   reading { confidence: high followed_up: true }
@@ -3296,6 +3297,12 @@ rules {
     name: "unchecked_geometry"
     reason: not_coded
     words: "Y.DF.4d allows the YMTP overlap exception. NEO_EE_MK replaces DF.4d only in its published 3.3 V column, but the MV baseline also removes this mark; MV NeoEE-marked NCOMP has no 0.16 um overlap check."
+    needs {
+      any_of {
+        layers { name: "YMTP_MK" layer: 86 datatype: 17 }
+        layers { name: "NEO_EE_MK" layer: 88 datatype: 17 }
+      }
+    }
   }
   needs {
     layers { name: "COMP" layer: 22 datatype: 0 }
@@ -4303,6 +4310,13 @@ rules {
     name: "unchecked_geometry"
     reason: not_coded
     words: "OTP permits zero space and YMTP/SRAM have their own space figures. The ordinary MV input uses outside(sramcore) on whole Poly2 polygons: an interconnect crossing a SRAM boundary is dropped whole, including its ordinary-region part and spacing to external COMP."
+    needs {
+      any_of {
+        layers { name: "OTP_MK" layer: 173 datatype: 5 }
+        layers { name: "YMTP_MK" layer: 86 datatype: 17 }
+        layers { name: "SRAMCORE" layer: 108 datatype: 5 }
+      }
+    }
   }
   needs {
     layers { name: "COMP" layer: 22 datatype: 0 }
@@ -4355,6 +4369,13 @@ rules {
     name: "unchecked_geometry"
     reason: not_coded
     words: "OTP permits zero space and YMTP/SRAM have their own space figures. The ordinary MV input uses outside(sramcore) on whole Poly2 polygons: an interconnect crossing a SRAM boundary is dropped whole, including its ordinary-region part and spacing to external COMP."
+    needs {
+      any_of {
+        layers { name: "OTP_MK" layer: 173 datatype: 5 }
+        layers { name: "YMTP_MK" layer: 86 datatype: 17 }
+        layers { name: "SRAMCORE" layer: 108 datatype: 5 }
+      }
+    }
   }
   needs {
     layers { name: "COMP" layer: 22 datatype: 0 }
@@ -32929,6 +32950,7 @@ rules {
     layers { name: "SAB" layer: 49 datatype: 0 }
     layers { name: "RES_MK" layer: 110 datatype: 5 }
     areas: "N+ Diffusion Unsalicided Rs (Outside DNWELL)"
+    device_classes: "nplus_u"
   }
   reading { confidence: high followed_up: true }
   interpretation: "The table defines 0 as must not touch and 1 as enclose or match. X is explicitly electrically irrelevant. The entry preserves every constrained column and does not infer a device merely from a missing marker."
@@ -32968,6 +32990,7 @@ rules {
     layers { name: "RES_MK" layer: 110 datatype: 5 }
     layers { name: "Nwell" layer: 21 datatype: 0 }
     areas: "P+ Diffusion Unsalicided Rs (Outside DNWELL)"
+    device_classes: "pplus_u"
   }
   reading { confidence: high followed_up: true }
   interpretation: "The table defines 0 as must not touch and 1 as enclose or match. X is explicitly electrically irrelevant. The entry preserves every constrained column and does not infer a device merely from a missing marker. NWLL in the source truth table is a typo for NWELL; the asserted value requires Nwell."
@@ -33005,6 +33028,7 @@ rules {
     layers { name: "Nplus" layer: 32 datatype: 0 }
     layers { name: "RES_MK" layer: 110 datatype: 5 }
     areas: "N+ Diffusion Salicided Rs (Outside DNWELL)"
+    device_classes: "nplus_s"
   }
   reading { confidence: high followed_up: true }
   interpretation: "The table defines 0 as must not touch and 1 as enclose or match. X is explicitly electrically irrelevant. The entry preserves every constrained column and does not infer a device merely from a missing marker."
@@ -33043,6 +33067,7 @@ rules {
     layers { name: "RES_MK" layer: 110 datatype: 5 }
     layers { name: "Nwell" layer: 21 datatype: 0 }
     areas: "P+ Diffusion Salicided Rs (Outside DNWELL)"
+    device_classes: "pplus_s"
   }
   reading { confidence: high followed_up: true }
   interpretation: "The table defines 0 as must not touch and 1 as enclose or match. X is explicitly electrically irrelevant. The entry preserves every constrained column and does not infer a device merely from a missing marker. NWLL in the source truth table is a typo for NWELL; the asserted value requires Nwell."
@@ -33227,6 +33252,7 @@ rules {
     layers { name: "SAB" layer: 49 datatype: 0 }
     layers { name: "RES_MK" layer: 110 datatype: 5 }
     areas: "N+ Poly Unsalicided Rs"
+    device_classes: "npolyf_u"
   }
   reading { confidence: high followed_up: true }
   interpretation: "The table defines 0 as must not touch and 1 as enclose or match. X is explicitly electrically irrelevant. The entry preserves every constrained column and does not infer a device merely from a missing marker."
@@ -33288,6 +33314,7 @@ rules {
     layers { name: "Pplus" layer: 31 datatype: 0 }
     layers { name: "RES_MK" layer: 110 datatype: 5 }
     areas: "P+ Poly Salicided Rs"
+    device_classes: "ppolyf_s"
   }
   reading { confidence: high followed_up: true }
   interpretation: "The table defines 0 as must not touch and 1 as enclose or match. X is explicitly electrically irrelevant. The entry preserves every constrained column and does not infer a device merely from a missing marker."
@@ -33318,6 +33345,7 @@ rules {
     layers { name: "Nplus" layer: 32 datatype: 0 }
     layers { name: "RES_MK" layer: 110 datatype: 5 }
     areas: "N+ Poly Salicided Rs"
+    device_classes: "npolyf_s"
   }
   reading { confidence: high followed_up: true }
   interpretation: "The table defines 0 as must not touch and 1 as enclose or match. X is explicitly electrically irrelevant. The entry preserves every constrained column and does not infer a device merely from a missing marker."
@@ -33550,6 +33578,7 @@ rules {
     layers { name: "RES_MK" layer: 110 datatype: 5 }
     layers { name: "Nwell" layer: 21 datatype: 0 }
     areas: "Nwell (under STI)"
+    device_classes: "nwell"
   }
   reading { confidence: high followed_up: true }
   interpretation: "The table defines 0 as must not touch and 1 as enclose or match. X is explicitly electrically irrelevant. The entry preserves every constrained column and does not infer a device merely from a missing marker. NWLL in the source truth table is a typo for NWELL; the asserted value requires Nwell."
@@ -41714,7 +41743,15 @@ rules {
     reason: other_check
     words: "No check requires Metal1_Res through Metal5_Res on metal resistors; the markings are for LVS."
   }
-  needs { areas: "scope of the specified drawn/marking layers" }
+  needs {
+    any_of {
+      device_classes: "rm1"
+      device_classes: "rm2"
+      device_classes: "rm3"
+      device_classes: "rm4"
+      device_classes: "tm11k"
+    }
+  }
   reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
   decks { deck: "guidelines" coverage: none }
@@ -41738,7 +41775,7 @@ rules {
     reason: other_check
     words: "OTP-specific checks select existing OTP_MK. No check identifies an intended OTP cell lacking its mark."
   }
-  needs { areas: "scope of the specified drawn/marking layers" }
+  needs { device_classes: "OTP cell" }
   reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
   decks { deck: "guidelines" coverage: none }
@@ -41762,7 +41799,13 @@ rules {
     reason: needs_annotations
     words: "The GDS cannot establish IP-vendor provenance. The deck reads these marks and checks some associated geometry despite the manual saying they are not supported in this PDK update."
   }
-  needs { areas: "scope of the specified drawn/marking layers" }
+  needs {
+    areas: "scope of the specified drawn/marking layers"
+    any_of {
+      layers { name: "YMTP_MK" layer: 86 datatype: 17 }
+      layers { name: "MCELL_FEOL_MK" layer: 11 datatype: 17 }
+    }
+  }
   reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
   decks { deck: "guidelines" coverage: none }
@@ -43699,6 +43742,7 @@ rules {
     layers { name: "Nwell" layer: 21 datatype: 0 }
     layers { name: "RES_MK" layer: 110 datatype: 5 }
     areas: "Nwell resistors"
+    device_classes: "nwell"
   }
   reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
@@ -44627,7 +44671,10 @@ rules {
     reason: needs_annotations
     words: "No intended-cell/type annotation establishes that YMTP_MK is restricted to YMTP cells; the marker simply changes selected geometry checks."
   }
-  needs { areas: "YMTP cells" }
+  needs {
+    areas: "YMTP cells"
+    layers { name: "YMTP_MK" layer: 86 datatype: 17 }
+  }
   reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
   decks { deck: "guidelines" coverage: none }
@@ -45926,6 +45973,7 @@ rules {
     layers { name: "Contact" layer: 33 datatype: 0 }
     layers { name: "Metal1" layer: 34 datatype: 0 }
     areas: "HV/LV latch-up prevention"
+    layers { name: "Dualgate" layer: 55 datatype: 0 }
   }
   reading { confidence: high followed_up: true }
   kind: guideline
@@ -45964,6 +46012,7 @@ rules {
     layers { name: "Contact" layer: 33 datatype: 0 }
     layers { name: "Metal1" layer: 34 datatype: 0 }
     areas: "HV/LV latch-up prevention"
+    layers { name: "Dualgate" layer: 55 datatype: 0 }
   }
   reading { confidence: high followed_up: true }
   kind: guideline
@@ -47025,7 +47074,21 @@ rules {
     reason: needs_annotations
     words: "No matching-pair identities, required device types or operating-voltage equivalence are annotated or checked."
   }
-  needs { areas: "matched device identities" }
+  needs {
+    areas: "matched device identities"
+    any_of {
+      device_classes: "npn_00p54x02p00"
+      device_classes: "npn_00p54x04p00"
+      device_classes: "npn_00p54x08p00"
+      device_classes: "npn_00p54x16p00"
+      device_classes: "npn_05p00x05p00"
+      device_classes: "npn_10p00x10p00"
+      device_classes: "pnp_05p00x00p42"
+      device_classes: "pnp_05p00x05p00"
+      device_classes: "pnp_10p00x00p42"
+      device_classes: "pnp_10p00x10p00"
+    }
+  }
   reading { confidence: high followed_up: true }
   kind: guideline
   purposes: matching_variation

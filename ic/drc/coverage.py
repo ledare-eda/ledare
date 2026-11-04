@@ -44,6 +44,44 @@ def _paragraph(words: str, prefix: str = "") -> str:
     )
 
 
+def _needs(needs: pb.Needs) -> list[str]:
+    """State needs' features: those all required, then each any-of group."""
+    lines: list[str] = []
+    if needs.layers:
+        lines.append(
+            "All required layers: "
+            + ", ".join(
+                f"{layer.name} ({layer.layer}/{layer.datatype})"
+                for layer in needs.layers
+            )
+            + "."
+        )
+    if needs.areas:
+        lines.append("All required areas: " + ", ".join(needs.areas) + ".")
+    if needs.device_classes:
+        lines.append(
+            "All required device classes: " + ", ".join(needs.device_classes) + "."
+        )
+    if len(needs.any_of) > 1:
+        lines.append("All of these groups must hold, each with at least one option:")
+    for index, group in enumerate(needs.any_of, start=1):
+        options = [
+            *(
+                f"{layer.name} ({layer.layer}/{layer.datatype})"
+                for layer in group.layers
+            ),
+            *group.areas,
+            *group.device_classes,
+        ]
+        heading = (
+            f"Group {index}, at least one of: "
+            if len(needs.any_of) > 1
+            else "At least one of: "
+        )
+        lines.append(heading + ", ".join(options) + ".")
+    return lines
+
+
 def _entry(rule: pb.RuleEntry, reason: int | None = None) -> str:
     title = rule.id or rule.source.place
     out = _paragraph(f"### {title}")
@@ -112,40 +150,16 @@ def _entry(rule: pb.RuleEntry, reason: int | None = None) -> str:
                 f"Case {case.name} ({pb.UncheckedCase.Reason.Name(case.reason)}): "
                 + case.words
             )
-    if rule.needs.layers:
-        out += _paragraph(
-            "All required layers: "
-            + ", ".join(
-                f"{layer.name} ({layer.layer}/{layer.datatype})"
-                for layer in rule.needs.layers
-            )
-            + "."
-        )
-    if rule.needs.areas:
-        out += _paragraph("All required areas: " + ", ".join(rule.needs.areas) + ".")
-    if rule.needs.device_classes:
-        out += _paragraph(
-            "All required device classes: " + ", ".join(rule.needs.device_classes) + "."
-        )
-    if len(rule.needs.any_of) > 1:
-        out += _paragraph(
-            "All of these groups must hold, each with at least one option:"
-        )
-    for index, group in enumerate(rule.needs.any_of, start=1):
-        options = [
-            *(
-                f"{layer.name} ({layer.layer}/{layer.datatype})"
-                for layer in group.layers
-            ),
-            *group.areas,
-            *group.device_classes,
-        ]
-        heading = (
-            f"Group {index}, at least one of: "
-            if len(rule.needs.any_of) > 1
-            else "At least one of: "
-        )
-        out += _paragraph(heading + ", ".join(options) + ".")
+            if case.HasField("needs"):
+                out += _paragraph(
+                    f"Case {case.name} needs, beyond the entry's needs below:"
+                )
+                for line in _needs(case.needs):
+                    out += _paragraph("- " + line)
+                if case.needs.scope:
+                    out += _paragraph("- Scope: " + case.needs.scope)
+    for line in _needs(rule.needs):
+        out += _paragraph(line)
     if rule.exemptions:
         out += _paragraph("Exemption contexts: " + ", ".join(rule.exemptions) + ".")
     if rule.needs.scope:

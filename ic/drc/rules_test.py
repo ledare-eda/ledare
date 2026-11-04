@@ -28,6 +28,30 @@ PDK = sys.argv.pop(1)
 
 
 class RulesTest(unittest.TestCase):
+    def test_case_needs_have_drawable_feature_identity(self) -> None:
+        data = coverage.ledger(PDK)
+        config = configuration(PDK)
+        unread = coverage.unread(PDK)
+        case = next(
+            case for rule in data.rules for case in rule.cases if case.HasField("needs")
+        )
+        case.needs.Clear()
+        with self.assertRaisesRegex(ValueError, "case needs must name features"):
+            ledger.validate_entries(data, config, unread)
+        case.needs.layers.add(name="unmapped")
+        with self.assertRaisesRegex(ValueError, "case layer needs a name and GDS pair"):
+            ledger.validate_entries(data, config, unread)
+
+        case.needs.Clear()
+        case.needs.none_required_because = "No drawable feature"
+        with self.assertRaisesRegex(ValueError, "case needs must name features"):
+            ledger.validate_entries(data, config, unread)
+
+        case.needs.Clear()
+        case.needs.any_of.add()
+        with self.assertRaisesRegex(ValueError, "empty case need"):
+            ledger.validate_entries(data, config, unread)
+
     def test_needs_issues_clean(self) -> None:
         data = coverage.ledger(PDK)
         issues = [
@@ -622,6 +646,13 @@ class RulesTest(unittest.TestCase):
         self.assertNotIn("magic_retired", {case.name for case in poly_spacing.cases})
         for rule in data.rules:
             if rule.source.file.startswith("docs/rules/antenna/table-"):
+                if any(
+                    f"/table-I{name}-" in rule.source.file
+                    for name in ("a", "b", "c", "e")
+                ):
+                    self.assertEqual(rule.coverage, pb.not_applicable)
+                    self.assertFalse(rule.cases)
+                    continue
                 # A declared antenna parameter does not prove the EGAR equation
                 # or a check of poly on the gate's own plane.
                 self.assertNotEqual(rule.coverage, pb.full)
@@ -932,6 +963,36 @@ class RulesTest(unittest.TestCase):
                         ) as raised:
                             ledger.validate_entries(data, config, pending)
                         self.assertIn(location, str(raised.exception))
+
+    def test_coverage_renders_case_needs(self) -> None:
+        data = coverage.ledger(PDK)
+        rule = next(
+            rule
+            for rule in data.rules
+            if any(case.HasField("needs") for case in rule.cases)
+        )
+        small = pb.RuleLedger()
+        small.CopyFrom(data)
+        del small.rules[:]
+        small.rules.add().CopyFrom(rule)
+        case = next(case for case in small.rules[0].cases if case.HasField("needs"))
+
+        def rendered() -> str:
+            return " ".join(coverage.render(small).split())
+
+        self.assertIn(f"Case {case.name} needs, beyond the entry's needs", rendered())
+        case.ClearField("needs")
+        case.needs.device_classes.append("case_class")
+        case.needs.any_of.add().layers.add(name="case_layer", layer=1, datatype=2)
+        case.needs.scope = "The case's scope."
+        self.assertIn(
+            "- All required device classes: case_class. "
+            "- At least one of: case_layer (1/2). - Scope: The case's scope.",
+            rendered(),
+        )
+        case.ClearField("needs")
+        self.assertNotIn("case_class", rendered())
+        self.assertNotIn(f"Case {case.name} needs", rendered())
 
     def test_coverage_document(self) -> None:
         self.assertEqual(

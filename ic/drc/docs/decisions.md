@@ -156,6 +156,18 @@ applicability and record exceptions by rule in their own policy; the
 package supplies no automatic exemptions.
 This keeps an exception from silently covering a newly relevant rule.
 
+**Needs name layers and devices as the pinned sources name them.**
+
+A user matches needs by name against what it draws, so a name no source
+gives never matches, and an exception resting on it never lapses. Each
+PDK's `needs_names_test` holds a needed layer's GDS pair and name to a
+pinned layer map, and a device class written as an identifier to the
+manual or the device library. A class written as a phrase describes
+what the manual describes without naming a device. Where no pinned map
+defines a layer, the entry says so instead of inferring a pair; the test
+keeps no list of exceptions, which would keep data that contradicts its
+own entry.
+
 **A source-place key distinguishes table rows that share a rule ID.**
 
 The published ID remains unchanged and is not made artificially unique.

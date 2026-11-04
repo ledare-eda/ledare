@@ -142,21 +142,16 @@ def _absent(
     pairs: set[tuple[int, int]],
     classes: set[str],
     needs: drc.Needs | None,
+    case_needs: drc.Needs | None = None,
 ) -> None:
     _require(absent.reason, f"{label}: absent needs a reason")
     _require(absent.layers or absent.classes, f"{label}: absent names no feature")
-    required_layers = tuple(needs.layers) if needs is not None else ()
-    choice_layers = (
-        tuple(layer for group in needs.any_of for layer in group.layers)
-        if needs is not None
-        else ()
-    )
-    required_classes = set(needs.device_classes) if needs is not None else set()
-    choice_classes = (
-        {name for group in needs.any_of for name in group.device_classes}
-        if needs is not None
-        else set()
-    )
+    sources = tuple(item for item in (needs, case_needs) if item is not None)
+    required_layers = tuple(layer for item in sources for layer in item.layers)
+    choice_groups = tuple(group for item in sources for group in item.any_of)
+    choice_layers = tuple(layer for group in choice_groups for layer in group.layers)
+    required_classes = {name for item in sources for name in item.device_classes}
+    choice_classes = {name for group in choice_groups for name in group.device_classes}
     for layer in absent.layers:
         _require(layer.name, f"{label}: unnamed absent layer")
         if needs is not None:
@@ -201,7 +196,7 @@ def _absent(
             )
             and all(name in named_classes for name in group.device_classes)
             and not group.areas
-            for group in needs.any_of
+            for group in choice_groups
         )
         _require(
             direct or complete_choice,
@@ -242,11 +237,12 @@ def _whole(
     classes: set[str],
     steps: set[str],
     needs: drc.Needs | None = None,
+    case_needs: drc.Needs | None = None,
 ) -> None:
     kind = whole.WhichOneof("answer")
     _require(kind is not None, f"{label}: whole row has no answer")
     if kind == "absent":
-        _absent(whole.absent, label, names, pairs, classes, needs)
+        _absent(whole.absent, label, names, pairs, classes, needs, case_needs)
     else:
         _require(bool(getattr(whole, kind)), f"{label}: empty {kind} answer")
     if kind == "unchecked":
@@ -424,10 +420,10 @@ def validate(
                 rule.coverage not in (drc.full, drc.not_applicable),
                 f"{label}: package now holds this in full",
             )
-            _require(
-                any(item.name == case.name for item in rule.cases),
-                f"{label}: unknown case",
+            source_case = next(
+                (item for item in rule.cases if item.name == case.name), None
             )
+            _require(source_case is not None, f"{label}: unknown case")
             _require((case.key, case.name) not in cases, f"{label}: duplicate answer")
             cases.add((case.key, case.name))
             answer = case.WhichOneof("answer")
@@ -444,7 +440,16 @@ def validate(
                     f"{label}: built check {case.not_yet} is stale",
                 )
             else:
-                _whole(case.whole, label, names, pairs, classes, step_ids, rule.needs)
+                _whole(
+                    case.whole,
+                    label,
+                    names,
+                    pairs,
+                    classes,
+                    step_ids,
+                    rule.needs,
+                    source_case.needs if source_case is not None else None,
+                )
             continue
         label = row.id
         _require(label, "empty guidance ID")

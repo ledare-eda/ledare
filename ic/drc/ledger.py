@@ -428,6 +428,39 @@ def validate_entries(
                 and case.words,
                 f"{label}/{case.name}: missing reason or words",
             )
+            if case.HasField("needs"):
+                needed = case.needs
+                _require(
+                    bool(
+                        needed.layers
+                        or needed.areas
+                        or needed.device_classes
+                        or needed.any_of
+                    )
+                    and not needed.none_required_because,
+                    f"{label}/{case.name}: case needs must name features",
+                )
+                _require(
+                    all(needed.areas)
+                    and all(needed.device_classes)
+                    and all(
+                        (group.layers or group.areas or group.device_classes)
+                        and all(group.areas)
+                        and all(group.device_classes)
+                        for group in needed.any_of
+                    ),
+                    f"{label}/{case.name}: empty case need",
+                )
+                for layer in (
+                    *needed.layers,
+                    *(layer for group in needed.any_of for layer in group.layers),
+                ):
+                    _require(
+                        layer.name
+                        and layer.HasField("layer")
+                        and layer.HasField("datatype"),
+                        f"{label}/{case.name}: case layer needs a name and GDS pair",
+                    )
     _require(set(unread.keys) <= keys, "unread list has no entry")
     _require(pending == set(unread.keys), "unread list and unset coverage differ")
 

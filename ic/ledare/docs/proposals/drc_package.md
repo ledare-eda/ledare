@@ -1,39 +1,40 @@
 # Proposal: a DRC package of its own, its decks tested rule by rule
 
-Status: D0, D1, D2, D3 (!383), D4 (!384) and D6 are built for Ledare's
-drawable features. D1's AGENTS.md guidance is in !375. D4's remaining
-geometric cases belong to D9; its shape guidance belongs to G14, with
-DFM.11's spacing figure in G13. D5's fixtures cover drawn-layer rules
+Status: D0, D1, D2, D3 (!383), D4 (!384), D6 and D11 (!389) are built for
+Ledare's drawable features. D1's AGENTS.md guidance is in !375. D4's
+remaining geometric cases belong to D9; its shape guidance belongs to G14,
+with DFM.11's spacing figure in G13. D5's fixtures cover drawn-layer rules
 except SKY130's x.2 seventh record (`p018-x_dotdash.csv:7`); !383 added
 x.2a and other x.2, x.3 and x.3a fixtures. By decision 5, fixtures for
 layers no block draws wait. D7 (!385) builds G1's compound COMP and G26's
 channel and row checks, and adds SH.3, SH.4, SH.6 to SH.9 and DMF.5's
 narrow-line pad check to G14. G14 remains open for DMF.1 and DFM.11's
 other geometries. The ledger names visual forms outside the pictured
-selectors; SH.9's device and net context belongs to G27. G3's check,
-G16's stated areas and G26's row drawing remain Ledare work. D8 is
-deferred by the user's decision below: 112 source-reading findings are
-recorded, none sent upstream. Of them, 38 are reproduced, 58 confirmed
-by source, 15 interpretations and one medium confidence. The !369 to
-!374 integration chain is merged: pinned sources and completeness test,
-visibility, Ledare DRC using the package, the rules index, docs and
-guideline sign-off.
+selectors; SH.9's device and net context belongs to G27. G3's check, G16's
+stated areas and G26's row drawing remain Ledare work. D8 is deferred by
+the user's decision below: 112 source-reading findings are recorded, none
+sent upstream. Of them, 38 are reproduced, 58 confirmed by source, 15
+interpretations and one medium confidence. The !369 to !374 integration
+chain is merged: pinned sources and completeness test, visibility, Ledare
+DRC using the package, the rules index, docs and guideline sign-off.
 
 The 22 sky130A index cases once marked `not_yet: "D3"` are answered.
 The RF device and UHV diode classes remain uncoded PDK cases because
 Ledare's descriptor cannot draw them; the ledger retains these gaps.
 Ledare owns the remaining class-aware rpm.1b answer in G27; its
 constructor fixes the width and LVS checks the extracted class. D9
-owns n/psd.9's geometric die-ring exemption. D11 owns the missing
+owns n/psd.9's geometric die-ring exemption. D11 added the
 extended-drain source class prerequisites for four errors.csv cases.
 The 22 gf180mcuD index cases once marked `not_yet: "D4"` are
 answered. The ledger keeps named partial geometries for D9 and
 shape guidance for G14; DFM.11's spacing figure belongs to G13.
 
-D9, D10 and D11 are new, from the sort of the rows that the index answered
+D9, D10 and D11 came from the sort of the rows that the index answered
 unchecked ([The rows answered unchecked](#the-rows-answered-unchecked)).
-The index names 8 sky130A and 17 gf180mcuD cases `not_yet: "D9"`, 15 and
-13 `not_yet: "D10"`, and 41 and 22 `not_yet: "D11"`.
+The index names 8 sky130A and 17 gf180mcuD cases `not_yet: "D9"`, and
+15 and 13 `not_yet: "D10"`. D11's 41 and 22 cases are answered absent,
+but for gf180mcuD's 2K and 3K HRS cases, which wait for G27 as the 1K
+HRS case does.
 
 The user's completion criterion (2026-11-04) is:
 
@@ -1013,10 +1014,9 @@ a rule whose fixture a deck misses moves to the package's own deck.
     (density, pads, the seal ring), as Ledare's layouts are blocks; not
     applying, for a layer, an area or a device class that the descriptor
     doesn't have, each named by its name and by GDS layer and datatype
-    (`hvi`, deep n-well, the RF FETs, the other res_high_po widths), or a
-    later step, D11, where the ledger's needs don't name that layer or
-    class yet; or unchecked, with why, as a guideline whose outcome is
-    "not possible".
+    (`hvi`, deep n-well, the RF FETs, the other res_high_po widths),
+    which the ledger's needs have named since D11; or unchecked, with
+    why, as a guideline whose outcome is "not possible".
 - **The index's test is Ledare's coverage test**: it fails on a rule of
   the ledger, neither `full` nor `not_applicable`, that has a case no row
   answers; on a check part that the package's decks have come to hold in
@@ -1226,8 +1226,8 @@ rests on, as the C list below names each.
 - **X**, the chip's, of another flow than sky130A's, or of a layer or a
   device that Ledare doesn't draw: `chip`; "Not applicable to this PDK
   variant" (`no_requirement`), as the index answers gf180mcuD's MIM option
-  A; or `absent` with what it doesn't draw, or, where the ledger's needs
-  don't name that yet, D11.
+  A; or `absent` with what it doesn't draw. The sorting revision used D11
+  where the ledger's needs did not name it yet.
 - **S**, a section or a definition that other rows answer
   (`no_requirement`).
 
@@ -1300,8 +1300,8 @@ DFM.2 (`drm_05_2.rst:11`) and 5.3's item 2 (`drm_05_3.rst:8`).
   draws them;
 - another flow's, 43 on sky130A: the records of antenna tables Ia, Ib, Ic
   and Ie, whose flows aren't sky130A's ([Steps](#steps), 10);
-- D11's 62 of the rows sorted, 58 cases and 4 rows of guidance, listed
-  with it, which says what pdk_rules.md's status counts of them
+- D11's 62 of the rows sorted, 58 cases and 4 rows of guidance, which it
+  answered `absent`, but for the 2K and 3K HRS cases, which name G27
   ([Steps](#steps), 11).
 
 The sort found the ledger's needs to leave out what some rules' words or
@@ -1309,12 +1309,11 @@ tables define, and two classifications to correct: hv.rst's
 very-high-voltage requirements (lines 189 to 231) name the 5 V `g5v0d10v5`
 classes among their needs beside the 16 V `g5v0d16v0` that their section
 is of, and the antenna tables of the four other flows read as applying to
-sky130A. D11 corrects them; this revision changes no ledger entry, as each
-correction reruns every layout's DRC action and D3's and D4's work in
-flight edits the ledger too. In the index, outside these rows, gf180mcuD's
+sky130A. D11 corrected them after D3 and D4, whose changes also edited
+the ledger. In the index, outside these rows, gf180mcuD's
 cases of 10.6.1's NMOS and PMOS pairs (`drm_10_6_1.rst:8`, `:15`) named
 G5, the passives' step, and now name `matching`, as their guidance; its
-BJT pairs' case (`:24`) named G5 too, and now names D11.
+BJT pairs' case (`:24`) named G5 too; D11 answered it absent.
 
 ## Steps
 
@@ -1443,58 +1442,73 @@ answered unchecked; D11 follows D3 and D4.
       exemption aren't established. Table Ig is sky130A's: it alone names
       S8PIR-10R and S8PF-10R*, the flows whose met5 is at least 1.6 µm
       wide (the criteria page, `02-mins.csv`, Metal 5), as sky130A's m5.1
-      holds it, against 0.8 µm in every other flow. The index answers the
-      other four tables' 43 records as not applying to this variant, and
-      D11 moves their entries to `not_applicable`;
+      holds it, against 0.8 µm in every other flow. D11 moved the other
+      four tables' 44 ledger entries to `not_applicable`, and the index
+      dropped their 44 rows: 43 had answered `no_requirement`, as not
+      applying to this variant, and Ia's record 11 `absent`, on `pad`;
     - GF180MCU (13 cases): the deck's ratio helper credits a connected
       n-well's area to the diode where ANT.16 credits COMP's alone (ANT.2
       to ANT.12 and ANT.16, `27_ANTENNA1_66.csv` and
       `28_ANTENNA2_67.csv:2`), and its MIM stages connect FuseTop at Via3
       and Metal4, where variant D's MIM, option B on five metals, is
       reached by Via4 and Metal5 (ANT.14 and ANT.15).
-11. **D11, the ledger's data that the index's exceptions rest on** (one or
-    two, after D3 and D4, which edit the ledger too): 59 cases and 4 rows
-    of guidance, of layers or devices that Ledare doesn't draw, which the
-    index can't answer `absent` while the ledger's needs don't name them.
-    It names the cases `not_yet: "D11"` meanwhile, which pdk_rules.md's
-    status counts as D11's 59 waiting entries: 58 of the rows sorted, and
-    10.6.1's BJT pairs, which weren't among them. It answers the 4 rows of
-    guidance unchecked with that reason, which the status doesn't count,
-    as a whole answer names no step; so the rows sorted give D11 62. The
-    step corrects the ledger, adds a field of needs to a case in
-    rules.proto and reads it in the index's test, and the index answers
-    them absent:
+11. **D11, the ledger's data that the index's exceptions rest on** is
+    built. At the base, 59 cases and 4 rows of guidance concerned layers
+    or devices Ledare cannot draw, while the ledger's needs did not name
+    them. The index had 41 sky130A and 22 gf180mcuD `not_yet: "D11"`
+    case rows, four paired with guidance rows answered unchecked. The
+    step corrected the ledger, added case-level needs to rules.proto,
+    and made the index answer these rows absent, but for gf180mcuD's 2K
+    and 3K HRS cases: their layers are the 1K HRS's, and only the class
+    tells them apart, so they wait for G27 as the 1K's case does. The
+    ledger's needs now name:
     - a rule's layer or device class that its words or tables define and
       its needs leave out: hvi (75/20) for 16 of hv.rst's requirements,
-      the very-high-voltage ones of lines 189 to 231 with their needs
-      narrowed to the 16 V classes, whose named classes Magic recognizes
-      only on HVI (sky130A.tech's `mvnfet` and `mvpfet`); hvi for
+      where it stands for the section's tags, diff:hv and vhvi, as Magic
+      recognizes their named classes only on HVI (sky130A.tech's
+      `mvnfet` and `mvpfet`), with the needs of the very-high-voltage
+      ones (lines 189 to 231) narrowed to the 16 V classes; hvi for
       hvnwell.10, whose Hnwell is "Nwell AND Hvi" (layers, Table C3);
       areaid.ed (81/19) for difftap.12's ESD_nwell_tap, and for ncm.4,
       whose needs name it as an area, which `absent` can't name; tunm
       (80/20) for tunm.4; the low-Vt, SRAM core, VPP, SONOS and deep
       n-well devices of six footnotes of the LVS key
-      (`table-f2a-lvs-key.rst`, lines 10 to 27); the fuses, generic poly,
-      diffusion and n-well resistors, varactors, RF ESD diodes and VPP
-      capacitors of six extraction rules (rcx's `.res.2`, `.res.3`,
+      (`table-f2a-lvs-key.rst`, lines 10 to 27), the UHV diode by the
+      LVS table's layout model, `dnwhvdiode_psub`; the fuses, generic
+      poly, diffusion and n-well resistors, varactors, RF ESD diodes and
+      VPP capacitors of six extraction rules (rcx's `.res.2`, `.res.3`,
       `.res.5`, `.cnwvc.1`, `.crfesd.1`, `.xcmvpp.1`); the standard cells
       of five libraries (foundry-provided.rst, lines 131 to 247); and on
-      GF180MCU, the ten devices of the truth table that Ledare doesn't
+      GF180MCU, the eight devices of the truth table that Ledare doesn't
       draw (the diffusion resistors, the N+ poly resistors, the salicided
-      P+ poly resistor, the 2K and 3K HRS and the n-well resistor, whose
-      models the pinned library has, as `nplus_u` and `ppolyf_u_2k`), the
-      metal resistor, the OTP and MTP cells and YMTP_MK (`drm_04_1.rst:32`
-      to `:36`, `drm_10_13.rst:4`), 7.4's n-well resistor
+      P+ poly resistor and the n-well resistor, whose models the pinned
+      library has, as `nplus_u`), the metal resistors (`rm1` to `rm4` and
+      `tm11k`) and the OTP cell that notes 11 and 12 of 4.1 ask to be
+      marked (`drm_04_1.rst:32`, `:34`), YMTP_MK or MCELL_FEOL_MK, either
+      of which breaks note 13's "not supported" (`:36`), YMTP_MK for
+      10.13's YMTP cells (`drm_10_13.rst:4`), 7.4's n-well resistor
       (`drm_07_05.rst:4`), Dualgate for 14.3.4's items 1 and 2, and the
-      BJTs of 10.6.1, case and guidance;
+      ten BJTs of 10.6.1, case and guidance;
     - needs of a case, where a case needs more than its rule: YMTP_MK,
       NEO_EE_MK, OTP_MK and the SRAM marks of NW.2a's, DF.4d's, PL.5a's
-      and PL.5b's remaining cases;
-    - SKY130's antenna tables Ia, Ib, Ic and Ie, 43 entries, moved to
+      and PL.5b's remaining cases, and the extended-drain FETs, the
+      `extenddrain` cells with their 16 V and 20 V models, whose sources
+      nsd.8, nsd.9, psd.8 and psd.9 exempt;
+    - SKY130's antenna tables Ia, Ib, Ic and Ie, 44 entries, moved to
       `not_applicable` as another flow's (D10), whose rows the index then
-      drops.
+      drops;
+    - errors.csv's viatop.1 to viatop.7, moved to `not_applicable`: none
+      of sky130A's pinned layer maps defines ViaTop, whose 72/44 pair the
+      ledger had given without a source; the index drops their 7 rows.
 
-    It reruns every layout's DRC action once, as the ledger is an input of
+    Each PDK's `needs_names_test` in the package holds every need to the
+    pinned sources: a layer's GDS pair and name to a layer map, and a
+    device class written as an identifier to the manual or the device
+    library. It also found 81/23 named `diode_id`, which the maps call
+    areaid.de, and `nfet_g11v0d16v0`, the manual's page for a cell and a
+    model that its groups already named.
+
+    The ledger edit reruns every layout's DRC action, as it is an input of
     the check (ic/drc/docs/decisions.md, "The ledger classifies each
     reported output as a rule or guideline.").
 
