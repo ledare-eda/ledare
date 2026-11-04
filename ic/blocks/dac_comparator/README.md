@@ -61,8 +61,13 @@ places it (see "Cells that abut their neighbours" in
   5.68 and 4.31 µm apart.
 * The comparator's rails go on across the arrays' tops, `m1` as tall as
   its rails, to this cell's edges, where they are its supplies' pins; each
-  array's ground column, at the cell's outer edge, rises to the ground rail
-  through a via.
+  array's ground column, at the cell's outer edge, rises to the ground
+  rail through a via.
+  On gf180mcuD, each landing puts its two Via1 cuts along the rail.
+  Over the outer cut, an `m1` pad extends to the cell's edge and stands
+  60 nm taller than the rail on each side. Via2 keeps its two cuts
+  along the narrow ground column. This clears the four block-drawn
+  `DMF.5_Via1_Metal1` findings without changing the cell's size.
 * On gf180mcuD, NDMY over the arrays and the gap between them merges
   theirs, which must be 20 µm apart or merged (DE.4).
 * The arrays don't state that they abut their neighbours (`Layout.abut`):
@@ -71,14 +76,14 @@ places it (see "Cells that abut their neighbours" in
   the seam is clean because DRC passes on the composed cell, not because
   the rule guarantees it on both sides.
 
-The cell is 76.12 × 62.105 µm on sky130A and 115.84 × 88.16 µm on
-gf180mcuD, the StrongARM 0.44 and 0.54 µm taller for the tap row between
-its latch and its pair (and on gf180mcuD 0.155 µm more since step 8c's
-metal around the matched contacts), which holds every transistor of the cell within
-sky130A's 6 µm of a tap (its README, "The tap row between the latch and
-the pair"): the worst, its latch, 2.303 µm from its taps on sky130A,
-where it was 7.851 µm. Its sign-off test holds the composed cell to the
-6 µm that sky130A's descriptor gives
+The cell is 76.12 × 62.865 µm on sky130A and 115.84 × 88.68 µm on
+gf180mcuD, the StrongARM 0.44 and 0.54 µm taller for the tap row
+between its latch and its pair (and on gf180mcuD 0.155 µm more since
+step 8c's metal around the matched contacts), which holds every
+transistor of the cell within sky130A's 6 µm of a tap (its README,
+"The tap row between the latch and the pair"): the worst, its latch,
+2.303 µm from its taps on sky130A, where it was 7.851 µm. Its sign-off
+test holds the composed cell to the 6 µm that sky130A's descriptor gives
 ([proposals/done/signoff.md](../../ledare/docs/proposals/done/signoff.md),
 decision 4).
 

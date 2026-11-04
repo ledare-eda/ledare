@@ -344,10 +344,6 @@ ledare_block(
                 "outputs": {"DFM.2_Metal3": 4},
                 "why": _INTERIM_DFM2,
             },
-            "DMF.5": {
-                "outputs": {"DMF.5_Via1_Metal1": 4},
-                "why": "not yet weighed: the ground columns drawn with Layout.add in dac_comparator_layout.py reach the comparator rail without an end-pad technique; a block design decision is pending",
-            },
             "redundant_cuts": _REDUNDANT_CUT_DECLINES["gf180mcuD"],
         },
         "sky130A": {"redundant_cuts": _REDUNDANT_CUT_DECLINES["sky130A"]},

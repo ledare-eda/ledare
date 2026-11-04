@@ -102,9 +102,35 @@ def dac_comparator_layout(p: DacComparatorParameters, layout: Layout) -> None:
         layout.add(
             pin.layer, Rect(column.x0, column.y1 - column.width, column.x1, y), "vss"
         )
-        # Two cuts along the column, where the next column stands too near
-        # for them across it.
-        layout.via("vss", x, y, "m1", pin.layer, cuts=2, along="y")
+        if layout.pdk.name == "gf180mcuD":
+            # Via1's pair runs along the rail: its outer cut then has room
+            # for an m1 end pad 60 nm taller than the rail on either side.
+            # Drop this hand-drawn pad when Ledare draws end pads by
+            # default (layout_coverage.md, "End pads on generated routes").
+            cut = layout.tech.cut_between(rail.layer, "m2")
+            excess = layout.tech.enclosure(rail.layer, cut.name).ends
+            pitch = cut.size_nm + cut.space_nm
+            reach = pitch // 2 + cut.size_nm // 2 + excess
+            side = 1 if x > 0 else -1
+            edge = box.x1 if side > 0 else box.x0
+            # Clamp the pair so its outer cut stands `excess` in from
+            # the cell's edge.
+            via_x = min(x, edge - reach) if side > 0 else max(x, edge + reach)
+            layout.via("vss", via_x, y, rail.layer, "m2", cuts=2, along="x")
+            inner = via_x + side * ((pitch - cut.size_nm) // 2)
+            pad = Rect(
+                min(inner, edge),
+                rail.rect.y0 - excess,
+                max(inner, edge),
+                rail.rect.y1 + excess,
+            )
+            layout.add(rail.layer, pad, "vss")
+            # Via2 remains along the narrow m3 ground column.
+            layout.via("vss", x, y, "m2", pin.layer, cuts=2, along="y")
+        else:
+            # On sky130A, both cuts run along the column, where the next
+            # column stands too near for them across it.
+            layout.via("vss", x, y, rail.layer, pin.layer, cuts=2, along="y")
 
     # The other pins are the blocks', where a parent joins them.
     for port in ("clk", "outp", "outn"):

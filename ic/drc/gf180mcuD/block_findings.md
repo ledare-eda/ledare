@@ -18,7 +18,7 @@ The separate guideline deck was run on 29 supplied GF block GDS files. These mar
 | DMF.3_Via3 | 0 |
 | DMF.3_Via4 | 0 |
 | DMF.5_Contact_Poly2 | 68 |
-| DMF.5_Via1_Metal1 | 785 |
+| DMF.5_Via1_Metal1 | 781 |
 | DMF.5_Via1_Metal2 | 485 |
 | DMF.5_Via2_Metal2 | 465 |
 | DMF.5_Via2_Metal3 | 468 |
@@ -73,7 +73,7 @@ The separate guideline deck was run on 29 supplied GF block GDS files. These mar
 | current_mirror_ratio1 | DMF.5_Via1_Metal1: 4, DMF.5_Via1_Metal2: 2 | 0 | 0 |
 | current_mirror_width3p6 | DMF.5_Via1_Metal1: 4, DMF.5_Via1_Metal2: 2 | 0 | 0 |
 | current_mirror_width4p4 | DMF.5_Via1_Metal1: 4, DMF.5_Via1_Metal2: 2 | 0 | 0 |
-| dac_comparator | CO.6iii: 72, DFM.2_Metal3: 4, DMF.5_Contact_Poly2: 8, DMF.5_Via1_Metal1: 35, DMF.5_Via1_Metal2: 30, DMF.5_Via2_Metal2: 38, DMF.5_Via2_Metal3: 27, DMF.5_Via3_Metal4: 20, DMF.5_Via4_Metal4: 148, DMF.5_Via4_Metal5: 110, V1.3iii: 21, V1.4iii: 21, V2.3iii: 40, V2.4iii: 46, V3.3iii: 76, V3.4iii: 76, V4.3iii: 204, V4.4iii: 1484 | 0 | 0 |
+| dac_comparator | CO.6iii: 72, DFM.2_Metal3: 4, DMF.5_Contact_Poly2: 8, DMF.5_Via1_Metal1: 31, DMF.5_Via1_Metal2: 30, DMF.5_Via2_Metal2: 38, DMF.5_Via2_Metal3: 27, DMF.5_Via3_Metal4: 20, DMF.5_Via4_Metal4: 148, DMF.5_Via4_Metal5: 110, V1.3iii: 21, V1.4iii: 21, V2.3iii: 40, V2.4iii: 46, V3.3iii: 76, V3.4iii: 76, V4.3iii: 204, V4.4iii: 1484 | 0 | 0 |
 | double_tail_authored | CO.6iii: 34, DMF.5_Contact_Poly2: 2, DMF.5_Via1_Metal1: 24, DMF.5_Via1_Metal2: 16, DMF.5_Via2_Metal2: 24, DMF.5_Via2_Metal3: 20, DMF.5_Via3_Metal3: 2, DMF.5_Via3_Metal4: 6, V1.3iii: 12, V1.4iii: 14, V2.3iii: 26, V2.4iii: 26, V3.3iii: 6, V3.4iii: 6 | 0 | 0 |
 | double_tail | CO.6iii: 34, DFM.2_Metal3: 4, DMF.5_Contact_Poly2: 2, DMF.5_Via1_Metal1: 28, DMF.5_Via1_Metal2: 26, DMF.5_Via2_Metal2: 26, DMF.5_Via2_Metal3: 26, DMF.5_Via3_Metal3: 2, DMF.5_Via3_Metal4: 2, V1.3iii: 12, V1.4iii: 14, V2.3iii: 32, V2.4iii: 32, V3.3iii: 6, V3.4iii: 6 | 0 | 0 |
 | folded_cascode | CO.6iii: 106, DMF.5_Contact_Poly2: 2, DMF.5_Via1_Metal1: 222, DMF.5_Via1_Metal2: 177, DMF.5_Via2_Metal2: 78, DMF.5_Via2_Metal3: 110, V1.3iii: 44, V1.4iii: 50, V2.3iii: 232, V2.4iii: 238 | 0 | 0 |
