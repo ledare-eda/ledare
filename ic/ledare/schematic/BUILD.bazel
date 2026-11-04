@@ -35,6 +35,8 @@ py_library(
     deps = [
         ":drawing",
         ":parts",
+        "//ic/ledare:parameters_py_pb2",
+        "//ic/ledare:units",
         "//ic/ledare/circuit",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/pdk",
@@ -59,5 +61,20 @@ py_test(
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD",
         "//ic/ledare/pdk:sky130A",
+    ],
+)
+
+py_test(
+    name = "dummy_switch_test",
+    size = "small",
+    srcs = ["dummy_switch_test.py"],
+    deps = [
+        ":schematic",
+        "//ic/ledare:parameters_py_pb2",
+        "//ic/ledare:units",
+        "//ic/ledare/circuit",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD",
     ],
 )

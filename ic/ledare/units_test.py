@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import unittest
+from fractions import Fraction
+
+from google.protobuf import text_format
 
 from ic.ledare import units, units_pb2
 
@@ -34,6 +37,22 @@ class LengthTest(unittest.TestCase):
         self.assertNotEqual(37575 * 1e-9, 37.575e-6)
         self.assertEqual(units.length_m(units.um(57.58)), 57.58e-6)
         self.assertEqual(units.length_m(units.nm(150)), 150e-9)
+
+
+class RatioTest(unittest.TestCase):
+    def test_a_ratio_is_an_exact_fraction(self) -> None:
+        ratio = text_format.Parse("numerator: 3 denominator: 8", units_pb2.Ratio())
+        self.assertEqual(units.fraction(ratio), Fraction(3, 8))
+        self.assertEqual(
+            units.fraction(units_pb2.Ratio(numerator=2, denominator=4)), Fraction(1, 2)
+        )
+
+    def test_a_ratio_has_a_positive_denominator(self) -> None:
+        for denominator in (0, -2):
+            with self.subTest(denominator=denominator), self.assertRaises(ValueError):
+                units.fraction(units_pb2.Ratio(numerator=1, denominator=denominator))
+        with self.assertRaises(ValueError):
+            units.fraction(units_pb2.Ratio())
 
 
 if __name__ == "__main__":

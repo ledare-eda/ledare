@@ -199,6 +199,77 @@ still check the resulting kickback, offset or settling. See
 [the coupling proposal](proposals/coupling.md#step-1-as-built) for the adopted
 blocks' regression ceilings and the implemented explicit shielding design.
 
+## Dummy switches
+
+A dummy switch cancels a clocked switch's charge injection and clock
+feedthrough. As a switch turns off, it pushes the charge of its channel,
+and of its gate's overlap, into its nodes; a dummy switch beside it, its
+drain and source both on one of those nodes and its gate on the
+complement of the switch's clock, turns on at the same edge and takes
+about as much back. It is a device of the schematic, simulated before and
+after layout like any other, so draw it, and state what it is for:
+
+```python
+from ic.ledare import units
+from ic.ledare.schematic.intents import DummySwitch, dummy_switch_size
+from ic.ledare.schematic.schematic import clock
+
+ports = [..., clock("clk"), clock("clkb", complement="clk"), ...]
+
+def intents(p: Params) -> list[Intent]:
+    found = [...]
+    if p.HasField("dummy_switches"):
+        ratio = units.fraction(p.dummy_switches)
+        found.append(
+            DummySwitch("MD11", switch="M11", node="tail2", ratio=ratio)
+        )
+    return found
+
+@schematic(..., ports=ports, drawing=drawing, intents=intents)
+def block(p: Params, pdk: Pdk) -> dict[str, Part]:
+    core = pdk.device_class("core")
+    parts = {"M11": core.pmos_of(p.tail2), ...}
+    if p.HasField("dummy_switches"):
+        ratio = units.fraction(p.dummy_switches)
+        parts["MD11"] = core.pmos_of(dummy_switch_size(p.tail2, ratio))
+    return parts
+```
+
+- **The ratio** is the dummy's whole width (fingers' width times their
+  number and the multiplier) to its switch's, at the switch's length,
+  stated as an exact `Fraction`. Half is the usual choice, for a switch
+  whose charge splits evenly between its two nodes; a dummy switch may be
+  wider where it also takes other devices' charge. `dummy_switch_size`
+  gives the dummy's size from the switch's: the ratio times its fingers,
+  of its width, where that is a whole number, so that the rows share
+  their diffusion at one width, else as many fingers, each the ratio as
+  wide.
+- **The parameters** choose it: a `ledare.Ratio` field of the block's own
+  (`dummy_switches { numerator: 1 denominator: 2 }`), unset for none,
+  which the drawing (a function of the parameters, as `drawing=` takes
+  one), the intents and the layout's rows read, so that a sweep compares
+  the block with and without it, and at other ratios.
+- **The clock** of the switch is a clock port that states its complement,
+  or whose complement states it: `clock("clkb", complement="clk")`.
+
+Validation refuses a dummy of another polarity, cell, length or bulk
+than its switch, a node that isn't the switch's drain or source, a dummy
+whose drain and source aren't both on the node, a gate that isn't on the
+complement of the switch's clock, and a width that isn't the ratio of the
+switch's. `Layout.finish` refuses a layout whose dummy doesn't stand
+beside its switch: each group of the dummy's fingers needs a finger next
+to one of its switch's, sharing the node's diffusion, as a row puts it
+(`row("MD11 M11 M9 | M10 M11 MD11", ...)`; see
+[layout.md, Rows](layout.md#rows)).
+
+A dummy switch is not a dummy of the rows (`row(..., dummies=n)`),
+whose gates are on the bulk and which the schematic doesn't have.
+`describe_intents` lists it:
+
+```text
+structural: MD11/M11: dummy switch on tail2, 1/2 as wide (from DummySwitch)
+```
+
 ## Inspecting the contract
 
 `block.intents` returns immutable records with `category`, `subject`,

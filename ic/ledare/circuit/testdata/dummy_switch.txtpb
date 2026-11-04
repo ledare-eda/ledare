@@ -1,0 +1,66 @@
+# proto-file: ic/ledare/circuit/circuit.proto
+# proto-message: ledare.Package
+#
+# A clocked switch and its dummy switch, in canonical form: M1, an NMOS
+# of two fingers 1 um wide from y to a, clocked by clk; and MD1, its
+# dummy switch on y, half as wide, one finger 1 um wide, its drain and
+# source on y and its gate on clkb, which states clk as its complement.
+
+top: "switch"
+modules {
+  name: "switch"
+  kind: MANUFACTURABLE
+  ports { name: "a" direction: INOUT role: SIGNAL }
+  ports { name: "y" direction: INOUT role: SIGNAL }
+  ports { name: "clk" direction: INPUT role: CLOCK }
+  ports { name: "clkb" direction: INPUT role: CLOCK complement: "clk" }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: "a"
+    nets: "clk"
+    nets: "clkb"
+    nets: "vss"
+    nets: "y"
+    devices {
+      name: "M1"
+      mosfet {
+        d: "y"
+        g: "clk"
+        s: "a"
+        b: "vss"
+        cell: "sky130_fd_pr__nfet_01v8"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 150
+        fingers: 2
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "MD1"
+      mosfet {
+        d: "y"
+        g: "clkb"
+        s: "y"
+        b: "vss"
+        cell: "sky130_fd_pr__nfet_01v8"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 150
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    intents {
+      dummy_switch {
+        dummy: "MD1"
+        switch: "M1"
+        node: "y"
+        numerator: 1
+        denominator: 2
+      }
+    }
+  }
+}

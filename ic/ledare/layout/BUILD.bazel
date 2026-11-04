@@ -1220,9 +1220,11 @@ py_test(
     srcs = ["techniques_test.py"],
     deps = [
         ":cells",
+        ":fingers",
         ":layout",
         ":techniques",
         "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout/routing/pictures:dummy_switch_cases",
         "//ic/ledare/layout/rows:placement",
         "//ic/ledare/layout/rows:testing",
         "//ic/ledare/layout/signoff:tap_distance_testing",

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from fractions import Fraction
+
 from ic.ledare import units_pb2
 
 _NM_PER_UM = 1000
@@ -56,3 +58,17 @@ def length_m(length: units_pb2.Length) -> float:
     Raises ValueError as `length_nm` does.
     """
     return nm_to_m(length_nm(length))
+
+
+def fraction(ratio: units_pb2.Ratio) -> Fraction:
+    """Returns `ratio` as an exact fraction.
+
+    Raises ValueError if its denominator isn't positive, as an unset one
+    isn't.
+    """
+    if ratio.denominator <= 0:
+        raise ValueError(
+            f"a ratio's denominator is positive, got {ratio.numerator}/"
+            f"{ratio.denominator}"
+        )
+    return Fraction(ratio.numerator, ratio.denominator)

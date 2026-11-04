@@ -8,9 +8,11 @@ Provenance is inspection metadata and does not affect circuit identity.
 from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import KW_ONLY, dataclass, field, replace
+from fractions import Fraction
 from typing import ClassVar
 
+from ic.ledare import parameters_pb2, units
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.circuit import intents as circuit_intents
 
@@ -65,6 +67,93 @@ class Mirrored(Intent):
     def expand(self) -> tuple[circuit_pb2.Intent, ...]:
         a, b = self.pair
         return (circuit_pb2.Intent(mirrored=circuit_pb2.MirroredPair(a=a, b=b)),)
+
+
+@dataclass(frozen=True)
+class DummySwitch(Intent):
+    """A dummy switch, for charge-injection and clock-feedthrough
+    cancellation: `dummy`, a MOSFET of the schematic whose drain and source
+    are both on `node`, one of the clocked switch `switch`'s, with its gate
+    on the complement of the switch's clock (`clock(..., complement=...)`),
+    `ratio` as wide as the switch at its length, beside it, sharing the
+    diffusion on `node`. As the switch turns off, it pushes the charge of
+    its channel, and of its gate's overlap, into `node`; as the dummy turns
+    on, at the same edge, it takes about as much back. Half as wide cancels
+    a switch whose charge splits evenly between its two nodes; a block
+    states another ratio where the split differs, or where the dummy also
+    takes other devices' charge. `dummy_switch_size` gives the dummy's
+    size from the switch's.
+
+    Validation holds the nets, the clocks and the width
+    (circuit/validate.py), and `Layout.finish` the dummy beside its
+    switch, from the drawn cell (`stray_dummy_switches` in
+    layout/techniques.py). It is no row's dummy (`row(..., dummies=n)`),
+    whose gate is on the bulk."""
+
+    dummy: str
+    _: KW_ONLY
+    switch: str
+    node: str
+    ratio: Fraction
+
+    def __post_init__(self) -> None:
+        ratio: object = self.ratio
+        if isinstance(ratio, bool) or not isinstance(ratio, (Fraction, int)):
+            raise ValueError(
+                f"{self.dummy}'s ratio is {ratio!r}: a dummy switch's ratio is an "
+                "exact Fraction, such as Fraction(1, 2)"
+            )
+        if ratio <= 0:
+            raise ValueError(f"{self.dummy}'s ratio is {ratio}, not positive")
+
+    def expand(self) -> tuple[circuit_pb2.Intent, ...]:
+        ratio = Fraction(self.ratio)
+        return (
+            circuit_pb2.Intent(
+                dummy_switch=circuit_pb2.DummySwitch(
+                    dummy=self.dummy,
+                    switch=self.switch,
+                    node=self.node,
+                    numerator=ratio.numerator,
+                    denominator=ratio.denominator,
+                )
+            ),
+        )
+
+
+def dummy_switch_size(
+    switch: parameters_pb2.MosfetSize, ratio: Fraction
+) -> parameters_pb2.MosfetSize:
+    """The size of a dummy switch `ratio` as wide as a switch of size
+    `switch` (`DummySwitch`), at its length and multiplier: `ratio` times
+    its fingers, as wide as the switch's, where that is a whole number, so
+    that the two share their diffusion at one width; else as many fingers
+    as the switch's, each `ratio` as wide. The PDK holds the size to its
+    grid and its least width, as any other (`DeviceClass.nmos_of`).
+
+    Raises ValueError for a ratio that isn't positive, or fingers that
+    would be no whole number of nanometres wide."""
+    if isinstance(ratio, bool) or not isinstance(ratio, (Fraction, int)):
+        raise ValueError(f"a dummy switch's ratio is a Fraction, not {ratio!r}")
+    if ratio <= 0:
+        raise ValueError(f"a dummy switch's ratio is positive, not {ratio}")
+    width = units.length_nm(switch.w)
+    finger = Fraction(width, switch.fingers)
+    fingers = switch.fingers * Fraction(ratio)
+    if fingers.denominator != 1:
+        fingers = Fraction(switch.fingers)
+        finger *= ratio
+    if finger.denominator != 1:
+        raise ValueError(
+            f"a dummy switch {ratio} as wide as {switch.fingers} fingers {width} nm "
+            f"wide in all would have fingers {float(finger):g} nm wide, no whole "
+            "number of nanometres"
+        )
+    size = parameters_pb2.MosfetSize()
+    size.CopyFrom(switch)
+    size.w.CopyFrom(units.nm(int(finger * fingers)))
+    size.fingers = int(fingers)
+    return size
 
 
 @dataclass(frozen=True)
@@ -337,6 +426,16 @@ def describe(intent: circuit_pb2.Intent) -> tuple[EffectiveIntent, ...]:
     if kind in ("symmetry", "mirrored"):
         pair = getattr(intent, kind)
         return (EffectiveIntent("structural", (pair.a, pair.b), kind),)
+    if kind == "dummy_switch":
+        # Structural, as it says how two parts relate, as a pair does.
+        value = intent.dummy_switch
+        return (
+            EffectiveIntent(
+                "structural",
+                (value.dummy, value.switch),
+                f"dummy switch on {value.node}, {circuit_intents.ratio(value)} as wide",
+            ),
+        )
     if kind == "match":
         group = intent.match
         members = tuple(group.members)

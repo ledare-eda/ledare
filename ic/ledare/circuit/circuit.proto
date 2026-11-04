@@ -89,6 +89,12 @@ message Port {
   Direction direction = 2;
   Role role = 3;
   Edge edge = 4;
+  // Of a clock port, the module's clock port that is its complement, as
+  // clkb is clk's: high while it is low. Either port may state it, or
+  // both, each naming the other. A dummy switch's gate is on the
+  // complement of its switch's clock (`DummySwitch`). Empty if the port
+  // states none. Has no effect on simulation.
+  string complement = 5;
 }
 
 message Netlist {
@@ -308,7 +314,26 @@ message Intent {
     MirrorParasitics mirror_parasitics = 4;
     Sensitive sensitive = 5;
     Aggressor aggressor = 6;
+    DummySwitch dummy_switch = 7;
   }
+}
+
+// A dummy switch, for charge-injection and clock-feedthrough cancellation:
+// the MOSFET `dummy`, its drain and source both on `node`, one of the
+// clocked switch `switch`'s, its gate on the complement of the switch's
+// clock, takes from `node` as it turns on the charge that the switch
+// pushes into it as it turns off. It is `numerator` / `denominator` as
+// wide as the switch, at its length, and stands beside it, sharing the
+// diffusion on `node` (see "A dummy switch is a device of the schematic,
+// ..." in ic/ledare/docs/decisions/schematics.md).
+message DummySwitch {
+  string dummy = 1;
+  string switch = 2;
+  string node = 3;
+  // The dummy's width, its fingers' times their number and its
+  // multiplier, as a fraction of the switch's, in lowest terms.
+  int64 numerator = 4;
+  int64 denominator = 5;
 }
 
 // A net whose signal is sensitive to capacitive injection. Classification

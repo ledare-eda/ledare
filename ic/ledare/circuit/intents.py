@@ -49,6 +49,26 @@ def classified_nets(
     )
 
 
+def complements(module: circuit_pb2.Module) -> dict[str, str]:
+    """Each clock port of `module` whose complement its ports state, either
+    port or both (`Port.complement`), with that complement: both ways, so
+    that clk's is clkb where clkb names clk. Validation refuses ports that
+    state more (circuit/validate.py)."""
+    found: dict[str, str] = {}
+    for port in module.ports:
+        if port.complement:
+            found[port.name] = port.complement
+            found.setdefault(port.complement, port.name)
+    return found
+
+
+def ratio(value: circuit_pb2.DummySwitch) -> str:
+    """A dummy switch's ratio as text: "1/2", or "2" for a whole one."""
+    if value.denominator == 1:
+        return str(value.numerator)
+    return f"{value.numerator}/{value.denominator}"
+
+
 def matched_members(module: circuit_pb2.Module) -> frozenset[str]:
     """The members of `module`'s matched groups, devices or instances, by
     name: of every group, whatever its level or intents. The rows and the

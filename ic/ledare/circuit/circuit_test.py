@@ -1,4 +1,5 @@
-"""Tests for canonical form, hashing and validation of circuits."""
+"""Tests for canonical form, hashing and validation of circuits, and for
+the circuit's intents (intents.py)."""
 
 from __future__ import annotations
 
@@ -10,14 +11,25 @@ from google.protobuf import text_format
 from python.runfiles import runfiles
 
 from ic.ledare.circuit import canonical, circuit_pb2, devices, validate
+from ic.ledare.circuit import intents as circuit_intents
+
+
+def _load(name: str) -> circuit_pb2.Package:
+    """The golden testdata/`name`.txtpb."""
+    files = runfiles.Create()
+    assert files is not None
+    path = files.Rlocation(f"_main/ic/ledare/circuit/testdata/{name}.txtpb")
+    assert path is not None
+    return text_format.Parse(Path(path).read_text(), circuit_pb2.Package())
 
 
 def _load_inverter() -> circuit_pb2.Package:
-    files = runfiles.Create()
-    assert files is not None
-    path = files.Rlocation("_main/ic/ledare/circuit/testdata/inverter.txtpb")
-    assert path is not None
-    return text_format.Parse(Path(path).read_text(), circuit_pb2.Package())
+    return _load("inverter")
+
+
+def _load_switch() -> circuit_pb2.Package:
+    """A clocked switch M1 and its dummy switch MD1, of module "switch"."""
+    return _load("dummy_switch")
 
 
 def _module(package: circuit_pb2.Package, name: str) -> circuit_pb2.Module:
@@ -28,10 +40,19 @@ def _device(module: circuit_pb2.Module, name: str) -> circuit_pb2.Device:
     return next(device for device in module.netlist.devices if device.name == name)
 
 
+def _mosfet(module: circuit_pb2.Module, name: str) -> circuit_pb2.Mosfet:
+    return _device(module, name).mosfet
+
+
+def _port(module: circuit_pb2.Module, name: str) -> circuit_pb2.Port:
+    return next(port for port in module.ports if port.name == name)
+
+
 class CanonicalTest(unittest.TestCase):
-    def test_golden_file_is_canonical(self) -> None:
-        package = _load_inverter()
-        self.assertEqual(canonical.canonicalize(package), package)
+    def test_golden_files_are_canonical(self) -> None:
+        for package in (_load_inverter(), _load_switch()):
+            with self.subTest(package.top):
+                self.assertEqual(canonical.canonicalize(package), package)
 
     def test_hash_ignores_order(self) -> None:
         package = _load_inverter()
@@ -86,6 +107,32 @@ class CanonicalTest(unittest.TestCase):
             canonical.module_hash(package, "inverter_tb"),
         )
 
+    def test_module_hash_depends_on_a_ports_complement(self) -> None:
+        package = _load_switch()
+        unstated = circuit_pb2.Package()
+        unstated.CopyFrom(package)
+        _port(_module(unstated, "switch"), "clkb").ClearField("complement")
+        self.assertNotEqual(
+            canonical.module_hash(unstated, "switch"),
+            canonical.module_hash(package, "switch"),
+        )
+
+    def test_a_dummy_switch_comes_through_unchanged(self) -> None:
+        """Canonical form keeps a dummy switch as stated, MD1 the dummy of
+        M1, though it sorts a pair's two names, and keeps one of two
+        statements that are the same."""
+        twice = _load_switch()
+        intents = _module(twice, "switch").netlist.intents
+        intents.add().CopyFrom(intents[0])
+        module = _module(canonical.canonicalize(twice), "switch")
+        (intent,) = module.netlist.intents
+        self.assertEqual(
+            intent.dummy_switch,
+            circuit_pb2.DummySwitch(
+                dummy="MD1", switch="M1", node="y", numerator=1, denominator=2
+            ),
+        )
+
     def test_closure_contains_only_reachable_modules(self) -> None:
         package = _load_inverter()
         closure = canonical.closure(package, "inverter")
@@ -108,6 +155,30 @@ class DevicesTest(unittest.TestCase):
         )
 
 
+class IntentsTest(unittest.TestCase):
+    def test_complements_are_both_ways(self) -> None:
+        """Either clock port states its complement, or both, each naming
+        the other: clk's is clkb, and clkb's clk, whichever states it."""
+        for clk, clkb in (("", "clk"), ("clkb", ""), ("clkb", "clk")):
+            module = _module(_load_switch(), "switch")
+            _port(module, "clk").complement = clk
+            _port(module, "clkb").complement = clkb
+            with self.subTest(clk=clk, clkb=clkb):
+                self.assertEqual(
+                    circuit_intents.complements(module),
+                    {"clk": "clkb", "clkb": "clk"},
+                )
+        inverter = _module(_load_inverter(), "inverter")
+        self.assertEqual(circuit_intents.complements(inverter), {})
+
+    def test_a_dummy_switchs_ratio_as_text(self) -> None:
+        for numerator, denominator, text in ((1, 2, "1/2"), (2, 1, "2")):
+            value = circuit_pb2.DummySwitch(
+                numerator=numerator, denominator=denominator
+            )
+            self.assertEqual(circuit_intents.ratio(value), text)
+
+
 class ValidateTest(unittest.TestCase):
     def assert_problem(
         self, mutate: Callable[[circuit_pb2.Package], None], expected: str
@@ -120,8 +191,10 @@ class ValidateTest(unittest.TestCase):
             f"expected a problem containing {expected!r}, got {found}",
         )
 
-    def test_golden_file_is_valid(self) -> None:
-        validate.validate(_load_inverter())
+    def test_golden_files_are_valid(self) -> None:
+        for package in (_load_inverter(), _load_switch()):
+            with self.subTest(package.top):
+                self.assertEqual(validate.problems(package), [])
 
     def test_validate_raises(self) -> None:
         package = _load_inverter()
@@ -822,6 +895,370 @@ class FloatingGatesTest(unittest.TestCase):
         bench.netlist.nets.append("n")
         bench.netlist.devices.append(_nmos("M1", "out", "n", "gnd", b="gnd"))
         self.assertEqual(validate.problems(package), [])
+
+
+# Where validation names the golden's dummy switch.
+_MD1 = "switch: dummy switch MD1 of M1 on y"
+
+
+def _dummy_switch(module: circuit_pb2.Module) -> circuit_pb2.DummySwitch:
+    """The first dummy switch of `module`: in the golden, MD1's."""
+    return module.netlist.intents[0].dummy_switch
+
+
+def _copy(module: circuit_pb2.Module, device: str, name: str) -> circuit_pb2.Mosfet:
+    """Adds `name` to `module`, a copy of its MOSFET `device`, and returns
+    the copy's MOSFET."""
+    added = module.netlist.devices.add()
+    added.CopyFrom(_device(module, device))
+    added.name = name
+    return added.mosfet
+
+
+def _state(module: circuit_pb2.Module, **fields: str) -> None:
+    """Adds a dummy switch to `module`, MD1's with `fields`."""
+    added = module.netlist.intents.add().dummy_switch
+    added.CopyFrom(_dummy_switch(module))
+    for field, value in fields.items():
+        setattr(added, field, value)
+
+
+def _clock(module: circuit_pb2.Module, name: str) -> None:
+    """Adds to `module` a clock port `name`, with its net."""
+    module.ports.add(
+        name=name, direction=circuit_pb2.Port.INPUT, role=circuit_pb2.Port.CLOCK
+    )
+    module.netlist.nets.append(name)
+
+
+class DummySwitchTest(unittest.TestCase):
+    """Validation of a dummy switch (`DummySwitch` in circuit.proto) and of
+    the clocks' complements that it reads (`Port.complement`), on the
+    golden testdata/dummy_switch.txtpb: M1, an NMOS switch of two fingers
+    1 um wide from y to a, clocked by clk; and MD1, its dummy switch on y,
+    half as wide, one finger 1 um wide, its gate on clkb, which states clk
+    as its complement. The golden is valid; each case edits it and expects
+    its problems, and no others."""
+
+    def problems(self, edit: Callable[[circuit_pb2.Module], None]) -> list[str]:
+        """The problems of the golden, its module edited by `edit`."""
+        package = _load_switch()
+        edit(_module(package, "switch"))
+        return validate.problems(package)
+
+    def test_a_ratio_is_a_positive_fraction_in_lowest_terms(self) -> None:
+        # A circuit that no statement made, as one read from a file may be.
+        for numerator, denominator, problem in (
+            (0, 1, "its ratio, 0, isn't positive"),
+            (-1, 2, "its ratio, -1/2, isn't positive"),
+            (1, 0, "its ratio, 1/0, isn't positive"),
+            (2, 4, "its ratio, 2/4, isn't in lowest terms"),
+        ):
+
+            def edit(module: circuit_pb2.Module) -> None:
+                stated = _dummy_switch(module)
+                stated.numerator, stated.denominator = numerator, denominator
+
+            with self.subTest(problem):
+                self.assertEqual(self.problems(edit), [f"{_MD1}: {problem}"])
+
+    def test_a_device_isnt_its_own_dummy_switch(self) -> None:
+        def edit(module: circuit_pb2.Module) -> None:
+            _dummy_switch(module).dummy = "M1"
+
+        self.assertEqual(
+            self.problems(edit),
+            [
+                "switch: dummy switch M1 of M1 on y: a device can't be its own "
+                "dummy switch"
+            ],
+        )
+
+    def test_the_dummy_and_its_switch_are_mosfets_of_the_module(self) -> None:
+        for field in ("dummy", "switch"):
+
+            def unknown(module: circuit_pb2.Module) -> None:
+                setattr(_dummy_switch(module), field, "MX")
+
+            with self.subTest(f"an unknown {field}"):
+                self.assertEqual(
+                    self.problems(unknown), ["switch: intent refers to unknown 'MX'"]
+                )
+
+        def capacitor(module: circuit_pb2.Module) -> None:
+            module.netlist.devices.append(_capacitor("C1", "y", "a"))
+            _dummy_switch(module).switch = "C1"
+
+        self.assertEqual(
+            self.problems(capacitor),
+            [
+                "switch: dummy switch MD1 of C1 on y: the switch C1 is "
+                "pdk_capacitor, not a MOSFET"
+            ],
+        )
+        # An instance is no MOSFET, whatever its module holds.
+        package = _load_switch()
+        package.modules.add(
+            name="dummy",
+            kind=circuit_pb2.Module.MANUFACTURABLE,
+            ports=[circuit_pb2.Port(name=net) for net in ("y", "clkb", "vss")],
+            external_spice=circuit_pb2.ExternalSpice(subckt="dummy"),
+        )
+        module = _module(package, "switch")
+        module.netlist.instances.append(
+            _instance("X1", "dummy", y="y", clkb="clkb", vss="vss")
+        )
+        _dummy_switch(module).dummy = "X1"
+        self.assertEqual(
+            validate.problems(package),
+            [
+                "switch: dummy switch X1 of M1 on y: the dummy X1 is an instance, "
+                "not a MOSFET"
+            ],
+        )
+
+    def test_the_dummy_is_of_its_switchs_polarity_cell_length_and_bulk(
+        self,
+    ) -> None:
+        thick = "sky130_fd_pr__nfet_g5v0d10v5"
+        for fields, differences in (
+            ({"polarity": circuit_pb2.PMOS}, "polarity PMOS (MD1) and NMOS (M1)"),
+            # A thick-oxide dummy beside a core switch.
+            (
+                {"cell": thick},
+                f"cell {thick} (MD1) and sky130_fd_pr__nfet_01v8 (M1)",
+            ),
+            ({"length_nm": 500}, "length 500 nm (MD1) and 150 nm (M1)"),
+            ({"b": "a"}, "bulk a (MD1) and vss (M1)"),
+            (
+                {"length_nm": 500, "b": "a"},
+                "length 500 nm (MD1) and 150 nm (M1); bulk a (MD1) and vss (M1)",
+            ),
+        ):
+
+            def edit(module: circuit_pb2.Module) -> None:
+                for field, value in fields.items():
+                    setattr(_mosfet(module, "MD1"), field, value)
+
+            with self.subTest(differences):
+                self.assertEqual(
+                    self.problems(edit),
+                    [f"{_MD1}: the dummy and its switch differ in {differences}"],
+                )
+
+    def test_the_node_is_the_switchs_drain_or_source(self) -> None:
+        def elsewhere(module: circuit_pb2.Module) -> None:
+            module.netlist.nets.append("n")
+            dummy = _mosfet(module, "MD1")
+            dummy.d = dummy.s = "n"
+            _dummy_switch(module).node = "n"
+
+        self.assertEqual(
+            self.problems(elsewhere),
+            [
+                "switch: dummy switch MD1 of M1 on n: n is neither the switch's "
+                "drain, y, nor its source, a"
+            ],
+        )
+
+        def source(module: circuit_pb2.Module) -> None:
+            dummy = _mosfet(module, "MD1")
+            dummy.d = dummy.s = "a"
+            _dummy_switch(module).node = "a"
+
+        self.assertEqual(self.problems(source), [])
+
+    def test_the_dummys_drain_and_source_are_on_the_node(self) -> None:
+        for terminal, nets in (("d", "a and y"), ("s", "y and a")):
+
+            def edit(module: circuit_pb2.Module) -> None:
+                setattr(_mosfet(module, "MD1"), terminal, "a")
+
+            with self.subTest(terminal):
+                self.assertEqual(
+                    self.problems(edit),
+                    [
+                        f"{_MD1}: the dummy's drain and source are on {nets}, not "
+                        "both on y"
+                    ],
+                )
+
+    def test_the_node_is_no_supply_or_ground(self) -> None:
+        def ground(module: circuit_pb2.Module) -> None:
+            _mosfet(module, "M1").s = "vss"
+            dummy = _mosfet(module, "MD1")
+            dummy.d = dummy.s = "vss"
+            _dummy_switch(module).node = "vss"
+
+        def supply(module: circuit_pb2.Module) -> None:
+            _port(module, "a").role = circuit_pb2.Port.SUPPLY
+            dummy = _mosfet(module, "MD1")
+            dummy.d = dummy.s = "a"
+            _dummy_switch(module).node = "a"
+
+        for net, edit in (("vss", ground), ("a", supply)):
+            with self.subTest(net):
+                self.assertEqual(
+                    self.problems(edit),
+                    [
+                        f"switch: dummy switch MD1 of M1 on {net}: {net} is a "
+                        "supply or ground, which a switch injects no charge into"
+                    ],
+                )
+
+    def test_the_switch_is_clocked_by_a_port_that_states_a_complement(
+        self,
+    ) -> None:
+        def signal(module: circuit_pb2.Module) -> None:
+            _mosfet(module, "M1").g = "a"
+
+        def internal(module: circuit_pb2.Module) -> None:
+            # A buffered clock, as a net of the module's own.
+            module.netlist.nets.append("clk_buf")
+            _mosfet(module, "M1").g = "clk_buf"
+
+        def unstated(module: circuit_pb2.Module) -> None:
+            _port(module, "clkb").ClearField("complement")
+
+        for edit, problem in (
+            (signal, "the switch's gate is on a, which is no clock port"),
+            (internal, "the switch's gate is on clk_buf, which is no clock port"),
+            (
+                unstated,
+                "the switch's clock, clk, has no complement: a clock port "
+                "states it (clock(..., complement=...))",
+            ),
+        ):
+            with self.subTest(problem):
+                self.assertEqual(self.problems(edit), [f"{_MD1}: {problem}"])
+
+    def test_the_dummys_gate_is_on_the_complement_of_the_switchs_clock(
+        self,
+    ) -> None:
+        def edit(module: circuit_pb2.Module) -> None:
+            _mosfet(module, "MD1").g = "clk"
+
+        self.assertEqual(
+            self.problems(edit),
+            [
+                f"{_MD1}: the dummy's gate is on clk, not on clkb, the complement "
+                "of the switch's clock, clk"
+            ],
+        )
+
+    def test_the_dummy_is_its_ratio_of_the_switchs_width(self) -> None:
+        def quarter(module: circuit_pb2.Module) -> None:
+            _dummy_switch(module).denominator = 4
+
+        self.assertEqual(
+            self.problems(quarter),
+            [f"{_MD1}: the dummy is 1000 nm wide, not 1/4 of the switch's 2000 nm"],
+        )
+
+        def multiplied(module: circuit_pb2.Module) -> None:
+            # Half of M1's 2 um is one finger 500 nm wide, twice over.
+            dummy = _mosfet(module, "MD1")
+            dummy.finger_width_nm, dummy.multiplier = 500, 2
+
+        def wider(module: circuit_pb2.Module) -> None:
+            # Twice as wide, as a dummy that takes other devices' charge
+            # too.
+            _mosfet(module, "MD1").fingers = 4
+            stated = _dummy_switch(module)
+            stated.numerator, stated.denominator = 2, 1
+
+        for edit in (multiplied, wider):
+            with self.subTest(edit.__name__):
+                self.assertEqual(self.problems(edit), [])
+
+    def test_a_device_is_the_dummy_switch_of_one_switch_on_one_node(self) -> None:
+        def two_switches(module: circuit_pb2.Module) -> None:
+            _copy(module, "M1", "M2")
+            _state(module, switch="M2")
+
+        self.assertEqual(
+            self.problems(two_switches),
+            [
+                "switch: MD1 is stated a dummy switch 2 times (of M1 on y, 1/2 as "
+                "wide; of M2 on y, 1/2 as wide); a device is the dummy switch of "
+                "one switch on one node"
+            ],
+        )
+
+        def two_dummies(module: circuit_pb2.Module) -> None:
+            _copy(module, "MD1", "MD2")
+            _state(module, dummy="MD2")
+
+        self.assertEqual(
+            self.problems(two_dummies),
+            [
+                "switch: M1 has 2 dummy switches on y (MD1, MD2); a switch has "
+                "one on each of its nodes"
+            ],
+        )
+
+        def both_nodes(module: circuit_pb2.Module) -> None:
+            dummy = _copy(module, "MD1", "MD2")
+            dummy.d = dummy.s = "a"
+            _state(module, dummy="MD2", node="a")
+
+        self.assertEqual(self.problems(both_nodes), [])
+
+    def test_a_complement_is_another_clock_port_that_states_no_other(
+        self,
+    ) -> None:
+        # Each case adds a third clock port, clkc, and most state its
+        # complement on it, so that clk's stays clkb, as MD1's gate needs.
+        for port, complement, problem in (
+            ("a", "y", "port a states y as its complement, but is no clock port"),
+            (
+                "clkc",
+                "clkc",
+                "port clkc states clkc as its complement: a clock can't be its "
+                "own complement",
+            ),
+            (
+                "clkc",
+                "nope",
+                "port clkc states nope as its complement, which is no port of "
+                "the module",
+            ),
+            (
+                "clkc",
+                "a",
+                "port clkc states a as its complement, which is no clock port",
+            ),
+            (
+                "clkc",
+                "clkb",
+                "port clkc states clkb as its complement, but clkb states clk as "
+                "its own",
+            ),
+            (
+                "clkc",
+                "clk",
+                "ports clkb and clkc both state clk as their complement; a clock "
+                "has one complement",
+            ),
+        ):
+
+            def edit(module: circuit_pb2.Module) -> None:
+                _clock(module, "clkc")
+                _port(module, port).complement = complement
+
+            with self.subTest(problem):
+                self.assertEqual(self.problems(edit), [f"switch: {problem}"])
+
+    def test_either_clock_port_states_the_complement_or_both(self) -> None:
+        # The golden's clkb states it; here clk does, or both.
+        for clk, clkb in (("clkb", ""), ("clkb", "clk")):
+
+            def edit(module: circuit_pb2.Module) -> None:
+                _port(module, "clk").complement = clk
+                _port(module, "clkb").complement = clkb
+
+            with self.subTest(clk=clk, clkb=clkb):
+                self.assertEqual(self.problems(edit), [])
 
 
 if __name__ == "__main__":

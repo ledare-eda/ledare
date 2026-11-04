@@ -111,12 +111,13 @@ The same spec runs before and after layout, on each supported PDK:
   current plus 10 %. `ibias` stays at least 0.4 V below the supply.
   The current budget includes the reference, both outputs and `vdd`;
   external decoder power is outside it. The nonrecovering control
-  drivers' supply energy, including the dummy switch's `vdd` gate,
-  is measured separately over each complete transition, counting
-  charging without credit for discharge returned to ground. Its fixed
-  ceiling is one extra 5 µA branch over the 1 µs period at nominal
-  supply: 9 pJ on SKY130 and 16.5 pJ on GF180MCU. This is an explicit
-  example budget; increasing a variant's bias cannot increase it.
+  drivers' supply energy, including that of MD's `vdd` gate, the
+  dummy LSB's switch, is measured separately over each complete
+  transition, counting charging without credit for discharge returned
+  to ground. Its fixed ceiling is one extra 5 µA branch over the 1 µs
+  period at nominal supply: 9 pJ on SKY130 and 16.5 pJ on GF180MCU.
+  This is an explicit example budget; increasing a variant's bias
+  cannot increase it.
 
 The selected error allocation is 0.05 LSB systematic, 0.25 LSB random
 at three sigma, 0.025 LSB from each of two gradients and 0.05 LSB at

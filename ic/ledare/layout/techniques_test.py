@@ -2,7 +2,10 @@
 (`techniques`): the dummies at the rows' ends, on rows placed with them
 and without, against their declarations and against others that state
 other dummies, and on shapes changed to break it; that `Layout.finish`
-runs that check; and what a shield's check reads as a column."""
+runs that check; what a shield's check reads as a column; and that a
+schematic's dummy switches stand beside their switches, in rows that put
+them there and in rows that don't, on shapes changed to break it, and
+that `Layout.finish` runs that check."""
 
 from __future__ import annotations
 
@@ -11,7 +14,7 @@ import functools
 import unittest
 
 from ic.ledare.circuit import circuit_pb2
-from ic.ledare.layout import techniques
+from ic.ledare.layout import fingers, techniques
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import (
@@ -23,6 +26,7 @@ from ic.ledare.layout.layout import (
     row,
     tap,
 )
+from ic.ledare.layout.routing.pictures import dummy_switch_cases
 from ic.ledare.layout.rows import testing
 from ic.ledare.layout.rows.declarations import CellRow, Taps, Transistors
 from ic.ledare.layout.signoff.tap_distance_testing import fixture_pdk
@@ -308,6 +312,143 @@ def _part(pdk: Pdk, m: circuit_pb2.Mosfet) -> Part:
         fingers=m.fingers,
         multiplier=m.multiplier,
     )
+
+
+class DummySwitchesTest(unittest.TestCase):
+    """A dummy switch stands beside its switch, sharing the diffusion of
+    its node (`stray_dummy_switches`), on dummy_switch_cases.py's switch:
+    M1 from a to y, and MD1, its dummy switch on y."""
+
+    def statements(self, layout: Layout) -> list[circuit_pb2.DummySwitch]:
+        return [
+            i.dummy_switch
+            for i in layout.schematic.module.netlist.intents
+            if i.HasField("dummy_switch")
+        ]
+
+    def stray(self, layout: Layout, shapes: list[Shape] | None = None) -> list[str]:
+        return techniques.stray_dummy_switches(
+            layout.cell.shapes if shapes is None else shapes,
+            self.statements(layout),
+            layout._mosfets(),
+        )
+
+    def test_a_dummy_switch_beside_its_switch(self) -> None:
+        for name in testing.PDKS:
+            with self.subTest(pdk=name):
+                pdk = _tech(name).pdk
+                layout = Layout(dummy_switch_cases.switch(pdk), pdk)
+                dummy_switch_cases.place(layout)
+                self.assertEqual(self.stray(layout), [])
+
+    def test_a_dummy_switch_of_two_fingers_beside_its_switch(self) -> None:
+        """MD1's two fingers, one beside M1's and the other beside that,
+        across y: one group, beside the switch."""
+        for name in testing.PDKS:
+            with self.subTest(pdk=name):
+                pdk = _tech(name).pdk
+                layout = Layout(dummy_switch_cases.switch(pdk, fingers=4), pdk)
+                dummy_switch_cases.place(layout)
+                self.assertEqual(self.stray(layout), [])
+
+    def test_a_dummy_switch_in_a_row_of_its_own(self) -> None:
+        """MD1 in a row of its own, M1 in another: finish refuses it, the
+        rows unrouted, for that as for the pins."""
+        pdk = _tech("sky130A").pdk
+        layout = Layout(dummy_switch_cases.switch(pdk), pdk)
+        layout.place_rows(
+            row("MD1", name="dummy", sd="down"),
+            tap("vss", name="vss"),
+            row("M1", name="switch", sd="up"),
+        )
+        (problem,) = self.stray(layout)
+        self.assertRegex(
+            problem,
+            r"^MD1, the dummy switch of M1 on y: its finger at \(-?[0-9.]+, "
+            r"-?[0-9.]+\) um is beside no finger of M1 with diffusion of y between "
+            r"them$",
+        )
+        with self.assertRaisesRegex(LayoutError, "MD1, the dummy switch of M1 on y"):
+            layout.finish()
+
+    def test_each_group_of_a_dummy_switchs_fingers(self) -> None:
+        """MD1 of two fingers, one in each of two rows: beside M1 in both,
+        or in one, where the other finger stands apart."""
+        pdk = _tech("gf180mcuD").pdk
+        block = dummy_switch_cases.switch(pdk, fingers=4)
+        layout = Layout(block, pdk)
+        layout.place_rows(
+            row("MD1 M1", name="upper", sd="down"),
+            tap("vss", name="vss"),
+            row("MD1 M1", name="lower", sd="up"),
+        )
+        self.assertEqual(self.stray(layout), [])
+        layout = Layout(block, pdk)
+        layout.place_rows(
+            row("MD1 M1", name="upper", sd="down"),
+            tap("vss", name="vss"),
+            row("MD1", name="lower", sd="up"),
+        )
+        (problem,) = self.stray(layout)
+        self.assertIn("its finger at (", problem)
+
+    def test_shapes_changed_to_break_it(self) -> None:
+        """With a gap across the diffusion that MD1 shares with M1, MD1's
+        finger is beside none of M1's; without its finger, MD1 has none in
+        the cell."""
+        pdk = _tech("gf180mcuD").pdk
+        layout = Layout(dummy_switch_cases.switch(pdk), pdk)
+        dummy_switch_cases.place(layout)
+        found = fingers.channels(layout.cell.shapes, layout._mosfets())
+        (dummy,) = [c for d, c in found if d == "MD1"]
+        switch = [c for d, c in found if d == "M1"]
+        shared = [
+            s
+            for s in layout.cell.shapes
+            if s.layer == "diff"
+            and s.net == "y"
+            and s.rect.touches(dummy)
+            and any(s.rect.touches(c) for c in switch)
+        ]
+        self.assertTrue(shared)
+        # The shared region cut in two, a gap between its halves: each
+        # finger still has y beside it, but none joins them.
+        cut = []
+        for s in shared:
+            middle = (s.rect.x0 + s.rect.x1) // 2
+            cut += [
+                Shape("diff", Rect(s.rect.x0, s.rect.y0, middle - 5, s.rect.y1), "y"),
+                Shape("diff", Rect(middle + 5, s.rect.y0, s.rect.x1, s.rect.y1), "y"),
+            ]
+        apart = [s for s in layout.cell.shapes if s not in shared] + cut
+        self.assertRegex(self.stray(layout, apart)[0], "beside no finger of M1")
+        without = [s for s in layout.cell.shapes if s.rect != dummy]
+        self.assertEqual(
+            self.stray(layout, without),
+            [
+                "MD1, the dummy switch of M1 on y: MD1 has no fingers in the cell, "
+                "so the dummy stands beside no finger of its switch"
+            ],
+        )
+
+    def test_fingers_one_above_the_other(self) -> None:
+        """Gates along x, as a block may draw them: MD1's finger below M1's,
+        the region on y between them, or apart, with none."""
+        pdk = _tech("gf180mcuD").pdk
+        layout = Layout(dummy_switch_cases.switch(pdk), pdk)
+
+        def finger(y: int, gate: str, below: str, above: str) -> list[Shape]:
+            return [
+                Shape("diff", Rect(0, y, 1000, y + 280)),
+                Shape("poly", Rect(-200, y, 1200, y + 280), gate),
+                Shape("diff", Rect(0, y - 500, 1000, y), below),
+                Shape("diff", Rect(0, y + 280, 1000, y + 780), above),
+            ]
+
+        beside = finger(0, "clkb", "y", "y") + finger(780, "clk", "y", "a")
+        self.assertEqual(self.stray(layout, beside), [])
+        apart = finger(0, "clkb", "y", "y") + finger(2000, "clk", "y", "a")
+        self.assertRegex(self.stray(layout, apart)[0], "beside no finger of M1")
 
 
 class ColumnsTest(unittest.TestCase):

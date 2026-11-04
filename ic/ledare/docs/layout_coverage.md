@@ -163,6 +163,7 @@ Checks used below:
 | Shared diffusion and stacked devices | Neighbours on one net share a source or drain (series stacks, a latch beside its reset switch), for less junction and area | Native placement retains automatic end sharing for same-width adjacent finger groups whose facing nets can join. Unequal widths still leave a gap; no stepped diffusion or explicit sharing/flip constraint. | partly: library | finish/LVS check connectivity; post sees the junctions as drawn. LVS does not check junction area/perimeter. | [Finger planning][planning]; [MOS drawing][mos] |
 | Fingers with the drains inside | A wide device split into fingers with its fast or sensitive terminal (usually the drain) in the inner regions, for less junction on it | Finger count is schematic data; which terminal occupies a group’s outer ends still follows from diffusion sharing, without a public end-selection choice. | partly: library | post sees the junction cost; LVS permits source/drain interchange. | [Finger planning][planning]; [MOS drawing][mos] |
 | Gate contacts | Gates contacted often enough, and at both ends of wide fingers, that their resistance costs neither speed nor noise | Native drawing contacts a poly head along one side of each finger group/run. No double-ended gate contact or selectable contact density. | partly: library, model | Extraction sees heads and contacts, but not distributed gate resistance along a channel; `rgatemod` remains zero on both PDKs. | [MOS drawing][mos]; [model gaps][model-gaps] |
+| Dummy switches | A clocked switch's charge injection and clock feedthrough cancelled by a device on its node, gated by the opposite clock, which takes back as it turns on the charge that the switch pushes into the node as it turns off | `DummySwitch(dummy, switch=, node=, ratio=)` in the schematic; a clock port states its complement (`clock("clkb", complement="clk")`); `dummy_switch_size` gives the dummy's size from its switch's; a block's parameters choose it with a `ledare.Ratio` field of its own. Rows place it beside its switch as any device, sharing diffusion where their fingers are of one width. | partly: library | Validation holds the nets, the clocks and the width against the stated ratio; finish checks that each group of its fingers shares its node's diffusion with a finger of its switch; pre- and post-layout simulation measure what it cancels. A dummy whose fingers are narrower than its switch's can't share that diffusion in a row. | [Dummy switches][dummy-switches] |
 
 ## Routing
 
@@ -430,6 +431,7 @@ automatic router on the authored-routing API are not implemented.
 [hierarchy]: layout.md#blocks-of-blocks
 [abutment]: layout.md#cells-that-abut-their-neighbours
 [intents]: intents.md
+[dummy-switches]: intents.md#dummy-switches
 [sensitive]: intents.md#sensitive-nets-and-aggressors
 [gradients]: decisions/specs.md#gradients
 [verification-deferred]: decisions/verification.md#deferred

@@ -2227,9 +2227,12 @@ class Layout:
     def finish(self) -> Cell:
         """The finished layout, after checking that it has every device,
         block and port of the schematic, that each module has one layout
-        in its hierarchy, and that its shapes connect as their nets say,
-        each piece of a net reaching a device's terminal or a pin;
-        with the dummies that its rows drew reported in it
+        in its hierarchy, that the techniques that its rows and its
+        routing state are drawn, and the dummy switches that its schematic
+        states beside their switches (`techniques.stray_dummy_switches`),
+        and that its shapes connect as their nets say, each piece of a net
+        reaching a device's terminal or a pin; with the dummies that its
+        rows drew reported in it
         (`Cell.dummies`), each named `dummy1`, `dummy2`, ..., by a
         number that no device or instance of the module has as its
         name."""
@@ -2416,6 +2419,17 @@ class Layout:
             )
             problems += techniques.covered_gates(
                 self.cell.shapes, drawn, covered, self._mosfets()
+            )
+        # The dummy switches that the schematic states, each beside its
+        # switch, whatever drew them.
+        switches = [
+            intent.dummy_switch
+            for intent in self.schematic.module.netlist.intents
+            if intent.HasField("dummy_switch")
+        ]
+        if switches:
+            problems += techniques.stray_dummy_switches(
+                self.cell.shapes, switches, self._mosfets()
             )
         if not problems:
             flat = list(_flattened(self.cell, self.schematic, "", {}))

@@ -4,7 +4,9 @@ state them (`undummied`), and the techniques that authored routing on
 native rows (`Layout.place_rows`), such as a routing picture's, states
 with `Layout.state` (`Shielded`, `Cleared`, `Spaced`, `Widened`,
 `SameMetal`), which `unshielded_columns`, `uncleared_rows`,
-`unspaced_nets`, `narrow_wires` and `covered_gates` check.
+`unspaced_nets`, `narrow_wires` and `covered_gates` check; and that the
+dummy switches that its schematic states stand beside their switches
+(`stray_dummy_switches`).
 
 A technique is chosen by a block's author, an agent or a solver, and the
 library or the lowering draws it by its rules. These checks don't trust
@@ -840,6 +842,108 @@ def narrow_wires(
                     )
                 )
     return problems
+
+
+def stray_dummy_switches(
+    shapes: Collection[Shape],
+    statements: Sequence[circuit_pb2.DummySwitch],
+    mosfets: Mapping[str, circuit_pb2.Mosfet],
+) -> list[str]:
+    """How the dummy switches that a cell's schematic states
+    (`DummySwitch` in ic/ledare/schematic/intents.py) stand apart from
+    their switches, from the cell's own `shapes`: each group of a dummy's
+    fingers, those joined one to the next by diffusion of its node, has a
+    finger beside a finger of its switch, with diffusion of the node
+    between them (`_joined`), as a row draws a dummy that shares that
+    diffusion with its switch; and a dummy or a switch with none of its
+    fingers in the cell. A finger is named by its channel's lower left
+    corner. The fingers are the channels of each device as
+    the fingers' recognition reads them (`fingers.channels`)."""
+    by_device: dict[str, list[Rect]] = {}
+    for device, channel in fingers.channels(shapes, mosfets):
+        by_device.setdefault(device, []).append(channel)
+    regions = [s for s in shapes if s.layer == "diff" and s.net]
+    problems: list[str] = []
+    for statement in statements:
+        where = (
+            f"{statement.dummy}, the dummy switch of {statement.switch} on "
+            f"{statement.node}"
+        )
+        dummies = by_device.get(statement.dummy, [])
+        switches = by_device.get(statement.switch, [])
+        missing = [
+            name
+            for name, found in (
+                (statement.dummy, dummies),
+                (statement.switch, switches),
+            )
+            if not found
+        ]
+        if missing:
+            problems.append(
+                f"{where}: {' and '.join(missing)} {'has' if len(missing) == 1 else 'have'}"
+                " no fingers in the cell, so the dummy stands beside no finger of "
+                "its switch"
+            )
+            continue
+        node = [r.rect for r in regions if r.net == statement.node]
+        for group in _groups(dummies, node):
+            if any(_joined(d, s, node) for d in group for s in switches):
+                continue
+            at = ", ".join(f"({_um(c.x0)}, {_um(c.y0)})" for c in group)
+            fingers_ = "finger" if len(group) == 1 else "fingers"
+            problems.append(
+                f"{where}: its {fingers_} at {at} um "
+                f"{'is' if len(group) == 1 else 'are'} beside no finger of "
+                f"{statement.switch} with diffusion of {statement.node} between them"
+            )
+    return problems
+
+
+def _groups(channels: Sequence[Rect], diffusion: Collection[Rect]) -> list[list[Rect]]:
+    """`channels`, grouped where diffusion of `diffusion` joins one to the
+    next (`_joined`), each group from the left, the groups from the bottom
+    left."""
+    ordered = sorted(channels, key=lambda r: (r.y0, r.x0))
+    parent = list(range(len(ordered)))
+
+    def find(i: int) -> int:
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    for i, a in enumerate(ordered):
+        for j in range(i):
+            if _joined(a, ordered[j], diffusion):
+                parent[find(i)] = find(j)
+    groups: dict[int, list[Rect]] = {}
+    for i, channel in enumerate(ordered):
+        groups.setdefault(find(i), []).append(channel)
+    return list(groups.values())
+
+
+def _joined(a: Rect, b: Rect, diffusion: Collection[Rect]) -> bool:
+    """Whether channels `a` and `b` are neighbours, `diffusion` covering
+    the region between them across the extent that they share: in x for
+    channels side by side, in y for one above the other. A region of one
+    width covers it, and so does one stepped between fingers of two widths,
+    whose narrower part spans the region at the narrower finger's width.
+    A channel between them, which is no diffusion of a net, leaves it
+    uncovered."""
+    if a.x1 <= b.x0 or b.x1 <= a.x0:
+        left, right = (a, b) if a.x1 <= b.x0 else (b, a)
+        y0, y1 = max(a.y0, b.y0), min(a.y1, b.y1)
+        if y0 >= y1 or left.x1 == right.x0:
+            return False
+        return _covered(Rect(left.x1, y0, right.x0, y1), diffusion)
+    if a.y1 <= b.y0 or b.y1 <= a.y0:
+        low, high = (a, b) if a.y1 <= b.y0 else (b, a)
+        x0, x1 = max(a.x0, b.x0), min(a.x1, b.x1)
+        if x0 >= x1 or low.y1 == high.y0:
+            return False
+        return _covered(Rect(x0, low.y1, x1, high.y0), diffusion)
+    return False
 
 
 def gates(

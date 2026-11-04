@@ -1,0 +1,16 @@
+# proto-file: ic/ledare/layout/golden.proto
+# proto-message: ledare.GoldenFile
+#
+# Golden hashes of what layout code draws, an entry per line: the
+# SHA-256 of the whole drawing and its pins, shapes and other data,
+# facts about it,
+# and the SHA-256 of its rows' description; or why it can't be
+# drawn. Written by
+#   //ic/ledare/layout/routing/pictures:dummy_switches_golden_test
+# After a change to what layout code draws, update every golden
+# file with
+#   bazel run //ic/ledare/layout:golden_update
+# See "Changing what layout code draws" in ic/ledare/docs/layout.md.
+
+entries { name: "gf180mcuD switch" drawn { sha256: "92032bead9a83d87c60a7da4f236412e9f5e386c9eef63da4b583eae74c5b86f" shapes: 96 pins: 5 cells: 1 bbox { x0: -1.65 y0: -0.16 x1: 2.845 y1: 4.145 } description_sha256: "18c436719da1b280cc2a7a0cc67111c96fe6da6f41f44eab0f671d884045e852" pins_sha256: "71f2795bab9aa9a6a88a799855ce3ef729d3b3d0b6b438fab9454c2a5bf51722" shapes_sha256: "86fe539319f6a5e1a887f84c8f116b71f8bc1ba3fb5404f0625693e8fa4cc97b" other_sha256: "99d7b42302b3dde31060f491c226b68a2d31792933c039635c5acb15009a0962" } }
+entries { name: "sky130A switch" drawn { sha256: "5169d3a85c6ffd5aca5fad2e2d7530cb1003de8293e3347a590dda30cbff8377" shapes: 122 pins: 5 cells: 1 bbox { x0: -0.905 y0: -0.125 x1: 2.585 y1: 3.655 } description_sha256: "5a05f58cc46931e2e8a39e4071ebd26c21acfdbf94d5f5a9c167ea885bdad866" pins_sha256: "a4a7a98fe710688722668492c6d2dacf78ec53a8aed381931faaa02a3b108442" shapes_sha256: "9387fd0b49c8544313230530520457237dee7d4b2716ee5abafc2efbe955bb81" other_sha256: "4318f1ed87a7357359039561b54e7a0312e7f3138394b48e829c714cc615c682" } }

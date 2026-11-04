@@ -19,6 +19,7 @@ from ic.ledare.layout.routing.pictures import (
     crossing_cases,
     draw,
     dummy_cases,
+    dummy_switch_cases,
     expand,
     frame_cases,
     landing_cases,
@@ -34,6 +35,7 @@ FAMILIES = (
     "capacitors",
     "crossings",
     "dummies",
+    "dummy_switches",
     "frames",
     "landings",
     "resistors",
@@ -111,6 +113,9 @@ def fixtures(family: str) -> Iterator[Fixture]:
             )
     elif family == "dummies":
         for name, case in dummy_cases.CASES.items():
+            yield Fixture(name, case.block, case.place, partial(_any_pdk, case.routing))
+    elif family == "dummy_switches":
+        for name, case in dummy_switch_cases.CASES.items():
             yield Fixture(name, case.block, case.place, partial(_any_pdk, case.routing))
     elif family == "frames":
         for name, case in frame_cases.CASES.items():

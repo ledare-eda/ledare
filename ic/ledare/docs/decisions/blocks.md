@@ -1658,10 +1658,11 @@ last-excursion and raw-sample checks caught it. A finite input impedance
 defines the receiver boundary without claiming its bandwidth or a
 closed-loop TIA response.
 
-The six controls and the dummy switch's permanently high gate have
-100-ohm drivers. Their supply cost is charged separately from the 45 µA
-DC current: a nonrecovering driver takes charge from its supply and
-discharges to ground, so signed net charge would understate that cost.
+The six controls and the permanently high gate of MD, the dummy LSB's
+switch, have 100-ohm drivers. Their supply cost is charged separately
+from the 45 µA DC current: a nonrecovering driver takes charge from its
+supply and discharges to ground, so signed net charge would understate
+that cost.
 The fixed energy budget is one extra 5 µA reference branch over the
 1 µs update period at nominal supply, independent of a variant's bias.
 Transient analyses select Gear integration through the public `Tran.method`
