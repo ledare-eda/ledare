@@ -174,6 +174,81 @@ silently dropping unknown victims or missing source metadata (would hide broken
 checks); a plan-global shield axis or routing order (conflicts with explicit
 stacks); implementing routing techniques before their own steps.
 
+**A dummy switch is a device of the schematic that `DummySwitch` names
+with its switch, its node and its ratio; validation holds its nets,
+clocks and width, and `Layout.finish` holds it beside its switch.** A
+dummy switch cancels a clocked switch's charge injection and clock
+feedthrough, as practitioners use it: a MOSFET whose drain and source
+are both on one of the switch's nodes, gated by the complement of the
+switch's clock, takes from that node as it turns on the charge that the
+switch pushes into it as it turns off. The technique and its device are
+a "dummy switch"; "the dummy" stands for one only beside its named
+switch, as the statement's fields and messages pair them ("the dummy and
+its switch"); and it never takes the words of the rows' dummies
+(`row(..., dummies=n)`, `EndDummies`, the matching test's "dummies"),
+whose gates are on the bulk.
+
+- The dummy is simulated before layout and after it, as any device, so
+  the schematic draws it, and the spec's simulations reward it (the
+  voltage check's forward bias, the energy, the kickback).
+  `DummySwitch("MD3", switch="M3", node="fn", ratio=Fraction(1, 2))`
+  states what it is for, expanded into the circuit's `Intent` as
+  `DummySwitch` (circuit.proto), its ratio in lowest terms, so that it
+  names the module as its other content does.
+- The ratio is the dummy's whole width (its fingers' times their number
+  and its multiplier) to its switch's, at one length, stated, never
+  inferred from the sizes and never by default. Half is the textbook's,
+  for a switch whose charge splits evenly between its nodes; the
+  StrongARM's dummies on its internal nodes are twice their switches'
+  width, as they also take the input pair's charge. `dummy_switch_size`
+  gives the dummy's `MosfetSize` from its switch's: the ratio times its
+  fingers, of its width, where that is a whole number, so that the two
+  share diffusion at one width, else as many fingers, each the ratio as
+  wide. A block's parameters choose a dummy switch with a `ledare.Ratio`
+  field of its own, unset for none, which its drawing, intents and rows
+  read as functions of the parameters ("A drawing may be a function of
+  the parameters, ..."), so that a sweep compares the block with and
+  without it, and at other ratios.
+- A clock port states its complement, `clock("clkb", complement="clk")`
+  (`Port.complement`), either port or both, each naming the other, so
+  that "the opposite clock" is something a check reads. The switch's
+  clock and the dummy's are the module's clock ports, which state their
+  role and complement: an internal clock net, such as a buffered or a
+  bootstrapped gate, states neither, so a switch on one is refused. A
+  block that needs one would extend the statement to name its clocks.
+- Validation refuses a ratio that isn't a positive fraction in lowest
+  terms; a dummy or a switch that isn't a MOSFET, or that is the other; a
+  dummy of another polarity, cell, length or bulk than its switch; a
+  node that isn't the switch's drain or source, or that is a supply or
+  ground; a dummy whose drain and source aren't both on the node; a
+  switch whose gate isn't a clock port with a stated complement, or a
+  dummy whose gate isn't on it; a width that isn't the ratio of the
+  switch's; a device stated the dummy of two switches or nodes, and two
+  dummies of one switch on one node. A complement must name another
+  clock port, which names no other, and no two ports name one.
+- `Layout.finish` checks, from the drawn cell, whatever drew it, that
+  each group of a dummy's fingers, those joined one to the next by its
+  node's diffusion, has a finger beside one of its switch's, the region
+  between them of the node's diffusion where both fingers are
+  (`stray_dummy_switches`, layout/techniques.py): so that the dummy's
+  clock edge reaches it when the switch's reaches the switch, and the
+  dummy adds little junction to the node. A dummy that a layout can't
+  put there fails to draw, as an undummied row does.
+
+*Rejected:* a statement in the rows only (the schematic must have the
+device, for the spec to simulate and reward it); a part type for the
+dummy (a part in a drawing can't name its switch); half by rule, or by
+default (the StrongARM's internal nodes need twice; a default would
+decide what the block's author didn't); the dummy's size as a
+`MosfetSize` parameter of its own (a sweep that resized the switch would
+have to resize its dummy too, or be refused); "any other clock port" for
+the opposite clock (weaker as soon as a block has three clocks); a
+dummy switch on an internal clock net (nothing in the circuit says which
+net is a clock and which its complement); a check
+of the dummy's place in the sign-off checks, with a listable shortfall
+(no block would accept a dummy switch apart from its switch: it would
+then state none); naming it after the rows' dummies.
+
 ## Symmetry and matching
 
 **Symmetry is declared in the schematic, as pairs of mirror images.** A

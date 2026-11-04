@@ -25,7 +25,10 @@ py_test(
     name = "circuit_test",
     size = "small",
     srcs = ["circuit_test.py"],
-    data = ["testdata/inverter.txtpb"],
+    data = [
+        "testdata/dummy_switch.txtpb",
+        "testdata/inverter.txtpb",
+    ],
     deps = [
         ":circuit",
         "//ic/ledare/circuit:circuit_py_pb2",

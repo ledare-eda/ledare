@@ -53,16 +53,22 @@ class PortSpec:
     None, where the layout's pins are, at no edge promised. The edge is
     intent, which the
     block's layout must keep (its pins must reach it) and a parent may rely
-    on; it has no effect on simulation."""
+    on; it has no effect on simulation. A clock port may state its
+    `complement`, the clock port that is high while it is low, as a dummy
+    switch's gate is on its switch's clock's (`clock`)."""
 
     name: str
     direction: Direction = circuit_pb2.Port.INOUT
     role: Role = circuit_pb2.Port.SIGNAL
     edge: Edge | None = None
+    complement: str = ""
 
     def proto(self) -> circuit_pb2.Port:
         port = circuit_pb2.Port(
-            name=self.name, direction=self.direction, role=self.role
+            name=self.name,
+            direction=self.direction,
+            role=self.role,
+            complement=self.complement,
         )
         if self.edge is not None:
             if self.edge not in _EDGES:
@@ -101,8 +107,15 @@ def bias(name: str, *, edge: Edge | None = None) -> PortSpec:
     return PortSpec(name, circuit_pb2.Port.INPUT, circuit_pb2.Port.BIAS, edge)
 
 
-def clock(name: str, *, edge: Edge | None = None) -> PortSpec:
-    return PortSpec(name, circuit_pb2.Port.INPUT, circuit_pb2.Port.CLOCK, edge)
+def clock(name: str, *, edge: Edge | None = None, complement: str = "") -> PortSpec:
+    """A clock port; with `complement`, the clock port that is its
+    complement, high while it is low, as `clock("clkb", complement="clk")`
+    states, which the gates of the dummy switches of the switches that it
+    drives are on (`DummySwitch` in intents.py). Either port may state
+    it."""
+    return PortSpec(
+        name, circuit_pb2.Port.INPUT, circuit_pb2.Port.CLOCK, edge, complement
+    )
 
 
 @dataclass(frozen=True)

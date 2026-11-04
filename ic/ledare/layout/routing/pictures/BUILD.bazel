@@ -16,6 +16,7 @@ py_library(
         ":capacitor_cases",
         ":crossing_cases",
         ":dummy_cases",
+        ":dummy_switch_cases",
         ":frame_cases",
         ":landing_cases",
         ":pictures",
@@ -62,6 +63,7 @@ py_library(
         "capacitors",
         "crossings",
         "dummies",
+        "dummy_switches",
         "frames",
         "landings",
         "resistors",
@@ -633,6 +635,59 @@ py_library(
         main = "dummies_check_test.py",
         deps = [
             ":dummy_cases",
+            ":pictures",
+            "//ic/ledare/layout",
+            "//ic/ledare/layout:drc_check",
+            "//ic/ledare/layout:dummies",
+            "//ic/ledare/layout:gds",
+            "//ic/ledare/layout:lvs_check",
+            "//ic/ledare/pdk",
+            "//ic/ledare/pdk:" + pdk,
+            "@rules_python//python/runfiles",
+        ],
+    )
+    for pdk in [
+        "gf180mcuD",
+        "sky130A",
+    ]
+]
+
+# A switch and its dummy switch beside it, drawn from a picture.
+py_library(
+    name = "dummy_switch_cases",
+    testonly = True,
+    srcs = ["dummy_switch_cases.py"],
+    deps = [
+        ":pictures",
+        "//ic/ledare:parameters_py_pb2",
+        "//ic/ledare:units",
+        "//ic/ledare/layout",
+        "//ic/ledare/pdk",
+        "//ic/ledare/schematic",
+    ],
+)
+
+# The check of dummy switches in `Layout.finish`, DRC and LVS of
+# dummy_switch_cases, on each PDK, the dummy switch among the devices that
+# LVS compares. Small: drawing the case, its DRC and its LVS took 3 to 4 s
+# on each PDK at a load of 20 to 30 on 32 cores (2026-11-04).
+[
+    py_test(
+        name = "dummy_switches_check_test_" + pdk,
+        size = "small",
+        srcs = ["dummy_switches_check_test.py"],
+        args = [
+            pdk,
+            "$(rlocationpath //tools/magic)",
+            "$(rlocationpath @eda//:netgen)",
+        ],
+        data = [
+            "//tools/magic",
+            "@eda//:netgen",
+        ],
+        main = "dummy_switches_check_test.py",
+        deps = [
+            ":dummy_switch_cases",
             ":pictures",
             "//ic/ledare/layout",
             "//ic/ledare/layout:drc_check",

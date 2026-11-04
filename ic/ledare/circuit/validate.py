@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import re
 from collections.abc import Iterable
 
@@ -191,6 +192,153 @@ def _check_group(
         problems.append(f"{where} isn't made of one unit: {'; '.join(differences)}")
 
 
+def _width(mosfet: circuit_pb2.Mosfet) -> int:
+    """A MOSFET's whole width in nm: its fingers' times their number and
+    its multiplier."""
+    return mosfet.finger_width_nm * mosfet.fingers * mosfet.multiplier
+
+
+def _check_dummy_switch(
+    module: circuit_pb2.Module, value: circuit_pb2.DummySwitch, problems: list[str]
+) -> None:
+    """The problems of a dummy switch of `module` (`DummySwitch` in
+    circuit.proto): a ratio that isn't a positive fraction in lowest terms;
+    a dummy or a switch that isn't a MOSFET, or that is the other; a dummy
+    of another polarity, cell, length or bulk than its switch's; a node
+    that isn't one of the switch's, or that is a supply or ground; a dummy
+    whose drain and source aren't both on it; a switch whose gate isn't on
+    a clock port with a stated complement, or a dummy whose gate isn't on
+    that complement; and a dummy whose width isn't the ratio of its
+    switch's. Unknown names are left to the caller."""
+    where = (
+        f"{module.name}: dummy switch {value.dummy} of {value.switch} on {value.node}"
+    )
+    ratio = circuit_intents.ratio(value)
+    fraction = value.numerator > 0 and value.denominator > 0
+    if not fraction:
+        problems.append(f"{where}: its ratio, {ratio}, isn't positive")
+    elif math.gcd(value.numerator, value.denominator) != 1:
+        problems.append(f"{where}: its ratio, {ratio}, isn't in lowest terms")
+    if value.dummy == value.switch:
+        problems.append(f"{where}: a device can't be its own dummy switch")
+        return
+    named = {d.name: d for d in module.netlist.devices}
+    instances = {i.name for i in module.netlist.instances}
+    found: dict[str, circuit_pb2.Mosfet] = {}
+    for role, name in (("dummy", value.dummy), ("switch", value.switch)):
+        device = named.get(name)
+        if device is not None and device.WhichOneof("kind") == "mosfet":
+            found[role] = device.mosfet
+        elif device is not None or name in instances:
+            what = "an instance" if device is None else devices.kind(device)
+            problems.append(f"{where}: the {role} {name} is {what}, not a MOSFET")
+    if len(found) < 2:
+        return
+    dummy, switch = found["dummy"], found["switch"]
+    differences = [
+        f"{field} {a} ({value.dummy}) and {b} ({value.switch})"
+        for field, a, b in (
+            (
+                "polarity",
+                circuit_pb2.Polarity.Name(dummy.polarity),
+                circuit_pb2.Polarity.Name(switch.polarity),
+            ),
+            ("cell", dummy.cell, switch.cell),
+            ("length", f"{dummy.length_nm} nm", f"{switch.length_nm} nm"),
+            ("bulk", dummy.b, switch.b),
+        )
+        if a != b
+    ]
+    if differences:
+        problems.append(
+            f"{where}: the dummy and its switch differ in {'; '.join(differences)}"
+        )
+    if value.node not in (switch.d, switch.s):
+        problems.append(
+            f"{where}: {value.node} is neither the switch's drain, {switch.d}, "
+            f"nor its source, {switch.s}"
+        )
+    if dummy.d != value.node or dummy.s != value.node:
+        problems.append(
+            f"{where}: the dummy's drain and source are on {dummy.d} and "
+            f"{dummy.s}, not both on {value.node}"
+        )
+    ports = {p.name: p for p in module.ports}
+    node = ports.get(value.node)
+    if node is not None and node.role in (
+        circuit_pb2.Port.SUPPLY,
+        circuit_pb2.Port.GROUND,
+    ):
+        problems.append(
+            f"{where}: {value.node} is a supply or ground, which a switch "
+            "injects no charge into"
+        )
+    clock = ports.get(switch.g)
+    complements = circuit_intents.complements(module)
+    if clock is None or clock.role != circuit_pb2.Port.CLOCK:
+        problems.append(
+            f"{where}: the switch's gate is on {switch.g}, which is no clock port"
+        )
+    elif switch.g not in complements:
+        problems.append(
+            f"{where}: the switch's clock, {switch.g}, has no complement: a clock "
+            "port states it (clock(..., complement=...))"
+        )
+    elif dummy.g != complements[switch.g]:
+        problems.append(
+            f"{where}: the dummy's gate is on {dummy.g}, not on "
+            f"{complements[switch.g]}, the complement of the switch's clock, "
+            f"{switch.g}"
+        )
+    if (
+        fraction
+        and _width(dummy) * value.denominator != _width(switch) * value.numerator
+    ):
+        problems.append(
+            f"{where}: the dummy is {_width(dummy)} nm wide, not {ratio} of the "
+            f"switch's {_width(switch)} nm"
+        )
+
+
+def _check_complements(module: circuit_pb2.Module, problems: list[str]) -> None:
+    """The problems of the complements that `module`'s ports state
+    (`Port.complement`): of a port that isn't a clock port, a port of its
+    own, another that isn't a clock port or no port of the module, one
+    that states another complement, and one that two ports state, so that
+    each clock has one complement, whichever port states it."""
+    ports = {p.name: p for p in module.ports}
+    naming: dict[str, list[str]] = {}
+    for port in module.ports:
+        if port.complement:
+            naming.setdefault(port.complement, []).append(port.name)
+    for name, by in sorted(naming.items()):
+        if len(by) > 1:
+            problems.append(
+                f"{module.name}: ports {' and '.join(sorted(by))} both state "
+                f"{name} as their complement; a clock has one complement"
+            )
+    for port in module.ports:
+        if not port.complement:
+            continue
+        where = (
+            f"{module.name}: port {port.name} states {port.complement} as its "
+            "complement"
+        )
+        other = ports.get(port.complement)
+        if port.role != circuit_pb2.Port.CLOCK:
+            problems.append(f"{where}, but is no clock port")
+        elif port.complement == port.name:
+            problems.append(f"{where}: a clock can't be its own complement")
+        elif other is None:
+            problems.append(f"{where}, which is no port of the module")
+        elif other.role != circuit_pb2.Port.CLOCK:
+            problems.append(f"{where}, which is no clock port")
+        elif other.complement and other.complement != port.name:
+            problems.append(
+                f"{where}, but {other.name} states {other.complement} as its own"
+            )
+
+
 def _check_netlist(
     module: circuit_pb2.Module,
     modules: dict[str, circuit_pb2.Module],
@@ -266,6 +414,10 @@ def _check_netlist(
 
     members = set(element_names)
     grouped: set[frozenset[str]] = set()
+    # Each dummy switch's dummy, and each switch's node, with the dummies
+    # stated for them.
+    dummies: dict[str, list[str]] = {}
+    switched: dict[tuple[str, str], list[str]] = {}
     for intent in netlist.intents:
         kind = intent.WhichOneof("kind")
         if kind == "match":
@@ -292,6 +444,15 @@ def _check_netlist(
                 for p in module.ports
             ):
                 problems.append(f"{name}: {kind} net {net!r} is a supply or ground")
+        elif kind == "dummy_switch":
+            switch = intent.dummy_switch
+            referenced = [switch.dummy, switch.switch]
+            dummies.setdefault(switch.dummy, []).append(
+                f"of {switch.switch} on {switch.node}, "
+                f"{circuit_intents.ratio(switch)} as wide"
+            )
+            switched.setdefault((switch.switch, switch.node), []).append(switch.dummy)
+            _check_dummy_switch(module, switch, problems)
         elif kind == "mirror_parasitics":
             value = intent.mirror_parasitics
             referenced = []
@@ -321,6 +482,19 @@ def _check_netlist(
         for member in referenced:
             if member not in members:
                 problems.append(f"{name}: intent refers to unknown {member!r}")
+    for dummy, of in sorted(dummies.items()):
+        if len(of) > 1:
+            problems.append(
+                f"{name}: {dummy} is stated a dummy switch {len(of)} times "
+                f"({'; '.join(of)}); a device is the dummy switch of one switch "
+                "on one node"
+            )
+    for (switch_name, node), stated in sorted(switched.items()):
+        if len(stated) > 1:
+            problems.append(
+                f"{name}: {switch_name} has {len(stated)} dummy switches on {node} "
+                f"({', '.join(stated)}); a switch has one on each of its nodes"
+            )
 
 
 def _check_cycles(modules: dict[str, circuit_pb2.Module], problems: list[str]) -> None:
@@ -364,6 +538,7 @@ def problems(package: circuit_pb2.Package) -> list[str]:
             found.append(
                 f"{module.name}: port {duplicate!r} is declared more than once"
             )
+        _check_complements(module, found)
         body = module.WhichOneof("body")
         if body == "netlist":
             _check_netlist(module, modules, found)

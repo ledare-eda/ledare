@@ -89,6 +89,15 @@ native = layout.place_rows(
 * `row("M4 M4 | M4 M4", name="mirror", sd="up", dummies=1)` puts a dummy
   finger at each end of the row's diffusion (each half's outer end, in a
   mirrored row) (see [Dummies](#dummies)).
+* A dummy switch, which cancels a clocked switch's charge injection
+  (`DummySwitch` in the schematic, see
+  [intents.md](intents.md#dummy-switches)), is a device of the schematic,
+  which a row names beside its switch, so that the two share the
+  switch's node: `row("MD11 M11 M9 | M10 M11 MD11", ...)` puts MD11 at
+  the row's outer ends, beside M11's regions on `tail2`. `finish`
+  refuses a layout where a group of a dummy switch's fingers shares no
+  diffusion of its node with a finger of its switch. It is no dummy of
+  `dummies=`: its gate is on a clock, not on the bulk.
 * `resistors("R1 | R2", name="loads")` and `capacitors("CC", name="cc",
   contacts="left")` are rows of the schematic's resistors and of a MIM
   capacitor among the others (see [Resistors and

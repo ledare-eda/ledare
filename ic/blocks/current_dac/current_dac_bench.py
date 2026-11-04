@@ -172,7 +172,8 @@ class CodeTransition:
     final_differential_a: float
     reference_a: float
     # Supply energy of nonrecovering rail-to-rail control drivers,
-    # including the dummy switch's vdd gate, over the full waveform.
+    # including MD's vdd gate, the dummy LSB's switch's, over the full
+    # waveform.
     drive_energy_j: float = 0.0
 
     def __post_init__(self) -> None:

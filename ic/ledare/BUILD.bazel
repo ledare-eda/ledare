@@ -49,6 +49,7 @@ py_test(
     deps = [
         ":units",
         "//ic/ledare:units_py_pb2",
+        "//tools/python:protobuf",
     ],
 )
 

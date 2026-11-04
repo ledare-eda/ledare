@@ -63,3 +63,11 @@ message Area {
 message Angle {
   double degrees = 1;
 }
+
+// An exact fraction, as a block's parameters state a ratio of sizes, such
+// as a dummy switch's width to its switch's, written
+// `{ numerator: 1 denominator: 2 }`.
+message Ratio {
+  int64 numerator = 1;
+  int64 denominator = 2;
+}
