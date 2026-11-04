@@ -1,15 +1,37 @@
 # Proposal: an index of the PDKs' rules, each answered
 
-Status: decided by the user on 2026-11-02, every decision taken by its
-recommendation ([Decisions](#decisions)). The index and Ledare coverage
-test are built, with manual-ID completeness owned by the DRC package's
-ledger; it stays in proposals/ while the chain's last MR updates status.
-Each decision is recorded in decisions/ as the step that
-builds it lands. Its [Steps](#steps) are step 1, which builds the index
-and its test with every row answered as things stand, and then the gaps
-that the index shows, which the user chooses among with the whole list in
-front of them. The rows that the merges since !318 changed are answered
-as of main 2fefead2 ([The inventory](#the-inventory)).
+Status: step 1, the index and Ledare coverage test, is built and merged
+in the !369 to !374 integration chain. The DRC package owns manual-ID
+completeness. Step 2, the gaps in the index, is open. The counts below
+start from the two `*_rules.txtpb` files on main 1c2a367d. They count
+each `rules` entry with `later_steps`, `not_yet`, or an answer containing
+"Not yet". One published ID can have several cases or appear as both
+guidance and a ledger case. A row can name several steps; the outcome
+counts overlap the step counts. This revision assigns DMF.5 to G13 and
+its unheld case to G14, raising gf180mcuD's waiting entries from 117
+on main to 119 here. [Later steps](#later-steps) names the work, and
+each decision is recorded in decisions/ with the MR that builds it.
+
+| PDK | Waiting entries here | Named steps: entries |
+|---|---:|---|
+| sky130A | 26 | D3 22; G4 1; G22 1 |
+| gf180mcuD | 119 | D4 22; G1 1; G2 4; G3 2; G4 4; G5 32; G6 6; G7 2; G9 1; G10 2; G11 1; G12 1; G13 14; G14 9; G15 2; G16 3; G17 3; G18 1; G19 1; G20 4; G21 6; G26 2 |
+
+Three sky130A and nine gf180mcuD outcomes still say "Not yet"
+without naming a model-building step in that outcome. Those counts
+include rows already assigned to steps for other parts. No model step
+is invented here; estimates.md's decision 10 calls for a proposal of
+its own where Ledare lacks a reader.
+
+The user's completion criterion (2026-11-04) is:
+
+> In my view the work we're doing now is not complete until all of the
+> hard PDK rules and all of the PDK recommendations are encoded, except
+> in cases we really can't or it doesn't make sense
+
+We read this as the condition for moving the proposal to
+`proposals/done/`: every rule left out must answer why it cannot be
+done or does not make sense.
 
 The user, on 2026-10-31, having read !317's list "GF180MCU guidelines
 still not held after this change":
@@ -142,10 +164,10 @@ What it proposes, which the user decided by taking each recommendation
 ([Decisions](#decisions)):
 
 - **A guideline that gives no figure is a gap, not "not possible".** A
-  figure of Ledare's fills it, said to be Ledare's: an estimate in
-  estimates.md's form, or, where drawing would read it, a technique that
-  a block states and a check of Ledare's holds, as the matching test's
-  tolerances are
+  figure with a basis fills it. An estimate fills a missing PDK figure;
+  where a PDK's other rule supplies a figure that drawing can read,
+  G13 uses Ledare's reading of it in a default-on technique with a
+  stated opt-out and an independent check. Each result names its basis
   ([Where a PDK gives no figure](#where-a-pdk-gives-no-figure)).
 - **The index in a file of its own per PDK**, `<pdk>_rules.txtpb`, as it
   is another kind of thing than the sign-off file: the PDK's rules by
@@ -364,8 +386,8 @@ presents a figure that it chose as the PDK's":
 So a part is never "not possible" because the PDK gives no figure. A
 guideline that gives none ("better", "slightly bigger", "avoid long"),
 or that asks for a judgement ("if there is a space", "when circuit
-density is not limited"), is a gap that a figure of Ledare's fills, in
-one of the two forms that estimates.md sets:
+density is not limited"), is a gap to answer. Whether drawing reads
+the figure determines how:
 
 - **An estimate**, in `<pdk>_estimates.txtpb`, with its basis and how
   firm it is, on by default, declined or overridden by a block with a
@@ -374,13 +396,43 @@ one of the two forms that estimates.md sets:
   basis (estimates.md, "1. What to check"): another rule's figure of the
   same PDK, another PDK's rule or a rule of thumb, each named as firm as
   it is.
-- **A technique that a block states, and a check of Ledare's that holds
-  it**, where drawing would read the figure, as the matching test's
-  tolerances are (estimates.md, "An estimate never changes what a layout
-  draws"): the relaxed rules of G13, whose figure is 5.3 item 2's 10 %
-  and whose measure of where there is room is Ledare's. The lowering
-  draws so only where a block states it, and never draws a figure of
-  Ledare's by default.
+- **A layout technique, on by default where room allows, with a stated
+  opt-out and an independent check**, where drawing reads the figure.
+  G13 reads the PDK's own 5.3 item 2 range of 10 % to 20 %, chooses its
+  lower end and rounds to the grid. The lowering draws by that reading
+  and the check holds what it draws, as the rows draw and check the tap
+  distance. It does not fill a missing PDK figure with an estimate;
+  G13's check accepts the drawing made by that default.
+
+The estimates.md proposal rules out drawing from a decline or
+override. G13's opt-out is the block's own technique statement. Its
+layout depends on neither a guideline decline nor its parent's
+listing. These constraints come from estimates.md and decisions.md,
+not from a new user decision. Our reading of the user's opt-out words
+follows G8's `single_cuts` precedent (decisions/verification.md, "The
+redundant cuts hold every connection to two cuts ..."): the block
+keeps the least where it states so, and the check still counts those
+findings. The Guidelines line rates Not OK and names the opt-out and
+its reason as "Accepts ... (count): <why>"; those findings do not fail
+the block. A finding covered by neither an opt-out nor a decline
+fails the block. A decline remains Not OK with its reason. Sign-off
+names the relaxed figure as Ledare's reading of the PDK's guideline,
+and DMF.5's end-pad figure as the PDK's own.
+
+The user chose the default on 2026-11-04. "Both" means G13's relaxed
+drawing and end pads:
+
+> On by default for both sounds like the right choice to me.
+> Recommendations in the form of "when circuit density is not limited"
+> sound like things Ledare should enforce by default but make it clear
+> that it's ok to opt out when appropriate.
+
+Their 2026-11-03 end-pad direction was:
+
+> it seems like it would make sense to make Ledare use the wider pads by
+> default, and allow blocks to opt out of them with a "technique". Then,
+> these recommended checks could be silenced either with explicit
+> opt-out, or perhaps by some kind of intent.
 
 A judgement that only the block can make becomes the block's statement,
 which a check of Ledare's holds: which areas are sensitive to fill (G16),
@@ -756,9 +808,14 @@ section 5 gap shows.
   "An estimate never changes what a layout draws"**: the index changes
   no figure and no drawing. A row whose answer would be a looser figure,
   as the duty cycle of a gate's excursions (14.1.4.2), stays "not
-  possible" with estimates.md's reason. A figure of Ledare's that
-  drawing would read, as G13's, is a technique that a block states,
-  held by a check of Ledare's, never an estimate and never a default.
+  possible" with estimates.md's reason. G13 reads the PDK's own 5.3
+  item 2 figure, rounded to the grid; its check holds what the default
+  drawing draws, so the default does not fail it. The block's opt-out
+  is a technique statement, not an estimate decline or override, and
+  a child's layout does not read its parent's listing. The G13 MR
+  must edit decisions.md's "never changes what a layout draws" entry
+  and decisions/pdks_and_tools.md's estimates entries that refuse
+  figures drawing reads. This proposal does not change those decisions.
 - **"Every PDK answers every hazard of `Signoff`, ..." and its restated
   last sentence, "Ledare never presents a figure that it chose as the
   PDK's"** (estimates.md): Ledare chooses a figure where the PDK gives
@@ -914,24 +971,24 @@ is always better to follow certain good practices of layout".
 | SH.8 | No contact on a narrow COMP tab beside a transistor's COMP | All | Has: the rows' contacts stand in their source and drain regions, and taps are rows of their own | G14 | No: yield |
 | SH.9 | No resistor heads shared between strips of different widths, or contacted by one contact: "Fill whole width of resistor by contacts" (in images/sh9.png alone) | All | Has: each strip has heads of its own, contacted across its width, "one slot, or as many squares as fit" (passives.py) | G14 | Has: the models' heads (`heads_in_model`) |
 | DMF.1 | Bus routing: 45° corners better than 90° | All | No: Ledare draws rectangles alone | No: as the technique: no route can turn otherwise, so no choice of a block's, or of a search's, moves it | No: yield |
-| DFM.2 | Several lines: "Avoid minimum line width and space if there is a space" | All | Has in part: a picture's `width` and `spacing` statements. Elsewhere: G13 | G13: a figure of Ledare's from 5.3 item 2's 10 % (another section's figure of the same PDK), where a measure of room of Ledare's finds room beside a run | Has: the extraction's resistance and coupling |
+| DFM.2 | Several lines: "Avoid minimum line width and space if there is a space" | All | Has in part: a picture's `width` and `spacing` statements. Elsewhere: G13 relaxes by default where room allows, with a stated opt-out | G13: Ledare's figure for DFM.2, derived from the PDK's 5.3 item 2 range of 10 % to 20 %, read at its lower end and rounded to the grid, where Ledare's measure finds room beside a run; sign-off names the figure and any opt-out | Has: the extraction's resistance and coupling |
 | DMF.3a, DMF.3b | "Multiple contacts and via better than the single one" | All | Has: the lowering fills as many cuts as fit at a contact's via (!310), and a tap's strips (decisions/rows.md), and two cuts at every other via where its solve finds room (!325). Single cuts: on the nets and at the vias that a block states, with why (`single_cuts`, !325, !332) | Has: `redundant_cuts`, every connection two cuts, a block's stated single cuts each Not OK (!325) | Has: the electromigration check, per cut. Opens: No, yield |
 | DMF.4 | Source and drain contacts: a column across the region is best, corner contacts the worst | All | Has: a column of contacts in every source and drain region (mos.py) | G20: an estimate of Ledare's for gf180mcuD's `contact_coverage` in DMF.4's own form, from CO.2a's contact space ([Decisions](#decisions), 7) | Not yet: each transistor's source and drain squares, nrs and nrd, which the models' cards read with their rsh (7 Ω a square on gf180mcuD's) and Ledare's netlists don't give, a proposal of its own, as SA and SB are (estimates.md, decision 10) |
-| DMF.5 | Poly contacts and vias on a pad wider than their line | All | Has: the rows' heads are poly pads wider than the gates, with an m1 pad; the lowering's vias stand on pads | G14: a cut's pad wider than the line that reaches it by the cut's enclosure on each side, the PDK's own figure, Ledare's reading of "wider" | No: yield |
-| DMF.6 | A gate's end cap longer than the least (Y2 > Y1) | All | G13: the rows draw PL.4's least, 0.22 µm (the descriptor's poly-over-diffusion extension) | G13: Y2 over Y1 by a figure of Ledare's, from 5.3 item 2's 10 % (another section's figure of the same PDK) | No: lithography, the line end's shortening, as the legend's |
-| DFM.7 | Two transistors on one poly gate: the space from their joining poly to COMP "slightly bigger than minimum" | All | G13: the rows' heads stand at the descriptor's rules | G13: "slightly bigger" by a figure of Ledare's, as DMF.6's | No: yield |
-| DFM.8 | No field poly at the least space where an active contact is near | All | G13 | G13: a space beyond the least by a figure of Ledare's, as DMF.6's | No: yield |
+| DMF.5 | Poly contacts and vias on a pad wider than their line | All | Has in part: the rows' heads are poly pads wider than the gates. G13 draws end pads by default where room allows, unless a block states an opt-out | G14: check each cut's pad is wider than the line reaching it by that cut's PDK enclosure on each side; sign-off rates a block's opt-out Not OK and names its reason | No: yield |
+| DMF.6 | A gate's end cap longer than the least (Y2 > Y1) | All | G13: the rows now draw PL.4's least, 0.22 µm; G13 relaxes it by default where room allows, with a stated opt-out | G13: Y2 over Y1 by Ledare's figure derived from the PDK's 5.3 item 2 range of 10 % to 20 %, read at its lower end and rounded to the grid | No: lithography, the line end's shortening, as the legend's |
+| DFM.7 | Two transistors on one poly gate: the space from their joining poly to COMP "slightly bigger than minimum" | All | G13: the rows' heads now stand at the descriptor's rules; G13 relaxes them by default where room allows, with a stated opt-out | G13: "slightly bigger" by a figure of Ledare's, as DMF.6's | No: yield |
+| DFM.8 | No field poly at the least space where an active contact is near | All | G13: relax by default where room allows, with a stated opt-out | G13: a space beyond the least by a figure of Ledare's, as DMF.6's | No: yield |
 | DFM.9 | Substrate taps: a ring around a device is the most effective, a single tap is to be avoided | G6: a block's statement of the devices that a ring surrounds, as a ring is the block's choice | Has in part: tap rows beside the device rows (layout b). A ring: G6 | Has in part: `tap_distance` and `tap_contacts` hold what the taps serve. A ring: G6 | No: latch-up, as the legend's |
 | DFM.10 | Matched devices: a contact at a region's corner raises its drain resistance | Has: groups | Has: a column of contacts in every region | Has in part: the matching test's same metal and same diffusion lengths, tolerances of Ledare's own. Where a region's contacts stand: G20 | Not yet: as DMF.4 |
-| DFM.11 | Dense logic: the wider transistor's gates further apart where widths differ along a diffusion | All | Has: the rows don't share diffusion between groups of different widths, so the case doesn't arise | G14: SH.3's check finds diffusion shared between gates of different widths, the case that the rule governs; how much further apart, a figure of Ledare's, as DMF.6's | No: yield |
+| DFM.11 | Dense logic: the wider transistor's gates further apart where widths differ along a diffusion | All | Has: the rows don't share diffusion between groups of different widths, so the case doesn't arise | G14: SH.3's check finds shared diffusion; G13 supplies Ledare's figure for further spacing, derived from the PDK's 5.3 item 2 range of 10 % to 20 %, read at its lower end and rounded to the grid | No: yield |
 
 #### 5.3: other DFM guidelines
 
 | Rule | What it asks | Intent | Technique | Check | Outcome |
 |---|---|---|---|---|---|
-| 5.3 item 1 | "Minimum design dimensions should only be used to decrease chip size or improve device performance" | All | G13: the lowering draws at the descriptor's least unless a block states a width or a spacing | G13: the least where room allows serves neither size nor performance, so item 2's check holds it | No: yield |
-| 5.3 item 2 | "When circuit density is not limited by these rules, increase the minimum line and space values by 10% to 20%" | All | Has in part: `width` and `spacing`. Elsewhere: G13 | G13: the PDK's 10 %, the lower end of its range, where a run's neighbours leave room for it, by a measure of room of Ledare's, which reads "when circuit density is not limited" | Has in part: the extraction's resistance and coupling; yield: No |
-| 5.3 item 3 | "Where interconnect is not limited by these rules, relax the Metal overlap-of-contact and via by 10%-20%" | All. Matched cuts: groups | Has: matched devices' contacts and first via1s at 0.12 µm. Elsewhere: G13 | Has: `matched_cuts`, matched devices' cuts at CO.6iii's 0.12 µm. Elsewhere: G13, the PDK's 10 % where room allows, as item 2 | Not yet: as CO.6iii |
+| 5.3 item 1 | "Minimum design dimensions should only be used to decrease chip size or improve device performance" | All | G13: the lowering now draws at the descriptor's least unless a block states a width or spacing; G13 relaxes by default where room allows, with a stated opt-out | G13: the least where room allows serves neither size nor performance, so item 2's check holds it | No: yield |
+| 5.3 item 2 | "When circuit density is not limited by these rules, increase the minimum line and space values by 10% to 20%" | All | Has in part: `width` and `spacing`. Elsewhere: G13 relaxes by default where room allows, with a stated opt-out | G13: Ledare reads the PDK's 5.3 item 2 range of 10 % to 20 % at its lower end, rounded to the grid, where a run's neighbours leave room, by Ledare's measure of room, which reads "when circuit density is not limited" | Has in part: the extraction's resistance and coupling; yield: No |
+| 5.3 item 3 | "Where interconnect is not limited by these rules, relax the Metal overlap-of-contact and via by 10%-20%" | All. Matched cuts: groups | Has: matched devices' contacts and first via1s at 0.12 µm. Elsewhere: G13 relaxes by default where room allows, with a stated opt-out | Has: `matched_cuts`, matched devices' cuts at CO.6iii's 0.12 µm. Elsewhere: G13 reads the PDK's 5.3 item 3 range of 10 % to 20 % at its lower end, rounded to the grid, where room allows, as item 2 | Not yet: as CO.6iii |
 | 5.3 item 4 | "In applications where DC voltage drops are critical, avoid using narrow poly2 or diffusion lines" | Has in part: the symmetry test's drops, where a group asks for them | Has: a device's diffusion is its fingers'; poly carries no wiring but a gate's head | G2: each poly run's current, from G2's network, where its width is below a figure of Ledare's; diffusion carries its finger's current alone | Has in part: the extraction's resistances at the nominal sheet resistance; the local increase that it warns of isn't modelled |
 | 5.3 item 5 | "Avoid using large gate oxide areas as decoupling capacitors. Follow the antenna ratio rules" | All | Has: a MOSFET as a capacitor is a block's choice; no class of MOS capacitor (layout_coverage.md, "MOS capacitors and varactors") | G19: a MOSFET wired as a capacitor, its drain, source and body on one net, above a gate area of Ledare's. Antenna: Has, the deck (`antenna`) | No: yield, as the legend's, the oxide's random defects |
 | 5.3 item 6 | "Avoid long parallel routing of intra-layer metal lines" | Has: `Sensitive` and `Aggressor` (intents.md) | Has: pictures' spacing and shields | Has in part: `Spec.coupling`'s limits, from extraction, which hold the coupling that the rule is for; of length itself, none | Has: the extracted coupling, in the spec after layout |
@@ -1237,13 +1294,13 @@ with nothing in Ledare to catch it, by taking the least channel
 wherever it buys speed or area; G21 gives them rough figures of
 Ledare's ([Decisions](#decisions), 8).
 
-The outcome's 11 "not yet" each wait for a reader that Ledare lacks, a
+The outcome's 12 "not yet" each wait for a reader that Ledare lacks, a
 proposal of its own as estimates.md's decision 10 decides of them: five,
 CO.6iii, Vn.3iii, Vn.4iii, 5.3 item 3 and TCONOVLP, for a variation of
-the extracted cuts' resistance, estimates.md's wire mismatch; two, MP.4
-and MP.5, for each finger's SA and SB in the netlists; three, DMF.4,
-DFM.10 and licon.12, for each transistor's nrs and nrd; and rcx.rst for
-a resistor body's coupling in extraction.
+the extracted cuts' resistance; one, MP.6, for extracted wire
+variation; two, MP.4 and MP.5, for each finger's SA and SB in the
+netlists; three, DMF.4, DFM.10 and licon.12, for each transistor's nrs
+and nrd; and rcx.rst for a resistor body's coupling in extraction.
 
 ## Later steps
 
@@ -1268,8 +1325,8 @@ its report and sign-off line call the figure Ledare's
 | G10 | A rule of the matching test comparing the widths and lengths of a matched group's wires to each identical node | Check | MP.6 |
 | G11 | Current direction as a placement choice of the rows | Technique | MP.7 |
 | G12 | A block's statement of its speed-critical nets, and a check of their fanout above 10, 14.1.4.1 c's figure, the fanout being the devices whose gates a net drives, a device of several fingers or a multiplier counting once, as a logic gate's input does | Intent, check | 14.1.4.1 c |
-| G13 | Relaxed rules where room allows: a statement by which a block asks the lowering for more than the least width, space, enclosure or end cap where its area allows, and a check of Ledare's that holds what a block states: 5.3 item 2's 10 %, the PDK's figure for 5.3's items, and Ledare's from it for DFM.2, DMF.6, DFM.7, DFM.8 and DFM.11, where a measure of room of Ledare's finds room. The lowering draws so only where a block states it | Technique, check | 5.3 items 1 to 3; DFM.2; DMF.6; DFM.7; DFM.8 |
-| G14 | A check of the outlines of a cell's merged diffusion and poly at gates, contacts and resistor heads, and of a cut's pad against the line that reaches it, wider by the cut's enclosure, the PDK's own figure, on each side | Check | SH.3; SH.4; SH.6 to SH.9; DMF.5; DFM.11 |
+| G13 | Relaxed width, space, enclosure and end cap where Ledare's measure finds room, on by default. Ledare reads the PDK's 5.3 item 2 range of 10 % to 20 % at its lower end, rounded to the grid, for 5.3's items and derives its own figures for DFM.2, DMF.6, DFM.7, DFM.8 and DFM.11. DMF.5 joins G13: each cut gets an end pad wider than its line by that cut's PDK enclosure on each side. A block may state an opt-out technique with a reason; the check counts its findings and the Guidelines line rates Not OK, naming "Accepts ... (count): <why>" as G8 does. Covered findings do not fail the block; a finding covered by neither an opt-out nor a decline does. A decline remains Not OK with its reason. The MR that builds G13 records its decision in decisions/ | Technique, check | 5.3 items 1 to 3; DFM.2; DMF.5; DMF.6; DFM.7; DFM.8; DFM.11 |
+| G14 | Check the outlines of a cell's merged diffusion and poly at gates, contacts and resistor heads, and check each cut's pad against the line that reaches it, wider by the cut's PDK enclosure on each side. G13 draws DMF.5's end pads; G14 checks them | Check | SH.3; SH.4; SH.6 to SH.9; DMF.5; DFM.11 |
 | G15 | Antenna diodes: a diode class and its drawing (layout_coverage.md, "Diodes") | Technique | 5.4 item 2; 8.0 notes |
 | G16 | Fill exclusion where needed: a block's statement of its fill-sensitive and critical areas, PMNDMY in gf180mcuD's layout, and a check that NDMY and PMNDMY cover a MIM's bottom plate and the stated areas alone | Intent, technique, check | 7.7 note 2; DE.1; 13, the exclusion of fill |
 | G17 | More tap contacts than LU.7's 3 %: `tap(..., contact_rows=n)` (framework_feedback.md, "A tap row draws one row of contacts") | Technique | LU.7 |
@@ -1292,6 +1349,15 @@ Ledare's, said to be Ledare's
 ([Where a PDK gives no figure](#where-a-pdk-gives-no-figure)). Nor are
 the readers that Ledare lacks, which are proposals of their own
 (estimates.md, decision 10).
+
+Order the remaining work by what it closes: D3 and D4's remaining
+package cases first, including D4's three guideline cases; then G13,
+with default relaxed rules and end pads; then the other later steps.
+Outcomes that need models of their own follow: SA and SB, nrs and nrd,
+variation of cuts' and wires' resistance, and resistor-body coupling.
+D8's upstream bug reports wait for the user's decision. These outcomes
+already have homes in the index and estimates.md; no new step ID is
+needed.
 
 ## Steps
 

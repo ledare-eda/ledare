@@ -76,13 +76,13 @@ steps {
 }
 steps {
   id: "G13"
-  work: "Relaxed rules where room allows: a statement by which a block asks the lowering for more than the least width, space, enclosure or end cap where its area allows, and a check of Ledare's that holds what a block states: 5.3 item 2's 10 %, the PDK's figure for 5.3's items, and Ledare's from it for DFM.2, DMF.6, DFM.7, DFM.8 and DFM.11, where a measure of room of Ledare's finds room. The lowering draws so only where a block states it"
+  work: "Relaxed width, space, enclosure and end cap where Ledare's measure finds room, on by default. Ledare reads the PDK's 5.3 item 2 range of 10 % to 20 % at its lower end, rounded to the grid, for 5.3's items and derives its own figures for DFM.2, DMF.6, DFM.7, DFM.8 and DFM.11. DMF.5 joins G13: each cut gets an end pad wider than its line by that cut's PDK enclosure on each side. A block may state an opt-out technique with a reason; the check counts its findings and the Guidelines line rates Not OK, naming \"Accepts ... (count): <why>\" as G8 does. Covered findings do not fail the block; a finding covered by neither an opt-out nor a decline does. A decline remains Not OK with its reason. The MR that builds G13 records its decision in decisions/"
   owner: "ic/ledare"
   check_built: false
 }
 steps {
   id: "G14"
-  work: "The package's shape checks landed in !360 and moved to its guideline deck in !366. DMF.5's geometric part is built there too; its line-width preference and other uncoded shape guidance remain. Draft !361 is closed."
+  work: "The package's shape checks landed in !360 and moved to its guideline deck in !366. DMF.5's geometric part is built there too; its line-width preference and other uncoded shape guidance remain. Draft !361 is closed. G13 draws DMF.5's end pads; G14 checks them."
   owner: "ic/drc"
   check_built: false
   built_parts { work: "G14 shape checks, excluding DMF.5" mr: "!360" }
