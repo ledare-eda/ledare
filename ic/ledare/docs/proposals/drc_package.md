@@ -1,18 +1,19 @@
 # Proposal: a DRC package of its own, its decks tested rule by rule
 
-Status: D0, D1, D2 and D6 are built, D1's AGENTS.md guidance in !375.
-D3 and D4 are partial: their remaining cases are listed below. D5's
-fixtures cover drawn-layer rules except SKY130's x.2 seventh record
-(`p018-x_dotdash.csv:7`) and x.2a (`p018-x_dotdash.csv:8`), which
-have none on main. By decision 5, fixtures for layers no block draws
-wait. D7 is partial: G1's compound COMP polygons, G3, G14's SH.3,
-SH.4, SH.6 to SH.9 and DMF.5 line-width check, G16's stated areas,
-G26's farther channels and row continuity, and DFM.11 remain. D8 is
-open: 112 source-reading findings are recorded, none sent upstream.
-Of them, 38 are reproduced, 58 confirmed by source, 15 interpretations
-and one medium confidence. The !369 to !374 integration chain is
-merged: pinned sources and completeness test, visibility, Ledare DRC
-using the package, the rules index, docs and guideline sign-off.
+Status: D0, D1, D2 and D6 are built, D1's AGENTS.md guidance in !375. D3
+and D4 are partial: their remaining cases are listed below. D5's fixtures
+cover drawn-layer rules except SKY130's x.2 seventh record
+(`p018-x_dotdash.csv:7`) and x.2a (`p018-x_dotdash.csv:8`), which have
+none on main. By decision 5, fixtures for layers no block draws wait. D7
+is partial: G1's compound COMP polygons, G14's SH.3, SH.4, SH.6 to SH.9
+and DMF.5 line-width check, G26's farther channels and row continuity, and
+DFM.11 remain; G3's check and G16's stated areas, which read a block's
+statement, are Ledare's now (decision 4). D8 is deferred, by the user's
+decision below: 112 source-reading findings are recorded, none sent
+upstream. Of them, 38 are reproduced, 58 confirmed by source, 15
+interpretations and one medium confidence. The !369 to !374 integration
+chain is merged: pinned sources and completeness test, visibility, Ledare
+DRC using the package, the rules index, docs and guideline sign-off.
 
 The index still names 22 sky130A cases `not_yet: "D3"`: x.2a; x.11
 (three cases); difftap.13; poly.16; rpm.1b; n/psd.6; n/psd.9;
@@ -23,6 +24,11 @@ SB.6, SB.7, SB.9, SB.11, CO.2b, Vn.2b, MT.2b, PRES.4, PRES.6,
 MIMTM.10a/b, and the prose rules drm_03.rst:10 and :14,
 drm_04_1.rst:28, drm_05_1.rst:34, and drm_05_2.rst:4 and :81.
 
+D9, D10 and D11 are new, from the sort of the rows that the index answered
+unchecked ([The rows answered unchecked](#the-rows-answered-unchecked)).
+The index names 7 sky130A and 17 gf180mcuD cases `not_yet: "D9"`, 15 and
+13 `not_yet: "D10"`, and 37 and 22 `not_yet: "D11"`.
+
 The user's completion criterion (2026-11-04) is:
 
 > In my view the work we're doing now is not complete until all of the
@@ -32,6 +38,31 @@ The user's completion criterion (2026-11-04) is:
 We read this as the condition for moving the proposal to
 `proposals/done/`: every rule left out must answer why it cannot be
 done or does not make sense.
+
+The same day, the user limited the scope and moved what goes beyond
+geometry to Ledare:
+
+> For now, let's limit the scope to rules that Ledare needs, short of "a
+> DRC check tool that has actually good decks".
+
+> Also, let's defer D8 for now.
+
+> For the rules and guidelines that go beyond geometry, I think we could
+> add those things to pdk_rules.md instead, and keep drc_package.md to
+> geometry-level DRC checks, and pdk_rules.md to checks that need tighter
+> integration with Ledare.
+
+We read these as the proposal's scope:
+
+- The package codes what a GDS's geometry shows, on the layers and devices
+  that Ledare draws. A rule of a layer or a device that Ledare doesn't
+  draw stays a named exception in Ledare's index, `absent`, which its test
+  fails once Ledare draws it; the package doesn't code it for its own
+  sake.
+- What needs more than the GDS carries, a net's voltage, a device's class,
+  a simulation, an extraction or a statement of Ledare's, is Ledare's, a
+  step of pdk_rules.md: [Decisions](#decisions), 3, as revised.
+- D8 waits.
 
 The user's 2026-11-03 guideline direction supersedes draft !361's DMF.5
 gating-rule approach; !361 is closed. !366 built separate guideline decks,
@@ -203,14 +234,17 @@ What it proposes:
   Ledare's layouts broke or that a block's parameters reach, each with its
   fixtures. The ledger, the rest of the rules, the fixtures of the rules
   that the PDK's decks check, Magic's DRC taken over and retired on
-  sky130A, and GF180MCU's follow, about 17 merge requests in all
-  ([Steps](#steps)).
-- **What stays in Ledare**: the checks that need its simulations or its
-  statements: electromigration, the voltages at DC states and in
-  activities, matching, the hazards' figures and estimates, and the
-  intent, technique and outcome of pdk_rules.md's rows. The package's line
-  is the layout and what can be annotated on its nets
-  ([Decisions](#decisions), 3).
+  sky130A, and GF180MCU's follow, about 17 merge requests in all, and D9
+  to D11, about six more, take the rows that Ledare's index had answered
+  unchecked ([Steps](#steps)).
+- **What stays in Ledare**: the checks that need more than a GDS carries,
+  a net's voltage, a device's class, a simulation, an extraction or a
+  statement of Ledare's: electromigration, the voltages at DC states and
+  in activities, a space by the voltage between two nets, a device's W and
+  L against its class's table, matching, the hazards' figures and
+  estimates, and the intent, technique and outcome of pdk_rules.md's rows.
+  The package's line is what a GDS's geometry shows
+  ([Decisions](#decisions), 3, as the user revised it on 2026-11-04).
 - **Ledare's coverage, shown complete, in Ledare**: pdk_rules.md's index
   answers, rule by rule, every rule that the package's decks don't check
   in full: by a check of Ledare's, by a later step, or by a named
@@ -725,8 +759,9 @@ What it does, for a GDS with one top cell and a PDK's name:
   that ran with its switches, every rule that each checked, violated or
   not, and each violation with its places, by the name that its deck's
   output gives it, the PDK's rule ID in the package's own deck;
-- reads, later, per-net annotations, a voltage a net, for rules that
-  depend on them ([Beyond geometry](#beyond-geometry)).
+- reads the GDS and nothing else of its user's: a rule that depends on a
+  net's voltage or a device's class is its user's to hold ([Beyond
+  geometry](#beyond-geometry)).
 
 A program, `//ic/drc:check`, and a library that Ledare's DRC action calls.
 DRC's runners move into it from `ic/ledare/layout/eda.py` (`drc`,
@@ -789,9 +824,10 @@ gives:
   - `not_geometric`: it needs what a layout doesn't hold, named: a
     current, a temperature, a lifetime (GF's current densities, PL.10,
     PRES.8 and HRES.11);
-  - `needs_annotations`: a layout shows it given what a caller can
-    annotate, a net's voltage, and it is checked when one is given
-    ([Beyond geometry](#beyond-geometry));
+  - `needs_annotations`: a layout shows it only given what the GDS
+    doesn't carry, a net's voltage or a device's intended class, which
+    the package doesn't take, so that its user holds it ([Beyond
+    geometry](#beyond-geometry));
   - `whole_chip`: it needs the whole chip: density windows, pads, the seal
     ring, the frame;
   - `flagged`: the PDK marks it as checked by no DRC deck, its flag quoted
@@ -957,40 +993,62 @@ a rule whose fixture a deck misses moves to the package's own deck.
     (ic/ledare/listing.bzl) where it has one, as `Layout.finish` holds
     x.22's floating conductors and the electromigration test the current
     densities that it holds; or a later step, `not_yet`, as for each rule
-    that the package's deck will code (D3, D4) and that Ledare's drawing
-    holds meanwhile;
+    that the package's deck will code (D3, D4, D9, D10) and that Ledare's
+    drawing holds meanwhile;
   - or a whole row's answer, a named exception with why: the chip's
     (density, pads, the seal ring), as Ledare's layouts are blocks; not
     applying, for a layer, an area or a device class that the descriptor
     doesn't have, each named by its name and by GDS layer and datatype
-    (`hvi`, deep n-well, the RF FETs, the other res_high_po widths); or
-    unchecked, with why, as a guideline whose outcome is "not possible".
+    (`hvi`, deep n-well, the RF FETs, the other res_high_po widths), or a
+    later step, D11, where the ledger's needs don't name that layer or
+    class yet; or unchecked, with why, as a guideline whose outcome is
+    "not possible".
 - **The index's test is Ledare's coverage test**: it fails on a rule of
   the ledger, neither `full` nor `not_applicable`, that has a case no row
   answers; on a check part that the package's decks have come to hold in
   full; and, as it does now, on a row of not applying whose layers or
   classes the descriptor has, so that no exception hides what Ledare
   draws. What it counts as complete is Ledare's: a case whose reason is
-  `needs_annotations` counts as unheld, as Ledare gives the package no
-  annotations yet. It reads the ledger's proto, by its rule IDs and case
-  names, and the index's completeness of rule IDs is the package's.
+  `needs_annotations` counts as unheld by the package, which takes no
+  annotations, so that Ledare holds it by a check of its own or names
+  the step of pdk_rules.md that will. It reads the ledger's proto, by its
+  rule IDs and case names, and the index's completeness of rule IDs is
+  the package's.
 
 ### Beyond geometry
 
-**The package checks what the layout and annotations on its nets can show;
-what needs a simulation stays Ledare's** ([Decisions](#decisions), 3).
-KLayout's engine, at the version pinned, has what the first needs: nets
-(`connect`, which GF180MCU's deck uses 179 times), same-net and other-net
-spacing (`props_eq`, `props_ne`), expressions over a net's shapes and its
-name (`evaluate_nets`), antenna ratios, and devices with their sizes in
-its LVS engine. So a space that depends on the voltage between two nets is
-the package's, given a voltage a net, as is a device's W and L against a
-table. Those rebuild the nets from the GDS, as the PDK's own decks do for
-their antenna rules. The electromigration test, the voltages at DC states
-and in activities, and the matching test read Ledare's simulations, its
-specs' DC states and activities, and its sign-off answers and estimates,
-and stay Ledare's: moving them would need a format of currents and
-voltages that only Ledare would write. So do the invariants that
+**The package checks what a GDS's geometry shows; what needs more than the
+GDS carries is Ledare's** ([Decisions](#decisions), 3, as the user revised
+it on 2026-11-04). The geometry includes the connectivity that a deck
+rebuilds from the GDS, as the PDKs' decks do for their antenna rules:
+KLayout's engine, at the version pinned, has nets (`connect`, which
+GF180MCU's deck uses 179 times), same-net and other-net spacing
+(`props_eq`, `props_ne`) and antenna ratios. So an antenna ratio, and a
+space between the shapes of two nets, are the package's. What the GDS
+doesn't carry is Ledare's, a step of pdk_rules.md: a net's voltage, which
+Ledare's specs' DC states and activities give; a device's class, which its
+circuits name; a simulation, an extraction or a block's statement. Two
+kinds of rule that the decision had put in the package, given per-net
+annotations, are Ledare's by it: a space that depends on the voltage
+between two nets, and a device's W and L against its class's table. Of
+these, what Ledare draws today reaches W and L alone: res_high_po's
+allowed widths, and the W and L of the FET classes whose bins the
+package's own deck doesn't read, which pdk_rules.md's G27 takes; the rest
+are of layers and devices that the index answers absent, and become
+Ledare's when it draws them. What the package built of poly.X.1, the
+models' bins of rectangular gates, stays: a gate's layers (lvtn, hvtp,
+hvi) tell its class, and a GDS shows its bins. res_high_po's allowed
+widths are another case: its strips of every width are drawn on the same
+layers, so the GDS doesn't tell which class a strip is meant to be, and
+only the circuit's class, 0p35 for Ledare's `poly_high`, says which width
+it must have; the package holds the drawn width of rpm.1b (D3), and G27
+each resistor's width against its class.
+
+The electromigration test, the voltages at DC states and in activities,
+and the matching test read Ledare's simulations, its specs' DC states and
+activities, and its sign-off answers and estimates, and stay Ledare's:
+moving them, or the rules above, would need a format of currents, voltages
+or classes that only Ledare would write. So do the invariants that
 `Layout.finish` holds on Ledare's own nets, shorts, opens and floating
 conductors: the ledger has x.22 as `none`, `not_coded`, and pdk_rules.md's
 index answers it by `Layout.finish`.
@@ -1030,8 +1088,10 @@ It revises four recorded decisions, each in the step that builds it:
   turned away. It did so for hazards, whose checks of Ledare's read
   Ledare's nets alike on every PDK, and that stands: the package answers
   no hazard, and Ledare's invariants on its nets stay Ledare's. A PDK's
-  rule that needs nets is the package's, read from the GDS as a deck reads
-  it, in the step that codes one.
+  rule that needs only the connectivity that the GDS shows is the
+  package's, read as a deck reads it, in the step that codes one; one
+  that needs a net's voltage or a device's class is Ledare's (decision
+  3).
 - **pdks_and_tools.md, "A deck's answer is checked on every PDK by a
   fixture that breaks the hazard, ..."**, which rejected "a fixture per
   named rule (24 for GF180MCU's antennas, each a layer and a kind of gate,
@@ -1113,13 +1173,143 @@ it](#how-ledare-uses-it)).
 | eFuse, OTP, YMTP, Schottky, EE, SRAM, ESD | their tables (10.10 to 10.15, 11, 14.4): most are pdk_rules.md's index's, the chip's or of no block |
 | Pads, CUP, bumps, guard ring and slot marks, dummy fill | the chip's |
 
+## The rows answered unchecked
+
+On main 481b901e, Ledare's index answered 149 sky130A rows and 189
+gf180mcuD rows `unchecked` (147 and 137 cases of the ledger, 2 and 52 rows
+of published guidance): "No Ledare check holds this ...", "No Ledare check
+closes this package case: ...", "... published guideline:
+unchecked_geometry: ...". The proposals' status counts the rows that name
+a step, and so counted none of them. This revision sorted each, by a
+script over the index and the two ledgers, and re-answered it in its row
+alone, where the classes below say. It checked each claim that Ledare
+doesn't draw a layer or a device against the pinned descriptors and
+libraries: the pinned sky130_fd_pr has RF FETs, RF ESD diodes and an HVT
+varactor, and gf180mcu_fd_pr has BJTs, an eFuse and the models of every
+resistor of its truth table, so that an exception names what the
+descriptor doesn't have, never what the PDK doesn't. It checked each claim
+that nothing can show a rule against the pinned source that the claim
+rests on, as the C list below names each.
+
+- **G**, geometric, on layers or devices that Ledare draws: a step of the
+  package's, D9 or D10 ([Steps](#steps)), or a step of pdk_rules.md's that
+  D7 took over and that names the rule already (G1's PL.3b on compound
+  COMP, G14's SH.3, SH.4 and SH.6 to SH.9, G26's DCF.8b and DCF.11b).
+- **L**, needing what the GDS doesn't carry, a net's voltage, a device's
+  class, a simulation, an extraction or a block's statement: a step of
+  pdk_rules.md, by decision 3 as revised, which lists them by step. One
+  step is new there, G27: the PDK's extraction rules, the device
+  recognition that a device's class implies, and a device's W and L by its
+  class.
+- **H**, held already by a check of Ledare's, which the row now names
+  (`has_check`), or, for a row of guidance, in the four parts that the
+  same rule's row of the inventory has: the voltage check holds the 5 V
+  devices to their models' ranges, at or below hv.rst's failure points,
+  the tap distance holds LU.3 and LU.4, and Ledare draws rectangles alone;
+  pdk_rules.md lists each with its check.
+- **C**, what no layout and none of Ledare's data can show: still
+  unchecked, its reason saying so.
+- **X**, the chip's, of another flow than sky130A's, or of a layer or a
+  device that Ledare doesn't draw: `chip`; "Not applicable to this PDK
+  variant" (`no_requirement`), as the index answers gf180mcuD's MIM option
+  A; or `absent` with what it doesn't draw, or, where the ledger's needs
+  don't name that yet, D11.
+- **S**, a section or a definition that other rows answer
+  (`no_requirement`).
+
+| Class | sky130A | gf180mcuD |
+|---|---:|---:|
+| G: D9 | 7 | 17 |
+| G: D10 | 15 | 13 |
+| G: G1, G14, G26 | 0 | 10 |
+| L: pdk_rules.md's steps | 28 | 49 |
+| H: a check of Ledare's | 10 | 41 |
+| C: unchecked, with why | 6 | 4 |
+| X: the chip's | 2 | 16 |
+| X: another flow's | 43 | 0 |
+| X: absent | 0 | 2 |
+| X: D11, then absent | 38 | 24 |
+| S: answered by other rows | 0 | 3 |
+| Left to work in flight | 0 | 10 |
+| All | 149 | 189 |
+
+The ten left alone are gf180mcuD's, of D4's and G13's work in flight,
+which answers them: the guidance of 5.1's SH.5 (`drm_05_1.rst:34`), DMF.1
+(`drm_05_2.rst:4`), DMF.6, DFM.7, DFM.8, DFM.11 (`:46`, `:53`, `:60`,
+`:81`) and 5.3's items 1 and 3 (`drm_05_3.rst:6`, `:10`), and the cases of
+DFM.2 (`drm_05_2.rst:11`) and 5.3's item 2 (`drm_05_3.rst:8`).
+
+**What can't be checked (C)**, each still unchecked with its reason:
+
+- sky130A's poly.X.1, the MRGA's list of W and L (spec 001-02735), beyond
+  the models' bins that the package's deck reads. The MRGA isn't pinned,
+  and it likely lists Ledare's own nfet_01v8 and pfet_01v8. The pinned
+  errors.csv's 93 poly.x.1 lines give no list: they flag an invalid nfet
+  or pfet (r543, r544), an nhvnative outside the FGR (r545) and an invalid
+  W/L of 13 other devices with "Please see MRGA" (r569 to r644), and name
+  77 RF FETs by cells whose names carry their W and L (`sky130rf_*`),
+  which the descriptor doesn't have;
+- sky130A's LDST and LDST5, a source or drain's outdiffusion past the
+  isolation edge, which the criteria page gives among its junction depths
+  (assumptions.rst, Table 3b), a property of the processed wafer, not a
+  drawn dimension;
+- sky130A's known_issues.rst, line 124, case and guidance: a
+  recommendation of Magic beside Calibre to flows that use Calibre ("if
+  you are required to use Calibre"), which Ledare's doesn't; it asks
+  nothing of a layout;
+- sky130A's verification.rst, lines 29 to 32: the designer's review by
+  hand of what the decks can't check, a procedure, of which the index is
+  Ledare's record;
+- gf180mcuD's drm_02.rst, lines 8 and 14: GlobalFoundries' approval of a
+  deviation from the rules, a waiver, and its acceptance of a tapeout, its
+  procedures; DRC, which line 14 asks to pass, is the block's own check;
+- gf180mcuD's drm_14_1.rst, line 7, case and guidance: hot carriers below
+  0 °C, which the manual refers to R-QR-MI-008, unpublished (the pinned
+  manual names it in drm_14_1.rst alone), where the models don't age. The
+  guidance row's four parts are 14.1.1's, its check "No" below 0 °C.
+
+**What isn't Ledare's (X)**:
+
+- the chip's, 2 on sky130A, areaid:ModuleCut's straddles (scribe.7) and a
+  block among sky130_fd_sc_hd cells (foundry-provided.rst, line 103); 16
+  on gf180mcuD, the tapeout's submission (drm_06.rst, lines 4 to 8), pads
+  and circuit under a pad (drm_09.rst, line 6; drm_09_3.rst, line 8, each
+  with its guidance), a flip-chip alignment mark (drm_09_4_4.rst, line 4),
+  the foundry's fill (drm_13.rst, line 20), burn-in (drm_14_1.rst, line
+  21), ESD (drm_14_4.rst, lines 4, 7 and 32, and the guidance of 4 and 7)
+  and drm_16's 11.0, today's section 12;
+- `absent`, 2 on gf180mcuD, whose ledger needs name Dualgate (55/0), which
+  the descriptor's layout doesn't have: 7.6's "All 5V/6V device area
+  should be covered by this layer" (`drm_07_07.rst:4`) and 14.3.4's
+  opening on high-voltage circuits (`drm_14_3_4.rst:4`). The descriptor
+  declares the 6 V devices as `thick_oxide` for simulation, and no layer
+  draws them;
+- another flow's, 43 on sky130A: the records of antenna tables Ia, Ib, Ic
+  and Ie, whose flows aren't sky130A's ([Steps](#steps), 10);
+- D11's 62 of the rows sorted, 58 cases and 4 rows of guidance, listed
+  with it, which says what pdk_rules.md's status counts of them
+  ([Steps](#steps), 11).
+
+The sort found the ledger's needs to leave out what some rules' words or
+tables define, and two classifications to correct: hv.rst's
+very-high-voltage requirements (lines 189 to 231) name the 5 V `g5v0d10v5`
+classes among their needs beside the 16 V `g5v0d16v0` that their section
+is of, and the antenna tables of the four other flows read as applying to
+sky130A. D11 corrects them; this revision changes no ledger entry, as each
+correction reruns every layout's DRC action and D3's and D4's work in
+flight edits the ledger too. In the index, outside these rows, gf180mcuD's
+cases of 10.6.1's NMOS and PMOS pairs (`drm_10_6_1.rst:8`, `:15`) named
+G5, the passives' step, and now name `matching`, as their guidance; its
+BJT pairs' case (`:24`) named G5 too, and now names D11.
+
 ## Steps
 
 Each a merge request or a few, about 17 in all besides D7's, an estimate:
 D5, the fixtures of the rules that the PDK's decks check, and D2's reading
 of the rules that this proposal didn't read, are the least sure. D0 and D1
 are the narrow slice that bears on the end-to-end goal; the rest can wait
-for it.
+for it. D9 to D11, about six more, take the rows that Ledare's index had
+answered unchecked; D11 follows D3 and D4.
 
 0. **D0, fixes in Ledare that don't wait for the package** (three merge
    requests, each measuring its cost first and updating the golden hashes
@@ -1168,8 +1358,10 @@ for it.
 3. **D3, the rest of SKY130's** (one or two): the 33 other rules that no
    deck checks in full and that Ledare's drawing holds today, each with
    its fixtures, each with its index row's `not_yet` removed; poly.X.1, if
-   the models' bins give a basis. x.22 stays `not_coded` in the ledger,
-   which pdk_rules.md's index answers by `Layout.finish`.
+   the models' bins give a basis, as built for rectangular gates by their
+   layers (a device's W and L by the class that its circuit names is
+   pdk_rules.md's G27, by decision 3). x.22 stays `not_coded` in the
+   ledger, which pdk_rules.md's index answers by `Layout.finish`.
 4. **D4, GF180MCU's** (one): its deck of the package's own, with the 25
    cases that GF's deck misses, each with its index row's `not_yet`
    removed.
@@ -1187,10 +1379,110 @@ for it.
    sign-off, and the entries on its mask hints and their patch retired
    ([Decisions](#decisions), 8).
 7. **D7, pdk_rules.md's geometric later steps**, as the user chooses them:
-   the checks of G1, G3, G14, G16, G24 and G26; G23's drawing is D0's and
-   its check D1's, and G25's check D1's ([Decisions](#decisions), 4).
-8. **D8, the decks' bugs reported upstream**, if the user decides to send
-   them ([Decisions](#decisions), 9).
+   the checks of G1, G14, G24 and G26, and G16's of NDMY over a MIM's
+   bottom plate; G23's drawing is D0's and its check D1's, and G25's check
+   D1's. G3's check and G16's of the stated areas read a block's
+   statement, and are pdk_rules.md's, Ledare's ([Decisions](#decisions),
+   4, as revised on 2026-11-04).
+8. **D8, the decks' bugs reported upstream**, deferred by the user on
+   2026-11-04: "Also, let's defer D8 for now." ([Decisions](#decisions),
+   9).
+9. **D9, the remaining geometric cases of what Ledare draws** (two, one
+   per PDK), from the rows that the index answered unchecked ([The rows
+   answered unchecked](#the-rows-answered-unchecked)), each with its
+   fixtures, each index row's `not_yet` removed as the package codes its
+   case or shows a coded rule of a stricter figure to hold it:
+   - SKY130's criteria page (assumptions.rst), dimensions that no deck's
+     predicate holds at their figures and scopes: MINPWWID (line 49),
+     MINFWR (77, its core taps and raw devices), SDM3 (78), NPNWLU (103),
+     XNWESD (104) and XNWPTS (105); and capm.12
+     (`p036-capm_dotdash.csv:13`), a MiM's most area, at a figure of the
+     package's, said to be its own, whose basis the step looks for first,
+     as D1 planned;
+   - GF180MCU's cases that its deck codes in part and no fixture tests, of
+     compound, diagonal or jogged shapes: DF.6
+     (`14_COMP33_1.csv:17:DF.6`); PL.4's end cap in every topology
+     (`16_Poly2_42.csv:8:PL.4`); NP.3a, NP.3c I and II, NP.5d I
+     (`17_Nplus_44.csv:5`, `:7`, `:15`), PP.3a, PP.3c I and II and PP.5d
+     II (`18_Pplus_48.csv:5`, `:7`, `:15`); HRES.5 and HRES.9
+     (`33_ANALOG_DEVICE3_84.csv:6`, `:10`); PRES.9a and HRES.12a, a Poly2
+     shape of an ambiguous resistor signature
+     (`33_ANALOG_DEVICE1_80.csv:10`, `33_ANALOG_DEVICE3_84.csv:13`);
+     MSLOT.1 and 14.6.1's slots in metal wider than 30 µm
+     (`68_ESD8_Metal_Slotting_183.csv:2`, `drm_14_6_1.rst:4:prose`); and
+     3.3's notches, on the layers that Ledare draws
+     (`drm_03.rst:8:prose`). Ledare draws rectangles alone, so of these it
+     reaches the compound shapes, jogs and right-angled corners where its
+     rectangles merge or meet, and no diagonal, slanted or tapered edge:
+     DF.6's and HRES.9's compound bodies, not their diagonal or slanted
+     ones; D9 codes the latter only where the same predicate holds them,
+     as a GDS of another user's can have them.
+10. **D10, the antenna rules where the configured checks fall short**
+    (two, one per PDK), in the package's own decks, as GF180MCU's deck
+    codes its antenna rules in KLayout:
+    - SKY130 (15 cases: Table Ig's records 5 to 18,
+      `docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv`, and
+      antenna.rst's EGAR condition, line 54): Magic's antenna check reads
+      cuts merged into contact areas, so a cut's raw area and count are
+      unseen; its poly sidewall check has no output, as gates and poly
+      share its active plane; and the diode bonus and pAntennaShort's
+      exemption aren't established. Table Ig is sky130A's: it alone names
+      S8PIR-10R and S8PF-10R*, the flows whose met5 is at least 1.6 µm
+      wide (the criteria page, `02-mins.csv`, Metal 5), as sky130A's m5.1
+      holds it, against 0.8 µm in every other flow. The index answers the
+      other four tables' 43 records as not applying to this variant, and
+      D11 moves their entries to `not_applicable`;
+    - GF180MCU (13 cases): the deck's ratio helper credits a connected
+      n-well's area to the diode where ANT.16 credits COMP's alone (ANT.2
+      to ANT.12 and ANT.16, `27_ANTENNA1_66.csv` and
+      `28_ANTENNA2_67.csv:2`), and its MIM stages connect FuseTop at Via3
+      and Metal4, where variant D's MIM, option B on five metals, is
+      reached by Via4 and Metal5 (ANT.14 and ANT.15).
+11. **D11, the ledger's data that the index's exceptions rest on** (one or
+    two, after D3 and D4, which edit the ledger too): 59 cases and 4 rows
+    of guidance, of layers or devices that Ledare doesn't draw, which the
+    index can't answer `absent` while the ledger's needs don't name them.
+    It names the cases `not_yet: "D11"` meanwhile, which pdk_rules.md's
+    status counts as D11's 59 waiting entries: 58 of the rows sorted, and
+    10.6.1's BJT pairs, which weren't among them. It answers the 4 rows of
+    guidance unchecked with that reason, which the status doesn't count,
+    as a whole answer names no step; so the rows sorted give D11 62. The
+    step corrects the ledger, adds a field of needs to a case in
+    rules.proto and reads it in the index's test, and the index answers
+    them absent:
+    - a rule's layer or device class that its words or tables define and
+      its needs leave out: hvi (75/20) for 16 of hv.rst's requirements,
+      the very-high-voltage ones of lines 189 to 231 with their needs
+      narrowed to the 16 V classes, whose named classes Magic recognizes
+      only on HVI (sky130A.tech's `mvnfet` and `mvpfet`); hvi for
+      hvnwell.10, whose Hnwell is "Nwell AND Hvi" (layers, Table C3);
+      areaid.ed (81/19) for difftap.12's ESD_nwell_tap, and for ncm.4,
+      whose needs name it as an area, which `absent` can't name; tunm
+      (80/20) for tunm.4; the low-Vt, SRAM core, VPP, SONOS and deep
+      n-well devices of six footnotes of the LVS key
+      (`table-f2a-lvs-key.rst`, lines 10 to 27); the fuses, generic poly,
+      diffusion and n-well resistors, varactors, RF ESD diodes and VPP
+      capacitors of six extraction rules (rcx's `.res.2`, `.res.3`,
+      `.res.5`, `.cnwvc.1`, `.crfesd.1`, `.xcmvpp.1`); the standard cells
+      of five libraries (foundry-provided.rst, lines 131 to 247); and on
+      GF180MCU, the ten devices of the truth table that Ledare doesn't
+      draw (the diffusion resistors, the N+ poly resistors, the salicided
+      P+ poly resistor, the 2K and 3K HRS and the n-well resistor, whose
+      models the pinned library has, as `nplus_u` and `ppolyf_u_2k`), the
+      metal resistor, the OTP and MTP cells and YMTP_MK (`drm_04_1.rst:32`
+      to `:36`, `drm_10_13.rst:4`), 7.4's n-well resistor
+      (`drm_07_05.rst:4`), Dualgate for 14.3.4's items 1 and 2, and the
+      BJTs of 10.6.1, case and guidance;
+    - needs of a case, where a case needs more than its rule: YMTP_MK,
+      NEO_EE_MK, OTP_MK and the SRAM marks of NW.2a's, DF.4d's, PL.5a's
+      and PL.5b's remaining cases;
+    - SKY130's antenna tables Ia, Ib, Ic and Ie, 43 entries, moved to
+      `not_applicable` as another flow's (D10), whose rows the index then
+      drops.
+
+    It reruns every layout's DRC action once, as the ledger is an input of
+    the check (ic/drc/docs/decisions.md, "The ledger classifies each
+    reported output as a rule or guideline.").
 
 The user, on 2026-11-03, gave D7's guideline direction:
 
@@ -1226,7 +1518,8 @@ decision in verification.md.
 
 Each keeps its proposed options and the facts that bore on it. On
 2026-11-02 the user decided 2, 3, 5 and 6: "The recommendations for
-decisions 2, 3, 5, 6 look good."
+decisions 2, 3, 5, 6 look good." On 2026-11-04 the user revised 3, and
+deferred D8, which 9 describes.
 
 1. **A package apart from Ledare, and where.** Its place is decided: the
    user, on 2026-11-02, "Please use ic/drc/"; and that nothing in it names
@@ -1251,16 +1544,35 @@ decisions 2, 3, 5, 6 look good."
    or KLayout's Python module (one language with its tests, but each
    geometric operation the package's to write and test); Python over
    Ledare's cells (not possible apart from Ledare).
-3. **Its line beyond geometry.** *Recommended:* the layout and per-net
-   annotations, later: a space by the voltage between two nets, devices' W
-   and L against a table, each rebuilding the nets from the GDS as the
-   PDK's decks do; electromigration, the voltages at DC states and in
-   activities, matching, and `Layout.finish`'s invariants stay Ledare's,
-   as they read its simulations or its nets. *Alternative:* the package
-   also takes a table of each wire's current and each device's voltages
-   and holds them to the PDK's figures (more useful to others, but a
-   format that only Ledare would write, and the sign-off answers and
-   estimates moved out of Ledare with it).
+3. **Its line beyond geometry.** Revised by the user on 2026-11-04: "For
+   the rules and guidelines that go beyond geometry, I think we could add
+   those things to pdk_rules.md instead, and keep drc_package.md to
+   geometry-level DRC checks, and pdk_rules.md to checks that need tighter
+   integration with Ledare." *Decided:* the package checks what a GDS's
+   geometry shows, the connectivity that a deck rebuilds from it included
+   (an antenna ratio, a space between two nets' shapes); a check that
+   needs what the GDS doesn't carry, a net's voltage, a device's class, a
+   simulation, an extraction or a block's statement, is Ledare's, a step
+   of pdk_rules.md: a space by the voltage between two nets, a device's W
+   and L against its class's table, the PDK's extraction rules,
+   electromigration, the voltages at DC states and in activities,
+   matching, and `Layout.finish`'s invariants ([Beyond
+   geometry](#beyond-geometry)). That "geometry-level" includes the
+   connectivity that a GDS shows, which the PDKs' decks rebuild for their
+   antenna rules, and that "beyond geometry" is what the GDS doesn't
+   carry, the coordinator decided on 2026-11-04, under the user's split;
+   it keeps the antenna ratios, D10, and the spaces between two nets'
+   shapes the package's. *Replaced:* the recommendation decided on
+   2026-11-02, the layout and per-net annotations, later: a space by the
+   voltage between two nets and devices' W and L against a table in the
+   package, each rebuilding the nets from the GDS as the PDK's decks do
+   (more of the PDKs' rules in one place for any user, but a format of
+   annotations that only Ledare would write, and Ledare's devices' classes
+   and nets' voltages, which it has, written out for the package to read
+   again). *Alternative:* the package also takes a table of each wire's
+   current and each device's voltages and holds them to the PDK's figures
+   (more useful to others, but a format that only Ledare would write, and
+   the sign-off answers and estimates moved out of Ledare with it).
 4. **What it takes over from pdk_rules.md.** That proposal is decided, so
    this amends it: *Recommended:* the parsers of the manuals, the pinned
    sources and the completeness of rule IDs move to the package, whose
@@ -1275,20 +1587,25 @@ decisions 2, 3, 5, 6 look good."
    shows Ledare's coverage complete; and 8 of its 25 later steps that
    aren't built become the package's checks: G1, G3's check, G14, G16's
    check, G23's check, G24, G25 and G26 (G23's drawing is Ledare's, D0),
-   the other 17 staying Ledare's. *Alternative:* pdk_rules.md as decided,
-   the package's ledger beside it (two lists keyed by the same IDs, each
-   with a parser of the same manuals).
-   The built split is the package's complete-ID ledger and Ledare's
-   per-case coverage index. The user's D7 direction was: "Your suggestions
-   for D7 sound good, please go ahead". !360 built G1's straight-gate
-   check, G14's shape checks, G16's MIM part and G26's nearest-side
-   checks;
-   !359 built G24. G3, G16's stated areas and DFM.11 remain open. Draft
-   !361 treated DMF.5 as a gating rule; the 2026-11-03 guideline direction
+   the other 17 staying Ledare's. Revised on 2026-11-04, by decision 3 as
+   revised: G3's check and G16's of the stated areas read a block's
+   statement, of butted taps and of fill-sensitive areas, and are
+   Ledare's, pdk_rules.md's; G16's check of NDMY over a MIM's bottom
+   plate, built in !360, stays the package's. So 6 are the package's
+   checks, G1, G14, G23's, G24, G25 and G26, and each step that remains is
+   the package's or Ledare's alone. *Alternative:* pdk_rules.md as
+   decided, the package's ledger beside it (two lists keyed by the same
+   IDs, each with a parser of the same manuals). The built split is the
+   package's complete-ID ledger and Ledare's per-case coverage index. The
+   user's D7 direction was: "Your suggestions for D7 sound good, please go
+   ahead". !360 built G1's straight-gate check, G14's shape checks, G16's
+   MIM part and G26's nearest-side checks; !359 built G24. G3, G16's
+   stated areas and DFM.11 remain open, the first two Ledare's. Draft !361
+   treated DMF.5 as a gating rule; the 2026-11-03 guideline direction
    above replaced that approach. !366 built the separate guideline decks,
-   moved PL.3b and the SH.* checks there, and added DMF.5's geometric
-   part as a guideline; !361 is closed. It also moved SKY130's m2.3c
-   there. I5 adds the separate Ledare sign-off for their findings.
+   moved PL.3b and the SH.* checks there, and added DMF.5's geometric part
+   as a guideline; !361 is closed. It also moved SKY130's m2.3c there. I5
+   adds the separate Ledare sign-off for their findings.
 5. **Its fixtures.** *Recommended:* two per rule of its own deck, written
    with gdstk in its tests, one that breaks the rule, which only its deck
    reports, and one that meets it, which every deck passes; later (D5),
@@ -1364,7 +1681,8 @@ decisions 2, 3, 5, 6 look good."
    file that notes any bugs found in the process so that issues can be
    reported upstream and not be forgotten, but don't patch existing
    decks." That file is `ic/drc/upstream_bugs.txtpb`. Nothing has been
-   sent upstream; D8 remains open.
+   sent upstream. The user deferred D8 on 2026-11-04: "Also, let's defer
+   D8 for now."
 10. **sky130A's MiM rules, which SkyWater publishes as N/A.** The
     periphery rules' capm section is written for capm on met2, every
     figure N/A, and errors.csv has no capm.\* check; the decks hold
@@ -1421,13 +1739,22 @@ decisions 2, 3, 5, 6 look good."
   copper-only, `not_applicable`; the chip's (density, pads, scribe, die
   corners), `none` for `whole_chip`, which pdk_rules.md's index answers
   rule by rule as the chip's.
+- **The rules of layers and devices that Ledare doesn't draw**, beyond
+  their reading in the ledger: Ledare's index answers them absent, and the
+  package codes what its decks miss of them when a user draws them, not
+  for their own sake, as the user limited the scope on 2026-11-04.
+- **What needs more than a GDS carries**, a net's voltage, a device's
+  class, a simulation, an extraction or a block's statement: Ledare's,
+  pdk_rules.md's steps ([Decisions](#decisions), 3).
 - **errors.csv's names that no periphery rule has**: the masks that
   SkyWater derives, metblk.\* and chipint.\*, answered once by the ledger
   as derived masks, which no GDS draws.
 - **poly.X.1's list**, spec 001-02735, which isn't published.
 - **Extraction and LVS**, Magic's, which has its own problems, as the user
   notes, and is a question of its own; KLayout's LVS engine, which
-  GF180MCU ships a deck for, is where it could go.
+  GF180MCU ships a deck for, is where it could go. SkyWater's extraction
+  rules and the PDKs' device recognition, which Ledare's extraction and
+  LVS hold or not, are pdk_rules.md's G27.
 - **The descriptor's figures against the decks'**, framework_feedback.md's
   "Nothing checks a PDK descriptor against its deck's rules", which the
   ledger could carry later, each rule's figure beside its answer.

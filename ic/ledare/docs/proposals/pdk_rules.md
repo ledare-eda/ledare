@@ -1,27 +1,27 @@
 # Proposal: an index of the PDKs' rules, each answered
 
-Status: step 1, the index and Ledare coverage test, is built and merged
-in the !369 to !374 integration chain. The DRC package owns manual-ID
-completeness. Step 2, the gaps in the index, is open. The counts below
-start from the two `*_rules.txtpb` files on main 1c2a367d. They count
-each `rules` entry with `later_steps`, `not_yet`, or an answer containing
-"Not yet". One published ID can have several cases or appear as both
-guidance and a ledger case. A row can name several steps; the outcome
-counts overlap the step counts. This revision assigns DMF.5 to G13 and
-its unheld case to G14, raising gf180mcuD's waiting entries from 117
-on main to 119 here. [Later steps](#later-steps) names the work, and
-each decision is recorded in decisions/ with the MR that builds it.
+Status: step 1, the index and Ledare coverage test, is built and merged in
+the !369 to !374 integration chain. The DRC package owns manual-ID
+completeness. Step 2, the gaps in the index, is open. The counts below are
+of this revision's `*_rules.txtpb` files: each `rules` entry with
+`later_steps`, `not_yet`, or an answer containing "Not yet". One ID can
+have several cases or be both guidance and a case; a row can name several
+steps. A part answered "Has in part" names where its rest goes, a step in
+its `later_steps`, which these counts include, the ledger's cases, the
+chip's or "No" with why, and the test fails on one that names none.
+Sorting the unchecked rows ([below](#the-rows-answered-unchecked-sorted))
+raised them from 26 and 119.
 
 | PDK | Waiting entries here | Named steps: entries |
 |---|---:|---|
-| sky130A | 26 | D3 22; G4 1; G22 1 |
-| gf180mcuD | 119 | D4 22; G1 1; G2 4; G3 2; G4 4; G5 32; G6 6; G7 2; G9 1; G10 2; G11 1; G12 1; G13 14; G14 9; G15 2; G16 3; G17 3; G18 1; G19 1; G20 4; G21 6; G26 2 |
+| sky130A | 113 | D3 22; D9 7; D10 15; D11 37; G4 1; G22 1; G27 28 |
+| gf180mcuD | 230 | D4 22; D9 17; D10 13; D11 22; G1 3; G2 6; G3 7; G4 5; G5 37; G6 11; G7 2; G9 1; G10 2; G11 1; G12 3; G13 17; G14 15; G15 5; G16 5; G17 3; G18 3; G19 3; G20 6; G21 9; G26 4; G27 6; G28 6 |
 
-Three sky130A and nine gf180mcuD outcomes still say "Not yet"
-without naming a model-building step in that outcome. Those counts
-include rows already assigned to steps for other parts. No model step
-is invented here; estimates.md's decision 10 calls for a proposal of
-its own where Ledare lacks a reader.
+Three sky130A and eleven gf180mcuD outcomes still say "Not yet" without
+naming a model-building step; estimates.md's decision 10 calls for a
+proposal of its own where Ledare lacks a reader, and none is invented
+here. [Later steps](#later-steps) names the work; decisions/ records each
+decision with its MR.
 
 The user's completion criterion (2026-11-04) is:
 
@@ -1315,9 +1315,9 @@ its report and sign-off line call the figure Ledare's
 |---|---|---|---|
 | G1 | A check of the space between gates on one diffusion, PL.3b's 0.26 µm for 3.3 V devices, on by default in the Guidelines part (decision 5). The package's guideline deck checks straight gates; G1 remains for compound COMP polygons. The rows draw 0.52 µm today | Check | PL.3b |
 | G2 | Poly in the electromigration check's network, at PL.10's 1 mA/µm, or a check of its own beside the resistor currents; with it, the runs of poly that carry a DC current below a width of Ledare's, twice the least, after MP.9's "2 or 3X" (another rule's figure of the same PDK), unless the step measures a better one | Check | PL.10; 5.3 item 4 |
-| G3 | Butted taps: a technique of the rows, a source region butted to its body's tap, with a statement that a block makes and a check of it | Intent, technique, check | LU.8; 14.3.4 item 3 |
+| G3 | Butted taps: a technique of the rows, a source region butted to its body's tap, with a statement that a block makes and a check of it, Ledare's, as the check reads the statement (drc_package.md's decision 4, as revised on 2026-11-04) | Intent, technique, check | LU.8; 14.3.4 item 3 |
 | G4 | Unrelated conductors over and under matched devices: poly and salicided diffusion, and what lies under, for transistor groups; every conductor for resistor and capacitor groups; and every other net's conductor over or under a res_high_po body, matched or not, which rcx.rst asks and neither extraction models | Check (the matching test's, by its intents; rcx.rst's, on every res_high_po) | MP.10; 5.4 item 3; rcx.rst |
-| G5 | The matching test's rules for resistor and capacitor groups, which it names "not checked" today | Check | MP.1 to MP.13 for passives; G.MIMTM for passives |
+| G5 | The matching test's rules for resistor and capacitor groups, which it names "not checked" today | Check | MP.1 to MP.13 for passives; G.MIMTM for passives; 10.6's notes and 10.6.1's capacitor and resistor pairs |
 | G6 | Guard rings: a block's statement of the devices that a ring surrounds, a primitive of the rows that draws rings of taps around them, and a check of them | Intent, technique, check | DFM.9; 14.3; 14.3.3; 14.3.4 items 4 and 5 |
 | G7 | Forward-biased diffusions: a block's statement of the diffusions that its circuit may forward-bias; Latchup_MK, which the layout draws on them, with G6's rings around them; and a check that compares the statement with the junctions that the voltage check's simulations forward-bias, at estimates.md's forward-bias estimate on gf180mcuD, which the voltage check holds since its step 4 (!341). The layout draws by the statement, never by a simulation | Intent, technique, check | 14.3; 14.3.3 |
 | G8 | Built by !325, after this inventory was first read: every connection held to two cuts, the lowering placing a second where it finds room, single cuts only on the nets, or at the vias (!332), that a block states, with why, each Not OK in its sign-off table; framework_feedback.md's entry on the 7 single via1s beside matched first vias, "A filled cut's metal stops where the track ends", went with it | Technique, check | 7.12 note 2; 7.14 note 3; DMF.3a; DMF.3b; 5.3 item 8; x.18 |
@@ -1325,12 +1325,12 @@ its report and sign-off line call the figure Ledare's
 | G10 | A rule of the matching test comparing the widths and lengths of a matched group's wires to each identical node | Check | MP.6 |
 | G11 | Current direction as a placement choice of the rows | Technique | MP.7 |
 | G12 | A block's statement of its speed-critical nets, and a check of their fanout above 10, 14.1.4.1 c's figure, the fanout being the devices whose gates a net drives, a device of several fingers or a multiplier counting once, as a logic gate's input does | Intent, check | 14.1.4.1 c |
-| G13 | Relaxed width, space, enclosure and end cap where Ledare's measure finds room, on by default. Ledare reads the PDK's 5.3 item 2 range of 10 % to 20 % at its lower end, rounded to the grid, for 5.3's items and derives its own figures for DFM.2, DMF.6, DFM.7, DFM.8 and DFM.11. DMF.5 joins G13: each cut gets an end pad wider than its line by that cut's PDK enclosure on each side. A block may state an opt-out technique with a reason; the check counts its findings and the Guidelines line rates Not OK, naming "Accepts ... (count): <why>" as G8 does. Covered findings do not fail the block; a finding covered by neither an opt-out nor a decline does. A decline remains Not OK with its reason. The MR that builds G13 records its decision in decisions/ | Technique, check | 5.3 items 1 to 3; DFM.2; DMF.5; DMF.6; DFM.7; DFM.8; DFM.11 |
+| G13 | Relaxed width, space, enclosure and end cap where Ledare's measure finds room, on by default. Ledare reads the PDK's 5.3 item 2 range of 10 % to 20 % at its lower end, rounded to the grid, for 5.3's items and derives its own figures for DFM.2, DMF.6, DFM.7, DFM.8 and DFM.11. DMF.5 joins G13: each cut gets an end pad wider than its line by that cut's PDK enclosure on each side. A block may state an opt-out technique with a reason; the check counts its findings and the Guidelines line rates Not OK, naming "Accepts ... (count): <why>" as G8 does. Covered findings do not fail the block; a finding covered by neither an opt-out nor a decline does. A decline remains Not OK with its reason. Its spaces of 5.3 item 2 hold 5.3 item 6 too: lines spread apart where room allows, and a Guidelines check of runs that stay parallel at the least space beyond a length of Ledare's, which the sign-off names as Ledare's. The MR that builds G13 records its decision in decisions/ | Technique, check | 5.3 items 1 to 3; 5.3 item 6; DFM.2; DMF.5; DMF.6; DFM.7; DFM.8; DFM.11 |
 | G14 | Check the outlines of a cell's merged diffusion and poly at gates, contacts and resistor heads, and check each cut's pad against the line that reaches it, wider by the cut's PDK enclosure on each side. G13 draws DMF.5's end pads; G14 checks them | Check | SH.3; SH.4; SH.6 to SH.9; DMF.5; DFM.11 |
-| G15 | Antenna diodes: a diode class and its drawing (layout_coverage.md, "Diodes") | Technique | 5.4 item 2; 8.0 notes |
-| G16 | Fill exclusion where needed: a block's statement of its fill-sensitive and critical areas, PMNDMY in gf180mcuD's layout, and a check that NDMY and PMNDMY cover a MIM's bottom plate and the stated areas alone | Intent, technique, check | 7.7 note 2; DE.1; 13, the exclusion of fill |
+| G15 | Antenna diodes: a diode class and its drawing (layout_coverage.md, "Diodes"), and a check that each diode is reverse-biased at the DC states and in the activities, as ANT.16 asks of a diode added for a ratio | Technique, check | 5.4 item 2; 8.0 notes; ANT.16's reverse bias |
+| G16 | Fill exclusion where needed: a block's statement of its fill-sensitive and critical areas, PMNDMY in gf180mcuD's layout, and a check that NDMY and PMNDMY cover a MIM's bottom plate and the stated areas alone, Ledare's, as the check reads the statement; the package's check of NDMY over a MIM's bottom plate (!360) stays the package's | Intent, technique, check | 7.7 note 2; DE.1; 13, the exclusion of fill |
 | G17 | More tap contacts than LU.7's 3 %: `tap(..., contact_rows=n)` (framework_feedback.md, "A tap row draws one row of contacts") | Technique | LU.7 |
-| G18 | MIM_L_MK on a MIM's length, for a foundry's LVS | Technique | MIMTM.12 |
+| G18 | MIM_L_MK on a MIM's length, for a foundry's LVS | Technique | MIMTM.12; 4.4's truth table, the MIM's row |
 | G19 | A check of a MOSFET wired as a capacitor, its drain, source and body on one net, whose gate area is above a figure of Ledare's. No basis was found here; the step looks first, the antenna rules' gate areas being the nearest figures of the same PDK, and answers 5.3 item 5 "not possible" if it finds none | Check | 5.3 item 5 |
 | G20 | gf180mcuD's contact coverage, an estimate of Ledare's in estimates.md's form, on the loading of a check's estimates that its step 3 built (!337): the widest stretch of a source or drain along its gate that no contact reaches, at a figure from CO.2a's contact space, DMF.4's own form, measured first against the rows ([Decisions](#decisions), 7) | Check | DMF.4; DFM.10 |
 | G21 | As [Decisions](#decisions), 8 decided: rough figures of Ledare's for 14.1.4.1's guidelines on hot carriers, held by the voltage check from its pool: a device at the least channel length that the activities give both a drain current and a \|V_DS\| above a fraction of its class's maximum (a); the same of the devices that a block states (b); and an NMOS at the least length whose drain current reverses (e) | Intent, check | 14.1.4.1 a, b and e |
@@ -1339,6 +1339,8 @@ its report and sign-off line call the figure Ledare's
 | G24 | Table C3's floating_met2, AR_met2_A and AR_met2_B over a cell's nets, and m2.3c's 0.145 µm between what they select | Check | m2.3c |
 | G25 | A check of a MIM's aspect ratio, at most 20 | Check | MiM_AR |
 | G26 | DCF.8b and DCF.11b: a check for a row of COMP or a substrate tie between each RES_MK or NDMY over 80 µm both ways and a transistor's channel, and the rows' drawing of one where a check finds none | Check, technique | DCF.8b; DCF.11b |
+| G27 | What a device's class implies, from the circuit, which drc_package.md's decision 3 makes Ledare's: Ledare's extraction tested against SkyWater's extraction rules, a fixture a rule, each held or naming the reader that Ledare lacks (a proposal of its own, as estimates.md's decision 10 decides); Ledare's LVS against the recognition rules of the devices that it draws; and each device's W and L against its class's model bins and allowed sizes | Check | SKY130's rcx rules (23 records) and rcx.rst's manual capacitance; via2.X.1; antenna.rst's LVS convention; poly.X.1's other FET classes; res_high's allowed widths. GF180MCU's truth table (4.4) for the devices that Ledare draws (3.3 V NMOS and PMOS, the n-well tap, P+ poly and 1K HRS); 10.3's Resistor layer |
+| G28 | Guidelines that only a spec's stated limit holds: in the sign-off table's Guidelines part, a line per block for each, OK where its spec states a limit that holds it, and Unchecked where it states none, its result saying so. Unchecked, not Not OK, as the block could state one, which is what decisions/verification.md rates Unchecked ("Unchecked where the block leaves the line unchecked, as it could change"), and as the user decided that "unchecked should not result in a 'Not OK' rating". New, as no step rates a block's spec for a guideline: G13 draws, and the Guidelines part rates the decks' findings | Check | 5.3 item 7; 5.4 item 4 |
 
 What no step here can build, as the rows say: an outcome where Ledare
 has no model and no source read gives a basis for one (latch-up, aging,
@@ -1350,14 +1352,148 @@ Ledare's, said to be Ledare's
 the readers that Ledare lacks, which are proposals of their own
 (estimates.md, decision 10).
 
-Order the remaining work by what it closes: D3 and D4's remaining
-package cases first, including D4's three guideline cases; then G13,
-with default relaxed rules and end pads; then the other later steps.
-Outcomes that need models of their own follow: SA and SB, nrs and nrd,
-variation of cuts' and wires' resistance, and resistor-body coupling.
-D8's upstream bug reports wait for the user's decision. These outcomes
-already have homes in the index and estimates.md; no new step ID is
-needed.
+Order the remaining work by what it closes: D3 and D4's remaining package
+cases first, including D4's three guideline cases; then drc_package.md's
+D11, one MR or two of the ledger's data, which turns the 59 cases that
+name it, and 4 rows of guidance, into exceptions;
+then G13, with default relaxed rules and end pads; then D9, D10, G27, G28
+and the other later steps. Outcomes that need models of their own follow:
+SA and SB, nrs and nrd, variation of cuts' and wires' resistance, and
+resistor-body coupling. D8's upstream bug reports are deferred, by the
+user's decision of 2026-11-04. These outcomes already have homes in the
+index and estimates.md; no new step ID is needed for them.
+
+### The rows answered unchecked, sorted
+
+drc_package.md's [The rows answered
+unchecked](drc_package.md#the-rows-answered-unchecked) sorts the 149
+sky130A and 189 gf180mcuD rows that the index answered unchecked on main
+481b901e, and gives the geometric ones, the chip's, the exceptions and
+what can't be checked. The rest are this proposal's: those that need what
+a GDS doesn't carry, which now name a step here, and those that a check of
+Ledare's holds already, which now name it.
+
+Seven sky130A rows and sixteen gf180mcuD rows are still answered
+unchecked: what nothing can show, with why; four rows of guidance whose
+exception waits for drc_package.md's D11; and ten gf180mcuD rows of work
+in flight. Two of the rows below add to the outcomes that say "Not yet"
+without a step, DMF.4's and DFM.10's, under the ledger's prose keys, as
+the inventory's rows of the same rules do.
+
+**A step here**, 28 sky130A rows and 49 gf180mcuD rows:
+
+- **G27**, new, 28 and 6: sky130A's extraction rules,
+  `docs/rules/rcx/resistance-rules.csv`'s records 2, 5 to 10, 12, 13, 17
+  to 19 and 21 and `capacitance-rules.csv`'s 2, 5 to 7, 14, 17, 19 to 21
+  and 25, and rcx.rst's manual capacitance (line 117); via2.X.1's
+  connections (`p041-via2_dotdash.csv:2`); antenna.rst's LVS convention
+  (line 32); poly.X.1's other FET classes (`p028-poly_dotdash.csv:2`);
+  res_high's allowed width (`device-details/res_high/index.rst`, line 20);
+  gf180mcuD's truth table (4.4) for the devices that Ledare draws, the 3.3
+  V NMOS and PMOS, the P+ poly resistor, the 1K HRS and the n-well tap
+  (`08_Topological_Truth_Table15.csv:6`, `:8`, `:47`, `:50`, `:77`), and
+  10.3's Resistor layer (`drm_10_03.rst:4`). It is new because no step
+  here reads Ledare's extraction or LVS against a PDK's rules, and a
+  device's W and L by its class came here from the package with decision
+  3; one step, as each rule reads what a device's class implies, from the
+  circuit.
+- **G28**, new, 4 gf180mcuD rows: 5.3 item 7's top metal and 5.4 item 4's
+  wider and longer resistors (`drm_05_3.rst:18`, `drm_05_4.rst:10`, each
+  case and guidance), which a check holds only where a block's spec states
+  a limit, and which the sign-off's Guidelines part rates Unchecked where
+  it states none. It is new because no step rates what a block's spec
+  states of a guideline.
+- **Steps that the inventory had**, 39 gf180mcuD rows, most of them rules
+  that the inventory answers in four parts already, under another of the
+  ledger's keys (drm_16's, or a prose line's), whose rows now say the
+  same: G2, 5.3 item 4 (2); G3, LU.8 and 14.3.4 item 3 (5); G4, 5.4 item 3
+  (1); G5, G.MIMTM, 10.6's systematic mismatch and bigger L and W, and
+  10.6.1's capacitor and resistor pairs (8); G6, DFM.9 and 14.3.4 items 4
+  and 5 (5); G12, 14.1.4.1 c (2); G13, 5.3 item 6's long parallel runs
+  (2), with G13's spaces and a Guidelines check of its own; G15, 5.4 item
+  2 and ANT.16's reverse bias (3), which G15 now checks with its diodes;
+  G16, DE.1 (2); G18, MIMTM.12 and the truth table's MIM, which asks for
+  MIM_L_MK (2); G19, 5.3 item 5 (2); G20, DMF.4 and DFM.10 (2); G21,
+  14.1.4.1 a, b and e (3).
+
+**Held already**, 10 sky130A rows and 41 gf180mcuD rows, each now naming
+its check (`has_check`), or, for guidance, with its four parts:
+
+- `voltages`: sky130A's hv.rst failure points of high-voltage devices
+  (lines 16, 17, 25 and 26, and the requirements of lines 19, 28 and 34),
+  as the voltage check holds the 5 V class at its models' ranges, 5.5 V
+  across the gate and 11 V from drain to source, at or below the 7.3 and
+  8.1 V at which the oxide fails and the 11 V of the junctions, as
+  sky130A.txtpb says; gf180mcuD's supply and gate-oxide limits
+  (`drm_14_1.rst:12`, `:14`, `:16`, `:33`, `:51`) and the duty cycle over
+  the DC maximum (`:53`), which the check holds at the DC maximum, the
+  strictest reading;
+- `tap_distance`: LU.3 and LU.4's eight cases (`55_Latch-up_152.csv:10` to
+  `:17`);
+- `well_bias`: LU.9 and LU.10, 14.3.1's and drm_16's cases;
+- `electromigration`: 14.2's lifetime (`drm_14_2.rst:4`), and its formula
+  below 110 °C (`:35`), as the check takes the column at or above the
+  junction temperature;
+- `postlayout`: 14.1.4.1 d (`drm_14_1.rst:43`), as every block's spec
+  bounds its power (decisions.md, "What a use requires of a block is data,
+  ...");
+- `matching`: 5.4 item 5 (`drm_05_4.rst:12`) and 10.6's consultation of
+  the designer (`drm_10_6.rst:67`), which the matched groups state;
+- `drc`: 5.3 item 10's labels and 5.4 item 1's resistor rules
+  (`drm_05_3.rst:24`, `drm_05_4.rst:4`), the first's guidance too;
+- `antenna`: 8.0's two repairs (`drm_08.rst:15`, `:17`), which serve the
+  antenna rules;
+- `redundant_cuts`: 5.3 item 8 (`drm_05_3.rst:20`);
+- `contact_coverage`: sky130A's XMAXCON (assumptions.rst, line 79),
+  licon.12's 5.7 µm;
+- `Layout.finish`: as Ledare draws rectangles alone, sky130A's x.2 of via3
+  and via4 in areaid.mt (`p018-x_dotdash.csv:7`), as x.3's row, and
+  gf180mcuD's SH.1 and SH.2 (`drm_05_1.rst:6`, `:13`); the pins within
+  their drawing, gf180mcuD's label layers (`drm_04_1.rst:22`); and a gap
+  under a conductor's space on one net, sky130A's manual merge
+  (summary.rst, line 14), whose other layers the decks' spaces hold;
+- in four parts: gf180mcuD's guidance of LU.9 and LU.10 (drm_16's), 5.4
+  items 1 and 5, 10.6's consultation of the designer, and 14.1.4.1's
+  opening and d, as the inventory's rows of the same rules; and 10.6.1's
+  NMOS and PMOS pairs, held by the groups and the matching test.
+
+Three gf180mcuD rows are sections that other rows answer
+(`no_requirement`): drm_16's 10.6.2, case and guidance, and 13.0. Outside
+these rows, 10.6.1's NMOS and PMOS pairs' cases (`drm_10_6_1.rst:8`,
+`:15`) named G5, the passives' step, and now name `matching`, as their
+guidance; its BJT pairs' case (`:24`) named G5 too and now names D11, the
+descriptor having no BJT class.
+
+### Beyond geometry, from the package
+
+The user, on 2026-11-04, moved here what drc_package.md had taken beyond
+geometry:
+
+> For the rules and guidelines that go beyond geometry, I think we could
+> add those things to pdk_rules.md instead, and keep drc_package.md to
+> geometry-level DRC checks, and pdk_rules.md to checks that need tighter
+> integration with Ledare.
+
+So a rule that a GDS's geometry shows, the connectivity that a deck
+rebuilds from it included, is the package's, and one that needs what the
+GDS doesn't carry, a net's voltage, a device's class, a simulation, an
+extraction or a block's statement, is a step here.
+
+drc_package.md's decision 3, as revised on 2026-11-04, moves here what it
+had given the package with per-net annotations: a space that depends on
+the voltage between two nets, and a device's W and L against its class's
+table. Of the ledger's rules of either kind, what Ledare draws today
+reaches W and L alone, res_high's allowed widths and poly.X.1's other FET
+classes, which are G27's. The rules by voltage are of layers and devices
+that the index answers absent, and come back as rows here when Ledare
+draws them, to be answered by a check that reads the nets' voltages from
+the DC states and activities, as the voltage check does: on sky130A,
+hv.X.3's reverse bias, the high-voltage rules' 5.5 to 12 V scope and
+nwell's voltage tag (`periphery.csv`), and hvnwell.11's high-voltage nets,
+which need `hvi`; on gf180mcuD, NAT.6's different potentials, MDN.10f's
+interconnect over 6 V and DV.4's oxide by voltage, which need NAT, the
+LDMOS marks or Dualgate. A space between the shapes of two nets, which the
+GDS's connectivity shows, stays the package's, as D3's hvnwell.8.
 
 ## Steps
 

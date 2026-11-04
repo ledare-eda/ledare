@@ -298,6 +298,48 @@ class IndexTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "built part lacks work or MR"):
             rules_index.validate(index, ledger, descriptor, steps, listing, root)
 
+    def test_partial_answer_names_its_rest(self) -> None:
+        index, ledger, descriptor, steps, listing, root = _inputs()
+        row = next(
+            row
+            for row in index.rules
+            if row.WhichOneof("answer") == "parts"
+            and not row.parts.outcome.refs
+            and not row.parts.outcome.later_steps
+        )
+        outcome = row.parts.outcome
+        outcome.answer = "Has in part: the extraction"
+        with self.assertRaisesRegex(ValueError, "answered in part names no step"):
+            rules_index.validate(index, ledger, descriptor, steps, listing, root)
+        for answer, later in (
+            ("Has in part: the extraction. The rest: G4", "G4"),
+            ("Has in part: the extraction. The rest: No, nothing models it", ""),
+            ("Has in part: the extraction. The rest is the chip's", ""),
+        ):
+            outcome.answer = answer
+            outcome.ClearField("later_steps")
+            if later:
+                outcome.later_steps.append(later)
+            rules_index.validate(index, ledger, descriptor, steps, listing, root)
+
+        # A cited ledger entry names the rest when it has open cases, each
+        # answered by a row of its own; one that the package holds in full
+        # has none, and names nothing.
+        outcome.answer = "Has in part: the extraction"
+        outcome.ClearField("later_steps")
+        open_entry = next(
+            rule
+            for rule in ledger.rules
+            if rule.coverage not in (drc.full, drc.not_applicable) and rule.cases
+        )
+        outcome.refs.add(ledger_key=open_entry.key)
+        rules_index.validate(index, ledger, descriptor, steps, listing, root)
+        outcome.ClearField("refs")
+        full_entry = next(rule for rule in ledger.rules if rule.coverage == drc.full)
+        outcome.refs.add(ledger_key=full_entry.key)
+        with self.assertRaisesRegex(ValueError, "answered in part names no step"):
+            rules_index.validate(index, ledger, descriptor, steps, listing, root)
+
     def test_unresolved_check_and_step_fail(self) -> None:
         index, ledger, descriptor, steps, listing, root = _inputs()
         row = next(
