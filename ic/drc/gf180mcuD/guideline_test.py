@@ -82,16 +82,23 @@ class GuidelineTest(unittest.TestCase):
             found = {rule.name for rule in result.decks[0].rules if rule.violations}
             self.assertNotIn("SH.3", found)
 
-    def test_sh3_far_step(self) -> None:
+    def test_sh3_step_place(self) -> None:
+        """SH.3's figure has its step under the gate, at no stated distance."""
         for kind, broken in (
-            ("far_step", True),
             ("offset", True),
+            ("edge_step", True),
+            ("edge_step_turned", True),
+            ("near_step", False),
+            ("near_step_turned", False),
+            ("far_step", False),
+            ("shared_step", False),
             ("end", False),
             ("control", False),
         ):
-            result = self.report(f.sh3_review(kind))
-            found = {rule.name for rule in result.decks[0].rules if rule.violations}
-            self.assertEqual("SH.3" in found, broken, kind)
+            with self.subTest(kind=kind):
+                result = self.report(f.sh3_review(kind))
+                found = {rule.name for rule in result.decks[0].rules if rule.violations}
+                self.assertEqual("SH.3" in found, broken)
 
     def test_sh7_one_arm(self) -> None:
         result = self.report(f.sh7_one_arm())

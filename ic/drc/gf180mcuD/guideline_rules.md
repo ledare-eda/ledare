@@ -14,14 +14,18 @@ report it; summed category counts can exceed distinct places.
   0.240 um mandatory case stays in the PDK deck.
 - `SH.3`, `SH.4`, `SH.6` to `SH.9` read chapter 5's pictured shape
   preferences. `test_shape_figures` isolates shoulder, taper, loop,
-  appendix and resistor kink. SH.3 compares COMP spans on both sides
-  of a gate, including a step 0.5 um from it; a COMP end is outside the
+  appendix and resistor kink. SH.3 reports a concave COMP corner under
+  Poly2 or on its edge, as its figure's step lies under Poly2; the
+  manual states no distance beyond the gate. `test_sh3_step_place`
+  checks steps under the gate, on its edge, one grid step and 0.3 um
+  past it, and between two gates of unequal width, and the edge and
+  grid-step cases with the gate turned; a COMP end is outside the
   pictured case. `test_sh6` checks a 0.995/1.000 um U mouth and excludes
   a short boundary jog. SH.7 checks the pictured closed ring and its
   open U with a gate on each arm and the floor. SH.8 checks orthogonal
-  contacted appendices with a 0.36 to 0.50 um neck. The 0.36 um basis
-  is the PDK's contact landing; 0.50 um is the package's upper cap.
-  SH.9 checks width steps and incomplete contact columns on rectangular
+  contacted appendices with a 0.36 to 0.50 um neck. The 0.36 um basis is
+  the PDK's contact landing; 0.50 um is the package's upper cap. SH.9
+  checks width steps and incomplete contact columns on rectangular
   heads. Separate resistor heads need circuit context absent from GDS.
   All shape selectors exclude the seven published memory marks in the
   layer map; `test_sh3_sh4_sh6_memory_mark_exceptions` pins controls.

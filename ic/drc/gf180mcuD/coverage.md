@@ -37567,7 +37567,7 @@ referenced below.
 
 Fixture references:
 gf180mcuD/guideline_test.py::test_sh3_end_width_invariance,
-gf180mcuD/guideline_test.py::test_sh3_far_step,
+gf180mcuD/guideline_test.py::test_sh3_step_place,
 gf180mcuD/guideline_test.py::test_sh3_sh4_sh6_memory_mark_exceptions.
 
 Deck klayout_drc: none. Its limits: The configured deck does not implement
@@ -37578,16 +37578,19 @@ Deck own: none.
 
 Deck guidelines: full.
 
-- Output: SH.3. Source: gf180mcuD/guideline_sections/shapes.drc:62.
+- Output: SH.3. Source: gf180mcuD/guideline_sections/shapes.drc:18.
 
 All required layers: COMP (22/0), Poly2 (30/0).
 
 All required areas: DFM shape/pattern guideline.
 
-Interpretation: Figure sh3.png has COMP on both sides of the gate, with
-unequal transverse extents. A gate at a COMP end is outside that figure.
-The deck samples each side through 0.5 um beyond the gate to find a nearby
-step and takes the crossing direction from Poly2's passage through COMP.
+Interpretation: Figure sh3.png has an L-shaped COMP whose step lies under
+Poly2, so the gate's two edges see unequal transverse extents. The deck
+reports a concave COMP corner under Poly2 or on its edge, away from
+Poly2's own turns: that step, and any other change of COMP's width under a
+gate. The manual states no distance beyond the gate, and the deck reports
+no step past it. A gate at a COMP end has no concave corner and is outside
+the figure.
 
 #### SH.4; lines 27-27
 
@@ -37620,7 +37623,7 @@ Deck own: none.
 
 Deck guidelines: full.
 
-- Output: SH.4. Source: gf180mcuD/guideline_sections/shapes.drc:67.
+- Output: SH.4. Source: gf180mcuD/guideline_sections/shapes.drc:23.
 
 All required layers: COMP (22/0), Poly2 (30/0).
 
@@ -37659,7 +37662,7 @@ Deck guidelines: partial. Its limits: The SH.6 figure does not distinguish
 a shallow U from a short boundary jog; those forms remain outside the
 pictured selector.
 
-- Output: SH.6. Source: gf180mcuD/guideline_sections/shapes.drc:124.
+- Output: SH.6. Source: gf180mcuD/guideline_sections/shapes.drc:80.
 
 Case remaining_geometry (no_figure): The SH.6 figure does not distinguish
 a shallow U from a short boundary jog; those forms remain outside the
@@ -37700,7 +37703,7 @@ Deck own: none.
 
 Deck guidelines: full.
 
-- Output: SH.7. Source: gf180mcuD/guideline_sections/shapes.drc:170.
+- Output: SH.7. Source: gf180mcuD/guideline_sections/shapes.drc:126.
 
 All required layers: COMP (22/0), Poly2 (30/0).
 
@@ -37742,7 +37745,7 @@ Deck own: none.
 Deck guidelines: partial. Its limits: The SH.8 figure shows only an
 orthogonal contact appendix; it gives no boundary for diagonal spurs.
 
-- Output: SH.8. Source: gf180mcuD/guideline_sections/shapes.drc:207.
+- Output: SH.8. Source: gf180mcuD/guideline_sections/shapes.drc:163.
 
 Case remaining_geometry (no_figure): The SH.8 figure shows only an
 orthogonal contact appendix; it gives no boundary for diagonal spurs.
@@ -37792,7 +37795,7 @@ Deck guidelines: partial. Its limits: Which contacted heads belong to
 separate resistor devices, and whether they share a net, require device
 identities and net connectivity absent from GDS.
 
-- Output: SH.9. Source: gf180mcuD/guideline_sections/shapes.drc:245.
+- Output: SH.9. Source: gf180mcuD/guideline_sections/shapes.drc:201.
 
 Case resistor_device_context (not_geometric): Which contacted heads belong
 to separate resistor devices, and whether they share a net, require device
@@ -40097,7 +40100,7 @@ Deck guidelines: partial. Its limits: Which contacted heads belong to
 separate resistor devices, and whether they share a net, require device
 identities and net connectivity absent from GDS.
 
-- Output: SH.9. Source: gf180mcuD/guideline_sections/shapes.drc:245.
+- Output: SH.9. Source: gf180mcuD/guideline_sections/shapes.drc:201.
 
 Case resistor_device_context (not_geometric): Which contacted heads belong
 to separate resistor devices, and whether they share a net, require device
@@ -41001,7 +41004,7 @@ Deck own: none.
 
 Deck guidelines: full.
 
-- Output: SH.5. Source: gf180mcuD/guideline_sections/shapes.drc:83.
+- Output: SH.5. Source: gf180mcuD/guideline_sections/shapes.drc:39.
 
 All required layers: COMP (22/0), Poly2 (30/0).
 

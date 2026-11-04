@@ -247,7 +247,7 @@ decks {
   }
   files {
     path: "gf180mcuD/guideline_sections/shapes.drc"
-    sha256: "1ff4e8a7d9611f2cb83f79bfd5c6340e2700bac4220d7089af405edcf3638a13"
+    sha256: "66b1341c860fe7194d5d1ee7b0a1343e04a4ddb720f37d5149edd763f4b24961"
   }
   files {
     path: "gf180mcuD/guidelines.drc"
@@ -341,7 +341,7 @@ decks {
   }
   files {
     path: "gf180mcuD/guideline_sections/shapes.drc"
-    sha256: "1ff4e8a7d9611f2cb83f79bfd5c6340e2700bac4220d7089af405edcf3638a13"
+    sha256: "66b1341c860fe7194d5d1ee7b0a1343e04a4ddb720f37d5149edd763f4b24961"
   }
   files {
     path: "gf180mcuD/guidelines.drc"
@@ -41984,8 +41984,8 @@ rules {
     outputs {
       name: "SH.3"
       file: "gf180mcuD/guideline_sections/shapes.drc"
-      line: 62
-      end_line: 63
+      line: 18
+      end_line: 19
     }
   }
   needs {
@@ -41994,9 +41994,9 @@ rules {
     areas: "DFM shape/pattern guideline"
   }
   reading { confidence: high followed_up: true }
-  interpretation: "Figure sh3.png has COMP on both sides of the gate, with unequal transverse extents. A gate at a COMP end is outside that figure. The deck samples each side through 0.5 um beyond the gate to find a nearby step and takes the crossing direction from Poly2's passage through COMP."
+  interpretation: "Figure sh3.png has an L-shaped COMP whose step lies under Poly2, so the gate's two edges see unequal transverse extents. The deck reports a concave COMP corner under Poly2 or on its edge, away from Poly2's own turns: that step, and any other change of COMP's width under a gate. The manual states no distance beyond the gate, and the deck reports no step past it. A gate at a COMP end has no concave corner and is outside the figure."
   fixtures: "gf180mcuD/guideline_test.py::test_sh3_end_width_invariance"
-  fixtures: "gf180mcuD/guideline_test.py::test_sh3_far_step"
+  fixtures: "gf180mcuD/guideline_test.py::test_sh3_step_place"
   fixtures: "gf180mcuD/guideline_test.py::test_sh3_sh4_sh6_memory_mark_exceptions"
   kind: guideline
   purposes: manufacturing_yield
@@ -42028,8 +42028,8 @@ rules {
     outputs {
       name: "SH.4"
       file: "gf180mcuD/guideline_sections/shapes.drc"
-      line: 67
-      end_line: 68
+      line: 23
+      end_line: 24
     }
   }
   needs {
@@ -42075,8 +42075,8 @@ rules {
     outputs {
       name: "SH.5"
       file: "gf180mcuD/guideline_sections/shapes.drc"
-      line: 83
-      end_line: 84
+      line: 39
+      end_line: 40
     }
   }
   needs {
@@ -42121,8 +42121,8 @@ rules {
     outputs {
       name: "SH.6"
       file: "gf180mcuD/guideline_sections/shapes.drc"
-      line: 124
-      end_line: 125
+      line: 80
+      end_line: 81
     }
     missing: "The SH.6 figure does not distinguish a shallow U from a short boundary jog; those forms remain outside the pictured selector."
   }
@@ -42167,8 +42167,8 @@ rules {
     outputs {
       name: "SH.7"
       file: "gf180mcuD/guideline_sections/shapes.drc"
-      line: 170
-      end_line: 171
+      line: 126
+      end_line: 127
     }
   }
   needs {
@@ -42209,8 +42209,8 @@ rules {
     outputs {
       name: "SH.8"
       file: "gf180mcuD/guideline_sections/shapes.drc"
-      line: 207
-      end_line: 208
+      line: 163
+      end_line: 164
     }
     missing: "The SH.8 figure shows only an orthogonal contact appendix; it gives no boundary for diagonal spurs."
   }
@@ -42257,8 +42257,8 @@ rules {
     outputs {
       name: "SH.9"
       file: "gf180mcuD/guideline_sections/shapes.drc"
-      line: 245
-      end_line: 246
+      line: 201
+      end_line: 202
     }
     missing: "Which contacted heads belong to separate resistor devices, and whether they share a net, require device identities and net connectivity absent from GDS."
   }
