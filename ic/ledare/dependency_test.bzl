@@ -3,6 +3,10 @@ the build is analysed: what keeps the sign-off file's messages out of the
 programs that draw and plan, which `ledare_block` and `ledare_variant`
 give every block (`name_signoff_imports_test`)."""
 
+load(":users.bzl", "USERS")
+
+visibility(USERS)
+
 def _carrying(program, forbidden):
     """The files of `forbidden`, short paths, among `program`'s runfiles."""
     files = program[DefaultInfo].default_runfiles.files.to_list()

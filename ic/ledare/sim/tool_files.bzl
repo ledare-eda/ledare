@@ -1,5 +1,9 @@
 """The files that an action that runs a tool holds in its key."""
 
+load("//ic/ledare:users.bzl", "USERS")
+
+visibility(USERS)
+
 def _tool_files_impl(ctx):
     tool = ctx.attr.tool[DefaultInfo]
     runfiles = tool.default_runfiles

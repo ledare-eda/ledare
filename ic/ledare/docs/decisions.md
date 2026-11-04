@@ -23,6 +23,9 @@ where.
 **Ledare's reusable framework logic and tools live in `ic/ledare`;
 `ic/blocks` contains example block implementations and their project
 configuration.** The library must work with blocks in other projects.
+The DRC package lives in `ic/drc/`, beside Ledare, and depends on nothing
+else in `ic/`, nor names any of its users, Ledare included. Ledare's
+visibility is its users' package group, which enforces that direction.
 [Details](decisions/blocks.md#all-blocks).
 
 **Python for block code.** Generators, benches, specs and layouts share

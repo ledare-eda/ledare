@@ -11,7 +11,7 @@ load(":estimates.bzl", "estimate_part", "estimates_listing_python")
 load(":models.bzl", "pdk_models")
 load(":pdks.bzl", "PDKS")
 
-package(default_visibility = ["//visibility:public"])
+package(default_visibility = ["//ic/ledare:users"])
 
 # The PDKs' descriptors and sign-off files, which programs load only
 # compiled (`<pdk>_descriptor_binpb` and `<pdk>_signoff_binpb` below), are

@@ -3,7 +3,10 @@
 load("//ic/ledare:block_info.bzl", "LedareBlockInfo", "check_process")
 load("//ic/ledare:listing.bzl", "estimate_arguments", "planned_estimate_arguments")
 load("//ic/ledare:single_cpu.bzl", "single_cpu_action")
+load("//ic/ledare:users.bzl", "USERS")
 load("//ic/ledare/layout:layout.bzl", "LedareExtractionInfo", "LedareLayoutInfo", "extracted_netlist", "layout_process")
+
+visibility(USERS)
 
 SimulationsInfo = provider(
     doc = """A pool's simulations, as the test that reads them names them:

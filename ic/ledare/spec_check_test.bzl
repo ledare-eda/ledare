@@ -4,6 +4,9 @@ simulations, which `spec_simulations_test` tests too."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//ic/ledare/spec:simulation.bzl", "SimulationsInfo")
+load(":users.bzl", "USERS")
+
+visibility(USERS)
 
 def _absent(env, target, action, flags):
     """Asserts that `action` has no argument of any of `flags`."""

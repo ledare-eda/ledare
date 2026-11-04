@@ -1,6 +1,10 @@
 """A PDK's textproto compiled to its binary serialization, which programs
 load (binary_proto.py)."""
 
+load("//ic/ledare:users.bzl", "USERS")
+
+visibility(USERS)
+
 def _binary_proto_impl(ctx):
     out = ctx.actions.declare_file(ctx.attr.out)
     ctx.actions.run(

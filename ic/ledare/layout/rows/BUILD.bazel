@@ -1,7 +1,7 @@
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 
-package(default_visibility = ["//visibility:public"])
+package(default_visibility = ["//ic/ledare:users"])
 
 # The rows' placement, which Layout.place_rows and place_frames draw with
 # (native.py): the rows' declarations (declarations.py), their own rules

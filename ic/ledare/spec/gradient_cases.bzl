@@ -1,5 +1,8 @@
 """The gradient case order, which spec.py reads as a generated Python constant."""
 
+load("//ic/ledare:users.bzl", "USERS")
+
+visibility(USERS)
 GRADIENT_CASES = tuple([
     (parameter, polarity, axis, sign)
     for parameter in ("threshold", "current_factor")
