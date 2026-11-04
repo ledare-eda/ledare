@@ -669,8 +669,12 @@ py_library(
 
 # The check of dummy switches in `Layout.finish`, DRC and LVS of
 # dummy_switch_cases, on each PDK, the dummy switch among the devices that
-# LVS compares. Small: drawing the case, its DRC and its LVS took 3 to 4 s
-# on each PDK at a load of 20 to 30 on 32 cores (2026-11-04).
+# LVS compares, and their extraction, which gives each side of the dummy
+# switch a node and its diffusion, as drawn, mirrored, turned and both,
+# and keeps one terminal for a U of diffusion and a bent gate. Small:
+# drawing the cases, their DRC and LVS and ten extractions took 7 to 9 s
+# on each PDK, and with eight 19 to 22 s at a load near 40, on 32 cores
+# (2026-11-04).
 [
     py_test(
         name = "dummy_switches_check_test_" + pdk,
@@ -689,13 +693,17 @@ py_library(
         deps = [
             ":dummy_switch_cases",
             ":pictures",
+            "//ic/ledare/circuit:circuit_py_pb2",
             "//ic/ledare/layout",
+            "//ic/ledare/layout:cells",
             "//ic/ledare/layout:drc_check",
             "//ic/ledare/layout:dummies",
+            "//ic/ledare/layout:eda",
             "//ic/ledare/layout:gds",
             "//ic/ledare/layout:lvs_check",
             "//ic/ledare/pdk",
             "//ic/ledare/pdk:" + pdk,
+            "@pypi//gdstk",
             "@rules_python//python/runfiles",
         ],
     )

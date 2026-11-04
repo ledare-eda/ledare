@@ -236,6 +236,34 @@ too, and one under 1e-21 is written as 0.
 (`//ic/ledare/layout:check_test_*`) checks it on a `.ext` file of its own.
 Upstream Magic 8.3.690 has the old code.
 
+[`extresist_tied_terminals.patch`](extresist_tied_terminals.patch) gives
+each side of a MOSFET whose source and drain are on one net, as a dummy
+switch's are, a node of its own in `extresist`'s network: the left or
+bottom side the source's, the right or top side the drain's. Magic took
+the source's node for the first side reached and for a side whose
+diffusion a neighbour had marked as a source region, so such a
+transistor's sides were one node or two, depending on the order of the
+net's devices. A device with one terminal on a net keeps its place. See
+"A transistor with its source and drain on one net keeps a node on each
+side, ..." in
+[decisions/verification.md](../../ic/ledare/docs/decisions/verification.md).
+
+[`extract_tied_terminal_areas.patch`](extract_tied_terminal_areas.patch)
+splits such a MOSFET's single terminal, beside its gate on two opposite
+sides, into one for each side, with that side's diffusion, the left or
+bottom side's first, where `extract` took the diffusion of one side alone
+and gave the second terminal none (`as=0 ps=0`). A terminal on more sides
+(a bent or annular gate's), one whose two sides one diffusion joins, and a
+device with its terminals on different nodes are unchanged. See "A
+transistor with its source and drain on one net has each side's
+diffusion" in
+[decisions/verification.md](../../ic/ledare/docs/decisions/verification.md).
+
+`//ic/ledare/layout/routing/pictures:dummy_switches_check_test_*` checks
+both on the dummy switch cases, as drawn, mirrored, turned and both, and
+on a U of diffusion and a bent gate. Upstream Magic's master branch has
+the old code in both places (2026-11-04).
+
 ## Runtime files
 
 Magic finds its Tcl scripts in `$CAD_ROOT/magic/tcl` and its runtime files in

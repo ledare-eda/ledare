@@ -1188,6 +1188,75 @@ location, and close drivers would still tie); reading the true L, from the
 device's `l=` parameter or the perimeter over its number of terminals (the
 same half scales every ordinary transistor, so the largest is the same).
 
+**A transistor with its source and drain on one net keeps a node on each
+side, the left or bottom one its source's.** `extresist` gives a device's
+terminal a node of the net's network where the net's tiles reach it. Magic
+8.3.685 took the source's node for the first terminal reached, and again
+for one reached later whose side's diffusion any device on the net had
+marked as its source region; a neighbour that shares the diffusion marks
+it, and the side reached first need not be the marked one. So a MOSFET
+with its source and drain on one net, a dummy switch (schematics.md, "A
+dummy switch is a device of the schematic that `DummySwitch` names ...")
+or a row's dummy at its end, had its sides on one node or on two,
+depending on the order of the net's devices and of the search, and one
+node joined its two diffusions, a path that the layout doesn't have; the
+StrongARM's dummy switches were one node on one output and two on the
+other, and its symmetry test failed on both PDKs (!386's description has
+the figures). Ledare's Magic is patched
+(`tools/magic/extresist_tied_terminals.patch`): a terminal of a MOSFET
+whose source and drain are one type is the source's on the device's left
+or bottom side and the drain's on its right or top side, as extraction
+writes such a device's terminals, low side first (below), so that each
+side's node has its own side's diffusion. A device with one terminal on
+the net is reached on one side only and keeps its place, as before. A test
+extracts the dummy switch cases (`dummy_switch_cases.py`), as drawn, as
+their mirror image, turned a quarter and both: the stepped case's sides
+were one node on both PDKs.
+*Rejected:* listing the differences under `symmetry` (the extracted
+network has a path that the layout doesn't, and the listing would hide a
+real difference on the outputs); arranging the row so that Magic extracts
+both sides alike (which side is merged depends on the order of the net's
+devices, which no layout states); the side reached first as the source (it
+was the patch's first rule: each side's diffusion then went on the other
+side's node wherever the right or top side was reached first, in 8 of the
+16 extractions of the cases, as drawn, mirrored, turned and both, on both
+PDKs); clearing the marks of other devices' source regions (the side
+reached first would still take the source's node).
+
+**A transistor with its source and drain on one net has each side's
+diffusion.** A MOSFET's source and drain are one terminal type, so Magic
+finds its diffusion terminals by node, and a transistor with both on one
+node has a single terminal, beside the gate on two sides. Magic 8.3.685
+took that terminal's area and perimeter from the diffusion around its
+lowest tile, one side, and gave the missing second terminal none: the
+device was written with one side's share of its diffusion as its drain's
+and `as=0 ps=0`. Which side depended on the tiles, so mirror images
+differed: the StrongARM's dummy switches gave one output 0.22 µm² more
+junction than the other on GF180MCU, and its extracted netlist an offset
+of 7.1 mV that the layout doesn't have (!386's description has the
+figures). Ledare's Magic is patched
+(`tools/magic/extract_tied_terminal_areas.patch`): each terminal's edges
+are recorded by the side of the gate that they are on, and a MOSFET's
+single terminal beside the gate on two opposite sides is split into one
+for each side, whose diffusion is found and shared with the devices beside
+it as any terminal's is, the left or bottom side's written first and kept
+first. A terminal on more sides, a bent or annular gate's, is left as it
+is, as its W and L are found from its own edges, and so is one whose two
+sides one diffusion joins round the gate's end, which each side's terminal
+would count whole. The test of the cases finds, as drawn, mirrored, turned
+and both, the share of the diffusion that the dummy shares with its switch
+on the node beside the switch, as much as the switch's finger there has,
+and the diffusion between its gate and the row's end on the other node; a
+dummy whose sides a U of diffusion joins, and a transistor whose gate
+bends, each keep one terminal. Re-extracting the blocks changes only their
+tied end dummies' lines (!386's description).
+*Rejected:* listing the StrongARM's offset as a shortfall after layout (it
+is the extraction's, not the layout's); giving the single terminal both
+sides' area (its drain and source are separate junctions, each beside its
+own nodes of the resistor network); correcting the areas in Ledare after
+extraction (it would need the shapes that Magic already reads, and every
+block's netlist would pass through it).
+
 **Extraction leaves resistors' heads to their models.** The models of
 Ledare's resistors have the resistance of their heads, the poly at each end
 of the body with its contacts: SKY130's `res_high_po_0p35` has both in
