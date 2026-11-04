@@ -465,8 +465,9 @@ py_test(
 
 # The double tail's pictures (ic/blocks/double_tail). Medium: it expands the
 # pictures again for each edit, move and swap of columns that the edit tools
-# accept, on both PDKs, and draws them on both: 55 s in a `bazel test //...`
-# that ran 135 tests and 66 s in a heavier one, past small's 60 s.
+# accept, on both PDKs, and draws them on both, with the dummy switches and
+# without: 81 s alone at a load average of 17 (2026-11-04), past small's
+# 60 s.
 py_test(
     name = "double_tail_picture_test",
     size = "medium",
@@ -485,9 +486,10 @@ py_test(
 )
 
 # The double tail's authored construction (ic/blocks/double_tail). Medium:
-# it lowers the construction three times on each PDK, in 16 to 33 s at a
-# low load, and it timed out at small's 60 s in a `bazel test //...` that
-# started at a load average of 30 (2026-11-01). See
+# it lowers the construction three times on each PDK, with the dummy
+# switches and without, in 49 s alone at a load average of 17
+# (2026-11-04); with one of them, it timed out at small's 60 s in a
+# `bazel test //...` that started at a load average of 30 (2026-11-01). See
 # decisions/netlists_and_simulation.md, "A test's size is the least whose
 # timeout ...".
 py_test(
@@ -506,14 +508,14 @@ py_test(
 )
 
 # DRC and LVS of the double tail's authored construction at the size
-# variants of its own sizes that take the other side of each of its routes
-# that depend on the parameters (VARIANTS in the test), the authored
-# routing API's branches by the sizes, and on sky130A at the parameter
-# files' two switch fingers, at which the block's own targets no longer
-# draw it. Medium: the layouts' DRC and LVS, one after the other, took
-# 16 to 19 s on gf180mcuD and 13 to 14 s on sky130A at a low load, and
-# 36 s on sky130A in a `bazel test //...` that started at a load average
-# of 30 (2026-11-01); the PDKs' tests share gf180mcuD's size. See
+# variants of the block's sizes, with its dummy switches or without them,
+# that take the other side of each of its routes that depend on the
+# parameters (VARIANTS in the test, which checks that each takes its
+# branches), the authored routing API's branches by the sizes. Medium:
+# the layouts' DRC and LVS, one after the other, took 16 to 19 s on
+# gf180mcuD and 13 to 14 s on sky130A at a low load, and 36 s on sky130A
+# in a `bazel test //...` that started at a load average of 30
+# (2026-11-01); the PDKs' tests share gf180mcuD's size. See
 # decisions/netlists_and_simulation.md, "A test's size is the least whose
 # timeout ...".
 [
@@ -534,12 +536,14 @@ py_test(
         deps = [
             "//ic/blocks/double_tail",
             "//ic/blocks/double_tail:double_tail_authored_parameters",
+            "//ic/ledare/layout",
             "//ic/ledare/layout:block_golden",
             "//ic/ledare/layout:cells",
             "//ic/ledare/layout:drc_check",
             "//ic/ledare/layout:dummies",
             "//ic/ledare/layout:gds",
             "//ic/ledare/layout:lvs_check",
+            "//ic/ledare/layout/routing",
             "//ic/ledare/pdk",
             "//ic/ledare/pdk:" + pdk,
             "@rules_python//python/runfiles",
@@ -690,8 +694,7 @@ layout_golden_test(
     shard_count = 2,
 )
 
-# The authored construction from its own sizes, the variant's (on sky130A
-# one switch finger).
+# The authored construction from the variant's sizes, the block's.
 layout_golden_test(
     name = "double_tail_authored_size_variants_golden",
     # Its longest shard took 14 to 30 s at a low load (above).

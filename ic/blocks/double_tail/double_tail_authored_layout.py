@@ -7,7 +7,10 @@ The rows, top to bottom, about one vertical axis at x = 0: `vdd_top`, a
 tap; `latch_p`, the PMOS latch M9 | M10 with its tail M11 at the row's ends;
 `latch_n`, the NMOS latch M7 | M8 outside the switches M5 | M6; `vss`, the
 ground's tap; `input`, the input pair M1 | M2 with its tail M0 between its
-halves; `precharge`, the switches M3 | M4; and `vdd_bottom`, a tap.
+halves; `precharge`, the switches M3 | M4; and `vdd_bottom`, a tap. With
+the dummy switches (`dummy_switches`), MD11 stands at latch_p's ends,
+beyond M11, and MD3 and MD4 at the precharge row's, stepped onto M3's and
+M4's drains.
 
 A `Design` names each route's parts: the rows as obstacles (`d.obstacle`);
 a row's contacts as bundles, and a tap row's rail as a pin on its native
@@ -40,10 +43,14 @@ authored construction beside its picture"):
   minimum areas fit, else from the axis side of both;
 - one ground joint for two rows' straps that meet the rail at one x;
 - reflections about corresponding extreme contacts, so that a collected
-  drain may have several contacts.
+  drain may have several contacts;
+- the dummy switches' clocks, where the parameters choose them: clkb
+  from M11's columns down to MD3's and MD4's gates, jogging between the
+  ground's tap row and the input row, and clk from a via on the axis out
+  on m4 to MD11's risers (`_dummy_clocks`).
 
 The block's layout draws it where the parameters choose it (`routing:
-AUTHORED`), as the variant double_tail_authored does at its own sizes,
+AUTHORED`), as the variant double_tail_authored does at the block's sizes,
 whose whole suite checks it, but for its spec's Monte Carlo and gradients;
 :double_tail_authored_layout_test checks that it places the pictures' rows
 and draws mirror images but for its crossing. Ledare's tests in
@@ -55,6 +62,7 @@ variants (double_tail_authored_size_variants_golden).
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Literal
 
@@ -65,6 +73,7 @@ from ic.ledare.layout.routing import (
     Design,
     DrawnGraph,
     MatchedNets,
+    Obstacle,
     Point,
     Routing,
     Terminal,
@@ -168,10 +177,14 @@ def _output_drains(
     )
 
 
-def _routing(layout: Layout, native: NativeRows) -> Routing:
+def _routing(
+    layout: Layout, native: NativeRows, dummy_switches: bool = False
+) -> Routing:
     """The construction on the placed rows ``native``: each net's routes,
     one side's drawn and the other side's made as their mirror image, and
-    the orders that place them, which ``finish`` checks."""
+    the orders that place them, which ``finish`` checks; with
+    ``dummy_switches``, the routes of the dummy switches' clocks too
+    (`_dummy_clocks`)."""
     d = Design("double_tail")
     placed = {r.declaration.name: r for r in native.rows}
     # Each row as an obstacle, which orders place routes against.
@@ -229,7 +242,14 @@ def _routing(layout: Layout, native: NativeRows) -> Routing:
     )
     clk_low = contacts("clk_precharge", "precharge", "clk", "gate").only
     clk_high = contacts("clk_input", "input", "clk", "gate").only
-    clk = d.wire("clk", clk_low, clk_high, layer="m1", direction="up")
+    if dummy_switches:
+        # A via on the axis between the two stages' clk gates, from which
+        # m4 reaches out to the risers to MD11's gates.
+        clk_hub = d.via("clk_hub", bottom="m1", top="m4")
+        d.wire("clk_lower", clk_low, clk_hub, layer="m1", direction="up")
+        clk = d.wire("clk", clk_hub, clk_high, layer="m1", direction="up")
+    else:
+        clk = d.wire("clk", clk_low, clk_high, layer="m1", direction="up")
     d.export("clk_port", "clk", clk)
 
     inputs = MatchedNets.from_schematic(layout.schematic, "inp")
@@ -280,7 +300,7 @@ def _routing(layout: Layout, native: NativeRows) -> Routing:
             for aa, bb in zip(left, right, strict=True)
             for a, b in zip(aa.contacts, reversed(bb.contacts), strict=True)
         },
-        about=(left[0].only, right[0].only),
+        about=(left[0].first, right[0].last),
     )
 
     # Output drains have reflected local collectors and an outer M3 trunk.
@@ -375,8 +395,10 @@ def _routing(layout: Layout, native: NativeRows) -> Routing:
     # the feedback channel to the differential signals.
     clocks = contacts("clkb_gates", "latch_p", "clkb", "gate")
     clock_ends = []
+    clock_landings = []
     for i, terminal in enumerate(clocks.contacts):
         access = d.access(f"clkb_access{i}", terminal, layer="m3", side="down")
+        clock_landings.append(access.landing)
         d.order(f"clkb_access_order{i}", "bottom_to_top", [low_feed, access.landing])
         # Both complementary-clock gates leave the gate side; tail2 leaves the opposite side.
         # State the via-pad separation too, including for wider PMOS rows.
@@ -404,6 +426,9 @@ def _routing(layout: Layout, native: NativeRows) -> Routing:
     clkb = d.wire("clkb", clock_ends[0], clock_ends[1], layer="m3", direction="right")
     d.export("clkb_port", "clkb", clkb)
     d.order("clkb_above_pmos", "bottom_to_top", [rows["latch_p"], clkb])
+    dummies = (
+        _dummy_clocks(d, contacts, clk_hub, clock_landings) if dummy_switches else None
+    )
 
     # Each supply column has a mirror image: the pair of them is reflected.
     # Each vdd rail's via lands beside the outer strap of the row next to it,
@@ -526,7 +551,164 @@ def _routing(layout: Layout, native: NativeRows) -> Routing:
         "bottom_to_top",
         [rows["vss"], drains.lower_feed, sw_feed],
     )
+    if dummies is not None:
+        _dummy_orders(
+            d,
+            dummies,
+            rows,
+            sw_feed,
+            low_feed,
+            fn0,
+            fn1,
+            input_wire,
+            (integration.spine, fp.counterpart(integration).spine),
+        )
+        d.order(
+            "clk_hub_channel",
+            "bottom_to_top",
+            [rows["precharge"], clk_hub, rows["input"]],
+        )
+        # Above the precharge's inner fn and fp taps, so that the hub's
+        # second cuts are proven apart from them.
+        for i, tap in enumerate(
+            (precharge.taps[-1], fp.counterpart(precharge).taps[-1])
+        ):
+            d.order(f"clk_hub_above{i}", "bottom_to_top", [tap, clk_hub])
+        for i, (outer, inner) in enumerate(
+            ((fn0, fn1), (fp.counterpart(fn0), fp.counterpart(fn1)))
+        ):
+            riser = dummies.clk_risers[i]
+            for trunk in (outer, inner):
+                d.order(
+                    f"clk_riser_lane{i}_{trunk.name}",
+                    "left_to_right",
+                    [trunk, riser] if i == 0 else [riser, trunk],
+                )
     return d.finish()
+
+
+def _dummy_orders(
+    d: Design,
+    dummies: DummyClocks,
+    rows: dict[str, Obstacle],
+    sw_feed: Wire,
+    low_feed: Wire,
+    fn0: Wire,
+    fn1: Wire,
+    input_wire: Wire,
+    stage_tracks: tuple[Via, Via],
+) -> None:
+    """Where the dummy switches' clocks stand: clkb's jog between the
+    ground's tap row and the input row, so that each of M11's clkb
+    columns runs down past the latch and the outputs' crossing, under each
+    output's turn alike, and its m2 nowhere near the crossing (where the
+    pictures jog, under the latch's gates, as a picture can't draw a
+    column over latch_n's outer drain contact, at its x on gf180mcuD);
+    MD11's clk landings among the latch's gates; under the input row, the
+    clk arms above the precharge row and MD3's and MD4's clkb landings
+    above them, below the inputs' tracks; and left to right, each clk riser
+    beside its side's clkb columns."""
+    for i in (0, 1):
+        for name, part in (
+            ("drop", dummies.clkb_drops[i]),
+            ("turn", dummies.clkb_turns[i]),
+            ("jog", dummies.clkb_jogs[i]),
+        ):
+            d.order(
+                f"clkb_{name}_track{i}",
+                "bottom_to_top",
+                [rows["input"], part, rows["vss"]],
+            )
+            d.order(f"clkb_{name}_above{i}", "bottom_to_top", [stage_tracks[i], part])
+        d.order(f"clk_landing{i}", "bottom_to_top", [low_feed, dummies.clk_landings[i]])
+        d.order(
+            f"dummy_channel{i}",
+            "bottom_to_top",
+            [
+                rows["precharge"],
+                dummies.clk_arms[i],
+                dummies.clkb_landings[i],
+                input_wire,
+            ],
+        )
+        lane = [dummies.clk_risers[i], dummies.clkb_falls[i]]
+        d.order(f"dummy_lane{i}", "left_to_right", lane if i == 0 else lane[::-1])
+
+
+@dataclass(frozen=True)
+class DummyClocks:
+    """The dummy switches' clocks' parts (`_dummy_clocks`), left side first,
+    which the construction's orders place."""
+
+    clk_landings: tuple[Via, Via]
+    clk_risers: tuple[Wire, Wire]
+    clk_feet: tuple[Via, Via]
+    clk_arms: tuple[Wire, Wire]
+    clkb_drops: tuple[Via, Via]
+    clkb_turns: tuple[Via, Via]
+    clkb_jogs: tuple[Wire, Wire]
+    clkb_falls: tuple[Wire, Wire]
+    clkb_landings: tuple[Via, Via]
+
+
+def _dummy_clocks(
+    d: Design,
+    contacts: Callable[[str, str, str, Literal["sd", "gate"]], Bundle],
+    clk_hub: Via,
+    clkb_landings: list[Via],
+) -> DummyClocks:
+    """The dummy switches' clocks, as the pictures route them: clk from
+    ``clk_hub``, its via on the axis between the two stages' clk gates, out
+    on m4 to an m3 riser up to each of MD11's gates; clkb from each of
+    M11's gates' landings (``clkb_landings``), down m3 to an m2 jog under
+    the latch's gates, and from it down m3 to MD3's or MD4's gate."""
+    md11 = contacts("clk_dummies", "latch_p", "clk", "gate")
+    md3 = contacts("clkb_dummies", "precharge", "clkb", "gate")
+    clk: list[tuple[Via, Wire, Via, Wire]] = []
+    for i, terminal in enumerate(md11.contacts):
+        access = d.access(f"clk_access{i}", terminal, layer="m3", side="down")
+        foot = d.via(f"clk_foot{i}", bottom="m3", top="m4")
+        riser = d.wire(
+            f"clk_rise{i}", access.landing, foot, layer="m3", direction="down"
+        )
+        arm = d.wire(
+            f"clk_arm{i}",
+            *((foot, clk_hub) if i == 0 else (clk_hub, foot)),
+            layer="m4",
+            direction="right",
+        )
+        clk.append((access.landing, riser, foot, arm))
+    clkb: list[tuple[Via, Via, Wire, Wire, Via]] = []
+    for i, (landing, terminal) in enumerate(
+        zip(clkb_landings, md3.contacts, strict=True)
+    ):
+        drop = d.via(f"clkb_drop{i}", bottom="m2", top="m3")
+        d.wire(f"clkb_down{i}", landing, drop, layer="m3", direction="down")
+        turn = d.via(f"clkb_turn{i}", bottom="m2", top="m3")
+        jog = d.wire(
+            f"clkb_jog{i}",
+            *((drop, turn) if i == 0 else (turn, drop)),
+            layer="m2",
+            direction="right",
+        )
+        access = d.access(f"clkb_dummy{i}", terminal, layer="m3", side="up")
+        fall = d.wire(
+            f"clkb_fall{i}", turn, access.landing, layer="m3", direction="down"
+        )
+        clkb.append((drop, turn, jog, fall, access.landing))
+    left, right = clk
+    left_b, right_b = clkb
+    return DummyClocks(
+        clk_landings=(left[0], right[0]),
+        clk_risers=(left[1], right[1]),
+        clk_feet=(left[2], right[2]),
+        clk_arms=(left[3], right[3]),
+        clkb_drops=(left_b[0], right_b[0]),
+        clkb_turns=(left_b[1], right_b[1]),
+        clkb_jogs=(left_b[2], right_b[2]),
+        clkb_falls=(left_b[3], right_b[3]),
+        clkb_landings=(left_b[4], right_b[4]),
+    )
 
 
 @dataclass(frozen=True)
@@ -539,10 +721,13 @@ class AuthoredDoubleTail:
     drawn: DrawnGraph
 
 
-def route_authored(layout: Layout, native: NativeRows) -> AuthoredDoubleTail:
+def route_authored(
+    layout: Layout, native: NativeRows, dummy_switches: bool = False
+) -> AuthoredDoubleTail:
     """Route and lower the construction on the pictures' rows, ``native``,
-    as `place_double_tail` placed them."""
-    routing = _routing(layout, native)
+    as `place_double_tail` placed them, with the dummy switches' clocks
+    where the rows place them (``dummy_switches``)."""
+    routing = _routing(layout, native, dummy_switches)
     drawn = lower(
         layout, routing.graph(), native.pins, native.objects, native.object_layers
     )

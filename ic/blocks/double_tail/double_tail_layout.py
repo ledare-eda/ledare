@@ -22,6 +22,15 @@ each output's m4 passes under its own side's clkb riser on both lines.
 Columns: V and W the vdd trunks, O and Q the outputs' trunks, F and G the
 inter-stage trunks, K and L the clkb risers to the m3 bar above latch_p, N
 and P the latch's gates' spines, T and U the m4 turns.
+
+With the dummy switches (`dummy_switches`), the rows put MD11 at the PMOS
+row's ends, beyond M11, and MD3 and MD4 at the precharge row's, stepped
+onto M3's and M4's drains, and LATCH_DUMMY_SWITCHES, INPUT_DUMMY_SWITCHES
+and FEEDBACK_DUMMY_SWITCHES route them: K and L jog on the line below
+`low` to E and H, which drop between the input pair and its tail to MD3's
+and MD4's clkb gates, and clk rises on the axis to m4, which runs out to C
+and D, up to MD11's clk gates; clk's pin is that m4 run (README.md, "Dummy
+switches").
 """
 
 from __future__ import annotations
@@ -83,6 +92,54 @@ high           •┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅�
 low            •┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┻┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅•   ◦┅┻┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅•
 """
 
+# As LATCH, INPUT and FEEDBACK, with the dummy switches (`dummy_switches`).
+LATCH_DUMMY_SWITCHES = """
+            V  O  F                  C K          E N                     P H          L D                  G  Q  W
+vdd_top     •━━━━━━━━[•────────────────────────────────────── vdd ──────────────────────────────────────•]━━━━━━━━•
+            ║                          ╔═════════════════════@clkb═════════════════════╗                          ║
+latch_p     ║        [ vdd.sd↑         ║                                               ║                 ]        ║  # MD11 M11 M9 | M10 M11 MD11
+            ║  •━━━━━[━━━━━━━━━━━━━━━━━║━━━━━━━━━━━•━outp.sd↑     outn.sd↑━•━━━━━━━━━━━║━━━━━━━━━━━━━━━━━]━━━━━•  ║
+            ║  ║     [  tail2.sd↑ ━━━━━║━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━━━ tail2.sd↑  ]     ║  ║
+            ║  ║     [                 ║            outn.g           outp.g            ║                 ]     ║  ║
+gates       ║  ║              clk.g↓ • • clkb.g↓       │               │       clkb.g↓ • • clk.g↓              ║  ║
+high        ║  ║                     ║ ║            •━━•               •━━•            ║ ║                     ║  ║
+            ║  ║                     ║ ║            ║                     ║            ║ ║                     ║  ║
+low         ║  ║                     ║ ║ outn.g↑ •━━•                     •━━• outp.g↑ ║ ║                     ║  ║
+            ║  ║                     ║ •━━━━━━━━━━•                         •━━━━━━━━━━• ║                     ║  ║
+            ║  ║@ •━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━║━━━━• fn.g↑   fp.g↑ •━━━━║━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━• @║  ║
+latch_n     ║  •━━║━━[━━━━━━━━━━━━━━━║━━•━━━━━━━━━║━ outp.sd↓     outn.sd↓ ━║━━━━━━━━━•━━║━━━━━━━━━━━━━━━]━━║━━•  ║  # M7 M5 | M6 M8
+            ║     ║  [ vss.sd↓       ║            ║                         ║            ║               ]  ║     ║
+vss         ║     ║  [ ──────────────║────────────║────────── vss ──────────║────────────║────────────── ]  ║     ║
+"""
+
+INPUT_DUMMY_SWITCHES = """
+            V     F                  C            E                         H            D                  G     W
+            ║     ║                  ║            ║                         ║            ║                  ║     ║
+input       ║     •━━[━━━━•━━━━━━━━━━║━━━ fn.sd↑  ║       vss.sd↑ @vss      ║  fp.sd↑ ━━━║━━━━━━━━━━•━━━━]━━•     ║  # M1 M0 | M0 M2
+            ║     ║  [  tail1.sd↑ ━━━║━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━║━━━ tail1.sd↑  ]  ║     ║@
+            ║     ║  [               ║            ║          clk.g          ║            ║               ]  ║     ║
+            ║     ║    @inp ━━━━━━━━━║━━━• inp.g↓ ║            │            ║ inn.g↓ •━━━║━━━━━━━━━ @inn    ║     ║
+            ║     ║                  ║            • clkb.g↑    │    clkb.g↑ •            ║                  ║     ║
+            ║     ║                  •┅┅┅┅┅┅┅┅@clk┅┅┅┅┅┅┅┅┅┅┅┅┅•┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅•                  ║     ║
+            ║     ║                                            │                                            ║     ║
+precharge   ║     ║  [                                       clk.g                                       ]  ║     ║  # MD3 ~ M3 | M4 ~ MD4
+            ║     •━━[━━━━•━━━━━━━━━━━━━━━━━━━━━━━━━━━━ fn.sd↓   fp.sd↓ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━•━━━━]━━•     ║
+            ║        [ vdd.sd↓                                                                           ]        ║
+vdd_bottom  •━━━━━━━━[•────────────────────────────────────── vdd ──────────────────────────────────────•]━━━━━━━━•
+"""
+
+# FEEDBACK, seven columns wider between O and T and between U and Q, as the
+# stages with the dummy switches are (double_tail_layout_test checks it).
+# One crossing for both, LATCH and INPUT widened to it with blank columns,
+# draws the same plain layouts, but renames the orders that their draw
+# completes, by the columns that they stand at.
+FEEDBACK_DUMMY_SWITCHES = """
+               O                              T     N                     P     U                              Q
+high           •┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┳┅◦   •┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┳┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅•
+               ║                              ┇                                 ┇                              ║
+low            •┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┻┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅•   ◦┅┻┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅•
+"""
+
 # The two sides are mirror images. The crossing, between `high` and `low`,
 # is its own image turned half a turn, which holds its ends at nothing as
 # each other's images, so that each output's m4 passes under its own side's
@@ -93,14 +150,30 @@ SYMMETRY = (
 )
 
 
-def routing() -> Picture:
-    """The stages stacked, with the feedback's crossing over them."""
+# As SYMMETRY, with the dummy switches' clock risers C and D.
+SYMMETRY_DUMMY_SWITCHES = (
+    mirror_x(
+        fn="fp", inp="inn", outp="outn", V="W", O="Q", F="G", K="L", N="P", C="D", E="H"
+    ),
+    half_turn(outp="outn", O="Q", N="P", within=("high", "low")),
+)
+
+
+def routing(dummy_switches: bool = False) -> Picture:
+    """The stages stacked, with the feedback's crossing over them; with
+    `dummy_switches`, the pictures that route them."""
+    if dummy_switches:
+        return overlay(
+            parse(stack(LATCH_DUMMY_SWITCHES, INPUT_DUMMY_SWITCHES)),
+            parse(FEEDBACK_DUMMY_SWITCHES, horizontal="m4", vertical="m3"),
+        )
     return overlay(
-        parse(stack(LATCH, INPUT)), parse(FEEDBACK, horizontal="m4", vertical="m3")
+        parse(stack(LATCH, INPUT)),
+        parse(FEEDBACK, horizontal="m4", vertical="m3"),
     )
 
 
-def place_double_tail(layout: Layout) -> NativeRows:
+def place_double_tail(layout: Layout, dummy_switches: bool = False) -> NativeRows:
     """The two stages' rows, which the pictures route, and the authored
     construction (`route_authored`), as near as the rules let
     them: their gaps are auto, which each lowering widens to the room that
@@ -108,28 +181,42 @@ def place_double_tail(layout: Layout) -> NativeRows:
     feedback, the lower output collectors', the integrating nodes' and the
     tail's, the inputs' pins' and the precharge switches'
     (`Layout.native_rows` gives the rows as drawn)."""
+    latch_p, precharge = (
+        ("MD11 M11 M9 | M10 M11 MD11", "MD3 ~ M3 | M4 ~ MD4")
+        if dummy_switches
+        else ("M11 M9 | M10 M11", "M3 | M4")
+    )
     return layout.place_rows(
         tap("vdd", name="vdd_top"),
-        row("M11 M9 | M10 M11", name="latch_p", sd="up"),
+        row(latch_p, name="latch_p", sd="up"),
         row("M7 M5 | M6 M8", name="latch_n", sd="down"),
         tap("vss", name="vss"),
         row("M1 M0 | M0 M2", name="input", sd="up"),
-        row("M3 | M4", name="precharge", sd="down"),
+        row(precharge, name="precharge", sd="down"),
         tap("vdd", name="vdd_bottom"),
     )
 
 
 def draw_double_tail(p: DoubleTailParameters, layout: Layout) -> Drawn:
     """Place the rows and route them from the pictures."""
-    native = place_double_tail(layout)
-    expansion = expand(routing(), native, name="double_tail", symmetry=SYMMETRY)
+    dummy_switches = p.HasField("dummy_switches")
+    native = place_double_tail(layout, dummy_switches)
+    expansion = expand(
+        routing(dummy_switches),
+        native,
+        name="double_tail",
+        symmetry=SYMMETRY_DUMMY_SWITCHES if dummy_switches else SYMMETRY,
+    )
     return draw(layout, expansion, native)
 
 
 def draw_authored(p: DoubleTailParameters, layout: Layout) -> AuthoredDoubleTail:
     """Place the rows that the pictures route, and route and lower the
     authored construction on them (`route_authored`)."""
-    return route_authored(layout, place_double_tail(layout))
+    dummy_switches = p.HasField("dummy_switches")
+    return route_authored(
+        layout, place_double_tail(layout, dummy_switches), dummy_switches
+    )
 
 
 @layout(schematic=double_tail)
