@@ -9,6 +9,7 @@ package(default_visibility = ["//visibility:public"])
 exports_files([
     "decks.txtpb",
     "rules.txtpb",
+    "sweep.txtpb",
     "not_yet_read.txtpb",
     "own.drc",
 ])
@@ -25,6 +26,32 @@ filegroup(
 filegroup(
     name = "package_files",
     srcs = glob(["**"]),
+)
+
+py_test(
+    name = "sources_test",
+    size = "medium",
+    srcs = ["//ic/drc:sources_test.py"],
+    args = [
+        "gf180mcuD",
+        "$(rlocationpath @gf180mcu_rules//:docs/physical_verification/design_manual/drm_02.rst)",
+        "$(rlocationpath :rules.txtpb)",
+        "$(rlocationpath :sweep.txtpb)",
+    ],
+    data = [
+        "rules.txtpb",
+        "sweep.txtpb",
+        "@gf180mcu_rules//:docs/physical_verification/design_manual/drm_02.rst",
+        "@gf180mcu_rules//:sources",
+    ],
+    main = "//ic/drc:sources_test.py",
+    deps = [
+        "//ic/drc:published_sources",
+        "//ic/drc:rules_py_pb2",
+        "//ic/drc:sweep_py_pb2",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
 )
 
 py_test(

@@ -4,17 +4,17 @@
 |---|---:|
 | full | 322 |
 | partial | 125 |
-| none | 795 |
-| not_applicable | 76 |
+| none | 798 |
+| not_applicable | 78 |
 | Not yet read | 0 |
 
-Inventory: 1359 entries. 601 periphery-table records, 266 additional exact
+Inventory: 1364 entries. 601 periphery-table records, 266 additional exact
 errors.csv names, 482 criteria, device-usage, HV, extraction, antenna and
-keyword-sweep requirements, and 10 tech-file-only Magic declarations.
-Source readings are distinct from fixture proof; no unread periphery
-records remain.
+keyword-sweep requirements, 5 distinct combined-periphery renderings, and
+10 tech-file-only Magic declarations. Source readings are distinct from
+fixture proof; no unread periphery records remain.
 
-Of these, 1318 are rules and 41 are guidelines. Guidelines have their own
+Of these, 1323 are rules and 41 are guidelines. Guidelines have their own
 section below. Whether one gates a particular sign-off is the user's
 choice.
 
@@ -124,12 +124,12 @@ The manuals' full inventory is not checked yet.
 | Reason | Partial | None |
 |---|---:|---:|
 | not_geometric | 15 | 41 |
-| needs_annotations | 1 | 68 |
+| needs_annotations | 1 | 70 |
 | whole_chip | 0 | 73 |
 | flagged | 0 | 12 |
 | other_check | 14 | 82 |
 | no_figure | 5 | 30 |
-| not_coded | 105 | 494 |
+| not_coded | 105 | 496 |
 
 ## full
 
@@ -20270,14 +20270,14 @@ voltage per terminal net.
 
 All required device classes: sky130_fd_pr__pfet_g5v0d16v0.
 
-#### requirement line 19
+#### requirement lines 19-20
 
 Entry: docs/rules/hv.rst:requirement line 19.
 
 > These voltages are not operating voltages, but points of failure. They
 > should not be exceeded in any circuit at any time.
 
-Source: hv.rst, requirement line 19.
+Source: hv.rst, requirement lines 19-20.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
@@ -20473,14 +20473,14 @@ At least one of: sky130_fd_pr__nfet_g5v0d10v5,
 sky130_fd_pr__pfet_g5v0d10v5, sky130_fd_pr__nfet_g5v0d16v0,
 sky130_fd_pr__pfet_g5v0d16v0.
 
-#### requirement line 28
+#### requirement lines 28-29
 
 Entry: docs/rules/hv.rst:requirement line 28.
 
 > These voltages are not operating voltages, but points of failure. They
 > should not be exceeded in any circuit at any time.
 
-Source: hv.rst, requirement line 28.
+Source: hv.rst, requirement lines 28-29.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
@@ -22830,6 +22830,78 @@ Case unchecked_scope (needs_annotations): No configured deck checks the
 low-VT PMOS. The named supply-rail membership is not consumed.
 
 All required layers: lvtn (125/44), poly (66/20).
+
+#### CSV record 1241
+
+Entry: docs/rules/periphery/periphery.csv:CSV record 1241.
+
+> Function: Defines rules for HV nwell; All nwell connected to voltages
+> greater than 1.8V must be enclosed by hvi; Nets connected to LV nwell or
+> nwell overlapping hvi but connected to LV voltages (i.e 1.8V) should be
+> tagged "lv_net" using text.dg; This tag should be only on Li layer
+
+Source: periphery.csv, CSV record 1241.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No configured DRC predicate checks
+operating voltage, the lv_net tag, or its placement on Li.
+
+Deck magic_antenna: none. Its limits: The antenna check does not classify
+LV nwell nets or validate the lv_net tag.
+
+Deck own: none. Its limits: The own deck implements geometric gap
+predicates, not net-voltage tagging.
+
+Deck guidelines: none.
+
+Case voltage_tag (needs_annotations): Classifying nwell nets by operating
+voltage needs annotations that no configured deck receives.
+
+All required layers: nwell (64/20), hvi (75/20), li (67/20), text (83/44).
+
+Scope: The quoted voltage conditions govern when the lv_net text tag is
+needed.
+
+Interpretation: Unlike the RST function reading, this combined CSV row
+also requires an lv_net tag on Li; no configured deck checks that
+addition.
+
+#### CSV record 1499
+
+Entry: docs/rules/periphery/periphery.csv:CSV record 1499.
+
+> High voltage rule apply for an operating voltage range of 5.5 - 12V;
+> Nodes switching between 0 to 5.5V do not need to follow these rules
+
+Source: periphery.csv, CSV record 1499.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: The DRC reads shapes but no operating
+or switching voltages to apply this scope and exemption.
+
+Deck magic_antenna: none. Its limits: The antenna check does not classify
+nodes by operating voltage.
+
+Deck own: none. Its limits: The own deck has no operating-voltage
+annotations.
+
+Deck guidelines: none.
+
+Case voltage_scope (needs_annotations): The 5.5 to 12 V scope and the 0 to
+5.5 V switching exemption require net-voltage annotations that no
+configured deck consumes.
+
+All required layers: diff:hv (65/8), hvi (75/20).
+
+Scope: This note governs applicability of the high-voltage rules,
+including their switching-node exemption.
+
+Interpretation: The same voltage-scope note appears in periphery-rules.rst
+near line 3766.
 
 ### whole_chip
 
@@ -28079,14 +28151,14 @@ substrate-short cases.
 
 All required layers: nwell (64/20), poly (66/20), tap (65/44).
 
-#### antenna device LVS convention line 32
+#### antenna device LVS convention lines 32-34
 
 Entry: docs/rules/antenna.rst:antenna device LVS convention line 32.
 
 > These devices are not subject to LVS check and must not be reported in
 > the schematic.
 
-Source: antenna.rst, antenna device LVS convention line 32.
+Source: antenna.rst, antenna device LVS convention lines 32-34.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
@@ -43599,14 +43671,14 @@ grading implant into the ringed gate with the HVPDM mask.
 At least one of: sky130_fd_pr__pfet_g5v0d10v5,
 sky130_fd_pr__pfet_g5v0d16v0.
 
-#### requirement line 43
+#### requirement lines 43-44
 
 Entry: docs/rules/hv.rst:requirement line 43.
 
 > Parasitic Isolation Field Leakage HV poly is prohibited from forming
 > gates with adjacent hv diffusions, and from crossing well boundaries.
 
-Source: hv.rst, requirement line 43.
+Source: hv.rst, requirement lines 43-44.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
@@ -43773,14 +43845,14 @@ At least one of: sky130_fd_pr__nfet_g5v0d10v5,
 sky130_fd_pr__pfet_g5v0d10v5, sky130_fd_pr__nfet_g5v0d16v0,
 sky130_fd_pr__pfet_g5v0d16v0.
 
-#### requirement line 199
+#### requirement lines 199-200
 
 Entry: docs/rules/hv.rst:requirement line 199.
 
 > Parasitic Isolation Field Leakage Poly from a drain extended device is
 > prohibited from forming gates with adjacent hv diffusions.
 
-Source: hv.rst, requirement line 199.
+Source: hv.rst, requirement lines 199-200.
 
 Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
@@ -45568,6 +45640,78 @@ establish correct usage.
 All required layers: areaid.sr (81/8), pad (76/20).
 
 At least one of: diff (65/20), tap (65/44), nwell (64/20).
+
+#### CSV record 1163
+
+Entry: docs/rules/periphery/periphery.csv:CSV record 1163.
+
+> For SP8P*/SKY130P* (PLM) CADflow use MM4 for Metal Fuse
+
+Source: periphery.csv, CSV record 1163.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No configured DRC predicate verifies
+the fuse-metal selection.
+
+Deck magic_antenna: none. Its limits: The antenna check does not verify
+fuse-metal selection.
+
+Deck own: none. Its limits: The own deck implements geometric gap
+predicates, not fuse-metal selection.
+
+Deck guidelines: none.
+
+Case fuse_metal (not_coded): No configured deck establishes that a metal
+fuse uses MM4 in this five-metal flow.
+
+All required layers: met4 (71/20), met4.fuse (71/17).
+
+All required device classes: metal fuse.
+
+Scope: The same five-metal mapping is used by the existing mf rule
+readings.
+
+Interpretation: The same CAD-flow note appears in periphery-rules.rst near
+line 3082.
+
+#### CSV record 1241
+
+Entry: docs/rules/periphery/periphery.csv:CSV record 1241.
+
+> Function: Defines rules for HV nwell; All nwell connected to voltages
+> greater than 1.8V must be enclosed by hvi; Nets connected to LV nwell or
+> nwell overlapping hvi but connected to LV voltages (i.e 1.8V) should be
+> tagged "lv_net" using text.dg; This tag should be only on Li layer
+
+Source: periphery.csv, CSV record 1241.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No configured DRC predicate checks
+operating voltage, the lv_net tag, or its placement on Li.
+
+Deck magic_antenna: none. Its limits: The antenna check does not classify
+LV nwell nets or validate the lv_net tag.
+
+Deck own: none. Its limits: The own deck implements geometric gap
+predicates, not net-voltage tagging.
+
+Deck guidelines: none.
+
+Case li_only_tag (not_coded): No configured deck enforces the stated
+lv_net text tag or its Li-only placement.
+
+All required layers: nwell (64/20), hvi (75/20), li (67/20), text (83/44).
+
+Scope: The quoted voltage conditions govern when the lv_net text tag is
+needed.
+
+Interpretation: Unlike the RST function reading, this combined CSV row
+also requires an lv_net tag on Li; no configured deck checks that
+addition.
 
 ## not_applicable
 
@@ -47838,6 +47982,67 @@ All required layers: met4 (71/20).
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
 biases and different back-end options are not silently substituted.
+
+### CSV record 75
+
+Entry: docs/rules/periphery/periphery.csv:CSV record 75.
+
+> IR drop check compering Al database and slotted Cu database for the same
+> product (2 gds files) must be clean
+
+Source: periphery.csv, CSV record 75.
+
+Published flags: Cu.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: This deck reads one GDS; it does not
+compare Al and slotted Cu databases.
+
+Deck magic_antenna: none. Its limits: The antenna check does not compare
+Al and slotted Cu databases.
+
+Deck own: not_applicable.
+
+Deck guidelines: none.
+
+Variant: This Cu-flow comparison does not apply to the pinned aluminium
+sky130A back end.
+
+No feature prerequisite: The comparison requires two complete GDS
+databases rather than a particular drawn layer.
+
+### CSV record 1162
+
+Entry: docs/rules/periphery/periphery.csv:CSV record 1162.
+
+> For SKY130D* and SKY130TM* CADflow use MM2 for Metal Fuse
+
+Source: periphery.csv, CSV record 1162.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No configured DRC predicate verifies
+the named CAD-flow selection.
+
+Deck magic_antenna: none. Its limits: The antenna check does not verify
+fuse-metal selection.
+
+Deck own: not_applicable.
+
+Deck guidelines: none.
+
+Variant: The pinned sky130A variant uses the five-metal MM4 fuse mapping,
+not a SKY130D* or SKY130TM* CAD flow.
+
+All required device classes: metal fuse.
+
+Scope: The named two-metal CAD flows differ from this five-metal variant.
+
+Interpretation: The same CAD-flow note appears in periphery-rules.rst near
+line 3080.
 
 ## Guidelines
 

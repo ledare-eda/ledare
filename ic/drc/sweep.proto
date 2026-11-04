@@ -1,0 +1,27 @@
+// Explicit answers to keyword hits and source files with no distinct rules.
+syntax = "proto3";
+
+package drc;
+
+message SourceSweep {
+  repeated NoRuleLine no_rule_lines = 1;
+  repeated ReadWithoutRules read_without_rules = 2;
+  repeated NoRuleRecords no_rule_records = 3;
+}
+
+message NoRuleLine {
+  string file = 1;
+  uint32 line = 2;
+  string why = 3;
+}
+
+message ReadWithoutRules {
+  string file = 1;
+  string why = 2;
+}
+
+message NoRuleRecords {
+  string file = 1;
+  repeated uint32 records = 2;
+  string why = 3;
+}

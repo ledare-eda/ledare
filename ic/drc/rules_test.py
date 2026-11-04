@@ -278,6 +278,7 @@ class RulesTest(unittest.TestCase):
         self.assertEqual(
             sum(
                 rule.source.file.startswith("docs/rules/periphery/")
+                and rule.source.file != "docs/rules/periphery/periphery.csv"
                 for rule in data.rules
             )
             if PDK == "sky130A"
@@ -582,7 +583,7 @@ class RulesTest(unittest.TestCase):
             hashlib.sha256("\n".join(names).encode()).hexdigest(),
             "e53beae5afa0904031beac4ef2fca52c7a0b8ec88ec41ea20f154fdd9509f5df",
         )
-        self.assertEqual(sum(not rule.id for rule in data.rules), 482)
+        self.assertEqual(sum(not rule.id for rule in data.rules), 487)
         keys = {rule.key for rule in data.rules}
         for rule in splits:
             if rule.interpretation.startswith("Form of ledger entry "):

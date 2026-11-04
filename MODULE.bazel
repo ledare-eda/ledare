@@ -241,6 +241,23 @@ use_repo(conda, "eda", "micromamba")
 # PDKs, from ciel releases; see //tools/pdk
 # ---------------------------------------------------------------------------
 
+source_archive = use_repo_rule("//ic/drc:sources.bzl", "source_archive")
+
+source_archive(
+    name = "skywater_rules",
+    source = "skywater",
+)
+
+source_archive(
+    name = "gf180mcu_rules",
+    source = "gf180mcu",
+)
+
+source_archive(
+    name = "sky130_hd_cells",
+    source = "sky130_hd",
+)
+
 ciel_pdk = use_repo_rule("//tools/pdk:ciel.bzl", "ciel_pdk")
 
 ciel_pdk(
