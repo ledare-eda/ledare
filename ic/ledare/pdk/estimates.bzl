@@ -9,6 +9,9 @@ listing of that kind alone, and an estimate of another kind reruns none
 of it."""
 
 load("//ic/ledare:listing.bzl", "ESTIMATES", "ESTIMATE_READERS")
+load("//ic/ledare:users.bzl", "USERS")
+
+visibility(USERS)
 
 def _tuple(items):
     return "(" + "".join([repr(item) + ", " for item in items]).rstrip(" ") + ")"

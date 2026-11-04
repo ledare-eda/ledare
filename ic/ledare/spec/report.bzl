@@ -2,8 +2,11 @@
 
 load("//ic/ledare:block_info.bzl", "LedareBlockInfo")
 load("//ic/ledare:single_cpu.bzl", "single_cpu_action")
+load("//ic/ledare:users.bzl", "USERS")
 load("//ic/ledare/layout:layout.bzl", "LedareLayoutInfo")
 load(":simulation.bzl", "SimulationsInfo", "block_arguments", "spec_cells")
+
+visibility(USERS)
 
 def _spec_report_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]

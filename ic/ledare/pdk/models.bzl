@@ -3,6 +3,10 @@ models.py): each section of the PDK's libraries in a file of its own, and,
 for Monte Carlo samples, the cells that vary taking their mismatch from
 each instance."""
 
+load("//ic/ledare:users.bzl", "USERS")
+
+visibility(USERS)
+
 def _pdk_models_impl(ctx):
     output = ctx.actions.declare_directory(ctx.label.name)
     root = ctx.file.root.dirname

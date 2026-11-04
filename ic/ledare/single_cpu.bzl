@@ -1,5 +1,9 @@
 """Register a serial Python action with a CPU budget."""
 
+load(":users.bzl", "USERS")
+
+visibility(USERS)
+
 def _resources(_os, _inputs):
     return {"cpu": 1, "memory": 512}
 

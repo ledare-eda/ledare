@@ -1,6 +1,9 @@
 """Tests whose Ledare worker budget is also reserved with Bazel."""
 
 load("@rules_python//python:py_test.bzl", "py_test")
+load(":users.bzl", "USERS")
+
+visibility(USERS)
 
 def parallel_py_test(name, workers = 1, env = {}, tags = [], **kwargs):
     """Declare a test's worker limit and CPU reservation together.

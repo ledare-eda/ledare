@@ -4,6 +4,9 @@ LedareLayoutInfo."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//ic/ledare/layout:layout.bzl", "LedareExtractionInfo", "LedareLayoutInfo")
+load(":users.bzl", "USERS")
+
+visibility(USERS)
 
 def _passes(argv, flag, path, joined = False):
     """The arguments of `argv` that pass the file at `path` as `flag`.

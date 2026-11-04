@@ -13,6 +13,9 @@ load(":block_info.bzl", "LedareBlockInfo", "check_layout", "check_process")
 load(":dependency_test.bzl", "no_dependency_test")
 load(":listing.bzl", "CHECKS", "ESTIMATE_READERS", "LINE_BREAKS", "check_estimates", "check_listing", "check_unsimulated", "estimate_figure_arguments", "estimate_reason_arguments", "estimates_of", "estimates_planned", "estimates_read_by", "known_arguments", "known_child_arguments", "planned_estimate_arguments", "sweep_estimate_arguments", "unchecked_arguments", "unfinished", "unsimulated_arguments", "unsimulated_words")
 load(":single_cpu.bzl", "single_cpu_action")
+load(":users.bzl", "USERS")
+
+visibility(USERS)
 
 simulation_schedule = _simulation_schedule
 

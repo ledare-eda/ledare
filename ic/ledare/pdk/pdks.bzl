@@ -8,6 +8,9 @@ the copies of its models that simulations include, `<pdk>_models` and
 `<pdk>_mismatch_models`. A new PDK is added here with them.
 """
 
+load("//ic/ledare:users.bzl", "USERS")
+
+visibility(USERS)
 PDKS = [
     "gf180mcuD",
     "sky130A",

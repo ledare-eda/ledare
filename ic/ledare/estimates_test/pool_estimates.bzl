@@ -4,7 +4,10 @@ five checks' report actions' arguments, which analysis tests read."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//ic/ledare:ledare.bzl", "rules_for_tests")
+load("//ic/ledare:users.bzl", "USERS")
 load("//ic/ledare/spec:simulation.bzl", "electromigration_simulations")
+
+visibility(USERS)
 
 def _pool_actions_test_impl(ctx):
     env = analysistest.begin(ctx)

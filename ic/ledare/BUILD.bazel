@@ -4,8 +4,14 @@ load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load(":listing_bzl_test.bzl", "listing_bzl_test_suite")
 load(":parallel.bzl", "parallel_py_test")
+load(":users.bzl", "USERS")
 
-package(default_visibility = ["//visibility:public"])
+package(default_visibility = ["//ic/ledare:users"])
+
+package_group(
+    name = "users",
+    packages = USERS,
+)
 
 exports_files([
     "block_info.bzl",

@@ -3,6 +3,9 @@ block lists, and the lines that a check's test reads."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts", "unittest")
 load(":listing.bzl", "CHECKS", "ESTIMATES", "estimate_arguments", "estimate_figure_arguments", "estimate_problems", "estimate_reason_arguments", "known_arguments", "known_child_arguments", "listing_problems", "planned_estimate_arguments", "sweep_estimate_arguments", "unchecked_arguments", "unfinished", "unsimulated_arguments", "unsimulated_problems")
+load(":users.bzl", "USERS")
+
+visibility(USERS)
 
 _WHY = "a test of the listing"
 
