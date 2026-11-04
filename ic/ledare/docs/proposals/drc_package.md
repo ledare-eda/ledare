@@ -1,12 +1,37 @@
 # Proposal: a DRC package of its own, its decks tested rule by rule
 
-Status: the user's words decide 1, 2, 3, 5, 6, 8, 9 and 11. Decisions
-4, 7 and 10 were built as recommended: 7 and 10 under the user's D0
-approval, and 4 through the user's D7 direction. The package's ledger,
-decks and fixtures are built through D6 and the chosen parts of D7;
-!366 built guideline decks. Ledare's rules index, coverage test and I5
-guideline sign-off are built in the integration chain. D8, reporting bugs
-upstream, is open: none has been sent.
+Status: D0, D1, D2 and D6 are built, D1's AGENTS.md guidance in !375.
+D3 and D4 are partial: their remaining cases are listed below. D5's
+fixtures cover drawn-layer rules except SKY130's x.2 seventh record
+(`p018-x_dotdash.csv:7`) and x.2a (`p018-x_dotdash.csv:8`), which
+have none on main. By decision 5, fixtures for layers no block draws
+wait. D7 is partial: G1's compound COMP polygons, G3, G14's SH.3,
+SH.4, SH.6 to SH.9 and DMF.5 line-width check, G16's stated areas,
+G26's farther channels and row continuity, and DFM.11 remain. D8 is
+open: 112 source-reading findings are recorded, none sent upstream.
+Of them, 38 are reproduced, 58 confirmed by source, 15 interpretations
+and one medium confidence. The !369 to !374 integration chain is
+merged: pinned sources and completeness test, visibility, Ledare DRC
+using the package, the rules index, docs and guideline sign-off.
+
+The index still names 22 sky130A cases `not_yet: "D3"`: x.2a; x.11
+(three cases); difftap.13; poly.16; rpm.1b; n/psd.6; n/psd.9;
+licon.19; hvnwell.8; ulvt-.1; nsd.5a, nsd.5b, nsd.10a, nsd.11;
+psd.5a, psd.5b, psd.10b, psd.11; diff.13; and li.4. It names 22
+gf180mcuD cases `not_yet: "D4"`: DF.11, PL.6, NP.10, PP.10, SB.5a,
+SB.6, SB.7, SB.9, SB.11, CO.2b, Vn.2b, MT.2b, PRES.4, PRES.6,
+MIMTM.10a/b, and the prose rules drm_03.rst:10 and :14,
+drm_04_1.rst:28, drm_05_1.rst:34, and drm_05_2.rst:4 and :81.
+
+The user's completion criterion (2026-11-04) is:
+
+> In my view the work we're doing now is not complete until all of the
+> hard PDK rules and all of the PDK recommendations are encoded, except
+> in cases we really can't or it doesn't make sense
+
+We read this as the condition for moving the proposal to
+`proposals/done/`: every rule left out must answer why it cannot be
+done or does not make sense.
 
 The user's 2026-11-03 guideline direction supersedes draft !361's DMF.5
 gating-rule approach; !361 is closed. !366 built separate guideline decks,
@@ -19,10 +44,11 @@ ledger mapping remains the same. !368 made SKY130's 21 NC-flagged
 entries guidelines, bringing its total to 41; SkyWater's key says
 "Rule not checked by DRC. It should be used as a guideline only."
 
-The landed package steps are D0 (!350, !353, !356), D1 (!351, !355),
-D2 (!352, !354, !357), D3 (!359), D4 and GF's D7 checks (!360), GF's
-D5 fixtures (!362), SKY130's D5 fixtures (!365), and D6 (!363). The
-labelled-marker fix is !358, and decision 11's needs schema is !364.
+Work landed to date includes D0 (!350, !353, !356), D1 (!351, !355),
+D2 (!352, !354, !357), part of D3 (!359), part of D4 and GF's D7
+checks (!360), GF's D5 fixtures (!362), SKY130's D5 fixtures (!365),
+and D6 (!363). The labelled-marker fix is !358, and decision 11's
+needs schema is !364.
 !365 tests 107 entries whose layers the repository's sky130A block
 layouts use, of 247 for which KLayout's deck is full or partial. Now
 238 ledger entries cite fixtures, 200 of them full; !365 found no new
