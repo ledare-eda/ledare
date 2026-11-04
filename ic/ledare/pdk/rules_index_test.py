@@ -1,0 +1,337 @@
+"""Coverage of Ledare's drawable PDK rules by its checks and exceptions."""
+
+from __future__ import annotations
+
+import sys
+import unittest
+from pathlib import Path
+
+from google.protobuf import text_format
+from python.runfiles import runfiles
+
+from ic.drc import rules_pb2 as drc
+from ic.ledare.pdk import pdk_pb2, rules_index
+from ic.ledare.pdk import rules_pb2 as ledare
+
+
+def _runfile(name: str) -> Path:
+    files = runfiles.Create()
+    found = files.Rlocation(name) if files is not None else None
+    if found is None:
+        raise FileNotFoundError(name)
+    return Path(found)
+
+
+def _inputs() -> tuple[
+    ledare.RulesIndex,
+    drc.RuleLedger,
+    pdk_pb2.Pdk,
+    ledare.RulesSteps,
+    str,
+    Path,
+]:
+    (
+        pdk,
+        index_path,
+        ledger_path,
+        descriptor_path,
+        steps_path,
+        listing_path,
+        proposal_path,
+    ) = sys.argv[1:8]
+    proposal_file = _runfile(proposal_path)
+    index = text_format.Parse(_runfile(index_path).read_text(), ledare.RulesIndex())
+    ledger = text_format.Parse(_runfile(ledger_path).read_text(), drc.RuleLedger())
+    descriptor = pdk_pb2.Pdk.FromString(_runfile(descriptor_path).read_bytes())
+    steps = text_format.Parse(_runfile(steps_path).read_text(), ledare.RulesSteps())
+    if index.pdk != pdk:
+        raise ValueError("wrong PDK index")
+    return (
+        index,
+        ledger,
+        descriptor,
+        steps,
+        _runfile(listing_path).read_text(),
+        proposal_file.parents[4],
+    )
+
+
+class IndexTest(unittest.TestCase):
+    """The package's ``needs_annotations`` cases remain unheld here.
+
+    Ledare gives the package no annotations, so even a deck output does
+    not discharge such a case. Each applicable partial or none rule's
+    case needs a Ledare answer, by its exact ledger key and case name.
+    """
+
+    def test_coverage(self) -> None:
+        rules_index.validate(*_inputs())
+
+    def test_missing_case_fails(self) -> None:
+        index, ledger, descriptor, steps, listing, root = _inputs()
+        position = next(
+            i
+            for i, row in enumerate(index.rules)
+            if row.WhichOneof("answer") == "ledger_case"
+            and row.ledger_case.WhichOneof("answer") == "has_check"
+        )
+        del index.rules[position]
+        with self.assertRaisesRegex(ValueError, "no Ledare answer"):
+            rules_index.validate(index, ledger, descriptor, steps, listing, root)
+
+    def test_missing_guidance_fails(self) -> None:
+        index, ledger, descriptor, steps, listing, root = _inputs()
+        required = "LU.7" if index.pdk == "gf180mcuD" else "x.4"
+        position = next(
+            i
+            for i, row in enumerate(index.rules)
+            if row.id == required and row.WhichOneof("answer") != "ledger_case"
+        )
+        del index.rules[position]
+        with self.assertRaisesRegex(
+            ValueError, "missing (guidance rows|guideline sources)"
+        ):
+            rules_index.validate(index, ledger, descriptor, steps, listing, root)
+
+    def test_every_guideline_source_is_indexed(self) -> None:
+        index, ledger, descriptor, steps, listing, root = _inputs()
+        guideline = (
+            next(
+                rule
+                for rule in ledger.rules
+                if rule.kind == drc.guideline and not rule.id
+            )
+            if index.pdk == "sky130A"
+            else next(
+                rule
+                for rule in ledger.rules
+                if rule.kind == drc.guideline and rule.id == "Note.1"
+            )
+        )
+        position = next(
+            i
+            for i, row in enumerate(index.rules)
+            if row.source == guideline.key and row.WhichOneof("answer") != "ledger_case"
+        )
+        del index.rules[position]
+        with self.assertRaisesRegex(ValueError, "missing guideline sources"):
+            rules_index.validate(index, ledger, descriptor, steps, listing, root)
+
+    def test_guideline_kind_and_purposes_agree(self) -> None:
+        index, ledger, descriptor, steps, listing, root = _inputs()
+        row = next(
+            row
+            for row in index.rules
+            if row.WhichOneof("answer") != "ledger_case" and row.purposes
+        )
+        row.purposes[0].reason = "wrong source of purpose"
+        with self.assertRaisesRegex(ValueError, "guideline purposes differ"):
+            rules_index.validate(index, ledger, descriptor, steps, listing, root)
+        index, ledger, descriptor, steps, listing, root = _inputs()
+        row = next(
+            row
+            for row in index.rules
+            if row.WhichOneof("answer") != "ledger_case" and row.purposes
+        )
+        next(rule for rule in ledger.rules if rule.key == row.source).kind = drc.rule
+        if row.WhichOneof("answer") == "parts":
+            row.parts.check.answer = "Has: package checks geometry"
+        with self.assertRaisesRegex(ValueError, "purposes without guideline kind"):
+            rules_index.validate(index, ledger, descriptor, steps, listing, root)
+
+    def test_guideline_deck_claim_needs_coded_source(self) -> None:
+        index, ledger, descriptor, steps, listing, root = _inputs()
+        row = next(
+            row
+            for row in index.rules
+            if row.WhichOneof("answer") == "parts"
+            and "guideline deck" in row.parts.check.answer.lower()
+        )
+        row.parts.check.ClearField("refs")
+        with self.assertRaisesRegex(ValueError, "guideline-deck claim lacks"):
+            rules_index.validate(index, ledger, descriptor, steps, listing, root)
+
+    def test_new_flagged_rule_needs_guidance(self) -> None:
+        index, ledger, descriptor, steps, listing, root = _inputs()
+        guidance = {
+            row.id for row in index.rules if row.WhichOneof("answer") != "ledger_case"
+        }
+        names = {layer.name.lower() for layer in descriptor.layout.layers}
+        pairs = {
+            (layer.gds.layer, layer.gds.datatype) for layer in descriptor.layout.layers
+        }
+        classes = rules_index.drawable_classes(descriptor)
+        rule = next(
+            rule
+            for rule in ledger.rules
+            if rule.id
+            and rule.id not in guidance
+            and rule.cases
+            and rules_index._applies(rule.needs, names, pairs, classes)
+        )
+        rule.cases[0].reason = drc.UncheckedCase.flagged
+        with self.assertRaisesRegex(ValueError, "missing guidance rows"):
+            rules_index.validate(index, ledger, descriptor, steps, listing, root)
+
+    def test_stale_package_answer_fails(self) -> None:
+        index, ledger, descriptor, steps, listing, root = _inputs()
+        case = next(
+            row.ledger_case
+            for row in index.rules
+            if row.WhichOneof("answer") == "ledger_case"
+        )
+        next(rule for rule in ledger.rules if rule.key == case.key).coverage = drc.full
+        with self.assertRaisesRegex(ValueError, "package now holds this in full"):
+            rules_index.validate(index, ledger, descriptor, steps, listing, root)
+
+    def test_stale_guidance_check_fails(self) -> None:
+        index, ledger, descriptor, steps, listing, root = _inputs()
+        sources = {rule.key for rule in ledger.rules}
+        row = next(
+            row
+            for row in index.rules
+            if row.WhichOneof("answer") == "parts" and row.source in sources
+        )
+        row.parts.check.answer = "Not yet: package check"
+        row.parts.check.ClearField("later_steps")
+        next(
+            rule for rule in ledger.rules if rule.key == row.source
+        ).coverage = drc.full
+        with self.assertRaisesRegex(ValueError, "answer is stale"):
+            rules_index.validate(index, ledger, descriptor, steps, listing, root)
+
+    def test_drawable_absence_fails(self) -> None:
+        index, ledger, descriptor, steps, listing, root = _inputs()
+        row = next(
+            row
+            for row in index.rules
+            if row.WhichOneof("answer") == "ledger_case"
+            and row.ledger_case.whole.WhichOneof("answer") == "absent"
+            and row.ledger_case.whole.absent.layers
+        )
+        missing = row.ledger_case.whole.absent.layers[0]
+        present = descriptor.layout.layers.add()
+        present.name = missing.name
+        present.gds.layer = missing.gds_layer
+        present.gds.datatype = missing.gds_datatype
+        with self.assertRaisesRegex(ValueError, "absent layer is drawable"):
+            rules_index.validate(index, ledger, descriptor, steps, listing, root)
+
+        index, ledger, descriptor, steps, listing, root = _inputs()
+        row = next(
+            row
+            for row in index.rules
+            if row.WhichOneof("answer") == "ledger_case"
+            and row.ledger_case.whole.WhichOneof("answer") == "absent"
+            and row.ledger_case.whole.absent.classes
+        )
+        descriptor.device_classes.add(name=row.ledger_case.whole.absent.classes[0])
+        with self.assertRaisesRegex(ValueError, "absent class is drawable"):
+            rules_index.validate(index, ledger, descriptor, steps, listing, root)
+
+    def test_unrelated_absence_fails(self) -> None:
+        index, ledger, descriptor, steps, listing, root = _inputs()
+        if index.pdk == "gf180mcuD":
+            key = "33_ANALOG_DEVICE1_80.csv:9:PRES.8"
+            layer = ("Metal1_Slot", 34, 3)
+        else:
+            key = "p018-x_dotdash.csv:12"
+            layer = ("hvi", 75, 20)
+        row = next(
+            row
+            for row in index.rules
+            if row.WhichOneof("answer") == "ledger_case" and row.ledger_case.key == key
+        )
+        missing = row.ledger_case.whole.absent
+        missing.reason = "Claimed unrelated absence"
+        item = missing.layers.add()
+        item.name, item.gds_layer, item.gds_datatype = layer
+        with self.assertRaisesRegex(ValueError, "absent layer is not a need"):
+            rules_index.validate(index, ledger, descriptor, steps, listing, root)
+
+    def test_partial_choice_absence_fails(self) -> None:
+        index, ledger, descriptor, steps, listing, root = _inputs()
+        entries = {rule.key: rule for rule in ledger.rules}
+        candidate = next(
+            (
+                row.ledger_case
+                for row in index.rules
+                if row.WhichOneof("answer") == "ledger_case"
+                and row.ledger_case.whole.WhichOneof("answer") == "absent"
+                and entries[row.ledger_case.key].needs.any_of
+                and not entries[row.ledger_case.key].needs.layers
+                and not entries[row.ledger_case.key].needs.device_classes
+                and len(row.ledger_case.whole.absent.classes) > 1
+            ),
+            None,
+        )
+        if candidate is None:
+            self.skipTest("no descriptor-absent class choice in this PDK")
+        assert candidate is not None
+        del candidate.whole.absent.classes[-1]
+        with self.assertRaisesRegex(ValueError, "do not explain inapplicability"):
+            rules_index.validate(index, ledger, descriptor, steps, listing, root)
+
+    def test_needs_all_of_groups_and_exemptions(self) -> None:
+        needs = drc.Needs()
+        needs.layers.add(name="poly", layer=66, datatype=20)
+        first = needs.any_of.add()
+        first.layers.add(name="li", layer=67, datatype=20)
+        first.layers.add(name="met1", layer=68, datatype=20)
+        second = needs.any_of.add()
+        second.device_classes.extend(("core", "thick_oxide"))
+        pairs = {(66, 20), (68, 20)}
+        self.assertTrue(rules_index._applies(needs, set(), pairs, {"core"}))
+        self.assertFalse(rules_index._applies(needs, set(), {(66, 20)}, {"core"}))
+        self.assertFalse(rules_index._applies(needs, set(), pairs, set()))
+        self.assertFalse(rules_index._applies(needs, set(), {(68, 20)}, {"core"}))
+
+        index, ledger, descriptor, steps, listing, root = _inputs()
+        rule = next(rule for rule in ledger.rules if rule.exemptions)
+        rule.exemptions.append("unavailable exception marker")
+        rules_index.validate(index, ledger, descriptor, steps, listing, root)
+
+    def test_built_step_needs_provenance(self) -> None:
+        index, ledger, descriptor, steps, listing, root = _inputs()
+        step = next(step for step in steps.steps if step.built_parts)
+        step.built_parts[0].mr = ""
+        with self.assertRaisesRegex(ValueError, "built part lacks work or MR"):
+            rules_index.validate(index, ledger, descriptor, steps, listing, root)
+
+    def test_unresolved_check_and_step_fail(self) -> None:
+        index, ledger, descriptor, steps, listing, root = _inputs()
+        row = next(
+            row
+            for row in index.rules
+            if row.WhichOneof("answer") == "ledger_case"
+            and row.ledger_case.WhichOneof("answer") == "has_check"
+        )
+        row.ledger_case.has_check = "not_a_check"
+        with self.assertRaisesRegex(ValueError, "unknown CHECKS key"):
+            rules_index.validate(index, ledger, descriptor, steps, listing, root)
+        index, ledger, descriptor, steps, listing, root = _inputs()
+        row = next(
+            row
+            for row in index.rules
+            if row.WhichOneof("answer") == "ledger_case"
+            and row.ledger_case.WhichOneof("answer") == "not_yet"
+        )
+        row.ledger_case.not_yet = "G999"
+        with self.assertRaisesRegex(ValueError, "unknown step"):
+            rules_index.validate(index, ledger, descriptor, steps, listing, root)
+
+    def test_unresolved_source_and_part_fail(self) -> None:
+        index, ledger, descriptor, steps, listing, root = _inputs()
+        row = next(row for row in index.rules if row.WhichOneof("answer") == "parts")
+        row.source_quote = "changed source words"
+        with self.assertRaisesRegex(ValueError, "source words changed"):
+            rules_index.validate(index, ledger, descriptor, steps, listing, root)
+        index, ledger, descriptor, steps, listing, root = _inputs()
+        row = next(row for row in index.rules if row.WhichOneof("answer") == "parts")
+        row.parts.ClearField("outcome")
+        with self.assertRaisesRegex(ValueError, "missing outcome part"):
+            rules_index.validate(index, ledger, descriptor, steps, listing, root)
+
+
+if __name__ == "__main__":
+    unittest.main(argv=[sys.argv[0]])

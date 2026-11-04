@@ -183,38 +183,9 @@ left_out {
     reason: "isn't checked: its rules are a die's, which fill brings up to their "
             "coverage; a block alone can't be held to them"
   }
-  # The manual's 10.6.2, the matched pair layout guidelines, and what holds
-  # each, where a group's level asks for it (matching.py's RULES; the
-  # symmetry test's, mirror.py's):
-  # - MP.1 and MP.2a/b, identical devices, a ratio of units of one size: the
-  #   circuit's validation (one polarity, cell, finger width and length) and
-  #   unit devices (minimal);
-  # - MP.3, as close as possible: distance (minimal, within 20 um) and
-  #   compactness (precise), tolerances of Ledare's own, as it states none;
-  # - MP.4, a row of identical dummies around them: dummies (moderate);
-  # - MP.5, identical surroundings: same diffusion lengths and same metal
-  #   (moderate), same well edges (precise);
-  # - MP.6, similar wiring to each identical node: in part, the symmetry
-  #   test's mirrored parasitics, where the schematic declares mirror
-  #   images, and its same drops and same coupling, where a group asks for
-  #   them; no rule compares the wires' widths and lengths;
-  # - MP.7, in parallel, not perpendicular or anti-parallel: gate direction
-  #   (minimal) and current direction (moderate);
-  # - MP.8, cross-coupled or interleaved: interdigitation (moderate) and
-  #   common centroid (precise);
-  # - MP.9, L and W 2 or 3 times the least: non-minimum size (moderate), at
-  #   twice the least, by `matching` below (decided by the user,
-  #   2026-10-30);
-  # - MP.10, no unrelated conductors over or under them: in part, no
-  #   unrelated metal (precise), other nets' metal over the gates at most
-  #   1 % of their area; not poly or salicided diffusion, nor what lies
-  #   under them;
-  # - MP.11, no unrelated devices between them: compactness (precise);
-  # - MP.12, an identical DC bias: the symmetry test's same drops, at the
-  #   typical DC state, where a group asks for them;
-  # - MP.13, the same well: the validation's one polarity.
-  # Those that state no threshold, and those that no rule holds, or holds
-  # in part, are the table's.
+  # The manual's 10.6.2 and what holds each of MP.1 to MP.13 are answered
+  # by rule in gf180mcuD_rules.txtpb. The shortfalls below stay here for
+  # the sign-off table's matching line.
   matching {
     what: "MP.3, MP.7 and MP.8"
     reason: "state no threshold: the distance, the compactness, the gate and the "

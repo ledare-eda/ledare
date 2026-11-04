@@ -13,6 +13,64 @@ load(":pdks.bzl", "PDKS")
 
 package(default_visibility = ["//ic/ledare:users"])
 
+proto_library(
+    name = "rules_proto",
+    srcs = ["rules.proto"],
+    deps = ["//ic/drc:rules_proto"],
+)
+
+py_proto_library(
+    name = "rules_py_pb2",
+    deps = [":rules_proto"],
+)
+
+py_library(
+    name = "rules_index",
+    srcs = ["rules_index.py"],
+    deps = [
+        ":pdk_py_pb2",
+        ":rules_py_pb2",
+        "//ic/drc:rules_py_pb2",
+        "//tools/python:protobuf",
+    ],
+)
+
+[
+    py_test(
+        name = pdk + "_rules_test",
+        size = "medium",
+        srcs = ["rules_index_test.py"],
+        args = [
+            pdk,
+            "$(rlocationpath :%s_rules.txtpb)" % pdk,
+            "$(rlocationpath //ic/drc/%s:rules.txtpb)" % pdk,
+            "$(rlocationpath :%s_descriptor_binpb)" % pdk,
+            "$(rlocationpath :rules_steps.txtpb)",
+            "$(rlocationpath //ic/ledare:listing.bzl)",
+            "$(rlocationpath //ic/ledare:docs/proposals/pdk_rules.md)",
+        ],
+        data = [
+            pdk + "_rules.txtpb",
+            "rules_steps.txtpb",
+            ":%s_descriptor_binpb" % pdk,
+            "//ic/drc/%s:rules.txtpb" % pdk,
+            "//ic/ledare:docs/layout_coverage.md",
+            "//ic/ledare:docs/proposals/pdk_rules.md",
+            "//ic/ledare:listing.bzl",
+        ],
+        main = "rules_index_test.py",
+        deps = [
+            ":pdk_py_pb2",
+            ":rules_index",
+            ":rules_py_pb2",
+            "//ic/drc:rules_py_pb2",
+            "//tools/python:protobuf",
+            "@rules_python//python/runfiles",
+        ],
+    )
+    for pdk in PDKS
+]
+
 # The PDKs' descriptors and sign-off files, which programs load only
 # compiled (`<pdk>_descriptor_binpb` and `<pdk>_signoff_binpb` below), are
 # private to this package, so that no target elsewhere can read one and

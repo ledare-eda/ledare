@@ -1,0 +1,181 @@
+# The later steps of pdk_rules.md, as amended by drc_package.md.
+# check_built is about Ledare's drawable layers and classes.
+steps {
+  id: "G1"
+  work: "The package's PL.3b check of straight gates landed in !360 and moved to the guideline deck in !366. G1 remains for compound COMP polygons; the rows draw 0.52 µm today."
+  owner: "ic/drc"
+  check_built: false
+  built_parts { work: "PL.3b spacing on straight gates" mr: "!360" }
+  built_parts { work: "PL.3b as a guideline-deck check" mr: "!366" }
+}
+steps {
+  id: "G2"
+  work: "Poly in the electromigration check's network, at PL.10's 1 mA/µm, or a check of its own beside the resistor currents; with it, the runs of poly that carry a DC current below a width of Ledare's, twice the least, after MP.9's \"2 or 3X\" (another rule's figure of the same PDK), unless the step measures a better one"
+  owner: "ic/ledare"
+  check_built: false
+}
+steps {
+  id: "G3"
+  work: "Butted taps: a technique of the rows, a source region butted to its body's tap, with a statement that a block makes and a check of it"
+  owner: "ic/drc"
+  check_built: false
+}
+steps {
+  id: "G4"
+  work: "Unrelated conductors over and under matched devices: poly and salicided diffusion, and what lies under, for transistor groups; every conductor for resistor and capacitor groups; and every other net's conductor over or under a res_high_po body, matched or not, which rcx.rst asks and neither extraction models"
+  owner: "ic/ledare"
+  check_built: false
+}
+steps {
+  id: "G5"
+  work: "The matching test's rules for resistor and capacitor groups, which it names \"not checked\" today"
+  owner: "ic/ledare"
+  check_built: false
+}
+steps {
+  id: "G6"
+  work: "Guard rings: a block's statement of the devices that a ring surrounds, a primitive of the rows that draws rings of taps around them, and a check of them"
+  owner: "ic/ledare"
+  check_built: false
+}
+steps {
+  id: "G7"
+  work: "Forward-biased diffusions: a block's statement of the diffusions that its circuit may forward-bias; Latchup_MK, which the layout draws on them, with G6's rings around them; and a check that compares the statement with the junctions that the voltage check's simulations forward-bias, at estimates.md's forward-bias estimate on gf180mcuD, which the voltage check holds since its step 4 (!341). The layout draws by the statement, never by a simulation"
+  owner: "ic/ledare"
+  check_built: false
+}
+steps {
+  id: "G8"
+  work: "Built by !325, after this inventory was first read: every connection held to two cuts, the lowering placing a second where it finds room, single cuts only on the nets, or at the vias (!332), that a block states, with why, each Not OK in its sign-off table; framework_feedback.md's entry on the 7 single via1s beside matched first vias, \"A filled cut's metal stops where the track ends\", went with it"
+  owner: "ic/ledare"
+  check_built: true
+}
+steps {
+  id: "G9"
+  work: "As [Decisions](#decisions), 4 decided: the matched figure beyond a matched device's contacts and first via1s"
+  owner: "ic/ledare"
+  check_built: false
+}
+steps {
+  id: "G10"
+  work: "A rule of the matching test comparing the widths and lengths of a matched group's wires to each identical node"
+  owner: "ic/ledare"
+  check_built: false
+}
+steps {
+  id: "G11"
+  work: "Current direction as a placement choice of the rows"
+  owner: "ic/ledare"
+  check_built: false
+}
+steps {
+  id: "G12"
+  work: "A block's statement of its speed-critical nets, and a check of their fanout above 10, 14.1.4.1 c's figure, the fanout being the devices whose gates a net drives, a device of several fingers or a multiplier counting once, as a logic gate's input does"
+  owner: "ic/ledare"
+  check_built: false
+}
+steps {
+  id: "G13"
+  work: "Relaxed rules where room allows: a statement by which a block asks the lowering for more than the least width, space, enclosure or end cap where its area allows, and a check of Ledare's that holds what a block states: 5.3 item 2's 10 %, the PDK's figure for 5.3's items, and Ledare's from it for DFM.2, DMF.6, DFM.7, DFM.8 and DFM.11, where a measure of room of Ledare's finds room. The lowering draws so only where a block states it"
+  owner: "ic/ledare"
+  check_built: false
+}
+steps {
+  id: "G14"
+  work: "The package's shape checks landed in !360 and moved to its guideline deck in !366. DMF.5's geometric part is built there too; its line-width preference and other uncoded shape guidance remain. Draft !361 is closed."
+  owner: "ic/drc"
+  check_built: false
+  built_parts { work: "G14 shape checks, excluding DMF.5" mr: "!360" }
+  built_parts {
+    work: "SH.* and related shape checks in the guideline deck"
+    mr: "!366"
+  }
+  built_parts { work: "DMF.5 cut-pad geometry as a guideline" mr: "!366" }
+}
+steps {
+  id: "G15"
+  work: "Antenna diodes: a diode class and its drawing (layout_coverage.md, \"Diodes\")"
+  owner: "ic/ledare"
+  check_built: false
+}
+steps {
+  id: "G16"
+  work: "The package's MIM-bottom-plate part landed in !360. G16 remains for a block's stated fill-sensitive areas and a check that NDMY and PMNDMY cover those areas alone."
+  owner: "ic/drc"
+  check_built: false
+  built_parts { work: "NDMY over a MIM bottom plate" mr: "!360" }
+}
+steps {
+  id: "G17"
+  work: "More tap contacts than LU.7's 3 %: `tap(..., contact_rows=n)` (framework_feedback.md, \"A tap row draws one row of contacts\")"
+  owner: "ic/ledare"
+  check_built: false
+}
+steps {
+  id: "G18"
+  work: "MIM_L_MK on a MIM's length, for a foundry's LVS"
+  owner: "ic/ledare"
+  check_built: false
+}
+steps {
+  id: "G19"
+  work: "A check of a MOSFET wired as a capacitor, its drain, source and body on one net, whose gate area is above a figure of Ledare's. No basis was found here; the step looks first, the antenna rules' gate areas being the nearest figures of the same PDK, and answers 5.3 item 5 \"not possible\" if it finds none"
+  owner: "ic/ledare"
+  check_built: false
+}
+steps {
+  id: "G20"
+  work: "gf180mcuD's contact coverage, an estimate of Ledare's in estimates.md's form, on the loading of a check's estimates that its step 3 built (!337): the widest stretch of a source or drain along its gate that no contact reaches, at a figure from CO.2a's contact space, DMF.4's own form, measured first against the rows ([Decisions](#decisions), 7)"
+  owner: "ic/ledare"
+  check_built: false
+}
+steps {
+  id: "G21"
+  work: "As [Decisions](#decisions), 8 decided: rough figures of Ledare's for 14.1.4.1's guidelines on hot carriers, held by the voltage check from its pool: a device at the least channel length that the activities give both a drain current and a \\|V_DS\\| above a fraction of its class's maximum (a); the same of the devices that a block states (b); and an NMOS at the least length whose drain current reverses (e)"
+  owner: "ic/ledare"
+  check_built: false
+}
+steps {
+  id: "G22"
+  work: "sky130A's li over matched devices' mcons at TCONOVLP's 0.12 µm: `matched_cuts` on sky130A, its answer and its reason changed together ([Decisions](#decisions), 10), drawn by the rows as gf180mcuD's matched contacts are, its area measured first, as !317's was"
+  owner: "ic/ledare"
+  check_built: false
+}
+steps {
+  id: "G23"
+  work: "res_high_po's strips at POLYRSPC's 0.48 µm, a drawing change of every sky130A resistor, measured first, and a check of it"
+  owner: "ic/drc"
+  check_built: true
+}
+steps {
+  id: "G24"
+  work: "Built by !359: Table C3's floating_met2, AR_met2_A and AR_met2_B over a cell's nets, and m2.3c's 0.145 µm between what they select."
+  owner: "ic/drc"
+  check_built: true
+  built_parts { work: "Table C3 floating met2 and m2.3c" mr: "!359" }
+}
+steps {
+  id: "G25"
+  work: "A check of a MIM's aspect ratio, at most 20"
+  owner: "ic/drc"
+  check_built: true
+}
+steps {
+  id: "G26"
+  work: "The package's nearest-side checks for DCF.8b and DCF.11b landed in !360. G26 remains for farther channels, row continuity, and the rows' drawing of a missing row."
+  owner: "ic/drc"
+  check_built: false
+  built_parts { work: "DCF.8b and DCF.11b nearest-side checks" mr: "!360" }
+}
+steps {
+  id: "D3"
+  work: "Package checks for the remaining SKY130 geometry that Ledare draws"
+  owner: "ic/drc"
+  check_built: false
+}
+steps {
+  id: "D4"
+  work: "Package checks for the remaining GF180MCU geometry that Ledare draws"
+  owner: "ic/drc"
+  check_built: false
+}
