@@ -7,60 +7,16 @@ memory_marks = gmcell | otp_mk | mtpmark | neo_ee_mk | efuse_mk | ymtp_mk | mcel
 shape_comp = comp.not(memory_marks)
 shape_poly = poly.not(memory_marks)
 shape_gate = shape_comp & shape_poly
+merged_comp = shape_comp.merged
 
-# SH.3 is the L-shaped COMP shoulder crossed by Poly2 in the figure.
+# SH.3 is the L-shaped COMP shoulder crossed by Poly2 in the figure, its
+# step under Poly2: a concave COMP corner under Poly2 or on its edge,
+# away from Poly2's own turns. The manual states no distance beyond the
+# gate, so a step past it is not reported.
 poly_turns = shape_poly.corners(90).sized(0.100)
 sh3_shoulders = shape_comp.corners(90).interacting(shape_poly).not_interacting(poly_turns)
-
-# The pictured shoulder is one way for COMP to have different extents
-# on the two sides of a gate. Compare those extents directly too; a
-# compound COMP may have its step outside the immediate gate overlap.
-def comp_axis_span(region, station, center, vertical)
-  bb = region.bbox
-  slab = vertical ? RBA::Box.new(station, bb.bottom, station + 1, bb.top) :
-                    RBA::Box.new(bb.left, station, bb.right, station + 1)
-  intervals = []
-  (region & RBA::Region.new(slab)).each do |part|
-    edge = part.bbox
-    low, high = vertical ? [edge.bottom, edge.top] : [edge.left, edge.right]
-    intervals << [low, high] if low <= center && center <= high
-  end
-  intervals.max_by { |low, high| high - low }
-end
-
-sh3_asymmetric = polygon_layer
-merged_comp = shape_comp.merged
-shape_gate.data.each do |gate_body|
-  gate_box = gate_body.bbox
-  one_gate = polygon_layer
-  one_gate.data.insert(gate_body)
-  shape_poly.interacting(one_gate).data.each do |poly_body|
-    poly_box = poly_body.bbox
-    merged_comp.data.each do |comp_body|
-      region = RBA::Region.new(comp_body)
-      next if (region & RBA::Region.new(gate_body)).is_empty?
-      comp_box = comp_body.bbox
-      # The crossing direction comes from the Poly2 passage through COMP,
-      # not the aspect ratio of their clipped overlap.
-      vertical = poly_box.bottom < comp_box.bottom && poly_box.top > comp_box.top
-      vertical = false if poly_box.left < comp_box.left && poly_box.right > comp_box.right
-      at = vertical ? gate_box.center.y : gate_box.center.x
-      # Follow the two source/drain sides 0.5 um past the gate edge; the
-      # pictured step may lie beyond the immediate Poly2/COMP overlap.
-      [1, 500].each do |reach|
-        side_a = comp_axis_span(region, (vertical ? gate_box.left : gate_box.bottom) - reach, at, vertical)
-        side_b = comp_axis_span(region, (vertical ? gate_box.right : gate_box.top) + reach, at, vertical)
-        # A COMP end has no diffusion on one side, unlike the SH.3 figure.
-        if side_a && side_b && side_a != side_b
-          sh3_asymmetric.data.insert(gate_body)
-          break
-        end
-      end
-    end
-  end
-end
-(sh3_shoulders | sh3_asymmetric).merged.output(
-  "SH.3", "SH.3, the package's coding, guideline: unequal COMP extents on two sides of a Poly2 gate; basis: manual figure SH.3")
+sh3_shoulders.merged.output(
+  "SH.3", "SH.3, the package's coding, guideline: COMP width step under a Poly2 gate or on its edge; basis: manual figure SH.3")
 
 # SH.4 forbids a taper in either intersecting shape. The diagonal edge
 # is inside the actual COMP/Poly2 overlap, not a harmless field jog.

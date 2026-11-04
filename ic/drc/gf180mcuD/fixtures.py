@@ -1007,6 +1007,12 @@ def dcf_distance(marker: str, separation: float) -> gdstk.Cell:
 
 
 def sh3_review(kind: str, width: float = 0.4) -> gdstk.Cell:
+    if kind.endswith("_turned"):
+        cell = sh3_review(kind.removesuffix("_turned"), width)
+        cell.name = "sh3_" + kind
+        for polygon in cell.polygons:
+            polygon.rotate(math.pi / 2)
+        return cell
     name = "sh3_" + kind
     if kind == "end_width":
         name = f"sh3_end_w{round(width * 10):02d}"
@@ -1014,15 +1020,31 @@ def sh3_review(kind: str, width: float = 0.4) -> gdstk.Cell:
         name = "sh3_ctrl"
     cell = gdstk.Cell(name)
     number, datatype = LAYERS["comp"]
-    if kind == "far_step":
+    # The gate's right edge is at x = 1.3: a step 0.3 um past it, on it,
+    # and one 5 nm grid step past it.
+    steps = {"far_step": 1.6, "edge_step": 1.3, "near_step": 1.305}
+    if kind in steps:
+        x = steps[kind]
         cell.add(
             gdstk.Polygon(
-                [(0, 0), (3, 0), (3, 0.6), (1.6, 0.6), (1.6, 1), (0, 1)],
+                [(0, 0), (3, 0), (3, 0.6), (x, 0.6), (x, 1), (0, 1)],
                 layer=number,
                 datatype=datatype,
             )
         )
         box(cell, "poly", (1, -0.3, 1.3, 1.3))
+    elif kind == "shared_step":
+        # Two gates of unequal width on one COMP, its step between them
+        # 0.44 um from the wider gate.
+        cell.add(
+            gdstk.Polygon(
+                [(0, 0), (3.2, 0), (3.2, 0.6), (1.74, 0.6), (1.74, 1), (0, 1)],
+                layer=number,
+                datatype=datatype,
+            )
+        )
+        box(cell, "poly", (1, -0.3, 1.3, 1.3))
+        box(cell, "poly", (2.2, -0.3, 2.5, 0.9))
     elif kind == "offset":
         cell.add(
             gdstk.Polygon(

@@ -727,7 +727,7 @@ rules {
       answer: "Has: the rows share diffusion only between groups of one finger width (`mos_row`); a block\'s own `Layout.add` could draw otherwise"
     }
     check {
-      answer: "Has: the package guideline deck checks unequal COMP extents on the two sides of a gate, including compound COMP."
+      answer: "Has: the package guideline deck reports a COMP width step under a Poly2 gate or on its edge, the figure's step; it reports none past the gate, where the manual states no distance."
       refs { ledger_key: "drm_05_1.rst:20:prose" }
     }
     outcome {
