@@ -55,6 +55,7 @@ ledare_block(
         "mirror_bank_spec.py",
     ],
     generator = "mirror_bank:mirror_bank",
+    guideline_declines = _TAP_CONTACTS,
     # See README.md, "Matching".
     known_violations = {
         pdk: {
@@ -66,7 +67,7 @@ ledare_block(
             "symmetry": {
                 "M0/M1/M2/M3/M4: same coupling": {"why": _COUPLING},
             },
-        } | _TAP_CONTACTS.get(pdk, {})
+        }
         for pdk in _PARAMETERS_FILES
     },
     layout = "mirror_bank_layout:mirror_bank_layout",

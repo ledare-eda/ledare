@@ -101,6 +101,14 @@ message Shape {
   // transistor's channel). Nets are the module's nets.
   string net = 2;
   Rect rect = 3;
+  // Recorded when Ledare draws the shape, for attributing guideline
+  // landings. UNKNOWN includes external and older cell data.
+  enum Source {
+    UNKNOWN = 0;
+    GENERATED = 1;
+    BLOCK = 2;
+  }
+  Source source = 4;
 }
 
 // A cell placed in another: first rotated counterclockwise about the

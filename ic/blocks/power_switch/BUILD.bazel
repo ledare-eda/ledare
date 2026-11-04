@@ -4,6 +4,8 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
 load("//ic/ledare:ledare.bzl", "ledare_block", "picture_explain")
 
+_INTERIM_DFM2 = "not yet weighed: widening these routes is a layout change awaiting the user's decision; layout_coverage.md, DFM.2"
+
 package(default_visibility = ["//ic/blocks:users"])
 
 proto_library(
@@ -34,6 +36,10 @@ ledare_block(
         "power_switch_spec.py",
     ],
     generator = "power_switch:power_switch",
+    guideline_declines = {"gf180mcuD": {"DFM.2": {
+        "outputs": {"DFM.2_Metal3": 2},
+        "why": _INTERIM_DFM2,
+    }}},
     layout = "power_switch_layout:power_switch_layout",
     parameters_files = _PARAMETERS_FILES,
     # The SAR ADC's analog domain, which the switch powers, draws what its

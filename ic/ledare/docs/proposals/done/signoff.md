@@ -127,7 +127,8 @@ publish enough to check goes on a list of its own. What it proposes:
   - no floating gate, checked when the circuit is validated.
 - **Guidelines with a figure**: GF180MCU's LU.7, SKY130's licon.12 and
   li.2, and others. Each is a hazard of the catalogue, marked as a
-  guideline, and fails like a rule unless the block lists it.
+  guideline. The current decision is in verification.md, "Each process
+  has separate Rules and Guidelines parts".
 - **A sign-off table per block and variant**, generated and checked as
   the qualification tables are, for a reader who doesn't know Ledare's
   checks. For each PDK it says, a line per check, what checked the block
@@ -1275,9 +1276,10 @@ guidelines MP.1 to MP.13, the matching test's rules already cover most:
 orientation, centroid, dummies and well distance. MP.12, an identical DC
 bias, is the symmetry test's drops in part. MP.3, MP.6, MP.7 and MP.8
 have no threshold, and MP.9 (L and W 2 to 3 times the least) gives a
-range, whose least, twice, gf180mcuD's answer holds. A guideline with a
-figure fails like a rule unless the block lists it, and the sign-off
-table marks it as a guideline (decision 5).
+range, whose least, twice, gf180mcuD's answer holds. The current
+on-by-default verdict and separate Guidelines part are in
+verification.md, "Each process has separate Rules and Guidelines
+parts" (revising decision 5).
 
 **Built** in step 8b-1 (!301): the tap contacts and the contact coverage,
 each a hazard of its own with its conformance fixture, and G.MIM as the
@@ -2633,10 +2635,10 @@ the same day, on !301's review, 19 on !303's, and 20 the same day, on
    holds only if each use states that its chip marks the block low tap
    density, 50 µm or more from the pad frame ([Latch-up: the tap
    distance by its context](#latch-up-the-tap-distance-by-its-context)).
-5. **A guideline with a figure fails like a rule**, unless the block
-   lists it, and the sign-off table marks it as a guideline. A
-   guideline that a block meets costs nothing, and one that it misses is
-   what a reviewer raises. *Rejected:* reporting guidelines only
+5. **Guidelines with figures follow the separate sign-off decision in
+   verification.md.** The current rule for on-by-default findings,
+   declines and the Guidelines part is there. This earlier decision
+   established that reporting them alone was insufficient
    ([Guidelines with a figure](#guidelines-with-a-figure)).
 6. **GF180MCU's LU.9 and LU.10 are checked in their static form**:
    every n-well on a supply port's net and the substrate on a ground

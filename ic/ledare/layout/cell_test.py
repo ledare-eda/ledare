@@ -312,6 +312,26 @@ class FingerprintTest(unittest.TestCase):
         moved.place("X1", child).move(0, 5)
         self.assertNotEqual(moved.fingerprint(), reference)
 
+    def test_source_does_not_change_cell_identity(self) -> None:
+        first = Cell("same")
+        first.add("m1", Rect(0, 0, 10, 10), "a", cell_pb2.Shape.BLOCK)
+        second = Cell("same")
+        second.add("m1", Rect(0, 0, 10, 10), "a", cell_pb2.Shape.GENERATED)
+        self.assertEqual(first.fingerprint(), second.fingerprint())
+        first.freeze()
+        second.freeze()
+
+        for children in ((first, second), (second, first)):
+            top = Cell("top")
+            top.place("X1", children[0])
+            top.place("X2", children[1])
+            top.freeze()
+            self.assertEqual(set(top.cells()), {"top", "same"})
+            leaf = next(
+                cell for cell in top.library("test").cells if cell.name == "same"
+            )
+            self.assertEqual(leaf.geometry.shapes[0].source, cell_pb2.Shape.BLOCK)
+
     def test_depends_on_the_cells_placed(self) -> None:
         """Cells of one name with different shapes: the parents differ too,
         although their own data is the same."""

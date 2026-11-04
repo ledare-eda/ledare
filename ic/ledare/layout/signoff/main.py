@@ -149,6 +149,10 @@ def measure(
     elif strip_error is not None:
         found.errors.add(hazard=matched_cuts.HAZARD, reason=str(strip_error))
     else:
+        if cuts is not None:
+            found.matched_cut_guidelines.extend(
+                matched_cuts.judgements(cell, package, signoff.matched_cuts, cuts)
+            )
         found.findings.extend(
             matched_cuts.findings(
                 cell,

@@ -84,7 +84,11 @@ class ReportsTest(unittest.TestCase):
     def test_drc(self) -> None:
         files = ARGS.drc.replace("_drc_report.binpb", "_drc_files")
         code, printed = _run(
-            answers_reading.main, "drc", f"--report={ARGS.drc}", f"--files={files}"
+            answers_reading.main,
+            "drc",
+            f"--report={ARGS.drc}",
+            f"--files={files}",
+            f"--signoff-report={ARGS.drc_signoff}",
         )
         self.assertEqual(code, 0, printed)
 
@@ -286,6 +290,7 @@ class UnfinishedTest(unittest.TestCase):
             "drc",
             f"--report={report}",
             f"--files={files}",
+            f"--signoff-report={ARGS.unfinished_signoff[pdk]}",
             *(f"--known={entry}" for entry in known),
         )
 
@@ -459,6 +464,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     for flag in (
         "drc",
+        "drc-signoff",
         "symmetry",
         "matching",
         "electromigration",
@@ -468,9 +474,10 @@ if __name__ == "__main__":
         "high_voltage_wells",
     ):
         parser.add_argument("--" + flag, required=True)
-    for flag in ("unfinished-drc", "unfinished-postlayout"):
+    for flag in ("unfinished-drc", "unfinished-signoff", "unfinished-postlayout"):
         parser.add_argument("--" + flag, action="append", required=True)
     ARGS, rest = parser.parse_known_args()
     ARGS.unfinished_drc = _by_pdk(ARGS.unfinished_drc)
+    ARGS.unfinished_signoff = _by_pdk(ARGS.unfinished_signoff)
     ARGS.unfinished_postlayout = _by_pdk(ARGS.unfinished_postlayout)
     unittest.main(argv=sys.argv[:1] + rest)

@@ -8,6 +8,7 @@ syntax = "proto3";
 
 package ledare;
 
+import "ic/ledare/layout/cell.proto";
 import "ic/ledare/pdk/estimated_figure.proto";
 
 // What the checks of the hazards that sign-off checks found in a block's
@@ -54,6 +55,18 @@ message SignoffReport {
   // measure against every estimate, as what the block declines or
   // overrides reaches its test and table alone.
   repeated EstimatedFigure estimated = 9;
+  // Every cut within a matching intent that the package's guideline deck
+  // also judges, including those that meet the figure. This lets the DRC
+  // reader compare the two judges at the same cut.
+  repeated MatchedCutJudgement matched_cut_guidelines = 10;
+}
+
+message MatchedCutJudgement {
+  string device = 1;
+  string output = 2;
+  Rect cut = 3;
+  int64 enclosure_nm = 4;
+  int64 required_nm = 5;
 }
 
 message StatedSingleCuts {

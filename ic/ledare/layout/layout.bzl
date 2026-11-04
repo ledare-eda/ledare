@@ -198,11 +198,12 @@ def _layout_drc_impl(ctx):
         args = [
             "drc-report",
             "--gds=" + layout.gds.path,
+            "--cells=" + layout.cells.path,
             "--pdk=" + layout.pdk,
             "--report=" + report.path,
             "--files=" + files.path,
         ],
-        inputs = [layout.gds],
+        inputs = [layout.gds, layout.cells],
         outputs = [report, files],
         use_default_shell_env = True,
         mnemonic = "LedareDrc",

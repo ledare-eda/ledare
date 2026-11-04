@@ -5,7 +5,94 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
 load("//ic/ledare:ledare.bzl", "ledare_block", "picture_explain")
 
+_INTERIM_DFM2 = "not yet weighed: widening these routes is a layout change awaiting the user's decision; layout_coverage.md, DFM.2"
+
 package(default_visibility = ["//ic/blocks:users"])
+
+# The routing parameters state why these single cuts remain; the BUILD
+# pins each guideline item and count for sign-off review.
+_REDUNDANT_CUT_DECLINES = {
+    "gf180mcuD": {
+        "inn: via1": {
+            "at_most": 2,
+            "why": "second cuts on the inputs' vias leave the bias source's gate access no room for its own, the routing's constraints contradicting",
+        },
+        "inn: via2": {
+            "at_most": 6,
+            "why": "second cuts on the inputs' vias leave the bias source's gate access no room for its own, the routing's constraints contradicting",
+        },
+        "inp: via1": {
+            "at_most": 2,
+            "why": "second cuts on the inputs' vias leave the bias source's gate access no room for its own, the routing's constraints contradicting",
+        },
+        "inp: via2": {
+            "at_most": 6,
+            "why": "second cuts on the inputs' vias leave the bias source's gate access no room for its own, the routing's constraints contradicting",
+        },
+        "n: via1": {
+            "at_most": 1,
+            "why": "a second cut's pad on the compensation resistor's landing fits its pin's window neither way",
+        },
+        "n: via2": {
+            "at_most": 1,
+            "why": "a second cut's pad on the compensation resistor's landing fits its pin's window neither way",
+        },
+        "n: via3": {
+            "at_most": 1,
+            "why": "a second cut's pad on the compensation resistor's landing fits its pin's window neither way",
+        },
+        "n: via4": {
+            "at_most": 1,
+            "why": "a second cut's pad on the compensation resistor's landing fits its pin's window neither way",
+        },
+        "x: via1": {
+            "at_most": 4,
+            "why": "second cuts on x's vias leave the bias source's gate access no room for its own, the routing's constraints contradicting",
+        },
+        "x: via2": {
+            "at_most": 2,
+            "why": "second cuts on x's vias leave the bias source's gate access no room for its own, the routing's constraints contradicting",
+        },
+        "y: via1": {
+            "at_most": 6,
+            "why": "the load's vias to y stand between native pins that the rows fix, and second cuts on the rest leave the bias source's gate access no room for its own",
+        },
+        "y: via2": {
+            "at_most": 4,
+            "why": "the load's vias to y stand between native pins that the rows fix, and second cuts on the rest leave the bias source's gate access no room for its own",
+        },
+    },
+    "sky130A": {
+        "inn: via1": {
+            "at_most": 2,
+            "why": "with two cuts on the inputs' vias their capacitances to vss differ, 0.6512 against 0.6717 fF, 0.0205 fF apart, past the 0.0167 fF that the symmetry test allows",
+        },
+        "inn: via2": {
+            "at_most": 6,
+            "why": "with two cuts on the inputs' vias their capacitances to vss differ, 0.6512 against 0.6717 fF, 0.0205 fF apart, past the 0.0167 fF that the symmetry test allows",
+        },
+        "inp: via1": {
+            "at_most": 2,
+            "why": "with two cuts on the inputs' vias their capacitances to vss differ, 0.6512 against 0.6717 fF, 0.0205 fF apart, past the 0.0167 fF that the symmetry test allows",
+        },
+        "inp: via2": {
+            "at_most": 6,
+            "why": "with two cuts on the inputs' vias their capacitances to vss differ, 0.6512 against 0.6717 fF, 0.0205 fF apart, past the 0.0167 fF that the symmetry test allows",
+        },
+        "y: via1": {
+            "at_most": 8,
+            "why": "with second cuts on y's vias the routing's constraints contradict across both stages, and the lowering keeps one cut on vias of y, ibias, out, vdd, x and tail",
+        },
+        "y: via2": {
+            "at_most": 4,
+            "why": "with second cuts on y's vias the routing's constraints contradict across both stages, and the lowering keeps one cut on vias of y, ibias, out, vdd, x and tail",
+        },
+        "y: via3": {
+            "at_most": 2,
+            "why": "with second cuts on y's vias the routing's constraints contradict across both stages, and the lowering keeps one cut on vias of y, ibias, out, vdd, x and tail",
+        },
+    },
+}
 
 _PARAMETERS_FILES = {
     "gf180mcuD": "parameters/gf180mcuD.txtpb",
@@ -64,6 +151,19 @@ ledare_block(
         "miller_ota_spec.py",
     ],
     generator = "miller_ota:miller_ota",
+    guideline_declines = {
+        "gf180mcuD": {
+            "DFM.2": {
+                "outputs": {
+                    "DFM.2_Metal2": 10,
+                    "DFM.2_Metal3": 8,
+                },
+                "why": _INTERIM_DFM2,
+            },
+            "redundant_cuts": _REDUNDANT_CUT_DECLINES["gf180mcuD"],
+        },
+        "sky130A": {"redundant_cuts": _REDUNDANT_CUT_DECLINES["sky130A"]},
+    },
     # See README.md, "Matching".
     known_violations = {
         "gf180mcuD": _MISMATCHES,

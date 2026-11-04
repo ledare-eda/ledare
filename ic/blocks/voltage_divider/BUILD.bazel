@@ -3,6 +3,43 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/ledare:ledare.bzl", "ledare_block", "ledare_variant", "picture_explain")
 
+_SINGLE_CUT_DECLINES = {
+    "voltage_divider": {
+        "gf180mcuD": {"redundant_cuts": {
+            "vss: via1": {
+                "at_most": 1,
+                "why": "a second cut's pad on the body's landing fits its pin's window neither way",
+            },
+            "vss: via2": {
+                "at_most": 1,
+                "why": "a second cut's pad on the body's landing fits its pin's window neither way",
+            },
+        }},
+        "sky130A": {"redundant_cuts": {
+            "vss: via1": {
+                "at_most": 2,
+                "why": "two cuts on the body's landing make the divider 93.27 um^2, past the 93 um^2 that its requirements allow",
+            },
+            "vss: via2": {
+                "at_most": 2,
+                "why": "two cuts on the body's landing make the divider 93.27 um^2, past the 93 um^2 that its requirements allow",
+            },
+        }},
+    },
+    "voltage_divider_units2_2": {
+        "gf180mcuD": {"redundant_cuts": {
+            "vss: via1": {
+                "at_most": 1,
+                "why": "a second cut's pad on the body's landing fits its pin's window neither way",
+            },
+            "vss: via2": {
+                "at_most": 1,
+                "why": "a second cut's pad on the body's landing fits its pin's window neither way",
+            },
+        }},
+    },
+}
+
 package(default_visibility = ["//ic/blocks:users"])
 
 proto_library(
@@ -34,6 +71,7 @@ ledare_block(
         "voltage_divider_spec.py",
     ],
     generator = "voltage_divider:voltage_divider",
+    guideline_declines = _SINGLE_CUT_DECLINES["voltage_divider"],
     layout = "voltage_divider_layout:voltage_divider_layout",
     parameters_files = _PARAMETERS_FILES,
     qualification_table = "qualification.md",
@@ -63,6 +101,7 @@ ledare_block(
 ledare_variant(
     name = "voltage_divider_units2_2",
     block = ":voltage_divider",
+    guideline_declines = _SINGLE_CUT_DECLINES["voltage_divider_units2_2"],
     parameters = {
         "gf180mcuD": {
             "bottom_units": 2,

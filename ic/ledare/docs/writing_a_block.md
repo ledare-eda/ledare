@@ -2035,23 +2035,30 @@ check's report from the actions that they depend on (DRC, LVS, the
 sign-off checks, matching, symmetry, electromigration, the voltages, the
 resistors' currents, the high-voltage wells, and the spec before and after
 layout), as the qualification table's do, with what the block's
-BUILD.bazel lists, `known_violations` and `unchecked`, and the PDK's answers
+BUILD.bazel lists, `known_violations`, `guideline_declines` and
+`unchecked`, and the PDK's answers
 to what sign-off checks (ic/ledare/layout/signoff/table.py). Each line's
 words are the reports' and the PDK's, and the block's only where they say
 what it accepts and why, or why a check has nothing to read in it
 ("Unchecked, as its BUILD.bazel lists: ..."):
 
 ```markdown
-## sky130A: 16 OK (2 against Ledare's estimates), 1 Not OK (1 against Ledare's estimate)
+## sky130A rules: 16 OK (2 against Ledare's estimates), 1 Not OK (1 against Ledare's estimate)
+## sky130A guidelines: 2 OK
 ...
 | Tap distance: OK | Worst 0.79 of 6 µm, `M6` | SkyWater's layer table, areaid.ld (81:14): 6 um outside it |
 ```
 
 A check is OK where it identified no issue; Not OK where it identified
-one, also one that the block accepts, in its BUILD.bazel or as the single
-cuts that its parameters state, of its nets or at its vias ([routing.md,
-Single cuts](routing.md#single-cuts)), or that leaves the block
-unfinished;
+one, also one that the block accepts in its BUILD.bazel, including
+cuts its parameters state remain single, of its nets or at its vias
+([routing.md, Single cuts](routing.md#single-cuts)), or that leaves
+the block unfinished. The BUILD keeps guideline acceptances in
+`guideline_declines`, apart
+from rules' `known_violations`, by PDK and guideline ID. Each entry
+names its output counts and a reason. The Guidelines part stays Not OK
+when a block declines a finding; a changed count fails its test, and
+the committed table shows the places for review.
 Unchecked where the block leaves it unchecked, as it
 could change: its BUILD.bazel's `unchecked` names it, its `unsimulated`
 leaves out some of its spec's tests (the Spec line), or it has no spec or
@@ -2099,7 +2106,7 @@ estimate holds falls short, and what checked it is the estimate,
 with why the PDK has none; declined, it is Unchecked, with the reason;
 overridden, "against the block's own figure, in place of Ledare's
 estimate", with both figures and the reason. A heading counts the lines
-against Ledare's estimates within OK and Not OK, "sky130A: 15 OK (2
+against Ledare's estimates within OK and Not OK, "sky130A rules: 15 OK (2
 against Ledare's estimates), 2 Not OK (1 against Ledare's estimate)".
 
 After a change to Ledare that changes what the tables say, update all

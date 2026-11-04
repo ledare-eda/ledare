@@ -4,16 +4,20 @@ Status: the user's words decide 1, 2, 3, 5, 6, 8, 9 and 11. Decisions
 4, 7 and 10 were built as recommended: 7 and 10 under the user's D0
 approval, and 4 through the user's D7 direction. The package's ledger,
 decks and fixtures are built through D6 and the chosen parts of D7;
-!366 built guideline decks. Ledare's rules index and coverage test are
-built in the integration chain. D8, reporting bugs upstream, is open:
-none has been sent.
+!366 built guideline decks. Ledare's rules index, coverage test and I5
+guideline sign-off are built in the integration chain. D8, reporting bugs
+upstream, is open: none has been sent.
 
 The user's 2026-11-03 guideline direction supersedes draft !361's DMF.5
 gating-rule approach; !361 is closed. !366 built separate guideline decks,
 labelled by purpose, with ledger kinds, purpose attributions and separate
-report totals for rules and guidelines. I5, a further chain layer, will
-separate Guidelines from rules in Ledare's sign-off table; a guideline
-is on by default and a block may decline it with a reason.
+report totals for rules and guidelines. I5 separates Guidelines from
+Rules in Ledare's sign-off table; a guideline is on by default and a
+block may decline it with a reason and exact pin. !367 split merged-layer
+guideline categories by checked layer or cut and conductor pair; the
+ledger mapping remains the same. !368 made SKY130's 21 NC-flagged
+entries guidelines, bringing its total to 41; SkyWater's key says
+"Rule not checked by DRC. It should be used as a guideline only."
 
 The landed package steps are D0 (!350, !353, !356), D1 (!351, !355),
 D2 (!352, !354, !357), D3 (!359), D4 and GF's D7 checks (!360), GF's
@@ -1187,9 +1191,10 @@ guideline is rated Not OK with that reason in a Guidelines part of the
 sign-off table, apart from rules. !366 built the package's separate
 guideline decks, labelled by purpose; the reports count rule violations
 and guideline findings separately. DMF.5 is a partial guideline-deck
-check there, and draft !361 is closed. Ledare's sign-off change will be
-I5. This revisits pdk_rules.md's decision 5,
-which made PL.3b fail like a rule; I5 will edit that decision.
+check there, and draft !361 is closed. I5 adds Ledare's separate
+sign-off. This revisits signoff.md's decision 5, which made a
+guideline with a figure fail like a rule; I5 records the revised
+decision in verification.md.
 
 ## Decisions
 
@@ -1257,7 +1262,7 @@ decisions 2, 3, 5, 6 look good."
    above replaced that approach. !366 built the separate guideline decks,
    moved PL.3b and the SH.* checks there, and added DMF.5's geometric
    part as a guideline; !361 is closed. It also moved SKY130's m2.3c
-   there. I5 will add the separate Ledare sign-off for their findings.
+   there. I5 adds the separate Ledare sign-off for their findings.
 5. **Its fixtures.** *Recommended:* two per rule of its own deck, written
    with gdstk in its tests, one that breaks the rule, which only its deck
    reports, and one that meets it, which every deck passes; later (D5),

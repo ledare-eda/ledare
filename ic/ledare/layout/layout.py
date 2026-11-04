@@ -86,6 +86,7 @@ from ic.ledare.circuit import circuit_pb2, symmetry
 from ic.ledare.circuit import intents as circuit_intents
 from ic.ledare.layout import (
     abutment,
+    cell_pb2,
     connectivity,
     geometry,
     mos,
@@ -726,7 +727,7 @@ class Layout:
         self._before_rows = self._drawn_counts()
         start = len(self.cell.shapes)
         for shape in drawn.shapes:
-            self.cell.add(shape.layer, shape.rect, shape.net)
+            self.cell.add(shape.layer, shape.rect, shape.net, cell_pb2.Shape.GENERATED)
         for device, fingers in (
             *drawn.fingers.items(),
             *drawn.strips.items(),
@@ -798,7 +799,10 @@ class Layout:
         start, end, description = self._native_at
         if len(moved.shapes) != end - start:
             raise LayoutError(f"{name}: the rows placed again draw other shapes")
-        self.cell.shapes[start:end] = list(moved.shapes)
+        self.cell.shapes[start:end] = [
+            Shape(s.layer, s.rect, s.net, cell_pb2.Shape.GENERATED)
+            for s in moved.shapes
+        ]
         self._descriptions[description] = moved.description
         self._native_rows = moved
         return moved
@@ -1109,7 +1113,10 @@ class Layout:
         except RowsError as error:
             raise LayoutError(f"{name}: {error}") from error
         start, _, description = self._native_at
-        self.cell.shapes[start : self._native_at[1]] = list(moved.shapes)
+        self.cell.shapes[start : self._native_at[1]] = [
+            Shape(s.layer, s.rect, s.net, cell_pb2.Shape.GENERATED)
+            for s in moved.shapes
+        ]
         self._native_at = (start, start + len(moved.shapes), description)
         self._descriptions[description] = moved.description
         self._native_rows = moved
@@ -1785,7 +1792,7 @@ class Layout:
             )
         trunk, *vias = shapes(y)
         for shape in (trunk, *vias):
-            self.cell.add(shape.layer, shape.rect, shape.net)
+            self.cell.add(shape.layer, shape.rect, shape.net, cell_pb2.Shape.GENERATED)
         if net in self._ports:
             self.cell.pin(net, "m4", trunk.rect)
         return y
@@ -1918,7 +1925,15 @@ class Layout:
             raise LayoutError(f"{self.pdk.name} has no layer {layer!r}")
         if net and net not in self.schematic.module.netlist.nets:
             raise LayoutError(f"{self.schematic.name} has no net {net!r}")
-        self.cell.add(layer, rect, net)
+        self.cell.add(layer, rect, net, cell_pb2.Shape.BLOCK)
+
+    def _add_generated(self, layer: str, rect: Rect, net: str = "") -> None:
+        """Record a route lowered from Ledare's routing vocabulary."""
+        if not self.tech.has(layer):
+            raise LayoutError(f"{self.pdk.name} has no layer {layer!r}")
+        if net and net not in self.schematic.module.netlist.nets:
+            raise LayoutError(f"{self.schematic.name} has no net {net!r}")
+        self.cell.add(layer, rect, net, cell_pb2.Shape.GENERATED)
 
     def wire(
         self, net: str, layer: str, *points: tuple[int, int], width: int | None = None
@@ -1939,7 +1954,7 @@ class Layout:
                     "horizontal or vertical"
                 )
             half = wide // 2
-            self.add(
+            self._add_generated(
                 layer,
                 Rect(
                     min(x0, x1) - half,
@@ -2168,7 +2183,7 @@ class Layout:
         except TechError as error:
             raise LayoutError(str(error)) from error
         for shape in shapes:
-            self.add(shape.layer, shape.rect, shape.net)
+            self._add_generated(shape.layer, shape.rect, shape.net)
 
     def substrate_tap(self, net: str, x0: int, x1: int, y: int) -> Shape:
         """Draws a substrate tap from x0 to x1, its bottom at y, which ties
@@ -2186,7 +2201,7 @@ class Layout:
             raise LayoutError(str(error)) from error
         dy = y - min(row.bottom, implant.y0)
         for shape in [*row.shapes, Shape("pplus", implant)]:
-            self.add(shape.layer, shape.rect.moved(0, dy), shape.net)
+            self._add_generated(shape.layer, shape.rect.moved(0, dy), shape.net)
         assert row.rail is not None
         return Shape("m1", row.rail.moved(0, dy), net)
 
@@ -2196,7 +2211,7 @@ class Layout:
         areas without diffusion, such as capacitor arrays, otherwise break
         rules that fill would meet (DCF.1a)."""
         if self.tech.rules.fill_exclusion:
-            self.add(self.tech.rules.fill_exclusion, rect)
+            self._add_generated(self.tech.rules.fill_exclusion, rect)
 
     def pin(self, net: str, layer: str, rect: Rect) -> None:
         """Marks port `net` on `rect`, which must be on a shape of the net on
@@ -2229,12 +2244,14 @@ class Layout:
             instance.cell = cells[instance.cell.name]
         for devices in self._devices:
             for shape in devices.shapes:
-                self.cell.add(shape.layer, shape.rect, shape.net)
+                self.cell.add(
+                    shape.layer, shape.rect, shape.net, cell_pb2.Shape.GENERATED
+                )
         if self._columns:
             box = self.cell.bbox
             for net, layer, x, wide in self._columns:
                 rect = Rect(x - wide // 2, box.y0, x - wide // 2 + wide, box.y1)
-                self.cell.add(layer, rect, net)
+                self.cell.add(layer, rect, net, cell_pb2.Shape.GENERATED)
                 if net in self._ports:
                     self.cell.pin(net, layer, rect)
         problems: list[str] = []

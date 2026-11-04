@@ -6,6 +6,99 @@ load(":requirements/sar_adc.bzl", "SAR_ADC")
 
 package(default_visibility = ["//ic/blocks:users"])
 
+# The routing parameters state why these single cuts remain; the BUILD
+# pins each guideline item and count for sign-off review.
+_REDUNDANT_CUT_DECLINES = {
+    "gf180mcuD": {
+        "b0: via3": {
+            "at_most": 1,
+            "why": "the columns and the tracks that pass them stand at their least pitch, where a second cut's pads have no room",
+        },
+        "b0: via4": {
+            "at_most": 1,
+            "why": "the columns and the tracks that pass them stand at their least pitch, where a second cut's pads have no room",
+        },
+        "b1: via3": {
+            "at_most": 2,
+            "why": "the columns and the tracks that pass them stand at their least pitch, where a second cut's pads have no room",
+        },
+        "b1: via4": {
+            "at_most": 2,
+            "why": "the columns and the tracks that pass them stand at their least pitch, where a second cut's pads have no room",
+        },
+        "b2: via3": {
+            "at_most": 4,
+            "why": "the columns and the tracks that pass them stand at their least pitch, where a second cut's pads have no room",
+        },
+        "b2: via4": {
+            "at_most": 4,
+            "why": "the columns and the tracks that pass them stand at their least pitch, where a second cut's pads have no room",
+        },
+        "b3: via3": {
+            "at_most": 4,
+            "why": "the columns and the tracks that pass them stand at their least pitch, where a second cut's pads have no room",
+        },
+        "b3: via4": {
+            "at_most": 4,
+            "why": "the columns and the tracks that pass them stand at their least pitch, where a second cut's pads have no room",
+        },
+        "b4: via3": {
+            "at_most": 5,
+            "why": "the columns and the tracks that pass them stand at their least pitch, where a second cut's pads have no room",
+        },
+        "b4: via4": {
+            "at_most": 5,
+            "why": "the columns and the tracks that pass them stand at their least pitch, where a second cut's pads have no room",
+        },
+        "bd: via3": {
+            "at_most": 1,
+            "why": "the columns and the tracks that pass them stand at their least pitch, where a second cut's pads have no room",
+        },
+        "bd: via4": {
+            "at_most": 1,
+            "why": "the columns and the tracks that pass them stand at their least pitch, where a second cut's pads have no room",
+        },
+        "vss: via3": {
+            "at_most": 11,
+            "why": "the columns and the tracks that pass them stand at their least pitch, where a second cut's pads have no room",
+        },
+        "vss: via4": {
+            "at_most": 11,
+            "why": "the columns and the tracks that pass them stand at their least pitch, where a second cut's pads have no room",
+        },
+    },
+    "sky130A": {
+        "b0: via3": {
+            "at_most": 1,
+            "why": "the columns and the tracks that pass them stand at their least pitch, where a second cut's pads have no room",
+        },
+        "b1: via3": {
+            "at_most": 2,
+            "why": "the columns and the tracks that pass them stand at their least pitch, where a second cut's pads have no room",
+        },
+        "b2: via3": {
+            "at_most": 4,
+            "why": "the columns and the tracks that pass them stand at their least pitch, where a second cut's pads have no room",
+        },
+        "b3: via3": {
+            "at_most": 4,
+            "why": "the columns and the tracks that pass them stand at their least pitch, where a second cut's pads have no room",
+        },
+        "b4: via3": {
+            "at_most": 5,
+            "why": "the columns and the tracks that pass them stand at their least pitch, where a second cut's pads have no room",
+        },
+        "bd: via3": {
+            "at_most": 1,
+            "why": "the columns and the tracks that pass them stand at their least pitch, where a second cut's pads have no room",
+        },
+        "vss: via3": {
+            "at_most": 11,
+            "why": "the columns and the tracks that pass them stand at their least pitch, where a second cut's pads have no room",
+        },
+    },
+}
+
 _PARAMETERS_FILES = {
     "gf180mcuD": "parameters/gf180mcuD.txtpb",
     "sky130A": "parameters/sky130A.txtpb",
@@ -32,6 +125,10 @@ ledare_block(
         "cdac_spec.py",
     ],
     generator = "cdac:cdac",
+    guideline_declines = {
+        pdk: {"redundant_cuts": items}
+        for pdk, items in _REDUNDANT_CUT_DECLINES.items()
+    },
     layout = "cdac_layout:cdac_layout",
     parameters_files = _PARAMETERS_FILES,
     # The budget that the SAR ADC gives the array (requirements/sar_adc.bzl):

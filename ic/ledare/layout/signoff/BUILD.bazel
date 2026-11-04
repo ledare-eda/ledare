@@ -14,7 +14,10 @@ package(default_visibility = ["//ic/ledare:users"])
 proto_library(
     name = "report_proto",
     srcs = ["report.proto"],
-    deps = ["//ic/ledare/pdk:estimated_figure_proto"],
+    deps = [
+        "//ic/ledare/layout:cell_proto",
+        "//ic/ledare/pdk:estimated_figure_proto",
+    ],
 )
 
 py_proto_library(
@@ -1048,10 +1051,13 @@ py_library(
         ":resistor_currents_report_py_pb2",
         ":voltages_reading",
         ":voltages_report_py_pb2",
+        "//ic/drc:rules_py_pb2",
         "//ic/ledare:arguments",
         "//ic/ledare:listing",
         "//ic/ledare/layout:answers_reading",
+        "//ic/ledare/layout:cell_py_pb2",
         "//ic/ledare/layout:eda",
+        "//ic/ledare/layout:guidelines",
         "//ic/ledare/layout:matching_reading",
         "//ic/ledare/layout:mirror",
         "//ic/ledare/layout:reading",

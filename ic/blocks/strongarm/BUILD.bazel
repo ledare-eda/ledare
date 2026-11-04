@@ -7,6 +7,279 @@ load("//ic/blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
 load("//ic/ledare:ledare.bzl", "ledare_block", "ledare_variant", "picture_explain", "simulation_schedule")
 load("//ic/ledare:parallel.bzl", "parallel_py_test")
 
+_SINGLE_CUT_DECLINES = {
+    "strongarm": {
+        "gf180mcuD": {"redundant_cuts": {
+            "M1.d: via1": {
+                "at_most": 5,
+                "why": "with two cuts on the vias of M1's and M10's drains the clock couples 0.577 fF into each output, past the 0.57 fF that the spec allows (0.563 fF with one), and with the four-track crossing 0.610 fF, past its 0.60 fF (0.596 fF)",
+            },
+            "M1.d: via2": {
+                "at_most": 3,
+                "why": "with two cuts on the vias of M1's and M10's drains the clock couples 0.577 fF into each output, past the 0.57 fF that the spec allows (0.563 fF with one), and with the four-track crossing 0.610 fF, past its 0.60 fF (0.596 fF)",
+            },
+            "M10.d: via1": {
+                "at_most": 5,
+                "why": "with two cuts on the vias of M1's and M10's drains the clock couples 0.577 fF into each output, past the 0.57 fF that the spec allows (0.563 fF with one), and with the four-track crossing 0.610 fF, past its 0.60 fF (0.596 fF)",
+            },
+            "M10.d: via2": {
+                "at_most": 3,
+                "why": "with two cuts on the vias of M1's and M10's drains the clock couples 0.577 fF into each output, past the 0.57 fF that the spec allows (0.563 fF with one), and with the four-track crossing 0.610 fF, past its 0.60 fF (0.596 fF)",
+            },
+            "clk: via1": {
+                "at_most": 3,
+                "why": "two cuts on the clock's vias put its metal over the input pair's gates, M1/M2's no unrelated metal 8 % against 1 %",
+            },
+            "clk: via2": {
+                "at_most": 6,
+                "why": "two cuts on the clock's vias put its metal over the input pair's gates, M1/M2's no unrelated metal 8 % against 1 %",
+            },
+            "outn: contact": {
+                "at_most": 2,
+                "why": "another net's native metal stands in the lanes of the outputs' accesses in the latch, beside a second cut's pads, or their constraints contradict with two cuts",
+            },
+            "outn: via1": {
+                "at_most": 5,
+                "why": "another net's native metal stands in the lanes of the outputs' accesses in the latch, beside a second cut's pads, or their constraints contradict with two cuts",
+            },
+            "outn: via2": {
+                "at_most": 6,
+                "why": "another net's native metal stands in the lanes of the outputs' accesses in the latch, beside a second cut's pads, or their constraints contradict with two cuts",
+            },
+            "outp: contact": {
+                "at_most": 2,
+                "why": "another net's native metal stands in the lanes of the outputs' accesses in the latch, beside a second cut's pads, or their constraints contradict with two cuts",
+            },
+            "outp: via1": {
+                "at_most": 5,
+                "why": "another net's native metal stands in the lanes of the outputs' accesses in the latch, beside a second cut's pads, or their constraints contradict with two cuts",
+            },
+            "outp: via2": {
+                "at_most": 6,
+                "why": "another net's native metal stands in the lanes of the outputs' accesses in the latch, beside a second cut's pads, or their constraints contradict with two cuts",
+            },
+            "vdd: via1": {
+                "at_most": 2,
+                "why": "two cuts' pads on the supply's vias can't be proven apart from the shapes beside them",
+            },
+            "vdd: via2": {
+                "at_most": 6,
+                "why": "two cuts' pads on the supply's vias can't be proven apart from the shapes beside them",
+            },
+        }},
+        "sky130A": {"redundant_cuts": {
+            "M1.d: via1": {
+                "at_most": 6,
+                "why": "the accesses to M1's and M10's drains stand between native pins that the rows fix, with no room for a second cut's pad",
+            },
+            "M1.d: via2": {
+                "at_most": 3,
+                "why": "the accesses to M1's and M10's drains stand between native pins that the rows fix, with no room for a second cut's pad",
+            },
+            "M10.d: via1": {
+                "at_most": 6,
+                "why": "the accesses to M1's and M10's drains stand between native pins that the rows fix, with no room for a second cut's pad",
+            },
+            "M10.d: via2": {
+                "at_most": 3,
+                "why": "the accesses to M1's and M10's drains stand between native pins that the rows fix, with no room for a second cut's pad",
+            },
+            "clk: mcon": {
+                "at_most": 2,
+                "why": "second cuts on the clock's jogs contradict the routing's constraints, and the room for the rest makes the cell 179.22 um^2 rather than 170.40 um^2",
+            },
+            "clk: via1": {
+                "at_most": 3,
+                "why": "second cuts on the clock's jogs contradict the routing's constraints, and the room for the rest makes the cell 179.22 um^2 rather than 170.40 um^2",
+            },
+            "clk: via2": {
+                "at_most": 6,
+                "why": "second cuts on the clock's jogs contradict the routing's constraints, and the room for the rest makes the cell 179.22 um^2 rather than 170.40 um^2",
+            },
+            "inn: via1": {
+                "at_most": 1,
+                "why": "second cuts on the inputs' vias beside the clock's contradict the routing's constraints",
+            },
+            "inn: via2": {
+                "at_most": 1,
+                "why": "second cuts on the inputs' vias beside the clock's contradict the routing's constraints",
+            },
+            "inp: via1": {
+                "at_most": 1,
+                "why": "second cuts on the inputs' vias beside the clock's contradict the routing's constraints",
+            },
+            "inp: via2": {
+                "at_most": 1,
+                "why": "second cuts on the inputs' vias beside the clock's contradict the routing's constraints",
+            },
+            "outn: mcon": {
+                "at_most": 2,
+                "why": "another net's native metal stands in the lanes of the outputs' accesses in the latch, or pins that the rows fix stand either side; the room for the rest makes the cell 187.86 um^2 rather than 170.40 um^2",
+            },
+            "outn: via1": {
+                "at_most": 4,
+                "why": "another net's native metal stands in the lanes of the outputs' accesses in the latch, or pins that the rows fix stand either side; the room for the rest makes the cell 187.86 um^2 rather than 170.40 um^2",
+            },
+            "outn: via2": {
+                "at_most": 6,
+                "why": "another net's native metal stands in the lanes of the outputs' accesses in the latch, or pins that the rows fix stand either side; the room for the rest makes the cell 187.86 um^2 rather than 170.40 um^2",
+            },
+            "outp: mcon": {
+                "at_most": 2,
+                "why": "another net's native metal stands in the lanes of the outputs' accesses in the latch, or pins that the rows fix stand either side; the room for the rest makes the cell 187.86 um^2 rather than 170.40 um^2",
+            },
+            "outp: via1": {
+                "at_most": 4,
+                "why": "another net's native metal stands in the lanes of the outputs' accesses in the latch, or pins that the rows fix stand either side; the room for the rest makes the cell 187.86 um^2 rather than 170.40 um^2",
+            },
+            "outp: via2": {
+                "at_most": 6,
+                "why": "another net's native metal stands in the lanes of the outputs' accesses in the latch, or pins that the rows fix stand either side; the room for the rest makes the cell 187.86 um^2 rather than 170.40 um^2",
+            },
+        }},
+    },
+    "strongarm_four_tracks": {
+        "gf180mcuD": {"redundant_cuts": {
+            "M1.d: via1": {
+                "at_most": 5,
+                "why": "with two cuts on the vias of M1's and M10's drains the clock couples 0.577 fF into each output, past the 0.57 fF that the spec allows (0.563 fF with one), and with the four-track crossing 0.610 fF, past its 0.60 fF (0.596 fF)",
+            },
+            "M1.d: via2": {
+                "at_most": 3,
+                "why": "with two cuts on the vias of M1's and M10's drains the clock couples 0.577 fF into each output, past the 0.57 fF that the spec allows (0.563 fF with one), and with the four-track crossing 0.610 fF, past its 0.60 fF (0.596 fF)",
+            },
+            "M10.d: via1": {
+                "at_most": 5,
+                "why": "with two cuts on the vias of M1's and M10's drains the clock couples 0.577 fF into each output, past the 0.57 fF that the spec allows (0.563 fF with one), and with the four-track crossing 0.610 fF, past its 0.60 fF (0.596 fF)",
+            },
+            "M10.d: via2": {
+                "at_most": 3,
+                "why": "with two cuts on the vias of M1's and M10's drains the clock couples 0.577 fF into each output, past the 0.57 fF that the spec allows (0.563 fF with one), and with the four-track crossing 0.610 fF, past its 0.60 fF (0.596 fF)",
+            },
+            "clk: via1": {
+                "at_most": 3,
+                "why": "two cuts on the clock's vias put its metal over the input pair's gates, M1/M2's no unrelated metal 8 % against 1 %",
+            },
+            "clk: via2": {
+                "at_most": 6,
+                "why": "two cuts on the clock's vias put its metal over the input pair's gates, M1/M2's no unrelated metal 8 % against 1 %",
+            },
+            "outn: contact": {
+                "at_most": 2,
+                "why": "another net's native metal stands in the lanes of the outputs' accesses in the latch, beside a second cut's pads, or their constraints contradict with two cuts",
+            },
+            "outn: via1": {
+                "at_most": 5,
+                "why": "another net's native metal stands in the lanes of the outputs' accesses in the latch, beside a second cut's pads, or their constraints contradict with two cuts",
+            },
+            "outn: via2": {
+                "at_most": 8,
+                "why": "another net's native metal stands in the lanes of the outputs' accesses in the latch, beside a second cut's pads, or their constraints contradict with two cuts",
+            },
+            "outp: contact": {
+                "at_most": 2,
+                "why": "another net's native metal stands in the lanes of the outputs' accesses in the latch, beside a second cut's pads, or their constraints contradict with two cuts",
+            },
+            "outp: via1": {
+                "at_most": 5,
+                "why": "another net's native metal stands in the lanes of the outputs' accesses in the latch, beside a second cut's pads, or their constraints contradict with two cuts",
+            },
+            "outp: via2": {
+                "at_most": 8,
+                "why": "another net's native metal stands in the lanes of the outputs' accesses in the latch, beside a second cut's pads, or their constraints contradict with two cuts",
+            },
+            "vdd: via1": {
+                "at_most": 2,
+                "why": "two cuts' pads on the supply's vias can't be proven apart from the shapes beside them",
+            },
+            "vdd: via2": {
+                "at_most": 6,
+                "why": "two cuts' pads on the supply's vias can't be proven apart from the shapes beside them",
+            },
+        }},
+        "sky130A": {"redundant_cuts": {
+            "M1.d: via1": {
+                "at_most": 6,
+                "why": "the accesses to M1's and M10's drains stand between native pins that the rows fix, with no room for a second cut's pad",
+            },
+            "M1.d: via2": {
+                "at_most": 3,
+                "why": "the accesses to M1's and M10's drains stand between native pins that the rows fix, with no room for a second cut's pad",
+            },
+            "M10.d: via1": {
+                "at_most": 6,
+                "why": "the accesses to M1's and M10's drains stand between native pins that the rows fix, with no room for a second cut's pad",
+            },
+            "M10.d: via2": {
+                "at_most": 3,
+                "why": "the accesses to M1's and M10's drains stand between native pins that the rows fix, with no room for a second cut's pad",
+            },
+            "clk: mcon": {
+                "at_most": 2,
+                "why": "second cuts on the clock's jogs contradict the routing's constraints, and the room for the rest makes the cell 177.18 um^2 rather than 168.37 um^2",
+            },
+            "clk: via1": {
+                "at_most": 3,
+                "why": "second cuts on the clock's jogs contradict the routing's constraints, and the room for the rest makes the cell 177.18 um^2 rather than 168.37 um^2",
+            },
+            "clk: via2": {
+                "at_most": 6,
+                "why": "second cuts on the clock's jogs contradict the routing's constraints, and the room for the rest makes the cell 177.18 um^2 rather than 168.37 um^2",
+            },
+            "inn: via1": {
+                "at_most": 1,
+                "why": "second cuts on the inputs' vias beside the clock's contradict the routing's constraints",
+            },
+            "inn: via2": {
+                "at_most": 1,
+                "why": "second cuts on the inputs' vias beside the clock's contradict the routing's constraints",
+            },
+            "inp: via1": {
+                "at_most": 1,
+                "why": "second cuts on the inputs' vias beside the clock's contradict the routing's constraints",
+            },
+            "inp: via2": {
+                "at_most": 1,
+                "why": "second cuts on the inputs' vias beside the clock's contradict the routing's constraints",
+            },
+            "outn: mcon": {
+                "at_most": 2,
+                "why": "another net's native metal stands in the lanes of the outputs' accesses in the latch, or pins that the rows fix stand either side; the room for the rest makes the cell 190.35 um^2 rather than 168.37 um^2",
+            },
+            "outn: via1": {
+                "at_most": 4,
+                "why": "another net's native metal stands in the lanes of the outputs' accesses in the latch, or pins that the rows fix stand either side; the room for the rest makes the cell 190.35 um^2 rather than 168.37 um^2",
+            },
+            "outn: via2": {
+                "at_most": 8,
+                "why": "another net's native metal stands in the lanes of the outputs' accesses in the latch, or pins that the rows fix stand either side; the room for the rest makes the cell 190.35 um^2 rather than 168.37 um^2",
+            },
+            "outp: mcon": {
+                "at_most": 2,
+                "why": "another net's native metal stands in the lanes of the outputs' accesses in the latch, or pins that the rows fix stand either side; the room for the rest makes the cell 190.35 um^2 rather than 168.37 um^2",
+            },
+            "outp: via1": {
+                "at_most": 4,
+                "why": "another net's native metal stands in the lanes of the outputs' accesses in the latch, or pins that the rows fix stand either side; the room for the rest makes the cell 190.35 um^2 rather than 168.37 um^2",
+            },
+            "outp: via2": {
+                "at_most": 8,
+                "why": "another net's native metal stands in the lanes of the outputs' accesses in the latch, or pins that the rows fix stand either side; the room for the rest makes the cell 190.35 um^2 rather than 168.37 um^2",
+            },
+            "vdd: via1": {
+                "at_most": 2,
+                "why": "with two cuts on the supply's vias the clock couples 0.702 fF into each output, past the 0.70 fF that the spec allows (0.664 fF with one)",
+            },
+            "vdd: via2": {
+                "at_most": 6,
+                "why": "with two cuts on the supply's vias the clock couples 0.702 fF into each output, past the 0.70 fF that the spec allows (0.664 fF with one)",
+            },
+        }},
+    },
+}
+
+_INTERIM_DFM2 = "not yet weighed: widening these routes is a layout change awaiting the user's decision; layout_coverage.md, DFM.2"
+
 package(default_visibility = ["//ic/blocks:users"])
 
 _PARAMETERS_FILES = {
@@ -120,6 +393,16 @@ _MATCHING = {
     },
 }
 
+_RULE_MATCHING = {
+    pdk: {item: entry for item, entry in items.items() if not item.endswith(": non-minimum size")}
+    for pdk, items in _MATCHING.items()
+}
+
+_GUIDELINE_MATCHING = {
+    pdk: {item: entry for item, entry in items.items() if item.endswith(": non-minimum size")}
+    for pdk, items in _MATCHING.items()
+}
+
 # What the activities' transients put beyond the voltage figures that hold DC
 # (decisions/verification.md, "A switching block lists each node that its
 # activities kick past a rail, ..."), by PDK: each node that puts items over
@@ -175,6 +458,17 @@ _EXCURSIONS = {
 
 _VOLTAGES = excursions(_EXCURSIONS, "ideal clocks")
 
+_ORIGINAL_GUIDELINES_STRONGARM = {
+    "gf180mcuD": {
+        "DFM.2": {
+            "outputs": {"DFM.2_Metal3": 4},
+            "why": _INTERIM_DFM2,
+        },
+        "matching": _GUIDELINE_MATCHING["gf180mcuD"],
+    },
+    "sky130A": {"matching": _GUIDELINE_MATCHING["sky130A"]},
+}
+
 ledare_block(
     name = "strongarm",
     srcs = [
@@ -184,9 +478,17 @@ ledare_block(
         "strongarm_spec.py",
     ],
     generator = "strongarm:strongarm",
+    guideline_declines = {
+        pdk: _ORIGINAL_GUIDELINES_STRONGARM.get(pdk, {}) | _SINGLE_CUT_DECLINES["strongarm"].get(pdk, {})
+        for pdk in [
+            "gf180mcuD",
+            "sky130A",
+        ]
+        if pdk in _ORIGINAL_GUIDELINES_STRONGARM or pdk in _SINGLE_CUT_DECLINES["strongarm"]
+    },
     known_violations = {
         pdk: {
-            "matching": _MATCHING[pdk],
+            "matching": _RULE_MATCHING[pdk],
             "voltages": _VOLTAGES[pdk],
         }
         for pdk in _MATCHING
@@ -283,12 +585,31 @@ _FOUR_TRACKS_SINGLE_CUTS = {
 # sizes with that crossing, and its whole suite runs, but for its spec's
 # Monte Carlo and gradients (`unsimulated`); its shortfalls are the three
 # levels', as below the crossing the two pictures are the same.
+_ORIGINAL_GUIDELINES_STRONGARM_FOUR_TRACKS = {
+    "gf180mcuD": {
+        "DFM.2": {
+            "outputs": {"DFM.2_Metal3": 4},
+            "why": _INTERIM_DFM2,
+        },
+        "matching": _GUIDELINE_MATCHING["gf180mcuD"],
+    },
+    "sky130A": {"matching": _GUIDELINE_MATCHING["sky130A"]},
+}
+
 ledare_variant(
     name = "strongarm_four_tracks",
     block = ":strongarm",
+    guideline_declines = {
+        pdk: _ORIGINAL_GUIDELINES_STRONGARM_FOUR_TRACKS.get(pdk, {}) | _SINGLE_CUT_DECLINES["strongarm_four_tracks"].get(pdk, {})
+        for pdk in [
+            "gf180mcuD",
+            "sky130A",
+        ]
+        if pdk in _ORIGINAL_GUIDELINES_STRONGARM_FOUR_TRACKS or pdk in _SINGLE_CUT_DECLINES["strongarm_four_tracks"]
+    },
     known_violations = {
         pdk: {
-            "matching": _MATCHING[pdk],
+            "matching": _RULE_MATCHING[pdk],
             "voltages": _VOLTAGES[pdk],
         }
         for pdk in _MATCHING

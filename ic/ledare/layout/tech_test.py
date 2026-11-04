@@ -797,7 +797,8 @@ class DescriptorTest(unittest.TestCase):
         so that a new hazard is answered as the others are, by the same
         field numbers: a oneof `answer` of the hazard's figures, if any, as
         `limits` (1), a deck's rules (2) and unchecked (3); and `guideline`
-        (4) and `source` (5)."""
+        (4) and `source` (5). Contact coverage also carries the two
+        ledger purpose attributions (6), which the table reads."""
         signoff = signoff_pb2.Signoff.DESCRIPTOR
         assert signoff is not None
         hazards = {name for name, _ in catalogue.hazards(signoff_pb2.Signoff())}
@@ -827,6 +828,7 @@ class DescriptorTest(unittest.TestCase):
                         **{name: numbers[name] for name in members},
                         "guideline": 4,
                         "source": 5,
+                        **({"purposes": 6} if field.name == "contact_coverage" else {}),
                     },
                 )
 

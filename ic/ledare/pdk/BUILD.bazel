@@ -13,6 +13,30 @@ load(":pdks.bzl", "PDKS")
 
 package(default_visibility = ["//ic/ledare:users"])
 
+py_test(
+    name = "guideline_basis_test",
+    srcs = ["guideline_basis_test.py"],
+    data = [
+        "gf180mcuD.txtpb",
+        "gf180mcuD_estimates.txtpb",
+        "gf180mcuD_signoff.txtpb",
+        "sky130A.txtpb",
+        "sky130A_estimates.txtpb",
+        "sky130A_signoff.txtpb",
+        "//ic/drc/gf180mcuD:rules.txtpb",
+        "//ic/drc/sky130A:rules.txtpb",
+        "//ic/ledare:listing.bzl",
+    ],
+    deps = [
+        ":estimates_py_pb2",
+        ":pdk_py_pb2",
+        ":signoff_py_pb2",
+        "//ic/drc:rules_py_pb2",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
 proto_library(
     name = "rules_proto",
     srcs = ["rules.proto"],
@@ -243,6 +267,7 @@ proto_library(
     deps = [
         ":high_voltage_well_rule_proto",
         ":pdk_proto",
+        "//ic/drc:rules_proto",
         "//ic/ledare:units_proto",
     ],
 )

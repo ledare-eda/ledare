@@ -5,9 +5,10 @@ figure", decision 15).
 
 GF180MCU's CO.6iii asks for a "Minimum Metal1 overlap of contact on all
 sides for minimum contact resistance variation", and the third items of its
-Vn.3 and Vn.4 the same of Metaln and Metal[n+1] over Vian, 0.12 um each,
-guidelines that its deck doesn't code. The user decided on 2026-10-30 to
-hold them on matched devices alone, where a cut's resistance varying
+Vn.3 and Vn.4 the same of Metaln and Metal[n+1] over Vian, 0.12 um each.
+The package's guideline deck now checks the geometry on all cuts. The
+user decided on 2026-10-30 to hold them on matched devices alone, where
+a cut's resistance varying
 matters, and to have the rows draw them there, and asked on 2026-10-31 for
 the first via too. On gf180mcuD a matched device's cuts are its contacts,
 under Metal1 straps, and every Via1 on the Metal1 that joins them, so its
@@ -130,6 +131,48 @@ def figures(hazard: pdk_pb2.MatchedCuts) -> dict[tuple[str, str], int]:
     if hazard.WhichOneof("answer") != "limits":
         return {}
     return {(e.cut, e.layer): e.enclosure_nm for e in hazard.limits.enclosures}
+
+
+def judgements(
+    cell: Cell,
+    package: circuit_pb2.Package,
+    hazard: pdk_pb2.MatchedCuts,
+    held: Sequence[Cut],
+) -> list[report_pb2.MatchedCutJudgement]:
+    """Every matched cut's measured enclosure for deck comparison."""
+    by_layer = _flat(cell, package)
+    limits = figures(hazard)
+    judged: list[report_pb2.MatchedCutJudgement] = []
+    for cut in held:
+        for (cut_layer, conductor), required in limits.items():
+            if cut.layer != cut_layer:
+                continue
+            if cut_layer == "contact":
+                output = "CO.6iii"
+            elif cut_layer.startswith("via"):
+                number = cut_layer.removeprefix("via")
+                output = (
+                    f"V{number}.3iii"
+                    if conductor == f"m{number}"
+                    else f"V{number}.4iii"
+                )
+            else:
+                continue
+            shapes = [
+                rect
+                for rect, net in by_layer.get(conductor, [])
+                if net == cut.net and rect.overlaps(cut.rect.grown(REACH_NM))
+            ]
+            judged.append(
+                report_pb2.MatchedCutJudgement(
+                    device=cut.device,
+                    output=output,
+                    cut=cut.rect.proto(),
+                    enclosure_nm=enclosure(cut.rect, shapes),
+                    required_nm=required,
+                )
+            )
+    return judged
 
 
 def cuts(

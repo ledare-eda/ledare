@@ -4,7 +4,24 @@ load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/ledare:ledare.bzl", "ledare_block", "picture_explain")
 
+_INTERIM_DFM2 = "not yet weighed: widening these routes is a layout change awaiting the user's decision; layout_coverage.md, DFM.2"
+
 package(default_visibility = ["//ic/blocks:users"])
+
+# The routing parameters state why these single cuts remain; the BUILD
+# pins each guideline item and count for sign-off review.
+_REDUNDANT_CUT_DECLINES = {
+    "sky130A": {
+        "outn: via1": {
+            "at_most": 8,
+            "why": "two cuts' pads on its via by Q's tap can't be proven apart from the shapes beside it, and leave four of vss's vias no room either",
+        },
+        "outn: via2": {
+            "at_most": 3,
+            "why": "two cuts' pads on its via by Q's tap can't be proven apart from the shapes beside it, and leave four of vss's vias no room either",
+        },
+    },
+}
 
 _PARAMETERS_FILES = {
     "gf180mcuD": "parameters/gf180mcuD.txtpb",
@@ -143,6 +160,13 @@ ledare_block(
         "current_dac_spec.py",
     ],
     generator = "current_dac:current_dac",
+    guideline_declines = {
+        "gf180mcuD": {"DFM.2": {
+            "outputs": {"DFM.2_Metal2": 12},
+            "why": _INTERIM_DFM2,
+        }},
+        "sky130A": {"redundant_cuts": _REDUNDANT_CUT_DECLINES["sky130A"]},
+    },
     known_violations = {
         "gf180mcuD": _SOURCE_MISMATCHES,
         "sky130A": _SOURCE_MISMATCHES,

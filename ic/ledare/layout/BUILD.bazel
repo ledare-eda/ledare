@@ -15,6 +15,7 @@ py_library(
     srcs = ["layout.py"],
     deps = [
         ":abutment",
+        ":cell_py_pb2",
         ":cells",
         ":pinning",
         ":techniques",
@@ -669,6 +670,7 @@ py_library(
     deps = [
         ":cell_py_pb2",
         ":eda",
+        ":guidelines",
         ":report_files",
         ":verification_py_pb2",
         "//ic/ledare:arguments",
@@ -778,6 +780,7 @@ py_library(
     srcs = ["drc_check.py"],
     deps = [
         ":cell_py_pb2",
+        ":cells",
         ":drc_report_py_pb2",
         "//ic/drc:decks_py_pb2",
         "//ic/drc:report_py_pb2",
@@ -788,6 +791,44 @@ py_library(
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:pdk_py_pb2",
         "@pypi//gdstk",
+    ],
+)
+
+py_test(
+    name = "drc_check_test",
+    size = "small",
+    srcs = ["drc_check_test.py"],
+    deps = [
+        ":cell_py_pb2",
+        ":drc_check",
+        "//ic/drc:report_py_pb2",
+        "//ic/drc:rules_py_pb2",
+    ],
+)
+
+py_library(
+    name = "guidelines",
+    srcs = ["guidelines.py"],
+    deps = [
+        ":cell_py_pb2",
+        ":drc_report_py_pb2",
+        "//ic/drc:report_py_pb2",
+        "//ic/drc:rules_py_pb2",
+        "//ic/ledare/layout/signoff:report_py_pb2",
+    ],
+)
+
+py_test(
+    name = "guidelines_test",
+    size = "small",
+    srcs = ["guidelines_test.py"],
+    deps = [
+        ":cell_py_pb2",
+        ":drc_report_py_pb2",
+        ":guidelines",
+        "//ic/drc:report_py_pb2",
+        "//ic/drc:rules_py_pb2",
+        "//ic/ledare/layout/signoff:report_py_pb2",
     ],
 )
 
@@ -900,6 +941,7 @@ proto_library(
     srcs = ["drc_report.proto"],
     deps = [
         ":cell_proto",
+        "//ic/drc:report_proto",
         "//ic/ledare/pdk:pdk_proto",
     ],
 )

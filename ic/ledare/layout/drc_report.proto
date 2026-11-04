@@ -10,6 +10,7 @@ package ledare;
 
 import "ic/ledare/layout/cell.proto";
 import "ic/ledare/pdk/pdk.proto";
+import "ic/drc/report.proto";
 
 message DrcReport {
   // The layout's top cell, which is named after the block's schematic module.
@@ -27,6 +28,17 @@ message DrcReport {
   // Each deck that the DRC package configures, in the order run, with the
   // options that it ran with and what it found.
   repeated DrcDeck decks = 6;
+  // Guideline outputs retain the package's kind, purposes and exact places.
+  // They are separate from mandatory-rule violations and `rules`.
+  repeated drc.Rule guidelines = 7;
+  int64 guideline_findings = 8;
+  // In the order of `guidelines` and of each output's violations. UNKNOWN
+  // forbids assigning a framework reason from an untraceable landing.
+  repeated GuidelineOrigin guideline_origins = 9;
+}
+
+message GuidelineOrigin {
+  Shape.Source source = 1;
 }
 
 // A DRC deck that ran, and what it found.

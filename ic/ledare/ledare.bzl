@@ -11,7 +11,7 @@ load("//ic/ledare/spec:report.bzl", "spec_report")
 load("//ic/ledare/spec:simulation.bzl", "SimulationsInfo", "electromigration_simulations", "spec_simulations", "symmetry_simulations", _simulation_schedule = "simulation_schedule")
 load(":block_info.bzl", "LedareBlockInfo", "check_layout", "check_process")
 load(":dependency_test.bzl", "no_dependency_test")
-load(":listing.bzl", "CHECKS", "ESTIMATE_READERS", "LINE_BREAKS", "check_estimates", "check_listing", "check_unsimulated", "estimate_figure_arguments", "estimate_reason_arguments", "estimates_of", "estimates_planned", "estimates_read_by", "known_arguments", "known_child_arguments", "planned_estimate_arguments", "sweep_estimate_arguments", "unchecked_arguments", "unfinished", "unsimulated_arguments", "unsimulated_words")
+load(":listing.bzl", "CHECKS", "ESTIMATE_READERS", "LINE_BREAKS", "check_estimates", "check_guideline_listings", "check_listing", "check_unsimulated", "estimate_figure_arguments", "estimate_reason_arguments", "estimates_of", "estimates_planned", "estimates_read_by", "known_arguments", "known_child_arguments", "planned_estimate_arguments", "sweep_estimate_arguments", "unchecked_arguments", "unfinished", "unsimulated_arguments", "unsimulated_words")
 load(":single_cpu.bzl", "single_cpu_action")
 load(":users.bzl", "USERS")
 
@@ -380,6 +380,7 @@ def _block_impl(ctx):
         layout = shared.layout,
         layout_generator = shared.layout_generator,
         known_violations = {pdk: json.decode(checks) for pdk, checks in ctx.attr.known_violations.items()},
+        guideline_declines = {pdk: json.decode(checks) for pdk, checks in ctx.attr.guideline_declines.items()},
         parameters_files = {pdk: _single_file(target) for pdk, target in ctx.attr.parameters_files.items()},
         parameters_merger = shared.parameters_merger,
         processes = ctx.attr.processes,
@@ -424,6 +425,7 @@ _block = rule(
         # The entry points and binaries of a block's code, which a variant
         # takes from its block.
         "generator": attr.string(),
+        "guideline_declines": attr.string_dict(),
         # Dict from process to `known_violations` there, as json.encode
         # gives it, an attribute's encoding of nested dicts, not a file
         # format (a block's or a variant's own, never its block's).
@@ -1049,6 +1051,7 @@ def ledare_block(
         requirements = {},
         layout = None,
         known_violations = {},
+        guideline_declines = {},
         unchecked = {},
         unsimulated = {},
         declined_estimates = {},
@@ -1468,12 +1471,19 @@ def ledare_block(
         so the block's other items stay checked. The BUILD file fails to load on a check that `CHECKS`
         doesn't have, on a process that lists no check or a check no item, on an
         item that isn't in its check's form, on an entry without why, on
-        `at_most` where the check holds no figure or its absence where it does,
+        `at_most` where the check holds no figure, except the exact count
+        of `redundant_cuts`' stated single cuts, or its absence where it does,
         on a check of a layout in a block without one or of the spec's reports
         in one without a spec, and on a check that `unchecked` names too. Each
         entry reaches its test as a line of the test's arguments, which names
         its check (`known_arguments` in listing.bzl), so an item or a reason
         with a line break, or an item with a `|`, fails to load too.
+      guideline_declines: By PDK and guideline ID or own check, findings
+        the block accepts with `why`: package-deck outputs by name and
+        exact count, own check items as `known_violations` takes them,
+        with `redundant_cuts` pinned by item and exact count. A changed
+        count or obsolete entry fails its test. These entries stay
+        separate from rules' `known_violations`.
       unchecked: Dict from a check's key to why it has nothing to read in the
         block, a fact of the use, the same on every PDK, which mustn't be blank,
         as `electromigration`'s and `voltages`' where the block's spec declares
@@ -1621,6 +1631,7 @@ def ledare_block(
     layout_reference = _module(package, layout_module) + ":" + layout_function
 
     _check_known(name, processes, bool(layout), known_violations, unchecked, spec = bool(spec))
+    check_guideline_listings(name, processes, bool(layout), known_violations, guideline_declines, spec = bool(spec))
     check_unsimulated(name, unsimulated, spec = bool(spec))
     check_estimates(name, processes, declined_estimates, estimate_overrides, spec = bool(spec), layout = bool(layout))
     if layout_golden != None and not layout:
@@ -1688,6 +1699,7 @@ def ledare_block(
         parameters_files = parameters_files,
         requirements_files = requirement_targets,
         known_violations = {pdk: json.encode(checks) for pdk, checks in known_violations.items()},
+        guideline_declines = {pdk: json.encode(checks) for pdk, checks in guideline_declines.items()},
         unchecked = unchecked,
         unsimulated = unsimulated,
         declined_estimates = declined_estimates,
@@ -1742,6 +1754,7 @@ def ledare_variant(
         requirements = {},
         has_layout = True,
         known_violations = {},
+        guideline_declines = {},
         unchecked = {},
         unsimulated = {},
         declined_estimates = {},
@@ -1837,6 +1850,8 @@ def ledare_variant(
         of a layout, which are of a layout.
       known_violations: As `ledare_block`'s, for the variant: no entry is
         the block's, as each is a claim about its sizes and its use.
+      guideline_declines: As `ledare_block`'s, for the variant: no entry
+        is inherited from its block.
       unchecked: As `ledare_block`'s, for the variant, a use
         of its own: not the block's.
       unsimulated: As `ledare_block`'s, for the variant: not the block's,
@@ -1874,6 +1889,7 @@ def ledare_variant(
         "requirements_files": requirements_files,
     }, variant = True)
     _check_known(name, processes, has_layout, known_violations, unchecked)
+    check_guideline_listings(name, processes, has_layout, known_violations, guideline_declines)
     check_unsimulated(name, unsimulated)
     check_estimates(name, processes, declined_estimates, estimate_overrides, layout = has_layout)
     if not has_layout:
@@ -1922,6 +1938,7 @@ def ledare_variant(
         parameters_files = built["parameters"],
         requirements_files = built["requirements"],
         known_violations = {pdk: json.encode(checks) for pdk, checks in known_violations.items()},
+        guideline_declines = {pdk: json.encode(checks) for pdk, checks in guideline_declines.items()},
         unchecked = unchecked,
         unsimulated = unsimulated,
         declined_estimates = declined_estimates,
@@ -2073,18 +2090,32 @@ def _quoted(text):
 # the hazards that a deck answers (`deck` in CHECKS).
 _DRC_CHECKS = ["drc"] + [check for check, rules in CHECKS.items() if rules.deck and check != "drc"]
 
+def _guideline_arguments(info, pdk):
+    """The package-deck guideline declines, pinned by output count."""
+    return [
+        "--guideline-decline=%s|%s|%s" % (name, ",".join(["%s=%d" % (output, count) for output, count in sorted(entry["outputs"].items())]), entry["why"])
+        for name, entry in sorted(info.guideline_declines.get(pdk, {}).items())
+        if name not in CHECKS
+    ]
+
+def _accepted_arguments(info, pdk, checks):
+    """Rule and own-check guideline items use the same item's judge."""
+    return known_arguments(info.known_violations, pdk, checks) + known_arguments(info.guideline_declines, pdk, checks)
+
 def _drc_arguments_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
     check_process(info, ctx.attr.pdk)
     drc = ctx.attr.drc[LedareDrcInfo]
+    signoff = ctx.attr.signoff[DefaultInfo].files.to_list()[0]
     out = _arguments_file(ctx, [
         "drc",
         "--report=" + _rlocationpath(ctx, drc.report),
         "--files=" + _rlocationpath(ctx, drc.files),
-    ] + known_arguments(info.known_violations, ctx.attr.pdk, _DRC_CHECKS))
+        "--signoff-report=" + _rlocationpath(ctx, signoff),
+    ] + _accepted_arguments(info, ctx.attr.pdk, _DRC_CHECKS) + _guideline_arguments(info, ctx.attr.pdk))
     return [DefaultInfo(
         files = depset([out]),
-        runfiles = ctx.runfiles(files = [out, drc.report, drc.files]),
+        runfiles = ctx.runfiles(files = [out, drc.report, drc.files, signoff]),
     )]
 
 # The DRC test's arguments, a file of them, one a line, which the test reads
@@ -2103,6 +2134,7 @@ _drc_arguments = rule(
         # The layout's `name_<pdk>_drc_report`.
         "drc": attr.label(mandatory = True, providers = [LedareDrcInfo]),
         "pdk": attr.string(mandatory = True),
+        "signoff": attr.label(mandatory = True),
     },
 )
 
@@ -2289,6 +2321,7 @@ def _layout_targets(name, block, pdk, unfinished = [], spec = True, unsimulated 
         testonly = True,
         block = block,
         drc = ":" + name + "_drc_report",
+        signoff = ":" + name + "_signoff_report",
         pdk = pdk,
         tags = ["manual"],
         visibility = private,
@@ -2494,7 +2527,7 @@ def _matching_arguments_impl(ctx):
     out = _arguments_file(ctx, [
         "matching",
         "--report=" + _rlocationpath(ctx, report),
-    ] + known_arguments(info.known_violations, ctx.attr.pdk, ["matching"]) + _estimates_taken(info, ctx.attr.pdk, "matching"))
+    ] + _accepted_arguments(info, ctx.attr.pdk, ["matching"]) + _estimates_taken(info, ctx.attr.pdk, "matching"))
     return [DefaultInfo(
         files = depset([out]),
         runfiles = ctx.runfiles(files = [out, report]),
@@ -2762,7 +2795,7 @@ def _pool_arguments_impl(ctx):
     # what its children's own targets list there, which tells which of the
     # shortfalls in their cells are theirs too.
     listed = (unchecked_arguments(info.unchecked, [check]) +
-              known_arguments(info.known_violations, pdk, [check]) +
+              _accepted_arguments(info, pdk, [check]) +
               (known_child_arguments(info.children, pdk, [check]) if _POOL_CHECKS[check].children else []) +
               _estimates_taken(info, pdk, check))
     out = _arguments_file(ctx, [
@@ -2879,7 +2912,7 @@ def _signoff_arguments_impl(ctx):
     out = _arguments_file(ctx, [
         "signoff",
         "--report=" + _rlocationpath(ctx, report),
-    ] + known_arguments(info.known_violations, pdk, _SIGNOFF_CHECKS) + _estimates_taken(info, pdk, "signoff"))
+    ] + _accepted_arguments(info, pdk, _SIGNOFF_CHECKS) + _estimates_taken(info, pdk, "signoff"))
     return [DefaultInfo(
         files = depset([out]),
         runfiles = ctx.runfiles(files = [out, report]),
@@ -3881,7 +3914,8 @@ def _signoff_table_arguments_impl(ctx):
                 found = target[DefaultInfo].files.to_list()
             args += ["--report=%s|%s" % (check, _rlocationpath(ctx, file)) for file in found]
             files += found
-        args += known_arguments(info.known_violations, pdk, sorted(CHECKS))
+        args += _accepted_arguments(info, pdk, sorted(CHECKS))
+        args += _guideline_arguments(info, pdk)
     out = _arguments_file(ctx, args)
     return [DefaultInfo(
         files = depset([out]),

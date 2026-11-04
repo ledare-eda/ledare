@@ -1006,6 +1006,11 @@ single_cuts {
 }
 ```
 
+The block also pins each resulting net and cut layer, with its exact
+finding count and a reason, in its BUILD's `guideline_declines` under
+`redundant_cuts`. The parameter chooses the routing technique; the
+BUILD accepts the guideline shortfall for sign-off review.
+
 The layout generator states them before the layout draws, as code that
 draws a layout itself states them:
 
