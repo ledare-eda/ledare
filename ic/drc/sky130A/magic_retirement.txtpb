@@ -232,7 +232,7 @@ checks {
   declaration: "extend *psd *ndiff 290 \"Butting tap length < %d (diff/tap.4)\""
   message: "Butting tap length < %d (diff/tap.4)"
   held_by {
-    own { name: "difftap.4" file: "sky130A/sections/implants.drc" line: 64 }
+    own { name: "difftap.4" file: "sky130A/sections/implants.drc" line: 72 }
   }
 }
 checks {
@@ -240,7 +240,7 @@ checks {
   declaration: "extend *nsd *pdiff 290 \"Butting tap length < %d (diff/tap.4)\""
   message: "Butting tap length < %d (diff/tap.4)"
   held_by {
-    own { name: "difftap.4" file: "sky130A/sections/implants.drc" line: 64 }
+    own { name: "difftap.4" file: "sky130A/sections/implants.drc" line: 72 }
   }
 }
 checks {
@@ -620,7 +620,7 @@ checks {
   declaration: "edge4way (*pdiff)/a (*nsd)/a 400 ~(*pdiff)/a 0 0 \"NSDM width < %d (diff/tap.5)\""
   message: "NSDM width < %d (diff/tap.5)"
   held_by {
-    own { name: "difftap.5" file: "sky130A/sections/implants.drc" line: 66 }
+    own { name: "difftap.5" file: "sky130A/sections/implants.drc" line: 74 }
   }
 }
 checks {
@@ -628,7 +628,7 @@ checks {
   declaration: "edge4way (*ndiff)/a (*psd)/a 400 ~(*ndiff)/a 0 0 \"PSDM width < %d (diff/tap.5)\""
   message: "PSDM width < %d (diff/tap.5)"
   held_by {
-    own { name: "difftap.5" file: "sky130A/sections/implants.drc" line: 66 }
+    own { name: "difftap.5" file: "sky130A/sections/implants.drc" line: 74 }
   }
 }
 checks {
@@ -715,7 +715,7 @@ checks {
   declaration: "cifmaxwidth tap_missing_licon 0 bend_illegal \"All taps must be contacted (licon.16)\""
   message: "All taps must be contacted (licon.16)"
   held_by {
-    own { name: "licon.16" file: "sky130A/sections/contacts.drc" line: 28 }
+    own { name: "licon.16" file: "sky130A/sections/contacts.drc" line: 40 }
   }
 }
 checks {
@@ -843,7 +843,7 @@ checks {
   declaration: "extend  xpc/a xhrpoly,uhrpoly 2160   \t\"poly contact extends poly resistor by < %d (licon.1c + li.5)\""
   message: "poly contact extends poly resistor by < %d (licon.1c + li.5)"
   held_by {
-    own { name: "licon.1c" file: "sky130A/sections/contacts.drc" line: 64 }
+    own { name: "licon.1c" file: "sky130A/sections/contacts.drc" line: 76 }
   }
   held_by {
     klayout {
@@ -881,7 +881,7 @@ checks {
     own { name: "rpm.3" file: "sky130A/sections/resistors.drc" line: 48 }
   }
   held_by {
-    own { name: "rpm.6" file: "sky130A/sections/implants.drc" line: 107 }
+    own { name: "rpm.6" file: "sky130A/sections/implants.drc" line: 115 }
   }
   held_by {
     own { name: "n/psd.5a" file: "sky130A/sections/implants.drc" line: 41 }
@@ -1093,7 +1093,7 @@ checks {
   declaration: "width xpc/li  350 \"poly resistor contact width < %d (licon.1b + 2 * li.5)\""
   message: "poly resistor contact width < %d (licon.1b + 2 * li.5)"
   held_by {
-    own { name: "licon.1b" file: "sky130A/sections/contacts.drc" line: 62 }
+    own { name: "licon.1b" file: "sky130A/sections/contacts.drc" line: 74 }
   }
 }
 checks {
@@ -1101,7 +1101,7 @@ checks {
   declaration: "area  xpc/li  700000 350 \"poly resistor contact length < 2.0um (licon.1c)\""
   message: "poly resistor contact length < 2.0um (licon.1c)"
   held_by {
-    own { name: "licon.1c" file: "sky130A/sections/contacts.drc" line: 64 }
+    own { name: "licon.1c" file: "sky130A/sections/contacts.drc" line: 76 }
   }
 }
 checks {
@@ -1760,7 +1760,7 @@ checks {
   declaration: "angles allm1,m1fill 45 \"Only 45 and 90 degree angles permitted on metal1 (x.3a)\""
   message: "Only 45 and 90 degree angles permitted on metal1 (x.3a)"
   held_by {
-    own { name: "x.3a" file: "sky130A/sections/geometry.drc" line: 47 }
+    own { name: "x.3a" file: "sky130A/sections/geometry.drc" line: 59 }
   }
 }
 checks {
@@ -1888,7 +1888,7 @@ checks {
   declaration: "angles allm2 45 \"Only 45 and 90 degree angles permitted on metal2 (x.3a)\""
   message: "Only 45 and 90 degree angles permitted on metal2 (x.3a)"
   held_by {
-    own { name: "x.3a" file: "sky130A/sections/geometry.drc" line: 47 }
+    own { name: "x.3a" file: "sky130A/sections/geometry.drc" line: 59 }
   }
 }
 checks {
@@ -2016,7 +2016,7 @@ checks {
   declaration: "angles allm3 45 \"Only 45 and 90 degree angles permitted on metal3 (x.3a)\""
   message: "Only 45 and 90 degree angles permitted on metal3 (x.3a)"
   held_by {
-    own { name: "x.3a" file: "sky130A/sections/geometry.drc" line: 47 }
+    own { name: "x.3a" file: "sky130A/sections/geometry.drc" line: 59 }
   }
 }
 checks {
@@ -2132,7 +2132,7 @@ checks {
   declaration: "angles allm4 45 \"Only 45 and 90 degree angles permitted on metal4 (x.3a)\""
   message: "Only 45 and 90 degree angles permitted on metal4 (x.3a)"
   held_by {
-    own { name: "x.3a" file: "sky130A/sections/geometry.drc" line: 47 }
+    own { name: "x.3a" file: "sky130A/sections/geometry.drc" line: 59 }
   }
 }
 checks {
@@ -2236,7 +2236,7 @@ checks {
   declaration: "angles allm5 45 \"Only 45 and 90 degree angles permitted on metal5 (x.3a)\""
   message: "Only 45 and 90 degree angles permitted on metal5 (x.3a)"
   held_by {
-    own { name: "x.3a" file: "sky130A/sections/geometry.drc" line: 47 }
+    own { name: "x.3a" file: "sky130A/sections/geometry.drc" line: 59 }
   }
 }
 checks {

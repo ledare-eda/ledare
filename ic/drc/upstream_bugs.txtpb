@@ -324,7 +324,7 @@ bugs {
     path: "sky130A/libs.tech/klayout/drc/sky130A_mr.drc"
     sha256: "caf4a6b08cb12f78d6bb2d120737424c786b3bae8d6489234b9b269e91107bfc"
   }
-  rule: "x.2; x.3a"
+  rule: "x.2; x.3; x.3a"
   rule_text: "Permitted edge directions for active, poly, local interconnect, metal, implants and identification masks."
   finding: "with_angle on a polygon layer selects corners, not edges. Non-Manhattan active and poly edges or non-45-degree metal and implant edges pass when their corners are obtuse; 66/13 has no angle check."
   code_location: "x.2 and x.3a with_angle calls in the OFFGRID branch"

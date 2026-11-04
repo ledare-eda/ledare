@@ -34,6 +34,18 @@ layers.each do |info|
     "x.1b", "x.1b, the package's coding: off-grid vertex on #{info.layer}/#{info.datatype} outside areaid.sl")
 end
 
+# x.2a: errors.csv uses difftap for the joined DIFF and TAP mask, as it
+# does for difftap.3. Select the whole merged shape before testing it:
+# clipping to analog would create a false L at the marker boundary.
+analog = input(81, 79)
+active.interacting(analog).non_rectangles.output(
+  "x.2a", "x.2a, the package's coding: analog diff or tap is not rectangular")
+
+# x.11: this flow's fuse identification purpose is met4.fuse (71/17).
+# The other published metal levels belong to different process flows.
+input(71, 17).not_inside(m4).output(
+  "x.11", "x.11, the package's coding: met4 fuse marker is outside met4")
+
 # x.3/x.3a: the PDK's with_angle on polygons checks corners rather than
 # edge directions. The former Magic deck checked the metals. These are
 # the masks

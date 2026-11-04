@@ -67,6 +67,21 @@ class IndexTest(unittest.TestCase):
     def test_coverage(self) -> None:
         rules_index.validate(*_inputs())
 
+    def test_sky130_rf_and_uhv_absences_reopen_on_descriptor_growth(self) -> None:
+        """A new RF or diode class must reopen D3's absent-class answers."""
+        index, _, descriptor, _, _, _ = _inputs()
+        if index.pdk != "sky130A":
+            self.skipTest("SKY130 device-class absence only")
+        classes = rules_index.drawable_classes(descriptor)
+        self.assertFalse(
+            any(name.startswith("sky130_fd_pr__rf_") for name in classes),
+            "Re-answer difftap.13, poly.16 and diff.13 for the new RF class",
+        )
+        self.assertFalse(
+            any("diode" in name.lower() for name in classes),
+            "Re-answer ulvt-.1 for the new diode class",
+        )
+
     def test_missing_case_fails(self) -> None:
         index, ledger, descriptor, steps, listing, root = _inputs()
         position = next(
@@ -356,7 +371,7 @@ class IndexTest(unittest.TestCase):
             row
             for row in index.rules
             if row.WhichOneof("answer") == "ledger_case"
-            and row.ledger_case.WhichOneof("answer") == "not_yet"
+            and row.ledger_case.WhichOneof("answer") == "whole"
         )
         row.ledger_case.not_yet = "G999"
         with self.assertRaisesRegex(ValueError, "unknown step"):

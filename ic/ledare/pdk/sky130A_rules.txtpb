@@ -984,15 +984,6 @@ rules {
   }
 }
 rules {
-  id: "x.2a"
-  source: "p018-x_dotdash.csv:8"
-  ledger_case {
-    key: "p018-x_dotdash.csv:8"
-    name: "remaining_geometry"
-    not_yet: "D3"
-  }
-}
-rules {
   id: "x.2c"
   source: "p018-x_dotdash.csv:9"
   ledger_case {
@@ -1144,21 +1135,6 @@ rules {
       }
     }
   }
-}
-rules {
-  id: "x.11"
-  source: "p018-x_dotdash.csv:20"
-  ledger_case { key: "p018-x_dotdash.csv:20" name: "layer_usage" not_yet: "D3" }
-}
-rules {
-  id: "x.11"
-  source: "p018-x_dotdash.csv:21"
-  ledger_case { key: "p018-x_dotdash.csv:21" name: "layer_usage" not_yet: "D3" }
-}
-rules {
-  id: "x.11"
-  source: "p018-x_dotdash.csv:22"
-  ledger_case { key: "p018-x_dotdash.csv:22" name: "layer_usage" not_yet: "D3" }
 }
 rules {
   id: "x.\\n12a\\n12b\\n12c"
@@ -2106,15 +2082,6 @@ rules {
   }
 }
 rules {
-  id: "difftap.13"
-  source: "p026-difftap_dotdash.csv:16"
-  ledger_case {
-    key: "p026-difftap_dotdash.csv:16"
-    name: "remaining_geometry"
-    not_yet: "D3"
-  }
-}
-rules {
   id: "tunm.3"
   source: "p027-tunm_dotdash.csv:4"
   ledger_case {
@@ -2241,23 +2208,38 @@ rules {
     }
   }
 }
-rules {
-  id: "poly.16"
-  source: "p028-poly_dotdash.csv:18"
-  ledger_case {
-    key: "p028-poly_dotdash.csv:18"
-    name: "remaining_geometry"
-    not_yet: "D3"
-  }
-}
+# pdk.py fixes poly_high at 350 nm, and LVS checks the extracted class.
+# G27 owns the remaining named, class-aware width check.
 rules {
   id: "rpm.1b"
   source: "p029-rpm_dotdash.csv:3"
   ledger_case {
     key: "p029-rpm_dotdash.csv:3"
     name: "remaining_geometry"
-    not_yet: "D3"
+    not_yet: "G27"
   }
+}
+rules {
+  id: "rpm.1b"
+  source: "p029-rpm_dotdash.csv:3"
+  words: "Min/Max prec_resistor width xhrpoly_0p35"
+  parts {
+    intent { answer: "Ledare's poly_high resistor class" }
+    technique {
+      answer: "Has: the sky130A descriptor fixes res_high_po_0p35 at 350 nm"
+      refs { file: "ic/ledare/pdk/sky130A.txtpb" }
+    }
+    check {
+      answer: "Has: pdk.py rejects other requested widths; LVS compares the extracted resistor class and dimensions with the schematic"
+      refs { file: "ic/ledare/pdk/pdk.py" }
+      refs { file: "ic/ledare/layout/lvs.py" }
+    }
+    outcome {
+      answer: "Not yet: G27 exposes this class-width invariant as a named Ledare check for the rule index"
+      later_steps: "G27"
+    }
+  }
+  source_quote: "Min/Max prec_resistor width xhrpoly_0p35"
 }
 rules {
   id: "rpm.1c"
@@ -2526,21 +2508,12 @@ rules {
   }
 }
 rules {
-  id: "n/psd.6"
-  source: "p032-n_psd_dotdash.csv:7"
-  ledger_case {
-    key: "p032-n_psd_dotdash.csv:7"
-    name: "remaining_geometry"
-    not_yet: "D3"
-  }
-}
-rules {
   id: "n/psd.9"
   source: "p032-n_psd_dotdash.csv:10"
   ledger_case {
     key: "p032-n_psd_dotdash.csv:10"
-    name: "remaining_geometry"
-    not_yet: "D3"
+    name: "die_ring_scope"
+    not_yet: "D9"
   }
 }
 rules {
@@ -2550,15 +2523,6 @@ rules {
     key: "p034-licon_dotdash.csv:25"
     name: "published_guidance"
     has_check: "contact_coverage"
-  }
-}
-rules {
-  id: "licon.19"
-  source: "p034-licon_dotdash.csv:32"
-  ledger_case {
-    key: "p034-licon_dotdash.csv:32"
-    name: "remaining_geometry"
-    not_yet: "D3"
   }
 }
 rules {
@@ -3631,7 +3595,12 @@ rules {
   ledger_case {
     key: "p047-hvnwell_dotdash.csv:2"
     name: "unchecked_scope"
-    not_yet: "D3"
+    whole {
+      absent {
+        reason: "Ledare does not draw HVI, which defines HV nwell for this rule."
+        layers { name: "hvi" gds_layer: 75 gds_datatype: 20 }
+      }
+    }
   }
 }
 rules {
@@ -4658,15 +4627,6 @@ rules {
   }
 }
 rules {
-  id: "ulvt-.1"
-  source: "p055-ulvt-_dotdash.csv:2"
-  ledger_case {
-    key: "p055-ulvt-_dotdash.csv:2"
-    name: "requirement"
-    not_yet: "D3"
-  }
-}
-rules {
   id: "ulvt-.2"
   source: "p055-ulvt-_dotdash.csv:3"
   ledger_case {
@@ -5190,42 +5150,6 @@ rules {
   }
 }
 rules {
-  id: "nsd.5a"
-  source: "errors.csv:nsd.5a"
-  ledger_case {
-    key: "errors.csv:nsd.5a"
-    name: "remaining_geometry"
-    not_yet: "D3"
-  }
-}
-rules {
-  id: "nsd.5b"
-  source: "errors.csv:nsd.5b"
-  ledger_case {
-    key: "errors.csv:nsd.5b"
-    name: "remaining_geometry"
-    not_yet: "D3"
-  }
-}
-rules {
-  id: "nsd.10a"
-  source: "errors.csv:nsd.10a"
-  ledger_case {
-    key: "errors.csv:nsd.10a"
-    name: "remaining_geometry"
-    not_yet: "D3"
-  }
-}
-rules {
-  id: "nsd.11"
-  source: "errors.csv:nsd.11"
-  ledger_case {
-    key: "errors.csv:nsd.11"
-    name: "remaining_geometry"
-    not_yet: "D3"
-  }
-}
-rules {
   id: "nsd.c1a"
   source: "errors.csv:nsd.c1a"
   ledger_case {
@@ -5265,42 +5189,6 @@ rules {
         layers { name: "areaid.ce" gds_layer: 81 gds_datatype: 2 }
       }
     }
-  }
-}
-rules {
-  id: "psd.5a"
-  source: "errors.csv:psd.5a"
-  ledger_case {
-    key: "errors.csv:psd.5a"
-    name: "remaining_geometry"
-    not_yet: "D3"
-  }
-}
-rules {
-  id: "psd.5b"
-  source: "errors.csv:psd.5b"
-  ledger_case {
-    key: "errors.csv:psd.5b"
-    name: "remaining_geometry"
-    not_yet: "D3"
-  }
-}
-rules {
-  id: "psd.10b"
-  source: "errors.csv:psd.10b"
-  ledger_case {
-    key: "errors.csv:psd.10b"
-    name: "remaining_geometry"
-    not_yet: "D3"
-  }
-}
-rules {
-  id: "psd.11"
-  source: "errors.csv:psd.11"
-  ledger_case {
-    key: "errors.csv:psd.11"
-    name: "remaining_geometry"
-    not_yet: "D3"
   }
 }
 rules {
@@ -5447,15 +5335,6 @@ rules {
   }
 }
 rules {
-  id: "diff.13"
-  source: "errors.csv:diff.13"
-  ledger_case {
-    key: "errors.csv:diff.13"
-    name: "remaining_geometry"
-    not_yet: "D3"
-  }
-}
-rules {
   id: "npcon.c6"
   source: "errors.csv:npcon.c6"
   ledger_case {
@@ -5468,11 +5347,6 @@ rules {
       }
     }
   }
-}
-rules {
-  id: "li.4"
-  source: "errors.csv:li.4"
-  ledger_case { key: "errors.csv:li.4" name: "requirement" not_yet: "D3" }
 }
 rules {
   id: "ct.c1"
@@ -14037,5 +13911,108 @@ rules {
     purpose: reliability
     source: package_reading
     reason: "The package assigns reliability from the layers source context; this entry does not state that purpose."
+  }
+}
+
+rules {
+  id: "difftap.13"
+  source: "p026-difftap_dotdash.csv:16"
+  ledger_case {
+    key: "p026-difftap_dotdash.csv:16"
+    name: "requirement"
+    whole {
+      absent {
+        reason: "The descriptor cannot draw this device class; the PDK rule remains open."
+        classes: "RF FET in Table H5"
+      }
+    }
+  }
+}
+
+rules {
+  id: "poly.16"
+  source: "p028-poly_dotdash.csv:18"
+  ledger_case {
+    key: "p028-poly_dotdash.csv:18"
+    name: "requirement"
+    whole {
+      absent {
+        reason: "The descriptor cannot draw this device class; the PDK rule remains open."
+        classes: "RF FET in Table H5"
+      }
+    }
+  }
+}
+
+rules {
+  id: "diff.13"
+  source: "errors.csv:diff.13"
+  ledger_case {
+    key: "errors.csv:diff.13"
+    name: "requirement"
+    whole {
+      absent {
+        reason: "The descriptor cannot draw this device class; the PDK rule remains open."
+        classes: "sky130rf_*_cell RF FET"
+      }
+    }
+  }
+}
+
+rules {
+  id: "ulvt-.1"
+  source: "p055-ulvt-_dotdash.csv:2"
+  ledger_case {
+    key: "p055-ulvt-_dotdash.csv:2"
+    name: "requirement"
+    whole {
+      absent {
+        reason: "The descriptor cannot draw this device class; the PDK rule remains open."
+        classes: "UHV dnw-psub diode"
+      }
+    }
+  }
+}
+
+# The source exemption names sky130_fd_pr__nfet_extenddrain and
+# sky130_fd_pr__pfet_extenddrain source regions. Ledare draws neither
+# class; D11 will add these case prerequisites to the ledger's needs.
+rules {
+  id: "nsd.8"
+  source: "errors.csv:nsd.8"
+  ledger_case {
+    key: "errors.csv:nsd.8"
+    name: "extended_drain_source"
+    not_yet: "D11"
+  }
+}
+
+rules {
+  id: "nsd.9"
+  source: "errors.csv:nsd.9"
+  ledger_case {
+    key: "errors.csv:nsd.9"
+    name: "extended_drain_source"
+    not_yet: "D11"
+  }
+}
+
+rules {
+  id: "psd.8"
+  source: "errors.csv:psd.8"
+  ledger_case {
+    key: "errors.csv:psd.8"
+    name: "extended_drain_source"
+    not_yet: "D11"
+  }
+}
+
+rules {
+  id: "psd.9"
+  source: "errors.csv:psd.9"
+  ledger_case {
+    key: "errors.csv:psd.9"
+    name: "extended_drain_source"
+    not_yet: "D11"
   }
 }

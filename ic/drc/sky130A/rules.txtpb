@@ -74,7 +74,7 @@ decks {
   }
   files {
     path: "sky130A/sections/contacts.drc"
-    sha256: "339ca931ad42e54ac901aebf696c19edee7385fae4c0397ce058d812be9d3c2c"
+    sha256: "3214ed7f0fad5e4ed027dfdc1e5f941d00bb879e556e066dc7fd0f48006420c1"
   }
   files {
     path: "sky130A/sections/fet_bins.drc"
@@ -82,7 +82,7 @@ decks {
   }
   files {
     path: "sky130A/sections/geometry.drc"
-    sha256: "5f2fba2d0dada45df6fb99f9008daf499f56e32bd3a39673eefd93dfc5c289ae"
+    sha256: "5efaec8f5d258876bb46a74e08af2fda6b3d2ca128cbeab21cb446481e98105a"
   }
   files {
     path: "sky130A/sections/huge_metal.drc"
@@ -90,7 +90,7 @@ decks {
   }
   files {
     path: "sky130A/sections/implants.drc"
-    sha256: "1183d5447ef273a400eb228d3e4b522d6f8efd641ee6de7895082474d11d3b51"
+    sha256: "40631dcff668aefd7083db581af6004e7c9bd7205aa75718ba4d409bd0d2e7d1"
   }
   files {
     path: "sky130A/sections/magic_assumptions.drc"
@@ -240,7 +240,7 @@ decks {
   }
   files {
     path: "sky130A/sections/contacts.drc"
-    sha256: "339ca931ad42e54ac901aebf696c19edee7385fae4c0397ce058d812be9d3c2c"
+    sha256: "3214ed7f0fad5e4ed027dfdc1e5f941d00bb879e556e066dc7fd0f48006420c1"
   }
   files {
     path: "sky130A/sections/fet_bins.drc"
@@ -248,7 +248,7 @@ decks {
   }
   files {
     path: "sky130A/sections/geometry.drc"
-    sha256: "5f2fba2d0dada45df6fb99f9008daf499f56e32bd3a39673eefd93dfc5c289ae"
+    sha256: "5efaec8f5d258876bb46a74e08af2fda6b3d2ca128cbeab21cb446481e98105a"
   }
   files {
     path: "sky130A/sections/huge_metal.drc"
@@ -256,7 +256,7 @@ decks {
   }
   files {
     path: "sky130A/sections/implants.drc"
-    sha256: "1183d5447ef273a400eb228d3e4b522d6f8efd641ee6de7895082474d11d3b51"
+    sha256: "40631dcff668aefd7083db581af6004e7c9bd7205aa75718ba4d409bd0d2e7d1"
   }
   files {
     path: "sky130A/sections/magic_assumptions.drc"
@@ -665,8 +665,8 @@ rules {
     outputs {
       name: "x.1b"
       file: "sky130A/sections/geometry.drc"
-      line: 28
-      end_line: 29
+      line: 33
+      end_line: 34
     }
     outputs {
       name: "x.1b"
@@ -1241,7 +1241,7 @@ rules {
   }
   section: "x"
   words: "Analog circuits identified by :drc_tag:`areaid.analog` to use rectangular diff and tap geometries only; that are not to be merged into more complex shapes (T\'s or L\'s)"
-  coverage: none
+  coverage: full
   decks {
     deck: "klayout_drc"
     coverage: none
@@ -1252,17 +1252,25 @@ rules {
     coverage: none
     missing: "The extraction-style antenna ratios do not implement this requirement."
   }
-  decks { deck: "own" coverage: none }
-  cases {
-    name: "remaining_geometry"
-    reason: not_coded
-    words: "The configured decks do not code this requirement."
+  decks {
+    deck: "own"
+    coverage: full
+    outputs {
+      name: "x.2a"
+      file: "sky130A/sections/geometry.drc"
+      line: 41
+      end_line: 42
+    }
   }
   needs {
-    layers { name: "diff" layer: 65 datatype: 20 }
-    layers { name: "tap" layer: 65 datatype: 44 }
+    any_of {
+      layers { name: "diff" layer: 65 datatype: 20 }
+      layers { name: "tap" layer: 65 datatype: 44 }
+    }
     areas: "areaid.analog"
   }
+  interpretation: "errors.csv r123 says difftap, as difftap.3 does: the joined DIFF OR TAP shape must be rectangular, including a butt of individually rectangular masks."
+  fixtures: "sky130A/own_test.py::test_x2a"
   reading { confidence: high followed_up: true }
   decks { deck: "guidelines" coverage: none }
 }
@@ -1504,8 +1512,8 @@ rules {
     outputs {
       name: "x.3"
       file: "sky130A/sections/geometry.drc"
-      line: 43
-      end_line: 44
+      line: 55
+      end_line: 56
     }
     notes: "Fixture method OwnTest.test_x3 in sky130A/own_test.py."
     outputs {
@@ -1768,6 +1776,7 @@ rules {
     }
   }
   reading { confidence: high followed_up: true }
+  upstream_bugs: "sky-klayout-angles"
   interpretation: "Judged as x.3a."
   fixtures: "sky130A/own_magic_x_test.py"
   decks { deck: "guidelines" coverage: none }
@@ -1964,8 +1973,8 @@ rules {
     outputs {
       name: "x.3a"
       file: "sky130A/sections/geometry.drc"
-      line: 47
-      end_line: 48
+      line: 59
+      end_line: 60
     }
     notes: "Fixture method OwnTest.test_x3a in sky130A/own_test.py."
     outputs {
@@ -2661,7 +2670,7 @@ rules {
   figure: "N/A"
   unit: "N/A"
   flags: "LVS"
-  coverage: none
+  coverage: not_applicable
   decks {
     deck: "klayout_drc"
     coverage: none
@@ -2672,13 +2681,9 @@ rules {
     coverage: none
     missing: "The extraction-style antenna ratios do not implement this requirement."
   }
-  decks { deck: "own" coverage: none }
-  cases {
-    name: "layer_usage"
-    reason: not_coded
-    words: "The quoted restriction of metal fuses to the named metal layer is a layer-usage predicate. No configured deck checks it; the LVS flag does not turn it into a schematic comparison."
-  }
+  decks { deck: "own" coverage: not_applicable }
   needs { layers { name: "met2" layer: 69 datatype: 20 } }
+  not_applicable_because: "The pinned five-metal flow maps fuse:dg to met4.fuse (71/17), not met2. This row is for another process flow; no met2 fuse identifier exists in sky130A."
   reading { confidence: high followed_up: true }
   decks { deck: "guidelines" coverage: none }
 }
@@ -2694,7 +2699,7 @@ rules {
   figure: "N/A"
   unit: "N/A"
   flags: "LVS"
-  coverage: none
+  coverage: not_applicable
   decks {
     deck: "klayout_drc"
     coverage: none
@@ -2705,13 +2710,9 @@ rules {
     coverage: none
     missing: "The extraction-style antenna ratios do not implement this requirement."
   }
-  decks { deck: "own" coverage: none }
-  cases {
-    name: "layer_usage"
-    reason: not_coded
-    words: "The quoted restriction of metal fuses to the named metal layer is a layer-usage predicate. No configured deck checks it; the LVS flag does not turn it into a schematic comparison."
-  }
+  decks { deck: "own" coverage: not_applicable }
   needs { layers { name: "met3" layer: 70 datatype: 20 } }
+  not_applicable_because: "The pinned five-metal flow maps fuse:dg to met4.fuse (71/17), not met3. This row is for another process flow; no met3 fuse identifier exists in sky130A."
   reading { confidence: high followed_up: true }
   decks { deck: "guidelines" coverage: none }
 }
@@ -2725,7 +2726,7 @@ rules {
   section: "x"
   words: "Metal fuses are drawn in met4"
   flags: "LVS"
-  coverage: none
+  coverage: full
   decks {
     deck: "klayout_drc"
     coverage: none
@@ -2736,13 +2737,22 @@ rules {
     coverage: none
     missing: "The extraction-style antenna ratios do not implement this requirement."
   }
-  decks { deck: "own" coverage: none }
-  cases {
-    name: "layer_usage"
-    reason: not_coded
-    words: "The quoted restriction of metal fuses to the named metal layer is a layer-usage predicate. No configured deck checks it; the LVS flag does not turn it into a schematic comparison."
+  decks {
+    deck: "own"
+    coverage: full
+    outputs {
+      name: "x.11"
+      file: "sky130A/sections/geometry.drc"
+      line: 46
+      end_line: 47
+    }
   }
-  needs { layers { name: "met4" layer: 71 datatype: 20 } }
+  needs {
+    layers { name: "met4.fuse" layer: 71 datatype: 17 }
+    layers { name: "met4" layer: 71 datatype: 20 }
+  }
+  fixtures: "sky130A/own_test.py::test_x11"
+  interpretation: "The five-metal flow maps fuse:dg to met4.fuse (71/17), and fuse_metal to met4. The marker must be on the named metal."
   reading { confidence: high followed_up: true }
   decks { deck: "guidelines" coverage: none }
 }
@@ -6596,8 +6606,8 @@ rules {
     outputs {
       name: "difftap.4"
       file: "sky130A/sections/implants.drc"
-      line: 64
-      end_line: 65
+      line: 72
+      end_line: 73
     }
     outputs {
       name: "difftap.4"
@@ -6643,8 +6653,8 @@ rules {
     outputs {
       name: "difftap.5"
       file: "sky130A/sections/implants.drc"
-      line: 66
-      end_line: 67
+      line: 74
+      end_line: 75
     }
     outputs {
       name: "difftap.5"
@@ -6688,8 +6698,8 @@ rules {
     outputs {
       name: "difftap.6"
       file: "sky130A/sections/implants.drc"
-      line: 77
-      end_line: 78
+      line: 85
+      end_line: 86
     }
     outputs {
       name: "difftap.6"
@@ -6747,8 +6757,8 @@ rules {
     outputs {
       name: "difftap.6"
       file: "sky130A/sections/implants.drc"
-      line: 77
-      end_line: 78
+      line: 85
+      end_line: 86
     }
     outputs {
       name: "difftap.6"
@@ -7040,11 +7050,14 @@ rules {
   }
   decks { deck: "own" coverage: none }
   cases {
-    name: "remaining_geometry"
+    name: "requirement"
     reason: not_coded
-    words: "The configured decks do not code this requirement."
+    words: "RF device identity and the Table H5 dimensions or adjacency are not checked. Pinned sky130_fd_pr RF cells can instantiate this geometry."
   }
-  needs { layers { name: "diff" layer: 65 datatype: 20 } }
+  needs {
+    device_classes: "RF FET in Table H5"
+    layers { name: "diff" layer: 65 datatype: 20 }
+  }
   reading { confidence: high followed_up: true }
   decks { deck: "guidelines" coverage: none }
 }
@@ -8038,8 +8051,8 @@ rules {
     outputs {
       name: "poly.12"
       file: "sky130A/sections/geometry.drc"
-      line: 62
-      end_line: 63
+      line: 74
+      end_line: 75
     }
   }
   needs {
@@ -8112,11 +8125,14 @@ rules {
   }
   decks { deck: "own" coverage: none }
   cases {
-    name: "remaining_geometry"
+    name: "requirement"
     reason: not_coded
-    words: "The configured decks do not code this requirement."
+    words: "RF device identity and the Table H5 dimensions or adjacency are not checked. Pinned sky130_fd_pr RF cells can instantiate this geometry."
   }
-  needs { layers { name: "poly" layer: 66 datatype: 20 } }
+  needs {
+    device_classes: "RF FET in Table H5"
+    layers { name: "poly" layer: 66 datatype: 20 }
+  }
   reading { confidence: high followed_up: true }
   decks { deck: "guidelines" coverage: none }
 }
@@ -8196,8 +8212,8 @@ rules {
   }
   cases {
     name: "remaining_geometry"
-    reason: not_coded
-    words: "A strip at or above 0.520 um cannot be assigned to the 0.350 um variant rather than the next 0.690 um variant from drawn geometry alone."
+    reason: needs_annotations
+    words: "A strip at or above 0.520 um cannot be assigned to the 0.350 um variant rather than the next 0.690 um variant from drawn geometry alone; the intended resistor class is needed."
   }
   needs { device_classes: "sky130_fd_pr__res_high_po_0p35" }
   reading { confidence: high followed_up: true }
@@ -8664,14 +8680,14 @@ rules {
     outputs {
       name: "rpm.6"
       file: "sky130A/sections/implants.drc"
-      line: 107
-      end_line: 108
+      line: 115
+      end_line: 116
     }
     outputs {
       name: "rpm.6"
       file: "sky130A/sections/implants.drc"
-      line: 107
-      end_line: 108
+      line: 115
+      end_line: 116
     }
     notes: "Fixture method OwnTest.test_rpm6 in sky130A/own_test.py."
   }
@@ -9883,7 +9899,7 @@ rules {
   words: "Enclosure of diff/tap butting edge by nsdm (psdm)"
   figure: "0.000"
   unit: "µm"
-  coverage: partial
+  coverage: full
   decks { deck: "klayout_drc" coverage: none missing: "no check" }
   decks {
     deck: "magic_antenna"
@@ -9892,25 +9908,20 @@ rules {
   }
   decks {
     deck: "own"
-    coverage: partial
+    coverage: full
     outputs {
       name: "n/psd.9"
       file: "sky130A/sections/implants.drc"
-      line: 54
-      end_line: 55
+      line: 62
+      end_line: 63
     }
     outputs {
       name: "n/psd.6"
       file: "sky130A/sections/implants.drc"
-      line: 90
-      end_line: 91
+      line: 98
+      end_line: 99
     }
     notes: "The drawn implants must reach each diff/tap butt. Both opposite-doped well contexts and the same-doped UHVI context have breaking and meeting fixtures."
-  }
-  cases {
-    name: "remaining_geometry"
-    reason: not_coded
-    words: "Named exemptions and typing contexts not isolated by the current fixtures"
   }
   needs {
     any_of {
@@ -9922,6 +9933,7 @@ rules {
       layers { name: "psdm" layer: 94 datatype: 20 }
     }
   }
+  fixtures: "sky130A/own_test.py::test_npsd6_subsumed"
   reading {
     confidence: medium
     confidence_because: "errors.csv gives no check for it; read as \"each implant covers its diff or tap up to the butting edge\""
@@ -10069,15 +10081,15 @@ rules {
     outputs {
       name: "n/psd.9"
       file: "sky130A/sections/implants.drc"
-      line: 54
-      end_line: 55
+      line: 62
+      end_line: 63
     }
-    notes: "Drawn implants cover N+ diffusion, P+ diffusion in nwell, N+ tap in nwell and P+ tap outside nwell; fixture OwnTest.test_npsd9."
+    notes: "Drawn implants cover both diff and tap dopings; named seal and gated-NPN cells are exempt. Fixtures OwnTest.test_npsd9 and test_npsd9_named_exemptions."
   }
   cases {
-    name: "remaining_geometry"
+    name: "die_ring_scope"
     reason: not_coded
-    words: "Named diffusion exemptions and other active-typing contexts"
+    words: "A qualifying diffusion ring is 0.300 um wide with total length over 1000 um. The deck does not yet identify a closed constant-width ring and sum its centerline; the geometry can be in the input GDS."
   }
   needs {
     any_of {
@@ -10085,12 +10097,14 @@ rules {
       layers { name: "tap" layer: 65 datatype: 44 }
     }
   }
+  fixtures: "sky130A/own_test.py::test_npsd9"
   reading {
     confidence: medium
     confidence_because: "follows from the cifinput recipes, not run"
     followed_up: true
   }
   exemptions: "advSeal_6um* or cuPillarAdvSeal_6um* cells, wide die rings and gated_npn"
+  exemptions: "The source of an extendedDrain FET is exempt (errors.csv r468/r484); device-class selection is not implemented."
   exemptions: "inside areaid.zer"
   decks { deck: "guidelines" coverage: none }
 }
@@ -10118,8 +10132,8 @@ rules {
     outputs {
       name: "n/psd.10a"
       file: "sky130A/sections/implants.drc"
-      line: 95
-      end_line: 96
+      line: 103
+      end_line: 104
     }
   }
   needs {
@@ -10154,8 +10168,8 @@ rules {
     outputs {
       name: "n/psd.10b"
       file: "sky130A/sections/implants.drc"
-      line: 97
-      end_line: 98
+      line: 105
+      end_line: 106
     }
   }
   needs {
@@ -10190,8 +10204,8 @@ rules {
     outputs {
       name: "n/psd.11"
       file: "sky130A/sections/implants.drc"
-      line: 100
-      end_line: 101
+      line: 108
+      end_line: 109
     }
   }
   needs {
@@ -10331,14 +10345,14 @@ rules {
     outputs {
       name: "npc.4"
       file: "sky130A/sections/contacts.drc"
-      line: 49
-      end_line: 50
+      line: 61
+      end_line: 62
     }
     outputs {
       name: "npc.4"
       file: "sky130A/sections/contacts.drc"
-      line: 51
-      end_line: 52
+      line: 61
+      end_line: 62
     }
   }
   needs {
@@ -10467,8 +10481,8 @@ rules {
     outputs {
       name: "licon.1b"
       file: "sky130A/sections/contacts.drc"
-      line: 62
-      end_line: 63
+      line: 74
+      end_line: 75
     }
   }
   needs {
@@ -10508,8 +10522,8 @@ rules {
     outputs {
       name: "licon.1c"
       file: "sky130A/sections/contacts.drc"
-      line: 64
-      end_line: 65
+      line: 76
+      end_line: 77
     }
   }
   needs {
@@ -10606,8 +10620,8 @@ rules {
     outputs {
       name: "licon.2b"
       file: "sky130A/sections/contacts.drc"
-      line: 74
-      end_line: 75
+      line: 86
+      end_line: 87
     }
     notes: "Fixture method OwnTest.test_licon2b in sky130A/own_test.py."
   }
@@ -10644,8 +10658,8 @@ rules {
     outputs {
       name: "licon.2c"
       file: "sky130A/sections/contacts.drc"
-      line: 77
-      end_line: 78
+      line: 89
+      end_line: 90
     }
     notes: "Long-to-long and long-to-short slot edges at 0.510 um; short-to-short edges remain licon.2b."
     notes: "Fixture method OwnTest.test_licon2c in sky130A/own_test.py."
@@ -10689,8 +10703,8 @@ rules {
     outputs {
       name: "licon.2d"
       file: "sky130A/sections/contacts.drc"
-      line: 80
-      end_line: 81
+      line: 92
+      end_line: 93
     }
     notes: "Fixture method OwnTest.test_licon2d in sky130A/own_test.py."
   }
@@ -11585,8 +11599,8 @@ rules {
     outputs {
       name: "licon.15"
       file: "sky130A/sections/contacts.drc"
-      line: 43
-      end_line: 44
+      line: 55
+      end_line: 56
     }
   }
   needs {
@@ -11621,8 +11635,8 @@ rules {
     outputs {
       name: "licon.16"
       file: "sky130A/sections/contacts.drc"
-      line: 28
-      end_line: 29
+      line: 40
+      end_line: 41
     }
     notes: "Source diffusion is a drawn diff piece outside poly abutting a tap in the same well; UHVI is excluded. Fixture method OwnTest.test_licon16 in sky130A/own_test.py."
   }
@@ -11720,8 +11734,8 @@ rules {
     outputs {
       name: "licon.18"
       file: "sky130A/sections/contacts.drc"
-      line: 40
-      end_line: 41
+      line: 52
+      end_line: 53
     }
   }
   needs {
@@ -11743,7 +11757,7 @@ rules {
   section: "licon"
   words: "poly of the HV varactor must not interact with licon"
   flags: "P"
-  coverage: none
+  coverage: full
   decks {
     deck: "klayout_drc"
     coverage: none
@@ -11754,16 +11768,23 @@ rules {
     coverage: none
     missing: "The extraction-style antenna ratios do not implement this requirement."
   }
-  decks { deck: "own" coverage: none }
-  cases {
-    name: "remaining_geometry"
-    reason: not_coded
-    words: "The configured decks do not code this requirement."
+  decks {
+    deck: "own"
+    coverage: full
+    outputs {
+      name: "licon.19"
+      file: "sky130A/sections/contacts.drc"
+      line: 30
+      end_line: 31
+    }
   }
   needs {
+    device_classes: "HV varactor"
     layers { name: "licon1" layer: 66 datatype: 44 }
     layers { name: "poly" layer: 66 datatype: 20 }
   }
+  fixtures: "sky130A/own_test.py::test_licon19"
+  interpretation: "HV is read as the HVT varactor: the pinned cap_var_hvt model and Magic varhvt class identify it; the drawn Var_channel is POLY AND TAP AND NWELL under HVTP."
   reading { confidence: high followed_up: true }
   decks { deck: "guidelines" coverage: none }
 }
@@ -20651,7 +20672,10 @@ rules {
   fixtures: "sky130A/own_magic_nwell_test.py::test_nwell8"
   fixtures: "sky130A/own_magic_assumptions_test.py::test_vhv_magic_well_proxy"
   interpretation: "Magic sky130A.tech:1670-1675 and 4202-4205 derived MV N-well from HVI-selected MV diffusion and checked 2.000 um to LV or MV N-well, without net identity. The own outputs hold that drawn-marker proxy; the rule's net scope remains open."
-  needs { layers { name: "nwell" layer: 64 datatype: 20 } }
+  needs {
+    layers { name: "nwell" layer: 64 datatype: 20 }
+    layers { name: "hvi" layer: 75 datatype: 20 }
+  }
   reading {
     confidence: medium
     confidence_because: "MV well is grown/bridged from nwell reached from MV diffusion. HVI-tagged wells without those devices and the exact drawn boundary are not checked."
@@ -24638,14 +24662,18 @@ rules {
   decks {
     deck: "own"
     coverage: none
-    missing: "The own deck implements thirteen geometric gap predicates; none implements this requirement."
+    missing: "No check selects the texted UHV dnw-psub diode and compares its DNWELL against areaid.lvt."
   }
   cases {
     name: "requirement"
     reason: not_coded
-    words: "The words define a Boolean containment, straddle or layer-prohibition predicate; no numeric figure is needed. No configured deck implements this predicate, including its quoted exemptions."
+    words: "The diode text and DNWELL to areaid.lvt enclosure are not checked; the marker is 81/108 in this PDK variant."
   }
-  needs { areas: "areaid.low_vt" }
+  needs {
+    device_classes: "UHV dnw-psub diode"
+    layers { name: "dnwell" layer: 64 datatype: 18 }
+  }
+  interpretation: "Table F2a areaid.low_vt is the pinned areaid.lvt drawing purpose (81/108); absence of the named diode from a library is not inapplicability."
   reading { confidence: high followed_up: true }
   decks { deck: "guidelines" coverage: none }
 }
@@ -26106,8 +26134,8 @@ rules {
     outputs {
       name: "difftap.5"
       file: "sky130A/sections/implants.drc"
-      line: 66
-      end_line: 67
+      line: 74
+      end_line: 75
     }
     outputs {
       name: "difftap.5"
@@ -26489,7 +26517,7 @@ rules {
   words: "r464: 0.125 min. enclosure of n+ diff by nsdm"
   figure: "0.125"
   unit: "µm"
-  coverage: none
+  coverage: full
   decks {
     deck: "klayout_drc"
     coverage: none
@@ -26502,19 +26530,27 @@ rules {
   }
   decks {
     deck: "own"
-    coverage: none
-    missing: "The own deck implements thirteen geometric gap predicates; none implements this requirement."
-  }
-  cases {
-    name: "remaining_geometry"
-    reason: not_coded
-    words: "Drawn nsdm/psdm enclosure of diff by 0.125 um"
+    coverage: full
+    outputs {
+      name: "n/psd.5a"
+      file: "sky130A/sections/implants.drc"
+      line: 41
+      end_line: 42
+    }
+    outputs {
+      name: "n/psd.9"
+      file: "sky130A/sections/implants.drc"
+      line: 62
+      end_line: 63
+    }
+    notes: "N+ split of n/psd.5a; missing implant uses n/psd.9."
   }
   needs {
     layers { name: "diff" layer: 65 datatype: 20 }
     layers { name: "nsdm" layer: 93 datatype: 44 }
     layers { name: "psdm" layer: 94 datatype: 20 }
   }
+  fixtures: "sky130A/own_test.py::test_npsd5a"
   reading { confidence: high followed_up: true }
   interpretation: "Form of ledger entry p032-n_psd_dotdash.csv:5 (n/psd.5a). The errors.csv words above retain the individual layer and case; coverage is conservatively bounded by that source reading.  Figures in the errors.csv descriptions take precedence when reading this split; a table/source discrepancy remains explicit."
   decks { deck: "guidelines" coverage: none }
@@ -26528,7 +26564,7 @@ rules {
   figure: "0.125"
   unit: "µm"
   flags: "P"
-  coverage: none
+  coverage: full
   decks {
     deck: "klayout_drc"
     coverage: none
@@ -26541,19 +26577,27 @@ rules {
   }
   decks {
     deck: "own"
-    coverage: none
-    missing: "The own deck implements thirteen geometric gap predicates; none implements this requirement."
-  }
-  cases {
-    name: "remaining_geometry"
-    reason: not_coded
-    words: "Drawn nsdm/psdm enclosure of tap by 0.125 um"
+    coverage: full
+    outputs {
+      name: "n/psd.5b"
+      file: "sky130A/sections/implants.drc"
+      line: 44
+      end_line: 45
+    }
+    outputs {
+      name: "n/psd.9"
+      file: "sky130A/sections/implants.drc"
+      line: 62
+      end_line: 63
+    }
+    notes: "N+ tap split of n/psd.5b; missing implant uses n/psd.9."
   }
   needs {
     layers { name: "nsdm" layer: 93 datatype: 44 }
     layers { name: "psdm" layer: 94 datatype: 20 }
     layers { name: "tap" layer: 65 datatype: 44 }
   }
+  fixtures: "sky130A/own_test.py::test_npsd5b"
   reading { confidence: high followed_up: true }
   interpretation: "Form of ledger entry p032-n_psd_dotdash.csv:6 (n/psd.5b). The errors.csv words above retain the individual layer and case; coverage is conservatively bounded by that source reading.  Figures in the errors.csv descriptions take precedence when reading this split; a table/source discrepancy remains explicit."
   decks { deck: "guidelines" coverage: none }
@@ -26604,7 +26648,7 @@ rules {
   section: "nsd"
   words: "r467: nsdm must not overlap pdiff/ptap (source of extendedDrain fet exempted)"
   flags: "DE"
-  coverage: full
+  coverage: partial
   decks {
     deck: "klayout_drc"
     coverage: partial
@@ -26634,6 +26678,11 @@ rules {
     notes: "The own deck checks double implant on both tap dopings, while KLayout checks overlap on diff."
     notes: "Fixture method OwnTest.test_npsd8 in sky130A/own_test.py."
   }
+  cases {
+    name: "extended_drain_source"
+    reason: not_coded
+    words: "The named source of an extendedDrain FET is exempt, but the configured decks do not identify that source and suppress this output."
+  }
   needs {
     layers { name: "nsdm" layer: 93 datatype: 44 }
     layers { name: "psdm" layer: 94 datatype: 20 }
@@ -26649,6 +26698,7 @@ rules {
   }
   interpretation: "Form of ledger entry p032-n_psd_dotdash.csv:9 (n/psd.8). The errors.csv words above retain the individual layer and case; coverage is conservatively bounded by that source reading.  Figures in the errors.csv descriptions take precedence when reading this split; a table/source discrepancy remains explicit. Rechecked against the configured own deck: the source predicate and this individual implant split are covered in combination with the cited PDK outputs."
   fixtures: "sky130A/deck_feol_test.py::test_nsd8"
+  exemptions: "The source of an extendedDrain FET is exempt; the source geometry is not selected by the configured decks."
   decks { deck: "guidelines" coverage: none }
 }
 rules {
@@ -26658,7 +26708,7 @@ rules {
   section: "nsd"
   words: "r468: ndiff/ntap (source of extendedDrain fet and gated_npn exempted) must be enclosed by nsdmZENERID"
   flags: "DE"
-  coverage: full
+  coverage: partial
   decks {
     deck: "klayout_drc"
     coverage: none
@@ -26671,14 +26721,20 @@ rules {
   }
   decks {
     deck: "own"
-    coverage: full
+    coverage: partial
+    missing: "The extendedDrain FET source exemption is not selected by this geometric output."
     outputs {
       name: "n/psd.9"
       file: "sky130A/sections/implants.drc"
-      line: 51
-      end_line: 55
+      line: 62
+      end_line: 63
     }
     notes: "The existing drawn-layer output covers N+ diffusion and tap; fixture sky130A/own_magic_nsd_test.py proves both without a duplicate marker."
+  }
+  cases {
+    name: "extended_drain_source"
+    reason: not_coded
+    words: "The named source of an extendedDrain FET is exempt, but the configured decks do not identify that source and suppress this output."
   }
   needs {
     layers { name: "nsdm" layer: 93 datatype: 44 }
@@ -26695,6 +26751,7 @@ rules {
   }
   interpretation: "Form of ledger entry p032-n_psd_dotdash.csv:10 (n/psd.9). The errors.csv words above retain the individual layer and case; coverage is conservatively bounded by that source reading.  Figures in the errors.csv descriptions take precedence when reading this split; a table/source discrepancy remains explicit."
   fixtures: "sky130A/own_magic_nsd_test.py"
+  exemptions: "The source of an extendedDrain FET is exempt; the source geometry is not selected by the configured decks."
   decks { deck: "guidelines" coverage: none }
 }
 
@@ -26706,7 +26763,7 @@ rules {
   words: "r469: 0.265 min. area of nsdm"
   figure: "0.265"
   unit: "µm²"
-  coverage: none
+  coverage: full
   decks { deck: "klayout_drc" coverage: none missing: "no check" }
   decks {
     deck: "magic_antenna"
@@ -26715,18 +26772,20 @@ rules {
   }
   decks {
     deck: "own"
-    coverage: none
-    missing: "The own deck implements thirteen geometric gap predicates; none implements this requirement."
-  }
-  cases {
-    name: "remaining_geometry"
-    reason: not_coded
-    words: "Drawn nsdm area (0.265 um^2)"
+    coverage: full
+    outputs {
+      name: "n/psd.10a"
+      file: "sky130A/sections/implants.drc"
+      line: 103
+      end_line: 104
+    }
+    notes: "Published layer-specific alias of the tested n/psd output; no duplicate marker."
   }
   needs {
     layers { name: "nsdm" layer: 93 datatype: 44 }
     layers { name: "psdm" layer: 94 datatype: 20 }
   }
+  fixtures: "sky130A/own_test.py::test_npsd10a"
   reading { confidence: high followed_up: true }
   interpretation: "Form of ledger entry p032-n_psd_dotdash.csv:11 (n/psd.10a). The errors.csv words above retain the individual layer and case; coverage is conservatively bounded by that source reading.  Figures in the errors.csv descriptions take precedence when reading this split; a table/source discrepancy remains explicit."
   decks { deck: "guidelines" coverage: none }
@@ -26739,7 +26798,7 @@ rules {
   words: "r470: 0.265 min. area of nsdmHole"
   figure: "0.265"
   unit: "µm²"
-  coverage: none
+  coverage: full
   decks { deck: "klayout_drc" coverage: none missing: "no check" }
   decks {
     deck: "magic_antenna"
@@ -26748,18 +26807,20 @@ rules {
   }
   decks {
     deck: "own"
-    coverage: none
-    missing: "The own deck implements thirteen geometric gap predicates; none implements this requirement."
-  }
-  cases {
-    name: "remaining_geometry"
-    reason: not_coded
-    words: "Area of holes in nsdm/psdm (0.265 um^2)"
+    coverage: full
+    outputs {
+      name: "n/psd.11"
+      file: "sky130A/sections/implants.drc"
+      line: 108
+      end_line: 109
+    }
+    notes: "Published layer-specific alias of the tested n/psd output; no duplicate marker."
   }
   needs {
     layers { name: "nsdm" layer: 93 datatype: 44 }
     layers { name: "psdm" layer: 94 datatype: 20 }
   }
+  fixtures: "sky130A/own_test.py::test_npsd11"
   reading { confidence: high followed_up: true }
   interpretation: "Form of ledger entry p032-n_psd_dotdash.csv:13 (n/psd.11). The errors.csv words above retain the individual layer and case; coverage is conservatively bounded by that source reading.  Figures in the errors.csv descriptions take precedence when reading this split; a table/source discrepancy remains explicit."
   decks { deck: "guidelines" coverage: none }
@@ -27055,7 +27116,7 @@ rules {
   words: "r480: 0.125 min. enclosure of p+ diff by psdm"
   figure: "0.125"
   unit: "µm"
-  coverage: none
+  coverage: full
   decks {
     deck: "klayout_drc"
     coverage: none
@@ -27068,19 +27129,27 @@ rules {
   }
   decks {
     deck: "own"
-    coverage: none
-    missing: "The own deck implements thirteen geometric gap predicates; none implements this requirement."
-  }
-  cases {
-    name: "remaining_geometry"
-    reason: not_coded
-    words: "Drawn nsdm/psdm enclosure of diff by 0.125 um"
+    coverage: full
+    outputs {
+      name: "n/psd.5a"
+      file: "sky130A/sections/implants.drc"
+      line: 41
+      end_line: 42
+    }
+    outputs {
+      name: "n/psd.9"
+      file: "sky130A/sections/implants.drc"
+      line: 62
+      end_line: 63
+    }
+    notes: "P+ split of n/psd.5a; missing implant uses n/psd.9."
   }
   needs {
     layers { name: "diff" layer: 65 datatype: 20 }
     layers { name: "nsdm" layer: 93 datatype: 44 }
     layers { name: "psdm" layer: 94 datatype: 20 }
   }
+  fixtures: "sky130A/own_test.py::test_npsd5a"
   reading { confidence: high followed_up: true }
   interpretation: "Form of ledger entry p032-n_psd_dotdash.csv:5 (n/psd.5a). The errors.csv words above retain the individual layer and case; coverage is conservatively bounded by that source reading.  Figures in the errors.csv descriptions take precedence when reading this split; a table/source discrepancy remains explicit."
   decks { deck: "guidelines" coverage: none }
@@ -27094,7 +27163,7 @@ rules {
   figure: "0.125"
   unit: "µm"
   flags: "P"
-  coverage: none
+  coverage: full
   decks {
     deck: "klayout_drc"
     coverage: none
@@ -27107,19 +27176,27 @@ rules {
   }
   decks {
     deck: "own"
-    coverage: none
-    missing: "The own deck implements thirteen geometric gap predicates; none implements this requirement."
-  }
-  cases {
-    name: "remaining_geometry"
-    reason: not_coded
-    words: "Drawn nsdm/psdm enclosure of tap by 0.125 um"
+    coverage: full
+    outputs {
+      name: "n/psd.5b"
+      file: "sky130A/sections/implants.drc"
+      line: 44
+      end_line: 45
+    }
+    outputs {
+      name: "n/psd.9"
+      file: "sky130A/sections/implants.drc"
+      line: 62
+      end_line: 63
+    }
+    notes: "P+ tap split of n/psd.5b; missing implant uses n/psd.9."
   }
   needs {
     layers { name: "nsdm" layer: 93 datatype: 44 }
     layers { name: "psdm" layer: 94 datatype: 20 }
     layers { name: "tap" layer: 65 datatype: 44 }
   }
+  fixtures: "sky130A/own_test.py::test_npsd5b"
   reading { confidence: high followed_up: true }
   interpretation: "Form of ledger entry p032-n_psd_dotdash.csv:6 (n/psd.5b). The errors.csv words above retain the individual layer and case; coverage is conservatively bounded by that source reading.  Figures in the errors.csv descriptions take precedence when reading this split; a table/source discrepancy remains explicit."
   decks { deck: "guidelines" coverage: none }
@@ -27170,7 +27247,7 @@ rules {
   section: "psd"
   words: "r483: psdm must not overlap ndiff/ntap (source of extendedDrain fet exempted)"
   flags: "DE"
-  coverage: full
+  coverage: partial
   decks {
     deck: "klayout_drc"
     coverage: partial
@@ -27193,6 +27270,11 @@ rules {
     coverage: none
     missing: "The own n/psd.8 output concerns NSDM over P+ tap and does not contribute to this PSDM-only split. The PDK outputs cover opposite-doped diffusion and the reverse N-well tap case."
   }
+  cases {
+    name: "extended_drain_source"
+    reason: not_coded
+    words: "The named source of an extendedDrain FET is exempt, but the configured decks do not identify that source and suppress this output."
+  }
   needs {
     layers { name: "nsdm" layer: 93 datatype: 44 }
     layers { name: "psdm" layer: 94 datatype: 20 }
@@ -27208,6 +27290,7 @@ rules {
   }
   interpretation: "Form of ledger entry p032-n_psd_dotdash.csv:9 (n/psd.8). The errors.csv words above retain the individual layer and case; coverage is conservatively bounded by that source reading.  Figures in the errors.csv descriptions take precedence when reading this split; a table/source discrepancy remains explicit. Rechecked against the configured own deck: the source predicate and this individual implant split are covered in combination with the cited PDK outputs. The former inherited NSDM-over-P+tap gap is outside this PSDM-only split; it is not retained as an unchecked case."
   fixtures: "sky130A/deck_feol_test.py::test_psd8"
+  exemptions: "The source of an extendedDrain FET is exempt; the source geometry is not selected by the configured decks."
   decks { deck: "guidelines" coverage: none }
 }
 rules {
@@ -27217,7 +27300,7 @@ rules {
   section: "psd"
   words: "r484: pdiff/ptap (source of extendedDrain fet exempted) must be enclosed by psdmZENERID"
   flags: "DE"
-  coverage: full
+  coverage: partial
   decks {
     deck: "klayout_drc"
     coverage: none
@@ -27230,14 +27313,20 @@ rules {
   }
   decks {
     deck: "own"
-    coverage: full
+    coverage: partial
+    missing: "The extendedDrain FET source exemption is not selected by this geometric output."
     outputs {
       name: "n/psd.9"
       file: "sky130A/sections/implants.drc"
-      line: 51
-      end_line: 55
+      line: 62
+      end_line: 63
     }
     notes: "The existing drawn-layer output covers P+ diffusion and tap; fixture sky130A/own_magic_psd_test.py proves both without a duplicate marker."
+  }
+  cases {
+    name: "extended_drain_source"
+    reason: not_coded
+    words: "The named source of an extendedDrain FET is exempt, but the configured decks do not identify that source and suppress this output."
   }
   needs {
     layers { name: "psdm" layer: 94 datatype: 20 }
@@ -27254,6 +27343,7 @@ rules {
   }
   interpretation: "Form of ledger entry p032-n_psd_dotdash.csv:10 (n/psd.9). The errors.csv words above retain the individual layer and case; coverage is conservatively bounded by that source reading.  Figures in the errors.csv descriptions take precedence when reading this split; a table/source discrepancy remains explicit."
   fixtures: "sky130A/own_magic_psd_test.py"
+  exemptions: "The source of an extendedDrain FET is exempt; the source geometry is not selected by the configured decks."
   decks { deck: "guidelines" coverage: none }
 }
 
@@ -27265,7 +27355,7 @@ rules {
   words: "r485: 0.255 min. area of psdm"
   figure: "0.255"
   unit: "µm²"
-  coverage: none
+  coverage: full
   decks { deck: "klayout_drc" coverage: none missing: "no check" }
   decks {
     deck: "magic_antenna"
@@ -27274,18 +27364,20 @@ rules {
   }
   decks {
     deck: "own"
-    coverage: none
-    missing: "The own deck implements thirteen geometric gap predicates; none implements this requirement."
-  }
-  cases {
-    name: "remaining_geometry"
-    reason: not_coded
-    words: "Drawn psdm area (0.255 um^2)"
+    coverage: full
+    outputs {
+      name: "n/psd.10b"
+      file: "sky130A/sections/implants.drc"
+      line: 105
+      end_line: 106
+    }
+    notes: "Published layer-specific alias of the tested n/psd output; no duplicate marker."
   }
   needs {
     layers { name: "nsdm" layer: 93 datatype: 44 }
     layers { name: "psdm" layer: 94 datatype: 20 }
   }
+  fixtures: "sky130A/own_test.py::test_npsd10b"
   reading { confidence: high followed_up: true }
   interpretation: "Form of ledger entry p032-n_psd_dotdash.csv:12 (n/psd.10b). The errors.csv words above retain the individual layer and case; coverage is conservatively bounded by that source reading.  Figures in the errors.csv descriptions take precedence when reading this split; a table/source discrepancy remains explicit."
   decks { deck: "guidelines" coverage: none }
@@ -27298,7 +27390,7 @@ rules {
   words: "r486: 0.265 min. area of psdmHole"
   figure: "0.265"
   unit: "µm²"
-  coverage: none
+  coverage: full
   decks { deck: "klayout_drc" coverage: none missing: "no check" }
   decks {
     deck: "magic_antenna"
@@ -27307,18 +27399,20 @@ rules {
   }
   decks {
     deck: "own"
-    coverage: none
-    missing: "The own deck implements thirteen geometric gap predicates; none implements this requirement."
-  }
-  cases {
-    name: "remaining_geometry"
-    reason: not_coded
-    words: "Area of holes in nsdm/psdm (0.265 um^2)"
+    coverage: full
+    outputs {
+      name: "n/psd.11"
+      file: "sky130A/sections/implants.drc"
+      line: 108
+      end_line: 109
+    }
+    notes: "Published layer-specific alias of the tested n/psd output; no duplicate marker."
   }
   needs {
     layers { name: "nsdm" layer: 93 datatype: 44 }
     layers { name: "psdm" layer: 94 datatype: 20 }
   }
+  fixtures: "sky130A/own_test.py::test_npsd11"
   reading { confidence: high followed_up: true }
   interpretation: "Form of ledger entry p032-n_psd_dotdash.csv:13 (n/psd.11). The errors.csv words above retain the individual layer and case; coverage is conservatively bounded by that source reading.  Figures in the errors.csv descriptions take precedence when reading this split; a table/source discrepancy remains explicit."
   decks { deck: "guidelines" coverage: none }
@@ -28624,14 +28718,15 @@ rules {
   decks {
     deck: "own"
     coverage: none
-    missing: "The own deck implements thirteen geometric gap predicates; none implements this requirement."
+    missing: "RF FET device identity and the per-cell diffusion dimensions are not checked; the pinned sky130_fd_pr library contains RF FET cells."
   }
   cases {
-    name: "remaining_geometry"
+    name: "requirement"
     reason: not_coded
-    words: "The configured decks do not code this requirement."
+    words: "RF device identity and the Table H5 dimensions or adjacency are not checked. Pinned sky130_fd_pr RF cells can instantiate this geometry."
   }
   needs {
+    device_classes: "sky130rf_*_cell RF FET"
     layers { name: "diff" layer: 65 datatype: 20 }
     layers { name: "tap" layer: 65 datatype: 44 }
   }
@@ -28671,14 +28766,14 @@ rules {
     outputs {
       name: "licon.1b"
       file: "sky130A/sections/contacts.drc"
-      line: 62
-      end_line: 63
+      line: 74
+      end_line: 75
     }
     outputs {
       name: "licon.1c"
       file: "sky130A/sections/contacts.drc"
-      line: 64
-      end_line: 65
+      line: 76
+      end_line: 77
     }
   }
   fixtures: "sky130A/own_test.py"
@@ -29087,7 +29182,7 @@ rules {
   source { file: "docs/rules/errors.csv" place: "CSV records 763 (r770)" }
   section: "li"
   words: "r770: \"licon1\" in periphery must be enclosed by li1"
-  coverage: none
+  coverage: full
   decks {
     deck: "klayout_drc"
     coverage: none
@@ -29100,18 +29195,26 @@ rules {
   }
   decks {
     deck: "own"
-    coverage: none
-    missing: "The own deck implements thirteen geometric gap predicates; none implements this requirement."
-  }
-  cases {
-    name: "requirement"
-    reason: not_coded
-    words: "No configured deck implements: r770: \"licon1\" in periphery must be enclosed by li1"
+    coverage: full
+    outputs {
+      name: "licon.4"
+      file: "sky130A/sections/contacts.drc"
+      line: 18
+      end_line: 19
+    }
+    outputs {
+      name: "li.4"
+      file: "sky130A/sections/contacts.drc"
+      line: 23
+      end_line: 24
+    }
+    notes: "Absent LI is reported under licon.4; partial LI enclosure under li.4."
   }
   needs {
     layers { name: "li1" layer: 67 datatype: 20 }
     layers { name: "licon1" layer: 66 datatype: 44 }
   }
+  fixtures: "sky130A/own_test.py::test_li4"
   reading { confidence: high followed_up: true }
   decks { deck: "guidelines" coverage: none }
 }

@@ -1,11 +1,12 @@
 # Proposal: a DRC package of its own, its decks tested rule by rule
 
-Status: D0, D1, D2 and D6 are built, D1's AGENTS.md guidance in !375. D3
-and D4 are partial: their remaining cases are listed below. D5's fixtures
-cover drawn-layer rules except SKY130's x.2 seventh record
-(`p018-x_dotdash.csv:7`) and x.2a (`p018-x_dotdash.csv:8`), which have
-none on main. By decision 5, fixtures for layers no block draws wait. D7
-is partial: G1's compound COMP polygons, G14's SH.3, SH.4, SH.6 to SH.9
+Status: D0, D1, D2, D3 (!383) and D6 are built for Ledare's
+drawable features. D1's AGENTS.md guidance is in !375.
+D4 is partial. D5's fixtures cover drawn-layer rules except
+SKY130's x.2 seventh record (`p018-x_dotdash.csv:7`) and x.2a
+(`p018-x_dotdash.csv:8`), which have none on main. By decision 5,
+fixtures for layers no block draws wait. D7 is partial: G1's
+compound COMP polygons, G14's SH.3, SH.4, SH.6 to SH.9
 and DMF.5 line-width check, G26's farther channels and row continuity, and
 DFM.11 remain; G3's check and G16's stated areas, which read a block's
 statement, are Ledare's now (decision 4). D8 is deferred, by the user's
@@ -15,19 +16,23 @@ interpretations and one medium confidence. The !369 to !374 integration
 chain is merged: pinned sources and completeness test, visibility, Ledare
 DRC using the package, the rules index, docs and guideline sign-off.
 
-The index still names 22 sky130A cases `not_yet: "D3"`: x.2a; x.11
-(three cases); difftap.13; poly.16; rpm.1b; n/psd.6; n/psd.9;
-licon.19; hvnwell.8; ulvt-.1; nsd.5a, nsd.5b, nsd.10a, nsd.11;
-psd.5a, psd.5b, psd.10b, psd.11; diff.13; and li.4. It names 22
-gf180mcuD cases `not_yet: "D4"`: DF.11, PL.6, NP.10, PP.10, SB.5a,
+The 22 sky130A index cases once marked `not_yet: "D3"` are answered.
+The RF device and UHV diode classes remain uncoded PDK cases because
+Ledare's descriptor cannot draw them; the ledger retains these gaps.
+Ledare owns the remaining class-aware rpm.1b answer in G27; its
+constructor fixes the width and LVS checks the extracted class. D9
+owns n/psd.9's geometric die-ring exemption. D11 owns the missing
+extended-drain source class prerequisites for four errors.csv cases.
+The index still names 22 gf180mcuD cases `not_yet: "D4"`: DF.11, PL.6,
+NP.10, PP.10, SB.5a,
 SB.6, SB.7, SB.9, SB.11, CO.2b, Vn.2b, MT.2b, PRES.4, PRES.6,
 MIMTM.10a/b, and the prose rules drm_03.rst:10 and :14,
 drm_04_1.rst:28, drm_05_1.rst:34, and drm_05_2.rst:4 and :81.
 
 D9, D10 and D11 are new, from the sort of the rows that the index answered
 unchecked ([The rows answered unchecked](#the-rows-answered-unchecked)).
-The index names 7 sky130A and 17 gf180mcuD cases `not_yet: "D9"`, 15 and
-13 `not_yet: "D10"`, and 37 and 22 `not_yet: "D11"`.
+The index names 8 sky130A and 17 gf180mcuD cases `not_yet: "D9"`, 15 and
+13 `not_yet: "D10"`, and 41 and 22 `not_yet: "D11"`.
 
 The user's completion criterion (2026-11-04) is:
 
@@ -1219,19 +1224,19 @@ rests on, as the C list below names each.
 
 | Class | sky130A | gf180mcuD |
 |---|---:|---:|
-| G: D9 | 7 | 17 |
+| G: D9 | 8 | 17 |
 | G: D10 | 15 | 13 |
 | G: G1, G14, G26 | 0 | 10 |
-| L: pdk_rules.md's steps | 28 | 49 |
+| L: pdk_rules.md's steps | 30 | 49 |
 | H: a check of Ledare's | 10 | 41 |
 | C: unchecked, with why | 6 | 4 |
 | X: the chip's | 2 | 16 |
 | X: another flow's | 43 | 0 |
 | X: absent | 0 | 2 |
-| X: D11, then absent | 38 | 24 |
+| X: D11, then absent | 42 | 24 |
 | S: answered by other rows | 0 | 3 |
 | Left to work in flight | 0 | 10 |
-| All | 149 | 189 |
+| All | 156 | 189 |
 
 The ten left alone are gf180mcuD's, of D4's and G13's work in flight,
 which answers them: the guidance of 5.1's SH.5 (`drm_05_1.rst:34`), DMF.1

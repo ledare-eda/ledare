@@ -70,7 +70,7 @@ class DifftapTest(MagicFixtureTest):
         """
         self.check(f.butt(offset=0.005), ("difftap.6", "n/psd.5b", "n/psd.7"))
         self.check(f.butt(offset=0.125), ("difftap.6", "n/psd.5b", "n/psd.7"))
-        self.check(f.butt(offset=-0.005), ("difftap.6", "n/psd.7"))
+        self.check(f.butt(offset=-0.005), ("difftap.6", "n/psd.5a", "n/psd.7"))
         self.check(f.butt())
 
     def test_p_diff_enclosure(self) -> None:
