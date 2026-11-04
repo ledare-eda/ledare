@@ -41,6 +41,22 @@ message DoubleTailParameters {
   // two, with why, which the layout generator states before it draws
   // (ledare.SingleCuts): each variant states what it needs.
   repeated ledare.SingleCuts single_cuts = 9 [(ledare.variant) = true];
+
+  // Dummy switches, which cancel the charge that the clocked switches push
+  // into their nodes as they turn off (ledare's DummySwitch): MD3 and MD4
+  // on fn and fp, beside the precharge switches M3 and M4, gated by clkb,
+  // and MD11 on tail2, beside the latch's tail M11, gated by clk; each its
+  // switch's length, as wide as its ratio of its switch's width. Unset for
+  // none.
+  DummySwitches dummy_switches = 10;
+}
+
+// The ratios of the dummy switches' widths to their switches'.
+message DummySwitches {
+  // MD3's of M3's, and MD4's of M4's.
+  ledare.Ratio precharge = 1 [features.field_presence = LEGACY_REQUIRED];
+  // MD11's of M11's.
+  ledare.Ratio tail2 = 2 [features.field_presence = LEGACY_REQUIRED];
 }
 
 // What a use requires of the double tail: what the SAR ADC states about its

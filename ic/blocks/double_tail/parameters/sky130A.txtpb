@@ -34,7 +34,12 @@ tail1 {
   fingers: 2
 }
 # Precharges fn and fp within the reset phase; half as wide, a decision at
-# ss, -40 C, 1.62 V and a common mode of 0.8 went wrong.
+# ss, -40 C, 1.62 V and a common mode of 0.8 went wrong. With the dummy
+# switches, in one finger and no multiplier: with more, M3's fn ends both
+# its sides, and its gates and M4's no longer meet on the axis, where clk
+# lands, so neither layout draws it. And a width whose half is no whole
+# number of nanometres, such as 0.665 um (332.5), is refused: the dummies'
+# fingers would be off the grid.
 precharge {
   w { um: 1 }
   l { um: 0.15 }
@@ -72,13 +77,16 @@ latch_n {
 # its tail share diffusion. Full qualification is recorded in
 # qualification/README.md.
 #
-# The block's layout, drawn from its pictures, can't draw the PMOS latch's
-# or its tail's width changed alone, or either with twice its fingers:
-# vdd_top's via then has no room on the rail beyond the PMOS row's outer
-# strap. (Their widths changed together, as qualification/latch_sky130A
-# changes them, draw.) To sweep them, set `routing: AUTHORED` in the
-# sweep's variants, whose authored construction lands the via beyond the
-# rail on an m1 extension.
+# The block's layout, drawn from its pictures, draws the PMOS latch's or
+# its tail's width changed alone, or either with twice its fingers, with
+# MD11 at the PMOS row's ends. Without the dummy switches (a variant that
+# clears dummy_switches), it can't: vdd_top's via then has no room on the
+# rail beyond the row's outer strap. (Their widths changed together, as
+# qualification/latch_sky130A changes them, draw.) To sweep them so, set
+# `routing: AUTHORED` in the sweep's variants, whose authored construction
+# lands the via beyond the rail on an m1 extension, with the single cuts
+# of the variant double_tail_authored (BUILD.bazel, _AUTHORED_SINGLE_CUTS)
+# in place of these below.
 latch_p {
   w { um: 7 }
   l { um: 0.15 }
@@ -90,10 +98,25 @@ tail2 {
   fingers: 8
 }
 
+# Half-size dummy switches on the opposite clock, beside the clocked
+# switches, which push their channel's charge into fn, fp and tail2 as
+# they turn off (ledare's DummySwitch; README.md, "Dummy switches"):
+# MD3 and MD4, each one finger half as wide as M3's and M4's, and MD11,
+# half of M11's fingers.
+dummy_switches {
+  precharge { numerator: 1 denominator: 2 }
+  tail2 { numerator: 1 denominator: 2 }
+}
+
 # The nets whose connections keep one cut, each with what a second cut
 # would cost on this layout, measured (routing.md, "Single cuts";
 # decisions/blocks.md, "A block's parameters state the nets whose
-# connections keep single cuts, ...").
+# connections keep single cuts, ..."). A variant that clears
+# dummy_switches, which draws the pictures without them, states its own in
+# place of these (a variant's replace the block's): outn and outp, and
+# tail1, as below, without fn's, fp's, clkb's and tail2's, which are the
+# dummies' or name vias that only their pictures draw; its cell is then
+# 167.7 um^2, as before the dummy switches (double_tail_layout_test).
 single_cuts {
   nets: [ "outn", "outp" ]
   why: "the latch's accesses to the outputs stand between native pins "
@@ -104,4 +127,29 @@ single_cuts {
   nets: [ "tail1" ]
   why: "another net's native metal stands in the lanes of the input "
        "pair's tail1 vias, or their pads can't be proven apart from it"
+}
+single_cuts {
+  nets: [ "fn", "fp" ]
+  why: "MD3's and MD4's outer terminals, 0.5 um wide, half the "
+       "precharge's width, hold one mcon, and a net whose contacts keep "
+       "one cut is stated whole; second cuts at fn's and fp's vias take "
+       "room that makes the cell 179.16 um^2 rather than 171.70 um^2"
+}
+single_cuts {
+  nets: [ "clkb" ]
+  at: [
+    "latch_p.clkb.gate.access.via",
+    "latch_p.clkb.gate.access.2.via",
+    "precharge.clkb.gate.access.via",
+    "precharge.clkb.gate.access.2.via"
+  ]
+  why: "two cuts' pads at M11's clkb gates can't be proven apart from "
+       "the outputs' vias on the latch's m2, nor at MD3's and MD4's "
+       "from clk's on the axis, which then keeps one cut; trying them "
+       "makes the cell 173.11 um^2 rather than 171.70 um^2"
+}
+single_cuts {
+  nets: [ "tail2" ]
+  why: "vdd's native m1 stands in the lanes of the PMOS row's tail2 "
+       "vias"
 }

@@ -34,12 +34,18 @@ max_systematic_offset { volts: 1e-3 }
 
 # The energy that a decision may take from the supply and the clocks'
 # drivers. The converter's READMEs give its clock, but no budget for its
-# power: 1.25 times the most that a decision took when the limit was set,
-# over the decision test's conditions, after layout, 1.01 pJ (at sf, 125 C,
-# 1.1 of the supply and a common mode of half of it), a quarter more, so
-# that a variant that decides sooner from a larger latch pays for its charge
-# (see parameters/sky130A.txtpb).
-max_energy { joules: 1.2625e-12 }
+# power. It was 1.2625 pJ: 1.25 times the most that a decision took when
+# the limit was set, over the decision test's conditions, after layout,
+# 1.01 pJ (at sf, 125 C, 1.1 of the supply and a common mode of half of
+# it), a quarter more, so that a variant that decides sooner from a larger
+# latch pays for its charge (see parameters/sky130A.txtpb). The dummy
+# switches on both clocks (dummy_switches), which cancel the switches'
+# charge injection that forward-biased the PMOS junctions past 0.1 V, cost
+# the rest: after layout the worst decision takes 1.311 pJ with them, at
+# the same condition, against 1.166 pJ without, as their gates and the
+# clocks' longer wiring load both clocks. The user raised the limit to
+# 1.33 pJ, 1.5 % above that (README.md, "Dummy switches").
+max_energy { joules: 1.33e-12 }
 
 # The comparator stands where the StrongARM does, on the capacitor array's
 # top edge, in its column, so it is no wider than the column (max_width),

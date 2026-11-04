@@ -1401,44 +1401,49 @@ pictures do, and chooses some routes in Python from the sizes: a supply's
 via beside the rail's outer strap where the rail has room, else beyond the
 rail on an `m1` extension; the feedback's branches between the latch's
 gates where both minimum areas fit, else from the axis side; a ground
-joint where two rows' straps meet the rail at one x; and reflections about
-corresponding extreme contacts, so that collected drains may have several.
-The voltage divider keeps the other, without rows. Only the first is
-beyond a picture, which can draw either landing but states one for every
-size (proposals/routing_pictures.md, gap 17): of the 42 size variants of
+joint where two rows' straps meet the rail at one x; reflections about
+corresponding extreme contacts, so that collected drains may have several;
+and, where the parameters choose the dummy switches, their clocks' routes
+("The double tail's dummy switches are half its precharge switches and
+half its latch's tail, ..."). The voltage divider keeps the other, without
+rows. Only the first was beyond a picture, which can draw either landing
+but states one for every size (proposals/routing_pictures.md, gap 17):
+the pictures, which land beside the outer strap, failed at the supply's
+via where the PMOS latch's or its tail's fingers double, which the rail
+left no room for beyond the PMOS row's outer strap, and with the dummy
+switches at that row's ends they draw them. Of the 42 size variants of
 each that Ledare's tests pin (layout_library.md, "The picture layouts'
-size variants are Ledare's tests, of three changes"), the pictures, which
-land beside the outer strap, draw 34 and the authored construction 37, and
-each of the four that only it draws fails at the supply's via, which the
-rail leaves no room for beyond the PMOS row's outer strap; the pictures
-draw the feedback wherever the authored construction takes the axis side
-(their spine may stand over a gate's access), and the joints wherever it
-does. Its value is in those routes, which its own sizes take one side of,
-so its checks reach the other sides too, at little cost. The layout draws
-it where the parameters choose it (`routing: AUTHORED`), and the variant
-`double_tail_authored` chooses it at its own sizes, whose whole suite runs
-there on both PDKs, the spec after layout, the sign-off checks and the
-electromigration test among them, but for its spec's Monte Carlo and
+size variants are Ledare's tests, of three changes"), the pictures draw
+33 and the authored construction 34, neither the precharge switches in
+two fingers with the dummy switches; the pictures draw the feedback
+wherever the authored construction takes the axis side (their spine may
+stand over a gate's access), and the joints wherever it does. Its value
+is in those routes, which the block's sizes take one side of, so its
+checks reach the other sides too, at little cost. The layout draws it
+where the parameters choose it (`routing: AUTHORED`), and the variant
+`double_tail_authored` chooses it at the block's sizes, whose whole suite
+runs there on both PDKs, the spec after layout, the sign-off checks and
+the electromigration test among them, but for its spec's Monte Carlo and
 gradients, which it leaves unsimulated, which marks it unfinished
 (specs.md, "A target may leave its spec's tests of Monte Carlo samples
-..."): nothing places it; on GF180MCU it routes the block's rows at the
-block's sizes, whose offsets the block's own tests measure, and on SKY130,
-where its switches are one 3 µm finger, as wide as the block's two, no
-test measures them, and its reason cites what the qualification sweep
-measured. Ledare's, in `ic/framework_tests`, as they check the authored
-API at sizes that no target uses: DRC and LVS of the five size variants
-that take the extension, the axis-side branches and joints off the axis,
-and on sky130A of the parameter file's two switch fingers
-(`double_tail_authored_variants_check_test_<pdk>`), and a golden of its
-size variants. Its own sizes, which the variant states, are the parameter
-files', but on SKY130 with the switches in one 3 µm finger, at which it
-was qualified as the block's layout (the qualification README). With two,
-its outputs' capacitances to ground differ by 0.95 of the symmetry test's
-tolerance, too thin a margin to make them its sizes (the second finger
-adds about 4 aF to that difference in both layouts, for a reason not
-established: the qualification README). After layout it passes its spec's
-nominal tests on both PDKs, and every check of its layout, with the
-matching test's shortfalls of its sizes and the block's voltage listing.
+..."): nothing places it, and it routes the block's rows at the block's
+sizes, whose offsets the block's own tests measure. Ledare's, in
+`ic/framework_tests`, as they check the authored API at sizes that no
+target uses: DRC and LVS of the five size variants that take the
+extension, the axis-side branches and joints off the axis, each checked
+to take its branches (`double_tail_authored_variants_check_test_<pdk>`),
+those that take the extension without the dummy switches, as with them
+MD11's contacts end the PMOS row and the rail always has room for the
+landing; and a golden of its size variants. Before the dummy switches
+its own sizes were the block's but on SKY130 the switches in one 3 µm
+finger, at which it was qualified as the block's layout (the
+qualification README), as at the block's two
+its outputs' capacitances to ground differed by 0.95 of the symmetry
+test's tolerance; with them, that difference is 0.70 of it, its nearest
+pair (0.74 on GF180MCU, to `tail2`), and its sizes are the block's.
+After layout it passes its spec's nominal tests on both PDKs, and every
+check of its layout, with the matching test's shortfalls of its sizes and
+the block's voltage listing.
 *Rejected:* removing it (no block would show authored routing on rows
 whose routes depend on the sizes); checking it at its nominal sizes alone
 (they reach one side of each route, and the notch that the lowering fills
@@ -1449,13 +1454,10 @@ choose); tests of its own in the block's package, DRC, LVS, the symmetry,
 matching and golden tests, as it had (a variant runs every check, and they
 missed the sign-off checks: "A block is its schematic, bench and spec, and
 its layout once drawn"); its Monte Carlo and gradients run (about a third
-of the solver actions of a spec check, on GF180MCU for the offsets of rows
-that the block's own tests measure, and on SKY130, where its switches
-differ, for a layout that nothing places), or on SKY130 alone (a per-PDK
-`unsimulated`, for one target, where an unfinished target costs nothing
-more); its sizes the block's two switch fingers on SKY130, so that the
-block's tests measured its rows (its outputs' capacitances to ground then
-differ by 0.95 of the symmetry test's tolerance, above); keeping its other
+of the solver actions of a spec check, for the offsets of rows that the
+block's own tests measure); keeping its one 3 µm switch finger on SKY130
+with the dummy switches (its worst decision then took 524 ps, past the
+500 ps limit, and 1.366 pJ); keeping its other
 crossings, the direct and the reversed, and the single supply trunk, which
 only compared crossings, and the rows engine's layout, with its quad (a
 block keeps an alternative only where it shows a pattern: "A block is its
@@ -1465,7 +1467,8 @@ qualification covers every size (Ledare's tests pin the variants' drawings
 and their DRC and LVS, not their electrical results); checking its
 symmetry at one sizing and its matching and golden at another (one target,
 one statement of its sizes); giving the authored crossing the pictures'
-ends, so that it might pass at two fingers (not a small change: the other
+ends, so that it might pass at two fingers before the dummy switches (not
+a small change: the other
 output's via pad on its spine, 0.505 to 0.835 µm from the axis, would stop
 an end at about 1.1 µm, against its turn's 1.27, so its spines would have
 to move too, which is another crossing than the one qualified, and with
@@ -1477,7 +1480,9 @@ layout meets rather than waives).
 fingers, for the decision time.** SKY130 keeps the input stage and uses a
 7 µm PMOS latch with a 28 µm tail and switches in two fingers: the
 unchanged spec passes, at 473.0 ps worst decision and 1.180 pJ supply and
-clock energy against 500 ps and 1.2625 pJ, in 173.6 µm². A sweep of the
+clock energy against 500 ps and 1.2625 pJ (1.33 pJ since the dummy
+switches: "The double tail's dummy switches are half its precharge
+switches ..."), in 173.6 µm². A sweep of the
 pictures' layout measured the latch's alternatives with one-finger
 switches, as one of the authored construction had (the qualification
 README): 4/16 µm, the size before, takes 597 ps and 6/24 µm 515 ps;
@@ -1499,6 +1504,52 @@ two-finger switches (above); the 6/24 µm latch with two-finger
 switches, which decides in 491.8 ps in 1.118 pJ and 169 µm² (the latch
 sweep; not through the whole spec): 7/28 µm keeps 27 ps of the 500 ps
 limit against its 8 ps, within the energy and area limits still.
+
+**The double tail's dummy switches are half its precharge switches and
+half its latch's tail, each beside its switch at its row's ends, and
+its pictures state `fn` and `fp` whole for their one-contact terminals;
+SKY130's energy limit is 1.33 pJ for them (the user's, 2026-11-04).**
+The precharge switches M3 and M4 kick `fn` and `fp` above the supply as
+`clk` rises, and M11 kicks `tail2` as `clkb` rises, which forward-biased
+the PMOS junctions on those nodes past 0.1 V in the voltage test (up to
+0.29 V on GF180MCU and 0.33 V on SKY130), which the block listed. The
+parameters choose `DummySwitch`es (schematics.md, "A dummy switch is a
+device of the schematic that `DummySwitch` names ..."), `dummy_switches
+{ precharge: 1/2, tail2: 1/2 }` on both PDKs, one message with a ratio
+each so that a sweep varies either: MD3 and MD4 on `fn` and `fp`, gated
+by `clkb`, and MD11 on `tail2`, gated by `clk`. With them the worst
+forward bias is 0.074 and 0.075 V, and the block lists only the nodes'
+overshoots. The rows put each beside its switch: `MD3 ~ M3 | M4 ~ MD4`,
+each a 0.5 µm finger stepped onto its switch's 1 µm drain (rows.md, the
+marks), and `MD11 M11 M9 | M10 M11 MD11`, at M11's width. `clkb` reaches
+MD3 and MD4 from M11's risers, which jog to columns that drop between the
+input pair and its tail, crossing the inputs as mirror images, and `clk`
+reaches MD11 from the axis on `m4`; the pictures without them stay, for a
+sweep to compare. Their gates and the clocks' longer wiring cost SKY130's
+energy: after layout a decision took 1.311 pJ, against 1.166 pJ without
+them and the 1.2625 pJ limit, a quarter above what a decision took when
+it was set; the user raised the limit to 1.33 pJ. MD3's and MD4's outer
+terminals, 0.5 µm wide, hold one contact, so `fn` and `fp` are stated
+whole ("A block's parameters state the nets whose connections keep single
+cuts, ..."), and their vias keep one cut where the room for two took the
+cell from 230.9 to 271.8 µm² on GF180MCU and from 171.7 to 179.2 µm² on
+SKY130. The README's "Dummy switches" has the measurements.
+*Rejected:* the PMOS row reordered, `M9 M11 MD11 | MD11 M11 M10`, `clk`
+on one column on the axis (on SKY130 1.2647 pJ, but its worst decision
+500.8 ps, past the 500 ps limit, and the latch's pair at the row's ends
+falls short of the dummies rule; on GF180MCU it doesn't draw); `tail2:
+1/4` on SKY130 (1.2648 pJ, but `tail2`'s forward bias 0.123 V); no dummy
+switches on SKY130 alone (the forward bias listed on one PDK, and the
+PDKs' layouts apart); `clkb`'s columns straight down from M11's (on
+GF180MCU a column would stand over latch_n's outer `outp` contact, which
+a picture can't draw), down over the input pair's gates (`clkb` covered
+14 % of them on GF180MCU and 8.3 % on SKY130, against the precise pair's
+1 %), or outside the clock's risers with the pair's metal stated
+(`same_metal`), which grew the cells to 318 and 237 µm²; stating `fn`'s
+and `fp`'s contacts alone (a statement can't name a row's contact); a
+Ledare change that lets it, which would keep their vias at two cuts, or
+a precharge wide enough for two contacts at the dummies' outer terminals
+(each the user's, outside this change).
 
 ## OTA
 

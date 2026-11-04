@@ -67,11 +67,11 @@ Default end pads where they fit, with an opt-out technique carrying the
 block's reason, would close this gap.
 
 **GF180MCU DFM.2 route widths await a layout decision.** The guideline
-deck finds 64 minimum-width routes in twelve block layouts: buffer
+deck finds 60 minimum-width routes in eleven block layouts: buffer
 (4, M3), inverter_x3 (2, M3), current_dac (12, M2), dac_comparator
-(4, M3), double_tail (4, M3), inverter (2, M3), miller_ota (18,
-M2/M3), ota_low_offset (6, M2/M3), power_switch (2, M3), rc_lowpass
-(2, M3), strongarm (4, M3) and strongarm_four_tracks (4, M3).
+(4, M3), inverter (2, M3), miller_ota (18, M2/M3), ota_low_offset (6,
+M2/M3), power_switch (2, M3), rc_lowpass (2, M3), strongarm (4, M3)
+and strongarm_four_tracks (4, M3).
 Four Ledare layout fixtures add eight M3 findings. A probe of the
 marked pairs found room for a 5 nm outward widening without moving
 another wire or extending a block's published bounding box. Choosing

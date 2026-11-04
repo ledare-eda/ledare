@@ -6,6 +6,19 @@ history.
 
 ## Functionality gaps
 
+- **A row's one contact makes its whole net single, every via of it
+  included** (!388). A dummy switch half as wide as a narrow switch has an
+  outer terminal too narrow for two contacts: the double tail's MD3 and
+  MD4, 0.5 µm wide, hold one contact on gf180mcuD and one mcon on
+  sky130A. A statement names the routing's vias (`at`) but not a row's
+  contacts, which are no routing objects (decisions/blocks.md, "A
+  block's parameters state the nets whose connections keep single cuts,
+  ..."), so `fn` and `fp` are stated whole, and the lowering then makes
+  no room for a second cut at any of their vias: 5 `via1`s and 3 `via2`s
+  a side keep one cut on both PDKs, where with the room 2 `via1`s did.
+  *Proposal:* let `at` name a row's terminal contacts (`precharge.MD3.sd`,
+  say), as it names a picture's vias, so that a net keeps one cut where
+  its row can hold no more and two at every via.
 - **The symmetry test doesn't compare mirror images' junctions** (!386).
   It compares the wiring's capacitances and resistances through the
   mirror map, not the devices' source and drain areas and perimeters,
@@ -650,6 +663,17 @@ history.
   //ic/framework_tests/..., 1515 tests with it and 834 without.
   *Proposal:* the suites in a package of their own, `//ic/blocks/suites`,
   so that the root's `:all` holds its own targets alone.
+- **An overlay's column can stand on either side of the picture's below
+  and draw the same** (!388). The lowering keeps no order between an
+  overlay's column and a column of the picture that it is drawn over: the
+  double tail's crossing turns at T and U, between its clkb risers K and
+  L, but moved outside them (columns 34 and 92), T and U draw the
+  identical cell on both PDKs, the high line's m4 turning on the axis
+  side of K, as drawn, either way. So a picture shows an order that its
+  drawing needn't keep, and a reader can't tell from it which side of a
+  riser a turn stands. *Proposal:* the lowering orders an overlay's
+  column against the base's columns that it stands beside, as it orders
+  the base's own; or explain says where it doesn't.
 - **A parent's connects take their heights in the order it joins the
   nets, and the refusal names neither the room nor what took it**
   (!346). `Layout.connect` puts each net's wire at the lowest height
@@ -1148,6 +1172,18 @@ history.
 
 ## Usability and ergonomics
 
+- **What the room for second cuts costs is nowhere reported** (!388). The
+  lowering widens the rows for the second cuts that it tries, and nothing
+  says by how much: the double tail's second cuts on `fn` and `fp` took
+  32 of gf180mcuD's 249 µm² and 13 of sky130A's 168 µm² before its dummy
+  switches, and 41 of 272 µm² and 7.5 of 179 µm² with them; its tries at
+  `clkb`'s gate accesses on sky130A, which kept one cut anyway, 19 µm²
+  (198.5 against 179.2 µm²). Each was found by drawing the block with the
+  nets stated. *Proposal:* the lowering's report of the vias that it kept
+  (`Layout._cuts_kept`) also says what the cuts that it doubled took, the
+  cell drawn with and without them, which a probe or the sign-off table
+  can show, so that a block's author sees where the strict default costs
+  area.
 - **`lower` takes the native rows as parallel mappings** (!216).
   `pins`, `objects`, `object_layers` and now `object_spaces` are four
   views of `NativeRows` that every caller passes and `renaming.reversing`

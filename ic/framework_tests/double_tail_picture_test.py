@@ -9,16 +9,21 @@ The block's own layout tests are in
 ic/blocks/double_tail/double_tail_layout_test.py.
 """
 
+import itertools
 import unittest
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 
 from ic.blocks.double_tail import double_tail_layout, double_tail_parameters
 from ic.blocks.double_tail.double_tail import double_tail
 from ic.blocks.double_tail.double_tail_layout import (
     FEEDBACK,
+    FEEDBACK_DUMMY_SWITCHES,
     INPUT,
+    INPUT_DUMMY_SWITCHES,
     LATCH,
+    LATCH_DUMMY_SWITCHES,
     SYMMETRY,
+    SYMMETRY_DUMMY_SWITCHES,
     draw_double_tail,
     place_double_tail,
     routing,
@@ -48,8 +53,21 @@ from ic.ledare.layout.routing.renaming import (
 from ic.ledare.pdk import pdk as pdks
 
 
-def params(name: str) -> DoubleTailParameters:
-    return double_tail_parameters.parameters(name)
+def params(name: str, dummy_switches: bool = False) -> DoubleTailParameters:
+    """The block's parameters on PDK `name`, with its dummy switches, which
+    the pictures LATCH_DUMMY_SWITCHES, INPUT_DUMMY_SWITCHES and
+    FEEDBACK_DUMMY_SWITCHES route, or without them, as LATCH, INPUT and
+    FEEDBACK route the rows."""
+    p = double_tail_parameters.parameters(name)
+    if not dummy_switches:
+        p.ClearField("dummy_switches")
+    return p
+
+
+PLAIN = Composition(("LATCH", "INPUT"), "FEEDBACK")
+DUMMIES = Composition(
+    ("LATCH_DUMMY_SWITCHES", "INPUT_DUMMY_SWITCHES"), "FEEDBACK_DUMMY_SWITCHES"
+)
 
 
 # How many edits the tools accept on each picture, and what they do. A line
@@ -74,6 +92,15 @@ def params(name: str) -> DoubleTailParameters:
 # the orders after imply only where a column stands at its ends, as the row
 # is ordered against the nearer column on every layer; and so does its
 # image, the swap of 98 with 101.
+# The pictures with the dummy switches take the same kinds of edits, and
+# three swaps that change the picture's orders. The input stage's swap of
+# 64 with 86, alone or in all three alike, swaps clk's column on the axis,
+# with its m4 via and the precharge's clk label, with the inn gate's
+# access at 86: clk's column then stands right of MD4's clkb access, and
+# the order of fp's precharge collector below that access goes. The swaps
+# of 50 with 51 and of 77 with 78, alike, move E and H one column toward
+# the outputs' gate accesses on low, and each adds the order of its jog on
+# low+1 below M11's clkb access, which the orders before don't imply.
 EDITS = """
 LATCH + INPUT under FEEDBACK
   LATCH: 13 same, 77 misaligned
@@ -91,17 +118,40 @@ LATCH + INPUT under FEEDBACK
     symmetry: insert_columns 14-46 80-87 91-101, delete_columns 14 15 18 20 21 34 80 93 94 96 99 100, move_column 13>(15) 16>(15 18) 19>(18 21) 95>(94 97) 98>(97 100) 101>(100 103), swap_columns 13>16 27>32 32>37 37>40 37>45 37>48 48>49 65>66 74>77 77>82 82>87 98>101
     tolerated: swap_columns 13>16: lost wire.O.latch_p+1-high left of row.latch_p
     tolerated: swap_columns 98>101: lost row.latch_p left of wire.Q.latch_p+1-high
+LATCH_DUMMY_SWITCHES + INPUT_DUMMY_SWITCHES under FEEDBACK_DUMMY_SWITCHES
+  LATCH_DUMMY_SWITCHES: 14 same, 101 misaligned
+    moves and swaps: 7 symmetry, 34 misaligned
+    symmetry: move_column 40>(42) 41>(40) 50>(49) 87>(89) 88>(87), swap_columns 40>41 87>88
+    tolerated: insert_lines 3: wire.V.vdd_top-vdd_bottom left of wire.K.vdd_top+1-gates
+    tolerated: insert_lines 7: wire.O.latch_p+1-high left of wire.K.vdd_top+1-gates
+    tolerated: insert_lines 8: wire.O.latch_p+1-high left of wire.C.gates-input+5
+  INPUT_DUMMY_SWITCHES: 13 same, 108 misaligned
+    moves and swaps: 4 symmetry, 38 misaligned, 1 changed
+    symmetry: move_column 42>(40 41) 86>(88 89)
+    changed: swap_columns 64>86 (orders lost 1, gained 0)
+  FEEDBACK_DUMMY_SWITCHES: 1 same, 206 misaligned
+    moves and swaps: 52 symmetry, 126 misaligned
+    symmetry: move_column 47>(18 20-37 39 41-46) 81>(83-88 90 92-109 111)
+  all alike: 4 same, 75 symmetry, 7 misaligned
+    moves and swaps: 29 symmetry, 1 misaligned, 3 changed
+    symmetry: insert_columns 14-40 42-48 50 51 77-79 89-101 105-115, delete_columns 14 15 18 20 21 37 91 107 108 110 113 114, move_column 13>(15) 16>(15 18) 19>(18 21) 38>(36 37) 41>(23 24 40) 87>(89 105 106) 90>(92 93) 109>(108 111) 112>(111 114) 115>(114 117), swap_columns 13>16 40>41 41>42 41>47 81>87 86>87 87>88 112>115
+    changed: swap_columns 50>51 77>78 (orders lost 0, gained 1), swap_columns 64>86 (orders lost 1, gained 0)
+    tolerated: swap_columns 13>16: lost wire.O.latch_p+1-high left of row.latch_p
+    tolerated: swap_columns 112>115: lost row.latch_p left of wire.Q.latch_p+1-high
 """
 
 
 class DoubleTailPictureTest(unittest.TestCase):
     maxDiff = None
 
-    def expanded(self, pdk_name: str) -> Expansion:
+    def expanded(self, pdk_name: str, dummy_switches: bool = False) -> Expansion:
         pdk = pdks.load(pdk_name)
-        layout = Layout(double_tail(params(pdk_name), pdk), pdk)
+        layout = Layout(double_tail(params(pdk_name, dummy_switches), pdk), pdk)
         return expand(
-            routing(), place_double_tail(layout), name="double_tail", symmetry=SYMMETRY
+            routing(dummy_switches),
+            place_double_tail(layout, dummy_switches),
+            name="double_tail",
+            symmetry=SYMMETRY_DUMMY_SWITCHES if dummy_switches else SYMMETRY,
         )
 
     def test_only_the_crossing_is_asymmetric(self) -> None:
@@ -112,10 +162,13 @@ class DoubleTailPictureTest(unittest.TestCase):
         # P's on low; under the half turn, the gates' accesses that they
         # join on m2 are on the same side of both, which the turn would put
         # on opposite sides.
-        self.assertEqual(
-            [problem.split()[0] for problem in self.expanded("gf180mcuD").asymmetric],
-            ["via.N.high", "via.N.high", "via.N.low", "via.N.low"],
-        )
+        for dummy_switches in (False, True):
+            with self.subTest(dummy_switches=dummy_switches):
+                expansion = self.expanded("gf180mcuD", dummy_switches)
+                self.assertEqual(
+                    [problem.split()[0] for problem in expansion.asymmetric],
+                    ["via.N.high", "via.N.high", "via.N.low", "via.N.low"],
+                )
 
     def test_explain_draws_the_crossing_under_the_latch(self) -> None:
         # The crossing's lines under high, the line between and low, and its
@@ -183,11 +236,10 @@ class DoubleTailPictureTest(unittest.TestCase):
         # enclose their cuts by 0.12 um (!317), their pads stand where the
         # clkb access's orders against N's and P's lows were, and draw keeps
         # the low tracks below the outputs' gate accesses and the fn and fp
-        # gate accesses below N's and P's lows instead, on m2, by line; and
-        # with fn's and fp's vias two cuts, which its parameters no longer
-        # state keep one, N's and P's highs, their tracks and the columns N
-        # and P below the clkb accesses and the risers K and L that land on
-        # them, by line, rather than beside them.
+        # gate accesses below N's and P's lows instead, on m2, by line. The
+        # parameters state that fn's and fp's connections keep one cut, for
+        # the dummy switches' outer contacts (parameters/gf180mcuD.txtpb),
+        # and these pictures draw them so too.
         beside, above = "left_to_right", "bottom_to_top"
         access = "latch_p.clkb.gate.access.via"
         access2 = "latch_p.clkb.gate.access.2.via"
@@ -196,12 +248,12 @@ class DoubleTailPictureTest(unittest.TestCase):
         t, u = "wire.F+21.high-low", "wire.L+3.high-low"
         completed: dict[str, list[tuple[str, tuple[str, ...]]]] = {
             "gf180mcuD": [
-                (above, ("via.N.high", access)),
-                (above, ("wire.high.N-N+3", access)),
-                (above, (n, access)),
-                (above, ("via.P.high", access2)),
-                (above, ("wire.high.N+19-P", access2)),
-                (above, (p, access2)),
+                (beside, (access, "via.N.high")),
+                (beside, (access, "wire.high.N-N+3")),
+                (beside, (access, n)),
+                (beside, ("via.P.high", access2)),
+                (beside, ("wire.high.N+19-P", access2)),
+                (beside, (p, access2)),
                 (above, ("wire.low+1.F-N+3", "latch_n.outn.gate.access.via")),
                 (above, ("wire.low+1.N+19-G", "latch_n.outp.gate.access.via")),
                 (above, ("latch_n.fn.gate.access.via", "via.N.low")),
@@ -209,13 +261,13 @@ class DoubleTailPictureTest(unittest.TestCase):
                 (above, ("latch_n.fp.gate.access.via", "via.P.low")),
                 (above, ("latch_n.fp.gate.access.via", "wire.low.P-L")),
                 (beside, ("via.O.high", t)),
-                (above, ("via.N.high", k)),
-                (above, ("via.P.high", l)),
+                (beside, (k, "via.N.high")),
+                (beside, ("via.P.high", l)),
                 (beside, (u, "via.Q.high")),
                 (beside, ("via.O.low", t)),
                 (beside, (u, "via.Q.low")),
-                (above, (n, k)),
-                (above, (p, l)),
+                (beside, (k, n)),
+                (beside, (p, l)),
             ],
             "sky130A": [
                 (
@@ -258,6 +310,78 @@ class DoubleTailPictureTest(unittest.TestCase):
                     [(o.direction, o.items) for o in result.completed], orders
                 )
 
+    def test_draws_with_the_dummy_switches_on_both_pdks(self) -> None:
+        # The orders that draw() completes from the lowering's proof on the
+        # pictures with the dummy switches, by PDK, all in one pass, with
+        # their mirror images: M11's clkb accesses and MD11's clk accesses
+        # above what passes below them on the latch's lines, the outputs'
+        # gate accesses, the jogs on low+1 to E and H, the clk feeds on
+        # low+2 and the outputs' lower collectors; the inputs' gate accesses
+        # above the precharge's fp collector and fn feed on precharge+1,
+        # and the inputs' runs from their ports on input+3 above both and
+        # above the vias on F and G; and the m4 vias on O and Q beside the
+        # crossing's turns T (K+7) and U (H+4). On gf180mcuD, the clkb
+        # accesses also beside N's and P's highs and above their lows.
+        beside, above = "left_to_right", "bottom_to_top"
+        access = "latch_p.clkb.gate.access.via"
+        access2 = "latch_p.clkb.gate.access.2.via"
+        clk, clk2 = "latch_p.clk.gate.access.via", "latch_p.clk.gate.access.2.via"
+        t, u = "wire.K+7.high-low", "wire.H+4.high-low"
+        latch: list[tuple[str, tuple[str, ...]]] = [
+            (above, ("wire.low+2.F-N+3", clk)),
+            (above, ("wire.latch_n.O-K+1", clk)),
+            (above, ("latch_n.outn.gate.access.via", access)),
+            (above, ("via.K.low+1", access)),
+            (beside, (access, "via.N.high")),
+            (above, ("via.N.low", access)),
+            (beside, (access, "wire.high.N-N+3")),
+            (above, ("wire.low.K+10-N", access)),
+            (above, ("wire.low+1.K-E", access)),
+            (above, ("latch_n.outp.gate.access.via", access2)),
+            (above, ("via.L.low+1", access2)),
+            (beside, ("via.P.high", access2)),
+            (above, ("via.P.low", access2)),
+            (beside, ("wire.high.N+19-P", access2)),
+            (above, ("wire.low.P-H+1", access2)),
+            (above, ("wire.low+1.H-L", access2)),
+            (above, ("latch_n.outn.sd.collect.bus0", clk2)),
+            (above, ("wire.low+2.N+19-G", clk2)),
+        ]
+        rest: list[tuple[str, tuple[str, ...]]] = [
+            (above, ("wire.precharge+1.F-F+8", "input.inp.gate.access.via")),
+            (above, ("precharge.fp.sd.collect.bus0", "input.inn.gate.access.via")),
+            (beside, ("via.O.high", t)),
+            (beside, (u, "via.Q.high")),
+            (beside, ("via.O.low", t)),
+            (beside, (u, "via.Q.low")),
+            (above, ("via.F.precharge+1", "wire.input+3.F+10-K+2")),
+            (above, ("via.G.precharge+1", "wire.input+3.H+9-D+9")),
+            (above, ("precharge.fp.sd.collect.bus0", "wire.input+3.H+9-D+9")),
+            (above, ("wire.precharge+1.F-F+8", "wire.input+3.F+10-K+2")),
+        ]
+        gf_only: set[tuple[str, tuple[str, ...]]] = {
+            (beside, (access, "via.N.high")),
+            (above, ("via.N.low", access)),
+            (beside, (access, "wire.high.N-N+3")),
+            (beside, ("via.P.high", access2)),
+            (above, ("via.P.low", access2)),
+            (beside, ("wire.high.N+19-P", access2)),
+        }
+        completed: dict[str, list[tuple[str, tuple[str, ...]]]] = {
+            "gf180mcuD": latch + rest,
+            "sky130A": [o for o in latch if o not in gf_only] + rest,
+        }
+        for pdk_name, orders in completed.items():
+            with self.subTest(pdk=pdk_name):
+                pdk = pdks.load(pdk_name)
+                p = params(pdk_name, dummy_switches=True)
+                layout = Layout(double_tail(p, pdk), pdk)
+                layout.state(*parameters_single_cuts(p))
+                result = draw_double_tail(p, layout)
+                self.assertEqual(
+                    [(o.direction, o.items) for o in result.completed], orders
+                )
+
     def test_accepted_edits_keep_the_routing(self) -> None:
         # An edit to one of the stacked stages or to the crossing alone may
         # move it against the others, which stack(), overlay() or expand()
@@ -268,36 +392,50 @@ class DoubleTailPictureTest(unittest.TestCase):
 
     def edits_keep_the_routing(self, pdk_name: str) -> None:
         pdk = pdks.load(pdk_name)
-        layout = Layout(double_tail(params(pdk.name), pdk), pdk)
-        native = place_double_tail(layout)
+        natives = {}
+        for dummy_switches in (False, True):
+            p = params(pdk.name, dummy_switches)
+            layout = Layout(double_tail(p, pdk), pdk)
+            natives[dummy_switches] = place_double_tail(layout, dummy_switches)
 
-        def expanded(picture: Picture, symmetry: Sequence[Symmetry]) -> Expansion:
-            return expand(picture, native, name="double_tail", symmetry=symmetry)
+        def on(
+            native: NativeRows,
+        ) -> Callable[[Picture, Sequence[Symmetry]], Expansion]:
+            def expanded(picture: Picture, symmetry: Sequence[Symmetry]) -> Expansion:
+                return expand(picture, native, name="double_tail", symmetry=symmetry)
+
+            return expanded
 
         assert_edits_keep_routing(
             self,
             double_tail_layout,
-            [(Composition(("LATCH", "INPUT"), "FEEDBACK"), routing())],
-            expanded,
-            symmetry=SYMMETRY,
+            [(PLAIN, routing()), (DUMMIES, routing(True))],
+            {PLAIN: on(natives[False]), DUMMIES: on(natives[True])},
+            symmetry={PLAIN: SYMMETRY, DUMMIES: SYMMETRY_DUMMY_SWITCHES},
             expected=EDITS,
         )
 
     def test_reversed_names_draw_the_same(self) -> None:
         # The lowering draws the pictures' graph the same whatever its
-        # objects are called (ic/ledare/layout/routing/renaming.py).
-        for pdk_name in double_tail_parameters.PROCESSES:
+        # objects are called (ic/ledare/layout/routing/renaming.py), with
+        # the dummy switches and without.
+        for pdk_name, dummy_switches in itertools.product(
+            double_tail_parameters.PROCESSES, (False, True)
+        ):
             pdk = pdks.load(pdk_name)
-            p = params(pdk_name)
+            p = params(pdk_name, dummy_switches)
 
             def placed() -> tuple[Layout, NativeRows]:
                 layout = Layout(double_tail(p, pdk), pdk)
-                return layout, place_double_tail(layout)
+                return layout, place_double_tail(layout, dummy_switches)
 
-            with self.subTest(pdk=pdk_name):
+            with self.subTest(pdk=pdk_name, dummy_switches=dummy_switches):
                 layout, native = placed()
                 expansion = expand(
-                    routing(), native, name="double_tail", symmetry=SYMMETRY
+                    routing(dummy_switches),
+                    native,
+                    name="double_tail",
+                    symmetry=SYMMETRY_DUMMY_SWITCHES if dummy_switches else SYMMETRY,
                 )
                 first, renamed = fingerprints(placed, drawn(layout, expansion, native))
                 self.assertEqual(renamed, first)
@@ -306,10 +444,13 @@ class DoubleTailPictureTest(unittest.TestCase):
         # The pictures' columns and lines relabelled so that their names
         # sort the other way round, in the stacked stages and the crossing
         # over them alike, draw the same layout
-        # (ic/ledare/layout/routing/renaming.py).
-        for pdk_name in double_tail_parameters.PROCESSES:
+        # (ic/ledare/layout/routing/renaming.py), with the dummy switches
+        # and without.
+        for pdk_name, dummy_switches in itertools.product(
+            double_tail_parameters.PROCESSES, (False, True)
+        ):
             pdk = pdks.load(pdk_name)
-            p = params(pdk_name)
+            p = params(pdk_name, dummy_switches)
 
             def draws(
                 texts: Sequence[str],
@@ -317,7 +458,7 @@ class DoubleTailPictureTest(unittest.TestCase):
                 names: Mapping[str, str],
             ) -> str:
                 layout = Layout(double_tail(p, pdk), pdk)
-                native = place_double_tail(layout)
+                native = place_double_tail(layout, dummy_switches)
                 latch, stage, crossing = texts
                 picture = overlay(
                     parse(stack(latch, stage)),
@@ -329,10 +470,19 @@ class DoubleTailPictureTest(unittest.TestCase):
                 draw(layout, expansion, native)
                 return layout.cell.fingerprint()
 
-            with self.subTest(pdk=pdk_name):
-                texts = [LATCH, INPUT, FEEDBACK]
+            with self.subTest(pdk=pdk_name, dummy_switches=dummy_switches):
+                texts = (
+                    [
+                        LATCH_DUMMY_SWITCHES,
+                        INPUT_DUMMY_SWITCHES,
+                        FEEDBACK_DUMMY_SWITCHES,
+                    ]
+                    if dummy_switches
+                    else [LATCH, INPUT, FEEDBACK]
+                )
+                symmetry = SYMMETRY_DUMMY_SWITCHES if dummy_switches else SYMMETRY
                 first, relabelled = relabelled_fingerprints(
-                    draws, texts, SYMMETRY, relabelling(*texts)
+                    draws, texts, symmetry, relabelling(*texts)
                 )
                 self.assertEqual(relabelled, first)
 

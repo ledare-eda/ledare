@@ -13,7 +13,44 @@ API's example of routes that depend on the parameters (see the block's
 widens to the room that its own routing needs, and use no automatic
 routing. SKY130 uses a 7 µm PMOS latch with a 28 µm tail
 and switches in two 1.5 µm fingers; GF180 sizes and every spec limit are
-as they were set.
+as they were set, but SKY130's energy, which the user raised from
+1.2625 to 1.33 pJ for the dummy switches.
+
+## With the dummy switches
+
+Both layouts draw the dummy switches that the parameter files choose
+(the block's [README](../README.md#dummy-switches)), at the block's sizes
+on both PDKs, and pass the spec after layout, the authored construction
+its nominal tests, as its variant leaves the Monte Carlo and gradients
+unsimulated, and every check of their layouts. After layout, the worst
+over each test's conditions, from the block's and the variant's own
+tests on 2026-11-04 (the sections below were measured before the dummy
+switches):
+
+| Post-layout | GF180, pictures | GF180, authored | SKY130, pictures | SKY130, authored |
+|---|---:|---:|---:|---:|
+| Width x height (µm) | 14.41 x 16.02 | 14.81 x 17.30 | 10.40 x 16.51 | 10.57 x 16.86 |
+| Area (µm², limit 339 / 279) | 230.9 | 256.2 | 171.7 | 178.2 |
+| Worst decision (ps, limit 1500 / 500) | 610.8 | 610.3 | 493.7 | 496.7 |
+| Supply and clock energy (pJ, limit 3.69 / 1.33) | 3.110 | 3.127 | 1.313 | 1.322 |
+| Kickback (µV, limit 1000) | 172.0 | 173.8 | 419.9 | 424.0 |
+| Residual (µV, limit 1000) | 0.85 | 0.98 | 97.6 | 97.2 |
+| `fn`, `fp` after the reset (V, at least 2.82 / 1.539) | 2.967 | 2.967 | 1.578 | 1.576 |
+| Offset without mismatch (mV, limit 1) | 0.578 | 0.779 | 0.085 | 0.079 |
+| Offset, 3 sigma (mV, limit 30) | 19.7 | | 23.6 | |
+| Mean offset magnitude (mV, limit 5) | 0.33 | | 0.08 | |
+| Threshold-gradient sensitivity (µm, limit 300) | 6.93 | | 4.02 | |
+| Current-factor sensitivity (µV per %/mm, limit 3000) | 10.0 | | 1.03 | |
+| Weighted input coupling (fC, limit 0.077 / 0.118) | 0.0224 | 0.0207 | 0.0146 | 0.0136 |
+| `clkb` to `outn` / `outp` (fF) | 0.5573 / 0.5625 | 0.4428 / 0.4415 | 0.6089 / 0.6166 | 0.5498 / 0.5493 |
+| `outp` to `outn` (fF) | 0.600 | 0.606 | 0.656 | 0.648 |
+
+`clkb` now couples about twice as much to each output as before, as its
+columns run down past the latch to the dummy switches, and on sky130A
+the energy and the decision time are both within 1.3 % of their limits
+in the pictures and 0.7 % in the authored construction. The symmetry
+test's nearest pairs are the outputs' capacitances to `tail2` on GF180,
+0.59 and 0.74 of its tolerance, and to `vss` on SKY130, 0.60 and 0.70.
 
 ## Both layouts against the spec
 

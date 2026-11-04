@@ -1,13 +1,17 @@
 """The double tail's authored construction (double_tail_authored_layout.py)
 places the rows that its pictures route, at the gaps that its own routing
 needs, and draws mirror images but for its crossing, at the parameter files'
-sizes. The variant that chooses it, double_tail_authored, checks it at its
-own sizes with its whole suite (:double_tail_authored_<pdk>_drc, ...); that
-it draws the same whatever its objects are called is ic/framework_tests's."""
+sizes. The variant that chooses it, double_tail_authored, checks it at
+those sizes with its whole suite (:double_tail_authored_<pdk>_drc, ...);
+that it draws the same whatever its objects are called is
+ic/framework_tests's."""
 
 import unittest
 
-from ic.blocks.double_tail import double_tail_parameters
+from ic.blocks.double_tail import (
+    double_tail_authored_parameters,
+    double_tail_parameters,
+)
 from ic.blocks.double_tail.double_tail import double_tail
 from ic.blocks.double_tail.double_tail_layout import (
     double_tail_layout,
@@ -70,13 +74,15 @@ class DoubleTailAuthoredLayoutTest(unittest.TestCase):
 
     def _mirrors(self, *, stated: bool) -> None:
         # Each route pair is its mirror image but for the outputs' crossing.
-        # Check paired vias' pads and cuts directly, with the parameter files'
-        # single cuts and without them. The complete outputs, crossing
-        # pads included, must have equal areas on every layer too.
+        # Check paired vias' pads and cuts directly, with the variant's
+        # single cuts (double_tail_authored's, in place of the parameter
+        # files', some of which name the pictures' vias) and without them.
+        # The complete outputs, crossing pads included, must have equal
+        # areas on every layer too.
         for pdk_name in double_tail_parameters.PROCESSES:
             with self.subTest(pdk=pdk_name):
                 pdk = pdks.load(pdk_name)
-                p = params(pdk_name)
+                p = double_tail_authored_parameters.parameters(pdk_name)
                 target = Layout(double_tail(p, pdk), pdk)
                 if stated:
                     target.state(*parameters_single_cuts(p))

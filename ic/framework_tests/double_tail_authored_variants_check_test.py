@@ -1,12 +1,13 @@
 """DRC and LVS of the double tail's authored construction
 (double_tail_authored_layout.py, ic/blocks/double_tail) at the size
-variants of its own sizes, the variant double_tail_authored's (on sky130A
-one switch finger), that take the other side of each of its routes that
-depend on the parameters (`VARIANTS`), which its own sizes don't reach:
-the authored routing API's branches by the sizes, at sizes that no target
-of it uses. On sky130A, the parameter files' two switch fingers too, the
-block's sizes, at which the block's layout drew it before the pictures.
-The variant's own suite checks the construction at its own sizes.
+variants of the variant double_tail_authored's sizes, the block's, that
+take the other side of each of its routes that depend on the parameters
+(`VARIANTS`), which those sizes don't reach: the authored routing API's
+branches by the sizes, at sizes that no target of it uses, each checked
+to take the branches that it is for. Some clear the dummy switches, as
+with them MD11's tail2 contacts end the PMOS row and the rail always has
+room for vdd_top's landing. The variant's own suite checks the
+construction at the block's sizes.
 
 The layouts are drawn and checked one after the other (tests run with one
 worker, LEDARE_WORKERS=1 in .bazelrc).
@@ -24,42 +25,66 @@ from python.runfiles import runfiles
 
 from ic.blocks.double_tail import double_tail_authored_parameters
 from ic.blocks.double_tail.double_tail import double_tail
-from ic.blocks.double_tail.double_tail_layout import double_tail_layout
+from ic.blocks.double_tail.double_tail_layout import draw_authored
 from ic.ledare.layout import drc_check, dummies, gds, lvs_check
 from ic.ledare.layout.block_golden import CHANGES
+from ic.ledare.layout.layout import Layout, parameters_single_cuts
+from ic.ledare.layout.routing.graph import Graph
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdks
 
 PDK = MAGIC = NETGEN = ""
 
-# The smallest set of size variants of the construction's own sizes that
-# takes the other side of each choice that those sizes take one side of (a
-# variant as block_golden names it: a size field and a change), by PDK.
-# Its own sizes land each supply's via on its rail, beside the outer
-# strap, approach the latch's gates between them, and join two rows'
-# ground straps at one point on the axis.
-VARIANTS = {
+# The smallest set of size variants of the block's sizes that takes the
+# other side of each choice that those sizes take one side of (a
+# variant as block_golden names it: a size field and a change, with the
+# dummy switches or without them), by PDK, each with the branches that
+# it takes. Those sizes land each supply's via on its rail, beside the
+# outer strap, approach the latch's gates between them, and join two
+# rows' ground straps at one point on the axis.
+EXTENSION = "m1 rail extension"
+AXIS_SIDE = "axis-side feedback"
+JOINTS = "ground joints off the axis"
+VARIANTS: dict[str, dict[tuple[str, str, bool], set[str]]] = {
     "gf180mcuD": {
-        # The rail has no room beyond the PMOS row's outer strap: an m1
-        # extension to a landing beyond it, beside which the lowering fills
-        # a notch; and the feedback's branches from the axis side.
-        ("latch_p", "fingers*2"): "m1 rail extension, axis-side feedback",
+        # Without the dummy switches the rail has no room beyond the PMOS
+        # row's outer strap: an m1 extension to a landing beyond it,
+        # beside which the lowering fills a notch; and the feedback's
+        # branches from the axis side.
+        ("latch_p", "fingers*2", False): {EXTENSION, AXIS_SIDE},
+        # With them, the axis-side branches beside the dummies' clocks.
+        ("latch_p", "fingers*2", True): {AXIS_SIDE},
         # The extension with the feedback's branches between the gates.
-        ("tail2", "fingers*2"): "m1 rail extension",
+        ("tail2", "fingers*2", False): {EXTENSION},
         # Three pairs of the two stages' ground straps meet the rail at one
         # x, two of them off the axis.
-        ("tail1", "multiplier*2"): "ground joints off the axis",
+        ("tail1", "multiplier*2", True): {JOINTS},
     },
     "sky130A": {
-        # The feedback's branches from the axis side, the supplies' vias on
-        # their rails.
-        ("latch_p", "length*2"): "axis-side feedback",
-        # A width that the pictures can't draw: an m1 rail extension.
-        ("tail2", "width*3/2"): "m1 rail extension",
-        # The parameter files' two switch fingers, each half as wide.
-        ("switches", "fingers*2"): "the block's sizes",
+        # Without the dummy switches, a width that the pictures can't draw:
+        # an m1 rail extension. No variant of one change takes the
+        # axis-side branches on sky130A; gf180mcuD's do.
+        ("tail2", "width*3/2", False): {EXTENSION},
     },
 }
+
+
+def branches(graph: Graph) -> set[str]:
+    """The branches by the sizes that the construction's graph takes: a
+    supply's m1 extension, the feedback's high branch fed from its lift on
+    the axis side, and a ground joint off the axis, where a latch_n strap
+    meets the pin of an input row's strap rather than ground_center."""
+    found = set()
+    for segment in graph.segments:
+        if segment.name.endswith("rail_extension"):
+            found.add(EXTENSION)
+        if segment.name.endswith("feedback_high_feed") and segment.start.endswith(
+            "feedback_high_lift"
+        ):
+            found.add(AXIS_SIDE)
+        if "latch_n.supply" in segment.name and "input.rail" in segment.end:
+            found.add(JOINTS)
+    return found
 
 
 def runfile(name: str) -> Path:
@@ -74,13 +99,22 @@ class DoubleTailAuthoredVariantsCheckTest(unittest.TestCase):
     def test_variants_pass_drc_and_lvs(self) -> None:
         pdk = pdks.load(PDK)
         root = Path(os.environ.get("TEST_UNDECLARED_OUTPUTS_DIR") or tempfile.mkdtemp())
-        for (field, change), branch in VARIANTS[PDK].items():
-            with self.subTest(variant=f"{field} {change}", branch=branch):
+        for (field, change, dummy_switches), taken in VARIANTS[PDK].items():
+            with self.subTest(
+                variant=f"{field} {change}", dummy_switches=dummy_switches
+            ):
                 p = double_tail_authored_parameters.parameters(PDK)
                 CHANGES[change](getattr(p, field), pdk.grid_nm)
-                cell = double_tail_layout(p, pdk)
+                if not dummy_switches:
+                    p.ClearField("dummy_switches")
                 block = double_tail(p, pdk)
-                name = f"{field}_{change}".replace("*", "x").replace("/", "_")
+                layout = Layout(block, pdk)
+                layout.state(*parameters_single_cuts(p))
+                graph = draw_authored(p, layout).routing.graph()
+                self.assertEqual(branches(graph), taken)
+                cell = layout.finish()
+                name = f"{field}_{change}_{dummy_switches}".replace("*", "x")
+                name = name.replace("/", "_")
                 directory = root / name
                 directory.mkdir(parents=True, exist_ok=True)
                 drawing = directory / "layout.gds"

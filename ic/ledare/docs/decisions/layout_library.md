@@ -924,10 +924,11 @@ layouts' 372 variants, 52 failed in six ways:
   once (both changes of the fingers, and twice the multiplier);
 * the mirror bank's other than four reference fingers, which it refuses
   (the same three);
-* the double tail picture's `vdd_top` landing, for which the rail leaves
-  no room (twice the fingers, widths 3/2 and 2/3 as wide);
+* the double tail picture's `vdd_top` landing, for which the rail left
+  no room before its dummy switches (twice the fingers, widths 3/2 and
+  2/3 as wide);
 * its two stages' ground straps without a proven separation, at the
-  authored construction's sizes (twice the fingers and twice the
+  authored construction's sizes then (twice the fingers and twice the
   multiplier);
 * the OTA picture's columns, under which doubled lengths of the pair or
   the load no longer line up contacts (twice the length only).
