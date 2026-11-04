@@ -525,11 +525,18 @@ post-layout shortfall would reach a parent and a chip).
 
 ## DRC and LVS
 
+**SKY130 block DRC uses the package's KLayout and own decks, while Magic
+still performs its antenna check, extraction and LVS.** The package's
+own deck now covers the rules that led Ledare to run Magic's `drc(full)`;
+the latter duplicated checks and gave Ledare a second DRC authority.
+See drc_package.md's decision 8 for the retirement. *Rejected:* keeping
+Magic DRC in block sign-off beside the package decks, where duplicate
+findings and different readings would obscure which rule a block met.
+
 **The DRC package configures each PDK's decks and its own rules; Ledare
 checks every layout with all of them.** GF180MCU's signoff deck is
-KLayout's, and Magic's deck accepted an `lvpwell` layer without deep
-n-well in an early probe, so it is not a substitute. SKY130 uses the PDK's
-KLayout deck and the package's own deck; Magic runs its antenna check.
+KLayout's. SKY130 uses the PDK's KLayout deck and the package's own deck;
+Magic runs its antenna check.
 SkyWater's own signoff deck is Calibre's, under NDA. The KLayout deck
 checks manufacturing rules (`sky130A_mr.drc`,
 front end, back end and grid), which checks their width and space (npc.1,
@@ -568,7 +575,7 @@ whose files the action keeps none of, as the PDK's
 `libs.tech/magic/check_antenna.py` does
 (`select top cell`, `expand`, `extract do local`, `extract no all`,
 `extract all`, then `antennacheck debug` and `antennacheck`), on Ledare's
-GDS, read as extraction reads it, without the DRC deck's mask hints, by
+GDS, read as extraction reads it without mask hints, by
 the repository's patched Magic, which checks each piece of a node
 (below). A violation is a piece of a gate's node, what a plane and those
 below join to its gates

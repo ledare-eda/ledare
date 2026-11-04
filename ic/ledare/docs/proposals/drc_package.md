@@ -1,22 +1,33 @@
 # Proposal: a DRC package of its own, its decks tested rule by rule
 
-Status: proposed, for the user's decisions ([Decisions](#decisions)), of
-which the user decided the package's place, `ic/drc/`, that nothing in it
-names Ledare and that Ledare's visibility enforces the direction of
-dependencies (decision 1), and that its ledger is complete, every rule of
-the PDK read (decision 11); and asked for a document per PDK of how much
-the package checks of each rule and why not ([Its ledger](#its-ledger)),
-and for Ledare's own checks and named exceptions to show its coverage
-complete, which the user decided is Ledare's to show, rule by rule, the
-package presenting the data ([What it leaves to its
-users](#what-it-leaves-to-its-users); decision 11). Ledare's rules index
-and coverage test are built with the ledger amendment; the chain's last
-MR updates the proposal's remaining status. It
-takes up [pdk_rules.md](pdk_rules.md)'s decision 3 alternative, "a
-comparison of every rule of both manuals with the open decks' code", which
-that proposal left as "A later step, if the user wants it", and proposes
-moving part of that proposal into the package ([Decisions](#decisions),
-4).
+Status: the user's words decide 1, 2, 3, 5, 6, 8, 9 and 11. Decisions
+4, 7 and 10 were built as recommended: 7 and 10 under the user's D0
+approval, and 4 through the user's D7 direction. The package's ledger,
+decks and fixtures are built through D6 and the chosen parts of D7;
+!366 built guideline decks. Ledare's rules index and coverage test are
+built in the integration chain. D8, reporting bugs upstream, is open:
+none has been sent.
+
+The user's 2026-11-03 guideline direction supersedes draft !361's DMF.5
+gating-rule approach; !361 is closed. !366 built separate guideline decks,
+labelled by purpose, with ledger kinds, purpose attributions and separate
+report totals for rules and guidelines. I5, a further chain layer, will
+separate Guidelines from rules in Ledare's sign-off table; a guideline
+is on by default and a block may decline it with a reason.
+
+The landed package steps are D0 (!350, !353, !356), D1 (!351, !355),
+D2 (!352, !354, !357), D3 (!359), D4 and GF's D7 checks (!360), GF's
+D5 fixtures (!362), SKY130's D5 fixtures (!365), and D6 (!363). The
+labelled-marker fix is !358, and decision 11's needs schema is !364.
+!365 tests 107 entries whose layers the repository's sky130A block
+layouts use, of 247 for which KLayout's deck is full or partial. Now
+238 ledger entries cite fixtures, 200 of them full; !365 found no new
+deck bugs. The index's completeness of rule IDs belongs to the package
+ledger; Ledare's test answers the remaining cases.
+
+This proposal takes up [pdk_rules.md](pdk_rules.md)'s decision 3
+alternative, "a comparison of every rule of both manuals with the open
+decks' code", and amends its index as decision 4 describes.
 
 The user, on 2026-11-02, told that some of SKY130's rules that SkyWater's
 own deck checks are coded by neither deck that Ledare runs:
@@ -1151,10 +1162,40 @@ for it.
 8. **D8, the decks' bugs reported upstream**, if the user decides to send
    them ([Decisions](#decisions), 9).
 
+The user, on 2026-11-03, gave D7's guideline direction:
+
+> I think it would be a shame to just not code it. It sounds to me like
+> it could be worth to have a separate sign-off checklist that is
+> explicitly soft guidelines, and say what the guidelines are for (if all
+> of the guidelines are for yield we could just call it yield guidelines).
+> This way, an agent who is designing an IC block can look at them and
+> make a judgement about if they want to optimize for area or whatever
+> over potential yield, or if they want to play it safe yield-wise. This
+> tradeoff cannot really be made until you get to the IC block design
+> level, where you know what your target specs and goals for the block are
+
+and then:
+
+> I like the option 2 (on by default) approach. What would make this even
+> better than how Ledare works today is to place the guideline-level
+> checks separately from the hard rules in the sign-off list. That way,
+> a bypassed "Not OK" for a rule vs a guideline is more easy to tell apart
+
+Option 2 makes a guideline on by default: a finding fails the block
+unless the block declines that guideline, with a reason. A declined
+guideline is rated Not OK with that reason in a Guidelines part of the
+sign-off table, apart from rules. !366 built the package's separate
+guideline decks, labelled by purpose; the reports count rule violations
+and guideline findings separately. DMF.5 is a partial guideline-deck
+check there, and draft !361 is closed. Ledare's sign-off change will be
+I5. This revisits pdk_rules.md's decision 5,
+which made PL.3b fail like a rule; I5 will edit that decision.
+
 ## Decisions
 
-Each with its options and the facts that bear on it, the recommended one
-first. The first is decided in part.
+Each keeps its proposed options and the facts that bore on it. On
+2026-11-02 the user decided 2, 3, 5 and 6: "The recommendations for
+decisions 2, 3, 5, 6 look good."
 
 1. **A package apart from Ledare, and where.** Its place is decided: the
    user, on 2026-11-02, "Please use ic/drc/"; and that nothing in it names
@@ -1206,6 +1247,17 @@ first. The first is decided in part.
    the other 17 staying Ledare's. *Alternative:* pdk_rules.md as decided,
    the package's ledger beside it (two lists keyed by the same IDs, each
    with a parser of the same manuals).
+   The built split is the package's complete-ID ledger and Ledare's
+   per-case coverage index. The user's D7 direction was: "Your suggestions
+   for D7 sound good, please go ahead". !360 built G1's straight-gate
+   check, G14's shape checks, G16's MIM part and G26's nearest-side
+   checks;
+   !359 built G24. G3, G16's stated areas and DFM.11 remain open. Draft
+   !361 treated DMF.5 as a gating rule; the 2026-11-03 guideline direction
+   above replaced that approach. !366 built the separate guideline decks,
+   moved PL.3b and the SH.* checks there, and added DMF.5's geometric
+   part as a guideline; !361 is closed. It also moved SKY130's m2.3c
+   there. I5 will add the separate Ledare sign-off for their findings.
 5. **Its fixtures.** *Recommended:* two per rule of its own deck, written
    with gdstk in its tests, one that breaks the rule, which only its deck
    reports, and one that meets it, which every deck passes; later (D5),
@@ -1220,6 +1272,12 @@ first. The first is decided in part.
    (fewer files, the same checks; a step may group them where a family
    shares its drawing); fixtures for its own deck alone, the PDK's decks
    trusted by the reading (what let licon.16's dead check stand).
+   The user refined this on 2026-11-02: "Yeah, it seems potentially a bit
+   weak to have just two unit tests for every rule", then "I think it
+   would make sense to use judgement per rule about how the test coverage
+   should be designed." GF's D5 fixtures landed in !362; SKY130's D5
+   landed in !365. The fixture count follows each rule's needed cases.
+   The fixed two-per-rule minimum proposed above is superseded.
 6. **Which rules its deck codes.** *Recommended:* every rule that applies
    and that no PDK deck checks in full, of what they miss alone, those
    that Ledare's layouts break or that a block's parameters or placement
@@ -1246,6 +1304,10 @@ first. The first is decided in part.
    resistor; the package's deck codes poly.9 by its words. *Alternative:*
    0.46 µm, licon.2c and npc.5 met, poly.9 read as Magic and the generic
    resistor's generator read it (0.02 µm a gap saved).
+   D0 built the 0.48 µm strips in !356. The user authorised D0's fixes:
+   "I approve merging !349 and !350, please do that and then proceed
+   with D0's other fixes". !353 built capm.10 and rc_lowpass's move, and
+   capm.6 uses the bound of 20. This records that work alone.
 8. **Magic's DRC on sky130A.** *Recommended:* retired from sign-off once
    the package's deck codes what Magic alone checks, the 30 rules in full,
    its share of the two that the decks check together, and its part of the
@@ -1255,6 +1317,11 @@ first. The first is decided in part.
    *Alternative:* Magic's DRC kept beside the package's deck (a second
    reading of the rules that costs little to run, and whose bugs and
    contact model the package's fixtures would show anyway).
+   The user confirmed on 2026-11-02: "I can confirm decision 8 already
+   now. Moving away from Magic is a good thing imo." D6 in !363 retired
+   `drc(full)` from the package's SKY130 configuration and mapped 275
+   declarations, rather than only the 30 full rules estimated above.
+   Magic still performs the antenna check, extraction and LVS.
 9. **The decks' bugs.** *Recommended:* the package patches none of the
    PDK's decks and checks what they miss; each bug that a fixture shows is
    reported to the deck's upstream project, the fixture as its reproducer,
@@ -1262,6 +1329,11 @@ first. The first is decided in part.
    sent. *Alternatives:* patched copies of the PDK's decks (Ledare's
    copies of a PDK's files, and a patch to carry through each update); no
    reports (every user of the open PDKs keeps the gaps).
+   The user decided on 2026-11-02: "I think it's worth having a specific
+   file that notes any bugs found in the process so that issues can be
+   reported upstream and not be forgotten, but don't patch existing
+   decks." That file is `ic/drc/upstream_bugs.txtpb`. Nothing has been
+   sent upstream; D8 remains open.
 10. **sky130A's MiM rules, which SkyWater publishes as N/A.** The
     periphery rules' capm section is written for capm on met2, every
     figure N/A, and errors.csv has no capm.\* check; the decks hold
@@ -1278,6 +1350,8 @@ first. The first is decided in part.
     layers, without met2 (rc_lowpass moves either way); capm's rules left
     to the decks, unread further, as N/A (no capm.10, capm.6 or capm.12,
     and the decks' figures standing without a source).
+    The same D0 authorisation quoted under decision 7 covers this work:
+    !353 built capm.10 and rc_lowpass, with capm.6 bounded at 20.
 11. **A complete ledger, and Ledare's coverage shown complete, rule by
     rule, in Ledare.** Decided: the user, on 2026-11-02, "I think it would
     also be good if the ledger in ic/drc/ is actually complete, as in
@@ -1302,6 +1376,10 @@ first. The first is decided in part.
     check in the package, with a format of a user's checks and exceptions
     (one logic for every user, where completeness can differ between
     them).
+    !364 built the ledger's strict needs: all-of requirements, any-of
+    groups, and exemption contexts outside needs. Ledare's index applies
+    those requirements to its descriptor without treating exemptions as
+    prerequisites.
 
 ## What it leaves out
 
