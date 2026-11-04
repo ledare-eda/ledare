@@ -31,7 +31,7 @@ class LibraryTest(unittest.TestCase):
         """Pin every reported place: new errors and vanished findings both fail."""
         resources = Resources.for_pdk("sky130A")
         path = (
-            Path(GDS_OVERRIDE)
+            locate(GDS_OVERRIDE)
             if GDS_OVERRIDE
             else resources.pdk_root / f"sky130A/libs.ref/{LIBRARY}/gds/{LIBRARY}.gds"
         )

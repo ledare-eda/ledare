@@ -130,7 +130,7 @@ remaining partial cases name the exact unchecked geometry, process
 scope or required annotations. Geometry checks read selected GDS
 purposes; their cases name omitted layers and datatypes.
 
-All 1,359 SKY130 and 1,175 GF readings are marked followed up. This
+All 1,364 SKY130 and 1,175 GF readings are marked followed up. This
 distinction is independent of coverage. The own-deck SKY130
 rules have breaking, meeting and context fixtures. Other verdicts
 remain source interpretations, including full ones.

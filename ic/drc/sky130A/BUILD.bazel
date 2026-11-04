@@ -9,6 +9,7 @@ package(default_visibility = ["//visibility:public"])
 exports_files([
     "decks.txtpb",
     "rules.txtpb",
+    "sweep.txtpb",
     "not_yet_read.txtpb",
     "magic_retirement.txtpb",
     "own.drc",
@@ -39,6 +40,32 @@ py_test(
         "//ic/drc:runner",
         "//tools/python:protobuf",
         "@pypi//gdstk",
+    ],
+)
+
+py_test(
+    name = "sources_test",
+    size = "medium",
+    srcs = ["//ic/drc:sources_test.py"],
+    args = [
+        "sky130A",
+        "$(rlocationpath @skywater_rules//:docs/known_issues.rst)",
+        "$(rlocationpath :rules.txtpb)",
+        "$(rlocationpath :sweep.txtpb)",
+    ],
+    data = [
+        "rules.txtpb",
+        "sweep.txtpb",
+        "@skywater_rules//:docs/known_issues.rst",
+        "@skywater_rules//:sources",
+    ],
+    main = "//ic/drc:sources_test.py",
+    deps = [
+        "//ic/drc:published_sources",
+        "//ic/drc:rules_py_pb2",
+        "//ic/drc:sweep_py_pb2",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
     ],
 )
 
@@ -879,18 +906,18 @@ py_binary(
 [
     py_test(
         name = library + "_test",
-        # Each physical top is checked independently, on one thread.
-        size = "large",
+        # HD's 442 physical tops take about 45 seconds on one thread, within
+        # Bazel's medium timeout; PR's much larger library needs large.
+        size = "medium" if library == "sky130_fd_sc_hd" else "large",
         srcs = ["library_test.py"],
         args = [
             library,
             "$(rlocationpath %s_findings.txtpb)" % library,
-        ],
-        data = [library + "_findings.txtpb"],
+        ] + (["--gds=$(rlocationpath %s)" % gds] if gds else []),
+        data = [
+            library + "_findings.txtpb",
+        ] + ([gds] if gds else []),
         main = "library_test.py",
-        # The HD archive at the same ciel revision is not pinned yet.
-        # Remove manual when integration adds it to the PDK archives.
-        tags = ["manual"] if library == "sky130_fd_sc_hd" else [],
         deps = [
             ":library_findings_py_pb2",
             "//ic/drc:resources",
@@ -899,8 +926,8 @@ py_binary(
             "@pypi//klayout",
         ],
     )
-    for library in [
-        "sky130_fd_pr",
-        "sky130_fd_sc_hd",
+    for library, gds in [
+        ("sky130_fd_pr", ""),
+        ("sky130_fd_sc_hd", "@sky130_hd_cells//:sky130A/libs.ref/sky130_fd_sc_hd/gds/sky130_fd_sc_hd.gds"),
     ]
 ]

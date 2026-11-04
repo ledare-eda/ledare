@@ -1,7 +1,7 @@
 pdk: "sky130A"
 manual: "google/skywater-pdk"
 revision: "7198cf64"
-scope: "601 periphery-table records, 266 additional exact errors.csv names, 482 criteria, device-usage, HV, extraction, antenna and keyword-sweep requirements, and 10 tech-file-only Magic declarations. Source readings are distinct from fixture proof; no unread periphery records remain."
+scope: "601 periphery-table records, 266 additional exact errors.csv names, 482 criteria, device-usage, HV, extraction, antenna and keyword-sweep requirements, 5 distinct combined-periphery renderings, and 10 tech-file-only Magic declarations. Source readings are distinct from fixture proof; no unread periphery records remain."
 decks {
   configuration {
     id: "klayout_drc"
@@ -46546,7 +46546,7 @@ rules {
 }
 rules {
   key: "docs/rules/hv.rst:requirement line 19"
-  source { file: "docs/rules/hv.rst" place: "requirement line 19" }
+  source { file: "docs/rules/hv.rst" place: "requirement lines 19-20" }
   section: "HV methodology"
   words: "These voltages are not operating voltages, but points of failure. They should not be exceeded in any circuit at any time."
   coverage: none
@@ -46661,7 +46661,7 @@ rules {
 }
 rules {
   key: "docs/rules/hv.rst:requirement line 43"
-  source { file: "docs/rules/hv.rst" place: "requirement line 43" }
+  source { file: "docs/rules/hv.rst" place: "requirement lines 43-44" }
   section: "HV methodology"
   words: "Parasitic Isolation Field Leakage HV poly is prohibited from forming gates with adjacent hv diffusions, and from crossing well boundaries."
   coverage: none
@@ -47021,7 +47021,7 @@ rules {
 }
 rules {
   key: "docs/rules/hv.rst:requirement line 199"
-  source { file: "docs/rules/hv.rst" place: "requirement line 199" }
+  source { file: "docs/rules/hv.rst" place: "requirement lines 199-200" }
   section: "HV methodology"
   words: "Parasitic Isolation Field Leakage Poly from a drain extended device is prohibited from forming gates with adjacent hv diffusions."
   coverage: none
@@ -51486,7 +51486,7 @@ rules {
   key: "docs/rules/antenna.rst:antenna device LVS convention line 32"
   source {
     file: "docs/rules/antenna.rst"
-    place: "antenna device LVS convention line 32"
+    place: "antenna device LVS convention lines 32-34"
   }
   section: "rules"
   words: "These devices are not subject to LVS check and must not be reported in the schematic."
@@ -51522,7 +51522,7 @@ rules {
 }
 rules {
   key: "docs/rules/hv.rst:requirement line 28"
-  source { file: "docs/rules/hv.rst" place: "requirement line 28" }
+  source { file: "docs/rules/hv.rst" place: "requirement lines 28-29" }
   section: "HV methodology"
   words: "These voltages are not operating voltages, but points of failure. They should not be exceeded in any circuit at any time."
   coverage: none
@@ -54864,4 +54864,173 @@ rules {
   fixtures: "sky130A/own_magic_extra_test.py::test_magic_only_intervals"
   interpretation: "Tech-file declaration held as a geometric check; this row does not claim any broader unpublished rule."
   decks { deck: "guidelines" coverage: none }
+}
+
+rules {
+  key: "docs/rules/periphery/periphery.csv:CSV record 75"
+  source { file: "docs/rules/periphery/periphery.csv" place: "CSV record 75" }
+  section: "flags"
+  words: "IR drop check compering Al database and slotted Cu database for the same product (2 gds files) must be clean"
+  flags: "Cu"
+  coverage: not_applicable
+  decks {
+    deck: "klayout_drc"
+    coverage: none
+    missing: "This deck reads one GDS; it does not compare Al and slotted Cu databases."
+  }
+  decks {
+    deck: "magic_antenna"
+    coverage: none
+    missing: "The antenna check does not compare Al and slotted Cu databases."
+  }
+  decks { deck: "own" coverage: not_applicable }
+  decks { deck: "guidelines" coverage: none }
+  needs {
+    none_required_because: "The comparison requires two complete GDS databases rather than a particular drawn layer."
+  }
+  reading { confidence: high followed_up: true }
+  not_applicable_because: "This Cu-flow comparison does not apply to the pinned aluminium sky130A back end."
+}
+
+rules {
+  key: "docs/rules/periphery/periphery.csv:CSV record 1162"
+  source { file: "docs/rules/periphery/periphery.csv" place: "CSV record 1162" }
+  section: "mf"
+  words: "For SKY130D* and SKY130TM* CADflow use MM2 for Metal Fuse"
+  coverage: not_applicable
+  decks {
+    deck: "klayout_drc"
+    coverage: none
+    missing: "No configured DRC predicate verifies the named CAD-flow selection."
+  }
+  decks {
+    deck: "magic_antenna"
+    coverage: none
+    missing: "The antenna check does not verify fuse-metal selection."
+  }
+  decks { deck: "own" coverage: not_applicable }
+  decks { deck: "guidelines" coverage: none }
+  needs {
+    device_classes: "metal fuse"
+    scope: "The named two-metal CAD flows differ from this five-metal variant."
+  }
+  reading { confidence: high followed_up: true }
+  not_applicable_because: "The pinned sky130A variant uses the five-metal MM4 fuse mapping, not a SKY130D* or SKY130TM* CAD flow."
+  interpretation: "The same CAD-flow note appears in periphery-rules.rst near line 3080."
+}
+
+rules {
+  key: "docs/rules/periphery/periphery.csv:CSV record 1163"
+  source { file: "docs/rules/periphery/periphery.csv" place: "CSV record 1163" }
+  section: "mf"
+  words: "For SP8P*/SKY130P* (PLM) CADflow use MM4 for Metal Fuse"
+  coverage: none
+  decks {
+    deck: "klayout_drc"
+    coverage: none
+    missing: "No configured DRC predicate verifies the fuse-metal selection."
+  }
+  decks {
+    deck: "magic_antenna"
+    coverage: none
+    missing: "The antenna check does not verify fuse-metal selection."
+  }
+  decks {
+    deck: "own"
+    coverage: none
+    missing: "The own deck implements geometric gap predicates, not fuse-metal selection."
+  }
+  cases {
+    name: "fuse_metal"
+    reason: not_coded
+    words: "No configured deck establishes that a metal fuse uses MM4 in this five-metal flow."
+  }
+  decks { deck: "guidelines" coverage: none }
+  needs {
+    layers { name: "met4" layer: 71 datatype: 20 }
+    layers { name: "met4.fuse" layer: 71 datatype: 17 }
+    device_classes: "metal fuse"
+    scope: "The same five-metal mapping is used by the existing mf rule readings."
+  }
+  reading { confidence: high followed_up: true }
+  interpretation: "The same CAD-flow note appears in periphery-rules.rst near line 3082."
+}
+
+rules {
+  key: "docs/rules/periphery/periphery.csv:CSV record 1241"
+  source { file: "docs/rules/periphery/periphery.csv" place: "CSV record 1241" }
+  section: "hvnwell"
+  words: "Function: Defines rules for HV nwell; All nwell connected to voltages greater than 1.8V must be enclosed by hvi; Nets connected to LV nwell or nwell overlapping hvi but connected to LV voltages (i.e 1.8V) should be tagged \"lv_net\" using text.dg; This tag should be only on Li layer"
+  coverage: none
+  decks {
+    deck: "klayout_drc"
+    coverage: none
+    missing: "No configured DRC predicate checks operating voltage, the lv_net tag, or its placement on Li."
+  }
+  decks {
+    deck: "magic_antenna"
+    coverage: none
+    missing: "The antenna check does not classify LV nwell nets or validate the lv_net tag."
+  }
+  decks {
+    deck: "own"
+    coverage: none
+    missing: "The own deck implements geometric gap predicates, not net-voltage tagging."
+  }
+  cases {
+    name: "voltage_tag"
+    reason: needs_annotations
+    words: "Classifying nwell nets by operating voltage needs annotations that no configured deck receives."
+  }
+  cases {
+    name: "li_only_tag"
+    reason: not_coded
+    words: "No configured deck enforces the stated lv_net text tag or its Li-only placement."
+  }
+  decks { deck: "guidelines" coverage: none }
+  needs {
+    layers { name: "nwell" layer: 64 datatype: 20 }
+    layers { name: "hvi" layer: 75 datatype: 20 }
+    layers { name: "li" layer: 67 datatype: 20 }
+    layers { name: "text" layer: 83 datatype: 44 }
+    scope: "The quoted voltage conditions govern when the lv_net text tag is needed."
+  }
+  reading { confidence: high followed_up: true }
+  interpretation: "Unlike the RST function reading, this combined CSV row also requires an lv_net tag on Li; no configured deck checks that addition."
+}
+
+rules {
+  key: "docs/rules/periphery/periphery.csv:CSV record 1499"
+  source { file: "docs/rules/periphery/periphery.csv" place: "CSV record 1499" }
+  section: "hv"
+  words: "High voltage rule apply for an operating voltage range of 5.5 - 12V; Nodes switching between 0 to 5.5V do not need to follow these rules"
+  coverage: none
+  decks {
+    deck: "klayout_drc"
+    coverage: none
+    missing: "The DRC reads shapes but no operating or switching voltages to apply this scope and exemption."
+  }
+  decks {
+    deck: "magic_antenna"
+    coverage: none
+    missing: "The antenna check does not classify nodes by operating voltage."
+  }
+  decks {
+    deck: "own"
+    coverage: none
+    missing: "The own deck has no operating-voltage annotations."
+  }
+  cases {
+    name: "voltage_scope"
+    reason: needs_annotations
+    words: "The 5.5 to 12 V scope and the 0 to 5.5 V switching exemption require net-voltage annotations that no configured deck consumes."
+  }
+  decks { deck: "guidelines" coverage: none }
+  needs {
+    layers { name: "diff:hv" layer: 65 datatype: 8 }
+    layers { name: "hvi" layer: 75 datatype: 20 }
+    scope: "This note governs applicability of the high-voltage rules, including their switching-node exemption."
+  }
+  reading { confidence: high followed_up: true }
+  interpretation: "The same voltage-scope note appears in periphery-rules.rst near line 3766."
 }

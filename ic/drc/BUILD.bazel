@@ -10,6 +10,7 @@ package(default_visibility = ["//visibility:public"])
 exports_files([
     "defs.bzl",
     "rules_test.py",
+    "sources_test.py",
 ])
 
 filegroup(
@@ -76,6 +77,30 @@ proto_library(
 py_proto_library(
     name = "magic_retirement_py_pb2",
     deps = [":magic_retirement_proto"],
+)
+
+proto_library(
+    name = "sweep_proto",
+    srcs = ["sweep.proto"],
+)
+
+py_proto_library(
+    name = "sweep_py_pb2",
+    deps = [":sweep_proto"],
+)
+
+py_library(
+    name = "source_rows",
+    srcs = ["source_rows.py"],
+)
+
+py_library(
+    name = "published_sources",
+    srcs = [
+        "gf_sources.py",
+        "sky_sources.py",
+    ],
+    deps = [":source_rows"],
 )
 
 # Ask Bazel for apparent-repository runfile paths instead of guessing the
