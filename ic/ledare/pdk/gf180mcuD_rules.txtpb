@@ -2567,7 +2567,12 @@ rules {
   ledger_case {
     key: "13_Nwell31.csv:5:NW.2a"
     name: "unchecked_geometry"
-    not_yet: "D11"
+    whole {
+      absent {
+        reason: "Ledare's descriptor cannot draw YMTP_MK (86/17)."
+        layers { name: "YMTP_MK" gds_layer: 86 gds_datatype: 17 }
+      }
+    }
   }
 }
 rules {
@@ -2618,7 +2623,13 @@ rules {
   ledger_case {
     key: "14_COMP33_1.csv:14:DF.4d"
     name: "unchecked_geometry"
-    not_yet: "D11"
+    whole {
+      absent {
+        reason: "Ledare's descriptor cannot draw YMTP_MK (86/17), NEO_EE_MK (88/17)."
+        layers { name: "YMTP_MK" gds_layer: 86 gds_datatype: 17 }
+        layers { name: "NEO_EE_MK" gds_layer: 88 gds_datatype: 17 }
+      }
+    }
   }
 }
 
@@ -2665,7 +2676,14 @@ rules {
   ledger_case {
     key: "16_Poly2_42.csv:9:PL.5a"
     name: "unchecked_geometry"
-    not_yet: "D11"
+    whole {
+      absent {
+        reason: "Ledare's descriptor cannot draw OTP_MK (173/5), YMTP_MK (86/17), SRAMCORE (108/5)."
+        layers { name: "OTP_MK" gds_layer: 173 gds_datatype: 5 }
+        layers { name: "YMTP_MK" gds_layer: 86 gds_datatype: 17 }
+        layers { name: "SRAMCORE" gds_layer: 108 gds_datatype: 5 }
+      }
+    }
   }
 }
 rules {
@@ -2674,7 +2692,14 @@ rules {
   ledger_case {
     key: "16_Poly2_42.csv:10:PL.5b"
     name: "unchecked_geometry"
-    not_yet: "D11"
+    whole {
+      absent {
+        reason: "Ledare's descriptor cannot draw OTP_MK (173/5), YMTP_MK (86/17), SRAMCORE (108/5)."
+        layers { name: "OTP_MK" gds_layer: 173 gds_datatype: 5 }
+        layers { name: "YMTP_MK" gds_layer: 86 gds_datatype: 17 }
+        layers { name: "SRAMCORE" gds_layer: 108 gds_datatype: 5 }
+      }
+    }
   }
 }
 
@@ -8185,7 +8210,12 @@ rules {
   ledger_case {
     key: "08_Topological_Truth_Table15.csv:38:prose"
     name: "unchecked_geometry"
-    not_yet: "D11"
+    whole {
+      absent {
+        reason: "Ledare's descriptor cannot draw nplus_u."
+        classes: "nplus_u"
+      }
+    }
   }
 }
 rules {
@@ -8194,7 +8224,12 @@ rules {
   ledger_case {
     key: "08_Topological_Truth_Table15.csv:39:prose"
     name: "unchecked_geometry"
-    not_yet: "D11"
+    whole {
+      absent {
+        reason: "Ledare's descriptor cannot draw pplus_u."
+        classes: "pplus_u"
+      }
+    }
   }
 }
 rules {
@@ -8203,7 +8238,12 @@ rules {
   ledger_case {
     key: "08_Topological_Truth_Table15.csv:40:prose"
     name: "unchecked_geometry"
-    not_yet: "D11"
+    whole {
+      absent {
+        reason: "Ledare's descriptor cannot draw nplus_s."
+        classes: "nplus_s"
+      }
+    }
   }
 }
 rules {
@@ -8212,7 +8252,12 @@ rules {
   ledger_case {
     key: "08_Topological_Truth_Table15.csv:41:prose"
     name: "unchecked_geometry"
-    not_yet: "D11"
+    whole {
+      absent {
+        reason: "Ledare's descriptor cannot draw pplus_s."
+        classes: "pplus_s"
+      }
+    }
   }
 }
 rules {
@@ -8277,7 +8322,12 @@ rules {
   ledger_case {
     key: "08_Topological_Truth_Table15.csv:46:prose"
     name: "unchecked_geometry"
-    not_yet: "D11"
+    whole {
+      absent {
+        reason: "Ledare's descriptor cannot draw npolyf_u."
+        classes: "npolyf_u"
+      }
+    }
   }
 }
 rules {
@@ -8295,7 +8345,12 @@ rules {
   ledger_case {
     key: "08_Topological_Truth_Table15.csv:48:prose"
     name: "unchecked_geometry"
-    not_yet: "D11"
+    whole {
+      absent {
+        reason: "Ledare's descriptor cannot draw ppolyf_s."
+        classes: "ppolyf_s"
+      }
+    }
   }
 }
 rules {
@@ -8304,9 +8359,19 @@ rules {
   ledger_case {
     key: "08_Topological_Truth_Table15.csv:49:prose"
     name: "unchecked_geometry"
-    not_yet: "D11"
+    whole {
+      absent {
+        reason: "Ledare's descriptor cannot draw npolyf_s."
+        classes: "npolyf_s"
+      }
+    }
   }
 }
+# The 1K, 2K and 3K HRS rows (:50, :52, :54) give one layer pattern.
+# The pinned LVS deck tells the three classes apart by its POLY_RES
+# option (res_extraction.lvs; variant D's is 1K, run_lvs.py), not by a
+# layer. Only the class does, so all three wait for G27, which reads
+# Ledare's LVS against the truth table.
 rules {
   id: "08_Topological_Truth_Table15.csv:50:prose"
   source: "08_Topological_Truth_Table15.csv:50:prose"
@@ -8336,7 +8401,7 @@ rules {
   ledger_case {
     key: "08_Topological_Truth_Table15.csv:52:prose"
     name: "unchecked_geometry"
-    not_yet: "D11"
+    not_yet: "G27"
   }
 }
 rules {
@@ -8359,7 +8424,7 @@ rules {
   ledger_case {
     key: "08_Topological_Truth_Table15.csv:54:prose"
     name: "unchecked_geometry"
-    not_yet: "D11"
+    not_yet: "G27"
   }
 }
 rules {
@@ -8382,7 +8447,12 @@ rules {
   ledger_case {
     key: "08_Topological_Truth_Table15.csv:56:prose"
     name: "unchecked_geometry"
-    not_yet: "D11"
+    whole {
+      absent {
+        reason: "Ledare's descriptor cannot draw nwell."
+        classes: "nwell"
+      }
+    }
   }
 }
 rules {
@@ -10901,7 +10971,16 @@ rules {
   ledger_case {
     key: "drm_04_1.rst:32:prose"
     name: "unchecked_geometry"
-    not_yet: "D11"
+    whole {
+      absent {
+        reason: "Ledare's descriptor cannot draw a metal resistor: rm1, rm2, rm3, rm4 or tm11k."
+        classes: "rm1"
+        classes: "rm2"
+        classes: "rm3"
+        classes: "rm4"
+        classes: "tm11k"
+      }
+    }
   }
 }
 rules {
@@ -10910,7 +10989,12 @@ rules {
   ledger_case {
     key: "drm_04_1.rst:34:prose"
     name: "unchecked_geometry"
-    not_yet: "D11"
+    whole {
+      absent {
+        reason: "Ledare's descriptor cannot draw an OTP cell."
+        classes: "OTP cell"
+      }
+    }
   }
 }
 rules {
@@ -10919,7 +11003,13 @@ rules {
   ledger_case {
     key: "drm_04_1.rst:36:prose"
     name: "unchecked_geometry"
-    not_yet: "D11"
+    whole {
+      absent {
+        reason: "Ledare's descriptor cannot draw YMTP_MK (86/17), MCELL_FEOL_MK (11/17)."
+        layers { name: "YMTP_MK" gds_layer: 86 gds_datatype: 17 }
+        layers { name: "MCELL_FEOL_MK" gds_layer: 11 gds_datatype: 17 }
+      }
+    }
   }
 }
 rules {
@@ -11167,7 +11257,12 @@ rules {
   ledger_case {
     key: "drm_07_05.rst:4:prose"
     name: "unchecked_geometry"
-    not_yet: "D11"
+    whole {
+      absent {
+        reason: "Ledare's descriptor cannot draw nwell."
+        classes: "nwell"
+      }
+    }
   }
 }
 rules {
@@ -11434,7 +11529,12 @@ rules {
   ledger_case {
     key: "drm_10_13.rst:4:prose"
     name: "unchecked_geometry"
-    not_yet: "D11"
+    whole {
+      absent {
+        reason: "Ledare's descriptor cannot draw YMTP_MK (86/17)."
+        layers { name: "YMTP_MK" gds_layer: 86 gds_datatype: 17 }
+      }
+    }
   }
 }
 rules {
@@ -11984,7 +12084,12 @@ rules {
   ledger_case {
     key: "drm_14_3_4.rst:6:prose"
     name: "unchecked_geometry"
-    not_yet: "D11"
+    whole {
+      absent {
+        reason: "Ledare's descriptor cannot draw Dualgate (55/0)."
+        layers { name: "Dualgate" gds_layer: 55 gds_datatype: 0 }
+      }
+    }
   }
 }
 rules {
@@ -11993,7 +12098,12 @@ rules {
   ledger_case {
     key: "drm_14_3_4.rst:8:prose"
     name: "unchecked_geometry"
-    not_yet: "D11"
+    whole {
+      absent {
+        reason: "Ledare's descriptor cannot draw Dualgate (55/0)."
+        layers { name: "Dualgate" gds_layer: 55 gds_datatype: 0 }
+      }
+    }
   }
 }
 rules {
@@ -12359,7 +12469,21 @@ rules {
   ledger_case {
     key: "drm_10_6_1.rst:24:prose"
     name: "unchecked_geometry"
-    not_yet: "D11"
+    whole {
+      absent {
+        reason: "Ledare's descriptor cannot draw npn_00p54x02p00, npn_00p54x04p00, npn_00p54x08p00, npn_00p54x16p00, npn_05p00x05p00, npn_10p00x10p00, pnp_05p00x00p42, pnp_05p00x05p00, pnp_10p00x00p42, pnp_10p00x10p00."
+        classes: "npn_00p54x02p00"
+        classes: "npn_00p54x04p00"
+        classes: "npn_00p54x08p00"
+        classes: "npn_00p54x16p00"
+        classes: "npn_05p00x05p00"
+        classes: "npn_10p00x10p00"
+        classes: "pnp_05p00x00p42"
+        classes: "pnp_05p00x05p00"
+        classes: "pnp_10p00x00p42"
+        classes: "pnp_10p00x10p00"
+      }
+    }
   }
 }
 rules {
@@ -14751,7 +14875,10 @@ rules {
   source: "drm_14_3_4.rst:6:prose"
   words: "1. Place HVNMOS and HVPMOS as far apart as possible with double guard ring."
   whole {
-    unchecked: "Doesn\'t apply yet: high-voltage devices are the 5 and 6 V devices under Dualgate (55/0), which the descriptor\'s layout doesn\'t have, so no block draws one; its thick_oxide class has no layout. The ledger\'s needs don\'t name Dualgate, so the index can\'t answer it absent. The separate ledger case tracks that missing need."
+    absent {
+      reason: "Ledare's descriptor cannot draw Dualgate (55/0)."
+      layers { name: "Dualgate" gds_layer: 55 gds_datatype: 0 }
+    }
   }
   source_quote: "1. Place HVNMOS and HVPMOS as far apart as possible with double guard ring."
   purposes {
@@ -14765,7 +14892,10 @@ rules {
   source: "drm_14_3_4.rst:8:prose"
   words: "2. Place double guard ring (substrate tap connected to VSS and Nwell connected to VDD) between High Voltage and low voltage (or medium voltage) devices."
   whole {
-    unchecked: "Doesn\'t apply yet: high-voltage devices are the 5 and 6 V devices under Dualgate (55/0), which the descriptor\'s layout doesn\'t have, so no block draws one; its thick_oxide class has no layout. The ledger\'s needs don\'t name Dualgate, so the index can\'t answer it absent. The separate ledger case tracks that missing need."
+    absent {
+      reason: "Ledare's descriptor cannot draw Dualgate (55/0)."
+      layers { name: "Dualgate" gds_layer: 55 gds_datatype: 0 }
+    }
   }
   source_quote: "2. Place double guard ring (substrate tap connected to VSS and Nwell connected to VDD) between High Voltage and low voltage (or medium voltage) devices."
   purposes {
@@ -14986,7 +15116,19 @@ rules {
   source: "drm_10_6_1.rst:24:prose"
   words: "Two BJT transistors (NPNs or PNPs) of same type (same operating voltage and process layers) required to be matched in electrical characteristics: (E: Emitter, B: Base, C: Collector)."
   whole {
-    unchecked: "Doesn\'t apply yet: the descriptor has no BJT class (the pinned library\'s npn_* and pnp_* cells), so no block draws a pair of them. The ledger\'s needs name a scope in words alone, so the index can\'t answer it absent. The separate ledger case tracks the missing classes."
+    absent {
+      reason: "Ledare's descriptor cannot draw npn_00p54x02p00, npn_00p54x04p00, npn_00p54x08p00, npn_00p54x16p00, npn_05p00x05p00, npn_10p00x10p00, pnp_05p00x00p42, pnp_05p00x05p00, pnp_10p00x00p42, pnp_10p00x10p00."
+      classes: "npn_00p54x02p00"
+      classes: "npn_00p54x04p00"
+      classes: "npn_00p54x08p00"
+      classes: "npn_00p54x16p00"
+      classes: "npn_05p00x05p00"
+      classes: "npn_10p00x10p00"
+      classes: "pnp_05p00x00p42"
+      classes: "pnp_05p00x05p00"
+      classes: "pnp_10p00x00p42"
+      classes: "pnp_10p00x10p00"
+    }
   }
   source_quote: "Two BJT transistors (NPNs or PNPs) of same type (same operating voltage and process layers) required to be matched in electrical characteristics: (E: Emitter, B: Base, C: Collector)."
   purposes {

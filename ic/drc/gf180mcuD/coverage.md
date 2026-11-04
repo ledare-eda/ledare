@@ -12178,6 +12178,8 @@ All required layers: Nwell (21/0), RES_MK (110/5).
 
 All required areas: Nwell resistors.
 
+All required device classes: nwell.
+
 #### 10.3 required Resistor marking; lines 4-4
 
 Entry: drm_10_03.rst:4:prose.
@@ -13647,6 +13649,8 @@ All required layers: COMP (22/0), Nplus (32/0), SAB (49/0), RES_MK
 
 All required areas: N+ Diffusion Unsalicided Rs (Outside DNWELL).
 
+All required device classes: nplus_u.
+
 Exemption contexts: inside DNWELL.
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
@@ -13692,6 +13696,8 @@ All required layers: COMP (22/0), Pplus (31/0), SAB (49/0), RES_MK
 (110/5), Nwell (21/0).
 
 All required areas: P+ Diffusion Unsalicided Rs (Outside DNWELL).
+
+All required device classes: pplus_u.
 
 Exemption contexts: inside DNWELL.
 
@@ -13739,6 +13745,8 @@ All required layers: COMP (22/0), Nplus (32/0), RES_MK (110/5).
 
 All required areas: N+ Diffusion Salicided Rs (Outside DNWELL).
 
+All required device classes: nplus_s.
+
 Exemption contexts: inside DNWELL.
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
@@ -13784,6 +13792,8 @@ All required layers: COMP (22/0), Pplus (31/0), RES_MK (110/5), Nwell
 (21/0).
 
 All required areas: P+ Diffusion Salicided Rs (Outside DNWELL).
+
+All required device classes: pplus_s.
 
 Exemption contexts: inside DNWELL.
 
@@ -14006,6 +14016,8 @@ All required layers: COMP (22/0), Nplus (32/0), RES_MK (110/5), Nwell
 (21/0).
 
 All required areas: Nwell (under STI).
+
+All required device classes: nwell.
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
@@ -16690,6 +16702,10 @@ Case unchecked_geometry (not_coded): Both LV and MV spacing results inside
 YMTP_MK are discarded. Y.NW.2b replaces only different-potential spacing;
 no YMTP equal-potential replacement check exists.
 
+Case unchecked_geometry needs, beyond the entry's needs below:
+
+- All required layers: YMTP_MK (86/17).
+
 All required layers: Nwell (21/0).
 
 Exemption contexts: inside DNWELL.
@@ -16792,6 +16808,10 @@ Case unchecked_geometry (not_coded): Y.DF.4d allows the YMTP overlap
 exception. NEO_EE_MK replaces DF.4d only in its published 3.3 V column,
 but the MV baseline also removes this mark; MV NeoEE-marked NCOMP has no
 0.16 um overlap check.
+
+Case unchecked_geometry needs, beyond the entry's needs below:
+
+- At least one of: YMTP_MK (86/17), NEO_EE_MK (88/17).
 
 All required layers: COMP (22/0), Nplus (32/0), Nwell (21/0).
 
@@ -16985,6 +17005,10 @@ on whole Poly2 polygons: an interconnect crossing a SRAM boundary is
 dropped whole, including its ordinary-region part and spacing to external
 COMP.
 
+Case unchecked_geometry needs, beyond the entry's needs below:
+
+- At least one of: OTP_MK (173/5), YMTP_MK (86/17), SRAMCORE (108/5).
+
 All required layers: COMP (22/0), Poly2 (30/0).
 
 Interpretation: All Poly2 against all COMP; same code as PL.5b. The
@@ -17044,6 +17068,10 @@ have their own space figures. The ordinary MV input uses outside(sramcore)
 on whole Poly2 polygons: an interconnect crossing a SRAM boundary is
 dropped whole, including its ordinary-region part and spacing to external
 COMP.
+
+Case unchecked_geometry needs, beyond the entry's needs below:
+
+- At least one of: OTP_MK (173/5), YMTP_MK (86/17), SRAMCORE (108/5).
 
 All required layers: COMP (22/0), Poly2 (30/0).
 
@@ -23712,6 +23740,8 @@ this PDK update.
 
 All required areas: scope of the specified drawn/marking layers.
 
+At least one of: YMTP_MK (86/17), MCELL_FEOL_MK (11/17).
+
 #### 9.0 pad stack and assembly constraints; lines 4-4
 
 Entry: drm_09.rst:4:prose.
@@ -23874,6 +23904,8 @@ Deck guidelines: none.
 Case unchecked_geometry (needs_annotations): No intended-cell/type
 annotation establishes that YMTP_MK is restricted to YMTP cells; the
 marker simply changes selected geometry checks.
+
+All required layers: YMTP_MK (86/17).
 
 All required areas: YMTP cells.
 
@@ -31516,6 +31548,8 @@ All required layers: Poly2 (30/0), Nplus (32/0), SAB (49/0), RES_MK
 
 All required areas: N+ Poly Unsalicided Rs.
 
+All required device classes: npolyf_u.
+
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
 constrained column and does not infer a device merely from a missing
@@ -31595,6 +31629,8 @@ All required layers: Poly2 (30/0), Pplus (31/0), RES_MK (110/5).
 
 All required areas: P+ Poly Salicided Rs.
 
+All required device classes: ppolyf_s.
+
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
 constrained column and does not infer a device merely from a missing
@@ -31633,6 +31669,8 @@ recognition/LVS.
 All required layers: Poly2 (30/0), Nplus (32/0), RES_MK (110/5).
 
 All required areas: N+ Poly Salicided Rs.
+
+All required device classes: npolyf_s.
 
 Interpretation: The table defines 0 as must not touch and 1 as enclose or
 match. X is explicitly electrically irrelevant. The entry preserves every
@@ -32262,7 +32300,7 @@ Deck guidelines: none.
 Case unchecked_geometry (other_check): No check requires Metal1_Res
 through Metal5_Res on metal resistors; the markings are for LVS.
 
-All required areas: scope of the specified drawn/marking layers.
+At least one of: rm1, rm2, rm3, rm4, tm11k.
 
 #### note 12 OTP mark; lines 34-34
 
@@ -32286,7 +32324,7 @@ Deck guidelines: none.
 Case unchecked_geometry (other_check): OTP-specific checks select existing
 OTP_MK. No check identifies an intended OTP cell lacking its mark.
 
-All required areas: scope of the specified drawn/marking layers.
+All required device classes: OTP cell.
 
 #### note NMOS substrate and generated LVPWELL; lines 12-13
 
@@ -40410,6 +40448,10 @@ checked.
 
 All required areas: matched device identities.
 
+At least one of: npn_00p54x02p00, npn_00p54x04p00, npn_00p54x08p00,
+npn_00p54x16p00, npn_05p00x05p00, npn_10p00x10p00, pnp_05p00x00p42,
+pnp_05p00x05p00, pnp_10p00x00p42, pnp_10p00x10p00.
+
 #### 10.6.1(3) identical matched capacitor; lines 33-33
 
 Entry: drm_10_6_1.rst:33:prose.
@@ -43642,7 +43684,7 @@ relative-placement, guard-ring, contact-maximization or width preference;
 supplies and body-bias intent are not provided.
 
 All required layers: Nwell (21/0), COMP (22/0), Contact (33/0), Metal1
-(34/0).
+(34/0), Dualgate (55/0).
 
 All required areas: HV/LV latch-up prevention.
 
@@ -43679,7 +43721,7 @@ relative-placement, guard-ring, contact-maximization or width preference;
 supplies and body-bias intent are not provided.
 
 All required layers: Nwell (21/0), COMP (22/0), Contact (33/0), Metal1
-(34/0).
+(34/0), Dualgate (55/0).
 
 All required areas: HV/LV latch-up prevention.
 

@@ -148,7 +148,10 @@ rules {
   source: "p026-difftap_dotdash.csv:15"
   words: "\"ESD_nwell_tap is considered shorted to the abutting diff\""
   whole {
-    unchecked: "Doesn\'t apply yet: an ESD_nwell_tap is an n+ tap in an n-well ringed by n+ diffusion inside areaid.ed (81/19) (layers, Table C3), which the descriptor\'s layout doesn\'t have. The ledger\'s needs name diff, tap and nwell alone, so the index can\'t answer it absent. The separate ledger case tracks the missing areaid.ed need."
+    absent {
+      reason: "Ledare's descriptor cannot draw areaid.ed (81/19)."
+      layers { name: "areaid.ed" gds_layer: 81 gds_datatype: 19 }
+    }
   }
   source_quote: "ESD_nwell_tap is considered shorted to the abutting diff"
   purposes {
@@ -1991,7 +1994,12 @@ rules {
   ledger_case {
     key: "p025-ncm_dotdash.csv:8"
     name: "requirement"
-    not_yet: "D11"
+    whole {
+      absent {
+        reason: "Ledare's descriptor cannot draw areaid.ed (81/19)."
+        layers { name: "areaid.ed" gds_layer: 81 gds_datatype: 19 }
+      }
+    }
   }
 }
 rules {
@@ -2078,7 +2086,12 @@ rules {
   ledger_case {
     key: "p026-difftap_dotdash.csv:15"
     name: "published_guidance"
-    not_yet: "D11"
+    whole {
+      absent {
+        reason: "Ledare's descriptor cannot draw areaid.ed (81/19)."
+        layers { name: "areaid.ed" gds_layer: 81 gds_datatype: 19 }
+      }
+    }
   }
 }
 rules {
@@ -2101,7 +2114,12 @@ rules {
   ledger_case {
     key: "p027-tunm_dotdash.csv:5"
     name: "requirement"
-    not_yet: "D11"
+    whole {
+      absent {
+        reason: "Ledare's descriptor cannot draw tunm (80/20)."
+        layers { name: "tunm" gds_layer: 80 gds_datatype: 20 }
+      }
+    }
   }
 }
 rules {
@@ -2180,7 +2198,6 @@ rules {
         classes: "sky130_fd_pr__nfet_20v0_nvt"
         classes: "sky130_fd_pr__nfet_20v0_zvt"
         classes: "sky130_fd_pr__nfet_extenddrain"
-        classes: "sky130_fd_pr__nfet_g11v0d16v0"
         classes: "sky130_fd_pr__nfet_g5v0d16v0"
         classes: "sky130_fd_pr__pfet_01v8_hvt"
         classes: "sky130_fd_pr__pfet_01v8_lvt"
@@ -3623,7 +3640,12 @@ rules {
   ledger_case {
     key: "p047-hvnwell_dotdash.csv:4"
     name: "requirement"
-    not_yet: "D11"
+    whole {
+      absent {
+        reason: "Ledare's descriptor cannot draw hvi (75/20)."
+        layers { name: "hvi" gds_layer: 75 gds_datatype: 20 }
+      }
+    }
   }
 }
 rules {
@@ -5284,7 +5306,6 @@ rules {
         classes: "sky130_fd_pr__nfet_20v0_nvt"
         classes: "sky130_fd_pr__nfet_20v0_zvt"
         classes: "sky130_fd_pr__nfet_extenddrain"
-        classes: "sky130_fd_pr__nfet_g11v0d16v0"
         classes: "sky130_fd_pr__nfet_g5v0d16v0"
         classes: "sky130_fd_pr__pfet_01v8_hvt"
         classes: "sky130_fd_pr__pfet_01v8_lvt"
@@ -5320,7 +5341,6 @@ rules {
         classes: "sky130_fd_pr__nfet_20v0_nvt"
         classes: "sky130_fd_pr__nfet_20v0_zvt"
         classes: "sky130_fd_pr__nfet_extenddrain"
-        classes: "sky130_fd_pr__nfet_g11v0d16v0"
         classes: "sky130_fd_pr__nfet_g5v0d16v0"
         classes: "sky130_fd_pr__pfet_01v8_hvt"
         classes: "sky130_fd_pr__pfet_01v8_lvt"
@@ -5386,104 +5406,6 @@ rules {
       absent {
         reason: "The descriptor does not draw this marker or device kind."
         layers { name: "areaid.ce" gds_layer: 81 gds_datatype: 2 }
-      }
-    }
-  }
-}
-rules {
-  id: "viatop.1"
-  source: "errors.csv:viatop.1"
-  ledger_case {
-    key: "errors.csv:viatop.1"
-    name: "unchecked_scope"
-    whole {
-      absent {
-        reason: "The descriptor does not draw this marker or device kind."
-        layers { name: "viatop" gds_layer: 72 gds_datatype: 44 }
-      }
-    }
-  }
-}
-rules {
-  id: "viatop.2"
-  source: "errors.csv:viatop.2"
-  ledger_case {
-    key: "errors.csv:viatop.2"
-    name: "unchecked_scope"
-    whole {
-      absent {
-        reason: "The descriptor does not draw this marker or device kind."
-        layers { name: "viatop" gds_layer: 72 gds_datatype: 44 }
-      }
-    }
-  }
-}
-rules {
-  id: "viatop.3"
-  source: "errors.csv:viatop.3"
-  ledger_case {
-    key: "errors.csv:viatop.3"
-    name: "unchecked_scope"
-    whole {
-      absent {
-        reason: "The descriptor does not draw this marker or device kind."
-        layers { name: "viatop" gds_layer: 72 gds_datatype: 44 }
-      }
-    }
-  }
-}
-rules {
-  id: "viatop.4"
-  source: "errors.csv:viatop.4"
-  ledger_case {
-    key: "errors.csv:viatop.4"
-    name: "unchecked_scope"
-    whole {
-      absent {
-        reason: "The descriptor does not draw this marker or device kind."
-        layers { name: "viatop" gds_layer: 72 gds_datatype: 44 }
-      }
-    }
-  }
-}
-rules {
-  id: "viatop.5"
-  source: "errors.csv:viatop.5"
-  ledger_case {
-    key: "errors.csv:viatop.5"
-    name: "unchecked_scope"
-    whole {
-      absent {
-        reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "pad" gds_layer: 76 gds_datatype: 20 }
-      }
-    }
-  }
-}
-rules {
-  id: "viatop.6"
-  source: "errors.csv:viatop.6"
-  ledger_case {
-    key: "errors.csv:viatop.6"
-    name: "unchecked_scope"
-    whole {
-      absent {
-        reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "pad" gds_layer: 76 gds_datatype: 20 }
-      }
-    }
-  }
-}
-rules {
-  id: "viatop.7"
-  source: "errors.csv:viatop.7"
-  ledger_case {
-    key: "errors.csv:viatop.7"
-    name: "unchecked_scope"
-    whole {
-      absent {
-        reason: "The descriptor does not draw this marker or device kind."
-        layers { name: "viatop" gds_layer: 72 gds_datatype: 44 }
       }
     }
   }
@@ -11310,7 +11232,12 @@ rules {
   ledger_case {
     key: "docs/rules/hv.rst:HV Source to Drain Punch-through line 41"
     name: "unchecked_scope"
-    not_yet: "D11"
+    whole {
+      absent {
+        reason: "Ledare's descriptor cannot draw hvi (75/20)."
+        layers { name: "hvi" gds_layer: 75 gds_datatype: 20 }
+      }
+    }
   }
 }
 rules {
@@ -11421,7 +11348,12 @@ rules {
   ledger_case {
     key: "docs/rules/hv.rst:requirement line 36"
     name: "requirement"
-    not_yet: "D11"
+    whole {
+      absent {
+        reason: "Ledare's descriptor cannot draw hvi (75/20)."
+        layers { name: "hvi" gds_layer: 75 gds_datatype: 20 }
+      }
+    }
   }
 }
 rules {
@@ -11430,7 +11362,12 @@ rules {
   ledger_case {
     key: "docs/rules/hv.rst:requirement line 43"
     name: "requirement"
-    not_yet: "D11"
+    whole {
+      absent {
+        reason: "Ledare's descriptor cannot draw hvi (75/20)."
+        layers { name: "hvi" gds_layer: 75 gds_datatype: 20 }
+      }
+    }
   }
 }
 rules {
@@ -11439,7 +11376,12 @@ rules {
   ledger_case {
     key: "docs/rules/hv.rst:requirement line 48"
     name: "requirement"
-    not_yet: "D11"
+    whole {
+      absent {
+        reason: "Ledare's descriptor cannot draw hvi (75/20)."
+        layers { name: "hvi" gds_layer: 75 gds_datatype: 20 }
+      }
+    }
   }
 }
 rules {
@@ -11448,7 +11390,12 @@ rules {
   ledger_case {
     key: "docs/rules/hv.rst:requirement line 50"
     name: "unchecked_scope"
-    not_yet: "D11"
+    whole {
+      absent {
+        reason: "Ledare's descriptor cannot draw hvi (75/20)."
+        layers { name: "hvi" gds_layer: 75 gds_datatype: 20 }
+      }
+    }
   }
 }
 rules {
@@ -11457,7 +11404,12 @@ rules {
   ledger_case {
     key: "docs/rules/hv.rst:requirement line 82"
     name: "requirement"
-    not_yet: "D11"
+    whole {
+      absent {
+        reason: "Ledare's descriptor cannot draw hvi (75/20)."
+        layers { name: "hvi" gds_layer: 75 gds_datatype: 20 }
+      }
+    }
   }
 }
 rules {
@@ -11466,7 +11418,12 @@ rules {
   ledger_case {
     key: "docs/rules/hv.rst:requirement line 92"
     name: "unchecked_scope"
-    not_yet: "D11"
+    whole {
+      absent {
+        reason: "Ledare's descriptor cannot draw hvi (75/20)."
+        layers { name: "hvi" gds_layer: 75 gds_datatype: 20 }
+      }
+    }
   }
 }
 rules {
@@ -11475,7 +11432,12 @@ rules {
   ledger_case {
     key: "docs/rules/hv.rst:requirement line 96"
     name: "unchecked_scope"
-    not_yet: "D11"
+    whole {
+      absent {
+        reason: "Ledare's descriptor cannot draw hvi (75/20)."
+        layers { name: "hvi" gds_layer: 75 gds_datatype: 20 }
+      }
+    }
   }
 }
 rules {
@@ -11484,7 +11446,12 @@ rules {
   ledger_case {
     key: "docs/rules/hv.rst:requirement line 106"
     name: "requirement"
-    not_yet: "D11"
+    whole {
+      absent {
+        reason: "Ledare's descriptor cannot draw hvi (75/20)."
+        layers { name: "hvi" gds_layer: 75 gds_datatype: 20 }
+      }
+    }
   }
 }
 rules {
@@ -11493,7 +11460,12 @@ rules {
   ledger_case {
     key: "docs/rules/hv.rst:requirement line 189"
     name: "unchecked_scope"
-    not_yet: "D11"
+    whole {
+      absent {
+        reason: "Ledare's descriptor cannot draw hvi (75/20)."
+        layers { name: "hvi" gds_layer: 75 gds_datatype: 20 }
+      }
+    }
   }
 }
 rules {
@@ -11502,7 +11474,12 @@ rules {
   ledger_case {
     key: "docs/rules/hv.rst:requirement line 191"
     name: "requirement"
-    not_yet: "D11"
+    whole {
+      absent {
+        reason: "Ledare's descriptor cannot draw hvi (75/20)."
+        layers { name: "hvi" gds_layer: 75 gds_datatype: 20 }
+      }
+    }
   }
 }
 rules {
@@ -11511,7 +11488,12 @@ rules {
   ledger_case {
     key: "docs/rules/hv.rst:requirement line 199"
     name: "requirement"
-    not_yet: "D11"
+    whole {
+      absent {
+        reason: "Ledare's descriptor cannot draw hvi (75/20)."
+        layers { name: "hvi" gds_layer: 75 gds_datatype: 20 }
+      }
+    }
   }
 }
 rules {
@@ -11520,7 +11502,12 @@ rules {
   ledger_case {
     key: "docs/rules/hv.rst:requirement line 206"
     name: "requirement"
-    not_yet: "D11"
+    whole {
+      absent {
+        reason: "Ledare's descriptor cannot draw hvi (75/20)."
+        layers { name: "hvi" gds_layer: 75 gds_datatype: 20 }
+      }
+    }
   }
 }
 rules {
@@ -11529,7 +11516,12 @@ rules {
   ledger_case {
     key: "docs/rules/hv.rst:requirement line 212"
     name: "requirement"
-    not_yet: "D11"
+    whole {
+      absent {
+        reason: "Ledare's descriptor cannot draw hvi (75/20)."
+        layers { name: "hvi" gds_layer: 75 gds_datatype: 20 }
+      }
+    }
   }
 }
 rules {
@@ -11538,7 +11530,12 @@ rules {
   ledger_case {
     key: "docs/rules/hv.rst:requirement line 214"
     name: "requirement"
-    not_yet: "D11"
+    whole {
+      absent {
+        reason: "Ledare's descriptor cannot draw hvi (75/20)."
+        layers { name: "hvi" gds_layer: 75 gds_datatype: 20 }
+      }
+    }
   }
 }
 rules {
@@ -11561,7 +11558,12 @@ rules {
   ledger_case {
     key: "docs/rules/hv.rst:requirement line 231"
     name: "requirement"
-    not_yet: "D11"
+    whole {
+      absent {
+        reason: "Ledare's descriptor cannot draw hvi (75/20)."
+        layers { name: "hvi" gds_layer: 75 gds_datatype: 20 }
+      }
+    }
   }
 }
 rules {
@@ -11903,7 +11905,12 @@ rules {
   ledger_case {
     key: "docs/rules/rcx/capacitance-rules.csv:CSV record 15 .res.2"
     name: "requirement"
-    not_yet: "D11"
+    whole {
+      absent {
+        reason: "Ledare's descriptor cannot draw sky130_fd_pr__fuse_m4."
+        classes: "sky130_fd_pr__fuse_m4"
+      }
+    }
   }
 }
 rules {
@@ -11912,7 +11919,12 @@ rules {
   ledger_case {
     key: "docs/rules/rcx/capacitance-rules.csv:CSV record 16 .res.3"
     name: "requirement"
-    not_yet: "D11"
+    whole {
+      absent {
+        reason: "Ledare's descriptor cannot draw sky130_fd_pr__res_generic_po."
+        classes: "sky130_fd_pr__res_generic_po"
+      }
+    }
   }
 }
 rules {
@@ -11930,7 +11942,16 @@ rules {
   ledger_case {
     key: "docs/rules/rcx/capacitance-rules.csv:CSV record 18 .res.5"
     name: "requirement"
-    not_yet: "D11"
+    whole {
+      absent {
+        reason: "Ledare's descriptor cannot draw sky130_fd_pr__res_generic_nd, sky130_fd_pr__res_generic_pd, sky130_fd_pr__res_generic_nd__hv, sky130_fd_pr__res_generic_pd__hv, sky130_fd_pr__res_generic_nw."
+        classes: "sky130_fd_pr__res_generic_nd"
+        classes: "sky130_fd_pr__res_generic_pd"
+        classes: "sky130_fd_pr__res_generic_nd__hv"
+        classes: "sky130_fd_pr__res_generic_pd__hv"
+        classes: "sky130_fd_pr__res_generic_nw"
+      }
+    }
   }
 }
 rules {
@@ -11966,7 +11987,14 @@ rules {
   ledger_case {
     key: "docs/rules/rcx/capacitance-rules.csv:CSV record 24 .cnwvc.1"
     name: "requirement"
-    not_yet: "D11"
+    whole {
+      absent {
+        reason: "Ledare's descriptor cannot draw sky130_fd_pr__cap_var_lvt, sky130_fd_pr__cap_var_hvt, sky130_fd_pr__cap_var."
+        classes: "sky130_fd_pr__cap_var_lvt"
+        classes: "sky130_fd_pr__cap_var_hvt"
+        classes: "sky130_fd_pr__cap_var"
+      }
+    }
   }
 }
 rules {
@@ -11984,7 +12012,19 @@ rules {
   ledger_case {
     key: "docs/rules/rcx/capacitance-rules.csv:CSV record 26 .crfesd.1"
     name: "requirement"
-    not_yet: "D11"
+    whole {
+      absent {
+        reason: "Ledare's descriptor cannot draw sky130_fd_pr__esd_rf_diode_pw2nd_11v0, sky130_fd_pr__esd_rf_diode_pd2nw_11v0, sky130_fd_pr__esd_rf_diode_pw2nd_11v0_100, sky130_fd_pr__esd_rf_diode_pw2nd_11v0_200, sky130_fd_pr__esd_rf_diode_pw2nd_11v0_300, sky130_fd_pr__esd_rf_diode_pd2nw_11v0_100, sky130_fd_pr__esd_rf_diode_pd2nw_11v0_200, sky130_fd_pr__esd_rf_diode_pd2nw_11v0_300."
+        classes: "sky130_fd_pr__esd_rf_diode_pw2nd_11v0"
+        classes: "sky130_fd_pr__esd_rf_diode_pd2nw_11v0"
+        classes: "sky130_fd_pr__esd_rf_diode_pw2nd_11v0_100"
+        classes: "sky130_fd_pr__esd_rf_diode_pw2nd_11v0_200"
+        classes: "sky130_fd_pr__esd_rf_diode_pw2nd_11v0_300"
+        classes: "sky130_fd_pr__esd_rf_diode_pd2nw_11v0_100"
+        classes: "sky130_fd_pr__esd_rf_diode_pd2nw_11v0_200"
+        classes: "sky130_fd_pr__esd_rf_diode_pd2nw_11v0_300"
+      }
+    }
   }
 }
 rules {
@@ -11993,7 +12033,12 @@ rules {
   ledger_case {
     key: "docs/rules/rcx/capacitance-rules.csv:CSV record 27 .xcmvpp.1"
     name: "requirement"
-    not_yet: "D11"
+    whole {
+      absent {
+        reason: "Ledare's descriptor cannot draw xcmvpp11p5x11p7_polym50p4shield."
+        classes: "xcmvpp11p5x11p7_polym50p4shield"
+      }
+    }
   }
 }
 rules {
@@ -12028,493 +12073,6 @@ rules {
     name: "requirement"
     whole {
       unchecked: "Asks nothing of a layout: it recommends Magic\'s checks beside Calibre\'s to flows that use Calibre, which Ledare\'s doesn\'t. Ledare\'s DRC runs the package\'s decks, which took over Magic\'s DRC on sky130A (D6), and Magic\'s antenna check."
-    }
-  }
-}
-rules {
-  id: "docs/rules/antenna/table-Ia-antenna-rules-s8d.csv:CSV record 4"
-  source: "docs/rules/antenna/table-Ia-antenna-rules-s8d.csv:CSV record 4"
-  ledger_case {
-    key: "docs/rules/antenna/table-Ia-antenna-rules-s8d.csv:CSV record 4"
-    name: "unchecked_scope"
-    whole {
-      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8D*). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
-    }
-  }
-}
-rules {
-  id: "docs/rules/antenna/table-Ia-antenna-rules-s8d.csv:CSV record 5"
-  source: "docs/rules/antenna/table-Ia-antenna-rules-s8d.csv:CSV record 5"
-  ledger_case {
-    key: "docs/rules/antenna/table-Ia-antenna-rules-s8d.csv:CSV record 5"
-    name: "unchecked_scope"
-    whole {
-      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8D*). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
-    }
-  }
-}
-rules {
-  id: "docs/rules/antenna/table-Ia-antenna-rules-s8d.csv:CSV record 6"
-  source: "docs/rules/antenna/table-Ia-antenna-rules-s8d.csv:CSV record 6"
-  ledger_case {
-    key: "docs/rules/antenna/table-Ia-antenna-rules-s8d.csv:CSV record 6"
-    name: "unchecked_scope"
-    whole {
-      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8D*). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
-    }
-  }
-}
-rules {
-  id: "docs/rules/antenna/table-Ia-antenna-rules-s8d.csv:CSV record 7"
-  source: "docs/rules/antenna/table-Ia-antenna-rules-s8d.csv:CSV record 7"
-  ledger_case {
-    key: "docs/rules/antenna/table-Ia-antenna-rules-s8d.csv:CSV record 7"
-    name: "unchecked_scope"
-    whole {
-      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8D*). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
-    }
-  }
-}
-rules {
-  id: "docs/rules/antenna/table-Ia-antenna-rules-s8d.csv:CSV record 8"
-  source: "docs/rules/antenna/table-Ia-antenna-rules-s8d.csv:CSV record 8"
-  ledger_case {
-    key: "docs/rules/antenna/table-Ia-antenna-rules-s8d.csv:CSV record 8"
-    name: "unchecked_scope"
-    whole {
-      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8D*). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
-    }
-  }
-}
-rules {
-  id: "docs/rules/antenna/table-Ia-antenna-rules-s8d.csv:CSV record 9"
-  source: "docs/rules/antenna/table-Ia-antenna-rules-s8d.csv:CSV record 9"
-  ledger_case {
-    key: "docs/rules/antenna/table-Ia-antenna-rules-s8d.csv:CSV record 9"
-    name: "unchecked_scope"
-    whole {
-      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8D*). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
-    }
-  }
-}
-rules {
-  id: "docs/rules/antenna/table-Ia-antenna-rules-s8d.csv:CSV record 10"
-  source: "docs/rules/antenna/table-Ia-antenna-rules-s8d.csv:CSV record 10"
-  ledger_case {
-    key: "docs/rules/antenna/table-Ia-antenna-rules-s8d.csv:CSV record 10"
-    name: "unchecked_scope"
-    whole {
-      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8D*). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
-    }
-  }
-}
-rules {
-  id: "docs/rules/antenna/table-Ia-antenna-rules-s8d.csv:CSV record 11"
-  source: "docs/rules/antenna/table-Ia-antenna-rules-s8d.csv:CSV record 11"
-  ledger_case {
-    key: "docs/rules/antenna/table-Ia-antenna-rules-s8d.csv:CSV record 11"
-    name: "unchecked_scope"
-    whole {
-      absent {
-        reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "pad" gds_layer: 76 gds_datatype: 20 }
-      }
-    }
-  }
-}
-rules {
-  id: "docs/rules/antenna/table-Ia-antenna-rules-s8d.csv:CSV record 12"
-  source: "docs/rules/antenna/table-Ia-antenna-rules-s8d.csv:CSV record 12"
-  ledger_case {
-    key: "docs/rules/antenna/table-Ia-antenna-rules-s8d.csv:CSV record 12"
-    name: "unchecked_scope"
-    whole {
-      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8D*). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
-    }
-  }
-}
-rules {
-  id: "docs/rules/antenna/table-Ia-antenna-rules-s8d.csv:CSV record 13"
-  source: "docs/rules/antenna/table-Ia-antenna-rules-s8d.csv:CSV record 13"
-  ledger_case {
-    key: "docs/rules/antenna/table-Ia-antenna-rules-s8d.csv:CSV record 13"
-    name: "unchecked_scope"
-    whole {
-      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8D*). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
-    }
-  }
-}
-rules {
-  id: "docs/rules/antenna/table-Ib-antenna-rules-s8tnv-5r.csv:CSV record 5"
-  source: "docs/rules/antenna/table-Ib-antenna-rules-s8tnv-5r.csv:CSV record 5"
-  ledger_case {
-    key: "docs/rules/antenna/table-Ib-antenna-rules-s8tnv-5r.csv:CSV record 5"
-    name: "unchecked_scope"
-    whole {
-      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8TNV-5R). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
-    }
-  }
-}
-rules {
-  id: "docs/rules/antenna/table-Ib-antenna-rules-s8tnv-5r.csv:CSV record 6"
-  source: "docs/rules/antenna/table-Ib-antenna-rules-s8tnv-5r.csv:CSV record 6"
-  ledger_case {
-    key: "docs/rules/antenna/table-Ib-antenna-rules-s8tnv-5r.csv:CSV record 6"
-    name: "unchecked_scope"
-    whole {
-      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8TNV-5R). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
-    }
-  }
-}
-rules {
-  id: "docs/rules/antenna/table-Ib-antenna-rules-s8tnv-5r.csv:CSV record 7"
-  source: "docs/rules/antenna/table-Ib-antenna-rules-s8tnv-5r.csv:CSV record 7"
-  ledger_case {
-    key: "docs/rules/antenna/table-Ib-antenna-rules-s8tnv-5r.csv:CSV record 7"
-    name: "unchecked_scope"
-    whole {
-      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8TNV-5R). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
-    }
-  }
-}
-rules {
-  id: "docs/rules/antenna/table-Ib-antenna-rules-s8tnv-5r.csv:CSV record 8"
-  source: "docs/rules/antenna/table-Ib-antenna-rules-s8tnv-5r.csv:CSV record 8"
-  ledger_case {
-    key: "docs/rules/antenna/table-Ib-antenna-rules-s8tnv-5r.csv:CSV record 8"
-    name: "unchecked_scope"
-    whole {
-      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8TNV-5R). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
-    }
-  }
-}
-rules {
-  id: "docs/rules/antenna/table-Ib-antenna-rules-s8tnv-5r.csv:CSV record 9"
-  source: "docs/rules/antenna/table-Ib-antenna-rules-s8tnv-5r.csv:CSV record 9"
-  ledger_case {
-    key: "docs/rules/antenna/table-Ib-antenna-rules-s8tnv-5r.csv:CSV record 9"
-    name: "unchecked_scope"
-    whole {
-      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8TNV-5R). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
-    }
-  }
-}
-rules {
-  id: "docs/rules/antenna/table-Ib-antenna-rules-s8tnv-5r.csv:CSV record 10"
-  source: "docs/rules/antenna/table-Ib-antenna-rules-s8tnv-5r.csv:CSV record 10"
-  ledger_case {
-    key: "docs/rules/antenna/table-Ib-antenna-rules-s8tnv-5r.csv:CSV record 10"
-    name: "unchecked_scope"
-    whole {
-      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8TNV-5R). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
-    }
-  }
-}
-rules {
-  id: "docs/rules/antenna/table-Ib-antenna-rules-s8tnv-5r.csv:CSV record 11"
-  source: "docs/rules/antenna/table-Ib-antenna-rules-s8tnv-5r.csv:CSV record 11"
-  ledger_case {
-    key: "docs/rules/antenna/table-Ib-antenna-rules-s8tnv-5r.csv:CSV record 11"
-    name: "unchecked_scope"
-    whole {
-      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8TNV-5R). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
-    }
-  }
-}
-rules {
-  id: "docs/rules/antenna/table-Ib-antenna-rules-s8tnv-5r.csv:CSV record 12"
-  source: "docs/rules/antenna/table-Ib-antenna-rules-s8tnv-5r.csv:CSV record 12"
-  ledger_case {
-    key: "docs/rules/antenna/table-Ib-antenna-rules-s8tnv-5r.csv:CSV record 12"
-    name: "unchecked_scope"
-    whole {
-      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8TNV-5R). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
-    }
-  }
-}
-rules {
-  id: "docs/rules/antenna/table-Ib-antenna-rules-s8tnv-5r.csv:CSV record 13"
-  source: "docs/rules/antenna/table-Ib-antenna-rules-s8tnv-5r.csv:CSV record 13"
-  ledger_case {
-    key: "docs/rules/antenna/table-Ib-antenna-rules-s8tnv-5r.csv:CSV record 13"
-    name: "unchecked_scope"
-    whole {
-      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8TNV-5R). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
-    }
-  }
-}
-rules {
-  id: "docs/rules/antenna/table-Ib-antenna-rules-s8tnv-5r.csv:CSV record 14"
-  source: "docs/rules/antenna/table-Ib-antenna-rules-s8tnv-5r.csv:CSV record 14"
-  ledger_case {
-    key: "docs/rules/antenna/table-Ib-antenna-rules-s8tnv-5r.csv:CSV record 14"
-    name: "unchecked_scope"
-    whole {
-      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8TNV-5R). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
-    }
-  }
-}
-rules {
-  id: "docs/rules/antenna/table-Ic-antenna-rules-s8tm.csv:CSV record 5"
-  source: "docs/rules/antenna/table-Ic-antenna-rules-s8tm.csv:CSV record 5"
-  ledger_case {
-    key: "docs/rules/antenna/table-Ic-antenna-rules-s8tm.csv:CSV record 5"
-    name: "unchecked_scope"
-    whole {
-      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8TM-5R*, S8TMC-5R*, S8TMA-5R*). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
-    }
-  }
-}
-rules {
-  id: "docs/rules/antenna/table-Ic-antenna-rules-s8tm.csv:CSV record 6"
-  source: "docs/rules/antenna/table-Ic-antenna-rules-s8tm.csv:CSV record 6"
-  ledger_case {
-    key: "docs/rules/antenna/table-Ic-antenna-rules-s8tm.csv:CSV record 6"
-    name: "unchecked_scope"
-    whole {
-      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8TM-5R*, S8TMC-5R*, S8TMA-5R*). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
-    }
-  }
-}
-rules {
-  id: "docs/rules/antenna/table-Ic-antenna-rules-s8tm.csv:CSV record 7"
-  source: "docs/rules/antenna/table-Ic-antenna-rules-s8tm.csv:CSV record 7"
-  ledger_case {
-    key: "docs/rules/antenna/table-Ic-antenna-rules-s8tm.csv:CSV record 7"
-    name: "unchecked_scope"
-    whole {
-      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8TM-5R*, S8TMC-5R*, S8TMA-5R*). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
-    }
-  }
-}
-rules {
-  id: "docs/rules/antenna/table-Ic-antenna-rules-s8tm.csv:CSV record 8"
-  source: "docs/rules/antenna/table-Ic-antenna-rules-s8tm.csv:CSV record 8"
-  ledger_case {
-    key: "docs/rules/antenna/table-Ic-antenna-rules-s8tm.csv:CSV record 8"
-    name: "unchecked_scope"
-    whole {
-      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8TM-5R*, S8TMC-5R*, S8TMA-5R*). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
-    }
-  }
-}
-rules {
-  id: "docs/rules/antenna/table-Ic-antenna-rules-s8tm.csv:CSV record 9"
-  source: "docs/rules/antenna/table-Ic-antenna-rules-s8tm.csv:CSV record 9"
-  ledger_case {
-    key: "docs/rules/antenna/table-Ic-antenna-rules-s8tm.csv:CSV record 9"
-    name: "unchecked_scope"
-    whole {
-      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8TM-5R*, S8TMC-5R*, S8TMA-5R*). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
-    }
-  }
-}
-rules {
-  id: "docs/rules/antenna/table-Ic-antenna-rules-s8tm.csv:CSV record 10"
-  source: "docs/rules/antenna/table-Ic-antenna-rules-s8tm.csv:CSV record 10"
-  ledger_case {
-    key: "docs/rules/antenna/table-Ic-antenna-rules-s8tm.csv:CSV record 10"
-    name: "unchecked_scope"
-    whole {
-      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8TM-5R*, S8TMC-5R*, S8TMA-5R*). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
-    }
-  }
-}
-rules {
-  id: "docs/rules/antenna/table-Ic-antenna-rules-s8tm.csv:CSV record 11"
-  source: "docs/rules/antenna/table-Ic-antenna-rules-s8tm.csv:CSV record 11"
-  ledger_case {
-    key: "docs/rules/antenna/table-Ic-antenna-rules-s8tm.csv:CSV record 11"
-    name: "unchecked_scope"
-    whole {
-      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8TM-5R*, S8TMC-5R*, S8TMA-5R*). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
-    }
-  }
-}
-rules {
-  id: "docs/rules/antenna/table-Ic-antenna-rules-s8tm.csv:CSV record 12"
-  source: "docs/rules/antenna/table-Ic-antenna-rules-s8tm.csv:CSV record 12"
-  ledger_case {
-    key: "docs/rules/antenna/table-Ic-antenna-rules-s8tm.csv:CSV record 12"
-    name: "unchecked_scope"
-    whole {
-      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8TM-5R*, S8TMC-5R*, S8TMA-5R*). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
-    }
-  }
-}
-rules {
-  id: "docs/rules/antenna/table-Ic-antenna-rules-s8tm.csv:CSV record 13"
-  source: "docs/rules/antenna/table-Ic-antenna-rules-s8tm.csv:CSV record 13"
-  ledger_case {
-    key: "docs/rules/antenna/table-Ic-antenna-rules-s8tm.csv:CSV record 13"
-    name: "unchecked_scope"
-    whole {
-      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8TM-5R*, S8TMC-5R*, S8TMA-5R*). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
-    }
-  }
-}
-rules {
-  id: "docs/rules/antenna/table-Ic-antenna-rules-s8tm.csv:CSV record 14"
-  source: "docs/rules/antenna/table-Ic-antenna-rules-s8tm.csv:CSV record 14"
-  ledger_case {
-    key: "docs/rules/antenna/table-Ic-antenna-rules-s8tm.csv:CSV record 14"
-    name: "unchecked_scope"
-    whole {
-      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8TM-5R*, S8TMC-5R*, S8TMA-5R*). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
-    }
-  }
-}
-rules {
-  id: "docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 5"
-  source: "docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 5"
-  ledger_case {
-    key: "docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 5"
-    name: "unchecked_scope"
-    whole {
-      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8P-5R, SP8P-5R, S8P-10R*). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
-    }
-  }
-}
-rules {
-  id: "docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 6"
-  source: "docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 6"
-  ledger_case {
-    key: "docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 6"
-    name: "unchecked_scope"
-    whole {
-      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8P-5R, SP8P-5R, S8P-10R*). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
-    }
-  }
-}
-rules {
-  id: "docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 7"
-  source: "docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 7"
-  ledger_case {
-    key: "docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 7"
-    name: "unchecked_scope"
-    whole {
-      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8P-5R, SP8P-5R, S8P-10R*). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
-    }
-  }
-}
-rules {
-  id: "docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 8"
-  source: "docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 8"
-  ledger_case {
-    key: "docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 8"
-    name: "unchecked_scope"
-    whole {
-      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8P-5R, SP8P-5R, S8P-10R*). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
-    }
-  }
-}
-rules {
-  id: "docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 9"
-  source: "docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 9"
-  ledger_case {
-    key: "docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 9"
-    name: "unchecked_scope"
-    whole {
-      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8P-5R, SP8P-5R, S8P-10R*). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
-    }
-  }
-}
-rules {
-  id: "docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 10"
-  source: "docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 10"
-  ledger_case {
-    key: "docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 10"
-    name: "unchecked_scope"
-    whole {
-      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8P-5R, SP8P-5R, S8P-10R*). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
-    }
-  }
-}
-rules {
-  id: "docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 11"
-  source: "docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 11"
-  ledger_case {
-    key: "docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 11"
-    name: "unchecked_scope"
-    whole {
-      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8P-5R, SP8P-5R, S8P-10R*). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
-    }
-  }
-}
-rules {
-  id: "docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 12"
-  source: "docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 12"
-  ledger_case {
-    key: "docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 12"
-    name: "unchecked_scope"
-    whole {
-      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8P-5R, SP8P-5R, S8P-10R*). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
-    }
-  }
-}
-rules {
-  id: "docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 13"
-  source: "docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 13"
-  ledger_case {
-    key: "docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 13"
-    name: "unchecked_scope"
-    whole {
-      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8P-5R, SP8P-5R, S8P-10R*). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
-    }
-  }
-}
-rules {
-  id: "docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 14"
-  source: "docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 14"
-  ledger_case {
-    key: "docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 14"
-    name: "unchecked_scope"
-    whole {
-      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8P-5R, SP8P-5R, S8P-10R*). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
-    }
-  }
-}
-rules {
-  id: "docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 15"
-  source: "docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 15"
-  ledger_case {
-    key: "docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 15"
-    name: "unchecked_scope"
-    whole {
-      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8P-5R, SP8P-5R, S8P-10R*). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
-    }
-  }
-}
-rules {
-  id: "docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 16"
-  source: "docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 16"
-  ledger_case {
-    key: "docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 16"
-    name: "unchecked_scope"
-    whole {
-      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8P-5R, SP8P-5R, S8P-10R*). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
-    }
-  }
-}
-rules {
-  id: "docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 17"
-  source: "docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 17"
-  ledger_case {
-    key: "docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 17"
-    name: "unchecked_scope"
-    whole {
-      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8P-5R, SP8P-5R, S8P-10R*). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
-    }
-  }
-}
-rules {
-  id: "docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 18"
-  source: "docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 18"
-  ledger_case {
-    key: "docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 18"
-    name: "unchecked_scope"
-    whole {
-      no_requirement: "Not applicable to this PDK variant: the table is of another flow\'s metal stack (S8P-5R, SP8P-5R, S8P-10R*). sky130A\'s is Table Ig\'s, S8PIR-10R or S8PF-10R*: its met5 is 1.6 um wide at least (m5.1), the criteria page\'s figure for S8PF*/S8PIR* alone, against 0.8 for every other flow (02-mins.csv, Metal 5)."
     }
   }
 }
@@ -13259,7 +12817,13 @@ rules {
   ledger_case {
     key: "docs/rules/layers/table-f2a-lvs-key.rst:footnote line 10"
     name: "requirement"
-    not_yet: "D11"
+    whole {
+      absent {
+        reason: "Ledare's descriptor cannot draw sky130_fd_pr__nfet_01v8_lvt, sky130_fd_pr__pfet_01v8_lvt."
+        classes: "sky130_fd_pr__nfet_01v8_lvt"
+        classes: "sky130_fd_pr__pfet_01v8_lvt"
+      }
+    }
   }
 }
 rules {
@@ -13268,7 +12832,17 @@ rules {
   ledger_case {
     key: "docs/rules/layers/table-f2a-lvs-key.rst:footnote line 14"
     name: "requirement"
-    not_yet: "D11"
+    whole {
+      absent {
+        reason: "Ledare's descriptor cannot draw sky130_fd_pr__special_nfet_pass, sky130_fd_pr__special_nfet_pass_lvt, sky130_fd_pr__special_nfet_latch, sky130_fd_pr__special_pfet_latch, sky130_fd_pr__special_pfet_pass, sky130_fd_pr__special_nfet_pass_flash."
+        classes: "sky130_fd_pr__special_nfet_pass"
+        classes: "sky130_fd_pr__special_nfet_pass_lvt"
+        classes: "sky130_fd_pr__special_nfet_latch"
+        classes: "sky130_fd_pr__special_pfet_latch"
+        classes: "sky130_fd_pr__special_pfet_pass"
+        classes: "sky130_fd_pr__special_nfet_pass_flash"
+      }
+    }
   }
 }
 rules {
@@ -13277,7 +12851,12 @@ rules {
   ledger_case {
     key: "docs/rules/layers/table-f2a-lvs-key.rst:footnote line 18"
     name: "requirement"
-    not_yet: "D11"
+    whole {
+      absent {
+        reason: "Ledare's descriptor cannot draw xcmvpp."
+        classes: "xcmvpp"
+      }
+    }
   }
 }
 rules {
@@ -13286,7 +12865,12 @@ rules {
   ledger_case {
     key: "docs/rules/layers/table-f2a-lvs-key.rst:footnote line 20"
     name: "requirement"
-    not_yet: "D11"
+    whole {
+      absent {
+        reason: "Ledare's descriptor cannot draw sky130_fd_bs_flash__special_sonosfet_star."
+        classes: "sky130_fd_bs_flash__special_sonosfet_star"
+      }
+    }
   }
 }
 rules {
@@ -13353,7 +12937,13 @@ rules {
   ledger_case {
     key: "docs/rules/layers/table-f2a-lvs-key.rst:footnote line 26"
     name: "requirement"
-    not_yet: "D11"
+    whole {
+      absent {
+        reason: "Ledare's descriptor cannot draw nwdiode, dnwdiode_psub."
+        classes: "nwdiode"
+        classes: "dnwdiode_psub"
+      }
+    }
   }
 }
 rules {
@@ -13362,7 +12952,12 @@ rules {
   ledger_case {
     key: "docs/rules/layers/table-f2a-lvs-key.rst:footnote line 27"
     name: "requirement"
-    not_yet: "D11"
+    whole {
+      absent {
+        reason: "Ledare's descriptor cannot draw dnwhvdiode_psub, the LVS table's layout model of the psub-deep n-well diode that this footnote marks (table-f2a-lvs.tsv, line 83)."
+        classes: "dnwhvdiode_psub"
+      }
+    }
   }
 }
 rules {
@@ -13550,7 +13145,12 @@ rules {
   ledger_case {
     key: "docs/contents/libraries/foundry-provided.rst:usage line 131"
     name: "requirement"
-    not_yet: "D11"
+    whole {
+      absent {
+        reason: "Ledare's descriptor cannot draw sky130_fd_sc_hd."
+        classes: "sky130_fd_sc_hd"
+      }
+    }
   }
 }
 rules {
@@ -13559,7 +13159,12 @@ rules {
   ledger_case {
     key: "docs/contents/libraries/foundry-provided.rst:usage line 141"
     name: "requirement"
-    not_yet: "D11"
+    whole {
+      absent {
+        reason: "Ledare's descriptor cannot draw sky130_fd_sc_ms."
+        classes: "sky130_fd_sc_ms"
+      }
+    }
   }
 }
 rules {
@@ -13568,7 +13173,12 @@ rules {
   ledger_case {
     key: "docs/contents/libraries/foundry-provided.rst:usage line 177"
     name: "requirement"
-    not_yet: "D11"
+    whole {
+      absent {
+        reason: "Ledare's descriptor cannot draw sky130_fd_sc_ls."
+        classes: "sky130_fd_sc_ls"
+      }
+    }
   }
 }
 rules {
@@ -13577,7 +13187,12 @@ rules {
   ledger_case {
     key: "docs/contents/libraries/foundry-provided.rst:usage line 217"
     name: "requirement"
-    not_yet: "D11"
+    whole {
+      absent {
+        reason: "Ledare's descriptor cannot draw sky130_fd_sc_lp."
+        classes: "sky130_fd_sc_lp"
+      }
+    }
   }
 }
 rules {
@@ -13586,7 +13201,12 @@ rules {
   ledger_case {
     key: "docs/contents/libraries/foundry-provided.rst:usage line 247"
     name: "requirement"
-    not_yet: "D11"
+    whole {
+      absent {
+        reason: "Ledare's descriptor cannot draw sky130_fd_sc_hvl."
+        classes: "sky130_fd_sc_hvl"
+      }
+    }
   }
 }
 rules {
@@ -13974,16 +13594,24 @@ rules {
   }
 }
 
-# The source exemption names sky130_fd_pr__nfet_extenddrain and
-# sky130_fd_pr__pfet_extenddrain source regions. Ledare draws neither
-# class; D11 will add these case prerequisites to the ledger's needs.
+# The source exempts extended-drain FET sources. The manual's device
+# pages give the extended-drain FETs as the extenddrain cells with the
+# 16 V and 20 V models. Ledare's descriptor draws none of them; each
+# case names the family of its source's polarity.
 rules {
   id: "nsd.8"
   source: "errors.csv:nsd.8"
   ledger_case {
     key: "errors.csv:nsd.8"
     name: "extended_drain_source"
-    not_yet: "D11"
+    whole {
+      absent {
+        reason: "Ledare's descriptor cannot draw sky130_fd_pr__pfet_extenddrain, sky130_fd_pr__pfet_g5v0d16v0, sky130_fd_pr__pfet_20v0."
+        classes: "sky130_fd_pr__pfet_extenddrain"
+        classes: "sky130_fd_pr__pfet_g5v0d16v0"
+        classes: "sky130_fd_pr__pfet_20v0"
+      }
+    }
   }
 }
 
@@ -13993,7 +13621,17 @@ rules {
   ledger_case {
     key: "errors.csv:nsd.9"
     name: "extended_drain_source"
-    not_yet: "D11"
+    whole {
+      absent {
+        reason: "Ledare's descriptor cannot draw sky130_fd_pr__nfet_extenddrain, sky130_fd_pr__nfet_g5v0d16v0, sky130_fd_pr__nfet_20v0, sky130_fd_pr__nfet_20v0_iso, sky130_fd_pr__nfet_20v0_nvt, sky130_fd_pr__nfet_20v0_zvt."
+        classes: "sky130_fd_pr__nfet_extenddrain"
+        classes: "sky130_fd_pr__nfet_g5v0d16v0"
+        classes: "sky130_fd_pr__nfet_20v0"
+        classes: "sky130_fd_pr__nfet_20v0_iso"
+        classes: "sky130_fd_pr__nfet_20v0_nvt"
+        classes: "sky130_fd_pr__nfet_20v0_zvt"
+      }
+    }
   }
 }
 
@@ -14003,7 +13641,17 @@ rules {
   ledger_case {
     key: "errors.csv:psd.8"
     name: "extended_drain_source"
-    not_yet: "D11"
+    whole {
+      absent {
+        reason: "Ledare's descriptor cannot draw sky130_fd_pr__nfet_extenddrain, sky130_fd_pr__nfet_g5v0d16v0, sky130_fd_pr__nfet_20v0, sky130_fd_pr__nfet_20v0_iso, sky130_fd_pr__nfet_20v0_nvt, sky130_fd_pr__nfet_20v0_zvt."
+        classes: "sky130_fd_pr__nfet_extenddrain"
+        classes: "sky130_fd_pr__nfet_g5v0d16v0"
+        classes: "sky130_fd_pr__nfet_20v0"
+        classes: "sky130_fd_pr__nfet_20v0_iso"
+        classes: "sky130_fd_pr__nfet_20v0_nvt"
+        classes: "sky130_fd_pr__nfet_20v0_zvt"
+      }
+    }
   }
 }
 
@@ -14013,6 +13661,13 @@ rules {
   ledger_case {
     key: "errors.csv:psd.9"
     name: "extended_drain_source"
-    not_yet: "D11"
+    whole {
+      absent {
+        reason: "Ledare's descriptor cannot draw sky130_fd_pr__pfet_extenddrain, sky130_fd_pr__pfet_g5v0d16v0, sky130_fd_pr__pfet_20v0."
+        classes: "sky130_fd_pr__pfet_extenddrain"
+        classes: "sky130_fd_pr__pfet_g5v0d16v0"
+        classes: "sky130_fd_pr__pfet_20v0"
+      }
+    }
   }
 }

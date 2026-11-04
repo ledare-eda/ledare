@@ -149,6 +149,8 @@ message UncheckedCase {
   }
   Reason reason = 2;
   string words = 3;
+  // Prerequisites of this case in addition to its rule's needs.
+  Needs needs = 4;
 }
 
 message Needs {

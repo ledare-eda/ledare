@@ -6,16 +6,16 @@ completeness. Step 2, the gaps in the index, is open. The counts below are
 of this revision's `*_rules.txtpb` files: each `rules` entry with
 `later_steps`, `not_yet`, or an answer containing "Not yet". One ID can
 have several cases or be both guidance and a case; a row can name several
-steps. A part answered "Has in part" names where its rest goes, a step in
-its `later_steps`, which these counts include, the ledger's cases, the
-chip's or "No" with why, and the test fails on one that names none.
-Sorting the unchecked rows ([below](#the-rows-answered-unchecked-sorted))
-raised them from 26 and 119.
+steps, and the total counts it once. A part answered "Has in part" names
+where its rest goes, a step in its `later_steps`, which these counts
+include, the ledger's cases, the chip's or "No" with why, and the test
+fails on one that names none. Sorting the unchecked rows raised them from
+26 and 119 ([below](#the-rows-answered-unchecked-sorted)).
 
 | PDK | Waiting entries here | Named steps: entries |
 |---|---:|---|
-| sky130A | 98 | D9 8; D10 15; D11 41; G4 1; G22 1; G27 30 |
-| gf180mcuD | 202 | D9 23; D10 13; D11 22; G2 6; G3 7; G4 5; G5 37; G6 11; G7 2; G9 1; G10 2; G11 1; G12 3; G13 18; G14 5; G15 5; G16 5; G17 3; G18 3; G19 3; G20 6; G21 9; G26 2; G27 8; G28 6 |
+| sky130A | 57 | D9 8; D10 15; G4 1; G22 1; G27 30 |
+| gf180mcuD | 182 | D9 23; D10 13; G2 6; G3 7; G4 5; G5 37; G6 11; G7 2; G9 1; G10 2; G11 1; G12 3; G13 18; G14 5; G15 5; G16 5; G17 3; G18 3; G19 3; G20 6; G21 9; G26 2; G27 10; G28 6 |
 
 Three sky130A and eleven gf180mcuD outcomes still say "Not yet" without
 naming a model-building step; estimates.md's decision 10 calls for a
@@ -1339,7 +1339,7 @@ its report and sign-off line call the figure Ledare's
 | G24 | Table C3's floating_met2, AR_met2_A and AR_met2_B over a cell's nets, and m2.3c's 0.145 µm between what they select | Check | m2.3c |
 | G25 | A check of a MIM's aspect ratio, at most 20 | Check | MiM_AR |
 | G26 | DCF.8b and DCF.11b: the package checks channel active in DCF.1a's 20 µm fill reach for an intervening row with at most DCF.2a's 3 µm gaps. The rows' drawing of one where the check finds none remains Ledare technique work. | Check built; technique open | DCF.8b; DCF.11b |
-| G27 | What a device's class implies, from the circuit, which drc_package.md's decision 3 makes Ledare's: Ledare's extraction tested against SkyWater's extraction rules, a fixture a rule, each held or naming the reader that Ledare lacks (a proposal of its own, as estimates.md's decision 10 decides); Ledare's LVS against the recognition rules of the devices that it draws; and each device's W and L against its class's model bins and allowed sizes. SH.9 separate resistor heads and their nets belong here | Check | SH.9; SKY130's rcx rules (23 records) and rcx.rst's manual capacitance; via2.X.1; antenna.rst's LVS convention; poly.X.1's other FET classes; res_high's allowed widths. GF180MCU's truth table (4.4) for the devices that Ledare draws (3.3 V NMOS and PMOS, the n-well tap, P+ poly and 1K HRS); 10.3's Resistor layer |
+| G27 | What a device's class implies, from the circuit, which drc_package.md's decision 3 makes Ledare's: Ledare's extraction tested against SkyWater's extraction rules, a fixture a rule, each held or naming the reader that Ledare lacks (a proposal of its own, as estimates.md's decision 10 decides); Ledare's LVS against the recognition rules of the devices that it draws; and each device's W and L against its class's model bins and allowed sizes. SH.9 separate resistor heads and their nets belong here | Check | SH.9; SKY130's rcx rules (23 records) and rcx.rst's manual capacitance; via2.X.1; antenna.rst's LVS convention; poly.X.1's other FET classes; res_high's allowed widths. GF180MCU's truth table (4.4) for the devices that Ledare draws (3.3 V NMOS and PMOS, the n-well tap, P+ poly and 1K HRS) and for the 2K and 3K HRS, which only their class tells from the 1K; 10.3's Resistor layer |
 | G28 | Guidelines that only a spec's stated limit holds: in the sign-off table's Guidelines part, a line per block for each, OK where its spec states a limit that holds it, and Unchecked where it states none, its result saying so. Unchecked, not Not OK, as the block could state one, which is what decisions/verification.md rates Unchecked ("Unchecked where the block leaves the line unchecked, as it could change"), and as the user decided that "unchecked should not result in a 'Not OK' rating". New, as no step rates a block's spec for a guideline: G13 draws, and the Guidelines part rates the decks' findings | Check | 5.3 item 7; 5.4 item 4 |
 
 What no step here can build, as the rows say: an outcome where Ledare
@@ -1352,11 +1352,10 @@ Ledare's, said to be Ledare's
 the readers that Ledare lacks, which are proposals of their own
 (estimates.md, decision 10).
 
-Order the remaining work by what it closes: drc_package.md's D11, one MR
-or two of the ledger's data, which turns the 59 cases that name it, and 4
-rows of guidance, into exceptions; then G13, with default relaxed rules
-and end pads; then D9, D10, G27, G28 and the other later steps. D3 and
-D4's formerly `not_yet` cases are answered; their partial remainders have
+Order the remaining work by what it closes: D11's ledger data and index
+exceptions are built; G13, with default relaxed rules and end pads, then
+D9, D10, G27, G28 and the other later steps remain. D3 and D4's formerly
+`not_yet` cases are answered; their partial remainders have
 named owners. Outcomes that need models of their own follow: SA and SB,
 nrs and nrd, variation of cuts' and wires' resistance, and resistor-body
 coupling. D8's upstream bug reports are deferred, by the user's decision
@@ -1373,9 +1372,8 @@ what can't be checked. The rest are this proposal's: those that need what
 a GDS doesn't carry, which now name a step here, and those that a check of
 Ledare's holds already, which now name it.
 
-Seven sky130A rows and sixteen gf180mcuD rows are still answered
-unchecked: what nothing can show, with why; four rows of guidance whose
-exception waits for drc_package.md's D11; and ten gf180mcuD rows of work
+Six sky130A rows and thirteen gf180mcuD rows are still answered
+unchecked: what nothing can show, with why, and ten gf180mcuD rows of work
 in flight. Two of the rows below add to the outcomes that say "Not yet"
 without a step, DMF.4's and DFM.10's, under the ledger's prose keys, as
 the inventory's rows of the same rules do.
@@ -1396,7 +1394,10 @@ the inventory's rows of the same rules do.
   here reads Ledare's extraction or LVS against a PDK's rules, and a
   device's W and L by its class came here from the package with decision
   3; one step, as each rule reads what a device's class implies, from the
-  circuit.
+  circuit. The truth table's 2K and 3K HRS rows (`:52`, `:54`), which
+  D11 first answered absent, name G27 too: their layers are the 1K's,
+  and only the class, which the LVS deck takes from its POLY_RES option,
+  tells them apart.
 - **G28**, new, 4 gf180mcuD rows: 5.3 item 7's top metal and 5.4 item 4's
   wider and longer resistors (`drm_05_3.rst:18`, `drm_05_4.rst:10`, each
   case and guidance), which a check holds only where a block's spec states
@@ -1461,8 +1462,8 @@ Three gf180mcuD rows are sections that other rows answer
 (`no_requirement`): drm_16's 10.6.2, case and guidance, and 13.0. Outside
 these rows, 10.6.1's NMOS and PMOS pairs' cases (`drm_10_6_1.rst:8`,
 `:15`) named G5, the passives' step, and now name `matching`, as their
-guidance; its BJT pairs' case (`:24`) named G5 too and now names D11, the
-descriptor having no BJT class.
+guidance; its BJT pairs' case (`:24`) named G5 too, and D11 answered it
+absent because the descriptor has no BJT class.
 
 ### Beyond geometry, from the package
 

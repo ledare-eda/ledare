@@ -210,7 +210,11 @@ steps {
   id: "D11"
   work: "The ledger's needs that the index's exceptions rest on: a rule's layer or device class that its words or tables define and its needs leave out (hvi of hv.rst's rules, areaid.ed, tunm, lvtn and the LVS key's devices, the truth table's devices, the resistor and cell classes), and needs of a case where it needs more than its rule (YMTP_MK, NEO_EE_MK, OTP_MK, SRAM marks, extended-drain source device classes); then the index answers those rows absent"
   owner: "ic/drc"
-  check_built: false
+  check_built: true
+  built_parts {
+    work: "Ledger needs, their pinned-names test and the index's absent answers"
+    mr: "!389"
+  }
 }
 steps {
   id: "G27"

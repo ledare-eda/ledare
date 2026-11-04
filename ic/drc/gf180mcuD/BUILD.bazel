@@ -29,6 +29,32 @@ filegroup(
 )
 
 py_test(
+    name = "needs_names_test",
+    size = "small",
+    srcs = ["//ic/drc:needs_names_test.py"],
+    args = [
+        "gf180mcuD",
+        "$(rlocationpath @gf180mcu_rules//:docs/physical_verification/design_manual/drm_02.rst)",
+        "$(rlocationpath @gf180mcu//:PDK_ROOT)",
+        "$(rlocationpath :rules.txtpb)",
+    ],
+    data = [
+        "rules.txtpb",
+        "@gf180mcu//:PDK_ROOT",
+        "@gf180mcu//:gf180mcuD",
+        "@gf180mcu//:gf180mcuD_klayout_layers",
+        "@gf180mcu_rules//:docs/physical_verification/design_manual/drm_02.rst",
+        "@gf180mcu_rules//:sources",
+    ],
+    main = "//ic/drc:needs_names_test.py",
+    deps = [
+        "//ic/drc:rules_py_pb2",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+py_test(
     name = "sources_test",
     size = "medium",
     srcs = ["//ic/drc:sources_test.py"],

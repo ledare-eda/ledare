@@ -44,6 +44,33 @@ py_test(
 )
 
 py_test(
+    name = "needs_names_test",
+    size = "small",
+    srcs = ["//ic/drc:needs_names_test.py"],
+    args = [
+        "sky130A",
+        "$(rlocationpath @skywater_rules//:docs/known_issues.rst)",
+        "$(rlocationpath @sky130//:PDK_ROOT)",
+        "$(rlocationpath :rules.txtpb)",
+    ],
+    data = [
+        "rules.txtpb",
+        "@sky130//:PDK_ROOT",
+        "@sky130//:sky130A",
+        "@sky130//:sky130A_klayout_layers",
+        "@skywater_rules//:docs/known_issues.rst",
+        "@skywater_rules//:docs/rules/layers/table-f2a-lvs.tsv",
+        "@skywater_rules//:sources",
+    ],
+    main = "//ic/drc:needs_names_test.py",
+    deps = [
+        "//ic/drc:rules_py_pb2",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+py_test(
     name = "sources_test",
     size = "medium",
     srcs = ["//ic/drc:sources_test.py"],

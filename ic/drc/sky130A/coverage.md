@@ -3,9 +3,9 @@
 | Coverage | Entries |
 |---|---:|
 | full | 331 |
-| partial | 128 |
-| none | 784 |
-| not_applicable | 80 |
+| partial | 92 |
+| none | 769 |
+| not_applicable | 131 |
 | Not yet read | 0 |
 
 Inventory: 1364 entries. 601 periphery-table records, 266 additional exact
@@ -127,9 +127,9 @@ The manuals' full inventory is not checked yet.
 | needs_annotations | 2 | 70 |
 | whole_chip | 0 | 73 |
 | flagged | 0 | 12 |
-| other_check | 14 | 82 |
+| other_check | 14 | 77 |
 | no_figure | 5 | 30 |
-| not_coded | 107 | 482 |
+| not_coded | 71 | 472 |
 
 ## full
 
@@ -1849,13 +1849,12 @@ sky130_fd_pr__nfet_01v8_lvt, sky130_fd_pr__nfet_03v3_nvt,
 sky130_fd_pr__nfet_05v0_nvt, sky130_fd_pr__nfet_20v0,
 sky130_fd_pr__nfet_20v0_iso, sky130_fd_pr__nfet_20v0_nvt,
 sky130_fd_pr__nfet_20v0_zvt, sky130_fd_pr__nfet_extenddrain,
-sky130_fd_pr__nfet_g11v0d16v0, sky130_fd_pr__nfet_g5v0d10v5,
-sky130_fd_pr__nfet_g5v0d16v0, sky130_fd_pr__pfet_01v8,
-sky130_fd_pr__pfet_01v8_hvt, sky130_fd_pr__pfet_01v8_lvt,
-sky130_fd_pr__pfet_20v0, sky130_fd_pr__pfet_extenddrain,
-sky130_fd_pr__pfet_g5v0d10v5, sky130_fd_pr__pfet_g5v0d16v0,
-sky130_fd_pr__special_nfet_latch, sky130_fd_pr__special_nfet_pass,
-sky130_fd_pr__special_pfet_pass.
+sky130_fd_pr__nfet_g5v0d10v5, sky130_fd_pr__nfet_g5v0d16v0,
+sky130_fd_pr__pfet_01v8, sky130_fd_pr__pfet_01v8_hvt,
+sky130_fd_pr__pfet_01v8_lvt, sky130_fd_pr__pfet_20v0,
+sky130_fd_pr__pfet_extenddrain, sky130_fd_pr__pfet_g5v0d10v5,
+sky130_fd_pr__pfet_g5v0d16v0, sky130_fd_pr__special_nfet_latch,
+sky130_fd_pr__special_nfet_pass, sky130_fd_pr__special_pfet_pass.
 
 Exemption contexts: inside areaid.sc.
 
@@ -1900,13 +1899,12 @@ sky130_fd_pr__nfet_01v8_lvt, sky130_fd_pr__nfet_03v3_nvt,
 sky130_fd_pr__nfet_05v0_nvt, sky130_fd_pr__nfet_20v0,
 sky130_fd_pr__nfet_20v0_iso, sky130_fd_pr__nfet_20v0_nvt,
 sky130_fd_pr__nfet_20v0_zvt, sky130_fd_pr__nfet_extenddrain,
-sky130_fd_pr__nfet_g11v0d16v0, sky130_fd_pr__nfet_g5v0d10v5,
-sky130_fd_pr__nfet_g5v0d16v0, sky130_fd_pr__pfet_01v8,
-sky130_fd_pr__pfet_01v8_hvt, sky130_fd_pr__pfet_01v8_lvt,
-sky130_fd_pr__pfet_20v0, sky130_fd_pr__pfet_extenddrain,
-sky130_fd_pr__pfet_g5v0d10v5, sky130_fd_pr__pfet_g5v0d16v0,
-sky130_fd_pr__special_nfet_latch, sky130_fd_pr__special_nfet_pass,
-sky130_fd_pr__special_pfet_pass.
+sky130_fd_pr__nfet_g5v0d10v5, sky130_fd_pr__nfet_g5v0d16v0,
+sky130_fd_pr__pfet_01v8, sky130_fd_pr__pfet_01v8_hvt,
+sky130_fd_pr__pfet_01v8_lvt, sky130_fd_pr__pfet_20v0,
+sky130_fd_pr__pfet_extenddrain, sky130_fd_pr__pfet_g5v0d10v5,
+sky130_fd_pr__pfet_g5v0d16v0, sky130_fd_pr__special_nfet_latch,
+sky130_fd_pr__special_nfet_pass, sky130_fd_pr__special_pfet_pass.
 
 Interpretation: Follow-up: allfetsspecial (line 354) contains scnfet,
 scpfet, scpfethvt and scnfetlvt; edge4way at 4773-4774 requires 360 nm.
@@ -2185,9 +2183,9 @@ sky130_fd_pr__nfet_01v8, sky130_fd_pr__nfet_01v8_lvt,
 sky130_fd_pr__nfet_03v3_nvt, sky130_fd_pr__nfet_05v0_nvt,
 sky130_fd_pr__nfet_20v0, sky130_fd_pr__nfet_20v0_iso,
 sky130_fd_pr__nfet_20v0_nvt, sky130_fd_pr__nfet_20v0_zvt,
-sky130_fd_pr__nfet_extenddrain, sky130_fd_pr__nfet_g11v0d16v0,
-sky130_fd_pr__nfet_g5v0d10v5, sky130_fd_pr__nfet_g5v0d16v0,
-sky130_fd_pr__special_nfet_latch, sky130_fd_pr__special_nfet_pass.
+sky130_fd_pr__nfet_extenddrain, sky130_fd_pr__nfet_g5v0d10v5,
+sky130_fd_pr__nfet_g5v0d16v0, sky130_fd_pr__special_nfet_latch,
+sky130_fd_pr__special_nfet_pass.
 
 Exemption contexts: inside uhvi.
 
@@ -12805,7 +12803,7 @@ sky130A/sections/magic_extra.drc:23.
 
 Deck guidelines: none.
 
-All required layers: diff (65/20), hvi (75/20), nsdm (93/44), diode_id
+All required layers: diff (65/20), hvi (75/20), nsdm (93/44), areaid.de
 (81/23).
 
 Interpretation: Tech-file declaration held as a geometric check; this row
@@ -13445,7 +13443,14 @@ Case unchecked_scope (not_geometric): The stated 0.500 um final processed
 length cannot be measured from GDS; own poly.13 and hvpoly.13 hold Magic's
 0.500 um drawn-gate proxy.
 
+All required layers: hvi (75/20).
+
 All required device classes: sky130_fd_pr__nfet_g5v0d10v5.
+
+Scope: hvi (75/20) stands for this section's HV tag, diff:hv (65/8): an HV
+FET's gate is drawn in hvi, as Magic's sky130A.tech builds mvnfet and
+mvpfet only where HVI is drawn, while a device left untagged can still
+break the rule.
 
 ### needs_annotations
 
@@ -14466,13 +14471,12 @@ sky130_fd_pr__nfet_01v8_lvt, sky130_fd_pr__nfet_03v3_nvt,
 sky130_fd_pr__nfet_05v0_nvt, sky130_fd_pr__nfet_20v0,
 sky130_fd_pr__nfet_20v0_iso, sky130_fd_pr__nfet_20v0_nvt,
 sky130_fd_pr__nfet_20v0_zvt, sky130_fd_pr__nfet_extenddrain,
-sky130_fd_pr__nfet_g11v0d16v0, sky130_fd_pr__nfet_g5v0d10v5,
-sky130_fd_pr__nfet_g5v0d16v0, sky130_fd_pr__pfet_01v8,
-sky130_fd_pr__pfet_01v8_hvt, sky130_fd_pr__pfet_01v8_lvt,
-sky130_fd_pr__pfet_20v0, sky130_fd_pr__pfet_extenddrain,
-sky130_fd_pr__pfet_g5v0d10v5, sky130_fd_pr__pfet_g5v0d16v0,
-sky130_fd_pr__special_nfet_latch, sky130_fd_pr__special_nfet_pass,
-sky130_fd_pr__special_pfet_pass.
+sky130_fd_pr__nfet_g5v0d10v5, sky130_fd_pr__nfet_g5v0d16v0,
+sky130_fd_pr__pfet_01v8, sky130_fd_pr__pfet_01v8_hvt,
+sky130_fd_pr__pfet_01v8_lvt, sky130_fd_pr__pfet_20v0,
+sky130_fd_pr__pfet_extenddrain, sky130_fd_pr__pfet_g5v0d10v5,
+sky130_fd_pr__pfet_g5v0d16v0, sky130_fd_pr__special_nfet_latch,
+sky130_fd_pr__special_nfet_pass, sky130_fd_pr__special_pfet_pass.
 
 Exemption contexts: FETs marked LVS prune, inside areaid.sc.
 
@@ -14774,13 +14778,12 @@ sky130_fd_pr__nfet_01v8_lvt, sky130_fd_pr__nfet_03v3_nvt,
 sky130_fd_pr__nfet_05v0_nvt, sky130_fd_pr__nfet_20v0,
 sky130_fd_pr__nfet_20v0_iso, sky130_fd_pr__nfet_20v0_nvt,
 sky130_fd_pr__nfet_20v0_zvt, sky130_fd_pr__nfet_extenddrain,
-sky130_fd_pr__nfet_g11v0d16v0, sky130_fd_pr__nfet_g5v0d10v5,
-sky130_fd_pr__nfet_g5v0d16v0, sky130_fd_pr__pfet_01v8,
-sky130_fd_pr__pfet_01v8_hvt, sky130_fd_pr__pfet_01v8_lvt,
-sky130_fd_pr__pfet_20v0, sky130_fd_pr__pfet_extenddrain,
-sky130_fd_pr__pfet_g5v0d10v5, sky130_fd_pr__pfet_g5v0d16v0,
-sky130_fd_pr__special_nfet_latch, sky130_fd_pr__special_nfet_pass,
-sky130_fd_pr__special_pfet_pass.
+sky130_fd_pr__nfet_g5v0d10v5, sky130_fd_pr__nfet_g5v0d16v0,
+sky130_fd_pr__pfet_01v8, sky130_fd_pr__pfet_01v8_hvt,
+sky130_fd_pr__pfet_01v8_lvt, sky130_fd_pr__pfet_20v0,
+sky130_fd_pr__pfet_extenddrain, sky130_fd_pr__pfet_g5v0d10v5,
+sky130_fd_pr__pfet_g5v0d16v0, sky130_fd_pr__special_nfet_latch,
+sky130_fd_pr__special_nfet_pass, sky130_fd_pr__special_pfet_pass.
 
 Scope: All FET classes, including LV, LVT/HVT, native, HV, ESD and SRAM
 classes named in docs/rules/device-details.rst and its device pages. The
@@ -15086,13 +15089,12 @@ sky130_fd_pr__nfet_01v8_lvt, sky130_fd_pr__nfet_03v3_nvt,
 sky130_fd_pr__nfet_05v0_nvt, sky130_fd_pr__nfet_20v0,
 sky130_fd_pr__nfet_20v0_iso, sky130_fd_pr__nfet_20v0_nvt,
 sky130_fd_pr__nfet_20v0_zvt, sky130_fd_pr__nfet_extenddrain,
-sky130_fd_pr__nfet_g11v0d16v0, sky130_fd_pr__nfet_g5v0d10v5,
-sky130_fd_pr__nfet_g5v0d16v0, sky130_fd_pr__pfet_01v8,
-sky130_fd_pr__pfet_01v8_hvt, sky130_fd_pr__pfet_01v8_lvt,
-sky130_fd_pr__pfet_20v0, sky130_fd_pr__pfet_extenddrain,
-sky130_fd_pr__pfet_g5v0d10v5, sky130_fd_pr__pfet_g5v0d16v0,
-sky130_fd_pr__special_nfet_latch, sky130_fd_pr__special_nfet_pass,
-sky130_fd_pr__special_pfet_pass.
+sky130_fd_pr__nfet_g5v0d10v5, sky130_fd_pr__nfet_g5v0d16v0,
+sky130_fd_pr__pfet_01v8, sky130_fd_pr__pfet_01v8_hvt,
+sky130_fd_pr__pfet_01v8_lvt, sky130_fd_pr__pfet_20v0,
+sky130_fd_pr__pfet_extenddrain, sky130_fd_pr__pfet_g5v0d10v5,
+sky130_fd_pr__pfet_g5v0d16v0, sky130_fd_pr__special_nfet_latch,
+sky130_fd_pr__special_nfet_pass, sky130_fd_pr__special_pfet_pass.
 
 Exemption contexts: FETs marked LVS prune, inside areaid.sc.
 
@@ -15413,6 +15415,11 @@ Case extended_drain_source (not_coded): The named source of an
 extendedDrain FET is exempt, but the configured decks do not identify that
 source and suppress this output.
 
+Case extended_drain_source needs, beyond the entry's needs below:
+
+- At least one of: sky130_fd_pr__pfet_extenddrain,
+sky130_fd_pr__pfet_g5v0d16v0, sky130_fd_pr__pfet_20v0.
+
 All required layers: nsdm (93/44), psdm (94/20).
 
 At least one of: diff (65/20), tap (65/44).
@@ -15465,6 +15472,13 @@ Deck guidelines: none.
 Case extended_drain_source (not_coded): The named source of an
 extendedDrain FET is exempt, but the configured decks do not identify that
 source and suppress this output.
+
+Case extended_drain_source needs, beyond the entry's needs below:
+
+- At least one of: sky130_fd_pr__nfet_extenddrain,
+sky130_fd_pr__nfet_g5v0d16v0, sky130_fd_pr__nfet_20v0,
+sky130_fd_pr__nfet_20v0_iso, sky130_fd_pr__nfet_20v0_nvt,
+sky130_fd_pr__nfet_20v0_zvt.
 
 All required layers: nsdm (93/44).
 
@@ -15583,6 +15597,13 @@ Case extended_drain_source (not_coded): The named source of an
 extendedDrain FET is exempt, but the configured decks do not identify that
 source and suppress this output.
 
+Case extended_drain_source needs, beyond the entry's needs below:
+
+- At least one of: sky130_fd_pr__nfet_extenddrain,
+sky130_fd_pr__nfet_g5v0d16v0, sky130_fd_pr__nfet_20v0,
+sky130_fd_pr__nfet_20v0_iso, sky130_fd_pr__nfet_20v0_nvt,
+sky130_fd_pr__nfet_20v0_zvt.
+
 All required layers: nsdm (93/44), psdm (94/20).
 
 At least one of: diff (65/20), tap (65/44).
@@ -15637,6 +15658,11 @@ Deck guidelines: none.
 Case extended_drain_source (not_coded): The named source of an
 extendedDrain FET is exempt, but the configured decks do not identify that
 source and suppress this output.
+
+Case extended_drain_source needs, beyond the entry's needs below:
+
+- At least one of: sky130_fd_pr__pfet_extenddrain,
+sky130_fd_pr__pfet_g5v0d16v0, sky130_fd_pr__pfet_20v0.
 
 All required layers: psdm (94/20).
 
@@ -17333,1671 +17359,6 @@ terminal presence. The selected model and fixed widths still need circuit
 annotations.
 
 Upstream findings: sky-klayout-xhigh-slot-exemption.
-
-#### CSV record 5
-
-Entry: docs/rules/antenna/table-Ia-antenna-rules-s8d.csv:CSV record 5.
-
-> .licon.1 | Licon (licon1 area/gate area) | Horizontal | 3 | n/a | n/a
-
-Source: table-Ia-antenna-rules-s8d.csv, CSV record 5.
-
-Published figure: MAX_EGAR=3; K=n/a; diode bonus=n/a .
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The parameter and lower contact plane resolve; all input-cut
-and EGAR cases need focused fixtures.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: partial. Its limits: The contact type is represented
-as reconstructed contact area rather than the individual input cuts.
-
-- Output: Antenna violation detected at plane locali contact. Source:
-sky130A/libs.tech/magic/sky130A.tech:5078.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case unchecked_scope (not_coded): The raw cut size, count and internal
-array boundaries can change on GDS import. Diode-dependent and
-substrate-short cases are not fully established.
-
-All required layers: licon1 (66/44).
-
-#### CSV record 6
-
-Entry: docs/rules/antenna/table-Ia-antenna-rules-s8d.csv:CSV record 6.
-
-> .li.1 | LI (LI perimeter area/gate area) | Vertical | 0.100 | 75 | 450 |
-> n/a
-
-Source: table-Ia-antenna-rules-s8d.csv, CSV record 6.
-
-Published figure: MAX_EGAR=75; K=450; diode bonus=n/a; FLT=0.100 .
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The extraction model and traversal were read; the complete
-EGAR equation, contact reconstruction and all technology options need
-focused fixtures.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: partial. Its limits: Cut conversion, tiedown
-recognition and diode-dependent EGAR are not confirmed to match every
-manual case.
-
-- Output: Antenna violation detected at plane locali. Source:
-sky130A/libs.tech/magic/sky130A.tech:5079.
-
-Reading detail: ngspice() uses model partial; sidewall thicknesses are in
-height declarations at 5046-5069; antenna parameters at 5077-5085; tiedown
-alldiffnonfet at 5087.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case unchecked_scope (not_coded): Magic implements a connected-gate
-antenna ratio for this plane, but all raw cut geometry, pAntennaShort and
-diode-dependent area/bonus cases are not established. Process tables with
-different layer thicknesses are not silently treated as the configured
-stack.
-
-All required layers: li1 (67/20).
-
-Interpretation: The configured VIA ratio is 3 (stricter than the tables'
-6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
-and M5=1.26 um. A 2 um top-metal table therefore has a looser effective
-check; 0.8/1.2 um tables are stricter for those planes.
-
-#### CSV record 7
-
-Entry: docs/rules/antenna/table-Ia-antenna-rules-s8d.csv:CSV record 7.
-
-> .mcon.1 | Mcon (mcon area/gate area) | Horizontal | 3 | 18 | n/a
-
-Source: table-Ia-antenna-rules-s8d.csv, CSV record 7.
-
-Published figure: MAX_EGAR=3; K=18; diode bonus=n/a .
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The parameter and lower contact plane resolve; all input-cut
-and EGAR cases need focused fixtures.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: partial. Its limits: The contact type is represented
-as reconstructed contact area rather than the individual input cuts.
-
-- Output: Antenna violation detected at plane locali contact. Source:
-sky130A/libs.tech/magic/sky130A.tech:5080.
-
-Reading detail: ngspice() uses model partial; sidewall thicknesses are in
-height declarations at 5046-5069; antenna parameters at 5077-5085; tiedown
-alldiffnonfet at 5087.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case unchecked_scope (not_coded): The raw cut size, count and internal
-array boundaries can change on GDS import. Diode-dependent and
-substrate-short cases are not fully established.
-
-All required layers: mcon (67/44).
-
-Interpretation: The configured VIA ratio is 3 (stricter than the tables'
-6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
-and M5=1.26 um. A 2 um top-metal table therefore has a looser effective
-check; 0.8/1.2 um tables are stricter for those planes.
-
-#### CSV record 8
-
-Entry: docs/rules/antenna/table-Ia-antenna-rules-s8d.csv:CSV record 8.
-
-> .met1.1 | Met1 (met1 perimeter area/gate area) | Vertical | 0.350 | 400
-> | 400 | 2200
-
-Source: table-Ia-antenna-rules-s8d.csv, CSV record 8.
-
-Published figure: MAX_EGAR=400; K=400; diode bonus=2200; FLT=0.350 .
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The extraction model and traversal were read; the complete
-EGAR equation, contact reconstruction and all technology options need
-focused fixtures.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: partial. Its limits: Cut conversion, tiedown
-recognition and diode-dependent EGAR are not confirmed to match every
-manual case.
-
-- Output: Antenna violation detected at plane metal1. Source:
-sky130A/libs.tech/magic/sky130A.tech:5081.
-
-Reading detail: ngspice() uses model partial; sidewall thicknesses are in
-height declarations at 5046-5069; antenna parameters at 5077-5085; tiedown
-alldiffnonfet at 5087.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case unchecked_scope (not_coded): Magic implements a connected-gate
-antenna ratio for this plane, but all raw cut geometry, pAntennaShort and
-diode-dependent area/bonus cases are not established. Process tables with
-different layer thicknesses are not silently treated as the configured
-stack.
-
-All required layers: met1 (68/20).
-
-Interpretation: The configured VIA ratio is 3 (stricter than the tables'
-6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
-and M5=1.26 um. A 2 um top-metal table therefore has a looser effective
-check; 0.8/1.2 um tables are stricter for those planes.
-
-#### CSV record 9
-
-Entry: docs/rules/antenna/table-Ia-antenna-rules-s8d.csv:CSV record 9.
-
-> .via.1 | Via (via area/gate area) | Horizontal | 6 | 36 | n/a
-
-Source: table-Ia-antenna-rules-s8d.csv, CSV record 9.
-
-Published figure: MAX_EGAR=6; K=36; diode bonus=n/a .
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The parameter and lower contact plane resolve; all input-cut
-and EGAR cases need focused fixtures.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: partial. Its limits: The contact type is represented
-as reconstructed contact area rather than the individual input cuts.
-
-- Output: Antenna violation detected at plane metal1 contact. Source:
-sky130A/libs.tech/magic/sky130A.tech:5082.
-
-Reading detail: ngspice() uses model partial; sidewall thicknesses are in
-height declarations at 5046-5069; antenna parameters at 5077-5085; tiedown
-alldiffnonfet at 5087.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case unchecked_scope (not_coded): The raw cut size, count and internal
-array boundaries can change on GDS import. Diode-dependent and
-substrate-short cases are not fully established.
-
-All required layers: via (68/44).
-
-Interpretation: The configured VIA ratio is 3 (stricter than the tables'
-6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
-and M5=1.26 um. A 2 um top-metal table therefore has a looser effective
-check; 0.8/1.2 um tables are stricter for those planes.
-
-#### CSV record 10
-
-Entry: docs/rules/antenna/table-Ia-antenna-rules-s8d.csv:CSV record 10.
-
-> .met2.1 | Met2 (met2 perimeter area/gate area) | Vertical | 0.350 | 400
-> | 400 | 2200
-
-Source: table-Ia-antenna-rules-s8d.csv, CSV record 10.
-
-Published figure: MAX_EGAR=400; K=400; diode bonus=2200; FLT=0.350 .
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The extraction model and traversal were read; the complete
-EGAR equation, contact reconstruction and all technology options need
-focused fixtures.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: partial. Its limits: Cut conversion, tiedown
-recognition and diode-dependent EGAR are not confirmed to match every
-manual case.
-
-- Output: Antenna violation detected at plane metal2. Source:
-sky130A/libs.tech/magic/sky130A.tech:5081.
-
-Reading detail: ngspice() uses model partial; sidewall thicknesses are in
-height declarations at 5046-5069; antenna parameters at 5077-5085; tiedown
-alldiffnonfet at 5087.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case unchecked_scope (not_coded): Magic implements a connected-gate
-antenna ratio for this plane, but all raw cut geometry, pAntennaShort and
-diode-dependent area/bonus cases are not established. Process tables with
-different layer thicknesses are not silently treated as the configured
-stack.
-
-All required layers: met2 (69/20).
-
-Interpretation: The configured VIA ratio is 3 (stricter than the tables'
-6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
-and M5=1.26 um. A 2 um top-metal table therefore has a looser effective
-check; 0.8/1.2 um tables are stricter for those planes.
-
-#### CSV record 11
-
-Entry: docs/rules/antenna/table-Ia-antenna-rules-s8d.csv:CSV record 11.
-
-> .pad.1 | pad (via2 area/gate area) | Horizontal | 6 | 36 | n/a
-
-Source: table-Ia-antenna-rules-s8d.csv, CSV record 11.
-
-Published figure: MAX_EGAR=6; K=36; diode bonus=n/a .
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The S8D top pad via is VIA2 and top inductor metal is MET3 by
-table-c3. The waffle_chip row has an inconsistent name and MET4
-description; both candidate top conductor planes are recorded without
-choosing an undocumented layer.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: partial. Its limits: The generic plane operation
-computes a ratio, but uses the configured stack thickness and does not
-implement every process-specific cut, diode and exemption case.
-
-- Output: Antenna violation detected at plane metal2 contact. Source:
-sky130A/libs.tech/magic/sky130A.tech:5083.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case unchecked_scope (not_coded): The generic conductor/cut antenna
-operation checks some of this rule. It does not implement this table's
-complete process-specific thickness, diode and exemption cases. INDM uses
-only 0.845 um rather than 4 um; the 2 um top-metal row is also looser than
-its figure.
-
-All required layers: pad (76/20), via2 (69/44).
-
-#### CSV record 12
-
-Entry: docs/rules/antenna/table-Ia-antenna-rules-s8d.csv:CSV record 12.
-
-> .indm.1 | INDM (met3 perimeter area/gate area) | Vertical | 4.000 | 400
-> | 400 | 2200
-
-Source: table-Ia-antenna-rules-s8d.csv, CSV record 12.
-
-Published figure: MAX_EGAR=400; K=400; diode bonus=2200; FLT=4.000 .
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The S8D top pad via is VIA2 and top inductor metal is MET3 by
-table-c3. The waffle_chip row has an inconsistent name and MET4
-description; both candidate top conductor planes are recorded without
-choosing an undocumented layer.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: partial. Its limits: The generic plane operation
-computes a ratio, but uses the configured stack thickness and does not
-implement every process-specific cut, diode and exemption case.
-
-- Output: Antenna violation detected at plane metal3. Source:
-sky130A/libs.tech/magic/sky130A.tech:5081.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case unchecked_scope (not_coded): The generic conductor/cut antenna
-operation checks some of this rule. It does not implement this table's
-complete process-specific thickness, diode and exemption cases. INDM uses
-only 0.845 um rather than 4 um; the 2 um top-metal row is also looser than
-its figure.
-
-All required layers: met3 (70/20).
-
-#### CSV record 6
-
-Entry: docs/rules/antenna/table-Ib-antenna-rules-s8tnv-5r.csv:CSV record
-6.
-
-> .licon.1 | Licon (licon1 area/gate area) | Horizontal | 3 | n/a | n/a
-
-Source: table-Ib-antenna-rules-s8tnv-5r.csv, CSV record 6.
-
-Published figure: MAX_EGAR=3; K=n/a; diode bonus=n/a .
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The parameter and lower contact plane resolve; all input-cut
-and EGAR cases need focused fixtures.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: partial. Its limits: The contact type is represented
-as reconstructed contact area rather than the individual input cuts.
-
-- Output: Antenna violation detected at plane locali contact. Source:
-sky130A/libs.tech/magic/sky130A.tech:5078.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case unchecked_scope (not_coded): The raw cut size, count and internal
-array boundaries can change on GDS import. Diode-dependent and
-substrate-short cases are not fully established.
-
-All required layers: licon1 (66/44).
-
-#### CSV record 7
-
-Entry: docs/rules/antenna/table-Ib-antenna-rules-s8tnv-5r.csv:CSV record
-7.
-
-> .li.1 | LI (LI perimeter area/gate area) | Vertical | 0.100 | 75 | 450 |
-> n/a
-
-Source: table-Ib-antenna-rules-s8tnv-5r.csv, CSV record 7.
-
-Published figure: MAX_EGAR=75; K=450; diode bonus=n/a; FLT=0.100 .
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The extraction model and traversal were read; the complete
-EGAR equation, contact reconstruction and all technology options need
-focused fixtures.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: partial. Its limits: Cut conversion, tiedown
-recognition and diode-dependent EGAR are not confirmed to match every
-manual case.
-
-- Output: Antenna violation detected at plane locali. Source:
-sky130A/libs.tech/magic/sky130A.tech:5079.
-
-Reading detail: ngspice() uses model partial; sidewall thicknesses are in
-height declarations at 5046-5069; antenna parameters at 5077-5085; tiedown
-alldiffnonfet at 5087.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case unchecked_scope (not_coded): Magic implements a connected-gate
-antenna ratio for this plane, but all raw cut geometry, pAntennaShort and
-diode-dependent area/bonus cases are not established. Process tables with
-different layer thicknesses are not silently treated as the configured
-stack.
-
-All required layers: li1 (67/20).
-
-Interpretation: The configured VIA ratio is 3 (stricter than the tables'
-6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
-and M5=1.26 um. A 2 um top-metal table therefore has a looser effective
-check; 0.8/1.2 um tables are stricter for those planes.
-
-#### CSV record 8
-
-Entry: docs/rules/antenna/table-Ib-antenna-rules-s8tnv-5r.csv:CSV record
-8.
-
-> .mcon.1 | Mcon (mcon area/gate area) | Horizontal | 3 | 18 | n/a
-
-Source: table-Ib-antenna-rules-s8tnv-5r.csv, CSV record 8.
-
-Published figure: MAX_EGAR=3; K=18; diode bonus=n/a .
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The parameter and lower contact plane resolve; all input-cut
-and EGAR cases need focused fixtures.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: partial. Its limits: The contact type is represented
-as reconstructed contact area rather than the individual input cuts.
-
-- Output: Antenna violation detected at plane locali contact. Source:
-sky130A/libs.tech/magic/sky130A.tech:5080.
-
-Reading detail: ngspice() uses model partial; sidewall thicknesses are in
-height declarations at 5046-5069; antenna parameters at 5077-5085; tiedown
-alldiffnonfet at 5087.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case unchecked_scope (not_coded): The raw cut size, count and internal
-array boundaries can change on GDS import. Diode-dependent and
-substrate-short cases are not fully established.
-
-All required layers: mcon (67/44).
-
-Interpretation: The configured VIA ratio is 3 (stricter than the tables'
-6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
-and M5=1.26 um. A 2 um top-metal table therefore has a looser effective
-check; 0.8/1.2 um tables are stricter for those planes.
-
-#### CSV record 9
-
-Entry: docs/rules/antenna/table-Ib-antenna-rules-s8tnv-5r.csv:CSV record
-9.
-
-> .met1.1 | Met1 (met1 perimeter area/gate area) | Vertical | 0.350 | 400
-> | 400 | 2200
-
-Source: table-Ib-antenna-rules-s8tnv-5r.csv, CSV record 9.
-
-Published figure: MAX_EGAR=400; K=400; diode bonus=2200; FLT=0.350 .
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The extraction model and traversal were read; the complete
-EGAR equation, contact reconstruction and all technology options need
-focused fixtures.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: partial. Its limits: Cut conversion, tiedown
-recognition and diode-dependent EGAR are not confirmed to match every
-manual case.
-
-- Output: Antenna violation detected at plane metal1. Source:
-sky130A/libs.tech/magic/sky130A.tech:5081.
-
-Reading detail: ngspice() uses model partial; sidewall thicknesses are in
-height declarations at 5046-5069; antenna parameters at 5077-5085; tiedown
-alldiffnonfet at 5087.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case unchecked_scope (not_coded): Magic implements a connected-gate
-antenna ratio for this plane, but all raw cut geometry, pAntennaShort and
-diode-dependent area/bonus cases are not established. Process tables with
-different layer thicknesses are not silently treated as the configured
-stack.
-
-All required layers: met1 (68/20).
-
-Interpretation: The configured VIA ratio is 3 (stricter than the tables'
-6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
-and M5=1.26 um. A 2 um top-metal table therefore has a looser effective
-check; 0.8/1.2 um tables are stricter for those planes.
-
-#### CSV record 10
-
-Entry: docs/rules/antenna/table-Ib-antenna-rules-s8tnv-5r.csv:CSV record
-10.
-
-> .via.1 | Via (via area/gate area) | Horizontal | 6 | 36 | n/a
-
-Source: table-Ib-antenna-rules-s8tnv-5r.csv, CSV record 10.
-
-Published figure: MAX_EGAR=6; K=36; diode bonus=n/a .
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The parameter and lower contact plane resolve; all input-cut
-and EGAR cases need focused fixtures.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: partial. Its limits: The contact type is represented
-as reconstructed contact area rather than the individual input cuts.
-
-- Output: Antenna violation detected at plane metal1 contact. Source:
-sky130A/libs.tech/magic/sky130A.tech:5082.
-
-Reading detail: ngspice() uses model partial; sidewall thicknesses are in
-height declarations at 5046-5069; antenna parameters at 5077-5085; tiedown
-alldiffnonfet at 5087.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case unchecked_scope (not_coded): The raw cut size, count and internal
-array boundaries can change on GDS import. Diode-dependent and
-substrate-short cases are not fully established.
-
-All required layers: via (68/44).
-
-Interpretation: The configured VIA ratio is 3 (stricter than the tables'
-6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
-and M5=1.26 um. A 2 um top-metal table therefore has a looser effective
-check; 0.8/1.2 um tables are stricter for those planes.
-
-#### CSV record 11
-
-Entry: docs/rules/antenna/table-Ib-antenna-rules-s8tnv-5r.csv:CSV record
-11.
-
-> .met2.1 | Met2 (met2 perimeter area/gate area) | Vertical | 0.350 | 400
-> | 400 | 2200
-
-Source: table-Ib-antenna-rules-s8tnv-5r.csv, CSV record 11.
-
-Published figure: MAX_EGAR=400; K=400; diode bonus=2200; FLT=0.350 .
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The extraction model and traversal were read; the complete
-EGAR equation, contact reconstruction and all technology options need
-focused fixtures.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: partial. Its limits: Cut conversion, tiedown
-recognition and diode-dependent EGAR are not confirmed to match every
-manual case.
-
-- Output: Antenna violation detected at plane metal2. Source:
-sky130A/libs.tech/magic/sky130A.tech:5081.
-
-Reading detail: ngspice() uses model partial; sidewall thicknesses are in
-height declarations at 5046-5069; antenna parameters at 5077-5085; tiedown
-alldiffnonfet at 5087.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case unchecked_scope (not_coded): Magic implements a connected-gate
-antenna ratio for this plane, but all raw cut geometry, pAntennaShort and
-diode-dependent area/bonus cases are not established. Process tables with
-different layer thicknesses are not silently treated as the configured
-stack.
-
-All required layers: met2 (69/20).
-
-Interpretation: The configured VIA ratio is 3 (stricter than the tables'
-6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
-and M5=1.26 um. A 2 um top-metal table therefore has a looser effective
-check; 0.8/1.2 um tables are stricter for those planes.
-
-#### CSV record 12
-
-Entry: docs/rules/antenna/table-Ib-antenna-rules-s8tnv-5r.csv:CSV record
-12.
-
-> .via2.1 | Via2 (via2 area/gate area) | Horizontal | 6 | 36 | n/a
-
-Source: table-Ib-antenna-rules-s8tnv-5r.csv, CSV record 12.
-
-Published figure: MAX_EGAR=6; K=36; diode bonus=n/a .
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The parameter and lower contact plane resolve; all input-cut
-and EGAR cases need focused fixtures.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: partial. Its limits: The contact type is represented
-as reconstructed contact area rather than the individual input cuts.
-
-- Output: Antenna violation detected at plane metal2 contact. Source:
-sky130A/libs.tech/magic/sky130A.tech:5083.
-
-Reading detail: ngspice() uses model partial; sidewall thicknesses are in
-height declarations at 5046-5069; antenna parameters at 5077-5085; tiedown
-alldiffnonfet at 5087.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case unchecked_scope (not_coded): The raw cut size, count and internal
-array boundaries can change on GDS import. Diode-dependent and
-substrate-short cases are not fully established.
-
-All required layers: via2 (69/44).
-
-Interpretation: The configured VIA ratio is 3 (stricter than the tables'
-6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
-and M5=1.26 um. A 2 um top-metal table therefore has a looser effective
-check; 0.8/1.2 um tables are stricter for those planes.
-
-#### CSV record 13
-
-Entry: docs/rules/antenna/table-Ib-antenna-rules-s8tnv-5r.csv:CSV record
-13.
-
-> .met3.1 | Met3 (met3 perimeter area/gate area) | Vertical | 0.850 | 400
-> | 400 | 2200
-
-Source: table-Ib-antenna-rules-s8tnv-5r.csv, CSV record 13.
-
-Published figure: MAX_EGAR=400; K=400; diode bonus=2200; FLT=0.850 .
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The extraction model and traversal were read; the complete
-EGAR equation, contact reconstruction and all technology options need
-focused fixtures.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: partial. Its limits: Cut conversion, tiedown
-recognition and diode-dependent EGAR are not confirmed to match every
-manual case.
-
-- Output: Antenna violation detected at plane metal3. Source:
-sky130A/libs.tech/magic/sky130A.tech:5081.
-
-Reading detail: ngspice() uses model partial; sidewall thicknesses are in
-height declarations at 5046-5069; antenna parameters at 5077-5085; tiedown
-alldiffnonfet at 5087.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case unchecked_scope (not_coded): Magic implements a connected-gate
-antenna ratio for this plane, but all raw cut geometry, pAntennaShort and
-diode-dependent area/bonus cases are not established. Process tables with
-different layer thicknesses are not silently treated as the configured
-stack.
-
-All required layers: met3 (70/20).
-
-Interpretation: The configured VIA ratio is 3 (stricter than the tables'
-6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
-and M5=1.26 um. A 2 um top-metal table therefore has a looser effective
-check; 0.8/1.2 um tables are stricter for those planes.
-
-#### CSV record 6
-
-Entry: docs/rules/antenna/table-Ic-antenna-rules-s8tm.csv:CSV record 6.
-
-> .licon.1 | Licon (licon1 area/gate area) | Horizontal | 3 | n/a | n/a
-
-Source: table-Ic-antenna-rules-s8tm.csv, CSV record 6.
-
-Published figure: MAX_EGAR=3; K=n/a; diode bonus=n/a .
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The parameter and lower contact plane resolve; all input-cut
-and EGAR cases need focused fixtures.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: partial. Its limits: The contact type is represented
-as reconstructed contact area rather than the individual input cuts.
-
-- Output: Antenna violation detected at plane locali contact. Source:
-sky130A/libs.tech/magic/sky130A.tech:5078.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case unchecked_scope (not_coded): The raw cut size, count and internal
-array boundaries can change on GDS import. Diode-dependent and
-substrate-short cases are not fully established.
-
-All required layers: licon1 (66/44).
-
-#### CSV record 7
-
-Entry: docs/rules/antenna/table-Ic-antenna-rules-s8tm.csv:CSV record 7.
-
-> .li.1 | LI (LI perimeter area/gate area) | Vertical | 0.100 | 75 | 450 |
-> n/a
-
-Source: table-Ic-antenna-rules-s8tm.csv, CSV record 7.
-
-Published figure: MAX_EGAR=75; K=450; diode bonus=n/a; FLT=0.100 .
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The extraction model and traversal were read; the complete
-EGAR equation, contact reconstruction and all technology options need
-focused fixtures.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: partial. Its limits: Cut conversion, tiedown
-recognition and diode-dependent EGAR are not confirmed to match every
-manual case.
-
-- Output: Antenna violation detected at plane locali. Source:
-sky130A/libs.tech/magic/sky130A.tech:5079.
-
-Reading detail: ngspice() uses model partial; sidewall thicknesses are in
-height declarations at 5046-5069; antenna parameters at 5077-5085; tiedown
-alldiffnonfet at 5087.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case unchecked_scope (not_coded): Magic implements a connected-gate
-antenna ratio for this plane, but all raw cut geometry, pAntennaShort and
-diode-dependent area/bonus cases are not established. Process tables with
-different layer thicknesses are not silently treated as the configured
-stack.
-
-All required layers: li1 (67/20).
-
-Interpretation: The configured VIA ratio is 3 (stricter than the tables'
-6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
-and M5=1.26 um. A 2 um top-metal table therefore has a looser effective
-check; 0.8/1.2 um tables are stricter for those planes.
-
-#### CSV record 8
-
-Entry: docs/rules/antenna/table-Ic-antenna-rules-s8tm.csv:CSV record 8.
-
-> .mcon.1 | Mcon (mcon area/gate area) | Horizontal | 3 | 18 | n/a
-
-Source: table-Ic-antenna-rules-s8tm.csv, CSV record 8.
-
-Published figure: MAX_EGAR=3; K=18; diode bonus=n/a .
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The parameter and lower contact plane resolve; all input-cut
-and EGAR cases need focused fixtures.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: partial. Its limits: The contact type is represented
-as reconstructed contact area rather than the individual input cuts.
-
-- Output: Antenna violation detected at plane locali contact. Source:
-sky130A/libs.tech/magic/sky130A.tech:5080.
-
-Reading detail: ngspice() uses model partial; sidewall thicknesses are in
-height declarations at 5046-5069; antenna parameters at 5077-5085; tiedown
-alldiffnonfet at 5087.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case unchecked_scope (not_coded): The raw cut size, count and internal
-array boundaries can change on GDS import. Diode-dependent and
-substrate-short cases are not fully established.
-
-All required layers: mcon (67/44).
-
-Interpretation: The configured VIA ratio is 3 (stricter than the tables'
-6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
-and M5=1.26 um. A 2 um top-metal table therefore has a looser effective
-check; 0.8/1.2 um tables are stricter for those planes.
-
-#### CSV record 9
-
-Entry: docs/rules/antenna/table-Ic-antenna-rules-s8tm.csv:CSV record 9.
-
-> .met1.1 | Met1 (met1 perimeter area/gate area) | Vertical | 0.350 | 400
-> | 400 | 2200
-
-Source: table-Ic-antenna-rules-s8tm.csv, CSV record 9.
-
-Published figure: MAX_EGAR=400; K=400; diode bonus=2200; FLT=0.350 .
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The extraction model and traversal were read; the complete
-EGAR equation, contact reconstruction and all technology options need
-focused fixtures.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: partial. Its limits: Cut conversion, tiedown
-recognition and diode-dependent EGAR are not confirmed to match every
-manual case.
-
-- Output: Antenna violation detected at plane metal1. Source:
-sky130A/libs.tech/magic/sky130A.tech:5081.
-
-Reading detail: ngspice() uses model partial; sidewall thicknesses are in
-height declarations at 5046-5069; antenna parameters at 5077-5085; tiedown
-alldiffnonfet at 5087.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case unchecked_scope (not_coded): Magic implements a connected-gate
-antenna ratio for this plane, but all raw cut geometry, pAntennaShort and
-diode-dependent area/bonus cases are not established. Process tables with
-different layer thicknesses are not silently treated as the configured
-stack.
-
-All required layers: met1 (68/20).
-
-Interpretation: The configured VIA ratio is 3 (stricter than the tables'
-6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
-and M5=1.26 um. A 2 um top-metal table therefore has a looser effective
-check; 0.8/1.2 um tables are stricter for those planes.
-
-#### CSV record 10
-
-Entry: docs/rules/antenna/table-Ic-antenna-rules-s8tm.csv:CSV record 10.
-
-> .via.1 | Via (via area/gate area) | Horizontal | 6 | 36 | n/a
-
-Source: table-Ic-antenna-rules-s8tm.csv, CSV record 10.
-
-Published figure: MAX_EGAR=6; K=36; diode bonus=n/a .
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The parameter and lower contact plane resolve; all input-cut
-and EGAR cases need focused fixtures.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: partial. Its limits: The contact type is represented
-as reconstructed contact area rather than the individual input cuts.
-
-- Output: Antenna violation detected at plane metal1 contact. Source:
-sky130A/libs.tech/magic/sky130A.tech:5082.
-
-Reading detail: ngspice() uses model partial; sidewall thicknesses are in
-height declarations at 5046-5069; antenna parameters at 5077-5085; tiedown
-alldiffnonfet at 5087.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case unchecked_scope (not_coded): The raw cut size, count and internal
-array boundaries can change on GDS import. Diode-dependent and
-substrate-short cases are not fully established.
-
-All required layers: via (68/44).
-
-Interpretation: The configured VIA ratio is 3 (stricter than the tables'
-6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
-and M5=1.26 um. A 2 um top-metal table therefore has a looser effective
-check; 0.8/1.2 um tables are stricter for those planes.
-
-#### CSV record 11
-
-Entry: docs/rules/antenna/table-Ic-antenna-rules-s8tm.csv:CSV record 11.
-
-> .met2.1 | Met2 (met2 perimeter area/gate area) | Vertical | 0.350 | 400
-> | 400 | 2200
-
-Source: table-Ic-antenna-rules-s8tm.csv, CSV record 11.
-
-Published figure: MAX_EGAR=400; K=400; diode bonus=2200; FLT=0.350 .
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The extraction model and traversal were read; the complete
-EGAR equation, contact reconstruction and all technology options need
-focused fixtures.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: partial. Its limits: Cut conversion, tiedown
-recognition and diode-dependent EGAR are not confirmed to match every
-manual case.
-
-- Output: Antenna violation detected at plane metal2. Source:
-sky130A/libs.tech/magic/sky130A.tech:5081.
-
-Reading detail: ngspice() uses model partial; sidewall thicknesses are in
-height declarations at 5046-5069; antenna parameters at 5077-5085; tiedown
-alldiffnonfet at 5087.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case unchecked_scope (not_coded): Magic implements a connected-gate
-antenna ratio for this plane, but all raw cut geometry, pAntennaShort and
-diode-dependent area/bonus cases are not established. Process tables with
-different layer thicknesses are not silently treated as the configured
-stack.
-
-All required layers: met2 (69/20).
-
-Interpretation: The configured VIA ratio is 3 (stricter than the tables'
-6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
-and M5=1.26 um. A 2 um top-metal table therefore has a looser effective
-check; 0.8/1.2 um tables are stricter for those planes.
-
-#### CSV record 12
-
-Entry: docs/rules/antenna/table-Ic-antenna-rules-s8tm.csv:CSV record 12.
-
-> .via2.1 | Via2 (via2 area/gate area) | Horizontal | 6 | 36 | n/a
-
-Source: table-Ic-antenna-rules-s8tm.csv, CSV record 12.
-
-Published figure: MAX_EGAR=6; K=36; diode bonus=n/a .
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The parameter and lower contact plane resolve; all input-cut
-and EGAR cases need focused fixtures.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: partial. Its limits: The contact type is represented
-as reconstructed contact area rather than the individual input cuts.
-
-- Output: Antenna violation detected at plane metal2 contact. Source:
-sky130A/libs.tech/magic/sky130A.tech:5083.
-
-Reading detail: ngspice() uses model partial; sidewall thicknesses are in
-height declarations at 5046-5069; antenna parameters at 5077-5085; tiedown
-alldiffnonfet at 5087.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case unchecked_scope (not_coded): The raw cut size, count and internal
-array boundaries can change on GDS import. Diode-dependent and
-substrate-short cases are not fully established.
-
-All required layers: via2 (69/44).
-
-Interpretation: The configured VIA ratio is 3 (stricter than the tables'
-6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
-and M5=1.26 um. A 2 um top-metal table therefore has a looser effective
-check; 0.8/1.2 um tables are stricter for those planes.
-
-#### CSV record 13
-
-Entry: docs/rules/antenna/table-Ic-antenna-rules-s8tm.csv:CSV record 13.
-
-> .met3.1 | Met3 (met3 perimeter area/gate area) | Vertical | 2.000 | 400
-> | 400 | 2200
-
-Source: table-Ic-antenna-rules-s8tm.csv, CSV record 13.
-
-Published figure: MAX_EGAR=400; K=400; diode bonus=2200; FLT=2.000 .
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The extraction model and traversal were read; the complete
-EGAR equation, contact reconstruction and all technology options need
-focused fixtures.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: partial. Its limits: Cut conversion, tiedown
-recognition and diode-dependent EGAR are not confirmed to match every
-manual case.
-
-- Output: Antenna violation detected at plane metal3. Source:
-sky130A/libs.tech/magic/sky130A.tech:5081.
-
-Reading detail: ngspice() uses model partial; sidewall thicknesses are in
-height declarations at 5046-5069; antenna parameters at 5077-5085; tiedown
-alldiffnonfet at 5087.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case unchecked_scope (not_coded): Magic implements a connected-gate
-antenna ratio for this plane, but all raw cut geometry, pAntennaShort and
-diode-dependent area/bonus cases are not established. Process tables with
-different layer thicknesses are not silently treated as the configured
-stack.
-
-All required layers: met3 (70/20).
-
-Interpretation: The configured VIA ratio is 3 (stricter than the tables'
-6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
-and M5=1.26 um. A 2 um top-metal table therefore has a looser effective
-check; 0.8/1.2 um tables are stricter for those planes.
-
-#### CSV record 6
-
-Entry: docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 6.
-
-> .licon.1 | Licon (licon1 area/gate area) | Horizontal | 3 | n/a | n/a
-
-Source: table-Ie-antenna-rules-s8p.csv, CSV record 6.
-
-Published figure: MAX_EGAR=3; K=n/a; diode bonus=n/a .
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The parameter and lower contact plane resolve; all input-cut
-and EGAR cases need focused fixtures.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: partial. Its limits: The contact type is represented
-as reconstructed contact area rather than the individual input cuts.
-
-- Output: Antenna violation detected at plane locali contact. Source:
-sky130A/libs.tech/magic/sky130A.tech:5078.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case unchecked_scope (not_coded): The raw cut size, count and internal
-array boundaries can change on GDS import. Diode-dependent and
-substrate-short cases are not fully established.
-
-All required layers: licon1 (66/44).
-
-#### CSV record 7
-
-Entry: docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 7.
-
-> .li.1 | LI (LI perimeter area/gate area) | Vertical | 0.100 | 75 | 450 |
-> n/a
-
-Source: table-Ie-antenna-rules-s8p.csv, CSV record 7.
-
-Published figure: MAX_EGAR=75; K=450; diode bonus=n/a; FLT=0.100 .
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The extraction model and traversal were read; the complete
-EGAR equation, contact reconstruction and all technology options need
-focused fixtures.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: partial. Its limits: Cut conversion, tiedown
-recognition and diode-dependent EGAR are not confirmed to match every
-manual case.
-
-- Output: Antenna violation detected at plane locali. Source:
-sky130A/libs.tech/magic/sky130A.tech:5079.
-
-Reading detail: ngspice() uses model partial; sidewall thicknesses are in
-height declarations at 5046-5069; antenna parameters at 5077-5085; tiedown
-alldiffnonfet at 5087.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case unchecked_scope (not_coded): Magic implements a connected-gate
-antenna ratio for this plane, but all raw cut geometry, pAntennaShort and
-diode-dependent area/bonus cases are not established. Process tables with
-different layer thicknesses are not silently treated as the configured
-stack.
-
-All required layers: li1 (67/20).
-
-Interpretation: The configured VIA ratio is 3 (stricter than the tables'
-6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
-and M5=1.26 um. A 2 um top-metal table therefore has a looser effective
-check; 0.8/1.2 um tables are stricter for those planes.
-
-#### CSV record 8
-
-Entry: docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 8.
-
-> .mcon.1 | Mcon (mcon area/gate area) | Horizontal | 3 | 18 | n/a
-
-Source: table-Ie-antenna-rules-s8p.csv, CSV record 8.
-
-Published figure: MAX_EGAR=3; K=18; diode bonus=n/a .
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The parameter and lower contact plane resolve; all input-cut
-and EGAR cases need focused fixtures.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: partial. Its limits: The contact type is represented
-as reconstructed contact area rather than the individual input cuts.
-
-- Output: Antenna violation detected at plane locali contact. Source:
-sky130A/libs.tech/magic/sky130A.tech:5080.
-
-Reading detail: ngspice() uses model partial; sidewall thicknesses are in
-height declarations at 5046-5069; antenna parameters at 5077-5085; tiedown
-alldiffnonfet at 5087.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case unchecked_scope (not_coded): The raw cut size, count and internal
-array boundaries can change on GDS import. Diode-dependent and
-substrate-short cases are not fully established.
-
-All required layers: mcon (67/44).
-
-Interpretation: The configured VIA ratio is 3 (stricter than the tables'
-6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
-and M5=1.26 um. A 2 um top-metal table therefore has a looser effective
-check; 0.8/1.2 um tables are stricter for those planes.
-
-#### CSV record 9
-
-Entry: docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 9.
-
-> .met1.1 | Met1 (met1 perimeter area/gate area) | Vertical | 0.350 | 400
-> | 400 | 2200
-
-Source: table-Ie-antenna-rules-s8p.csv, CSV record 9.
-
-Published figure: MAX_EGAR=400; K=400; diode bonus=2200; FLT=0.350 .
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The extraction model and traversal were read; the complete
-EGAR equation, contact reconstruction and all technology options need
-focused fixtures.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: partial. Its limits: Cut conversion, tiedown
-recognition and diode-dependent EGAR are not confirmed to match every
-manual case.
-
-- Output: Antenna violation detected at plane metal1. Source:
-sky130A/libs.tech/magic/sky130A.tech:5081.
-
-Reading detail: ngspice() uses model partial; sidewall thicknesses are in
-height declarations at 5046-5069; antenna parameters at 5077-5085; tiedown
-alldiffnonfet at 5087.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case unchecked_scope (not_coded): Magic implements a connected-gate
-antenna ratio for this plane, but all raw cut geometry, pAntennaShort and
-diode-dependent area/bonus cases are not established. Process tables with
-different layer thicknesses are not silently treated as the configured
-stack.
-
-All required layers: met1 (68/20).
-
-Interpretation: The configured VIA ratio is 3 (stricter than the tables'
-6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
-and M5=1.26 um. A 2 um top-metal table therefore has a looser effective
-check; 0.8/1.2 um tables are stricter for those planes.
-
-#### CSV record 10
-
-Entry: docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 10.
-
-> .via.1 | Via (via area/gate area) | Horizontal | 6 | 36 | n/a
-
-Source: table-Ie-antenna-rules-s8p.csv, CSV record 10.
-
-Published figure: MAX_EGAR=6; K=36; diode bonus=n/a .
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The parameter and lower contact plane resolve; all input-cut
-and EGAR cases need focused fixtures.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: partial. Its limits: The contact type is represented
-as reconstructed contact area rather than the individual input cuts.
-
-- Output: Antenna violation detected at plane metal1 contact. Source:
-sky130A/libs.tech/magic/sky130A.tech:5082.
-
-Reading detail: ngspice() uses model partial; sidewall thicknesses are in
-height declarations at 5046-5069; antenna parameters at 5077-5085; tiedown
-alldiffnonfet at 5087.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case unchecked_scope (not_coded): The raw cut size, count and internal
-array boundaries can change on GDS import. Diode-dependent and
-substrate-short cases are not fully established.
-
-All required layers: via (68/44).
-
-Interpretation: The configured VIA ratio is 3 (stricter than the tables'
-6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
-and M5=1.26 um. A 2 um top-metal table therefore has a looser effective
-check; 0.8/1.2 um tables are stricter for those planes.
-
-#### CSV record 11
-
-Entry: docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 11.
-
-> .met2.1 | Met2 (met2 perimeter area/gate area) | Vertical | 0.350 | 400
-> | 400 | 2200
-
-Source: table-Ie-antenna-rules-s8p.csv, CSV record 11.
-
-Published figure: MAX_EGAR=400; K=400; diode bonus=2200; FLT=0.350 .
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The extraction model and traversal were read; the complete
-EGAR equation, contact reconstruction and all technology options need
-focused fixtures.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: partial. Its limits: Cut conversion, tiedown
-recognition and diode-dependent EGAR are not confirmed to match every
-manual case.
-
-- Output: Antenna violation detected at plane metal2. Source:
-sky130A/libs.tech/magic/sky130A.tech:5081.
-
-Reading detail: ngspice() uses model partial; sidewall thicknesses are in
-height declarations at 5046-5069; antenna parameters at 5077-5085; tiedown
-alldiffnonfet at 5087.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case unchecked_scope (not_coded): Magic implements a connected-gate
-antenna ratio for this plane, but all raw cut geometry, pAntennaShort and
-diode-dependent area/bonus cases are not established. Process tables with
-different layer thicknesses are not silently treated as the configured
-stack.
-
-All required layers: met2 (69/20).
-
-Interpretation: The configured VIA ratio is 3 (stricter than the tables'
-6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
-and M5=1.26 um. A 2 um top-metal table therefore has a looser effective
-check; 0.8/1.2 um tables are stricter for those planes.
-
-#### CSV record 12
-
-Entry: docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 12.
-
-> .via2.1 | Via2 (via2 area/gate area) | Horizontal | 6 | 36 | n/a
-
-Source: table-Ie-antenna-rules-s8p.csv, CSV record 12.
-
-Published figure: MAX_EGAR=6; K=36; diode bonus=n/a .
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The parameter and lower contact plane resolve; all input-cut
-and EGAR cases need focused fixtures.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: partial. Its limits: The contact type is represented
-as reconstructed contact area rather than the individual input cuts.
-
-- Output: Antenna violation detected at plane metal2 contact. Source:
-sky130A/libs.tech/magic/sky130A.tech:5083.
-
-Reading detail: ngspice() uses model partial; sidewall thicknesses are in
-height declarations at 5046-5069; antenna parameters at 5077-5085; tiedown
-alldiffnonfet at 5087.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case unchecked_scope (not_coded): The raw cut size, count and internal
-array boundaries can change on GDS import. Diode-dependent and
-substrate-short cases are not fully established.
-
-All required layers: via2 (69/44).
-
-Interpretation: The configured VIA ratio is 3 (stricter than the tables'
-6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
-and M5=1.26 um. A 2 um top-metal table therefore has a looser effective
-check; 0.8/1.2 um tables are stricter for those planes.
-
-#### CSV record 13
-
-Entry: docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 13.
-
-> .met3.1 | Met3 (met3 perimeter area/gate area) | Vertical | 0.800 | 400
-> | 400 | 2200
-
-Source: table-Ie-antenna-rules-s8p.csv, CSV record 13.
-
-Published figure: MAX_EGAR=400; K=400; diode bonus=2200; FLT=0.800 .
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The extraction model and traversal were read; the complete
-EGAR equation, contact reconstruction and all technology options need
-focused fixtures.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: partial. Its limits: Cut conversion, tiedown
-recognition and diode-dependent EGAR are not confirmed to match every
-manual case.
-
-- Output: Antenna violation detected at plane metal3. Source:
-sky130A/libs.tech/magic/sky130A.tech:5081.
-
-Reading detail: ngspice() uses model partial; sidewall thicknesses are in
-height declarations at 5046-5069; antenna parameters at 5077-5085; tiedown
-alldiffnonfet at 5087.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case unchecked_scope (not_coded): Magic implements a connected-gate
-antenna ratio for this plane, but all raw cut geometry, pAntennaShort and
-diode-dependent area/bonus cases are not established. Process tables with
-different layer thicknesses are not silently treated as the configured
-stack.
-
-All required layers: met3 (70/20).
-
-Interpretation: The configured VIA ratio is 3 (stricter than the tables'
-6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
-and M5=1.26 um. A 2 um top-metal table therefore has a looser effective
-check; 0.8/1.2 um tables are stricter for those planes.
-
-#### CSV record 14
-
-Entry: docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 14.
-
-> via3.1 | Via3 (via3 area/gate area) | Horizontal | 6 | 36 | n/a
-
-Source: table-Ie-antenna-rules-s8p.csv, CSV record 14.
-
-Published figure: MAX_EGAR=6; K=36; diode bonus=n/a .
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The parameter and lower contact plane resolve; all input-cut
-and EGAR cases need focused fixtures.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: partial. Its limits: The contact type is represented
-as reconstructed contact area rather than the individual input cuts.
-
-- Output: Antenna violation detected at plane metal3 contact. Source:
-sky130A/libs.tech/magic/sky130A.tech:5085.
-
-Reading detail: ngspice() uses model partial; sidewall thicknesses are in
-height declarations at 5046-5069; antenna parameters at 5077-5085; tiedown
-alldiffnonfet at 5087.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case unchecked_scope (not_coded): The raw cut size, count and internal
-array boundaries can change on GDS import. Diode-dependent and
-substrate-short cases are not fully established.
-
-All required layers: via3 (70/44).
-
-Interpretation: The configured VIA ratio is 3 (stricter than the tables'
-6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
-and M5=1.26 um. A 2 um top-metal table therefore has a looser effective
-check; 0.8/1.2 um tables are stricter for those planes.
-
-#### CSV record 15
-
-Entry: docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 15.
-
-> met4.1 | Met4 (met4 perimeter area/gate area) | Vertical | 0.800 | 400 |
-> 400 | 2200
-
-Source: table-Ie-antenna-rules-s8p.csv, CSV record 15.
-
-Published figure: MAX_EGAR=400; K=400; diode bonus=2200; FLT=0.800 .
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The extraction model and traversal were read; the complete
-EGAR equation, contact reconstruction and all technology options need
-focused fixtures.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: partial. Its limits: Cut conversion, tiedown
-recognition and diode-dependent EGAR are not confirmed to match every
-manual case.
-
-- Output: Antenna violation detected at plane metal4. Source:
-sky130A/libs.tech/magic/sky130A.tech:5084.
-
-Reading detail: ngspice() uses model partial; sidewall thicknesses are in
-height declarations at 5046-5069; antenna parameters at 5077-5085; tiedown
-alldiffnonfet at 5087.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case unchecked_scope (not_coded): Magic implements a connected-gate
-antenna ratio for this plane, but all raw cut geometry, pAntennaShort and
-diode-dependent area/bonus cases are not established. Process tables with
-different layer thicknesses are not silently treated as the configured
-stack.
-
-All required layers: met4 (71/20).
-
-Interpretation: The configured VIA ratio is 3 (stricter than the tables'
-6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
-and M5=1.26 um. A 2 um top-metal table therefore has a looser effective
-check; 0.8/1.2 um tables are stricter for those planes.
-
-#### CSV record 16
-
-Entry: docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 16.
-
-> via4.1 | Via3 (via3 area/gate area) | Horizontal | 6 | 36 | n/a
-
-Source: table-Ie-antenna-rules-s8p.csv, CSV record 16.
-
-Published figure: MAX_EGAR=6; K=36; diode bonus=n/a .
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The parameter and lower contact plane resolve; all input-cut
-and EGAR cases need focused fixtures.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: partial. Its limits: The contact type is represented
-as reconstructed contact area rather than the individual input cuts.
-
-- Output: Antenna violation detected at plane metal4 contact. Source:
-sky130A/libs.tech/magic/sky130A.tech:5085.
-
-Reading detail: ngspice() uses model partial; sidewall thicknesses are in
-height declarations at 5046-5069; antenna parameters at 5077-5085; tiedown
-alldiffnonfet at 5087.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case unchecked_scope (not_coded): The raw cut size, count and internal
-array boundaries can change on GDS import. Diode-dependent and
-substrate-short cases are not fully established.
-
-All required layers: via3 (70/44).
-
-Interpretation: The configured VIA ratio is 3 (stricter than the tables'
-6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
-and M5=1.26 um. A 2 um top-metal table therefore has a looser effective
-check; 0.8/1.2 um tables are stricter for those planes.
-
-#### CSV record 17
-
-Entry: docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 17.
-
-> waffle_chip | Met4 (met4 perimeter area/gate area) | Vertical | 2.000 |
-> 400 | 400 | 2200
-
-Source: table-Ie-antenna-rules-s8p.csv, CSV record 17.
-
-Published figure: MAX_EGAR=400; K=400; diode bonus=2200; FLT=2.000 .
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The S8D top pad via is VIA2 and top inductor metal is MET3 by
-table-c3. The waffle_chip row has an inconsistent name and MET4
-description; both candidate top conductor planes are recorded without
-choosing an undocumented layer.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: partial. Its limits: The generic plane operation
-computes a ratio, but uses the configured stack thickness and does not
-implement every process-specific cut, diode and exemption case.
-
-- Output: Antenna violation detected at plane metal4. Source:
-sky130A/libs.tech/magic/sky130A.tech:5084.
-
-- Output: Antenna violation detected at plane metal5. Source:
-sky130A/libs.tech/magic/sky130A.tech:5084.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case unchecked_scope (not_coded): The generic conductor/cut antenna
-operation checks some of this rule. It does not implement this table's
-complete process-specific thickness, diode and exemption cases. INDM uses
-only 0.845 um rather than 4 um; the 2 um top-metal row is also looser than
-its figure.
-
-All required layers: met4 (71/20).
 
 #### CSV record 6
 
@@ -20845,11 +19206,17 @@ Case unchecked_scope (not_geometric): Technology approval is a process
 decision, not a terminal-voltage comparison. Neither geometry nor
 annotated terminal-net voltages establish the required approval.
 
-All required layers: diff (65/20), nwell (64/20), poly (66/20).
+All required layers: diff (65/20), nwell (64/20), poly (66/20), hvi
+(75/20).
 
 At least one of: sky130_fd_pr__nfet_g5v0d10v5,
 sky130_fd_pr__pfet_g5v0d10v5, sky130_fd_pr__nfet_g5v0d16v0,
 sky130_fd_pr__pfet_g5v0d16v0.
+
+Scope: hvi (75/20) stands for this section's HV tag, diff:hv (65/8): an HV
+FET's gate is drawn in hvi, as Magic's sky130A.tech builds mvnfet and
+mvpfet only where HVI is drawn, while a device left untagged can still
+break the rule.
 
 #### requirement line 92
 
@@ -20878,11 +19245,17 @@ Case unchecked_scope (not_geometric): Technology approval is a process
 decision, not a terminal-voltage comparison. Neither geometry nor
 annotated terminal-net voltages establish the required approval.
 
-All required layers: diff (65/20), nwell (64/20), poly (66/20).
+All required layers: diff (65/20), nwell (64/20), poly (66/20), hvi
+(75/20).
 
 At least one of: sky130_fd_pr__nfet_g5v0d10v5,
 sky130_fd_pr__pfet_g5v0d10v5, sky130_fd_pr__nfet_g5v0d16v0,
 sky130_fd_pr__pfet_g5v0d16v0.
+
+Scope: hvi (75/20) stands for this section's HV tag, diff:hv (65/8): an HV
+FET's gate is drawn in hvi, as Magic's sky130A.tech builds mvnfet and
+mvpfet only where HVI is drawn, while a device left untagged can still
+break the rule.
 
 #### requirement line 96
 
@@ -20911,11 +19284,17 @@ Case unchecked_scope (not_geometric): Technology approval is a process
 decision, not a terminal-voltage comparison. Neither geometry nor
 annotated terminal-net voltages establish the required approval.
 
-All required layers: diff (65/20), nwell (64/20), poly (66/20).
+All required layers: diff (65/20), nwell (64/20), poly (66/20), hvi
+(75/20).
 
 At least one of: sky130_fd_pr__nfet_g5v0d10v5,
 sky130_fd_pr__pfet_g5v0d10v5, sky130_fd_pr__nfet_g5v0d16v0,
 sky130_fd_pr__pfet_g5v0d16v0.
+
+Scope: hvi (75/20) stands for this section's HV tag, diff:hv (65/8): an HV
+FET's gate is drawn in hvi, as Magic's sky130A.tech builds mvnfet and
+mvpfet only where HVI is drawn, while a device left untagged can still
+break the rule.
 
 #### requirement line 189
 
@@ -20946,11 +19325,16 @@ maximum gate/channel or junction stress throughout operation needs
 simulation waveforms (and the operating temperature), beyond one annotated
 voltage per terminal net.
 
-All required layers: diff (65/20), nwell (64/20), poly (66/20).
+All required layers: diff (65/20), nwell (64/20), poly (66/20), hvi
+(75/20).
 
-At least one of: sky130_fd_pr__nfet_g5v0d10v5,
-sky130_fd_pr__pfet_g5v0d10v5, sky130_fd_pr__nfet_g5v0d16v0,
+At least one of: sky130_fd_pr__nfet_g5v0d16v0,
 sky130_fd_pr__pfet_g5v0d16v0.
+
+Scope: hvi (75/20) stands for this section's VHV tag, vhvi (74/21): vhvi.3
+says a VHV gate must overlap hvi, and Magic's sky130A.tech builds mvnfet
+and mvpfet only where HVI is drawn, while a device left untagged can still
+break the rule.
 
 #### requirement lines 28-29
 
@@ -21017,9 +19401,7 @@ conditions; library intermix verification requires checking the composed
 design. The geometric decks do not validate the full library-usage
 statement.
 
-No feature prerequisite: This requirement concerns libraries process or
-device information; its words define the feature prerequisite without a
-published GDS pair.
+All required device classes: sky130_fd_sc_hd.
 
 #### usage line 141
 
@@ -21050,9 +19432,7 @@ conditions; library intermix verification requires checking the composed
 design. The geometric decks do not validate the full library-usage
 statement.
 
-No feature prerequisite: This requirement concerns libraries process or
-device information; its words define the feature prerequisite without a
-published GDS pair.
+All required device classes: sky130_fd_sc_ms.
 
 #### usage line 177
 
@@ -21083,9 +19463,7 @@ conditions; library intermix verification requires checking the composed
 design. The geometric decks do not validate the full library-usage
 statement.
 
-No feature prerequisite: This requirement concerns libraries process or
-device information; its words define the feature prerequisite without a
-published GDS pair.
+All required device classes: sky130_fd_sc_ls.
 
 #### usage line 217
 
@@ -21118,9 +19496,7 @@ conditions; library intermix verification requires checking the composed
 design. The geometric decks do not validate the full library-usage
 statement.
 
-No feature prerequisite: This requirement concerns libraries process or
-device information; its words define the feature prerequisite without a
-published GDS pair.
+All required device classes: sky130_fd_sc_lp.
 
 #### usage line 247
 
@@ -21154,9 +19530,7 @@ conditions; library intermix verification requires checking the composed
 design. The geometric decks do not validate the full library-usage
 statement.
 
-No feature prerequisite: This requirement concerns libraries process or
-device information; its words define the feature prerequisite without a
-published GDS pair.
+All required device classes: sky130_fd_sc_hvl.
 
 ### needs_annotations
 
@@ -23213,9 +21587,7 @@ region's intended function. Geometry and LVS device identification alone
 do not establish that intended use. No configured check consumes this
 annotation.
 
-No feature prerequisite: This requirement concerns layers process or
-device information; its words define the feature prerequisite without a
-published GDS pair.
+At least one of: nwdiode, dnwdiode_psub.
 
 #### CSV record 49
 
@@ -26533,39 +24905,6 @@ cell/device recognition to LVS, which these decks do not run.
 
 All required layers: areaid.en (81/57).
 
-#### viatop.7
-
-Entry: errors.csv:viatop.7.
-
-> r845: viatop connected to gate must be connected to antenna diode
-
-Source: errors.csv, CSV records 838 (r845).
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The errors list does not identify the process variant or GDS
-pair of ViaTop. No substitute mapping was inferred.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case unchecked_scope (other_check): A connectivity-aware antenna check
-must establish the required gate-to-ViaTop-to-antenna-diode connection.
-The configured Magic antenna check has no ViaTop module or input purpose,
-and neither DRC deck implements the connection predicate. ViaTop is not
-VIA4.
-
-All required layers: viatop (72/44).
-
 #### chvtpm.1
 
 Entry: errors.csv:chvtpm.1.
@@ -28130,9 +26469,7 @@ Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
 checks, not a rule-verifying RC extraction.
 
-No feature prerequisite: This extraction/model-partition rule is generic
-across sheet, contact or modeled-device classes rather than requiring one
-particular GDS layer. The quoted words specify the extraction category.
+All required device classes: sky130_fd_pr__fuse_m4.
 
 #### CSV record 16 .res.3
 
@@ -28162,6 +26499,8 @@ extraction/model partitioning. The package runs geometric and antenna
 checks, not a rule-verifying RC extraction.
 
 All required layers: poly (66/20).
+
+All required device classes: sky130_fd_pr__res_generic_po.
 
 #### CSV record 17 .res.4
 
@@ -28220,7 +26559,13 @@ Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
 checks, not a rule-verifying RC extraction.
 
-At least one of: diff (65/20), nwell (64/20).
+All of these groups must hold, each with at least one option:
+
+Group 1, at least one of: diff (65/20), nwell (64/20).
+
+Group 2, at least one of: sky130_fd_pr__res_generic_nd,
+sky130_fd_pr__res_generic_pd, sky130_fd_pr__res_generic_nd__hv,
+sky130_fd_pr__res_generic_pd__hv, sky130_fd_pr__res_generic_nw.
 
 #### CSV record 19 .res.6
 
@@ -28344,8 +26689,13 @@ Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
 checks, not a rule-verifying RC extraction.
 
-At least one of: diff (65/20), poly (66/20), li1 (67/20), met1 (68/20),
-met2 (69/20).
+All of these groups must hold, each with at least one option:
+
+Group 1, at least one of: diff (65/20), poly (66/20), li1 (67/20), met1
+(68/20), met2 (69/20).
+
+Group 2, at least one of: sky130_fd_pr__cap_var_lvt,
+sky130_fd_pr__cap_var_hvt, sky130_fd_pr__cap_var.
 
 #### CSV record 25 .cmimc.1
 
@@ -28405,8 +26755,19 @@ Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
 checks, not a rule-verifying RC extraction.
 
-At least one of: diff (65/20), poly (66/20), li1 (67/20), met1 (68/20),
-met2 (69/20).
+All of these groups must hold, each with at least one option:
+
+Group 1, at least one of: diff (65/20), poly (66/20), li1 (67/20), met1
+(68/20), met2 (69/20).
+
+Group 2, at least one of: sky130_fd_pr__esd_rf_diode_pw2nd_11v0,
+sky130_fd_pr__esd_rf_diode_pd2nw_11v0,
+sky130_fd_pr__esd_rf_diode_pw2nd_11v0_100,
+sky130_fd_pr__esd_rf_diode_pw2nd_11v0_200,
+sky130_fd_pr__esd_rf_diode_pw2nd_11v0_300,
+sky130_fd_pr__esd_rf_diode_pd2nw_11v0_100,
+sky130_fd_pr__esd_rf_diode_pd2nw_11v0_200,
+sky130_fd_pr__esd_rf_diode_pd2nw_11v0_300.
 
 #### CSV record 27 .xcmvpp.1
 
@@ -28441,9 +26802,7 @@ Case requirement (other_check): This requirement specifies parasitic
 extraction/model partitioning. The package runs geometric and antenna
 checks, not a rule-verifying RC extraction.
 
-No feature prerequisite: This extraction/model-partition rule is generic
-across sheet, contact or modeled-device classes rather than requiring one
-particular GDS layer. The quoted words specify the extraction category.
+All required device classes: xcmvpp11p5x11p7_polym50p4shield.
 
 #### manual capacitance line 117
 
@@ -28473,131 +26832,6 @@ included in RC modeling; geometric DRC and the antenna extraction are not
 this capacitance check.
 
 All required layers: poly (66/20).
-
-#### CSV record 13
-
-Entry: docs/rules/antenna/table-Ia-antenna-rules-s8d.csv:CSV record 13.
-
-> .ar.1 | Antenna rules not checked for features connected to a
-> pAntennaShort
-
-Source: table-Ia-antenna-rules-s8d.csv, CSV record 13.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case unchecked_scope (other_check): A connectivity-aware antenna check
-must recognize pAntennaShort and apply the specified exemption. No
-matching full predicate is established in the configured Magic antenna
-extraction model for these process-specific pad/inductor or
-substrate-short cases.
-
-All required layers: nwell (64/20), poly (66/20), tap (65/44).
-
-#### CSV record 14
-
-Entry: docs/rules/antenna/table-Ib-antenna-rules-s8tnv-5r.csv:CSV record
-14.
-
-> .ar.1 | Antenna rules not checked for features connected to a
-> pAntennaShort
-
-Source: table-Ib-antenna-rules-s8tnv-5r.csv, CSV record 14.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case unchecked_scope (other_check): A connectivity-aware antenna check
-must recognize pAntennaShort and apply the specified exemption. No
-matching full predicate is established in the configured Magic antenna
-extraction model for these process-specific pad/inductor or
-substrate-short cases.
-
-All required layers: nwell (64/20), poly (66/20), tap (65/44).
-
-#### CSV record 14
-
-Entry: docs/rules/antenna/table-Ic-antenna-rules-s8tm.csv:CSV record 14.
-
-> .ar.1 | Antenna rules not checked for features connected to a
-> pAntennaShort
-
-Source: table-Ic-antenna-rules-s8tm.csv, CSV record 14.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case unchecked_scope (other_check): A connectivity-aware antenna check
-must recognize pAntennaShort and apply the specified exemption. No
-matching full predicate is established in the configured Magic antenna
-extraction model for these process-specific pad/inductor or
-substrate-short cases.
-
-All required layers: nwell (64/20), poly (66/20), tap (65/44).
-
-#### CSV record 18
-
-Entry: docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 18.
-
-> .ar.1 | Antenna rules not checked for features connected to a
-> pAntennaShort
-
-Source: table-Ie-antenna-rules-s8p.csv, CSV record 18.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case unchecked_scope (other_check): A connectivity-aware antenna check
-must recognize pAntennaShort and apply the specified exemption. No
-matching full predicate is established in the configured Magic antenna
-extraction model for these process-specific pad/inductor or
-substrate-short cases.
-
-All required layers: nwell (64/20), poly (66/20), tap (65/44).
 
 #### CSV record 18
 
@@ -28686,9 +26920,7 @@ identification, model selection, allowed overlaps or fixed-cell
 construction. The configured checks do not validate that recognition
 contract.
 
-No feature prerequisite: This requirement concerns layers process or
-device information; its words define the feature prerequisite without a
-published GDS pair.
+At least one of: sky130_fd_pr__nfet_01v8_lvt, sky130_fd_pr__pfet_01v8_lvt.
 
 #### footnote line 14
 
@@ -28720,6 +26952,11 @@ contract.
 
 All required layers: poly (66/20).
 
+At least one of: sky130_fd_pr__special_nfet_pass,
+sky130_fd_pr__special_nfet_pass_lvt, sky130_fd_pr__special_nfet_latch,
+sky130_fd_pr__special_pfet_latch, sky130_fd_pr__special_pfet_pass,
+sky130_fd_pr__special_nfet_pass_flash.
+
 #### footnote line 18
 
 Entry: docs/rules/layers/table-f2a-lvs-key.rst:footnote line 18.
@@ -28748,9 +26985,7 @@ identification, model selection, allowed overlaps or fixed-cell
 construction. The configured checks do not validate that recognition
 contract.
 
-No feature prerequisite: This requirement concerns layers process or
-device information; its words define the feature prerequisite without a
-published GDS pair.
+All required device classes: xcmvpp.
 
 #### footnote line 20
 
@@ -28781,6 +27016,8 @@ construction. The configured checks do not validate that recognition
 contract.
 
 All required layers: poly (66/20).
+
+All required device classes: sky130_fd_bs_flash__special_sonosfet_star.
 
 #### footnote line 23
 
@@ -30896,9 +29133,7 @@ Deck guidelines: none.
 Case requirement (not_coded): No configured deck implements: Min enclosure
 of P+diff within (areaid:ed AndNot areaid:de) by Ncm
 
-All required layers: diff (65/20).
-
-All required areas: areaid.ed.
+All required layers: diff (65/20), areaid.ed (81/19).
 
 Exemption contexts: inside areaid.de.
 
@@ -31135,7 +29370,7 @@ Deck guidelines: none.
 Case requirement (not_coded): No configured deck implements: Min spacing
 of tunm to (poly and diff) outside tunm
 
-All required layers: diff (65/20), poly (66/20).
+All required layers: diff (65/20), poly (66/20), tunm (80/20).
 
 Exemption contexts: outside tunm.
 
@@ -31277,13 +29512,12 @@ sky130_fd_pr__nfet_01v8_lvt, sky130_fd_pr__nfet_03v3_nvt,
 sky130_fd_pr__nfet_05v0_nvt, sky130_fd_pr__nfet_20v0,
 sky130_fd_pr__nfet_20v0_iso, sky130_fd_pr__nfet_20v0_nvt,
 sky130_fd_pr__nfet_20v0_zvt, sky130_fd_pr__nfet_extenddrain,
-sky130_fd_pr__nfet_g11v0d16v0, sky130_fd_pr__nfet_g5v0d10v5,
-sky130_fd_pr__nfet_g5v0d16v0, sky130_fd_pr__pfet_01v8,
-sky130_fd_pr__pfet_01v8_hvt, sky130_fd_pr__pfet_01v8_lvt,
-sky130_fd_pr__pfet_20v0, sky130_fd_pr__pfet_extenddrain,
-sky130_fd_pr__pfet_g5v0d10v5, sky130_fd_pr__pfet_g5v0d16v0,
-sky130_fd_pr__special_nfet_latch, sky130_fd_pr__special_nfet_pass,
-sky130_fd_pr__special_pfet_pass.
+sky130_fd_pr__nfet_g5v0d10v5, sky130_fd_pr__nfet_g5v0d16v0,
+sky130_fd_pr__pfet_01v8, sky130_fd_pr__pfet_01v8_hvt,
+sky130_fd_pr__pfet_01v8_lvt, sky130_fd_pr__pfet_20v0,
+sky130_fd_pr__pfet_extenddrain, sky130_fd_pr__pfet_g5v0d10v5,
+sky130_fd_pr__pfet_g5v0d16v0, sky130_fd_pr__special_nfet_latch,
+sky130_fd_pr__special_nfet_pass, sky130_fd_pr__special_pfet_pass.
 
 Scope: Dummy poly identified by a dummy_poly label on text.dg (Table C3).
 
@@ -33890,7 +32124,7 @@ short the connectivity through resistors); Exempt HnWell with li nets
 tagged "lv_net" using text.dg and Hnwell connected to nwell overlapping
 :drc_tag:`areaid.hl`
 
-All required layers: nwell (64/20).
+All required layers: nwell (64/20), hvi (75/20).
 
 Exemption contexts: li nets tagged lv_net using text.dg, nwell overlapping
 areaid.hl.
@@ -36402,13 +34636,12 @@ sky130_fd_pr__nfet_01v8_lvt, sky130_fd_pr__nfet_03v3_nvt,
 sky130_fd_pr__nfet_05v0_nvt, sky130_fd_pr__nfet_20v0,
 sky130_fd_pr__nfet_20v0_iso, sky130_fd_pr__nfet_20v0_nvt,
 sky130_fd_pr__nfet_20v0_zvt, sky130_fd_pr__nfet_extenddrain,
-sky130_fd_pr__nfet_g11v0d16v0, sky130_fd_pr__nfet_g5v0d10v5,
-sky130_fd_pr__nfet_g5v0d16v0, sky130_fd_pr__pfet_01v8,
-sky130_fd_pr__pfet_01v8_hvt, sky130_fd_pr__pfet_01v8_lvt,
-sky130_fd_pr__pfet_20v0, sky130_fd_pr__pfet_extenddrain,
-sky130_fd_pr__pfet_g5v0d10v5, sky130_fd_pr__pfet_g5v0d16v0,
-sky130_fd_pr__special_nfet_latch, sky130_fd_pr__special_nfet_pass,
-sky130_fd_pr__special_pfet_pass.
+sky130_fd_pr__nfet_g5v0d10v5, sky130_fd_pr__nfet_g5v0d16v0,
+sky130_fd_pr__pfet_01v8, sky130_fd_pr__pfet_01v8_hvt,
+sky130_fd_pr__pfet_01v8_lvt, sky130_fd_pr__pfet_20v0,
+sky130_fd_pr__pfet_extenddrain, sky130_fd_pr__pfet_g5v0d10v5,
+sky130_fd_pr__pfet_g5v0d16v0, sky130_fd_pr__special_nfet_latch,
+sky130_fd_pr__special_nfet_pass, sky130_fd_pr__special_pfet_pass.
 
 Scope: Dummy poly identified by a dummy_poly label on text.dg (Table C3).
 
@@ -36581,194 +34814,6 @@ these core-area cases and figures was found; the source reading below
 records any generic stricter subchecks.
 
 All required layers: mcon (67/44), met1 (68/20), areaid.ce (81/2).
-
-#### viatop.1
-
-Entry: errors.csv:viatop.1.
-
-> r836: viatop should be rectangular; r837: 0.42 min. width of viatop;
-> r838: 0.42 max. length of viatop
-
-Source: errors.csv, CSV records 829 (r836), 830 (r837), 831 (r838).
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The errors list does not identify the process variant or GDS
-pair of ViaTop. No substitute mapping was inferred.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case unchecked_scope (not_coded): No ViaTop module or input purpose is
-implemented in the configured sky130A five-metal decks. The documented
-0.42 um ViaTop must not be confused with 0.8 um VIA4.
-
-All required layers: viatop (72/44).
-
-#### viatop.2
-
-Entry: errors.csv:viatop.2.
-
-> r839: 0.42 min. spacing/notch of viatop
-
-Source: errors.csv, CSV records 832 (r839).
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The errors list does not identify the process variant or GDS
-pair of ViaTop. No substitute mapping was inferred.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case unchecked_scope (not_coded): No ViaTop module or input purpose is
-implemented in the configured sky130A five-metal decks. The documented
-0.42 um ViaTop must not be confused with 0.8 um VIA4.
-
-All required layers: viatop (72/44).
-
-#### viatop.3
-
-Entry: errors.csv:viatop.3.
-
-> r840: Only min square ViaTop's are allowed
-
-Source: errors.csv, CSV records 833 (r840).
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The errors list does not identify the process variant or GDS
-pair of ViaTop. No substitute mapping was inferred.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case unchecked_scope (not_coded): No ViaTop module or input purpose is
-implemented in the configured sky130A five-metal decks. The documented
-0.42 um ViaTop must not be confused with 0.8 um VIA4.
-
-All required layers: viatop (72/44).
-
-#### viatop.4
-
-Entry: errors.csv:viatop.4.
-
-> r841: 0.29 min. enclosure of viatop by met5; r842: viatop must be
-> enclosed by met5
-
-Source: errors.csv, CSV records 834 (r841), 835 (r842).
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The errors list does not identify the process variant or GDS
-pair of ViaTop. No substitute mapping was inferred.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case unchecked_scope (not_coded): No ViaTop module or input purpose is
-implemented in the configured sky130A five-metal decks. The documented
-0.42 um ViaTop must not be confused with 0.8 um VIA4.
-
-All required layers: met5 (72/20), viatop (72/44).
-
-#### viatop.5
-
-Entry: errors.csv:viatop.5.
-
-> r843: ViaTop must not be placed over Pad
-
-Source: errors.csv, CSV records 836 (r843).
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The errors list does not identify the process variant or GDS
-pair of ViaTop. No substitute mapping was inferred.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case unchecked_scope (not_coded): No ViaTop module or input purpose is
-implemented in the configured sky130A five-metal decks. The documented
-0.42 um ViaTop must not be confused with 0.8 um VIA4.
-
-All required layers: pad (76/20), viatop (72/44).
-
-#### viatop.6
-
-Entry: errors.csv:viatop.6.
-
-> r844: 10.00 min. spacing of viatop to pad
-
-Source: errors.csv, CSV records 837 (r844).
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The errors list does not identify the process variant or GDS
-pair of ViaTop. No substitute mapping was inferred.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case unchecked_scope (not_coded): No ViaTop module or input purpose is
-implemented in the configured sky130A five-metal decks. The documented
-0.42 um ViaTop must not be confused with 0.8 um VIA4.
-
-All required layers: pad (76/20), viatop (72/44).
 
 #### pwde.6
 
@@ -43706,8 +41751,15 @@ called half-fieldless and fieldless devices), where the hv junction does
 not abut field oxide edge. These devices also get the extra junction
 grading implant into the ringed gate with the HVPDM mask.
 
+All required layers: hvi (75/20).
+
 At least one of: sky130_fd_pr__pfet_g5v0d10v5,
 sky130_fd_pr__pfet_g5v0d16v0.
+
+Scope: hvi (75/20) stands for this section's HV tag, diff:hv (65/8): an HV
+FET's gate is drawn in hvi, as Magic's sky130A.tech builds mvnfet and
+mvpfet only where HVI is drawn, while a device left untagged can still
+break the rule.
 
 #### requirement lines 43-44
 
@@ -43736,11 +41788,17 @@ Case requirement (not_coded): No configured deck implements: Parasitic
 Isolation Field Leakage HV poly is prohibited from forming gates with
 adjacent hv diffusions, and from crossing well boundaries.
 
-All required layers: diff (65/20), nwell (64/20), poly (66/20).
+All required layers: diff (65/20), nwell (64/20), poly (66/20), hvi
+(75/20).
 
 At least one of: sky130_fd_pr__nfet_g5v0d10v5,
 sky130_fd_pr__pfet_g5v0d10v5, sky130_fd_pr__nfet_g5v0d16v0,
 sky130_fd_pr__pfet_g5v0d16v0.
+
+Scope: hvi (75/20) stands for this section's HV tag, diff:hv (65/8): an HV
+FET's gate is drawn in hvi, as Magic's sky130A.tech builds mvnfet and
+mvpfet only where HVI is drawn, while a device left untagged can still
+break the rule.
 
 #### requirement line 48
 
@@ -43771,11 +41829,17 @@ of the back bias cannot be checked by the CAD flow at this time.
 Exceptions pass clean through DRC with the presence of the “hv_bb” tag on
 the hv poly.
 
-All required layers: diff (65/20), nwell (64/20), poly (66/20).
+All required layers: diff (65/20), nwell (64/20), poly (66/20), hvi
+(75/20).
 
 At least one of: sky130_fd_pr__nfet_g5v0d10v5,
 sky130_fd_pr__pfet_g5v0d10v5, sky130_fd_pr__nfet_g5v0d16v0,
 sky130_fd_pr__pfet_g5v0d16v0.
+
+Scope: hvi (75/20) stands for this section's HV tag, diff:hv (65/8): an HV
+FET's gate is drawn in hvi, as Magic's sky130A.tech builds mvnfet and
+mvpfet only where HVI is drawn, while a device left untagged can still
+break the rule.
 
 #### requirement line 82
 
@@ -43804,11 +41868,17 @@ Case requirement (not_coded): No configured deck implements: hvpoly cannot
 form parasitic field isolation devices, unless this device is back-biased.
 Hence, the following rules are in place:
 
-All required layers: diff (65/20), nwell (64/20), poly (66/20).
+All required layers: diff (65/20), nwell (64/20), poly (66/20), hvi
+(75/20).
 
 At least one of: sky130_fd_pr__nfet_g5v0d10v5,
 sky130_fd_pr__pfet_g5v0d10v5, sky130_fd_pr__nfet_g5v0d16v0,
 sky130_fd_pr__pfet_g5v0d16v0.
+
+Scope: hvi (75/20) stands for this section's HV tag, diff:hv (65/8): an HV
+FET's gate is drawn in hvi, as Magic's sky130A.tech builds mvnfet and
+mvpfet only where HVI is drawn, while a device left untagged can still
+break the rule.
 
 #### requirement line 106
 
@@ -43841,11 +41911,17 @@ shorted to hvSRCDRN, or to another high voltage feature. Nevertheless,
 these devices cannot act as sources of hv, and the hv propagation stops at
 the edge of this device.
 
-All required layers: diff (65/20), nwell (64/20), poly (66/20).
+All required layers: diff (65/20), nwell (64/20), poly (66/20), hvi
+(75/20).
 
 At least one of: sky130_fd_pr__nfet_g5v0d10v5,
 sky130_fd_pr__pfet_g5v0d10v5, sky130_fd_pr__nfet_g5v0d16v0,
 sky130_fd_pr__pfet_g5v0d16v0.
+
+Scope: hvi (75/20) stands for this section's HV tag, diff:hv (65/8): an HV
+FET's gate is drawn in hvi, as Magic's sky130A.tech builds mvnfet and
+mvpfet only where HVI is drawn, while a device left untagged can still
+break the rule.
 
 #### requirement line 191
 
@@ -43877,11 +41953,16 @@ devices need to be designed with drain extentions (DE) fabricated by
 lightly doped Nwells and Pwellsrespectively. Under no circumstances the
 poly/extended drain overlap and field oxide length should be changed.
 
-All required layers: diff (65/20), nwell (64/20), poly (66/20).
+All required layers: diff (65/20), nwell (64/20), poly (66/20), hvi
+(75/20).
 
-At least one of: sky130_fd_pr__nfet_g5v0d10v5,
-sky130_fd_pr__pfet_g5v0d10v5, sky130_fd_pr__nfet_g5v0d16v0,
+At least one of: sky130_fd_pr__nfet_g5v0d16v0,
 sky130_fd_pr__pfet_g5v0d16v0.
+
+Scope: hvi (75/20) stands for this section's VHV tag, vhvi (74/21): vhvi.3
+says a VHV gate must overlap hvi, and Magic's sky130A.tech builds mvnfet
+and mvpfet only where HVI is drawn, while a device left untagged can still
+break the rule.
 
 #### requirement lines 199-200
 
@@ -43910,11 +41991,16 @@ Case requirement (not_coded): No configured deck implements: Parasitic
 Isolation Field Leakage Poly from a drain extended device is prohibited
 from forming gates with adjacent hv diffusions.
 
-All required layers: diff (65/20), nwell (64/20), poly (66/20).
+All required layers: diff (65/20), nwell (64/20), poly (66/20), hvi
+(75/20).
 
-At least one of: sky130_fd_pr__nfet_g5v0d10v5,
-sky130_fd_pr__pfet_g5v0d10v5, sky130_fd_pr__nfet_g5v0d16v0,
+At least one of: sky130_fd_pr__nfet_g5v0d16v0,
 sky130_fd_pr__pfet_g5v0d16v0.
+
+Scope: hvi (75/20) stands for this section's VHV tag, vhvi (74/21): vhvi.3
+says a VHV gate must overlap hvi, and Magic's sky130A.tech builds mvnfet
+and mvpfet only where HVI is drawn, while a device left untagged can still
+break the rule.
 
 #### requirement line 206
 
@@ -43945,11 +42031,16 @@ performance: In order to preserve the reliability performance of the VHV
 FETs the Field Oxide (STI) length may not be changed from the values
 below:
 
-All required layers: diff (65/20), nwell (64/20), poly (66/20).
+All required layers: diff (65/20), nwell (64/20), poly (66/20), hvi
+(75/20).
 
-At least one of: sky130_fd_pr__nfet_g5v0d10v5,
-sky130_fd_pr__pfet_g5v0d10v5, sky130_fd_pr__nfet_g5v0d16v0,
+At least one of: sky130_fd_pr__nfet_g5v0d16v0,
 sky130_fd_pr__pfet_g5v0d16v0.
+
+Scope: hvi (75/20) stands for this section's VHV tag, vhvi (74/21): vhvi.3
+says a VHV gate must overlap hvi, and Magic's sky130A.tech builds mvnfet
+and mvpfet only where HVI is drawn, while a device left untagged can still
+break the rule.
 
 #### requirement line 212
 
@@ -43976,11 +42067,16 @@ Deck guidelines: none.
 Case requirement (not_coded): No configured deck implements: A poly gate
 may never be directly connected to a VHV diffusion region.
 
-All required layers: diff (65/20), nwell (64/20), poly (66/20).
+All required layers: diff (65/20), nwell (64/20), poly (66/20), hvi
+(75/20).
 
-At least one of: sky130_fd_pr__nfet_g5v0d10v5,
-sky130_fd_pr__pfet_g5v0d10v5, sky130_fd_pr__nfet_g5v0d16v0,
+At least one of: sky130_fd_pr__nfet_g5v0d16v0,
 sky130_fd_pr__pfet_g5v0d16v0.
+
+Scope: hvi (75/20) stands for this section's VHV tag, vhvi (74/21): vhvi.3
+says a VHV gate must overlap hvi, and Magic's sky130A.tech builds mvnfet
+and mvpfet only where HVI is drawn, while a device left untagged can still
+break the rule.
 
 #### requirement line 214
 
@@ -44008,11 +42104,16 @@ Deck guidelines: none.
 Case requirement (not_coded): No configured deck implements: Poly
 connecting two VHV nodes over field must be routed through LI or metal.
 
-All required layers: diff (65/20), nwell (64/20), poly (66/20).
+All required layers: diff (65/20), nwell (64/20), poly (66/20), hvi
+(75/20).
 
-At least one of: sky130_fd_pr__nfet_g5v0d10v5,
-sky130_fd_pr__pfet_g5v0d10v5, sky130_fd_pr__nfet_g5v0d16v0,
+At least one of: sky130_fd_pr__nfet_g5v0d16v0,
 sky130_fd_pr__pfet_g5v0d16v0.
+
+Scope: hvi (75/20) stands for this section's VHV tag, vhvi (74/21): vhvi.3
+says a VHV gate must overlap hvi, and Magic's sky130A.tech builds mvnfet
+and mvpfet only where HVI is drawn, while a device left untagged can still
+break the rule.
 
 #### requirement line 229
 
@@ -44074,147 +42175,20 @@ Deck guidelines: none.
 Case requirement (not_coded): No configured deck implements: * Deep
 N-well, N-well, P-well, Diff, or Poly cannot be used as routing layers.
 
+All required layers: hvi (75/20).
+
 All of these groups must hold, each with at least one option:
 
-Group 1, at least one of: sky130_fd_pr__nfet_g5v0d10v5,
-sky130_fd_pr__pfet_g5v0d10v5, sky130_fd_pr__nfet_g5v0d16v0,
+Group 1, at least one of: sky130_fd_pr__nfet_g5v0d16v0,
 sky130_fd_pr__pfet_g5v0d16v0.
 
 Group 2, at least one of: diff (65/20), nwell (64/20), poly (66/20),
 dnwell (64/18), pwell (64/13).
 
-#### CSV record 4
-
-Entry: docs/rules/antenna/table-Ia-antenna-rules-s8d.csv:CSV record 4.
-
-> .poly.1 | Poly (poly perimeter area/gate area) | Vertical | 0.180 | 50 |
-> n/a | n/a
-
-Source: table-Ia-antenna-rules-s8d.csv, CSV record 4.
-
-Published figure: MAX_EGAR=50; K=n/a; diode bonus=n/a; FLT=0.180 .
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case unchecked_scope (not_coded): Magic declares antenna poly at 50, but
-transistor gates and poly share the active plane. Its traversal starts
-above that plane, so the poly sidewall check has no runtime output.
-
-All required layers: poly (66/20).
-
-Upstream findings: sky-magic-poly-antenna-plane.
-
-#### CSV record 5
-
-Entry: docs/rules/antenna/table-Ib-antenna-rules-s8tnv-5r.csv:CSV record
-5.
-
-> .poly.1 | Poly (poly perimeter area/gate area) | Vertical | 0.180 | 50 |
-> n/a | n/a
-
-Source: table-Ib-antenna-rules-s8tnv-5r.csv, CSV record 5.
-
-Published figure: MAX_EGAR=50; K=n/a; diode bonus=n/a; FLT=0.180 .
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case unchecked_scope (not_coded): Magic declares antenna poly at 50, but
-transistor gates and poly share the active plane. Its traversal starts
-above that plane, so the poly sidewall check has no runtime output.
-
-All required layers: poly (66/20).
-
-Upstream findings: sky-magic-poly-antenna-plane.
-
-#### CSV record 5
-
-Entry: docs/rules/antenna/table-Ic-antenna-rules-s8tm.csv:CSV record 5.
-
-> .poly.1 | Poly (poly perimeter area/gate area) | Vertical | 0.180 | 50 |
-> n/a | n/a
-
-Source: table-Ic-antenna-rules-s8tm.csv, CSV record 5.
-
-Published figure: MAX_EGAR=50; K=n/a; diode bonus=n/a; FLT=0.180 .
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case unchecked_scope (not_coded): Magic declares antenna poly at 50, but
-transistor gates and poly share the active plane. Its traversal starts
-above that plane, so the poly sidewall check has no runtime output.
-
-All required layers: poly (66/20).
-
-Upstream findings: sky-magic-poly-antenna-plane.
-
-#### CSV record 5
-
-Entry: docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 5.
-
-> .poly.1 | Poly (poly perimeter area/gate area) | Vertical | 0.180 | 50 |
-> n/a | n/a
-
-Source: table-Ie-antenna-rules-s8p.csv, CSV record 5.
-
-Published figure: MAX_EGAR=50; K=n/a; diode bonus=n/a; FLT=0.180 .
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case unchecked_scope (not_coded): Magic declares antenna poly at 50, but
-transistor gates and poly share the active plane. Its traversal starts
-above that plane, so the poly sidewall check has no runtime output.
-
-All required layers: poly (66/20).
-
-Upstream findings: sky-magic-poly-antenna-plane.
+Scope: hvi (75/20) stands for this section's VHV tag, vhvi (74/21): vhvi.3
+says a VHV gate must overlap hvi, and Magic's sky130A.tech builds mvnfet
+and mvpfet only where HVI is drawn, while a device left untagged can still
+break the rule.
 
 #### CSV record 5
 
@@ -45480,8 +43454,7 @@ identified structures are covered by UHVI or areaid.low_vt. This marker
 containment is geometric, even though the table describes device
 recognition.
 
-No feature prerequisite: The requirement can be violated when both UHVI
-and areaid.low_vt markers are absent.
+All required device classes: dnwhvdiode_psub.
 
 #### footnote line 29
 
@@ -47847,6 +45820,231 @@ Variant: Copper-only rule; this variant has an aluminium back end.
 
 All required layers: mcon (67/44), via4 (71/44).
 
+### viatop.1
+
+Entry: errors.csv:viatop.1.
+
+> r836: viatop should be rectangular; r837: 0.42 min. width of viatop;
+> r838: 0.42 max. length of viatop
+
+Source: errors.csv, CSV records 829 (r836), 830 (r837), 831 (r838).
+
+Evidence: source reading, medium confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Confidence: errors.csv names no flow for ViaTop; the claim rests on the
+variant's pinned layer maps, none of which defines it.
+
+Deck klayout_drc: not_applicable.
+
+Deck magic_antenna: not_applicable.
+
+Deck own: not_applicable.
+
+Deck guidelines: none.
+
+Variant: errors.csv's ViaTop records, r836 to r845, give a via 0.42 um
+wide, distinct from VIA4's 0.8 um. None of sky130A's pinned layer maps
+defines ViaTop: not gds_layers.csv, the KLayout layer properties
+(sky130A.lyp) or Magic's calma section (sky130A.tech), so no GDS made for
+this variant can carry it; and nodeinfo.json describes its "5 metal layer
+backend stack", whose top via is VIA4.
+
+All required areas: ViaTop.
+
+### viatop.2
+
+Entry: errors.csv:viatop.2.
+
+> r839: 0.42 min. spacing/notch of viatop
+
+Source: errors.csv, CSV records 832 (r839).
+
+Evidence: source reading, medium confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Confidence: errors.csv names no flow for ViaTop; the claim rests on the
+variant's pinned layer maps, none of which defines it.
+
+Deck klayout_drc: not_applicable.
+
+Deck magic_antenna: not_applicable.
+
+Deck own: not_applicable.
+
+Deck guidelines: none.
+
+Variant: errors.csv's ViaTop records, r836 to r845, give a via 0.42 um
+wide, distinct from VIA4's 0.8 um. None of sky130A's pinned layer maps
+defines ViaTop: not gds_layers.csv, the KLayout layer properties
+(sky130A.lyp) or Magic's calma section (sky130A.tech), so no GDS made for
+this variant can carry it; and nodeinfo.json describes its "5 metal layer
+backend stack", whose top via is VIA4.
+
+All required areas: ViaTop.
+
+### viatop.3
+
+Entry: errors.csv:viatop.3.
+
+> r840: Only min square ViaTop's are allowed
+
+Source: errors.csv, CSV records 833 (r840).
+
+Evidence: source reading, medium confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Confidence: errors.csv names no flow for ViaTop; the claim rests on the
+variant's pinned layer maps, none of which defines it.
+
+Deck klayout_drc: not_applicable.
+
+Deck magic_antenna: not_applicable.
+
+Deck own: not_applicable.
+
+Deck guidelines: none.
+
+Variant: errors.csv's ViaTop records, r836 to r845, give a via 0.42 um
+wide, distinct from VIA4's 0.8 um. None of sky130A's pinned layer maps
+defines ViaTop: not gds_layers.csv, the KLayout layer properties
+(sky130A.lyp) or Magic's calma section (sky130A.tech), so no GDS made for
+this variant can carry it; and nodeinfo.json describes its "5 metal layer
+backend stack", whose top via is VIA4.
+
+All required areas: ViaTop.
+
+### viatop.4
+
+Entry: errors.csv:viatop.4.
+
+> r841: 0.29 min. enclosure of viatop by met5; r842: viatop must be
+> enclosed by met5
+
+Source: errors.csv, CSV records 834 (r841), 835 (r842).
+
+Evidence: source reading, medium confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Confidence: errors.csv names no flow for ViaTop; the claim rests on the
+variant's pinned layer maps, none of which defines it.
+
+Deck klayout_drc: not_applicable.
+
+Deck magic_antenna: not_applicable.
+
+Deck own: not_applicable.
+
+Deck guidelines: none.
+
+Variant: errors.csv's ViaTop records, r836 to r845, give a via 0.42 um
+wide, distinct from VIA4's 0.8 um. None of sky130A's pinned layer maps
+defines ViaTop: not gds_layers.csv, the KLayout layer properties
+(sky130A.lyp) or Magic's calma section (sky130A.tech), so no GDS made for
+this variant can carry it; and nodeinfo.json describes its "5 metal layer
+backend stack", whose top via is VIA4.
+
+All required layers: met5 (72/20).
+
+All required areas: ViaTop.
+
+### viatop.5
+
+Entry: errors.csv:viatop.5.
+
+> r843: ViaTop must not be placed over Pad
+
+Source: errors.csv, CSV records 836 (r843).
+
+Evidence: source reading, medium confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Confidence: errors.csv names no flow for ViaTop; the claim rests on the
+variant's pinned layer maps, none of which defines it.
+
+Deck klayout_drc: not_applicable.
+
+Deck magic_antenna: not_applicable.
+
+Deck own: not_applicable.
+
+Deck guidelines: none.
+
+Variant: errors.csv's ViaTop records, r836 to r845, give a via 0.42 um
+wide, distinct from VIA4's 0.8 um. None of sky130A's pinned layer maps
+defines ViaTop: not gds_layers.csv, the KLayout layer properties
+(sky130A.lyp) or Magic's calma section (sky130A.tech), so no GDS made for
+this variant can carry it; and nodeinfo.json describes its "5 metal layer
+backend stack", whose top via is VIA4.
+
+All required layers: pad (76/20).
+
+All required areas: ViaTop.
+
+### viatop.6
+
+Entry: errors.csv:viatop.6.
+
+> r844: 10.00 min. spacing of viatop to pad
+
+Source: errors.csv, CSV records 837 (r844).
+
+Evidence: source reading, medium confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Confidence: errors.csv names no flow for ViaTop; the claim rests on the
+variant's pinned layer maps, none of which defines it.
+
+Deck klayout_drc: not_applicable.
+
+Deck magic_antenna: not_applicable.
+
+Deck own: not_applicable.
+
+Deck guidelines: none.
+
+Variant: errors.csv's ViaTop records, r836 to r845, give a via 0.42 um
+wide, distinct from VIA4's 0.8 um. None of sky130A's pinned layer maps
+defines ViaTop: not gds_layers.csv, the KLayout layer properties
+(sky130A.lyp) or Magic's calma section (sky130A.tech), so no GDS made for
+this variant can carry it; and nodeinfo.json describes its "5 metal layer
+backend stack", whose top via is VIA4.
+
+All required layers: pad (76/20).
+
+All required areas: ViaTop.
+
+### viatop.7
+
+Entry: errors.csv:viatop.7.
+
+> r845: viatop connected to gate must be connected to antenna diode
+
+Source: errors.csv, CSV records 838 (r845).
+
+Evidence: source reading, medium confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Confidence: errors.csv names no flow for ViaTop; the claim rests on the
+variant's pinned layer maps, none of which defines it.
+
+Deck klayout_drc: not_applicable.
+
+Deck magic_antenna: not_applicable.
+
+Deck own: not_applicable.
+
+Deck guidelines: none.
+
+Variant: errors.csv's ViaTop records, r836 to r845, give a via 0.42 um
+wide, distinct from VIA4's 0.8 um. None of sky130A's pinned layer maps
+defines ViaTop: not gds_layers.csv, the KLayout layer properties
+(sky130A.lyp) or Magic's calma section (sky130A.tech), so no GDS made for
+this variant can carry it; and nodeinfo.json describes its "5 metal layer
+backend stack", whose top via is VIA4.
+
+All required areas: ViaTop.
+
 ### CSV record 30
 
 Entry: docs/rules/assumptions/02-mins.csv:CSV record 30.
@@ -48084,6 +46282,1531 @@ All required layers: met4 (71/20).
 Interpretation: The row is quoted in source-column order. This criterion
 is separate from any periphery-table rule with a similar name; process
 biases and different back-end options are not silently substituted.
+
+### CSV record 4
+
+Entry: docs/rules/antenna/table-Ia-antenna-rules-s8d.csv:CSV record 4.
+
+> .poly.1 | Poly (poly perimeter area/gate area) | Vertical | 0.180 | 50 |
+> n/a | n/a
+
+Source: table-Ia-antenna-rules-s8d.csv, CSV record 4.
+
+Published figure: MAX_EGAR=50; K=n/a; diode bonus=n/a; FLT=0.180 .
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: not_applicable.
+
+Deck magic_antenna: not_applicable.
+
+Deck own: not_applicable.
+
+Deck guidelines: none.
+
+Variant: Table Ia is for S8D* (antenna.rst), not for sky130A's flow.
+sky130A's met5 is at least 1.6 um wide: 02-mins.csv gives 1.6 um to the
+S8PF*/S8PIR* flows alone (line 52) and 0.8 um to all others (line 51), and
+the configured sky130A_mr.drc's m5.1 holds 1.6 um. nodeinfo.json describes
+its "5 metal layer backend stack", and of the antenna tables only Table Ig
+names S8PIR-10R and S8PF-10R*. No GDS of sky130A is subject to this table.
+
+All required layers: poly (66/20).
+
+Upstream findings: sky-magic-poly-antenna-plane.
+
+### CSV record 5
+
+Entry: docs/rules/antenna/table-Ia-antenna-rules-s8d.csv:CSV record 5.
+
+> .licon.1 | Licon (licon1 area/gate area) | Horizontal | 3 | n/a | n/a
+
+Source: table-Ia-antenna-rules-s8d.csv, CSV record 5.
+
+Published figure: MAX_EGAR=3; K=n/a; diode bonus=n/a .
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: not_applicable.
+
+Deck magic_antenna: not_applicable.
+
+Deck own: not_applicable.
+
+Deck guidelines: none.
+
+Variant: Table Ia is for S8D* (antenna.rst), not for sky130A's flow.
+sky130A's met5 is at least 1.6 um wide: 02-mins.csv gives 1.6 um to the
+S8PF*/S8PIR* flows alone (line 52) and 0.8 um to all others (line 51), and
+the configured sky130A_mr.drc's m5.1 holds 1.6 um. nodeinfo.json describes
+its "5 metal layer backend stack", and of the antenna tables only Table Ig
+names S8PIR-10R and S8PF-10R*. No GDS of sky130A is subject to this table.
+
+All required layers: licon1 (66/44).
+
+### CSV record 6
+
+Entry: docs/rules/antenna/table-Ia-antenna-rules-s8d.csv:CSV record 6.
+
+> .li.1 | LI (LI perimeter area/gate area) | Vertical | 0.100 | 75 | 450 |
+> n/a
+
+Source: table-Ia-antenna-rules-s8d.csv, CSV record 6.
+
+Published figure: MAX_EGAR=75; K=450; diode bonus=n/a; FLT=0.100 .
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: not_applicable.
+
+Deck magic_antenna: not_applicable.
+
+Deck own: not_applicable.
+
+Deck guidelines: none.
+
+Variant: Table Ia is for S8D* (antenna.rst), not for sky130A's flow.
+sky130A's met5 is at least 1.6 um wide: 02-mins.csv gives 1.6 um to the
+S8PF*/S8PIR* flows alone (line 52) and 0.8 um to all others (line 51), and
+the configured sky130A_mr.drc's m5.1 holds 1.6 um. nodeinfo.json describes
+its "5 metal layer backend stack", and of the antenna tables only Table Ig
+names S8PIR-10R and S8PF-10R*. No GDS of sky130A is subject to this table.
+
+All required layers: li1 (67/20).
+
+Interpretation: The configured VIA ratio is 3 (stricter than the tables'
+6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
+and M5=1.26 um. A 2 um top-metal table therefore has a looser effective
+check; 0.8/1.2 um tables are stricter for those planes.
+
+### CSV record 7
+
+Entry: docs/rules/antenna/table-Ia-antenna-rules-s8d.csv:CSV record 7.
+
+> .mcon.1 | Mcon (mcon area/gate area) | Horizontal | 3 | 18 | n/a
+
+Source: table-Ia-antenna-rules-s8d.csv, CSV record 7.
+
+Published figure: MAX_EGAR=3; K=18; diode bonus=n/a .
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: not_applicable.
+
+Deck magic_antenna: not_applicable.
+
+Deck own: not_applicable.
+
+Deck guidelines: none.
+
+Variant: Table Ia is for S8D* (antenna.rst), not for sky130A's flow.
+sky130A's met5 is at least 1.6 um wide: 02-mins.csv gives 1.6 um to the
+S8PF*/S8PIR* flows alone (line 52) and 0.8 um to all others (line 51), and
+the configured sky130A_mr.drc's m5.1 holds 1.6 um. nodeinfo.json describes
+its "5 metal layer backend stack", and of the antenna tables only Table Ig
+names S8PIR-10R and S8PF-10R*. No GDS of sky130A is subject to this table.
+
+All required layers: mcon (67/44).
+
+Interpretation: The configured VIA ratio is 3 (stricter than the tables'
+6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
+and M5=1.26 um. A 2 um top-metal table therefore has a looser effective
+check; 0.8/1.2 um tables are stricter for those planes.
+
+### CSV record 8
+
+Entry: docs/rules/antenna/table-Ia-antenna-rules-s8d.csv:CSV record 8.
+
+> .met1.1 | Met1 (met1 perimeter area/gate area) | Vertical | 0.350 | 400
+> | 400 | 2200
+
+Source: table-Ia-antenna-rules-s8d.csv, CSV record 8.
+
+Published figure: MAX_EGAR=400; K=400; diode bonus=2200; FLT=0.350 .
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: not_applicable.
+
+Deck magic_antenna: not_applicable.
+
+Deck own: not_applicable.
+
+Deck guidelines: none.
+
+Variant: Table Ia is for S8D* (antenna.rst), not for sky130A's flow.
+sky130A's met5 is at least 1.6 um wide: 02-mins.csv gives 1.6 um to the
+S8PF*/S8PIR* flows alone (line 52) and 0.8 um to all others (line 51), and
+the configured sky130A_mr.drc's m5.1 holds 1.6 um. nodeinfo.json describes
+its "5 metal layer backend stack", and of the antenna tables only Table Ig
+names S8PIR-10R and S8PF-10R*. No GDS of sky130A is subject to this table.
+
+All required layers: met1 (68/20).
+
+Interpretation: The configured VIA ratio is 3 (stricter than the tables'
+6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
+and M5=1.26 um. A 2 um top-metal table therefore has a looser effective
+check; 0.8/1.2 um tables are stricter for those planes.
+
+### CSV record 9
+
+Entry: docs/rules/antenna/table-Ia-antenna-rules-s8d.csv:CSV record 9.
+
+> .via.1 | Via (via area/gate area) | Horizontal | 6 | 36 | n/a
+
+Source: table-Ia-antenna-rules-s8d.csv, CSV record 9.
+
+Published figure: MAX_EGAR=6; K=36; diode bonus=n/a .
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: not_applicable.
+
+Deck magic_antenna: not_applicable.
+
+Deck own: not_applicable.
+
+Deck guidelines: none.
+
+Variant: Table Ia is for S8D* (antenna.rst), not for sky130A's flow.
+sky130A's met5 is at least 1.6 um wide: 02-mins.csv gives 1.6 um to the
+S8PF*/S8PIR* flows alone (line 52) and 0.8 um to all others (line 51), and
+the configured sky130A_mr.drc's m5.1 holds 1.6 um. nodeinfo.json describes
+its "5 metal layer backend stack", and of the antenna tables only Table Ig
+names S8PIR-10R and S8PF-10R*. No GDS of sky130A is subject to this table.
+
+All required layers: via (68/44).
+
+Interpretation: The configured VIA ratio is 3 (stricter than the tables'
+6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
+and M5=1.26 um. A 2 um top-metal table therefore has a looser effective
+check; 0.8/1.2 um tables are stricter for those planes.
+
+### CSV record 10
+
+Entry: docs/rules/antenna/table-Ia-antenna-rules-s8d.csv:CSV record 10.
+
+> .met2.1 | Met2 (met2 perimeter area/gate area) | Vertical | 0.350 | 400
+> | 400 | 2200
+
+Source: table-Ia-antenna-rules-s8d.csv, CSV record 10.
+
+Published figure: MAX_EGAR=400; K=400; diode bonus=2200; FLT=0.350 .
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: not_applicable.
+
+Deck magic_antenna: not_applicable.
+
+Deck own: not_applicable.
+
+Deck guidelines: none.
+
+Variant: Table Ia is for S8D* (antenna.rst), not for sky130A's flow.
+sky130A's met5 is at least 1.6 um wide: 02-mins.csv gives 1.6 um to the
+S8PF*/S8PIR* flows alone (line 52) and 0.8 um to all others (line 51), and
+the configured sky130A_mr.drc's m5.1 holds 1.6 um. nodeinfo.json describes
+its "5 metal layer backend stack", and of the antenna tables only Table Ig
+names S8PIR-10R and S8PF-10R*. No GDS of sky130A is subject to this table.
+
+All required layers: met2 (69/20).
+
+Interpretation: The configured VIA ratio is 3 (stricter than the tables'
+6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
+and M5=1.26 um. A 2 um top-metal table therefore has a looser effective
+check; 0.8/1.2 um tables are stricter for those planes.
+
+### CSV record 11
+
+Entry: docs/rules/antenna/table-Ia-antenna-rules-s8d.csv:CSV record 11.
+
+> .pad.1 | pad (via2 area/gate area) | Horizontal | 6 | 36 | n/a
+
+Source: table-Ia-antenna-rules-s8d.csv, CSV record 11.
+
+Published figure: MAX_EGAR=6; K=36; diode bonus=n/a .
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: not_applicable.
+
+Deck magic_antenna: not_applicable.
+
+Deck own: not_applicable.
+
+Deck guidelines: none.
+
+Variant: Table Ia is for S8D* (antenna.rst), not for sky130A's flow.
+sky130A's met5 is at least 1.6 um wide: 02-mins.csv gives 1.6 um to the
+S8PF*/S8PIR* flows alone (line 52) and 0.8 um to all others (line 51), and
+the configured sky130A_mr.drc's m5.1 holds 1.6 um. nodeinfo.json describes
+its "5 metal layer backend stack", and of the antenna tables only Table Ig
+names S8PIR-10R and S8PF-10R*. No GDS of sky130A is subject to this table.
+
+All required layers: pad (76/20), via2 (69/44).
+
+### CSV record 12
+
+Entry: docs/rules/antenna/table-Ia-antenna-rules-s8d.csv:CSV record 12.
+
+> .indm.1 | INDM (met3 perimeter area/gate area) | Vertical | 4.000 | 400
+> | 400 | 2200
+
+Source: table-Ia-antenna-rules-s8d.csv, CSV record 12.
+
+Published figure: MAX_EGAR=400; K=400; diode bonus=2200; FLT=4.000 .
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: not_applicable.
+
+Deck magic_antenna: not_applicable.
+
+Deck own: not_applicable.
+
+Deck guidelines: none.
+
+Variant: Table Ia is for S8D* (antenna.rst), not for sky130A's flow.
+sky130A's met5 is at least 1.6 um wide: 02-mins.csv gives 1.6 um to the
+S8PF*/S8PIR* flows alone (line 52) and 0.8 um to all others (line 51), and
+the configured sky130A_mr.drc's m5.1 holds 1.6 um. nodeinfo.json describes
+its "5 metal layer backend stack", and of the antenna tables only Table Ig
+names S8PIR-10R and S8PF-10R*. No GDS of sky130A is subject to this table.
+
+All required layers: met3 (70/20).
+
+### CSV record 13
+
+Entry: docs/rules/antenna/table-Ia-antenna-rules-s8d.csv:CSV record 13.
+
+> .ar.1 | Antenna rules not checked for features connected to a
+> pAntennaShort
+
+Source: table-Ia-antenna-rules-s8d.csv, CSV record 13.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: not_applicable.
+
+Deck magic_antenna: not_applicable.
+
+Deck own: not_applicable.
+
+Deck guidelines: none.
+
+Variant: Table Ia is for S8D* (antenna.rst), not for sky130A's flow.
+sky130A's met5 is at least 1.6 um wide: 02-mins.csv gives 1.6 um to the
+S8PF*/S8PIR* flows alone (line 52) and 0.8 um to all others (line 51), and
+the configured sky130A_mr.drc's m5.1 holds 1.6 um. nodeinfo.json describes
+its "5 metal layer backend stack", and of the antenna tables only Table Ig
+names S8PIR-10R and S8PF-10R*. No GDS of sky130A is subject to this table.
+
+All required layers: nwell (64/20), poly (66/20), tap (65/44).
+
+### CSV record 5
+
+Entry: docs/rules/antenna/table-Ib-antenna-rules-s8tnv-5r.csv:CSV record
+5.
+
+> .poly.1 | Poly (poly perimeter area/gate area) | Vertical | 0.180 | 50 |
+> n/a | n/a
+
+Source: table-Ib-antenna-rules-s8tnv-5r.csv, CSV record 5.
+
+Published figure: MAX_EGAR=50; K=n/a; diode bonus=n/a; FLT=0.180 .
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: not_applicable.
+
+Deck magic_antenna: not_applicable.
+
+Deck own: not_applicable.
+
+Deck guidelines: none.
+
+Variant: Table Ib is for S8TNV-5R (antenna.rst), not for sky130A's flow.
+sky130A's met5 is at least 1.6 um wide: 02-mins.csv gives 1.6 um to the
+S8PF*/S8PIR* flows alone (line 52) and 0.8 um to all others (line 51), and
+the configured sky130A_mr.drc's m5.1 holds 1.6 um. nodeinfo.json describes
+its "5 metal layer backend stack", and of the antenna tables only Table Ig
+names S8PIR-10R and S8PF-10R*. No GDS of sky130A is subject to this table.
+
+All required layers: poly (66/20).
+
+Upstream findings: sky-magic-poly-antenna-plane.
+
+### CSV record 6
+
+Entry: docs/rules/antenna/table-Ib-antenna-rules-s8tnv-5r.csv:CSV record
+6.
+
+> .licon.1 | Licon (licon1 area/gate area) | Horizontal | 3 | n/a | n/a
+
+Source: table-Ib-antenna-rules-s8tnv-5r.csv, CSV record 6.
+
+Published figure: MAX_EGAR=3; K=n/a; diode bonus=n/a .
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: not_applicable.
+
+Deck magic_antenna: not_applicable.
+
+Deck own: not_applicable.
+
+Deck guidelines: none.
+
+Variant: Table Ib is for S8TNV-5R (antenna.rst), not for sky130A's flow.
+sky130A's met5 is at least 1.6 um wide: 02-mins.csv gives 1.6 um to the
+S8PF*/S8PIR* flows alone (line 52) and 0.8 um to all others (line 51), and
+the configured sky130A_mr.drc's m5.1 holds 1.6 um. nodeinfo.json describes
+its "5 metal layer backend stack", and of the antenna tables only Table Ig
+names S8PIR-10R and S8PF-10R*. No GDS of sky130A is subject to this table.
+
+All required layers: licon1 (66/44).
+
+### CSV record 7
+
+Entry: docs/rules/antenna/table-Ib-antenna-rules-s8tnv-5r.csv:CSV record
+7.
+
+> .li.1 | LI (LI perimeter area/gate area) | Vertical | 0.100 | 75 | 450 |
+> n/a
+
+Source: table-Ib-antenna-rules-s8tnv-5r.csv, CSV record 7.
+
+Published figure: MAX_EGAR=75; K=450; diode bonus=n/a; FLT=0.100 .
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: not_applicable.
+
+Deck magic_antenna: not_applicable.
+
+Deck own: not_applicable.
+
+Deck guidelines: none.
+
+Variant: Table Ib is for S8TNV-5R (antenna.rst), not for sky130A's flow.
+sky130A's met5 is at least 1.6 um wide: 02-mins.csv gives 1.6 um to the
+S8PF*/S8PIR* flows alone (line 52) and 0.8 um to all others (line 51), and
+the configured sky130A_mr.drc's m5.1 holds 1.6 um. nodeinfo.json describes
+its "5 metal layer backend stack", and of the antenna tables only Table Ig
+names S8PIR-10R and S8PF-10R*. No GDS of sky130A is subject to this table.
+
+All required layers: li1 (67/20).
+
+Interpretation: The configured VIA ratio is 3 (stricter than the tables'
+6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
+and M5=1.26 um. A 2 um top-metal table therefore has a looser effective
+check; 0.8/1.2 um tables are stricter for those planes.
+
+### CSV record 8
+
+Entry: docs/rules/antenna/table-Ib-antenna-rules-s8tnv-5r.csv:CSV record
+8.
+
+> .mcon.1 | Mcon (mcon area/gate area) | Horizontal | 3 | 18 | n/a
+
+Source: table-Ib-antenna-rules-s8tnv-5r.csv, CSV record 8.
+
+Published figure: MAX_EGAR=3; K=18; diode bonus=n/a .
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: not_applicable.
+
+Deck magic_antenna: not_applicable.
+
+Deck own: not_applicable.
+
+Deck guidelines: none.
+
+Variant: Table Ib is for S8TNV-5R (antenna.rst), not for sky130A's flow.
+sky130A's met5 is at least 1.6 um wide: 02-mins.csv gives 1.6 um to the
+S8PF*/S8PIR* flows alone (line 52) and 0.8 um to all others (line 51), and
+the configured sky130A_mr.drc's m5.1 holds 1.6 um. nodeinfo.json describes
+its "5 metal layer backend stack", and of the antenna tables only Table Ig
+names S8PIR-10R and S8PF-10R*. No GDS of sky130A is subject to this table.
+
+All required layers: mcon (67/44).
+
+Interpretation: The configured VIA ratio is 3 (stricter than the tables'
+6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
+and M5=1.26 um. A 2 um top-metal table therefore has a looser effective
+check; 0.8/1.2 um tables are stricter for those planes.
+
+### CSV record 9
+
+Entry: docs/rules/antenna/table-Ib-antenna-rules-s8tnv-5r.csv:CSV record
+9.
+
+> .met1.1 | Met1 (met1 perimeter area/gate area) | Vertical | 0.350 | 400
+> | 400 | 2200
+
+Source: table-Ib-antenna-rules-s8tnv-5r.csv, CSV record 9.
+
+Published figure: MAX_EGAR=400; K=400; diode bonus=2200; FLT=0.350 .
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: not_applicable.
+
+Deck magic_antenna: not_applicable.
+
+Deck own: not_applicable.
+
+Deck guidelines: none.
+
+Variant: Table Ib is for S8TNV-5R (antenna.rst), not for sky130A's flow.
+sky130A's met5 is at least 1.6 um wide: 02-mins.csv gives 1.6 um to the
+S8PF*/S8PIR* flows alone (line 52) and 0.8 um to all others (line 51), and
+the configured sky130A_mr.drc's m5.1 holds 1.6 um. nodeinfo.json describes
+its "5 metal layer backend stack", and of the antenna tables only Table Ig
+names S8PIR-10R and S8PF-10R*. No GDS of sky130A is subject to this table.
+
+All required layers: met1 (68/20).
+
+Interpretation: The configured VIA ratio is 3 (stricter than the tables'
+6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
+and M5=1.26 um. A 2 um top-metal table therefore has a looser effective
+check; 0.8/1.2 um tables are stricter for those planes.
+
+### CSV record 10
+
+Entry: docs/rules/antenna/table-Ib-antenna-rules-s8tnv-5r.csv:CSV record
+10.
+
+> .via.1 | Via (via area/gate area) | Horizontal | 6 | 36 | n/a
+
+Source: table-Ib-antenna-rules-s8tnv-5r.csv, CSV record 10.
+
+Published figure: MAX_EGAR=6; K=36; diode bonus=n/a .
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: not_applicable.
+
+Deck magic_antenna: not_applicable.
+
+Deck own: not_applicable.
+
+Deck guidelines: none.
+
+Variant: Table Ib is for S8TNV-5R (antenna.rst), not for sky130A's flow.
+sky130A's met5 is at least 1.6 um wide: 02-mins.csv gives 1.6 um to the
+S8PF*/S8PIR* flows alone (line 52) and 0.8 um to all others (line 51), and
+the configured sky130A_mr.drc's m5.1 holds 1.6 um. nodeinfo.json describes
+its "5 metal layer backend stack", and of the antenna tables only Table Ig
+names S8PIR-10R and S8PF-10R*. No GDS of sky130A is subject to this table.
+
+All required layers: via (68/44).
+
+Interpretation: The configured VIA ratio is 3 (stricter than the tables'
+6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
+and M5=1.26 um. A 2 um top-metal table therefore has a looser effective
+check; 0.8/1.2 um tables are stricter for those planes.
+
+### CSV record 11
+
+Entry: docs/rules/antenna/table-Ib-antenna-rules-s8tnv-5r.csv:CSV record
+11.
+
+> .met2.1 | Met2 (met2 perimeter area/gate area) | Vertical | 0.350 | 400
+> | 400 | 2200
+
+Source: table-Ib-antenna-rules-s8tnv-5r.csv, CSV record 11.
+
+Published figure: MAX_EGAR=400; K=400; diode bonus=2200; FLT=0.350 .
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: not_applicable.
+
+Deck magic_antenna: not_applicable.
+
+Deck own: not_applicable.
+
+Deck guidelines: none.
+
+Variant: Table Ib is for S8TNV-5R (antenna.rst), not for sky130A's flow.
+sky130A's met5 is at least 1.6 um wide: 02-mins.csv gives 1.6 um to the
+S8PF*/S8PIR* flows alone (line 52) and 0.8 um to all others (line 51), and
+the configured sky130A_mr.drc's m5.1 holds 1.6 um. nodeinfo.json describes
+its "5 metal layer backend stack", and of the antenna tables only Table Ig
+names S8PIR-10R and S8PF-10R*. No GDS of sky130A is subject to this table.
+
+All required layers: met2 (69/20).
+
+Interpretation: The configured VIA ratio is 3 (stricter than the tables'
+6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
+and M5=1.26 um. A 2 um top-metal table therefore has a looser effective
+check; 0.8/1.2 um tables are stricter for those planes.
+
+### CSV record 12
+
+Entry: docs/rules/antenna/table-Ib-antenna-rules-s8tnv-5r.csv:CSV record
+12.
+
+> .via2.1 | Via2 (via2 area/gate area) | Horizontal | 6 | 36 | n/a
+
+Source: table-Ib-antenna-rules-s8tnv-5r.csv, CSV record 12.
+
+Published figure: MAX_EGAR=6; K=36; diode bonus=n/a .
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: not_applicable.
+
+Deck magic_antenna: not_applicable.
+
+Deck own: not_applicable.
+
+Deck guidelines: none.
+
+Variant: Table Ib is for S8TNV-5R (antenna.rst), not for sky130A's flow.
+sky130A's met5 is at least 1.6 um wide: 02-mins.csv gives 1.6 um to the
+S8PF*/S8PIR* flows alone (line 52) and 0.8 um to all others (line 51), and
+the configured sky130A_mr.drc's m5.1 holds 1.6 um. nodeinfo.json describes
+its "5 metal layer backend stack", and of the antenna tables only Table Ig
+names S8PIR-10R and S8PF-10R*. No GDS of sky130A is subject to this table.
+
+All required layers: via2 (69/44).
+
+Interpretation: The configured VIA ratio is 3 (stricter than the tables'
+6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
+and M5=1.26 um. A 2 um top-metal table therefore has a looser effective
+check; 0.8/1.2 um tables are stricter for those planes.
+
+### CSV record 13
+
+Entry: docs/rules/antenna/table-Ib-antenna-rules-s8tnv-5r.csv:CSV record
+13.
+
+> .met3.1 | Met3 (met3 perimeter area/gate area) | Vertical | 0.850 | 400
+> | 400 | 2200
+
+Source: table-Ib-antenna-rules-s8tnv-5r.csv, CSV record 13.
+
+Published figure: MAX_EGAR=400; K=400; diode bonus=2200; FLT=0.850 .
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: not_applicable.
+
+Deck magic_antenna: not_applicable.
+
+Deck own: not_applicable.
+
+Deck guidelines: none.
+
+Variant: Table Ib is for S8TNV-5R (antenna.rst), not for sky130A's flow.
+sky130A's met5 is at least 1.6 um wide: 02-mins.csv gives 1.6 um to the
+S8PF*/S8PIR* flows alone (line 52) and 0.8 um to all others (line 51), and
+the configured sky130A_mr.drc's m5.1 holds 1.6 um. nodeinfo.json describes
+its "5 metal layer backend stack", and of the antenna tables only Table Ig
+names S8PIR-10R and S8PF-10R*. No GDS of sky130A is subject to this table.
+
+All required layers: met3 (70/20).
+
+Interpretation: The configured VIA ratio is 3 (stricter than the tables'
+6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
+and M5=1.26 um. A 2 um top-metal table therefore has a looser effective
+check; 0.8/1.2 um tables are stricter for those planes.
+
+### CSV record 14
+
+Entry: docs/rules/antenna/table-Ib-antenna-rules-s8tnv-5r.csv:CSV record
+14.
+
+> .ar.1 | Antenna rules not checked for features connected to a
+> pAntennaShort
+
+Source: table-Ib-antenna-rules-s8tnv-5r.csv, CSV record 14.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: not_applicable.
+
+Deck magic_antenna: not_applicable.
+
+Deck own: not_applicable.
+
+Deck guidelines: none.
+
+Variant: Table Ib is for S8TNV-5R (antenna.rst), not for sky130A's flow.
+sky130A's met5 is at least 1.6 um wide: 02-mins.csv gives 1.6 um to the
+S8PF*/S8PIR* flows alone (line 52) and 0.8 um to all others (line 51), and
+the configured sky130A_mr.drc's m5.1 holds 1.6 um. nodeinfo.json describes
+its "5 metal layer backend stack", and of the antenna tables only Table Ig
+names S8PIR-10R and S8PF-10R*. No GDS of sky130A is subject to this table.
+
+All required layers: nwell (64/20), poly (66/20), tap (65/44).
+
+### CSV record 5
+
+Entry: docs/rules/antenna/table-Ic-antenna-rules-s8tm.csv:CSV record 5.
+
+> .poly.1 | Poly (poly perimeter area/gate area) | Vertical | 0.180 | 50 |
+> n/a | n/a
+
+Source: table-Ic-antenna-rules-s8tm.csv, CSV record 5.
+
+Published figure: MAX_EGAR=50; K=n/a; diode bonus=n/a; FLT=0.180 .
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: not_applicable.
+
+Deck magic_antenna: not_applicable.
+
+Deck own: not_applicable.
+
+Deck guidelines: none.
+
+Variant: Table Ic is for S8TM-5R*/S8TMC-5R*/S8TMA-5R* (antenna.rst), not
+for sky130A's flow. sky130A's met5 is at least 1.6 um wide: 02-mins.csv
+gives 1.6 um to the S8PF*/S8PIR* flows alone (line 52) and 0.8 um to all
+others (line 51), and the configured sky130A_mr.drc's m5.1 holds 1.6 um.
+nodeinfo.json describes its "5 metal layer backend stack", and of the
+antenna tables only Table Ig names S8PIR-10R and S8PF-10R*. No GDS of
+sky130A is subject to this table.
+
+All required layers: poly (66/20).
+
+Upstream findings: sky-magic-poly-antenna-plane.
+
+### CSV record 6
+
+Entry: docs/rules/antenna/table-Ic-antenna-rules-s8tm.csv:CSV record 6.
+
+> .licon.1 | Licon (licon1 area/gate area) | Horizontal | 3 | n/a | n/a
+
+Source: table-Ic-antenna-rules-s8tm.csv, CSV record 6.
+
+Published figure: MAX_EGAR=3; K=n/a; diode bonus=n/a .
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: not_applicable.
+
+Deck magic_antenna: not_applicable.
+
+Deck own: not_applicable.
+
+Deck guidelines: none.
+
+Variant: Table Ic is for S8TM-5R*/S8TMC-5R*/S8TMA-5R* (antenna.rst), not
+for sky130A's flow. sky130A's met5 is at least 1.6 um wide: 02-mins.csv
+gives 1.6 um to the S8PF*/S8PIR* flows alone (line 52) and 0.8 um to all
+others (line 51), and the configured sky130A_mr.drc's m5.1 holds 1.6 um.
+nodeinfo.json describes its "5 metal layer backend stack", and of the
+antenna tables only Table Ig names S8PIR-10R and S8PF-10R*. No GDS of
+sky130A is subject to this table.
+
+All required layers: licon1 (66/44).
+
+### CSV record 7
+
+Entry: docs/rules/antenna/table-Ic-antenna-rules-s8tm.csv:CSV record 7.
+
+> .li.1 | LI (LI perimeter area/gate area) | Vertical | 0.100 | 75 | 450 |
+> n/a
+
+Source: table-Ic-antenna-rules-s8tm.csv, CSV record 7.
+
+Published figure: MAX_EGAR=75; K=450; diode bonus=n/a; FLT=0.100 .
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: not_applicable.
+
+Deck magic_antenna: not_applicable.
+
+Deck own: not_applicable.
+
+Deck guidelines: none.
+
+Variant: Table Ic is for S8TM-5R*/S8TMC-5R*/S8TMA-5R* (antenna.rst), not
+for sky130A's flow. sky130A's met5 is at least 1.6 um wide: 02-mins.csv
+gives 1.6 um to the S8PF*/S8PIR* flows alone (line 52) and 0.8 um to all
+others (line 51), and the configured sky130A_mr.drc's m5.1 holds 1.6 um.
+nodeinfo.json describes its "5 metal layer backend stack", and of the
+antenna tables only Table Ig names S8PIR-10R and S8PF-10R*. No GDS of
+sky130A is subject to this table.
+
+All required layers: li1 (67/20).
+
+Interpretation: The configured VIA ratio is 3 (stricter than the tables'
+6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
+and M5=1.26 um. A 2 um top-metal table therefore has a looser effective
+check; 0.8/1.2 um tables are stricter for those planes.
+
+### CSV record 8
+
+Entry: docs/rules/antenna/table-Ic-antenna-rules-s8tm.csv:CSV record 8.
+
+> .mcon.1 | Mcon (mcon area/gate area) | Horizontal | 3 | 18 | n/a
+
+Source: table-Ic-antenna-rules-s8tm.csv, CSV record 8.
+
+Published figure: MAX_EGAR=3; K=18; diode bonus=n/a .
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: not_applicable.
+
+Deck magic_antenna: not_applicable.
+
+Deck own: not_applicable.
+
+Deck guidelines: none.
+
+Variant: Table Ic is for S8TM-5R*/S8TMC-5R*/S8TMA-5R* (antenna.rst), not
+for sky130A's flow. sky130A's met5 is at least 1.6 um wide: 02-mins.csv
+gives 1.6 um to the S8PF*/S8PIR* flows alone (line 52) and 0.8 um to all
+others (line 51), and the configured sky130A_mr.drc's m5.1 holds 1.6 um.
+nodeinfo.json describes its "5 metal layer backend stack", and of the
+antenna tables only Table Ig names S8PIR-10R and S8PF-10R*. No GDS of
+sky130A is subject to this table.
+
+All required layers: mcon (67/44).
+
+Interpretation: The configured VIA ratio is 3 (stricter than the tables'
+6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
+and M5=1.26 um. A 2 um top-metal table therefore has a looser effective
+check; 0.8/1.2 um tables are stricter for those planes.
+
+### CSV record 9
+
+Entry: docs/rules/antenna/table-Ic-antenna-rules-s8tm.csv:CSV record 9.
+
+> .met1.1 | Met1 (met1 perimeter area/gate area) | Vertical | 0.350 | 400
+> | 400 | 2200
+
+Source: table-Ic-antenna-rules-s8tm.csv, CSV record 9.
+
+Published figure: MAX_EGAR=400; K=400; diode bonus=2200; FLT=0.350 .
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: not_applicable.
+
+Deck magic_antenna: not_applicable.
+
+Deck own: not_applicable.
+
+Deck guidelines: none.
+
+Variant: Table Ic is for S8TM-5R*/S8TMC-5R*/S8TMA-5R* (antenna.rst), not
+for sky130A's flow. sky130A's met5 is at least 1.6 um wide: 02-mins.csv
+gives 1.6 um to the S8PF*/S8PIR* flows alone (line 52) and 0.8 um to all
+others (line 51), and the configured sky130A_mr.drc's m5.1 holds 1.6 um.
+nodeinfo.json describes its "5 metal layer backend stack", and of the
+antenna tables only Table Ig names S8PIR-10R and S8PF-10R*. No GDS of
+sky130A is subject to this table.
+
+All required layers: met1 (68/20).
+
+Interpretation: The configured VIA ratio is 3 (stricter than the tables'
+6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
+and M5=1.26 um. A 2 um top-metal table therefore has a looser effective
+check; 0.8/1.2 um tables are stricter for those planes.
+
+### CSV record 10
+
+Entry: docs/rules/antenna/table-Ic-antenna-rules-s8tm.csv:CSV record 10.
+
+> .via.1 | Via (via area/gate area) | Horizontal | 6 | 36 | n/a
+
+Source: table-Ic-antenna-rules-s8tm.csv, CSV record 10.
+
+Published figure: MAX_EGAR=6; K=36; diode bonus=n/a .
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: not_applicable.
+
+Deck magic_antenna: not_applicable.
+
+Deck own: not_applicable.
+
+Deck guidelines: none.
+
+Variant: Table Ic is for S8TM-5R*/S8TMC-5R*/S8TMA-5R* (antenna.rst), not
+for sky130A's flow. sky130A's met5 is at least 1.6 um wide: 02-mins.csv
+gives 1.6 um to the S8PF*/S8PIR* flows alone (line 52) and 0.8 um to all
+others (line 51), and the configured sky130A_mr.drc's m5.1 holds 1.6 um.
+nodeinfo.json describes its "5 metal layer backend stack", and of the
+antenna tables only Table Ig names S8PIR-10R and S8PF-10R*. No GDS of
+sky130A is subject to this table.
+
+All required layers: via (68/44).
+
+Interpretation: The configured VIA ratio is 3 (stricter than the tables'
+6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
+and M5=1.26 um. A 2 um top-metal table therefore has a looser effective
+check; 0.8/1.2 um tables are stricter for those planes.
+
+### CSV record 11
+
+Entry: docs/rules/antenna/table-Ic-antenna-rules-s8tm.csv:CSV record 11.
+
+> .met2.1 | Met2 (met2 perimeter area/gate area) | Vertical | 0.350 | 400
+> | 400 | 2200
+
+Source: table-Ic-antenna-rules-s8tm.csv, CSV record 11.
+
+Published figure: MAX_EGAR=400; K=400; diode bonus=2200; FLT=0.350 .
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: not_applicable.
+
+Deck magic_antenna: not_applicable.
+
+Deck own: not_applicable.
+
+Deck guidelines: none.
+
+Variant: Table Ic is for S8TM-5R*/S8TMC-5R*/S8TMA-5R* (antenna.rst), not
+for sky130A's flow. sky130A's met5 is at least 1.6 um wide: 02-mins.csv
+gives 1.6 um to the S8PF*/S8PIR* flows alone (line 52) and 0.8 um to all
+others (line 51), and the configured sky130A_mr.drc's m5.1 holds 1.6 um.
+nodeinfo.json describes its "5 metal layer backend stack", and of the
+antenna tables only Table Ig names S8PIR-10R and S8PF-10R*. No GDS of
+sky130A is subject to this table.
+
+All required layers: met2 (69/20).
+
+Interpretation: The configured VIA ratio is 3 (stricter than the tables'
+6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
+and M5=1.26 um. A 2 um top-metal table therefore has a looser effective
+check; 0.8/1.2 um tables are stricter for those planes.
+
+### CSV record 12
+
+Entry: docs/rules/antenna/table-Ic-antenna-rules-s8tm.csv:CSV record 12.
+
+> .via2.1 | Via2 (via2 area/gate area) | Horizontal | 6 | 36 | n/a
+
+Source: table-Ic-antenna-rules-s8tm.csv, CSV record 12.
+
+Published figure: MAX_EGAR=6; K=36; diode bonus=n/a .
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: not_applicable.
+
+Deck magic_antenna: not_applicable.
+
+Deck own: not_applicable.
+
+Deck guidelines: none.
+
+Variant: Table Ic is for S8TM-5R*/S8TMC-5R*/S8TMA-5R* (antenna.rst), not
+for sky130A's flow. sky130A's met5 is at least 1.6 um wide: 02-mins.csv
+gives 1.6 um to the S8PF*/S8PIR* flows alone (line 52) and 0.8 um to all
+others (line 51), and the configured sky130A_mr.drc's m5.1 holds 1.6 um.
+nodeinfo.json describes its "5 metal layer backend stack", and of the
+antenna tables only Table Ig names S8PIR-10R and S8PF-10R*. No GDS of
+sky130A is subject to this table.
+
+All required layers: via2 (69/44).
+
+Interpretation: The configured VIA ratio is 3 (stricter than the tables'
+6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
+and M5=1.26 um. A 2 um top-metal table therefore has a looser effective
+check; 0.8/1.2 um tables are stricter for those planes.
+
+### CSV record 13
+
+Entry: docs/rules/antenna/table-Ic-antenna-rules-s8tm.csv:CSV record 13.
+
+> .met3.1 | Met3 (met3 perimeter area/gate area) | Vertical | 2.000 | 400
+> | 400 | 2200
+
+Source: table-Ic-antenna-rules-s8tm.csv, CSV record 13.
+
+Published figure: MAX_EGAR=400; K=400; diode bonus=2200; FLT=2.000 .
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: not_applicable.
+
+Deck magic_antenna: not_applicable.
+
+Deck own: not_applicable.
+
+Deck guidelines: none.
+
+Variant: Table Ic is for S8TM-5R*/S8TMC-5R*/S8TMA-5R* (antenna.rst), not
+for sky130A's flow. sky130A's met5 is at least 1.6 um wide: 02-mins.csv
+gives 1.6 um to the S8PF*/S8PIR* flows alone (line 52) and 0.8 um to all
+others (line 51), and the configured sky130A_mr.drc's m5.1 holds 1.6 um.
+nodeinfo.json describes its "5 metal layer backend stack", and of the
+antenna tables only Table Ig names S8PIR-10R and S8PF-10R*. No GDS of
+sky130A is subject to this table.
+
+All required layers: met3 (70/20).
+
+Interpretation: The configured VIA ratio is 3 (stricter than the tables'
+6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
+and M5=1.26 um. A 2 um top-metal table therefore has a looser effective
+check; 0.8/1.2 um tables are stricter for those planes.
+
+### CSV record 14
+
+Entry: docs/rules/antenna/table-Ic-antenna-rules-s8tm.csv:CSV record 14.
+
+> .ar.1 | Antenna rules not checked for features connected to a
+> pAntennaShort
+
+Source: table-Ic-antenna-rules-s8tm.csv, CSV record 14.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: not_applicable.
+
+Deck magic_antenna: not_applicable.
+
+Deck own: not_applicable.
+
+Deck guidelines: none.
+
+Variant: Table Ic is for S8TM-5R*/S8TMC-5R*/S8TMA-5R* (antenna.rst), not
+for sky130A's flow. sky130A's met5 is at least 1.6 um wide: 02-mins.csv
+gives 1.6 um to the S8PF*/S8PIR* flows alone (line 52) and 0.8 um to all
+others (line 51), and the configured sky130A_mr.drc's m5.1 holds 1.6 um.
+nodeinfo.json describes its "5 metal layer backend stack", and of the
+antenna tables only Table Ig names S8PIR-10R and S8PF-10R*. No GDS of
+sky130A is subject to this table.
+
+All required layers: nwell (64/20), poly (66/20), tap (65/44).
+
+### CSV record 5
+
+Entry: docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 5.
+
+> .poly.1 | Poly (poly perimeter area/gate area) | Vertical | 0.180 | 50 |
+> n/a | n/a
+
+Source: table-Ie-antenna-rules-s8p.csv, CSV record 5.
+
+Published figure: MAX_EGAR=50; K=n/a; diode bonus=n/a; FLT=0.180 .
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: not_applicable.
+
+Deck magic_antenna: not_applicable.
+
+Deck own: not_applicable.
+
+Deck guidelines: none.
+
+Variant: Table Ie is for S8P-5R/SP8P-5R/S8P-10R* (antenna.rst), not for
+sky130A's flow. sky130A's met5 is at least 1.6 um wide: 02-mins.csv gives
+1.6 um to the S8PF*/S8PIR* flows alone (line 52) and 0.8 um to all others
+(line 51), and the configured sky130A_mr.drc's m5.1 holds 1.6 um.
+nodeinfo.json describes its "5 metal layer backend stack", and of the
+antenna tables only Table Ig names S8PIR-10R and S8PF-10R*. No GDS of
+sky130A is subject to this table.
+
+All required layers: poly (66/20).
+
+Upstream findings: sky-magic-poly-antenna-plane.
+
+### CSV record 6
+
+Entry: docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 6.
+
+> .licon.1 | Licon (licon1 area/gate area) | Horizontal | 3 | n/a | n/a
+
+Source: table-Ie-antenna-rules-s8p.csv, CSV record 6.
+
+Published figure: MAX_EGAR=3; K=n/a; diode bonus=n/a .
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: not_applicable.
+
+Deck magic_antenna: not_applicable.
+
+Deck own: not_applicable.
+
+Deck guidelines: none.
+
+Variant: Table Ie is for S8P-5R/SP8P-5R/S8P-10R* (antenna.rst), not for
+sky130A's flow. sky130A's met5 is at least 1.6 um wide: 02-mins.csv gives
+1.6 um to the S8PF*/S8PIR* flows alone (line 52) and 0.8 um to all others
+(line 51), and the configured sky130A_mr.drc's m5.1 holds 1.6 um.
+nodeinfo.json describes its "5 metal layer backend stack", and of the
+antenna tables only Table Ig names S8PIR-10R and S8PF-10R*. No GDS of
+sky130A is subject to this table.
+
+All required layers: licon1 (66/44).
+
+### CSV record 7
+
+Entry: docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 7.
+
+> .li.1 | LI (LI perimeter area/gate area) | Vertical | 0.100 | 75 | 450 |
+> n/a
+
+Source: table-Ie-antenna-rules-s8p.csv, CSV record 7.
+
+Published figure: MAX_EGAR=75; K=450; diode bonus=n/a; FLT=0.100 .
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: not_applicable.
+
+Deck magic_antenna: not_applicable.
+
+Deck own: not_applicable.
+
+Deck guidelines: none.
+
+Variant: Table Ie is for S8P-5R/SP8P-5R/S8P-10R* (antenna.rst), not for
+sky130A's flow. sky130A's met5 is at least 1.6 um wide: 02-mins.csv gives
+1.6 um to the S8PF*/S8PIR* flows alone (line 52) and 0.8 um to all others
+(line 51), and the configured sky130A_mr.drc's m5.1 holds 1.6 um.
+nodeinfo.json describes its "5 metal layer backend stack", and of the
+antenna tables only Table Ig names S8PIR-10R and S8PF-10R*. No GDS of
+sky130A is subject to this table.
+
+All required layers: li1 (67/20).
+
+Interpretation: The configured VIA ratio is 3 (stricter than the tables'
+6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
+and M5=1.26 um. A 2 um top-metal table therefore has a looser effective
+check; 0.8/1.2 um tables are stricter for those planes.
+
+### CSV record 8
+
+Entry: docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 8.
+
+> .mcon.1 | Mcon (mcon area/gate area) | Horizontal | 3 | 18 | n/a
+
+Source: table-Ie-antenna-rules-s8p.csv, CSV record 8.
+
+Published figure: MAX_EGAR=3; K=18; diode bonus=n/a .
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: not_applicable.
+
+Deck magic_antenna: not_applicable.
+
+Deck own: not_applicable.
+
+Deck guidelines: none.
+
+Variant: Table Ie is for S8P-5R/SP8P-5R/S8P-10R* (antenna.rst), not for
+sky130A's flow. sky130A's met5 is at least 1.6 um wide: 02-mins.csv gives
+1.6 um to the S8PF*/S8PIR* flows alone (line 52) and 0.8 um to all others
+(line 51), and the configured sky130A_mr.drc's m5.1 holds 1.6 um.
+nodeinfo.json describes its "5 metal layer backend stack", and of the
+antenna tables only Table Ig names S8PIR-10R and S8PF-10R*. No GDS of
+sky130A is subject to this table.
+
+All required layers: mcon (67/44).
+
+Interpretation: The configured VIA ratio is 3 (stricter than the tables'
+6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
+and M5=1.26 um. A 2 um top-metal table therefore has a looser effective
+check; 0.8/1.2 um tables are stricter for those planes.
+
+### CSV record 9
+
+Entry: docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 9.
+
+> .met1.1 | Met1 (met1 perimeter area/gate area) | Vertical | 0.350 | 400
+> | 400 | 2200
+
+Source: table-Ie-antenna-rules-s8p.csv, CSV record 9.
+
+Published figure: MAX_EGAR=400; K=400; diode bonus=2200; FLT=0.350 .
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: not_applicable.
+
+Deck magic_antenna: not_applicable.
+
+Deck own: not_applicable.
+
+Deck guidelines: none.
+
+Variant: Table Ie is for S8P-5R/SP8P-5R/S8P-10R* (antenna.rst), not for
+sky130A's flow. sky130A's met5 is at least 1.6 um wide: 02-mins.csv gives
+1.6 um to the S8PF*/S8PIR* flows alone (line 52) and 0.8 um to all others
+(line 51), and the configured sky130A_mr.drc's m5.1 holds 1.6 um.
+nodeinfo.json describes its "5 metal layer backend stack", and of the
+antenna tables only Table Ig names S8PIR-10R and S8PF-10R*. No GDS of
+sky130A is subject to this table.
+
+All required layers: met1 (68/20).
+
+Interpretation: The configured VIA ratio is 3 (stricter than the tables'
+6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
+and M5=1.26 um. A 2 um top-metal table therefore has a looser effective
+check; 0.8/1.2 um tables are stricter for those planes.
+
+### CSV record 10
+
+Entry: docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 10.
+
+> .via.1 | Via (via area/gate area) | Horizontal | 6 | 36 | n/a
+
+Source: table-Ie-antenna-rules-s8p.csv, CSV record 10.
+
+Published figure: MAX_EGAR=6; K=36; diode bonus=n/a .
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: not_applicable.
+
+Deck magic_antenna: not_applicable.
+
+Deck own: not_applicable.
+
+Deck guidelines: none.
+
+Variant: Table Ie is for S8P-5R/SP8P-5R/S8P-10R* (antenna.rst), not for
+sky130A's flow. sky130A's met5 is at least 1.6 um wide: 02-mins.csv gives
+1.6 um to the S8PF*/S8PIR* flows alone (line 52) and 0.8 um to all others
+(line 51), and the configured sky130A_mr.drc's m5.1 holds 1.6 um.
+nodeinfo.json describes its "5 metal layer backend stack", and of the
+antenna tables only Table Ig names S8PIR-10R and S8PF-10R*. No GDS of
+sky130A is subject to this table.
+
+All required layers: via (68/44).
+
+Interpretation: The configured VIA ratio is 3 (stricter than the tables'
+6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
+and M5=1.26 um. A 2 um top-metal table therefore has a looser effective
+check; 0.8/1.2 um tables are stricter for those planes.
+
+### CSV record 11
+
+Entry: docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 11.
+
+> .met2.1 | Met2 (met2 perimeter area/gate area) | Vertical | 0.350 | 400
+> | 400 | 2200
+
+Source: table-Ie-antenna-rules-s8p.csv, CSV record 11.
+
+Published figure: MAX_EGAR=400; K=400; diode bonus=2200; FLT=0.350 .
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: not_applicable.
+
+Deck magic_antenna: not_applicable.
+
+Deck own: not_applicable.
+
+Deck guidelines: none.
+
+Variant: Table Ie is for S8P-5R/SP8P-5R/S8P-10R* (antenna.rst), not for
+sky130A's flow. sky130A's met5 is at least 1.6 um wide: 02-mins.csv gives
+1.6 um to the S8PF*/S8PIR* flows alone (line 52) and 0.8 um to all others
+(line 51), and the configured sky130A_mr.drc's m5.1 holds 1.6 um.
+nodeinfo.json describes its "5 metal layer backend stack", and of the
+antenna tables only Table Ig names S8PIR-10R and S8PF-10R*. No GDS of
+sky130A is subject to this table.
+
+All required layers: met2 (69/20).
+
+Interpretation: The configured VIA ratio is 3 (stricter than the tables'
+6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
+and M5=1.26 um. A 2 um top-metal table therefore has a looser effective
+check; 0.8/1.2 um tables are stricter for those planes.
+
+### CSV record 12
+
+Entry: docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 12.
+
+> .via2.1 | Via2 (via2 area/gate area) | Horizontal | 6 | 36 | n/a
+
+Source: table-Ie-antenna-rules-s8p.csv, CSV record 12.
+
+Published figure: MAX_EGAR=6; K=36; diode bonus=n/a .
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: not_applicable.
+
+Deck magic_antenna: not_applicable.
+
+Deck own: not_applicable.
+
+Deck guidelines: none.
+
+Variant: Table Ie is for S8P-5R/SP8P-5R/S8P-10R* (antenna.rst), not for
+sky130A's flow. sky130A's met5 is at least 1.6 um wide: 02-mins.csv gives
+1.6 um to the S8PF*/S8PIR* flows alone (line 52) and 0.8 um to all others
+(line 51), and the configured sky130A_mr.drc's m5.1 holds 1.6 um.
+nodeinfo.json describes its "5 metal layer backend stack", and of the
+antenna tables only Table Ig names S8PIR-10R and S8PF-10R*. No GDS of
+sky130A is subject to this table.
+
+All required layers: via2 (69/44).
+
+Interpretation: The configured VIA ratio is 3 (stricter than the tables'
+6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
+and M5=1.26 um. A 2 um top-metal table therefore has a looser effective
+check; 0.8/1.2 um tables are stricter for those planes.
+
+### CSV record 13
+
+Entry: docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 13.
+
+> .met3.1 | Met3 (met3 perimeter area/gate area) | Vertical | 0.800 | 400
+> | 400 | 2200
+
+Source: table-Ie-antenna-rules-s8p.csv, CSV record 13.
+
+Published figure: MAX_EGAR=400; K=400; diode bonus=2200; FLT=0.800 .
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: not_applicable.
+
+Deck magic_antenna: not_applicable.
+
+Deck own: not_applicable.
+
+Deck guidelines: none.
+
+Variant: Table Ie is for S8P-5R/SP8P-5R/S8P-10R* (antenna.rst), not for
+sky130A's flow. sky130A's met5 is at least 1.6 um wide: 02-mins.csv gives
+1.6 um to the S8PF*/S8PIR* flows alone (line 52) and 0.8 um to all others
+(line 51), and the configured sky130A_mr.drc's m5.1 holds 1.6 um.
+nodeinfo.json describes its "5 metal layer backend stack", and of the
+antenna tables only Table Ig names S8PIR-10R and S8PF-10R*. No GDS of
+sky130A is subject to this table.
+
+All required layers: met3 (70/20).
+
+Interpretation: The configured VIA ratio is 3 (stricter than the tables'
+6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
+and M5=1.26 um. A 2 um top-metal table therefore has a looser effective
+check; 0.8/1.2 um tables are stricter for those planes.
+
+### CSV record 14
+
+Entry: docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 14.
+
+> via3.1 | Via3 (via3 area/gate area) | Horizontal | 6 | 36 | n/a
+
+Source: table-Ie-antenna-rules-s8p.csv, CSV record 14.
+
+Published figure: MAX_EGAR=6; K=36; diode bonus=n/a .
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: not_applicable.
+
+Deck magic_antenna: not_applicable.
+
+Deck own: not_applicable.
+
+Deck guidelines: none.
+
+Variant: Table Ie is for S8P-5R/SP8P-5R/S8P-10R* (antenna.rst), not for
+sky130A's flow. sky130A's met5 is at least 1.6 um wide: 02-mins.csv gives
+1.6 um to the S8PF*/S8PIR* flows alone (line 52) and 0.8 um to all others
+(line 51), and the configured sky130A_mr.drc's m5.1 holds 1.6 um.
+nodeinfo.json describes its "5 metal layer backend stack", and of the
+antenna tables only Table Ig names S8PIR-10R and S8PF-10R*. No GDS of
+sky130A is subject to this table.
+
+All required layers: via3 (70/44).
+
+Interpretation: The configured VIA ratio is 3 (stricter than the tables'
+6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
+and M5=1.26 um. A 2 um top-metal table therefore has a looser effective
+check; 0.8/1.2 um tables are stricter for those planes.
+
+### CSV record 15
+
+Entry: docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 15.
+
+> met4.1 | Met4 (met4 perimeter area/gate area) | Vertical | 0.800 | 400 |
+> 400 | 2200
+
+Source: table-Ie-antenna-rules-s8p.csv, CSV record 15.
+
+Published figure: MAX_EGAR=400; K=400; diode bonus=2200; FLT=0.800 .
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: not_applicable.
+
+Deck magic_antenna: not_applicable.
+
+Deck own: not_applicable.
+
+Deck guidelines: none.
+
+Variant: Table Ie is for S8P-5R/SP8P-5R/S8P-10R* (antenna.rst), not for
+sky130A's flow. sky130A's met5 is at least 1.6 um wide: 02-mins.csv gives
+1.6 um to the S8PF*/S8PIR* flows alone (line 52) and 0.8 um to all others
+(line 51), and the configured sky130A_mr.drc's m5.1 holds 1.6 um.
+nodeinfo.json describes its "5 metal layer backend stack", and of the
+antenna tables only Table Ig names S8PIR-10R and S8PF-10R*. No GDS of
+sky130A is subject to this table.
+
+All required layers: met4 (71/20).
+
+Interpretation: The configured VIA ratio is 3 (stricter than the tables'
+6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
+and M5=1.26 um. A 2 um top-metal table therefore has a looser effective
+check; 0.8/1.2 um tables are stricter for those planes.
+
+### CSV record 16
+
+Entry: docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 16.
+
+> via4.1 | Via3 (via3 area/gate area) | Horizontal | 6 | 36 | n/a
+
+Source: table-Ie-antenna-rules-s8p.csv, CSV record 16.
+
+Published figure: MAX_EGAR=6; K=36; diode bonus=n/a .
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: not_applicable.
+
+Deck magic_antenna: not_applicable.
+
+Deck own: not_applicable.
+
+Deck guidelines: none.
+
+Variant: Table Ie is for S8P-5R/SP8P-5R/S8P-10R* (antenna.rst), not for
+sky130A's flow. sky130A's met5 is at least 1.6 um wide: 02-mins.csv gives
+1.6 um to the S8PF*/S8PIR* flows alone (line 52) and 0.8 um to all others
+(line 51), and the configured sky130A_mr.drc's m5.1 holds 1.6 um.
+nodeinfo.json describes its "5 metal layer backend stack", and of the
+antenna tables only Table Ig names S8PIR-10R and S8PF-10R*. No GDS of
+sky130A is subject to this table.
+
+All required layers: via3 (70/44).
+
+Interpretation: The configured VIA ratio is 3 (stricter than the tables'
+6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
+and M5=1.26 um. A 2 um top-metal table therefore has a looser effective
+check; 0.8/1.2 um tables are stricter for those planes.
+
+### CSV record 17
+
+Entry: docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 17.
+
+> waffle_chip | Met4 (met4 perimeter area/gate area) | Vertical | 2.000 |
+> 400 | 400 | 2200
+
+Source: table-Ie-antenna-rules-s8p.csv, CSV record 17.
+
+Published figure: MAX_EGAR=400; K=400; diode bonus=2200; FLT=2.000 .
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: not_applicable.
+
+Deck magic_antenna: not_applicable.
+
+Deck own: not_applicable.
+
+Deck guidelines: none.
+
+Variant: Table Ie is for S8P-5R/SP8P-5R/S8P-10R* (antenna.rst), not for
+sky130A's flow. sky130A's met5 is at least 1.6 um wide: 02-mins.csv gives
+1.6 um to the S8PF*/S8PIR* flows alone (line 52) and 0.8 um to all others
+(line 51), and the configured sky130A_mr.drc's m5.1 holds 1.6 um.
+nodeinfo.json describes its "5 metal layer backend stack", and of the
+antenna tables only Table Ig names S8PIR-10R and S8PF-10R*. No GDS of
+sky130A is subject to this table.
+
+All required layers: met4 (71/20).
+
+### CSV record 18
+
+Entry: docs/rules/antenna/table-Ie-antenna-rules-s8p.csv:CSV record 18.
+
+> .ar.1 | Antenna rules not checked for features connected to a
+> pAntennaShort
+
+Source: table-Ie-antenna-rules-s8p.csv, CSV record 18.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: not_applicable.
+
+Deck magic_antenna: not_applicable.
+
+Deck own: not_applicable.
+
+Deck guidelines: none.
+
+Variant: Table Ie is for S8P-5R/SP8P-5R/S8P-10R* (antenna.rst), not for
+sky130A's flow. sky130A's met5 is at least 1.6 um wide: 02-mins.csv gives
+1.6 um to the S8PF*/S8PIR* flows alone (line 52) and 0.8 um to all others
+(line 51), and the configured sky130A_mr.drc's m5.1 holds 1.6 um.
+nodeinfo.json describes its "5 metal layer backend stack", and of the
+antenna tables only Table Ig names S8PIR-10R and S8PF-10R*. No GDS of
+sky130A is subject to this table.
+
+All required layers: nwell (64/20), poly (66/20), tap (65/44).
 
 ### CSV record 75
 
@@ -49947,7 +49670,8 @@ Deck guidelines: none.
 Case published_guidance (flagged): The configured decks do not code this
 published flag or guideline. Published flags: NC.
 
-All required layers: diff (65/20), tap (65/44), nwell (64/20).
+All required layers: diff (65/20), tap (65/44), nwell (64/20), areaid.ed
+(81/19).
 
 #### areaid.1
 

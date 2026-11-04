@@ -154,9 +154,18 @@ as Bazel repositories.
 
 An entry's needs state the minimal feature prerequisites for violating its
 rule. All listed layers, areas and device classes are required together;
-each any-of group requires one option. Exemption contexts are recorded
-separately from needs. The quoted rule supplies the precise geometry and
-conditions within those prerequisites.
+each any-of group requires one option. A case can state needs of its
+own, which it requires beyond its entry's; the coverage documents show
+them with the case. Exemption contexts are recorded separately from
+needs. The quoted rule supplies the precise geometry and conditions
+within those prerequisites.
+Each PDK's `needs_names_test` holds needs, an entry's and a case's, to
+the pinned sources: a needed layer's GDS pair must be in the manual's
+layer table, KLayout's layer properties or Magic's technology, under the
+need's name or that name less its purpose or note; a device class
+written as an identifier must be a word of the pinned manual or of the
+PDK's models, Magic technology or netgen setup. A class written as a
+phrase, such as "OTP cell", is not checked.
 Only a rule no GDS of this PDK variant can break is `not_applicable`;
 a rule needing another device or area is still read on its own terms.
 Unchecked cases each have one reason: `not_geometric`,
