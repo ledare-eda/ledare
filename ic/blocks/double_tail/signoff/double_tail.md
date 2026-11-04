@@ -20,7 +20,7 @@ What a foundry's sign-off asks of the block, on each of its processes, in separa
 | Electromigration: OK | Worst 0.47 of its limit, `vdd: m3`. No DC state: "a clocked comparator: no DC state carries its current, which comes from its activity", as the spec says | GF180MCU design manual, 14.2: Tables 14.3 and 14.4: the activities large_negative_at_0_8_of_supply, large_positive_at_0_8_of_supply, negative_at_0_8_of_supply, negative_at_half_supply, positive_at_0_8_of_supply and positive_at_half_supply, at tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 125 °C, vdd 2.97, 3.3 and 3.63 V |
 | Spec: OK | All 18 expectations met, before and after layout | Its requirements, before and after layout, at their conditions |
 
-## gf180mcuD guidelines: 17 OK, 4 Not OK
+## gf180mcuD guidelines: 20 OK, 4 Not OK
 
 | Check | Result | What checked it |
 |---|---|---|
@@ -30,7 +30,9 @@ What a foundry's sign-off asks of the block, on each of its processes, in separa
 | Redundant cuts: Not OK | Every other connection holds two cuts. Accepts `outn: contact` (1), `outn: via1` (5), `outn: via2` (4), `outn: via3` (1), `outp: contact` (1), `outp: via1` (5), `outp: via2` (4) and `outp: via3` (1): the latch's accesses to the outputs, and to fn and fp, stand between native pins that the rows fix or with another net's native metal in their lanes, or their constraints contradict with two cuts. Accepts `tail2: via1` (5): another net's native metal stands in the lanes of the latch's tail2 vias, and with two cuts on them the latch's gate accesses on fn, fp and clkb contradict the routing's constraints | GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3), a guideline; for manufacturing yield and reliability |
 | Matched cuts: OK | Worst 1.0 of at least 0.12 µm, `M1: contact`. Intent scope: matched devices' contacts and first vias, where resistance variation matters to matching; guideline-deck findings outside it: CO.6iii 34, V1.3iii 12, V1.4iii 14, V2.3iii 32, V2.4iii 32, V3.3iii 6, V3.4iii 6, V4.3iii 0, V4.4iii 0 | GF180MCU design manual, 7.12 (CO.6iii) and 7.14 (Vn.3iii and Vn.4iii, of Via1, the first via above a matched device's Metal1), a guideline; for matching variation and electrical performance |
 | Diffusion resistor width: OK | No findings | The DRC package's guideline deck (DF.1b); for electrical performance |
+| Gate spacing in dense layouts: OK | No findings | The DRC package's guideline deck (DFM.11); for manufacturing yield |
 | Metal routing width and spacing: Not OK | 4 findings; interim acceptance pending the user's decision: not yet weighed: widening these routes is a layout change awaiting the user's decision; layout_coverage.md, DFM.2; at DFM.2_Metal3: double_tail_38953d3a4a62 polygon: (-7.115,8.85;-7.115,14.015;-6.835,14.015;-6.835,8.85); DFM.2_Metal3: double_tail_38953d3a4a62 polygon: (-7.675,0.04;-7.675,15.55;-7.395,15.55;-7.395,0.04); DFM.2_Metal3: double_tail_38953d3a4a62 polygon: (6.835,8.85;6.835,14.015;7.115,14.015;7.115,8.85); DFM.2_Metal3: double_tail_38953d3a4a62 polygon: (7.395,0.04;7.395,15.55;7.675,15.55;7.675,0.04) | The DRC package's guideline deck (DFM.2); for manufacturing yield |
+| Bus turns: OK | No findings | The DRC package's guideline deck (DMF.1); for manufacturing yield |
 | Route end pads: Not OK | 112 findings on generated-route landings: Ledare has no end-pad technique yet (layout_coverage.md, End pads on generated routes) | The DRC package's guideline deck (DMF.5); for manufacturing yield |
 | High-voltage NMOS ESD channel length: OK | No findings | The DRC package's guideline deck (G_HVNESD.3); for reliability |
 | High-voltage PMOS ESD channel length: OK | No findings | The DRC package's guideline deck (G_HVPESD.3); for reliability |
@@ -41,6 +43,7 @@ What a foundry's sign-off asks of the block, on each of its processes, in separa
 | Acute corners: OK | No findings | The DRC package's guideline deck (SH.2); for manufacturing yield |
 | Diffusion shoulders at gates: OK | No findings | The DRC package's guideline deck (SH.3); for manufacturing yield |
 | Tapered gates: OK | No findings | The DRC package's guideline deck (SH.4); for manufacturing yield |
+| Poly bends in active: OK | No findings | The DRC package's guideline deck (SH.5); for electrical performance |
 | Diffusion U-notch width: OK | No findings | The DRC package's guideline deck (SH.6); for manufacturing yield |
 | Diffusion loops at gates: OK | No findings | The DRC package's guideline deck (SH.7); for manufacturing yield |
 | Contacts on diffusion appendices: OK | No findings | The DRC package's guideline deck (SH.8); for manufacturing yield |

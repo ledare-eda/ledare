@@ -32,6 +32,10 @@ lvpwell = input(204, 0)
 otp_mk = input(173, 5)
 ymtp_mk = input(86, 17)
 gmcell = input(108, 5)
+mtpmark = input(122, 5)
+neo_ee_mk = input(88, 17)
+efuse_mk = input(80, 5)
+mcell_feol_mk = input(11, 17)
 mvsd = input(210, 0)
 mvpsd = input(11, 39)
 guard_ring_mk = input(167, 5)
@@ -46,7 +50,7 @@ pactive = pcomp & nwell
 gate = comp & poly
 
 deck_binding = binding
-%w[pl3b shapes dmf5 cut_enclosure resistor_width esd_fingers redundant_cuts acute_arcs metal_margin].each do |section|
+%w[pl3b shapes dmf1 dfm11 dmf5 cut_enclosure resistor_width esd_fingers redundant_cuts acute_arcs metal_margin].each do |section|
   path = File.join(File.dirname(__FILE__), "guideline_sections", section + ".drc")
   eval(File.read(path), deck_binding, path)
 end

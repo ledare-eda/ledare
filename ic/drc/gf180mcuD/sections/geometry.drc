@@ -1,0 +1,15 @@
+# The PDK's geom.rb omits five manufactured metal purposes in variant D.
+# Mirror its grid and edge-angle predicates for those exact GDS pairs.
+{
+  Metal1_Dummy: [34, 4], Metal2_Dummy: [36, 4],
+  Metal3_Slot: [42, 3], Metal4_Slot: [46, 3],
+  Metal5_Slot: [81, 3]
+}.each do |name, pair|
+  shape = input(*pair)
+  shape.ongrid(0.005).output(
+    "#{name}_OFFGRID", "#{name}_OFFGRID, the package's coding: vertex off 0.005 um grid")
+  next if name.to_s.end_with?("Slot") # PDK MSLOTn.0 rejects every nonrectangle.
+  shape.edges.without_angle(0).without_angle(45).without_angle(90)
+       .without_angle(-45).output(
+         "#{name}_ACUTE", "#{name}_ACUTE, the package's coding: non 45 degree edge")
+end

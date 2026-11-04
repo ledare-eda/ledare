@@ -16,6 +16,8 @@ LAYERS: dict[str, tuple[int, int]] = {
     "nplus": (32, 0),
     "contact": (33, 0),
     "dualgate": (55, 0),
+    "v5_xtor": (112, 1),
+    "drc_bjt": (127, 5),
     "m1": (34, 0),
     "via1": (35, 0),
     "m2": (36, 0),
@@ -32,7 +34,18 @@ LAYERS: dict[str, tuple[int, int]] = {
     "ndmy": (111, 5),
     "cap_mk": (117, 5),
     "dummy_comp": (22, 4),
+    "m1_dummy": (34, 4),
+    "m2_dummy": (36, 4),
+    "m3_slot": (42, 3),
+    "m4_slot": (46, 3),
+    "m5_slot": (81, 3),
     "gmcell": (108, 5),
+    "otp_mk": (173, 5),
+    "mtpmark": (122, 5),
+    "neo_ee_mk": (88, 17),
+    "efuse_mk": (80, 5),
+    "ymtp_mk": (86, 17),
+    "mcell_feol_mk": (11, 17),
     "pad": (37, 0),
     "esd_mk": (24, 5),
     "ind_mk": (151, 5),
@@ -44,6 +57,28 @@ def box(cell: gdstk.Cell, layer: str, rect: tuple[float, float, float, float]) -
     x0, y0, x1, y1 = rect
     number, datatype = LAYERS[layer]
     cell.add(gdstk.rectangle((x0, y0), (x1, y1), layer=number, datatype=datatype))
+
+
+def omitted_geometry(layer: str, defect: str) -> gdstk.Cell:
+    """The five purposes missed by the PDK geometry helper."""
+    cell = gdstk.Cell("omitted_geometry")
+    if defect == "offgrid":
+        if "slot" in layer:
+            box(cell, layer, (0.001, 0, 2.001, 10))
+        else:
+            box(cell, layer, (0.001, 0, 1.001, 1))
+    elif defect == "angle":
+        number, datatype = LAYERS[layer]
+        cell.add(
+            gdstk.Polygon(
+                [(0, 0), (1, 0), (1.5, 0.5), (0, 1)],
+                layer=number,
+                datatype=datatype,
+            )
+        )
+    else:
+        box(cell, layer, (0, 0, 2, 10) if "slot" in layer else (0, 0, 1, 1))
+    return cell
 
 
 def write(
@@ -71,6 +106,19 @@ def wide_top(space: float, stub: bool = True, both_stubs: bool = False) -> gdstk
         right = 13 + space
         box(cell, "m5", (right, 0, right + 12, 12))
         box(cell, "m5", (right + 12, 5.4, right + 13, 6.4))
+    return cell
+
+
+def narrow_top_outline(kind: str) -> gdstk.Cell:
+    """An L, U or ring whose box exceeds 10 um but whose limbs do not."""
+    cell = gdstk.Cell("narrow_top_outline")
+    box(cell, "m5", (0, 0, 1, 12))
+    box(cell, "m5", (0, 0, 12, 1))
+    if kind in ("u", "ring"):
+        box(cell, "m5", (11, 0, 12, 12))
+    if kind == "ring":
+        box(cell, "m5", (0, 11, 12, 12))
+    box(cell, "m5", (12.595, 0, 14.595, 1))
     return cell
 
 
@@ -138,6 +186,163 @@ def gate_pair(space: float, medium_voltage: bool = False) -> gdstk.Cell:
     return cell
 
 
+def accuracy_gate(
+    bent: bool,
+    memory: bool = False,
+    bend_outside: bool = False,
+    memory_mark: str = "gmcell",
+) -> gdstk.Cell:
+    """The SH.5 figure's gate bend inside or outside active."""
+    cell = gdstk.Cell("accuracy_gate")
+    box(cell, "comp", (0, 0, 2, 0.5 if bend_outside else 3))
+    if bent:
+        number, datatype = LAYERS["poly"]
+        cell.add(
+            gdstk.Polygon(
+                [
+                    (0.5, -0.5),
+                    (0.8, -0.5),
+                    (0.8, 0.7),
+                    (1.0, 0.9),
+                    (1.0, 1.7),
+                    (0.8, 1.9),
+                    (0.8, 3.5),
+                    (0.5, 3.5),
+                    (0.5, 1.8),
+                    (0.7, 1.6),
+                    (0.7, 1.0),
+                    (0.5, 0.8),
+                ],
+                layer=number,
+                datatype=datatype,
+            )
+        )
+    else:
+        box(cell, "poly", (0.5, -0.5, 0.8, 3.5))
+    if memory:
+        box(cell, memory_mark, (-0.2, -0.2, 2.2, 3.2))
+    return cell
+
+
+def dense_gate_pair(wider_region_closer: bool) -> gdstk.Cell:
+    """DFM.11's layout-b and layout-c gate-spacing alternatives."""
+    cell = gdstk.Cell("dense_gate_pair")
+    box(cell, "comp", (0, 0, 10, 10))
+    # A long lower region with close gates is layout-b; a short one
+    # puts the wider spacing beside the larger transistor, layout-c.
+    low, high = (6, 7) if wider_region_closer else (3, 4)
+    number, datatype = LAYERS["poly"]
+    cell.add(
+        gdstk.Polygon(
+            [
+                (3, -0.5),
+                (3.4, -0.5),
+                (3.4, low),
+                (2.4, high),
+                (2.4, 10.5),
+                (2, 10.5),
+                (2, high),
+                (3, low),
+            ],
+            layer=number,
+            datatype=datatype,
+        )
+    )
+    cell.add(
+        gdstk.Polygon(
+            [
+                (6.6, -0.5),
+                (7, -0.5),
+                (7, low),
+                (8, high),
+                (8, 10.5),
+                (7.6, 10.5),
+                (7.6, high),
+                (6.6, low),
+            ],
+            layer=number,
+            datatype=datatype,
+        )
+    )
+    return cell
+
+
+def bus_turns(
+    level: int, square: bool, count: int = 3, nonparallel: bool = False
+) -> gdstk.Cell:
+    """Three nested right-angle bus turns or their mitered alternative."""
+    cell = gdstk.Cell("bus_turns")
+    number, datatype = LAYERS[f"m{level}"]
+    for index in range(count):
+        x = float(index)
+        y = 8.0 - 2.0 * index
+        points: list[tuple[float, float]] = [(x, 0), (x + 0.5, 0)]
+        if square:
+            points += [(x + 0.5, y), (10, y)]
+        else:
+            points += [(x + 0.5, y - 0.5), (x + 1, y), (10, y)]
+        points += [(10, y + 0.5), (x, y + 0.5)]
+        if nonparallel and index == count - 1:
+            points = [(10 - px, py) for px, py in points]
+        cell.add(gdstk.Polygon(points, layer=number, datatype=datatype))
+    return cell
+
+
+def bjt_voltage_mark(
+    marker: str,
+    overlap: bool,
+    margin_only: bool = False,
+    two_comp: bool = False,
+) -> gdstk.Cell:
+    """Place an MV class marker on or away from a BJT marker."""
+    cell = gdstk.Cell("bjt_voltage_mark")
+    box(cell, "drc_bjt", (0, 0, 4, 4))
+    box(cell, "comp", (1, 1, 2, 2))
+    box(cell, "pplus", (0.8, 0.8, 2.2, 2.2))
+    if two_comp:
+        box(cell, "comp", (2.5, 1, 3.5, 2))
+        box(cell, "pplus", (2.3, 0.8, 3.7, 2.2))
+    x = 3.5 if margin_only else (0.5 if two_comp else (1 if overlap else 6))
+    box(cell, marker, (x, 0.5 if two_comp else 1, 4 if two_comp else x + 2, 3))
+    return cell
+
+
+def sab_comp_crossing(extension: float, strip: bool = False) -> gdstk.Cell:
+    """A SAB crosses COMP left, optionally ending within COMP right."""
+    cell = gdstk.Cell("sab_comp_crossing")
+    box(cell, "comp", (0, 0, 2, 4))
+    box(cell, "nplus", (-0.25, -0.25, 2.25, 4.25))
+    right = 1.7 if strip else 2.3
+    bottom, top = (1, 3) if strip else (-0.3, 4.3)
+    box(cell, "sab", (-extension, bottom, right, top))
+    box(cell, "comp", (10, 0, 11, 1))
+    box(cell, "pplus", (9.8, -0.2, 11.2, 1.2))
+    return cell
+
+
+def sab_comp_zero_edge(coincident: bool) -> gdstk.Cell:
+    """One SAB end shares a COMP edge while its width enclosure is legal."""
+    cell = gdstk.Cell("sab_comp_zero_edge")
+    box(cell, "comp", (0, 0, 2, 5.3))
+    box(cell, "nplus", (-0.25, -0.25, 2.25, 5.55))
+    bottom = 0 if coincident else 0.22
+    box(cell, "sab", (-0.3, bottom, 2.3, 5.0))
+    box(cell, "comp", (10, 0, 11, 1))
+    box(cell, "pplus", (9.8, -0.2, 11.2, 1.2))
+    return cell
+
+
+def sab_comp_overlap(overlap: float) -> gdstk.Cell:
+    """SAB extends across a COMP side by the specified amount."""
+    cell = gdstk.Cell("sab_comp_overlap")
+    box(cell, "comp", (0, 0, 2, 4))
+    box(cell, "nplus", (-0.25, -0.25, 2.25, 4.25))
+    box(cell, "sab", (2 - overlap, 1, 3.5, 3))
+    box(cell, "comp", (10, 0, 11, 1))
+    box(cell, "pplus", (9.8, -0.2, 11.2, 1.2))
+    return cell
+
+
 def gate_cover(medium_voltage: bool = False) -> gdstk.Cell:
     cell = gdstk.Cell("gate_cover")
     box(cell, "comp", (0, 0, 2, 1))
@@ -160,14 +365,21 @@ def gate_end(overhang: float) -> gdstk.Cell:
     return cell
 
 
-def mim_bottom_via(outside_top: bool = True) -> gdstk.Cell:
+def mim_bottom_via(
+    outside_top: bool = True, via: bool = True, disconnected: bool = False
+) -> gdstk.Cell:
     cell = gdstk.Cell("mim_bottom_via")
-    box(cell, "m4", (0, 0, 10, 10))
+    if disconnected:
+        box(cell, "m4", (0, 0, 3.5, 10))
+        box(cell, "m4", (4, 0, 10, 10))
+    else:
+        box(cell, "m4", (0, 0, 10, 10))
     box(cell, "fusetop", (1, 1, 7, 7))
     box(cell, "cap_mk", (1, 1, 7, 7))
-    x = 8 if outside_top else 4
-    box(cell, "via3", (x, 4, x + 0.26, 4.26))
-    box(cell, "m3", (x - 0.50, 3.50, x + 0.76, 4.76))
+    if via:
+        x = 8 if outside_top else 4
+        box(cell, "via3", (x, 4, x + 0.26, 4.26))
+        box(cell, "m3", (x - 0.50, 3.50, x + 0.76, 4.76))
     return cell
 
 
@@ -413,6 +625,15 @@ def butted_edge(short: float) -> gdstk.Cell:
     return cell
 
 
+def disjoint_butted_edges(short: float) -> gdstk.Cell:
+    """Two disjoint short butting edges, each on a wide COMP."""
+    cell = gdstk.Cell("disjoint_butted_edges")
+    for offset in (0, 8):
+        for polygon in butted_edge(short).polygons:
+            cell.add(polygon.copy().translate(offset, 0))
+    return cell
+
+
 def butted_other(implant: str, gap: float, well: bool = False) -> gdstk.Cell:
     cell = butted_edge(0.300)
     cell.name = "butted_other"
@@ -463,6 +684,15 @@ def sab_to_related_poly(space: float) -> gdstk.Cell:
     return cell
 
 
+def field_poly_two_sabs() -> gdstk.Cell:
+    """One field Poly2 body crosses two related SAB islands."""
+    cell = gdstk.Cell("field_poly_two_sabs")
+    box(cell, "poly", (0, 0, 8, 2))
+    box(cell, "sab", (-0.3, -0.3, 3.3, 2.3))
+    box(cell, "sab", (4.0, -0.3, 8.3, 2.3))
+    return cell
+
+
 def poly_bend(inset: float, bent: bool = True) -> gdstk.Cell:
     cell = gdstk.Cell("poly_bend")
     if bent:
@@ -510,17 +740,40 @@ def precision_body(kind: str, value: float = 0.0) -> gdstk.Cell:
         box(cell, "sab", (-value, 0.22, 1 + value, 4.78))
     else:
         box(cell, "sab", (-0.28, 0.22, 1.28, 4.78))
-    if kind != "unmarked":
+    if kind not in ("unmarked", "unmarked_neighbour"):
         if kind == "underhang":
             box(cell, "res_mk", (-0.3, -0.3, 1.3, 5.3))
         elif kind == "short_overlap":
             box(cell, "res_mk", (-value, 0.22, 1 + value, 4.78))
         else:
             box(cell, "res_mk", (-0.28, 0.22, 1.28, 4.78))
-    if kind == "space":
+    if kind in ("space", "unmarked_neighbour"):
         left = 1 + value
         box(cell, "poly", (left, 0, left + 3, 1))
         box(cell, "sab", (left + 0.22, -0.3, left + 2.78, 1.3))
+    return cell
+
+
+def slanted_precision_body(underhang: bool) -> gdstk.Cell:
+    """A straight 45-degree resistor with SAB narrower than its Poly2."""
+    cell = gdstk.Cell("slanted_precision_body")
+    number, datatype = LAYERS["poly"]
+    cell.add(
+        gdstk.Polygon(
+            [(0, 0), (-0.8, 0.8), (3.2, 4.8), (4, 4)],
+            layer=number,
+            datatype=datatype,
+        )
+    )
+    number, datatype = LAYERS["sab"]
+    points = (
+        [(-0.56, -0.24), (-1.04, 0.24), (3.76, 5.04), (4.24, 4.56)]
+        if underhang
+        else [(0.44, -0.04), (-0.84, 1.24), (2.76, 4.84), (4.04, 3.56)]
+    )
+    cell.add(gdstk.Polygon(points, layer=number, datatype=datatype))
+    box(cell, "pplus", (-1.5, -1, 5, 5.5))
+    box(cell, "res_mk", (-1.5, -1.5, 5.5, 5.5))
     return cell
 
 

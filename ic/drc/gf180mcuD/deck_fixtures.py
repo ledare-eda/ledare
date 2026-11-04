@@ -742,14 +742,30 @@ def unsalicided_poly_to_implant(path: Path, implant: int, bad: bool) -> None:
     library.write_gds(str(path), timestamp=datetime.datetime(2000, 1, 1))
 
 
-def unsalicided_comp_implant(path: Path, implant: int, bad: bool) -> None:
-    """Enclose a SAB-covered active body with the selected implant."""
+def unsalicided_comp_implant(
+    path: Path,
+    implant: int,
+    bad: bool,
+    outside: bool = False,
+    opposite: bool = False,
+) -> None:
+    """Enclose or expose one edge of a SAB-covered active body."""
     library = gdstk.Library(unit=1e-6, precision=1e-9)
     cell = library.new_cell("fixture")
     overlap = 0.175 if bad else 0.18
     _box(cell, COMP, 0, 0, 3, 3)
     _box(cell, SAB, -0.3, -0.3, 3.3, 3.3)
-    _box(cell, implant, -overlap, -0.3, 3.3, 3.3)
+    _box(
+        cell,
+        implant,
+        0.3 if opposite else (0.1 if outside else -overlap),
+        -0.3,
+        3.3,
+        3.3,
+    )
+    if opposite:
+        other = PPLUS if implant == NPLUS else NPLUS
+        _box(cell, other, -0.3, -0.3, 0.3, 3.3)
     if implant == NPLUS:
         _box(cell, COMP, 10, 0, 12, 2)
         _box(cell, PPLUS, 9.75, -0.25, 12.25, 2.25)

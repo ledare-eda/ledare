@@ -377,6 +377,21 @@ class IndexTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unknown step"):
             rules_index.validate(index, ledger, descriptor, steps, listing, root)
 
+    def test_unchecked_step_name_needs_structured_answer(self) -> None:
+        index, ledger, descriptor, steps, listing, root = _inputs()
+        case = next(
+            row.ledger_case
+            for row in index.rules
+            if row.WhichOneof("answer") == "ledger_case"
+            and row.ledger_case.WhichOneof("answer") == "not_yet"
+        )
+        step = case.not_yet
+        case.whole.unchecked = f"Pending {step}: geometry remains untested."
+        with self.assertRaisesRegex(ValueError, f"unchecked answer names step {step}"):
+            rules_index.validate(index, ledger, descriptor, steps, listing, root)
+        case.not_yet = step
+        rules_index.validate(index, ledger, descriptor, steps, listing, root)
+
     def test_unresolved_source_and_part_fail(self) -> None:
         index, ledger, descriptor, steps, listing, root = _inputs()
         row = next(row for row in index.rules if row.WhichOneof("answer") == "parts")

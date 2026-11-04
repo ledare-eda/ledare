@@ -1,0 +1,43 @@
+# DFM.11 compares two paired, jogged Poly2 gates across adjacent active
+# widths. In layout-b the longer active region has the closer gate pair;
+# layout-c puts the wider spacing there. Check that pictured topology,
+# without inventing an absolute spacing or width threshold.
+dfm11 = polygon_layer
+ordinary_comp.merged.data.each do |body|
+  active = body.bbox
+  next unless body.area == active.area
+  active_layer = polygon_layer
+  active_layer.data.insert(body)
+  gates = []
+  poly.interacting(active_layer).merged.data.each do |shape|
+    overlap = RBA::Region.new(shape) & active_layer.data
+    next if overlap.is_empty?
+    box = overlap.bbox
+    next unless box.bottom == active.bottom && box.top == active.top
+    inner_ys = []
+    shape.each_point_hull do |point|
+      inner_ys << point.y if point.y > active.bottom && point.y < active.top
+    end
+    inner_ys.uniq!
+    next unless inner_ys.length == 2
+    gates << [overlap, inner_ys.sort]
+  end
+  next unless gates.length == 2 && gates[0][1] == gates[1][1]
+  lower_end, upper_start = gates[0][1]
+  lower_width = lower_end - active.bottom
+  upper_width = active.top - upper_start
+  next if lower_width == upper_width || lower_width <= 0 || upper_width <= 0
+  lower_y = (active.bottom + lower_end) / 2
+  upper_y = (upper_start + active.top) / 2
+  spacings = [lower_y, upper_y].map do |y|
+    strip = RBA::Region.new(RBA::Box.new(active.left, y, active.right, y + 1))
+    runs = gates.map { |gate, _| (gate & strip).bbox }.sort_by(&:left)
+    runs[1].left - runs[0].right
+  end
+  lower_space, upper_space = spacings
+  wrong = (lower_width > upper_width && lower_space < upper_space) ||
+          (upper_width > lower_width && upper_space < lower_space)
+  dfm11.data.insert(body) if wrong
+end
+dfm11.output(
+  "DFM.11", "DFM.11, the package's coding, guideline: wider active region has closer gate spacing than its narrower neighbour; basis: manual layouts b and c")

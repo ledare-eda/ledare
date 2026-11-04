@@ -1,4 +1,4 @@
-"""Refresh exact GF standard-cell guideline findings from pinned GDS revisions."""
+"""Refresh exact GF standard-cell own and guideline findings from pinned GDS."""
 
 from __future__ import annotations
 
@@ -36,53 +36,37 @@ def main() -> None:
     if set(files) != {cell.file for cell in old.cells}:
         raise ValueError("standard-cell GDS inventory differs from the pinned findings")
     config = configuration("gf180mcuD")
-    deck = next(deck for deck in config.decks if deck.id == "guidelines")
+    decks = [deck for deck in config.decks if deck.id in ("own", "guidelines")]
     resources = Resources.for_pdk(config.pdk)
     counts: Counter[str] = Counter()
-    with tempfile.TemporaryDirectory(prefix="gf-stdcell-guidelines-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="gf-stdcell-drc-") as temporary:
         for index, cell in enumerate(old.cells):
             path = files[cell.file]
             if hashlib.sha256(path.read_bytes()).hexdigest() != cell.gds_sha256:
                 raise ValueError(f"GDS hash differs: {cell.file}")
-            rule_findings = [
-                finding
-                for finding in cell.findings
-                if (finding.deck or "own") == "own"
-                and finding.rule
-                not in (
-                    "PL.3b_LV",
-                    "PL.3b_MV",
-                    "SH.3",
-                    "SH.4",
-                    "SH.6",
-                    "SH.7",
-                    "SH.8",
-                    "SH.9",
-                )
-            ]
-            rules = runner._klayout(
-                resources,
-                deck.klayout_drc,
-                path,
-                cell.top_cell,
-                Path(temporary) / str(index),
-            )
             cell.ClearField("findings")
-            cell.findings.extend(rule_findings)
-            for rule in rules:
-                markers = sorted(
-                    place.value
-                    for violation in rule.violations
-                    for place in violation.places
+            for deck in decks:
+                rules = runner._klayout(
+                    resources,
+                    deck.klayout_drc,
+                    path,
+                    cell.top_cell,
+                    Path(temporary) / str(index) / deck.id,
                 )
-                if markers:
-                    finding = cell.findings.add(
-                        rule=rule.name,
-                        explanation=rule.description,
-                        deck="guidelines",
+                for rule in rules:
+                    markers = sorted(
+                        place.value
+                        for violation in rule.violations
+                        for place in violation.places
                     )
-                    finding.markers.extend(markers)
-                    counts[rule.name] += len(markers)
+                    if markers:
+                        finding = cell.findings.add(
+                            rule=rule.name,
+                            explanation=rule.description,
+                            deck=deck.id,
+                        )
+                        finding.markers.extend(markers)
+                        counts[f"{deck.id}:{rule.name}"] += len(markers)
             if index % 50 == 0:
                 print(f"checked {index + 1}/{len(old.cells)} cells", flush=True)
     output.write_text(text_format.MessageToString(old))

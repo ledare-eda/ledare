@@ -2128,6 +2128,8 @@ _GUIDELINE_TITLES = {
     "gf180mcuD": {
         "DF.1b": "Diffusion resistor width",
         "DFM.2": "Metal routing width and spacing",
+        "DFM.11": "Gate spacing in dense layouts",
+        "DMF.1": "Bus turns",
         "DMF.5": "Route end pads",
         "G_HVNESD.3": "High-voltage NMOS ESD channel length",
         "G_HVPESD.3": "High-voltage PMOS ESD channel length",
@@ -2138,6 +2140,7 @@ _GUIDELINE_TITLES = {
         "SH.2": "Acute corners",
         "SH.3": "Diffusion shoulders at gates",
         "SH.4": "Tapered gates",
+        "SH.5": "Poly bends in active",
         "SH.6": "Diffusion U-notch width",
         "SH.7": "Diffusion loops at gates",
         "SH.8": "Contacts on diffusion appendices",

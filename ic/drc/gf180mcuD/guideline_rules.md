@@ -18,7 +18,27 @@ report it; summed category counts can exceed distinct places.
   they cannot establish. SH.8 uses a 0.500 um appendix neck, the
   PDK's 0.360 um contact landing plus two 0.070 um enclosures. SH.9
   labels its broader concave-corner reading, including contact-free
-  kinks. Gmcell excludes known memory-cell shapes.
+  kinks. SH.3, SH.4 and SH.6 exclude all seven published memory marks
+  in the layer map, as SH.5 does;
+  `test_sh3_sh4_sh6_memory_mark_exceptions` pins those controls. The
+  other shapes still exclude Gmcell.
+- `SH.5` reports the pictured Poly2 bend inside COMP. The manual also
+  applies this advice to analog blocks, so every block is in scope.
+  Its stated consequence is degraded speed and timing accuracy,
+  recorded as electrical performance. `test_sh5_gate_bend` checks
+  bends inside and outside COMP; `test_sh5_memory_mark_exceptions`
+  checks every mark against the same unmarked bend.
+- `DMF.1_Metal1` through `DMF.1_Metal5` report the pictured square
+  bus turns as three same-handed L polygons with overlapping boxes.
+  This proxy does not establish equal pitch or endpoint alignment;
+  the source gives no such figure. `test_dmf1_bus_turns` checks the
+  square and mitered forms. `test_dmf1_two_wire_and_nonparallel_turns`
+  pins two wires and an opposite-handed L.
+- `DFM.11` compares the pictured two jogged gates in one rectangular
+  COMP. It reports the case where the wider transistor region has
+  the closer pair. It does not invent an absolute spacing figure;
+  other gate topologies remain in the ledger.
+  `test_dfm11_dense_gate_pair` tests both pictured forms.
 - `DMF.5_Contact_Poly2` and `DMF.5_ViaN_MetalM` compare an end contact or
   via pad with its attached line 0.5 um beyond the cut. The manual gives
   no pad excess. The package chooses

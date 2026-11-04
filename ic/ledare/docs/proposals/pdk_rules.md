@@ -15,7 +15,7 @@ raised them from 26 and 119.
 | PDK | Waiting entries here | Named steps: entries |
 |---|---:|---|
 | sky130A | 98 | D9 8; D10 15; D11 41; G4 1; G22 1; G27 30 |
-| gf180mcuD | 230 | D4 22; D9 17; D10 13; D11 22; G1 3; G2 6; G3 7; G4 5; G5 37; G6 11; G7 2; G9 1; G10 2; G11 1; G12 3; G13 17; G14 15; G15 5; G16 5; G17 3; G18 3; G19 3; G20 6; G21 9; G26 4; G27 6; G28 6 |
+| gf180mcuD | 218 | D9 23; D10 13; D11 22; G1 3; G2 6; G3 7; G4 5; G5 37; G6 11; G7 2; G9 1; G10 2; G11 1; G12 3; G13 18; G14 19; G15 5; G16 5; G17 3; G18 3; G19 3; G20 6; G21 9; G26 4; G27 6; G28 6 |
 
 Three sky130A and eleven gf180mcuD outcomes still say "Not yet" without
 naming a model-building step; estimates.md's decision 10 calls for a
@@ -152,12 +152,12 @@ Ledare's lists, found:
 The inventory has 241 rows: 175 of GF180MCU and 66 of SKY130. Of them,
 105 apply to a block and are answered in four parts, 3 are sections
 answered by their rules' rows, 68 don't apply, and 65 are the chip's. Of
-the 105, 68 have a check today, in full or in part, and 35 wait for a
+the 105, 70 have a check today, in full or in part, and 34 wait for a
 later step, of this proposal or one that another decided, 14.1.4.1 a, b
 and e among them, on hot carriers, to which G21 gives rough figures of
-Ledare's ([Decisions](#decisions), 8). 2 can't have one: the duty cycle
+Ledare's ([Decisions](#decisions), 8). 1 can't have one: the duty cycle
 of a gate's excursions, which Ledare holds at the DC maximum, the
-strictest reading; and a bus's 45° corners, which Ledare doesn't draw
+strictest reading. The bus's pictured square turns have a package check
 ([What the inventory comes to](#what-the-inventory-comes-to)).
 
 What it proposes, which the user decided by taking each recommendation
@@ -965,12 +965,12 @@ is always better to follow certain good practices of layout".
 | SH.2 | No acute angles in COMP, poly or metal | All | Has: as SH.1 | Has: as SH.1 | No: yield |
 | SH.3 | No COMP wider on one side of a gate than the other | All | Has: the rows share diffusion only between groups of one finger width (`mos_row`); a block's own `Layout.add` could draw otherwise | G14 | No: lithography, as the legend's; the models take W as drawn |
 | SH.4 | No tapered COMP or poly where they intersect | All | Has: the rows' rectangles; a step at a gate only by `Layout.add` | G14 | No: as SH.3 |
-| SH.5 | No poly bends in active "if accuracy of transistor width is important and also in analog blocks" | All | Has: the rows' gates are straight rectangles across their diffusion | Has: no 45° bend can be drawn, and the deck's PL.6 fails a 90° bend on COMP | No: as SH.3 |
+| SH.5 | No poly bends in active "if accuracy of transistor width is important and also in analog blocks" | All | Has: the rows' gates are straight rectangles across their diffusion | Has: the package guideline deck reports bends inside COMP; PL.6 holds 90° bends as mandatory | No: speed and timing accuracy |
 | SH.6 | No U-shaped COMP, "especially when X <1.0um and/or Y<0.5um" | All | Has: the rows draw each run of diffusion and each tap as a rectangle; rectangles of `Layout.add` could merge into a U | G14 | No: yield |
 | SH.7 | No L- or T-shaped COMP forming transistors, "more importantly when X and /or Y dimensions are less than 5um" | All | Has: as SH.3 | G14 | No: as SH.3 |
 | SH.8 | No contact on a narrow COMP tab beside a transistor's COMP | All | Has: the rows' contacts stand in their source and drain regions, and taps are rows of their own | G14 | No: yield |
 | SH.9 | No resistor heads shared between strips of different widths, or contacted by one contact: "Fill whole width of resistor by contacts" (in images/sh9.png alone) | All | Has: each strip has heads of its own, contacted across its width, "one slot, or as many squares as fit" (passives.py) | G14 | Has: the models' heads (`heads_in_model`) |
-| DMF.1 | Bus routing: 45° corners better than 90° | All | No: Ledare draws rectangles alone | No: as the technique: no route can turn otherwise, so no choice of a block's, or of a search's, moves it | No: yield |
+| DMF.1 | Bus routing: 45° corners better than 90° | All | No: Ledare draws rectangles alone | Has in part: the package guideline deck reports the pictured square-turn bus; G14 owns other geometries | No: yield |
 | DFM.2 | Several lines: "Avoid minimum line width and space if there is a space" | All | Has in part: a picture's `width` and `spacing` statements. Elsewhere: G13 relaxes by default where room allows, with a stated opt-out | G13: Ledare's figure for DFM.2, derived from the PDK's 5.3 item 2 range of 10 % to 20 %, read at its lower end and rounded to the grid, where Ledare's measure finds room beside a run; sign-off names the figure and any opt-out | Has: the extraction's resistance and coupling |
 | DMF.3a, DMF.3b | "Multiple contacts and via better than the single one" | All | Has: the lowering fills as many cuts as fit at a contact's via (!310), and a tap's strips (decisions/rows.md), and two cuts at every other via where its solve finds room (!325). Single cuts: on the nets and at the vias that a block states, with why (`single_cuts`, !325, !332) | Has: `redundant_cuts`, every connection two cuts, a block's stated single cuts each Not OK (!325) | Has: the electromigration check, per cut. Opens: No, yield |
 | DMF.4 | Source and drain contacts: a column across the region is best, corner contacts the worst | All | Has: a column of contacts in every source and drain region (mos.py) | G20: an estimate of Ledare's for gf180mcuD's `contact_coverage` in DMF.4's own form, from CO.2a's contact space ([Decisions](#decisions), 7) | Not yet: each transistor's source and drain squares, nrs and nrd, which the models' cards read with their rsh (7 Ω a square on gf180mcuD's) and Ledare's netlists don't give, a proposal of its own, as SA and SB are (estimates.md, decision 10) |
@@ -980,7 +980,7 @@ is always better to follow certain good practices of layout".
 | DFM.8 | No field poly at the least space where an active contact is near | All | G13: relax by default where room allows, with a stated opt-out | G13: a space beyond the least by a figure of Ledare's, as DMF.6's | No: yield |
 | DFM.9 | Substrate taps: a ring around a device is the most effective, a single tap is to be avoided | G6: a block's statement of the devices that a ring surrounds, as a ring is the block's choice | Has in part: tap rows beside the device rows (layout b). A ring: G6 | Has in part: `tap_distance` and `tap_contacts` hold what the taps serve. A ring: G6 | No: latch-up, as the legend's |
 | DFM.10 | Matched devices: a contact at a region's corner raises its drain resistance | Has: groups | Has: a column of contacts in every region | Has in part: the matching test's same metal and same diffusion lengths, tolerances of Ledare's own. Where a region's contacts stand: G20 | Not yet: as DMF.4 |
-| DFM.11 | Dense logic: the wider transistor's gates further apart where widths differ along a diffusion | All | Has: the rows don't share diffusion between groups of different widths, so the case doesn't arise | G14: SH.3's check finds shared diffusion; G13 supplies Ledare's figure for further spacing, derived from the PDK's 5.3 item 2 range of 10 % to 20 %, read at its lower end and rounded to the grid | No: yield |
+| DFM.11 | Dense logic: the wider transistor's gates further apart where widths differ along a diffusion | All | Has: the rows don't share diffusion between groups of different widths, so the case doesn't arise | Has in part: the package checks the pictured gate pair; G14 owns other topologies, and G13 supplies Ledare's farther-apart figure from the PDK's 5.3 item 2 range | No: yield |
 
 #### 5.3: other DFM guidelines
 
@@ -1275,7 +1275,7 @@ MP.10's check, counted as Has:
 |---|---|---|---|---|
 | Intent | 64 | 31 | 0 | 10 |
 | Technique | | 85 | 1 | 19 |
-| Check | | 68 | 2 | 35 |
+| Check | | 70 | 1 | 34 |
 | Outcome | | 48 | 46 | 11 |
 
 Of the intents, 64 are All: no block states anything, and 31 rest on a
@@ -1352,16 +1352,16 @@ Ledare's, said to be Ledare's
 the readers that Ledare lacks, which are proposals of their own
 (estimates.md, decision 10).
 
-Order the remaining work by what it closes: D3 and D4's remaining package
-cases first, including D4's three guideline cases; then drc_package.md's
-D11, one MR or two of the ledger's data, which turns the 59 cases that
-name it, and 4 rows of guidance, into exceptions;
-then G13, with default relaxed rules and end pads; then D9, D10, G27, G28
-and the other later steps. Outcomes that need models of their own follow:
-SA and SB, nrs and nrd, variation of cuts' and wires' resistance, and
-resistor-body coupling. D8's upstream bug reports are deferred, by the
-user's decision of 2026-11-04. These outcomes already have homes in the
-index and estimates.md; no new step ID is needed for them.
+Order the remaining work by what it closes: drc_package.md's D11, one MR
+or two of the ledger's data, which turns the 59 cases that name it, and 4
+rows of guidance, into exceptions; then G13, with default relaxed rules
+and end pads; then D9, D10, G27, G28 and the other later steps. D3 and
+D4's formerly `not_yet` cases are answered; their partial remainders have
+named owners. Outcomes that need models of their own follow: SA and SB,
+nrs and nrd, variation of cuts' and wires' resistance, and resistor-body
+coupling. D8's upstream bug reports are deferred, by the user's decision
+of 2026-11-04. These outcomes already have homes in the index and
+estimates.md; no new step ID is needed for them.
 
 ### The rows answered unchecked, sorted
 

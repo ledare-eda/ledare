@@ -6,11 +6,17 @@ The separate guideline deck was run on 29 supplied GF block GDS files. These mar
 |---|---:|
 | CO.6iii | 1989 |
 | DF.1b | 0 |
+| DFM.11 | 0 |
 | DFM.2_Metal1 | 0 |
 | DFM.2_Metal2 | 26 |
 | DFM.2_Metal3 | 38 |
 | DFM.2_Metal4 | 0 |
 | DFM.2_Metal5 | 0 |
+| DMF.1_Metal1 | 0 |
+| DMF.1_Metal2 | 0 |
+| DMF.1_Metal3 | 0 |
+| DMF.1_Metal4 | 0 |
+| DMF.1_Metal5 | 0 |
 | DMF.3_Contact_COMP | 0 |
 | DMF.3_Contact_Poly2 | 0 |
 | DMF.3_Via1 | 2 |
@@ -48,6 +54,7 @@ The separate guideline deck was run on 29 supplied GF block GDS files. These mar
 | SH.2_Poly2 | 0 |
 | SH.3 | 0 |
 | SH.4 | 0 |
+| SH.5 | 0 |
 | SH.6 | 0 |
 | SH.7 | 0 |
 | SH.8 | 0 |

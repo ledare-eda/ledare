@@ -148,7 +148,7 @@ rules {
   source: "p026-difftap_dotdash.csv:15"
   words: "\"ESD_nwell_tap is considered shorted to the abutting diff\""
   whole {
-    unchecked: "Doesn\'t apply, pending D11: an ESD_nwell_tap is an n+ tap in an n-well ringed by n+ diffusion inside areaid.ed (81/19) (layers, Table C3), which the descriptor\'s layout doesn\'t have. The ledger\'s needs name diff, tap and nwell alone, so the index can\'t answer it absent until D11 adds areaid.ed to them."
+    unchecked: "Doesn\'t apply yet: an ESD_nwell_tap is an n+ tap in an n-well ringed by n+ diffusion inside areaid.ed (81/19) (layers, Table C3), which the descriptor\'s layout doesn\'t have. The ledger\'s needs name diff, tap and nwell alone, so the index can\'t answer it absent. The separate ledger case tracks the missing areaid.ed need."
   }
   source_quote: "ESD_nwell_tap is considered shorted to the abutting diff"
   purposes {

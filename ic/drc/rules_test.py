@@ -140,14 +140,17 @@ class RulesTest(unittest.TestCase):
                     config, gds, "purposes", directory / purpose, resources
                 )
                 fired = {
-                    rule.name
+                    deck.configuration.id: {
+                        rule.name
+                        for rule in deck.rules
+                        if rule.violations
+                        and rule.name.endswith(("_OFFGRID", "_ACUTE"))
+                    }
                     for deck in report.decks
-                    for rule in deck.rules
-                    if rule.violations and rule.name.endswith(("_OFFGRID", "_ACUTE"))
                 }
                 with self.subTest(purpose=purpose):
                     self.assertEqual(
-                        fired,
+                        fired["klayout_drc"],
                         {
                             f"metal{metal}_{check}"
                             for metal in range(1, 6)
@@ -155,6 +158,19 @@ class RulesTest(unittest.TestCase):
                         }
                         if purpose == "drawn"
                         else set(),
+                    )
+                    self.assertEqual(
+                        fired["own"],
+                        set()
+                        if purpose == "drawn"
+                        else {
+                            *(
+                                f"Metal{metal}_Dummy_{check}"
+                                for metal in (1, 2)
+                                for check in ("OFFGRID", "ACUTE")
+                            ),
+                            *(f"Metal{metal}_Slot_OFFGRID" for metal in (3, 4, 5)),
+                        },
                     )
 
     @unittest.skipUnless(PDK == "sky130A", "SKY grid purpose omissions")

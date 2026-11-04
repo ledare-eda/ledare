@@ -64,6 +64,7 @@ py_test(
         "coverage.md",
         "deck_test.py",
         "guideline_test.py",
+        "own_test.py",
         "//ic/drc:upstream_bugs.txtpb",
     ],
     main = "//ic/drc:rules_test.py",

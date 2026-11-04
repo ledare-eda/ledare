@@ -20,7 +20,7 @@ What a foundry's sign-off asks of the block, on each of its processes, in separa
 | Electromigration: OK | Worst 0.93 of its limit, `vdd: via1` and `vss: m3` | GF180MCU design manual, 14.2: Tables 14.3 and 14.4: the DC state idle and the activity slewing, at tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 125 °C, vdd 2.97, 3.3 and 3.63 V |
 | Spec: OK | All 15 expectations met, before and after layout | Its requirements, before and after layout, at their conditions |
 
-## gf180mcuD guidelines: 18 OK, 3 Not OK
+## gf180mcuD guidelines: 21 OK, 3 Not OK
 
 | Check | Result | What checked it |
 |---|---|---|
@@ -30,7 +30,9 @@ What a foundry's sign-off asks of the block, on each of its processes, in separa
 | Redundant cuts: Not OK | Every other connection holds two cuts. Accepts `bp: via1` (2, at `tail.bp.sd.access.2.via` and `tail.bp.sd.access.via`): with tail's vias two cuts, second cuts' pads on them can't be proven apart from the shapes beside them. Accepts `bp: via2` (2, at `via.B.drain0+1` and `via.F+14.drain0+1`): with the other vias of f1, f2, p1, p2, pb, tail and bp two cuts, they stand between native pins that the rows fix. Accepts `f1: via1` (1, at `sink1.f1.sd.access.6.via`), `f1: via2` (1, at `via.Z+15.sink1+4`), `f2: via1` (1, at `sink1.f2.sd.access.via`) and `f2: via2` (1, at `via.C.sink1+4`): second cuts on them contradict the routing's constraints, on the folding nodes' tracks in the upper sink row. Accepts `f1: via1` (1, at `sink1.f1.sd.access.5.via`), `f1: via2` (1, at `via.E.sink1+3`), `f2: via1` (1, at `sink1.f2.sd.access.2.via`) and `f2: via2` (1, at `via.Z.sink1+3`): they stand between native pins that the rows fix, on the folding nodes' tracks in the upper sink row. Accepts `ibias: via2` (2, at `via.O.bias` and `via.P.bias`), `inn: via2` (2, at `via.K.quad1+1` and `via.K.quad2+1`) and `inp: via2` (2, at `via.T.quad1+1` and `via.T.quad2+1`): with p1's and p2's vias two cuts, they stand between native pins that the rows fix. Accepts `nb: contact` (2) and `nb: via1` (4): the bias stack's sources and drains on nb are fingers too narrow for two contacts. Accepts `p1: via1` (1, at `pcas.p1.sd.collect.via4`) and `p2: via1` (1, at `pcas.p2.sd.collect.via0`): second cuts' pads by the axis, at y = 68.92 um, can't be proven apart from the shapes beside them. Accepts `pb: via1` (4, at `pcas.pb.sd.collect.via0`, `pcas.pb.sd.collect.via1`, `pcas.pb.sd.collect.via2` and `pcas.pb.sd.collect.via3`) and `tail: via1` (2, at `quad2.tail.sd.collect.via10` and `quad2.tail.sd.collect.via2`): second cuts' pads on them can't be proven apart from the shapes beside them. Accepts `vss: contact` (2) and `vss: via1` (13): with two cuts on its vias, two of its connections between diffusion and m1 keep one contact, at (-8.29, 47.54) um | GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3), a guideline; for manufacturing yield and reliability |
 | Matched cuts: OK | Worst 1.0 of at least 0.12 µm, `M0: contact`. Intent scope: matched devices' contacts and first vias, where resistance variation matters to matching; guideline-deck findings outside it: CO.6iii 106, V1.3iii 44, V1.4iii 50, V2.3iii 232, V2.4iii 238, V3.3iii 0, V3.4iii 0, V4.3iii 0, V4.4iii 0 | GF180MCU design manual, 7.12 (CO.6iii) and 7.14 (Vn.3iii and Vn.4iii, of Via1, the first via above a matched device's Metal1), a guideline; for matching variation and electrical performance |
 | Diffusion resistor width: OK | No findings | The DRC package's guideline deck (DF.1b); for electrical performance |
+| Gate spacing in dense layouts: OK | No findings | The DRC package's guideline deck (DFM.11); for manufacturing yield |
 | Metal routing width and spacing: OK | No findings | The DRC package's guideline deck (DFM.2); for manufacturing yield |
+| Bus turns: OK | No findings | The DRC package's guideline deck (DMF.1); for manufacturing yield |
 | Route end pads: Not OK | 589 findings on generated-route landings: Ledare has no end-pad technique yet (layout_coverage.md, End pads on generated routes) | The DRC package's guideline deck (DMF.5); for manufacturing yield |
 | High-voltage NMOS ESD channel length: OK | No findings | The DRC package's guideline deck (G_HVNESD.3); for reliability |
 | High-voltage PMOS ESD channel length: OK | No findings | The DRC package's guideline deck (G_HVPESD.3); for reliability |
@@ -41,6 +43,7 @@ What a foundry's sign-off asks of the block, on each of its processes, in separa
 | Acute corners: OK | No findings | The DRC package's guideline deck (SH.2); for manufacturing yield |
 | Diffusion shoulders at gates: OK | No findings | The DRC package's guideline deck (SH.3); for manufacturing yield |
 | Tapered gates: OK | No findings | The DRC package's guideline deck (SH.4); for manufacturing yield |
+| Poly bends in active: OK | No findings | The DRC package's guideline deck (SH.5); for electrical performance |
 | Diffusion U-notch width: OK | No findings | The DRC package's guideline deck (SH.6); for manufacturing yield |
 | Diffusion loops at gates: OK | No findings | The DRC package's guideline deck (SH.7); for manufacturing yield |
 | Contacts on diffusion appendices: OK | No findings | The DRC package's guideline deck (SH.8); for manufacturing yield |

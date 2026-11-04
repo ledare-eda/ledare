@@ -20,10 +20,33 @@ def resistor_width_underhang(bodies, sab, both, excluded)
       related.insert(shape) unless (one & RBA::Region.new(shape)).is_empty?
     end
     next if related.is_empty?
-    pb = body.bbox
-    sb = related.bbox
-    sides = pb.height >= pb.width ? [sb.left >= pb.left, sb.right <= pb.right] :
-                                    [sb.bottom >= pb.bottom, sb.top <= pb.top]
+    points = []
+    body.each_point_hull { |point| points << point }
+    edges = points.each_with_index.map do |point, index|
+      following = points[(index + 1) % points.length]
+      [following.x - point.x, following.y - point.y]
+    end
+    rectangular = points.length == 4 &&
+                  edges[0][0] * edges[1][0] + edges[0][1] * edges[1][1] == 0 &&
+                  edges[0][0] == -edges[2][0] && edges[0][1] == -edges[2][1] &&
+                  edges[1][0] == -edges[3][0] && edges[1][1] == -edges[3][1]
+    if rectangular
+      wx, wy = edges.min_by { |x, y| x * x + y * y }
+      body_projection = points.map { |point| point.x * wx + point.y * wy }
+      sab_projection = []
+      related.each do |shape|
+        shape.each_point_hull do |point|
+          sab_projection << point.x * wx + point.y * wy
+        end
+      end
+      sides = [sab_projection.min >= body_projection.min,
+               sab_projection.max <= body_projection.max]
+    else
+      pb = body.bbox
+      sb = related.bbox
+      sides = pb.height >= pb.width ? [sb.left >= pb.left, sb.right <= pb.right] :
+                                      [sb.bottom >= pb.bottom, sb.top <= pb.top]
+    end
     finding.data.insert(body) if both ? sides.all? : sides.any?
   end
   finding

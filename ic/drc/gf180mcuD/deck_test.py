@@ -1184,6 +1184,47 @@ class DeckTest(unittest.TestCase):
                     }
                     self.assertEqual(marked, {output} if bad else set())
 
+    def test_np10_pp10_uncovered_comp_edge(self) -> None:
+        """DF.12 rejects COMP outside both implants when NP/PP.10 cannot."""
+        for implant, output in ((f.NPLUS, "NP.10"), (f.PPLUS, "PP.10")):
+            with self.subTest(implant=implant):
+                name = f"unsalicided_comp_outside_{implant}"
+                gds = self.directory / f"{name}.gds"
+                f.unsalicided_comp_implant(gds, implant, False, outside=True)
+                report = runner.check(
+                    rule_configuration("gf180mcuD"),
+                    gds,
+                    "fixture",
+                    self.directory / name,
+                    Resources.for_pdk("gf180mcuD"),
+                )
+                pdk = next(
+                    deck
+                    for deck in report.decks
+                    if deck.configuration.id == "klayout_drc"
+                )
+                marked = {item.name for item in pdk.rules if item.violations}
+                self.assertIn("DF.12", marked)
+                self.assertNotIn(output, marked)
+
+    def test_np10_pp10_opposite_implant_covers_edge(self) -> None:
+        """A COMP strip under the opposite implant is not uncovered."""
+        for implant, output in ((f.NPLUS, "NP.10"), (f.PPLUS, "PP.10")):
+            with self.subTest(implant=implant):
+                name = f"unsalicided_comp_opposite_{implant}"
+                gds = self.directory / f"{name}.gds"
+                f.unsalicided_comp_implant(gds, implant, False, opposite=True)
+                report = runner.check(
+                    rule_configuration("gf180mcuD"),
+                    gds,
+                    "fixture",
+                    self.directory / name,
+                    Resources.for_pdk("gf180mcuD"),
+                )
+                marked = {r.name for d in report.decks for r in d.rules if r.violations}
+                self.assertNotIn("DF.12", marked)
+                self.assertNotIn(output, marked)
+
     def test_np3a_pp3a_opposite_active(self) -> None:
         """A free implant edge straddles 160 nm to opposite active.
 

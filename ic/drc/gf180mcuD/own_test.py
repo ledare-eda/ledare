@@ -87,6 +87,13 @@ class OwnTest(unittest.TestCase):
             self.check(f.wide_top(0.600, both_stubs=True), rotation=rotation)
         self.check(f.wide_top(0.595, stub=False), pdk_error=True)
 
+    def test_mt2b_narrow_l_u_ring_outlines(self) -> None:
+        """L, U and ring outlines use narrow spacing; a plate uses wide."""
+        for outline in ("l", "u", "ring"):
+            with self.subTest(outline=outline):
+                self.check(f.narrow_top_outline(outline))
+        self.check(f.wide_top(0.595), "MT.2b")
+
     def test_co2b(self) -> None:
         """A 4x4 block plus a narrow row tests the PDK's cluster skip.
 
@@ -123,11 +130,19 @@ class OwnTest(unittest.TestCase):
 
         The 250/255 nm component gaps have a 357.1 nm diagonal, which
         detects a one-grid-step shift of the 360 nm rule threshold.
-        A 265 nm pair and plain arrays distinguish covered geometry.
+        A 265/270 nm pair and plain arrays distinguish covered geometry.
         """
         self.assertGreater(math.hypot(0.250, 0.255), 0.355)
         self.assertLess(math.hypot(0.250, 0.255), 0.360)
         for level in range(1, 5):
+            self.check(
+                f.via_array(0.36, tail=False, level=level, array_space=0.27),
+                f"V{level}.2b",
+            )
+            self.check(
+                f.via_array(0.36, tail=False, level=level, array_space=0.26),
+                f"V{level}.2b",
+            )
             self.check(
                 f.via_array(0.250, level=level, diagonal_gap_y=0.255),
                 f"V{level}.2b",
@@ -174,6 +189,28 @@ class OwnTest(unittest.TestCase):
         """
         self.check(f.mim_bottom_via(), "MIMTM.10", 90, True)
         self.check(f.mim_bottom_via(False), pdk_error=True)
+        self.check(f.mim_bottom_via(disconnected=True), "MIMTM.10", pdk_error=True)
+        self.check(f.mim_bottom_via(via=False))
+
+    def test_bjt_voltage_class(self) -> None:
+        """An MV class marker on DRC_BJT evades the PDK's LV reading."""
+        self.check(f.bjt_voltage_mark("dualgate", True), "BJT.LV", 90, True)
+        self.check(f.bjt_voltage_mark("dualgate", False))
+        report = self.check(
+            f.bjt_voltage_mark("dualgate", True, two_comp=True),
+            "BJT.LV",
+            pdk_error=True,
+        )
+        pdk = next(
+            deck for deck in report.decks if deck.configuration.id == "klayout_drc"
+        )
+        self.assertIn("DF.3c_MV", {rule.name for rule in pdk.rules if rule.violations})
+        self.check(f.bjt_voltage_mark("v5_xtor", True), pdk_error=True)
+
+    def test_bjt_lv_empty_marker_margin(self) -> None:
+        """Dualgate on empty marker margin is not an LV BJT device."""
+        self.check(f.bjt_voltage_mark("dualgate", True, margin_only=True))
+        self.check(f.bjt_voltage_mark("dualgate", True), "BJT.LV")
 
     def test_dmf5(self) -> None:
         """A legal line landing becomes a recommended wider local pad.
@@ -246,6 +283,64 @@ class OwnTest(unittest.TestCase):
         """
         self.check(f.sab_to_related_poly(0.295), "SB.5a", 90, True)
         self.check(f.sab_to_related_poly(0.300))
+        self.check(f.field_poly_two_sabs())
+
+    def test_sb6_crossing(self) -> None:
+        """The PDK holds SB.6 on whole and partial COMP-edge crossings.
+
+        In the manual's SAB figure, SB.6 is the SAB overhang past a
+        COMP edge; SB.7 is the converse relation on the other axis.
+        """
+        for strip in (False, True):
+            for extension, bad in ((0.215, True), (0.22, False)):
+                with self.subTest(strip=strip, extension=extension):
+                    report = self.check(
+                        f.sab_comp_crossing(extension, strip=strip),
+                        pdk_error=bad,
+                    )
+                    pdk = next(
+                        deck
+                        for deck in report.decks
+                        if deck.configuration.id == "klayout_drc"
+                    )
+                    failed = {item.name for item in pdk.rules if item.violations}
+                    self.assertEqual(failed, {"SB.6"} if bad else set())
+
+    def test_omitted_geometry_purposes(self) -> None:
+        """The own deck covers the PDK helper's five missing GDS pairs."""
+        for layer, name in (
+            ("m1_dummy", "Metal1_Dummy"),
+            ("m2_dummy", "Metal2_Dummy"),
+            ("m3_slot", "Metal3_Slot"),
+            ("m4_slot", "Metal4_Slot"),
+            ("m5_slot", "Metal5_Slot"),
+        ):
+            self.check(f.omitted_geometry(layer, "offgrid"), f"{name}_OFFGRID")
+            if "slot" in layer:
+                self.check(f.omitted_geometry(layer, "angle"), pdk_error=True)
+            else:
+                self.check(f.omitted_geometry(layer, "angle"), f"{name}_ACUTE")
+            self.check(f.omitted_geometry(layer, "good"))
+
+    def test_sb7_zero_edge(self) -> None:
+        """A coincident inner SAB edge is rejected by SB.6, not SB.7."""
+        report = self.check(f.sab_comp_zero_edge(True), pdk_error=True)
+        pdk = next(
+            deck for deck in report.decks if deck.configuration.id == "klayout_drc"
+        )
+        failed = {item.name for item in pdk.rules if item.violations}
+        self.assertEqual(failed, {"SB.6"})
+        self.check(f.sab_comp_zero_edge(False))
+
+    def test_sb11_overlap(self) -> None:
+        """The figure's 0.22 um overlap and an abutting SAB/COMP."""
+        for overlap, expected in ((0.215, {"SB.11"}), (0.220, set()), (0, {"SB.3"})):
+            report = self.check(f.sab_comp_overlap(overlap), pdk_error=bool(expected))
+            pdk = next(
+                deck for deck in report.decks if deck.configuration.id == "klayout_drc"
+            )
+            failed = {item.name for item in pdk.rules if item.violations}
+            self.assertEqual(failed, expected)
 
     def test_dcf_rows(self) -> None:
         """The strict 80 um trigger and one intervening row define G26.
@@ -267,7 +362,19 @@ class OwnTest(unittest.TestCase):
         """
         for rule in ("SH.3", "SH.4", "SH.7", "SH.8", "SH.9"):
             extra = ("CO.6iii",) if rule == "SH.8" else ()
-            self.check(f.shape_guideline(rule), rule, extra_guidelines=extra)
+            # The SH.4 taper has two actual Poly2 bends inside COMP.
+            expected = extra + (("SH.5",) if rule == "SH.4" else ())
+            report = self.check(
+                f.shape_guideline(rule), rule, extra_guidelines=expected
+            )
+            if rule == "SH.4":
+                guide = next(
+                    deck
+                    for deck in report.decks
+                    if deck.configuration.id == "guidelines"
+                )
+                sh5 = next(item for item in guide.rules if item.name == "SH.5")
+                self.assertEqual(len(sh5.violations), 2)
             self.check(f.shape_guideline(rule, False), extra_guidelines=extra)
             self.check(f.gmcell_cover(f.shape_guideline(rule)), extra_guidelines=extra)
         self.check(f.shape_on_main_strip(), extra_guidelines=("CO.6iii",))
@@ -301,6 +408,8 @@ class OwnTest(unittest.TestCase):
         """
         self.check(f.butted_edge(0.295), "DF.11", 90, True)
         self.check(f.butted_edge(0.300))
+        self.check(f.disjoint_butted_edges(0.295), "DF.11")
+        self.check(f.disjoint_butted_edges(0.300))
 
     def test_pl6(self) -> None:
         """A bent Poly2 corner straddles a stepped COMP shoulder.
@@ -309,7 +418,15 @@ class OwnTest(unittest.TestCase):
         PDK's 100 nm square is not wholly inside COMP. A straight
         gate controls the same implant and gate-cap context.
         """
-        self.check(f.poly_bend(0.005), "PL.6", 90, True)
+        # The same bend is SH.5's one active Poly2 bend after rotation.
+        report = self.check(
+            f.poly_bend(0.005), "PL.6", 90, True, extra_guidelines=("SH.5",)
+        )
+        guide = next(
+            deck for deck in report.decks if deck.configuration.id == "guidelines"
+        )
+        sh5 = next(item for item in guide.rules if item.name == "SH.5")
+        self.assertEqual(len(sh5.violations), 1)
         self.check(f.poly_bend(0.005, False))
 
     def test_precision_resistor_gaps(self) -> None:
@@ -327,6 +444,12 @@ class OwnTest(unittest.TestCase):
         self.check(f.precision_body("short_overlap", 0.275), pdk_error=True)
         self.check(f.precision_body("short_overlap", 0.280))
         self.check(f.precision_body("unmarked"), "PRES.9a")
+        self.check(f.precision_body("unmarked_neighbour", 0.595), "PRES.9a")
+
+    def test_pres6_slanted_strip(self) -> None:
+        """A slanted strip's short-edge direction defines SAB underhang."""
+        self.check(f.slanted_precision_body(True), "PRES.6")
+        self.check(f.slanted_precision_body(False))
 
     def test_high_resistor_gaps(self) -> None:
         """Pplus at each head gives the high-resistance strip context.

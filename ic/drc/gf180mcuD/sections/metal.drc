@@ -1,6 +1,7 @@
 # MT.2b: a wide MetalTop plate remains wide when it has a short stub,
 # notch or jog. The PDK excludes every polygon with a short edge.
-wide_top = metal5.merged.with_bbox_min(10.005..nil)
+top_core = metal5.merged.sized(-5.0, 0).sized(0, -5.0).sized(5.0, 0).sized(0, 5.0)
+wide_top = metal5.merged.interacting(top_core)
 missed_wide_top = wide_top.interacting(wide_top.edges.with_length(nil, 10.005))
 other_top = metal5.not_interacting(missed_wide_top)
 missed_wide_top.space(0.600, euclidian).output(

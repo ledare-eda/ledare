@@ -57,15 +57,22 @@ as external data under isolated Python.
   `test_co2b` checks 275/280 nm and the plain array left to the PDK.
 - `V1.2b` to `V4.2b`: projected spacing misses diagonal neighbours
   of via arrays. `test_via2b` exercises every via level, 250/255 nm
-  components, a 265 nm control and child transforms. The
-  357.1 nm diagonal detects a one-grid-step threshold change.
+  components, a 265 nm control and child transforms. A legal 4 by 4
+  array spans 1.82 um at the 260 nm pitch; the own selector starts
+  there, below the PDK's 1.86 um threshold. The 357.1 nm diagonal
+  detects a one-grid-step spacing threshold change.
 - `MT.2b`: a large MetalTop plate stays wide despite a short stub.
   `test_mt2b` checks 595/600 nm, rotation, two stubbed plates and the
-  plain PDK case.
+  plain PDK case. The Mn.2b-style morphological opening excludes
+  narrow L, U and ring outlines whose boxes exceed 10 um. Oblique
+  and compound wide boundaries remain open.
+  `test_mt2b_narrow_l_u_ring_outlines` pins those controls.
 - `PRES.4`, `PRES.6`, `PRES.9a`: the PDK omits SAB-covered other
   Poly2, a width-side SAB underhang and a wholly absent RES_MK.
   `test_precision_resistor_gaps` checks 595/600 nm, underhang,
-  unmarked and meeting strips. Resistor heads are left legal.
+  unmarked and meeting strips, and a slanted straight strip. Resistor
+  heads are left legal; branched bodies remain open.
+  `test_pres6_slanted_strip` pins the projection missed by a box.
 - `HRES.5`, `HRES.9`, `HRES.12a`: the PDK omits SAB-covered other
   Poly2, other Poly2 overlapping RESISTOR, a two-sided SAB
   underhang and a wholly absent RES_MK. `test_high_resistor_gaps`
@@ -74,6 +81,15 @@ as external data under isolated Python.
 - `MIMTM.10a/b`: the PDK restricts its Via3 check to FuseTop. The
   own deck checks Via3 on the joined Metal4 bottom plate outside
   FuseTop. `test_mimtm10` also checks the in-top PDK case.
+- `BJT.LV`: a COMP inside DRC_BJT that overlaps Dualgate is held to
+  the manual's LV BJT class. `test_bjt_voltage_class` checks one COMP,
+  two COMP (already reported by the PDK's DF.3c_MV), and Dualgate
+  on an empty marker margin, which passes.
+  `test_bjt_lv_empty_marker_margin` pins that false positive.
+- `Metal1_Dummy` and `Metal2_Dummy` acute-angle and off-grid outputs,
+  plus `Metal3_Slot` through `Metal5_Slot` off-grid outputs, cover five
+  GDS purposes omitted by the PDK helper. The slot angle rules stay
+  with the PDK. `test_omitted_geometry_purposes` breaks and meets each.
 
 ## D7: dummy rows
 - `DCF.8b` and `DCF.11b` are marked "For DRC". A RES_MK or NDMY
