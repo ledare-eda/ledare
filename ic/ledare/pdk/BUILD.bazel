@@ -81,7 +81,11 @@ py_library(
             "//ic/ledare:docs/layout_coverage.md",
             "//ic/ledare:docs/proposals/pdk_rules.md",
             "//ic/ledare:listing.bzl",
-        ],
+        ] + ([
+            "sky130A.txtpb",
+            "pdk.py",
+            "//ic/ledare/layout:lvs.py",
+        ] if pdk == "sky130A" else []),
         main = "rules_index_test.py",
         deps = [
             ":pdk_py_pb2",

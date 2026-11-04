@@ -31,9 +31,9 @@ p_diff.not_interacting(nwell).not(input(74, 22)).output(
 # Only wholly implanted active reaches these checks; n/psd.9 owns the
 # absent or incomplete implant case. A wrong opposite implant is left
 # to the PDK's opposite-doping checks.
-n_diff = diff.not(nwell).not_interacting(psdm)
-p_diff_in_well = (diff & nwell).not_interacting(nsdm)
-p_diff_uhvi = diff.not(nwell).not_interacting(nsdm).interacting(input(74, 22))
+n_diff = diff.not(nwell).not(psdm)
+p_diff_in_well = (diff & nwell).not(nsdm)
+p_diff_uhvi = diff.not(nwell).not(nsdm).interacting(input(74, 22))
 p_tap = tap.not(nwell)
 n_tap = tap & nwell
 (n_diff.inside(nsdm).edges.not(tap.edges).enclosed(nsdm.edges, 0.125, euclidian) +
@@ -46,12 +46,20 @@ n_tap = tap & nwell
 
 # n/psd.9: check each drawn active against its corresponding implant.
 # Exclude the wrong opposite implant here: n/psd.8 and the well/active
-# rules own that case. The named areaid.zr exemption remains.
+# rules own that case. Exempted device cells are excluded before mask
+# typing; a die-edge ring needs chip context and is recorded separately.
 implant_exempt = input(81, 18)
-(p_diff_in_well.not_inside(psdm) |
- n_tap.not_inside(nsdm) |
- n_diff.not_inside(nsdm) |
- p_tap.not_inside(psdm)).not(implant_exempt).output(
+npsd9_source = source($input, $topcell).select(
+  "-advSeal_6um*", "-cuPillarAdvSeal_6um*", "-*s8rf_npn_1x1_2p0_HV")
+npsd9_diff = npsd9_source.input(65, 20)
+npsd9_tap = npsd9_source.input(65, 44)
+npsd9_n_diff = npsd9_diff.not(nwell).not(psdm)
+npsd9_p_diff = (npsd9_diff & nwell).not(nsdm) |
+  npsd9_diff.not(nwell).not(nsdm).interacting(uhvi)
+(npsd9_p_diff.not_inside(psdm) |
+ (npsd9_tap & nwell).not_inside(nsdm) |
+ npsd9_n_diff.not_inside(nsdm) |
+ npsd9_tap.not(nwell).not_inside(psdm)).not(implant_exempt).output(
   "n/psd.9", "n/psd.9, the package's coding: diff or tap lacks its drawn implant outside areaid.zr")
 
 # difftap.4/5: the former Magic extend and edge4way checks saw
@@ -83,11 +91,11 @@ same_p_boundary = (same_p_diff | same_p_tap).edges
 outside_butt = diff.not(nwell | uhvi).edges & tap.not(nwell | uhvi).edges
 inside_butt = (diff & nwell).edges & (tap & nwell).edges
 same_p_butt = same_p_diff.edges & (tap & uhvi).edges
-(outside_butt.not_interacting(nsdm) +
- outside_butt.not_interacting(psdm) +
- inside_butt.not_interacting(psdm) +
- inside_butt.not_interacting(nsdm) +
- same_p_butt.not_interacting(psdm)).output(
+(outside_butt.not(nsdm) +
+ outside_butt.not(psdm) +
+ inside_butt.not(psdm) +
+ inside_butt.not(nsdm) +
+ same_p_butt.not(psdm)).output(
   "n/psd.6", "n/psd.6, the package's coding: drawn implant stops before a diff/tap butt")
 
 # n/psd.10a/b and .11 measure the drawn implant, which Magic folds

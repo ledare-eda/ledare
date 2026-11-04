@@ -169,9 +169,10 @@ steps {
 }
 steps {
   id: "D3"
-  work: "Package checks for the remaining SKY130 geometry that Ledare draws"
+  work: "The SKY130 package checks the remaining geometry Ledare draws. RF-device and UHV-diode cases outside its descriptor remain explicit ledger gaps; rpm.1b's class-aware answer belongs to G27, the die-ring exemption to D9, and the extended-drain source exemption's missing class prerequisites to D11."
   owner: "ic/drc"
-  check_built: false
+  check_built: true
+  built_parts { work: "Remaining sky130A D3 geometry and fixtures" mr: "!383" }
 }
 steps {
   id: "D4"
@@ -193,7 +194,7 @@ steps {
 }
 steps {
   id: "D11"
-  work: "The ledger's needs that the index's exceptions rest on: a rule's layer or device class that its words or tables define and its needs leave out (hvi of hv.rst's rules, areaid.ed, tunm, lvtn and the LVS key's devices, the truth table's devices, the resistor and cell classes), and needs of a case where it needs more than its rule (YMTP_MK, NEO_EE_MK, OTP_MK, SRAM marks); then the index answers those rows absent"
+  work: "The ledger's needs that the index's exceptions rest on: a rule's layer or device class that its words or tables define and its needs leave out (hvi of hv.rst's rules, areaid.ed, tunm, lvtn and the LVS key's devices, the truth table's devices, the resistor and cell classes), and needs of a case where it needs more than its rule (YMTP_MK, NEO_EE_MK, OTP_MK, SRAM marks, extended-drain source device classes); then the index answers those rows absent"
   owner: "ic/drc"
   check_built: false
 }

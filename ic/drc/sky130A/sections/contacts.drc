@@ -18,6 +18,18 @@ poly_contacts.separation(psdm, 0.110, euclidian).output(
 (licon.not_interacting(li) | licon.not_interacting(active | poly)).output(
   "licon.4", "licon.4, the package's coding: licon lacks li or poly/diff/tap")
 
+# li.4: a partially covered periphery cut has LI but is not enclosed.
+# A wholly absent LI belongs to licon.4 above, so it is not repeated.
+licon.not_interacting(input(81, 2)).interacting(li).not_inside(li).output(
+  "li.4", "li.4, the package's coding: licon is not enclosed by li")
+
+# licon.19: the HVT varactor is POLY intersecting TAP and NWELL under
+# HVTP; this is the same drawn-channel expression used for varac.*.
+hvt_var_channel = (poly & tap & nwell & input(78, 44)).not(input(75, 20) | input(81, 4))
+hvt_var_poly = poly.interacting(hvt_var_channel)
+licon.interacting(hvt_var_poly).output(
+  "licon.19", "licon.19, the package's coding: licon intersects HVT varactor poly")
+
 # licon.16: Magic's tap-with-licon seed includes every tap, so its
 # missing-contact check can never fire. Source diffusion is a diff
 # piece outside poly abutting a tap in the same well. UHVI is exempt.

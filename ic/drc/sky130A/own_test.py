@@ -369,6 +369,37 @@ class OwnTest(unittest.TestCase):
             self.check(f.licon_support(missing), "licon.4", 90, True)
         self.check(f.licon_support())
 
+    def test_li4(self) -> None:
+        """A cut partly outside LI fails; complete LI and absent LI split."""
+        self.check(f.partial_li_contact(partial=True), "li.4", 90, True)
+        self.check(f.partial_li_contact(partial=False))
+        self.check(f.partial_li_contact(partial=True, core=True))
+        self.check(f.licon_support("li"), "licon.4")
+
+    def test_x2a(self) -> None:
+        """Merged L shapes on both active masks fail in the analog area."""
+        for kind in ("diff", "tap"):
+            with self.subTest(kind=kind):
+                self.check(f.analog_active(kind, bent=True), "x.2a", 90, True)
+                self.check(f.analog_active(kind, bent=False))
+        self.check(f.analog_active("diff", bent=True, marker="none"))
+        self.check(f.analog_active("diff", bent=True, marker="edge"), "x.2a")
+        self.check(
+            f.analog_active("diff", bent=True, butted=True),
+            ("x.2a", "difftap.6", "licon.16", "n/psd.5a", "n/psd.7"),
+        )
+
+    def test_x11(self) -> None:
+        """Only the fuse marker for this flow is measured against met4."""
+        self.check(f.fuse_on_m4(outside=True), "x.11", 90, True)
+        self.check(f.fuse_on_m4(outside=False, metal=False), "x.11")
+        self.check(f.fuse_on_m4(outside=False))
+
+    def test_licon19(self) -> None:
+        """A poly-tail contact on an HVT varactor is prohibited."""
+        self.check(f.hvt_varactor_contact(overlap=True), "licon.19")
+        self.check(f.hvt_varactor_contact(overlap=False))
+
     def test_licon16(self) -> None:
         """A tap and an abutting source each need a licon of their own.
 
@@ -543,6 +574,24 @@ class OwnTest(unittest.TestCase):
         self.check(f.implant_margin("diff", False, None), "n/psd.9")
         self.check(f.implant_margin("diff", True, None, zero_resistance=True))
 
+    def test_npsd9_named_exemptions(self) -> None:
+        """Published cell prefixes and gated NPN exempt their active."""
+        for name in (
+            "advSeal_6um_probe",
+            "cuPillarAdvSeal_6um_probe",
+            "s8rf_npn_1x1_2p0_HV",
+        ):
+            with self.subTest(name=name):
+                self.check(f.exempt_implant_cell(name, missing=True))
+                self.check(f.exempt_implant_cell(name, missing=False))
+        self.check(
+            f.exempt_implant_cell("s8rf_npn_1x1_2p0_HV", missing=True, active="tap")
+        )
+        self.check(
+            f.exempt_implant_cell("prefixadvSeal_6um_probe", missing=True),
+            "n/psd.9",
+        )
+
     def test_difftap4(self) -> None:
         """A one-sided same-doped butt tests 285/290 nm, unlike Magic.
 
@@ -584,8 +633,12 @@ class OwnTest(unittest.TestCase):
         predicates. The same-doped short also leaves its tap without
         the required implant, a separate n/psd.9 violation.
         """
-        self.check(f.butt_implants(True), "n/psd.6")
+        self.check(f.butt_implants(True), ("n/psd.6", "n/psd.9"))
         self.check(f.butt_implants(False))
+        self.check(f.butt_implants(False, half=True), ("n/psd.6", "n/psd.9"))
+        self.check(f.butt_implants(False, n_margin=0.120), "n/psd.5a")
+        self.check(f.butt_implants(True, inside_well=True), ("n/psd.6", "n/psd.9"))
+        self.check(f.butt_implants(False, inside_well=True))
         self.check(f.same_doped_butt(short=True), ("n/psd.6", "n/psd.9"))
         self.check(f.same_doped_butt())
 

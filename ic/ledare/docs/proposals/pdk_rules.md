@@ -14,7 +14,7 @@ raised them from 26 and 119.
 
 | PDK | Waiting entries here | Named steps: entries |
 |---|---:|---|
-| sky130A | 113 | D3 22; D9 7; D10 15; D11 37; G4 1; G22 1; G27 28 |
+| sky130A | 98 | D9 8; D10 15; D11 41; G4 1; G22 1; G27 30 |
 | gf180mcuD | 230 | D4 22; D9 17; D10 13; D11 22; G1 3; G2 6; G3 7; G4 5; G5 37; G6 11; G7 2; G9 1; G10 2; G11 1; G12 3; G13 17; G14 15; G15 5; G16 5; G17 3; G18 3; G19 3; G20 6; G21 9; G26 4; G27 6; G28 6 |
 
 Three sky130A and eleven gf180mcuD outcomes still say "Not yet" without

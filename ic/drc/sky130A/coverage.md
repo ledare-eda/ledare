@@ -2,10 +2,10 @@
 
 | Coverage | Entries |
 |---|---:|
-| full | 322 |
-| partial | 125 |
-| none | 798 |
-| not_applicable | 78 |
+| full | 331 |
+| partial | 128 |
+| none | 784 |
+| not_applicable | 80 |
 | Not yet read | 0 |
 
 Inventory: 1364 entries. 601 periphery-table records, 266 additional exact
@@ -124,12 +124,12 @@ The manuals' full inventory is not checked yet.
 | Reason | Partial | None |
 |---|---:|---:|
 | not_geometric | 15 | 41 |
-| needs_annotations | 1 | 70 |
+| needs_annotations | 2 | 70 |
 | whole_chip | 0 | 73 |
 | flagged | 0 | 12 |
 | other_check | 14 | 82 |
 | no_figure | 5 | 30 |
-| not_coded | 105 | 496 |
+| not_coded | 107 | 482 |
 
 ## full
 
@@ -284,7 +284,7 @@ identifies no antenna output for this rule.
 
 Deck own: full.
 
-- Output: x.1b. Source: sky130A/sections/geometry.drc:28.
+- Output: x.1b. Source: sky130A/sections/geometry.drc:33.
 
 - Output: x.1b. Source: sky130A/sections/geometry.drc:33.
 
@@ -555,6 +555,42 @@ poly, tap, LI angles and rectangular MiM plates.
 
 Upstream findings: sky-klayout-angles, sky-klayout-li-angle.
 
+### x.2a
+
+Entry: p018-x_dotdash.csv:8.
+
+> Analog circuits identified by :drc_tag:`areaid.analog` to use
+> rectangular diff and tap geometries only; that are not to be merged into
+> more complex shapes (T's or L's)
+
+Source: p018-x_dotdash.csv, CSV record 8.
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/own_test.py::test_x2a.
+
+Deck klayout_drc: none. Its limits: No implementation of the quoted
+predicate was found in the configured FEOL, BEOL and OFFGRID branches;
+SEAL and FLOATING_MET are off.
+
+Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
+do not implement this requirement.
+
+Deck own: full.
+
+- Output: x.2a. Source: sky130A/sections/geometry.drc:41.
+
+Deck guidelines: none.
+
+All required areas: areaid.analog.
+
+At least one of: diff (65/20), tap (65/44).
+
+Interpretation: errors.csv r123 says difftap, as difftap.3 does: the
+joined DIFF OR TAP shape must be rectangular, including a butt of
+individually rectangular masks.
+
 ### x.3a
 
 Entry: p018-x_dotdash.csv:11.
@@ -732,7 +768,7 @@ identifies no antenna output for this rule.
 
 Deck own: partial.
 
-- Output: x.3a. Source: sky130A/sections/geometry.drc:47.
+- Output: x.3a. Source: sky130A/sections/geometry.drc:59.
 
 - Output: x.3a. Source: sky130A/sections/magic_x.drc:57.
 
@@ -921,6 +957,39 @@ Deck guidelines: none.
 All required layers: licon1 (66/44).
 
 At least one of: diff:res (65/13), poly:res (66/13).
+
+### x.11
+
+Entry: p018-x_dotdash.csv:22.
+
+> Metal fuses are drawn in met4
+
+Source: p018-x_dotdash.csv, CSV record 22.
+
+Published flags: LVS.
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/own_test.py::test_x11.
+
+Deck klayout_drc: none. Its limits: No implementation of the quoted
+predicate was found in the configured FEOL, BEOL and OFFGRID branches;
+SEAL and FLOATING_MET are off.
+
+Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
+do not implement this requirement.
+
+Deck own: full.
+
+- Output: x.11. Source: sky130A/sections/geometry.drc:46.
+
+Deck guidelines: none.
+
+All required layers: met4.fuse (71/17), met4 (71/20).
+
+Interpretation: The five-metal flow maps fuse:dg to met4.fuse (71/17), and
+fuse_metal to met4. The marker must be on the named metal.
 
 ### x.16
 
@@ -1897,7 +1966,7 @@ identifies no antenna output for this rule.
 
 Deck own: full.
 
-- Output: difftap.4. Source: sky130A/sections/implants.drc:64.
+- Output: difftap.4. Source: sky130A/sections/implants.drc:72.
 
 - Output: difftap.4. Source: sky130A/sections/magic_difftap.drc:15.
 
@@ -1934,7 +2003,7 @@ identifies no antenna output for this rule.
 
 Deck own: full.
 
-- Output: difftap.5. Source: sky130A/sections/implants.drc:66.
+- Output: difftap.5. Source: sky130A/sections/implants.drc:74.
 
 - Output: difftap.5. Source: sky130A/sections/magic_difftap.drc:17.
 
@@ -1968,7 +2037,7 @@ identifies no antenna output for this rule.
 
 Deck own: full.
 
-- Output: difftap.6. Source: sky130A/sections/implants.drc:77.
+- Output: difftap.6. Source: sky130A/sections/implants.drc:85.
 
 - Output: difftap.6. Source: sky130A/sections/magic_difftap.drc:24.
 
@@ -2014,7 +2083,7 @@ identifies no antenna output for this rule.
 
 Deck own: partial.
 
-- Output: difftap.6. Source: sky130A/sections/implants.drc:77.
+- Output: difftap.6. Source: sky130A/sections/implants.drc:85.
 
 - Output: difftap.6. Source: sky130A/sections/magic_difftap.drc:24.
 
@@ -2717,7 +2786,7 @@ identifies no antenna output for this rule.
 
 Deck own: full.
 
-- Output: poly.12. Source: sky130A/sections/geometry.drc:62.
+- Output: poly.12. Source: sky130A/sections/geometry.drc:74.
 
 Deck guidelines: none.
 
@@ -2939,9 +3008,9 @@ identifies no antenna output for this rule.
 
 Deck own: full.
 
-- Output: rpm.6. Source: sky130A/sections/implants.drc:107.
+- Output: rpm.6. Source: sky130A/sections/implants.drc:115.
 
-- Output: rpm.6. Source: sky130A/sections/implants.drc:107.
+- Output: rpm.6. Source: sky130A/sections/implants.drc:115.
 
 Reading detail: Fixture method OwnTest.test_rpm6 in sky130A/own_test.py.
 
@@ -3575,6 +3644,47 @@ Deck guidelines: none.
 
 All required layers: nsdm (93/44), psdm (94/20), tap (65/44).
 
+### n/psd.6
+
+Entry: p032-n_psd_dotdash.csv:7.
+
+> Enclosure of diff/tap butting edge by nsdm (psdm)
+
+Source: p032-n_psd_dotdash.csv, CSV record 7.
+
+Published figure: 0.000 µm.
+
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
+
+Confidence: errors.csv gives no check for it; read as "each implant covers
+its diff or tap up to the butting edge"
+
+Fixture references: sky130A/own_test.py::test_npsd6_subsumed.
+
+Deck klayout_drc: none. Its limits: no check
+
+Deck magic_antenna: none. Its limits: This periphery-table reading
+identifies no antenna output for this rule.
+
+Deck own: full.
+
+- Output: n/psd.9. Source: sky130A/sections/implants.drc:62.
+
+- Output: n/psd.6. Source: sky130A/sections/implants.drc:98.
+
+Reading detail: The drawn implants must reach each diff/tap butt. Both
+opposite-doped well contexts and the same-doped UHVI context have breaking
+and meeting fixtures.
+
+Deck guidelines: none.
+
+All of these groups must hold, each with at least one option:
+
+Group 1, at least one of: diff (65/20), tap (65/44).
+
+Group 2, at least one of: nsdm (93/44), psdm (94/20).
+
 ### n/psd.7
 
 Entry: p032-n_psd_dotdash.csv:8.
@@ -3700,7 +3810,7 @@ identifies no antenna output for this rule.
 
 Deck own: full.
 
-- Output: n/psd.10a. Source: sky130A/sections/implants.drc:95.
+- Output: n/psd.10a. Source: sky130A/sections/implants.drc:103.
 
 Deck guidelines: none.
 
@@ -3728,7 +3838,7 @@ identifies no antenna output for this rule.
 
 Deck own: full.
 
-- Output: n/psd.10b. Source: sky130A/sections/implants.drc:97.
+- Output: n/psd.10b. Source: sky130A/sections/implants.drc:105.
 
 Deck guidelines: none.
 
@@ -3756,7 +3866,7 @@ identifies no antenna output for this rule.
 
 Deck own: full.
 
-- Output: n/psd.11. Source: sky130A/sections/implants.drc:100.
+- Output: n/psd.11. Source: sky130A/sections/implants.drc:108.
 
 Deck guidelines: none.
 
@@ -3876,9 +3986,9 @@ identifies no antenna output for this rule.
 
 Deck own: full.
 
-- Output: npc.4. Source: sky130A/sections/contacts.drc:49.
+- Output: npc.4. Source: sky130A/sections/contacts.drc:61.
 
-- Output: npc.4. Source: sky130A/sections/contacts.drc:51.
+- Output: npc.4. Source: sky130A/sections/contacts.drc:61.
 
 Deck guidelines: none.
 
@@ -3996,7 +4106,7 @@ identifies no antenna output for this rule.
 
 Deck own: full.
 
-- Output: licon.1b. Source: sky130A/sections/contacts.drc:62.
+- Output: licon.1b. Source: sky130A/sections/contacts.drc:74.
 
 Deck guidelines: none.
 
@@ -4031,7 +4141,7 @@ identifies no antenna output for this rule.
 
 Deck own: full.
 
-- Output: licon.1c. Source: sky130A/sections/contacts.drc:64.
+- Output: licon.1c. Source: sky130A/sections/contacts.drc:76.
 
 Deck guidelines: none.
 
@@ -4115,7 +4225,7 @@ identifies no antenna output for this rule.
 
 Deck own: full.
 
-- Output: licon.2b. Source: sky130A/sections/contacts.drc:74.
+- Output: licon.2b. Source: sky130A/sections/contacts.drc:86.
 
 Reading detail: Fixture method OwnTest.test_licon2b in
 sky130A/own_test.py.
@@ -4154,7 +4264,7 @@ identifies no antenna output for this rule.
 
 Deck own: full.
 
-- Output: licon.2c. Source: sky130A/sections/contacts.drc:77.
+- Output: licon.2c. Source: sky130A/sections/contacts.drc:89.
 
 Reading detail: Long-to-long and long-to-short slot edges at 0.510 um;
 short-to-short edges remain licon.2b.
@@ -4193,7 +4303,7 @@ identifies no antenna output for this rule.
 
 Deck own: full.
 
-- Output: licon.2d. Source: sky130A/sections/contacts.drc:80.
+- Output: licon.2d. Source: sky130A/sections/contacts.drc:92.
 
 Reading detail: Fixture method OwnTest.test_licon2d in
 sky130A/own_test.py.
@@ -4813,7 +4923,7 @@ identifies no antenna output for this rule.
 
 Deck own: partial.
 
-- Output: licon.15. Source: sky130A/sections/contacts.drc:43.
+- Output: licon.15. Source: sky130A/sections/contacts.drc:55.
 
 Deck guidelines: none.
 
@@ -4843,7 +4953,7 @@ identifies no antenna output for this rule.
 
 Deck own: full.
 
-- Output: licon.16. Source: sky130A/sections/contacts.drc:28.
+- Output: licon.16. Source: sky130A/sections/contacts.drc:40.
 
 Reading detail: Source diffusion is a drawn diff piece outside poly
 abutting a tap in the same well; UHVI is excluded. Fixture method
@@ -4922,11 +5032,47 @@ identifies no antenna output for this rule.
 
 Deck own: partial.
 
-- Output: licon.18. Source: sky130A/sections/contacts.drc:40.
+- Output: licon.18. Source: sky130A/sections/contacts.drc:52.
 
 Deck guidelines: none.
 
 All required layers: areaid.ce (81/2), licon1 (66/44), poly (66/20).
+
+### licon.19
+
+Entry: p034-licon_dotdash.csv:32.
+
+> poly of the HV varactor must not interact with licon
+
+Source: p034-licon_dotdash.csv, CSV record 32.
+
+Published flags: P.
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/own_test.py::test_licon19.
+
+Deck klayout_drc: none. Its limits: No implementation of the quoted
+predicate was found in the configured FEOL, BEOL and OFFGRID branches;
+SEAL and FLOATING_MET are off.
+
+Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
+do not implement this requirement.
+
+Deck own: full.
+
+- Output: licon.19. Source: sky130A/sections/contacts.drc:30.
+
+Deck guidelines: none.
+
+All required layers: licon1 (66/44), poly (66/20).
+
+All required device classes: HV varactor.
+
+Interpretation: HV is read as the HVT varactor: the pinned cap_var_hvt
+model and Magic varhvt class identify it; the drawn Var_channel is POLY
+AND TAP AND NWELL under HVTP.
 
 ### ct.1
 
@@ -9190,7 +9336,7 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: full.
 
-- Output: difftap.5. Source: sky130A/sections/implants.drc:66.
+- Output: difftap.5. Source: sky130A/sections/implants.drc:74.
 
 - Output: difftap.5. Source: sky130A/sections/magic_difftap.drc:17.
 
@@ -9495,6 +9641,84 @@ is conservatively bounded by that source reading. Figures in the
 errors.csv descriptions take precedence when reading this split; a
 table/source discrepancy remains explicit.
 
+### nsd.5a
+
+Entry: errors.csv:nsd.5a.
+
+> r464: 0.125 min. enclosure of n+ diff by nsdm
+
+Source: errors.csv, CSV records 466 (r464).
+
+Published figure: 0.125 µm.
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/own_test.py::test_npsd5a.
+
+Deck klayout_drc: none. Its limits: no implant enclosure check
+
+Deck magic_antenna: none. Its limits: This periphery-table reading
+identifies no antenna output for this rule.
+
+Deck own: full.
+
+- Output: n/psd.5a. Source: sky130A/sections/implants.drc:41.
+
+- Output: n/psd.9. Source: sky130A/sections/implants.drc:62.
+
+Reading detail: N+ split of n/psd.5a; missing implant uses n/psd.9.
+
+Deck guidelines: none.
+
+All required layers: diff (65/20), nsdm (93/44), psdm (94/20).
+
+Interpretation: Form of ledger entry p032-n_psd_dotdash.csv:5 (n/psd.5a).
+The errors.csv words above retain the individual layer and case; coverage
+is conservatively bounded by that source reading. Figures in the
+errors.csv descriptions take precedence when reading this split; a
+table/source discrepancy remains explicit.
+
+### nsd.5b
+
+Entry: errors.csv:nsd.5b.
+
+> r465: 0.125 min. enclosure of n+ tap in peri by nsdm
+
+Source: errors.csv, CSV records 467 (r465).
+
+Published figure: 0.125 µm.
+
+Published flags: P.
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/own_test.py::test_npsd5b.
+
+Deck klayout_drc: none. Its limits: no implant enclosure check
+
+Deck magic_antenna: none. Its limits: This periphery-table reading
+identifies no antenna output for this rule.
+
+Deck own: full.
+
+- Output: n/psd.5b. Source: sky130A/sections/implants.drc:44.
+
+- Output: n/psd.9. Source: sky130A/sections/implants.drc:62.
+
+Reading detail: N+ tap split of n/psd.5b; missing implant uses n/psd.9.
+
+Deck guidelines: none.
+
+All required layers: nsdm (93/44), psdm (94/20), tap (65/44).
+
+Interpretation: Form of ledger entry p032-n_psd_dotdash.csv:6 (n/psd.5b).
+The errors.csv words above retain the individual layer and case; coverage
+is conservatively bounded by that source reading. Figures in the
+errors.csv descriptions take precedence when reading this split; a
+table/source discrepancy remains explicit.
+
 ### nsd.7
 
 Entry: errors.csv:nsd.7.
@@ -9536,99 +9760,75 @@ table/source discrepancy remains explicit. Rechecked against the
 configured own deck: the source predicate and this individual implant
 split are covered in combination with the cited PDK outputs.
 
-### nsd.8
+### nsd.10a
 
-Entry: errors.csv:nsd.8.
+Entry: errors.csv:nsd.10a.
 
-> r467: nsdm must not overlap pdiff/ptap (source of extendedDrain fet
-> exempted)
+> r469: 0.265 min. area of nsdm
 
-Source: errors.csv, CSV records 469 (r467).
+Source: errors.csv, CSV records 471 (r469).
 
-Published flags: DE.
+Published figure: 0.265 µm².
 
-Evidence: source reading, medium confidence; followed up. Rule fixtures
-are referenced below.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
 
-Confidence: the vanishing diff follows from the cifinput recipes
+Fixture references: sky130A/own_test.py::test_npsd10a.
 
-Fixture references: sky130A/deck_feol_test.py::test_nsd8.
-
-Deck klayout_drc: partial. Its limits: nsdm AND psdm over diff only, not
-over tap
-
-- Output: nsdm_psdm_overlap. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:725.
-
-Reading detail: sky130A_mr.drc:726: nsdm_psdm_overlap ('nsdm overlaps psdm
-over active')
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
-Deck own: partial.
-
-- Output: n/psd.8. Source: sky130A/sections/implants.drc:15.
-
-Reading detail: The own deck checks double implant on both tap dopings,
-while KLayout checks overlap on diff.
-
-Reading detail: Fixture method OwnTest.test_npsd8 in sky130A/own_test.py.
-
-Deck guidelines: none.
-
-All required layers: nsdm (93/44), psdm (94/20).
-
-At least one of: diff (65/20), tap (65/44).
-
-Interpretation: Form of ledger entry p032-n_psd_dotdash.csv:9 (n/psd.8).
-The errors.csv words above retain the individual layer and case; coverage
-is conservatively bounded by that source reading. Figures in the
-errors.csv descriptions take precedence when reading this split; a
-table/source discrepancy remains explicit. Rechecked against the
-configured own deck: the source predicate and this individual implant
-split are covered in combination with the cited PDK outputs.
-
-### nsd.9
-
-Entry: errors.csv:nsd.9.
-
-> r468: ndiff/ntap (source of extendedDrain fet and gated_npn exempted)
-> must be enclosed by nsdmZENERID
-
-Source: errors.csv, CSV records 470 (r468).
-
-Published flags: DE.
-
-Evidence: source reading, medium confidence; followed up. Rule fixtures
-are referenced below.
-
-Confidence: follows from the cifinput recipes, not run
-
-Fixture references: sky130A/own_magic_nsd_test.py.
-
-Deck klayout_drc: none. Its limits: no implant-coverage check
+Deck klayout_drc: none. Its limits: no check
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
 Deck own: full.
 
-- Output: n/psd.9. Source: sky130A/sections/implants.drc:51.
+- Output: n/psd.10a. Source: sky130A/sections/implants.drc:103.
 
-Reading detail: The existing drawn-layer output covers N+ diffusion and
-tap; fixture sky130A/own_magic_nsd_test.py proves both without a duplicate
-marker.
+Reading detail: Published layer-specific alias of the tested n/psd output;
+no duplicate marker.
 
 Deck guidelines: none.
 
-All required layers: nsdm (93/44).
+All required layers: nsdm (93/44), psdm (94/20).
 
-All required areas: areaid.zer.
+Interpretation: Form of ledger entry p032-n_psd_dotdash.csv:11
+(n/psd.10a). The errors.csv words above retain the individual layer and
+case; coverage is conservatively bounded by that source reading. Figures
+in the errors.csv descriptions take precedence when reading this split; a
+table/source discrepancy remains explicit.
 
-At least one of: diff (65/20), tap (65/44).
+### nsd.11
 
-Interpretation: Form of ledger entry p032-n_psd_dotdash.csv:10 (n/psd.9).
+Entry: errors.csv:nsd.11.
+
+> r470: 0.265 min. area of nsdmHole
+
+Source: errors.csv, CSV records 472 (r470).
+
+Published figure: 0.265 µm².
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/own_test.py::test_npsd11.
+
+Deck klayout_drc: none. Its limits: no check
+
+Deck magic_antenna: none. Its limits: This periphery-table reading
+identifies no antenna output for this rule.
+
+Deck own: full.
+
+- Output: n/psd.11. Source: sky130A/sections/implants.drc:108.
+
+Reading detail: Published layer-specific alias of the tested n/psd output;
+no duplicate marker.
+
+Deck guidelines: none.
+
+All required layers: nsdm (93/44), psdm (94/20).
+
+Interpretation: Form of ledger entry p032-n_psd_dotdash.csv:13 (n/psd.11).
 The errors.csv words above retain the individual layer and case; coverage
 is conservatively bounded by that source reading. Figures in the
 errors.csv descriptions take precedence when reading this split; a
@@ -9780,6 +9980,84 @@ is conservatively bounded by that source reading. Figures in the
 errors.csv descriptions take precedence when reading this split; a
 table/source discrepancy remains explicit.
 
+### psd.5a
+
+Entry: errors.csv:psd.5a.
+
+> r480: 0.125 min. enclosure of p+ diff by psdm
+
+Source: errors.csv, CSV records 482 (r480).
+
+Published figure: 0.125 µm.
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/own_test.py::test_npsd5a.
+
+Deck klayout_drc: none. Its limits: no implant enclosure check
+
+Deck magic_antenna: none. Its limits: This periphery-table reading
+identifies no antenna output for this rule.
+
+Deck own: full.
+
+- Output: n/psd.5a. Source: sky130A/sections/implants.drc:41.
+
+- Output: n/psd.9. Source: sky130A/sections/implants.drc:62.
+
+Reading detail: P+ split of n/psd.5a; missing implant uses n/psd.9.
+
+Deck guidelines: none.
+
+All required layers: diff (65/20), nsdm (93/44), psdm (94/20).
+
+Interpretation: Form of ledger entry p032-n_psd_dotdash.csv:5 (n/psd.5a).
+The errors.csv words above retain the individual layer and case; coverage
+is conservatively bounded by that source reading. Figures in the
+errors.csv descriptions take precedence when reading this split; a
+table/source discrepancy remains explicit.
+
+### psd.5b
+
+Entry: errors.csv:psd.5b.
+
+> r481: 0.125 min. enclosure of p+ tap in peri by psdm
+
+Source: errors.csv, CSV records 483 (r481).
+
+Published figure: 0.125 µm.
+
+Published flags: P.
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/own_test.py::test_npsd5b.
+
+Deck klayout_drc: none. Its limits: no implant enclosure check
+
+Deck magic_antenna: none. Its limits: This periphery-table reading
+identifies no antenna output for this rule.
+
+Deck own: full.
+
+- Output: n/psd.5b. Source: sky130A/sections/implants.drc:44.
+
+- Output: n/psd.9. Source: sky130A/sections/implants.drc:62.
+
+Reading detail: P+ tap split of n/psd.5b; missing implant uses n/psd.9.
+
+Deck guidelines: none.
+
+All required layers: nsdm (93/44), psdm (94/20), tap (65/44).
+
+Interpretation: Form of ledger entry p032-n_psd_dotdash.csv:6 (n/psd.5b).
+The errors.csv words above retain the individual layer and case; coverage
+is conservatively bounded by that source reading. Figures in the
+errors.csv descriptions take precedence when reading this split; a
+table/source discrepancy remains explicit.
+
 ### psd.7
 
 Entry: errors.csv:psd.7.
@@ -9821,96 +10099,75 @@ table/source discrepancy remains explicit. Rechecked against the
 configured own deck: the source predicate and this individual implant
 split are covered in combination with the cited PDK outputs.
 
-### psd.8
+### psd.10b
 
-Entry: errors.csv:psd.8.
+Entry: errors.csv:psd.10b.
 
-> r483: psdm must not overlap ndiff/ntap (source of extendedDrain fet
-> exempted)
+> r485: 0.255 min. area of psdm
 
-Source: errors.csv, CSV records 485 (r483).
+Source: errors.csv, CSV records 487 (r485).
 
-Published flags: DE.
+Published figure: 0.255 µm².
 
-Evidence: source reading, medium confidence; followed up. Rule fixtures
-are referenced below.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
 
-Confidence: the vanishing diff follows from the cifinput recipes
+Fixture references: sky130A/own_test.py::test_npsd10b.
 
-Fixture references: sky130A/deck_feol_test.py::test_psd8.
-
-Deck klayout_drc: partial. Its limits: nsdm AND psdm over diff only, not
-over tap
-
-- Output: nsdm_psdm_overlap. Source:
-sky130A/libs.tech/klayout/drc/sky130A_mr.drc:725.
-
-Reading detail: sky130A_mr.drc:726: nsdm_psdm_overlap ('nsdm overlaps psdm
-over active')
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
-Deck own: none. Its limits: The own n/psd.8 output concerns NSDM over P+
-tap and does not contribute to this PSDM-only split. The PDK outputs cover
-opposite-doped diffusion and the reverse N-well tap case.
-
-Deck guidelines: none.
-
-All required layers: nsdm (93/44), psdm (94/20).
-
-At least one of: diff (65/20), tap (65/44).
-
-Interpretation: Form of ledger entry p032-n_psd_dotdash.csv:9 (n/psd.8).
-The errors.csv words above retain the individual layer and case; coverage
-is conservatively bounded by that source reading. Figures in the
-errors.csv descriptions take precedence when reading this split; a
-table/source discrepancy remains explicit. Rechecked against the
-configured own deck: the source predicate and this individual implant
-split are covered in combination with the cited PDK outputs. The former
-inherited NSDM-over-P+tap gap is outside this PSDM-only split; it is not
-retained as an unchecked case.
-
-### psd.9
-
-Entry: errors.csv:psd.9.
-
-> r484: pdiff/ptap (source of extendedDrain fet exempted) must be enclosed
-> by psdmZENERID
-
-Source: errors.csv, CSV records 486 (r484).
-
-Published flags: DE.
-
-Evidence: source reading, medium confidence; followed up. Rule fixtures
-are referenced below.
-
-Confidence: follows from the cifinput recipes, not run
-
-Fixture references: sky130A/own_magic_psd_test.py.
-
-Deck klayout_drc: none. Its limits: no implant-coverage check
+Deck klayout_drc: none. Its limits: no check
 
 Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
 Deck own: full.
 
-- Output: n/psd.9. Source: sky130A/sections/implants.drc:51.
+- Output: n/psd.10b. Source: sky130A/sections/implants.drc:105.
 
-Reading detail: The existing drawn-layer output covers P+ diffusion and
-tap; fixture sky130A/own_magic_psd_test.py proves both without a duplicate
-marker.
+Reading detail: Published layer-specific alias of the tested n/psd output;
+no duplicate marker.
 
 Deck guidelines: none.
 
-All required layers: psdm (94/20).
+All required layers: nsdm (93/44), psdm (94/20).
 
-All required areas: areaid.zer.
+Interpretation: Form of ledger entry p032-n_psd_dotdash.csv:12
+(n/psd.10b). The errors.csv words above retain the individual layer and
+case; coverage is conservatively bounded by that source reading. Figures
+in the errors.csv descriptions take precedence when reading this split; a
+table/source discrepancy remains explicit.
 
-At least one of: diff (65/20), tap (65/44).
+### psd.11
 
-Interpretation: Form of ledger entry p032-n_psd_dotdash.csv:10 (n/psd.9).
+Entry: errors.csv:psd.11.
+
+> r486: 0.265 min. area of psdmHole
+
+Source: errors.csv, CSV records 488 (r486).
+
+Published figure: 0.265 µm².
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/own_test.py::test_npsd11.
+
+Deck klayout_drc: none. Its limits: no check
+
+Deck magic_antenna: none. Its limits: This periphery-table reading
+identifies no antenna output for this rule.
+
+Deck own: full.
+
+- Output: n/psd.11. Source: sky130A/sections/implants.drc:108.
+
+Reading detail: Published layer-specific alias of the tested n/psd output;
+no duplicate marker.
+
+Deck guidelines: none.
+
+All required layers: nsdm (93/44), psdm (94/20).
+
+Interpretation: Form of ledger entry p032-n_psd_dotdash.csv:13 (n/psd.11).
 The errors.csv words above retain the individual layer and case; coverage
 is conservatively bounded by that source reading. Figures in the
 errors.csv descriptions take precedence when reading this split; a
@@ -10721,9 +10978,9 @@ requirement was identified in the configured magic_antenna code.
 
 Deck own: full.
 
-- Output: licon.1b. Source: sky130A/sections/contacts.drc:62.
+- Output: licon.1b. Source: sky130A/sections/contacts.drc:74.
 
-- Output: licon.1c. Source: sky130A/sections/contacts.drc:64.
+- Output: licon.1c. Source: sky130A/sections/contacts.drc:76.
 
 Deck guidelines: none.
 
@@ -11038,6 +11295,38 @@ errors.csv descriptions take precedence when reading this split; a
 table/source discrepancy remains explicit.
 
 Upstream findings: sky-klayout-vpp-li-spacing-overstrict.
+
+### li.4
+
+Entry: errors.csv:li.4.
+
+> r770: "licon1" in periphery must be enclosed by li1
+
+Source: errors.csv, CSV records 763 (r770).
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/own_test.py::test_li4.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck magic_antenna: none. Its limits: No implementation of this
+requirement was identified in the configured magic_antenna code.
+
+Deck own: full.
+
+- Output: licon.4. Source: sky130A/sections/contacts.drc:18.
+
+- Output: li.4. Source: sky130A/sections/contacts.drc:23.
+
+Reading detail: Absent LI is reported under licon.4; partial LI enclosure
+under li.4.
+
+Deck guidelines: none.
+
+All required layers: li1 (67/20), licon1 (66/44).
 
 ### li.5
 
@@ -13160,6 +13449,42 @@ All required device classes: sky130_fd_pr__nfet_g5v0d10v5.
 
 ### needs_annotations
 
+#### rpm.1b
+
+Entry: p029-rpm_dotdash.csv:3.
+
+> Min/Max prec_resistor width xhrpoly_0p35
+
+Source: p029-rpm_dotdash.csv, CSV record 3.
+
+Published figure: 0.350 µm.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No resistor width check
+
+Deck magic_antenna: none. Its limits: This periphery-table reading
+identifies no antenna output for this rule.
+
+Deck own: partial.
+
+- Output: rpm.1b. Source: sky130A/sections/resistors.drc:32.
+
+- Output: rpm.1b. Source: sky130A/sections/resistors.drc:34.
+
+Reading detail: Fixture method OwnTest.test_rpm1b in sky130A/own_test.py.
+
+Deck guidelines: none.
+
+Case remaining_geometry (needs_annotations): A strip at or above 0.520 um
+cannot be assigned to the 0.350 um variant rather than the next 0.690 um
+variant from drawn geometry alone; the intended resistor class is needed.
+
+All required device classes: sky130_fd_pr__res_high_po_0p35.
+
+Upstream findings: sky-magic-rpm-name.
+
 #### hvnwell.8
 
 Entry: p047-hvnwell_dotdash.csv:2.
@@ -13203,7 +13528,7 @@ Case unchecked_scope (needs_annotations): The rule applies only to wells
 on different electrical nets; drawn N-well and HVI shapes do not identify
 net equality.
 
-All required layers: nwell (64/20).
+All required layers: nwell (64/20), hvi (75/20).
 
 Interpretation: Magic sky130A.tech:1670-1675 and 4202-4205 derived MV
 N-well from HVI-selected MV diffusion and checked 2.000 um to LV or MV
@@ -13999,7 +14324,7 @@ identifies no antenna output for this rule.
 
 Deck own: partial.
 
-- Output: x.3. Source: sky130A/sections/geometry.drc:43.
+- Output: x.3. Source: sky130A/sections/geometry.drc:55.
 
 - Output: x.3a. Source: sky130A/sections/magic_x.drc:57.
 
@@ -14078,6 +14403,8 @@ tap:boundary (65/60), tap:label (65/5), target (76/44), text (83/44), tunm
 (71/44), via4:boundary (71/60), via:boundary (68/60).
 
 Interpretation: Judged as x.3a.
+
+Upstream findings: sky-klayout-angles.
 
 #### poly.X.1
 
@@ -14789,84 +15116,6 @@ only drawn gate L >= 0.150 um and W >= 0.420 um (standard), 0.360 um
 difftap.2/.2b meet or exceed those minima. Magic did not check the
 unpublished MRGA list.
 
-#### rpm.1b
-
-Entry: p029-rpm_dotdash.csv:3.
-
-> Min/Max prec_resistor width xhrpoly_0p35
-
-Source: p029-rpm_dotdash.csv, CSV record 3.
-
-Published figure: 0.350 µm.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No resistor width check
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
-Deck own: partial.
-
-- Output: rpm.1b. Source: sky130A/sections/resistors.drc:32.
-
-- Output: rpm.1b. Source: sky130A/sections/resistors.drc:34.
-
-Reading detail: Fixture method OwnTest.test_rpm1b in sky130A/own_test.py.
-
-Deck guidelines: none.
-
-Case remaining_geometry (not_coded): A strip at or above 0.520 um cannot
-be assigned to the 0.350 um variant rather than the next 0.690 um variant
-from drawn geometry alone.
-
-All required device classes: sky130_fd_pr__res_high_po_0p35.
-
-Upstream findings: sky-magic-rpm-name.
-
-#### n/psd.6
-
-Entry: p032-n_psd_dotdash.csv:7.
-
-> Enclosure of diff/tap butting edge by nsdm (psdm)
-
-Source: p032-n_psd_dotdash.csv, CSV record 7.
-
-Published figure: 0.000 µm.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: errors.csv gives no check for it; read as "each implant covers
-its diff or tap up to the butting edge"
-
-Deck klayout_drc: none. Its limits: no check
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
-Deck own: partial.
-
-- Output: n/psd.9. Source: sky130A/sections/implants.drc:54.
-
-- Output: n/psd.6. Source: sky130A/sections/implants.drc:90.
-
-Reading detail: The drawn implants must reach each diff/tap butt. Both
-opposite-doped well contexts and the same-doped UHVI context have breaking
-and meeting fixtures.
-
-Deck guidelines: none.
-
-Case remaining_geometry (not_coded): Named exemptions and typing contexts
-not isolated by the current fixtures
-
-All of these groups must hold, each with at least one option:
-
-Group 1, at least one of: diff (65/20), tap (65/44).
-
-Group 2, at least one of: nsdm (93/44), psdm (94/20).
-
 #### n/psd.9
 
 Entry: p032-n_psd_dotdash.csv:10.
@@ -14881,10 +15130,12 @@ Source: p032-n_psd_dotdash.csv, CSV record 10.
 
 Published flags: DE.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
 Confidence: follows from the cifinput recipes, not run
+
+Fixture references: sky130A/own_test.py::test_npsd9.
 
 Deck klayout_drc: none. Its limits: no implant-coverage check
 
@@ -14893,20 +15144,25 @@ identifies no antenna output for this rule.
 
 Deck own: partial.
 
-- Output: n/psd.9. Source: sky130A/sections/implants.drc:54.
+- Output: n/psd.9. Source: sky130A/sections/implants.drc:62.
 
-Reading detail: Drawn implants cover N+ diffusion, P+ diffusion in nwell,
-N+ tap in nwell and P+ tap outside nwell; fixture OwnTest.test_npsd9.
+Reading detail: Drawn implants cover both diff and tap dopings; named seal
+and gated-NPN cells are exempt. Fixtures OwnTest.test_npsd9 and
+test_npsd9_named_exemptions.
 
 Deck guidelines: none.
 
-Case remaining_geometry (not_coded): Named diffusion exemptions and other
-active-typing contexts
+Case die_ring_scope (not_coded): A qualifying diffusion ring is 0.300 um
+wide with total length over 1000 um. The deck does not yet identify a
+closed constant-width ring and sum its centerline; the geometry can be in
+the input GDS.
 
 At least one of: diff (65/20), tap (65/44).
 
 Exemption contexts: advSeal_6um* or cuPillarAdvSeal_6um* cells, wide die
-rings and gated_npn, inside areaid.zer.
+rings and gated_npn, The source of an extendedDrain FET is exempt
+(errors.csv r468/r484); device-class selection is not implemented., inside
+areaid.zer.
 
 #### licon.11a
 
@@ -15112,6 +15368,119 @@ All required layers: areaid.ce (81/2).
 
 At least one of: diff (65/20), tap (65/44), poly (66/20).
 
+#### nsd.8
+
+Entry: errors.csv:nsd.8.
+
+> r467: nsdm must not overlap pdiff/ptap (source of extendedDrain fet
+> exempted)
+
+Source: errors.csv, CSV records 469 (r467).
+
+Published flags: DE.
+
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
+
+Confidence: the vanishing diff follows from the cifinput recipes
+
+Fixture references: sky130A/deck_feol_test.py::test_nsd8.
+
+Deck klayout_drc: partial. Its limits: nsdm AND psdm over diff only, not
+over tap
+
+- Output: nsdm_psdm_overlap. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:725.
+
+Reading detail: sky130A_mr.drc:726: nsdm_psdm_overlap ('nsdm overlaps psdm
+over active')
+
+Deck magic_antenna: none. Its limits: This periphery-table reading
+identifies no antenna output for this rule.
+
+Deck own: partial.
+
+- Output: n/psd.8. Source: sky130A/sections/implants.drc:15.
+
+Reading detail: The own deck checks double implant on both tap dopings,
+while KLayout checks overlap on diff.
+
+Reading detail: Fixture method OwnTest.test_npsd8 in sky130A/own_test.py.
+
+Deck guidelines: none.
+
+Case extended_drain_source (not_coded): The named source of an
+extendedDrain FET is exempt, but the configured decks do not identify that
+source and suppress this output.
+
+All required layers: nsdm (93/44), psdm (94/20).
+
+At least one of: diff (65/20), tap (65/44).
+
+Exemption contexts: The source of an extendedDrain FET is exempt; the
+source geometry is not selected by the configured decks..
+
+Interpretation: Form of ledger entry p032-n_psd_dotdash.csv:9 (n/psd.8).
+The errors.csv words above retain the individual layer and case; coverage
+is conservatively bounded by that source reading. Figures in the
+errors.csv descriptions take precedence when reading this split; a
+table/source discrepancy remains explicit. Rechecked against the
+configured own deck: the source predicate and this individual implant
+split are covered in combination with the cited PDK outputs.
+
+#### nsd.9
+
+Entry: errors.csv:nsd.9.
+
+> r468: ndiff/ntap (source of extendedDrain fet and gated_npn exempted)
+> must be enclosed by nsdmZENERID
+
+Source: errors.csv, CSV records 470 (r468).
+
+Published flags: DE.
+
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
+
+Confidence: follows from the cifinput recipes, not run
+
+Fixture references: sky130A/own_magic_nsd_test.py.
+
+Deck klayout_drc: none. Its limits: no implant-coverage check
+
+Deck magic_antenna: none. Its limits: This periphery-table reading
+identifies no antenna output for this rule.
+
+Deck own: partial. Its limits: The extendedDrain FET source exemption is
+not selected by this geometric output.
+
+- Output: n/psd.9. Source: sky130A/sections/implants.drc:62.
+
+Reading detail: The existing drawn-layer output covers N+ diffusion and
+tap; fixture sky130A/own_magic_nsd_test.py proves both without a duplicate
+marker.
+
+Deck guidelines: none.
+
+Case extended_drain_source (not_coded): The named source of an
+extendedDrain FET is exempt, but the configured decks do not identify that
+source and suppress this output.
+
+All required layers: nsdm (93/44).
+
+All required areas: areaid.zer.
+
+At least one of: diff (65/20), tap (65/44).
+
+Exemption contexts: The source of an extendedDrain FET is exempt; the
+source geometry is not selected by the configured decks..
+
+Interpretation: Form of ledger entry p032-n_psd_dotdash.csv:10 (n/psd.9).
+The errors.csv words above retain the individual layer and case; coverage
+is conservatively bounded by that source reading. Figures in the
+errors.csv descriptions take precedence when reading this split; a
+table/source discrepancy remains explicit.
+
 #### nsd.c1a
 
 Entry: errors.csv:nsd.c1a.
@@ -15173,6 +15542,116 @@ checked in every case: generic width is 0.29 um and the 0.38 um spacing
 check is restricted to parallel edge pairs.
 
 All required layers: nsdm (93/44), areaid.ce (81/2).
+
+#### psd.8
+
+Entry: errors.csv:psd.8.
+
+> r483: psdm must not overlap ndiff/ntap (source of extendedDrain fet
+> exempted)
+
+Source: errors.csv, CSV records 485 (r483).
+
+Published flags: DE.
+
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
+
+Confidence: the vanishing diff follows from the cifinput recipes
+
+Fixture references: sky130A/deck_feol_test.py::test_psd8.
+
+Deck klayout_drc: partial. Its limits: nsdm AND psdm over diff only, not
+over tap
+
+- Output: nsdm_psdm_overlap. Source:
+sky130A/libs.tech/klayout/drc/sky130A_mr.drc:725.
+
+Reading detail: sky130A_mr.drc:726: nsdm_psdm_overlap ('nsdm overlaps psdm
+over active')
+
+Deck magic_antenna: none. Its limits: This periphery-table reading
+identifies no antenna output for this rule.
+
+Deck own: none. Its limits: The own n/psd.8 output concerns NSDM over P+
+tap and does not contribute to this PSDM-only split. The PDK outputs cover
+opposite-doped diffusion and the reverse N-well tap case.
+
+Deck guidelines: none.
+
+Case extended_drain_source (not_coded): The named source of an
+extendedDrain FET is exempt, but the configured decks do not identify that
+source and suppress this output.
+
+All required layers: nsdm (93/44), psdm (94/20).
+
+At least one of: diff (65/20), tap (65/44).
+
+Exemption contexts: The source of an extendedDrain FET is exempt; the
+source geometry is not selected by the configured decks..
+
+Interpretation: Form of ledger entry p032-n_psd_dotdash.csv:9 (n/psd.8).
+The errors.csv words above retain the individual layer and case; coverage
+is conservatively bounded by that source reading. Figures in the
+errors.csv descriptions take precedence when reading this split; a
+table/source discrepancy remains explicit. Rechecked against the
+configured own deck: the source predicate and this individual implant
+split are covered in combination with the cited PDK outputs. The former
+inherited NSDM-over-P+tap gap is outside this PSDM-only split; it is not
+retained as an unchecked case.
+
+#### psd.9
+
+Entry: errors.csv:psd.9.
+
+> r484: pdiff/ptap (source of extendedDrain fet exempted) must be enclosed
+> by psdmZENERID
+
+Source: errors.csv, CSV records 486 (r484).
+
+Published flags: DE.
+
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
+
+Confidence: follows from the cifinput recipes, not run
+
+Fixture references: sky130A/own_magic_psd_test.py.
+
+Deck klayout_drc: none. Its limits: no implant-coverage check
+
+Deck magic_antenna: none. Its limits: This periphery-table reading
+identifies no antenna output for this rule.
+
+Deck own: partial. Its limits: The extendedDrain FET source exemption is
+not selected by this geometric output.
+
+- Output: n/psd.9. Source: sky130A/sections/implants.drc:62.
+
+Reading detail: The existing drawn-layer output covers P+ diffusion and
+tap; fixture sky130A/own_magic_psd_test.py proves both without a duplicate
+marker.
+
+Deck guidelines: none.
+
+Case extended_drain_source (not_coded): The named source of an
+extendedDrain FET is exempt, but the configured decks do not identify that
+source and suppress this output.
+
+All required layers: psdm (94/20).
+
+All required areas: areaid.zer.
+
+At least one of: diff (65/20), tap (65/44).
+
+Exemption contexts: The source of an extendedDrain FET is exempt; the
+source geometry is not selected by the configured decks..
+
+Interpretation: Form of ledger entry p032-n_psd_dotdash.csv:10 (n/psd.9).
+The errors.csv words above retain the individual layer and case; coverage
+is conservatively bounded by that source reading. Figures in the
+errors.csv descriptions take precedence when reading this split; a
+table/source discrepancy remains explicit.
 
 #### psd.c1a
 
@@ -29438,37 +29917,6 @@ At least one of: cmm1 (36/0), cmm2 (41/0), cp1m (28/0), cviam (40/0), rdl
 Interpretation: Value 0.001 um (the manual prints mm). KLayout checks
 drawn met1/via/met2 on 0.005 um under x.1b.
 
-#### x.2a
-
-Entry: p018-x_dotdash.csv:8.
-
-> Analog circuits identified by :drc_tag:`areaid.analog` to use
-> rectangular diff and tap geometries only; that are not to be merged into
-> more complex shapes (T's or L's)
-
-Source: p018-x_dotdash.csv, CSV record 8.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No implementation of the quoted
-predicate was found in the configured FEOL, BEOL and OFFGRID branches;
-SEAL and FLOATING_MET are off.
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
-Deck own: none.
-
-Deck guidelines: none.
-
-Case remaining_geometry (not_coded): The configured decks do not code this
-requirement.
-
-All required layers: diff (65/20), tap (65/44).
-
-All required areas: areaid.analog.
-
 #### x.9
 
 Entry: p018-x_dotdash.csv:17.
@@ -29545,100 +29993,6 @@ clicm1:mask_drop (106/42), clvtnm:mask_add (25/43), clvtnm:mask_drop
 (33/42), cpsdm:mask_add (31/21), cpsdm:mask_drop (31/22).
 
 Exemption contexts: PMM/PDMM inside areaid.sl.
-
-#### x.11
-
-Entry: p018-x_dotdash.csv:20.
-
-> Metal fuses are drawn in met2
-
-Source: p018-x_dotdash.csv, CSV record 20.
-
-Published figure: N/A N/A.
-
-Published flags: LVS.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No implementation of the quoted
-predicate was found in the configured FEOL, BEOL and OFFGRID branches;
-SEAL and FLOATING_MET are off.
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
-Deck own: none.
-
-Deck guidelines: none.
-
-Case layer_usage (not_coded): The quoted restriction of metal fuses to the
-named metal layer is a layer-usage predicate. No configured deck checks
-it; the LVS flag does not turn it into a schematic comparison.
-
-All required layers: met2 (69/20).
-
-#### x.11
-
-Entry: p018-x_dotdash.csv:21.
-
-> Metal fuses are drawn in met3
-
-Source: p018-x_dotdash.csv, CSV record 21.
-
-Published figure: N/A N/A.
-
-Published flags: LVS.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No implementation of the quoted
-predicate was found in the configured FEOL, BEOL and OFFGRID branches;
-SEAL and FLOATING_MET are off.
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
-Deck own: none.
-
-Deck guidelines: none.
-
-Case layer_usage (not_coded): The quoted restriction of metal fuses to the
-named metal layer is a layer-usage predicate. No configured deck checks
-it; the LVS flag does not turn it into a schematic comparison.
-
-All required layers: met3 (70/20).
-
-#### x.11
-
-Entry: p018-x_dotdash.csv:22.
-
-> Metal fuses are drawn in met4
-
-Source: p018-x_dotdash.csv, CSV record 22.
-
-Published flags: LVS.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No implementation of the quoted
-predicate was found in the configured FEOL, BEOL and OFFGRID branches;
-SEAL and FLOATING_MET are off.
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
-Deck own: none.
-
-Deck guidelines: none.
-
-Case layer_usage (not_coded): The quoted restriction of metal fuses to the
-named metal layer is a layer-usage predicate. No configured deck checks
-it; the LVS flag does not turn it into a schematic comparison.
-
-All required layers: met4 (71/20).
 
 #### x.15a
 
@@ -30713,10 +31067,13 @@ Deck own: none.
 
 Deck guidelines: none.
 
-Case remaining_geometry (not_coded): The configured decks do not code this
-requirement.
+Case requirement (not_coded): RF device identity and the Table H5
+dimensions or adjacency are not checked. Pinned sky130_fd_pr RF cells can
+instantiate this geometry.
 
 All required layers: diff (65/20).
+
+All required device classes: RF FET in Table H5.
 
 #### tunm.3
 
@@ -30981,10 +31338,13 @@ Deck own: none.
 
 Deck guidelines: none.
 
-Case remaining_geometry (not_coded): The configured decks do not code this
-requirement.
+Case requirement (not_coded): RF device identity and the Table H5
+dimensions or adjacency are not checked. Pinned sky130_fd_pr RF cells can
+instantiate this geometry.
 
 All required layers: poly (66/20).
+
+All required device classes: RF FET in Table H5.
 
 #### rpm.1c
 
@@ -31534,35 +31894,6 @@ Case requirement (not_coded): No configured deck implements: Min/Max
 enclosure of tap by nwell inside photoDiode
 
 All required device classes: sky130_fd_pr__photodiode.
-
-#### licon.19
-
-Entry: p034-licon_dotdash.csv:32.
-
-> poly of the HV varactor must not interact with licon
-
-Source: p034-licon_dotdash.csv, CSV record 32.
-
-Published flags: P.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No implementation of the quoted
-predicate was found in the configured FEOL, BEOL and OFFGRID branches;
-SEAL and FLOATING_MET are off.
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
-Deck own: none.
-
-Deck guidelines: none.
-
-Case remaining_geometry (not_coded): The configured decks do not code this
-requirement.
-
-All required layers: licon1 (66/44), poly (66/20).
 
 #### vpp.1
 
@@ -35130,17 +35461,21 @@ was identified in the configured klayout_drc code.
 Deck magic_antenna: none. Its limits: No implementation of this
 requirement was identified in the configured magic_antenna code.
 
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
+Deck own: none. Its limits: No check selects the texted UHV dnw-psub diode
+and compares its DNWELL against areaid.lvt.
 
 Deck guidelines: none.
 
-Case requirement (not_coded): The words define a Boolean containment,
-straddle or layer-prohibition predicate; no numeric figure is needed. No
-configured deck implements this predicate, including its quoted
-exemptions.
+Case requirement (not_coded): The diode text and DNWELL to areaid.lvt
+enclosure are not checked; the marker is 81/108 in this PDK variant.
 
-All required areas: areaid.low_vt.
+All required layers: dnwell (64/18).
+
+All required device classes: UHV dnw-psub diode.
+
+Interpretation: Table F2a areaid.low_vt is the pinned areaid.lvt drawing
+purpose (81/108); absence of the named diode from a library is not
+inapplicability.
 
 #### ulvt-.2
 
@@ -35936,143 +36271,6 @@ is conservatively bounded by that source reading. Figures in the
 errors.csv descriptions take precedence when reading this split; a
 table/source discrepancy remains explicit.
 
-#### nsd.5a
-
-Entry: errors.csv:nsd.5a.
-
-> r464: 0.125 min. enclosure of n+ diff by nsdm
-
-Source: errors.csv, CSV records 466 (r464).
-
-Published figure: 0.125 µm.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: no implant enclosure check
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case remaining_geometry (not_coded): Drawn nsdm/psdm enclosure of diff by
-0.125 um
-
-All required layers: diff (65/20), nsdm (93/44), psdm (94/20).
-
-Interpretation: Form of ledger entry p032-n_psd_dotdash.csv:5 (n/psd.5a).
-The errors.csv words above retain the individual layer and case; coverage
-is conservatively bounded by that source reading. Figures in the
-errors.csv descriptions take precedence when reading this split; a
-table/source discrepancy remains explicit.
-
-#### nsd.5b
-
-Entry: errors.csv:nsd.5b.
-
-> r465: 0.125 min. enclosure of n+ tap in peri by nsdm
-
-Source: errors.csv, CSV records 467 (r465).
-
-Published figure: 0.125 µm.
-
-Published flags: P.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: no implant enclosure check
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case remaining_geometry (not_coded): Drawn nsdm/psdm enclosure of tap by
-0.125 um
-
-All required layers: nsdm (93/44), psdm (94/20), tap (65/44).
-
-Interpretation: Form of ledger entry p032-n_psd_dotdash.csv:6 (n/psd.5b).
-The errors.csv words above retain the individual layer and case; coverage
-is conservatively bounded by that source reading. Figures in the
-errors.csv descriptions take precedence when reading this split; a
-table/source discrepancy remains explicit.
-
-#### nsd.10a
-
-Entry: errors.csv:nsd.10a.
-
-> r469: 0.265 min. area of nsdm
-
-Source: errors.csv, CSV records 471 (r469).
-
-Published figure: 0.265 µm².
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: no check
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case remaining_geometry (not_coded): Drawn nsdm area (0.265 um^2)
-
-All required layers: nsdm (93/44), psdm (94/20).
-
-Interpretation: Form of ledger entry p032-n_psd_dotdash.csv:11
-(n/psd.10a). The errors.csv words above retain the individual layer and
-case; coverage is conservatively bounded by that source reading. Figures
-in the errors.csv descriptions take precedence when reading this split; a
-table/source discrepancy remains explicit.
-
-#### nsd.11
-
-Entry: errors.csv:nsd.11.
-
-> r470: 0.265 min. area of nsdmHole
-
-Source: errors.csv, CSV records 472 (r470).
-
-Published figure: 0.265 µm².
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: no check
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case remaining_geometry (not_coded): Area of holes in nsdm/psdm (0.265
-um^2)
-
-All required layers: nsdm (93/44), psdm (94/20).
-
-Interpretation: Form of ledger entry p032-n_psd_dotdash.csv:13 (n/psd.11).
-The errors.csv words above retain the individual layer and case; coverage
-is conservatively bounded by that source reading. Figures in the
-errors.csv descriptions take precedence when reading this split; a
-table/source discrepancy remains explicit.
-
 #### nsd.c5a
 
 Entry: errors.csv:nsd.c5a.
@@ -36100,143 +36298,6 @@ these core-area cases and figures was found; the source reading below
 records any generic stricter subchecks.
 
 All required layers: nsdm (93/44), tap (65/44), areaid.ce (81/2).
-
-#### psd.5a
-
-Entry: errors.csv:psd.5a.
-
-> r480: 0.125 min. enclosure of p+ diff by psdm
-
-Source: errors.csv, CSV records 482 (r480).
-
-Published figure: 0.125 µm.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: no implant enclosure check
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case remaining_geometry (not_coded): Drawn nsdm/psdm enclosure of diff by
-0.125 um
-
-All required layers: diff (65/20), nsdm (93/44), psdm (94/20).
-
-Interpretation: Form of ledger entry p032-n_psd_dotdash.csv:5 (n/psd.5a).
-The errors.csv words above retain the individual layer and case; coverage
-is conservatively bounded by that source reading. Figures in the
-errors.csv descriptions take precedence when reading this split; a
-table/source discrepancy remains explicit.
-
-#### psd.5b
-
-Entry: errors.csv:psd.5b.
-
-> r481: 0.125 min. enclosure of p+ tap in peri by psdm
-
-Source: errors.csv, CSV records 483 (r481).
-
-Published figure: 0.125 µm.
-
-Published flags: P.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: no implant enclosure check
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case remaining_geometry (not_coded): Drawn nsdm/psdm enclosure of tap by
-0.125 um
-
-All required layers: nsdm (93/44), psdm (94/20), tap (65/44).
-
-Interpretation: Form of ledger entry p032-n_psd_dotdash.csv:6 (n/psd.5b).
-The errors.csv words above retain the individual layer and case; coverage
-is conservatively bounded by that source reading. Figures in the
-errors.csv descriptions take precedence when reading this split; a
-table/source discrepancy remains explicit.
-
-#### psd.10b
-
-Entry: errors.csv:psd.10b.
-
-> r485: 0.255 min. area of psdm
-
-Source: errors.csv, CSV records 487 (r485).
-
-Published figure: 0.255 µm².
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: no check
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case remaining_geometry (not_coded): Drawn psdm area (0.255 um^2)
-
-All required layers: nsdm (93/44), psdm (94/20).
-
-Interpretation: Form of ledger entry p032-n_psd_dotdash.csv:12
-(n/psd.10b). The errors.csv words above retain the individual layer and
-case; coverage is conservatively bounded by that source reading. Figures
-in the errors.csv descriptions take precedence when reading this split; a
-table/source discrepancy remains explicit.
-
-#### psd.11
-
-Entry: errors.csv:psd.11.
-
-> r486: 0.265 min. area of psdmHole
-
-Source: errors.csv, CSV records 488 (r486).
-
-Published figure: 0.265 µm².
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: no check
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case remaining_geometry (not_coded): Area of holes in nsdm/psdm (0.265
-um^2)
-
-All required layers: nsdm (93/44), psdm (94/20).
-
-Interpretation: Form of ledger entry p032-n_psd_dotdash.csv:13 (n/psd.11).
-The errors.csv words above retain the individual layer and case; coverage
-is conservatively bounded by that source reading. Figures in the
-errors.csv descriptions take precedence when reading this split; a
-table/source discrepancy remains explicit.
 
 #### psd.c5b
 
@@ -36445,48 +36506,25 @@ SEAL and FLOATING_MET are off.
 Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
 do not implement this requirement.
 
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
+Deck own: none. Its limits: RF FET device identity and the per-cell
+diffusion dimensions are not checked; the pinned sky130_fd_pr library
+contains RF FET cells.
 
 Deck guidelines: none.
 
-Case remaining_geometry (not_coded): The configured decks do not code this
-requirement.
+Case requirement (not_coded): RF device identity and the Table H5
+dimensions or adjacency are not checked. Pinned sky130_fd_pr RF cells can
+instantiate this geometry.
 
 All required layers: diff (65/20), tap (65/44).
+
+All required device classes: sky130rf_*_cell RF FET.
 
 Interpretation: Form of ledger entry p026-difftap_dotdash.csv:16
 (difftap.13). The errors.csv words above retain the individual layer and
 case; coverage is conservatively bounded by that source reading. Figures
 in the errors.csv descriptions take precedence when reading this split; a
 table/source discrepancy remains explicit.
-
-#### li.4
-
-Entry: errors.csv:li.4.
-
-> r770: "licon1" in periphery must be enclosed by li1
-
-Source: errors.csv, CSV records 763 (r770).
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case requirement (not_coded): No configured deck implements: r770:
-"licon1" in periphery must be enclosed by li1
-
-All required layers: li1 (67/20), licon1 (66/44).
 
 #### ct.c1
 
@@ -45714,6 +45752,70 @@ also requires an lv_net tag on Li; no configured deck checks that
 addition.
 
 ## not_applicable
+
+### x.11
+
+Entry: p018-x_dotdash.csv:20.
+
+> Metal fuses are drawn in met2
+
+Source: p018-x_dotdash.csv, CSV record 20.
+
+Published figure: N/A N/A.
+
+Published flags: LVS.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No implementation of the quoted
+predicate was found in the configured FEOL, BEOL and OFFGRID branches;
+SEAL and FLOATING_MET are off.
+
+Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
+do not implement this requirement.
+
+Deck own: not_applicable.
+
+Deck guidelines: none.
+
+Variant: The pinned five-metal flow maps fuse:dg to met4.fuse (71/17), not
+met2. This row is for another process flow; no met2 fuse identifier exists
+in sky130A.
+
+All required layers: met2 (69/20).
+
+### x.11
+
+Entry: p018-x_dotdash.csv:21.
+
+> Metal fuses are drawn in met3
+
+Source: p018-x_dotdash.csv, CSV record 21.
+
+Published figure: N/A N/A.
+
+Published flags: LVS.
+
+Evidence: source reading, high confidence; followed up. No rule fixtures
+confirm this verdict.
+
+Deck klayout_drc: none. Its limits: No implementation of the quoted
+predicate was found in the configured FEOL, BEOL and OFFGRID branches;
+SEAL and FLOATING_MET are off.
+
+Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
+do not implement this requirement.
+
+Deck own: not_applicable.
+
+Deck guidelines: none.
+
+Variant: The pinned five-metal flow maps fuse:dg to met4.fuse (71/17), not
+met3. This row is for another process flow; no met3 fuse identifier exists
+in sky130A.
+
+All required layers: met3 (70/20).
 
 ### ct.irdrop.1
 

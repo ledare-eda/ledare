@@ -345,6 +345,12 @@ findings {
   markers: "edge: (7.19,7.185;7.19,2.56)"
 }
 findings {
+  cell: "sky130_fd_pr__rf_npn_11v0_W1p00L1p00"
+  rule: "n/psd.9"
+  explanation: "The drawn central active rectangle lacks its corresponding implant. This RF NPN cell is not the manual's named gated_npn exemption, s8rf_npn_1x1_2p0_HV."
+  markers: "polygon: (2.56,2.56;2.56,7.185;7.19,7.185;7.19,2.56)"
+}
+findings {
   cell: "sky130_fd_pr__rf_nfet_20v0_nvt_withptap_iso"
   rule: "nwell.4"
   explanation: "The drawn N-well in this isolated physical cell has no licon on a tap. The published UHVI exemption does not apply."

@@ -317,6 +317,78 @@ def licon_support(missing: str = "") -> gdstk.Cell:
     return cell
 
 
+def partial_li_contact(*, partial: bool, core: bool = False) -> gdstk.Cell:
+    """A poly cut with LI short of its right edge by one grid step."""
+    cell = licon_support()
+    if partial:
+        cell.remove(
+            *(p for p in cell.polygons if (p.layer, p.datatype) == LAYERS["li"])
+        )
+        box(cell, "li", (-0.08, -0.08, 0.165, 0.25))
+    if core:
+        box(cell, "areaid_core", (-1, -1, 2, 2))
+    return cell
+
+
+def analog_active(
+    kind: str, *, bent: bool, marker: str = "cover", butted: bool = False
+) -> gdstk.Cell:
+    """A single analog active rectangle or an L made of two rectangles."""
+    cell = gdstk.Cell("analog_active")
+    box(cell, kind, (0, 0, 2, 1))
+    if bent:
+        box(cell, "tap" if butted else kind, (0, 1 if butted else 0, 1, 2))
+    box(
+        cell,
+        "nsdm" if kind == "diff" else "psdm",
+        (-0.125, -0.125, 2.125, 1 if butted else 2.125),
+    )
+    if butted:
+        box(cell, "psdm", (-0.125, 1, 1.125, 2.125))
+    if marker != "none":
+        bounds = (1.5, -0.5, 2.5, 2.5) if marker == "edge" else (-0.5, -0.5, 2.5, 2.5)
+        cell.add(gdstk.rectangle(bounds[:2], bounds[2:], layer=81, datatype=79))
+    if kind == "diff":
+        support_tap(cell, -3, -3, False)
+    else:
+        tap_contact(cell, 1.5, 0.4)
+    return cell
+
+
+def fuse_on_m4(*, outside: bool, metal: bool = True) -> gdstk.Cell:
+    """A met4 fuse identifier, contained or protruding by one grid step."""
+    cell = gdstk.Cell("fuse_on_m4")
+    if metal:
+        box(cell, "m4", (0, 0, 2, 8))
+    cell.add(
+        gdstk.rectangle(
+            (0.6, 0.4),
+            (2.005 if outside else 1.4, 7.6),
+            layer=71,
+            datatype=17,
+        )
+    )
+    return cell
+
+
+def hvt_varactor_contact(*, overlap: bool) -> gdstk.Cell:
+    """HVT varactor poly with a contact on or away from its poly tail."""
+    cell = gdstk.Cell("hvt_varactor_contact")
+    box(cell, "well", (0, 0, 5, 5))
+    box(cell, "tap", (1, 1, 3, 3))
+    box(cell, "nsdm", (0.875, 0.875, 3.125, 3.125))
+    box(cell, "poly", (1.8, 0.5, 2.1, 3.5))
+    box(cell, "hvtp", (1.5, 0.7, 2.3, 3.3))
+    tap_contact(cell, 1.2, 1.4)
+    x = 1.865 if overlap else 3.5
+    box(cell, "licon", (x, 0.6, x + 0.17, 0.77))
+    box(cell, "li", (x - 0.08, 0.52, x + 0.25, 0.85))
+    if not overlap:
+        box(cell, "poly", (x - 0.08, 0.52, x + 0.25, 0.85))
+    box(cell, "npc", (x - 0.10, 0.50, x + 0.27, 0.87))
+    return cell
+
+
 def npc_poly_contact(enclosure: float | None, core: bool = False) -> gdstk.Cell:
     """A square poly contact whose NPC margin can be absent or short."""
     cell = gdstk.Cell("npc_poly_contact")
@@ -472,15 +544,38 @@ def implant_margin(
     return cell
 
 
-def butt_implants(short: bool, offset: float = 0) -> gdstk.Cell:
+def butt_implants(
+    short: bool,
+    offset: float = 0,
+    *,
+    inside_well: bool = False,
+    half: bool = False,
+    n_margin: float = 0.125,
+) -> gdstk.Cell:
     """N+ diffusion and P+ tap meet where their implants should meet."""
     cell = gdstk.Cell("butt_implants")
     box(cell, "diff", (0, 0, 1, 1))
     box(cell, "tap", (1, 0, 2, 1 + offset))
-    box(cell, "nsdm", (-0.125, -0.125, 0.995 if short else 1, 1.125))
-    box(cell, "psdm", (1, -0.125, 2.125, 1.125 + offset))
+    n_layer = "psdm" if inside_well else "nsdm"
+    if half:
+        box(cell, n_layer, (-n_margin, -0.125, 1, 0.5))
+        box(cell, n_layer, (-n_margin, 0.5, 0.995, 1.125))
+    else:
+        box(cell, n_layer, (-n_margin, -0.125, 0.995 if short else 1, 1.125))
+    box(cell, "nsdm" if inside_well else "psdm", (1, -0.125, 2.125, 1.125 + offset))
+    if inside_well:
+        box(cell, "well", (-1, -1, 3, 3))
     tap_contact(cell, 1.4, 0.4)
     tap_contact(cell, 0.4, 0.4)
+    return cell
+
+
+def exempt_implant_cell(
+    name: str, *, missing: bool, active: str = "diff"
+) -> gdstk.Cell:
+    """Named diff cell used to test the n/psd.9 source exclusions."""
+    cell = implant_margin(active, False, None if missing else 0.125)
+    cell.name = name
     return cell
 
 

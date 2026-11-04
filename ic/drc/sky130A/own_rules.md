@@ -12,6 +12,18 @@ and the pinned `sky130A.tech` and `sky130A_mr.drc`. Rule fixtures in
 expected own-rule outputs; each meeting fixture passes all three decks.
 Additional covered-case fixtures require PDK errors and no own errors.
 
+- `x.2a`: the joined DIFF OR TAP shape touching areaid.analog must be
+  rectangular. errors.csv r123 calls that union `difftap`, as does
+  difftap.3. L shapes on either mask and a butt-built L break it;
+  outside-marker and rectangular controls pass.
+- `x.11`: this flow identifies fuses with met4.fuse (71/17). The
+  identifier must lie inside met4. A 5 nm protrusion and a marker
+  without metal break it; the enclosed control passes. The met2 and
+  met3 rows name other flows.
+- `licon.19`: POLY belonging to an HVT varactor, identified by the
+  pinned cap_var_hvt model, Magic's varhvt class and drawn HVTP,
+  cannot intersect licon. A contact on its poly tail breaks it;
+  an independent poly contact passes.
 - `licon.9`: drawn PSDM, 0.110 um and no overlap, against poly licons
   outside RPM, including contacts beside P+ active. The retired Magic
   check used 0.235 um to P+ active. Tests cover 105/110 nm, Euclidean
@@ -75,8 +87,11 @@ Additional covered-case fixtures require PDK errors and no own errors.
 - `n/psd.10a` and `n/psd.10b`: minimum drawn implant areas are 0.265
   and 0.255 um2. A rectangle at the threshold and one 5 nm step below
   tests each mask without relying on Magic's derived implant proxies.
+  The `nsd.10a` and `psd.10b` errors.csv entries use these same
+  outputs, without duplicate markers.
 - `n/psd.11`: a drawn implant hole must have area at least 0.265 um2.
   Both implant masks have a hole at the threshold and one step below.
+  The `nsd.11` and `psd.11` entries use the same tested output.
 - `licon.1b` and `licon.1c`: a precision-resistor slot has an exact
   0.190 um width and 2.000 um length. Resistor-head context selects
   even a 0.500 um cut, excluding exact 0.170 um square contacts.
@@ -85,6 +100,9 @@ Additional covered-case fixtures require PDK errors and no own errors.
 - `licon.4`: a cut wholly without li or without poly, diff and tap is
   dropped by Magic. A poly contact with either conductor removed and
   a complete contact test those cases.
+- `li.4`: a cut with some LI but not fully enclosed by it has its own
+  output. The wholly absent-LI case stays under `licon.4`. A cut 5 nm
+  beyond LI and a contained control distinguish the two cases.
 - `licon.18`: outside areaid.ce, NPC must cover every poly licon.
   Inside the core, KLayout's licon.6 owns the missing-NPC case.
 - `licon.15`: NPC must enclose a poly licon by 0.100 um. The own deck
@@ -140,19 +158,35 @@ Additional covered-case fixtures require PDK errors and no own errors.
   contexts and transformed child cells are tested.
 - `n/psd.9`: checks N+ diffusion, P+ diffusion inside nwell, and
   both tap dopings for a missing drawn implant outside areaid.zr.
+  Active in seal cells with the manual's name prefixes and the gated
+  NPN cell is excluded; a near-miss name and a gated-NPN tap fixture
+  confirm the filter. The source of an extendedDrain FET is recorded
+  as an uncoded exemption. A 0.300 um die-edge diffusion ring longer
+  than 1000 um is a geometric exemption not yet identified by the
+  deck; the ledger keeps that case open.
   A missing-implant case for each type reproduces the former Magic
   check; an unimplanted areaid.zr control is exempt. Partial coverage
-  remains for
-  named diffusion exemptions and other active-typing contexts.
+  remains for the die-ring exception.
+- `n/psd.6`: a drawn implant must reach each diff/tap butt. Breaking
+  and meeting fixtures cover both well polarities, a half-covered
+  butt edge and a same-doped UHVI butt. The touching opposite implant
+  does not remove N+ diffusion from the implant-coverage check.
+- `nsd.5a`, `psd.5a`, `nsd.5b` and `psd.5b` are the errors.csv splits
+  of the tested `n/psd.5a`, `n/psd.5b` and missing-implant outputs.
+  They add no duplicate markers.
 - `nsd.9` is the N+ diffusion/tap split of `n/psd.9` in errors.csv.
   Separate N+ diffusion and tap fixtures show the existing drawn
   implant output catches both missing-NSDM cases. No second marker
-  is emitted. The physical libraries need no additional pin for
-  this alias.
+  is emitted. The named extendedDrain source exemption remains open.
+  The physical libraries need no additional pin for this alias.
 - `psd.9` is the P+ diffusion/tap split of the same output.
   Missing and complete PSDM cases for both masks prove that the
   existing check owns the former Magic geometry without a second
-  marker. The physical libraries need no additional pin.
+  marker. The extendedDrain source exemption remains open. The
+  physical libraries need no additional pin.
+- `nsd.8` and `psd.8` also exempt an extendedDrain FET source. Their
+  geometric overlap outputs do not identify the source device, so
+  the ledger leaves this exemption open on both entries.
 - `difftap.2` and `.2b` measure the gate width along drawn DIFF,
   at 420 nm outside areaid.sc and 360 nm inside it. The tests vary
   width without changing gate length.
@@ -279,6 +313,7 @@ every cell, place and explanation.
 | cap_vpp_05p9x05p9_m1m2m3m4_shieldl1_wafflecap | n/psd.9 | 4 |
 | cap_vpp_11p3x11p3_m1m2m3m4_shieldl1_wafflecap | n/psd.9 | 4 |
 | rf_npn_11v0_W1p00L1p00 | n/psd.6 | 4 |
+| rf_npn_11v0_W1p00L1p00 | n/psd.9 | 1 |
 
 The VPP cells have 0.300 um corner gaps where the first part of an
 attached feature needs 0.400 um. For example the x8 marker joins
@@ -308,6 +343,8 @@ Seven VPP cap variants contain an unimplanted drawn P+ tap;
 the missing-implant rule has no capacitor exemption. The RF NPN has
 one diff/tap butt where its drawn implant stops before the shared
 edge. Its NPN name grants no exemption to the butt rule.
+Its central active rectangle also lacks an implant. The published
+gated-NPN exemption names a different cell, so n/psd.9 reports it.
 
 The same ciel revision's `sky130_fd_sc_hd` archive was measured in an
 empty scratch directory, outside the build's pinned inputs. Its archive
