@@ -375,6 +375,152 @@ class BuildTest(unittest.TestCase):
                 self.assertEqual(built[2].fingers, {"M1": 2, "M2": 2})
 
 
+class StepTest(unittest.TestCase):
+    """Neighbours of two widths that a sharing mark joins share a region
+    stepped between them: the wider group's end region, as long as at a
+    diffusion's end, its contacts as tall as its fingers, and the narrower
+    width across the whole region, at least poly's space to diffusion from
+    the narrower gate; without the mark they keep apart, as do neighbours
+    of one width that a break mark keeps apart."""
+
+    def group(
+        self,
+        tech: Tech,
+        device: str,
+        s: str,
+        d: str,
+        width: int,
+        g: str = "g",
+        fingers: int = 1,
+    ) -> mos.Group:
+        group = _group(tech, device, s, d, g, fingers)
+        group.mosfet.finger_width_nm = width
+        return group
+
+    def drawn(self, row: planning.MosRow, tech: Tech) -> mos.Row:
+        return building.build_mos(tech, row)
+
+    def test_a_stepped_region_on_each_pdk(self) -> None:
+        for name in testing.PDKS:
+            tech = testing.tech(name)
+            d = mos.dimensions(tech, tech.pdk.device_class("core").min_length_nm)
+            space = tech.space("poly", "diff")
+            for widths, gates, fingers in itertools.product(
+                ((1000, 500), (500, 1000)), (("g", "h"), ("g", "g")), (1, 2)
+            ):
+                with self.subTest(
+                    pdk=name, widths=widths, gates=gates, fingers=fingers
+                ):
+                    # A's last region and B's first are on m.
+                    ends = ("a", "m") if fingers == 1 else ("m", "a")
+                    left = self.group(tech, "A", *ends, widths[0], gates[0], fingers)
+                    right = self.group(
+                        tech, "B", "m", "b", widths[1], gates[1], fingers
+                    )
+                    self.assertEqual(left.regions[-1], "m")
+                    self.assertEqual(right.regions[0], "m")
+                    row = planning.MosRow("line 1", [left, right], False, marks=("~",))
+                    drawn = self.drawn(row, tech)
+                    channels = sorted(
+                        (
+                            s.rect
+                            for s in drawn.shapes
+                            if s.layer == "diff" and not s.net
+                        ),
+                        key=lambda r: r.x0,
+                    )
+                    a = channels[fingers - 1]
+                    b = channels[fingers]
+                    regions = [
+                        s.rect
+                        for s in drawn.shapes
+                        if s.layer == "diff" and s.net == "m"
+                    ]
+                    wide, narrow = max(widths), min(widths)
+                    # The narrower width across the whole region.
+                    self.assertTrue(
+                        any(
+                            r.x0 <= a.x1 and r.x1 >= b.x0 and r.height >= narrow
+                            for r in regions
+                        ),
+                        regions,
+                    )
+                    # The wider group's end region, from its gate.
+                    (tall,) = [
+                        r
+                        for r in regions
+                        if r.height == wide and r.x0 >= a.x1 and r.x1 <= b.x0
+                    ]
+                    if widths[0] > widths[1]:
+                        self.assertEqual((tall.x0, tall.x1 - tall.x0), (a.x1, d.end))
+                        self.assertGreaterEqual(b.x0 - tall.x1, space)
+                    else:
+                        self.assertEqual((tall.x1, tall.x1 - tall.x0), (b.x0, d.end))
+                        self.assertGreaterEqual(tall.x0 - a.x1, space)
+                    # Its contacts as tall as the wider fingers.
+                    contacts = [
+                        c.rect
+                        for c in drawn.shapes
+                        if c.layer == "contact"
+                        and c.net == "m"
+                        and c.rect.x0 >= a.x1
+                        and c.rect.x1 <= b.x0
+                    ]
+                    self.assertGreater(
+                        max(c.y1 for c in contacts) - min(c.y0 for c in contacts),
+                        narrow - 2 * d.diff_ends,
+                    )
+                    for c in contacts:
+                        self.assertTrue(
+                            c.x0 - tall.x0 >= d.diff_sides
+                            and tall.x1 - c.x1 >= d.diff_sides
+                        )
+
+    def test_without_a_mark_two_widths_keep_apart(self) -> None:
+        tech = testing.tech("sky130A")
+        left = self.group(tech, "A", "a", "m", 1000)
+        right = self.group(tech, "B", "m", "b", 500, "h")
+        drawn = self.drawn(planning.MosRow("line 1", [left, right], False), tech)
+        a, b = sorted(
+            (s.rect for s in drawn.shapes if s.layer == "diff" and not s.net),
+            key=lambda r: r.x0,
+        )
+        regions = [s.rect for s in drawn.shapes if s.layer == "diff" and s.net]
+        self.assertFalse(any(r.touches(a) and r.touches(b) for r in regions))
+
+    def test_a_break_mark_keeps_one_width_apart(self) -> None:
+        tech = testing.tech("gf180mcuD")
+        left = self.group(tech, "A", "a", "m", 1000)
+        right = self.group(tech, "B", "m", "b", 1000, "h")
+        for marks, shared in (((), True), (("/",), False)):
+            with self.subTest(marks=marks):
+                row = planning.MosRow("line 1", [left, right], False, marks=marks)
+                drawn = self.drawn(row, tech)
+                a, b = sorted(
+                    (s.rect for s in drawn.shapes if s.layer == "diff" and not s.net),
+                    key=lambda r: r.x0,
+                )
+                regions = [s.rect for s in drawn.shapes if s.layer == "diff" and s.net]
+                self.assertEqual(
+                    any(r.touches(a) and r.touches(b) for r in regions), shared
+                )
+
+    def test_a_sharing_mark_between_ends_on_two_nets(self) -> None:
+        """Planning turns the groups to meet a "~", or refuses the row; a
+        row whose groups face each other on two nets there is refused where
+        it is drawn too."""
+        tech = testing.tech("sky130A")
+        left = self.group(tech, "A", "a", "m", 1000)
+        right = self.group(tech, "B", "n", "b", 500, "h")
+        row = planning.MosRow("line 1", [left, right], False, marks=("~",))
+        with self.assertRaisesRegex(
+            mos.MosError,
+            "^A and B are marked to share diffusion, but their facing ends are "
+            "on m and n$",
+        ):
+            self.drawn(row, tech)
+
+
 class AxisTest(unittest.TestCase):
     def test_mirror_images_tracks_keep_apart_at_the_axis(self) -> None:
         """Mirror images' straps `axis_clearance` from the axis, x and -x:

@@ -12,9 +12,10 @@ from __future__ import annotations
 import dataclasses
 import functools
 import unittest
+from collections.abc import Callable
 
 from ic.ledare.circuit import circuit_pb2
-from ic.ledare.layout import fingers, techniques
+from ic.ledare.layout import fingers, mos, techniques
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import (
@@ -34,7 +35,7 @@ from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.intents import ParasiticSymmetry, Symmetric
 from ic.ledare.schematic.parts import Part
-from ic.ledare.schematic.schematic import Netlist, ground, inout, supply
+from ic.ledare.schematic.schematic import Block, Netlist, ground, inout, supply
 
 
 @functools.cache
@@ -65,6 +66,39 @@ def _cells(native: NativeRows) -> list[CellRow]:
         for r in native.rows
         if isinstance(r.declaration, (Transistors, Taps))
     ]
+
+
+def _marked_block(pdk: Pdk) -> Block:
+    """NMOS devices for two rows with marks: P1, 500 nm wide, and P2, 1 um,
+    sharing n; and a mirrored row's halves, M1, 500 nm, beside M2, 1 um,
+    sharing n1, and M3, 1 um, beside M2 on t1, which a "/" keeps apart, M3
+    on q at the axis, and their images M6, M5 and M4."""
+    core = pdk.device_class("core")
+    netlist = Netlist()
+
+    def nmos(name: str, width: int, d: str, g: str, s: str) -> None:
+        netlist.add(
+            name, core.nmos(w=width, l=core.min_length_nm), d=d, g=g, s=s, b="vss"
+        )
+
+    nmos("P1", 500, "a", "ga", "n")
+    nmos("P2", 1000, "n", "gb", "c")
+    for (first, second), (left, right) in zip(
+        (("M1", "M6"), ("M2", "M5"), ("M3", "M4")),
+        (
+            (("p", "g1", "n1"), ("r", "h1", "n2")),
+            (("n1", "g2", "t1"), ("n2", "h2", "t2")),
+            (("t1", "g3", "q"), ("t2", "h3", "q")),
+        ),
+        strict=True,
+    ):
+        nmos(first, 500 if first == "M1" else 1000, *left)
+        nmos(second, 500 if second == "M6" else 1000, *right)
+        netlist.add_intents(Symmetric((first, second)))
+    netlist.add_intents(ParasiticSymmetry())
+    nets = ("a", "ga", "n", "gb", "c", "p", "r", "n1", "n2", "t1", "t2", "q")
+    nets += ("g1", "h1", "g2", "h2", "g3", "h3")
+    return netlist.build("marked", [*(inout(n) for n in nets), ground("vss")])
 
 
 class DummiesTest(unittest.TestCase):
@@ -449,6 +483,240 @@ class DummySwitchesTest(unittest.TestCase):
         self.assertEqual(self.stray(layout, beside), [])
         apart = finger(0, "clkb", "y", "y") + finger(2000, "clk", "y", "a")
         self.assertRegex(self.stray(layout, apart)[0], "beside no finger of M1")
+
+
+class MarksTest(unittest.TestCase):
+    """The diffusion between a row's neighbours is as the marks between
+    them state (`unmarked_sharing`): on dummy_switch_cases.py's rows, its
+    switch M1 and dummy MD1 placed with one mark and checked against
+    another, and on shapes changed to break the step's distances."""
+
+    def check(
+        self,
+        pdk_name: str,
+        fingers: int,
+        placed: str,
+        declared: str,
+        change: Callable[[list[Shape]], list[Shape]] | None = None,
+    ) -> list[str]:
+        """The problems of the switch of `fingers` fingers and its dummy,
+        placed as the row `placed` and checked as the row `declared`, its
+        shapes changed by `change`."""
+        pdk = _tech(pdk_name).pdk
+        layout = Layout(dummy_switch_cases.switch(pdk, fingers=fingers), pdk)
+        native = dummy_switch_cases.place(layout, placed)
+        cells = [
+            dataclasses.replace(c, marks=row(declared, sd="down").marks)
+            if isinstance(c, Transistors)
+            else c
+            for c in _cells(native)
+        ]
+        shapes = list(layout.cell.shapes)
+        return techniques.unmarked_sharing(
+            Tech(pdk),
+            change(shapes) if change else shapes,
+            native.bbox,
+            cells,
+            layout._mosfets(),
+        )
+
+    def test_rows_as_their_marks_state(self) -> None:
+        for name in testing.PDKS:
+            with self.subTest(pdk=name):
+                self.assertEqual(self.check(name, 1, "MD1 ~ M1", "MD1 ~ M1"), [])
+                self.assertEqual(self.check(name, 2, "MD1 M1", "MD1 M1"), [])
+                self.assertEqual(self.check(name, 2, "MD1 / M1", "MD1 / M1"), [])
+                self.assertEqual(self.check(name, 2, "MD1 ~ M1", "MD1 ~ M1"), [])
+
+    def test_a_step_where_no_mark_is(self) -> None:
+        (problem,) = self.check("sky130A", 1, "MD1 ~ M1", "MD1 M1")
+        self.assertEqual(
+            problem,
+            'rows[0], row("MD1 M1", sd="down", name="row"): between MD1 and M1, '
+            'where no "~" marks it, their diffusion steps between their widths, '
+            "0.5 and 1 um",
+        )
+
+    def test_a_break_where_they_share(self) -> None:
+        (problem,) = self.check("gf180mcuD", 2, "MD1 M1", "MD1 / M1")
+        self.assertTrue(
+            problem.endswith(
+                'between MD1 and M1, marked "/" not to, they share their diffusion'
+            ),
+            problem,
+        )
+
+    def test_a_share_where_they_dont(self) -> None:
+        (problem,) = self.check("gf180mcuD", 2, "MD1 / M1", "MD1 ~ M1")
+        self.assertTrue(
+            problem.endswith(
+                'between MD1 and M1, marked "~" to share their diffusion, they don\'t'
+            ),
+            problem,
+        )
+
+    def test_a_step_nearer_than_its_distances(self) -> None:
+        """M1's region on y, the wider, cut short of a diffusion end's
+        length from its gate, or reaching nearer MD1's than poly's space
+        to diffusion."""
+        for name in testing.PDKS:
+            tech = Tech(_tech(name).pdk)
+            end = mos.dimensions(tech, tech.width("poly")).end
+            space = tech.space("poly", "diff")
+
+            def moved(by: int) -> Callable[[list[Shape]], list[Shape]]:
+                def change(shapes: list[Shape]) -> list[Shape]:
+                    # The wider part of the region between MD1 and M1: on
+                    # y, as tall as M1's finger, and no taller one.
+                    channels = sorted(
+                        (s.rect for s in shapes if s.layer == "diff" and not s.net),
+                        key=lambda r: r.height,
+                    )
+                    tall = channels[-1]
+                    (wide,) = [
+                        s
+                        for s in shapes
+                        if s.layer == "diff"
+                        and s.net == "y"
+                        and s.rect.height == tall.height
+                        and s.rect.x1 == tall.x0
+                    ]
+                    r = wide.rect
+                    grown = Shape("diff", Rect(r.x0 + by, r.y0, r.x1, r.y1), "y")
+                    return [grown if s is wide else s for s in shapes]
+
+                return change
+
+            with self.subTest(pdk=name, change="short"):
+                (problem,) = self.check(name, 1, "MD1 ~ M1", "MD1 ~ M1", moved(10))
+                self.assertIn(
+                    f"um past its gate where the narrower's doesn't, less than a "
+                    f"diffusion end's {end / 1000:g} um",
+                    problem,
+                )
+            with self.subTest(pdk=name, change="near"):
+                problems = self.check(name, 1, "MD1 ~ M1", "MD1 ~ M1", moved(-60))
+                self.assertEqual(len(problems), 1, problems)
+                self.assertIn(
+                    f"from the narrower finger's gate, less than poly's space to "
+                    f"diffusion, {space / 1000:g} um",
+                    problems[0],
+                )
+
+    def marked(
+        self,
+        pdk_name: str,
+        dummies: int,
+        placed: tuple[str, str],
+        declared: tuple[str, str],
+    ) -> list[str]:
+        """The problems of `_marked_block`'s two rows, placed as the rows
+        `placed` with `dummies` at each end and checked as `declared`."""
+        pdk = _tech(pdk_name).pdk
+        layout = Layout(_marked_block(pdk), pdk)
+        native = layout.place_rows(
+            tap("vss", name="top"),
+            row(placed[0], name="plain", sd="up", dummies=dummies),
+            row(placed[1], name="mirrored", sd="down", dummies=dummies),
+            tap("vss", name="bottom"),
+        )
+        marks = {
+            "plain": row(declared[0], sd="up").marks,
+            "mirrored": row(declared[1], sd="down").marks,
+        }
+        cells = [
+            dataclasses.replace(c, marks=marks[c.name])
+            if isinstance(c, Transistors)
+            else c
+            for c in _cells(native)
+        ]
+        return techniques.unmarked_sharing(
+            Tech(pdk), list(layout.cell.shapes), native.bbox, cells, layout._mosfets()
+        )
+
+    def test_rows_with_dummies_and_a_mirrored_rows_marks(self) -> None:
+        """With dummies at the rows' ends and without, a plain row and a
+        mirrored one with two different marks, as marked, without marks,
+        and with the other marks in their places: each problem names its
+        neighbours, the mirrored row's right half's at its images."""
+        placed = ("P1 ~ P2", "M1 ~ M2 / M3 | M4 / M5 ~ M6")
+        steps = 'where no "~" marks it, their diffusion steps between their widths'
+        for name in testing.PDKS:
+            for dummies in (0, 1):
+                with self.subTest(pdk=name, dummies=dummies):
+                    self.assertEqual(self.marked(name, dummies, placed, placed), [])
+                    unmarked = self.marked(
+                        name, dummies, placed, ("P1 P2", "M1 M2 M3 | M4 M5 M6")
+                    )
+                    self.assertEqual(
+                        [p.split(": ", 1)[1].split(", ", 1)[0] for p in unmarked],
+                        ["between P1 and P2", "between M1 and M2", "between M5 and M6"],
+                    )
+                    for problem in unmarked:
+                        self.assertIn(steps, problem)
+                    other = self.marked(
+                        name,
+                        dummies,
+                        placed,
+                        ("P1 ~ P2", "M1 / M2 ~ M3 | M4 ~ M5 / M6"),
+                    )
+                    self.assertEqual(
+                        [p.split(": ", 1)[1] for p in other],
+                        [
+                            'between M1 and M2, marked "/" not to, they share '
+                            "their diffusion",
+                            'between M2 and M3, marked "~" to share their '
+                            "diffusion, they don't",
+                            'between M4 and M5, marked "~" to share their '
+                            "diffusion, they don't",
+                            'between M5 and M6, marked "/" not to, they share '
+                            "their diffusion",
+                        ],
+                    )
+
+    def test_a_band_of_other_fingers_than_its_places(self) -> None:
+        """Checked as a row of other dummies than it has, a row's band
+        within the dummies stated has other fingers than its places, and
+        its marks can't be checked: that is the problem, not silence."""
+        pdk = _tech("sky130A").pdk
+        layout = Layout(_marked_block(pdk), pdk)
+        native = layout.place_rows(
+            tap("vss", name="top"),
+            row("P1 ~ P2", name="plain", sd="up", dummies=1),
+            row("M1 ~ M2 / M3 | M4 / M5 ~ M6", name="mirrored", sd="down"),
+            tap("vss", name="bottom"),
+        )
+        cells = [
+            dataclasses.replace(c, dummies=0) if isinstance(c, Transistors) else c
+            for c in _cells(native)
+        ]
+        (problem,) = techniques.unmarked_sharing(
+            Tech(pdk), list(layout.cell.shapes), native.bbox, cells, layout._mosfets()
+        )
+        self.assertEqual(
+            problem,
+            'rows[1], row("P1 ~ P2", sd="up", name="plain"): its band has 4 '
+            "fingers within its dummies, where its devices' places have 2, so "
+            "the diffusion between them can't be checked against its marks",
+        )
+
+    def test_finish_checks_the_marks(self) -> None:
+        """Placed with "~" and stated without it, `finish` refuses the step,
+        though the rows are routed nowhere."""
+        pdk = _tech("sky130A").pdk
+        layout = Layout(dummy_switch_cases.switch(pdk, fingers=1), pdk)
+        native = dummy_switch_cases.place(layout, "MD1 ~ M1")
+        rows = list(native.rows)
+        declaration = rows[0].declaration
+        assert isinstance(declaration, Transistors)
+        rows[0] = dataclasses.replace(
+            rows[0], declaration=dataclasses.replace(declaration, marks=())
+        )
+        layout._native_rows = dataclasses.replace(native, rows=tuple(rows))
+        with self.assertRaisesRegex(
+            LayoutError, 'between MD1 and M1, where no "~" marks it'
+        ):
+            layout.finish()
 
 
 class ColumnsTest(unittest.TestCase):

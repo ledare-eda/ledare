@@ -6,6 +6,7 @@ mirrored rows without an image."""
 from __future__ import annotations
 
 import dataclasses
+import re
 import unittest
 
 from ic.ledare.circuit import circuit_pb2
@@ -57,6 +58,42 @@ class FlipsTest(unittest.TestCase):
         self.assertEqual(
             [g.flipped for g in planning._flips(groups, None)], [False, False]
         )
+
+    def test_a_sharing_mark_shares_groups_of_two_widths(self) -> None:
+        groups = self._groups(
+            testing.mosfet("x", "y"), testing.mosfet("x", "z", width=2000)
+        )
+        flipped = planning._flips(groups, None, marks=("~",))
+        self.assertEqual(self._regions(flipped), [["y", "x"], ["x", "z"]])
+        self.assertTrue(mos.shares(flipped[0], flipped[1], "~"))
+
+    def test_a_sharing_mark_pins_the_turnings(self) -> None:
+        """A, B of two fingers and C: unmarked, B is left unflipped, its
+        ends on b, which A shares; marked between B and C, B turns its ends
+        to c, which C shares, and A shares nothing."""
+        a, b, c = (
+            mos.Group("A", testing.mosfet("a", "b"), 1),
+            mos.Group("B", testing.mosfet("b", "c"), 2),
+            mos.Group("C", testing.mosfet("c", "d"), 1),
+        )
+        self.assertEqual(
+            self._regions(planning._flips([a, b, c], None)),
+            [["a", "b"], ["b", "c", "b"], ["c", "d"]],
+        )
+        self.assertEqual(
+            self._regions(planning._flips([a, b, c], None, marks=("", "~"))),
+            [["a", "b"], ["c", "b", "c"], ["c", "d"]],
+        )
+
+    def test_a_break_mark_keeps_neighbours_apart(self) -> None:
+        groups = self._groups(testing.mosfet("x", "y"), testing.mosfet("x", "z"))
+        flipped = planning._flips(groups, None, marks=("/",))
+        self.assertEqual([g.flipped for g in flipped], [False, False])
+        self.assertFalse(mos.shares(flipped[0], flipped[1], "/"))
+        # Turned to face each other on x, they still don't share.
+        facing = groups[0].flip()
+        self.assertTrue(mos.shares(facing, groups[1]))
+        self.assertFalse(mos.shares(facing, groups[1], "/"))
 
     def test_the_last_group_prefers_the_axis_net_at_its_end(self) -> None:
         (single,) = self._groups(testing.mosfet("s", "d"))
@@ -162,6 +199,101 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(
             [g.fingers for row in planned[2:] for g in _mos_row(row).groups], [2, 2]
         )
+
+    def test_a_rows_marks_reach_its_plan(self) -> None:
+        devices = {
+            "M1": testing.mosfet("a", "y"),
+            "M2": testing.mosfet("y", "b", width=2000),
+            "M3": testing.mosfet("b", "c"),
+        }
+        row = _mos_row(self._plan("M1 ~ M2 / M3\ntap vss", devices)[1])
+        self.assertEqual(row.marks, ("~", "/"))
+        self.assertEqual(
+            [g.regions for g in row.groups], [["a", "y"], ["y", "b"], ["b", "c"]]
+        )
+
+    def test_a_sharing_mark_that_no_turning_meets(self) -> None:
+        """M1 and M2 have no net in common; M3's two fingers end on one
+        net either way, which a mark on each side of it can't both share."""
+        devices = {
+            "M1": testing.mosfet("a", "b"),
+            "M2": testing.mosfet("c", "d"),
+            "M3": testing.mosfet("b", "c", fingers=2),
+        }
+        with self.assertRaisesRegex(
+            RowsError,
+            "^line 1: M1 ~ M2: no way of turning the row's devices puts one net "
+            "between M1 and M2, so they can't share diffusion there: M1's ends "
+            "are on a and b, M2's on c and d$",
+        ):
+            self._plan("M1 ~ M2\ntap vss", devices)
+
+    def test_a_sharing_mark_that_the_marks_before_it_rule_out(self) -> None:
+        """M3 ~ M2 alone could share c, but M1 ~ M3 puts M3's ends on b, and
+        M0 ~ M1 ~ M3 the same: the refusal names the marks that pin it."""
+        devices = {
+            "M0": testing.mosfet("z", "a"),
+            "M1": testing.mosfet("a", "b"),
+            "M2": testing.mosfet("c", "d"),
+            "M3": testing.mosfet("b", "c", fingers=2),
+        }
+        for row, chain in (
+            ("M1 ~ M3 ~ M2", "M1 ~ M3"),
+            ("M0 ~ M1 ~ M3 ~ M2", "M0 ~ M1 ~ M3"),
+            ("M0 / M1 ~ M3 ~ M2", "M1 ~ M3"),
+        ):
+            with (
+                self.subTest(row=row),
+                self.assertRaisesRegex(
+                    RowsError,
+                    "^line 1: M3 ~ M2: no way of turning the row's devices puts one "
+                    "net between M3 and M2, so they can't share diffusion there: "
+                    f"{chain} puts M3's end beside M2 on b, and M2's ends are on c "
+                    "and d$",
+                ),
+            ):
+                self._plan(f"{row}\ntap vss", devices)
+
+    def test_a_mirrored_rows_images_that_a_sharing_mark_cant_join(self) -> None:
+        """M9's source and drain are the other way round from M8's, its
+        image: turned as M7 ~ M8 shares n1, M9 and M10 face each other on t
+        and n2, so the right half's mark can't hold."""
+        devices = {
+            "M7": testing.mosfet("x1", "n1"),
+            "M8": testing.mosfet("n1", "t", width=2000),
+            "M9": testing.mosfet("t", "n2", width=2000),
+            "M10": testing.mosfet("x2", "n2"),
+        }
+        with self.assertRaisesRegex(
+            RowsError,
+            "^line 1: M9 ~ M10, the image of M7 ~ M8: turned as M7 and M8 are, "
+            "M9's end beside M10 is on t, and M10's beside M9 on n2, so they "
+            "can't share diffusion there: M9's source and drain are the other "
+            "way round from M8's, or M10's from M7's$",
+        ):
+            self._plan("M7 ~ M8 | M9 ~ M10\ntap vss", devices)
+
+    def test_marks_that_dont_fit_the_row(self) -> None:
+        """A row's marks, which its declaration's parser checks, are
+        checked again where planning reads them: one between each two
+        neighbours, each a mark."""
+        devices = {
+            "M1": testing.mosfet("a", "y"),
+            "M2": testing.mosfet("y", "b"),
+        }
+        for marks in (("~", "~"), ("x",)):
+            rows = (Transistors(("M1", "M2"), sd=None, marks=marks), Taps("vss"))
+            device_image, image = mirroring.mirror_map(rows, devices)
+            with (
+                self.subTest(marks=marks),
+                self.assertRaisesRegex(
+                    RowsError,
+                    rf"its marks are {re.escape(repr(marks))}; a row has one between "
+                    r"each two neighbouring devices of its left half, each one of "
+                    r"\('', '~', '/'\), or none$",
+                ),
+            ):
+                planning.plan(rows, devices, image, device_image)
 
     def test_fingers_must_split_evenly(self) -> None:
         with self.assertRaisesRegex(

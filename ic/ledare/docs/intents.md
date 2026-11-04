@@ -260,7 +260,10 @@ switch's. `Layout.finish` refuses a layout whose dummy doesn't stand
 beside its switch: each group of the dummy's fingers needs a finger next
 to one of its switch's, sharing the node's diffusion, as a row puts it
 (`row("MD11 M11 M9 | M10 M11 MD11", ...)`; see
-[layout.md, Rows](layout.md#rows)).
+[layout.md, Rows](layout.md#rows)). A dummy switch whose fingers are
+narrower than its switch's shares that diffusion where the row marks the
+two with `~`, stepped between their widths: `row("MD3 ~ M3 | M4 ~ MD4",
+...)`.
 
 A dummy switch is not a dummy of the rows (`row(..., dummies=n)`),
 whose gates are on the bulk and which the schematic doesn't have.

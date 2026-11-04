@@ -56,7 +56,24 @@ native = layout.place_rows(
   the same net and their fingers are of one width; each is flipped to make
   that happen as often as possible. Neighbours of different widths each
   get a diffusion region of their own, with a gap between them, even where
-  their facing ends are on one net.
+  their facing ends are on one net, unless a mark between them says
+  otherwise.
+* A mark between two names, apart from them, states the diffusion
+  between those neighbours. `~` shares it, at any widths:
+  `row("MD3 ~ M3 | M4 ~ MD4", ...)` turns MD3 and M3 to put one net
+  between them, or refuses the row, naming them, where no turning does.
+  Where their widths differ, the region is stepped: the wider group's end
+  region, as long as at a diffusion's end and as tall as its fingers,
+  with its contacts, then the narrower width to the narrower gate, at
+  least poly's space to diffusion from it, so that each gate keeps the
+  diffusion past it that the rules ask (SKY130's poly.7 and poly.4,
+  GF180MCU's DF.6 and PL.5b). `/` never shares it, even at one width:
+  `row("M7 / M5", ...)`. A mirrored row's right half has the same marks
+  at the mirrored places, written out, or the row is refused. `finish`
+  checks the drawn cell against the marks: a step only where a `~`
+  stands, at those distances, shared diffusion where a `~` stands, and
+  none where a `/` does. The matching test reads a step as the wider
+  finger's diffusion end, and the narrower's diffusion as running on.
 * `|` is the axis of a symmetric layout: each half is drawn from its own
   transistors and the right one mirrored, so names at mirrored places are
   pairs, of one size, or the same device (`M0 | M0`). Mirroring

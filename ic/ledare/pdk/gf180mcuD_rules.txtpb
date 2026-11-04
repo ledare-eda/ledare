@@ -724,7 +724,7 @@ rules {
   parts {
     intent { answer: "All" }
     technique {
-      answer: "Has: the rows share diffusion only between groups of one finger width (`mos_row`); a block\'s own `Layout.add` could draw otherwise"
+      answer: "Has: no gate of the rows crosses a step: they share diffusion between groups of two finger widths only where a row\'s \"~\" marks them, stepped between their gates, a diffusion end\'s length from the wider and poly\'s space to diffusion from the narrower (`mos_row`), which Layout.finish checks (`techniques.unmarked_sharing`); a block\'s own `Layout.add` could draw otherwise"
     }
     check {
       answer: "Has: the package guideline deck reports a COMP width step under a Poly2 gate or on its edge, the figure's step; it reports none past the gate, where the manual states no distance."
@@ -777,7 +777,7 @@ rules {
   parts {
     intent { answer: "All" }
     technique {
-      answer: "Has: the rows draw each run of diffusion and each tap as a rectangle; rectangles of `Layout.add` could merge into a U"
+      answer: "Has in part: the rows draw each tap as a rectangle, and each run of diffusion as rectangles, stepped between two gates only where a row\'s \"~\" marks them (as SH.3). No, where a \"~\" marks each side of a group narrower than both its neighbours, as a dummy switch between two switches on its node (`M1 ~ MD1 ~ M2`): it merges into a U, the narrower width under the wider between the steps, a notch as wide as the narrower gate and poly\'s space to diffusion either side (0.48 um at a 0.28 um gate), which the designer states; rectangles of `Layout.add` could merge into a U too"
     }
     check {
       answer: "Has in part: the package guideline deck checks pictured U notches at any mouth width; shallow U forms remain in the ledger."
@@ -793,7 +793,9 @@ rules {
   words: "Avoid the pictured closed COMP ring forming transistors, more importantly when X or Y is less than 5 um"
   parts {
     intent { answer: "All" }
-    technique { answer: "Has: as SH.3" }
+    technique {
+      answer: "Has in part: the manual\'s figure is a ring of COMP crossed by gates, which the rows don\'t draw: each row\'s diffusion is a run of rectangles, stepped between two gates only where a row\'s \"~\" marks them (as SH.3). No, where SH.6\'s U is marked: a gate on each of its arms and on its floor is the open ring that the package\'s check reads, which the designer states; a block\'s own `Layout.add` could draw a ring"
+    }
     check {
       answer: "Has: the package guideline deck checks the pictured closed ring and an analogous open U with a gate on each arm and the floor."
       refs { ledger_key: "drm_05_1.rst:48:prose" }
@@ -1051,7 +1053,7 @@ rules {
   parts {
     intent { answer: "All" }
     technique {
-      answer: "Has: the rows don\'t share diffusion between groups of different widths, so the case doesn\'t arise"
+      answer: "Has: where a row\'s \"~\" marks neighbours of two widths, their shared region steps a diffusion end\'s length (`Dimensions.end`, 0.44 um) from the wider gate and poly\'s space to diffusion (PL.5b\'s 0.1 um) from the narrower, the wider gate the further from the step, as the manual\'s layout c; Layout.finish checks both distances (`techniques.unmarked_sharing`)"
     }
     check {
       answer: "Has in part: the package guideline deck reports the pictured layout-b geometry, with closer gate spacing at the wider active region. G14 owns other gate topologies; G13 supplies Ledare's farther-apart spacing figure from the PDK's 5.3 item 2 range."

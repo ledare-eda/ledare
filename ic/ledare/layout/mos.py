@@ -3,12 +3,20 @@
 A MOS row is a sequence of finger groups: some fingers of one schematic
 device side by side, alternately source and drain between the gates.
 Neighbouring groups share diffusion where their facing ends are on the same
-net. A row is drawn with its sources and drains up and its gates down (the
-caller turns it over as needed):
+net and their fingers are of one width, unless a mark between them says
+otherwise (`shares`): `SHARE` shares it at any widths, the region stepped
+between them where they differ, and `BREAK` never. A row is drawn with its
+sources and drains up and its gates down (the caller turns it over as
+needed):
 
 * the diffusion, from y = 0 to the fingers' width, with a column of contacts
   in every source and drain region and a strap over them, from the first
-  conductor up to "m1";
+  conductor up to "m1"; a region shared between groups of two widths is
+  stepped (`_stepped`): the wider group's end region, as long as at a
+  diffusion's end and as tall as its fingers, with its contacts, and the
+  narrower width across the whole region, so that the step stands a
+  diffusion end's length from the wider gate and at least poly's space to
+  diffusion from the narrower one;
 * the gates, joined below the diffusion by a poly head per group (or per run
   of neighbouring groups on one gate net), with contacts and an "m1" pad;
 * each source, drain and gate strap ends at the row's edge, as a
@@ -42,7 +50,7 @@ from __future__ import annotations
 
 import dataclasses
 from collections import defaultdict
-from collections.abc import Collection
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass, field
 
 from ic.ledare.circuit import circuit_pb2
@@ -110,6 +118,29 @@ def dummy(end: Group, net: str, fingers: int) -> Group:
         multiplier=1,
     )
     return Group("", mosfet, fingers, dummy=True)
+
+
+# The marks between neighbouring groups in a row (`shares`): none, which
+# shares their diffusion where their facing ends are on one net and their
+# fingers of one width; SHARE, which shares it at any widths; BREAK, which
+# never does. They are the row strings' glyphs (rows/declarations.py).
+SHARE = "~"
+BREAK = "/"
+MARKS = ("", SHARE, BREAK)
+
+
+def shares(a: Group, b: Group, mark: str = "") -> bool:
+    """Whether neighbouring groups `a` and `b`, left to right, share the
+    diffusion between them, as the mark between them (`MARKS`) says: with
+    none, where their facing ends are on one net and their fingers of one
+    width; with SHARE, where their facing ends are on one net, stepped
+    where the widths differ; with BREAK, never."""
+    if mark == BREAK:
+        return False
+    facing = a.regions[-1] == b.regions[0]
+    if mark == SHARE:
+        return facing
+    return facing and a.width == b.width
 
 
 @dataclass(frozen=True)
@@ -390,8 +421,11 @@ def mos_row(
     clearance: int = 0,
     dummies: int = 0,
     single: Collection[str] = (),
+    marks: Sequence[str] = (),
 ) -> Row:
-    """A row of `groups`, left to right, starting at x = 0.
+    """A row of `groups`, left to right, starting at x = 0, `marks` the
+    marks between them (`MARKS`, as `shares` reads them), one fewer than
+    the groups, or none, which is no mark anywhere.
 
     If `axis` is given, the row is the left half of a symmetric row whose
     right half the caller mirrors: `axis` is "shared" if the last region
@@ -420,6 +454,18 @@ def mos_row(
     """
     if not groups:
         raise MosError("a row needs transistors")
+    between = list(marks) or [""] * (len(groups) - 1)
+    if len(between) != len(groups) - 1 or any(m not in MARKS for m in between):
+        raise MosError(
+            f"a row of {len(groups)} groups has {len(groups) - 1} marks between "
+            f"them, each one of {MARKS}, not {tuple(marks)}"
+        )
+    for a, b, mark in zip(groups[:-1], groups[1:], between, strict=True):
+        if mark == SHARE and a.regions[-1] != b.regions[0]:
+            raise MosError(
+                f"{a.device} and {b.device} are marked to share diffusion, but "
+                f"their facing ends are on {a.regions[-1]} and {b.regions[0]}"
+            )
     if any(g.matched for g in groups) and not tech.holds_matched_cuts():
         # The PDK holds a matched transistor's cuts to nothing more: they are
         # drawn as any other's.
@@ -428,6 +474,7 @@ def mos_row(
         lead = dummy(groups[0], groups[0].regions[0], dummies)
         trail = dummy(groups[-1], groups[-1].regions[-1], dummies)
         groups = [lead, *groups, *([trail] if axis is None else [])]
+        between = ["", *between, *([""] if axis is None else [])]
     polarity = groups[0].mosfet.polarity
     if any(g.mosfet.polarity != polarity for g in groups):
         raise MosError(
@@ -478,12 +525,8 @@ def mos_row(
     for index, group in enumerate(groups):
         regions = group.regions
         previous = groups[index - 1] if index else None
-        shares = (
-            previous is not None
-            and previous.regions[-1] == regions[0]
-            and previous.width == group.width
-        )
-        if not shares:
+        sharing = previous is not None and shares(previous, group, between[index - 1])
+        if not sharing:
             if previous is not None:
                 active.append(Rect(diff_start, 0, x, previous.width))
                 x += _apart(tech, d, dims(previous.matched), dims(group.matched))
@@ -522,23 +565,33 @@ def mos_row(
             shared_next = (
                 last
                 and following is not None
-                and following.regions[0] == net
-                and following.width == group.width
+                and shares(group, following, between[index])
             )
             if not last or shared_next:
                 spacing = m.shared
                 region_matched = group.matched
+                column, height = x + spacing // 2, group.width
                 if shared_next and following is not None:
                     spacing = _head_spacing(tech, d, m, group, following, spacing)
                     region_matched = region_matched or following.matched
-                column = x + spacing // 2
+                    column = x + spacing // 2
+                    if following.width != group.width:
+                        spacing, column, pieces = _stepped(
+                            tech, d, x, spacing, group.width, following.width
+                        )
+                        height = max(group.width, following.width)
+                        # The run so far ends at this gate; the region is
+                        # its pieces, and the next run starts at the next
+                        # group's first gate.
+                        active += [Rect(diff_start, 0, x, group.width), *pieces]
+                        diff_start = x + spacing
                 _sd(
                     tech,
                     shapes,
                     terminals,
                     dims(region_matched),
                     column,
-                    group.width,
+                    height,
                     net,
                     region_matched,
                 )
@@ -592,7 +645,7 @@ def mos_row(
                 group.mosfet.g,
                 group_x0,
                 group_x0 + _span(group, m),
-                shares,
+                sharing,
                 end,
                 group.matched,
             )
@@ -623,8 +676,8 @@ def mos_row(
     # The heads: one per run of neighbouring groups on the same gate net,
     # each with its end if it is only dummies'.
     merged: list[tuple[str, int, int, int | None, bool]] = []
-    for net, x0, x1, shares, end, matched in heads:
-        if merged and shares and merged[-1][0] == net:
+    for net, x0, x1, joined, end, matched in heads:
+        if merged and joined and merged[-1][0] == net:
             _, start, _, before, either = merged[-1]
             merged[-1] = (
                 net,
@@ -766,6 +819,37 @@ def _head_contact_top(
 def _span(group: Group, d: Dimensions) -> int:
     """The length of a group's gates and the regions between them."""
     return group.fingers * group.length + (group.fingers - 1) * d.shared
+
+
+def step_room(tech: Tech, d: Dimensions) -> int:
+    """The least length of a region stepped between groups of two widths
+    (`_stepped`): the wider group's end region, as long as at a diffusion's
+    end (`Dimensions.end`, which keeps the diffusion's extension past a
+    gate, SKY130's poly.7 and GF180MCU's DF.6), and poly's space to
+    diffusion beyond it to the narrower gate, whose end cap stands beside
+    the step (SKY130's poly.4, GF180MCU's PL.5b)."""
+    return tech.snap_up(d.end + tech.space("poly", "diff"))
+
+
+def _stepped(
+    tech: Tech, d: Dimensions, x: int, spacing: int, left: int, right: int
+) -> tuple[int, int, list[Rect]]:
+    """A region shared between a group of fingers `left` nm wide, whose
+    last gate ends at `x`, and one of fingers `right` nm wide: its length,
+    `spacing` or `step_room`, the longer; the x of its contacts' column;
+    and its diffusion, the wider group's end region, as at a diffusion's
+    end, with the column in it as there, and the narrower width across the
+    whole region, which a finger of either group's measures its run by
+    (fingers.py)."""
+    length = max(spacing, step_room(tech, d))
+    narrow = Rect(x, 0, x + length, min(left, right))
+    if left > right:
+        column = x + d.end - d.diff_sides - d.contact // 2
+        wide = Rect(x, 0, x + d.end, left)
+    else:
+        column = x + length - d.end + d.diff_sides + d.contact // 2
+        wide = Rect(x + length - d.end, 0, x + length, right)
+    return length, column, [wide, narrow]
 
 
 def _head_spacing(

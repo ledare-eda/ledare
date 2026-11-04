@@ -2227,15 +2227,15 @@ class Layout:
     def finish(self) -> Cell:
         """The finished layout, after checking that it has every device,
         block and port of the schematic, that each module has one layout
-        in its hierarchy, that the techniques that its rows and its
-        routing state are drawn, and the dummy switches that its schematic
-        states beside their switches (`techniques.stray_dummy_switches`),
-        and that its shapes connect as their nets say, each piece of a net
-        reaching a device's terminal or a pin; with the dummies that its
-        rows drew reported in it
-        (`Cell.dummies`), each named `dummy1`, `dummy2`, ..., by a
-        number that no device or instance of the module has as its
-        name."""
+        in its hierarchy, that the techniques that its rows (their dummies
+        and the marks between their neighbours) and its routing state are
+        drawn, and the dummy switches that its schematic states beside
+        their switches (`techniques.stray_dummy_switches`), and that its
+        shapes connect as their nets say, each piece of a net reaching a
+        device's terminal or a pin; with the dummies that its rows drew
+        reported in it (`Cell.dummies`), each named `dummy1`, `dummy2`,
+        ..., by a number that no device or instance of the module has as
+        its name."""
         name = self.schematic.name
         try:
             cells = self.cell.cells()
@@ -2360,6 +2360,15 @@ class Layout:
                 )
             for cells, own_shapes, box, indices, frame_index in stacks:
                 problems += techniques.undummied(
+                    own_shapes,
+                    box,
+                    cells,
+                    self._mosfets(),
+                    indices=indices,
+                    frame=frame_index,
+                )
+                problems += techniques.unmarked_sharing(
+                    self.tech,
                     own_shapes,
                     box,
                     cells,

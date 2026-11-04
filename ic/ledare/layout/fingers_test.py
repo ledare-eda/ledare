@@ -137,43 +137,61 @@ def _flips(
     return found
 
 
-def _numbered(groups: Sequence[mos.Group]) -> list[int]:
+def _numbered(
+    groups: Sequence[mos.Group], marks: Sequence[str] = ()
+) -> tuple[list[int], dict[int, str]]:
     """The run of diffusion of each finger of `groups`, left to right,
-    numbered from 0: neighbouring groups are in one run where their facing
-    regions are on one net and their fingers of one width, as
-    `mos.mos_row` shares diffusion, and a gap apart otherwise."""
+    numbered from 0, and the steps between runs: neighbouring groups are
+    in one run where they share diffusion at one width, as `mos.mos_row`
+    shares it by the marks between them (`mos.shares`), and a gap apart
+    where they don't; where they share it at two widths, a step, they are
+    in two runs, the step's side of the narrower one by the run before it
+    ("left" or "right"), whose diffusion, as the recognition reads it,
+    runs on past the step."""
+    between = list(marks) or [""] * (len(groups) - 1)
     runs: list[int] = []
+    steps: dict[int, str] = {}
     run = 0
     for k, group in enumerate(groups):
         if k:
             before = groups[k - 1]
-            if before.regions[-1] != group.regions[0] or before.width != group.width:
+            if not mos.shares(before, group, between[k - 1]):
+                run += 1
+            elif before.width != group.width:
+                steps[run] = "left" if before.width < group.width else "right"
                 run += 1
         runs += [run] * group.fingers
-    return runs
+    return runs, steps
 
 
 def _runs(
     rows: Sequence[CellRow], devices: Mapping[str, circuit_pb2.Mosfet]
-) -> list[list[int]]:
+) -> list[tuple[list[int], dict[int, str]]]:
     """The run of diffusion of each finger of each transistor row of
-    `rows`, bottom up, from left to right, numbered from 0 in each row. A
-    mirrored row's right half is its images' runs, mirrored, and its two
-    halves are in one run at the axis where both end on one net, with
-    fingers of one width (`building.build_mos` then draws the region at
-    the axis whole, in both halves)."""
-    found: list[list[int]] = []
+    `rows`, bottom up, from left to right, numbered from 0 in each row,
+    with its steps (`_numbered`). A mirrored row's right half is its
+    images' runs, mirrored, and its two halves are in one run at the axis
+    where both end on one net, with fingers of one width
+    (`building.build_mos` then draws the region at the axis whole, in both
+    halves)."""
+    found: list[tuple[list[int], dict[int, str]]] = []
     for row in _planned(rows, devices):
-        runs = _numbered(row.groups)
+        runs, steps = _numbered(row.groups, row.marks)
         if row.symmetric:
-            images = _numbered(row.images)
+            images, image_steps = _numbered(row.images, row.marks)
             last, image = row.groups[-1], row.images[-1]
             across = last.regions[-1] == image.regions[-1] and last.width == image.width
             axis = runs[-1] if across else runs[-1] + 1
             runs += [axis + images[-1] - run for run in reversed(images)]
+            # An image's step, mirrored: the run before it is the one
+            # after it, and its narrower side the other.
+            for run, side in image_steps.items():
+                steps[axis + images[-1] - run - 1] = (
+                    "right" if side == "left" else "left"
+                )
         # The dummies share the runs at the row's ends.
         runs = [runs[0]] * row.dummies + runs + [runs[-1]] * row.dummies
-        found.append(runs)
+        found.append((runs, steps))
     return found
 
 
@@ -255,17 +273,24 @@ class RowsTest(unittest.TestCase):
         # depend on the gates' length.
         d = mos.dimensions(tech, min(m.length_nm for m in devices.values()))
         clusters, runs = _clusters(found), _runs(rows, devices)
-        for k, (row, numbers) in enumerate(zip(clusters, runs, strict=True)):
-            self._check_runs(f"{name}, row {k}", row, numbers, d)
+        for k, (row, (numbers, steps)) in enumerate(zip(clusters, runs, strict=True)):
+            self._check_runs(f"{name}, row {k}", row, numbers, d, steps)
         return found
 
     def _check_runs(
-        self, name: str, row: list[Finger], runs: list[int], d: mos.Dimensions
+        self,
+        name: str,
+        row: list[Finger],
+        runs: list[int],
+        d: mos.Dimensions,
+        steps: Mapping[int, str],
     ) -> None:
         """Checks that the fingers of `row`, left to right, are in the runs
         of diffusion that `runs` numbers: the fingers of a run in one,
         which ends `d.end` beyond its outer gates, each run at least `d.gap`
-        from the one before it."""
+        from the one before it; but at a step (`steps`, `_numbered`), the
+        wider run ends `d.end` beyond its gate, at the step, and the
+        narrower one's diffusion runs on past it."""
         by_run: dict[int, list[Finger]] = defaultdict(list)
         for finger, run in zip(row, runs, strict=True):
             by_run[run].append(finger)
@@ -274,8 +299,11 @@ class RowsTest(unittest.TestCase):
             where = f"{name}, run {run}: {', '.join(f.name for f in members)}"
             diffusion = members[0].diffusion
             self.assertEqual({f.diffusion for f in members}, {diffusion}, where)
-            self.assertEqual((members[0].sa, members[-1].sb), (d.end, d.end), where)
-            if previous is not None:
+            if steps.get(run - 1) != "right":
+                self.assertEqual(members[0].sa, d.end, where)
+            if steps.get(run) != "left":
+                self.assertEqual(members[-1].sb, d.end, where)
+            if previous is not None and run - 1 not in steps:
                 self.assertGreaterEqual(diffusion.x0 - previous.x1, d.gap, where)
             previous = diffusion
 

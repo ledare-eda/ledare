@@ -91,7 +91,9 @@ def build_mos(tech: Tech, row: MosRow, single: Collection[str] = ()) -> mos.Row:
     """A transistor row, centred on x = 0, sources and drains up, its heads
     on the nets of `single` one cut (`mos.mos_row`)."""
     if not row.symmetric:
-        built = mos.mos_row(tech, row.groups, dummies=row.dummies, single=single)
+        built = mos.mos_row(
+            tech, row.groups, dummies=row.dummies, single=single, marks=row.marks
+        )
         shift = -tech.snap_down((built.active.x0 + built.active.x1) // 2)
         return shifted(built, shift)
     # Each half from its own devices, the right one mirrored: the halves'
@@ -108,7 +110,7 @@ def build_mos(tech: Tech, row: MosRow, single: Collection[str] = ()) -> mos.Row:
         else "gap"
     )
     join = last.mosfet.g == image_last.mosfet.g and (
-        _head_run(row.groups) == _head_run(row.images)
+        _head_run(row.groups, row.marks) == _head_run(row.images, row.marks)
     )
     clearance = axis_clearance(tech, last.matched or image_last.matched)
     halves = []
@@ -121,6 +123,7 @@ def build_mos(tech: Tech, row: MosRow, single: Collection[str] = ()) -> mos.Row:
             clearance=clearance,
             dummies=row.dummies,
             single=single,
+            marks=row.marks,
         )
         halves.append(shifted(half, -half.end))
     left, right = halves
@@ -172,18 +175,16 @@ def build_mos(tech: Tech, row: MosRow, single: Collection[str] = ()) -> mos.Row:
     )
 
 
-def _head_run(groups: Sequence[mos.Group]) -> int:
+def _head_run(groups: Sequence[mos.Group], marks: Sequence[str] = ()) -> int:
     """How many groups at the end of a row share the last one's head: as
-    `mos.mos_row` joins them, neighbours that share diffusion and a gate
-    net."""
+    `mos.mos_row` joins them, neighbours that share diffusion, as the marks
+    between them say (`mos.shares`), and a gate net."""
+    between = list(marks) or [""] * (len(groups) - 1)
     count = 1
     while count < len(groups):
         a, b = groups[-count - 1], groups[-count]
-        if not (
-            a.regions[-1] == b.regions[0]
-            and a.width == b.width
-            and a.mosfet.g == b.mosfet.g
-        ):
+        mark = between[len(groups) - count - 1]
+        if not (mos.shares(a, b, mark) and a.mosfet.g == b.mosfet.g):
             break
         count += 1
     return count

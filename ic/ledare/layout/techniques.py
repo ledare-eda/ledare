@@ -4,7 +4,9 @@ state them (`undummied`), and the techniques that authored routing on
 native rows (`Layout.place_rows`), such as a routing picture's, states
 with `Layout.state` (`Shielded`, `Cleared`, `Spaced`, `Widened`,
 `SameMetal`), which `unshielded_columns`, `uncleared_rows`,
-`unspaced_nets`, `narrow_wires` and `covered_gates` check; and that the
+`unspaced_nets`, `narrow_wires` and `covered_gates` check; the marks
+between neighbours in the rows' strings, where they share diffusion,
+stepped between two widths, or don't (`unmarked_sharing`); and that the
 dummy switches that its schematic states stand beside their switches
 (`stray_dummy_switches`).
 
@@ -30,7 +32,7 @@ from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
 from ic.ledare.circuit import circuit_pb2
-from ic.ledare.layout import fingers, primitives
+from ic.ledare.layout import fingers, mos, primitives
 from ic.ledare.layout.cell import Pin, Shape
 from ic.ledare.layout.geometry import Rect, union_area
 from ic.ledare.layout.rows.declarations import CellRow, Transistors
@@ -525,6 +527,166 @@ def undummied(
                     where = f"frames[{frame}].{where}"
                 problems.append(f"{where}, {row!r}: at its {side} end, {wrong}")
     return problems
+
+
+def unmarked_sharing(
+    tech: Tech,
+    shapes: Collection[Shape],
+    rows: Rect,
+    cells: Sequence[CellRow],
+    devices: Mapping[str, circuit_pb2.Mosfet],
+    *,
+    indices: Sequence[int] | None = None,
+    frame: int | None = None,
+) -> list[str]:
+    """How the diffusion between neighbouring places of native rows `cells`
+    (from the top down), within `rows`, their extent, differs from what
+    their marks state (`Transistors.marks`), from the cell's `shapes`:
+    neighbours marked "~" share it, and those marked "/" don't; a step,
+    where neighbours of two widths share it, stands only where a "~" marks
+    them, the wider finger's diffusion reaching a diffusion end's length
+    past its gate (`Dimensions.end`, as the rows draw a diffusion's end,
+    which keeps SKY130's poly.7 and GF180MCU's DF.6) and the narrower gate
+    at least poly's space to diffusion from it (SKY130's poly.4, which its
+    own deck doesn't hold at a gate's end cap, and GF180MCU's PL.5b). The
+    places are each row's devices, left to right, each with its fingers
+    (fingers x multiplier, split evenly between its places in `cells`),
+    after the dummies at the band's ends (`bands`); the neighbours are a
+    place's last channel and the next place's first, and they share where
+    diffusion of a net covers the region between them, where both are.
+    A row whose band, within its dummies, has other than its places'
+    fingers is a problem too, as its marks can't be checked there.
+    `indices` and `frame` name the rows as `undummied` names them."""
+    stated = [(k, row) for k, row in enumerate(cells) if isinstance(row, Transistors)]
+    if not stated:
+        return []
+    found = bands(shapes, rows)
+    if len(found) != len(cells):
+        return []
+    places: dict[str, int] = {}
+    for _, row in stated:
+        for name in row.left + (row.right or ()):
+            places[name] = places.get(name, 0) + 1
+    end = mos.dimensions(tech, tech.width("poly")).end
+    space = tech.space("poly", "diff")
+    problems: list[str] = []
+    for k, row in stated:
+        y0, y1 = found[k]
+        band = Rect(rows.x0, y0, rows.x1, y1)
+        channels = sorted(
+            (
+                s.rect
+                for s in shapes
+                if s.layer == "diff" and not s.net and _inside(s.rect, band)
+            ),
+            key=lambda r: r.x0,
+        )
+        regions = [
+            s.rect
+            for s in shapes
+            if s.layer == "diff" and s.net and _inside(s.rect, band)
+        ]
+        names = list(row.left + (row.right or ()))
+        if any(n not in devices for n in names):
+            continue
+        counts = [
+            devices[n].fingers * devices[n].multiplier // places[n] for n in names
+        ]
+        index = k if indices is None else indices[k]
+        where = f"rows[{index}]"
+        if frame is not None:
+            where = f"frames[{frame}].{where}"
+        if row.dummies:
+            channels = channels[row.dummies : len(channels) - row.dummies]
+        if len(channels) != sum(counts):
+            problems.append(
+                f"{where}, {row!r}: its band has {len(channels)} fingers within "
+                f"its dummies, where its devices' places have {sum(counts)}, so "
+                "the diffusion between them can't be checked against its marks"
+            )
+            continue
+        marks = list(row.marks) or [""] * (len(row.left) - 1)
+        # Each boundary between neighbouring places of a half: the places'
+        # index and its mark, a mirrored row's right half's the left's at
+        # the mirrored places.
+        boundaries = list(enumerate(marks))
+        if row.right is not None:
+            first = len(row.left)
+            boundaries += [(first + j, mark) for j, mark in enumerate(marks[::-1])]
+        starts = [sum(counts[:p]) for p in range(len(names) + 1)]
+        for p, mark in boundaries:
+            a, b = channels[starts[p + 1] - 1], channels[starts[p + 1]]
+            wrong = _sharing(a, b, mark, regions, end, space)
+            if wrong:
+                problems.append(
+                    f"{where}, {row!r}: between {names[p]} and {names[p + 1]}, {wrong}"
+                )
+    return problems
+
+
+def _sharing(
+    a: Rect, b: Rect, mark: str, regions: Collection[Rect], end: int, space: int
+) -> str:
+    """What is wrong with the diffusion between neighbouring channels `a`
+    and `b`, left to right, as the mark between them (`mos.MARKS`) states
+    it; "" if nothing is: see `unmarked_sharing`."""
+    y0, y1 = max(a.y0, b.y0), min(a.y1, b.y1)
+    shared = y0 < y1 and _covered(Rect(a.x1, y0, b.x0, y1), regions)
+    stepped = (a.y0, a.y1) != (b.y0, b.y1)
+    if mark == mos.BREAK:
+        return 'marked "/" not to, they share their diffusion' if shared else ""
+    if not shared:
+        return 'marked "~" to share their diffusion, they don\'t' if mark else ""
+    if not stepped:
+        return ""
+    if mark != mos.SHARE:
+        return (
+            'where no "~" marks it, their diffusion steps between their widths, '
+            f"{_um(a.height)} and {_um(b.height)} um"
+        )
+    wide, narrow = (a, b) if a.height > b.height else (b, a)
+    # The wider channel's height beyond the narrower one's: the step's.
+    beyond = (
+        Rect(a.x1, wide.y0, b.x0, narrow.y0)
+        if wide.y0 < narrow.y0
+        else Rect(a.x1, narrow.y1, b.x0, wide.y1)
+    )
+    reach = _reach(beyond, regions, from_left=wide is a)
+    if reach < end:
+        return (
+            f"the wider finger's diffusion reaches {_um(reach)} um past its gate "
+            f"where the narrower's doesn't, less than a diffusion end's "
+            f"{_um(end)} um"
+        )
+    if beyond.width - reach < space:
+        return (
+            f"the step stands {_um(beyond.width - reach)} um from the narrower "
+            f"finger's gate, less than poly's space to diffusion, {_um(space)} um"
+        )
+    return ""
+
+
+def _reach(strip: Rect, regions: Collection[Rect], *, from_left: bool) -> int:
+    """How far from its left end (or its right, if not `from_left`)
+    `regions` cover `strip` across its whole height without a gap."""
+    edges = sorted(
+        {strip.x0, strip.x1}
+        | {
+            min(strip.x1, max(strip.x0, x))
+            for r in regions
+            if r.overlaps(strip)
+            for x in (r.x0, r.x1)
+        }
+    )
+    if not from_left:
+        edges = edges[::-1]
+    reached = edges[0]
+    for x in edges[1:]:
+        piece = Rect(min(reached, x), strip.y0, max(reached, x), strip.y1)
+        if not _covered(piece, regions):
+            break
+        reached = x
+    return abs(reached - edges[0])
 
 
 def uncleared_rows(

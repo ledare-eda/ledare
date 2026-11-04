@@ -17,7 +17,11 @@ A transistor row's `up` is which way its declaration turns it
 turning is open, as the tests' rows leave it. Its `dummies` are its
 declaration's (`Transistors.dummies`): dummy fingers at each of its outer
 ends (`ends`), which the row draws (`mos.mos_row`), their gates on the
-row's bulk.
+row's bulk. Its `marks` are its declaration's between its groups (a
+mirrored row's left half's, which its right half's mirror): a sharing
+mark makes its neighbours share their diffusion, whatever their widths,
+so the groups are turned to put one net between them, or the row is
+refused; a break mark keeps them apart (`mos.shares`).
 
 Errors about a row start with its source: the line of code that declared
 it, or, in the tests, a picture's "line 4". After `plan`, every name in the
@@ -60,6 +64,10 @@ class MosRow:
     up: bool = True
     # Dummy fingers at each outer end (see `mos.mos_row`).
     dummies: int = 0
+    # The marks between the groups (`mos.MARKS`), one fewer than the
+    # groups, or none, which is no mark anywhere; a mirrored row's right
+    # half's are the same, between its images.
+    marks: tuple[str, ...] = ()
 
     @property
     def bulk(self) -> str:
@@ -86,14 +94,34 @@ class TapRow:
 Row = MosRow | TapRow
 
 
+# A way of turning the groups so far: ((shares, ends on the bulk, groups
+# unflipped), each group's option).
+_State = tuple[tuple[int, int, int], list[int]]
+
+
+class _Unshared(Exception):
+    """The groups before `index`, and that one, which a sharing mark joins,
+    can't be turned to put one net between them: `facing` are the nets
+    that the marks before let the group before it end on, beside it."""
+
+    def __init__(self, index: int, facing: Sequence[str]) -> None:
+        super().__init__(index, facing)
+        self.index = index
+        self.facing = tuple(facing)
+
+
 def _flips(
     groups: list[mos.Group],
     axis_net: str | None,
     bulk: str | None = None,
     own: Collection[str] = (),
+    marks: Sequence[str] = (),
 ) -> list[mos.Group]:
     """`groups`, each turned to share diffusion with its neighbours as
-    often as possible. If `axis_net` is given, the groups are the left half
+    often as possible, as the marks between them say (`mos.shares`): those
+    with a sharing mark between them always, turned to put one net there,
+    which raises `_Unshared` where no way of turning them does; those with
+    a break mark never. If `axis_net` is given, the groups are the left half
     of a mirrored row, and the last group's right end prefers it (to share
     diffusion across the axis).
 
@@ -108,35 +136,48 @@ def _flips(
     their own images tie only with dummies, where the bulk at the row's
     end decides between them."""
     options = [[g, g.flip()] for g in groups]
+    between = list(marks) or [""] * (len(groups) - 1)
 
     def on_bulk(group: mos.Group, region: int) -> int:
         return int(bulk is not None and group.regions[region] == bulk)
 
     # best[i][k]: ((shares, ends, unflipped), choices) for groups[:i+1]
-    # with option k last: the most shares, however many groups that flips;
-    # of those, the most outer ends on the bulk so far (the left one); and
-    # of those, the most groups unflipped.
-    best: list[list[tuple[tuple[int, int, int], list[int]]]] = [
+    # with option k last, or None where the sharing marks before it leave
+    # no way: the most shares, however many groups that flips; of those,
+    # the most outer ends on the bulk so far (the left one); and of those,
+    # the most groups unflipped.
+    best: list[list[_State | None]] = [
         [((0, on_bulk(options[0][k], 0), 1 - k), [k]) for k in (0, 1)]
     ]
     for i in range(1, len(groups)):
-        row = []
+        row: list[_State | None] = []
         for k in (0, 1):
-            candidates = []
+            candidates: list[_State] = []
             for j in (0, 1):
-                (shares, ends, unflipped), choices = best[i - 1][j]
+                state = best[i - 1][j]
                 previous, current = options[i - 1][j], options[i][k]
-                if (
-                    previous.regions[-1] == current.regions[0]
-                    and previous.width == current.width
+                if state is None or (
+                    between[i - 1] == mos.SHARE
+                    and previous.regions[-1] != current.regions[0]
                 ):
+                    continue
+                (shares, ends, unflipped), choices = state
+                if mos.shares(previous, current, between[i - 1]):
                     shares += 1
                 candidates.append(((shares, ends, unflipped + 1 - k), choices + [k]))
-            row.append(max(candidates, key=lambda c: c[0]))
+            row.append(max(candidates, key=lambda c: c[0]) if candidates else None)
+        if row == [None, None]:
+            facing = sorted(
+                {options[i - 1][j].regions[-1] for j in (0, 1) if best[i - 1][j]}
+            )
+            raise _Unshared(i, facing)
         best.append(row)
     final: list[tuple[tuple[int, int, int], list[int]]] = []
     for k in (0, 1):
-        (shares, ends, unflipped), choices = best[-1][k]
+        state = best[-1][k]
+        if state is None:
+            continue
+        (shares, ends, unflipped), choices = state
         last = options[-1][k].regions[-1]
         if bulk is None:
             preferred = int(axis_net is not None and last == axis_net)
@@ -209,12 +250,29 @@ def plan(
                 if net_image.get(net) == net:
                     axis_net = net
                     break
-        if row.dummies:
-            own = {net for net, other in net_image.items() if net == other}
-            bulk = groups[0].mosfet.b
-            groups = _flips(groups, axis_net, bulk, own)
-        else:
-            groups = _flips(groups, axis_net)
+        marks = tuple(row.marks)
+        if marks and (
+            len(marks) != len(groups) - 1 or any(m not in mos.MARKS for m in marks)
+        ):
+            raise RowsError(
+                located(
+                    row.source,
+                    f"its marks are {marks}; a row has one between each two "
+                    f"neighbouring devices of its left half, each one of "
+                    f"{mos.MARKS}, or none",
+                )
+            )
+        try:
+            if row.dummies:
+                own = {net for net, other in net_image.items() if net == other}
+                bulk = groups[0].mosfet.b
+                groups = _flips(groups, axis_net, bulk, own, marks)
+            else:
+                groups = _flips(groups, axis_net, marks=marks)
+        except _Unshared as unshared:
+            raise RowsError(
+                located(row.source, _unshared(groups, marks, unshared))
+            ) from None
         images: list[mos.Group] = []
         if symmetric:
             for g in groups:
@@ -236,9 +294,34 @@ def plan(
                         matched=image in matched,
                     )
                 )
+            for k, mark in enumerate(marks):
+                left, right = images[k], images[k + 1]
+                if mark == mos.SHARE and left.regions[-1] != right.regions[0]:
+                    a, b = groups[k].device, groups[k + 1].device
+                    raise RowsError(
+                        located(
+                            row.source,
+                            f"{right.device} {mos.SHARE} {left.device}, the image "
+                            f"of {a} {mos.SHARE} {b}: turned as {a} and {b} are, "
+                            f"{right.device}'s end beside {left.device} is on "
+                            f"{right.regions[0]}, and {left.device}'s beside "
+                            f"{right.device} on {left.regions[-1]}, so they can't "
+                            f"share diffusion there: {right.device}'s source and "
+                            f"drain are the other way round from {b}'s, or "
+                            f"{left.device}'s from {a}'s",
+                        )
+                    )
         up = row.sd != "down"
         planned.append(
-            MosRow(row.source, groups, symmetric, images, up=up, dummies=row.dummies)
+            MosRow(
+                row.source,
+                groups,
+                symmetric,
+                images,
+                up=up,
+                dummies=row.dummies,
+                marks=marks,
+            )
         )
     # Tap kinds from the bulk nets of the transistor rows.
     for row in planned:
@@ -277,6 +360,43 @@ def plan(
                     )
                 )
     return planned
+
+
+def _unshared(
+    groups: Sequence[mos.Group], marks: Sequence[str], unshared: _Unshared
+) -> str:
+    """Why the sharing mark before `groups[unshared.index]` can't be met:
+    the two groups' nets, or, where they alone could be turned to meet it,
+    the marks before it, which pin the turning of the group before it."""
+    a, b = groups[unshared.index - 1], groups[unshared.index]
+    head = (
+        f"{a.device} {mos.SHARE} {b.device}: no way of turning the row's devices "
+        f"puts one net between {a.device} and {b.device}, so they can't share "
+        "diffusion there: "
+    )
+    alone = {x.regions[-1] for x in (a, a.flip())} & {
+        y.regions[0] for y in (b, b.flip())
+    }
+    if not alone:
+        return f"{head}{a.device}'s ends are on {_ends(a)}, {b.device}'s on {_ends(b)}"
+    first = unshared.index - 1
+    while first > 0 and marks[first - 1] == mos.SHARE:
+        first -= 1
+    chain = f" {mos.SHARE} ".join(g.device for g in groups[first : unshared.index])
+    return (
+        f"{head}{chain} puts {a.device}'s end beside {b.device} on "
+        f"{' or '.join(unshared.facing)}, and {b.device}'s ends are on {_ends(b)}"
+    )
+
+
+def _ends(group: mos.Group) -> str:
+    """The nets that `group`'s ends can be on, either way it is turned:
+    "a and b" for an odd number of fingers, "a or b" for an even one."""
+    first, second = group.regions[0], group.regions[-1]
+    if first == second:
+        other = group.flip().regions[0]
+        return first if other == first else f"{first} or {other}"
+    return f"{first} and {second}"
 
 
 def in_well(kind: str) -> bool:

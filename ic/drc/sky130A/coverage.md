@@ -2,8 +2,8 @@
 
 | Coverage | Entries |
 |---|---:|
-| full | 331 |
-| partial | 92 |
+| full | 330 |
+| partial | 93 |
 | none | 769 |
 | not_applicable | 131 |
 | Not yet read | 0 |
@@ -129,7 +129,7 @@ The manuals' full inventory is not checked yet.
 | flagged | 0 | 12 |
 | other_check | 14 | 77 |
 | no_figure | 5 | 30 |
-| not_coded | 71 | 472 |
+| not_coded | 72 | 472 |
 
 ## full
 
@@ -2502,39 +2502,6 @@ All required layers: poly (66/20), poly:res (66/13).
 Interpretation: KLayout's 'poly.3' misnames poly.c2
 
 Upstream findings: sky-klayout-poly3-name.
-
-### poly.4
-
-Entry: p028-poly_dotdash.csv:8.
-
-> Spacing of poly on field to diff (parallel edges only)
-
-Source: p028-poly_dotdash.csv, CSV record 8.
-
-Published figure: 0.075 µm.
-
-Published flags: P.
-
-Evidence: source reading, high confidence; followed up. Rule fixtures are
-referenced below.
-
-Fixture references: sky130A/own_magic_poly_test.py.
-
-Deck klayout_drc: none. Its limits: No poly-to-diff spacing check
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
-Deck own: full.
-
-- Output: poly.4. Source: sky130A/sections/magic_poly.drc:4.
-
-Deck guidelines: none.
-
-All required layers: diff (65/20), poly (66/20).
-
-Interpretation: Magic measures every edge, corners included except at FETs
-(corner_ok allfets): stricter than 'parallel edges only'
 
 ### poly.5
 
@@ -15117,6 +15084,47 @@ only drawn gate L >= 0.150 um and W >= 0.420 um (standard), 0.360 um
 (standard cell), 0.210/0.140 um (SRAM); KLayout poly.1a and own
 difftap.2/.2b meet or exceed those minima. Magic did not check the
 unpublished MRGA list.
+
+#### poly.4
+
+Entry: p028-poly_dotdash.csv:8.
+
+> Spacing of poly on field to diff (parallel edges only)
+
+Source: p028-poly_dotdash.csv, CSV record 8.
+
+Published figure: 0.075 µm.
+
+Published flags: P.
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/own_magic_poly_test.py.
+
+Deck klayout_drc: none. Its limits: No poly-to-diff spacing check
+
+Deck magic_antenna: none. Its limits: This periphery-table reading
+identifies no antenna output for this rule.
+
+Deck own: partial. Its limits: field_poly drops every poly polygon that
+touches active, so a gate's own field poly, its end cap, is held to
+diffusion only by assumptions.PFDSE's 0.065 um, not by poly.4's 0.075 um:
+a diffusion stepped 0.070 um from a narrower gate's end cap passes every
+deck
+
+- Output: poly.4. Source: sky130A/sections/magic_poly.drc:4.
+
+Deck guidelines: none.
+
+Case gate_field_poly (not_coded): A gate's own field poly, its end cap,
+beside diffusion is held only to assumptions.PFDSE's 0.065 um, not to
+poly.4's 0.075 um
+
+All required layers: diff (65/20), poly (66/20).
+
+Interpretation: Magic measures every edge, corners included except at FETs
+(corner_ok allfets): stricter than 'parallel edges only'
 
 #### n/psd.9
 

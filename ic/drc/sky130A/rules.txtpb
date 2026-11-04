@@ -7715,7 +7715,7 @@ rules {
   figure: "0.075"
   unit: "µm"
   flags: "P"
-  coverage: full
+  coverage: partial
   decks {
     deck: "klayout_drc"
     coverage: none
@@ -7728,13 +7728,19 @@ rules {
   }
   decks {
     deck: "own"
-    coverage: full
+    coverage: partial
     outputs {
       name: "poly.4"
       file: "sky130A/sections/magic_poly.drc"
       line: 4
       end_line: 5
     }
+    missing: "field_poly drops every poly polygon that touches active, so a gate\'s own field poly, its end cap, is held to diffusion only by assumptions.PFDSE\'s 0.065 um, not by poly.4\'s 0.075 um: a diffusion stepped 0.070 um from a narrower gate\'s end cap passes every deck"
+  }
+  cases {
+    name: "gate_field_poly"
+    reason: not_coded
+    words: "A gate\'s own field poly, its end cap, beside diffusion is held only to assumptions.PFDSE\'s 0.065 um, not to poly.4\'s 0.075 um"
   }
   needs {
     layers { name: "diff" layer: 65 datatype: 20 }

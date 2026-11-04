@@ -2166,6 +2166,17 @@ rules {
   }
 }
 rules {
+  id: "poly.4"
+  source: "p028-poly_dotdash.csv:8"
+  ledger_case {
+    key: "p028-poly_dotdash.csv:8"
+    name: "gate_field_poly"
+    whole {
+      unchecked: "Ledare\'s rows draw a gate\'s end cap beside diffusion where a sharing mark steps a region between two widths, and keep the step poly\'s space to diffusion, 0.075 um, from the narrower gate, which Layout.finish checks (techniques.unmarked_sharing); no check holds a gate\'s end cap elsewhere, as beside a block\'s own Layout.add diffusion."
+    }
+  }
+}
+rules {
   id: "poly.X.1"
   source: "p028-poly_dotdash.csv:2"
   ledger_case {

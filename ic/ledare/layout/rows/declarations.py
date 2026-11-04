@@ -21,6 +21,8 @@ from dataclasses import dataclass, field, replace
 from types import FrameType
 from typing import Literal, get_args
 
+from ic.ledare.layout import mos
+
 __all__ = [
     "CellRow",
     "DeclarationError",
@@ -32,6 +34,7 @@ __all__ = [
     "Taps",
     "Transistors",
     "located",
+    "parse_row",
     "row",
     "tap",
     "tap_item",
@@ -196,23 +199,30 @@ class Transistors(_Statement):
     (each half's, if it is mirrored), sharing the end finger's outer
     region: their sources and drains on that region's net and their gates
     on the row's bulk. It defaults to 0, none; `repr` gives it only where
-    it isn't 0."""
+    it isn't 0. `marks` are the marks between neighbouring devices of
+    `left` (`mos.MARKS`): "~" that they share their diffusion, stepped
+    where their widths differ, "/" that they don't, "" neither, which
+    shares it where their facing ends are on one net and their fingers of
+    one width; one fewer than `left`, or none, which is no mark anywhere.
+    A mirrored row's right half has the same marks at the mirrored
+    places."""
 
     left: tuple[str, ...]
     right: tuple[str, ...] | None = None
     sd: Sd | None = field(kw_only=True)
     dummies: int = field(default=0, kw_only=True)
     name: str = field(default="", kw_only=True)
+    marks: tuple[str, ...] = field(default=(), kw_only=True)
 
     def __repr__(self) -> str:
         try:
             text = _row_text(self)
             sides = _row(text)
-        except (_Wrong, TypeError):
+        except (_Wrong, TypeError, ValueError):
             pass
         else:
             if (
-                sides == (self.left, self.right)
+                sides == (self.left, self.right, self.marks)
                 and (self.sd is None or self.sd in get_args(Sd))
                 and _whole(self.dummies)
             ):
@@ -227,7 +237,8 @@ class Transistors(_Statement):
         sd = "None" if self.sd is None else _quote(self.sd)
         dummies = f", dummies={self.dummies!r}" if self.dummies != 0 else ""
         name = f", name={self.name!r}" if self.name else ""
-        return f"Transistors({_code(self.left)}{right}, sd={sd}{dummies}{name})"
+        marks = f", marks={_code(self.marks)}" if self.marks else ""
+        return f"Transistors({_code(self.left)}{right}, sd={sd}{dummies}{name}{marks})"
 
 
 # A row of transistors or of taps.
@@ -245,7 +256,13 @@ def tap(net: str, *, name: str = "", rail_width: int | None = None) -> Taps:
 def row(names: str, *, sd: Sd, dummies: int = 0, name: str = "") -> Transistors:
     """A row of transistors: `names`, the schematic's devices from left to
     right, with "|", apart from the names, for the axis of a mirrored row,
-    which names as many on each side; `sd` its turning, required, as
+    which names as many on each side, and a mark, apart from the names,
+    between two neighbours where the row states their diffusion: "~" that
+    they share it, stepped where their widths differ ("MD3 ~ M3"), "/"
+    that they don't ("M7 / M5"), a mirrored row's right half the same
+    marks at the mirrored places ("MD3 ~ M3 | M4 ~ MD4"); without a mark,
+    neighbours share it where their facing ends are on one net and their
+    fingers of one width. `sd` is its turning, required, as
     nothing chooses it for a row: its sources and drains up ("up") or down
     ("down"); and `dummies`, the dummy fingers at each outer end of its
     diffusion (each half's, if it is mirrored), none by default:
@@ -256,7 +273,7 @@ def row(names: str, *, sd: Sd, dummies: int = 0, name: str = "") -> Transistors:
     source = _caller()
     call = _call("row", names, sd=sd, dummies=dummies or None)
     try:
-        left, right = _row(names)
+        left, right, marks = _row(names)
     except _Wrong as wrong:
         raise _failed(source, call, wrong) from None
     if sd not in get_args(Sd):
@@ -267,7 +284,9 @@ def row(names: str, *, sd: Sd, dummies: int = 0, name: str = "") -> Transistors:
         )
     if not _whole(dummies):
         raise _failed(source, call, _DUMMIES_WRONG.format(_code(dummies)))
-    return Transistors(left, right, sd=sd, dummies=dummies, name=name, source=source)
+    return Transistors(
+        left, right, sd=sd, dummies=dummies, name=name, marks=marks, source=source
+    )
 
 
 # What is wrong with a row's dummies that aren't a whole number from 0.
@@ -283,9 +302,58 @@ def _whole(value: object) -> bool:
     return isinstance(value, int) and not isinstance(value, bool) and value >= 0
 
 
-def _row(text: str) -> tuple[tuple[str, ...], tuple[str, ...] | None]:
+# A row string's glyphs between names: the axis and the marks.
+_MARKS = (mos.SHARE, mos.BREAK)
+_GLYPHS = ("|", *_MARKS)
+
+
+def parse_row(
+    text: str,
+) -> tuple[tuple[str, ...], tuple[str, ...] | None, tuple[str, ...]]:
     """The left and the right side of row string `text` (see `row`), the
-    right None for a row without an axis."""
+    right None for a row without an axis, and the marks between the left
+    side's neighbours, () where it has none; a `RowsError` if it isn't a
+    row."""
+    try:
+        return _row(text)
+    except _Wrong as wrong:
+        raise RowsError(f"{_quote(text)}: {wrong}") from None
+
+
+def _side(words: Sequence[str]) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """The names of a side of a row string, its `words`, and the marks
+    between them, "" where there is none."""
+    names: list[str] = []
+    marks: list[str] = []
+    mark: str | None = None
+    for word in words:
+        if word in _MARKS:
+            if not names or mark is not None:
+                raise _Wrong(_MISPLACED.format(word))
+            mark = word
+            continue
+        if names:
+            marks.append(mark or "")
+        names.append(word)
+        mark = None
+    if mark is not None:
+        raise _Wrong(_MISPLACED.format(mark))
+    return tuple(names), tuple(marks)
+
+
+# What is wrong with a mark that isn't between two names.
+_MISPLACED = (
+    '"{}" stands between two devices\' names, as in "M1 ~ M2": a mark at a '
+    "row's end, or beside its axis, where the nets decide, joins nothing"
+)
+
+
+def _row(
+    text: str,
+) -> tuple[tuple[str, ...], tuple[str, ...] | None, tuple[str, ...]]:
+    """The left and the right side of row string `text` (see `row`), the
+    right None for a row without an axis, and the marks between the left
+    side's neighbours, () where it has none."""
     if "\n" in text or "\r" in text:
         raise _Wrong(
             "a row string is one row; declare each row with a row(...) of its "
@@ -299,21 +367,27 @@ def _row(text: str) -> tuple[tuple[str, ...], tuple[str, ...] | None]:
     if words and words[0] == "tap":
         taps = f"tap({_quote(words[1])})" if len(words) == 2 else "tap(net)"
         raise _Wrong(f"a row string names devices; write a tap row as {taps}")
-    joined = [word for word in words if "|" in word and word != "|"]
-    if joined:
+    for word in words:
+        glyph = next((g for g in _GLYPHS if g in word and word != g), None)
+        if glyph is None:
+            continue
+        what = '"|", the axis,' if glyph == "|" else f'"{glyph}", a mark,'
+        example = "M1 | M2" if glyph == "|" else f"M1 {glyph} M2"
         raise _Wrong(
-            f"{_quote(joined[0])} isn't a device's name; \"|\", the axis, stands "
-            'apart from the names, as in "M1 | M2"'
+            f"{_quote(word)} isn't a device's name; {what} stands apart from "
+            f'the names, as in "{example}"'
         )
     axes = words.count("|")
     if axes > 1:
         raise _Wrong(f'it has {axes} axes; a row has at most one "|"')
     if not axes:
-        if not words:
+        left, marks = _side(words)
+        if not left:
             raise _Wrong("it names no devices; a row names one or more")
-        return tuple(words), None
+        return left, None, marks if any(marks) else ()
     k = words.index("|")
-    left, right = tuple(words[:k]), tuple(words[k + 1 :])
+    left, marks = _side(words[:k])
+    right, right_marks = _side(words[k + 1 :])
     if not left and not right:
         raise _Wrong("it names no devices; a row names one or more")
     if len(left) != len(right):
@@ -323,7 +397,13 @@ def _row(text: str) -> tuple[tuple[str, ...], tuple[str, ...] | None]:
             "as many on each side, each the mirror image of the one at the "
             "mirrored place"
         )
-    return left, right
+    if right_marks != marks[::-1]:
+        raise _Wrong(
+            "its right half's marks aren't the mirror images of its left "
+            'half\'s: a mirrored row is written "MD3 ~ M3 | M4 ~ MD4", each mark '
+            "at the mirrored place, as the halves are drawn as mirror images"
+        )
+    return left, right, marks if any(marks) else ()
 
 
 # --- Messages ---------------------------------------------------------------
@@ -417,8 +497,17 @@ def tap_item(net: str) -> str:
 
 
 def _row_text(row: Transistors) -> str:
-    """The names and axis of `row` joined as text, which may not read back."""
-    words = list(row.left)
+    """The names, marks and axis of `row` joined as text, which may not
+    read back."""
+    marks = list(row.marks) or [""] * (len(row.left) - 1)
+
+    def side(names: Sequence[str], between: Sequence[str]) -> list[str]:
+        words = list(names[:1])
+        for mark, name in zip(between, names[1:], strict=True):
+            words += [mark, name] if mark else [name]
+        return words
+
+    words = side(row.left, marks)
     if row.right is not None:
-        words += ["|", *row.right]
+        words += ["|", *side(row.right, marks[::-1])]
     return " ".join(words)

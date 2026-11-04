@@ -6,7 +6,10 @@ own, drawn from routing pictures (`CASES`):
   many fingers, as wide as the switch's (`dummy_switch_size`), its drain
   and source both on y, gated by clkb, clk's complement. The row
   `MD1 M1` puts the dummy at the switch's left end, the two sharing the
-  diffusion on y between them.
+  diffusion on y between them, as fingers of one width do.
+- "stepped": M1 of one finger 1 um wide, and MD1 half as wide, a finger
+  0.5 um wide, which the row `MD1 ~ M1` makes share M1's region on y,
+  stepped between their widths.
 
 Each gate of the row has a feed to a column, outwards; the region on a
 has a feed below the row to a's column, and the regions on y a track
@@ -84,6 +87,20 @@ vss       [───────────── @vss ────────
 """
 
 
+# As SWITCH, but M1's one finger has a on its right end, right of the
+# region on y that it shares with MD1, which is y's last contact.
+STEPPED = """
+                    K                       C       A     Y
+top                 ↑                       ↑       ↑     ↑
+                    ║@clkb                  ║@clk   ║@a   ║@y
+row       [         •━━• clkb.g↑  clk.g↑ •━━•   ]   ║     ║  # MD1 ~ M1
+          [                                     ]   ║     ║
+                                      a.sd↓ •━━━━━━━•     ║
+              y.sd↓ ━━━━━━━━━━━━━━•━━━━━━━━━━━━━━━━━━━━━━━•
+vss       [───────────── @vss ──────────────────]
+"""
+
+
 @dataclass(frozen=True)
 class Case:
     """A block of a switch and its dummy switch, the row that places them,
@@ -102,4 +119,5 @@ class Case:
 
 CASES: dict[str, Case] = {
     "switch": Case(lambda pdk: switch(pdk, fingers=2), "MD1 M1", SWITCH),
+    "stepped": Case(lambda pdk: switch(pdk, fingers=1), "MD1 ~ M1", STEPPED),
 }
