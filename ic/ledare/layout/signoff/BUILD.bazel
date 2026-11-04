@@ -418,6 +418,7 @@ py_library(
         ":resistor_currents_report_py_pb2",
         ":voltages_reading",
         ":voltages_report_py_pb2",
+        "//ic/ledare:listing",
     ],
 )
 
@@ -430,6 +431,7 @@ py_test(
         ":resistor_currents_report_py_pb2",
         ":shortfalls",
         ":voltages_report_py_pb2",
+        "//ic/ledare:listing",
     ],
 )
 
@@ -979,6 +981,9 @@ py_library(
             ":resistor_currents",
             ":signoff",
             ":voltages",
+            ":voltages_reading",
+            ":voltages_report_py_pb2",
+            "//ic/ledare:listing",
             "//ic/ledare/layout:answers_reading",
             "//ic/ledare/layout:cells",
             "//ic/ledare/layout:drc_check",

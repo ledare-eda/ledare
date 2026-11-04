@@ -132,6 +132,13 @@ which each spec check's pool (`spec_simulations`) plans and simulates.""",
 without a spec, which has no spec checks.""",
         "symmetry_simulations": """The symmetry test's schedule, a
 `simulation_schedule(...)` struct as `simulations`.""",
+        "transient_figures": """Dict from process to the block's own
+figures there for its devices' transients, by device class, in place of
+the voltage figures that hold them at DC, as `ledare_block`'s and
+`ledare_variant`'s `transient_figures` has them: a dict from a class to a
+dict of `peak`, `duty` and `why`, which reach the voltage test and the
+sign-off table alone (`transient_figure_arguments` in listing.bzl). A
+process without figures has no key; a variant's are its own.""",
         "unchecked": """Dict from a check's key to why it has nothing to
 read in the block, a fact of the use that `ledare_block`'s and
 `ledare_variant`'s `unchecked` states, the same on every process: the

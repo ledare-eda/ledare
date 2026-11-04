@@ -203,7 +203,7 @@ class SweepInverterTest(unittest.TestCase):
             self.assertTrue((output / "wide" / name).exists(), name)
         # A variant that can't be built is reported, not raised.
         self.assertIn("Error", bad.error)
-        self.assertIn("bad", sweep.table(report, block.pool_checks))
+        self.assertIn("bad", sweep.table(report, block.pool_checks, {}))
 
     def test_schematic_only_measures_the_layout(self) -> None:
         block = sweep.Block(

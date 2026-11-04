@@ -368,14 +368,23 @@ def _results(
     unchecked: tuple[str, ...] = (),
     layout: bool = True,
     spec: bool = True,
+    transient_figures: tuple[str, ...] = (),
 ) -> dict[str, table.Line]:
-    """The toy block's lines on sky130A, by check."""
+    """The toy block's lines on sky130A, by check, with its own figures for
+    its transients there, `--transient-figure` lines."""
     found = table.lines(
         _BLOCK,
         "sky130A",
         signoff_lib.load(pdk_lib.load("sky130A")),
         reports,
-        table.Listed(known, unchecked, _UNFINISHING),
+        table.Listed(
+            known,
+            unchecked,
+            _UNFINISHING,
+            transient_figures=listing.transient_figures(transient_figures).get(
+                "sky130A", {}
+            ),
+        ),
         layout,
         spec,
     )
@@ -1611,6 +1620,106 @@ class LinesTest(unittest.TestCase):
             found["Voltages"].result,
         )
 
+    def test_transients_against_the_blocks_own_figure(self) -> None:
+        """The items of a class over their DC figures over the activities'
+        periods that the block's own figure for its transients holds: rated
+        against it where they meet it, said apart with the figure and why,
+        and counted in the process's heading; a line Not OK for what the
+        figure doesn't hold, a forward bias, plainly; one Not OK for an item
+        beyond the figure, against it."""
+        figure = ("sky130A|core|1.1|0.05|the models a little past them",)
+
+        def kicked(longest: float = 0.02, forward: bool = False) -> table.Reports:
+            """The toy block's reports, its activity putting two items past
+            their DC figures, the second for `longest` of a period, and,
+            where `forward`, a forward bias."""
+            reports = _reports()
+            assert reports.voltages is not None
+            kicks = [
+                ("M3: V_GS", 2.1, 1.95, 0.03),
+                ("M4: V_DS", 2.0, 1.95, longest),
+            ]
+            if forward:
+                kicks.append(("M5: forward V_DB", 0.15, 0.1, 0.01))
+            for item, volts, limit, fraction in kicks:
+                device, _, quantity = item.partition(": ")
+                reports.voltages.transients.add(
+                    item=item,
+                    device=device,
+                    device_class="core",
+                    kind="nmos",
+                    quantity=quantity,
+                    volts=volts,
+                    beyond_v=volts - 0.004,
+                    limit_v=limit,
+                    ratio=volts / limit,
+                    over=True,
+                    state="cycling",
+                    condition="ss",
+                    time_s=1e-9,
+                    past=voltages_report_pb2.TimePast(
+                        fraction=fraction, seconds=fraction * 2e-9, state="cycling"
+                    ),
+                )
+            return reports
+
+        found = _results(kicked(), transient_figures=figure)
+        line = found["Voltages"]
+        self.assertEqual(
+            (line.status, line.resting),
+            (table.OK, "transients against the block's own figure"),
+        )
+        self.assertIn(
+            "Its activities put 2 items past 1.95 V, within the block's own "
+            "figure for `core`'s transients, at most 1.1 of the figure that holds "
+            "each at DC for at most 5 % of a period: worst 1.08 of 1.95 V, "
+            "`M3: V_GS`, and past it for at most 3 % of a period, `M3: V_GS`. "
+            "Its BUILD.bazel gives it in place of the DC figure: the models a "
+            "little past them",
+            line.result,
+        )
+        self.assertNotIn("Worst 1.1", line.result)
+        self.assertTrue(
+            line.by.endswith(
+                "; the transients of `core` by the block's own figure, in place "
+                "of the figures that hold them at DC"
+            ),
+            line.by,
+        )
+        self.assertIn(
+            "OK (1 with transients against the block's own figure)",
+            table.heading("sky130A", list(found.values())),
+        )
+        # One item, said so.
+        alone = kicked()
+        assert alone.voltages is not None
+        del alone.voltages.transients[1]
+        self.assertIn(
+            "Its activities put 1 item past 1.95 V,",
+            _results(alone, transient_figures=figure)["Voltages"].result,
+        )
+        # Without its figure, the same report fails, its items unlisted.
+        self.assertEqual(_results(kicked())["Voltages"].status, table.NOT_OK)
+        listed = ("voltages|M5: forward V_DB|1.6|a forward bias",)
+        found = _results(kicked(forward=True), known=listed, transient_figures=figure)
+        line = found["Voltages"]
+        self.assertEqual((line.status, line.resting), (table.NOT_OK, ""))
+        self.assertIn("within the block's own figure", line.result)
+        self.assertNotIn("against", table.heading("sky130A", list(found.values())))
+        line = _results(
+            kicked(longest=0.08, forward=True),
+            known=(*listed, "voltages|M4: V_DS|1.03|longer"),
+            transient_figures=figure,
+        )["Voltages"]
+        self.assertEqual(
+            (line.status, line.resting),
+            (table.NOT_OK, "transients against the block's own figure"),
+        )
+        self.assertIn(
+            "`M4: V_DS` beyond the block's own figure for `core`'s transients",
+            line.result,
+        )
+
     def test_a_listing_of_what_the_pdk_leaves_unchecked_fails(self) -> None:
         """A hazard that the PDK answers unchecked says its test's verdict,
         so that a listing can't hide behind the PDK's reason."""
@@ -1642,6 +1751,7 @@ class ParseTest(unittest.TestCase):
                 "--layout",
                 "--unfinishing=drc",
                 "--unchecked=drops|clocked",
+                "--transient-figure=sky130A|core|1.1|0.05|why, with | in it",
                 "--process=gf180mcuD",
                 "--report=spec|a_0.txtpb",
                 "--report=spec|a_1.txtpb",
@@ -1655,6 +1765,11 @@ class ParseTest(unittest.TestCase):
         self.assertEqual((block.label, block.layout, block.spec), (_BLOCK, True, False))
         self.assertEqual(block.unfinishing, {"drc"})
         self.assertEqual(block.unchecked, ["drops|clocked"])
+        # The block's own figures for its transients, of every process, as
+        # its sign-off table reads them, whole.
+        self.assertEqual(
+            block.transient_figures, ["sky130A|core|1.1|0.05|why, with | in it"]
+        )
         self.assertEqual(
             [(p.pdk, p.reports, p.known) for p in block.processes],
             [

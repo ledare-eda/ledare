@@ -202,6 +202,7 @@ class Block:
     declined: list[str] = field(default_factory=list)
     overridden: list[str] = field(default_factory=list)
     figures: list[str] = field(default_factory=list)
+    transient_figures: list[str] = field(default_factory=list)
     processes: list[Process] = field(default_factory=list)
 
 
@@ -243,6 +244,8 @@ def parse(argv: Sequence[str]) -> tuple[Options, Block]:
             block.overridden.append(value)
         elif name == "--estimate-figure":
             block.figures.append(value)
+        elif name == "--transient-figure":
+            block.transient_figures.append(value)
         elif name == "--process":
             process = Process(value)
             block.processes.append(process)
@@ -280,6 +283,11 @@ class Listed:
     # What the block takes of Ledare's estimates of a check's figures on the
     # process, with its own figures (`--estimate-figure`).
     taken: listing.Taken = field(default_factory=lambda: listing.Taken({}, {}, {}))
+    # The block's own figures for its devices' transients on the process, by
+    # class (`--transient-figure`).
+    transient_figures: Mapping[str, listing.TransientFigure] = field(
+        default_factory=dict
+    )
 
     def known_of(self, *checks: str) -> list[str]:
         """The `--known` lines of `checks`, as a test that reads them gets
@@ -1530,6 +1538,49 @@ def _stated(report: report_pb2.SignoffReport) -> list[str]:
     return [f"Accepts {_and(items)}: {why}" for why, items in by_why.items()]
 
 
+def _own_transients(
+    met: Sequence[voltages_report_pb2.VoltageFinding],
+) -> list[str]:
+    """What the block's own figures for its classes' transients hold of
+    `met`, the items over their DC figures over the activities' periods that
+    meet them, a sentence a class: how many, the figure, the worst ratio to
+    the DC figure and the longest time past it, each naming its items, and
+    why the block gives it."""
+    by_class: dict[str, list[voltages_report_pb2.VoltageFinding]] = {}
+    for finding in met:
+        by_class.setdefault(finding.device_class, []).append(finding)
+    sentences = []
+    for device_class, found in sorted(by_class.items()):
+        figure = found[0].transient_figure
+        limits = {f.limit_v for f in found}
+        of = f"{next(iter(limits)):g} V" if len(limits) == 1 else "their DC figures"
+        # To three significant figures, as two read "1.0" of an item past
+        # 3.63 V by up to 4 % of it.
+        top = f"{max(f.ratio for f in found):.3g}"
+        worst = sorted({f.item for f in found if f"{f.ratio:.3g}" == top}, key=_natural)
+        longest = max(f.past.fraction for f in found)
+        at = sorted(
+            {
+                f.item
+                for f in found
+                if voltages_reading.percent(f.past.fraction)
+                == voltages_reading.percent(longest)
+            },
+            key=_natural,
+        )
+        sentences.append(
+            f"Its activities put {len(found)} item{'s' if len(found) > 1 else ''} "
+            f"past {of}, within the "
+            f"block's own figure for `{device_class}`'s transients, at most "
+            f"{figure.peak:g} of the figure that holds each at DC for at most "
+            f"{voltages_reading.percent(figure.duty)} of a period: worst "
+            f"{top} of {of}, {_named(worst)}, and past it for at "
+            f"most {voltages_reading.percent(longest)} of a period, {_named(at)}. "
+            f"Its BUILD.bazel gives it in place of the DC figure: {figure.why}"
+        )
+    return sentences
+
+
 def voltages_line(
     report: voltages_report_pb2.VoltagesReport, block: str, listed: Listed
 ) -> Line:
@@ -1540,7 +1591,12 @@ def voltages_line(
     them (`voltages_reading.as_taken`): what each holds is rated against it,
     "V_GB against Ledare's rough estimate", where the line is OK or an item
     that it holds falls short, and a declined one leaves its quantities
-    unchecked, the line Unchecked, as the block leaves them out."""
+    unchecked, the line Unchecked, as the block leaves them out. The items
+    over their DC figures over the activities' periods that the block's own
+    figure for their class's transients holds (`voltages_reading.
+    own_figures`) are rated against it, "transients against the block's own
+    figure", where the line is OK or one of them falls short, and those that
+    meet it are said apart, with the figure and why."""
     check = voltages_reading.CHECK
     name = _title(check)
     estimated = {
@@ -1550,6 +1606,7 @@ def voltages_line(
     }
     taken = _taken(listed, voltages_estimates_listing.ESTIMATES, report.pdk)
     problems = voltages_reading.as_taken(report, taken)
+    problems += voltages_reading.own_figures(report, listed.transient_figures, taken)
     problems += voltages_reading.judge(
         report,
         block,
@@ -1595,24 +1652,58 @@ def voltages_line(
         if estimate not in taken.declined:
             held_estimates.append((_and(quantities), e))
             by += f"; {what}"
-    if problems:
-        return Line(
-            name,
-            by,
-            _fails(problems),
-            NOT_OK,
-            _rests_on(held_estimates, taken, NOT_OK, short),
+    # The block's own figures for its classes' transients that hold an
+    # item, and whether one that they hold falls short of them.
+    owned = [f for f in report.transients if f.HasField("transient_figure")]
+    for device_class in sorted({f.device_class for f in owned}):
+        by += (
+            f"; the transients of `{device_class}` by the block's own figure, in "
+            "place of the figures that hold them at DC"
         )
+    own_short = any(not f.transient_figure.met for f in owned)
+
+    def resting(status: str) -> str:
+        """What a line rated `status` rests on: the estimates that it holds
+        (`_rests_on`), and the block's own figures for its classes'
+        transients, of an OK line where they hold an item, of a Not OK one
+        where one that they hold falls short."""
+        return "; ".join(
+            part
+            for part in (
+                _rests_on(held_estimates, taken, status, short),
+                _OWN_TRANSIENTS if owned and (status != NOT_OK or own_short) else "",
+            )
+            if part
+        )
+
+    if problems:
+        return Line(name, by, _fails(problems), NOT_OK, resting(NOT_OK))
     if report.unchecked:
         return _opted_out(name, check, listed, report.unchecked)
     judged = voltages_reading.judged(report)
-    held = [f for f in judged if not f.unchecked and f.limit_v]
+    met = [
+        f for f in judged if f.HasField("transient_figure") and f.transient_figure.met
+    ]
+    met_ids = {id(f) for f in met}
+    held = [f for f in judged if not f.unchecked and f.limit_v and id(f) not in met_ids]
     worst = _worst((f.item, f.ratio, f.over) for f in held)
     parts = []
     if worst:
         limits = {f.limit_v for f in held if f.item in worst.items}
         of = f"{next(iter(limits)):g} V" if len(limits) == 1 else "their figures"
         parts.append(_at_worst(worst, of))
+    parts += _own_transients(met)
+    beyond = [
+        f
+        for f in judged
+        if f.HasField("transient_figure") and not f.transient_figure.met
+    ]
+    if beyond:
+        parts.append(
+            f"{_named(sorted((f.item for f in beyond), key=_natural))} beyond the "
+            "block's own figure for "
+            f"{_and(sorted({_code(f.device_class) for f in beyond}))}'s transients"
+        )
     parts += _listing(check, listed)
     parts += given
     unchecked: dict[str, list[str]] = {}
@@ -1635,17 +1726,23 @@ def voltages_line(
         else UNCHECKED
         if declined
         else OK
-        if held
+        if held or met
         else UNLISTED
     )
+    # An estimate's items that the block's own figure for their class's
+    # transients holds meet that figure, not the estimate's.
+    own_held = {f.estimate for f in met if f.estimate}
     parts += [
         _meeting(e, coded[e.estimate])
+        + (
+            ", or, in transients, the block's own figure"
+            if e.estimate in own_held
+            else ""
+        )
         for _, e in held_estimates
         if status == NOT_OK and e.estimate not in short
     ]
-    return Line(
-        name, by, _join(parts), status, _rests_on(held_estimates, taken, status, short)
-    )
+    return Line(name, by, _join(parts), status, resting(status))
 
 
 def resistor_currents_line(
@@ -2265,6 +2362,22 @@ _ESTIMATES_INTRO = (
 )
 
 
+# What a Voltages line's rating rests on where the block's own figure for a
+# class's transients holds an item of it (`voltages_line`), which a
+# process's heading counts.
+_OWN_TRANSIENTS = "transients against the block's own figure"
+
+# What the table's introduction adds where a line rests on it.
+_OWN_TRANSIENTS_INTRO = (
+    "A line with transients against the block's own figure holds the items "
+    "of a class of its devices that its activities put past the voltage "
+    "figures that hold them at DC to a peak and a time past those figures in "
+    "each period that its BUILD.bazel gives, with why, in their place: the "
+    "block's judgment, not the foundry's or the PDK's figure; and a process's "
+    "heading counts those lines within OK and Not OK."
+)
+
+
 def _rests(line: Line) -> bool:
     """Whether `line`'s rating is against one of Ledare's estimates of a
     check's figure, or the block's own figure in its place."""
@@ -2278,8 +2391,12 @@ def heading(pdk: str, found: Sequence[Line], part: str = "") -> str:
     where it has a line: "gf180mcuD: 13 OK, 1 Not OK", "sky130A: 12 OK; 3
     Unsupported". Without a count of 0, as the user asked (2026-10-30), and
     of Unlisted, which the table doesn't list (`OK`). Within OK and Not OK,
-    how many are against Ledare's estimates of a check's figures: "sky130A:
-    13 OK (2 against Ledare's estimates), 1 Not OK"."""
+    how many are against Ledare's estimates of a check's figures, and how
+    many hold their transients against the block's own figure in place of
+    the PDK's: "sky130A: 13 OK (2 against Ledare's estimates, 1 with
+    transients against the block's own figure), 1 Not OK"; a line against
+    the block's own figure in place of one of Ledare's estimates is counted
+    as neither, as before, which "with transients" tells apart."""
 
     def counted(statuses: Sequence[str]) -> str:
         parts = []
@@ -2290,11 +2407,26 @@ def heading(pdk: str, found: Sequence[Line], part: str = "") -> str:
             against = sum(
                 line.status == status and _AGAINST in line.resting for line in found
             )
+            own = sum(
+                line.status == status and _OWN_TRANSIENTS in line.resting
+                for line in found
+            )
+            resting = [
+                text
+                for n, text in (
+                    (
+                        against,
+                        f"{against} against Ledare's estimate{'s' if against > 1 else ''}",
+                    ),
+                    (own, f"{own} with transients against the block's own figure"),
+                )
+                if n
+            ]
             parts.append(
                 f"{count} {status}"
                 + (
-                    f" ({against} against Ledare's estimate{'s' if against > 1 else ''})"
-                    if against and status in (OK, NOT_OK)
+                    f" ({', '.join(resting)})"
+                    if resting and status in (OK, NOT_OK)
                     else ""
                 )
             )
@@ -2437,6 +2569,7 @@ def render(block: Block, target: str) -> str:
                         if process.pdk in estimates.Listed(*entry).pdks
                     ]
                 ),
+                listing.transient_figures(block.transient_figures).get(process.pdk, {}),
             ),
             block.layout,
             block.spec,
@@ -2446,6 +2579,8 @@ def render(block: Block, target: str) -> str:
     intro = _INTRO
     if any(_rests(line) for _, found in sections for line in found):
         intro += " " + _ESTIMATES_INTRO
+    if any(_OWN_TRANSIENTS in line.resting for _, found in sections for line in found):
+        intro += " " + _OWN_TRANSIENTS_INTRO
     out = [
         f"<!-- Generated by `bazel run {target} -- --update`; do not edit by hand. -->",
         "",

@@ -256,13 +256,24 @@ with four copies. So with a gate's edge its gates exceed their figures
 too, where the ideal edges held them at the supply: the voltage test
 reports 8 items over their figures on gf180mcuD, at 1.1 of the supply
 alone, and 9 on sky130A, 3 of them at 1.8 V too, where the 20 ps edges
-gave 2 and 5, and one to six copies give as many. `known_violations` lists
-the two nodes that put them there on each PDK, each with a bound for each
-cause of its items, a forward bias or an overshoot (`_EXCURSIONS` in
-BUILD.bazel): its input `a`, kicked to 3.77 V and to −0.11 V on gf180mcuD,
-2.12 V and −0.09 V on sky130A, which puts 6 and 4 of the items over their
-figures; and its output `y`, the other 2 and 5. On gf180mcuD, `y` kicked
-to 3.74 V forward-biases the PMOS's drain junction by 0.107 V, 1.07 of
+gave 2 and 5, and one to six copies give as many. Two nodes put them
+there on each PDK: its input `a`, kicked to 3.77 V and to −0.11 V on
+gf180mcuD, 2.12 V and −0.09 V on sky130A, which puts 6 and 4 of the items
+over their figures; and its output `y`, the other 2 and 5. Each item is
+past its figure for at most 135 ps of the 5 ns period on gf180mcuD, 2.7 %
+of it, the gates to their drains, which both nodes put there in turn, and
+69 ps on sky130A, 3.5 % of its 2 ns. The block gives its own figure for
+its core devices' transients in place of the DC figures, the logic
+blocks' (`transient_figures` in BUILD.bazel, `LOGIC_TRANSIENT_FIGURES` in
+ic/blocks/voltages.bzl): 1.05 of the DC figure for at most 5 % of a period
+on gf180mcuD, 1.10 for 5 % on sky130A, the measured worst rounded up with
+a margin, with its reason, which every overshoot meets
+([decisions/verification.md](../../ledare/docs/decisions/verification.md#the-voltage-check),
+"A block may hold its devices' transients to a figure of its own, ...").
+The figure doesn't hold a junction's forward bias: on sky130A,
+`known_violations` lists `y`, which forward-biases the PMOS's drain
+junction past 0.1 V, with its bound (`_EXCURSIONS` in BUILD.bazel). On
+gf180mcuD, `y` kicked to 3.74 V forward-biases it by 0.107 V, 1.07 of
 0.1 V, Ledare's rough estimate of a core PMOS's forward bias, which
 GF180MCU gives no figure of (SKY130's range). Less the transient's
 tolerance at those nodes, 7.4 mV, it is 0.0994 V, within the figure, so

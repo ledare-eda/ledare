@@ -1181,6 +1181,111 @@ def estimate_figure_arguments(estimate_overrides, pdks, reads = None, estimates 
             ]
     return found
 
+def _transient_figure_problem(entry):
+    """What is wrong with `entry`, a block's own figure for a class's transients, or None."""
+    if type(entry) != "dict":
+        return "is a %s, not a dict of peak, duty and why" % type(entry)
+    stray = sorted([key for key in entry if key not in ("peak", "duty", "why")])
+    if stray:
+        return "has %s, which no figure takes: a figure is peak, duty and why" % ", ".join(stray)
+    for key in ("peak", "duty", "why"):
+        if key not in entry:
+            return "has no %s" % key
+    peak = entry["peak"]
+    if type(peak) not in ("int", "float") or peak <= 1:
+        return "has peak %r, not a number above 1, the most that a value may be as a ratio to the figure that holds it at DC" % (peak,)
+    duty = entry["duty"]
+    if type(duty) not in ("int", "float") or duty <= 0 or duty >= 1:
+        return "has duty %r, not a fraction above 0 and below 1, the most of a period that a value may stay past the figure that holds it at DC" % (duty,)
+    problem = _reason_problem(entry["why"])
+    return "has a why that " + problem if problem else None
+
+def transient_figure_problems(name, processes, transient_figures, layout = True):
+    """What is wrong with `name`'s own figures for its devices' transients.
+
+    `transient_figures` is a dict from each of the block's PDKs to a dict
+    from a device class to the block's own figure for its transients, in
+    place of the voltage figures that hold them at DC: `peak`, a ratio to
+    that figure above 1, `duty`, a fraction of a period above 0 and below 1,
+    and `why`, which mustn't be blank or break a line, as each is a line of
+    the voltage test's arguments (decisions/verification.md, "A block may
+    hold its devices' transients to a figure of its own, ..."). It is no
+    check's listing: it states the figure that holds the items, and accepts
+    no shortfall. Only of a block with a layout, as only its layout's
+    voltage check holds a figure; and a class's name has no `|`. An item
+    whose figure the block gives its own in place of Ledare's estimate of
+    (`estimate_overrides`) the figure doesn't hold, which the voltage test
+    tells, as the action measured its time past the estimate's figure
+    (voltages_reading.py's `own_figures`); that a figure holds an item,
+    which the test refuses where none meets it, only the report can tell.
+
+    Args:
+      name: The block's or the variant's name.
+      processes: Its processes.
+      transient_figures: Its `transient_figures`.
+      layout: Whether it has a layout.
+
+    Returns:
+      A list of problems, each naming the attribute, the target and where;
+      empty for none.
+    """
+    if type(transient_figures) != "dict":
+        return ["transient_figures: %s's is a %s, not a dict from a PDK to its device classes' figures" % (name, type(transient_figures))]
+    if transient_figures and not layout:
+        return ["transient_figures: %s has no layout, whose voltage check alone holds a transient's figure" % name]
+    problems = []
+    for pdk, figures in sorted(transient_figures.items()):
+        where = "transient_figures: %s on %s" % (name, pdk)
+        if pdk not in processes:
+            problems.append("%s: it has no parameters on %s, only on %s" % (where, pdk, ", ".join(processes)))
+            continue
+        if type(figures) != "dict" or not figures:
+            problems.append("%s is %r, not a dict from each device class that the block gives its own figure for to the figure" % (where, figures))
+            continue
+        for device_class, entry in sorted(figures.items()):
+            if type(device_class) != "string" or not device_class or "|" in device_class or _line_break(device_class):
+                problem = "isn't a device class's name, without a | or a line break"
+            else:
+                problem = _transient_figure_problem(entry)
+            if problem:
+                problems.append("%s: %r %s" % (where, device_class, problem))
+    return problems
+
+def check_transient_figures(name, processes, transient_figures, layout = True):
+    """Fails, naming each problem, unless `name`'s transient figures are well formed.
+
+    `ledare_block` and `ledare_variant` call it when their BUILD file loads
+    (`transient_figure_problems`).
+    """
+    problems = transient_figure_problems(name, processes, transient_figures, layout = layout)
+    if problems:
+        fail("\n".join(problems))
+
+def transient_figure_arguments(transient_figures, pdks):
+    """A test's or a table's arguments of the block's own figures for its transients.
+
+    `--transient-figure=<pdk>|<class>|<peak>|<duty>|<why>` for each class on
+    each of `pdks` that the block gives its own figure for, in the order of
+    the classes' names, which ic/ledare/listing.py's `transient_figures`
+    reads. They reach the voltage test and the sign-off table alone, never
+    the check's action, which measures each finding's peak and time past
+    the figure that holds it at DC whatever the block gives
+    (decisions/verification.md, "A check's action measures, and its test
+    judges by what the block lists").
+
+    Args:
+      transient_figures: A LedareBlockInfo's `transient_figures`.
+      pdks: The processes whose reports the test or the table reads.
+
+    Returns:
+      A list of arguments.
+    """
+    return [
+        "--transient-figure=%s|%s|%s|%s|%s" % (pdk, device_class, _value(entry["peak"]), _value(entry["duty"]), entry["why"])
+        for pdk in pdks
+        for device_class, entry in sorted(transient_figures.get(pdk, {}).items())
+    ]
+
 def _reason_problem(why):
     """What is wrong with `why`, a reason, or None."""
     if type(why) != "string":

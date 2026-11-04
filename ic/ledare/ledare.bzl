@@ -11,7 +11,7 @@ load("//ic/ledare/spec:report.bzl", "spec_report")
 load("//ic/ledare/spec:simulation.bzl", "SimulationsInfo", "electromigration_simulations", "spec_simulations", "symmetry_simulations", _simulation_schedule = "simulation_schedule")
 load(":block_info.bzl", "LedareBlockInfo", "check_layout", "check_process")
 load(":dependency_test.bzl", "no_dependency_test")
-load(":listing.bzl", "CHECKS", "ESTIMATE_READERS", "LINE_BREAKS", "check_estimates", "check_guideline_listings", "check_listing", "check_unsimulated", "estimate_figure_arguments", "estimate_reason_arguments", "estimates_of", "estimates_planned", "estimates_read_by", "known_arguments", "known_child_arguments", "planned_estimate_arguments", "sweep_estimate_arguments", "unchecked_arguments", "unfinished", "unsimulated_arguments", "unsimulated_words")
+load(":listing.bzl", "CHECKS", "ESTIMATE_READERS", "LINE_BREAKS", "check_estimates", "check_guideline_listings", "check_listing", "check_transient_figures", "check_unsimulated", "estimate_figure_arguments", "estimate_reason_arguments", "estimates_of", "estimates_planned", "estimates_read_by", "known_arguments", "known_child_arguments", "planned_estimate_arguments", "sweep_estimate_arguments", "transient_figure_arguments", "unchecked_arguments", "unfinished", "unsimulated_arguments", "unsimulated_words")
 load(":single_cpu.bzl", "single_cpu_action")
 load(":users.bzl", "USERS")
 
@@ -393,6 +393,7 @@ def _block_impl(ctx):
         unsimulated = dict(ctx.attr.unsimulated),
         declined_estimates = dict(ctx.attr.declined_estimates),
         estimate_overrides = {pdk: json.decode(overrides) for pdk, overrides in ctx.attr.estimate_overrides.items()},
+        transient_figures = {pdk: json.decode(figures) for pdk, figures in ctx.attr.transient_figures.items()},
     ))
     return providers
 
@@ -444,6 +445,10 @@ _block = rule(
         # The schedule, which a variant that states none takes from its
         # block: 0 for none.
         "stages": attr.int(),
+        # Dict from process to `transient_figures` there, as json.encode
+        # gives it, as `known_violations` (a block's or a variant's own,
+        # never its block's).
+        "transient_figures": attr.string_dict(),
         # Dict from a check to why it has nothing to read in the block
         # (`unchecked`; a block's or a variant's own, never its block's).
         "unchecked": attr.string_dict(),
@@ -1056,6 +1061,7 @@ def ledare_block(
         unsimulated = {},
         declined_estimates = {},
         estimate_overrides = {},
+        transient_figures = {},
         children = {},
         deps = [],
         size = "small",
@@ -1303,9 +1309,10 @@ def ledare_block(
       spec declares and over each of its activities' periods, at every
       condition of the electromigration check's pool, from whose simulations
       it reads them, simulating none of its own, the activities' judged as
-      the DC states' are; but for the shortfalls that `known_violations`
-      lists for `voltages`, or, where its target's `unchecked` names
-      `voltages`, that it is unchecked (see
+      the DC states' are, but by the block's own figure for a class's
+      transients where `transient_figures` gives one; but for the shortfalls
+      that `known_violations` lists for `voltages`, or, where its target's
+      `unchecked` names `voltages`, that it is unchecked (see
       ic/ledare/layout/signoff/voltages.py). It reads the VoltagesReport of
       `name_<pdk>_voltages_report`, which its own program writes
       (`name_<pdk>_voltages_tool`), from the LedareBlockInfo of `name`, the
@@ -1534,6 +1541,30 @@ def ledare_block(
         `declined_estimates` does; and the spec test fails where nothing in
         the block rests on it there, or where it gives the estimate's own
         figure.
+      transient_figures: Dict from PDK name to a dict from a device class
+        to the block's own figure for the transients of its devices of that
+        class there, in place of the voltage figures that hold them at DC,
+        a dict of `peak`, the most that a value may be as a ratio to the
+        figure that holds it at DC, above 1, `duty`, the most of a period
+        that it may stay past that figure, a fraction above 0 and below 1,
+        and `why`, which mustn't be blank or break a line, such as
+        `{"gf180mcuD": {"core": {"peak": 1.05, "duty": 0.05, "why":
+        "..."}}}`: the voltage test holds each item of the class over its
+        figure over the activities' periods, of every quantity but a
+        junction's forward bias, to it, by its value and its time past the
+        figure in a period, which the check's action measures, so that an
+        item within it needs no entry of `known_violations`, and one past it
+        is listed as at DC; and the sign-off table rates the line against
+        it, "transients against the block's own figure", with the figure and
+        the reason. No check's listing, as it states the figure that holds
+        the items and accepts no shortfall, it reaches the voltage test and
+        the table alone (decisions/verification.md, "A block may hold its
+        devices' transients to a figure of its own, ..."). It doesn't hold
+        an item whose figure `estimate_overrides` gives in place of Ledare's
+        estimate, as the action measured its time past the estimate's. It
+        fails to load in a block without a layout and on a process that the
+        block lacks; and the voltage test fails where it holds no item that
+        meets it.
       parameters_files: Dict from PDK name (e.g. "sky130A") to the textproto
         with the block's parameters for that PDK. The block's PDKs are the
         keys of this and of `parameters`, each one of `PDKS` in
@@ -1634,6 +1665,7 @@ def ledare_block(
     check_guideline_listings(name, processes, bool(layout), known_violations, guideline_declines, spec = bool(spec))
     check_unsimulated(name, unsimulated, spec = bool(spec))
     check_estimates(name, processes, declined_estimates, estimate_overrides, spec = bool(spec), layout = bool(layout))
+    check_transient_figures(name, processes, transient_figures, layout = bool(layout))
     if layout_golden != None and not layout:
         fail("layout_golden: %s has no layout, whose golden this would be" % name)
 
@@ -1704,6 +1736,7 @@ def ledare_block(
         unsimulated = unsimulated,
         declined_estimates = declined_estimates,
         estimate_overrides = {pdk: json.encode(overrides) for pdk, overrides in estimate_overrides.items()},
+        transient_figures = {pdk: json.encode(figures) for pdk, figures in transient_figures.items()},
         stages = schedule.stages,
         planning_batches = schedule.planning_batches,
         layout_generator = ":" + name + "_layout_generator" if layout else None,
@@ -1759,6 +1792,7 @@ def ledare_variant(
         unsimulated = {},
         declined_estimates = {},
         estimate_overrides = {},
+        transient_figures = {},
         size = "small",
         shard_count = 1,
         simulations = None,
@@ -1860,6 +1894,8 @@ def ledare_variant(
         block's, as the reason is about the variant's sizes and use.
       estimate_overrides: As `ledare_block`'s, for the variant: not the
         block's.
+      transient_figures: As `ledare_block`'s, for the variant: not the
+        block's, as each is a claim about the variant's sizes and use.
       size: Size of the variant's layout's golden test (default small), as
         `ledare_block`'s `size` says. It isn't inherited from the block: a
         variant of a block that needs another states it too.
@@ -1892,6 +1928,7 @@ def ledare_variant(
     check_guideline_listings(name, processes, has_layout, known_violations, guideline_declines)
     check_unsimulated(name, unsimulated)
     check_estimates(name, processes, declined_estimates, estimate_overrides, layout = has_layout)
+    check_transient_figures(name, processes, transient_figures, layout = has_layout)
     if not has_layout:
         if layout_golden != None:
             fail("layout_golden: %s states has_layout = False, so it has no layout, whose layout_golden this would be" % name)
@@ -1943,6 +1980,7 @@ def ledare_variant(
         unsimulated = unsimulated,
         declined_estimates = declined_estimates,
         estimate_overrides = {pdk: json.encode(overrides) for pdk, overrides in estimate_overrides.items()},
+        transient_figures = {pdk: json.encode(figures) for pdk, figures in transient_figures.items()},
         stages = schedule.stages,
         planning_batches = schedule.planning_batches,
         visibility = library_visibility,
@@ -2797,7 +2835,10 @@ def _pool_arguments_impl(ctx):
     listed = (unchecked_arguments(info.unchecked, [check]) +
               _accepted_arguments(info, pdk, [check]) +
               (known_child_arguments(info.children, pdk, [check]) if _POOL_CHECKS[check].children else []) +
-              _estimates_taken(info, pdk, check))
+              _estimates_taken(info, pdk, check) +
+              # The block's own figures for its devices' transients, which
+              # the voltage test alone reads.
+              (transient_figure_arguments(info.transient_figures, [pdk]) if check == "voltages" else []))
     out = _arguments_file(ctx, [
         check,
         "--report=" + _rlocationpath(ctx, report),
@@ -3384,6 +3425,11 @@ def _sweep_arguments_impl(ctx):
     # values, never their reasons.
     args += sweep_estimate_arguments(info.declined_estimates, info.estimate_overrides, info.processes)
 
+    # The block's own figures for its devices' transients, by which its
+    # `volts` column counts the voltages as its voltage test holds them
+    # (decided by the user on !380), with why, as the test gets them.
+    args += transient_figure_arguments(info.transient_figures, info.processes)
+
     # The children on each process, and whose code each other block that
     # the block depends on is, from which the sweep finds the cells that a
     # variant places that no target declares, as the children test does.
@@ -3891,6 +3937,7 @@ def _signoff_table_arguments_impl(ctx):
     args += unsimulated_arguments(info.unsimulated)
     args += estimate_reason_arguments(info.declined_estimates, info.estimate_overrides, info.processes)
     args += estimate_figure_arguments(info.estimate_overrides, info.processes)
+    args += transient_figure_arguments(info.transient_figures, info.processes)
     files = []
     for pdk in info.processes:
         args.append("--process=" + pdk)

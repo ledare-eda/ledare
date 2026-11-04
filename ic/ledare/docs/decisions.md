@@ -276,7 +276,8 @@ judge the same cells without drawing them again.
 ## Verification
 
 **A check's accepted shortfalls are entries of `known_violations`, and its
-opt-out a key of `unchecked`; no check adds an attribute of its own.**
+opt-out a key of `unchecked`; no check adds an attribute of its own for
+either.**
 `known_violations = {"<pdk>": {"<check>": {"<item>": {"why": ...}}}}`,
 an item as the check's failure names it, with `at_most` where the check
 holds a PDK's figure, and `unchecked = {"<check>": "why"}`, the same on
@@ -288,7 +289,9 @@ of Ledare's estimates is no check's:
 `declined_estimates = {"<estimate>": "why"}` and `estimate_overrides`, by
 PDK, each refused where nothing in the block rests on the estimate, where
 `unchecked` is refused where its check has something to read, and checked
-when the BUILD file loads against `ESTIMATES`, `CHECKS`' sibling.
+when the BUILD file loads against `ESTIMATES`, `CHECKS`' sibling. Nor is a
+block's own figure for a class's transients, `transient_figures`, by PDK,
+which states the figure that holds the items and accepts no shortfall.
 [Details](decisions/verification.md#reports-and-their-tests);
 [declines and overrides](decisions/blocks.md#all-blocks).
 
@@ -313,14 +316,17 @@ worst ratio accepted, in a child's cell too.
 supplies**: the highest supply that the use states against every class
 of its devices, and each device's terminals at the DC states that its
 spec declares and at every time of its activities' periods, by the same
-figures, read from the electromigration check's simulations, each a
+figures unless the block gives its own for a class's transients, a peak
+and a time past the DC figure in a period, which the check measures,
+with why, read from the electromigration check's simulations, each a
 magnitude against a figure that the PDK publishes, GF180MCU's for a
 device's life, SKY130's where its models are valid, or, where it
 publishes none, Ledare's estimate, as sky130A's |V_GB|. So a sky130A use
 states supplies of at most 1.083 of nominal, 1.95 V, or lists the
 shortfall, and a supply that a spec's test states above the figure is
 simulated at it, which the spec's report states.
-[Details](decisions/verification.md#the-voltage-check);
+[Details](decisions/verification.md#the-voltage-check), with "A block may
+hold its devices' transients to a figure of its own, ...";
 [figures](decisions/pdks_and_tools.md#sign-off);
 [tests' supplies](decisions/specs.md#expectations).
 

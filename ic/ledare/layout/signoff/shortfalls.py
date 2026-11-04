@@ -10,7 +10,10 @@ that the sweep names no check:
   their figures, as the target lists them (decided by the user, sign-off
   step 7c), a small set that covers them, as voltages_reading.py's `cover`
   chooses it, and by its item an item that no node puts there, or that no
-  entry accepts;
+  entry accepts, each held to the block's own figure for its class's
+  transients where it gives one, as the voltage test holds it (decided by
+  the user on !380), and to Ledare's estimates whatever the block takes of
+  them;
 - a resistor over its figure at a DC state (`resistor_currents`), which
   counts the guideline beside it too, the current that the PDK prefers
   (`preferred_resistor_currents`), whose report is that check's;
@@ -21,6 +24,9 @@ tests, so that an edit of it reruns neither."""
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+
+from ic.ledare import listing
 from ic.ledare.layout.signoff import (
     high_voltage_wells_report_pb2,
     resistor_currents_report_pb2,
@@ -28,29 +34,44 @@ from ic.ledare.layout.signoff import (
     voltages_report_pb2,
 )
 
+# The block's own figures for its devices' transients on the sweep's
+# process, by device class (`listing.transient_figures`), which every
+# check's function here is given and only the voltages' reads.
+Figures = Mapping[str, listing.TransientFigure]
 
-def voltages(report: voltages_report_pb2.VoltagesReport) -> list[str]:
+
+def voltages(report: voltages_report_pb2.VoltagesReport, figures: Figures) -> list[str]:
     """The entries that the target would list for the voltage check to
-    accept every item over its figure in `report`: a node and a cause,
-    "fn: overshoot", a small set that covers the items that a node puts over
+    accept every item over its figure in `report`, each of a class that
+    `figures` holds held to it, as the voltage test holds it
+    (`voltages_reading.own_figures`), of a copy, so that the sweep's record
+    keeps the report that the check measured: a node and a cause, "fn:
+    overshoot", a small set that covers the items that a node puts over
     their figures, as `cover` chooses it, then, by its item, "M3: V_GS",
     each item that no node puts there, or that is infinitely over its
-    figure, which no entry accepts."""
-    return [entry.key for entry in voltages_reading.entries(report)]
+    figure, which no entry accepts. A figure that holds nothing counts no
+    entry: the test refuses it, and a variant whose items no longer fall
+    short of it has none to list."""
+    held = voltages_report_pb2.VoltagesReport()
+    held.CopyFrom(report)
+    voltages_reading.own_figures(held, figures, listing.Taken({}, {}, {}))
+    return [entry.key for entry in voltages_reading.entries(held)]
 
 
 def resistor_currents(
-    report: resistor_currents_report_pb2.ResistorCurrentsReport,
+    report: resistor_currents_report_pb2.ResistorCurrentsReport, figures: Figures
 ) -> list[str]:
     """Each resistor over its figure at a DC state in `report`, "R1", as the
     resistor current test holds them; not their peaks over the activities,
-    which it leaves unchecked."""
+    which it leaves unchecked. No figure of `figures` holds a current."""
+    del figures
     return [finding.item for finding in report.resistors if finding.over]
 
 
 def high_voltage_wells(
-    report: high_voltage_wells_report_pb2.HighVoltageWellsReport,
+    report: high_voltage_wells_report_pb2.HighVoltageWellsReport, figures: Figures
 ) -> list[str]:
     """Each net in `report` whose wells are above the rule's voltage without
-    the marker over them, "vdd"."""
+    the marker over them, "vdd". No figure of `figures` holds a well."""
+    del figures
     return [finding.item for finding in report.wells if finding.falls_short]

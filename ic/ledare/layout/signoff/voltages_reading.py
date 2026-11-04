@@ -2,7 +2,11 @@
 (`judge`): its target's opt-out, which must say what the spec declares
 (pool_reading.py's `opt_out_verdict`, as the other checks that read the
 electromigration check's pool hold theirs); what kept the check from
-measuring (`error`); and, strict both ways, an item over its figure, at the
+measuring (`error`); the target's own figures for its devices'
+transients by class, in place of the figures that hold them at DC, each a
+peak and a duty cycle, which an item over its DC figure over a period meets
+or doesn't, and which is refused where it holds nothing (`own_figures`);
+and, strict both ways, an item over its figure, at the
 DC states and over the activities' periods alike, that no entry of a node
 that covers it (`coverage`) for the cause that puts it there, "fn:
 overshoot", accepts in the target's `known_violations` for the check, or,
@@ -61,6 +65,53 @@ def _value(finding: voltages_report_pb2.VoltageFinding) -> str:
     return text
 
 
+def percent(fraction: float) -> str:
+    """A fraction of a period, for people, to two significant figures:
+    "2.7 %", "0.41 %", "29 %"."""
+    value = fraction * 100
+    return f"{value:.0f} %" if value >= 9.95 else f"{value:.2g} %"
+
+
+# The units of a time past, smallest first, with their seconds.
+_TIMES = (("ps", 1e-12), ("ns", 1e-9), ("µs", 1e-6), ("ms", 1e-3), ("s", 1.0))
+
+
+def duration(seconds: float) -> str:
+    """A time, for people, to three significant figures, in the smallest of
+    `_TIMES` in which it reads below 1000 once rounded: "382 ps", "1 ns",
+    "13.5 ns"."""
+    for unit, scale in _TIMES:
+        text = f"{seconds / scale:.3g}"
+        if abs(float(text)) < 1000:
+            return f"{text} {unit}"
+    return f"{seconds:.3g} s"
+
+
+def _past(finding: voltages_report_pb2.VoltageFinding) -> str:
+    """How long a finding over its figure over a period stays past it, and
+    where, for people; "" of one that has no time past it."""
+    if not finding.HasField("past"):
+        return ""
+    past = finding.past
+    return (
+        f"past it for {percent(past.fraction)} of a period, "
+        f"{duration(past.seconds)}, {past.state} at {past.condition}"
+    )
+
+
+def _own(finding: voltages_report_pb2.VoltageFinding) -> str:
+    """What the target's own figure for the finding's class's transients
+    makes of it, for people; "" where none holds it."""
+    if not finding.HasField("transient_figure"):
+        return ""
+    figure = finding.transient_figure
+    return (
+        f"{'within' if figure.met else 'beyond'} the block's own figure for "
+        f"{finding.device_class}'s transients, at most {figure.peak:g} of "
+        f"{_volts(finding.limit_v)} for at most {percent(figure.duty)} of a period"
+    )
+
+
 def _where(finding: voltages_report_pb2.VoltageFinding) -> str:
     """Where an item is worst, for people: the DC state or the activity at
     its condition and, in an activity, how far into its period; "" for a
@@ -72,9 +123,14 @@ def _where(finding: voltages_report_pb2.VoltageFinding) -> str:
 
 
 def describe(finding: voltages_report_pb2.VoltageFinding) -> str:
-    """An item's worst value against its figure, and where, for people."""
-    where = _where(finding)
-    return _value(finding) + (f"; {where}" if where else "")
+    """An item's worst value against its figure, and where, for people, and,
+    of one over its figure over a period, how long it stays past it and
+    what the target's own figure for its class's transients makes of it."""
+    return "; ".join(
+        part
+        for part in (_value(finding), _where(finding), _past(finding), _own(finding))
+        if part
+    )
 
 
 def judged(
@@ -115,6 +171,17 @@ def declined(firmness: str, why: str) -> str:
     return f"{firmness[:1].upper()}{firmness[1:]} declined, as its BUILD.bazel lists: {why}"
 
 
+def given_figure(
+    finding: voltages_report_pb2.VoltageFinding, taken: listing.Taken
+) -> float | None:
+    """The block's own figure, in volts, that `taken` gives in place of the
+    estimate that holds `finding`, by which `as_taken` holds it again; None
+    where it gives none."""
+    if not finding.estimate:
+        return None
+    return taken.figures.get(finding.estimate, {}).get(figure_of(finding))
+
+
 def as_taken(
     report: voltages_report_pb2.VoltagesReport, taken: listing.Taken
 ) -> list[str]:
@@ -151,7 +218,7 @@ def as_taken(
             finding.limit_v = finding.ratio = 0.0
             finding.over = False
             continue
-        figure = taken.figures.get(finding.estimate, {}).get(figure_of(finding))
+        figure = given_figure(finding, taken)
         if figure is None:
             continue
         if math.isclose(figure, finding.limit_v, rel_tol=1e-9):
@@ -172,6 +239,83 @@ def as_taken(
 def cause(finding: voltages_report_pb2.VoltageFinding) -> str:
     """What puts `finding` over its figure, of `CAUSES`, by its quantity."""
     return "forward bias" if finding.quantity.startswith("forward") else "overshoot"
+
+
+def holds_transients(finding: voltages_report_pb2.VoltageFinding) -> bool:
+    """Whether a target's own figure for its class's transients may hold
+    `finding`: one over its figure over the activities' periods, whose time
+    past it the action measured (`past`, which no finding at a DC state
+    has), of a quantity whose figure is a most, any but a junction's forward
+    bias, which is another hazard, with its own figure, held as at DC."""
+    return finding.HasField("past") and cause(finding) == "overshoot"
+
+
+def own_figures(
+    report: voltages_report_pb2.VoltagesReport,
+    figures: Mapping[str, listing.TransientFigure],
+    taken: listing.Taken,
+) -> list[str]:
+    """Holds `report` to `figures`, the target's own figures for its
+    devices' transients on the report's PDK, by device class
+    (`listing.transient_figures`), in place of the figures that hold them
+    at DC (decisions/verification.md, "A block may hold its devices'
+    transients to a figure of its own, ..."), and says what is wrong. Each
+    finding over its figure over a period that a figure may hold
+    (`holds_transients`) is marked with its class's figure, and meets it
+    where its value beyond its tolerance (`beyond_v`) is at most `peak`
+    times the figure that holds it at DC, held as a value is
+    (`holding.held`), and its time past that figure (`past`) is at most
+    `duty` of a period: one that meets it is no longer over, and needs no
+    entry of `known_violations`; one that doesn't stays over, which the
+    target lists as it lists one at DC. A finding that the target's own
+    figure in place of Ledare's estimate holds (`given_figure`, by which
+    `as_taken`, run first, holds it again) is left as `as_taken` left it, as
+    the action measured its time past the estimate's figure, not the
+    block's. A figure is refused where it holds nothing: where no item of
+    its class is over its figure over a period, or where none that it holds
+    meets it."""
+    if report.error:
+        return []
+    held: dict[str, int] = dict.fromkeys(figures, 0)
+    met: dict[str, int] = dict.fromkeys(figures, 0)
+    for finding in report.transients:
+        figure = figures.get(finding.device_class)
+        if (
+            figure is None
+            or not finding.over
+            or not holds_transients(finding)
+            or given_figure(finding, taken) is not None
+        ):
+            continue
+        peak = holding.held(
+            finding.volts, figure.peak * finding.limit_v, finding.beyond_v
+        )
+        meets = not peak.over and finding.past.fraction <= figure.duty
+        finding.transient_figure.CopyFrom(
+            voltages_report_pb2.OwnTransientFigure(
+                peak=figure.peak, duty=figure.duty, why=figure.why, met=meets
+            )
+        )
+        held[finding.device_class] += 1
+        if meets:
+            finding.over = False
+            met[finding.device_class] += 1
+    problems = []
+    for device_class in sorted(figures):
+        if not held[device_class]:
+            problems.append(
+                f"the target gives its own figure for {device_class}'s "
+                f"transients on {report.pdk}, but no item of the class is over "
+                "its DC figure over the activities' periods: remove it"
+            )
+        elif not met[device_class]:
+            problems.append(
+                f"the target gives its own figure for {device_class}'s "
+                f"transients on {report.pdk}, which none of the "
+                f"{_plural(held[device_class], 'item')} that it holds meets: "
+                "raise it, with why, or remove it and list them"
+            )
+    return problems
 
 
 def node_entry(listed: str) -> tuple[str, str] | None:
@@ -492,12 +636,39 @@ def _by_node(
     return lines
 
 
+def _own_lines(report: voltages_report_pb2.VoltagesReport) -> list[str]:
+    """The items over their DC figures over the activities' periods that
+    the target's own figures for their classes' transients hold, by class,
+    each figure with how many of its items meet it and why the target gives
+    it, then each item, worst first, for people."""
+    by_class: dict[str, list[voltages_report_pb2.VoltageFinding]] = {}
+    for finding in report.transients:
+        if finding.HasField("transient_figure"):
+            by_class.setdefault(finding.device_class, []).append(finding)
+    lines = []
+    for device_class, found in sorted(by_class.items()):
+        figure = found[0].transient_figure
+        met = sum(f.transient_figure.met for f in found)
+        lines += [
+            f"  {device_class}'s transients by the block's own figure, at most "
+            f"{figure.peak:g} of the figure that holds each at DC for at most "
+            f"{percent(figure.duty)} of a period, in place of it: {met} of "
+            f"{_plural(len(found), 'item')} within it; {figure.why}",
+            *(
+                f"    {describe(f)}"
+                for f in sorted(found, key=lambda f: (-f.ratio, f.item))
+            ),
+        ]
+    return lines
+
+
 def summary(report: voltages_report_pb2.VoltagesReport) -> str:
     """What `report` says, for people: the use's highest supply against
     each class, each quantity's worst at the DC states and over the
     activities' periods, every item over its figure, by the nodes that cover
-    it and where it is worst, worst first (`_by_node`), and what the check
-    left out."""
+    it and where it is worst, worst first (`_by_node`), what the check left
+    out, and the items that the target's own figures for their classes'
+    transients hold (`_own_lines`)."""
     head = f"Voltages of {report.cell} on {report.pdk}"
     if report.unchecked:
         return f"{head}: unchecked: {report.unchecked}"
@@ -521,6 +692,7 @@ def summary(report: voltages_report_pb2.VoltagesReport) -> str:
             f"at {report.conditions}, the worst of each quantity:",
             *(f"    {describe(finding)}" for finding in _worst(report.transients)),
             *_by_node(list(report.transients), covers),
+            *_own_lines(report),
         ]
     return "\n".join(lines)
 
@@ -605,6 +777,65 @@ def cover(
     return {node: sorted(chosen[node]) for node in sorted(chosen)}
 
 
+# How far above the measured time past its DC figure a suggested own figure
+# for a class's transients stands, as a fraction of a period, before it is
+# rounded up to a whole percent: a point, above the 0.45 point by which
+# holding the logic blocks' items past their figures by three tolerances in
+# place of one moved their times past them, so that what the solver's noise
+# moves a time by fails no test, as `TOLERANCES` keeps an `at_most` above a
+# ratio (decisions/verification.md, "A block may hold its devices'
+# transients to a figure of its own, ...").
+DUTY_MARGIN = 0.01
+
+
+def least_figures(
+    report: voltages_report_pb2.VoltagesReport, taken: listing.Taken
+) -> dict[str, tuple[float, float, int]]:
+    """By device class, the least own figure for its transients that would
+    hold every item of the class over its figure over the activities'
+    periods that a figure may hold (`holds_transients`) with a finite ratio,
+    those that a figure that the target gives meets among them (marked
+    `transient_figure`), but those whose figure the target gives its own of
+    in place of Ledare's estimate, by `taken` (`given_figure`), which no
+    figure for the class's transients holds (`own_figures`), as the test's
+    failure suggests it, with how many it would hold; of a class alone of
+    which an item that it would hold is still over: a peak the
+    largest of their `at_most`s at the transient's reltol, each two of its
+    tolerances above its ratio, rounded up to a hundredth, and a duty
+    `DUTY_MARGIN` above the longest of their times past their figures,
+    rounded up to a whole percent, which may be 1 or more, as no figure can
+    be (`to_list` says so); a figure is the author's, with why, which may
+    stand above this."""
+    by_class: dict[str, list[voltages_report_pb2.VoltageFinding]] = {}
+    for finding in report.transients:
+        if (
+            (finding.over or finding.HasField("transient_figure"))
+            and holds_transients(finding)
+            and math.isfinite(finding.ratio)
+            and given_figure(finding, taken) is None
+        ):
+            by_class.setdefault(finding.device_class, []).append(finding)
+    by_class = {
+        device_class: found
+        for device_class, found in by_class.items()
+        if any(f.over for f in found)
+    }
+    return {
+        device_class: (
+            max(
+                at_most(f.ratio, margin(f, report.supply_v, TRANSIENT_RELTOL))
+                for f in found
+            ),
+            math.ceil(
+                round((max(f.past.fraction for f in found) + DUTY_MARGIN) * 100, 6)
+            )
+            / 100,
+            len(found),
+        )
+        for device_class, found in sorted(by_class.items())
+    }
+
+
 @dataclass(frozen=True)
 class Entry:
     """One suggested listing key and the findings it covers. A node's
@@ -651,6 +882,7 @@ def entries(report: voltages_report_pb2.VoltagesReport) -> list[Entry]:
 def to_list(
     report: voltages_report_pb2.VoltagesReport,
     known: Mapping[str, listing.Entry],
+    taken: listing.Taken,
 ) -> str:
     """What the target would list for the check on the report's PDK to
     accept every item over its figure, where `known` doesn't, ready to
@@ -662,9 +894,13 @@ def to_list(
     covers, from which voltages.bzl makes an entry each, "fn: overshoot",
     with its cause's reason, a listed entry's why quoted beside it; then
     each item that no node puts there, with its `at_most`, for
-    `known_violations` with its why, which is the author's to give; "" where
-    `known` accepts every item. An item infinitely over its figure, which no
-    entry accepts, is left out, and a line says so."""
+    `known_violations` with its why, which is the author's to give; and,
+    for each class whose items over their figures over the activities'
+    periods a figure of the block's own may hold, the least such figure
+    (`least_figures`, by what the target takes of Ledare's estimates,
+    `taken`); "" where `known` accepts every item. An item
+    infinitely over its figure, which no entry accepts, is left out, and a
+    line says so."""
     covers = coverage(report)
     over = [f for f in judged(report) if f.over]
     if all(_accepting(f, _nodes(covers, f.item), known) is not None for f in over):
@@ -706,4 +942,21 @@ def to_list(
                 f"{entry_at_most(report, finding.item):g}: list the item in "
                 "known_violations, with its why"
             )
+    least = least_figures(report, taken)
+    if least:
+        lines.append(
+            f"Or, for the transients of a class on {report.pdk}, the block's own "
+            "figure in place of the DC figures (transient_figures), with why, "
+            "which would hold the items over them over the activities' periods "
+            "here, at the least:"
+        )
+        lines += [
+            f'    "{device_class}": {{"peak": {peak:g}, "duty": {duty:g}}},'
+            f"  # {_plural(count, 'item')}"
+            if duty < 1
+            else f"    # {device_class}: {_plural(count, 'item')} past their "
+            "figures for nearly every period or all of it, which no figure "
+            "holds, as a duty is below 1"
+            for device_class, (peak, duty, count) in least.items()
+        ]
     return "\n".join(lines)

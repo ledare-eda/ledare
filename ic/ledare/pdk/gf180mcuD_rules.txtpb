@@ -1798,7 +1798,7 @@ rules {
     intent { answer: "Has: the use\'s supplies (`ledare.Lifetime`)" }
     technique { answer: "Has: sizes and bias" }
     check {
-      answer: "Has: `voltages`, every time point of the activities against each class\'s DC maximum (decision 7), the strictest reading of \"any significant amount of time\""
+      answer: "Has: `voltages`, every time point of the activities against each class\'s DC maximum (decision 7), the strictest reading of \"any significant amount of time\", or, where a block gives its own figure for a class\'s transients, a peak and a time past the maximum in a period that the check measures, with its reason"
       refs { check: "voltages" }
     }
     outcome {
@@ -1854,7 +1854,7 @@ rules {
     }
     technique { answer: "Has: sizes and topology" }
     check {
-      answer: "Has: `voltages` holds every time of the activities to the DC maximum (decision 7). Fanout above 10: G12"
+      answer: "Has: `voltages` holds every time of the activities to the DC maximum (decision 7), or to a block\'s own figure for a class\'s transients, with its reason. Fanout above 10: G12"
       refs { check: "voltages" }
       later_steps: "G12"
     }
@@ -1916,7 +1916,7 @@ rules {
     intent { answer: "All" }
     technique { answer: "Has: as DC" }
     check {
-      answer: "No: held at the DC maximum instead, the strictest reading, which an estimate of the duty cycle would loosen (estimates.md, \"An estimate loosens no figure that Ledare holds\")"
+      answer: "No: held at the DC maximum instead, the strictest reading, which an estimate of the duty cycle would loosen (estimates.md, \"An estimate loosens no figure that Ledare holds\"); a block may hold a class\'s transients to its own figure, a peak and a duty cycle that `voltages` measures, with its reason, the block\'s judgment, not the duty cycle that TDDB lifetime sets"
     }
     outcome { answer: "No: aging, as the legend\'s" }
   }

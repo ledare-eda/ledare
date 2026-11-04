@@ -17,7 +17,7 @@ from unittest.mock import patch
 from google.protobuf import text_format
 from google.protobuf.message import Message
 
-from ic.ledare import parameters, parameters_pb2, units
+from ic.ledare import listing, parameters, parameters_pb2, units
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import verification_pb2
 from ic.ledare.layout.electromigration.simulation import limits_of
@@ -918,7 +918,7 @@ class PoolChecksTest(unittest.TestCase):
             "gf180mcuD answers it unchecked",
             report.preferred_resistor_currents.unchecked,
         )
-        self.assertEqual(sweep._volts(report, _POOL_CHECKS), "ok")
+        self.assertEqual(sweep._volts(report, _POOL_CHECKS, {}), "ok")
 
     def test_the_cells_reach_a_check_as_its_action_reads_them(self) -> None:
         """On sky130A, which marks its high-voltage wells, the drawn cell
@@ -951,7 +951,7 @@ class PoolChecksTest(unittest.TestCase):
         self.assertTrue(report.HasField("resistor_currents"))
         self.assertTrue(report.HasField("preferred_resistor_currents"))
         self.assertFalse(report.HasField("high_voltage_wells"))
-        self.assertEqual(sweep._volts(report, _POOL_CHECKS), "ok")
+        self.assertEqual(sweep._volts(report, _POOL_CHECKS, {}), "ok")
 
     def test_what_keeps_the_pool_from_simulating_is_each_checks_error(self) -> None:
         """A use that states no lifetime: the pool simulates nothing, and
@@ -972,7 +972,7 @@ class PoolChecksTest(unittest.TestCase):
             report,
         )
         self.assertIn("its requirements don't", report.voltages.error)
-        self.assertEqual(sweep._volts(report, _POOL_CHECKS), "error")
+        self.assertEqual(sweep._volts(report, _POOL_CHECKS, {}), "error")
 
     def test_a_pool_that_fails_is_each_checks_error(self) -> None:
         """A simulation of the pool that fails, kept, which each check
@@ -1016,7 +1016,7 @@ class PoolChecksTest(unittest.TestCase):
             self.assertIn("couldn't be simulated", found.error)
             self.assertIn("ngspice gave up", found.error)
             self.assertEqual(found.pdk, "gf180mcuD")
-        self.assertEqual(sweep._volts(report, _POOL_CHECKS), "error")
+        self.assertEqual(sweep._volts(report, _POOL_CHECKS, {}), "error")
 
     def test_what_else_keeps_the_pool_from_simulating_is_the_variants(self) -> None:
         """Not a failure of the simulation, which the plan keeps, but of
@@ -1048,7 +1048,7 @@ class PoolChecksTest(unittest.TestCase):
             (report.voltages.cell, report.voltages.pdk),
             (self.drawn.schematic.package.top, "gf180mcuD"),
         )
-        self.assertEqual(sweep._volts(report, (broken,)), "error")
+        self.assertEqual(sweep._volts(report, (broken,), {}), "error")
 
     def test_a_check_needs_a_function_of_its_program(self) -> None:
         """A check whose program has no `measure`, the function of what it
@@ -1301,7 +1301,7 @@ class TableTest(unittest.TestCase):
                 nets=[{"net": "vdd", "layers": [{"layer": "m1"}]}]
             )
         )
-        lines = sweep.table(report, ()).splitlines()
+        lines = sweep.table(report, (), {}).splitlines()
         self.assertEqual(
             lines[0].split(),
             [
@@ -1387,7 +1387,7 @@ class TableTest(unittest.TestCase):
                 ),
             ]
         )
-        lines = sweep.table(report, ()).splitlines()
+        lines = sweep.table(report, (), {}).splitlines()
         self.assertEqual(
             lines[0].split(),
             [
@@ -1421,13 +1421,13 @@ class TableTest(unittest.TestCase):
         )
         # Cells that couldn't be found.
         report.variants[0].undeclared_error = "Traceback\nValueError: no load"
-        lines = sweep.table(report, ()).splitlines()
+        lines = sweep.table(report, (), {}).splitlines()
         self.assertEqual(lines[1].split(), ["base", *["-"] * 8, "error"])
         self.assertEqual(lines[-1], "  base: couldn't be found: ValueError: no load")
         # Without any, neither the column nor the list.
         report.variants[0].undeclared_error = ""
         del report.variants[1].undeclared[:]
-        self.assertNotIn("ndeclared", sweep.table(report, ()))
+        self.assertNotIn("ndeclared", sweep.table(report, (), {}))
 
     def test_matching_column(self) -> None:
         """`ok` if the groups fall short of no rule; `-` if no group's rules
@@ -1437,7 +1437,7 @@ class TableTest(unittest.TestCase):
             variant = sweep_pb2.VariantReport(name="v", matching=matching)
             variant.drc.violations = 0
             report = sweep_pb2.SweepReport(variants=[variant])
-            return sweep.table(report, ()).splitlines()[1].split()[5]
+            return sweep.table(report, (), {}).splitlines()[1].split()[5]
 
         ok = {"name": "M1/M2", "rules": [{"rule": "distance", "passed": True}]}
         unchecked = {"name": "C1/C2", "unchecked": "capacitors"}
@@ -1460,7 +1460,7 @@ class TableTest(unittest.TestCase):
             variant = sweep_pb2.VariantReport(name="v", electromigration=report)
             variant.drc.violations = 0
             return (
-                sweep.table(sweep_pb2.SweepReport(variants=[variant]), ())
+                sweep.table(sweep_pb2.SweepReport(variants=[variant]), (), {})
                 .splitlines()[1]
                 .split()[6]
             )
@@ -1494,7 +1494,7 @@ class TableTest(unittest.TestCase):
         )
         # Without a layout, nothing.
         variant = sweep_pb2.VariantReport(name="v")
-        table = sweep.table(sweep_pb2.SweepReport(variants=[variant]), ())
+        table = sweep.table(sweep_pb2.SweepReport(variants=[variant]), (), {})
         self.assertEqual(table.splitlines()[1].split()[6], "-")
 
     def test_the_legend_names_the_estimates_that_the_columns_count(
@@ -1539,7 +1539,7 @@ class TableTest(unittest.TestCase):
             )
             for name in ("a", "b")
         ]
-        table = sweep.table(sweep_pb2.SweepReport(variants=variants), ())
+        table = sweep.table(sweep_pb2.SweepReport(variants=variants), (), {})
         self.assertIn(
             "The `signoff` column counts shortfalls against Ledare's rough "
             "estimate of the well bias (another PDK's rule: GF180MCU's LU.9 and "
@@ -1557,7 +1557,7 @@ class TableTest(unittest.TestCase):
         def column(report: report_pb2.SignoffReport) -> str:
             variant = sweep_pb2.VariantReport(name="v", signoff=report)
             return (
-                sweep.table(sweep_pb2.SweepReport(variants=[variant]), ())
+                sweep.table(sweep_pb2.SweepReport(variants=[variant]), (), {})
                 .splitlines()[1]
                 .split()[7]
             )
@@ -1598,7 +1598,9 @@ class TableTest(unittest.TestCase):
         couldn't measure."""
 
         def column(variant: sweep_pb2.VariantReport) -> str:
-            table = sweep.table(sweep_pb2.SweepReport(variants=[variant]), _POOL_CHECKS)
+            table = sweep.table(
+                sweep_pb2.SweepReport(variants=[variant]), _POOL_CHECKS, {}
+            )
             return table.splitlines()[1].split()[8]
 
         def over(item: str, *nodes: str) -> voltages_report_pb2.VoltageFinding:
@@ -1659,6 +1661,58 @@ class TableTest(unittest.TestCase):
         # Without a layout, nothing.
         self.assertEqual(column(sweep_pb2.VariantReport(name="v")), "-")
 
+    def test_volts_holds_the_blocks_own_figure_for_its_transients(self) -> None:
+        """`volts` holds the voltages as the block's voltage test holds them,
+        each item of a class that the block's own figure for its transients
+        holds within it needing no entry (decided by the user on !380), as
+        ledare.bzl gives the block's figures to its sweep
+        (`--transient-figure`), by process: one past it still counts."""
+
+        def column(variant: sweep_pb2.VariantReport, figures: sweep.Figures) -> str:
+            table = sweep.table(
+                sweep_pb2.SweepReport(variants=[variant]), _POOL_CHECKS, figures
+            )
+            return table.splitlines()[1].split()[8]
+
+        def kicked(
+            item: str, node: str, fraction: float
+        ) -> voltages_report_pb2.VoltageFinding:
+            return voltages_report_pb2.VoltageFinding(
+                item=item,
+                device_class="core",
+                quantity=item.partition(": ")[2],
+                volts=2.0,
+                beyond_v=1.996,
+                limit_v=1.95,
+                ratio=2.0 / 1.95,
+                over=True,
+                state="cycling",
+                condition="ss",
+                time_s=1e-9,
+                causes=[{"node": node, "beyond_v": 0.2, "volts": 2.0}],
+                past={"fraction": fraction, "seconds": fraction * 2e-9},
+            )
+
+        variant = sweep_pb2.VariantReport(
+            name="v",
+            voltages=voltages_report_pb2.VoltagesReport(
+                supply_v=1.9,
+                transients=[
+                    kicked("M1: V_GS", "x", 0.02),
+                    kicked("M2: V_DS", "y", 0.2),
+                ],
+            ),
+        )
+        self.assertEqual(column(variant, {}), "2")
+        (figures,) = listing.transient_figures(
+            ["sky130A|core|1.1|0.05|a test's"]
+        ).values()
+        self.assertEqual(column(variant, figures), "1")
+        self.assertEqual(
+            column(variant, {"core": listing.TransientFigure(1.1, 0.3, "a test's")}),
+            "ok",
+        )
+
     def test_table_states_the_cap_on_the_supplies_once(self) -> None:
         """Where the cap lowers a test's supplies, the table says so after its
         legend, as the qualification table does, once for the variants'
@@ -1678,7 +1732,7 @@ class TableTest(unittest.TestCase):
             sweep_pb2.VariantReport(name="a", schematic=capped, extracted=capped),
             sweep_pb2.VariantReport(name="b", schematic=capped),
         ]
-        table = sweep.table(sweep_pb2.SweepReport(variants=variants), ())
+        table = sweep.table(sweep_pb2.SweepReport(variants=variants), (), {})
         stated = (
             "On sky130A, a supply above 1.95 V, 1.083 of the core devices' "
             "nominal 1.8 V, is capped there, the highest that sky130A's voltage "
@@ -1690,7 +1744,7 @@ class TableTest(unittest.TestCase):
         del capped.supply_cap.capped[:]
         uncapped = sweep_pb2.VariantReport(name="a", schematic=capped)
         self.assertNotIn(
-            "capped", sweep.table(sweep_pb2.SweepReport(variants=[uncapped]), ())
+            "capped", sweep.table(sweep_pb2.SweepReport(variants=[uncapped]), (), {})
         )
 
     def test_table_names_the_chosen_mismatches_once(self) -> None:
@@ -1719,7 +1773,7 @@ class TableTest(unittest.TestCase):
             sweep_pb2.VariantReport(name="a", schematic=chosen, extracted=chosen),
             sweep_pb2.VariantReport(name="b", schematic=chosen),
         ]
-        table = sweep.table(sweep_pb2.SweepReport(variants=variants), ())
+        table = sweep.table(sweep_pb2.SweepReport(variants=variants), (), {})
         stated = (
             "On gf180mcuD, the Monte Carlo tests' samples vary `poly_high` by "
             "Ledare's estimated resistor mismatch, 3.47 % µm (another PDK's "
@@ -1824,10 +1878,12 @@ class TableTest(unittest.TestCase):
             variants=variants, declined_estimates=["estimated_resistor_mismatch"]
         )
         self.assertTrue(
-            sweep.table(swept, ()).endswith(": offset. The sweep's file declines it.")
+            sweep.table(swept, (), {}).endswith(
+                ": offset. The sweep's file declines it."
+            )
         )
         self.assertTrue(
-            sweep.table(sweep_pb2.SweepReport(variants=variants), ()).endswith(
+            sweep.table(sweep_pb2.SweepReport(variants=variants), (), {}).endswith(
                 ": offset. Its BUILD.bazel declines it."
             )
         )

@@ -1128,6 +1128,31 @@ with a why of its own
 ..." and "A finding keeps every node that may put it where it is worst,
 ...").
 
+A transient is held by the figures that hold DC unless the block gives its
+own figure for a class's transients in `transient_figures`, by PDK: a
+peak, the most that a value may be as a ratio to the figure that holds it
+at DC, and a duty, the most of a period that it may stay past that figure,
+with why, `{"gf180mcuD": {"core": {"peak": 1.05, "duty": 0.05, "why":
+"..."}}}`. The check measures each item's value and its time past its DC
+figure in a period, and the test holds the class's items over their
+figures over the activities' periods to the block's figure, every quantity
+but a junction's forward bias, which stays held as above, and of every
+item but one whose figure the block gives its own in place of Ledare's
+estimate of (`estimate_overrides`): an item within it needs no entry, one
+past it is listed as above, and a figure that holds nothing fails. Its
+sign-off table rates the line against the figure, and its sweep's `volts`
+column counts as the test holds them. No PDK publishes a figure for a
+transient's excursions, so a figure is the block's judgment, whose reason
+says what it rests on: on sky130A, the models used past their validated
+range. The logic blocks give one (`LOGIC_TRANSIENT_FIGURES` in
+ic/blocks/voltages.bzl). Where the test fails, it prints the least figure
+for each class that would hold every one of its items over its DC figure,
+those within the block's figure too, but those that an override of an
+estimate holds, beside what to list
+([decisions/verification.md](decisions/verification.md#the-voltage-check),
+"A block may hold its devices' transients to a figure of its own,
+...").
+
 Three more tests read the same simulations, each a report of its own. The
 resistor current test holds each resistor's current per µm of its width,
 each strip's width times their number, at the DC states to the PDK's
@@ -1587,14 +1612,14 @@ sources.
   ```
 
 * **Its own facts.** A variant states its own `size`, `shard_count`,
-  `known_violations`, `unchecked`, `unsimulated`, `declined_estimates`
-  and `estimate_overrides`, with Ledare's defaults: none are
-  its block's, as each reason is a claim about sizes, or a use, that may
-  not hold at the variant's. A listed shortfall that marks it unfinished
-  makes its `name` fail to build, as a block's. Its simulations'
-  schedule is its block's, unless it states `simulations`, which then
-  replaces the whole schedule, so `simulation_schedule(stages = 2)` takes
-  Ledare's default planning batches, not the block's.
+  `known_violations`, `unchecked`, `unsimulated`, `declined_estimates`,
+  `estimate_overrides` and `transient_figures`, with Ledare's defaults:
+  none are its block's, as each reason is a claim about sizes, or a use,
+  that may not hold at the variant's. A listed shortfall that marks it
+  unfinished makes its `name` fail to build, as a block's. Its
+  simulations' schedule is its block's, unless it states `simulations`,
+  which then replaces the whole schedule, so `simulation_schedule(stages =
+  2)` takes Ledare's default planning batches, not the block's.
 * **Its block has a spec.** A variant's checks are those of a block with
   a spec, so a variant of one without fails to build, saying so.
 * **Its block's layout.** A block may have only a schematic, a bench and
@@ -2105,9 +2130,15 @@ against Ledare's rough estimate", Not OK so only where an item that the
 estimate holds falls short, and what checked it is the estimate,
 with why the PDK has none; declined, it is Unchecked, with the reason;
 overridden, "against the block's own figure, in place of Ledare's
-estimate", with both figures and the reason. A heading counts the lines
-against Ledare's estimates within OK and Not OK, "sky130A rules: 15 OK (2
-against Ledare's estimates), 2 Not OK (1 against Ledare's estimate)".
+estimate", with both figures and the reason. A Voltages line whose
+transients the block's own figure for a class holds is rated against it,
+"Voltages: OK, transients against the block's own figure", Not OK so only
+where an item that it holds falls short, its result saying what the
+figure holds, with the figure and the reason. A heading counts the lines
+against Ledare's estimates, and those with transients against the block's
+own figure, within OK and Not OK, "sky130A rules: 15 OK (2 against
+Ledare's estimates, 1 with transients against the block's own figure),
+2 Not OK (1 against Ledare's estimate)".
 
 After a change to Ledare that changes what the tables say, update all
 real blocks and variants together:

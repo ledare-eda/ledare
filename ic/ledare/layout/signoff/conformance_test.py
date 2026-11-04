@@ -63,6 +63,7 @@ from collections.abc import Collection
 from pathlib import Path
 from typing import Any
 
+from ic.ledare import listing
 from ic.ledare.layout import (
     answers_reading,
     drc_check,
@@ -84,6 +85,8 @@ from ic.ledare.layout.signoff import (
     report_pb2,
     resistor_currents,
     voltages,
+    voltages_reading,
+    voltages_report_pb2,
 )
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import (
@@ -569,6 +572,38 @@ class ConformanceTest(unittest.TestCase):
             ]
             within = [f.item for f in found if not f.unchecked and not f.over]
             self.assertEqual(within, [], "figures that the check holds no quantity to")
+            # Over a period, each stays past its figure for a time that the
+            # check measures, by which a block's own figure for its class's
+            # transients holds every quantity but a junction's forward bias,
+            # on each PDK, at every figure of the descriptor and estimate.
+            transients = [f for f in found if f.HasField("time_s") and not f.unchecked]
+            self.assertTrue(transients)
+            for finding in transients:
+                with self.subTest(item=finding.item):
+                    self.assertGreater(finding.past.fraction, 0)
+                    self.assertLessEqual(finding.past.fraction, 1)
+            held = voltages_report_pb2.VoltagesReport(
+                pdk=self.pdk.name, transients=transients
+            )
+            self.assertEqual(
+                voltages_reading.own_figures(
+                    held,
+                    {
+                        f.device_class: listing.TransientFigure(1e6, 1.0, "a test's")
+                        for f in transients
+                    },
+                    listing.Taken({}, {}, {}),
+                ),
+                [],
+            )
+            self.assertEqual(
+                [
+                    f.item
+                    for f in held.transients
+                    if f.over and voltages_reading.cause(f) != "forward bias"
+                ],
+                [],
+            )
             signoff.findings.extend(
                 report_pb2.SignoffFinding(
                     hazard="voltages",

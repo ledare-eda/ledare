@@ -264,7 +264,7 @@ class TransientsTest(unittest.TestCase):
         accepted."""
         self.assertEqual(
             voltages_reading.to_list(
-                _switching(), {"M1: V_GS": _entry(1.1, "a switch")}
+                _switching(), {"M1: V_GS": _entry(1.1, "a switch")}, _NOTHING_TAKEN
             ),
             "For voltages on sky130A, the sky130A entries of the block's "
             "constant of excursions would be, a node each, with a bound for each "
@@ -281,7 +281,9 @@ class TransientsTest(unittest.TestCase):
             "M1: V_DS": _entry(1.13),
             "M2: V_DS": _entry(1.03),
         }
-        self.assertEqual(voltages_reading.to_list(_switching(), listed), "")
+        self.assertEqual(
+            voltages_reading.to_list(_switching(), listed, _NOTHING_TAKEN), ""
+        )
 
     def test_a_forward_bias_to_list(self) -> None:
         """A forward bias over an activity's period, its two nodes near the
@@ -304,7 +306,7 @@ class TransientsTest(unittest.TestCase):
                 causes=[_cause("y", 0.112, 2.061)],
             )
         )
-        lines = voltages_reading.to_list(report, {}).splitlines()
+        lines = voltages_reading.to_list(report, {}, _NOTHING_TAKEN).splitlines()
         self.assertIn('    "y": {"forward bias": 1.21},', lines)
 
     def test_an_item_worst_at_a_dc_state(self) -> None:
@@ -336,7 +338,7 @@ class TransientsTest(unittest.TestCase):
         self.assertIn(
             "    # M4: V_GS, which no node puts over its figure, at most 1.11: "
             "list the item in known_violations, with its why",
-            voltages_reading.to_list(report, {}).splitlines(),
+            voltages_reading.to_list(report, {}, _NOTHING_TAKEN).splitlines(),
         )
 
     def test_what_no_entry_accepts(self) -> None:
@@ -344,7 +346,7 @@ class TransientsTest(unittest.TestCase):
         says so."""
         report = _switching()
         report.transients[2].ratio = float("inf")
-        found = voltages_reading.to_list(report, {})
+        found = voltages_reading.to_list(report, {}, _NOTHING_TAKEN)
         self.assertIn(
             "    # M2: V_DS is infinitely over its figure, which no entry accepts",
             found.splitlines(),
@@ -712,7 +714,7 @@ class NodesTest(unittest.TestCase):
         self.assertFalse(individual.node)
         self.assertIn(
             "M3: forward V_DB is infinitely over its figure, which no entry accepts",
-            voltages_reading.to_list(report, {}),
+            voltages_reading.to_list(report, {}, _NOTHING_TAKEN),
         )
 
     def test_what_to_list(self) -> None:
@@ -732,7 +734,9 @@ class NodesTest(unittest.TestCase):
         }
         past = max(at_most["M1: V_GS"], at_most["M1: V_GD"])
         self.assertEqual(
-            voltages_reading.to_list(report, {"z: overshoot": _entry(1.02, "a tail")}),
+            voltages_reading.to_list(
+                report, {"z: overshoot": _entry(1.02, "a tail")}, _NOTHING_TAKEN
+            ),
             "For voltages on sky130A, the sky130A entries of the block's "
             "constant of excursions would be, a node each, with a bound for each "
             "cause:\n"
@@ -744,7 +748,9 @@ class NodesTest(unittest.TestCase):
             f"{voltages_reading.entry_at_most(report, 'M5: V_DS'):g}: list the "
             "item in known_violations, with its why",
         )
-        self.assertEqual(voltages_reading.to_list(_kicked(), _NODES), "")
+        self.assertEqual(
+            voltages_reading.to_list(_kicked(), _NODES, _NOTHING_TAKEN), ""
+        )
 
 
 def _estimated() -> voltages_report_pb2.VoltagesReport:
@@ -855,6 +861,316 @@ class AsTakenTest(unittest.TestCase):
         )
         self.assertEqual(len(problems), 1)
         self.assertIn("which the voltages check didn't hold", problems[0])
+
+
+def _owned() -> voltages_report_pb2.VoltagesReport:
+    """A block on sky130A that switches alone, whose activity's period puts
+    four items of its core devices over their figures, each with its value
+    beyond its tolerance and its time past its figure: a gate kicked 0.15 V
+    past 1.95 V for 3 % of a period, by `y`; a gate to its drain 0.25 V past
+    it for 2 %, by `x`; a drain past it by 0.05 V for 8 %, by `z`; and a
+    junction's forward bias, by `y`."""
+    report = voltages_report_pb2.VoltagesReport(
+        cell="block",
+        pdk="sky130A",
+        declared=["the activity cycling"],
+        no_operating_point="clocked",
+        kind=pdk_pb2.VoltageFigures.MODEL_VALIDITY,
+        source="SkyWater's device details",
+        conditions="ss, 90 °C, vdd 1.949 V",
+        supply_v=1.9494,
+        activities=["cycling"],
+    )
+    for item, volts, limit, fraction, node in (
+        ("M1: V_GS", 2.1, 1.95, 0.03, "y"),
+        ("M1: V_GD", 2.2, 1.95, 0.02, "x"),
+        ("M2: V_DS", 2.0, 1.95, 0.08, "z"),
+        ("M3: forward V_DB", 0.15, 0.1, 0.04, "y"),
+    ):
+        device, _, quantity = item.partition(": ")
+        report.transients.append(
+            voltages_report_pb2.VoltageFinding(
+                item=item,
+                device=device,
+                device_class="core",
+                kind="nmos",
+                quantity=quantity,
+                volts=volts,
+                beyond_v=volts - 0.004,
+                limit_v=limit,
+                ratio=volts / limit,
+                over=True,
+                state="cycling",
+                condition="ss, 90 °C, vdd 1.949 V",
+                time_s=0.25e-9,
+                causes=[_cause(node, volts - 1.9494, volts)],
+                past=voltages_report_pb2.TimePast(
+                    fraction=fraction,
+                    seconds=fraction * 2e-9,
+                    state="cycling",
+                    condition="ss, 90 °C, vdd 1.949 V",
+                ),
+            )
+        )
+    return report
+
+
+# What a target that declines and overrides none of Ledare's estimates
+# takes of them.
+_NOTHING_TAKEN = listing.Taken({}, {}, {})
+
+
+def _figure(peak: float = 1.1, duty: float = 0.05) -> listing.TransientFigure:
+    return listing.TransientFigure(peak, duty, "the models a little past them")
+
+
+class OwnFiguresTest(unittest.TestCase):
+    """The target's own figures for its classes' transients, in place of
+    those that hold them at DC, a peak and a time past them in a period."""
+
+    def test_an_item_within_it_needs_no_entry(self) -> None:
+        """An item within its class's figure by its value beyond its
+        tolerance and by its time past its DC figure isn't over, needs no
+        entry, and makes a node's entry that covered it stale; one beyond its
+        peak, or past its DC figure for longer than its duty, stays over, and
+        is listed as at DC; a junction's forward bias is no quantity that it
+        holds."""
+        report = _owned()
+        self.assertEqual(
+            voltages_reading.own_figures(report, {"core": _figure()}, _NOTHING_TAKEN),
+            [],
+        )
+        found = {f.item: f for f in report.transients}
+        self.assertFalse(found["M1: V_GS"].over)
+        self.assertTrue(found["M1: V_GS"].transient_figure.met)
+        self.assertEqual(found["M1: V_GS"].transient_figure.peak, 1.1)
+        for beyond in ("M1: V_GD", "M2: V_DS"):
+            with self.subTest(beyond=beyond):
+                self.assertTrue(found[beyond].over)
+                self.assertFalse(found[beyond].transient_figure.met)
+        self.assertTrue(found["M3: forward V_DB"].over)
+        self.assertFalse(found["M3: forward V_DB"].HasField("transient_figure"))
+        listed = {
+            "x: overshoot": _entry(1.14, "an output"),
+            "z: overshoot": _entry(1.03, "a tail"),
+            "y: forward bias": _entry(1.6, "a forward bias"),
+        }
+        self.assertEqual(voltages_reading.judge(report, TARGET, "", listed), [])
+        (stale,) = voltages_reading.judge(
+            report, TARGET, "", {**listed, "y: overshoot": _entry(1.08, "a kick")}
+        )
+        self.assertIn("y puts no item over its figure by overshoot", stale)
+
+    def test_its_peak_is_held_within_the_tolerance(self) -> None:
+        """A value beyond its tolerance at its peak times its DC figure
+        meets it, as a value meets a figure."""
+        for peak, met in ((2.0965 / 1.95, True), (2.0955 / 1.95, False)):
+            report = _owned()
+            voltages_reading.own_figures(
+                report, {"core": _figure(peak=peak)}, _NOTHING_TAKEN
+            )
+            with self.subTest(peak=peak):
+                self.assertEqual(report.transients[0].transient_figure.met, met)
+
+    def test_a_figure_that_holds_nothing_is_refused(self) -> None:
+        (none,) = voltages_reading.own_figures(
+            _owned(), {"core": _figure(), "thick_oxide": _figure()}, _NOTHING_TAKEN
+        )
+        self.assertEqual(
+            none,
+            "the target gives its own figure for thick_oxide's transients on "
+            "sky130A, but no item of the class is over its DC figure over the "
+            "activities' periods: remove it",
+        )
+        (unmet,) = voltages_reading.own_figures(
+            _owned(), {"core": _figure(peak=1.01, duty=0.01)}, _NOTHING_TAKEN
+        )
+        self.assertEqual(
+            unmet,
+            "the target gives its own figure for core's transients on sky130A, "
+            "which none of the 3 items that it holds meets: raise it, with why, "
+            "or remove it and list them",
+        )
+        errored = _owned()
+        errored.error = "no lifetime"
+        self.assertEqual(
+            voltages_reading.own_figures(
+                errored, {"thick_oxide": _figure()}, _NOTHING_TAKEN
+            ),
+            [],
+        )
+
+    def test_what_it_says(self) -> None:
+        report = _owned()
+        voltages_reading.own_figures(report, {"core": _figure()}, _NOTHING_TAKEN)
+        within = voltages_reading.describe(report.transients[0])
+        self.assertIn(
+            "past it for 3 % of a period, 60 ps, cycling at ss, 90 °C, vdd 1.949 V",
+            within,
+        )
+        self.assertIn(
+            "within the block's own figure for core's transients, at most 1.1 of "
+            "1.95 V for at most 5 % of a period",
+            within,
+        )
+        self.assertIn(
+            "beyond the block's own figure",
+            voltages_reading.describe(report.transients[1]),
+        )
+        # A time past of a nanosecond or more, in nanoseconds.
+        report.transients[2].past.seconds = 1.35e-8
+        self.assertIn(
+            "past it for 8 % of a period, 13.5 ns,",
+            voltages_reading.describe(report.transients[2]),
+        )
+        self.assertIn(
+            "  core's transients by the block's own figure, at most 1.1 of the "
+            "figure that holds each at DC for at most 5 % of a period, in place "
+            "of it: 1 of 3 items within it; the models a little past them",
+            voltages_reading.summary(report),
+        )
+
+    def test_the_least_figure_to_suggest(self) -> None:
+        """For a class, the largest of its items' `at_most`s, each two of its
+        tolerances above its ratio, and a point above the longest time past,
+        rounded up to a whole percent, which the failure prints with what to
+        list."""
+        report = _owned()
+        held = report.transients[:3]
+        peak = max(
+            voltages_reading.at_most(
+                f.ratio, voltages_reading.margin(f, report.supply_v, TRANSIENT_RELTOL)
+            )
+            for f in held
+        )
+        self.assertEqual(
+            voltages_reading.least_figures(report, _NOTHING_TAKEN),
+            {"core": (peak, 0.09, 3)},
+        )
+        listed = voltages_reading.to_list(report, {}, _NOTHING_TAKEN)
+        self.assertIn(
+            "Or, for the transients of a class on sky130A, the block's own figure "
+            "in place of the DC figures (transient_figures), with why, which "
+            "would hold the items over them over the activities' periods here, "
+            f'at the least:\n    "core": {{"peak": {peak:g}, "duty": 0.09}},  # 3 items',
+            listed,
+        )
+        # Within a figure, every item, a class suggests none.
+        voltages_reading.own_figures(
+            report, {"core": _figure(peak=1.2, duty=0.1)}, _NOTHING_TAKEN
+        )
+        self.assertEqual(voltages_reading.least_figures(report, _NOTHING_TAKEN), {})
+
+    def test_the_least_figure_holds_the_items_that_meet_the_blocks_too(
+        self,
+    ) -> None:
+        """Where the block's figure holds some of a class's items and not
+        others, the suggestion holds them all: the gate's peak, which meets
+        the figure, and the drain's time past, which doesn't, so that the
+        figure suggested holds every item, not only those still over."""
+        report = _owned()
+        voltages_reading.own_figures(report, {"core": _figure()}, _NOTHING_TAKEN)
+        fresh = _owned()
+        self.assertEqual(
+            voltages_reading.least_figures(report, _NOTHING_TAKEN),
+            voltages_reading.least_figures(fresh, _NOTHING_TAKEN),
+        )
+        ((peak, duty, count),) = voltages_reading.least_figures(
+            report, _NOTHING_TAKEN
+        ).values()
+        again = _owned()
+        self.assertEqual(
+            voltages_reading.own_figures(
+                again, {"core": _figure(peak=peak, duty=duty)}, _NOTHING_TAKEN
+            ),
+            [],
+        )
+        self.assertEqual(
+            [f.item for f in again.transients if f.over], ["M3: forward V_DB"]
+        )
+        self.assertEqual(count, 3)
+
+    def test_no_figure_holds_an_item_past_it_for_every_period(self) -> None:
+        """A duty is below 1, so that an item past its figure for nearly a
+        whole period suggests none, and the failure says so."""
+        report = _owned()
+        report.transients[2].past.fraction = 0.995
+        ((_, duty, _),) = voltages_reading.least_figures(
+            report, _NOTHING_TAKEN
+        ).values()
+        self.assertGreaterEqual(duty, 1)
+        listed = voltages_reading.to_list(report, {}, _NOTHING_TAKEN)
+        self.assertIn(
+            "    # core: 3 items past their figures for nearly every period or "
+            "all of it, which no figure holds, as a duty is below 1",
+            listed,
+        )
+        self.assertNotIn('"core": {"peak"', listed)
+
+    def test_its_duty_is_held_at_its_figure(self) -> None:
+        """An item past its DC figure for exactly the figure's duty meets
+        it, as a value at its figure does."""
+        for duty, met in ((0.03, True), (0.0299, False)):
+            report = _owned()
+            voltages_reading.own_figures(
+                report, {"core": _figure(duty=duty)}, _NOTHING_TAKEN
+            )
+            with self.subTest(duty=duty):
+                self.assertEqual(report.transients[0].transient_figure.met, met)
+
+    def test_an_item_that_the_blocks_override_of_an_estimate_holds(self) -> None:
+        """An item that an estimate holds, whose figure the block gives its
+        own of in the estimate's place, is held as `as_taken` holds it, not
+        by the block's figure for its class's transients, as its time past
+        is the estimate's figure's; the class's other items are; and the
+        figure that the failure suggests leaves it out, as no figure for the
+        class's transients would hold it."""
+        report = _owned()
+        gate_body = report.transients.add()
+        gate_body.CopyFrom(report.transients[0])
+        gate_body.item, gate_body.quantity = "M1: V_GB", "V_GB"
+        gate_body.estimate = "estimated_gate_body_voltage"
+        # Further past its figure, and for longer, than any other item, so
+        # that a suggestion that held it would say so.
+        gate_body.volts, gate_body.beyond_v = 2.4, 2.396
+        gate_body.ratio = 2.4 / 1.95
+        gate_body.past.fraction = 0.5
+        taken = listing.Taken(
+            {},
+            {"estimated_gate_body_voltage": "a test's"},
+            {"estimated_gate_body_voltage": {"core: nmos": 2.0}},
+        )
+        voltages_reading.as_taken(report, taken)
+        self.assertTrue(gate_body.over)
+        self.assertEqual(
+            voltages_reading.own_figures(report, {"core": _figure()}, taken), []
+        )
+        self.assertTrue(gate_body.over)
+        self.assertFalse(gate_body.HasField("transient_figure"))
+        self.assertTrue(report.transients[0].transient_figure.met)
+        without = _owned()
+        voltages_reading.own_figures(without, {"core": _figure()}, _NOTHING_TAKEN)
+        self.assertEqual(
+            voltages_reading.least_figures(report, taken),
+            voltages_reading.least_figures(without, _NOTHING_TAKEN),
+        )
+        ((_, duty, count),) = voltages_reading.least_figures(report, taken).values()
+        self.assertEqual((duty, count), (0.09, 3))
+        self.assertIn('"core": {"peak"', voltages_reading.to_list(report, {}, taken))
+        self.assertIn("# 3 items", voltages_reading.to_list(report, {}, taken))
+
+
+class DurationTest(unittest.TestCase):
+    def test_in_the_smallest_unit_below_1000(self) -> None:
+        for seconds, text in (
+            (1.33e-16, "0.000133 ps"),
+            (3.82e-10, "382 ps"),
+            (0.9996e-9, "1 ns"),
+            (1.35e-8, "13.5 ns"),
+            (2.5e-6, "2.5 µs"),
+        ):
+            with self.subTest(seconds=seconds):
+                self.assertEqual(voltages_reading.duration(seconds), text)
 
 
 if __name__ == "__main__":

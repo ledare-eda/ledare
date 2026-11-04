@@ -16,7 +16,13 @@ that a test may read several:
   (`overridden`), whose names and values the actions get, and the reports
   give, of a model's data; of a check's figures, which no action gets, the
   block's own figures, `--estimate-figure=<pdk>|<estimate>|<figure>|<value>`
-  (`figures`).
+  (`figures`);
+- its own figures for the transients of a class of its devices, in place
+  of the voltage figures that hold them at DC, which are no check's
+  listing either, as each states the figure that holds the items and
+  accepts no shortfall,
+  `--transient-figure=<pdk>|<class>|<peak>|<duty>|<why>`
+  (`transient_figures`).
 
 A test names the checks that it reads, and refuses a line of another. Each
 check's test parses its items in its own form, as its failures name a
@@ -217,3 +223,37 @@ def stale(taken: Taken, held: Mapping[str, int], check: str, pdk: str) -> list[s
                 "nothing in the block to it: remove it"
             )
     return problems
+
+
+@dataclass(frozen=True)
+class TransientFigure:
+    """A block's own figure for the transients of a class of its devices,
+    in place of the voltage figures that hold them at DC: `peak`, the most
+    that a value may be as a ratio to the figure that holds it at DC, above
+    1, and `duty`, the most of a period that it may stay past that figure, a
+    fraction, with why the block gives it (decisions/verification.md, "A
+    block may hold its devices' transients to a figure of its own, ...")."""
+
+    peak: float
+    duty: float
+    why: str
+
+
+def transient_figures(
+    arguments: Sequence[str],
+) -> dict[str, dict[str, TransientFigure]]:
+    """`--transient-figure` arguments, "<pdk>|<class>|<peak>|<duty>|<why>",
+    the block's own figures for its devices' transients, by PDK, then device
+    class."""
+    found: dict[str, dict[str, TransientFigure]] = defaultdict(dict)
+    for argument in arguments:
+        fields = argument.split("|", 4)
+        if len(fields) != 5 or not fields[0] or not fields[1]:
+            raise ValueError(
+                f"--transient-figure={argument} isn't <pdk>|<class>|<peak>|<duty>|<why>"
+            )
+        pdk, device_class, peak, duty, why = fields
+        if device_class in found[pdk]:
+            raise ValueError(f"--transient-figure names {device_class} on {pdk} twice")
+        found[pdk][device_class] = TransientFigure(float(peak), float(duty), why)
+    return dict(found)

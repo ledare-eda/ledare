@@ -1,7 +1,7 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//ic/blocks:voltages.bzl", "excursions")
+load("//ic/blocks:voltages.bzl", "LOGIC_TRANSIENT_FIGURES", "excursions")
 load("//ic/blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
 load("//ic/ledare:ledare.bzl", "ledare_block", "ledare_variant")
 
@@ -169,40 +169,22 @@ py_proto_library(
     deps = [":buffer_proto"],
 )
 
-# What the second stage's activity, from copies of itself, and the buffer's,
-# from copies of its first stage, put beyond the voltage figures that hold DC
-# (decisions/verification.md, "A switching block lists each node that its
-# activities kick past a rail, ..."), by PDK: each node that puts items over
-# their figures, as the voltage test's failure prints it, with an `at_most`
-# for each cause of its items, "forward bias" or "overshoot", the largest over
-# its items of that cause, each two of its tolerances above its worst ratio,
-# rounded up to a hundredth (voltages_reading.py's `at_most`), of which
+# What the buffer's activity, from copies of its first stage, puts beyond
+# the voltage figures that hold DC (decisions/verification.md, "A switching
+# block lists each node that its activities kick past a rail, ..."), by PDK,
+# that the logic blocks' own figure for their core devices' transients
+# (`transient_figures`, ic/blocks/voltages.bzl) doesn't hold: each node that
+# puts items over their figures, as the voltage test's failure prints it,
+# with an `at_most` for each cause of its items, the largest over its items
+# of that cause, each two of its tolerances above its worst ratio, rounded
+# up to a hundredth (voltages_reading.py's `at_most`), of which
 # ic/blocks/voltages.bzl makes an entry each with its cause's reason
-# (README.md, "Electromigration").
-_INVERTER_X3_EXCURSIONS = {
-    "gf180mcuD": {
-        "a": {"overshoot": 1.05},
-        "y": {"overshoot": 1.03},
-    },
-    "sky130A": {
-        "a": {"overshoot": 1.09},
-        "y": {"overshoot": 1.03},
-    },
-}
-
+# (README.md, "Electromigration"). The overshoot is within that figure on
+# both PDKs, as is all of the second stage's, from copies of itself; the
+# forward bias, which it doesn't hold, stays on sky130A.
 _BUFFER_EXCURSIONS = {
-    "gf180mcuD": {
-        "a": {"overshoot": 1.05},
-        "mid": {"overshoot": 1.04},
-        "y": {"overshoot": 1.02},
-    },
     "sky130A": {
-        "a": {"overshoot": 1.1},
-        "mid": {
-            "forward bias": 1.22,
-            "overshoot": 1.07,
-        },
-        "y": {"overshoot": 1.03},
+        "mid": {"forward bias": 1.22},
     },
 }
 
@@ -234,10 +216,6 @@ ledare_variant(
         ]
         if pdk in _ORIGINAL_GUIDELINES_INVERTER_X3 or pdk in _SINGLE_CUT_DECLINES["inverter_x3"]
     },
-    known_violations = {
-        pdk: {"voltages": voltages}
-        for pdk, voltages in excursions(_INVERTER_X3_EXCURSIONS, "gates").items()
-    },
     parameters = {
         "gf180mcuD": {
             "wn": {"um": 3.0},
@@ -268,6 +246,9 @@ ledare_variant(
         "sky130A": "requirements/inverter_x3/sky130A.txtpb",
     },
     signoff_table = "signoff/inverter_x3.md",
+    # The logic blocks' own figure for its core devices' transients, in
+    # place of those that hold DC, with why (ic/blocks/voltages.bzl).
+    transient_figures = LOGIC_TRANSIENT_FIGURES,
 )
 
 _ORIGINAL_GUIDELINES_BUFFER = {"gf180mcuD": {"DFM.2": {
@@ -329,6 +310,10 @@ ledare_block(
     },
     signoff_table = "signoff/buffer.md",
     spec = "buffer_spec:BufferSpec",
+    # The logic blocks' own figure for its core devices' transients, its
+    # stages' among them, flat, in place of those that hold DC, with why
+    # (ic/blocks/voltages.bzl).
+    transient_figures = LOGIC_TRANSIENT_FIGURES,
     deps = [
         ":buffer_py_pb2",
         "//ic/blocks:drivers",
