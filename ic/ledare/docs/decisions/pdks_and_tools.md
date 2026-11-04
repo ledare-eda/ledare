@@ -215,8 +215,7 @@ this order of preference:
   that the answer claims under the hazard's key (verification.md, "The
   DRC test reads `drc` and each hazard that a deck answers under its own
   key, ..."); none of a deck of the hazard alone, Magic's antenna check
-  (`MAGIC_ANTENNA`), every violation of which is the hazard's; and none
-  by Magic's DRC, whose rules have no names in its report;
+  (`MAGIC_ANTENNA`), every violation of which is the hazard's;
 - `limits`: what a check of Ledare's reads, with `source`, the document
   that it comes from: the hazard's figures, each with a comment beside it
   that names its rule, as the layout rules' comments do, or, of a rule
@@ -231,11 +230,11 @@ this order of preference:
 `answer`, so that `left_out` ("What a check leaves out of a PDK's sources
 is the PDK's answer, ...") and `matching` ("A PDK's matched sizes are a
 multiple of each device class's least L and W, ..."), which are none,
-aren't, as
-`requirements.lifetime` finds a requirement by its type, and fails a PDK whose two files leave one unset, its answer
-empty, figures empty or without their source, a deck that ic/drc doesn't run,
-without rules or, a deck of the hazard alone, with them, Magic's DRC, or
-an unchecked hazard without a reason; so a new PDK answers every hazard,
+aren't, as `requirements.lifetime` finds a requirement by its type, and
+fails a PDK whose two files leave one unset, its answer empty, figures
+empty or without their source, a deck that ic/drc doesn't run, a deck
+without rules, a deck of the hazard alone with rules, or an unchecked
+hazard without a reason; so a new PDK answers every hazard,
 and a new hazard fails every PDK until each answers it. A floating gate and a
 floating conductor are no hazards, but Ledare's invariants on every PDK,
 as shorts and opens are. No PDK's answer extrapolates, as the
@@ -256,12 +255,8 @@ figures would be split between `layout` and their own message); in
 grow with what none of them reads); an optional field per hazard, unset
 for unchecked (the silent default that `max_tap_distance_nm`'s 0 was:
 "a PDK without a latch-up distance allows any", without a word); for an
-answer by Magic's DRC, rule names parsed from its descriptions' trailing
-"(met1.6)" (a
-convention of the tech file's authors that no rule must keep, so that a
-rule without one would fail the conformance suite, or a description that
-changed its wording would rename it; no hazard is answered by Magic's DRC,
-and the step that answers one gives its rules names first). The DRC package's
+deck answer inferred from descriptions' trailing rule names (a convention
+the deck need not keep). The DRC package's
 own rules are written once for each PDK. A rule that reads nets rebuilds
 them from the GDS, as a deck does. Hazards remain Ledare's answers,
 checked on Ledare's nets where their checks read them; the package's own
@@ -395,6 +390,8 @@ it, fails, as does a new PDK's answer that its decks don't back. A
 fixture breaks its hazard one way, so it shows that one of the named rules
 catches it, not each: of GF180MCU's 24 antenna categories, the antenna's
 trips `m1`'s, and the others are held to the deck by their names alone.
+These fixtures test Ledare's hazard answers; `ic/drc` owns the fixtures
+that test each deck rule's ledger claim.
 *Rejected:* a fixture per PDK, as GDS or code of its own (each new PDK
 would draw each hazard again, and one drawn by the PDK's rules meets them,
 breaking its hazard alone); a fixture per named rule (24 for GF180MCU's
@@ -819,7 +816,7 @@ does; `DescriptorTest` requires the well to be one of its layers, and the
 supply. *Rejected:* the supply in the check's code (a PDK whose rule names
 the highest supply would have no answer); Magic's approximation, an
 n-well that holds 5 V diffusion, as a deck's answer (it reads devices,
-not a net's voltage, and Magic's DRC names no rules to answer by); an
+not a net's voltage); an
 `hvi` layer in sky130A's layout now (a layer that no row draws, for a
 check that no block needs).
 

@@ -1,9 +1,10 @@
 # Magic under Bazel
 
 Bazel builds [Magic](http://opencircuitdesign.com/magic/) from its pinned
-source release, 8.3.685, with Tcl from [`//tools/tcl`](../tcl/README.md). Ledare
-uses it for DRC, extraction for LVS, and parasitic extraction
-(`ic/ledare/layout/eda.py`).
+source release, 8.3.685, with Tcl from
+[`//tools/tcl`](../tcl/README.md). Ledare uses it for its antenna
+check, LVS extraction and parasitic extraction
+(`ic/ledare/layout/eda.py`). The DRC package can run Magic DRC decks.
 
 ```bash
 bazel run //tools/magic -- -dnull -noconsole -rcfile path/to/pdk.magicrc script.tcl
@@ -144,20 +145,19 @@ ends have only the wiring above the contacts between the pins and the
 resistor, upright and turned, and the heads' resistance when the class's
 model has no heads or another device is named.
 
-[`mask_hints_of_the_top_cell.patch`](mask_hints_of_the_top_cell.patch) keeps
-a cell's own mask hints where DRC checks it together with its subcells.
-There, Magic copies the paint of the cell and of its subcells into one flat
-cell, but copied the mask hints of the subcells only, so a layer that the
-cell itself draws as a hint was checked as Magic makes it up: on SKY130, a
-resistor beside a block failed rpm.1, as if `gds maskhints` hadn't been
-given (see "Magic is patched to keep a cell's own mask hints beside its
-subcells" in
-[decisions/verification.md](../../ic/ledare/docs/decisions/verification.md)).
-The cells of arrays, Magic's flat DRC check and `flatten` into a new cell
-lost the hints of the cell they start from the same way. With the patch, that cell's hints
-are copied wherever its paint is, clipped and moved as the paint is.
-`//ic/ledare/layout:passives_check_test_*` checks that a resistor beside a
-block passes DRC.
+[`mask_hints_of_the_top_cell.patch`](mask_hints_of_the_top_cell.patch)
+keeps a cell's own mask hints where DRC checks it with its subcells. Magic
+copies their paint into one flat cell but used to copy only subcell
+mask hints. On SKY130, a resistor beside a block then failed rpm.1
+as if `gds maskhints` had not been given. The patch stays in the
+shared pinned Magic build used for Ledare's extraction, LVS and
+antenna check. The DRC package's runner can still run a Magic DRC
+deck. Ledare's DRC now uses the package's KLayout and own decks.
+The same bug affected array cells, Magic's flat DRC check and
+`flatten` into a new cell. With the patch, the cell's hints follow
+its paint, clipped and moved with it. Ledare's extraction and LVS
+do not set `gds maskhints`; its composed passive fixture checks
+those paths and the package's DRC decks.
 
 [`antenna_from_each_gate.patch`](antenna_from_each_gate.patch) makes
 `antennacheck`, SKY130's antenna rules, check each piece of a gate's node:
