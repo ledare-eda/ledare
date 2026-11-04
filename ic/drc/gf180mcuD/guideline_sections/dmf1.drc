@@ -1,0 +1,47 @@
+# DMF.1 illustrates a bus of three square-cornered L routes,
+# contrasted with the same turns mitered at 45 degrees. The source gives
+# no pitch or length figure. Report the pictured topology as three
+# separate same-handed L polygons whose bounding boxes overlap. This
+# geometric proxy does not establish equal pitch or endpoint alignment.
+def square_bus_bends(layer)
+  candidates = []
+  layer.merged.data.each do |body|
+    points = []
+    body.each_point_hull { |point| points << point }
+    next unless points.length == 6
+    area = 0
+    points.each_with_index do |point, index|
+      after = points[(index + 1) % points.length]
+      area += point.x * after.y - point.y * after.x
+    end
+    next if area.zero?
+    turns = []
+    points.each_with_index do |at, index|
+      before = points[(index - 1) % points.length]
+      after = points[(index + 1) % points.length]
+      dx1, dy1 = at.x - before.x, at.y - before.y
+      dx2, dy2 = after.x - at.x, after.y - at.y
+      next unless (dx1.zero? && dy2.zero?) || (dy1.zero? && dx2.zero?)
+      cross = dx1 * dy2 - dy1 * dx2
+      turns << [dx1 <=> 0, dy1 <=> 0, dx2 <=> 0, dy2 <=> 0] if cross * area < 0
+    end
+    candidates << [body, turns.first] if turns.length == 1
+  end
+  finding = polygon_layer
+  candidates.each do |body, orientation|
+    box = body.bbox
+    peers = candidates.count do |other, direction|
+      next false unless direction == orientation
+      bounds = other.bbox
+      [box.left, bounds.left].max < [box.right, bounds.right].min &&
+        [box.bottom, bounds.bottom].max < [box.top, bounds.top].min
+    end
+    finding.data.insert(body) if peers >= 3
+  end
+  finding
+end
+
+{Metal1: metal1, Metal2: metal2, Metal3: metal3, Metal4: metal4, Metal5: metal5}.each do |name, layer|
+  square_bus_bends(layer).output(
+    "DMF.1_#{name}", "DMF.1_#{name}, the package's coding, guideline: three same-handed square L turns with overlapping boxes on #{name}; the manual's mitered bus is preferred (figure DMF.1)")
+end

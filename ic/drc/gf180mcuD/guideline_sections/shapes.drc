@@ -3,23 +3,43 @@
 ordinary_comp = comp.not(gmcell)
 ordinary_poly = poly.not(gmcell)
 ordinary_gate = ordinary_comp & ordinary_poly
+memory_marks = gmcell | otp_mk | mtpmark | neo_ee_mk | efuse_mk | ymtp_mk | mcell_feol_mk
+shape_comp = comp.not(memory_marks)
+shape_poly = poly.not(memory_marks)
+shape_gate = shape_comp & shape_poly
 
 # SH.3 is the L-shaped COMP shoulder crossed by Poly2 in the figure.
-poly_turns = ordinary_poly.corners(90).sized(0.100)
-ordinary_comp.corners(90).interacting(ordinary_poly).not_interacting(poly_turns).output(
+poly_turns = shape_poly.corners(90).sized(0.100)
+shape_comp.corners(90).interacting(shape_poly).not_interacting(poly_turns).output(
   "SH.3", "SH.3, the package's coding, guideline: Poly2 crosses a concave COMP shoulder; basis: manual figure SH.3")
 
 # SH.4 forbids a taper in either intersecting shape. The diagonal edge
 # is inside the actual COMP/Poly2 overlap, not a harmless field jog.
-ordinary_gate.edges.without_angle(0).without_angle(90).without_angle(180).without_angle(270).output(
+shape_gate.edges.without_angle(0).without_angle(90).without_angle(180).without_angle(270).output(
   "SH.4", "SH.4, the package's coding, guideline: tapered COMP/Poly2 gate; basis: manual figure SH.4")
+
+# SH.5's picture bends a gate inside active by two 45-degree turns.
+# Also show a right-angle bend there, even when PL.6 reports it as a rule.
+# The manual also applies the advice to analog blocks and names
+# speed/timing accuracy as its consequence.
+sh5_vertices = polygon_layer
+shape_poly.merged.data.each do |body|
+  points = []
+  body.each_point_hull { |point| points << point }
+  next if points.length == 4
+  points.each do |point|
+    sh5_vertices.data.insert(RBA::Box.new(point.x - 1, point.y - 1, point.x + 1, point.y + 1))
+  end
+end
+sh5_vertices.inside(shape_comp).output(
+  "SH.5", "SH.5, the package's coding, guideline: Poly2 gate bend inside COMP; basis: manual figure SH.5")
 
 # SH.6 has two inward-facing walls joined by a floor. A short jog is
 # not a U; KLayout's notch operator also returns such jogs. Both floor
 # corners must be concave; both walls must be at least as long as the
 # mouth is wide, as in the manual's U figure.
 sh6_u = polygon_layer
-ordinary_comp.data.each do |body|
+shape_comp.data.each do |body|
   points = []
   body.each_point_hull { |point| points << point }
   count = points.length

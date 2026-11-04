@@ -20,7 +20,7 @@ What a foundry's sign-off asks of the block, on each of its processes, in separa
 | Electromigration: OK | Worst 0.47 of its limit, `vdd: m3`. No DC state: "a clocked comparator: no DC state carries its current, which comes from its activity", as the spec says | GF180MCU design manual, 14.2: Tables 14.3 and 14.4: the activities large_negative_at_0_8_of_supply, large_positive_at_0_8_of_supply, negative_at_0_8_of_supply, negative_at_half_supply, positive_at_0_8_of_supply and positive_at_half_supply, at tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 125 °C, vdd 2.97, 3.3 and 3.63 V |
 | Spec: Unchecked | All 14 expectations met, before and after layout. Its tests of Monte Carlo samples and under the gradients across the die aren't simulated, as its BUILD.bazel lists: the authored routing API's example of routes that depend on the parameters, which nothing places: on gf180mcuD it routes the block's rows at the block's sizes, whose offset from mismatch and under the gradients the block's own tests measure; on sky130A its switches are one 3 um finger, as wide as the block's two 1.5 um fingers, at which no test measures them: the qualification sweep measured its 3-sigma offset at 23.6 mV, against the block's 22.3 mV, and its threshold-gradient sensitivity at 4.06 um, against 4.02 um (qualification/README.md, the table after layout); the threshold without mismatch, which its routes move, is a nominal test, which runs. Leaving them out marks the block unfinished: no other block can use it | Its requirements, before and after layout, at their conditions |
 
-## gf180mcuD guidelines: 18 OK, 3 Not OK
+## gf180mcuD guidelines: 21 OK, 3 Not OK
 
 | Check | Result | What checked it |
 |---|---|---|
@@ -30,7 +30,9 @@ What a foundry's sign-off asks of the block, on each of its processes, in separa
 | Redundant cuts: Not OK | Every other connection holds two cuts. Accepts `fn: via1` (4), `fn: via2` (3), `fp: via1` (4) and `fp: via2` (3): another net's native metal stands in the lane of the precharge's access to fn and fp, beside a second cut's pad; the room for the rest makes the cell 248.84 um^2 rather than 224.82 um^2. Accepts `outn: contact` (1), `outn: via1` (5), `outn: via2` (4), `outn: via3` (1), `outp: contact` (1), `outp: via1` (5), `outp: via2` (4) and `outp: via3` (1): the feedback's vias: two cuts' pads can't be proven apart from the shapes beside them, or contradict the routing's constraints. Accepts `tail2: via1` (5): another net's native metal stands in the lanes of tail2's vias, beside a second cut's pads | GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3), a guideline; for manufacturing yield and reliability |
 | Matched cuts: OK | Worst 1.0 of at least 0.12 µm, `M1: contact`. Intent scope: matched devices' contacts and first vias, where resistance variation matters to matching; guideline-deck findings outside it: CO.6iii 34, V1.3iii 12, V1.4iii 14, V2.3iii 26, V2.4iii 26, V3.3iii 6, V3.4iii 6, V4.3iii 0, V4.4iii 0 | GF180MCU design manual, 7.12 (CO.6iii) and 7.14 (Vn.3iii and Vn.4iii, of Via1, the first via above a matched device's Metal1), a guideline; for matching variation and electrical performance |
 | Diffusion resistor width: OK | No findings | The DRC package's guideline deck (DF.1b); for electrical performance |
+| Gate spacing in dense layouts: OK | No findings | The DRC package's guideline deck (DFM.11); for manufacturing yield |
 | Metal routing width and spacing: OK | No findings | The DRC package's guideline deck (DFM.2); for manufacturing yield |
+| Bus turns: OK | No findings | The DRC package's guideline deck (DMF.1); for manufacturing yield |
 | Route end pads: Not OK | 94 findings on generated-route landings: Ledare has no end-pad technique yet (layout_coverage.md, End pads on generated routes) | The DRC package's guideline deck (DMF.5); for manufacturing yield |
 | High-voltage NMOS ESD channel length: OK | No findings | The DRC package's guideline deck (G_HVNESD.3); for reliability |
 | High-voltage PMOS ESD channel length: OK | No findings | The DRC package's guideline deck (G_HVPESD.3); for reliability |
@@ -41,6 +43,7 @@ What a foundry's sign-off asks of the block, on each of its processes, in separa
 | Acute corners: OK | No findings | The DRC package's guideline deck (SH.2); for manufacturing yield |
 | Diffusion shoulders at gates: OK | No findings | The DRC package's guideline deck (SH.3); for manufacturing yield |
 | Tapered gates: OK | No findings | The DRC package's guideline deck (SH.4); for manufacturing yield |
+| Poly bends in active: OK | No findings | The DRC package's guideline deck (SH.5); for electrical performance |
 | Diffusion U-notch width: OK | No findings | The DRC package's guideline deck (SH.6); for manufacturing yield |
 | Diffusion loops at gates: OK | No findings | The DRC package's guideline deck (SH.7); for manufacturing yield |
 | Contacts on diffusion appendices: OK | No findings | The DRC package's guideline deck (SH.8); for manufacturing yield |

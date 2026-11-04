@@ -767,9 +767,10 @@ rules {
       answer: "Has: the rows\' gates are straight rectangles across their diffusion"
     }
     check {
-      answer: "Has: no 45° bend can be drawn, and the deck\'s PL.6 fails a 90° bend on COMP"
+      answer: "Has: the package guideline deck reports Poly2 bends inside COMP; PL.6 separately holds 90° bends as mandatory."
+      refs { ledger_key: "drm_05_1.rst:34:prose" }
     }
-    outcome { answer: "No: as SH.3" }
+    outcome { answer: "No: degraded speed and timing accuracy" }
   }
   source_quote: "No poly bends in active \"if accuracy of transistor width is important and also in analog blocks\""
 }
@@ -851,7 +852,9 @@ rules {
     intent { answer: "All" }
     technique { answer: "No: Ledare draws rectangles alone" }
     check {
-      answer: "No: as the technique: no route can turn otherwise, so no choice of a block\'s, or of a search\'s, moves it"
+      answer: "Has in part: the package guideline deck reports three same-handed square L turns with overlapping boxes on each metal layer. G14 owns other bus topologies."
+      refs { ledger_key: "drm_05_2.rst:4:prose" }
+      later_steps: "G14"
     }
     outcome { answer: "No: yield" }
   }
@@ -1059,7 +1062,8 @@ rules {
       answer: "Has: the rows don\'t share diffusion between groups of different widths, so the case doesn\'t arise"
     }
     check {
-      answer: "G14: SH.3\'s check finds shared diffusion; G13 supplies Ledare\'s figure for further spacing, derived from the PDK\'s 5.3 item 2 range of 10 % to 20 %, read at its lower end and rounded to the grid"
+      answer: "Has in part: the package guideline deck reports the pictured layout-b geometry, with closer gate spacing at the wider active region. G14 owns other gate topologies; G13 supplies Ledare's farther-apart spacing figure from the PDK's 5.3 item 2 range."
+      refs { ledger_key: "drm_05_2.rst:81:prose" }
       later_steps: "G14"
       later_steps: "G13"
     }
@@ -2627,15 +2631,7 @@ rules {
     not_yet: "D11"
   }
 }
-rules {
-  id: "DF.11"
-  source: "14_COMP33_1.csv:22:DF.11"
-  ledger_case {
-    key: "14_COMP33_1.csv:22:DF.11"
-    name: "remaining_geometry"
-    not_yet: "D4"
-  }
-}
+
 rules {
   id: "DF.15a"
   source: "14_COMP33_1.csv:26:DF.15a"
@@ -2691,13 +2687,14 @@ rules {
     not_yet: "D11"
   }
 }
+
 rules {
   id: "PL.6"
   source: "16_Poly2_42.csv:11:PL.6"
   ledger_case {
     key: "16_Poly2_42.csv:11:PL.6"
-    name: "remaining_geometry"
-    not_yet: "D4"
+    name: "special_device_boundary"
+    not_yet: "D9"
   }
 }
 rules {
@@ -2828,15 +2825,7 @@ rules {
     not_yet: "D9"
   }
 }
-rules {
-  id: "NP.10"
-  source: "17_Nplus_44.csv:21:NP.10"
-  ledger_case {
-    key: "17_Nplus_44.csv:21:NP.10"
-    name: "remaining_geometry"
-    not_yet: "D4"
-  }
-}
+
 rules {
   id: "PP.3a"
   source: "18_Pplus_48.csv:5:PP.3a"
@@ -2933,58 +2922,14 @@ rules {
     not_yet: "D9"
   }
 }
-rules {
-  id: "PP.10"
-  source: "18_Pplus_48.csv:21:PP.10"
-  ledger_case {
-    key: "18_Pplus_48.csv:21:PP.10"
-    name: "remaining_geometry"
-    not_yet: "D4"
-  }
-}
-rules {
-  id: "SB.5a"
-  source: "19_SAB_52.csv:7:SB.5a"
-  ledger_case {
-    key: "19_SAB_52.csv:7:SB.5a"
-    name: "remaining_geometry"
-    not_yet: "D4"
-  }
-}
-rules {
-  id: "SB.6"
-  source: "19_SAB_52.csv:9:SB.6"
-  ledger_case {
-    key: "19_SAB_52.csv:9:SB.6"
-    name: "unchecked_geometry"
-    not_yet: "D4"
-  }
-}
-rules {
-  id: "SB.7"
-  source: "19_SAB_52.csv:10:SB.7"
-  ledger_case {
-    key: "19_SAB_52.csv:10:SB.7"
-    name: "remaining_geometry"
-    not_yet: "D4"
-  }
-}
+
 rules {
   id: "SB.9"
   source: "19_SAB_52.csv:12:SB.9"
   ledger_case {
     key: "19_SAB_52.csv:12:SB.9"
-    name: "remaining_geometry"
-    not_yet: "D4"
-  }
-}
-rules {
-  id: "SB.11"
-  source: "19_SAB_52.csv:14:SB.11"
-  ledger_case {
-    key: "19_SAB_52.csv:14:SB.11"
-    name: "remaining_geometry"
-    not_yet: "D4"
+    name: "special_device_sab_ends"
+    not_yet: "D9"
   }
 }
 rules {
@@ -2992,8 +2937,8 @@ rules {
   source: "21_Contact_56.csv:5:CO.2b"
   ledger_case {
     key: "21_Contact_56.csv:5:CO.2b"
-    name: "remaining_geometry"
-    not_yet: "D4"
+    name: "irregular_array"
+    not_yet: "D9"
   }
 }
 rules {
@@ -3005,13 +2950,14 @@ rules {
     whole { chip: "in density.rb, which decks=all,-density leaves off" }
   }
 }
+
 rules {
   id: "Vn.2b"
   source: "23_Vian_59.csv:5:Vn.2b"
   ledger_case {
     key: "23_Vian_59.csv:5:Vn.2b"
-    name: "remaining_geometry"
-    not_yet: "D4"
+    name: "irregular_array"
+    not_yet: "D9"
   }
 }
 rules {
@@ -3019,8 +2965,8 @@ rules {
   source: "24_MetalTop_61.csv:5:MT.2b"
   ledger_case {
     key: "24_MetalTop_61.csv:5:MT.2b"
-    name: "remaining_geometry"
-    not_yet: "D4"
+    name: "oblique_or_compound_plate"
+    not_yet: "D9"
   }
 }
 rules {
@@ -3032,22 +2978,14 @@ rules {
     whole { chip: "in density.rb, which decks=all,-density leaves off" }
   }
 }
-rules {
-  id: "PRES.4"
-  source: "33_ANALOG_DEVICE1_80.csv:5:PRES.4"
-  ledger_case {
-    key: "33_ANALOG_DEVICE1_80.csv:5:PRES.4"
-    name: "remaining_geometry"
-    not_yet: "D4"
-  }
-}
+
 rules {
   id: "PRES.6"
   source: "33_ANALOG_DEVICE1_80.csv:7:PRES.6"
   ledger_case {
     key: "33_ANALOG_DEVICE1_80.csv:7:PRES.6"
-    name: "remaining_geometry"
-    not_yet: "D4"
+    name: "compound_width_direction"
+    not_yet: "D9"
   }
 }
 rules {
@@ -3142,24 +3080,7 @@ rules {
     has_check: "resistor_currents"
   }
 }
-rules {
-  id: "MIMTM.10"
-  source: "35_MIM2_88.csv:12:MIMTM.10a"
-  ledger_case {
-    key: "35_MIM2_88.csv:12:MIMTM.10a"
-    name: "remaining_geometry"
-    not_yet: "D4"
-  }
-}
-rules {
-  id: "MIMTM.10"
-  source: "35_MIM2_88.csv:12:MIMTM.10b"
-  ledger_case {
-    key: "35_MIM2_88.csv:12:MIMTM.10b"
-    name: "remaining_geometry"
-    not_yet: "D4"
-  }
-}
+
 rules {
   id: "MIMTM.12"
   source: "35_MIM2_88.csv:14:MIMTM.12"
@@ -10977,24 +10898,7 @@ rules {
     not_yet: "D9"
   }
 }
-rules {
-  id: "drm_03.rst:10:prose"
-  source: "drm_03.rst:10:prose"
-  ledger_case {
-    key: "drm_03.rst:10:prose"
-    name: "unchecked_purposes"
-    not_yet: "D4"
-  }
-}
-rules {
-  id: "drm_03.rst:14:prose"
-  source: "drm_03.rst:14:prose"
-  ledger_case {
-    key: "drm_03.rst:14:prose"
-    name: "unchecked_purposes"
-    not_yet: "D4"
-  }
-}
+
 rules {
   id: "drm_04_1.rst:18:prose"
   source: "drm_04_1.rst:18:prose"
@@ -11013,15 +10917,6 @@ rules {
     key: "drm_04_1.rst:22:prose"
     name: "unchecked_geometry"
     has_check: "Layout.finish"
-  }
-}
-rules {
-  id: "drm_04_1.rst:28:prose"
-  source: "drm_04_1.rst:28:prose"
-  ledger_case {
-    key: "drm_04_1.rst:28:prose"
-    name: "unchecked_geometry"
-    not_yet: "D4"
   }
 }
 rules {
@@ -11067,21 +10962,12 @@ rules {
   }
 }
 rules {
-  id: "drm_05_1.rst:34:prose"
-  source: "drm_05_1.rst:34:prose"
-  ledger_case {
-    key: "drm_05_1.rst:34:prose"
-    name: "unchecked_geometry"
-    not_yet: "D4"
-  }
-}
-rules {
   id: "drm_05_2.rst:4:prose"
   source: "drm_05_2.rst:4:prose"
   ledger_case {
     key: "drm_05_2.rst:4:prose"
-    name: "unchecked_geometry"
-    not_yet: "D4"
+    name: "other_bus_geometries"
+    not_yet: "G14"
   }
 }
 rules {
@@ -11143,8 +11029,8 @@ rules {
   source: "drm_05_2.rst:81:prose"
   ledger_case {
     key: "drm_05_2.rst:81:prose"
-    name: "unchecked_geometry"
-    not_yet: "D4"
+    name: "other_gate_topologies"
+    not_yet: "G14"
   }
 }
 rules {
@@ -13814,14 +13700,22 @@ rules {
   id: "drm_05_1.rst:34:prose"
   source: "drm_05_1.rst:34:prose"
   words: "**SH.5**: Poly bends in active shall be avoided if accuracy of transistor width is important and also in analog blocks. (Exceptions only for pre-tested SRAM and other memory cells with mark layer). This case the accuracy of circuit speed /timing will degraded."
-  whole {
-    unchecked: "No Ledare check holds this published guideline: unchecked_geometry: PL.6 rejects 90 degree active poly bends but not every bend in every accuracy-sensitive/analog case. Matching/accuracy intent and the qualitative memory exception are not supplied."
+  parts {
+    intent { answer: "All" }
+    technique { answer: "The package reads the pictured geometry from GDS." }
+    check {
+      answer: "Has: the package guideline deck reports Poly2 bends inside COMP, excluding the published memory marks. Analog blocks are explicitly in scope."
+      refs { ledger_key: "drm_05_1.rst:34:prose" }
+    }
+    outcome {
+      answer: "The guideline finding appears on the Guidelines sign-off line."
+    }
   }
   source_quote: "**SH.5**: Poly bends in active shall be avoided if accuracy of transistor width is important and also in analog blocks. (Exceptions only for pre-tested SRAM and other memory cells with mark layer). This case the accuracy of circuit speed /timing will degraded."
   purposes {
-    purpose: manufacturing_yield
-    source: package_reading
-    reason: "The package assigns manufacturing yield from the DFM guideline context; this entry does not state that purpose."
+    purpose: electrical_performance
+    source: stated
+    manual_words: "accuracy of circuit speed /timing will degraded"
   }
 }
 rules {
@@ -13937,8 +13831,16 @@ rules {
   id: "drm_05_2.rst:4:prose"
   source: "drm_05_2.rst:4:prose"
   words: "**DMF.1**: For metal Bus routing: layout-b is better than layout-a"
-  whole {
-    unchecked: "No Ledare check holds this published guideline: unchecked_geometry: The configured deck does not implement this qualitative shape/pattern preference. The cited illustration remains part of the manual; no unstated numerical threshold is inferred."
+  parts {
+    intent { answer: "All" }
+    technique { answer: "The package reads the pictured geometry from GDS." }
+    check {
+      answer: "Has in part: the package guideline deck checks the pictured geometry; a remaining context case has a separate index answer."
+      refs { ledger_key: "drm_05_2.rst:4:prose" }
+    }
+    outcome {
+      answer: "The guideline finding appears on the Guidelines sign-off line."
+    }
   }
   source_quote: "**DMF.1**: For metal Bus routing: layout-b is better than layout-a"
   purposes {
@@ -14175,8 +14077,18 @@ rules {
   id: "drm_05_2.rst:81:prose"
   source: "drm_05_2.rst:81:prose"
   words: "**DFM.11**: If it is desired to have dense logic layout as shown in layout-a, then it is better to keep bigger width (W2) transitor\'s poly apacing apart and smaller with closer as shown in layout-C. In other word layout C is better than that of layout-b."
-  whole {
-    unchecked: "No Ledare check holds this published guideline: unchecked_geometry: The configured deck does not implement this qualitative shape/pattern preference. The cited illustration remains part of the manual; no unstated numerical threshold is inferred."
+  parts {
+    intent { answer: "All" }
+    technique { answer: "The package reads the pictured geometry from GDS." }
+    check {
+      answer: "Has in part: the package guideline deck reports layout-b's closer gate pair at the wider active region. G14 owns other gate topologies; G13 supplies the farther-apart figure."
+      refs { ledger_key: "drm_05_2.rst:81:prose" }
+      later_steps: "G14"
+      later_steps: "G13"
+    }
+    outcome {
+      answer: "The guideline finding appears on the Guidelines sign-off line."
+    }
   }
   source_quote: "**DFM.11**: If it is desired to have dense logic layout as shown in layout-a, then it is better to keep bigger width (W2) transitor\'s poly apacing apart and smaller with closer as shown in layout-C. In other word layout C is better than that of layout-b."
   purposes {
@@ -14917,7 +14829,7 @@ rules {
   source: "drm_14_3_4.rst:6:prose"
   words: "1. Place HVNMOS and HVPMOS as far apart as possible with double guard ring."
   whole {
-    unchecked: "Doesn\'t apply, pending D11: high-voltage devices are the 5 and 6 V devices under Dualgate (55/0), which the descriptor\'s layout doesn\'t have, so no block draws one; its thick_oxide class has no layout. The ledger\'s needs don\'t name Dualgate, so the index can\'t answer it absent until D11 adds it."
+    unchecked: "Doesn\'t apply yet: high-voltage devices are the 5 and 6 V devices under Dualgate (55/0), which the descriptor\'s layout doesn\'t have, so no block draws one; its thick_oxide class has no layout. The ledger\'s needs don\'t name Dualgate, so the index can\'t answer it absent. The separate ledger case tracks that missing need."
   }
   source_quote: "1. Place HVNMOS and HVPMOS as far apart as possible with double guard ring."
   purposes {
@@ -14931,7 +14843,7 @@ rules {
   source: "drm_14_3_4.rst:8:prose"
   words: "2. Place double guard ring (substrate tap connected to VSS and Nwell connected to VDD) between High Voltage and low voltage (or medium voltage) devices."
   whole {
-    unchecked: "Doesn\'t apply, pending D11: high-voltage devices are the 5 and 6 V devices under Dualgate (55/0), which the descriptor\'s layout doesn\'t have, so no block draws one; its thick_oxide class has no layout. The ledger\'s needs don\'t name Dualgate, so the index can\'t answer it absent until D11 adds it."
+    unchecked: "Doesn\'t apply yet: high-voltage devices are the 5 and 6 V devices under Dualgate (55/0), which the descriptor\'s layout doesn\'t have, so no block draws one; its thick_oxide class has no layout. The ledger\'s needs don\'t name Dualgate, so the index can\'t answer it absent. The separate ledger case tracks that missing need."
   }
   source_quote: "2. Place double guard ring (substrate tap connected to VSS and Nwell connected to VDD) between High Voltage and low voltage (or medium voltage) devices."
   purposes {
@@ -15152,7 +15064,7 @@ rules {
   source: "drm_10_6_1.rst:24:prose"
   words: "Two BJT transistors (NPNs or PNPs) of same type (same operating voltage and process layers) required to be matched in electrical characteristics: (E: Emitter, B: Base, C: Collector)."
   whole {
-    unchecked: "Doesn\'t apply, pending D11: the descriptor has no BJT class (the pinned library\'s npn_* and pnp_* cells), so no block draws a pair of them. The ledger\'s needs name a scope in words alone, so the index can\'t answer it absent until D11 names the classes."
+    unchecked: "Doesn\'t apply yet: the descriptor has no BJT class (the pinned library\'s npn_* and pnp_* cells), so no block draws a pair of them. The ledger\'s needs name a scope in words alone, so the index can\'t answer it absent. The separate ledger case tracks the missing classes."
   }
   source_quote: "Two BJT transistors (NPNs or PNPs) of same type (same operating voltage and process layers) required to be matched in electrical characteristics: (E: Emitter, B: Base, C: Collector)."
   purposes {

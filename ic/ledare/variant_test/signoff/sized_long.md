@@ -20,7 +20,7 @@ What a foundry's sign-off asks of the block, on each of its processes, in separa
 | Electromigration: Unchecked | Unchecked, as its BUILD.bazel lists: a fixture of variants, which simulates nothing: its spec declares no DC state and no activity |  |
 | Spec: OK | All 2 expectations met, before and after layout | Its requirements, before and after layout, at their conditions |
 
-## gf180mcuD guidelines: 18 OK, 3 Not OK
+## gf180mcuD guidelines: 21 OK, 3 Not OK
 
 | Check | Result | What checked it |
 |---|---|---|
@@ -30,7 +30,9 @@ What a foundry's sign-off asks of the block, on each of its processes, in separa
 | Redundant cuts: Not OK | Every other connection holds two cuts. Accepts `s: via1` (1) and `s: via2` (1): the lowering finds no room for a second cut at its vias | GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3), a guideline; for manufacturing yield and reliability |
 | Matched cuts: OK | No matched devices. Intent scope: matched devices' contacts and first vias, where resistance variation matters to matching; guideline-deck findings outside it: CO.6iii 10, V1.3iii 5, V1.4iii 5, V2.3iii 5, V2.4iii 5, V3.3iii 0, V3.4iii 0, V4.3iii 0, V4.4iii 0 | GF180MCU design manual, 7.12 (CO.6iii) and 7.14 (Vn.3iii and Vn.4iii, of Via1, the first via above a matched device's Metal1), a guideline; for matching variation and electrical performance |
 | Diffusion resistor width: OK | No findings | The DRC package's guideline deck (DF.1b); for electrical performance |
+| Gate spacing in dense layouts: OK | No findings | The DRC package's guideline deck (DFM.11); for manufacturing yield |
 | Metal routing width and spacing: Not OK | 2 findings; interim acceptance pending the user's decision: not yet weighed: widening these routes is a layout change awaiting the user's decision; layout_coverage.md, DFM.2; at DFM.2_Metal3: sized_4ad6705e4943 polygon: (0.62,1.54;0.62,2.94;0.9,2.94;0.9,1.54); DFM.2_Metal3: sized_4ad6705e4943 polygon: (1.18,-0.61;1.18,2.94;1.46,2.94;1.46,-0.61) | The DRC package's guideline deck (DFM.2); for manufacturing yield |
+| Bus turns: OK | No findings | The DRC package's guideline deck (DMF.1); for manufacturing yield |
 | Route end pads: Not OK | 15 findings on generated-route landings: Ledare has no end-pad technique yet (layout_coverage.md, End pads on generated routes) | The DRC package's guideline deck (DMF.5); for manufacturing yield |
 | High-voltage NMOS ESD channel length: OK | No findings | The DRC package's guideline deck (G_HVNESD.3); for reliability |
 | High-voltage PMOS ESD channel length: OK | No findings | The DRC package's guideline deck (G_HVPESD.3); for reliability |
@@ -41,6 +43,7 @@ What a foundry's sign-off asks of the block, on each of its processes, in separa
 | Acute corners: OK | No findings | The DRC package's guideline deck (SH.2); for manufacturing yield |
 | Diffusion shoulders at gates: OK | No findings | The DRC package's guideline deck (SH.3); for manufacturing yield |
 | Tapered gates: OK | No findings | The DRC package's guideline deck (SH.4); for manufacturing yield |
+| Poly bends in active: OK | No findings | The DRC package's guideline deck (SH.5); for electrical performance |
 | Diffusion U-notch width: OK | No findings | The DRC package's guideline deck (SH.6); for manufacturing yield |
 | Diffusion loops at gates: OK | No findings | The DRC package's guideline deck (SH.7); for manufacturing yield |
 | Contacts on diffusion appendices: OK | No findings | The DRC package's guideline deck (SH.8); for manufacturing yield |

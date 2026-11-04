@@ -35,6 +35,7 @@ gmcell = input(108, 5)
 mvsd = input(210, 0)
 mvpsd = input(11, 39)
 guard_ring_mk = input(167, 5)
+drc_bjt = input(127, 5)
 
 ncomp = comp & nplus
 pcomp = comp & pplus
@@ -43,7 +44,7 @@ pactive = pcomp & nwell
 gate = comp & poly
 
 deck_binding = binding
-%w[active implants salicide cuts metal resistors dummy_rows].each do |section|
+%w[active implants salicide cuts metal resistors bjt geometry dummy_rows].each do |section|
   path = File.join(File.dirname(__FILE__), "sections", section + ".drc")
   eval(File.read(path), deck_binding, path)
 end

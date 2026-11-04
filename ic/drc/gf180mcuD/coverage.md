@@ -2,9 +2,9 @@
 
 | Coverage | Entries |
 |---|---:|
-| full | 320 |
-| partial | 245 |
-| none | 404 |
+| full | 333 |
+| partial | 233 |
+| none | 403 |
 | not_applicable | 51 |
 | Not yet read | 0 |
 
@@ -144,8 +144,8 @@ The manuals' full inventory is not checked yet.
 | whole_chip | 1 | 117 |
 | flagged | 8 | 100 |
 | other_check | 70 | 36 |
-| no_figure | 0 | 5 |
-| not_coded | 159 | 103 |
+| no_figure | 1 | 5 |
+| not_coded | 146 | 102 |
 
 ## full
 
@@ -973,6 +973,48 @@ Deck guidelines: none.
 All required layers: COMP (22/0).
 
 Interpretation: Holes of COMP.
+
+### DF.11
+
+Entry: 14_COMP33_1.csv:22:DF.11.
+
+> Min. Length of butting COMP edge
+
+Source: 14_COMP33_1.csv, CSV record 22.
+
+Published figure: 0.3 | 0.3 um.
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Confidence: Short butting edges and two disjoint butts have dedicated
+failing and meeting fixtures.
+
+Fixture references: gf180mcuD/deck_test.py::test_df11_coded_butt_width,
+gf180mcuD/own_test.py::test_df11.
+
+Deck klayout_drc: partial. Its limits: checks the width (0.3) of every
+COMP that holds a butted NCOMP, not the butting edge's length: misses a
+butting edge shorter than 0.3 made by a jogged implant boundary across a
+wide COMP; stricter where that COMP is narrower elsewhere (a 0.22 um
+transistor in the same COMP is flagged)
+
+- Output: DF.11. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:539.
+
+Reading detail: rule_decks/comp.rb:539: DF.11
+
+Deck own: partial.
+
+- Output: DF.11. Source: gf180mcuD/sections/active.drc:40.
+
+Deck guidelines: none.
+
+All required layers: COMP (22/0), Nplus (32/0), Pplus (31/0).
+
+Interpretation: The own check measures each NCOMP/PCOMP common edge
+separately. Disjoint common edges are independent edges, so each short
+member is reported.
 
 ### DF.12
 
@@ -1963,6 +2005,55 @@ Deck guidelines: none.
 
 All required layers: Nplus (32/0), Poly2 (30/0), SAB (49/0).
 
+### NP.10
+
+Entry: 17_Nplus_44.csv:21:NP.10.
+
+> Overlap of unsalicided COMP
+
+Source: 17_Nplus_44.csv, CSV record 21.
+
+Published figure: 0.18 um.
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references:
+gf180mcuD/deck_test.py::test_np10_pp10_unsalicided_comp,
+gf180mcuD/deck_test.py::test_df12,
+gf180mcuD/deck_test.py::test_np10_pp10_uncovered_comp_edge.
+
+Deck klayout_drc: partial. Its limits: unsalicided COMP partly outside the
+Nplus isn't flagged (no not_outside term, unlike NP.9)
+
+- Output: NP.10. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/nplus.rb:244.
+
+- Output: DF.12. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:553.
+
+Reading detail: rule_decks/nplus.rb:244: NP.10
+
+Reading detail: Follow-up: compared the selected input derivation,
+numerical operations and exclusions with this table row and the
+special-device tables at the pinned manual revision.
+
+Reading detail: Follow-up retained the verdict after tracing the input
+layers and helper operations; special-voltage outputs are evaluated only
+for the manual-defined voltage class. This remains a source reading.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+All required layers: COMP (22/0), Nplus (32/0), SAB (49/0).
+
+Interpretation: COMP partly outside Nplus is either covered by the
+opposite implant, so it is not this polarity, or uncovered by both, which
+the PDK reports under DF.12. NP/PP.10 holds the short positive overlap.
+
+Upstream findings: gf180-np10-pp10-outside.
+
 ### NP.11
 
 Entry: 17_Nplus_44.csv:22:NP.11.
@@ -2463,6 +2554,55 @@ All required layers: Poly2 (30/0), Pplus (31/0), SAB (49/0).
 Interpretation: Leaves out Poly2 touching RESISTOR (HRES, whose body has
 no Pplus); PRES.5's 0.3 is stricter.
 
+### PP.10
+
+Entry: 18_Pplus_48.csv:21:PP.10.
+
+> Overlap of unsalicided COMP
+
+Source: 18_Pplus_48.csv, CSV record 21.
+
+Published figure: 0.18 um.
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references:
+gf180mcuD/deck_test.py::test_np10_pp10_unsalicided_comp,
+gf180mcuD/deck_test.py::test_df12,
+gf180mcuD/deck_test.py::test_np10_pp10_uncovered_comp_edge.
+
+Deck klayout_drc: partial. Its limits: unsalicided COMP partly outside the
+Pplus isn't flagged
+
+- Output: PP.10. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/pplus.rb:242.
+
+- Output: DF.12. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:553.
+
+Reading detail: rule_decks/pplus.rb:242: PP.10
+
+Reading detail: Follow-up: compared the selected input derivation,
+numerical operations and exclusions with this table row and the
+special-device tables at the pinned manual revision.
+
+Reading detail: Follow-up retained the verdict after tracing the input
+layers and helper operations; special-voltage outputs are evaluated only
+for the manual-defined voltage class. This remains a source reading.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+All required layers: COMP (22/0), Pplus (31/0), SAB (49/0).
+
+Interpretation: COMP partly outside Pplus is either covered by the
+opposite implant, so it is not this polarity, or uncovered by both, which
+the PDK reports under DF.12. NP/PP.10 holds the short positive overlap.
+
+Upstream findings: gf180-np10-pp10-outside.
+
 ### PP.11
 
 Entry: 18_Pplus_48.csv:22:PP.11.
@@ -2635,6 +2775,46 @@ Deck guidelines: none.
 
 All required layers: Contact (33/0), SAB (49/0).
 
+### SB.5a
+
+Entry: 19_SAB_52.csv:7:SB.5a.
+
+> Space from salicide block to unrelated Poly2 on field
+
+Source: 19_SAB_52.csv, CSV record 7.
+
+Published figure: 0.3 um.
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Confidence: Two SAB-covered field Poly2 topologies have dedicated failing
+and meeting fixtures.
+
+Fixture references: gf180mcuD/deck_test.py::test_sb5a,
+gf180mcuD/own_test.py::test_sb5a.
+
+Deck klayout_drc: partial. Its limits: Poly2 (field pieces) that overlaps
+any SAB is left out as 'related', so a SAB's space to another resistor's
+Poly2 (e.g. its head, beyond its own SAB) isn't checked
+
+- Output: SB.5a. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/sab.rb:66.
+
+Reading detail: rule_decks/sab.rb:66: SB.5a
+
+Deck own: partial.
+
+- Output: SB.5a. Source: gf180mcuD/sections/salicide.drc:5.
+
+Deck guidelines: none.
+
+All required layers: Poly2 (30/0), SAB (49/0).
+
+Interpretation: Field Poly2 touching two SAB shapes is related to both.
+The own check covers Poly2 related to a different SAB but separated from
+the one being measured.
+
 ### SB.5b
 
 Entry: 19_SAB_52.csv:8:SB.5b.
@@ -2662,6 +2842,102 @@ Deck own: none.
 Deck guidelines: none.
 
 All required layers: COMP (22/0), Poly2 (30/0), SAB (49/0).
+
+### SB.6
+
+Entry: 19_SAB_52.csv:9:SB.6.
+
+> Salicide block extension beyond related COMP
+
+Source: 19_SAB_52.csv, CSV record 9.
+
+Published figure: 0.22 um.
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_sb6,
+gf180mcuD/own_test.py::test_sb6_crossing.
+
+Deck klayout_drc: full.
+
+- Output: SB.6. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/sab.rb:79.
+
+Reading detail: rule_decks/sab.rb:79: SB.6
+
+Reading detail: Follow-up: compared the selected input derivation,
+numerical operations and exclusions with this table row and the
+special-device tables at the pinned manual revision.
+
+Reading detail: Re-read the manual's SAB figure and checked whole and
+partial COMP-edge crossing fixtures at 0.215 and 0.220 um. The PDK catches
+both short crossings.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+All required layers: COMP (22/0), SAB (49/0).
+
+Scope: SAB on COMP.
+
+Interpretation: The table says 'Salicide block extension beyond related
+COMP' (SB.6) and 'COMP extension beyond related salicide block' (SB.7),
+each 0.22 um. The manual's SAB figure places SB.6 across the SAB overhang
+at a COMP edge and SB.7 across the perpendicular COMP overhang. A SAB
+wholly within COMP has no COMP edge under it for SB.6; SB.7 governs its
+inner SAB edges. The PDK reports short SB.6 crossings even when the
+opposite COMP edge is outside SAB.
+
+### SB.7
+
+Entry: 19_SAB_52.csv:10:SB.7.
+
+> COMP extension beyond related salicide block
+
+Source: 19_SAB_52.csv, CSV record 10.
+
+Published figure: 0.22 um.
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/deck_test.py::test_sb7,
+gf180mcuD/own_test.py::test_sb7_zero_edge.
+
+Deck klayout_drc: partial. Its limits: .polygons() without enlargement
+drops zero-distance errors
+
+- Output: SB.7. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/sab.rb:85.
+
+- Output: SB.6. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/sab.rb:79.
+
+Reading detail: rule_decks/sab.rb:85: SB.7
+
+Reading detail: Follow-up: compared the selected input derivation,
+numerical operations and exclusions with this table row and the
+special-device tables at the pinned manual revision.
+
+Reading detail: Follow-up retained the verdict after tracing the input
+layers and helper operations; special-voltage outputs are evaluated only
+for the manual-defined voltage class. This remains a source reading.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+All required layers: COMP (22/0), SAB (49/0).
+
+Scope: SAB on COMP.
+
+Interpretation: The SB.7 output drops exact coincidence, but the same
+coincident COMP/SAB edge has zero SAB extension and is reported by the
+running SB.6 output. The fixture shows SB.6 alone.
+
+Upstream findings: gf180-sab-zero-edge.
 
 ### SB.8
 
@@ -2716,6 +2992,55 @@ Deck own: none.
 Deck guidelines: none.
 
 All required layers: Poly2 (30/0), SAB (49/0).
+
+### SB.11
+
+Entry: 19_SAB_52.csv:14:SB.11.
+
+> Overlap with COMP
+
+Source: 19_SAB_52.csv, CSV record 14.
+
+Published figure: 0.22 um.
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/own_test.py::test_sb11_overlap.
+
+Deck klayout_drc: partial. Its limits: At zero overlap SB.11 has no edge
+pair; SB.3 reports the abutting unrelated COMP instead.
+
+- Output: SB.11. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/sab.rb:109.
+
+- Output: SB.3. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/sab.rb:52.
+
+Reading detail: rule_decks/sab.rb:109: SB.11
+
+Reading detail: Follow-up: compared the selected input derivation,
+numerical operations and exclusions with this table row and the
+special-device tables at the pinned manual revision.
+
+Reading detail: Follow-up retained the verdict after tracing the input
+layers and helper operations; special-voltage outputs are evaluated only
+for the manual-defined voltage class. This remains a source reading.
+
+Deck own: none.
+
+Deck guidelines: none.
+
+All required layers: COMP (22/0), SAB (49/0).
+
+Scope: SAB on COMP.
+
+Interpretation: At 0.215 um SAB/COMP overlap the PDK reports SB.11; at
+0.220 um it passes. At zero overlap, the COMP is unrelated to SAB and SB.3
+reports the abutment. The separate coincident inner-edge case belongs to
+SB.7/SB.6.
+
+Upstream findings: gf180-sab-zero-edge.
 
 ### SB.12
 
@@ -4191,6 +4516,50 @@ All required layers: COMP (22/0), Poly2 (30/0), Pplus (31/0), RES_MK
 
 All required device classes: gf180mcu_fd_pr__ppolyf_u.
 
+### PRES.4
+
+Entry: 33_ANALOG_DEVICE1_80.csv:5:PRES.4.
+
+> Minimum space from Poly2 resistor to unrelated Poly2
+
+Source: 33_ANALOG_DEVICE1_80.csv, CSV record 5.
+
+Published figure: 0.6 um.
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Confidence: Marked and unmarked precision resistor neighbours have
+dedicated fixtures; the unmarked body fails PRES.9a.
+
+Fixture references: gf180mcuD/deck_test.py::test_pres4,
+gf180mcuD/own_test.py::test_precision_resistor_gaps.
+
+Deck klayout_drc: partial. Its limits: 'unrelated Poly2' is taken as Poly2
+not touching any SAB, so the space to an HRES's Poly2, or to a dummy Poly2
+under SAB, isn't measured (PRES.2 covers PRES to PRES at 0.4; else only
+PL.3a's 0.24)
+
+- Output: PRES.4. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/pres.rb:57.
+
+Reading detail: rule_decks/pres.rb:57: PRES.4
+
+Deck own: partial.
+
+- Output: PRES.4. Source: gf180mcuD/sections/resistors.drc:7.
+
+Deck guidelines: none.
+
+All required layers: Poly2 (30/0), Pplus (31/0), RES_MK (110/5), SAB
+(49/0).
+
+All required device classes: gf180mcu_fd_pr__ppolyf_u.
+
+Interpretation: An intended precision resistor without RES_MK is a PRES.9a
+marking violation reported by the own deck. A marked resistor is selected
+for the PRES.4 spacing checks.
+
 ### PRES.5
 
 Entry: 33_ANALOG_DEVICE1_80.csv:6:PRES.5.
@@ -5226,6 +5595,96 @@ All required layers: CAP_MK (117/5), FuseTop (75/0), Metal4 (46/0), Via4
 (41/0).
 
 All required device classes: gf180mcu_fd_pr__cap_mim_2f0fF.
+
+### MIMTM.10
+
+Entry: 35_MIM2_88.csv:12:MIMTM.10a.
+
+> (a) There cannot be any “Vian-2” touching MIM bottom plate “Metaln-1”
+> (b) MIM bottom plate “Metaln-1” can only be connected through the higher
+> Via (“Vian-1”).
+
+Source: 35_MIM2_88.csv, CSV record 12, MIMTM.10a.
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Confidence: Joined and disconnected bottom-plate islands have dedicated
+Via3 fixtures.
+
+Fixture references: gf180mcuD/deck_test.py::test_mimtm10_coded_footprint,
+gf180mcuD/own_test.py::test_mimtm10.
+
+Deck klayout_drc: partial. Its limits: only Via3 under the FuseTop
+footprint is flagged (Via3 AND Metal4 AND FuseTop); a Via3 under the
+bottom plate's margin beyond the top plate, or under the plate's Metal4
+elsewhere, isn't
+
+- Output: MIMTM.10. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/mim_b.rb:123.
+
+Reading detail: rule_decks/mim_b.rb:123: MIMTM.10
+
+Deck own: partial.
+
+- Output: MIMTM.10. Source: gf180mcuD/sections/metal.drc:15.
+
+Deck guidelines: none.
+
+All required layers: CAP_MK (117/5), FuseTop (75/0), Metal4 (46/0), Via3
+(40/0).
+
+All required device classes: gf180mcu_fd_pr__cap_mim_2f0fF.
+
+Interpretation: The own Metal4 selector includes every island touching
+FuseTop. The disconnected-island fixture reports MIMTM.10 on Via3 outside
+FuseTop; the PDK also rejects the split bottom plate under MIMTM.1 and
+MIMTM.3.
+
+### MIMTM.10
+
+Entry: 35_MIM2_88.csv:12:MIMTM.10b.
+
+> (a) There cannot be any “Vian-2” touching MIM bottom plate “Metaln-1”
+> (b) MIM bottom plate “Metaln-1” can only be connected through the higher
+> Via (“Vian-1”).
+
+Source: 35_MIM2_88.csv, CSV record 12, MIMTM.10b.
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Confidence: Joined and disconnected bottom-plate islands have dedicated
+Via3 fixtures.
+
+Fixture references: gf180mcuD/deck_test.py::test_mimtm10_coded_footprint,
+gf180mcuD/own_test.py::test_mimtm10.
+
+Deck klayout_drc: partial. Its limits: only Via3 under the FuseTop
+footprint is flagged (Via3 AND Metal4 AND FuseTop); a Via3 under the
+bottom plate's margin beyond the top plate, or under the plate's Metal4
+elsewhere, isn't
+
+- Output: MIMTM.10. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/mim_b.rb:123.
+
+Reading detail: rule_decks/mim_b.rb:123: MIMTM.10
+
+Deck own: partial.
+
+- Output: MIMTM.10. Source: gf180mcuD/sections/metal.drc:15.
+
+Deck guidelines: none.
+
+All required layers: CAP_MK (117/5), FuseTop (75/0), Metal4 (46/0), Via3
+(40/0).
+
+All required device classes: gf180mcu_fd_pr__cap_mim_2f0fF.
+
+Interpretation: The own Metal4 selector includes every island touching
+FuseTop. The disconnected-island fixture reports MIMTM.10 on Via3 outside
+FuseTop; the PDK also rejects the split bottom plate under MIMTM.1 and
+MIMTM.3.
 
 ### MIMTM.11
 
@@ -10258,6 +10717,693 @@ At least one of: Metal1_Slot (34/3), Metal2_Slot (36/3), Metal3_Slot
 
 Upstream findings: gf180-slotting-gaps.
 
+### 3.4 grid; lines 10-10
+
+Entry: drm_03.rst:10:prose.
+
+> 3.4 Consistent layout all designs on a 0.005μm grid will avoid off-grid
+> and snapping issues during database fracturing.
+
+Source: drm_03.rst, 3.4 grid; lines 10-10.
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/own_test.py::test_omitted_geometry_purposes.
+
+Deck klayout_drc: partial. Its limits: Under variant D the geometry helper
+does not read Metal1_Dummy (34/4), Metal2_Dummy (36/4), Metal3_Slot
+(42/3), Metal4_Slot (46/3), Metal5_Slot (81/3). It does read the other
+extracted variant-D inputs; arbitrary additional GDS pairs are not swept.
+
+- Output: border_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: cap_mk_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: comp_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: comp_dummy_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: comp_label_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: contact_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: dev_wf_mk_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: diode_mk_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: dnwell_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: drc_bjt_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: dualgate_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: efuse_mk_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: esd_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: esd_mk_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: fhres_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: fusetop_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: fusewindow_d_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: guard_ring_mk_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: hvpolyrs_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: ind_mk_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: latchup_mk_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: ldmos_xtor_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: lvpwell_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: lvs_bjt_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: lvs_drain_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: lvs_io_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: lvs_rf_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: lvs_source_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: mcell_feol_mk_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: mdiode_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: metal1_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: metal1_blk_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: metal1_label_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: metal1_res_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: metal1_slot_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: metal2_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: metal2_blk_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: metal2_label_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: metal2_res_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: metal2_slot_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: metal3_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: metal3_blk_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: metal3_dummy_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: metal3_label_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: metal3_res_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: metal4_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: metal4_blk_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: metal4_dummy_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: metal4_label_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: metal4_res_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: metal5_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: metal5_blk_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: metal5_dummy_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: metal5_label_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: metal5_res_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: mim_l_mk_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: mos_cap_mk_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: mtpmark_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: mvpsd_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: mvsd_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: nat_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: ndmy_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: neo_ee_mk_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: nplus_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: nwell_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: opc_drc_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: otp_mk_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: pad_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: plfuse_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: pmndmy_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: poly2_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: poly2_dummy_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: poly2_label_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: polyfuse_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: pplus_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: pr_bndry_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: probe_mk_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: res_mk_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: resistor_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: sab_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: schottky_diode_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: sramcore_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: ubmeplate_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: ubmparray_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: ubmpperi_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: v5_xtor_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: via1_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: via2_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: via3_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: via4_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: well_diode_mk_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: ymtp_mk_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+- Output: zener_OFFGRID. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
+
+Deck own: partial.
+
+- Output: Metal1_Dummy_OFFGRID. Source: gf180mcuD/sections/geometry.drc:9.
+
+- Output: Metal2_Dummy_OFFGRID. Source: gf180mcuD/sections/geometry.drc:9.
+
+- Output: Metal3_Slot_OFFGRID. Source: gf180mcuD/sections/geometry.drc:9.
+
+- Output: Metal4_Slot_OFFGRID. Source: gf180mcuD/sections/geometry.drc:9.
+
+- Output: Metal5_Slot_OFFGRID. Source: gf180mcuD/sections/geometry.drc:9.
+
+Deck guidelines: none.
+
+At least one of: Poly2 (30/0), Metal1 (34/0), Metal2 (36/0), Metal3
+(42/0), Metal4 (46/0), Metal5 (81/0).
+
+Interpretation: The PDK helper checks the other extracted variant-D
+manufacturing purposes; the own deck checks five omitted metal dummy/slot
+pairs on the 0.005 um grid. Unassigned GDS pairs are not process layers.
+
+### 3.6 poly/metal bends; lines 14-14
+
+Entry: drm_03.rst:14:prose.
+
+> 3.6 Only 90 deg and 45 deg bends are allowed for poly and metal lines.
+
+Source: drm_03.rst, 3.6 poly/metal bends; lines 14-14.
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/own_test.py::test_omitted_geometry_purposes.
+
+Deck klayout_drc: partial. Its limits: Under variant D the geometry helper
+does not read Metal1_Dummy (34/4), Metal2_Dummy (36/4), Metal3_Slot
+(42/3), Metal4_Slot (46/3), Metal5_Slot (81/3). It does read the other
+extracted variant-D inputs; arbitrary additional GDS pairs are not swept.
+
+- Output: border_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: cap_mk_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: comp_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: comp_dummy_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: comp_label_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: contact_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: dev_wf_mk_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: diode_mk_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: dnwell_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: drc_bjt_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: dualgate_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: efuse_mk_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: esd_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: esd_mk_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: fhres_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: fusetop_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: fusewindow_d_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: guard_ring_mk_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: hvpolyrs_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: ind_mk_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: latchup_mk_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: ldmos_xtor_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: lvpwell_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: lvs_bjt_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: lvs_drain_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: lvs_io_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: lvs_rf_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: lvs_source_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: mcell_feol_mk_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: mdiode_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: metal1_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: metal1_blk_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: metal1_label_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: metal1_res_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: metal1_slot_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: metal2_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: metal2_blk_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: metal2_label_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: metal2_res_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: metal2_slot_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: metal3_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: metal3_blk_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: metal3_dummy_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: metal3_label_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: metal3_res_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: metal4_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: metal4_blk_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: metal4_dummy_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: metal4_label_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: metal4_res_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: metal5_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: metal5_blk_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: metal5_dummy_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: metal5_label_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: metal5_res_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: mim_l_mk_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: mos_cap_mk_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: mtpmark_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: mvpsd_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: mvsd_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: nat_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: ndmy_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: neo_ee_mk_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: nplus_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: nwell_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: opc_drc_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: otp_mk_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: pad_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: plfuse_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: pmndmy_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: poly2_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: poly2_dummy_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: poly2_label_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: polyfuse_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: pplus_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: pr_bndry_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: probe_mk_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: res_mk_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: resistor_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: sab_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: schottky_diode_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: sramcore_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: ubmeplate_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: ubmparray_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: ubmpperi_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: v5_xtor_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: via1_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: via2_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: via3_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: via4_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: well_diode_mk_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: ymtp_mk_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: zener_ACUTE. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
+
+- Output: MSLOT3.0. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/mslot.rb:60.
+
+- Output: MSLOT4.0. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/mslot.rb:60.
+
+- Output: MSLOT5.0. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/mslot.rb:60.
+
+Reading detail: rule_decks/geom.rb:29: <layer>_ACUTE (edges not at 0, 45,
+90 or -45 deg)
+
+Deck own: partial.
+
+- Output: Metal1_Dummy_ACUTE. Source: gf180mcuD/sections/geometry.drc:12.
+
+- Output: Metal2_Dummy_ACUTE. Source: gf180mcuD/sections/geometry.drc:12.
+
+Deck guidelines: none.
+
+At least one of: Poly2 (30/0), Metal1 (34/0), Metal2 (36/0), Metal3
+(42/0), Metal4 (46/0), Metal5 (81/0).
+
+Interpretation: The PDK helper checks other variant-D metal and Poly2
+purposes. The own deck checks Metal1/2 dummy angles; MSLOT3/4/5.0 forbids
+nonrectangular slots, including oblique ones. Unassigned GDS pairs are not
+process layers.
+
+### note 9 BJT uses LV rules; lines 28-28
+
+Entry: drm_04_1.rst:28:prose.
+
+> 9. DRC_BJT is used to mark BJT devices. BJT should follow LV design
+> rule, unless state in special rules.
+
+Source: drm_04_1.rst, note 9 BJT uses LV rules; lines 28-28.
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/own_test.py::test_bjt_voltage_class,
+gf180mcuD/own_test.py::test_bjt_lv_empty_marker_margin.
+
+Deck klayout_drc: partial. Its limits: Generic LV geometry checks run, but
+Dualgate can divert a marked BJT COMP to MV checks. DF.3c_MV rejects at
+least two Dualgate-overlapped COMP inside one DRC_BJT marker; one remains
+unclassified. A lone V5_XTOR already fails PL.11.
+
+- Output: DF.3c_MV. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:199.
+
+- Output: PL.11. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/poly2.rb:184.
+
+Deck own: partial. Its limits: Generic LV geometry remains with the PDK
+deck.
+
+- Output: BJT.LV. Source: gf180mcuD/sections/bjt.drc:5.
+
+Deck guidelines: none.
+
+All required layers: DRC_BJT (127/5), Dualgate (55/0).
+
+Interpretation: A DRC_BJT marker denotes an LV BJT. The own output selects
+COMP inside that marker overlapping Dualgate, not a Dualgate shape
+touching empty marker margin. The PDK's DF.3c_MV (comp.rb:189-201) already
+flags a marker with at least two such COMP. A lone V5_XTOR is reported by
+PL.11.
+
+Upstream findings: gf180-bjt-lv-class.
+
 ### 7.3 LVPWELL resistor isolation; lines 4-4
 
 Entry: drm_07_04.rst:4:prose.
@@ -10423,6 +11569,9 @@ Deck guidelines: none.
 All required layers: Metal5 (81/0).
 
 All required areas: five-metal design stack.
+
+Interpretation: The ledger follows 03_met_levels8_2.csv for variant D:
+five metal levels, with Metal5 as 11K MetalTop.
 
 ## partial
 
@@ -14228,6 +15377,61 @@ constrained column and does not infer a device merely from a missing
 marker. NWLL in the source truth table is a typo for NWELL; the asserted
 value requires Nwell.
 
+### no_figure
+
+#### PRES.6
+
+Entry: 33_ANALOG_DEVICE1_80.csv:7:PRES.6.
+
+> Minimum salicide block overlap of Poly2 resistor in width direction
+
+Source: 33_ANALOG_DEVICE1_80.csv, CSV record 7.
+
+Published figure: 0.28 um.
+
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
+
+Confidence: Axis-aligned and slanted straight strips are fixture-tested;
+the width direction of a branched body is undefined by the manual.
+
+Fixture references: gf180mcuD/deck_test.py::test_pres6_coded_width,
+gf180mcuD/own_test.py::test_precision_resistor_gaps,
+gf180mcuD/own_test.py::test_pres6_slanted_strip.
+
+Deck klayout_drc: partial. Its limits: a SAB narrower than the Poly2 (its
+long edge inside the Poly2) isn't reported: an enclosure check doesn't
+report the inner shape sticking out, and unlike HRES.9 there is no term
+for it (SB.9 neither; SB.10 only if the overhang is under 0.22)
+
+- Output: PRES.6. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/pres.rb:73.
+
+Reading detail: rule_decks/pres.rb:73: PRES.6
+
+Deck own: partial. Its limits: Branched resistor bodies remain outside the
+straight-strip width selector.
+
+- Output: PRES.6. Source: gf180mcuD/sections/resistors.drc:54.
+
+Deck guidelines: none.
+
+Case compound_width_direction (no_figure): the manual gives no single
+width direction for a branched precision resistor body; straight slanted
+strips are checked.
+
+All required layers: Poly2 (30/0), Pplus (31/0), RES_MK (110/5), SAB
+(49/0).
+
+All required device classes: gf180mcu_fd_pr__ppolyf_u.
+
+Interpretation: The PDK checks short positive SAB overlap. The own deck
+catches a negative width-side underhang on axis-aligned and slanted
+straight strips by projecting their short edges. The manual gives no
+single width axis for branched devices.
+
+Upstream findings: gf180-gap-pres.
+
 ### not_coded
 
 #### GRID
@@ -15530,48 +16734,6 @@ source block runs with decks=all,-density under variant D. The MV inputs
 use Dualgate (55/0); V5_XTOR (112/1) distinguishes 5 V from 6 V gates
 where the figures differ.
 
-#### DF.11
-
-Entry: 14_COMP33_1.csv:22:DF.11.
-
-> Min. Length of butting COMP edge
-
-Source: 14_COMP33_1.csv, CSV record 22.
-
-Published figure: 0.3 | 0.3 um.
-
-Evidence: source reading, medium confidence; followed up. Rule fixtures
-are referenced below.
-
-Confidence: Conservative interpretation of the published words and
-selected source derivation; no dedicated fixture settles every
-geometry/topology.
-
-Fixture references: gf180mcuD/deck_test.py::test_df11_coded_butt_width.
-
-Deck klayout_drc: partial. Its limits: checks the width (0.3) of every
-COMP that holds a butted NCOMP, not the butting edge's length: misses a
-butting edge shorter than 0.3 made by a jogged implant boundary across a
-wide COMP; stricter where that COMP is narrower elsewhere (a 0.22 um
-transistor in the same COMP is flagged)
-
-- Output: DF.11. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:539.
-
-Reading detail: rule_decks/comp.rb:539: DF.11
-
-Deck own: partial. Its limits: Butted implant junctions with multiple
-disjoint common edges remain untested.
-
-- Output: DF.11. Source: gf180mcuD/sections/active.drc:40.
-
-Deck guidelines: none.
-
-Case remaining_geometry (not_coded): Butted implant junctions with
-multiple disjoint common edges remain untested.
-
-All required layers: COMP (22/0), Nplus (32/0), Pplus (31/0).
-
 #### PL.4
 
 Entry: 16_Poly2_42.csv:8:PL.4.
@@ -15773,11 +16935,11 @@ Source: 16_Poly2_42.csv, CSV record 11.
 Evidence: source reading, medium confidence; followed up. Rule fixtures
 are referenced below.
 
-Confidence: Conservative interpretation of the published words and
-selected source derivation; no dedicated fixture settles every
-geometry/topology.
+Confidence: The ordinary boundary is fixture-tested; special-device
+boundaries remain an explicit partial case.
 
-Fixture references: gf180mcuD/deck_test.py::test_pl6_gate_bend.
+Fixture references: gf180mcuD/deck_test.py::test_pl6_gate_bend,
+gf180mcuD/own_test.py::test_pl6.
 
 Deck klayout_drc: partial. Its limits: a bend whose corner lies within 0.1
 um of the COMP edge isn't flagged: the check needs the 0.2 um square
@@ -15788,17 +16950,21 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/poly2.rb:142.
 
 Reading detail: rule_decks/poly2.rb:142: PL.6
 
-Deck own: partial. Its limits: Bent Poly2 at special-device boundaries
-remains under those device rules.
+Deck own: partial. Its limits: bent Poly2 at special-device COMP
+boundaries lacks a dedicated break/pass fixture.
 
 - Output: PL.6. Source: gf180mcuD/sections/active.drc:78.
 
 Deck guidelines: none.
 
-Case remaining_geometry (not_coded): Bent Poly2 at special-device
-boundaries remains under those device rules.
+Case special_device_boundary (not_coded): bent Poly2 at special-device
+COMP boundaries lacks a dedicated break/pass fixture.
 
 All required layers: COMP (22/0), Poly2 (30/0).
+
+Interpretation: The own check covers bends on ordinary COMP boundaries.
+YMTP_MK has its explicit Y.PL.6 exemption; other special-device bends
+remain subject to PL.6.
 
 #### NP.3a
 
@@ -16195,47 +17361,6 @@ CSV record answer the remaining parts.
 
 Upstream findings: gf180-nplus-case.
 
-#### NP.10
-
-Entry: 17_Nplus_44.csv:21:NP.10.
-
-> Overlap of unsalicided COMP
-
-Source: 17_Nplus_44.csv, CSV record 21.
-
-Published figure: 0.18 um.
-
-Evidence: source reading, high confidence; followed up. Rule fixtures are
-referenced below.
-
-Fixture references:
-gf180mcuD/deck_test.py::test_np10_pp10_unsalicided_comp.
-
-Deck klayout_drc: partial. Its limits: unsalicided COMP partly outside the
-Nplus isn't flagged (no not_outside term, unlike NP.9)
-
-- Output: NP.10. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/nplus.rb:244.
-
-Reading detail: rule_decks/nplus.rb:244: NP.10
-
-Reading detail: Follow-up: compared the selected input derivation,
-numerical operations and exclusions with this table row and the
-special-device tables at the pinned manual revision.
-
-Reading detail: Follow-up retained the verdict after tracing the input
-layers and helper operations; special-voltage outputs are evaluated only
-for the manual-defined voltage class. This remains a source reading.
-
-Deck own: none.
-
-Deck guidelines: none.
-
-Case remaining_geometry (not_coded): unsalicided COMP partly outside the
-Nplus isn't flagged (no not_outside term, unlike NP.9)
-
-All required layers: COMP (22/0), Nplus (32/0), SAB (49/0).
-
 #### PP.3a
 
 Entry: 18_Pplus_48.csv:5:PP.3a.
@@ -16622,177 +17747,6 @@ parts.
 
 Upstream findings: gf180-pplus-case.
 
-#### PP.10
-
-Entry: 18_Pplus_48.csv:21:PP.10.
-
-> Overlap of unsalicided COMP
-
-Source: 18_Pplus_48.csv, CSV record 21.
-
-Published figure: 0.18 um.
-
-Evidence: source reading, high confidence; followed up. Rule fixtures are
-referenced below.
-
-Fixture references:
-gf180mcuD/deck_test.py::test_np10_pp10_unsalicided_comp.
-
-Deck klayout_drc: partial. Its limits: unsalicided COMP partly outside the
-Pplus isn't flagged
-
-- Output: PP.10. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/pplus.rb:242.
-
-Reading detail: rule_decks/pplus.rb:242: PP.10
-
-Reading detail: Follow-up: compared the selected input derivation,
-numerical operations and exclusions with this table row and the
-special-device tables at the pinned manual revision.
-
-Reading detail: Follow-up retained the verdict after tracing the input
-layers and helper operations; special-voltage outputs are evaluated only
-for the manual-defined voltage class. This remains a source reading.
-
-Deck own: none.
-
-Deck guidelines: none.
-
-Case remaining_geometry (not_coded): unsalicided COMP partly outside the
-Pplus isn't flagged
-
-All required layers: COMP (22/0), Pplus (31/0), SAB (49/0).
-
-#### SB.5a
-
-Entry: 19_SAB_52.csv:7:SB.5a.
-
-> Space from salicide block to unrelated Poly2 on field
-
-Source: 19_SAB_52.csv, CSV record 7.
-
-Published figure: 0.3 um.
-
-Evidence: source reading, medium confidence; followed up. Rule fixtures
-are referenced below.
-
-Confidence: Conservative interpretation of the published words and
-selected source derivation; no dedicated fixture settles every
-geometry/topology.
-
-Fixture references: gf180mcuD/deck_test.py::test_sb5a.
-
-Deck klayout_drc: partial. Its limits: Poly2 (field pieces) that overlaps
-any SAB is left out as 'related', so a SAB's space to another resistor's
-Poly2 (e.g. its head, beyond its own SAB) isn't checked
-
-- Output: SB.5a. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/sab.rb:66.
-
-Reading detail: rule_decks/sab.rb:66: SB.5a
-
-Deck own: partial. Its limits: Field Poly2 touching more than one SAB
-remains untested.
-
-- Output: SB.5a. Source: gf180mcuD/sections/salicide.drc:5.
-
-Deck guidelines: none.
-
-Case remaining_geometry (not_coded): Field Poly2 touching more than one
-SAB remains untested.
-
-All required layers: Poly2 (30/0), SAB (49/0).
-
-#### SB.6
-
-Entry: 19_SAB_52.csv:9:SB.6.
-
-> Salicide block extension beyond related COMP
-
-Source: 19_SAB_52.csv, CSV record 9.
-
-Published figure: 0.22 um.
-
-Evidence: source reading, medium confidence; followed up. Rule fixtures
-are referenced below.
-
-Confidence: Conservative interpretation of the published words and
-selected source derivation; no dedicated fixture settles every
-geometry/topology.
-
-Fixture references: gf180mcuD/deck_test.py::test_sb6.
-
-Deck klayout_drc: partial. Its limits: enclosed alone checks internal edge
-separations but has no outside term. SAB narrower than and inside a COMP
-can leave the COMP uncovered without reaching this enclosure output.
-
-- Output: SB.6. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/sab.rb:79.
-
-Reading detail: rule_decks/sab.rb:79: SB.6
-
-Reading detail: Follow-up: compared the selected input derivation,
-numerical operations and exclusions with this table row and the
-special-device tables at the pinned manual revision.
-
-Reading detail: Follow-up retained the verdict after tracing the input
-layers and helper operations; special-voltage outputs are evaluated only
-for the manual-defined voltage class. This remains a source reading.
-
-Deck own: none.
-
-Deck guidelines: none.
-
-Case unchecked_geometry (not_coded): enclosed alone checks internal edge
-separations but has no outside term. SAB narrower than and inside a COMP
-can leave the COMP uncovered without reaching this enclosure output.
-
-All required layers: COMP (22/0), SAB (49/0).
-
-Scope: SAB on COMP.
-
-#### SB.7
-
-Entry: 19_SAB_52.csv:10:SB.7.
-
-> COMP extension beyond related salicide block
-
-Source: 19_SAB_52.csv, CSV record 10.
-
-Published figure: 0.22 um.
-
-Evidence: source reading, high confidence; followed up. Rule fixtures are
-referenced below.
-
-Fixture references: gf180mcuD/deck_test.py::test_sb7.
-
-Deck klayout_drc: partial. Its limits: .polygons() without enlargement
-drops zero-distance errors
-
-- Output: SB.7. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/sab.rb:85.
-
-Reading detail: rule_decks/sab.rb:85: SB.7
-
-Reading detail: Follow-up: compared the selected input derivation,
-numerical operations and exclusions with this table row and the
-special-device tables at the pinned manual revision.
-
-Reading detail: Follow-up retained the verdict after tracing the input
-layers and helper operations; special-voltage outputs are evaluated only
-for the manual-defined voltage class. This remains a source reading.
-
-Deck own: none.
-
-Deck guidelines: none.
-
-Case remaining_geometry (not_coded): .polygons() without enlargement drops
-zero-distance errors
-
-All required layers: COMP (22/0), SAB (49/0).
-
-Scope: SAB on COMP.
-
 #### SB.9
 
 Entry: 19_SAB_52.csv:12:SB.9.
@@ -16806,11 +17760,11 @@ Published figure: 0.22 um.
 Evidence: source reading, medium confidence; followed up. Rule fixtures
 are referenced below.
 
-Confidence: Conservative interpretation of the published words and
-selected source derivation; no dedicated fixture settles every
-geometry/topology.
+Confidence: The ordinary width underhang is fixture-tested; special-device
+SAB ends remain an explicit partial case.
 
-Fixture references: gf180mcuD/deck_test.py::test_sb9_coded_overlap.
+Fixture references: gf180mcuD/deck_test.py::test_sb9_coded_overlap,
+gf180mcuD/own_test.py::test_sb9.
 
 Deck klayout_drc: partial. Its limits: SB.9's output goes through
 .polygons() without enlargement, which drops the zero-distance case (SAB
@@ -16820,6 +17774,9 @@ catch the zero case
 
 - Output: HRES.9. Source:
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/hres.rb:109.
+
+- Output: LRES.6. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/lres.rb:71.
 
 - Output: PRES.6. Source:
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/pres.rb:73.
@@ -16833,59 +17790,25 @@ Reading detail: rule_decks/pres.rb:73: PRES.6
 
 Reading detail: rule_decks/hres.rb:109: HRES.9
 
-Deck own: partial. Its limits: Special-device SAB end cases remain under
-their device rules.
+Deck own: partial. Its limits: special-device SAB end and width-side cases
+still need dedicated fixtures for O.SB.9, LRES.6, PRES.6 and HRES.9.
 
 - Output: SB.9. Source: gf180mcuD/sections/salicide.drc:30.
 
 Deck guidelines: none.
 
-Case remaining_geometry (not_coded): Special-device SAB end cases remain
-under their device rules.
+Case special_device_sab_ends (not_coded): special-device SAB end and
+width-side cases still need dedicated fixtures for O.SB.9, LRES.6, PRES.6
+and HRES.9.
 
 All required layers: Poly2 (30/0), Resistor (62/0), SAB (49/0).
 
+Interpretation: The own check covers ordinary unsalicided Poly2 width-side
+underhang. OTP_MK and precision/high-resistance resistors have dedicated
+salicide rules, including O.SB.9, LRES.6, PRES.6 and HRES.9; their end
+cases remain open pending fixtures.
+
 Upstream findings: gf180-zero-distance.
-
-#### SB.11
-
-Entry: 19_SAB_52.csv:14:SB.11.
-
-> Overlap with COMP
-
-Source: 19_SAB_52.csv, CSV record 14.
-
-Published figure: 0.22 um.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: partial. Its limits: .polygons() drops zero-distance
-errors
-
-- Output: SB.11. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/sab.rb:109.
-
-Reading detail: rule_decks/sab.rb:109: SB.11
-
-Reading detail: Follow-up: compared the selected input derivation,
-numerical operations and exclusions with this table row and the
-special-device tables at the pinned manual revision.
-
-Reading detail: Follow-up retained the verdict after tracing the input
-layers and helper operations; special-voltage outputs are evaluated only
-for the manual-defined voltage class. This remains a source reading.
-
-Deck own: none.
-
-Deck guidelines: none.
-
-Case remaining_geometry (not_coded): .polygons() drops zero-distance
-errors
-
-All required layers: COMP (22/0), SAB (49/0).
-
-Scope: SAB on COMP.
 
 #### CO.2b
 
@@ -16900,11 +17823,11 @@ Published figure: 0.28 um.
 Evidence: source reading, medium confidence; followed up. Rule fixtures
 are referenced below.
 
-Confidence: Conservative interpretation of the published words and
-selected source derivation; no dedicated fixture settles every
-geometry/topology.
+Confidence: The rectangular 4-by-4 core and attached run are
+fixture-tested; irregular arrays remain open.
 
-Fixture references: gf180mcuD/deck_test.py::test_co2b.
+Fixture references: gf180mcuD/deck_test.py::test_co2b,
+gf180mcuD/own_test.py::test_co2b.
 
 Deck klayout_drc: partial. Its limits: clusters (contacts merged at <=
 0.32 um) at least 1.5 um in both extents with 16 or more contacts are
@@ -16917,17 +17840,22 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/contact.rb:55.
 
 Reading detail: rule_decks/contact.rb:55: CO.2b
 
-Deck own: partial. Its limits: Irregular arrays without a full 1.5 um
-square core remain untested.
+Deck own: partial. Its limits: irregular 4-by-4 contact arrays without a
+complete 1.5 um square core lack a dedicated fixture and selector proof.
 
 - Output: CO.2b. Source: gf180mcuD/sections/cuts.drc:9.
 
 Deck guidelines: none.
 
-Case remaining_geometry (not_coded): Irregular arrays without a full 1.5
-um square core remain untested.
+Case irregular_array (not_coded): irregular 4-by-4 contact arrays without
+a complete 1.5 um square core lack a dedicated fixture and selector proof.
 
 All required layers: Contact (33/0).
+
+Interpretation: A rectangular 4-by-4 contact array at legal ordinary
+spacing spans at least 4*0.22+3*0.25=1.63 um on each axis, above the 1.5
+um candidate threshold. Attached narrow runs are selected by the own
+check; a cluster without such a core is not a 4-by-4 array.
 
 #### Vn.2b
 
@@ -16942,11 +17870,11 @@ Published figure: 0.36 um.
 Evidence: source reading, medium confidence; followed up. Rule fixtures
 are referenced below.
 
-Confidence: Conservative interpretation of the published words and
-selected source derivation; no dedicated fixture settles every
-geometry/topology.
+Confidence: The 1.82 um boundary and rectangular/diagonal cases are
+fixture-tested; irregular arrays remain open.
 
-Fixture references: gf180mcuD/deck_test.py::test_vn2b.
+Fixture references: gf180mcuD/deck_test.py::test_vn2b,
+gf180mcuD/own_test.py::test_via2b.
 
 Deck klayout_drc: partial. Its limits: clusters (vias merged at <= 0.4 um)
 at least 1.86 um in both extents with 16 or more vias are checked; a
@@ -16969,26 +17897,29 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/via.rb:49.
 
 Reading detail: rule_decks/via.rb:49: V1.2b .. V4.2b
 
-Deck own: partial. Its limits: Irregular arrays outside the PDK's 4-by-4
-candidate selector remain untested.
+Deck own: partial. Its limits: irregular 4-by-4 via arrays outside the PDK
+candidate selector lack a dedicated fixture and selector proof.
 
-- Output: V1.2b. Source: gf180mcuD/sections/cuts.drc:25.
+- Output: V1.2b. Source: gf180mcuD/sections/cuts.drc:27.
 
-- Output: V2.2b. Source: gf180mcuD/sections/cuts.drc:27.
+- Output: V2.2b. Source: gf180mcuD/sections/cuts.drc:29.
 
-- Output: V3.2b. Source: gf180mcuD/sections/cuts.drc:29.
+- Output: V3.2b. Source: gf180mcuD/sections/cuts.drc:31.
 
-- Output: V4.2b. Source: gf180mcuD/sections/cuts.drc:31.
+- Output: V4.2b. Source: gf180mcuD/sections/cuts.drc:33.
 
 Deck guidelines: none.
 
-Case remaining_geometry (not_coded): Irregular arrays outside the PDK's
-4-by-4 candidate selector remain untested.
+Case irregular_array (not_coded): irregular 4-by-4 via arrays outside the
+PDK candidate selector lack a dedicated fixture and selector proof.
 
 At least one of: Via1 (35/0), Via2 (38/0), Via3 (40/0), Via4 (41/0).
 
-Interpretation: MIMTM.9's 0.5 is stricter for the Via4 sea on a MIM top
-plate.
+Interpretation: A legal rectangular 4-by-4 Via array at the Vn.2a spacing
+spans at least 4*0.26+3*0.26=1.82 um on each axis. The own selector starts
+at that boundary and checks attached runs and diagonal space omitted by
+the PDK projection test. MIMTM.9's 0.5 um Via4 spacing is stricter for the
+Via4 sea in a MIM structure.
 
 #### MT.2b
 
@@ -17000,10 +17931,15 @@ Source: 24_MetalTop_61.csv, CSV record 5.
 
 Published figure: 0.50/0.60* um.
 
-Evidence: source reading, high confidence; followed up. Rule fixtures are
-referenced below.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
-Fixture references: gf180mcuD/deck_test.py::test_mt2b.
+Confidence: Stubbed wide plates and narrow L, U and ring controls are
+fixture-tested; oblique or compound wide boundaries remain open.
+
+Fixture references: gf180mcuD/deck_test.py::test_mt2b,
+gf180mcuD/own_test.py::test_mt2b,
+gf180mcuD/own_test.py::test_mt2b_narrow_l_u_ring_outlines.
 
 Deck klayout_drc: partial. Its limits: 'wide' is a Metal5 polygon every
 edge of which is 10.005 um or longer; a wide plate with any shorter edge
@@ -17015,112 +17951,29 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/metaltop.rb:77.
 
 Reading detail: rule_decks/metaltop.rb:77: MT.2b
 
-Deck own: partial. Its limits: Wide MetalTop with an oblique or compound
-boundary remains untested.
+Deck own: partial. Its limits: oblique or compound wide MetalTop plates
+lack a dedicated boundary fixture; the axis-aligned opening is proved for
+L, U and ring controls.
 
-- Output: MT.2b. Source: gf180mcuD/sections/metal.drc:6.
+- Output: MT.2b. Source: gf180mcuD/sections/metal.drc:7.
 
-- Output: MT.2b. Source: gf180mcuD/sections/metal.drc:8.
+- Output: MT.2b. Source: gf180mcuD/sections/metal.drc:9.
 
 Deck guidelines: none.
 
-Case remaining_geometry (not_coded): Wide MetalTop with an oblique or
-compound boundary remains untested.
+Case oblique_or_compound_plate (not_coded): oblique or compound wide
+MetalTop plates lack a dedicated boundary fixture; the axis-aligned
+opening is proved for L, U and ring controls.
 
 All required layers: Metal5 (81/0).
 
-Interpretation: Mn.2b's shrink-and-grow finds wide parts properly; MT.2b
-doesn't. The code comment says 'Metal2'.
+Interpretation: In variant D Metal5 is MetalTop. The own selector uses the
+PDK Mn.2b axis-aligned morphological opening to distinguish a genuinely
+wide plate from an L, U or ring with a large bounding box. Stubbed wide
+plates remain selected; oblique or compound boundaries remain an open
+case.
 
 Upstream findings: gf180-top-wide.
-
-#### PRES.4
-
-Entry: 33_ANALOG_DEVICE1_80.csv:5:PRES.4.
-
-> Minimum space from Poly2 resistor to unrelated Poly2
-
-Source: 33_ANALOG_DEVICE1_80.csv, CSV record 5.
-
-Published figure: 0.6 um.
-
-Evidence: source reading, medium confidence; followed up. Rule fixtures
-are referenced below.
-
-Confidence: Conservative interpretation of the published words and
-selected source derivation; no dedicated fixture settles every
-geometry/topology.
-
-Fixture references: gf180mcuD/deck_test.py::test_pres4.
-
-Deck klayout_drc: partial. Its limits: 'unrelated Poly2' is taken as Poly2
-not touching any SAB, so the space to an HRES's Poly2, or to a dummy Poly2
-under SAB, isn't measured (PRES.2 covers PRES to PRES at 0.4; else only
-PL.3a's 0.24)
-
-- Output: PRES.4. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/pres.rb:57.
-
-Reading detail: rule_decks/pres.rb:57: PRES.4
-
-Deck own: partial. Its limits: Unmarked precision-resistor bodies remain
-outside this spacing selector.
-
-- Output: PRES.4. Source: gf180mcuD/sections/resistors.drc:7.
-
-Deck guidelines: none.
-
-Case remaining_geometry (not_coded): Unmarked precision-resistor bodies
-remain outside this spacing selector.
-
-All required layers: Poly2 (30/0), Pplus (31/0), RES_MK (110/5), SAB
-(49/0).
-
-All required device classes: gf180mcu_fd_pr__ppolyf_u.
-
-#### PRES.6
-
-Entry: 33_ANALOG_DEVICE1_80.csv:7:PRES.6.
-
-> Minimum salicide block overlap of Poly2 resistor in width direction
-
-Source: 33_ANALOG_DEVICE1_80.csv, CSV record 7.
-
-Published figure: 0.28 um.
-
-Evidence: source reading, medium confidence; followed up. Rule fixtures
-are referenced below.
-
-Confidence: Conservative interpretation of the published words and
-selected source derivation; no dedicated fixture settles every
-geometry/topology.
-
-Fixture references: gf180mcuD/deck_test.py::test_pres6_coded_width.
-
-Deck klayout_drc: partial. Its limits: a SAB narrower than the Poly2 (its
-long edge inside the Poly2) isn't reported: an enclosure check doesn't
-report the inner shape sticking out, and unlike HRES.9 there is no term
-for it (SB.9 neither; SB.10 only if the overhang is under 0.22)
-
-- Output: PRES.6. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/pres.rb:73.
-
-Reading detail: rule_decks/pres.rb:73: PRES.6
-
-Deck own: partial. Its limits: Compound and slanted resistor bodies remain
-untested.
-
-- Output: PRES.6. Source: gf180mcuD/sections/resistors.drc:31.
-
-Deck guidelines: none.
-
-Case remaining_geometry (not_coded): Compound and slanted resistor bodies
-remain untested.
-
-All required layers: Poly2 (30/0), Pplus (31/0), RES_MK (110/5), SAB
-(49/0).
-
-All required device classes: gf180mcu_fd_pr__ppolyf_u.
 
 #### PRES.9
 
@@ -17156,7 +18009,7 @@ Reading detail: rule_decks/pres.rb:94: PRES.9a
 Deck own: partial. Its limits: Poly2 shapes with an ambiguous resistor
 signature remain untested.
 
-- Output: PRES.9a. Source: gf180mcuD/sections/resistors.drc:45.
+- Output: PRES.9a. Source: gf180mcuD/sections/resistors.drc:68.
 
 Deck guidelines: none.
 
@@ -17343,9 +18196,9 @@ Reading detail: rule_decks/hres.rb:66: HRES.5
 Deck own: partial. Its limits: Unmarked high-resistance bodies remain
 outside this spacing selector.
 
-- Output: HRES.5. Source: gf180mcuD/sections/resistors.drc:37.
+- Output: HRES.5. Source: gf180mcuD/sections/resistors.drc:60.
 
-- Output: HRES.5. Source: gf180mcuD/sections/resistors.drc:39.
+- Output: HRES.5. Source: gf180mcuD/sections/resistors.drc:62.
 
 Deck guidelines: none.
 
@@ -17394,7 +18247,7 @@ Reading detail: rule_decks/hres.rb:109: HRES.9
 Deck own: partial. Its limits: Compound and slanted resistor bodies remain
 untested.
 
-- Output: HRES.9. Source: gf180mcuD/sections/resistors.drc:33.
+- Output: HRES.9. Source: gf180mcuD/sections/resistors.drc:56.
 
 Deck guidelines: none.
 
@@ -17447,7 +18300,7 @@ Reading detail: rule_decks/hres.rb:137: HRES.12a
 Deck own: partial. Its limits: Poly2 shapes with an ambiguous resistor
 signature remain untested.
 
-- Output: HRES.12a. Source: gf180mcuD/sections/resistors.drc:48.
+- Output: HRES.12a. Source: gf180mcuD/sections/resistors.drc:71.
 
 Deck guidelines: none.
 
@@ -17469,104 +18322,6 @@ Interpretation: Published row ID: HRES.12; the entry key retains the
 earlier split-case label HRES.12a. Coverage in this entry is limited to
 that named split part; the other entries at the same CSV record answer the
 remaining parts.
-
-#### MIMTM.10
-
-Entry: 35_MIM2_88.csv:12:MIMTM.10a.
-
-> (a) There cannot be any “Vian-2” touching MIM bottom plate “Metaln-1”
-> (b) MIM bottom plate “Metaln-1” can only be connected through the higher
-> Via (“Vian-1”).
-
-Source: 35_MIM2_88.csv, CSV record 12, MIMTM.10a.
-
-Evidence: source reading, medium confidence; followed up. Rule fixtures
-are referenced below.
-
-Confidence: Conservative interpretation of the published words and
-selected source derivation; no dedicated fixture settles every
-geometry/topology.
-
-Fixture references: gf180mcuD/deck_test.py::test_mimtm10_coded_footprint.
-
-Deck klayout_drc: partial. Its limits: only Via3 under the FuseTop
-footprint is flagged (Via3 AND Metal4 AND FuseTop); a Via3 under the
-bottom plate's margin beyond the top plate, or under the plate's Metal4
-elsewhere, isn't
-
-- Output: MIMTM.10. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/mim_b.rb:123.
-
-Reading detail: rule_decks/mim_b.rb:123: MIMTM.10
-
-Deck own: partial. Its limits: Disconnected Metal4 islands sharing a
-FuseTop plate remain untested.
-
-- Output: MIMTM.10. Source: gf180mcuD/sections/metal.drc:14.
-
-Deck guidelines: none.
-
-Case remaining_geometry (not_coded): Disconnected Metal4 islands sharing a
-FuseTop plate remain untested.
-
-All required layers: CAP_MK (117/5), FuseTop (75/0), Metal4 (46/0), Via3
-(40/0).
-
-All required device classes: gf180mcu_fd_pr__cap_mim_2f0fF.
-
-Interpretation: Published row ID: MIMTM.10; the entry key retains the
-earlier split-case label MIMTM.10a. Coverage in this entry is limited to
-that named split part; the other entries at the same CSV record answer the
-remaining parts.
-
-#### MIMTM.10
-
-Entry: 35_MIM2_88.csv:12:MIMTM.10b.
-
-> (a) There cannot be any “Vian-2” touching MIM bottom plate “Metaln-1”
-> (b) MIM bottom plate “Metaln-1” can only be connected through the higher
-> Via (“Vian-1”).
-
-Source: 35_MIM2_88.csv, CSV record 12, MIMTM.10b.
-
-Evidence: source reading, medium confidence; followed up. Rule fixtures
-are referenced below.
-
-Confidence: Conservative interpretation of the published words and
-selected source derivation; no dedicated fixture settles every
-geometry/topology.
-
-Fixture references: gf180mcuD/deck_test.py::test_mimtm10_coded_footprint.
-
-Deck klayout_drc: partial. Its limits: only Via3 under the FuseTop
-footprint is flagged (Via3 AND Metal4 AND FuseTop); a Via3 under the
-bottom plate's margin beyond the top plate, or under the plate's Metal4
-elsewhere, isn't
-
-- Output: MIMTM.10. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/mim_b.rb:123.
-
-Reading detail: rule_decks/mim_b.rb:123: MIMTM.10
-
-Deck own: partial. Its limits: Disconnected Metal4 islands sharing a
-FuseTop plate remain untested.
-
-- Output: MIMTM.10. Source: gf180mcuD/sections/metal.drc:14.
-
-Deck guidelines: none.
-
-Case remaining_geometry (not_coded): Disconnected Metal4 islands sharing a
-FuseTop plate remain untested.
-
-All required layers: CAP_MK (117/5), FuseTop (75/0), Metal4 (46/0), Via3
-(40/0).
-
-All required device classes: gf180mcu_fd_pr__cap_mim_2f0fF.
-
-Interpretation: One output for (a) and (b). Published row ID: MIMTM.10;
-the entry key retains the earlier split-case label MIMTM.10b. Coverage in
-this entry is limited to that named split part; the other entries at the
-same CSV record answer the remaining parts.
 
 #### ESD.3b
 
@@ -22019,630 +22774,6 @@ Group 2, at least one of: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0),
 Metal4 (46/0), Metal5 (81/0).
 
 Upstream findings: gf180-antenna-well-credit, gf180-antenna-mimb-stack.
-
-#### 3.4 grid; lines 10-10
-
-Entry: drm_03.rst:10:prose.
-
-> 3.4 Consistent layout all designs on a 0.005μm grid will avoid off-grid
-> and snapping issues during database fracturing.
-
-Source: drm_03.rst, 3.4 grid; lines 10-10.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: partial. Its limits: Under variant D the geometry helper
-does not read Metal1_Dummy (34/4), Metal2_Dummy (36/4), Metal3_Slot
-(42/3), Metal4_Slot (46/3), Metal5_Slot (81/3). It does read the other
-extracted variant-D inputs; arbitrary additional GDS pairs are not swept.
-
-- Output: border_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: cap_mk_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: comp_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: comp_dummy_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: comp_label_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: contact_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: dev_wf_mk_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: diode_mk_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: dnwell_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: drc_bjt_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: dualgate_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: efuse_mk_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: esd_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: esd_mk_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: fhres_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: fusetop_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: fusewindow_d_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: guard_ring_mk_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: hvpolyrs_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: ind_mk_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: latchup_mk_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: ldmos_xtor_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: lvpwell_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: lvs_bjt_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: lvs_drain_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: lvs_io_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: lvs_rf_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: lvs_source_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: mcell_feol_mk_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: mdiode_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: metal1_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: metal1_blk_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: metal1_label_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: metal1_res_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: metal1_slot_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: metal2_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: metal2_blk_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: metal2_label_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: metal2_res_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: metal2_slot_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: metal3_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: metal3_blk_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: metal3_dummy_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: metal3_label_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: metal3_res_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: metal4_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: metal4_blk_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: metal4_dummy_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: metal4_label_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: metal4_res_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: metal5_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: metal5_blk_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: metal5_dummy_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: metal5_label_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: metal5_res_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: mim_l_mk_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: mos_cap_mk_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: mtpmark_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: mvpsd_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: mvsd_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: nat_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: ndmy_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: neo_ee_mk_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: nplus_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: nwell_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: opc_drc_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: otp_mk_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: pad_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: plfuse_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: pmndmy_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: poly2_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: poly2_dummy_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: poly2_label_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: polyfuse_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: pplus_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: pr_bndry_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: probe_mk_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: res_mk_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: resistor_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: sab_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: schottky_diode_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: sramcore_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: ubmeplate_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: ubmparray_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: ubmpperi_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: v5_xtor_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: via1_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: via2_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: via3_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: via4_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: well_diode_mk_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: ymtp_mk_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-- Output: zener_OFFGRID. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
-
-Deck own: none.
-
-Deck guidelines: none.
-
-Case unchecked_purposes (not_coded): The configured grid checks leave
-Metal1_Dummy (34/4), Metal2_Dummy (36/4), Metal3_Slot (42/3), Metal4_Slot
-(46/3), Metal5_Slot (81/3) unchecked. Other GDS pairs outside the selected
-helper inputs are not checked either.
-
-At least one of: Poly2 (30/0), Metal1 (34/0), Metal2 (36/0), Metal3
-(42/0), Metal4 (46/0), Metal5 (81/0).
-
-Interpretation: Same manufacturing grid/directions as OFFGRID; its named
-purpose omissions remain.
-
-#### 3.6 poly/metal bends; lines 14-14
-
-Entry: drm_03.rst:14:prose.
-
-> 3.6 Only 90 deg and 45 deg bends are allowed for poly and metal lines.
-
-Source: drm_03.rst, 3.6 poly/metal bends; lines 14-14.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: partial. Its limits: Under variant D the geometry helper
-does not read Metal1_Dummy (34/4), Metal2_Dummy (36/4), Metal3_Slot
-(42/3), Metal4_Slot (46/3), Metal5_Slot (81/3). It does read the other
-extracted variant-D inputs; arbitrary additional GDS pairs are not swept.
-
-- Output: border_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: cap_mk_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: comp_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: comp_dummy_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: comp_label_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: contact_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: dev_wf_mk_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: diode_mk_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: dnwell_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: drc_bjt_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: dualgate_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: efuse_mk_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: esd_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: esd_mk_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: fhres_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: fusetop_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: fusewindow_d_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: guard_ring_mk_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: hvpolyrs_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: ind_mk_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: latchup_mk_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: ldmos_xtor_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: lvpwell_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: lvs_bjt_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: lvs_drain_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: lvs_io_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: lvs_rf_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: lvs_source_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: mcell_feol_mk_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: mdiode_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: metal1_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: metal1_blk_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: metal1_label_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: metal1_res_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: metal1_slot_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: metal2_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: metal2_blk_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: metal2_label_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: metal2_res_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: metal2_slot_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: metal3_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: metal3_blk_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: metal3_dummy_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: metal3_label_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: metal3_res_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: metal4_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: metal4_blk_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: metal4_dummy_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: metal4_label_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: metal4_res_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: metal5_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: metal5_blk_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: metal5_dummy_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: metal5_label_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: metal5_res_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: mim_l_mk_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: mos_cap_mk_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: mtpmark_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: mvpsd_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: mvsd_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: nat_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: ndmy_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: neo_ee_mk_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: nplus_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: nwell_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: opc_drc_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: otp_mk_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: pad_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: plfuse_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: pmndmy_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: poly2_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: poly2_dummy_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: poly2_label_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: polyfuse_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: pplus_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: pr_bndry_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: probe_mk_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: res_mk_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: resistor_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: sab_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: schottky_diode_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: sramcore_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: ubmeplate_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: ubmparray_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: ubmpperi_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: v5_xtor_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: via1_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: via2_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: via3_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: via4_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: well_diode_mk_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: ymtp_mk_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-- Output: zener_ACUTE. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:29.
-
-Reading detail: rule_decks/geom.rb:29: <layer>_ACUTE (edges not at 0, 45,
-90 or -45 deg)
-
-Deck own: none.
-
-Deck guidelines: none.
-
-Case unchecked_purposes (not_coded): The configured angle checks leave
-Metal1_Dummy (34/4), Metal2_Dummy (36/4), Metal3_Slot (42/3), Metal4_Slot
-(46/3), Metal5_Slot (81/3) unchecked. Other GDS pairs outside the selected
-helper inputs are not checked either.
-
-At least one of: Poly2 (30/0), Metal1 (34/0), Metal2 (36/0), Metal3
-(42/0), Metal4 (46/0), Metal5 (81/0).
-
-Interpretation: Same manufacturing grid/directions as ACUTE; its named
-purpose omissions remain.
 
 ## none
 
@@ -35795,32 +35926,6 @@ Metal3_Slot (42/3), Metal4_Slot (46/3), Metal5_Slot (81/3).
 
 Upstream findings: gf180-slotting-gaps.
 
-#### note 9 BJT uses LV rules; lines 28-28
-
-Entry: drm_04_1.rst:28:prose.
-
-> 9. DRC_BJT is used to mark BJT devices. BJT should follow LV design
-> rule, unless state in special rules.
-
-Source: drm_04_1.rst, note 9 BJT uses LV rules; lines 28-28.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: Generic LV geometry checks operate on
-inferred voltage classes, but no rule prevents an unintended
-Dualgate/V5_XTOR mark from diverting a BJT to MV checks.
-
-Deck own: none.
-
-Deck guidelines: none.
-
-Case unchecked_geometry (not_coded): Generic LV geometry checks operate on
-inferred voltage classes, but no rule prevents an unintended
-Dualgate/V5_XTOR mark from diverting a BJT to MV checks.
-
-All required areas: scope of the specified drawn/marking layers.
-
 #### 9.0 pad stack and assembly constraints; lines 4-4
 
 Entry: drm_09.rst:4:prose.
@@ -37256,7 +37361,7 @@ These findings are advice rather than failures. A guideline can serve
 several purposes and therefore appear in several groups. Each entry states
 its coverage and the deck outputs that check it.
 
-### manufacturing_yield (43)
+### manufacturing_yield (42)
 
 #### 11.0
 
@@ -37438,8 +37543,11 @@ does not state that purpose.
 
 Source: drm_05_1.rst, SH.3; lines 20-20.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references:
+gf180mcuD/guideline_test.py::test_sh3_sh4_sh6_memory_mark_exceptions.
 
 Deck klayout_drc: none. Its limits: The configured deck does not implement
 this qualitative shape/pattern preference. The cited illustration remains
@@ -37450,7 +37558,7 @@ Deck own: none.
 Deck guidelines: partial. Its limits: Other asymmetric COMP/Poly2
 crossings outside a concave shoulder remain a visual guideline.
 
-- Output: SH.3. Source: gf180mcuD/guideline_sections/shapes.drc:9.
+- Output: SH.3. Source: gf180mcuD/guideline_sections/shapes.drc:13.
 
 Case remaining_geometry (not_coded): Other asymmetric COMP/Poly2 crossings
 outside a concave shoulder remain a visual guideline.
@@ -37476,8 +37584,11 @@ does not state that purpose.
 
 Source: drm_05_1.rst, SH.4; lines 27-27.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references:
+gf180mcuD/guideline_test.py::test_sh3_sh4_sh6_memory_mark_exceptions.
 
 Deck klayout_drc: none. Its limits: The configured deck does not implement
 this qualitative shape/pattern preference. The cited illustration remains
@@ -37488,7 +37599,7 @@ Deck own: none.
 Deck guidelines: partial. Its limits: A taper whose intersection is
 orthogonal after clipping remains a visual guideline.
 
-- Output: SH.4. Source: gf180mcuD/guideline_sections/shapes.drc:14.
+- Output: SH.4. Source: gf180mcuD/guideline_sections/shapes.drc:18.
 
 Case remaining_geometry (not_coded): A taper whose intersection is
 orthogonal after clipping remains a visual guideline.
@@ -37496,49 +37607,6 @@ orthogonal after clipping remains a visual guideline.
 All required layers: COMP (22/0), Poly2 (30/0).
 
 All required areas: DFM shape/pattern guideline.
-
-#### SH.5; lines 34-34
-
-Entry: drm_05_1.rst:34:prose.
-
-> **SH.5**: Poly bends in active shall be avoided if accuracy of
-> transistor width is important and also in analog blocks. (Exceptions
-> only for pre-tested SRAM and other memory cells with mark layer). This
-> case the accuracy of circuit speed /timing will degraded.
-
-Purpose words: Manual entry does not state these purposes; see package
-readings.
-
-Purpose manufacturing_yield: package_reading; package reason: The package
-assigns manufacturing yield from the DFM guideline context; this entry
-does not state that purpose.
-
-Source: drm_05_1.rst, SH.5; lines 34-34.
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: Source interpretation; the manual and derivation do not settle
-every topology without a dedicated fixture.
-
-Deck klayout_drc: partial. Its limits: PL.6 rejects 90 degree active poly
-bends but not every bend in every accuracy-sensitive/analog case.
-Matching/accuracy intent and the qualitative memory exception are not
-supplied.
-
-- Output: PL.6. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/poly2.rb:142.
-
-Deck own: none.
-
-Deck guidelines: none.
-
-Case unchecked_geometry (flagged): PL.6 rejects 90 degree active poly
-bends but not every bend in every accuracy-sensitive/analog case.
-Matching/accuracy intent and the qualitative memory exception are not
-supplied.
-
-All required layers: COMP (22/0), Poly2 (30/0).
 
 #### SH.6; lines 41-41
 
@@ -37557,8 +37625,11 @@ does not state that purpose.
 
 Source: drm_05_1.rst, SH.6; lines 41-41.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references:
+gf180mcuD/guideline_test.py::test_sh3_sh4_sh6_memory_mark_exceptions.
 
 Deck klayout_drc: none. Its limits: The configured deck does not implement
 this qualitative shape/pattern preference. The cited illustration remains
@@ -37569,7 +37640,7 @@ Deck own: none.
 Deck guidelines: partial. Its limits: U shapes with shorter arms, a mouth
 at least 1 um wide, or shallow Y remain visual guidelines.
 
-- Output: SH.6. Source: gf180mcuD/guideline_sections/shapes.drc:52.
+- Output: SH.6. Source: gf180mcuD/guideline_sections/shapes.drc:72.
 
 Case remaining_geometry (not_coded): U shapes with shorter arms, a mouth
 at least 1 um wide, or shallow Y remain visual guidelines.
@@ -37608,7 +37679,7 @@ Deck own: none.
 Deck guidelines: partial. Its limits: Open COMP loops forming transistors
 remain a visual guideline.
 
-- Output: SH.7. Source: gf180mcuD/guideline_sections/shapes.drc:57.
+- Output: SH.7. Source: gf180mcuD/guideline_sections/shapes.drc:77.
 
 Case remaining_geometry (not_coded): Open COMP loops forming transistors
 remain a visual guideline.
@@ -37646,7 +37717,7 @@ Deck own: none.
 Deck guidelines: partial. Its limits: Diagonal and wider contact
 appendices remain a visual guideline.
 
-- Output: SH.8. Source: gf180mcuD/guideline_sections/shapes.drc:94.
+- Output: SH.8. Source: gf180mcuD/guideline_sections/shapes.drc:114.
 
 Case remaining_geometry (not_coded): Diagonal and wider contact appendices
 remain a visual guideline.
@@ -37686,7 +37757,7 @@ Deck guidelines: partial. Its limits: The coded concave-corner proxy is
 broader than the illustrated contacted sections; straight resistor
 sections with misplaced contacts remain a visual guideline.
 
-- Output: SH.9. Source: gf180mcuD/guideline_sections/shapes.drc:101.
+- Output: SH.9. Source: gf180mcuD/guideline_sections/shapes.drc:121.
 
 Case remaining_geometry (not_coded): The coded concave-corner proxy is
 broader than the illustrated contacted sections; straight resistor
@@ -37715,8 +37786,11 @@ does not state that purpose.
 
 Source: drm_05_2.rst, DMF.1; lines 4-4.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/guideline_test.py::test_dmf1_bus_turns,
+gf180mcuD/guideline_test.py::test_dmf1_two_wire_and_nonparallel_turns.
 
 Deck klayout_drc: none. Its limits: The configured deck does not implement
 this qualitative shape/pattern preference. The cited illustration remains
@@ -37724,16 +37798,35 @@ part of the manual; no unstated numerical threshold is inferred.
 
 Deck own: none.
 
-Deck guidelines: none.
+Deck guidelines: partial. Its limits: Only three same-handed square L
+turns with overlapping bounding boxes are recognized. Their parallelism
+follows from axis-aligned legs, but equal pitch and endpoint alignment are
+not tested. The manual gives no criterion for other bus shapes.
 
-Case unchecked_geometry (flagged): The configured deck does not implement
-this qualitative shape/pattern preference. The cited illustration remains
-part of the manual; no unstated numerical threshold is inferred.
+- Output: DMF.1_Metal1. Source: gf180mcuD/guideline_sections/dmf1.drc:45.
+
+- Output: DMF.1_Metal2. Source: gf180mcuD/guideline_sections/dmf1.drc:45.
+
+- Output: DMF.1_Metal3. Source: gf180mcuD/guideline_sections/dmf1.drc:45.
+
+- Output: DMF.1_Metal4. Source: gf180mcuD/guideline_sections/dmf1.drc:45.
+
+- Output: DMF.1_Metal5. Source: gf180mcuD/guideline_sections/dmf1.drc:45.
+
+Case other_bus_geometries (no_figure): The source compares only its
+pictured square and mitered bus turns; it gives no geometric criterion for
+other bus routing topologies.
 
 All required areas: DFM shape/pattern guideline.
 
 At least one of: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4
 (46/0), Metal5 (81/0).
+
+Interpretation: The pictured square-turn bus is approximated by three or
+more axis-aligned, same-handed L polygons whose bounding boxes overlap.
+This does not test equal pitch or endpoint alignment; the source gives
+neither a pitch nor a length figure. Two wires and opposite-handed turns
+pass.
 
 #### DFM.2; lines 11-11
 
@@ -38205,8 +38298,11 @@ does not state that purpose.
 
 Source: drm_05_2.rst, DFM.11; lines 81-81.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references:
+gf180mcuD/guideline_test.py::test_dfm11_dense_gate_pair.
 
 Deck klayout_drc: none. Its limits: The configured deck does not implement
 this qualitative shape/pattern preference. The cited illustration remains
@@ -38214,13 +38310,23 @@ part of the manual; no unstated numerical threshold is inferred.
 
 Deck own: none.
 
-Deck guidelines: none.
+Deck guidelines: partial. Its limits: The deck tests only the pictured
+paired, jogged gates. Other geometric topologies remain open; the manual
+gives a relative preference but no farther-apart figure.
 
-Case unchecked_geometry (flagged): The configured deck does not implement
-this qualitative shape/pattern preference. The cited illustration remains
-part of the manual; no unstated numerical threshold is inferred.
+- Output: DFM.11. Source: gf180mcuD/guideline_sections/dfm11.drc:42.
+
+Case other_gate_topologies (no_figure): Only the paired, jogged gate
+topology of layouts b and c gives a geometric W1/W2 and spacing
+comparison. Other topologies remain open; the manual gives no
+farther-apart figure.
 
 All required areas: DFM shape/pattern guideline.
+
+Interpretation: For the pictured two-gate topology, infer each transistor
+width from the straight Poly2 segment length inside one rectangular COMP.
+Report layout-b when the longer segment has the smaller gate spacing. No
+absolute spacing is invented; other topologies remain a review case.
 
 #### 5.3 item 1; lines 6-6
 
@@ -39946,7 +40052,7 @@ Deck guidelines: partial. Its limits: The coded concave-corner proxy is
 broader than the illustrated contacted sections; straight resistor
 sections with misplaced contacts remain a visual guideline.
 
-- Output: SH.9. Source: gf180mcuD/guideline_sections/shapes.drc:101.
+- Output: SH.9. Source: gf180mcuD/guideline_sections/shapes.drc:121.
 
 Case remaining_geometry (not_coded): The coded concave-corner proxy is
 broader than the illustrated contacted sections; straight resistor
@@ -40320,7 +40426,7 @@ checked.
 
 All required areas: matched device identities.
 
-### electrical_performance (16)
+### electrical_performance (17)
 
 #### DF.1b
 
@@ -40818,6 +40924,52 @@ gf180mcuD/guideline_sections/cut_enclosure.drc:12.
 gf180mcuD/guideline_sections/cut_enclosure.drc:12.
 
 All required areas: scope of the cited rule or guideline.
+
+#### SH.5; lines 34-34
+
+Entry: drm_05_1.rst:34:prose.
+
+> **SH.5**: Poly bends in active shall be avoided if accuracy of
+> transistor width is important and also in analog blocks. (Exceptions
+> only for pre-tested SRAM and other memory cells with mark layer). This
+> case the accuracy of circuit speed /timing will degraded.
+
+Purpose words: accuracy of circuit speed /timing will degraded
+
+Purpose electrical_performance: stated; manual phrase: accuracy of circuit
+speed /timing will degraded
+
+Source: drm_05_1.rst, SH.5; lines 34-34.
+
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
+
+Confidence: Source interpretation; the manual and derivation do not settle
+every topology without a dedicated fixture.
+
+Fixture references: gf180mcuD/guideline_test.py::test_sh5_gate_bend,
+gf180mcuD/guideline_test.py::test_sh5_memory_mark_exceptions.
+
+Deck klayout_drc: partial. Its limits: PL.6 rejects 90 degree active Poly2
+bends, but the SH.5 advice also covers analog blocks and non-90-degree
+bends.
+
+- Output: PL.6. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/poly2.rb:142.
+
+Deck own: none.
+
+Deck guidelines: full.
+
+- Output: SH.5. Source: gf180mcuD/guideline_sections/shapes.drc:34.
+
+All required layers: COMP (22/0), Poly2 (30/0).
+
+Interpretation: The manual says 'and also in analog blocks', so those
+blocks are in scope without an accuracy-intent annotation. The deck
+reports 45- and 90-degree Poly2 bends inside COMP, excluding Gmcell and
+the six other published memory marks. Its stated consequence is degraded
+speed/timing accuracy.
 
 #### 5.3 item 4; lines 12-12
 

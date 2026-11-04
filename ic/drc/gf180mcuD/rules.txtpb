@@ -214,6 +214,14 @@ decks {
     sha256: "7c609c3a42106c5175fb7d2475243446e38b2df61b858e2d918e09c01e499109"
   }
   files {
+    path: "gf180mcuD/guideline_sections/dfm11.drc"
+    sha256: "ceac5a216842c9519b21dac546fc8b63e0d31d314902fa54dd862e5bf094cbf5"
+  }
+  files {
+    path: "gf180mcuD/guideline_sections/dmf1.drc"
+    sha256: "e5c3c0c832f3410c9350c0c0bf88b35956771bee17a22177a9d142fa9c2eb74a"
+  }
+  files {
     path: "gf180mcuD/guideline_sections/dmf5.drc"
     sha256: "c1e8d610b6883a34fadd0222a356cac7d8c7894c0259093cfdcb07265ddf73a8"
   }
@@ -239,27 +247,35 @@ decks {
   }
   files {
     path: "gf180mcuD/guideline_sections/shapes.drc"
-    sha256: "8b075ade2e9c7408ab6e7273b46dbd314a5a2d3d356abfa743fab0e434f1e1cb"
+    sha256: "b5d42e0f3d238726a1229e6c1e40861dc140388ed6f4b3067debc1ffc34649cc"
   }
   files {
     path: "gf180mcuD/guidelines.drc"
-    sha256: "da0837fbea135fa9aa79e6d971c811423c207ad66d3724ee261df90b480c9459"
+    sha256: "b245a9447859c9108836d00b7ba4c8092f23bff54dd2e6284296760e3097c7b6"
   }
   files {
     path: "gf180mcuD/own.drc"
-    sha256: "da713aaacfac964e92452c7bd3056878c1e30c373b32c3d06d78c9e00b781aea"
+    sha256: "7dc96129984c20ca44d4167ec6de854aee38229c867e0f91eeeadfa833af1259"
   }
   files {
     path: "gf180mcuD/sections/active.drc"
     sha256: "26e8172e6de33bee3d19a3091a70c98198e7240687a16ee4810937d3ba30da9c"
   }
   files {
+    path: "gf180mcuD/sections/bjt.drc"
+    sha256: "673de25817beb21ae7fa3b21271b82e68abff9206c363b77d40236c480477c70"
+  }
+  files {
     path: "gf180mcuD/sections/cuts.drc"
-    sha256: "6be653e973e481623b58bb3f2f69e7b3761bb519bab5da98515c0dbb0076b6fa"
+    sha256: "1289fca284ccafd2489099d30cd20dab055afc8b5d7718d8eca614977bab573e"
   }
   files {
     path: "gf180mcuD/sections/dummy_rows.drc"
     sha256: "bf8340527bbbe8d6bce3d61a37865b55943ecae7e9a0c305f26807fb463100f2"
+  }
+  files {
+    path: "gf180mcuD/sections/geometry.drc"
+    sha256: "42027a1fa2eafede1337b405247ca1a3431957e5dd0d68695a1555cc42d3d776"
   }
   files {
     path: "gf180mcuD/sections/implants.drc"
@@ -267,11 +283,11 @@ decks {
   }
   files {
     path: "gf180mcuD/sections/metal.drc"
-    sha256: "421e37f925fafc11bb3fff5ad5003d81d32863934704e5b7ccff04d0466b5b8c"
+    sha256: "b3dc50e13271841b797764e2c7980c4c66cffcbec23310d2ffa22d7eeefde52a"
   }
   files {
     path: "gf180mcuD/sections/resistors.drc"
-    sha256: "98376e485be0183e8009e60089bcf3b4788f02e19c9d84edc69522f57d209670"
+    sha256: "f2cac011fc63262770e6977fca929bc6c99d357af8213210fd9f8ae8425fa7e1"
   }
   files {
     path: "gf180mcuD/sections/salicide.drc"
@@ -292,6 +308,14 @@ decks {
     sha256: "7c609c3a42106c5175fb7d2475243446e38b2df61b858e2d918e09c01e499109"
   }
   files {
+    path: "gf180mcuD/guideline_sections/dfm11.drc"
+    sha256: "ceac5a216842c9519b21dac546fc8b63e0d31d314902fa54dd862e5bf094cbf5"
+  }
+  files {
+    path: "gf180mcuD/guideline_sections/dmf1.drc"
+    sha256: "e5c3c0c832f3410c9350c0c0bf88b35956771bee17a22177a9d142fa9c2eb74a"
+  }
+  files {
     path: "gf180mcuD/guideline_sections/dmf5.drc"
     sha256: "c1e8d610b6883a34fadd0222a356cac7d8c7894c0259093cfdcb07265ddf73a8"
   }
@@ -317,27 +341,35 @@ decks {
   }
   files {
     path: "gf180mcuD/guideline_sections/shapes.drc"
-    sha256: "8b075ade2e9c7408ab6e7273b46dbd314a5a2d3d356abfa743fab0e434f1e1cb"
+    sha256: "b5d42e0f3d238726a1229e6c1e40861dc140388ed6f4b3067debc1ffc34649cc"
   }
   files {
     path: "gf180mcuD/guidelines.drc"
-    sha256: "da0837fbea135fa9aa79e6d971c811423c207ad66d3724ee261df90b480c9459"
+    sha256: "b245a9447859c9108836d00b7ba4c8092f23bff54dd2e6284296760e3097c7b6"
   }
   files {
     path: "gf180mcuD/own.drc"
-    sha256: "da713aaacfac964e92452c7bd3056878c1e30c373b32c3d06d78c9e00b781aea"
+    sha256: "7dc96129984c20ca44d4167ec6de854aee38229c867e0f91eeeadfa833af1259"
   }
   files {
     path: "gf180mcuD/sections/active.drc"
     sha256: "26e8172e6de33bee3d19a3091a70c98198e7240687a16ee4810937d3ba30da9c"
   }
   files {
+    path: "gf180mcuD/sections/bjt.drc"
+    sha256: "673de25817beb21ae7fa3b21271b82e68abff9206c363b77d40236c480477c70"
+  }
+  files {
     path: "gf180mcuD/sections/cuts.drc"
-    sha256: "6be653e973e481623b58bb3f2f69e7b3761bb519bab5da98515c0dbb0076b6fa"
+    sha256: "1289fca284ccafd2489099d30cd20dab055afc8b5d7718d8eca614977bab573e"
   }
   files {
     path: "gf180mcuD/sections/dummy_rows.drc"
     sha256: "bf8340527bbbe8d6bce3d61a37865b55943ecae7e9a0c305f26807fb463100f2"
+  }
+  files {
+    path: "gf180mcuD/sections/geometry.drc"
+    sha256: "42027a1fa2eafede1337b405247ca1a3431957e5dd0d68695a1555cc42d3d776"
   }
   files {
     path: "gf180mcuD/sections/implants.drc"
@@ -345,11 +377,11 @@ decks {
   }
   files {
     path: "gf180mcuD/sections/metal.drc"
-    sha256: "421e37f925fafc11bb3fff5ad5003d81d32863934704e5b7ccff04d0466b5b8c"
+    sha256: "b3dc50e13271841b797764e2c7980c4c66cffcbec23310d2ffa22d7eeefde52a"
   }
   files {
     path: "gf180mcuD/sections/resistors.drc"
-    sha256: "98376e485be0183e8009e60089bcf3b4788f02e19c9d84edc69522f57d209670"
+    sha256: "f2cac011fc63262770e6977fca929bc6c99d357af8213210fd9f8ae8425fa7e1"
   }
   files {
     path: "gf180mcuD/sections/salicide.drc"
@@ -3578,7 +3610,7 @@ rules {
   words: "Min. Length of butting COMP edge"
   figure: "0.3 | 0.3"
   unit: "um"
-  coverage: partial
+  coverage: full
   decks {
     deck: "klayout_drc"
     coverage: partial
@@ -3591,19 +3623,14 @@ rules {
     missing: "checks the width (0.3) of every COMP that holds a butted NCOMP, not the butting edge\'s length: misses a butting edge shorter than 0.3 made by a jogged implant boundary across a wide COMP; stricter where that COMP is narrower elsewhere (a 0.22 um transistor in the same COMP is flagged)"
     notes: "rule_decks/comp.rb:539: DF.11"
   }
-  cases {
-    name: "remaining_geometry"
-    reason: not_coded
-    words: "Butted implant junctions with multiple disjoint common edges remain untested."
-  }
   needs {
     layers { name: "COMP" layer: 22 datatype: 0 }
     layers { name: "Nplus" layer: 32 datatype: 0 }
     layers { name: "Pplus" layer: 31 datatype: 0 }
   }
   reading {
-    confidence: medium
-    confidence_because: "Conservative interpretation of the published words and selected source derivation; no dedicated fixture settles every geometry/topology."
+    confidence: high
+    confidence_because: "Short butting edges and two disjoint butts have dedicated failing and meeting fixtures."
     followed_up: true
   }
   decks {
@@ -3615,11 +3642,13 @@ rules {
       line: 40
       end_line: 41
     }
-    missing: "Butted implant junctions with multiple disjoint common edges remain untested."
   }
   fixtures: "gf180mcuD/deck_test.py::test_df11_coded_butt_width"
   decks { deck: "guidelines" coverage: none }
+  interpretation: "The own check measures each NCOMP/PCOMP common edge separately. Disjoint common edges are independent edges, so each short member is reported."
+  fixtures: "gf180mcuD/own_test.py::test_df11"
 }
+
 rules {
   key: "14_COMP33_1.csv:23:DF.12"
   id: "DF.12"
@@ -4369,9 +4398,9 @@ rules {
     notes: "rule_decks/poly2.rb:142: PL.6"
   }
   cases {
-    name: "remaining_geometry"
+    name: "special_device_boundary"
     reason: not_coded
-    words: "Bent Poly2 at special-device boundaries remains under those device rules."
+    words: "bent Poly2 at special-device COMP boundaries lacks a dedicated break/pass fixture."
   }
   needs {
     layers { name: "COMP" layer: 22 datatype: 0 }
@@ -4379,7 +4408,7 @@ rules {
   }
   reading {
     confidence: medium
-    confidence_because: "Conservative interpretation of the published words and selected source derivation; no dedicated fixture settles every geometry/topology."
+    confidence_because: "The ordinary boundary is fixture-tested; special-device boundaries remain an explicit partial case."
     followed_up: true
   }
   decks {
@@ -4391,11 +4420,14 @@ rules {
       line: 78
       end_line: 79
     }
-    missing: "Bent Poly2 at special-device boundaries remains under those device rules."
+    missing: "bent Poly2 at special-device COMP boundaries lacks a dedicated break/pass fixture."
   }
   fixtures: "gf180mcuD/deck_test.py::test_pl6_gate_bend"
   decks { deck: "guidelines" coverage: none }
+  interpretation: "The own check covers bends on ordinary COMP boundaries. YMTP_MK has its explicit Y.PL.6 exemption; other special-device bends remain subject to PL.6."
+  fixtures: "gf180mcuD/own_test.py::test_pl6"
 }
+
 rules {
   key: "16_Poly2_42.csv:12:PL.7"
   id: "PL.7"
@@ -5485,7 +5517,7 @@ rules {
   words: "Overlap of unsalicided COMP"
   figure: "0.18"
   unit: "um"
-  coverage: partial
+  coverage: full
   decks {
     deck: "klayout_drc"
     coverage: partial
@@ -5495,15 +5527,16 @@ rules {
       line: 244
       end_line: 244
     }
+    outputs {
+      name: "DF.12"
+      file: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb"
+      line: 553
+      end_line: 553
+    }
     missing: "unsalicided COMP partly outside the Nplus isn\'t flagged (no not_outside term, unlike NP.9)"
     notes: "rule_decks/nplus.rb:244: NP.10"
     notes: "Follow-up: compared the selected input derivation, numerical operations and exclusions with this table row and the special-device tables at the pinned manual revision."
     notes: "Follow-up retained the verdict after tracing the input layers and helper operations; special-voltage outputs are evaluated only for the manual-defined voltage class. This remains a source reading."
-  }
-  cases {
-    name: "remaining_geometry"
-    reason: not_coded
-    words: "unsalicided COMP partly outside the Nplus isn\'t flagged (no not_outside term, unlike NP.9)"
   }
   needs {
     layers { name: "COMP" layer: 22 datatype: 0 }
@@ -5511,10 +5544,15 @@ rules {
     layers { name: "SAB" layer: 49 datatype: 0 }
   }
   reading { confidence: high followed_up: true }
+  upstream_bugs: "gf180-np10-pp10-outside"
   decks { deck: "own" coverage: none }
   fixtures: "gf180mcuD/deck_test.py::test_np10_pp10_unsalicided_comp"
   decks { deck: "guidelines" coverage: none }
+  interpretation: "COMP partly outside Nplus is either covered by the opposite implant, so it is not this polarity, or uncovered by both, which the PDK reports under DF.12. NP/PP.10 holds the short positive overlap."
+  fixtures: "gf180mcuD/deck_test.py::test_df12"
+  fixtures: "gf180mcuD/deck_test.py::test_np10_pp10_uncovered_comp_edge"
 }
+
 rules {
   key: "17_Nplus_44.csv:22:NP.11"
   id: "NP.11"
@@ -6475,7 +6513,7 @@ rules {
   words: "Overlap of unsalicided COMP"
   figure: "0.18"
   unit: "um"
-  coverage: partial
+  coverage: full
   decks {
     deck: "klayout_drc"
     coverage: partial
@@ -6485,15 +6523,16 @@ rules {
       line: 242
       end_line: 242
     }
+    outputs {
+      name: "DF.12"
+      file: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb"
+      line: 553
+      end_line: 553
+    }
     missing: "unsalicided COMP partly outside the Pplus isn\'t flagged"
     notes: "rule_decks/pplus.rb:242: PP.10"
     notes: "Follow-up: compared the selected input derivation, numerical operations and exclusions with this table row and the special-device tables at the pinned manual revision."
     notes: "Follow-up retained the verdict after tracing the input layers and helper operations; special-voltage outputs are evaluated only for the manual-defined voltage class. This remains a source reading."
-  }
-  cases {
-    name: "remaining_geometry"
-    reason: not_coded
-    words: "unsalicided COMP partly outside the Pplus isn\'t flagged"
   }
   needs {
     layers { name: "COMP" layer: 22 datatype: 0 }
@@ -6501,10 +6540,15 @@ rules {
     layers { name: "SAB" layer: 49 datatype: 0 }
   }
   reading { confidence: high followed_up: true }
+  upstream_bugs: "gf180-np10-pp10-outside"
   decks { deck: "own" coverage: none }
   fixtures: "gf180mcuD/deck_test.py::test_np10_pp10_unsalicided_comp"
   decks { deck: "guidelines" coverage: none }
+  interpretation: "COMP partly outside Pplus is either covered by the opposite implant, so it is not this polarity, or uncovered by both, which the PDK reports under DF.12. NP/PP.10 holds the short positive overlap."
+  fixtures: "gf180mcuD/deck_test.py::test_df12"
+  fixtures: "gf180mcuD/deck_test.py::test_np10_pp10_uncovered_comp_edge"
 }
+
 rules {
   key: "18_Pplus_48.csv:22:PP.11"
   id: "PP.11"
@@ -6708,7 +6752,7 @@ rules {
   words: "Space from salicide block to unrelated Poly2 on field"
   figure: "0.3"
   unit: "um"
-  coverage: partial
+  coverage: full
   decks {
     deck: "klayout_drc"
     coverage: partial
@@ -6721,18 +6765,13 @@ rules {
     missing: "Poly2 (field pieces) that overlaps any SAB is left out as \'related\', so a SAB\'s space to another resistor\'s Poly2 (e.g. its head, beyond its own SAB) isn\'t checked"
     notes: "rule_decks/sab.rb:66: SB.5a"
   }
-  cases {
-    name: "remaining_geometry"
-    reason: not_coded
-    words: "Field Poly2 touching more than one SAB remains untested."
-  }
   needs {
     layers { name: "Poly2" layer: 30 datatype: 0 }
     layers { name: "SAB" layer: 49 datatype: 0 }
   }
   reading {
-    confidence: medium
-    confidence_because: "Conservative interpretation of the published words and selected source derivation; no dedicated fixture settles every geometry/topology."
+    confidence: high
+    confidence_because: "Two SAB-covered field Poly2 topologies have dedicated failing and meeting fixtures."
     followed_up: true
   }
   decks {
@@ -6744,11 +6783,13 @@ rules {
       line: 5
       end_line: 6
     }
-    missing: "Field Poly2 touching more than one SAB remains untested."
   }
   fixtures: "gf180mcuD/deck_test.py::test_sb5a"
   decks { deck: "guidelines" coverage: none }
+  interpretation: "Field Poly2 touching two SAB shapes is related to both. The own check covers Poly2 related to a different SAB but separated from the one being measured."
+  fixtures: "gf180mcuD/own_test.py::test_sb5a"
 }
+
 rules {
   key: "19_SAB_52.csv:8:SB.5b"
   id: "SB.5b"
@@ -6793,40 +6834,33 @@ rules {
   words: "Salicide block extension beyond related COMP"
   figure: "0.22"
   unit: "um"
-  coverage: partial
+  coverage: full
   decks {
     deck: "klayout_drc"
-    coverage: partial
+    coverage: full
     outputs {
       name: "SB.6"
       file: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/sab.rb"
       line: 79
       end_line: 79
     }
-    missing: "enclosed alone checks internal edge separations but has no outside term. SAB narrower than and inside a COMP can leave the COMP uncovered without reaching this enclosure output."
     notes: "rule_decks/sab.rb:79: SB.6"
     notes: "Follow-up: compared the selected input derivation, numerical operations and exclusions with this table row and the special-device tables at the pinned manual revision."
-    notes: "Follow-up retained the verdict after tracing the input layers and helper operations; special-voltage outputs are evaluated only for the manual-defined voltage class. This remains a source reading."
-  }
-  cases {
-    name: "unchecked_geometry"
-    reason: not_coded
-    words: "enclosed alone checks internal edge separations but has no outside term. SAB narrower than and inside a COMP can leave the COMP uncovered without reaching this enclosure output."
+    notes: "Re-read the manual's SAB figure and checked whole and partial COMP-edge crossing fixtures at 0.215 and 0.220 um. The PDK catches both short crossings."
   }
   needs {
     layers { name: "COMP" layer: 22 datatype: 0 }
     layers { name: "SAB" layer: 49 datatype: 0 }
     scope: "SAB on COMP."
   }
-  reading {
-    confidence: medium
-    confidence_because: "Conservative interpretation of the published words and selected source derivation; no dedicated fixture settles every geometry/topology."
-    followed_up: true
-  }
+  reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
   fixtures: "gf180mcuD/deck_test.py::test_sb6"
   decks { deck: "guidelines" coverage: none }
+  interpretation: "The table says 'Salicide block extension beyond related COMP' (SB.6) and 'COMP extension beyond related salicide block' (SB.7), each 0.22 um. The manual's SAB figure places SB.6 across the SAB overhang at a COMP edge and SB.7 across the perpendicular COMP overhang. A SAB wholly within COMP has no COMP edge under it for SB.6; SB.7 governs its inner SAB edges. The PDK reports short SB.6 crossings even when the opposite COMP edge is outside SAB."
+  fixtures: "gf180mcuD/own_test.py::test_sb6_crossing"
 }
+
 rules {
   key: "19_SAB_52.csv:10:SB.7"
   id: "SB.7"
@@ -6838,7 +6872,7 @@ rules {
   words: "COMP extension beyond related salicide block"
   figure: "0.22"
   unit: "um"
-  coverage: partial
+  coverage: full
   decks {
     deck: "klayout_drc"
     coverage: partial
@@ -6848,15 +6882,16 @@ rules {
       line: 85
       end_line: 85
     }
+    outputs {
+      name: "SB.6"
+      file: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/sab.rb"
+      line: 79
+      end_line: 79
+    }
     missing: ".polygons() without enlargement drops zero-distance errors"
     notes: "rule_decks/sab.rb:85: SB.7"
     notes: "Follow-up: compared the selected input derivation, numerical operations and exclusions with this table row and the special-device tables at the pinned manual revision."
     notes: "Follow-up retained the verdict after tracing the input layers and helper operations; special-voltage outputs are evaluated only for the manual-defined voltage class. This remains a source reading."
-  }
-  cases {
-    name: "remaining_geometry"
-    reason: not_coded
-    words: ".polygons() without enlargement drops zero-distance errors"
   }
   needs {
     layers { name: "COMP" layer: 22 datatype: 0 }
@@ -6867,7 +6902,11 @@ rules {
   decks { deck: "own" coverage: none }
   fixtures: "gf180mcuD/deck_test.py::test_sb7"
   decks { deck: "guidelines" coverage: none }
+  interpretation: "The SB.7 output drops exact coincidence, but the same coincident COMP/SAB edge has zero SAB extension and is reported by the running SB.6 output. The fixture shows SB.6 alone."
+  fixtures: "gf180mcuD/own_test.py::test_sb7_zero_edge"
+  upstream_bugs: "gf180-sab-zero-edge"
 }
+
 rules {
   key: "19_SAB_52.csv:11:SB.8"
   id: "SB.8"
@@ -6920,6 +6959,12 @@ rules {
       end_line: 109
     }
     outputs {
+      name: "LRES.6"
+      file: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/lres.rb"
+      line: 71
+      end_line: 71
+    }
+    outputs {
       name: "PRES.6"
       file: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/pres.rb"
       line: 73
@@ -6937,9 +6982,9 @@ rules {
     notes: "rule_decks/hres.rb:109: HRES.9"
   }
   cases {
-    name: "remaining_geometry"
+    name: "special_device_sab_ends"
     reason: not_coded
-    words: "Special-device SAB end cases remain under their device rules."
+    words: "special-device SAB end and width-side cases still need dedicated fixtures for O.SB.9, LRES.6, PRES.6 and HRES.9."
   }
   needs {
     layers { name: "Poly2" layer: 30 datatype: 0 }
@@ -6948,7 +6993,7 @@ rules {
   }
   reading {
     confidence: medium
-    confidence_because: "Conservative interpretation of the published words and selected source derivation; no dedicated fixture settles every geometry/topology."
+    confidence_because: "The ordinary width underhang is fixture-tested; special-device SAB ends remain an explicit partial case."
     followed_up: true
   }
   upstream_bugs: "gf180-zero-distance"
@@ -6961,11 +7006,14 @@ rules {
       line: 30
       end_line: 31
     }
-    missing: "Special-device SAB end cases remain under their device rules."
+    missing: "special-device SAB end and width-side cases still need dedicated fixtures for O.SB.9, LRES.6, PRES.6 and HRES.9."
   }
   fixtures: "gf180mcuD/deck_test.py::test_sb9_coded_overlap"
   decks { deck: "guidelines" coverage: none }
+  interpretation: "The own check covers ordinary unsalicided Poly2 width-side underhang. OTP_MK and precision/high-resistance resistors have dedicated salicide rules, including O.SB.9, LRES.6, PRES.6 and HRES.9; their end cases remain open pending fixtures."
+  fixtures: "gf180mcuD/own_test.py::test_sb9"
 }
+
 rules {
   key: "19_SAB_52.csv:13:SB.10"
   id: "SB.10"
@@ -7009,7 +7057,7 @@ rules {
   words: "Overlap with COMP"
   figure: "0.22"
   unit: "um"
-  coverage: partial
+  coverage: full
   decks {
     deck: "klayout_drc"
     coverage: partial
@@ -7019,15 +7067,16 @@ rules {
       line: 109
       end_line: 109
     }
-    missing: ".polygons() drops zero-distance errors"
+    outputs {
+      name: "SB.3"
+      file: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/sab.rb"
+      line: 52
+      end_line: 52
+    }
+    missing: "At zero overlap SB.11 has no edge pair; SB.3 reports the abutting unrelated COMP instead."
     notes: "rule_decks/sab.rb:109: SB.11"
     notes: "Follow-up: compared the selected input derivation, numerical operations and exclusions with this table row and the special-device tables at the pinned manual revision."
     notes: "Follow-up retained the verdict after tracing the input layers and helper operations; special-voltage outputs are evaluated only for the manual-defined voltage class. This remains a source reading."
-  }
-  cases {
-    name: "remaining_geometry"
-    reason: not_coded
-    words: ".polygons() drops zero-distance errors"
   }
   needs {
     layers { name: "COMP" layer: 22 datatype: 0 }
@@ -7037,7 +7086,11 @@ rules {
   reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
   decks { deck: "guidelines" coverage: none }
+  interpretation: "At 0.215 um SAB/COMP overlap the PDK reports SB.11; at 0.220 um it passes. At zero overlap, the COMP is unrelated to SAB and SB.3 reports the abutment. The separate coincident inner-edge case belongs to SB.7/SB.6."
+  fixtures: "gf180mcuD/own_test.py::test_sb11_overlap"
+  upstream_bugs: "gf180-sab-zero-edge"
 }
+
 rules {
   key: "19_SAB_52.csv:15:SB.12"
   id: "SB.12"
@@ -7389,14 +7442,14 @@ rules {
     notes: "rule_decks/contact.rb:55: CO.2b"
   }
   cases {
-    name: "remaining_geometry"
+    name: "irregular_array"
     reason: not_coded
-    words: "Irregular arrays without a full 1.5 um square core remain untested."
+    words: "irregular 4-by-4 contact arrays without a complete 1.5 um square core lack a dedicated fixture and selector proof."
   }
   needs { layers { name: "Contact" layer: 33 datatype: 0 } }
   reading {
     confidence: medium
-    confidence_because: "Conservative interpretation of the published words and selected source derivation; no dedicated fixture settles every geometry/topology."
+    confidence_because: "The rectangular 4-by-4 core and attached run are fixture-tested; irregular arrays remain open."
     followed_up: true
   }
   decks {
@@ -7408,11 +7461,14 @@ rules {
       line: 9
       end_line: 10
     }
-    missing: "Irregular arrays without a full 1.5 um square core remain untested."
+    missing: "irregular 4-by-4 contact arrays without a complete 1.5 um square core lack a dedicated fixture and selector proof."
   }
   fixtures: "gf180mcuD/deck_test.py::test_co2b"
   decks { deck: "guidelines" coverage: none }
+  interpretation: "A rectangular 4-by-4 contact array at legal ordinary spacing spans at least 4*0.22+3*0.25=1.63 um on each axis, above the 1.5 um candidate threshold. Attached narrow runs are selected by the own check; a cluster without such a core is not a 4-by-4 array."
+  fixtures: "gf180mcuD/own_test.py::test_co2b"
 }
+
 rules {
   key: "21_Contact_56.csv:6:CO.3"
   id: "CO.3"
@@ -8308,9 +8364,9 @@ rules {
     notes: "rule_decks/via.rb:49: V1.2b .. V4.2b"
   }
   cases {
-    name: "remaining_geometry"
+    name: "irregular_array"
     reason: not_coded
-    words: "Irregular arrays outside the PDK's 4-by-4 candidate selector remain untested."
+    words: "irregular 4-by-4 via arrays outside the PDK candidate selector lack a dedicated fixture and selector proof."
   }
   needs {
     any_of {
@@ -8322,42 +8378,44 @@ rules {
   }
   reading {
     confidence: medium
-    confidence_because: "Conservative interpretation of the published words and selected source derivation; no dedicated fixture settles every geometry/topology."
+    confidence_because: "The 1.82 um boundary and rectangular/diagonal cases are fixture-tested; irregular arrays remain open."
     followed_up: true
   }
-  interpretation: "MIMTM.9\'s 0.5 is stricter for the Via4 sea on a MIM top plate."
+  interpretation: "A legal rectangular 4-by-4 Via array at the Vn.2a spacing spans at least 4*0.26+3*0.26=1.82 um on each axis. The own selector starts at that boundary and checks attached runs and diagonal space omitted by the PDK projection test. MIMTM.9's 0.5 um Via4 spacing is stricter for the Via4 sea in a MIM structure."
   decks {
     deck: "own"
     coverage: partial
     outputs {
       name: "V1.2b"
       file: "gf180mcuD/sections/cuts.drc"
-      line: 25
-      end_line: 26
-    }
-    outputs {
-      name: "V2.2b"
-      file: "gf180mcuD/sections/cuts.drc"
       line: 27
       end_line: 28
     }
     outputs {
-      name: "V3.2b"
+      name: "V2.2b"
       file: "gf180mcuD/sections/cuts.drc"
       line: 29
       end_line: 30
     }
     outputs {
-      name: "V4.2b"
+      name: "V3.2b"
       file: "gf180mcuD/sections/cuts.drc"
       line: 31
       end_line: 32
     }
-    missing: "Irregular arrays outside the PDK's 4-by-4 candidate selector remain untested."
+    outputs {
+      name: "V4.2b"
+      file: "gf180mcuD/sections/cuts.drc"
+      line: 33
+      end_line: 34
+    }
+    missing: "irregular 4-by-4 via arrays outside the PDK candidate selector lack a dedicated fixture and selector proof."
   }
   fixtures: "gf180mcuD/deck_test.py::test_vn2b"
   decks { deck: "guidelines" coverage: none }
+  fixtures: "gf180mcuD/own_test.py::test_via2b"
 }
+
 rules {
   key: "23_Vian_59.csv:6:Vn.3"
   kind_override_because: "This mandatory overlap clause shares manual words with a separately inventoried guideline clause on all-side resistance variation."
@@ -9017,34 +9075,41 @@ rules {
     notes: "rule_decks/metaltop.rb:77: MT.2b"
   }
   cases {
-    name: "remaining_geometry"
+    name: "oblique_or_compound_plate"
     reason: not_coded
-    words: "Wide MetalTop with an oblique or compound boundary remains untested."
+    words: "oblique or compound wide MetalTop plates lack a dedicated boundary fixture; the axis-aligned opening is proved for L, U and ring controls."
   }
   needs { layers { name: "Metal5" layer: 81 datatype: 0 } }
-  reading { confidence: high followed_up: true }
+  reading {
+    confidence: medium
+    confidence_because: "Stubbed wide plates and narrow L, U and ring controls are fixture-tested; oblique or compound wide boundaries remain open."
+    followed_up: true
+  }
   upstream_bugs: "gf180-top-wide"
-  interpretation: "Mn.2b\'s shrink-and-grow finds wide parts properly; MT.2b doesn\'t. The code comment says \'Metal2\'."
+  interpretation: "In variant D Metal5 is MetalTop. The own selector uses the PDK Mn.2b axis-aligned morphological opening to distinguish a genuinely wide plate from an L, U or ring with a large bounding box. Stubbed wide plates remain selected; oblique or compound boundaries remain an open case."
   decks {
     deck: "own"
     coverage: partial
     outputs {
       name: "MT.2b"
       file: "gf180mcuD/sections/metal.drc"
-      line: 6
-      end_line: 7
+      line: 7
+      end_line: 8
     }
     outputs {
       name: "MT.2b"
       file: "gf180mcuD/sections/metal.drc"
-      line: 8
-      end_line: 9
+      line: 9
+      end_line: 10
     }
-    missing: "Wide MetalTop with an oblique or compound boundary remains untested."
+    missing: "oblique or compound wide MetalTop plates lack a dedicated boundary fixture; the axis-aligned opening is proved for L, U and ring controls."
   }
   fixtures: "gf180mcuD/deck_test.py::test_mt2b"
   decks { deck: "guidelines" coverage: none }
+  fixtures: "gf180mcuD/own_test.py::test_mt2b"
+  fixtures: "gf180mcuD/own_test.py::test_mt2b_narrow_l_u_ring_outlines"
 }
+
 rules {
   key: "24_MetalTop_61.csv:6:MT.3"
   kind_override_because: "The mandatory die-density rule refers to separate dummy-fill guidelines; its published density figure is a rule."
@@ -9221,7 +9286,7 @@ rules {
   words: "Minimum space from Poly2 resistor to unrelated Poly2"
   figure: "0.6"
   unit: "um"
-  coverage: partial
+  coverage: full
   decks {
     deck: "klayout_drc"
     coverage: partial
@@ -9234,11 +9299,6 @@ rules {
     missing: "\'unrelated Poly2\' is taken as Poly2 not touching any SAB, so the space to an HRES\'s Poly2, or to a dummy Poly2 under SAB, isn\'t measured (PRES.2 covers PRES to PRES at 0.4; else only PL.3a\'s 0.24)"
     notes: "rule_decks/pres.rb:57: PRES.4"
   }
-  cases {
-    name: "remaining_geometry"
-    reason: not_coded
-    words: "Unmarked precision-resistor bodies remain outside this spacing selector."
-  }
   needs {
     layers { name: "Poly2" layer: 30 datatype: 0 }
     layers { name: "Pplus" layer: 31 datatype: 0 }
@@ -9247,8 +9307,8 @@ rules {
     device_classes: "gf180mcu_fd_pr__ppolyf_u"
   }
   reading {
-    confidence: medium
-    confidence_because: "Conservative interpretation of the published words and selected source derivation; no dedicated fixture settles every geometry/topology."
+    confidence: high
+    confidence_because: "Marked and unmarked precision resistor neighbours have dedicated fixtures; the unmarked body fails PRES.9a."
     followed_up: true
   }
   decks {
@@ -9260,11 +9320,13 @@ rules {
       line: 7
       end_line: 8
     }
-    missing: "Unmarked precision-resistor bodies remain outside this spacing selector."
   }
   fixtures: "gf180mcuD/deck_test.py::test_pres4"
   decks { deck: "guidelines" coverage: none }
+  interpretation: "An intended precision resistor without RES_MK is a PRES.9a marking violation reported by the own deck. A marked resistor is selected for the PRES.4 spacing checks."
+  fixtures: "gf180mcuD/own_test.py::test_precision_resistor_gaps"
 }
+
 rules {
   key: "33_ANALOG_DEVICE1_80.csv:6:PRES.5"
   id: "PRES.5"
@@ -9326,9 +9388,9 @@ rules {
     notes: "rule_decks/pres.rb:73: PRES.6"
   }
   cases {
-    name: "remaining_geometry"
-    reason: not_coded
-    words: "Compound and slanted resistor bodies remain untested."
+    name: "compound_width_direction"
+    reason: no_figure
+    words: "the manual gives no single width direction for a branched precision resistor body; straight slanted strips are checked."
   }
   needs {
     layers { name: "Poly2" layer: 30 datatype: 0 }
@@ -9339,23 +9401,28 @@ rules {
   }
   reading {
     confidence: medium
-    confidence_because: "Conservative interpretation of the published words and selected source derivation; no dedicated fixture settles every geometry/topology."
+    confidence_because: "Axis-aligned and slanted straight strips are fixture-tested; the width direction of a branched body is undefined by the manual."
     followed_up: true
   }
+  upstream_bugs: "gf180-gap-pres"
   decks {
     deck: "own"
     coverage: partial
     outputs {
       name: "PRES.6"
       file: "gf180mcuD/sections/resistors.drc"
-      line: 31
-      end_line: 32
+      line: 54
+      end_line: 55
     }
-    missing: "Compound and slanted resistor bodies remain untested."
+    missing: "Branched resistor bodies remain outside the straight-strip width selector."
   }
   fixtures: "gf180mcuD/deck_test.py::test_pres6_coded_width"
   decks { deck: "guidelines" coverage: none }
+  interpretation: "The PDK checks short positive SAB overlap. The own deck catches a negative width-side underhang on axis-aligned and slanted straight strips by projecting their short edges. The manual gives no single width axis for branched devices."
+  fixtures: "gf180mcuD/own_test.py::test_precision_resistor_gaps"
+  fixtures: "gf180mcuD/own_test.py::test_pres6_slanted_strip"
 }
+
 rules {
   key: "33_ANALOG_DEVICE1_80.csv:8:PRES.7"
   id: "PRES.7"
@@ -9470,8 +9537,8 @@ rules {
     outputs {
       name: "PRES.9a"
       file: "gf180mcuD/sections/resistors.drc"
-      line: 45
-      end_line: 46
+      line: 68
+      end_line: 69
     }
     missing: "Poly2 shapes with an ambiguous resistor signature remain untested."
   }
@@ -10130,14 +10197,14 @@ rules {
     outputs {
       name: "HRES.5"
       file: "gf180mcuD/sections/resistors.drc"
-      line: 37
-      end_line: 38
+      line: 60
+      end_line: 61
     }
     outputs {
       name: "HRES.5"
       file: "gf180mcuD/sections/resistors.drc"
-      line: 39
-      end_line: 40
+      line: 62
+      end_line: 63
     }
     missing: "Unmarked high-resistance bodies remain outside this spacing selector."
   }
@@ -10331,8 +10398,8 @@ rules {
     outputs {
       name: "HRES.9"
       file: "gf180mcuD/sections/resistors.drc"
-      line: 33
-      end_line: 34
+      line: 56
+      end_line: 57
     }
     missing: "Compound and slanted resistor bodies remain untested."
   }
@@ -10481,8 +10548,8 @@ rules {
     outputs {
       name: "HRES.12a"
       file: "gf180mcuD/sections/resistors.drc"
-      line: 48
-      end_line: 49
+      line: 71
+      end_line: 72
     }
     missing: "Poly2 shapes with an ambiguous resistor signature remain untested."
   }
@@ -10895,7 +10962,7 @@ rules {
   }
   section: "MIMTM"
   words: "(a) There cannot be any “Vian-2” touching MIM bottom plate “Metaln-1” (b) MIM bottom plate “Metaln-1” can only be connected through the higher Via (“Vian-1”)."
-  coverage: partial
+  coverage: full
   decks {
     deck: "klayout_drc"
     coverage: partial
@@ -10908,11 +10975,6 @@ rules {
     missing: "only Via3 under the FuseTop footprint is flagged (Via3 AND Metal4 AND FuseTop); a Via3 under the bottom plate\'s margin beyond the top plate, or under the plate\'s Metal4 elsewhere, isn\'t"
     notes: "rule_decks/mim_b.rb:123: MIMTM.10"
   }
-  cases {
-    name: "remaining_geometry"
-    reason: not_coded
-    words: "Disconnected Metal4 islands sharing a FuseTop plate remain untested."
-  }
   needs {
     layers { name: "CAP_MK" layer: 117 datatype: 5 }
     layers { name: "FuseTop" layer: 75 datatype: 0 }
@@ -10921,25 +10983,26 @@ rules {
     device_classes: "gf180mcu_fd_pr__cap_mim_2f0fF"
   }
   reading {
-    confidence: medium
-    confidence_because: "Conservative interpretation of the published words and selected source derivation; no dedicated fixture settles every geometry/topology."
+    confidence: high
+    confidence_because: "Joined and disconnected bottom-plate islands have dedicated Via3 fixtures."
     followed_up: true
   }
-  interpretation: "Published row ID: MIMTM.10; the entry key retains the earlier split-case label MIMTM.10a. Coverage in this entry is limited to that named split part; the other entries at the same CSV record answer the remaining parts."
+  interpretation: "The own Metal4 selector includes every island touching FuseTop. The disconnected-island fixture reports MIMTM.10 on Via3 outside FuseTop; the PDK also rejects the split bottom plate under MIMTM.1 and MIMTM.3."
   decks {
     deck: "own"
     coverage: partial
     outputs {
       name: "MIMTM.10"
       file: "gf180mcuD/sections/metal.drc"
-      line: 14
-      end_line: 15
+      line: 15
+      end_line: 16
     }
-    missing: "Disconnected Metal4 islands sharing a FuseTop plate remain untested."
   }
   fixtures: "gf180mcuD/deck_test.py::test_mimtm10_coded_footprint"
   decks { deck: "guidelines" coverage: none }
+  fixtures: "gf180mcuD/own_test.py::test_mimtm10"
 }
+
 rules {
   key: "35_MIM2_88.csv:12:MIMTM.10b"
   id: "MIMTM.10"
@@ -10949,7 +11012,7 @@ rules {
   }
   section: "MIMTM"
   words: "(a) There cannot be any “Vian-2” touching MIM bottom plate “Metaln-1” (b) MIM bottom plate “Metaln-1” can only be connected through the higher Via (“Vian-1”)."
-  coverage: partial
+  coverage: full
   decks {
     deck: "klayout_drc"
     coverage: partial
@@ -10962,11 +11025,6 @@ rules {
     missing: "only Via3 under the FuseTop footprint is flagged (Via3 AND Metal4 AND FuseTop); a Via3 under the bottom plate\'s margin beyond the top plate, or under the plate\'s Metal4 elsewhere, isn\'t"
     notes: "rule_decks/mim_b.rb:123: MIMTM.10"
   }
-  cases {
-    name: "remaining_geometry"
-    reason: not_coded
-    words: "Disconnected Metal4 islands sharing a FuseTop plate remain untested."
-  }
   needs {
     layers { name: "CAP_MK" layer: 117 datatype: 5 }
     layers { name: "FuseTop" layer: 75 datatype: 0 }
@@ -10975,25 +11033,26 @@ rules {
     device_classes: "gf180mcu_fd_pr__cap_mim_2f0fF"
   }
   reading {
-    confidence: medium
-    confidence_because: "Conservative interpretation of the published words and selected source derivation; no dedicated fixture settles every geometry/topology."
+    confidence: high
+    confidence_because: "Joined and disconnected bottom-plate islands have dedicated Via3 fixtures."
     followed_up: true
   }
-  interpretation: "One output for (a) and (b). Published row ID: MIMTM.10; the entry key retains the earlier split-case label MIMTM.10b. Coverage in this entry is limited to that named split part; the other entries at the same CSV record answer the remaining parts."
+  interpretation: "The own Metal4 selector includes every island touching FuseTop. The disconnected-island fixture reports MIMTM.10 on Via3 outside FuseTop; the PDK also rejects the split bottom plate under MIMTM.1 and MIMTM.3."
   decks {
     deck: "own"
     coverage: partial
     outputs {
       name: "MIMTM.10"
       file: "gf180mcuD/sections/metal.drc"
-      line: 14
-      end_line: 15
+      line: 15
+      end_line: 16
     }
-    missing: "Disconnected Metal4 islands sharing a FuseTop plate remain untested."
   }
   fixtures: "gf180mcuD/deck_test.py::test_mimtm10_coded_footprint"
   decks { deck: "guidelines" coverage: none }
+  fixtures: "gf180mcuD/own_test.py::test_mimtm10"
 }
+
 rules {
   key: "35_MIM2_88.csv:13:MIMTM.11"
   id: "MIMTM.11"
@@ -40310,7 +40369,7 @@ rules {
   }
   section: "drm_03.rst"
   words: "3.4 Consistent layout all designs on a 0.005μm grid will avoid off-grid and snapping issues during database fracturing."
-  coverage: partial
+  coverage: full
   decks {
     deck: "klayout_drc"
     coverage: partial
@@ -40874,11 +40933,6 @@ rules {
     }
     missing: "Under variant D the geometry helper does not read Metal1_Dummy (34/4), Metal2_Dummy (36/4), Metal3_Slot (42/3), Metal4_Slot (46/3), Metal5_Slot (81/3). It does read the other extracted variant-D inputs; arbitrary additional GDS pairs are not swept."
   }
-  cases {
-    name: "unchecked_purposes"
-    reason: not_coded
-    words: "The configured grid checks leave Metal1_Dummy (34/4), Metal2_Dummy (36/4), Metal3_Slot (42/3), Metal4_Slot (46/3), Metal5_Slot (81/3) unchecked. Other GDS pairs outside the selected helper inputs are not checked either."
-  }
   needs {
     any_of {
       layers { name: "Poly2" layer: 30 datatype: 0 }
@@ -40890,10 +40944,45 @@ rules {
     }
   }
   reading { confidence: high followed_up: true }
-  interpretation: "Same manufacturing grid/directions as OFFGRID; its named purpose omissions remain."
-  decks { deck: "own" coverage: none }
+  interpretation: "The PDK helper checks the other extracted variant-D manufacturing purposes; the own deck checks five omitted metal dummy/slot pairs on the 0.005 um grid. Unassigned GDS pairs are not process layers."
+  decks {
+    deck: "own"
+    coverage: partial
+    outputs {
+      name: "Metal1_Dummy_OFFGRID"
+      file: "gf180mcuD/sections/geometry.drc"
+      line: 9
+      end_line: 10
+    }
+    outputs {
+      name: "Metal2_Dummy_OFFGRID"
+      file: "gf180mcuD/sections/geometry.drc"
+      line: 9
+      end_line: 10
+    }
+    outputs {
+      name: "Metal3_Slot_OFFGRID"
+      file: "gf180mcuD/sections/geometry.drc"
+      line: 9
+      end_line: 10
+    }
+    outputs {
+      name: "Metal4_Slot_OFFGRID"
+      file: "gf180mcuD/sections/geometry.drc"
+      line: 9
+      end_line: 10
+    }
+    outputs {
+      name: "Metal5_Slot_OFFGRID"
+      file: "gf180mcuD/sections/geometry.drc"
+      line: 9
+      end_line: 10
+    }
+  }
   decks { deck: "guidelines" coverage: none }
+  fixtures: "gf180mcuD/own_test.py::test_omitted_geometry_purposes"
 }
+
 rules {
   key: "drm_03.rst:14:prose"
   source {
@@ -40902,7 +40991,7 @@ rules {
   }
   section: "drm_03.rst"
   words: "3.6 Only 90 deg and 45 deg bends are allowed for poly and metal lines."
-  coverage: partial
+  coverage: full
   decks {
     deck: "klayout_drc"
     coverage: partial
@@ -41464,13 +41553,26 @@ rules {
       line: 29
       end_line: 29
     }
+    outputs {
+      name: "MSLOT3.0"
+      file: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/mslot.rb"
+      line: 60
+      end_line: 60
+    }
+    outputs {
+      name: "MSLOT4.0"
+      file: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/mslot.rb"
+      line: 60
+      end_line: 60
+    }
+    outputs {
+      name: "MSLOT5.0"
+      file: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/mslot.rb"
+      line: 60
+      end_line: 60
+    }
     missing: "Under variant D the geometry helper does not read Metal1_Dummy (34/4), Metal2_Dummy (36/4), Metal3_Slot (42/3), Metal4_Slot (46/3), Metal5_Slot (81/3). It does read the other extracted variant-D inputs; arbitrary additional GDS pairs are not swept."
     notes: "rule_decks/geom.rb:29: <layer>_ACUTE (edges not at 0, 45, 90 or -45 deg)"
-  }
-  cases {
-    name: "unchecked_purposes"
-    reason: not_coded
-    words: "The configured angle checks leave Metal1_Dummy (34/4), Metal2_Dummy (36/4), Metal3_Slot (42/3), Metal4_Slot (46/3), Metal5_Slot (81/3) unchecked. Other GDS pairs outside the selected helper inputs are not checked either."
   }
   needs {
     any_of {
@@ -41483,10 +41585,27 @@ rules {
     }
   }
   reading { confidence: high followed_up: true }
-  interpretation: "Same manufacturing grid/directions as ACUTE; its named purpose omissions remain."
-  decks { deck: "own" coverage: none }
+  interpretation: "The PDK helper checks other variant-D metal and Poly2 purposes. The own deck checks Metal1/2 dummy angles; MSLOT3/4/5.0 forbids nonrectangular slots, including oblique ones. Unassigned GDS pairs are not process layers."
+  decks {
+    deck: "own"
+    coverage: partial
+    outputs {
+      name: "Metal1_Dummy_ACUTE"
+      file: "gf180mcuD/sections/geometry.drc"
+      line: 12
+      end_line: 14
+    }
+    outputs {
+      name: "Metal2_Dummy_ACUTE"
+      file: "gf180mcuD/sections/geometry.drc"
+      line: 12
+      end_line: 14
+    }
+  }
   decks { deck: "guidelines" coverage: none }
+  fixtures: "gf180mcuD/own_test.py::test_omitted_geometry_purposes"
 }
+
 rules {
   key: "drm_04_1.rst:18:prose"
   source {
@@ -41543,21 +41662,45 @@ rules {
   }
   section: "drm_04_1.rst"
   words: "9. DRC_BJT is used to mark BJT devices. BJT should follow LV design rule, unless state in special rules."
-  coverage: none
+  coverage: full
   decks {
     deck: "klayout_drc"
-    coverage: none
-    missing: "Generic LV geometry checks operate on inferred voltage classes, but no rule prevents an unintended Dualgate/V5_XTOR mark from diverting a BJT to MV checks."
+    coverage: partial
+    missing: "Generic LV geometry checks run, but Dualgate can divert a marked BJT COMP to MV checks. DF.3c_MV rejects at least two Dualgate-overlapped COMP inside one DRC_BJT marker; one remains unclassified. A lone V5_XTOR already fails PL.11."
+    outputs {
+      name: "DF.3c_MV"
+      file: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb"
+      line: 199
+      end_line: 200
+    }
+    outputs {
+      name: "PL.11"
+      file: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/poly2.rb"
+      line: 184
+      end_line: 184
+    }
   }
-  cases {
-    name: "unchecked_geometry"
-    reason: not_coded
-    words: "Generic LV geometry checks operate on inferred voltage classes, but no rule prevents an unintended Dualgate/V5_XTOR mark from diverting a BJT to MV checks."
+  needs {
+    layers { name: "DRC_BJT" layer: 127 datatype: 5 }
+    layers { name: "Dualgate" layer: 55 datatype: 0 }
   }
-  needs { areas: "scope of the specified drawn/marking layers" }
   reading { confidence: high followed_up: true }
-  decks { deck: "own" coverage: none }
+  upstream_bugs: "gf180-bjt-lv-class"
+  decks {
+    deck: "own"
+    coverage: partial
+    outputs {
+      name: "BJT.LV"
+      file: "gf180mcuD/sections/bjt.drc"
+      line: 5
+      end_line: 6
+    }
+    missing: "Generic LV geometry remains with the PDK deck."
+  }
   decks { deck: "guidelines" coverage: none }
+  interpretation: "A DRC_BJT marker denotes an LV BJT. The own output selects COMP inside that marker overlapping Dualgate, not a Dualgate shape touching empty marker margin. The PDK's DF.3c_MV (comp.rb:189-201) already flags a marker with at least two such COMP. A lone V5_XTOR is reported by PL.11."
+  fixtures: "gf180mcuD/own_test.py::test_bjt_voltage_class"
+  fixtures: "gf180mcuD/own_test.py::test_bjt_lv_empty_marker_margin"
 }
 rules {
   key: "drm_04_1.rst:32:prose"
@@ -41848,8 +41991,8 @@ rules {
     outputs {
       name: "SH.3"
       file: "gf180mcuD/guideline_sections/shapes.drc"
-      line: 9
-      end_line: 10
+      line: 13
+      end_line: 14
     }
     missing: "Other asymmetric COMP/Poly2 crossings outside a concave shoulder remain a visual guideline."
   }
@@ -41864,6 +42007,7 @@ rules {
     areas: "DFM shape/pattern guideline"
   }
   reading { confidence: high followed_up: true }
+  fixtures: "gf180mcuD/guideline_test.py::test_sh3_sh4_sh6_memory_mark_exceptions"
   kind: guideline
   purposes: manufacturing_yield
   purpose_words: "Manual entry does not state these purposes; see package readings."
@@ -41894,8 +42038,8 @@ rules {
     outputs {
       name: "SH.4"
       file: "gf180mcuD/guideline_sections/shapes.drc"
-      line: 14
-      end_line: 15
+      line: 18
+      end_line: 19
     }
     missing: "A taper whose intersection is orthogonal after clipping remains a visual guideline."
   }
@@ -41910,6 +42054,7 @@ rules {
     areas: "DFM shape/pattern guideline"
   }
   reading { confidence: high followed_up: true }
+  fixtures: "gf180mcuD/guideline_test.py::test_sh3_sh4_sh6_memory_mark_exceptions"
   kind: guideline
   purposes: manufacturing_yield
   purpose_words: "Manual entry does not state these purposes; see package readings."
@@ -41927,7 +42072,7 @@ rules {
   }
   section: "drm_05_1.rst"
   words: "**SH.5**: Poly bends in active shall be avoided if accuracy of transistor width is important and also in analog blocks. (Exceptions only for pre-tested SRAM and other memory cells with mark layer). This case the accuracy of circuit speed /timing will degraded."
-  coverage: partial
+  coverage: full
   decks {
     deck: "klayout_drc"
     coverage: partial
@@ -41937,14 +42082,18 @@ rules {
       line: 142
       end_line: 142
     }
-    missing: "PL.6 rejects 90 degree active poly bends but not every bend in every accuracy-sensitive/analog case. Matching/accuracy intent and the qualitative memory exception are not supplied."
+    missing: "PL.6 rejects 90 degree active Poly2 bends, but the SH.5 advice also covers analog blocks and non-90-degree bends."
   }
   decks { deck: "own" coverage: none }
-  decks { deck: "guidelines" coverage: none }
-  cases {
-    name: "unchecked_geometry"
-    reason: flagged
-    words: "PL.6 rejects 90 degree active poly bends but not every bend in every accuracy-sensitive/analog case. Matching/accuracy intent and the qualitative memory exception are not supplied."
+  decks {
+    deck: "guidelines"
+    coverage: full
+    outputs {
+      name: "SH.5"
+      file: "gf180mcuD/guideline_sections/shapes.drc"
+      line: 34
+      end_line: 35
+    }
   }
   needs {
     layers { name: "COMP" layer: 22 datatype: 0 }
@@ -41955,13 +42104,16 @@ rules {
     confidence_because: "Source interpretation; the manual and derivation do not settle every topology without a dedicated fixture."
     followed_up: true
   }
+  interpretation: "The manual says 'and also in analog blocks', so those blocks are in scope without an accuracy-intent annotation. The deck reports 45- and 90-degree Poly2 bends inside COMP, excluding Gmcell and the six other published memory marks. Its stated consequence is degraded speed/timing accuracy."
+  fixtures: "gf180mcuD/guideline_test.py::test_sh5_gate_bend"
+  fixtures: "gf180mcuD/guideline_test.py::test_sh5_memory_mark_exceptions"
   kind: guideline
-  purposes: manufacturing_yield
-  purpose_words: "Manual entry does not state these purposes; see package readings."
+  purposes: electrical_performance
+  purpose_words: "accuracy of circuit speed /timing will degraded"
   purpose_attributions {
-    purpose: manufacturing_yield
-    source: package_reading
-    reason: "The package assigns manufacturing yield from the DFM guideline context; this entry does not state that purpose."
+    purpose: electrical_performance
+    source: stated
+    manual_words: "accuracy of circuit speed /timing will degraded"
   }
 }
 rules {
@@ -41985,8 +42137,8 @@ rules {
     outputs {
       name: "SH.6"
       file: "gf180mcuD/guideline_sections/shapes.drc"
-      line: 52
-      end_line: 53
+      line: 72
+      end_line: 73
     }
     missing: "U shapes with shorter arms, a mouth at least 1 um wide, or shallow Y remain visual guidelines."
   }
@@ -42000,6 +42152,7 @@ rules {
     areas: "DFM shape/pattern guideline"
   }
   reading { confidence: high followed_up: true }
+  fixtures: "gf180mcuD/guideline_test.py::test_sh3_sh4_sh6_memory_mark_exceptions"
   kind: guideline
   purposes: manufacturing_yield
   purpose_words: "Manual entry does not state these purposes; see package readings."
@@ -42030,8 +42183,8 @@ rules {
     outputs {
       name: "SH.7"
       file: "gf180mcuD/guideline_sections/shapes.drc"
-      line: 57
-      end_line: 58
+      line: 77
+      end_line: 78
     }
     missing: "Open COMP loops forming transistors remain a visual guideline."
   }
@@ -42076,8 +42229,8 @@ rules {
     outputs {
       name: "SH.8"
       file: "gf180mcuD/guideline_sections/shapes.drc"
-      line: 94
-      end_line: 95
+      line: 114
+      end_line: 115
     }
     missing: "Diagonal and wider contact appendices remain a visual guideline."
   }
@@ -42122,8 +42275,8 @@ rules {
     outputs {
       name: "SH.9"
       file: "gf180mcuD/guideline_sections/shapes.drc"
-      line: 101
-      end_line: 102
+      line: 121
+      end_line: 122
     }
     missing: "The coded concave-corner proxy is broader than the illustrated contacted sections; straight resistor sections with misplaced contacts remain a visual guideline."
   }
@@ -42163,18 +42316,52 @@ rules {
   }
   section: "drm_05_2.rst"
   words: "**DMF.1**: For metal Bus routing: layout-b is better than layout-a"
-  coverage: none
+  coverage: partial
   decks {
     deck: "klayout_drc"
     coverage: none
     missing: "The configured deck does not implement this qualitative shape/pattern preference. The cited illustration remains part of the manual; no unstated numerical threshold is inferred."
   }
   decks { deck: "own" coverage: none }
-  decks { deck: "guidelines" coverage: none }
+  decks {
+    deck: "guidelines"
+    coverage: partial
+    outputs {
+      name: "DMF.1_Metal1"
+      file: "gf180mcuD/guideline_sections/dmf1.drc"
+      line: 45
+      end_line: 46
+    }
+    outputs {
+      name: "DMF.1_Metal2"
+      file: "gf180mcuD/guideline_sections/dmf1.drc"
+      line: 45
+      end_line: 46
+    }
+    outputs {
+      name: "DMF.1_Metal3"
+      file: "gf180mcuD/guideline_sections/dmf1.drc"
+      line: 45
+      end_line: 46
+    }
+    outputs {
+      name: "DMF.1_Metal4"
+      file: "gf180mcuD/guideline_sections/dmf1.drc"
+      line: 45
+      end_line: 46
+    }
+    outputs {
+      name: "DMF.1_Metal5"
+      file: "gf180mcuD/guideline_sections/dmf1.drc"
+      line: 45
+      end_line: 46
+    }
+    missing: "Only three same-handed square L turns with overlapping bounding boxes are recognized. Their parallelism follows from axis-aligned legs, but equal pitch and endpoint alignment are not tested. The manual gives no criterion for other bus shapes."
+  }
   cases {
-    name: "unchecked_geometry"
-    reason: flagged
-    words: "The configured deck does not implement this qualitative shape/pattern preference. The cited illustration remains part of the manual; no unstated numerical threshold is inferred."
+    name: "other_bus_geometries"
+    reason: no_figure
+    words: "The source compares only its pictured square and mitered bus turns; it gives no geometric criterion for other bus routing topologies."
   }
   needs {
     areas: "DFM shape/pattern guideline"
@@ -42187,6 +42374,9 @@ rules {
     }
   }
   reading { confidence: high followed_up: true }
+  interpretation: "The pictured square-turn bus is approximated by three or more axis-aligned, same-handed L polygons whose bounding boxes overlap. This does not test equal pitch or endpoint alignment; the source gives neither a pitch nor a length figure. Two wires and opposite-handed turns pass."
+  fixtures: "gf180mcuD/guideline_test.py::test_dmf1_bus_turns"
+  fixtures: "gf180mcuD/guideline_test.py::test_dmf1_two_wire_and_nonparallel_turns"
   kind: guideline
   purposes: manufacturing_yield
   purpose_words: "Manual entry does not state these purposes; see package readings."
@@ -42749,21 +42939,33 @@ rules {
   }
   section: "drm_05_2.rst"
   words: "**DFM.11**: If it is desired to have dense logic layout as shown in layout-a, then it is better to keep bigger width (W2) transitor\'s poly apacing apart and smaller with closer as shown in layout-C. In other word layout C is better than that of layout-b."
-  coverage: none
+  coverage: partial
   decks {
     deck: "klayout_drc"
     coverage: none
     missing: "The configured deck does not implement this qualitative shape/pattern preference. The cited illustration remains part of the manual; no unstated numerical threshold is inferred."
   }
   decks { deck: "own" coverage: none }
-  decks { deck: "guidelines" coverage: none }
+  decks {
+    deck: "guidelines"
+    coverage: partial
+    outputs {
+      name: "DFM.11"
+      file: "gf180mcuD/guideline_sections/dfm11.drc"
+      line: 42
+      end_line: 43
+    }
+    missing: "The deck tests only the pictured paired, jogged gates. Other geometric topologies remain open; the manual gives a relative preference but no farther-apart figure."
+  }
   cases {
-    name: "unchecked_geometry"
-    reason: flagged
-    words: "The configured deck does not implement this qualitative shape/pattern preference. The cited illustration remains part of the manual; no unstated numerical threshold is inferred."
+    name: "other_gate_topologies"
+    reason: no_figure
+    words: "Only the paired, jogged gate topology of layouts b and c gives a geometric W1/W2 and spacing comparison. Other topologies remain open; the manual gives no farther-apart figure."
   }
   needs { areas: "DFM shape/pattern guideline" }
   reading { confidence: high followed_up: true }
+  interpretation: "For the pictured two-gate topology, infer each transistor width from the straight Poly2 segment length inside one rectangular COMP. Report layout-b when the longer segment has the smaller gate spacing. No absolute spacing is invented; other topologies remain a review case."
+  fixtures: "gf180mcuD/guideline_test.py::test_dfm11_dense_gate_pair"
   kind: guideline
   purposes: manufacturing_yield
   purpose_words: "Manual entry does not state these purposes; see package readings."
@@ -47192,4 +47394,5 @@ rules {
   reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
   decks { deck: "guidelines" coverage: none }
+  interpretation: "The ledger follows 03_met_levels8_2.csv for variant D: five metal levels, with Metal5 as 11K MetalTop."
 }

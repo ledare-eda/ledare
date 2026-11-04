@@ -654,11 +654,28 @@ bugs {
   }
   rule: "SB.9"
   rule_text: "Salicide block extension beyond unsalicided Poly2: 0.22 um."
-  finding: "Converting error edge pairs with polygons() and no enlargement drops errors of zero distance, including zero extension. PRES.6 and HRES.9 can catch those cases."
+  finding: "Converting error edge pairs with polygons() and no enlargement drops zero-distance SB.9 errors. LRES.6, PRES.6 and HRES.9 catch some resistor cases. The same conversion loses SB.7 coincident edges (gf180-sab-zero-edge)."
   code_location: "sb9_l1: polygons() conversion"
   confidence: confirmed_by_source
   status: not_reported
   deck_outputs: "SB.9"
+}
+bugs {
+  id: "gf180-sab-zero-edge"
+  pdk: "gf180mcuD"
+  deck: "gf180mcu.drc"
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/sab.rb"
+    sha256: "b2bb0b46c9188fae59a44c7cda468db8f16b16b1b77cad309d429241ea5c2d36"
+  }
+  rule: "SB.7"
+  rule_text: "COMP extension beyond related SAB: 0.22 um."
+  finding: "SB.7 converts error edge pairs with polygons() and no enlargement, dropping a coincident COMP/SAB edge; SB.6 reports that overlap geometry. SB.11's overlap() has no edge pair at zero overlap; SB.3 reports SAB abutting an unrelated COMP. The SB.9 zero-distance loss has the same polygons() root cause (gf180-zero-distance)."
+  code_location: "sb7_l1: polygons() conversion"
+  confidence: reproduced
+  reproducer: "//ic/drc/gf180mcuD:own_test --test_arg=OwnTest.test_sb7_zero_edge --test_arg=OwnTest.test_sb11_overlap"
+  status: not_reported
+  deck_outputs: "SB.7"
 }
 bugs {
   id: "gf180-top-wide"
@@ -1002,6 +1019,49 @@ bugs {
   status: not_reported
   deck_outputs: "BJT.1"
   deck_outputs: "LVS_BJT.1"
+}
+bugs {
+  id: "gf180-bjt-lv-class"
+  pdk: "gf180mcuD"
+  deck: "gf180mcu.drc"
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb"
+    sha256: "97030747eb619ac41c0294e389a5576a3a109ab007c9c60779b65ff9397ea232"
+  }
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/poly2.rb"
+    sha256: "98872935f83315cce2b59539594aee401f7f1e12e23ad7940cdb8d455cde3891"
+  }
+  rule: "drm_04_1.rst:28"
+  rule_text: "BJT should follow LV design rule, unless state in special rules."
+  finding: "Generic geometry selectors exclude Dualgate-overlapped COMP from LV checks and send them to MV checks even inside DRC_BJT. DF.3c_MV already flags the MV COMP when a DRC_BJT marker contains at least two such COMP; one MV COMP remains the gap checked by the package."
+  code_location: "comp.rb:125,142,189-201; poly2.rb: voltage-class selectors"
+  confidence: reproduced
+  reproducer: "//ic/drc/gf180mcuD:own_test --test_arg=OwnTest.test_bjt_voltage_class"
+  status: not_reported
+}
+bugs {
+  id: "gf180-np10-pp10-outside"
+  pdk: "gf180mcuD"
+  deck: "gf180mcu.drc"
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/nplus.rb"
+    sha256: "e848b12c408a32acb5aafbcd605f4d6a13f3efc496a18f2045f17bbd5aa91514"
+  }
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/pplus.rb"
+    sha256: "0cb0ea019125c68bf514c1c3a2c79ff87c87e8d740b695066bad6955e4444f7c"
+  }
+  rule: "NP.10; PP.10"
+  rule_text: "Overlap of unsalicided COMP: 0.18 um."
+  finding: "NP.10 and PP.10 use enclosing() alone, unlike NP.9 and PP.9, which also report an unsalicided Poly2 outside its matching implant. That output inconsistency has no demonstrated mandatory coverage gap: DF.12 rejects COMP outside both implants, while COMP covered by the opposite implant is a different polarity. Both topologies have fixtures."
+  code_location: "nplus.rb:232-244; pplus.rb:230-242; comp.rb:553"
+  confidence: reproduced
+  reproducer: "//ic/drc/gf180mcuD:deck_test --test_arg=DeckTest.test_np10_pp10_uncovered_comp_edge"
+  status: not_reported
+  deck_outputs: "NP.10"
+  deck_outputs: "PP.10"
+  deck_outputs: "DF.12"
 }
 bugs {
   id: "gf180-efuse-dimensions"

@@ -1,20 +1,22 @@
 # Proposal: a DRC package of its own, its decks tested rule by rule
 
-Status: D0, D1, D2, D3 (!383) and D6 are built for Ledare's
-drawable features. D1's AGENTS.md guidance is in !375.
-D4 is partial. D5's fixtures cover drawn-layer rules except
-SKY130's x.2 seventh record (`p018-x_dotdash.csv:7`) and x.2a
-(`p018-x_dotdash.csv:8`), which have none on main. By decision 5,
-fixtures for layers no block draws wait. D7 is partial: G1's
-compound COMP polygons, G14's SH.3, SH.4, SH.6 to SH.9
-and DMF.5 line-width check, G26's farther channels and row continuity, and
-DFM.11 remain; G3's check and G16's stated areas, which read a block's
-statement, are Ledare's now (decision 4). D8 is deferred, by the user's
-decision below: 112 source-reading findings are recorded, none sent
-upstream. Of them, 38 are reproduced, 58 confirmed by source, 15
-interpretations and one medium confidence. The !369 to !374 integration
-chain is merged: pinned sources and completeness test, visibility, Ledare
-DRC using the package, the rules index, docs and guideline sign-off.
+Status: D0, D1, D2, D3 (!383), D4 (!384) and D6 are built for Ledare's
+drawable features. D1's AGENTS.md guidance is in !375. D4's remaining
+geometric cases belong to D9; its shape guidance belongs to G14, with
+DFM.11's spacing figure in G13. D5's fixtures cover drawn-layer rules
+except SKY130's x.2 seventh record (`p018-x_dotdash.csv:7`); !383 added
+x.2a and other x.2, x.3 and x.3a fixtures. By decision 5, fixtures for
+layers no block draws wait. D7 is partial: G1's compound COMP polygons,
+G14's SH.3, SH.4, SH.6 to SH.9, DMF.1's other bus geometries, DMF.5's
+line-width check and DFM.11's other gate topologies remain, as do G26's
+farther channels and row continuity. G3's check and G16's stated areas,
+which read a block's statement, are Ledare's now (decision 4). D8 is
+deferred by the user's decision below: 112 source-reading findings are
+recorded, none sent upstream. Of them, 38 are reproduced, 58 confirmed by
+source, 15 interpretations and one medium confidence. The !369 to !374
+integration chain is merged: pinned sources and completeness test,
+visibility, Ledare DRC using the package, the rules index, docs and
+guideline sign-off.
 
 The 22 sky130A index cases once marked `not_yet: "D3"` are answered.
 The RF device and UHV diode classes remain uncoded PDK cases because
@@ -23,11 +25,9 @@ Ledare owns the remaining class-aware rpm.1b answer in G27; its
 constructor fixes the width and LVS checks the extracted class. D9
 owns n/psd.9's geometric die-ring exemption. D11 owns the missing
 extended-drain source class prerequisites for four errors.csv cases.
-The index still names 22 gf180mcuD cases `not_yet: "D4"`: DF.11, PL.6,
-NP.10, PP.10, SB.5a,
-SB.6, SB.7, SB.9, SB.11, CO.2b, Vn.2b, MT.2b, PRES.4, PRES.6,
-MIMTM.10a/b, and the prose rules drm_03.rst:10 and :14,
-drm_04_1.rst:28, drm_05_1.rst:34, and drm_05_2.rst:4 and :81.
+The 22 gf180mcuD index cases once marked `not_yet: "D4"` are
+answered. The ledger keeps named partial geometries for D9 and
+shape guidance for G14; DFM.11's spacing figure belongs to G13.
 
 D9, D10 and D11 are new, from the sort of the rows that the index answered
 unchecked ([The rows answered unchecked](#the-rows-answered-unchecked)).
@@ -68,6 +68,14 @@ We read these as the proposal's scope:
   a simulation, an extraction or a statement of Ledare's, is Ledare's, a
   step of pdk_rules.md: [Decisions](#decisions), 3, as revised.
 - D8 waits.
+
+D4's remaining gf180mcuD cases are built in !384: the rule-gap deck, three
+guideline outputs, fixtures, ledger and index answers. The ledger keeps
+partial the special-device boundaries of PL.6 and SB.9, irregular CO.2b
+and Vn.2b arrays, oblique or compound MT.2b plates, and branched PRES.6
+bodies. D9 owns those remaining rule geometries. G14 owns DMF.1's other
+bus topologies and DFM.11's other gate topologies; G13 owns Ledare's
+farther-apart DFM.11 figure.
 
 The user's 2026-11-03 guideline direction supersedes draft !361's DMF.5
 gating-rule approach; !361 is closed. !366 built separate guideline decks,
@@ -1367,9 +1375,9 @@ answered unchecked; D11 follows D3 and D4.
    layers (a device's W and L by the class that its circuit names is
    pdk_rules.md's G27, by decision 3). x.22 stays `not_coded` in the
    ledger, which pdk_rules.md's index answers by `Layout.finish`.
-4. **D4, GF180MCU's** (one): its deck of the package's own, with the 25
-   cases that GF's deck misses, each with its index row's `not_yet`
-   removed.
+4. **D4, GF180MCU's** (built): its own deck and guideline sections
+   answer the remaining cases in the index, with tested geometry or
+   a named partial remainder. No D4 `not_yet` answer remains.
 5. **D5, a fixture for every rule that the ledger says a PDK's deck
    checks, of those that apply to what Ledare draws** (three or four):
    about 240 rules, two fixtures each; a rule whose fixture a deck misses

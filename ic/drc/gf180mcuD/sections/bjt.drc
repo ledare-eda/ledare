@@ -1,0 +1,6 @@
+# The manual makes DRC_BJT a low-voltage device marker unless a special
+# BJT rule says otherwise. The PDK derives voltage classes from these
+# two marks, but only Dualgate selects the MV geometry. A stray V5_XTOR
+# with no Dualgate already fails the PDK's PL.11.
+(comp & drc_bjt & dualgate).output(
+  "BJT.LV", "BJT.LV, the package's coding: COMP in DRC_BJT overlaps Dualgate; the manual requires LV rules unless a special BJT rule says otherwise")

@@ -77,6 +77,81 @@ class GuidelineTest(unittest.TestCase):
                 f.box(cell, "res_mk", (0, 0, width, 3))
                 self.assert_finding(cell, name, broken)
 
+    def test_sh5_gate_bend(self) -> None:
+        """The pictured 45 degree bend is found inside active only."""
+        result = self.report(f.accuracy_gate(True))
+        found = {rule.name for rule in result.decks[0].rules if rule.violations}
+        self.assertEqual(found, {"SH.4", "SH.5"})
+        rule = next(rule for rule in result.decks[0].rules if rule.name == "SH.5")
+        self.assertEqual(rule.kind, rules_pb2.guideline)
+        self.assertTrue(rule.purposes)
+        self.assert_finding(f.accuracy_gate(False), "SH.5", False)
+        self.assert_finding(f.accuracy_gate(True, memory=True), "SH.5", False)
+        self.assert_finding(f.accuracy_gate(True, bend_outside=True), "SH.5", False)
+
+    def test_sh5_memory_mark_exceptions(self) -> None:
+        """Each memory mark exempts the same bend flagged without a mark."""
+        result = self.report(f.accuracy_gate(True))
+        rule = next(item for item in result.decks[0].rules if item.name == "SH.5")
+        self.assertTrue(rule.violations)
+        for mark in (
+            "otp_mk",
+            "mtpmark",
+            "neo_ee_mk",
+            "efuse_mk",
+            "ymtp_mk",
+            "mcell_feol_mk",
+        ):
+            with self.subTest(mark=mark):
+                self.assert_finding(
+                    f.accuracy_gate(True, memory=True, memory_mark=mark),
+                    "SH.5",
+                    False,
+                )
+
+    def test_sh3_sh4_sh6_memory_mark_exceptions(self) -> None:
+        """Every named memory mark exempts the SH.3/4/6 patterns."""
+        for mark in (
+            "otp_mk",
+            "mtpmark",
+            "neo_ee_mk",
+            "efuse_mk",
+            "ymtp_mk",
+            "mcell_feol_mk",
+        ):
+            for rule in ("SH.3", "SH.4", "SH.6"):
+                cell = f.comp_u(0.995) if rule == "SH.6" else f.shape_guideline(rule)
+                bounds = cell.bounding_box()
+                assert bounds is not None
+                (x0, y0), (x1, y1) = bounds
+                f.box(cell, mark, (x0 - 1, y0 - 1, x1 + 1, y1 + 1))
+                self.assert_finding(cell, rule, False)
+
+    def test_dmf1_bus_turns(self) -> None:
+        """Each metal's three square bus turns differ from mitered turns."""
+        for level in range(1, 6):
+            name = f"DMF.1_Metal{level}"
+            self.assert_finding(f.bus_turns(level, True), name, True)
+            self.assert_finding(f.bus_turns(level, False), name, False)
+            self.assert_finding(f.bus_turns(level, True, count=1), name, False)
+
+    def test_dmf1_two_wire_and_nonparallel_turns(self) -> None:
+        """Two wires and an opposite-handed L do not form the proxy bus."""
+        for level in range(1, 6):
+            name = f"DMF.1_Metal{level}"
+            self.assert_finding(f.bus_turns(level, True), name, True)
+            self.assert_finding(f.bus_turns(level, True, count=2), name, False)
+            self.assert_finding(f.bus_turns(level, True, nonparallel=True), name, False)
+
+    def test_dfm11_dense_gate_pair(self) -> None:
+        """The pictured wider/closer choice differs from the better one."""
+        for wrong in (True, False):
+            result = self.report(f.dense_gate_pair(wrong))
+            rule = next(item for item in result.decks[0].rules if item.name == "DFM.11")
+            self.assertEqual(bool(rule.violations), wrong)
+            self.assertEqual(rule.kind, rules_pb2.guideline)
+            self.assertTrue(rule.purposes)
+
     def test_esd_gate_dimensions(self) -> None:
         for implant, hv, length_id, length in (
             ("nplus", False, "LVESD.3(a)", 0.300),

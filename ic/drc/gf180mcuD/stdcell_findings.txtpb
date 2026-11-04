@@ -7803,8 +7803,9 @@ cells {
   top_cell: "gf180mcu_fd_sc_mcu7t5v0__endcap"
   findings {
     rule: "PP.5dii"
-    explanation: "Pplus extends 0.08 um beyond COMP within 0.43 um of Nwell; the literal PP.5d.II case asks for 0.16 um."
+    explanation: "PP.5dii, the package\'s coding: Pplus edge within 0.43 um of Nwell needs 0.160 um COMP extension"
     markers: "edge-pair: (0.28,1.36;0.8,1.36)/(0.28,1.28;0.8,1.28)"
+    deck: "own"
   }
   findings {
     rule: "CO.6iii"
@@ -8218,8 +8219,9 @@ cells {
   top_cell: "gf180mcu_fd_sc_mcu7t5v0__filltie"
   findings {
     rule: "PP.5dii"
-    explanation: "Pplus extends 0.08 um beyond COMP within 0.43 um of Nwell; the literal PP.5d.II case asks for 0.16 um."
+    explanation: "PP.5dii, the package\'s coding: Pplus edge within 0.43 um of Nwell needs 0.160 um COMP extension"
     markers: "edge-pair: (0.28,1.36;0.84,1.36)/(0.28,1.28;0.84,1.28)"
+    deck: "own"
   }
   findings {
     rule: "CO.6iii"
@@ -25048,8 +25050,9 @@ cells {
   top_cell: "gf180mcu_fd_sc_mcu9t5v0__filltie"
   findings {
     rule: "PP.5dii"
-    explanation: "Pplus extends 0.08 um beyond COMP within 0.43 um of Nwell; the literal PP.5d.II case asks for 0.16 um."
+    explanation: "PP.5dii, the package\'s coding: Pplus edge within 0.43 um of Nwell needs 0.160 um COMP extension"
     markers: "edge-pair: (0.36,1.865;0.72,1.865)/(0.36,1.785;0.72,1.785)"
+    deck: "own"
   }
   findings {
     rule: "CO.6iii"

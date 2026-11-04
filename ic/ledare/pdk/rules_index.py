@@ -240,6 +240,7 @@ def _whole(
     names: set[str],
     pairs: set[tuple[int, int]],
     classes: set[str],
+    steps: set[str],
     needs: drc.Needs | None = None,
 ) -> None:
     kind = whole.WhichOneof("answer")
@@ -248,6 +249,14 @@ def _whole(
         _absent(whole.absent, label, names, pairs, classes, needs)
     else:
         _require(bool(getattr(whole, kind)), f"{label}: empty {kind} answer")
+    if kind == "unchecked":
+        # A whole answer cannot also record not_yet or later_steps.
+        named = sorted(set(re.findall(r"\b[GD]\d+\b", whole.unchecked)) & steps)
+        _require(
+            not named,
+            f"{label}: unchecked answer names step {', '.join(named)}; "
+            "use not_yet or later_steps",
+        )
 
 
 def _reference(
@@ -386,6 +395,7 @@ def validate(
     _require(len(entries) == len(ledger.rules), "duplicate ledger source key")
     steps = {step.id: step for step in steps_file.steps}
     _require(len(steps) == len(steps_file.steps), "duplicate step")
+    step_ids = set(steps)
     for step in steps_file.steps:
         _require(step.id and step.work and step.owner, "incomplete step")
         for part in step.built_parts:
@@ -434,7 +444,7 @@ def validate(
                     f"{label}: built check {case.not_yet} is stale",
                 )
             else:
-                _whole(case.whole, label, names, pairs, classes, rule.needs)
+                _whole(case.whole, label, names, pairs, classes, step_ids, rule.needs)
             continue
         label = row.id
         _require(label, "empty guidance ID")
@@ -497,6 +507,7 @@ def validate(
                 names,
                 pairs,
                 classes,
+                step_ids,
                 source.needs if source is not None else None,
             )
         if source is None or source.kind != drc.guideline:
