@@ -906,9 +906,10 @@ py_binary(
 [
     py_test(
         name = library + "_test",
-        # HD's 442 physical tops take about 45 seconds on one thread, within
-        # Bazel's medium timeout; PR's much larger library needs large.
-        size = "medium" if library == "sky130_fd_sc_hd" else "large",
+        # HD's 442 physical tops took 190 to 317 seconds under the full
+        # suite's load, past Bazel's medium timeout of 300; PR's much
+        # larger library needs large too.
+        size = "large",
         srcs = ["library_test.py"],
         args = [
             library,
