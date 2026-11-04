@@ -6,6 +6,20 @@ history.
 
 ## Functionality gaps
 
+- **The symmetry test doesn't compare mirror images' junctions** (!386).
+  It compares the wiring's capacitances and resistances through the
+  mirror map, not the devices' source and drain areas and perimeters,
+  which Magic computes and the models turn into junction capacitance. So
+  when Magic gave the StrongARM's tied dummy switches one side's
+  diffusion each, a different side in each half, `outp` with 0.22 µm²
+  more junction than `outn` on gf180mcuD, the symmetry test passed, and
+  only the post-layout spec found the 7.1 mV systematic offset that it
+  gave, after layout and simulation, in its systematic offset test's 30
+  conditions. *Proposal:* compare the junction area and perimeter on
+  each node with its mirror node's, as a pair's parasitics are compared
+  (not a device's `as` with its image's: a symmetric device's source and
+  drain are labels), so that an extraction or a layout that loads one
+  side's junctions more fails where the asymmetry is, before the spec.
 - **The electromigration mesh's figures move by up to 2.7 % when halved**
   (!330). Halved, the bounds move 14 of today's 473 worst figures at 0.1
   of their limit or more by more than 1 %, 12 of them up, so that the

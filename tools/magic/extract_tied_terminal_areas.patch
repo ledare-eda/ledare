@@ -1,0 +1,278 @@
+Extraction gives each side of a transistor whose source and drain are on
+one net its own terminal, with that side's diffusion, the left or bottom
+side first.
+
+A MOSFET's source and drain are one terminal type, so extract finds its
+diffusion terminals by node (extTransPerimFunc): a transistor whose
+source and drain are on one node, such as a dummy switch's, has a single
+terminal, beside the gate on two opposite sides.  Its area and perimeter
+were taken from the diffusion around the terminal's lowest tile, one side
+alone, and the missing second terminal was given none, so the device was
+written with one side's share of the diffusion as its drain's and none as
+its source's (as=0 ps=0).  Which side was counted depended on where the
+lowest tile was, so mirror images of a layout had their nets' junctions
+counted differently.
+
+Now each terminal's edges are recorded by the side of the gate that they
+are on, and a MOSFET's single terminal beside the gate on two opposite
+sides, left and right or bottom and top, is split into one for each side,
+each with its own edges, traversal vector and diffusion, whose area and
+perimeter are found and shared with the devices beside it as any
+terminal's are.  The left or bottom side's terminal is written first, and
+the split device's terminals aren't sorted by position, as extresist
+takes the first as the source, the left or bottom side's node
+(extresist_tied_terminals.patch).  A terminal on more sides (an annular
+device's), one whose two sides one diffusion joins round the gate's end,
+whose split would count that diffusion twice, and a device with its
+terminals on different nodes are unchanged.
+
+diff -ruN a/extract/ExtBasic.c b/extract/ExtBasic.c
+--- a/extract/ExtBasic.c
++++ b/extract/ExtBasic.c
+@@ -120,6 +120,21 @@
+     int		 tr_perim;		/* Total perimeter */
+     int		 tr_plane;		/* Plane of device */
+     TermTilePos  tr_termpos[MAXSD];	/* lowest tile connecting to term */
++    int		 tr_termdirs[MAXSD];	/* Directions (BD_*) of the edges of
++					 * each diff terminal, for splitting
++					 * one beside the gate on two opposite
++					 * sides (extSplitTiedTerminal).
++					 */
++    int		 tr_termsidelen[MAXSD][2];  /* Its edges' length on the
++					 * gate's low (left or bottom) and
++					 * high (right or top) side.
++					 */
++    Point	 tr_termsidevec[MAXSD][2];  /* Its traversal vector on each */
++    TermTilePos  tr_termsidepos[MAXSD][2];  /* Its lowest tile on each */
++    bool	 tr_split;		/* Whether extSplitTiedTerminal split
++					 * the terminal, left or bottom side
++					 * first, which no sort reorders.
++					 */
+ } extTransRec;
+ 
+ typedef struct LB1
+@@ -151,6 +166,8 @@
+ int extTransFindSubs();
+ int extTransFindId();
+ void extTermAPFunc();
++void extSplitTiedTerminal();
++void extFindSideFunc();
+ 
+ int extAnnularTileFunc(Tile *, TileType, int, FindRegion *);	/* UNUSED */
+ int extResistorTileFunc(Tile *, TileType, int, FindRegion *);	/* UNUSED */
+@@ -2292,7 +2309,7 @@
+     LabelList *ll;
+     TileType t;
+     char *subsName;
+-    int nsd, length, width, n, i, ntiles, corners, tn, rc, termcount;
++    int nsd, length, width, n, i, j, ntiles, corners, tn, rc, termcount;
+     double dres, dcap;
+     char mesg[256];
+     bool isAnnular, hasModel, sd_is_tied;
+@@ -2317,6 +2334,7 @@
+ 	extTransRec.tr_perim = 0;
+ 	extTransRec.tr_plane = reg->treg_pnum;		/* Save this value! */
+ 	extTransRec.tr_subsnode = (NodeRegion *)NULL;
++	extTransRec.tr_split = FALSE;
+ 
+ 	for (i = 0; i < MAXSD; i++)
+ 	{
+@@ -2332,6 +2350,18 @@
+ 	    extTransRec.tr_termpos[i].pt.p_y = 0;
+ 	    extTransRec.tr_termpos[i].tile = NULL;
+ 	    extTransRec.tr_termpos[i].type = TT_SPACE;
++	    extTransRec.tr_termdirs[i] = 0;
++	    for (j = 0; j < 2; j++)
++	    {
++		extTransRec.tr_termsidelen[i][j] = 0;
++		extTransRec.tr_termsidevec[i][j].p_x = 0;
++		extTransRec.tr_termsidevec[i][j].p_y = 0;
++		extTransRec.tr_termsidepos[i][j].pnum = 0;
++		extTransRec.tr_termsidepos[i][j].pt.p_x = 0;
++		extTransRec.tr_termsidepos[i][j].pt.p_y = 0;
++		extTransRec.tr_termsidepos[i][j].tile = NULL;
++		extTransRec.tr_termsidepos[i][j].type = TT_SPACE;
++	    }
+ 	}
+ 
+ 	arg.fra_def = def;
+@@ -2355,6 +2385,7 @@
+ 	arg.fra_region = (ExtRegion *) reg;
+ 	arg.fra_each = extTransTileFunc;
+ 	ntiles = ExtFindNeighbors(reg->treg_tile, reg->treg_dinfo, arg.fra_pNum, &arg);
++	extSplitTiedTerminal();
+ 
+ 	/* Once the entire device has been marked with the device region,
+ 	 * replacing the node region, search each terminal to determine
+@@ -3283,7 +3314,8 @@
+ 	    case DEV_FET:
+ 	    case DEV_MOSFET:
+ 	    case DEV_MSUBCKT:
+-		if (TTMaskIsZero(&devptr->exts_deviceSDTypes[1]))
++		if (TTMaskIsZero(&devptr->exts_deviceSDTypes[1])
++			&& !extTransRec.tr_split)
+ 		    ExtSortTerminals(&extTransRec, ll);
+ 		break;
+ 	}
+@@ -3932,6 +3964,91 @@
+ /*
+  * ----------------------------------------------------------------------------
+  *
++ * extSplitTiedTerminal --
++ *
++ * A device whose source and drain types are one (a MOSFET's) finds its
++ * diffusion terminals by node, so one whose source and drain are on one
++ * node, such as a dummy switch's, has a single terminal, beside the gate
++ * on two opposite sides, whose area and perimeter were taken from the
++ * diffusion on one side alone:  the other terminal, missing, had none,
++ * and which side was counted depended on where the lowest tile was.
++ * Split such a terminal into a terminal for each side, each with its
++ * own edges, traversal vector and diffusion, so that each side's area
++ * and perimeter, shared with the devices beside it, are counted:  the
++ * left or bottom side first, which extresist takes as the source
++ * (extresist_tied_terminals.patch).  Only a MOSFET's terminal is split.
++ * A terminal on more sides (an annular device's), and one whose two
++ * sides one diffusion joins round the gate's end, are left as they are.
++ *
++ * Results:
++ *	None.
++ *
++ * Side effects:
++ *	Modifies extTransRec.
++ *
++ * ----------------------------------------------------------------------------
++ */
++
++/* Client data of extFindSideFunc */
++
++typedef struct
++{
++    Tile *fs_tile;	/* The tile looked for */
++    bool fs_found;	/* Whether the search reached it */
++} ExtFindSide;
++
++void
++extFindSideFunc(Tile *tile, TileType dinfo, ExtFindSide *find)
++{
++    if (tile == find->fs_tile) find->fs_found = TRUE;
++}
++
++void
++extSplitTiedTerminal()
++{
++    ExtDevice *devptr = extTransRec.tr_devrec;
++    int dirs = extTransRec.tr_termdirs[0];
++    TermTilePos *low = &(extTransRec.tr_termsidepos[0][0]);
++    TermTilePos *high = &(extTransRec.tr_termsidepos[0][1]);
++    ExtFindSide find;
++    int side;
++
++    if ((devptr == NULL) || (extTransRec.tr_nterm != 1)) return;
++    if ((devptr->exts_deviceClass != DEV_FET)
++	    && (devptr->exts_deviceClass != DEV_MOSFET)
++	    && (devptr->exts_deviceClass != DEV_MSUBCKT)) return;
++    if (!TTMaskIsZero(&devptr->exts_deviceSDTypes[1])) return;
++    if (devptr->exts_deviceSDCount < 2) return;
++    if ((dirs != (BD_LEFT | BD_RIGHT)) && (dirs != (BD_TOP | BD_BOTTOM))) return;
++    if ((low->tile == NULL) || (high->tile == NULL)) return;
++
++    /* Sides that one diffusion joins, round the gate's end, are one
++     * region, whose area each terminal would count:  leave them one.
++     */
++    find.fs_tile = high->tile;
++    find.fs_found = FALSE;
++    extEnumTerminal(low->tile, low->type & (TT_DIAGONAL | TT_SIDE | TT_DIRECTION),
++		DBConnectTbl, extFindSideFunc, (ClientData)&find);
++    if (find.fs_found) return;
++
++    extTransRec.tr_termnode[1] = extTransRec.tr_termnode[0];
++    for (side = 0; side < 2; side++)
++    {
++	extTransRec.tr_termlen[side] = extTransRec.tr_termsidelen[0][side];
++	extTransRec.tr_termvector[side] = extTransRec.tr_termsidevec[0][side];
++	extTransRec.tr_termpos[side] = extTransRec.tr_termsidepos[0][side];
++	extTransRec.tr_termarea[side] = 0;
++	extTransRec.tr_termperim[side] = 0;
++	extTransRec.tr_termshared[side] = 0;
++    }
++    extTransRec.tr_nterm = 2;
++    extTransRec.tr_devmatch |= (MATCH_TERM << 1);
++    extTransRec.tr_split = TRUE;
++}
++
++/*
++ * ----------------------------------------------------------------------------
++ *
+  * extTransPerimFunc --
+  *
+  *	Callback function for exploring the perimeter of a device to find
+@@ -3955,7 +4072,7 @@
+     NodeRegion *termNode;
+     ExtDevice *devptr, *deventry;
+     int i, area, perim, len = BoundaryLength(bp);
+-    int thisterm;
++    int thisterm, side;
+     LabelList *ll;
+     Label *lab;
+     bool SDterm = FALSE;
+@@ -4071,6 +4188,14 @@
+ 		     */
+ 		    extTransRec.tr_termpos[thisterm].tile = bp->b_outside;
+ 		    extTransRec.tr_termpos[thisterm].type = dinfo | toutside;
++		    extTransRec.tr_termdirs[thisterm] = 0;
++		    for (side = 0; side < 2; side++)
++		    {
++			extTransRec.tr_termsidelen[thisterm][side] = 0;
++			extTransRec.tr_termsidevec[thisterm][side].p_x = 0;
++			extTransRec.tr_termsidevec[thisterm][side].p_y = 0;
++			extTransRec.tr_termsidepos[thisterm][side].tile = NULL;
++		    }
+ 		}
+ 		else if (extTransRec.tr_termnode[thisterm] == termNode)
+ 		{
+@@ -4102,6 +4227,45 @@
+ 		/* Add the length to this terminal's perimeter */
+ 		extTransRec.tr_termlen[thisterm] += len;
+ 
++		/* Record the edge by the side of the gate that it is on	*/
++		/* (see extSplitTiedTerminal).					*/
++		if (bp->b_direction & (BD_LEFT | BD_TOP | BD_RIGHT | BD_BOTTOM))
++		{
++		    TermTilePos *spos;
++		    Tile *otile = bp->b_outside;
++
++		    side = (bp->b_direction & (BD_LEFT | BD_BOTTOM)) ? 0 : 1;
++		    extTransRec.tr_termdirs[thisterm] |= bp->b_direction;
++		    extTransRec.tr_termsidelen[thisterm][side] += len;
++		    switch (bp->b_direction)
++		    {
++			case BD_LEFT:
++			    extTransRec.tr_termsidevec[thisterm][side].p_y += len;
++			    break;
++			case BD_TOP:
++			    extTransRec.tr_termsidevec[thisterm][side].p_x += len;
++			    break;
++			case BD_RIGHT:
++			    extTransRec.tr_termsidevec[thisterm][side].p_y -= len;
++			    break;
++			case BD_BOTTOM:
++			    extTransRec.tr_termsidevec[thisterm][side].p_x -= len;
++			    break;
++		    }
++		    spos = &(extTransRec.tr_termsidepos[thisterm][side]);
++		    if ((spos->tile == NULL) || (DBPlane(toutside) < spos->pnum)
++			    || ((DBPlane(toutside) == spos->pnum)
++				&& ((LEFT(otile) < spos->pt.p_x)
++				    || ((LEFT(otile) == spos->pt.p_x)
++					&& (BOTTOM(otile) < spos->pt.p_y)))))
++		    {
++			spos->pnum = DBPlane(toutside);
++			spos->pt = otile->ti_ll;
++			spos->tile = otile;
++			spos->type = dinfo | toutside;
++		    }
++		}
++
+ 		/* Update the boundary traversal vector */
+ 		switch(bp->b_direction) {
+ 		    case BD_LEFT:
