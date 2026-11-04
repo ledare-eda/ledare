@@ -12,8 +12,8 @@ narrow-line pad check to G14. G14 remains open for DMF.1 and DFM.11's
 other geometries. The ledger names visual forms outside the pictured
 selectors; SH.9's device and net context belongs to G27. G3's check, G16's
 stated areas and G26's row drawing remain Ledare work. D8 is deferred by
-the user's decision below: 112 source-reading findings are recorded, none
-sent upstream. Of them, 38 are reproduced, 58 confirmed by source, 15
+the user's decision below: 116 source-reading findings are recorded, none
+sent upstream. Of them, 42 are reproduced, 58 confirmed by source, 15
 interpretations and one medium confidence. The !369 to !374 integration
 chain is merged: pinned sources and completeness test, visibility, Ledare
 DRC using the package, the rules index, docs and guideline sign-off.
@@ -31,9 +31,12 @@ shape guidance for G14; DFM.11's spacing figure belongs to G13.
 
 D9, D10 and D11 came from the sort of the rows that the index answered
 unchecked ([The rows answered unchecked](#the-rows-answered-unchecked)).
-The index names 8 sky130A and 17 gf180mcuD cases `not_yet: "D9"`, and
-15 and 13 `not_yet: "D10"`. D11's 41 and 22 cases are answered absent,
-but for gf180mcuD's 2K and 3K HRS cases, which wait for G27 as the 1K
+The gf180mcuD part of D9 (!392) has answered 21 of its 23 index rows
+and moved two ambiguous resistor-class answers to G27; its package
+ledger retains wider PDK geometries outside those fixtures.
+D9 stays open for sky130A's 8 rows. The index names 15 and 13 cases
+`not_yet: "D10"`. D11's 41 and 22 cases are answered absent, but
+for gf180mcuD's 2K and 3K HRS cases, which wait for G27 as the 1K
 HRS case does.
 
 The user's completion criterion (2026-11-04) is:
@@ -1418,9 +1421,7 @@ answered unchecked; D11 follows D3 and D4.
      (`16_Poly2_42.csv:8:PL.4`); NP.3a, NP.3c I and II, NP.5d I
      (`17_Nplus_44.csv:5`, `:7`, `:15`), PP.3a, PP.3c I and II and PP.5d
      II (`18_Pplus_48.csv:5`, `:7`, `:15`); HRES.5 and HRES.9
-     (`33_ANALOG_DEVICE3_84.csv:6`, `:10`); PRES.9a and HRES.12a, a Poly2
-     shape of an ambiguous resistor signature
-     (`33_ANALOG_DEVICE1_80.csv:10`, `33_ANALOG_DEVICE3_84.csv:13`);
+     (`33_ANALOG_DEVICE3_84.csv:6`, `:10`);
      MSLOT.1 and 14.6.1's slots in metal wider than 30 µm
      (`68_ESD8_Metal_Slotting_183.csv:2`, `drm_14_6_1.rst:4:prose`); and
      3.3's notches, on the layers that Ledare draws
@@ -1429,7 +1430,9 @@ answered unchecked; D11 follows D3 and D4.
      rectangles merge or meet, and no diagonal, slanted or tapered edge:
      DF.6's and HRES.9's compound bodies, not their diagonal or slanted
      ones; D9 codes the latter only where the same predicate holds them,
-     as a GDS of another user's can have them.
+     as a GDS of another user's can have them. PRES.9a and HRES.12a
+     have ambiguous Poly2 bodies without RES_MK; GDS does not carry
+     the intended resistor class, so G27 owns those two answers.
 10. **D10, the antenna rules where the configured checks fall short**
     (two, one per PDK), in the package's own decks, as GF180MCU's deck
     codes its antenna rules in KLayout:

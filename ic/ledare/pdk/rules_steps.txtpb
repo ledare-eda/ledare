@@ -196,9 +196,10 @@ steps {
 }
 steps {
   id: "D9"
-  work: "Package checks for the remaining geometric cases that Ledare draws and that no other step names: SKY130's criteria MINPWWID, MINFWR, SDM3, NPNWLU, XNWESD and XNWPTS and capm.12; GF180MCU's compound and topological cases of DF.6, PL.4, NP.3a, NP.3c, NP.5d, PP.3a, PP.3c, PP.5d, HRES.5, HRES.9, PRES.9a and HRES.12a, MSLOT.1 and 14.6.1's slots, and 3.3's notches"
+  work: "Package checks for the remaining geometric cases that Ledare draws and that no other step names: SKY130's criteria MINPWWID, MINFWR, SDM3, NPNWLU, XNWESD and XNWPTS and capm.12; GF180MCU's compound and topological cases of DF.6, PL.4, NP.3a, NP.3c, NP.5d, PP.3a, PP.3c, PP.5d, HRES.5, HRES.9, MSLOT.1 and 14.6.1's slots, and 3.3's notches"
   owner: "ic/drc"
   check_built: false
+  built_parts { work: "gf180mcuD's geometric cases and fixtures" mr: "!392" }
 }
 steps {
   id: "D10"
@@ -218,7 +219,7 @@ steps {
 }
 steps {
   id: "G27"
-  work: "What a device's class implies, from the circuit: Ledare's extraction tested against SkyWater's extraction rules (rcx), each held or naming the reader that Ledare lacks; Ledare's LVS against the device-recognition rules of the devices that it draws (GF180MCU's truth table, HRES's Resistor layer, via2's connections, the antenna devices' convention); and each device's W and L against its class's model bins and allowed sizes; SH.9's separate resistor heads and their nets"
+  work: "What a device's class implies, from the circuit: Ledare's extraction tested against SkyWater's extraction rules (rcx), each held or naming the reader that Ledare lacks; Ledare's LVS against the device-recognition rules of the devices that it draws (GF180MCU's truth table, HRES's Resistor layer, via2's connections, the antenna devices' convention); and each device's W and L against its class's model bins and allowed sizes; SH.9's separate resistor heads and their nets; PRES.9a and HRES.12a's ambiguous Poly2 body without RES_MK, whose intended resistor class the GDS lacks"
   owner: "ic/ledare"
   check_built: false
 }

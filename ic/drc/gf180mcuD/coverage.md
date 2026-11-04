@@ -140,12 +140,12 @@ The manuals' full inventory is not checked yet.
 | Reason | Partial | None |
 |---|---:|---:|
 | not_geometric | 0 | 25 |
-| needs_annotations | 8 | 19 |
+| needs_annotations | 10 | 19 |
 | whole_chip | 1 | 117 |
 | flagged | 8 | 100 |
 | other_check | 70 | 36 |
-| no_figure | 1 | 5 |
-| not_coded | 144 | 101 |
+| no_figure | 2 | 5 |
+| not_coded | 141 | 101 |
 
 ## full
 
@@ -1006,7 +1006,7 @@ Reading detail: rule_decks/comp.rb:539: DF.11
 
 Deck own: partial.
 
-- Output: DF.11. Source: gf180mcuD/sections/active.drc:40.
+- Output: DF.11. Source: gf180mcuD/sections/active.drc:43.
 
 Deck guidelines: none.
 
@@ -1077,9 +1077,9 @@ Reading detail: rule_decks/comp.rb:578: DF.13_LV
 
 Deck own: partial.
 
-- Output: DF.13_LV. Source: gf180mcuD/sections/active.drc:69.
+- Output: DF.13_LV. Source: gf180mcuD/sections/active.drc:72.
 
-- Output: DF.13_MV. Source: gf180mcuD/sections/active.drc:71.
+- Output: DF.13_MV. Source: gf180mcuD/sections/active.drc:74.
 
 Deck guidelines: none.
 
@@ -11741,6 +11741,117 @@ All required device classes: 5V device.
 
 Upstream findings: gf180-v5-marker-direction.
 
+#### PRES.9
+
+Entry: 33_ANALOG_DEVICE1_80.csv:10:PRES.9a.
+
+> Pplus Poly2 resistor shall be covered by RES_MK marking. RES_MK length
+> shall be coincide with resistor length (Defined by SAB length) and width
+> covering the width of Poly2. If the size of single RES_MK mark layer is
+> greater than 15000um2 and both side (X and Y) are greater than 80um.
+> then the minimum spacing to adjacent RES_MK layer
+
+Source: 33_ANALOG_DEVICE1_80.csv, CSV record 10, PRES.9a.
+
+Published figure: 20 um.
+
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
+
+Confidence: Conservative interpretation of the published words and
+selected source derivation; no dedicated fixture settles every
+geometry/topology.
+
+Fixture references: gf180mcuD/deck_test.py::test_pres9a_coded_alignment.
+
+Deck klayout_drc: partial. Its limits: the deck finds PRES through RES_MK,
+so a PRES drawn without RES_MK isn't flagged
+
+- Output: PRES.9a. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/pres.rb:94.
+
+Reading detail: rule_decks/pres.rb:94: PRES.9a
+
+Deck own: partial. Its limits: The intended resistor class is absent from
+GDS when RES_MK is missing and the Poly2 signature is ambiguous.
+
+- Output: PRES.9a. Source: gf180mcuD/sections/resistors.drc:68.
+
+Deck guidelines: none.
+
+Case remaining_geometry (needs_annotations): The intended resistor class
+is absent from GDS when RES_MK is missing and the Poly2 signature is
+ambiguous.
+
+All required layers: Poly2 (30/0), Pplus (31/0), RES_MK (110/5), SAB
+(49/0).
+
+All required device classes: gf180mcu_fd_pr__ppolyf_u.
+
+Interpretation: Published row ID: PRES.9; the entry key retains the
+earlier split-case label PRES.9a. Coverage in this entry is limited to
+that named split part; the other entries at the same CSV record answer the
+remaining parts.
+
+#### HRES.12
+
+Entry: 33_ANALOG_DEVICE3_84.csv:13:HRES.12a.
+
+> P type Poly2 resistor (high sheet rho) shall be covered by RES_MK
+> marking. RES_MK length shall be coincide with resistor length (Defined
+> by Pplus space) and width covering the width of Poly2. If the size of
+> single RES_MK mark layer is greater than 15000um2 and both side (X and
+> Y) are greater than 80um. Then the minimum spacing to adjacent RES_MK
+> layer
+
+Source: 33_ANALOG_DEVICE3_84.csv, CSV record 13, HRES.12a.
+
+Published figure: 20 um.
+
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
+
+Confidence: Conservative interpretation of the published words and
+selected source derivation; no dedicated fixture settles every
+geometry/topology.
+
+Fixture references: gf180mcuD/deck_test.py::test_hres12a_coded_alignment.
+
+Deck klayout_drc: partial. Its limits: HRES is found through RES_MK, so an
+HRES drawn without RES_MK isn't flagged
+
+- Output: HRES.12a. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/hres.rb:137.
+
+Reading detail: rule_decks/hres.rb:137: HRES.12a
+
+Deck own: partial. Its limits: The intended resistor class is absent from
+GDS when RES_MK is missing and the Poly2 signature is ambiguous.
+
+- Output: HRES.12a. Source: gf180mcuD/sections/resistors.drc:71.
+
+Deck guidelines: none.
+
+Case remaining_geometry (needs_annotations): The intended resistor class
+is absent from GDS when RES_MK is missing and the Poly2 signature is
+ambiguous.
+
+All required layers: Poly2 (30/0), Pplus (31/0), RES_MK (110/5), Resistor
+(62/0), SAB (49/0).
+
+At least one of: gf180mcu_fd_pr__ppolyf_u_1k, gf180mcu_fd_pr__ppolyf_u_2k,
+gf180mcu_fd_pr__ppolyf_u_1k_6p0, gf180mcu_fd_pr__ppolyf_u_2k_6p0,
+gf180mcu_fd_pr__ppolyf_u_3k.
+
+Scope: High-sheet-resistance poly classes listed in
+analog/model_parameters/LV/tables_clear/25_Resistor_Models.csv; the 3.3 V
+class is not a prerequisite.
+
+Interpretation: Published row ID: HRES.12; the entry key retains the
+earlier split-case label HRES.12a. Coverage in this entry is limited to
+that named split part; the other entries at the same CSV record answer the
+remaining parts.
+
 #### DN.3
 
 Entry: 11_DNWELL28.csv:6:DN.3.
@@ -12111,12 +12222,25 @@ Entry: drm_03.rst:8:prose.
 
 Source: drm_03.rst, 3.3 minimum notches; lines 8-8.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/own_test.py::test_metal_notches,
+gf180mcuD/own_test.py::test_front_end_notches,
+gf180mcuD/own_test.py::test_contact_notch_spacing.
 
 Deck klayout_drc: partial. Its limits: Several space() checks include
 notches, but there is no complete notch check of every manual layer and
 purpose.
+
+- Output: NW.2a_LV. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/nwell.rb:72.
+
+- Output: DF.3a_LV. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb:128.
+
+- Output: PL.3a. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/poly2.rb:87.
 
 - Output: NP.2. Source:
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/nplus.rb:50.
@@ -12133,6 +12257,15 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/contact.rb:32.
 - Output: M1.2a. Source:
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/metal.rb:49.
 
+- Output: M2.2a. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/metal.rb:49.
+
+- Output: M3.2a. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/metal.rb:49.
+
+- Output: M4.2a. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/metal.rb:49.
+
 - Output: MT.2a. Source:
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/metaltop.rb:70.
 
@@ -12140,12 +12273,13 @@ Deck own: none.
 
 Deck guidelines: none.
 
-Case unchecked_geometry (flagged): Several space() checks include notches,
-but there is no complete notch check of every manual layer and purpose.
+Case unchecked_geometry (flagged): Drawn FEOL and metal U notches and a
+contact-array U gap are fixture-tested at their spacing edges; cut-purpose
+polygon and special-purpose notches remain untested.
 
-At least one of: COMP (22/0), Poly2 (30/0), Nwell (21/0), LVPWELL (204/0),
-DNWELL (12/0), SAB (49/0), Metal1 (34/0), Metal2 (36/0), Metal3 (42/0),
-Metal4 (46/0), Metal5 (81/0).
+At least one of: COMP (22/0), Contact (33/0), Poly2 (30/0), Nwell (21/0),
+LVPWELL (204/0), DNWELL (12/0), SAB (49/0), Metal1 (34/0), Metal2 (36/0),
+Metal3 (42/0), Metal4 (46/0), Metal5 (81/0).
 
 #### 7.4 Nwell resistor isolation; lines 4-4
 
@@ -12289,11 +12423,15 @@ Entry: drm_14_6_1.rst:4:prose.
 
 Source: drm_14_6_1.rst, 14.6.1 item 1 30 um slot threshold; lines 4-4.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
 Confidence: Source interpretation; the manual and derivation do not settle
 every topology without a dedicated fixture.
+
+Fixture references: gf180mcuD/own_test.py::test_mslot1_via_keepout,
+gf180mcuD/own_test.py::test_mslot_exemptions,
+gf180mcuD/own_test.py::test_mslot_below_and_slot.
 
 Deck klayout_drc: partial. Its limits: mslot.rb uses morphology after
 removing via/mark keepouts; it does not establish every wider-than-30 um
@@ -12314,15 +12452,30 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/mslot.rb:67.
 - Output: MSLOT5.1. Source:
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/mslot.rb:67.
 
-Deck own: none.
+Deck own: partial. Its limits: Other wide contours missed by the PDK can
+still be under-reported; the own check removes all five-micron exemption
+regions and slot purposes before selecting via-hidden orthogonal metal.
+
+- Output: MSLOT1.1. Source: gf180mcuD/sections/slotting.drc:35.
+
+- Output: MSLOT2.1. Source: gf180mcuD/sections/slotting.drc:35.
+
+- Output: MSLOT3.1. Source: gf180mcuD/sections/slotting.drc:35.
+
+- Output: MSLOT4.1. Source: gf180mcuD/sections/slotting.drc:35.
+
+- Output: MSLOT5.1. Source: gf180mcuD/sections/slotting.drc:35.
 
 Deck guidelines: none.
 
-Case unchecked_geometry (flagged): mslot.rb uses morphology after removing
-via/mark keepouts; it does not establish every wider-than-30 um topology.
+Case unchecked_geometry (flagged): The own deck covers orthogonal
+via-hidden lines with slots and all PDK exemption regions tested; other
+wide contours can remain under-reported.
 
 At least one of: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4
 (46/0), Metal5 (81/0).
+
+Upstream findings: gf180-mslot-via-width.
 
 #### 14.6.3 slot marking convention; lines 4-4
 
@@ -15573,6 +15726,57 @@ single width axis for branched devices.
 
 Upstream findings: gf180-gap-pres.
 
+#### HRES.9
+
+Entry: 33_ANALOG_DEVICE3_84.csv:10:HRES.9.
+
+> Minimum salicide block overlap of Poly2 resistor in width direction
+
+Source: 33_ANALOG_DEVICE3_84.csv, CSV record 10.
+
+Published figure: 0.28 um.
+
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
+
+Confidence: Conservative interpretation of the published words and
+selected source derivation; no dedicated fixture settles every
+geometry/topology.
+
+Fixture references: gf180mcuD/deck_test.py::test_hres9_coded_width.
+
+Deck klayout_drc: partial. Its limits: catches a SAB short of the Poly2 on
+one side (a SAB end edge inside the Poly2 that touches outside-SAB at one
+end only) but not a SAB narrower than the Poly2 on both sides
+
+- Output: HRES.9. Source:
+gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/hres.rb:109.
+
+Reading detail: rule_decks/hres.rb:109: HRES.9
+
+Deck own: partial. Its limits: Branched bodies have no single width
+direction in the manual; straight rectangular strips are fixture-tested,
+while slanted boundaries remain untested.
+
+- Output: HRES.9. Source: gf180mcuD/sections/resistors.drc:56.
+
+Deck guidelines: none.
+
+Case remaining_geometry (no_figure): The manual gives no single width
+direction for a branched body; straight rectangular strips are
+fixture-tested.
+
+All required layers: Poly2 (30/0), Pplus (31/0), RES_MK (110/5), Resistor
+(62/0), SAB (49/0).
+
+At least one of: gf180mcu_fd_pr__ppolyf_u_1k, gf180mcu_fd_pr__ppolyf_u_2k,
+gf180mcu_fd_pr__ppolyf_u_1k_6p0, gf180mcu_fd_pr__ppolyf_u_2k_6p0,
+gf180mcu_fd_pr__ppolyf_u_3k.
+
+Scope: High-sheet-resistance poly classes listed in
+analog/model_parameters/LV/tables_clear/25_Resistor_Models.csv; the 3.3 V
+class is not a prerequisite.
+
 ### not_coded
 
 #### GRID
@@ -16839,7 +17043,9 @@ are referenced below.
 Confidence: Source interpretation of enclosure/whole-polygon selection; no
 dedicated rule fixture confirms all boundary topologies.
 
-Fixture references: gf180mcuD/deck_test.py::test_df6_coded_gate_extension.
+Fixture references: gf180mcuD/deck_test.py::test_df6_coded_gate_extension,
+gf180mcuD/own_test.py::test_df6_nonrectangular_poly,
+gf180mcuD/own_test.py::test_df6_compound_gate.
 
 Deck klayout_drc: partial. Its limits: OTP, YMTP and 5 V SRAM use O.DF.6,
 Y.DF.6_MV and S.DF.6_MV; LDMOS uses its channel/drain rules. The ordinary
@@ -16863,17 +17069,25 @@ S.DF.6_MV; LDMOS uses its channel/drain rules. The ordinary LV/MV
 enclosing operations still miss a gate extending completely off a COMP
 end, with no source/drain overhang.
 
-Deck own: partial. Its limits: Compound or diagonal gate boundaries beyond
-the straight-gate selector remain untested.
+Deck own: partial. Its limits: Slanted boundaries remain untested; the own
+selector and fixtures cover merged orthogonal COMP gate bodies under
+straight, split or nonrectangular Poly2.
 
-- Output: DF.6_LV. Source: gf180mcuD/sections/active.drc:33.
+- Output: DF.6_LV. Source: gf180mcuD/sections/active.drc:36.
 
-- Output: DF.6_MV. Source: gf180mcuD/sections/active.drc:34.
+- Output: DF.6_MV. Source: gf180mcuD/sections/active.drc:37.
+
+Reading detail: Known duplicate on an illegal shape: the selector chooses
+one gate-width direction per merged body. At a 90-degree Poly2 bend inside
+COMP, it can read the perpendicular arm's legal end cap as an S/D side and
+report DF.6 beside the bend's PL.6 violation.
 
 Deck guidelines: none.
 
-Case remaining_geometry (not_coded): Compound or diagonal gate boundaries
-beyond the straight-gate selector remain untested.
+Case remaining_geometry (not_coded): Merged orthogonal COMP gates and
+gates under split or nonrectangular Poly2 are fixture-tested, including
+straps, contact landings and connected interconnect; slanted boundaries
+remain untested.
 
 All required layers: COMP (22/0), Poly2 (30/0).
 
@@ -16899,7 +17113,8 @@ are referenced below.
 Confidence: Source interpretation of enclosure/whole-polygon selection; no
 dedicated rule fixture confirms all boundary topologies.
 
-Fixture references: gf180mcuD/deck_test.py::test_pl4_coded_endcap.
+Fixture references: gf180mcuD/deck_test.py::test_pl4_coded_endcap,
+gf180mcuD/own_test.py::test_pl4_partial_endcap.
 
 Deck klayout_drc: partial. Its limits: OTP and YMTP use O.PL.4 = 0.14 um
 and Y.PL.4_MV = 0.16 um; LDMOS uses MDN.10b/c and MDP.9b/c. Baseline
@@ -16938,11 +17153,10 @@ Deck own: none.
 
 Deck guidelines: none.
 
-Case unchecked_geometry (not_coded): OTP and YMTP use O.PL.4 = 0.14 um and
-Y.PL.4_MV = 0.16 um; LDMOS uses MDN.10b/c and MDP.9b/c. Baseline enclosed
-alone misses Poly2 not extending outside COMP when COMP is not enclosed by
-that Poly2; DF.6 and PL.6 do not establish a complete end-cap check for
-every topology.
+Case unchecked_geometry (not_coded): At a compound COMP jog, the PDK DF.6
+rejects an end 0.100 um inside, and PL.4 rejects a 0.215 um cap while
+accepting 0.220 um. O.PL.4 and Y.PL.4_MV use 0.14 and 0.16 um; LDMOS uses
+MDN.10b/c and MDP.9b/c, outside these fixtures.
 
 All required layers: COMP (22/0), Poly2 (30/0).
 
@@ -17096,7 +17310,8 @@ Confidence: The ordinary boundary is fixture-tested; special-device
 boundaries remain an explicit partial case.
 
 Fixture references: gf180mcuD/deck_test.py::test_pl6_gate_bend,
-gf180mcuD/own_test.py::test_pl6.
+gf180mcuD/own_test.py::test_pl6,
+gf180mcuD/own_test.py::test_pl4_partial_endcap.
 
 Deck klayout_drc: partial. Its limits: a bend whose corner lies within 0.1
 um of the COMP edge isn't flagged: the check needs the 0.2 um square
@@ -17107,15 +17322,17 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/poly2.rb:142.
 
 Reading detail: rule_decks/poly2.rb:142: PL.6
 
-Deck own: partial. Its limits: bent Poly2 at special-device COMP
-boundaries lacks a dedicated break/pass fixture.
+Deck own: partial. Its limits: ordinary rectangular Poly2 ends are
+excluded; special-device boundaries are not covered by this package
+selector.
 
-- Output: PL.6. Source: gf180mcuD/sections/active.drc:78.
+- Output: PL.6. Source: gf180mcuD/sections/active.drc:83.
 
 Deck guidelines: none.
 
-Case special_device_boundary (not_coded): bent Poly2 at special-device
-COMP boundaries lacks a dedicated break/pass fixture.
+Case special_device_boundary (not_coded): ordinary rectangular Poly2 ends
+are excluded; special-device boundaries are not covered by this package
+selector.
 
 All required layers: COMP (22/0), Poly2 (30/0).
 
@@ -17142,7 +17359,8 @@ selected source derivation; no dedicated fixture settles every
 geometry/topology.
 
 Fixture references:
-gf180mcuD/deck_test.py::test_np3a_pp3a_opposite_active.
+gf180mcuD/deck_test.py::test_np3a_pp3a_opposite_active,
+gf180mcuD/own_test.py::test_butted_implant_spaces_with_second_butt.
 
 Deck klayout_drc: partial. Its limits: Nplus that touches a butted NCOMP
 is left out of NP.3a-c entirely (np3_nplus =
@@ -17154,15 +17372,17 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/nplus.rb:59.
 
 Reading detail: rule_decks/nplus.rb:59: NP.3a
 
-Deck own: partial. Its limits: Multiple separate butts and
-boundary-touching implant edges remain untested.
+Deck own: partial. Its limits: Slanted implant and active boundaries
+remain untested; the source-local selector includes targets butted to a
+different implant.
 
-- Output: NP.3a. Source: gf180mcuD/sections/implants.drc:14.
+- Output: NP.3a. Source: gf180mcuD/sections/implants.drc:26.
 
 Deck guidelines: none.
 
-Case remaining_geometry (not_coded): Multiple separate butts and
-boundary-touching implant edges remain untested.
+Case remaining_geometry (not_coded): Two separate butts and touching
+implant boundaries are fixture-tested; slanted edges are not covered by
+these orthogonal fixtures.
 
 All required layers: COMP (22/0), Nplus (32/0), Pplus (31/0).
 
@@ -17277,7 +17497,8 @@ selected source derivation; no dedicated fixture settles every
 geometry/topology.
 
 Fixture references:
-gf180mcuD/deck_test.py::test_np3a_pp3a_opposite_active.
+gf180mcuD/deck_test.py::test_np3a_pp3a_opposite_active,
+gf180mcuD/own_test.py::test_butted_implant_spaces_with_second_butt.
 
 Deck klayout_drc: partial. Its limits: Nplus that touches a butted NCOMP
 is left out of NP.3a-c entirely (np3_nplus =
@@ -17289,15 +17510,16 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/nplus.rb:89.
 
 Reading detail: rule_decks/nplus.rb:89: NP.3ci
 
-Deck own: partial. Its limits: Compound well-edge and butt geometries
-remain untested.
+Deck own: partial. Its limits: Slanted well boundaries remain untested;
+adjacent orthogonal butts are fixture-tested.
 
-- Output: NP.3ci. Source: gf180mcuD/sections/implants.drc:19.
+- Output: NP.3ci. Source: gf180mcuD/sections/implants.drc:31.
 
 Deck guidelines: none.
 
-Case remaining_geometry (not_coded): Compound well-edge and butt
-geometries remain untested.
+Case remaining_geometry (not_coded): The near-well case with a second
+separate butt is fixture-tested; slanted well edges are not covered by
+these orthogonal fixtures.
 
 All required layers: COMP (22/0), Nplus (32/0), Nwell (21/0), Pplus
 (31/0).
@@ -17328,7 +17550,8 @@ selected source derivation; no dedicated fixture settles every
 geometry/topology.
 
 Fixture references:
-gf180mcuD/deck_test.py::test_np3cii_pp3ci_split_contexts.
+gf180mcuD/deck_test.py::test_np3cii_pp3ci_split_contexts,
+gf180mcuD/own_test.py::test_butted_implant_spaces_with_second_butt.
 
 Deck klayout_drc: partial. Its limits: Nplus that touches a butted NCOMP
 is left out of NP.3a-c entirely (np3_nplus =
@@ -17340,15 +17563,16 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/nplus.rb:99.
 
 Reading detail: rule_decks/nplus.rb:99: NP.3cii
 
-Deck own: partial. Its limits: Compound well-edge and butt geometries
-remain untested.
+Deck own: partial. Its limits: Slanted well boundaries remain untested;
+adjacent orthogonal butts are fixture-tested.
 
-- Output: NP.3cii. Source: gf180mcuD/sections/implants.drc:21.
+- Output: NP.3cii. Source: gf180mcuD/sections/implants.drc:33.
 
 Deck guidelines: none.
 
-Case remaining_geometry (not_coded): Compound well-edge and butt
-geometries remain untested.
+Case remaining_geometry (not_coded): The far-well case with a second
+separate butt is fixture-tested; slanted well edges are not covered by
+these orthogonal fixtures.
 
 All required layers: COMP (22/0), Nplus (32/0), Nwell (21/0), Pplus
 (31/0).
@@ -17483,7 +17707,8 @@ selected source derivation; no dedicated fixture settles every
 geometry/topology.
 
 Fixture references:
-gf180mcuD/deck_test.py::test_np5d_pp5di_implant_extension.
+gf180mcuD/deck_test.py::test_np5d_pp5di_implant_extension,
+gf180mcuD/own_test.py::test_jogged_implant_well_cases.
 
 Deck klayout_drc: partial. Its limits: keyed on the NCOMP edge lying
 within 0.429 um of the Nwell edge, not on the Nplus as the rule is: an
@@ -17495,15 +17720,16 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/nplus.rb:186.
 
 Reading detail: rule_decks/nplus.rb:186: NP.5di
 
-Deck own: partial. Its limits: Nonparallel implant and COMP edges remain
-untested.
+Deck own: partial. Its limits: Slanted implant and COMP edges remain
+untested; an orthogonal implant step is fixture-tested.
 
-- Output: NP.5di. Source: gf180mcuD/sections/implants.drc:41.
+- Output: NP.5di. Source: gf180mcuD/sections/implants.drc:53.
 
 Deck guidelines: none.
 
-Case remaining_geometry (not_coded): Nonparallel implant and COMP edges
-remain untested.
+Case remaining_geometry (not_coded): An orthogonal implant jog is
+fixture-tested; slanted edges are not covered by these orthogonal
+fixtures.
 
 All required layers: COMP (22/0), Nplus (32/0), Nwell (21/0).
 
@@ -17536,7 +17762,8 @@ selected source derivation; no dedicated fixture settles every
 geometry/topology.
 
 Fixture references:
-gf180mcuD/deck_test.py::test_np3a_pp3a_opposite_active.
+gf180mcuD/deck_test.py::test_np3a_pp3a_opposite_active,
+gf180mcuD/own_test.py::test_butted_implant_spaces_with_second_butt.
 
 Deck klayout_drc: partial. Its limits: Pplus that touches a butted PCOMP
 is left out of PP.3a-c entirely (pp3_pplus =
@@ -17547,15 +17774,17 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/pplus.rb:58.
 
 Reading detail: rule_decks/pplus.rb:58: PP.3a
 
-Deck own: partial. Its limits: Multiple separate butts and
-boundary-touching implant edges remain untested.
+Deck own: partial. Its limits: Slanted implant and active boundaries
+remain untested; the source-local selector includes targets butted to a
+different implant.
 
-- Output: PP.3a. Source: gf180mcuD/sections/implants.drc:25.
+- Output: PP.3a. Source: gf180mcuD/sections/implants.drc:37.
 
 Deck guidelines: none.
 
-Case remaining_geometry (not_coded): Multiple separate butts and
-boundary-touching implant edges remain untested.
+Case remaining_geometry (not_coded): Two separate butts and touching
+implant boundaries are fixture-tested; slanted edges are not covered by
+these orthogonal fixtures.
 
 All required layers: COMP (22/0), Nplus (32/0), Pplus (31/0).
 
@@ -17668,7 +17897,8 @@ selected source derivation; no dedicated fixture settles every
 geometry/topology.
 
 Fixture references:
-gf180mcuD/deck_test.py::test_np3cii_pp3ci_split_contexts.
+gf180mcuD/deck_test.py::test_np3cii_pp3ci_split_contexts,
+gf180mcuD/own_test.py::test_butted_implant_spaces_with_second_butt.
 
 Deck klayout_drc: partial. Its limits: Pplus that touches a butted PCOMP
 is left out of PP.3a-c entirely (pp3_pplus =
@@ -17679,15 +17909,16 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/pplus.rb:87.
 
 Reading detail: rule_decks/pplus.rb:87: PP.3ci
 
-Deck own: partial. Its limits: Compound well-edge and butt geometries
-remain untested.
+Deck own: partial. Its limits: Slanted well boundaries remain untested;
+adjacent orthogonal butts are fixture-tested.
 
-- Output: PP.3ci. Source: gf180mcuD/sections/implants.drc:30.
+- Output: PP.3ci. Source: gf180mcuD/sections/implants.drc:42.
 
 Deck guidelines: none.
 
-Case remaining_geometry (not_coded): Compound well-edge and butt
-geometries remain untested.
+Case remaining_geometry (not_coded): The deep-well case with a second
+separate butt is fixture-tested; slanted well edges are not covered by
+these orthogonal fixtures.
 
 All required layers: COMP (22/0), Nplus (32/0), Nwell (21/0), Pplus
 (31/0).
@@ -17718,7 +17949,8 @@ selected source derivation; no dedicated fixture settles every
 geometry/topology.
 
 Fixture references:
-gf180mcuD/deck_test.py::test_np3cii_pp3ci_split_contexts.
+gf180mcuD/deck_test.py::test_np3cii_pp3ci_split_contexts,
+gf180mcuD/own_test.py::test_butted_implant_spaces_with_second_butt.
 
 Deck klayout_drc: partial. Its limits: Pplus that touches a butted PCOMP
 is left out of PP.3a-c entirely (pp3_pplus =
@@ -17732,15 +17964,16 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/pplus.rb:97.
 
 Reading detail: rule_decks/pplus.rb:97: PP.3cii
 
-Deck own: partial. Its limits: Compound well-edge and butt geometries
-remain untested.
+Deck own: partial. Its limits: Slanted well boundaries remain untested; a
+stepped near-well target and its deep butt are fixture-tested.
 
-- Output: PP.3cii. Source: gf180mcuD/sections/implants.drc:32.
+- Output: PP.3cii. Source: gf180mcuD/sections/implants.drc:44.
 
 Deck guidelines: none.
 
-Case remaining_geometry (not_coded): Compound well-edge and butt
-geometries remain untested.
+Case remaining_geometry (not_coded): The near-well case with a second
+separate butt is fixture-tested; slanted well edges are not covered by
+these orthogonal fixtures.
 
 All required layers: COMP (22/0), Nplus (32/0), Nwell (21/0), Pplus
 (31/0).
@@ -17871,7 +18104,8 @@ Confidence: Conservative interpretation of the published words and
 selected source derivation; no dedicated fixture settles every
 geometry/topology.
 
-Fixture references: gf180mcuD/deck_test.py::test_pp5b.
+Fixture references: gf180mcuD/deck_test.py::test_pp5b,
+gf180mcuD/own_test.py::test_jogged_implant_well_cases.
 
 Deck klayout_drc: partial. Its limits: keyed on the PCOMP edge lying
 within 0.429 um of the Nwell, not on the Pplus as the rule is: a tap COMP
@@ -17883,15 +18117,16 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/pplus.rb:196.
 
 Reading detail: rule_decks/pplus.rb:196: PP.5dii
 
-Deck own: partial. Its limits: Nonparallel implant and COMP edges remain
-untested.
+Deck own: partial. Its limits: Slanted implant and COMP edges remain
+untested; an orthogonal implant step is fixture-tested.
 
-- Output: PP.5dii. Source: gf180mcuD/sections/implants.drc:47.
+- Output: PP.5dii. Source: gf180mcuD/sections/implants.drc:59.
 
 Deck guidelines: none.
 
-Case remaining_geometry (not_coded): Nonparallel implant and COMP edges
-remain untested.
+Case remaining_geometry (not_coded): An orthogonal implant jog is
+fixture-tested; slanted edges are not covered by these orthogonal
+fixtures.
 
 All required layers: COMP (22/0), Nwell (21/0), Pplus (31/0).
 
@@ -18096,7 +18331,8 @@ fixture-tested; oblique or compound wide boundaries remain open.
 
 Fixture references: gf180mcuD/deck_test.py::test_mt2b,
 gf180mcuD/own_test.py::test_mt2b,
-gf180mcuD/own_test.py::test_mt2b_narrow_l_u_ring_outlines.
+gf180mcuD/own_test.py::test_mt2b_narrow_l_u_ring_outlines,
+gf180mcuD/own_test.py::test_mt2b_jogged_plate.
 
 Deck klayout_drc: partial. Its limits: 'wide' is a Metal5 polygon every
 edge of which is 10.005 um or longer; a wide plate with any shorter edge
@@ -18108,9 +18344,8 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/metaltop.rb:77.
 
 Reading detail: rule_decks/metaltop.rb:77: MT.2b
 
-Deck own: partial. Its limits: oblique or compound wide MetalTop plates
-lack a dedicated boundary fixture; the axis-aligned opening is proved for
-L, U and ring controls.
+Deck own: partial. Its limits: Oblique wide-plate boundaries remain
+untested; notched and jogged orthogonal plates have boundary fixtures.
 
 - Output: MT.2b. Source: gf180mcuD/sections/metal.drc:7.
 
@@ -18118,9 +18353,9 @@ L, U and ring controls.
 
 Deck guidelines: none.
 
-Case oblique_or_compound_plate (not_coded): oblique or compound wide
-MetalTop plates lack a dedicated boundary fixture; the axis-aligned
-opening is proved for L, U and ring controls.
+Case oblique_or_compound_plate (not_coded): a notched and jogged wide
+plate is fixture-tested alongside L, U and ring controls; oblique plates
+are not covered by these orthogonal fixtures.
 
 All required layers: Metal5 (81/0).
 
@@ -18131,57 +18366,6 @@ plates remain selected; oblique or compound boundaries remain an open
 case.
 
 Upstream findings: gf180-top-wide.
-
-#### PRES.9
-
-Entry: 33_ANALOG_DEVICE1_80.csv:10:PRES.9a.
-
-> Pplus Poly2 resistor shall be covered by RES_MK marking. RES_MK length
-> shall be coincide with resistor length (Defined by SAB length) and width
-> covering the width of Poly2. If the size of single RES_MK mark layer is
-> greater than 15000um2 and both side (X and Y) are greater than 80um.
-> then the minimum spacing to adjacent RES_MK layer
-
-Source: 33_ANALOG_DEVICE1_80.csv, CSV record 10, PRES.9a.
-
-Published figure: 20 um.
-
-Evidence: source reading, medium confidence; followed up. Rule fixtures
-are referenced below.
-
-Confidence: Conservative interpretation of the published words and
-selected source derivation; no dedicated fixture settles every
-geometry/topology.
-
-Fixture references: gf180mcuD/deck_test.py::test_pres9a_coded_alignment.
-
-Deck klayout_drc: partial. Its limits: the deck finds PRES through RES_MK,
-so a PRES drawn without RES_MK isn't flagged
-
-- Output: PRES.9a. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/pres.rb:94.
-
-Reading detail: rule_decks/pres.rb:94: PRES.9a
-
-Deck own: partial. Its limits: Poly2 shapes with an ambiguous resistor
-signature remain untested.
-
-- Output: PRES.9a. Source: gf180mcuD/sections/resistors.drc:68.
-
-Deck guidelines: none.
-
-Case remaining_geometry (not_coded): Poly2 shapes with an ambiguous
-resistor signature remain untested.
-
-All required layers: Poly2 (30/0), Pplus (31/0), RES_MK (110/5), SAB
-(49/0).
-
-All required device classes: gf180mcu_fd_pr__ppolyf_u.
-
-Interpretation: Published row ID: PRES.9; the entry key retains the
-earlier split-case label PRES.9a. Coverage in this entry is limited to
-that named split part; the other entries at the same CSV record answer the
-remaining parts.
 
 #### LRES.4
 
@@ -18338,7 +18522,8 @@ Confidence: Conservative interpretation of the published words and
 selected source derivation; no dedicated fixture settles every
 geometry/topology.
 
-Fixture references: gf180mcuD/deck_test.py::test_hres5.
+Fixture references: gf180mcuD/deck_test.py::test_hres5,
+gf180mcuD/own_test.py::test_hres5_unmarked_body_forbidden_by_hres12a.
 
 Deck klayout_drc: partial. Its limits: 'unrelated Poly2' is Poly2 not
 touching any SAB, so another resistor's Poly2 (a PRES) or a dummy under
@@ -18350,8 +18535,9 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/hres.rb:66.
 
 Reading detail: rule_decks/hres.rb:66: HRES.5
 
-Deck own: partial. Its limits: Unmarked high-resistance bodies remain
-outside this spacing selector.
+Deck own: partial. Its limits: Unmarked high-resistance bodies are
+excluded from this spacing selector and reported by HRES.12a, including
+beside other Poly2.
 
 - Output: HRES.5. Source: gf180mcuD/sections/resistors.drc:60.
 
@@ -18359,8 +18545,8 @@ outside this spacing selector.
 
 Deck guidelines: none.
 
-Case remaining_geometry (not_coded): Unmarked high-resistance bodies
-remain outside this spacing selector.
+Case remaining_geometry (not_coded): An unmarked high-resistance body is
+forbidden by HRES.12a, including beside unrelated Poly2.
 
 All required layers: Poly2 (30/0), Pplus (31/0), RES_MK (110/5), Resistor
 (62/0), SAB (49/0).
@@ -18372,113 +18558,6 @@ gf180mcu_fd_pr__ppolyf_u_3k.
 Scope: High-sheet-resistance poly classes listed in
 analog/model_parameters/LV/tables_clear/25_Resistor_Models.csv; the 3.3 V
 class is not a prerequisite.
-
-#### HRES.9
-
-Entry: 33_ANALOG_DEVICE3_84.csv:10:HRES.9.
-
-> Minimum salicide block overlap of Poly2 resistor in width direction
-
-Source: 33_ANALOG_DEVICE3_84.csv, CSV record 10.
-
-Published figure: 0.28 um.
-
-Evidence: source reading, medium confidence; followed up. Rule fixtures
-are referenced below.
-
-Confidence: Conservative interpretation of the published words and
-selected source derivation; no dedicated fixture settles every
-geometry/topology.
-
-Fixture references: gf180mcuD/deck_test.py::test_hres9_coded_width.
-
-Deck klayout_drc: partial. Its limits: catches a SAB short of the Poly2 on
-one side (a SAB end edge inside the Poly2 that touches outside-SAB at one
-end only) but not a SAB narrower than the Poly2 on both sides
-
-- Output: HRES.9. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/hres.rb:109.
-
-Reading detail: rule_decks/hres.rb:109: HRES.9
-
-Deck own: partial. Its limits: Compound and slanted resistor bodies remain
-untested.
-
-- Output: HRES.9. Source: gf180mcuD/sections/resistors.drc:56.
-
-Deck guidelines: none.
-
-Case remaining_geometry (not_coded): Compound and slanted resistor bodies
-remain untested.
-
-All required layers: Poly2 (30/0), Pplus (31/0), RES_MK (110/5), Resistor
-(62/0), SAB (49/0).
-
-At least one of: gf180mcu_fd_pr__ppolyf_u_1k, gf180mcu_fd_pr__ppolyf_u_2k,
-gf180mcu_fd_pr__ppolyf_u_1k_6p0, gf180mcu_fd_pr__ppolyf_u_2k_6p0,
-gf180mcu_fd_pr__ppolyf_u_3k.
-
-Scope: High-sheet-resistance poly classes listed in
-analog/model_parameters/LV/tables_clear/25_Resistor_Models.csv; the 3.3 V
-class is not a prerequisite.
-
-#### HRES.12
-
-Entry: 33_ANALOG_DEVICE3_84.csv:13:HRES.12a.
-
-> P type Poly2 resistor (high sheet rho) shall be covered by RES_MK
-> marking. RES_MK length shall be coincide with resistor length (Defined
-> by Pplus space) and width covering the width of Poly2. If the size of
-> single RES_MK mark layer is greater than 15000um2 and both side (X and
-> Y) are greater than 80um. Then the minimum spacing to adjacent RES_MK
-> layer
-
-Source: 33_ANALOG_DEVICE3_84.csv, CSV record 13, HRES.12a.
-
-Published figure: 20 um.
-
-Evidence: source reading, medium confidence; followed up. Rule fixtures
-are referenced below.
-
-Confidence: Conservative interpretation of the published words and
-selected source derivation; no dedicated fixture settles every
-geometry/topology.
-
-Fixture references: gf180mcuD/deck_test.py::test_hres12a_coded_alignment.
-
-Deck klayout_drc: partial. Its limits: HRES is found through RES_MK, so an
-HRES drawn without RES_MK isn't flagged
-
-- Output: HRES.12a. Source:
-gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/hres.rb:137.
-
-Reading detail: rule_decks/hres.rb:137: HRES.12a
-
-Deck own: partial. Its limits: Poly2 shapes with an ambiguous resistor
-signature remain untested.
-
-- Output: HRES.12a. Source: gf180mcuD/sections/resistors.drc:71.
-
-Deck guidelines: none.
-
-Case remaining_geometry (not_coded): Poly2 shapes with an ambiguous
-resistor signature remain untested.
-
-All required layers: Poly2 (30/0), Pplus (31/0), RES_MK (110/5), Resistor
-(62/0), SAB (49/0).
-
-At least one of: gf180mcu_fd_pr__ppolyf_u_1k, gf180mcu_fd_pr__ppolyf_u_2k,
-gf180mcu_fd_pr__ppolyf_u_1k_6p0, gf180mcu_fd_pr__ppolyf_u_2k_6p0,
-gf180mcu_fd_pr__ppolyf_u_3k.
-
-Scope: High-sheet-resistance poly classes listed in
-analog/model_parameters/LV/tables_clear/25_Resistor_Models.csv; the 3.3 V
-class is not a prerequisite.
-
-Interpretation: Published row ID: HRES.12; the entry key retains the
-earlier split-case label HRES.12a. Coverage in this entry is limited to
-that named split part; the other entries at the same CSV record answer the
-remaining parts.
 
 #### ESD.3b
 
@@ -22243,11 +22322,15 @@ Source: 68_ESD8_Metal_Slotting_183.csv, CSV record 2.
 
 Published figure: 30 um.
 
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, medium confidence; followed up. Rule fixtures
+are referenced below.
 
 Confidence: Source interpretation; the manual and derivation do not settle
 every topology without a dedicated fixture.
+
+Fixture references: gf180mcuD/own_test.py::test_mslot1_via_keepout,
+gf180mcuD/own_test.py::test_mslot_exemptions,
+gf180mcuD/own_test.py::test_mslot_below_and_slot.
 
 Deck klayout_drc: partial. Its limits: The width morphology removes via
 keepouts and broad exemption areas before testing; it does not establish
@@ -22268,18 +22351,32 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/mslot.rb:67.
 - Output: MSLOT5.1. Source:
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/mslot.rb:67.
 
-Deck own: none.
+Deck own: partial. Its limits: Other wide contours missed by the PDK can
+still be under-reported; the own check removes all five-micron exemption
+regions and slot purposes before selecting via-hidden orthogonal metal.
+
+- Output: MSLOT1.1. Source: gf180mcuD/sections/slotting.drc:35.
+
+- Output: MSLOT2.1. Source: gf180mcuD/sections/slotting.drc:35.
+
+- Output: MSLOT3.1. Source: gf180mcuD/sections/slotting.drc:35.
+
+- Output: MSLOT4.1. Source: gf180mcuD/sections/slotting.drc:35.
+
+- Output: MSLOT5.1. Source: gf180mcuD/sections/slotting.drc:35.
 
 Deck guidelines: none.
 
-Case unchecked_geometry (not_coded): The width morphology removes via
-keepouts and broad exemption areas before testing; it does not establish
-all metal shapes wider than 30 um.
+Case unchecked_geometry (not_coded): The own deck covers orthogonal
+via-hidden lines with slots and all PDK exemption regions tested; other
+wide contours can remain under-reported.
 
 All required areas: metal slotting.
 
 At least one of: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4
 (46/0), Metal5 (81/0).
+
+Upstream findings: gf180-mslot-via-width.
 
 #### MSLOT.5
 

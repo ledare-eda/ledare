@@ -30,12 +30,18 @@ LAYERS: dict[str, tuple[int, int]] = {
     "resistor": (62, 0),
     "fusetop": (75, 0),
     "m5": (81, 0),
+    "fusewindow_d": (96, 1),
+    "ubm_peri": (183, 0),
+    "ubm_array": (184, 0),
+    "ubm_plate": (185, 0),
     "res_mk": (110, 5),
     "ndmy": (111, 5),
     "cap_mk": (117, 5),
     "dummy_comp": (22, 4),
     "m1_dummy": (34, 4),
     "m2_dummy": (36, 4),
+    "m1_slot": (34, 3),
+    "m2_slot": (36, 3),
     "m3_slot": (42, 3),
     "m4_slot": (46, 3),
     "m5_slot": (81, 3),
@@ -57,6 +63,75 @@ def box(cell: gdstk.Cell, layer: str, rect: tuple[float, float, float, float]) -
     x0, y0, x1, y1 = rect
     number, datatype = LAYERS[layer]
     cell.add(gdstk.rectangle((x0, y0), (x1, y1), layer=number, datatype=datatype))
+
+
+def wide_metal_via(
+    level: int, width: float, via: bool = True, jog: bool = False
+) -> gdstk.Cell:
+    """A 40 um line whose via keepout splits the PDK's width core."""
+    cell = gdstk.Cell("wide_metal_via")
+    metal = f"m{level}"
+    box(cell, metal, (0, 0, 40, width))
+    if jog:
+        box(cell, metal, (40, 10, 41, 20))
+    if via:
+        cut = f"via{level if level < 5 else 4}"
+        other = f"m{level + 1 if level < 5 else 4}"
+        y = 15.0
+        box(cell, cut, (19.87, y - 0.13, 20.13, y + 0.13))
+        box(cell, other, (19.45, y - 0.55, 20.55, y + 0.55))
+    return cell
+
+
+def wide_metal_exempt(kind: str, partial: bool = False) -> gdstk.Cell:
+    """A via-hidden wide plate under one PDK slot exemption."""
+    level = 4 if kind == "fusetop" else 5
+    cell = wide_metal_via(level, 30.005)
+    cell.name = "wide_metal_exempt"
+    if kind == "fusetop":
+        box(cell, kind, (1, 1, 39, 29))
+        box(cell, "cap_mk", (1, 1, 39, 29))
+    else:
+        box(cell, kind, (0, 0, 2 if partial else 40, 30.005))
+    return cell
+
+
+def wide_metal_below(level: int, width: float) -> gdstk.Cell:
+    """The cut below each metal level hides its 30 um core."""
+    cell = gdstk.Cell("wide_metal_below")
+    box(cell, f"m{level}", (0, 0, 40, width))
+    cut = "contact" if level == 1 else f"via{level - 1}"
+    lower = "poly" if level == 1 else f"m{level - 1}"
+    half_cut = 0.11 if level == 1 else 0.13
+    box(cell, cut, (20 - half_cut, 15 - half_cut, 20 + half_cut, 15 + half_cut))
+    box(cell, lower, (19.45, 14.45, 20.55, 15.55))
+    return cell
+
+
+def slotted_wide_metal(level: int) -> gdstk.Cell:
+    """A legal slot splits each metal core that a via otherwise hides."""
+    cell = gdstk.Cell("slotted_wide_metal")
+    box(cell, f"m{level}", (0, 0, 40, 30.005))
+    box(cell, f"m{level}_slot", (14, 10, 16, 20))
+    cut = f"via{level if level < 5 else 4}"
+    other = f"m{level + 1 if level < 5 else 4}"
+    box(cell, cut, (20.87, 14.87, 21.13, 15.13))
+    box(cell, other, (20.45, 14.45, 21.55, 15.55))
+    return cell
+
+
+def poly_end_inside(extension: float, medium_voltage: bool = False) -> gdstk.Cell:
+    """One gate end meets the inner corner of a compound COMP outline."""
+    cell = gdstk.Cell("poly_end_inside")
+    box(cell, "comp", (0, 0, 3, 2))
+    box(cell, "comp", (2.5, 2, 3, 3))
+    box(cell, "nplus", (-0.25, -0.25, 3.25, 3.25))
+    box(cell, "poly", (1.50, -0.30, 2.20, 2 + extension))
+    box(cell, "comp", (5, 0, 6, 1))
+    box(cell, "pplus", (4.75, -0.25, 6.25, 1.25))
+    if medium_voltage:
+        box(cell, "dualgate", (-1, -1, 4, 4))
+    return cell
 
 
 def omitted_geometry(layer: str, defect: str) -> gdstk.Cell:
@@ -106,6 +181,39 @@ def wide_top(space: float, stub: bool = True, both_stubs: bool = False) -> gdstk
         right = 13 + space
         box(cell, "m5", (right, 0, right + 12, 12))
         box(cell, "m5", (right + 12, 5.4, right + 13, 6.4))
+    return cell
+
+
+def jogged_wide_top(space: float) -> gdstk.Cell:
+    """A genuinely wide plate with a one-micron jog and a short notch."""
+    cell = gdstk.Cell("jogged_wide_top")
+    box(cell, "m5", (0, 0, 12, 11))
+    box(cell, "m5", (0, 11, 5, 13))
+    box(cell, "m5", (6, 11, 12, 13))
+    box(cell, "m5", (12, 4, 13, 8))
+    box(cell, "m5", (13 + space, 4, 15 + space, 8))
+    return cell
+
+
+def notched_layer(layer: str, mouth: float) -> gdstk.Cell:
+    """Three rectangles form a narrow U mouth in one merged shape."""
+    cell = gdstk.Cell("notched_layer")
+    box(cell, layer, (0, 0, 2 + mouth, 1))
+    box(cell, layer, (0, 1, 1, 4))
+    box(cell, layer, (1 + mouth, 1, 2 + mouth, 4))
+    if layer == "comp":
+        box(cell, "pplus", (-0.3, -0.3, 2.3 + mouth, 4.3))
+    return cell
+
+
+def contact_notch(mouth: float) -> gdstk.Cell:
+    """Six square contacts frame an open U gap at their spacing edge."""
+    cell = gdstk.Cell("contact_notch")
+    for x in (0.0, 0.22 + mouth):
+        for y in (0.0, 0.47, 0.94):
+            box(cell, "contact", (x, y, x + 0.22, y + 0.22))
+    box(cell, "poly", (-0.2, -0.2, 0.64 + mouth, 1.36))
+    box(cell, "m1", (-0.2, -0.2, 0.64 + mouth, 1.36))
     return cell
 
 
@@ -355,6 +463,66 @@ def gate_cover(medium_voltage: bool = False) -> gdstk.Cell:
     return cell
 
 
+def gate_cover_compound(
+    bad: bool = True, extra_poly: bool = False, split_gate: bool = False
+) -> gdstk.Cell:
+    """A short COMP finger makes the gate body an orthogonal L."""
+    cell = gdstk.Cell("gate_cover_compound")
+    box(cell, "comp", (0, 0, 2, 1))
+    box(cell, "nplus", (-0.25, -0.25, 2.25, 1.25))
+    if bad:
+        if split_gate:
+            box(cell, "poly", (-0.30, -0.30, 1.50, 1.30))
+            box(cell, "poly", (1.50, -0.30, 3.30, 1.30))
+        else:
+            box(cell, "poly", (-0.30, -0.30, 3.30, 1.30))
+    else:
+        if split_gate:
+            box(cell, "poly", (0.240, -0.30, 0.390, 1.30))
+            box(cell, "poly", (0.390, -0.30, 0.540, 1.30))
+        else:
+            box(cell, "poly", (0.240, -0.30, 0.540, 1.30))
+    box(cell, "comp", (5, 0, 6, 1))
+    box(cell, "pplus", (4.80, -0.20, 6.20, 1.20))
+    cell.name = "gate_cover_compound"
+    box(cell, "comp", (2, 0.3, 3, 0.7))
+    box(cell, "nplus", (2, 0.05, 3.25, 0.95))
+    if extra_poly:
+        box(cell, "poly", (20, 20, 21, 21))
+    return cell
+
+
+def gate_with_poly_appendage(kind: str, overhang: float | None = None) -> gdstk.Cell:
+    """One gate edge, with Poly2 joined outside COMP to another shape."""
+    cell = gdstk.Cell("gate_with_poly_appendage")
+    box(cell, "comp", (0, 0, 2, 1))
+    box(cell, "nplus", (-0.25, -0.25, 2.25, 1.25))
+    left = 1.70 if overhang is None else overhang
+    right = 2.30 if overhang is None else overhang + 0.30
+    box(cell, "poly", (left, -0.30, right, 1.80))
+    if kind == "fingers":
+        other_left = 0.60 if overhang is None else 1.20
+        box(cell, "poly", (other_left, -0.30, other_left + 0.30, 1.80))
+        box(
+            cell,
+            "poly",
+            (min(left, other_left), 1.50, max(right, other_left + 0.30), 1.80),
+        )
+    elif kind == "landing":
+        box(cell, "poly", (left - 0.35, 1.50, right + 0.35, 2.50))
+        center = (left + right) / 2
+        box(cell, "contact", (center - 0.11, 1.89, center + 0.11, 2.11))
+        box(cell, "m1", (center - 0.30, 1.70, center + 0.30, 2.30))
+    elif kind == "merged_poly":
+        box(cell, "poly", (right - 0.15, 1.50, 3.10, 1.80))
+        box(cell, "poly", (2.80, 1.20, 3.80, 2.10))
+    else:
+        raise ValueError(kind)
+    box(cell, "comp", (5, 0, 6, 1))
+    box(cell, "pplus", (4.80, -0.20, 6.20, 1.20))
+    return cell
+
+
 def gate_end(overhang: float) -> gdstk.Cell:
     cell = gdstk.Cell("gate_end")
     box(cell, "comp", (0, 0, 2, 1))
@@ -596,6 +764,21 @@ def implant_well_case(implant: str, extension: float) -> gdstk.Cell:
     return cell
 
 
+def jogged_implant_well_case(implant: str, extension: float) -> gdstk.Cell:
+    """One implant half has the tested extension; the other has 0.2 um."""
+    cell = gdstk.Cell("jogged_implant_well_case")
+    box(cell, "nwell", (0, 0, 10, 10))
+    if implant == "nplus":
+        box(cell, "comp", (2, 0.48, 4, 1.48))
+        box(cell, "nplus", (1.8, 0.48 - extension, 3.0, 1.68))
+        box(cell, "nplus", (3.0, 0.28, 4.2, 1.68))
+    else:
+        box(cell, "comp", (2, -1.48, 4, -0.48))
+        box(cell, "pplus", (1.8, -1.68, 3.0, -0.48 + extension))
+        box(cell, "pplus", (3.0, -1.68, 4.2, -0.28))
+    return cell
+
+
 def butted_edge(short: float) -> gdstk.Cell:
     cell = gdstk.Cell("butted_edge")
     box(cell, "comp", (0, 0, 4, 2))
@@ -671,6 +854,44 @@ def butted_near_well(implant: str, gap: float) -> gdstk.Cell:
         box(cell, "comp", (left, 0.5, left + 0.22, 1.5))
         box(cell, "nplus", (left - 0.16, 0.34, left + 0.38, 1.66))
         box(cell, "nwell", (-1, -1, 4.8, 3))
+    return cell
+
+
+def second_butt(
+    implant: str, gap: float, well: bool = False, near: bool = False
+) -> gdstk.Cell:
+    """Butt the nearby opposite active to a new implant at its far edge."""
+    cell = butted_edge(0.300)
+    cell.name = "second_butt"
+    if implant == "nplus":
+        if near:
+            box(cell, "nplus", (-0.525, -0.2, -0.3, 2.2))
+        right = (-0.525 if near else -0.3) - gap
+        far_edge = right - 1.0
+        box(cell, "comp", (far_edge - 1, 0.5, right, 1.5))
+        box(cell, "nplus", (far_edge - 1.2, 0.3, far_edge, 1.7))
+        box(cell, "pplus", (far_edge, 0.3, right + 0.2, 1.7))
+        if near:
+            box(cell, "nwell", (-0.45, -1, 7, 3))
+    else:
+        left = 4.3 + gap
+        if near:
+            # Keep the second butt deep inside Nwell: PP.11 forbids a
+            # butt within 0.43 um of its edge, where PP.3c.II is read.
+            box(cell, "comp", (left, 0.5, left + 0.30, 3.5))
+            box(cell, "comp", (4.0, 3.0, left + 0.30, 3.5))
+            box(cell, "comp", (3.0, 3.0, 4.0, 3.5))
+            box(cell, "nplus", (left - 0.16, 0.34, left + 0.46, 3.7))
+            box(cell, "nplus", (4.0, 2.8, left + 0.46, 3.7))
+            box(cell, "pplus", (2.8, 2.8, 4.0, 3.7))
+            box(cell, "nwell", (-1, -1, 4.88, 5))
+            return cell
+        far_edge = left + (0.25 if near else 1.0)
+        box(cell, "comp", (left, 0.5, far_edge + 1, 1.5))
+        box(cell, "nplus", (left - 0.2, 0.3, far_edge, 1.7))
+        box(cell, "pplus", (far_edge, 0.3, far_edge + 1.2, 1.7))
+    if well and not near:
+        box(cell, "nwell", (-3, -1, 7, 3))
     return cell
 
 
@@ -789,12 +1010,12 @@ def high_res_body(kind: str, value: float = 0.0) -> gdstk.Cell:
     else:
         box(cell, "sab", (-0.28, 0.22, 1.48, 4.78))
     box(cell, "resistor", (-0.4, -0.4, 2.2 if kind == "overlap" else 1.6, 5.4))
-    if kind != "unmarked":
+    if kind not in ("unmarked", "unmarked_space"):
         if kind in ("underhang", "one_side"):
             box(cell, "res_mk", (-0.4, -0.4, 1.6, 5.4))
         else:
             box(cell, "res_mk", (-0.28, 0.32, 1.48, 4.68))
-    if kind == "space":
+    if kind in ("space", "unmarked_space"):
         left = 1.6 + value
         box(cell, "poly", (left, 0, left + 3, 1))
         box(cell, "sab", (left + 0.22, -0.3, left + 2.78, 1.3))

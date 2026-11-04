@@ -8,28 +8,40 @@ nwell_outside_dn = nwell.not(dnwell)
 nwell_halo = nwell_outside_dn.sized(0.429)
 nwell_core = nwell_outside_dn.sized(-0.429)
 
-other_pcomp = pcomp.not_interacting(ncomp_butted)
-other_ncomp = ncomp.not_interacting(pcomp_butted)
-np_3a_target = (other_pcomp & nwell) | (other_pcomp.not(lvpwell) & dnwell)
-np_omitted.separation(np_3a_target, 0.160, euclidian).output(
+# Exclude only the opposite active butted to this source implant's own
+# COMP. Another target can itself butt an unrelated implant.
+def butted_space(sources, own_comp, opposite_comp, targets, limit)
+  found = polygon_layer
+  sources.merged.data.each do |body|
+    one = polygon_layer
+    one.data.insert(body)
+    own_butt = opposite_comp.interacting(own_comp.interacting(one))
+    other = targets.not_interacting(own_butt)
+    found = found | one.separation(other, limit, euclidian).polygons(0.001)
+  end
+  found
+end
+
+np_3a_target = (pcomp & nwell) | (pcomp.not(lvpwell) & dnwell)
+butted_space(np_omitted, ncomp, pcomp, np_3a_target, 0.160).output(
   "NP.3a", "NP.3a, the package's coding: butted Nplus to other PCOMP inside Nwell or DNWELL < 0.160 um")
 np_outside_dn = np_omitted.not(dnwell)
-np_near_well_target = other_pcomp.not(dnwell | nwell) & nwell_halo
-np_far_well_target = other_pcomp.not(dnwell).not(nwell_halo)
-np_outside_dn.separation(np_near_well_target, 0.160, euclidian).output(
+np_near_well_target = pcomp.not(dnwell | nwell) & nwell_halo
+np_far_well_target = pcomp.not(dnwell).not(nwell_halo)
+butted_space(np_outside_dn, ncomp, pcomp, np_near_well_target, 0.160).output(
   "NP.3ci", "NP.3ci, the package's coding: butted Nplus to PCOMP near Nwell < 0.160 um")
-np_outside_dn.separation(np_far_well_target, 0.080, euclidian).output(
+butted_space(np_outside_dn, ncomp, pcomp, np_far_well_target, 0.080).output(
   "NP.3cii", "NP.3cii, the package's coding: butted Nplus to substrate PCOMP < 0.080 um")
 
-pp_3a_target = (other_ncomp & lvpwell) | other_ncomp.not(nwell | dnwell)
-pp_omitted.separation(pp_3a_target, 0.160, euclidian).output(
+pp_3a_target = (ncomp & lvpwell) | ncomp.not(nwell | dnwell)
+butted_space(pp_omitted, pcomp, ncomp, pp_3a_target, 0.160).output(
   "PP.3a", "PP.3a, the package's coding: butted Pplus to other NCOMP outside Nwell < 0.160 um")
 pp_inside_well = pp_omitted & nwell_outside_dn
-pp_near_well_target = other_ncomp & nwell_outside_dn.not(nwell_core)
-pp_far_well_target = other_ncomp & nwell_core
-pp_inside_well.separation(pp_far_well_target, 0.080, euclidian).output(
+pp_near_well_target = ncomp & nwell_outside_dn.not(nwell_core)
+pp_far_well_target = ncomp & nwell_core
+butted_space(pp_inside_well, pcomp, ncomp, pp_far_well_target, 0.080).output(
   "PP.3ci", "PP.3ci, the package's coding: butted Pplus to NCOMP deep in Nwell < 0.080 um")
-pp_inside_well.separation(pp_near_well_target, 0.160, euclidian).output(
+butted_space(pp_inside_well, pcomp, ncomp, pp_near_well_target, 0.160).output(
   "PP.3cii", "PP.3cii, the package's coding: butted Pplus to NCOMP near Nwell edge < 0.160 um")
 
 # NP.5d.I and PP.5d.II: select the 0.43 um case by the implant's edge,

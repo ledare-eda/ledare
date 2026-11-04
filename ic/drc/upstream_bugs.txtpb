@@ -1271,6 +1271,27 @@ bugs {
   deck_outputs: "DPF.9"
 }
 bugs {
+  id: "gf180-mslot-via-width"
+  pdk: "gf180mcuD"
+  deck: "gf180mcu.drc"
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/mslot.rb"
+    sha256: "e13b27c8dbff98162a96a0f2483ab25f41666d8757ccfbb2ca72d9d85766bbce"
+  }
+  rule: "MSLOT.1; drm_14_6_1.rst:4:prose"
+  rule_text: "Maximum metal width without slotting: 30 um. Metal slots should be used on any metal line wider than 30 um."
+  finding: "The deck subtracts via keepouts before its second 30 um width opening. A via can split the core of a 40 um long, unslotted 30.005 um wide line so no MSLOT*.1 marker survives. On a line over 60 um long, a lone via need not hide every 30 um square; a via row can split the shape throughout."
+  code_location: "mslot.rb:49-67"
+  confidence: reproduced
+  reproducer: "//ic/drc/gf180mcuD:own_test --test_arg=OwnTest.test_mslot1_via_keepout"
+  status: not_reported
+  deck_outputs: "MSLOT1.1"
+  deck_outputs: "MSLOT2.1"
+  deck_outputs: "MSLOT3.1"
+  deck_outputs: "MSLOT4.1"
+  deck_outputs: "MSLOT5.1"
+}
+bugs {
   id: "gf180-slotting-gaps"
   pdk: "gf180mcuD"
   deck: "gf180mcu.drc"

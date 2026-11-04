@@ -15,7 +15,7 @@ fails on one that names none. Sorting the unchecked rows raised them from
 | PDK | Waiting entries here | Named steps: entries |
 |---|---:|---|
 | sky130A | 57 | D9 8; D10 15; G4 1; G22 1; G27 30 |
-| gf180mcuD | 182 | D9 23; D10 13; G2 6; G3 7; G4 5; G5 37; G6 11; G7 2; G9 1; G10 2; G11 1; G12 3; G13 18; G14 5; G15 5; G16 5; G17 3; G18 3; G19 3; G20 6; G21 9; G26 2; G27 10; G28 6 |
+| gf180mcuD | 161 | D10 13; G2 6; G3 7; G4 5; G5 37; G6 11; G7 2; G9 1; G10 2; G11 1; G12 3; G13 18; G14 5; G15 5; G16 5; G17 3; G18 3; G19 3; G20 6; G21 9; G26 2; G27 12; G28 6 |
 
 Three sky130A and eleven gf180mcuD outcomes still say "Not yet" without
 naming a model-building step; estimates.md's decision 10 calls for a

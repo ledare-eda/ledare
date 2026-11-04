@@ -255,11 +255,11 @@ decks {
   }
   files {
     path: "gf180mcuD/own.drc"
-    sha256: "f0fb867d5d49977305a62fe3b83af37378a51dba4b210e7f248f8077d0e0c655"
+    sha256: "b934e703867cd8b8a3f19747a7c80c21cfb35bb43aea06f8cf213fb9262c68eb"
   }
   files {
     path: "gf180mcuD/sections/active.drc"
-    sha256: "26e8172e6de33bee3d19a3091a70c98198e7240687a16ee4810937d3ba30da9c"
+    sha256: "db9876bbc5f133bc13d89c1b133bb60b17c577c4fd9731cf4e01877f9cffcbce"
   }
   files {
     path: "gf180mcuD/sections/bjt.drc"
@@ -279,7 +279,7 @@ decks {
   }
   files {
     path: "gf180mcuD/sections/implants.drc"
-    sha256: "bfca5c78d7825d9eafdb267bcb96b387c2743934857d55268b20de11b08eefd5"
+    sha256: "7957a6b7939ba3c4df07a504f775ddd7f76146ba80256320987513997e1843df"
   }
   files {
     path: "gf180mcuD/sections/metal.drc"
@@ -292,6 +292,10 @@ decks {
   files {
     path: "gf180mcuD/sections/salicide.drc"
     sha256: "6a21408212c7e535f41826169bb3fbb39d5d0d909ecf8076d36bfd5f11c61053"
+  }
+  files {
+    path: "gf180mcuD/sections/slotting.drc"
+    sha256: "392636b2007cc6eeb7917ae205a188422a913ca16274e7ca925c551a85f8a0d2"
   }
 }
 decks {
@@ -349,11 +353,11 @@ decks {
   }
   files {
     path: "gf180mcuD/own.drc"
-    sha256: "f0fb867d5d49977305a62fe3b83af37378a51dba4b210e7f248f8077d0e0c655"
+    sha256: "b934e703867cd8b8a3f19747a7c80c21cfb35bb43aea06f8cf213fb9262c68eb"
   }
   files {
     path: "gf180mcuD/sections/active.drc"
-    sha256: "26e8172e6de33bee3d19a3091a70c98198e7240687a16ee4810937d3ba30da9c"
+    sha256: "db9876bbc5f133bc13d89c1b133bb60b17c577c4fd9731cf4e01877f9cffcbce"
   }
   files {
     path: "gf180mcuD/sections/bjt.drc"
@@ -373,7 +377,7 @@ decks {
   }
   files {
     path: "gf180mcuD/sections/implants.drc"
-    sha256: "bfca5c78d7825d9eafdb267bcb96b387c2743934857d55268b20de11b08eefd5"
+    sha256: "7957a6b7939ba3c4df07a504f775ddd7f76146ba80256320987513997e1843df"
   }
   files {
     path: "gf180mcuD/sections/metal.drc"
@@ -386,6 +390,10 @@ decks {
   files {
     path: "gf180mcuD/sections/salicide.drc"
     sha256: "6a21408212c7e535f41826169bb3fbb39d5d0d909ecf8076d36bfd5f11c61053"
+  }
+  files {
+    path: "gf180mcuD/sections/slotting.drc"
+    sha256: "392636b2007cc6eeb7917ae205a188422a913ca16274e7ca925c551a85f8a0d2"
   }
 }
 rules {
@@ -3435,7 +3443,7 @@ rules {
   cases {
     name: "remaining_geometry"
     reason: not_coded
-    words: "Compound or diagonal gate boundaries beyond the straight-gate selector remain untested."
+    words: "Merged orthogonal COMP gates and gates under split or nonrectangular Poly2 are fixture-tested, including straps, contact landings and connected interconnect; slanted boundaries remain untested."
   }
   needs {
     layers { name: "COMP" layer: 22 datatype: 0 }
@@ -3453,19 +3461,22 @@ rules {
     outputs {
       name: "DF.6_LV"
       file: "gf180mcuD/sections/active.drc"
-      line: 33
-      end_line: 33
+      line: 36
+      end_line: 36
     }
     outputs {
       name: "DF.6_MV"
       file: "gf180mcuD/sections/active.drc"
-      line: 34
-      end_line: 34
+      line: 37
+      end_line: 37
     }
-    missing: "Compound or diagonal gate boundaries beyond the straight-gate selector remain untested."
+    missing: "Slanted boundaries remain untested; the own selector and fixtures cover merged orthogonal COMP gate bodies under straight, split or nonrectangular Poly2."
+    notes: "Known duplicate on an illegal shape: the selector chooses one gate-width direction per merged body. At a 90-degree Poly2 bend inside COMP, it can read the perpendicular arm's legal end cap as an S/D side and report DF.6 beside the bend's PL.6 violation."
   }
   fixtures: "gf180mcuD/deck_test.py::test_df6_coded_gate_extension"
+  fixtures: "gf180mcuD/own_test.py::test_df6_nonrectangular_poly"
   decks { deck: "guidelines" coverage: none }
+  fixtures: "gf180mcuD/own_test.py::test_df6_compound_gate"
 }
 rules {
   key: "14_COMP33_1.csv:18:DF.7"
@@ -3648,8 +3659,8 @@ rules {
     outputs {
       name: "DF.11"
       file: "gf180mcuD/sections/active.drc"
-      line: 40
-      end_line: 41
+      line: 43
+      end_line: 44
     }
   }
   fixtures: "gf180mcuD/deck_test.py::test_df11_coded_butt_width"
@@ -3734,14 +3745,14 @@ rules {
     outputs {
       name: "DF.13_LV"
       file: "gf180mcuD/sections/active.drc"
-      line: 69
-      end_line: 70
+      line: 72
+      end_line: 73
     }
     outputs {
       name: "DF.13_MV"
       file: "gf180mcuD/sections/active.drc"
-      line: 71
-      end_line: 72
+      line: 74
+      end_line: 75
     }
   }
   fixtures: "gf180mcuD/deck_test.py::test_df13"
@@ -4258,7 +4269,7 @@ rules {
   cases {
     name: "unchecked_geometry"
     reason: not_coded
-    words: "OTP and YMTP use O.PL.4 = 0.14 um and Y.PL.4_MV = 0.16 um; LDMOS uses MDN.10b/c and MDP.9b/c. Baseline enclosed alone misses Poly2 not extending outside COMP when COMP is not enclosed by that Poly2; DF.6 and PL.6 do not establish a complete end-cap check for every topology."
+    words: "At a compound COMP jog, the PDK DF.6 rejects an end 0.100 um inside, and PL.4 rejects a 0.215 um cap while accepting 0.220 um. O.PL.4 and Y.PL.4_MV use 0.14 and 0.16 um; LDMOS uses MDN.10b/c and MDP.9b/c, outside these fixtures."
   }
   needs {
     layers { name: "COMP" layer: 22 datatype: 0 }
@@ -4273,6 +4284,7 @@ rules {
   decks { deck: "own" coverage: none }
   fixtures: "gf180mcuD/deck_test.py::test_pl4_coded_endcap"
   decks { deck: "guidelines" coverage: none }
+  fixtures: "gf180mcuD/own_test.py::test_pl4_partial_endcap"
 }
 rules {
   key: "16_Poly2_42.csv:9:PL.5a"
@@ -4417,7 +4429,7 @@ rules {
   cases {
     name: "special_device_boundary"
     reason: not_coded
-    words: "bent Poly2 at special-device COMP boundaries lacks a dedicated break/pass fixture."
+    words: "ordinary rectangular Poly2 ends are excluded; special-device boundaries are not covered by this package selector."
   }
   needs {
     layers { name: "COMP" layer: 22 datatype: 0 }
@@ -4434,15 +4446,16 @@ rules {
     outputs {
       name: "PL.6"
       file: "gf180mcuD/sections/active.drc"
-      line: 78
-      end_line: 79
+      line: 83
+      end_line: 84
     }
-    missing: "bent Poly2 at special-device COMP boundaries lacks a dedicated break/pass fixture."
+    missing: "ordinary rectangular Poly2 ends are excluded; special-device boundaries are not covered by this package selector."
   }
   fixtures: "gf180mcuD/deck_test.py::test_pl6_gate_bend"
   decks { deck: "guidelines" coverage: none }
   interpretation: "The own check covers bends on ordinary COMP boundaries. YMTP_MK has its explicit Y.PL.6 exemption; other special-device bends remain subject to PL.6."
   fixtures: "gf180mcuD/own_test.py::test_pl6"
+  fixtures: "gf180mcuD/own_test.py::test_pl4_partial_endcap"
 }
 
 rules {
@@ -4724,7 +4737,7 @@ rules {
   cases {
     name: "remaining_geometry"
     reason: not_coded
-    words: "Multiple separate butts and boundary-touching implant edges remain untested."
+    words: "Two separate butts and touching implant boundaries are fixture-tested; slanted edges are not covered by these orthogonal fixtures."
   }
   needs {
     layers { name: "COMP" layer: 22 datatype: 0 }
@@ -4746,13 +4759,14 @@ rules {
     outputs {
       name: "NP.3a"
       file: "gf180mcuD/sections/implants.drc"
-      line: 14
-      end_line: 15
+      line: 26
+      end_line: 27
     }
-    missing: "Multiple separate butts and boundary-touching implant edges remain untested."
+    missing: "Slanted implant and active boundaries remain untested; the source-local selector includes targets butted to a different implant."
   }
   fixtures: "gf180mcuD/deck_test.py::test_np3a_pp3a_opposite_active"
   decks { deck: "guidelines" coverage: none }
+  fixtures: "gf180mcuD/own_test.py::test_butted_implant_spaces_with_second_butt"
 }
 rules {
   key: "17_Nplus_44.csv:6:NP.3b.I"
@@ -4867,7 +4881,7 @@ rules {
   cases {
     name: "remaining_geometry"
     reason: not_coded
-    words: "Compound well-edge and butt geometries remain untested."
+    words: "The near-well case with a second separate butt is fixture-tested; slanted well edges are not covered by these orthogonal fixtures."
   }
   needs {
     layers { name: "COMP" layer: 22 datatype: 0 }
@@ -4887,14 +4901,15 @@ rules {
     outputs {
       name: "NP.3ci"
       file: "gf180mcuD/sections/implants.drc"
-      line: 19
-      end_line: 20
+      line: 31
+      end_line: 32
     }
-    missing: "Compound well-edge and butt geometries remain untested."
+    missing: "Slanted well boundaries remain untested; adjacent orthogonal butts are fixture-tested."
   }
   fixtures: "gf180mcuD/deck_test.py::test_np3a_pp3a_opposite_active"
   exemptions: "inside DNWELL"
   decks { deck: "guidelines" coverage: none }
+  fixtures: "gf180mcuD/own_test.py::test_butted_implant_spaces_with_second_butt"
 }
 rules {
   key: "17_Nplus_44.csv:7:NP.3c.II"
@@ -4923,7 +4938,7 @@ rules {
   cases {
     name: "remaining_geometry"
     reason: not_coded
-    words: "Compound well-edge and butt geometries remain untested."
+    words: "The far-well case with a second separate butt is fixture-tested; slanted well edges are not covered by these orthogonal fixtures."
   }
   needs {
     layers { name: "COMP" layer: 22 datatype: 0 }
@@ -4943,14 +4958,15 @@ rules {
     outputs {
       name: "NP.3cii"
       file: "gf180mcuD/sections/implants.drc"
-      line: 21
-      end_line: 22
+      line: 33
+      end_line: 34
     }
-    missing: "Compound well-edge and butt geometries remain untested."
+    missing: "Slanted well boundaries remain untested; adjacent orthogonal butts are fixture-tested."
   }
   fixtures: "gf180mcuD/deck_test.py::test_np3cii_pp3ci_split_contexts"
   exemptions: "inside DNWELL"
   decks { deck: "guidelines" coverage: none }
+  fixtures: "gf180mcuD/own_test.py::test_butted_implant_spaces_with_second_butt"
 }
 rules {
   key: "17_Nplus_44.csv:8:NP.3d"
@@ -5296,7 +5312,7 @@ rules {
   cases {
     name: "remaining_geometry"
     reason: not_coded
-    words: "Nonparallel implant and COMP edges remain untested."
+    words: "An orthogonal implant jog is fixture-tested; slanted edges are not covered by these orthogonal fixtures."
   }
   needs {
     layers { name: "COMP" layer: 22 datatype: 0 }
@@ -5316,14 +5332,15 @@ rules {
     outputs {
       name: "NP.5di"
       file: "gf180mcuD/sections/implants.drc"
-      line: 41
-      end_line: 42
+      line: 53
+      end_line: 54
     }
-    missing: "Nonparallel implant and COMP edges remain untested."
+    missing: "Slanted implant and COMP edges remain untested; an orthogonal implant step is fixture-tested."
   }
   fixtures: "gf180mcuD/deck_test.py::test_np5d_pp5di_implant_extension"
   exemptions: "inside DNWELL"
   decks { deck: "guidelines" coverage: none }
+  fixtures: "gf180mcuD/own_test.py::test_jogged_implant_well_cases"
 }
 rules {
   key: "17_Nplus_44.csv:15:NP.5d.II"
@@ -5726,7 +5743,7 @@ rules {
   cases {
     name: "remaining_geometry"
     reason: not_coded
-    words: "Multiple separate butts and boundary-touching implant edges remain untested."
+    words: "Two separate butts and touching implant boundaries are fixture-tested; slanted edges are not covered by these orthogonal fixtures."
   }
   needs {
     layers { name: "COMP" layer: 22 datatype: 0 }
@@ -5744,13 +5761,14 @@ rules {
     outputs {
       name: "PP.3a"
       file: "gf180mcuD/sections/implants.drc"
-      line: 25
-      end_line: 26
+      line: 37
+      end_line: 38
     }
-    missing: "Multiple separate butts and boundary-touching implant edges remain untested."
+    missing: "Slanted implant and active boundaries remain untested; the source-local selector includes targets butted to a different implant."
   }
   fixtures: "gf180mcuD/deck_test.py::test_np3a_pp3a_opposite_active"
   decks { deck: "guidelines" coverage: none }
+  fixtures: "gf180mcuD/own_test.py::test_butted_implant_spaces_with_second_butt"
 }
 rules {
   key: "18_Pplus_48.csv:6:PP.3b.I"
@@ -5865,7 +5883,7 @@ rules {
   cases {
     name: "remaining_geometry"
     reason: not_coded
-    words: "Compound well-edge and butt geometries remain untested."
+    words: "The deep-well case with a second separate butt is fixture-tested; slanted well edges are not covered by these orthogonal fixtures."
   }
   needs {
     layers { name: "COMP" layer: 22 datatype: 0 }
@@ -5885,14 +5903,15 @@ rules {
     outputs {
       name: "PP.3ci"
       file: "gf180mcuD/sections/implants.drc"
-      line: 30
-      end_line: 31
+      line: 42
+      end_line: 43
     }
-    missing: "Compound well-edge and butt geometries remain untested."
+    missing: "Slanted well boundaries remain untested; adjacent orthogonal butts are fixture-tested."
   }
   fixtures: "gf180mcuD/deck_test.py::test_np3cii_pp3ci_split_contexts"
   exemptions: "inside DNWELL"
   decks { deck: "guidelines" coverage: none }
+  fixtures: "gf180mcuD/own_test.py::test_butted_implant_spaces_with_second_butt"
 }
 rules {
   key: "18_Pplus_48.csv:7:PP.3c.II"
@@ -5921,7 +5940,7 @@ rules {
   cases {
     name: "remaining_geometry"
     reason: not_coded
-    words: "Compound well-edge and butt geometries remain untested."
+    words: "The near-well case with a second separate butt is fixture-tested; slanted well edges are not covered by these orthogonal fixtures."
   }
   needs {
     layers { name: "COMP" layer: 22 datatype: 0 }
@@ -5941,14 +5960,15 @@ rules {
     outputs {
       name: "PP.3cii"
       file: "gf180mcuD/sections/implants.drc"
-      line: 32
-      end_line: 33
+      line: 44
+      end_line: 45
     }
-    missing: "Compound well-edge and butt geometries remain untested."
+    missing: "Slanted well boundaries remain untested; a stepped near-well target and its deep butt are fixture-tested."
   }
   fixtures: "gf180mcuD/deck_test.py::test_np3cii_pp3ci_split_contexts"
   exemptions: "inside DNWELL"
   decks { deck: "guidelines" coverage: none }
+  fixtures: "gf180mcuD/own_test.py::test_butted_implant_spaces_with_second_butt"
 }
 rules {
   key: "18_Pplus_48.csv:8:PP.3d"
@@ -6330,7 +6350,7 @@ rules {
   cases {
     name: "remaining_geometry"
     reason: not_coded
-    words: "Nonparallel implant and COMP edges remain untested."
+    words: "An orthogonal implant jog is fixture-tested; slanted edges are not covered by these orthogonal fixtures."
   }
   needs {
     layers { name: "COMP" layer: 22 datatype: 0 }
@@ -6350,14 +6370,15 @@ rules {
     outputs {
       name: "PP.5dii"
       file: "gf180mcuD/sections/implants.drc"
-      line: 47
-      end_line: 48
+      line: 59
+      end_line: 60
     }
-    missing: "Nonparallel implant and COMP edges remain untested."
+    missing: "Slanted implant and COMP edges remain untested; an orthogonal implant step is fixture-tested."
   }
   fixtures: "gf180mcuD/deck_test.py::test_pp5b"
   exemptions: "inside DNWELL"
   decks { deck: "guidelines" coverage: none }
+  fixtures: "gf180mcuD/own_test.py::test_jogged_implant_well_cases"
 }
 rules {
   key: "18_Pplus_48.csv:16:PP.6"
@@ -9094,7 +9115,7 @@ rules {
   cases {
     name: "oblique_or_compound_plate"
     reason: not_coded
-    words: "oblique or compound wide MetalTop plates lack a dedicated boundary fixture; the axis-aligned opening is proved for L, U and ring controls."
+    words: "a notched and jogged wide plate is fixture-tested alongside L, U and ring controls; oblique plates are not covered by these orthogonal fixtures."
   }
   needs { layers { name: "Metal5" layer: 81 datatype: 0 } }
   reading {
@@ -9119,12 +9140,13 @@ rules {
       line: 9
       end_line: 10
     }
-    missing: "oblique or compound wide MetalTop plates lack a dedicated boundary fixture; the axis-aligned opening is proved for L, U and ring controls."
+    missing: "Oblique wide-plate boundaries remain untested; notched and jogged orthogonal plates have boundary fixtures."
   }
   fixtures: "gf180mcuD/deck_test.py::test_mt2b"
   decks { deck: "guidelines" coverage: none }
   fixtures: "gf180mcuD/own_test.py::test_mt2b"
   fixtures: "gf180mcuD/own_test.py::test_mt2b_narrow_l_u_ring_outlines"
+  fixtures: "gf180mcuD/own_test.py::test_mt2b_jogged_plate"
 }
 
 rules {
@@ -9532,8 +9554,8 @@ rules {
   }
   cases {
     name: "remaining_geometry"
-    reason: not_coded
-    words: "Poly2 shapes with an ambiguous resistor signature remain untested."
+    reason: needs_annotations
+    words: "The intended resistor class is absent from GDS when RES_MK is missing and the Poly2 signature is ambiguous."
   }
   needs {
     layers { name: "Poly2" layer: 30 datatype: 0 }
@@ -9557,7 +9579,7 @@ rules {
       line: 68
       end_line: 69
     }
-    missing: "Poly2 shapes with an ambiguous resistor signature remain untested."
+    missing: "The intended resistor class is absent from GDS when RES_MK is missing and the Poly2 signature is ambiguous."
   }
   fixtures: "gf180mcuD/deck_test.py::test_pres9a_coded_alignment"
   decks { deck: "guidelines" coverage: none }
@@ -10186,7 +10208,7 @@ rules {
   cases {
     name: "remaining_geometry"
     reason: not_coded
-    words: "Unmarked high-resistance bodies remain outside this spacing selector."
+    words: "An unmarked high-resistance body is forbidden by HRES.12a, including beside unrelated Poly2."
   }
   needs {
     layers { name: "Poly2" layer: 30 datatype: 0 }
@@ -10223,10 +10245,11 @@ rules {
       line: 62
       end_line: 63
     }
-    missing: "Unmarked high-resistance bodies remain outside this spacing selector."
+    missing: "Unmarked high-resistance bodies are excluded from this spacing selector and reported by HRES.12a, including beside other Poly2."
   }
   fixtures: "gf180mcuD/deck_test.py::test_hres5"
   decks { deck: "guidelines" coverage: none }
+  fixtures: "gf180mcuD/own_test.py::test_hres5_unmarked_body_forbidden_by_hres12a"
 }
 rules {
   key: "33_ANALOG_DEVICE3_84.csv:7:HRES.6"
@@ -10386,8 +10409,8 @@ rules {
   }
   cases {
     name: "remaining_geometry"
-    reason: not_coded
-    words: "Compound and slanted resistor bodies remain untested."
+    reason: no_figure
+    words: "The manual gives no single width direction for a branched body; straight rectangular strips are fixture-tested."
   }
   needs {
     layers { name: "Poly2" layer: 30 datatype: 0 }
@@ -10418,7 +10441,7 @@ rules {
       line: 56
       end_line: 57
     }
-    missing: "Compound and slanted resistor bodies remain untested."
+    missing: "Branched bodies have no single width direction in the manual; straight rectangular strips are fixture-tested, while slanted boundaries remain untested."
   }
   fixtures: "gf180mcuD/deck_test.py::test_hres9_coded_width"
   decks { deck: "guidelines" coverage: none }
@@ -10535,8 +10558,8 @@ rules {
   }
   cases {
     name: "remaining_geometry"
-    reason: not_coded
-    words: "Poly2 shapes with an ambiguous resistor signature remain untested."
+    reason: needs_annotations
+    words: "The intended resistor class is absent from GDS when RES_MK is missing and the Poly2 signature is ambiguous."
   }
   needs {
     layers { name: "Poly2" layer: 30 datatype: 0 }
@@ -10568,7 +10591,7 @@ rules {
       line: 71
       end_line: 72
     }
-    missing: "Poly2 shapes with an ambiguous resistor signature remain untested."
+    missing: "The intended resistor class is absent from GDS when RES_MK is missing and the Poly2 signature is ambiguous."
   }
   fixtures: "gf180mcuD/deck_test.py::test_hres12a_coded_alignment"
   decks { deck: "guidelines" coverage: none }
@@ -30628,7 +30651,7 @@ rules {
   cases {
     name: "unchecked_geometry"
     reason: not_coded
-    words: "The width morphology removes via keepouts and broad exemption areas before testing; it does not establish all metal shapes wider than 30 um."
+    words: "The own deck covers orthogonal via-hidden lines with slots and all PDK exemption regions tested; other wide contours can remain under-reported."
   }
   needs {
     areas: "metal slotting"
@@ -30640,13 +30663,51 @@ rules {
       layers { name: "Metal5" layer: 81 datatype: 0 }
     }
   }
+  upstream_bugs: "gf180-mslot-via-width"
   reading {
     confidence: medium
     confidence_because: "Source interpretation; the manual and derivation do not settle every topology without a dedicated fixture."
     followed_up: true
   }
-  decks { deck: "own" coverage: none }
+  decks {
+    deck: "own"
+    coverage: partial
+    outputs {
+      name: "MSLOT1.1"
+      file: "gf180mcuD/sections/slotting.drc"
+      line: 35
+      end_line: 35
+    }
+    outputs {
+      name: "MSLOT2.1"
+      file: "gf180mcuD/sections/slotting.drc"
+      line: 35
+      end_line: 35
+    }
+    outputs {
+      name: "MSLOT3.1"
+      file: "gf180mcuD/sections/slotting.drc"
+      line: 35
+      end_line: 35
+    }
+    outputs {
+      name: "MSLOT4.1"
+      file: "gf180mcuD/sections/slotting.drc"
+      line: 35
+      end_line: 35
+    }
+    outputs {
+      name: "MSLOT5.1"
+      file: "gf180mcuD/sections/slotting.drc"
+      line: 35
+      end_line: 35
+    }
+    missing: "Other wide contours missed by the PDK can still be under-reported; the own check removes all five-micron exemption regions and slot purposes before selecting via-hidden orthogonal metal."
+  }
   decks { deck: "guidelines" coverage: none }
+  fixtures: "gf180mcuD/own_test.py::test_mslot1_via_keepout"
+  fixtures: "gf180mcuD/own_test.py::test_mslot_exemptions"
+  fixtures: "gf180mcuD/own_test.py::test_mslot_below_and_slot"
 }
 rules {
   key: "68_ESD8_Metal_Slotting_183.csv:3:MSLOT.2"
@@ -40322,6 +40383,24 @@ rules {
     deck: "klayout_drc"
     coverage: partial
     outputs {
+      name: "NW.2a_LV"
+      file: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/nwell.rb"
+      line: 72
+      end_line: 72
+    }
+    outputs {
+      name: "DF.3a_LV"
+      file: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb"
+      line: 128
+      end_line: 128
+    }
+    outputs {
+      name: "PL.3a"
+      file: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/poly2.rb"
+      line: 87
+      end_line: 87
+    }
+    outputs {
       name: "NP.2"
       file: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/nplus.rb"
       line: 50
@@ -40352,6 +40431,24 @@ rules {
       end_line: 49
     }
     outputs {
+      name: "M2.2a"
+      file: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/metal.rb"
+      line: 49
+      end_line: 49
+    }
+    outputs {
+      name: "M3.2a"
+      file: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/metal.rb"
+      line: 49
+      end_line: 49
+    }
+    outputs {
+      name: "M4.2a"
+      file: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/metal.rb"
+      line: 49
+      end_line: 49
+    }
+    outputs {
       name: "MT.2a"
       file: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/metaltop.rb"
       line: 70
@@ -40362,11 +40459,12 @@ rules {
   cases {
     name: "unchecked_geometry"
     reason: flagged
-    words: "Several space() checks include notches, but there is no complete notch check of every manual layer and purpose."
+    words: "Drawn FEOL and metal U notches and a contact-array U gap are fixture-tested at their spacing edges; cut-purpose polygon and special-purpose notches remain untested."
   }
   needs {
     any_of {
       layers { name: "COMP" layer: 22 datatype: 0 }
+      layers { name: "Contact" layer: 33 datatype: 0 }
       layers { name: "Poly2" layer: 30 datatype: 0 }
       layers { name: "Nwell" layer: 21 datatype: 0 }
       layers { name: "LVPWELL" layer: 204 datatype: 0 }
@@ -40382,6 +40480,9 @@ rules {
   reading { confidence: high followed_up: true }
   decks { deck: "own" coverage: none }
   decks { deck: "guidelines" coverage: none }
+  fixtures: "gf180mcuD/own_test.py::test_metal_notches"
+  fixtures: "gf180mcuD/own_test.py::test_front_end_notches"
+  fixtures: "gf180mcuD/own_test.py::test_contact_notch_spacing"
 }
 rules {
   key: "drm_03.rst:10:prose"
@@ -46757,7 +46858,7 @@ rules {
   cases {
     name: "unchecked_geometry"
     reason: flagged
-    words: "mslot.rb uses morphology after removing via/mark keepouts; it does not establish every wider-than-30 um topology."
+    words: "The own deck covers orthogonal via-hidden lines with slots and all PDK exemption regions tested; other wide contours can remain under-reported."
   }
   needs {
     any_of {
@@ -46768,13 +46869,51 @@ rules {
       layers { name: "Metal5" layer: 81 datatype: 0 }
     }
   }
+  upstream_bugs: "gf180-mslot-via-width"
   reading {
     confidence: medium
     confidence_because: "Source interpretation; the manual and derivation do not settle every topology without a dedicated fixture."
     followed_up: true
   }
-  decks { deck: "own" coverage: none }
+  decks {
+    deck: "own"
+    coverage: partial
+    outputs {
+      name: "MSLOT1.1"
+      file: "gf180mcuD/sections/slotting.drc"
+      line: 35
+      end_line: 35
+    }
+    outputs {
+      name: "MSLOT2.1"
+      file: "gf180mcuD/sections/slotting.drc"
+      line: 35
+      end_line: 35
+    }
+    outputs {
+      name: "MSLOT3.1"
+      file: "gf180mcuD/sections/slotting.drc"
+      line: 35
+      end_line: 35
+    }
+    outputs {
+      name: "MSLOT4.1"
+      file: "gf180mcuD/sections/slotting.drc"
+      line: 35
+      end_line: 35
+    }
+    outputs {
+      name: "MSLOT5.1"
+      file: "gf180mcuD/sections/slotting.drc"
+      line: 35
+      end_line: 35
+    }
+    missing: "Other wide contours missed by the PDK can still be under-reported; the own check removes all five-micron exemption regions and slot purposes before selecting via-hidden orthogonal metal."
+  }
   decks { deck: "guidelines" coverage: none }
+  fixtures: "gf180mcuD/own_test.py::test_mslot1_via_keepout"
+  fixtures: "gf180mcuD/own_test.py::test_mslot_exemptions"
+  fixtures: "gf180mcuD/own_test.py::test_mslot_below_and_slot"
 }
 rules {
   key: "drm_14_6_1.rst:6:prose"

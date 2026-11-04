@@ -601,7 +601,7 @@ class RulesTest(unittest.TestCase):
                 )
                 for rule in data.rules
             ),
-            62,
+            64,
         )
 
     @unittest.skipUnless(PDK == "sky130A", "SKY source inventory")

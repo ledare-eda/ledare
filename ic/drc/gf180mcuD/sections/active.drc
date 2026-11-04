@@ -1,11 +1,13 @@
 # DF.6: the PDK's edge enclosure misses an ordinary gate cut by a COMP
-# end. Measure overhang along the gate's short bounding-box direction.
-ordinary_gate = gate.not(otp_mk | ymtp_mk | gmcell | mvsd | mvpsd)
+# end. Clip the complete Poly2 to COMP before merging the gate bodies:
+# straps, contact landings and other Poly2 outside COMP do not change
+# the S/D edges of a gate. The longer Poly2 side-edge direction of each
+# clipped body distinguishes those edges from a Poly2 end cap.
+ordinary_gate = (comp & poly).not(otp_mk | ymtp_mk | gmcell | mvsd | mvpsd)
 df6_lv = polygon_layer
 df6_mv = polygon_layer
-ordinary_gate.data.each do |body|
+ordinary_gate.merged.data.each do |body|
   b = body.bbox
-  next unless body.area == b.area
   one_gate = polygon_layer
   one_gate.data.insert(body)
   side_edges = poly.edges.and(one_gate.edges)
@@ -16,16 +18,17 @@ ordinary_gate.data.each do |body|
     horizontal += (edge.p2.x - edge.p1.x).abs if edge.p1.y == edge.p2.y
   end
   margin = (RBA::Region.new(body) & dualgate.data).is_empty? ? 240 : 400
-  if vertical >= horizontal
-    sides = [RBA::Box.new(b.left - margin, b.bottom, b.left, b.top),
-             RBA::Box.new(b.right, b.bottom, b.right + margin, b.top)]
-  else
-    sides = [RBA::Box.new(b.left, b.bottom - margin, b.right, b.bottom),
-             RBA::Box.new(b.left, b.top, b.right, b.top + margin)]
-  end
-  overshoot = sides.any? do |side|
-    missing = RBA::Region.new(side) - comp.data
-    !(missing & poly.data).is_empty?
+  vertical_sides = vertical == horizontal ? b.width >= b.height : vertical > horizontal
+  overshoot = one_gate.edges.data.each.any? do |edge|
+    side = nil
+    if vertical_sides && edge.p1.x == edge.p2.x
+      side = RBA::Box.new(edge.p1.x - margin, [edge.p1.y, edge.p2.y].min,
+                          edge.p1.x + margin, [edge.p1.y, edge.p2.y].max)
+    elsif !vertical_sides && edge.p1.y == edge.p2.y
+      side = RBA::Box.new([edge.p1.x, edge.p2.x].min, edge.p1.y - margin,
+                          [edge.p1.x, edge.p2.x].max, edge.p1.y + margin)
+    end
+    side && !((RBA::Region.new(side) - comp.data) & poly.data).is_empty?
   end
   next unless overshoot
   (margin == 240 ? df6_lv : df6_mv).data.insert(body)
@@ -71,9 +74,11 @@ lv_candidates.not_interacting(lv_near).output(
 mv_candidates.not_interacting(mv_near).output(
   "DF.13_MV", "DF.13_MV, the package's coding: Nwell PCOMP beyond exact 15 um Euclidean n-tap reach")
 
-# PL.6: the PDK sees a bent corner only if its 0.1 um square lies
-# wholly inside COMP. The remaining bends that touch COMP are here.
-poly_bends = (poly.corners(90) | poly.corners(-90)).not(ymtp_mk)
+# PL.6: only nonrectangular Poly2 bodies supply bend candidates;
+# rectangular end caps stay with PL.4. The PDK misses bends whose
+# 0.1 um square is not wholly inside COMP.
+poly_bends = (poly.non_rectangles.corners(90) |
+              poly.non_rectangles.corners(-90)).not(ymtp_mk)
 pdk_bends = poly_bends.sized(0.100).inside(comp.not(ymtp_mk))
 poly_bends.interacting(comp).not_interacting(pdk_bends).output(
   "PL.6", "PL.6, the package's coding: 90 degree Poly2 bend on COMP within 0.100 um of its edge")

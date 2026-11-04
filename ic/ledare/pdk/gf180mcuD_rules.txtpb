@@ -2669,7 +2669,7 @@ rules {
   ledger_case {
     key: "16_Poly2_42.csv:8:PL.4"
     name: "unchecked_geometry"
-    not_yet: "D9"
+    has_check: "drc"
   }
 }
 rules {
@@ -2711,7 +2711,9 @@ rules {
   ledger_case {
     key: "16_Poly2_42.csv:11:PL.6"
     name: "special_device_boundary"
-    not_yet: "D9"
+    whole {
+      unchecked: "The own deck checks ordinary Poly2 bends; Ledare does not draw the special-device markers of this residual case."
+    }
   }
 }
 rules {
@@ -2752,7 +2754,7 @@ rules {
   ledger_case {
     key: "17_Nplus_44.csv:5:NP.3a"
     name: "remaining_geometry"
-    not_yet: "D9"
+    has_check: "drc"
   }
 }
 rules {
@@ -2791,7 +2793,7 @@ rules {
   ledger_case {
     key: "17_Nplus_44.csv:7:NP.3c.I"
     name: "remaining_geometry"
-    not_yet: "D9"
+    has_check: "drc"
   }
 }
 rules {
@@ -2800,7 +2802,7 @@ rules {
   ledger_case {
     key: "17_Nplus_44.csv:7:NP.3c.II"
     name: "remaining_geometry"
-    not_yet: "D9"
+    has_check: "drc"
   }
 }
 rules {
@@ -2839,7 +2841,7 @@ rules {
   ledger_case {
     key: "17_Nplus_44.csv:15:NP.5d.I"
     name: "remaining_geometry"
-    not_yet: "D9"
+    has_check: "drc"
   }
 }
 
@@ -2849,7 +2851,7 @@ rules {
   ledger_case {
     key: "18_Pplus_48.csv:5:PP.3a"
     name: "remaining_geometry"
-    not_yet: "D9"
+    has_check: "drc"
   }
 }
 rules {
@@ -2888,7 +2890,7 @@ rules {
   ledger_case {
     key: "18_Pplus_48.csv:7:PP.3c.I"
     name: "remaining_geometry"
-    not_yet: "D9"
+    has_check: "drc"
   }
 }
 rules {
@@ -2897,7 +2899,7 @@ rules {
   ledger_case {
     key: "18_Pplus_48.csv:7:PP.3c.II"
     name: "remaining_geometry"
-    not_yet: "D9"
+    has_check: "drc"
   }
 }
 rules {
@@ -2936,7 +2938,7 @@ rules {
   ledger_case {
     key: "18_Pplus_48.csv:15:PP.5d.II"
     name: "remaining_geometry"
-    not_yet: "D9"
+    has_check: "drc"
   }
 }
 
@@ -2946,7 +2948,9 @@ rules {
   ledger_case {
     key: "19_SAB_52.csv:12:SB.9"
     name: "special_device_sab_ends"
-    not_yet: "D9"
+    whole {
+      unchecked: "Ledare draws straight resistor strips and no special-device markers for this residual SAB-end case."
+    }
   }
 }
 rules {
@@ -2955,7 +2959,9 @@ rules {
   ledger_case {
     key: "21_Contact_56.csv:5:CO.2b"
     name: "irregular_array"
-    not_yet: "D9"
+    whole {
+      unchecked: "The package checks 4-by-4 contact cores with attached rows; Ledare draws grid arrays, and the manual gives no separate figure for a coreless irregular cluster."
+    }
   }
 }
 rules {
@@ -2974,7 +2980,9 @@ rules {
   ledger_case {
     key: "23_Vian_59.csv:5:Vn.2b"
     name: "irregular_array"
-    not_yet: "D9"
+    whole {
+      unchecked: "The package checks 4-by-4 via cores and diagonal spaces; Ledare draws grid arrays, and the manual gives no separate figure for a coreless irregular cluster."
+    }
   }
 }
 rules {
@@ -2983,7 +2991,9 @@ rules {
   ledger_case {
     key: "24_MetalTop_61.csv:5:MT.2b"
     name: "oblique_or_compound_plate"
-    not_yet: "D9"
+    whole {
+      unchecked: "The package checks notched and jogged wide plates; oblique plates are outside Ledare's rectangle drawing."
+    }
   }
 }
 rules {
@@ -3002,7 +3012,9 @@ rules {
   ledger_case {
     key: "33_ANALOG_DEVICE1_80.csv:7:PRES.6"
     name: "compound_width_direction"
-    not_yet: "D9"
+    whole {
+      unchecked: "A branched resistor has no single width direction in the manual; Ledare draws straight rectangular resistor strips."
+    }
   }
 }
 rules {
@@ -3076,7 +3088,7 @@ rules {
   ledger_case {
     key: "33_ANALOG_DEVICE3_84.csv:6:HRES.5"
     name: "remaining_geometry"
-    not_yet: "D9"
+    has_check: "drc"
   }
 }
 rules {
@@ -3085,7 +3097,9 @@ rules {
   ledger_case {
     key: "33_ANALOG_DEVICE3_84.csv:10:HRES.9"
     name: "remaining_geometry"
-    not_yet: "D9"
+    whole {
+      unchecked: "A branched resistor has no single width direction in the manual; Ledare draws straight rectangular resistor strips."
+    }
   }
 }
 rules {
@@ -7586,7 +7600,7 @@ rules {
   ledger_case {
     key: "68_ESD8_Metal_Slotting_183.csv:2:MSLOT.1"
     name: "unchecked_geometry"
-    not_yet: "D9"
+    has_check: "drc"
   }
 }
 rules {
@@ -10943,7 +10957,9 @@ rules {
   ledger_case {
     key: "drm_03.rst:8:prose"
     name: "unchecked_geometry"
-    not_yet: "D9"
+    whole {
+      unchecked: "Has in part: DRC fixtures exercise drawn FEOL and metal U notches and a contact-array U gap. Cut-purpose polygon notches are undrawn because Ledare's Contact and Via1-4 cuts are fixed squares; slot and dummy purposes have no descriptor layers. Drawn mark-layer notches remain untested against their separate spacing figures."
+    }
   }
 }
 
@@ -12364,7 +12380,7 @@ rules {
   ledger_case {
     key: "drm_14_6_1.rst:4:prose"
     name: "unchecked_geometry"
-    not_yet: "D9"
+    has_check: "drc"
   }
 }
 rules {
@@ -12580,7 +12596,7 @@ rules {
   ledger_case {
     key: "14_COMP33_1.csv:17:DF.6"
     name: "remaining_geometry"
-    not_yet: "D9"
+    has_check: "drc"
   }
 }
 rules {
@@ -12589,7 +12605,7 @@ rules {
   ledger_case {
     key: "33_ANALOG_DEVICE1_80.csv:10:PRES.9a"
     name: "remaining_geometry"
-    not_yet: "D9"
+    not_yet: "G27"
   }
 }
 rules {
@@ -12598,7 +12614,7 @@ rules {
   ledger_case {
     key: "33_ANALOG_DEVICE3_84.csv:13:HRES.12a"
     name: "remaining_geometry"
-    not_yet: "D9"
+    not_yet: "G27"
   }
 }
 rules {
