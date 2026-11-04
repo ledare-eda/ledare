@@ -1,13 +1,15 @@
 # Proposal: an index of the PDKs' rules, each answered
 
 Status: decided by the user on 2026-11-02, every decision taken by its
-recommendation ([Decisions](#decisions)). Nothing is built, so it stays
-in proposals/; each decision is recorded in decisions/ as the step that
+recommendation ([Decisions](#decisions)). The index and Ledare coverage
+test are built, with manual-ID completeness owned by the DRC package's
+ledger; it stays in proposals/ while the chain's last MR updates status.
+Each decision is recorded in decisions/ as the step that
 builds it lands. Its [Steps](#steps) are step 1, which builds the index
 and its test with every row answered as things stand, and then the gaps
 that the index shows, which the user chooses among with the whole list in
 front of them. The rows that the merges since !318 changed are answered
-as of main 1acf9994 ([The inventory](#the-inventory)).
+as of main 2e2e11f6 ([The inventory](#the-inventory)).
 
 The user, on 2026-10-31, having read !317's list "GF180MCU guidelines
 still not held after this change":

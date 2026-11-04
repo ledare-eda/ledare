@@ -9,7 +9,9 @@ the package checks of each rule and why not ([Its ledger](#its-ledger)),
 and for Ledare's own checks and named exceptions to show its coverage
 complete, which the user decided is Ledare's to show, rule by rule, the
 package presenting the data ([What it leaves to its
-users](#what-it-leaves-to-its-users); decision 11). Nothing is built. It
+users](#what-it-leaves-to-its-users); decision 11). Ledare's rules index
+and coverage test are built with the ledger amendment; the chain's last
+MR updates the proposal's remaining status. It
 takes up [pdk_rules.md](pdk_rules.md)'s decision 3 alternative, "a
 comparison of every rule of both manuals with the open decks' code", which
 that proposal left as "A later step, if the user wants it", and proposes

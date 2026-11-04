@@ -213,6 +213,12 @@ draws or simulates reads, and every other hazard in its sign-off file,
 load, with its message in signoff.proto, which pdk.proto doesn't import.
 [Details](decisions/pdks_and_tools.md#sign-off).
 
+**A PDK's rules index moves with its checks, drawable features and
+techniques.** Its per-rule answers and Ledare's coverage test use the
+DRC package's complete manual ledger; the index names each case Ledare
+still needs to hold or except.
+[Details](decisions/pdks_and_tools.md#sign-off).
+
 **What a PDK doesn't publish, Ledare estimates where anything gives a
 basis, in a file of its own per PDK, each estimate with its basis and how
 firm it is: on by default, declined or overridden by a block one at a time

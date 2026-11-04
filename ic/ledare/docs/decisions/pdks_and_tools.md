@@ -171,6 +171,32 @@ them as text, and writing a block's file again spares as much).
 
 ## Sign-off
 
+**Each PDK has a rules index that answers published guidance, every
+ledger guideline and every case its DRC ledger leaves for Ledare.**
+`<pdk>_rules.txtpb` records intent, technique, check and outcome, or a
+whole-row answer for the chip, a feature the descriptor cannot draw, or
+an unchecked case with why. A `has` check names a key of `CHECKS`, and a
+check supplied by the package cites its ledger entry; later work names a
+step in `rules_steps.txtpb`. The per-PDK coverage test requires the
+proposal's guidance rows, each applicable flagged rule's row, every
+guideline ledger source with its purposes and their attribution, and
+every case of an applicable partial or uncovered entry. A claim about
+the guideline deck must cite a coded guideline entry. Applicability
+uses required GDS pairs and device classes, any-of groups, and named
+areaid/coreid markers; prose
+scope names alone do not prove applicability. An absent answer must
+name a missing required feature or every option of a missing any-of
+group. The test resolves references and rejects stale answers; a
+resolved `has` key is a reviewed claim, not proof of its implementation.
+The package owns completeness of IDs against the pinned manuals and
+their keyword sweep, so the index owns Ledare's different question:
+what its layouts can reach and what holds it. A figure chosen by Ledare
+is named as its own; lack of a PDK figure alone is no impossible answer.
+*Rejected:* folding these rows into the sign-off file (most are intent,
+technique or outcome, not hazards); a handwritten ID list in Ledare
+(a missed manual rule could stay missed); a shared completeness verdict
+in the DRC package (other users may draw other layers and classes).
+
 **Every PDK answers every hazard of `Signoff`: by a deck and its
 rules, by the figures that Ledare's generic check reads, each with its
 source, or as unchecked with a reason. Ledare never presents a figure that
