@@ -386,7 +386,7 @@ In the output directory:
   Use `--output` to write a generated table, and `--check` to check it
   against those reports (see
   [Qualification tables](writing_a_block.md#qualification-tables), which
-  says how a block publishes its own spec checks' table).
+  says how a block renders its own spec checks' table).
   `error` says why a variant couldn't be checked (e.g. invalid parameters,
   or an exception in the layout generator). `undeclared` lists the cells
   that the variant places that no target declares (see
@@ -502,7 +502,7 @@ The tests check the variant again from scratch, and are what counts: a sweep
 is for exploring. Its DRC column counts mandatory rule violations. A
 sweep does not gate guideline findings: it varies parameters before a
 block has decided which output counts and reasons to accept, and it does
-not carry the block's committed sign-off table or its acceptance list.
+not carry the block's sign-off table or its acceptance list.
 Adopting a variant requires the block's tests, which judge and publish
 the guideline findings and fail on undeclined ones. One of those tests,
 `:strongarm_layout_golden`, pins the layout

@@ -134,12 +134,10 @@ ledare_block(
         "voltage_divider_layout.py",
     ],
     parameters_files = _PARAMETERS_FILES,
-    qualification_table = "qualification.md",
     requirements_files = {
         "gf180mcuD": "requirements/gf180mcuD.txtpb",
         "sky130A": "requirements/sky130A.txtpb",
     },
-    signoff_table = "signoff/voltage_divider.md",
     spec = "voltage_divider_spec:VoltageDividerSpec",
     deps = [":voltage_divider_py_pb2"],
 )
@@ -177,7 +175,6 @@ ledare_variant(
             "unit_length": {"um": 14},
         },
     },
-    signoff_table = "signoff/voltage_divider_units2_2.md",
 )
 
 # What each element of the routing pictures expands to, for reading them:
@@ -243,7 +240,6 @@ ledare_variant(
         "routing": "AUTHORED",
         "single_cuts": [],
     } for pdk in _PARAMETERS_FILES},
-    signoff_table = "signoff/voltage_divider_authored.md",
 )
 
 ledare_variant(
@@ -258,7 +254,6 @@ ledare_variant(
         "routing": "AUTHORED",
         "single_cuts": [],
     } for pdk in _PARAMETERS_FILES},
-    signoff_table = "signoff/voltage_divider_units2_2_authored.md",
 )
 
 # Where it puts its pins, at both variants' sizes, which of them a parent's

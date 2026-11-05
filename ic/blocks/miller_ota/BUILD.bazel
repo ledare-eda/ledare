@@ -175,8 +175,6 @@ ledare_block(
     layout_deps = ["//ic/ledare/layout/routing/pictures"],
     layout_srcs = ["miller_ota_layout.py"],
     parameters_files = _PARAMETERS_FILES,
-    # Its spec reports' worst cases (README.md, "Before and after").
-    qualification_table = "qualification.md",
     # What the SAR ADC states about the switched-capacitor stage in front
     # of it, whose amplifier this is (ic/blocks/cdac/requirements/sar_adc.bzl):
     # the load, the converter's resolution, the settling time, the

@@ -5,6 +5,7 @@ load("//ic/ledare:ledare.bzl", "ledare_block", "ledare_variant", "rules_for_test
 load("//ic/ledare:spec_check_test.bzl", "spec_report_test", "spec_simulations_test")
 load("//ic/ledare/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
 load("//ic/ledare/layout:layout.bzl", "block_layout")
+load("//ic/ledare/tables:tables.bzl", "rendered_table_test")
 
 # Exercises shared populations, CPU budgets and whole-target condition
 # sharding with small declared simulations: its checks' cases are dealt to
@@ -16,7 +17,6 @@ ledare_block(
     generator = "scheduled:scheduled",
     parameters_files = {"gf180mcuD": "parameters.txtpb"},
     shard_count = 2,
-    signoff_table = "signoff/scheduled.md",
     spec = "scheduled:ScheduledSpec",
 )
 
@@ -29,7 +29,6 @@ ledare_block(
     generator = "scheduled:scheduled",
     parameters = {"gf180mcuD": {}},
     parameters_files = {"gf180mcuD": "parameters.txtpb"},
-    signoff_table = "signoff/staged.md",
     simulations = simulation_schedule(stages = 2),
     spec = "scheduled:ScheduledSpec",
     deps = [":scheduled_schematic"],
@@ -179,8 +178,6 @@ ledare_variant(
     block = ":scheduled",
     has_layout = False,
     parameters = {"gf180mcuD": {}},
-    qualification_table = "qualification/nominal.md",
-    signoff_table = "signoff/nominal.md",
     unsimulated = {
         "gradients": _LEFT_OUT,
         "monte_carlo": _LEFT_OUT,
@@ -265,4 +262,40 @@ py_test(
         ":scheduled_gf180mcuD_report",
     ],
     deps = ["//ic/ledare/spec:reading"],
+)
+
+# The lines of its targets' tables that each case is about, as the
+# launchers render them (ic/ledare/tables/tables.bzl), rather than whole
+# tables in the source tree.
+# A variant whose spec checks leave tests out, which marks it unfinished,
+# with why.
+rendered_table_test(
+    name = "nominal_signoff_table_test",
+    lines = [
+        "| Spec: Unchecked | Its expectation met. Its tests of Monte Carlo samples and under the gradients across the die aren't simulated, as its BUILD.bazel lists: a fixture of the opt-out, whose nominal test is all that it checks. Leaving them out marks the block unfinished: no other block can use it | Its requirements, before layout, at their conditions: it has no layout |",
+    ],
+    path = "ic/ledare/scheduling_test/nominal_signoff.md",
+    table = ":nominal_signoff_table_launcher",
+)
+
+rendered_table_test(
+    name = "nominal_qualification_table_test",
+    lines = [
+        "Unchecked: the block's spec checks leave out some of its tests, which have no rows. Its tests of Monte Carlo samples and under the gradients across the die aren't simulated, as its BUILD.bazel lists: a fixture of the opt-out, whose nominal test is all that it checks.",
+    ],
+    parts = [
+        "| conditions | temperature | ",
+    ],
+    path = "ic/ledare/scheduling_test/nominal_qualification.md",
+    table = ":nominal_qualification_table_launcher",
+)
+
+# A spec checked in two shards, whose reports the Spec line reads together.
+rendered_table_test(
+    name = "scheduled_signoff_table_test",
+    lines = [
+        "| Spec: OK | All 7 expectations met | Its requirements, before layout, at their conditions: it has no layout |",
+    ],
+    path = "ic/ledare/scheduling_test/scheduled_signoff.md",
+    table = ":scheduled_signoff_table_launcher",
 )

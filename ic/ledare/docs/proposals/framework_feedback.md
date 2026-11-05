@@ -1222,9 +1222,11 @@ history.
   README's figures to the reports that they quote, so a change that moves
   them leaves them as they were: the buffer's worst `via3` carries
   0.058 mA, about half of the 0.111 mA that its README gave its one cut.
-  *Proposal:* a block's README quotes its check figures from a generated
-  table, as the sign-off table is, or a test holds each quoted ratio to
-  its report within its rounding.
+  *Proposal:* a test holds each quoted ratio to its report within its
+  rounding. (A README's figures from a generated table in the source
+  tree, as the sign-off table was, would conflict between merge requests
+  as the tables did: decisions/verification.md, "Ledare renders every
+  block's and variant's sign-off table, ...".)
 
 ## Usability and ergonomics
 
@@ -2207,11 +2209,12 @@ history.
   their tests print: the BUILD files had first to load, so each constant
   took a placeholder node, the ten voltage tests ran and failed, and a
   scratch script pasted the entries that each printed into its constant.
-  A qualification table has `bazel run :<block>_qualification_table --
-  --update`; a listing has nothing alike, though every check that holds a
-  figure prints what to list. *Proposal:* a `bazel run` target per block
-  that writes a check's entries into the block's constant from the built
-  reports, as the qualification table's does into its file.
+  A qualification table had `bazel run :<block>_qualification_table --
+  --update`, while the tables were in the source tree; a listing has
+  nothing alike, though every check that holds a figure prints what to
+  list. *Proposal:* a `bazel run` target per block that writes a check's
+  entries into the block's constant from the built reports, as the
+  qualification table's did into its file.
 - **Nothing draws a block's committed sweeps** (!300). The
   resistor-load preamplifier's bias sweep (sweeps/bias.txtpb) compares
   its circuit with 16/1 µm bias devices, whose layout sky130A's 6 µm
@@ -2265,14 +2268,16 @@ history.
   parser of its sweep's report, for the ratio errors and resistances that
   the sweep's table prints to three figures and the record to four
   decimals of a percent, and a scratch reader of its GDS for its pins'
-  sizes, which no report, golden or test's output gives. A qualification
-  table is checked against its reports; a README's table of the same
-  results isn't. *Proposal:* `datasheet --label`, each evaluation of an
-  expectation with its condition; a README's table of current results
-  generated and checked as the qualification table is, or each figure
-  naming its test, label and condition, so that a check can compare it
-  with the report; and a golden's entry naming each pin's layer and
-  rectangle.
+  sizes, which no report, golden or test's output gives. A README's table
+  of current results is checked against no report. *Proposal:*
+  `datasheet --label`, each evaluation of an expectation with its
+  condition; each figure of a README's table naming its test, label and
+  condition, so that a check can compare it with the report; and a
+  golden's entry naming each pin's layer and rectangle. (A README's table
+  generated and checked, as the qualification table was, would conflict
+  between merge requests as the tables did, which left the source tree
+  for it: decisions/verification.md, "Ledare renders every block's and
+  variant's sign-off table, ...".)
 - **A sweep of one variant simulates four conditions at a time** (!304).
   `--workers` defaults to 4, each variant's, whatever the machine: 8b-4's
   sweeps of the Miller OTA's and the folded cascode's lengthened pairs, one

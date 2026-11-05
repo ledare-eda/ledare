@@ -557,14 +557,13 @@ writes it as textproto to its outputs, `<check>_report.txtpb` in
 `bazel-testlogs/<package>/<test>/test.outputs/`, marked with what the
 block lists (the DRC test prints it beside each rule instead). An action
 that can't run its check, a DRC deck that fails, say, fails the build
-with the check's error. The block's sign-off table, `<name>_signoff.md`
-(or `signoff/<name>.md`), reads every one of these reports, a line per
-check on each PDK but those that the PDK can't support in the block,
-rated OK, Not OK, Unchecked or Unsupported, which its check holds the
-committed file to (see
-[writing_a_block.md](writing_a_block.md#sign-off-tables)): a change that
-moves what a check reports, or what the block lists, is published there
-with `bazel run :<name>_signoff_table -- --update`.
+with the check's error. The block's sign-off table, which `bazel run
+:<name>_signoff_table` renders, reads every one of these reports, a line
+per check on each PDK but those that the PDK can't support in the block,
+rated OK, Not OK, Unchecked or Unsupported (see
+[writing_a_block.md](writing_a_block.md#sign-off-tables)); rendered before
+and after a change, it shows what the change moves of what a check
+reports, or of what the block lists.
 
 Guideline-deck findings have their own Guidelines part of that table,
 separate from mandatory rules. They are on by default: an undeclined
@@ -573,7 +572,7 @@ finding fails the block. A block can state `guideline_declines` in its
 `outputs` (each output's finding count) and `why` (for example,
 `{"gf180mcuD": {"DFM.2": {"outputs": {"DFM.2_Metal2": 1},
 "why": "..."}}}`). A new finding changes the count and fails the DRC
-test. The committed sign-off table shows the finding places for review.
+test. The rendered sign-off table shows the finding places for review.
 Its line remains Not OK with
 the block's reason. The DRC count and the Rules part count mandatory
 violations alone. A framework reason covers only a finding whose drawn

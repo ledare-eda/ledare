@@ -100,43 +100,48 @@ as the column width and the stage load (`SAR_ADC` in
 BUILD files put into their requirements; see "Requirements" in
 [writing_a_block.md](../ledare/docs/writing_a_block.md#requirements)).
 
-The areas are the cells' bounding boxes, as `Spec.layout_size` measures
-them, and the power is the worst over the spec's conditions, before or
-after layout, whichever is more (a dash where a block has no parameters
-for the PDK). Energies are a cycle's, or a decision's, from the supply,
-and for the comparators from the clocks' drivers too. The gates' and
+The areas that the limits bound are the cells' bounding boxes, as
+`Spec.layout_size` measures them, and the power is the worst over the
+spec's conditions, before or after layout, whichever is more (a dash where
+a block has no parameters for the PDK). Energies are a cycle's, or a
+decision's, from the supply, and for the comparators from the clocks'
+drivers too. The gates' and
 the comparators' energies and the RC filter's capacitance are bounded
 from below too, by what physics gives (the load's C V², the capacitor's
 plates), so that a measurement with the wrong sign, or a window that
 misses the load's charge, fails rather than passing its budget. The
-specs check the blocks against their limits. `bazel test
-//ic/blocks:area_table_check` checks the measured area column against the
-bounding boxes in the committed layout goldens. After updating a golden,
-run `bazel run //ic/blocks:area_table -- --update` and commit the table
-with it. Power figures, budgets and their reasons remain authored; the
-generated [qualification tables](../ledare/docs/writing_a_block.md#qualification-tables)
-hold a block's current spec results.
+specs check the blocks against their limits. The measured areas, the
+bounding boxes in the committed layout goldens, aren't in this table:
+`bazel run //ic/blocks:area_table` prints them, and `bazel run
+//ic/blocks:tables -- --output=<dir>` writes them, with every block's
+sign-off and
+[qualification tables](../ledare/docs/writing_a_block.md#qualification-tables),
+which hold its current spec results (see "Rendering the tables" in
+[writing_a_block.md](../ledare/docs/writing_a_block.md#rendering-the-tables)).
+Power figures, budgets and their reasons remain authored, and a test
+(`area_table_goldens_test`) holds this table's rows to the blocks whose
+areas render, in their order.
 
-| Block | Area, sky130A / gf180mcuD | Area limit | Power, sky130A / gf180mcuD | Power limit | Where the limits come from |
-|---|---|---|---|---|---|
-| inverter | 21 / 26 µm² | 30.5 / 38.3 µm² | 46.6 / 181 fJ a cycle, driving 10 fF | 64.8 / 218 fJ | Power: its load, twice its C V², a budget that holds it to a fanout of about 1.05 (sky130A) and 1.2 (gf180mcuD) after layout, 2.6 and 1.6 times its width. Area: what its rows-engine layout took; it is the reference block for checking Ledare, and the buffer's first stage. |
-| current_mirror | 28 / 42 µm² | 45.8 / 65.5 µm² | 40.6 / 40.9 µA out, at 20 µA in | 50.8 / 51.1 µA | Fixed area exploration ceilings; no use gives it a floorplan. It has no supply: what it costs is its output's current, `ratio` times its input's, which the output's load draws from its supply. |
-| rc_lowpass | 696 / 601 µm² | 870 / 749 µm² | 858 / 826 fF at its input | 1.07 / 1.03 pF | What it took. It is passive: what it costs its driver is the capacitance that the driver charges. |
-| voltage_divider | 93 / 49 µm² | 93 / 67.0 µm² | 28.5 / 187 µA from `vin` | 124.5 / 280 µA | What it took when the limits were set, with M3 port columns beside its row. On sky130A, 92.68 µm² with 19 µm units and 0.48 µm strip spacing (licon.2c, npc.5 and poly.9), rounded up, decided by the user on 2026-11-02. The previous 80 µm² came from 0.21 µm spacing, which broke those rules. No use is described. |
-| ota | 276 / 344 µm² | 415 / 538 µm² | 28.7 / 30.1 µA | 33 µA | Power: the 30 µA that the README gives the three OTAs. Area: what it took. |
-| ota_fast | 150 / 229 µm² | 230 / 356 µm² | 28.3 / 31.1 µA | 33 µA | As the base OTA. |
-| ota_low_offset | 3681 / 1027 µm² | 4420 / 1291 µm² | 29.4 / 30.2 µA | 33 µA | As the base OTA; the README weighs the cell's width, but gives it no room. |
-| strongarm | 177 / 296 µm² | 194 / 321 µm², 37.575 / 57.58 µm wide | 0.462 / 1.72 pJ a decision | 0.504 / 1.89 pJ | Width: the array's column. Area and energy: what the rows-engine layout took when the limits were set, before GF180 adopted two tracks; the default is now the routing picture. |
-| buffer | 75 / 109 µm² | 135 / 168 µm² | 426 / 1576 fJ a cycle, driving 100 fF | 648 / 2178 fJ | As the inverter; no use is described. |
-| inverter_x3 | 34 / 55 µm² | 35.5 / 57.9 µm² | 364 / 1297 fJ a cycle, driving 100 fF | 648 / 2178 fJ | The buffer's second stage, a variant of the inverter in the buffer's package: as the inverter, at the buffer's load. |
-| cdac | 1796 / 4001 µm² | 2238 / 4994 µm², at least 37.575 / 57.58 µm wide | 682 / 1782 fF, the array's with its top plate's to `vss` | 0.9 / 1.9 pF | Capacitance: the switched-capacitor stage's load, less 100 fF for the wiring. Width: the column that it gives the comparator. Area: what it took. It has no supply: switching it takes its drivers' energy, in proportion to its capacitance. |
-| preamp | - / 578 µm² | - / 798 µm², 57.58 µm wide | - / 168.9 µA | - / 184.8 µA | Width: the array's column. Power: the preamplifier's budget in the SAR ADC's analog domain (`SAR_ADC`), the 168 µA of its parameter file. Area: what the rows-engine layout took when the limit was set (638 µm²); the default is now the routing picture. |
-| mirror_bank | 1574 / 2138 µm² | 2240 / 2709 µm² | 45.3 / 45.3 µA, the reference's and the outputs' | 49.5 µA | Power: the 45 µA of its parameter file. It has no supply: what it costs is the current that its parent's supply feeds it. Area: what it took. |
-| current_dac | 3459 / 4222 µm² | 4265 / 5072.5 µm² | 45.392 / 45.486 µA static; 0.343 / 0.873 pJ per update from the control drivers, sky130A's measured before !325's two cuts | 49.5 µA; 9 / 16.5 pJ | Static current: the 45 µA design current plus 10 %. Drive: one extra 5 µA reference leg over a 1 µs update period at nominal supply. Area: what the rows-engine layout took when the limit was set (3412 / 4058 µm²) plus a quarter; no floorplan is assigned; the default is now the routing picture. |
-| double_tail | 172 / 231 µm² | 279 / 339 µm², 37.575 / 57.58 µm wide | 1.313 / 3.110 pJ a decision | 1.33 / 3.69 pJ | As the StrongARM, whose place in the converter it can take; on sky130A 1.33 pJ, which the user raised from 1.2625 pJ for its dummy switches. |
-| folded_cascode | - / 3799 µm² | - / 4336 µm² | - / 557.3 µA | - / 616 µA | Power: the stage's amplifier's budget in the SAR ADC's analog domain (`SAR_ADC`), the 560 µA of its parameter file, what settling and slewing need. Area: what the rows-engine layout took when the limit was set (3469 µm²); the default is now the routing picture. |
-| miller_ota | 1374 / 2202 µm² | 3500 µm² | 318 / 521 µA | 560 µA, and within 20 % of its bias | The folded cascode's stage: on gf180mcuD, no more area or current than the folded cascode took for it when the limits were set (3469 µm² in its rows engine's layout, 557 µA), as neither has a floorplan or a budget of its own. On sky130A, where the folded cascode has no sizes for this stage, gf180mcuD's figures, for want of its own, the current as the stage's budget (`SAR_ADC`). |
-| power_switch | 537 / 441 µm² | 621.5 / 480.5 µm² | 5.62 µA / 28.0 nA while off; 3.03 / 4.45 pJ a cycle of its gate | 10.6 / 8.0 µA; 3.79 / 5.54 pJ | Off current: a hundredth of the domain's current, its blocks' budgets in `SAR_ADC` (provisional on sky130A). Gate energy and area: what it took when the limits were set (497 / 384 µm², before its tap rows beyond its rows' gates). |
+| Block | Area limit | Power, sky130A / gf180mcuD | Power limit | Where the limits come from |
+|---|---|---|---|---|
+| inverter | 30.5 / 38.3 µm² | 46.6 / 181 fJ a cycle, driving 10 fF | 64.8 / 218 fJ | Power: its load, twice its C V², a budget that holds it to a fanout of about 1.05 (sky130A) and 1.2 (gf180mcuD) after layout, 2.6 and 1.6 times its width. Area: what its rows-engine layout took; it is the reference block for checking Ledare, and the buffer's first stage. |
+| current_mirror | 45.8 / 65.5 µm² | 40.6 / 40.9 µA out, at 20 µA in | 50.8 / 51.1 µA | Fixed area exploration ceilings; no use gives it a floorplan. It has no supply: what it costs is its output's current, `ratio` times its input's, which the output's load draws from its supply. |
+| rc_lowpass | 870 / 749 µm² | 858 / 826 fF at its input | 1.07 / 1.03 pF | What it took. It is passive: what it costs its driver is the capacitance that the driver charges. |
+| voltage_divider | 93 / 67.0 µm² | 28.5 / 187 µA from `vin` | 124.5 / 280 µA | What it took when the limits were set, with M3 port columns beside its row. On sky130A, 92.68 µm² with 19 µm units and 0.48 µm strip spacing (licon.2c, npc.5 and poly.9), rounded up, decided by the user on 2026-11-02. The previous 80 µm² came from 0.21 µm spacing, which broke those rules. No use is described. |
+| ota | 415 / 538 µm² | 28.7 / 30.1 µA | 33 µA | Power: the 30 µA that the README gives the three OTAs. Area: what it took. |
+| ota_fast | 230 / 356 µm² | 28.3 / 31.1 µA | 33 µA | As the base OTA. |
+| ota_low_offset | 4420 / 1291 µm² | 29.4 / 30.2 µA | 33 µA | As the base OTA; the README weighs the cell's width, but gives it no room. |
+| strongarm | 194 / 321 µm², 37.575 / 57.58 µm wide | 0.462 / 1.72 pJ a decision | 0.504 / 1.89 pJ | Width: the array's column. Area and energy: what the rows-engine layout took when the limits were set, before GF180 adopted two tracks; the default is now the routing picture. |
+| buffer | 135 / 168 µm² | 426 / 1576 fJ a cycle, driving 100 fF | 648 / 2178 fJ | As the inverter; no use is described. |
+| inverter_x3 | 35.5 / 57.9 µm² | 364 / 1297 fJ a cycle, driving 100 fF | 648 / 2178 fJ | The buffer's second stage, a variant of the inverter in the buffer's package: as the inverter, at the buffer's load. |
+| cdac | 2238 / 4994 µm², at least 37.575 / 57.58 µm wide | 682 / 1782 fF, the array's with its top plate's to `vss` | 0.9 / 1.9 pF | Capacitance: the switched-capacitor stage's load, less 100 fF for the wiring. Width: the column that it gives the comparator. Area: what it took. It has no supply: switching it takes its drivers' energy, in proportion to its capacitance. |
+| preamp | - / 798 µm², 57.58 µm wide | - / 168.9 µA | - / 184.8 µA | Width: the array's column. Power: the preamplifier's budget in the SAR ADC's analog domain (`SAR_ADC`), the 168 µA of its parameter file. Area: what the rows-engine layout took when the limit was set (638 µm²); the default is now the routing picture. |
+| mirror_bank | 2240 / 2709 µm² | 45.3 / 45.3 µA, the reference's and the outputs' | 49.5 µA | Power: the 45 µA of its parameter file. It has no supply: what it costs is the current that its parent's supply feeds it. Area: what it took. |
+| current_dac | 4265 / 5072.5 µm² | 45.392 / 45.486 µA static; 0.343 / 0.873 pJ per update from the control drivers, sky130A's measured before !325's two cuts | 49.5 µA; 9 / 16.5 pJ | Static current: the 45 µA design current plus 10 %. Drive: one extra 5 µA reference leg over a 1 µs update period at nominal supply. Area: what the rows-engine layout took when the limit was set (3412 / 4058 µm²) plus a quarter; no floorplan is assigned; the default is now the routing picture. |
+| double_tail | 279 / 339 µm², 37.575 / 57.58 µm wide | 1.313 / 3.110 pJ a decision | 1.33 / 3.69 pJ | As the StrongARM, whose place in the converter it can take; on sky130A 1.33 pJ, which the user raised from 1.2625 pJ for its dummy switches. |
+| folded_cascode | - / 4336 µm² | - / 557.3 µA | - / 616 µA | Power: the stage's amplifier's budget in the SAR ADC's analog domain (`SAR_ADC`), the 560 µA of its parameter file, what settling and slewing need. Area: what the rows-engine layout took when the limit was set (3469 µm²); the default is now the routing picture. |
+| miller_ota | 3500 µm² | 318 / 521 µA | 560 µA, and within 20 % of its bias | The folded cascode's stage: on gf180mcuD, no more area or current than the folded cascode took for it when the limits were set (3469 µm² in its rows engine's layout, 557 µA), as neither has a floorplan or a budget of its own. On sky130A, where the folded cascode has no sizes for this stage, gf180mcuD's figures, for want of its own, the current as the stage's budget (`SAR_ADC`). |
+| power_switch | 621.5 / 480.5 µm² | 5.62 µA / 28.0 nA while off; 3.03 / 4.45 pJ a cycle of its gate | 10.6 / 8.0 µA; 3.79 / 5.54 pJ | Off current: a hundredth of the domain's current, its blocks' budgets in `SAR_ADC` (provisional on sky130A). Gate energy and area: what it took when the limits were set (497 / 384 µm², before its tap rows beyond its rows' gates). |
 
 So most limits are what the blocks took, and two things would replace
 them with budgets:

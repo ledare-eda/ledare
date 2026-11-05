@@ -637,6 +637,7 @@ update.
 ## Sign-off
 
 What a foundry's sign-off asks of the block, a line per check on each PDK,
-with what checked it and what came of it, is in its generated [sign-off
-table](current_dac_signoff.md) ([Sign-off
-tables](../../ledare/docs/writing_a_block.md#sign-off-tables)).
+with what checked it and what came of it, is in its sign-off table, which
+`bazel run //ic/blocks/current_dac:current_dac_signoff_table` prints
+([Rendering the
+tables](../../ledare/docs/writing_a_block.md#rendering-the-tables)).

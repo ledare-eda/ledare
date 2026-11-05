@@ -1,16 +1,20 @@
-"""Check or update the area column in the blocks' README from layout goldens.
+"""Renders the blocks' measured areas from their committed layout goldens.
 
-    bazel test //ic/blocks:area_table_check
-    bazel run //ic/blocks:area_table -- --update
+    bazel run //ic/blocks:area_table
+    bazel run //ic/blocks:area_table -- --output=<path>
 
-Only the measured areas change; budgets and their reasons remain authored.
+prints the table, or writes it to `--output`, a path taken from the
+directory that `bazel run` started in; `//ic/blocks:tables` writes it as
+`ic/blocks/areas.md` in the directory that it is given, with the blocks'
+other tables. It is in no file of the source tree: ic/blocks/README.md's
+"Area and power" keeps what is authored, the limits and where they come
+from, and the power that each block takes.
 """
 
 from __future__ import annotations
 
 import argparse
 import math
-import os
 import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -19,13 +23,13 @@ from google.protobuf import text_format
 from python.runfiles import runfiles
 
 from ic.ledare.layout import golden_pb2
+from ic.ledare.tables import table_file
 
-_HEADER = "| Block | Area, sky130A / gf180mcuD |"
 _PDKS = ("sky130A", "gf180mcuD")
 
 
 def areas(golden: golden_pb2.GoldenFile) -> str:
-    """The README's rounded areas, with a dash for an unsupported PDK."""
+    """The rounded areas, with a dash for an unsupported PDK."""
     found: dict[str, str] = {}
     for entry in golden.entries:
         if entry.name not in _PDKS or entry.name in found:
@@ -45,39 +49,30 @@ def areas(golden: golden_pb2.GoldenFile) -> str:
     return " / ".join(found.get(pdk, "-") for pdk in _PDKS) + " µm²"
 
 
-def updated(readme: str, goldens: Mapping[str, golden_pb2.GoldenFile]) -> str:
-    """Replace just the area cells, requiring one golden per table row."""
-    lines = readme.splitlines(keepends=True)
-    headers = [i for i, line in enumerate(lines) if line.startswith(_HEADER)]
-    if len(headers) != 1:
-        raise ValueError("expected one Area and power table")
-    seen: set[str] = set()
-    i = headers[0] + 2  # Skip the header and its Markdown separator.
-    while i < len(lines) and lines[i].startswith("|"):
-        cells = lines[i].split("|")
-        if len(cells) != 8:
-            raise ValueError(f"expected six table cells: {lines[i].strip()}")
-        block = cells[1].strip()
-        if block in seen:
-            raise ValueError(f"duplicate area row: {block}")
-        if block not in goldens:
-            raise ValueError(f"{block}: no golden supplied for this area row")
-        seen.add(block)
-        cells[2] = f" {areas(goldens[block])} "
-        lines[i] = "|".join(cells)
-        i += 1
-    if seen != goldens.keys():
-        raise ValueError(
-            f"goldens without area rows: {', '.join(sorted(goldens.keys() - seen))}"
-        )
-    return "".join(lines)
+def table(goldens: Mapping[str, golden_pb2.GoldenFile], target: str) -> str:
+    """The table of each block's areas, in the order of `goldens`, as
+    `target` renders it."""
+    return "".join(
+        [
+            f"<!-- Rendered by `bazel run {target}`. -->\n\n",
+            "# The blocks' areas\n\n",
+            "Each block's cell's bounding box on each PDK, as `Spec.layout_size` "
+            "measures it, from its committed layout golden, rounded to a whole "
+            "µm², and a dash where the block has no parameters for the PDK. "
+            'ic/blocks/README.md, "Area and power", gives each block\'s limits '
+            "and where they come from.\n\n",
+            f"| Block | Area, {' / '.join(_PDKS)} |\n",
+            "|---|---|\n",
+            *(f"| {block} | {areas(golden)} |\n" for block, golden in goldens.items()),
+        ]
+    )
 
 
 def main(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--readme", required=True)
+    parser.add_argument("--target", required=True)
     parser.add_argument("--golden", action="append", required=True)
-    parser.add_argument("--update", action="store_true")
+    parser.add_argument("--output", default="")
     args = parser.parse_args(argv)
     files = runfiles.Create()
     assert files is not None
@@ -98,22 +93,7 @@ def main(argv: Sequence[str]) -> int:
             goldens[block] = text_format.Parse(
                 source.read_text(), golden_pb2.GoldenFile()
             )
-        before = path(args.readme).read_text()
-        after = updated(before, goldens)
-        if args.update:
-            root = os.environ.get("BUILD_WORKSPACE_DIRECTORY")
-            if root is None:
-                raise ValueError("use bazel run to update the source README")
-            (Path(root) / "ic/blocks/README.md").write_text(after)
-        elif before != after:
-            for old, new in zip(before.splitlines(), after.splitlines(), strict=True):
-                if old != new:
-                    print(
-                        f"{old.split('|')[1].strip()}: expected {new.split('|')[2].strip()}",
-                        file=sys.stderr,
-                    )
-            print("Run bazel run //ic/blocks:area_table -- --update", file=sys.stderr)
-            return 1
+        table_file.write(table(goldens, args.target), args.output)
     except (OSError, ValueError, text_format.ParseError) as error:
         print(error, file=sys.stderr)
         return 1

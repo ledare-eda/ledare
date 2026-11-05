@@ -25,7 +25,7 @@ build --@rules_rust//rust/settings:codegen_units=1
 # from the runfiles tree on disk, so building the trees costs only time and
 # millions of inodes. `bazel run`, and the tests and actions that run outside
 # the sandbox, still get theirs. A binary run from bazel-bin needs
-# --build_runfile_links (ic/ledare/layout/signoff/update_tables.py).
+# --build_runfile_links (ic/ledare/tables/render.py).
 build --nobuild_runfile_links
 
 build:lint --aspects=//tools/lint:linters.bzl%ruff

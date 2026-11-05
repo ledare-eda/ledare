@@ -9,11 +9,11 @@ writing. Without --sweep-variant it prints the datasheet of SpecReports.
 Relative paths are taken from the directory `bazel run` was started in.
 
 It writes no file of SpecReports: a block's qualification table is rendered
-from the reports that its spec checks' actions wrote, by its own targets,
-which depend on them (`qualification_table` in `ledare_block`;
+from the reports that its spec checks' actions wrote, by its own binary,
+which depends on them (`name_qualification_table` of `ledare_block`;
 ic/ledare/spec/qualification.py), never from files that an earlier build
-left in `bazel-testlogs` or `bazel-bin` (decisions/specs.md, "Qualification
-tables").
+left in `bazel-testlogs` or `bazel-bin` (decisions/specs.md, "A block's
+qualification table is rendered from its reports, ...").
 """
 
 from __future__ import annotations
@@ -348,8 +348,8 @@ def main(argv: Sequence[str]) -> int:
     if args.output and not args.sweep_variant:
         parser.error(
             "--output writes a sweep's variant (--sweep-variant): a block's table "
-            "of its spec reports is written by its `<name>_qualification_table` "
-            "(`qualification_table` in ledare_block)"
+            "of its spec reports is rendered by its `<name>_qualification_table` "
+            "(ledare_block)"
         )
     base = Path(os.environ.get("BUILD_WORKING_DIRECTORY", "."))
     try:

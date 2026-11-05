@@ -245,7 +245,6 @@ ledare_variant(
         "gf180mcuD": "requirements/inverter_x3/gf180mcuD.txtpb",
         "sky130A": "requirements/inverter_x3/sky130A.txtpb",
     },
-    signoff_table = "signoff/inverter_x3.md",
     # The logic blocks' own figure for its core devices' transients, in
     # place of those that hold DC, with why (ic/blocks/voltages.bzl).
     transient_figures = LOGIC_TRANSIENT_FIGURES,
@@ -308,7 +307,6 @@ ledare_block(
         "gf180mcuD": "requirements/gf180mcuD.txtpb",
         "sky130A": "requirements/sky130A.txtpb",
     },
-    signoff_table = "signoff/buffer.md",
     spec = "buffer_spec:BufferSpec",
     # The logic blocks' own figure for its core devices' transients, its
     # stages' among them, flat, in place of those that hold DC, with why

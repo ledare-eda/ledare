@@ -4,6 +4,7 @@ load("//ic/ledare:block_info_test.bzl", "block_info_test")
 load("//ic/ledare:layout_check_test.bzl", "check_arguments_test", "layout_action_test")
 load("//ic/ledare:ledare.bzl", "ledare_variant", "rules_for_tests", "simulation_schedule")
 load("//ic/ledare/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
+load("//ic/ledare/tables:tables.bzl", "rendered_table_test")
 load("//ic/ledare/variant_test:sized.bzl", "NOTHING_TO_READ")
 
 # Variants of //ic/ledare/variant_test:sized in another package than the
@@ -47,7 +48,6 @@ ledare_variant(
     parameters_files = {"gf180mcuD": "wide.txtpb"},
     requirements = {"gf180mcuD": {"max_area": {"square_meters": 50e-12}}},
     requirements_files = {"gf180mcuD": "wide_requirements.txtpb"},
-    signoff_table = "signoff/sized_wide.md",
     unchecked = {
         "electromigration": NOTHING_TO_READ,
         "high_voltage_wells": NOTHING_TO_READ,
@@ -173,7 +173,6 @@ ledare_variant(
     }}}},
     parameters = {"gf180mcuD": {}},
     requirements = {"gf180mcuD": {"schematic_only": True}},
-    signoff_table = "signoff/sized_unfinished.md",
     unchecked = {
         "electromigration": NOTHING_TO_READ,
         "high_voltage_wells": NOTHING_TO_READ,
@@ -307,4 +306,20 @@ fails_to_build_test(
     name = "unspecified_library_test",
     message = "target '//ic/ledare/variant_test:unspecified_library' is not visible from",
     target_under_test = ":unspecified_library_user",
+)
+
+# The lines of its targets' tables that each case is about, as the
+# launchers render them (ic/ledare/tables/tables.bzl), rather than whole
+# tables in the source tree.
+# A variant in another package than its block's, which a listed post-layout
+# shortfall leaves unfinished: its table is the variant's, by its own label.
+rendered_table_test(
+    name = "sized_unfinished_signoff_table_test",
+    lines = [
+        "<!-- Rendered by `bazel run //ic/ledare/variant_test/elsewhere:sized_unfinished_signoff_table`. -->",
+        "# Sign-off of //ic/ledare/variant_test/elsewhere:sized_unfinished",
+        "| Spec: Not OK | All 2 expectations met before layout, and after it all but those that it accepts. Accepts `schematic_only: unextracted`: a test of a variant's listed post-layout shortfall. Listing it marks the block unfinished: no other block can use it | Its requirements, before and after layout, at their conditions |",
+    ],
+    path = "ic/ledare/variant_test/elsewhere/sized_unfinished_signoff.md",
+    table = ":sized_unfinished_signoff_table_launcher",
 )

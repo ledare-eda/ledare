@@ -522,8 +522,6 @@ ledare_block(
     layout_golden = "golden/strongarm_layout_golden.txtpb",
     layout_srcs = ["strongarm_layout.py"],
     parameters_files = _PARAMETERS_FILES,
-    # Its spec reports' worst cases (README.md, "Post-layout").
-    qualification_table = "qualification.md",
     # What the SAR ADC states about its comparator
     # (ic/blocks/cdac/requirements/sar_adc.bzl): the capacitor array's
     # column, the clock, the load, the smallest input, the time to decide
@@ -545,7 +543,6 @@ ledare_block(
         "gf180mcuD": "requirements/gf180mcuD.txtpb",
         "sky130A": "requirements/sky130A.txtpb",
     },
-    signoff_table = "signoff/strongarm.md",
     simulations = simulation_schedule(stages = 4),
     spec = "strongarm_spec:StrongArmSpec",
     unchecked = _UNCHECKED,
@@ -641,7 +638,6 @@ ledare_variant(
         pdk: {"output_crossing": "FOUR_TRACKS"} | _FOUR_TRACKS_SINGLE_CUTS.get(pdk, {})
         for pdk in _PARAMETERS_FILES
     },
-    signoff_table = "signoff/strongarm_four_tracks.md",
     unchecked = _UNCHECKED,
     unsimulated = {
         "gradients": _KEPT,

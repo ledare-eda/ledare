@@ -3,6 +3,7 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/ledare:ledare.bzl", "ledare_block", "ledare_variant", "rules_for_tests")
 load("//ic/ledare:spec_check_test.bzl", "spec_report_test", "spec_simulations_test")
+load("//ic/ledare/tables:tables.bzl", "rendered_table_test")
 load(":pool_estimates.bzl", "pool_estimates_tests")
 
 # What a test of a report of the resistor's, or of a block that places it,
@@ -43,8 +44,6 @@ ledare_block(
     srcs = ["resistor.py"],
     generator = "resistor:resistor",
     parameters_files = {"gf180mcuD": "parameters.txtpb"},
-    qualification_table = "qualification.md",
-    signoff_table = "signoff/resistor.md",
     spec = "resistor:ResistorSpec",
 )
 
@@ -80,8 +79,6 @@ ledare_variant(
     }}},
     has_layout = False,
     parameters = {"gf180mcuD": {}},
-    qualification_table = "resistor_overridden_qualification.md",
-    signoff_table = "signoff/resistor_overridden.md",
 )
 
 py_test(
@@ -197,7 +194,6 @@ ledare_block(
     generator = "parent:parent",
     # None of its own: its child's are all its parameters.
     parameters = {"gf180mcuD": {}},
-    signoff_table = "signoff/parent.md",
     spec = "parent:ParentSpec",
     deps = [":parent_py_pb2"],
 )
@@ -280,7 +276,6 @@ ledare_block(
         "l": {"um": 0.15},
         "w": {"um": 0.42},
     }},
-    signoff_table = "signoff/transistor.md",
     spec = "transistor_spec:TransistorSpec",
     unchecked = {
         "electromigration": _NOTHING_TO_READ,
@@ -332,4 +327,68 @@ pool_estimates_tests(
         "why": _COLUMN_OVERRIDDEN,
     }}},
     pdk = "sky130A",
+)
+
+# The lines of its targets' tables that each case is about, as the
+# launchers render them (ic/ledare/tables/tables.bzl), rather than whole
+# tables in the source tree.
+# A spec whose results rest on Ledare's estimate of a mismatch that the PDK
+# doesn't publish.
+rendered_table_test(
+    name = "resistor_signoff_table_test",
+    lines = [
+        "| Spec: OK, with Ledare's estimated resistor mismatch | Its expectation met. Its Monte Carlo tests vary `poly_high` by Ledare's estimate, 3.47 % µm, from another PDK's figure, SKY130's res_high_po and res_xhigh_po, as GF's model document gives ppolyf_u_1k no local statistical model (table 1.4.4), and its models draw no mismatch of it: `spread` | Its requirements, before layout, at their conditions: it has no layout |",
+    ],
+    path = "ic/ledare/estimates_test/resistor_signoff.md",
+    table = ":resistor_signoff_table_launcher",
+)
+
+rendered_table_test(
+    name = "resistor_qualification_table_test",
+    lines = [
+        "† On gf180mcuD, the Monte Carlo tests' samples vary `poly_high` by Ledare's estimated resistor mismatch, 3.47 % µm (another PDK's figure: SKY130's res_high_po and res_xhigh_po), as GF's model document gives ppolyf_u_1k no local statistical model (table 1.4.4), and its models draw no mismatch of it: spread.",
+    ],
+    parts = [
+        "| spread† | spread_3sigma | ",
+    ],
+    path = "ic/ledare/estimates_test/resistor_qualification.md",
+    table = ":resistor_qualification_table_launcher",
+)
+
+# The block's own figure in place of the estimate, with its reason whole.
+rendered_table_test(
+    name = "resistor_overridden_signoff_table_test",
+    lines = [
+        "| Spec: OK, with the block's own resistor mismatch, in place of Ledare's estimate | Its expectation met. Its Monte Carlo tests vary `poly_high` by the block's own figure, 2.5 % µm, in place of Ledare's estimate, 3.47 % µm, from another PDK's figure, SKY130's res_high_po and res_xhigh_po, as GF's model document gives ppolyf_u_1k no local statistical model (table 1.4.4), and its models draw no mismatch of it: `spread`. Its BUILD.bazel gives that figure: a test of an override, with $ and \\| and ' in its reason | Its requirements, before layout, at their conditions: it has no layout |",
+    ],
+    path = "ic/ledare/estimates_test/resistor_overridden_signoff.md",
+    table = ":resistor_overridden_signoff_table_launcher",
+)
+
+rendered_table_test(
+    name = "resistor_overridden_qualification_table_test",
+    lines = [
+        "† On gf180mcuD, the Monte Carlo tests' samples vary `poly_high` by the block's own resistor mismatch, 2.5 % µm, in place of Ledare's estimate, 3.47 % µm (another PDK's figure: SKY130's res_high_po and res_xhigh_po): spread. Its BUILD.bazel gives that figure: a test of an override, with $ and | and ' in its reason.",
+    ],
+    parts = [
+        "| spread† | spread_3sigma | ",
+    ],
+    path = "ic/ledare/estimates_test/resistor_overridden_qualification.md",
+    table = ":resistor_overridden_qualification_table_launcher",
+)
+
+# A declined estimate of a check's figure, its line Unchecked, and an
+# override of another's.
+rendered_table_test(
+    name = "transistor_signoff_table_test",
+    lines = [
+        "## sky130A guidelines: 6 OK, 3 Unchecked, 1 Not OK",
+        "| Well bias: Unchecked | Ledare's rough estimate declined, as its BUILD.bazel lists: a test of a decline of a check's figure, with $ and \\| in its reason | Ledare's rough estimate, from another PDK's rule, GF180MCU's LU.9 and LU.10, as SkyWater's latch-up rules are under NDA (known_issues, \"Latchup and soft design rules\"); for reliability |",
+    ],
+    parts = [
+        "| Tap contacts: OK, against the block's own figure, in place of Ledare's estimate | ",
+        "Its BUILD.bazel gives 5 % in place of Ledare's rough estimate, 3 %: a test of an override of a check's figure, stricter than the estimate | The block's own figure, in place of Ledare's rough estimate,",
+    ],
+    path = "ic/ledare/estimates_test/transistor_signoff.md",
+    table = ":transistor_signoff_table_launcher",
 )

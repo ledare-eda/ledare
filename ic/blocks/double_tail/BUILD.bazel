@@ -471,7 +471,6 @@ ledare_block(
         "gf180mcuD": "requirements/gf180mcuD.txtpb",
         "sky130A": "requirements/sky130A.txtpb",
     },
-    signoff_table = "signoff/double_tail.md",
     simulations = simulation_schedule(stages = 4),
     spec = "double_tail_spec:DoubleTailSpec",
     unchecked = _UNCHECKED,
@@ -635,7 +634,6 @@ ledare_variant(
         }
         for pdk in _PARAMETERS_FILES
     },
-    signoff_table = "signoff/double_tail_authored.md",
     unchecked = _UNCHECKED,
     unsimulated = {
         "gradients": _KEPT,

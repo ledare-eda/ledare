@@ -111,22 +111,25 @@ Expectations collect results instead of aborting at the first failure,
 so reports also serve qualification, sweeps and optimization.
 [Details](decisions/specs.md#expectations).
 
-**A check's reports are build outputs, and a table is generated only
-through targets that depend on them.** A spec check, as DRC, LVS and the
+**A check's reports are build outputs, and a table is rendered only
+through targets that depend on them, into a directory, never into the
+source tree.** A spec check, as DRC, LVS and the
 matching, symmetry, electromigration, voltage, resistor current, poly and
 high-voltage wells' checks of a layout, is a
-build action that writes its report whether or not the block passes; its test,
-a qualification table's check, the sign-off table's check of every block and
-variant and any other reader read that report, never one that an earlier
-build left in `bazel-testlogs` or `bazel-bin`. What a block lists reaches the
-test and the table, never the action, so a change to a report, a listing or a
-PDK's answers must update the tables that read them, whose checks fail until
-it does. What a block takes of Ledare's estimates of a model's data, or
-of a figure that planning reads, is no check's listing and reaches the
-planning, as `unsimulated`'s kinds reach the spec checks' actions: the
-names that it declines and the figures that it gives in their place, as
-what it simulates changes, never their reasons, so that an edit of a
-reason reruns no action.
+build action that writes its report whether or not the block passes; its
+test, the writers of every block's and variant's sign-off and
+qualification tables and any other reader read that report, never one
+that an earlier build left in `bazel-testlogs` or `bazel-bin`. What a
+block lists reaches the test and the table, never the action. No table is
+in the source tree, nor a test that holds one there, as they conflicted
+between merge requests (the user's decision of 2026-11-05):
+`//ic/ledare/tables:render` renders them into a directory when an agent
+judges it useful, as to say what a change moved. What a block takes of
+Ledare's estimates of a model's data, or of a figure that planning reads,
+is no check's listing and reaches the planning, as `unsimulated`'s kinds
+reach the spec checks' actions: the names that it declines and the
+figures that it gives in their place, as what it simulates changes, never
+their reasons, so that an edit of a reason reruns no action.
 [Details](decisions/specs.md#qualification-tables);
 [the layout's checks](decisions/verification.md#reports-and-their-tests);
 [the sign-off table](decisions/verification.md#the-sign-off-table).

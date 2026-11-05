@@ -114,13 +114,12 @@ the plain picture there. `//ic/framework_tests:inverter_picture_test`
 checks that the edit tools keep both pictures' routing.
 
 The layout passes DRC and LVS on both PDKs. Its current spec results,
-before and after layout, are in the generated
-[qualification table](qualification.md), which
-`:inverter_qualification_table_check` checks against the spec checks'
-reports. Refresh it from them, which this builds first:
+before and after layout, are in its qualification table, which this
+renders from the spec checks' reports, building them first
+([Rendering the tables](../../ledare/docs/writing_a_block.md#rendering-the-tables)):
 
 ```sh
-bazel run //ic/blocks/inverter:inverter_qualification_table -- --update
+bazel run //ic/blocks/inverter:inverter_qualification_table
 ```
 
 The delay after layout is 22 % (sky130A) and 6 % (gf180mcuD) longer than
@@ -284,6 +283,6 @@ gf180mcuD.
 ## Sign-off
 
 What a foundry's sign-off asks of the block, a line per check on each PDK,
-with what checked it and what came of it, is in its generated [sign-off
-table](inverter_signoff.md) ([Sign-off
-tables](../../ledare/docs/writing_a_block.md#sign-off-tables)).
+with what checked it and what came of it, is in its sign-off table, which
+`bazel run //ic/blocks/inverter:inverter_signoff_table` prints ([Rendering
+the tables](../../ledare/docs/writing_a_block.md#rendering-the-tables)).

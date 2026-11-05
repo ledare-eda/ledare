@@ -1,12 +1,17 @@
-"""The sign-off table of a block or a variant, `<name>_signoff.md`: for each
-of its processes, a line per check that a foundry's sign-off asks of it,
-but those that the PDK can't support in what it has, what checked the
-block and what came of it, in words for a reader who doesn't know Ledare's
-checks (proposals/done/signoff.md, "The sign-off table", decision 9);
-checked against the committed table, or written.
+"""The sign-off table of a block or a variant: for each of its processes, a
+line per check that a foundry's sign-off asks of it, but those that the PDK
+can't support in what it has, what checked the block and what came of it,
+in words for a reader who doesn't know Ledare's checks
+(proposals/done/signoff.md, "The sign-off table", decision 9); printed, or
+written where `--output` says.
 
-    bazel test //ic/blocks/inverter:inverter_signoff_table_check
-    bazel run //ic/blocks/inverter:inverter_signoff_table -- --update
+    bazel run //ic/blocks/inverter:inverter_signoff_table
+    bazel run //ic/blocks/inverter:inverter_signoff_table -- --output=<path>
+
+It is in no file of the source tree: `//ic/ledare/tables:render` writes
+every selected block's and variant's into a directory, as
+`<name>_signoff.md` at its package (decisions/verification.md, "Ledare
+renders every block's and variant's sign-off table, ...").
 
 Its words are the reports' and the PDK's, never the block author's, but for
 what the block lists and why:
@@ -24,23 +29,21 @@ what the block lists and why:
   declines or overrides an estimate of Ledare's, `declined_estimates` and
   `estimate_overrides`, from its LedareBlockInfo, which no report carries.
 
-It is a test and a binary, as the qualification table's are
-(decisions/specs.md, "Current qualification tables are rendered from
-reports, ..."), not an action: what a block lists reaches the tests alone
-(decisions/verification.md, "A check's action measures, and its test
-judges by what the block lists"), and the table judges as they do. A ratio
-has two significant figures, and the items at the worst one are each named,
-so that a change that moves a figure by less leaves the file as it was, and
+It is a binary, as the qualification table's is (decisions/specs.md, "A
+block's qualification table is rendered from its reports, ..."), not an
+action: what a block lists reaches the tests alone (decisions/
+verification.md, "A check's action measures, and its test judges by what
+the block lists"), and the table judges as they do. A ratio has two
+significant figures, and the items at the worst one are each named, so
+that a change that moves a figure by less leaves the table as it was, and
 which of two mirror images a solver puts ahead doesn't reach it.
 
 Usage:
 
-    table --table=<rlocation> --source=<path> --target=<label> @<arguments>
-    table --update --source=<path> --target=<label> @<arguments>
+    table --target=<label> [--output=<path>] @<arguments>
 
-The check, the test, reads `--table`, the committed table in the runfiles;
-the update, the binary, from `bazel run`, writes `--source`, the table's
-path in the workspace, without reading it, as the qualification table's
+It prints the table, or writes it to `--output`, a path taken from the
+directory that `bazel run` started in, as the qualification table's writer
 does (ic/ledare/spec/qualification.py). `--target` is the binary's label,
 which the table's first line names. The file of arguments, which
 `_signoff_table_arguments` in ic/ledare/ledare.bzl writes, one a line:
@@ -77,9 +80,7 @@ which the table's first line names. The file of arguments, which
 
 from __future__ import annotations
 
-import difflib
 import math
-import os
 import re
 import sys
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
@@ -136,6 +137,7 @@ from ic.ledare.pdk import signoff as signoff_lib
 from ic.ledare.spec import reading as spec_reading
 from ic.ledare.spec import spec_report_pb2
 from ic.ledare.spec.reports import summarize
+from ic.ledare.tables import table_file
 
 # The keys of the checks that `known_violations` lists, which aren't
 # hazards of the catalogue (`CHECKS` in ic/ledare/listing.bzl).
@@ -214,13 +216,11 @@ class Block:
 
 @dataclass
 class Options:
-    """How the program runs: checking `table` or writing `source`, the
-    table's path in the workspace, as `target`, its binary, writes it."""
+    """How the program runs: as `target`, its binary, printing the table, or
+    writing it to `output`."""
 
-    table: str = ""
-    source: str = ""
     target: str = ""
-    update: bool = False
+    output: str = ""
 
 
 def parse(argv: Sequence[str]) -> tuple[Options, Block]:
@@ -232,9 +232,9 @@ def parse(argv: Sequence[str]) -> tuple[Options, Block]:
     process: Process | None = None
     for argument in argv:
         name, _, value = argument.partition("=")
-        if argument in ("--update", "--layout", "--spec"):
-            setattr(options if argument == "--update" else block, name[2:], True)
-        elif name in ("--table", "--source", "--target"):
+        if argument in ("--layout", "--spec"):
+            setattr(block, name[2:], True)
+        elif name in ("--target", "--output"):
             setattr(options, name[2:], value)
         elif name == "--block":
             block.label = value
@@ -2733,7 +2733,7 @@ def render(block: Block, target: str) -> str:
     if any(_OWN_TRANSIENTS in line.resting for _, found in sections for line in found):
         intro += " " + _OWN_TRANSIENTS_INTRO
     out = [
-        f"<!-- Generated by `bazel run {target} -- --update`; do not edit by hand. -->",
+        f"<!-- Rendered by `bazel run {target}`. -->",
         "",
         f"# Sign-off of {block.label}",
         "",
@@ -2764,48 +2764,15 @@ def main(argv: Sequence[str]) -> int:
     except (OSError, ValueError) as error:
         print(error, file=sys.stderr)
         return 2
-    if not options.source or not options.target:
-        print("give --source and --target", file=sys.stderr)
-        return 2
-    if options.update and options.table:
-        print(
-            "--update writes the table without reading it: no --table", file=sys.stderr
-        )
-        return 2
-    if not options.update and not options.table:
-        print(
-            f"{options.target} writes the table: run it with `-- --update`; "
-            f"`bazel test {options.target}_check` checks it",
-            file=sys.stderr,
-        )
+    if not options.target:
+        print("give --target", file=sys.stderr)
         return 2
     try:
-        expected = render(block, options.target)
-        if options.update:
-            root = os.environ.get("BUILD_WORKSPACE_DIRECTORY")
-            if root is None:
-                raise ValueError(f"use bazel run {options.target} -- --update")
-            (Path(root) / options.source).write_text(expected)
-            return 0
-        committed = _located(options.table).read_text()
+        table_file.write(render(block, options.target), options.output)
     except (OSError, ValueError, text_format.ParseError) as error:
         print(error, file=sys.stderr)
         return 1
-    if committed == expected:
-        return 0
-    sys.stdout.writelines(
-        difflib.unified_diff(
-            committed.splitlines(keepends=True),
-            expected.splitlines(keepends=True),
-            options.source,
-            "the reports' table",
-        )
-    )
-    print(
-        f"\n{options.source} isn't the table of the block's reports; "
-        f"run `bazel run {options.target} -- --update`"
-    )
-    return 1
+    return 0
 
 
 if __name__ == "__main__":
