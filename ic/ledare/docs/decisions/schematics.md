@@ -209,13 +209,20 @@ whose gates are on the bulk.
   read as functions of the parameters ("A drawing may be a function of
   the parameters, ..."), so that a sweep compares the block with and
   without it, and at other ratios.
-- A clock port states its complement, `clock("clkb", complement="clk")`
-  (`Port.complement`), either port or both, each naming the other, so
-  that "the opposite clock" is something a check reads. The switch's
-  clock and the dummy's are the module's clock ports, which state their
-  role and complement: an internal clock net, such as a buffered or a
-  bootstrapped gate, states neither, so a switch on one is refused. A
-  block that needs one would extend the statement to name its clocks.
+- A clock port's complement is stated on both ports, each naming the
+  other (`Port.complement`), so that "the opposite clock" is something a
+  check reads, and so that one circuit has one spelling, which reads the
+  same from either port:
+
+  ```python
+  clock("clk", complement="clkb"), clock("clkb", complement="clk")
+  ```
+
+  The switch's clock and the dummy's are the module's clock ports, which
+  state their role and complement: an internal clock net, such as a
+  buffered or a bootstrapped gate, states neither, so a switch on one is
+  refused. A block that needs one would extend the statement to name its
+  clocks.
 - Validation refuses a ratio that isn't a positive fraction in lowest
   terms; a dummy or a switch that isn't a MOSFET, or that is the other; a
   dummy of another polarity, cell, length or bulk than its switch; a
@@ -225,7 +232,9 @@ whose gates are on the bulk.
   dummy whose gate isn't on it; a width that isn't the ratio of the
   switch's; a device stated the dummy of two switches or nodes, and two
   dummies of one switch on one node. A complement must name another
-  clock port, which names no other, and no two ports name one.
+  clock port, which names it back: validation refuses one that a port
+  states alone, naming both ports and the statement that the other
+  lacks, and one that names a third port as its own complement.
 - `Layout.finish` checks, from the drawn cell, whatever drew it, that
   each group of a dummy's fingers, those joined one to the next by its
   node's diffusion, has a finger beside one of its switch's, the region
@@ -236,18 +245,23 @@ whose gates are on the bulk.
   put there fails to draw, as an undummied row does.
 
 *Rejected:* a statement in the rows only (the schematic must have the
-device, for the spec to simulate and reward it); a part type for the
-dummy (a part in a drawing can't name its switch); half by rule, or by
-default (the StrongARM's internal nodes need twice; a default would
-decide what the block's author didn't); the dummy's size as a
-`MosfetSize` parameter of its own (a sweep that resized the switch would
-have to resize its dummy too, or be refused); "any other clock port" for
-the opposite clock (weaker as soon as a block has three clocks); a
-dummy switch on an internal clock net (nothing in the circuit says which
-net is a clock and which its complement); a check
-of the dummy's place in the sign-off checks, with a listable shortfall
-(no block would accept a dummy switch apart from its switch: it would
-then state none); naming it after the rows' dummies.
+device, for the spec to simulate and reward it); a part type for the dummy
+(a part in a drawing can't name its switch); half by rule, or by default
+(the StrongARM's internal nodes need twice; a default would decide what
+the block's author didn't); the dummy's size as a `MosfetSize` parameter
+of its own (a sweep that resized the switch would have to resize its dummy
+too, or be refused); "any other clock port" for the opposite clock (weaker
+as soon as a block has three clocks); a complement that either port
+states, or both (a statement on one port reads as a relation one way, clkb
+clk's complement but clk not clkb's, and which port states it is
+arbitrary; one circuit would have three spellings, each its own hash); a
+helper that makes both ports at once (it needs a splat in `ports=[...]`
+and an edge for each port, for what the two `clock` calls state and
+validation's message spells out); a dummy switch on an internal clock net
+(nothing in the circuit says which net is a clock and which its
+complement); a check of the dummy's place in the sign-off checks, with a
+listable shortfall (no block would accept a dummy switch apart from its
+switch: it would then state none); naming it after the rows' dummies.
 
 ## Symmetry and matching
 

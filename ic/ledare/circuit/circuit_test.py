@@ -156,18 +156,13 @@ class DevicesTest(unittest.TestCase):
 
 
 class IntentsTest(unittest.TestCase):
-    def test_complements_are_both_ways(self) -> None:
-        """Either clock port states its complement, or both, each naming
-        the other: clk's is clkb, and clkb's clk, whichever states it."""
-        for clk, clkb in (("", "clk"), ("clkb", ""), ("clkb", "clk")):
-            module = _module(_load_switch(), "switch")
-            _port(module, "clk").complement = clk
-            _port(module, "clkb").complement = clkb
-            with self.subTest(clk=clk, clkb=clkb):
-                self.assertEqual(
-                    circuit_intents.complements(module),
-                    {"clk": "clkb", "clkb": "clk"},
-                )
+    def test_complements_as_their_ports_state_them(self) -> None:
+        """Each clock port that states its complement, with it: clk's is
+        clkb and clkb's clk, as both ports state, each naming the other."""
+        self.assertEqual(
+            circuit_intents.complements(_module(_load_switch(), "switch")),
+            {"clk": "clkb", "clkb": "clk"},
+        )
         inverter = _module(_load_inverter(), "inverter")
         self.assertEqual(circuit_intents.complements(inverter), {})
 
@@ -936,9 +931,9 @@ class DummySwitchTest(unittest.TestCase):
     the clocks' complements that it reads (`Port.complement`), on the
     golden testdata/dummy_switch.txtpb: M1, an NMOS switch of two fingers
     1 um wide from y to a, clocked by clk; and MD1, its dummy switch on y,
-    half as wide, one finger 1 um wide, its gate on clkb, which states clk
-    as its complement. The golden is valid; each case edits it and expects
-    its problems, and no others."""
+    half as wide, one finger 1 um wide, its gate on clkb, clk's complement,
+    which both ports state, each naming the other. The golden is valid;
+    each case edits it and expects its problems, and no others."""
 
     def problems(self, edit: Callable[[circuit_pb2.Module], None]) -> list[str]:
         """The problems of the golden, its module edited by `edit`."""
@@ -1118,15 +1113,17 @@ class DummySwitchTest(unittest.TestCase):
             _mosfet(module, "M1").g = "clk_buf"
 
         def unstated(module: circuit_pb2.Module) -> None:
-            _port(module, "clkb").ClearField("complement")
+            for port in ("clk", "clkb"):
+                _port(module, port).ClearField("complement")
 
         for edit, problem in (
             (signal, "the switch's gate is on a, which is no clock port"),
             (internal, "the switch's gate is on clk_buf, which is no clock port"),
             (
                 unstated,
-                "the switch's clock, clk, has no complement: a clock port "
-                "states it (clock(..., complement=...))",
+                "the switch's clock, clk, states no complement: state it on "
+                'both ports, each naming the other (clock("clk", '
+                "complement=...))",
             ),
         ):
             with self.subTest(problem):
@@ -1204,9 +1201,7 @@ class DummySwitchTest(unittest.TestCase):
 
         self.assertEqual(self.problems(both_nodes), [])
 
-    def test_a_complement_is_another_clock_port_that_states_no_other(
-        self,
-    ) -> None:
+    def test_a_complement_is_another_clock_port(self) -> None:
         # Each case adds a third clock port, clkc, and most state its
         # complement on it, so that clk's stays clkb, as MD1's gate needs.
         for port, complement, problem in (
@@ -1228,18 +1223,6 @@ class DummySwitchTest(unittest.TestCase):
                 "a",
                 "port clkc states a as its complement, which is no clock port",
             ),
-            (
-                "clkc",
-                "clkb",
-                "port clkc states clkb as its complement, but clkb states clk as "
-                "its own",
-            ),
-            (
-                "clkc",
-                "clk",
-                "ports clkb and clkc both state clk as their complement; a clock "
-                "has one complement",
-            ),
         ):
 
             def edit(module: circuit_pb2.Module) -> None:
@@ -1249,15 +1232,106 @@ class DummySwitchTest(unittest.TestCase):
             with self.subTest(problem):
                 self.assertEqual(self.problems(edit), [f"switch: {problem}"])
 
-    def test_either_clock_port_states_the_complement_or_both(self) -> None:
-        # The golden's clkb states it; here clk does, or both.
-        for clk, clkb in (("clkb", ""), ("clkb", "clk")):
+    def test_a_complement_stated_on_one_port_is_refused(self) -> None:
+        def clk_alone(module: circuit_pb2.Module) -> None:
+            _port(module, "clkb").ClearField("complement")
+
+        self.assertEqual(
+            self.problems(clk_alone),
+            [
+                "switch: port clk states clkb as its complement, but clkb states "
+                'none: state it on both ports, each naming the other (clock("clkb", '
+                'complement="clk"))'
+            ],
+        )
+
+        # clkb's alone, as `clock("clk"), clock("clkb", complement="clk")`
+        # states it; then M1's clock, clk, states none either.
+        def clkb_alone(module: circuit_pb2.Module) -> None:
+            _port(module, "clk").ClearField("complement")
+
+        self.assertEqual(
+            self.problems(clkb_alone),
+            [
+                "switch: port clkb states clk as its complement, but clk states "
+                'none: state it on both ports, each naming the other (clock("clk", '
+                'complement="clkb"))',
+                f"{_MD1}: the switch's clock, clk, states no complement: state it "
+                'on both ports, each naming the other (clock("clk", '
+                "complement=...))",
+            ],
+        )
+
+    def test_a_complement_that_names_another_port_is_refused(self) -> None:
+        # A third clock port, clkc, names clk or clkb, each of which names
+        # the other.
+        for complement in ("clk", "clkb"):
+            other = "clkb" if complement == "clk" else "clk"
 
             def edit(module: circuit_pb2.Module) -> None:
-                _port(module, "clk").complement = clk
-                _port(module, "clkb").complement = clkb
+                _clock(module, "clkc")
+                _port(module, "clkc").complement = complement
 
-            with self.subTest(clk=clk, clkb=clkb):
+            with self.subTest(complement):
+                self.assertEqual(
+                    self.problems(edit),
+                    [
+                        f"switch: port clkc states {complement} as its complement, "
+                        f"but {complement} states {other} as its own; a clock has "
+                        "one complement, stated on both ports, each naming the other"
+                    ],
+                )
+
+    def test_a_refused_complement_has_no_follow_on_message(self) -> None:
+        # clkb names no port, itself or no clock port: clk, which names
+        # clkb, isn't told that clkb names another.
+        for complement, problem in (
+            ("nope", "nope as its complement, which is no port of the module"),
+            ("clkb", "clkb as its complement: a clock can't be its own complement"),
+            ("a", "a as its complement, which is no clock port"),
+        ):
+
+            def edit(module: circuit_pb2.Module) -> None:
+                _port(module, "clkb").complement = complement
+
+            with self.subTest(complement):
+                self.assertEqual(
+                    self.problems(edit), [f"switch: port clkb states {problem}"]
+                )
+
+    def test_a_clock_that_several_name_and_that_names_none(self) -> None:
+        # clkb and clkc both name clk, which names neither: one message,
+        # naming both, as clk can name one of them back at most.
+        def edit(module: circuit_pb2.Module) -> None:
+            _clock(module, "clkc")
+            _port(module, "clkc").complement = "clk"
+            _port(module, "clk").ClearField("complement")
+
+        self.assertEqual(
+            self.problems(edit),
+            [
+                "switch: ports clkb and clkc state clk as their complement, but "
+                "clk states none; a clock has one complement, stated on both "
+                "ports, each naming the other",
+                f"{_MD1}: the switch's clock, clk, states no complement: state it "
+                'on both ports, each naming the other (clock("clk", '
+                "complement=...))",
+            ],
+        )
+
+    def test_a_complement_stated_on_both_ports_passes(self) -> None:
+        # The golden states clk's and clkb's, each naming the other; and a
+        # second pair, clkc's and clkd's, stated alike.
+        def golden(module: circuit_pb2.Module) -> None:
+            pass
+
+        def second_pair(module: circuit_pb2.Module) -> None:
+            for port, complement in (("clkc", "clkd"), ("clkd", "clkc")):
+                _clock(module, port)
+                _port(module, port).complement = complement
+
+        for edit in (golden, second_pair):
+            with self.subTest(edit.__name__):
                 self.assertEqual(self.problems(edit), [])
 
 

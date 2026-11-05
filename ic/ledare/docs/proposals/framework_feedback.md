@@ -498,21 +498,26 @@ history.
   "The inverter's signal pins reach its top edge, ..."). *Proposal:* the
   sign-off checks of the sizes that a decision promises, such as a
   range's ends.
-- **A rule added to a matching level renames every module with a group
-  of it** (!301, !304). A preset expands into its geometric intents before
-  the module is hashed (decisions.md, "Schematic intents combine
-  additively before hashing"), so G.MIM's intent, `NO_MIM_ABOVE`, which
-  the moderate and precise presets include since step 8b-1, gave every
-  module with such a group a new name: every golden of those blocks moved,
-  by its drawing alone, and 5,476 simulations reran, 5.1 h of action time,
-  16 min on a 32-way machine, for a rule that finds nothing in any block.
-  MP.9's, `NON_MINIMUM_SIZE`, did it again in 8b-4: 5,603 simulations,
-  5.08 h, 15.8 min, with the Miller OTA's lengthened pair's. !301 first
-  brought G.MIM's rule with the same metal's intent to spare it, which the
-  user rejected (proposals/done/signoff.md, decision 18). *Proposal:* a
-  group states its preset by name and version, which the checkers expand,
-  so that a rule added to a level reruns the matching checks alone; or
-  intents that no netlist reads kept out of a module's hash.
+- **A fact that no netlist reads renames its module, as a rule added to a
+  matching level and a port's complement do** (!301, !304, !403). A preset
+  expands into its geometric intents before the module is hashed
+  (decisions.md, "Schematic intents combine additively before hashing"),
+  so G.MIM's intent, `NO_MIM_ABOVE`, which the moderate and precise
+  presets include since step 8b-1, gave every module with such a group a
+  new name: every golden of those blocks moved, by its drawing alone, and
+  5,476 simulations reran, 5.1 h of action time, 16 min on a 32-way
+  machine, for a rule that finds nothing in any block. MP.9's,
+  `NON_MINIMUM_SIZE`, did it again in 8b-4: 5,603 simulations, 5.08 h,
+  15.8 min, with the Miller OTA's lengthened pair's. !301 first brought
+  G.MIM's rule with the same metal's intent to spare it, which the user
+  rejected (proposals/done/signoff.md, decision 18). A port's complement
+  does it too (!403): stating clk's complement beside clkb's renamed the
+  double tail's module, so its 1,192 simulations, 4,274 s of action time,
+  ran again, for decks that differ from main's by the module's name alone.
+  *Proposal:* a group states its preset by name and version, which the
+  checkers expand, so that a rule added to a level reruns the matching
+  checks alone; or intents, and ports' edges and complements, which no
+  netlist reads, kept out of a module's hash.
 - **A conflict of the same metal's choices that no one choice shows is the
   solver's to narrow, to its budget's end** (!320). Before its solve, the
   lowering propagates the choices that keep metal off a matched group's

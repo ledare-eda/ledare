@@ -90,10 +90,10 @@ message Port {
   Role role = 3;
   Edge edge = 4;
   // Of a clock port, the module's clock port that is its complement, as
-  // clkb is clk's: high while it is low. Either port may state it, or
-  // both, each naming the other. A dummy switch's gate is on the
-  // complement of its switch's clock (`DummySwitch`). Empty if the port
-  // states none. Has no effect on simulation.
+  // clkb is clk's: high while it is low. Both ports state it, each naming
+  // the other, so that one circuit has one spelling. A dummy switch's
+  // gate is on the complement of its switch's clock (`DummySwitch`).
+  // Empty if the port has none. Has no effect on simulation.
   string complement = 5;
 }
 

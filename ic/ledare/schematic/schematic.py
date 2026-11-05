@@ -54,8 +54,9 @@ class PortSpec:
     intent, which the
     block's layout must keep (its pins must reach it) and a parent may rely
     on; it has no effect on simulation. A clock port may state its
-    `complement`, the clock port that is high while it is low, as a dummy
-    switch's gate is on its switch's clock's (`clock`)."""
+    `complement`, the clock port that is high while it is low, which states
+    it back, as a dummy switch's gate is on its switch's clock's
+    (`clock`)."""
 
     name: str
     direction: Direction = circuit_pb2.Port.INOUT
@@ -109,10 +110,14 @@ def bias(name: str, *, edge: Edge | None = None) -> PortSpec:
 
 def clock(name: str, *, edge: Edge | None = None, complement: str = "") -> PortSpec:
     """A clock port; with `complement`, the clock port that is its
-    complement, high while it is low, as `clock("clkb", complement="clk")`
-    states, which the gates of the dummy switches of the switches that it
-    drives are on (`DummySwitch` in intents.py). Either port may state
-    it."""
+    complement, high while it is low, which the gates of the dummy switches
+    of the switches that it drives are on (`DummySwitch` in intents.py).
+    Both ports state it, each naming the other:
+
+        clock("clk", complement="clkb"), clock("clkb", complement="clk")
+
+    Validation refuses a complement that one port states alone, and one
+    that names a third port as its own."""
     return PortSpec(
         name, circuit_pb2.Port.INPUT, circuit_pb2.Port.CLOCK, edge, complement
     )

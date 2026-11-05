@@ -54,7 +54,7 @@ def switch(pdk: pdk_lib.Pdk, fingers: int = 2) -> Block:
     ports = [
         inout("a"),
         inout("y"),
-        clock("clk"),
+        clock("clk", complement="clkb"),
         clock("clkb", complement="clk"),
         ground("vss"),
     ]
