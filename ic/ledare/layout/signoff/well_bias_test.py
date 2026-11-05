@@ -219,6 +219,7 @@ class ReportTest(unittest.TestCase):
                 "contact_coverage",
                 "redundant_cuts",
                 "matched_cuts",
+                "device_sizes",
             ],
         )
 
@@ -237,6 +238,7 @@ class ReportTest(unittest.TestCase):
                 "contact_coverage",
                 "redundant_cuts",
                 "matched_cuts",
+                "device_sizes",
             ],
         )
         answers = signoff_pb2.Signoff()
@@ -245,7 +247,13 @@ class ReportTest(unittest.TestCase):
         found = main.measure(self.cells, self.block.package, GF180, answers)
         self.assertEqual(
             list(found.checked),
-            ["tap_distance", "tap_contacts", "redundant_cuts", "matched_cuts"],
+            [
+                "tap_distance",
+                "tap_contacts",
+                "redundant_cuts",
+                "matched_cuts",
+                "device_sizes",
+            ],
         )
 
     def test_spice_text_is_its_error(self) -> None:

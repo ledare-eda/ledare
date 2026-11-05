@@ -35,8 +35,9 @@ answers needs a fixture, as nothing else checks the claim.
 The sign-off report (`_reports`) is the one that the sign-off checks'
 action writes (main.py): the findings of Ledare's checks, the tap
 distance's since step 5a, the well bias's since 8a, the tap contacts'
-and the contact coverage's since 8b-1, the redundant cuts' since 8b-2 and
-the matched cuts' since 8c, and the unchecked
+and the contact coverage's since 8b-1, the redundant cuts' since 8b-2,
+the matched cuts' since 8c and the device sizes' since G27 of
+proposals/pdk_rules.md, and the unchecked
 hazards from the PDK's answers alone, so that the unchecked branch holds by
 construction. A step that builds a check of Ledare's adds it to that
 action, and its hazard's fixture here. The voltage check, which reads no
@@ -355,6 +356,25 @@ class ConformanceTest(unittest.TestCase):
                 f"{answer.limits.substrate} asks for a GROUND port's net",
             },
         )
+
+    def test_the_device_sizes_are_the_nmos_s(self) -> None:
+        """The device sizes' fixture falls short by its NMOS, longer than
+        its models' bins hold, where the PDK answers its class by them."""
+        _, signoff, _ = self._reports("device_sizes")
+        found = {
+            f.item: f.context for f in signoff.findings if f.hazard == "device_sizes"
+        }
+        (core,) = [
+            c
+            for c in self.answers.device_sizes.limits.mosfets
+            if c.device_class == "core"
+        ]
+        if core.WhichOneof("allowed") != "model_bins":
+            self.assertEqual(found, {})
+            return
+        self.assertEqual(list(found), ["M1"])
+        self.assertIn("are in no bin of", found["M1"])
+        self.assertIn("device_sizes", signoff.checked)
 
     def test_the_tap_contacts_are_the_substrate_s(self) -> None:
         """The tap contacts' fixture falls short in the substrate, its taps'

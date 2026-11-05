@@ -19,8 +19,8 @@ from ic.ledare.layout.tech import (
     Tech,
     TechError,
 )
+from ic.ledare.pdk import model_bins, model_bins_pb2, pdk_pb2, signoff_pb2
 from ic.ledare.pdk import pdk as pdk_lib
-from ic.ledare.pdk import pdk_pb2, signoff_pb2
 from ic.ledare.pdk import signoff as signoff_lib
 
 # Every PDK descriptor in ic/ledare/pdk.
@@ -1019,6 +1019,89 @@ class DescriptorTest(unittest.TestCase):
             else:
                 self.assertEqual(which, "at_most_ma_per_um")
                 self.assertGreater(figure.at_most_ma_per_um, 0)
+
+    def test_device_sizes(self) -> None:
+        """Every PDK answers each of its device classes' sizes once, and no
+        other class, with its source: a MOSFET class by its cells' models'
+        bins, which their build step found binned, a class by the sizes
+        that its source states, of which a least, a width's, a length's or
+        an area's, is at most the most and each width that it lists between
+        them, and which allow a passive at its class's least in the
+        descriptor, or unchecked with why; or answers the hazard
+        unchecked."""
+        for name in _PDKS:
+            pdk = pdk_lib.load(name)
+            answer = signoff_lib.load(pdk).device_sizes
+            with self.subTest(pdk=name):
+                self.assertIn(answer.WhichOneof("answer"), ("limits", "unchecked"))
+                if answer.WhichOneof("answer") != "limits":
+                    continue
+                descriptor = pdk.descriptor
+                bins = {c.cell: c for c in model_bins.load(name).cells}
+                for kind, classes in (
+                    ("mosfets", descriptor.device_classes),
+                    ("resistors", descriptor.resistor_classes),
+                    ("capacitors", descriptor.capacitor_classes),
+                ):
+                    answered = getattr(answer.limits, kind)
+                    self.assertEqual(
+                        sorted(c.device_class for c in answered),
+                        sorted(c.name for c in classes),
+                        kind,
+                    )
+                    for sizes in answered:
+                        with self.subTest(kind=kind, device_class=sizes.device_class):
+                            self._class_sizes(sizes, kind, descriptor, bins)
+
+    def _class_sizes(
+        self,
+        sizes: signoff_pb2.ClassSizes,
+        kind: str,
+        descriptor: pdk_pb2.Pdk,
+        bins: dict[str, model_bins_pb2.CellBins],
+    ) -> None:
+        allowed = sizes.WhichOneof("allowed")
+        if allowed == "unchecked":
+            self.assertTrue(sizes.unchecked.reason)
+            return
+        self.assertTrue(sizes.source)
+        if allowed == "model_bins":
+            self.assertEqual(kind, "mosfets")
+            (mosfets,) = [
+                c for c in descriptor.device_classes if c.name == sizes.device_class
+            ]
+            for cell in (mosfets.nmos.cell, mosfets.pmos.cell):
+                self.assertTrue(bins[cell].bins, cell)
+            return
+        self.assertEqual(allowed, "sizes")
+        s = sizes.sizes
+        self.assertTrue(s.ListFields())
+        for least, most in (
+            (s.min_width_nm, s.max_width_nm),
+            (s.min_length_nm, s.max_length_nm),
+            (s.min_area_nm2, s.max_area_nm2),
+        ):
+            if least and most:
+                self.assertLessEqual(least, most)
+        for width in s.widths_nm:
+            self.assertGreaterEqual(width, s.min_width_nm)
+            if s.max_width_nm:
+                self.assertLessEqual(width, s.max_width_nm)
+        if kind == "mosfets":
+            return
+        # The descriptor's constructors build no passive below its class's
+        # least, which the check must allow.
+        classes = (
+            descriptor.resistor_classes
+            if kind == "resistors"
+            else descriptor.capacitor_classes
+        )
+        (least,) = [c for c in classes if c.name == sizes.device_class]
+        self.assertGreaterEqual(least.min_width_nm, s.min_width_nm)
+        self.assertGreaterEqual(least.min_length_nm, s.min_length_nm)
+        self.assertGreaterEqual(
+            least.min_width_nm * least.min_length_nm, s.min_area_nm2
+        )
 
     def test_high_voltage_wells_rule(self) -> None:
         """A PDK that states the rule names a well layer that its layout

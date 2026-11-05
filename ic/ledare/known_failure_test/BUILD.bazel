@@ -827,6 +827,7 @@ check_arguments_test(
         "--layout",
         "--spec",
         "--unfinishing=antenna",
+        "--unfinishing=device_sizes",
         "--unfinishing=drc",
         "--unfinishing=postlayout",
         "--unfinishing=tap_distance",

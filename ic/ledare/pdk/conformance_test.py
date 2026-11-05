@@ -4,6 +4,10 @@ Each check is an invariant that held on every PDK so far, but that a mistake in
 a descriptor, the netlister or the PDK's models broke once:
 
 * Fingers: SKY130's models give wrong currents with nf > 1 in ngspice.
+* Bins: the device sizes' check holds each finger to its models' bins,
+  which a build step extracts (model_bins_extraction.py); ngspice must
+  bin a transistor by its finger's width, and find no model just beyond
+  the widest bin.
 * Mismatch scaling: the instance multiplier m gave parallel devices the
   mismatch of a single one.
 * Mismatch present: GF180MCU MOSFETs as M instances bypass the mismatch model.
@@ -52,7 +56,7 @@ from functools import cache, partial
 from ic.ledare import units
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.parallel import map_conditions
-from ic.ledare.pdk import estimates, mismatch_estimates, sections
+from ic.ledare.pdk import estimates, mismatch_estimates, model_bins, sections
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic import parts
 from ic.ledare.schematic.parts import DevicePart, Part
@@ -60,6 +64,7 @@ from ic.ledare.schematic.schematic import Block, Netlist, ground, inout
 from ic.ledare.sim import kernel, mismatch, session_pb2
 from ic.ledare.sim import simulator as simulation
 from ic.ledare.sim.gradient import Gradient, Place, Places, Polarity
+from ic.ledare.sim.kernel import SimulationError
 from ic.ledare.sim.simulator import Ac, Analysis, Op
 from ic.ledare.spec.conditions import (
     ALL_PASSIVE_CORNERS,
@@ -466,6 +471,31 @@ class ConformanceTest(unittest.TestCase):
             ratio = currents[f"F{fingers}"] / currents[f"M{fingers}"]
             with self.subTest(fingers=fingers):
                 self.assertAlmostEqual(ratio, 1, delta=0.1)
+
+    def test_a_transistor_is_binned_by_its_fingers(self) -> None:
+        """Two fingers, each as wide as the widest that the core NMOS's
+        bins hold, twice that in all, simulate as two devices of one
+        finger, as ngspice bins each finger (model_bins_extraction.py); a
+        finger a grid step wider is in no bin, where ngspice finds no
+        model."""
+        cell = self.core.descriptor.nmos.cell
+        (bins,) = [c for c in model_bins.load(self.pdk.name).cells if c.cell == cell]
+        widest = max(b.max_width_nm for b in bins.bins)
+        finger = widest - widest % self.pdk.grid_nm
+        devices: list[tuple[str, Part]] = [
+            ("F", self.core.nmos(w=2 * finger, l=self.length, fingers=2)),
+            ("M", self.core.nmos(w=finger, l=self.length, multiplier=2)),
+        ]
+        # On sky130A, whose descriptor writes each finger as a device, F's
+        # and M's netlists are the same, a device of one finger with m=2, so
+        # the ratio holds there by construction: that ngspice divides w by
+        # nf is gf180mcuD's claim. On both, the wider finger shows that the
+        # bins end where ngspice stops finding a model.
+        currents = _currents(_nominal(self.pdk), devices, circuit_pb2.NMOS)
+        self.assertAlmostEqual(currents["F"] / currents["M"], 1, delta=0.01)
+        wider = self.core.nmos(w=finger + self.pdk.grid_nm, l=self.length)
+        with self.assertRaisesRegex(SimulationError, "could not find a (valid )?model"):
+            _currents(_nominal(self.pdk), [("W", wider)], circuit_pb2.NMOS)
 
     def test_mismatch_present_and_reproducible(self) -> None:
         pair = [

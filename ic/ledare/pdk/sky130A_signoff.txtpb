@@ -133,6 +133,71 @@ redundant_cuts {
   guideline: true
   limits { cuts: [ "mcon", "via1", "via2", "via3", "via4", "capm_via" ] }
 }
+# Each device's sizes against what its class allows, from the circuit
+# (ic/ledare/layout/signoff/device_sizes.py). poly.X.1: "All FETs would be
+# checked for W/Ls as documented in spec 001-02735", which isn't public; the
+# check holds each finger's width and length within a bin of its cell's
+# models, as the simulations load them (sky130A_model_bins.binpb), of every
+# class that a block names. The package's own deck checks seven classes'
+# rectangular gates against the bins' upper bounds (sections/fet_bins.drc),
+# excluding the top edge as ngspice does: in the HSPICE compatibility that
+# the descriptor selects, it keeps a bin of a subcircuit's own models only
+# below its most (subckt.c), though its binning alone would take a size at
+# either end (inpgmod.c). A resistor or a capacitor by each size that
+# SkyWater publishes for it, in its form, and, for a size of which it gives
+# no figure, by its Magic generator's limit, which holds as the published
+# ones do (decisions/pdks_and_tools.md, "A PDK's device sizes are each
+# class's, ...").
+device_sizes {
+  source: "SkyWater's models' bins; its device details, res_high_po; Magic's "
+          "generators (sky130A.tcl)"
+  limits {
+    mosfets {
+      device_class: "core"
+      model_bins: true
+      source: "SkyWater's models: the bins of the cells' models"
+    }
+    mosfets {
+      device_class: "thick_oxide"
+      model_bins: true
+      source: "SkyWater's models: the bins of the cells' models"
+    }
+    # res_high_po's device details (index.rst): "The resistors have 5
+    # different fixed widths" (line 18), of which the 0p35 cell's is 0.35 um
+    # (line 20), and "The fixed-width resistors may only be used in the
+    # above configurations" (line 26); rpm.1b, "Min/Max prec_resistor width
+    # xhrpoly_0p35". "Length is variable" (line 26): no rpm rule bounds it,
+    # and the details' ranges where the models are valid are of voltage and
+    # current (lines 10 to 13), so the least is Magic's generator's, lmin
+    # 0.50 um (sky130_fd_pr__res_high_po_0p35_defaults, sky130A.tcl, line
+    # 2886). No most.
+    resistors {
+      device_class: "poly_high"
+      source: "SkyWater's device details, res_high_po (lines 18 to 26); "
+              "Magic's generator of sky130_fd_pr__res_high_po_0p35 "
+              "(sky130A.tcl)"
+      sizes { widths_nm: 350 min_length_nm: 500 }
+    }
+    # capm.1, "Min width of capm", and capm.12, "Max area of capm (um^2)",
+    # give N/A (p036-capm_dotdash.csv, lines 2 and 13), and the device
+    # details give the MiM no size (cap_mim/index.rst), so its sizes are
+    # Magic's generator's (sky130_fd_pr__cap_mim_m3_1_defaults, sky130A.tcl,
+    # lines 1980 to 1985): wmin and lmin 2.00, wmax and lmax 30.0 um, to
+    # which its cap_check clamps a request. SkyWater's least CD of the MiM's
+    # layer, CAPMCD, is 2 um too (assumptions/02-mins.csv, line 33), which
+    # the DRC package reads as a mask's or a wafer's, not a drawn plate's.
+    capacitors {
+      device_class: "mim"
+      source: "Magic's generator of sky130_fd_pr__cap_mim_m3_1 (sky130A.tcl)"
+      sizes {
+        min_width_nm: 2000
+        max_width_nm: 30000
+        min_length_nm: 2000
+        max_length_nm: 30000
+      }
+    }
+  }
+}
 aging {
   unchecked {
     reason: "SkyWater gives no figure for hot carriers, BTI or TDDB, and its "

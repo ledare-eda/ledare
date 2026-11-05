@@ -155,6 +155,68 @@ redundant_cuts {
   guideline: true
   limits { cuts: [ "contact", "via1", "via2", "via3", "via4", "capm_via" ] }
 }
+# Each device's sizes against what its class allows, from the circuit
+# (ic/ledare/layout/signoff/device_sizes.py): each transistor's finger width
+# and length within a bin of its cell's models, as the corners load them
+# (gf180mcuD_model_bins.binpb), where ngspice finds a model; a resistor or a
+# capacitor by each size that the design manual publishes for it, in its
+# form, an area as an area, and, for a size of which it gives no figure, by
+# its Magic generator's limit, which holds as the manual's do
+# (decisions/pdks_and_tools.md, "A PDK's device sizes are each class's,
+# ..."). The model document gives no sizes of either: its resistors' and
+# MIMs' limitations are "To be added" (4.2 and 7.1).
+device_sizes {
+  source: "GF180MCU's models' bins; its design manual, PRES.1, HRES.2, "
+          "MIMTM.8a and MIMTM.8b; Magic's generators (gf180mcuD.tcl)"
+  limits {
+    mosfets {
+      device_class: "core"
+      model_bins: true
+      source: "GF180MCU's models: the bins of the cells' models"
+    }
+    mosfets {
+      device_class: "thick_oxide"
+      model_bins: true
+      source: "GF180MCU's models: the bins of the cells' models"
+    }
+    # HRES.2, "Minimum width of Poly2 resistor", 1 (10.3,
+    # 33_ANALOG_DEVICE3_84.csv, line 4). The manual gives no length, so the
+    # least is Magic's generator's, lmin 1.000 um (ppolyf_u_1k_defaults,
+    # gf180mcuD.tcl, line 1807), which its res_check clamps a request to.
+    # No most.
+    resistors {
+      device_class: "poly_high"
+      source: "GF180MCU design manual, 10.3: HRES.2; Magic's generator of "
+              "ppolyf_u_1k (gf180mcuD.tcl)"
+      sizes { min_width_nm: 1000 min_length_nm: 1000 }
+    }
+    # PRES.1, "Minimum width of Poly2 resistor", 0.8 (10.1,
+    # 33_ANALOG_DEVICE1_80.csv, line 2). The manual gives no length, so the
+    # least is Magic's generator's, lmin 1.00 um (ppolyf_u_defaults,
+    # gf180mcuD.tcl, line 1676), which its res_check clamps a request to,
+    # and the descriptor's class takes too (gf180mcuD.txtpb). No most.
+    resistors {
+      device_class: "poly_p"
+      source: "GF180MCU design manual, 10.1: PRES.1; Magic's generator of "
+              "ppolyf_u (gf180mcuD.tcl)"
+      sizes { min_width_nm: 800 min_length_nm: 1000 }
+    }
+    # MIMTM.8a, "Minimum MIM cap area (defined by FuseTop area)", 5*5um2,
+    # and MIMTM.8b, "Maximum single MIM Cap area", 100*100um2 (10.4.2,
+    # 35_MIM2_88.csv, lines 9 and 10): of the top plate's area, which the
+    # deck checks as an area too, from 25 to 10000 um^2 (mim_b.rb). The
+    # manual gives no width or length. Magic's generator's 5 to 100 um a
+    # side (cap_mim_2p0fF_defaults, gf180mcuD.tcl, lines 976 and 977), to
+    # which its cap_check clamps a request, is these two rules in sides, as
+    # Magic's DRC names MIMTM.8a for its 5 um width (gf180mcuD.tech, line
+    # 3183), so the rules hold in their own form.
+    capacitors {
+      device_class: "mim"
+      source: "GF180MCU design manual, 10.4.2: MIMTM.8a and MIMTM.8b"
+      sizes { min_area_nm2: 25000000 max_area_nm2: 10000000000 }
+    }
+  }
+}
 aging {
   unchecked {
     reason: "GF180MCU gives qualitative advice on hot carriers, BTI and TDDB, "

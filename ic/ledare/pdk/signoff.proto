@@ -85,6 +85,12 @@ message Signoff {
   // the PDK asks for "for minimum contact resistance variation" (GF180MCU's
   // CO.6iii, Vn.3iii and Vn.4iii).
   MatchedCuts matched_cuts = 19;
+  // A device whose sizes its class doesn't allow: a transistor's finger
+  // width and length outside its models' bins, where ngspice finds no model
+  // (SKY130's poly.X.1, of every class), and a resistor's or a capacitor's
+  // width and length outside what its source allows (SKY130's res_high_po
+  // widths, the MiM sizes of its Magic generator).
+  DeviceSizes device_sizes = 20;
 
   // What the PDKs don't publish enough to check (proposals/done/signoff.md,
   // "What the PDKs don't publish enough to check") and no other check covers,
@@ -322,6 +328,68 @@ message RedundantCuts {
 // contact and via. A rule that states no figure.
 message RedundantCutRules {
   repeated string cuts = 1;
+}
+
+// What the device sizes' check holds each device of a block's circuit to,
+// by its class (ic/ledare/layout/signoff/device_sizes.py): a transistor's
+// finger width and length to its models' bins, which a build step extracts
+// from the PDK's model files (model_bins.proto), and a resistor's or a
+// capacitor's width, length and area to what its source states. Only that
+// check and the tests read it, in the PDK's sign-off file.
+message DeviceSizes {
+  oneof answer {
+    DeviceSizeLimits limits = 1;
+    DeckRules deck = 2;
+    Unchecked unchecked = 3;
+  }
+  bool guideline = 4;
+  // Where `limits` come from ("SkyWater's models' bins; ..."); required
+  // with them.
+  string source = 5;
+}
+
+// The sizes of each class of the descriptor's devices, or why its source
+// gives none.
+message DeviceSizeLimits {
+  // One for each `DeviceClass`, `ResistorClass` and `CapacitorClass` of the
+  // descriptor, by its name, and for no other.
+  repeated ClassSizes mosfets = 1;
+  repeated ClassSizes resistors = 2;
+  repeated ClassSizes capacitors = 3;
+}
+
+message ClassSizes {
+  string device_class = 1;
+  oneof allowed {
+    // Of a MOSFET class: each finger's width and length within a bin of
+    // its cells' models, which `<pdk>_model_bins.binpb` holds.
+    bool model_bins = 2;
+    // What the class's source states: each size that the PDK publishes,
+    // in the form that it publishes it, an area as an area, and, for a
+    // size that it publishes no figure of, its generator's limit.
+    SizeLimits sizes = 3;
+    Unchecked unchecked = 4;
+  }
+  // Where the class's sizes come from, which a finding of it cites
+  // ("SkyWater's device details, res_high_po, line 20"); required with
+  // `model_bins` and `sizes`.
+  string source = 5;
+}
+
+// A device's sizes that its class allows, each 0 where the source states
+// none: of a resistor, each strip's; of a capacitor, each unit's; of a
+// transistor, each finger's width.
+message SizeLimits {
+  // The only widths that it may have, where the source lists them.
+  repeated int64 widths_nm = 1;
+  int64 min_width_nm = 2;
+  int64 max_width_nm = 3;
+  int64 min_length_nm = 4;
+  int64 max_length_nm = 5;
+  // Its width times its length, where the source states an area
+  // (GF180MCU's MIMTM.8a and MIMTM.8b, of a MIM's top plate).
+  int64 min_area_nm2 = 6;
+  int64 max_area_nm2 = 7;
 }
 
 // What the resistor current check holds a resistor's current per um of its

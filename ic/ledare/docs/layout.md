@@ -583,9 +583,9 @@ unassigned.
 The sign-off check, `:<block>_<pdk>_signoff_report`
 (`ic/ledare/layout/signoff`), holds the cells and the circuit that the
 layout action drew to the hazards of the PDK's catalogue that Ledare's
-checks answer from them: the tap distance, the well bias, the tap
-contacts, the contact coverage, the redundant cuts and the matched cuts.
-Each
+checks answer from them: the tap distance, the well bias, the device
+sizes, the tap contacts, the contact coverage, the redundant cuts and the
+matched cuts. Each
 transistor's diffusion, the run of each of its fingers (below), is held
 to what the PDK's rules allow it, at its space to an n-well, by its
 furthest point from the nearest contact of a tap of its region, around
@@ -631,6 +631,26 @@ name). The test prints each device whose body isn't:
 A block that keeps a well on a net of its own on purpose, as a
 source-tied pair's, lists each of its devices for `well_bias`, `"M1"`,
 with why and no `at_most`, as the rule states no figure.
+
+The device sizes read the circuit alone too: each transistor's finger
+width and length must lie within a bin of its cell's models, as the
+simulations load them, and each resistor's and capacitor's within what
+its class's source allows: the sizes that the PDK publishes, as SKY130's
+res_high_po's 0.35 µm and GF180MCU's MIM's 25 to 10000 µm² (MIMTM.8a
+and MIMTM.8b), and, where it publishes no figure, its Magic generator's,
+as SKY130's MiM's 30 µm a side (the PDK's sign-off file,
+`device_sizes`). The test prints each device that its class doesn't
+allow:
+
+```text
+  device_sizes: C1: breaks the rule; its width, 40 um, is above the most that mim allows, 30 um; its length, 40 um, is above the most that mim allows, 30 um
+    (Magic's generator of sky130_fd_pr__cap_mim_m3_1 (sky130A.tcl))
+```
+
+A transistor outside its bins is one for which ngspice selects no model,
+and a passive outside its sizes one that the PDK's published rules
+refuse, or its generator where they give no figure, so a listed one
+marks the block unfinished: resize it.
 
 The tap contacts hold each region's taps' contacts against the area of
 the channels in it, every poly over diffusion: each n-well's, the n-wells
@@ -1164,6 +1184,18 @@ diff -r scratch/before scratch/after
    and capacitors (`Corner.passive_corners`), which `pdk_test` and the
    conformance suite (`//ic/ledare/pdk:conformance_<pdk>`) check
    (decisions/pdks_and_tools.md, "Corners vary MOSFETs only; ...").
+   Its sign-off file's `device_sizes` gives each class's sizes: a MOSFET
+   class by its models' bins, which `<pdk>_model_bins` extracts from the
+   copy of its models that the simulations include, `<pdk>_models`, for
+   each PDK of `pdks.bzl` (`pdk_model_bins` in
+   `ic/ledare/pdk/BUILD.bazel`, from the family and the name that its list
+   of `pdk_models` gives); a resistor or capacitor class by each size
+   that the PDK publishes for it, in its form, an area as an area, and by
+   its Magic generator's limit for a size of which it publishes no
+   figure. The extraction fails the build on what it can't read as
+   ngspice would, and the conformance suite simulates at the widest bin's
+   edge (decisions/pdks_and_tools.md, "A PDK's device sizes are each
+   class's, ...").
 2. Add the PDK to the layout tests, which list the PDKs they run on: the
    three `for pdk in [...]` loops in `ic/ledare/layout/BUILD.bazel`
    (`check_test_<pdk>`, `rows_check_test_<pdk>` and

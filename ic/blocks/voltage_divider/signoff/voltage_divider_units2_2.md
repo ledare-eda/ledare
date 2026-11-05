@@ -4,7 +4,7 @@
 
 What a foundry's sign-off asks of the block, on each of its processes, in separate Rules and Guidelines parts, a line per check: what came of it and what checked it, from the checks' reports and the PDK's answers to what sign-off checks, with what the block accepts, and why. A check is OK where it identified no issue; Not OK where it identified one, also one that the block accepts in its BUILD.bazel, including cuts its parameters state remain single; a declined guideline is Not OK in Guidelines, with its reason and exact finding pin in BUILD.bazel; Unchecked where the block leaves it unchecked, as its BUILD.bazel lists, or as it has no layout or no spec; and Unsupported where Ledare can't check it yet in what the block has, as ic/ledare/docs/layout_coverage.md lists. The checks that the PDK can't support in what the block has aren't listed, nor what is the chip's: pads, ESD, I/O latch-up, the seal ring, fill and density, and die corners, which no block's check settles. A check of part of what its line names is rated on that part, but Unchecked where the block's BUILD.bazel leaves the rest out, as the spec's tests that it doesn't simulate. Each part's heading counts the block's three ratings, then, after a semicolon, the Unsupported lines, each where a line is of it. A ratio is the worst value's to the figure that holds it, to two significant figures, and names every item at it: the most that the value may be, or, where it says at least, the least, below 1 where it falls short. A line against Ledare's estimate, or Ledare's rough estimate, is held to a figure that the PDK doesn't publish, which Ledare chose (ic/ledare/pdk/<pdk>_estimates.txtpb), and is not the foundry's sign-off; one against the block's own figure is held to the figure that its BUILD.bazel gives in the estimate's place; and a process's heading counts the lines against Ledare's estimates within OK and Not OK.
 
-## gf180mcuD rules: 8 OK (1 against Ledare's estimate), 1 Not OK; 2 Unsupported
+## gf180mcuD rules: 9 OK (1 against Ledare's estimate), 1 Not OK; 2 Unsupported
 
 | Check | Result | What checked it |
 |---|---|---|
@@ -18,6 +18,7 @@ What a foundry's sign-off asks of the block, on each of its processes, in separa
 | Voltages: OK, V_AB against Ledare's rough estimate | Worst 0.18 of 5 V, `R0: V_AB`, `R1: V_AB`, `R2: V_AB` and `R3: V_AB`. `supply` unchecked: GF180MCU's electrical specifications give its 1 kOhm/sq poly resistor no voltage. No activity: "biased at DC: resistors across the supply, whose DC state carries their current", as the spec says | GF180MCU design manual, 14.1; its electrical specifications, 6.2(c), for the MIM capacitor (limits for a device's life): the use's highest supply, 3.63 V, against each class, and each device at the DC state across_supply, at tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 125 °C, vdd 2.97, 3.3 and 3.63 V; `V_AB` by Ledare's rough estimate, from another PDK's model range, SKY130's res_high_po, as GF180MCU's electrical specifications give its poly resistors no voltage |
 | Resistor currents: OK | Worst 0.19 of 1 mA per µm, `R0`, `R1`, `R2` and `R3` | GF180MCU design manual, 10.1 (PRES.8) and 10.3 (HRES.11) (a limit for a resistor's life): each resistor's current per µm of its width at the DC state across_supply, at tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 125 °C, vdd 2.97, 3.3 and 3.63 V |
 | Electromigration: OK | Worst 0.69 of its limit, 5 items, `bottom1: contact`, `out: contact`, `top1: contact` and 2 more. No activity: "biased at DC: resistors across the supply, whose DC state carries their current", as the spec says | GF180MCU design manual, 14.2: Tables 14.3 and 14.4: the DC state across_supply, at tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 125 °C, vdd 2.97, 3.3 and 3.63 V |
+| Device sizes: OK | None falls short | GF180MCU's models' bins; its design manual, PRES.1, HRES.2, MIMTM.8a and MIMTM.8b; Magic's generators (gf180mcuD.tcl) |
 | Spec: OK, with Ledare's estimated resistor mismatch | All 5 expectations met, before and after layout. Its Monte Carlo tests vary `poly_high` by Ledare's estimate, 3.47 % µm, from another PDK's figure, SKY130's res_high_po and res_xhigh_po, as GF's model document gives ppolyf_u_1k no local statistical model (table 1.4.4), and its models draw no mismatch of it: `ratio_spread` | Its requirements, before and after layout, at their conditions |
 
 ## gf180mcuD guidelines: 22 OK, 3 Not OK
@@ -50,7 +51,7 @@ What a foundry's sign-off asks of the block, on each of its processes, in separa
 | Contacts on diffusion appendices: OK | No findings | The DRC package's guideline deck (SH.8); for manufacturing yield |
 | Resistor body corners: OK | No findings | The DRC package's guideline deck (SH.9); for manufacturing yield and matching variation |
 
-## sky130A rules: 9 OK (1 against Ledare's estimate), 1 Not OK; 2 Unsupported
+## sky130A rules: 10 OK (1 against Ledare's estimate), 1 Not OK; 2 Unsupported
 
 | Check | Result | What checked it |
 |---|---|---|
@@ -65,6 +66,7 @@ What a foundry's sign-off asks of the block, on each of its processes, in separa
 | Resistor currents: OK | Worst 0.20 of 0.5 mA per µm, `R0`, `R1`, `R2` and `R3` | SkyWater's device details, res_high_po: the currents where the SPICE models are valid (model validity, not a limit for a resistor's life): each resistor's current per µm of its width at the DC state across_supply, at tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 90 °C, vdd 1.62, 1.8 and 1.949 V |
 | High-voltage wells: OK | No `nwell` | SkyWater's periphery rules, the note on hvnwell: every `nwell` on a net above 1.8 V covered by `hvi` |
 | Electromigration: OK, `contact` against Ledare's rough estimate | Worst 0.12 of its limit, 5 items, `bottom1: contact`, `out: contact`, `top1: contact` and 2 more. `li` unchecked: no source limits it. No activity: "biased at DC: resistors across the supply, whose DC state carries their current", as the spec says | SKY130's standard cells' tech LEF, sky130_fd_sc_hd__nom.tlef, at 90 C: the DC state across_supply, at tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 90 °C, vdd 1.62, 1.8 and 1.949 V; `contact` by Ledare's rough estimate, from another PDK's figure, GF180MCU's COMP contact, as SKY130's standard cells' tech LEF, the one source of its limits, gives licon none |
+| Device sizes: OK | None falls short | SkyWater's models' bins; its device details, res_high_po; Magic's generators (sky130A.tcl) |
 | Spec: OK | All 5 expectations met, before and after layout | Its requirements, before and after layout, at their conditions |
 
 ## sky130A guidelines: 8 OK (1 against Ledare's estimate), 1 Not OK (1 against Ledare's estimate)

@@ -1103,25 +1103,44 @@ class PoolChecksTest(unittest.TestCase):
 class SignoffTest(unittest.TestCase):
     """The sign-off checks of a variant's cell and circuit, as the block's
     sign-off checks' action measures them, or, in a schematic_only sweep,
-    those of the circuit alone, the well bias."""
+    those of the circuit alone, the well bias and the device sizes."""
 
     def test_a_schematic_only_sweep_checks_the_well_bias(self) -> None:
         drawn = inverter_layout.draw(units.um(2), pdk_lib.load("gf180mcuD"))
         package = drawn.schematic.package
         found = sweep.circuit_signoff(package, pdk_lib.load("gf180mcuD"))
-        self.assertEqual(list(found.checked), ["well_bias"])
+        self.assertEqual(list(found.checked), ["well_bias", "device_sizes"])
         self.assertEqual(sweep._signoff(found), "ok")
         # SKY130's latch-up rules are under NDA: checked against Ledare's
         # estimate, GF180MCU's LU.9 and LU.10, which the report names, with
         # the bodies that it held.
+        drawn = inverter_layout.draw(units.um(2), pdk_lib.load("sky130A"))
+        package = drawn.schematic.package
         sky130 = sweep.circuit_signoff(package, pdk_lib.load("sky130A"))
-        self.assertEqual(list(sky130.checked), ["well_bias"])
+        self.assertEqual(list(sky130.checked), ["well_bias", "device_sizes"])
         self.assertNotIn("well_bias", [u.hazard for u in sky130.unchecked])
         (estimated,) = sky130.estimated
         self.assertEqual(
             (estimated.estimate, estimated.held), ("estimated_well_bias", 2)
         )
         self.assertEqual(sweep._signoff(sky130), "ok")
+
+    def test_a_schematic_only_sweep_checks_the_device_sizes(self) -> None:
+        """A transistor longer than its models' bins hold falls short in
+        the circuit alone, which the sweep's column counts."""
+        gf180 = pdk_lib.load("gf180mcuD")
+        package = circuit_pb2.Package()
+        package.CopyFrom(inverter_layout.draw(units.um(2), gf180).schematic.package)
+        for module in package.modules:
+            for device in module.netlist.devices:
+                if device.WhichOneof("kind") == "mosfet":
+                    device.mosfet.length_nm = 60_000
+        found = sweep.circuit_signoff(package, gf180)
+        self.assertEqual(
+            sorted(f.item for f in found.findings if f.hazard == "device_sizes"),
+            ["MN", "MP"],
+        )
+        self.assertNotEqual(sweep._signoff(found), "ok")
 
     def test_the_matched_cuts_are_counted_by_device_and_cut_layer(self) -> None:
         """The matched cuts, which the sign-off checks' code holds, counted

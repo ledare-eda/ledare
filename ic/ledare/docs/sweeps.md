@@ -109,10 +109,11 @@ width shows what each width buys.
 ([proposals/done/signoff.md](proposals/done/signoff.md)), in two columns, as
 there are two kinds of test. `signoff` is the checks of the variant's cell and
 circuit, as `:<block>_<pdk>_signoff` holds them: the tap distance, the
-well bias, the tap contacts, the contact coverage, the redundant cuts and
-the matched cuts. `volts` is the checks that read the electromigration
-check's simulations beside it, as `:<block>_<pdk>_voltages`,
-`_resistor_currents`, `_preferred_resistor_currents` and
+well bias, the device sizes, the tap contacts, the contact coverage, the
+redundant cuts and the matched cuts. `volts` is the checks that read the
+electromigration check's simulations beside it, as
+`:<block>_<pdk>_voltages`, `_resistor_currents`,
+`_preferred_resistor_currents` and
 `_high_voltage_wells` hold them, at every condition that `em` simulates:
 each device's terminals against the PDK's voltage figures, and each well
 on a net above the PDK's voltage under its marker, at every DC state and
@@ -207,9 +208,10 @@ A sweep file is a textproto of `ledare.Sweep`
   no GDS, DRC, LVS, extraction or post-layout spec tests. A spec that
   measures the layout (`Spec.layout_size`) still draws it, so its area
   limit is checked. Of the sign-off checks, it runs those that need no
-  layout: in `signoff` the well bias, which reads the circuit (on sky130A,
-  which answers it unchecked, `signoff` counts shortfalls against Ledare's
-  rough estimate of it, which the legend names), and in `volts` all but
+  layout: in `signoff` the well bias and the device sizes, which read the
+  circuit (on sky130A, which answers the well bias unchecked, `signoff`
+  counts its shortfalls against Ledare's rough estimate of it, which the
+  legend names), and in `volts` all but
   the high-voltage wells, which read the drawn marker. So a screening
   sweep of sizes and bias meets the voltage figures before any layout, but
   it simulates for them what `em` would, the DC states and activities at

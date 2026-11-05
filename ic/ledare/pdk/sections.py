@@ -40,6 +40,8 @@ from dataclasses import dataclass
 _COMMANDS = {".param", ".include", ".inc", ".lib", ".model", ".subckt", ".ends"}
 # A section's name, as a file's name takes it.
 _NAME = re.compile(r"[A-Za-z0-9_.+-]+")
+# What begins a comment line, after blanks and control characters (`_lead`).
+_COMMENTS = "*$#"
 
 
 class SectionError(ValueError):
@@ -136,7 +138,7 @@ def split(text: str, name: str) -> Library | None:
             )
         # ngspice joins a continuation line to the last line before it that
         # is neither blank nor a comment.
-        if lead and lead[0] not in "*$#":
+        if lead and lead[0] not in _COMMENTS:
             directive = command in (".lib", ".endl")
         if command.startswith((".lib", ".endl")) and (
             command not in (".lib", ".endl") or line[0].isspace()
@@ -177,3 +179,61 @@ def split(text: str, name: str) -> Library | None:
         {section: "\n".join(body) + "\n" for section, body in sections.items()},
         tuple(references),
     )
+
+
+def _uncommented(line: str) -> str:
+    """`line` without the end-of-line comment that ngspice cuts off
+    (`inp_stripcomments_line` in its inpcom.c): from a ";", a "//", or a
+    "$" after a blank, a tab or a comma, outside quotes."""
+    quote = ""
+    for i, c in enumerate(line):
+        if quote:
+            if c == quote and line[i - 1] != "\\":
+                quote = ""
+        elif c in "'\"":
+            quote = c
+        elif c == ";" or line.startswith("//", i):
+            return line[:i]
+        elif c == "$" and i and line[i - 1] in " \t,":
+            return line[:i]
+    return line
+
+
+def cards(text: str) -> list[str]:
+    """`text`'s cards as ngspice reads them, outside its PSpice
+    compatibility, in which a "$" is no comment: each line from its first
+    character after blanks and control characters (`_lead`) that is
+    neither blank nor a comment, which begins with "*", "$" or "#", without
+    its end-of-line comment, with each continuation line, which begins with
+    "+", joined to the card before it across comment lines, as `split`
+    joins them."""
+    found: list[str] = []
+    for line in text.splitlines():
+        lead = _lead(line)
+        if not lead or lead[0] in _COMMENTS:
+            continue
+        card = _uncommented(lead).rstrip()
+        if not card:
+            continue
+        if card.startswith("+"):
+            if found:
+                found[-1] += " " + card[1:].strip()
+            continue
+        found.append(card)
+    return found
+
+
+def included(card: str, name: str) -> str:
+    """The file that `.include` or `.inc` card `card` of file `name`
+    includes, as written, quoted or not. Raises a SectionError where it
+    names none."""
+    words = card.split(None, 1)
+    rest = words[1].strip() if len(words) > 1 else ""
+    if rest.startswith(("'", '"')):
+        end = rest.find(rest[0], 1)
+        rest = rest[1:end] if end > 0 else ""
+    elif rest:
+        rest = rest.split()[0]
+    if not rest:
+        raise SectionError(f"{name}: an include that names no file: {card}")
+    return rest

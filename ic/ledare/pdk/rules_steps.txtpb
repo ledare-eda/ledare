@@ -242,6 +242,10 @@ steps {
   work: "What a device's class implies, from the circuit: Ledare's extraction tested against SkyWater's extraction rules (rcx), each held or naming the reader that Ledare lacks; Ledare's LVS against the device-recognition rules of the devices that it draws (GF180MCU's truth table, HRES's Resistor layer, via2's connections, the antenna devices' convention); and each device's W and L against its class's model bins and allowed sizes; SH.9's separate resistor heads and their nets; PRES.9a and HRES.12a's ambiguous Poly2 body without RES_MK, whose intended resistor class the GDS lacks"
   owner: "ic/ledare"
   check_built: false
+  built_parts {
+    work: "Each device's W, L and area against its class's model bins and the sizes that the PDK publishes, or its generator's where it publishes no figure"
+    mr: "!398"
+  }
 }
 steps {
   id: "G28"

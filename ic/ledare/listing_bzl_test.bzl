@@ -71,7 +71,7 @@ _well_formed_test = unittest.make(_well_formed_impl)
 def _checks_impl(ctx):
     """A check that blocks don't list fails, naming those that they do."""
     env = unittest.begin(ctx)
-    _one(env, _problems(known_violations = {"sky130A": {"mismatches": {"M1/M2: dummies": {"why": _WHY}}}}), "known_violations: t on sky130A: mismatches is no check", "those are antenna, contact_coverage, drc, drops, electromigration, high_voltage_wells, matched_cuts, matching, postlayout, preferred_resistor_currents, redundant_cuts, resistor_currents, symmetry, tap_contacts, tap_distance, voltages, well_bias")
+    _one(env, _problems(known_violations = {"sky130A": {"mismatches": {"M1/M2: dummies": {"why": _WHY}}}}), "known_violations: t on sky130A: mismatches is no check", "those are antenna, contact_coverage, device_sizes, drc, drops, electromigration, high_voltage_wells, matched_cuts, matching, postlayout, preferred_resistor_currents, redundant_cuts, resistor_currents, symmetry, tap_contacts, tap_distance, voltages, well_bias")
     _one(env, _problems(unchecked = {"lvs": _WHY}), "unchecked: t's lvs is no check")
     _one(env, _problems(unchecked = {"sky130A": {"electromigration": _WHY}}), "unchecked: t's sky130A is no check")
 
@@ -312,6 +312,21 @@ def _devices_impl(ctx):
     _one(env, _problems(unchecked = {"well_bias": _WHY}), "unchecked: t's well_bias can't be unchecked")
     _one(env, _problems(known_violations = {"gf180mcuD": {"well_bias": {"M1": {"why": _WHY}}}}, layout = False), "t has no layout, which well_bias would read")
     asserts.equals(env, {}, unfinished({"gf180mcuD": {"well_bias": {"M1": {"why": _WHY}}}}))
+
+    # The device sizes' items: a device, in the same form, without at_most,
+    # as its classes' sizes are no figure; a check of a layout's action,
+    # which none can opt out of; a foundry's, so a listed shortfall marks
+    # the block unfinished.
+    asserts.equals(env, [], _problems(known_violations = {"sky130A": {"device_sizes": {
+        "C1": {"why": _WHY},
+        "X1/X3:M1": {"why": _WHY},
+    }}}))
+    for item in ("X1/M1", "C1: width"):
+        _one(env, _listed("device_sizes", item), "the device_sizes item %r isn't a device as the check names it" % item)
+    _one(env, _problems(known_violations = {"sky130A": {"device_sizes": {"C1": {"at_most": 1.4, "why": _WHY}}}}), "has at_most, but device_sizes holds no PDK's figure, only rules")
+    _one(env, _problems(unchecked = {"device_sizes": _WHY}), "unchecked: t's device_sizes can't be unchecked")
+    _one(env, _problems(known_violations = {"sky130A": {"device_sizes": {"C1": {"why": _WHY}}}}, layout = False), "t has no layout, which device_sizes would read")
+    asserts.equals(env, {"sky130A": ["device_sizes's C1 (%s)" % _WHY]}, unfinished({"sky130A": {"device_sizes": {"C1": {"why": _WHY}}}}))
     return unittest.end(env)
 
 _devices_test = unittest.make(_devices_impl)
@@ -356,7 +371,7 @@ def _unfinished_impl(ctx):
         "tap_distance's XC:M3 (e)",
     ]}, unfinished(listed))
     asserts.equals(env, {}, unfinished({"sky130A": listed["sky130A"]}))
-    asserts.equals(env, ["antenna", "drc", "postlayout", "tap_distance"], [check for check, rules in CHECKS.items() if rules.unfinished])
+    asserts.equals(env, ["antenna", "device_sizes", "drc", "postlayout", "tap_distance"], [check for check, rules in CHECKS.items() if rules.unfinished])
     asserts.equals(env, ["antenna", "drc"], [check for check, rules in CHECKS.items() if rules.deck])
     return unittest.end(env)
 

@@ -143,6 +143,7 @@ def _reports() -> table.Reports:
                 "contact_coverage",
                 "redundant_cuts",
                 "matched_cuts",
+                "device_sizes",
             ],
         ),
         matching=verification_pb2.MatchingReport(
@@ -323,6 +324,7 @@ def _estimated_reports() -> table.Reports:
             "contact_coverage",
             "redundant_cuts",
             "matched_cuts",
+            "device_sizes",
         ]
     )
     signoff.estimated.extend(
@@ -429,6 +431,7 @@ class LinesTest(unittest.TestCase):
                 "Electromigration",
                 "Contact coverage",
                 "Redundant cuts",
+                "Device sizes",
                 "Spec",
                 # Not the well bias, the tap contacts, the matched cuts, the
                 # aging, the stress migration, the density gradients, the
@@ -1079,6 +1082,7 @@ class LinesTest(unittest.TestCase):
                 "High-voltage wells",
                 "Contact coverage",
                 "Redundant cuts",
+                "Device sizes",
                 "Aging",
                 "Spec",
             ],
@@ -1865,7 +1869,7 @@ class EstimatesTest(unittest.TestCase):
         )
         self.assertEqual(
             table.heading("sky130A", list(found.values())),
-            "## sky130A: 18 OK (4 against Ledare's estimates)",
+            "## sky130A: 19 OK (4 against Ledare's estimates)",
         )
 
     def test_a_declined_estimate_leaves_its_line_unchecked(self) -> None:

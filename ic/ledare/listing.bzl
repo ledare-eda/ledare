@@ -379,6 +379,29 @@ CHECKS = {
         spec = False,
         unfinished = False,
     ),
+    # Each device's sizes against what its class allows, a hazard of the
+    # catalogue that Ledare's check answers by the classes' sizes, which
+    # state no figure that a ratio could hold (ic/ledare/layout/signoff/
+    # device_sizes.py): a transistor's fingers within its models' bins,
+    # SKY130's poly.X.1, a resistor's or a capacitor's within what its
+    # source allows. An item is a device. It reads the circuit alone, but in
+    # a layout's sign-off action, as the well bias does. A circuit without
+    # devices has nothing at risk, which no opt-out needs to say. A
+    # transistor that its class doesn't allow is one for which ngspice
+    # selects no model, and a passive one that the PDK's device details or
+    # its generator refuse, so a listed shortfall marks the target
+    # unfinished; where only a generator states the size, that is open for
+    # the user (decisions/verification.md, "A device's sizes are held to
+    # what its class allows, ...").
+    "device_sizes": struct(
+        figure = False,
+        item = _device_item,
+        layout = True,
+        opt_out = False,
+        deck = False,
+        spec = False,
+        unfinished = True,
+    ),
     # The PDK's DRC decks' rules, but those of a hazard that a deck answers.
     "drc": struct(
         figure = False,

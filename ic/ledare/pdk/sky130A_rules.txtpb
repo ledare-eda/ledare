@@ -2236,15 +2236,16 @@ rules {
     }
   }
 }
-# pdk.py fixes poly_high at 350 nm, and LVS checks the extracted class.
-# G27 owns the remaining named, class-aware width check.
+# pdk.py fixes poly_high at 350 nm, and LVS checks the extracted class;
+# the device sizes' check holds each poly_high resistor of the circuit to
+# the class's 0.35 um (sky130A_signoff.txtpb).
 rules {
   id: "rpm.1b"
   source: "p029-rpm_dotdash.csv:3"
   ledger_case {
     key: "p029-rpm_dotdash.csv:3"
     name: "remaining_geometry"
-    not_yet: "G27"
+    has_check: "device_sizes"
   }
 }
 rules {
@@ -2258,13 +2259,14 @@ rules {
       refs { file: "ic/ledare/pdk/sky130A.txtpb" }
     }
     check {
-      answer: "Has: pdk.py rejects other requested widths; LVS compares the extracted resistor class and dimensions with the schematic"
+      answer: "Has: pdk.py rejects other requested widths; `device_sizes` holds each poly_high resistor of the circuit to the 0.35 um that the class allows; LVS compares the extracted resistor class and dimensions with the schematic"
       refs { file: "ic/ledare/pdk/pdk.py" }
+      refs { check: "device_sizes" }
       refs { file: "ic/ledare/layout/lvs.py" }
     }
     outcome {
-      answer: "Not yet: G27 exposes this class-width invariant as a named Ledare check for the rule index"
-      later_steps: "G27"
+      answer: "Has: a resistor of another width is a finding of `device_sizes`, which a block lists only as unfinished"
+      refs { check: "device_sizes" }
     }
   }
   source_quote: "Min/Max prec_resistor width xhrpoly_0p35"
@@ -10949,13 +10951,15 @@ rules {
     }
   }
 }
+# The 0p35 cell's fixed width, which the device sizes' check holds each
+# poly_high resistor of the circuit to (sky130A_signoff.txtpb).
 rules {
   id: "docs/rules/device-details/res_high/index.rst:allowed geometry line 20"
   source: "docs/rules/device-details/res_high/index.rst:allowed geometry line 20"
   ledger_case {
     key: "docs/rules/device-details/res_high/index.rst:allowed geometry line 20"
     name: "requirement"
-    not_yet: "G27"
+    has_check: "device_sizes"
   }
 }
 rules {
@@ -13337,13 +13341,23 @@ rules {
     }
   }
 }
+# The device sizes' check holds each transistor's finger width and length
+# within a bin of its cell's models, of every class that a block names, by
+# the class that the circuit names rather than by layers, so nonrectangular
+# gates too (sky130A_signoff.txtpb). The descriptor's classes today are all
+# among the seven that the package's deck checks (sections/fet_bins.drc).
+# Since !399 that deck flags 100 um and more, as ngspice refuses a 100 um
+# finger: in the HSPICE compatibility that the descriptor selects, it keeps
+# a bin of a subcircuit's own models only below its most (subckt.c, line
+# 706), though its binning alone would take a size at either end
+# (inpgmod.c, line 248).
 rules {
   id: "poly.X.1"
   source: "p028-poly_dotdash.csv:2"
   ledger_case {
     key: "p028-poly_dotdash.csv:2"
     name: "other_fet_classes"
-    not_yet: "G27"
+    has_check: "device_sizes"
   }
 }
 rules {

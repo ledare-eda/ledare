@@ -39,7 +39,7 @@ from ic.ledare.layout.layout import Layout, row, tap
 from ic.ledare.layout.signoff import resistor_currents, voltages
 from ic.ledare.layout.signoff.tap_distance_testing import fixture_pdk
 from ic.ledare.layout.tech import Tech
-from ic.ledare.pdk import high_voltage_well_rule_pb2, pdk_pb2, signoff_pb2
+from ic.ledare.pdk import high_voltage_well_rule_pb2, model_bins, pdk_pb2, signoff_pb2
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.intents import moderate_match
 from ic.ledare.schematic.parts import Mosfet, Part
@@ -315,13 +315,20 @@ def tap_contacts(pdk: Pdk) -> Fixture:
     pdk = fixture_pdk(pdk.name)
     core = pdk.device_class("core")
     least = _least(pdk)
-    netlist = Netlist()
     nmos = core.nmos(
         w=TAP_CONTACT_WIDTHS * least.finger_width_nm,
         l=TAP_CONTACT_LENGTHS * least.length_nm,
     )
+    return _over_tap(pdk, nmos, "tap_contacts")
+
+
+def _over_tap(pdk: Pdk, nmos: Mosfet, name: str) -> Fixture:
+    """`nmos`, M1, over its substrate tap, which runs as far as its row, as
+    the rows draw it, its source and drain strapped down to the tap's rail
+    and its gate its port; a module named `name`."""
+    netlist = Netlist()
     netlist.add("M1", nmos, d="b", g="g", s="b", b="b")
-    block = netlist.build("tap_contacts", [inp("g")])
+    block = netlist.build(name, [inp("g")])
     layout = Layout(block, pdk)
     native = layout.place_rows(
         row("M1", name="nmos", sd="down"), tap("b", name="ground")
@@ -335,6 +342,21 @@ def tap_contacts(pdk: Pdk) -> Fixture:
     (gate,) = [shape for key, shape in native.pins.items() if key.startswith("nmos.g.")]
     layout.pin("g", "m1", gate.rect)
     return Fixture(layout.finish(), block.package)
+
+
+def device_sizes(pdk: Pdk) -> Fixture:
+    """A transistor whose sizes its class doesn't allow: the least NMOS of
+    the PDK's core devices (`_least`), but one grid step longer than the
+    longest that its cell's models' bins hold, over its substrate tap, as
+    the tap contacts' NMOS is drawn, at `fixture_pdk`'s tap distance, as
+    their fixture's is."""
+    least = _least(pdk)
+    (bins,) = [c for c in model_bins.load(pdk.name).cells if c.cell == least.cell]
+    longest = max(b.max_length_nm for b in bins.bins)
+    longer = longest - longest % pdk.grid_nm + pdk.grid_nm
+    pdk = fixture_pdk(pdk.name)
+    nmos = pdk.device_class("core").nmos(w=least.finger_width_nm, l=longer)
+    return _over_tap(pdk, nmos, "device_sizes")
 
 
 # How far the contact coverage's fixture runs a source on beyond its
@@ -533,6 +555,7 @@ FIXTURES: Mapping[str, Callable[[Pdk], Fixture]] = {
     "contact_coverage": contact_coverage,
     "redundant_cuts": redundant_cuts,
     "matched_cuts": matched_cuts,
+    "device_sizes": device_sizes,
 }
 
 

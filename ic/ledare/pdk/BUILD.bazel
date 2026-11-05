@@ -8,6 +8,7 @@ load("//ic/ledare:listing.bzl", "ESTIMATES", "ESTIMATE_READERS", "estimates_of")
 load("//ic/ledare:parallel.bzl", "parallel_py_test")
 load(":binary_proto.bzl", "binary_proto", "split_binary_proto")
 load(":estimates.bzl", "estimate_part", "estimates_listing_python")
+load(":model_bins.bzl", "pdk_model_bins")
 load(":models.bzl", "pdk_models")
 load(":pdks.bzl", "PDKS")
 
@@ -806,8 +807,10 @@ no_dependency_test(
         workers = 12,
         deps = [
             ":" + pdk,
+            ":" + pdk + "_model_bins",
             ":estimates",
             ":mismatch_estimates",
+            ":model_bins",
             ":pdk",
             ":sections",
             "//ic/ledare:parallel",
@@ -913,6 +916,79 @@ py_test(
         ("_models", False),
         ("_mismatch_models", True),
     ]
+]
+
+# The bins of each PDK's MOSFET cells' models, which the device sizes' check
+# reads, extracted from Ledare's copy of its models, `<pdk>_models`, as its
+# simulations include them (model_bins_extraction.py), so that no copy of
+# them is in the repository (decisions/pdks_and_tools.md, "A program reads
+# the part of a PDK's file that it needs, ..."), in a library of their own,
+# `<pdk>_model_bins`, on which only the programs of that check and its
+# tests depend. Each PDK of pdks.bzl has them, from its `<pdk>_models`,
+# whose family and name the list of `pdk_models` below gives.
+proto_library(
+    name = "model_bins_proto",
+    srcs = ["model_bins.proto"],
+)
+
+py_proto_library(
+    name = "model_bins_py_pb2",
+    deps = [":model_bins_proto"],
+)
+
+py_library(
+    name = "model_bins",
+    srcs = ["model_bins.py"],
+    deps = [
+        ":model_bins_py_pb2",
+        ":pdk",
+    ],
+)
+
+py_binary(
+    name = "model_bins_tool",
+    srcs = ["model_bins_extraction.py"],
+    main = "model_bins_extraction.py",
+    deps = [
+        ":model_bins_py_pb2",
+        ":pdk_py_pb2",
+        ":sections",
+        "//tools/python:protobuf",
+    ],
+)
+
+# The extraction from copies of models of its own, which the models' tool
+# makes, as it makes the PDKs'.
+py_test(
+    name = "model_bins_extraction_test",
+    size = "small",
+    srcs = ["model_bins_extraction_test.py"],
+    deps = [
+        ":model_bins",
+        ":model_bins_py_pb2",
+        ":model_bins_tool",
+        ":models_tool",
+        ":pdk_py_pb2",
+    ],
+)
+
+[
+    pdk_model_bins(
+        name = pdk + "_model_bins_binpb",
+        out = pdk + "_model_bins.binpb",
+        descriptor = ":" + pdk + "_descriptor_binpb",
+        models = ":" + pdk + "_models",
+    )
+    for pdk in PDKS
+]
+
+[
+    py_library(
+        name = pdk + "_model_bins",
+        data = [":" + pdk + "_model_bins_binpb"],
+        deps = [":model_bins"],
+    )
+    for pdk in PDKS
 ]
 
 # Requiring figures is shared by layout code and sign-off readers, with no

@@ -2931,6 +2931,7 @@ _SIGNOFF_CHECKS = [
     "contact_coverage",
     "redundant_cuts",
     "matched_cuts",
+    "device_sizes",
 ]
 
 def _estimates_taken(info, pdk, reader):
