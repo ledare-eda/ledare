@@ -318,9 +318,8 @@ def tap_contacts(pdk: Pdk) -> Fixture:
     distance draws sky130A at Magic's 15 um, ..."); sky130A answers the
     hazard unchecked."""
     pdk = fixture_pdk(pdk.name)
-    core = pdk.device_class("core")
     least = _least(pdk)
-    nmos = core.nmos(
+    nmos = pdk.device_class("core").nmos(
         w=TAP_CONTACT_WIDTHS * least.finger_width_nm,
         l=TAP_CONTACT_LENGTHS * least.length_nm,
     )
@@ -362,6 +361,31 @@ def device_sizes(pdk: Pdk) -> Fixture:
     pdk = fixture_pdk(pdk.name)
     nmos = pdk.device_class("core").nmos(w=least.finger_width_nm, l=longer)
     return _over_tap(pdk, nmos, "device_sizes")
+
+
+# The MOS capacitors' NMOS: MOS_CAPACITOR_FINGERS fingers, each
+# MOS_CAPACITOR_WIDTH_NM wide, narrow enough that the tap beside its row
+# reaches it, and MOS_CAPACITOR_LENGTH_NM long, 12000 um^2 together, 1.2
+# times Ledare's estimate of the figure on both PDKs.
+MOS_CAPACITOR_FINGERS = 24
+MOS_CAPACITOR_WIDTH_NM = 10_000
+MOS_CAPACITOR_LENGTH_NM = 50_000
+
+
+def mos_capacitors(pdk: Pdk) -> Fixture:
+    """A MOSFET wired as a capacitor whose gate area is over the figure: an
+    NMOS of MOS_CAPACITOR_FINGERS fingers, its source, drain and body on
+    one net and its gate its port, over its substrate tap, as the tap
+    contacts' fixture draws its NMOS, at `fixture_pdk`'s tap distance too,
+    as the tap distance isn't its subject. Neither PDK gives a figure:
+    Ledare's estimate holds it on both."""
+    pdk = fixture_pdk(pdk.name)
+    nmos = pdk.device_class("core").nmos(
+        w=MOS_CAPACITOR_FINGERS * MOS_CAPACITOR_WIDTH_NM,
+        l=MOS_CAPACITOR_LENGTH_NM,
+        fingers=MOS_CAPACITOR_FINGERS,
+    )
+    return _over_tap(pdk, nmos, "mos_capacitors")
 
 
 # How far the contact coverage's fixture runs a source on beyond its
@@ -561,6 +585,7 @@ FIXTURES: Mapping[str, Callable[[Pdk], Fixture]] = {
     "redundant_cuts": redundant_cuts,
     "matched_cuts": matched_cuts,
     "device_sizes": device_sizes,
+    "mos_capacitor_area": mos_capacitors,
 }
 
 

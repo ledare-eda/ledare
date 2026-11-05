@@ -33,7 +33,12 @@ def _answers(pdk: str) -> tuple[signoff_pb2.Signoff, pdk_pb2.Pdk]:
     for estimate in estimates.estimates:
         if estimate.HasField("signoff"):
             for field, value in estimate.signoff.ListFields():
-                if field.name in ("well_bias", "tap_contacts", "contact_coverage"):
+                if field.name in (
+                    "well_bias",
+                    "tap_contacts",
+                    "contact_coverage",
+                    "mos_capacitor_area",
+                ):
                     getattr(answers, field.name).CopyFrom(value)
     return answers, descriptor
 
@@ -60,6 +65,7 @@ class GuidelineBasisTest(unittest.TestCase):
                         "preferred_resistor_currents",
                         "contact_coverage",
                         "redundant_cuts",
+                        "mos_capacitor_area",
                     )
                     if getattr(answers, name).guideline
                 }
@@ -93,7 +99,7 @@ class GuidelineBasisTest(unittest.TestCase):
                 ),
                 "redundant_cuts": ("Note.1",),
                 "matched_cuts": ("CO.6iii", "Vn.3iii", "Vn.4iii"),
-                "matching": ("MP.9", "G.MIM", "G.MIMTM"),
+                "matching": ("MP.9", "MP.13", "G.MIM", "G.MIMTM"),
             },
             "sky130A": {
                 "contact_coverage": ("licon.12", "li.2.-"),

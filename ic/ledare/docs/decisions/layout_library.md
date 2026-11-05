@@ -64,6 +64,55 @@ layout action depends only on the descriptor, which keeps it small and
 cacheable. That the descriptor's rules agree with the pinned PDK is what DRC
 checks.
 
+**A finished cell draws G13's wider metal lines and cut end pads by
+default wherever its own geometry has room.** GF180MCU 5.3 item 2
+recommends 10 % to 20 % more than the least line width where density is
+not limited; Ledare reads its low end, the increase rounded up to the
+grid, from the descriptor's `relaxed_line_width_percent`, which a PDK
+without such a figure leaves unset. The pass adds metal without moving a
+route, pin or child. It keeps the cell's box and abutment margins, other
+nets' pins and cuts, the spaces of wide metal and of capacitors' bottom
+plates, the distances that the block's spacing statements keep, as
+their check measures them, and the gates that a `same_metal` statement,
+or a matched group that asks for no unrelated metal, keeps other nets'
+metal off. It measures a space as DRC does, corner to corner. Free
+edges receive equal shares where possible; a mirrored pair, and a
+matched group of private lines, receive identical additions or none.
+The lines are decided in rounds, in each of which two lines that want
+the same room both move on to their next choice, so that neither the
+order of drawing nor a mirror of the cell changes what is added. At a
+DFM.2 pair with too little room for the full figure, the largest grid
+step that fits still improves the line. When a whole line cannot widen,
+a stretch of at least 1 µm may widen between already wide metal or a
+line end, without a new width step, notch or rule finding. The pass
+records why it leaves each line below the figure, which G13's check
+reads (verification.md, "G13's check reads the finished cell apart from
+the width pass, ..."). GDS writes the union of a net's metal where G13
+added metal, so a polygon-level deck sees the new width or pad as the
+same conductor. A cut at the end of a line at most twice the cut's width
+gets a pad wider than the line by the cut's end enclosure on each side,
+if it fits, on the conductors that the descriptor names for the cut
+(`end_pad_layers`), those that the DMF.5 deck reads: poly at a contact,
+not Metal1, and both metals at a via. A poly pad keeps PL.5a's space
+from COMP. Mirrored cuts get both pads or neither, and the pads are
+decided as the lines are, in rounds, two that want the same room both
+going without, so that the order of the cuts and a mirror of the cell
+change nothing. Each child finishes
+independently before its parent. A block may state `least_widths` or
+`no_end_pads`, scoped by nets and layers, with a reason, where its
+circuit needs the least drawing; two of one kind may not cover the same
+line, and a paired net's covers its mirror image too. *Rejected:* moving
+existing routes to make room (changes ports and matching), widening a
+child from its parent's room (makes its cell context dependent), a fixed
+extra grid step as the full G13 figure (does not read the PDK's 10 %),
+pads on all cuts (adds metal outside DMF.5's end-landing case), deciding
+lines one at a time in the order drawn (another order, or a mirror of
+the cell, widens differently), judging pads one cut at a time (the first
+of two that want the same room takes it, by the order of the cuts; on
+the gf180mcuD blocks most such pairs are one net's, whose notch between
+them the same-net notch fill is to close), and measuring spaces along x
+or y alone (blocks room at diagonal corners that DRC passes).
+
 **Every shape has a net, and layouts are checked by net as they are made.**
 `Layout.finish` checks that shapes connect as their nets say (shapes on one
 layer that touch, cuts joining the layers they overlap), and reports shorts

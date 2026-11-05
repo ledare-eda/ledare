@@ -668,13 +668,14 @@ def _refusals(no_operating_point: str, no_activity: str) -> list[str]:
 
 
 def _unit(unit: str) -> str:
-    return "µm" if unit == "um" else unit
+    return {"um": "µm", "um^2": "µm²"}.get(unit, unit)
 
 
 # The checks' keys whose words aren't the key's.
 _TITLES = {
     "drc": "DRC",
     "high_voltage_wells": "High-voltage wells",
+    "mos_capacitor_area": "MOS capacitors' gate area",
     "self_heating": "Self-heating",
 }
 
@@ -1448,8 +1449,12 @@ def _given(
 
 
 # matched cuts' check finds the nearest item where none falls short, so it
-# has none where the cell has no matched device.
-_NONE_HELD = {"matched_cuts": "No matched devices"}
+# has none where the cell has no matched device, and the MOS capacitors'
+# where the circuit has no MOSFET wired as a capacitor.
+_NONE_HELD = {
+    "matched_cuts": "No matched devices",
+    "mos_capacitor_area": "No MOSFET wired as a capacitor",
+}
 
 
 def signoff_line(
@@ -2305,6 +2310,7 @@ def lines(
         "narrow_poly": "electrical performance",
         "redundant_cuts": "manufacturing yield and reliability",
         "matched_cuts": "matching variation and electrical performance",
+        "mos_capacitor_area": "manufacturing yield",
     }
     for hazard, answer in catalogue.hazards(answers):
         how = answer.WhichOneof("answer") if answer is not None else None
@@ -2388,18 +2394,86 @@ def lines(
             else line
             for line in found
         ]
-        found.extend(_package_guidelines(drc, accepted, judged))
+        found.extend(
+            _package_guidelines(drc, accepted, judged, need(reports.signoff, "signoff"))
+        )
+        rules = pdk_lib.load(pdk).descriptor.layout
+        if rules.HasField("relaxed_line_width_percent"):
+            found.append(
+                _g13_line(
+                    need(reports.signoff, "signoff"),
+                    accepted,
+                    rules.relaxed_line_width_percent,
+                    rules.relaxed_line_width_source,
+                )
+            )
     # What the PDK can't support in the block isn't listed (`OK`).
     return [line for line in found if line.status != UNLISTED]
+
+
+def _g13_line(
+    report: report_pb2.SignoffReport,
+    accepted: Mapping[str, tuple[dict[str, int], str]],
+    percent: int,
+    source: str,
+) -> Line:
+    """G13's check of the block's cells: its findings, each a least-width
+    metal line that had room for the PDK's relaxed figure, `percent` above
+    the least width, Ledare's reading of `source` (the descriptor's
+    `relaxed_line_width_source`), counted by what explains them, the
+    block's `least_widths` statement, the width pass's outcome for the
+    line, or the block's pinned decline of G13, and those that nothing
+    explains, which fail the block's DRC test (`guidelines.problems`)."""
+    by = (
+        f"Ledare's G13 check: {percent} % above the least width "
+        f"(Ledare's reading of {source}), rounded up to the grid"
+    )
+    if not report.g13_lines:
+        return Line(
+            "Relaxed metal line width", by, "No findings", OK, basis="guideline"
+        )
+    stated: dict[str, int] = {}
+    explained: dict[str, int] = {}
+    unexplained = 0
+    for finding in report.g13_lines:
+        if finding.why and finding.statement == "least_widths":
+            stated[finding.why] = stated.get(finding.why, 0) + 1
+        elif finding.why and finding.statement == "outcome":
+            explained[finding.why] = explained.get(finding.why, 0) + 1
+        else:
+            unexplained += 1
+    parts = [
+        f"Accepts least_widths ({count}): {why}"
+        for why, count in sorted(stated.items())
+    ]
+    parts += [
+        f"{count} line{'s' if count != 1 else ''} with room left at the least "
+        f"width: {why}"
+        for why, count in sorted(explained.items())
+    ]
+    if unexplained and "G13" in accepted:
+        parts.append(
+            f"Accepts guideline_declines ({unexplained}): {accepted['G13'][1]}"
+        )
+    elif unexplained:
+        parts.append(
+            f"{unexplained} line{'s' if unexplained != 1 else ''} with room and "
+            "no recorded outcome"
+        )
+    return Line("Relaxed metal line width", by, _join(parts), NOT_OK, basis="guideline")
 
 
 def _package_guidelines(
     report: verification_pb2.DrcReport,
     accepted: Mapping[str, tuple[dict[str, int], str]],
     judged: Collection[str],
+    signoff: report_pb2.SignoffReport | None = None,
 ) -> list[Line]:
     """The guideline deck's outputs, one line per published ID, but those
-    that Ledare's checks judge, `judged`."""
+    that Ledare's checks judge, `judged`; the findings of the guidelines
+    that G13 answers read with `signoff`, the block's sign-off report:
+    its `least_widths` and `no_end_pads` statements and the blockers that
+    the end-pad pass recorded."""
     groups = guidelines.grouped(report)
     result: list[Line] = []
     for name, findings in sorted(groups.items()):
@@ -2431,28 +2505,79 @@ def _package_guidelines(
         if not findings:
             result.append(Line(check, by, "No findings", OK, basis="guideline"))
             continue
-        if name == "DMF.5":
-            generated = sum(
-                finding.source == cell_pb2.Shape.GENERATED for finding in findings
-            )
-            unknown = sum(
-                finding.source == cell_pb2.Shape.UNKNOWN for finding in findings
-            )
-            block = len(findings) - generated - unknown
-            parts = []
-            if generated:
+        if guidelines.is_relaxed_widths(name) and signoff is not None:
+            stated: dict[str, int] = {}
+            remaining = []
+            for finding in findings:
+                if why := guidelines.stated_width_why(finding, signoff):
+                    stated[why] = stated.get(why, 0) + 1
+                else:
+                    remaining.append(finding)
+            parts = [
+                f"Accepts least_widths ({count}): {why}"
+                for why, count in sorted(stated.items())
+            ]
+            if remaining:
                 parts.append(
-                    f"{generated} finding{'s' if generated != 1 else ''} on "
-                    "generated-route landings: Ledare has no end-pad "
-                    "technique yet (layout_coverage.md, End pads on "
-                    "generated routes)"
+                    f"{len(remaining)} finding(s) without a statement"
+                    + (
+                        f"; declined by the block: {accepted[name][1]}"
+                        if name in accepted
+                        else "; no block decline"
+                    )
+                    + f"; at {guidelines.places(remaining)}"
                 )
+            result.append(Line(check, by, _join(parts), NOT_OK, basis="guideline"))
+            continue
+        if guidelines.is_end_pads(name):
+            stated: dict[str, int] = {}
+            remaining = []
+            for finding in findings:
+                if why := guidelines.stated_pad_why(finding, signoff):
+                    stated[why] = stated.get(why, 0) + 1
+                else:
+                    remaining.append(finding)
+            parts = [
+                f"Accepts no_end_pads ({count}): {why}"
+                for why, count in sorted(stated.items())
+            ]
+            generated = [
+                finding
+                for finding in remaining
+                if finding.source == cell_pb2.Shape.GENERATED
+            ]
+            unknown = sum(
+                finding.source == cell_pb2.Shape.UNKNOWN for finding in remaining
+            )
+            block = len(remaining) - len(generated) - unknown
+            if generated:
+                measured: dict[str, int] = {}
+                for finding in generated:
+                    reason = guidelines.measured_pad_blocker(finding, signoff)
+                    measured[reason] = measured.get(reason, 0) + 1
+                parts.extend(
+                    f"{count} on generated landings left without a pad: {reason}"
+                    for reason, count in sorted(measured.items())
+                    if reason
+                )
+                if "" in measured:
+                    parts.append(
+                        f"{measured['']} on generated landings with no recorded "
+                        "blocker, where Ledare's reading and the deck's differ: "
+                        + guidelines.places(
+                            [
+                                f
+                                for f in generated
+                                if not guidelines.measured_pad_blocker(f, signoff)
+                            ]
+                        )
+                    )
             if unknown:
                 parts.append(
                     f"{unknown} finding{'s' if unknown != 1 else ''} have "
                     "untraceable landing provenance: "
                     + guidelines.places(
-                        [f for f in findings if f.source == cell_pb2.Shape.UNKNOWN]
+                        [f for f in remaining if f.source == cell_pb2.Shape.UNKNOWN]
                     )
                 )
             if block:
@@ -2460,27 +2585,17 @@ def _package_guidelines(
                     f"{block} finding{'s' if block != 1 else ''} on "
                     "block-drawn landings: "
                     + guidelines.places(
-                        [f for f in findings if f.source == cell_pb2.Shape.BLOCK]
+                        [f for f in remaining if f.source == cell_pb2.Shape.BLOCK]
                     )
                 )
             if name in accepted:
-                prefix = (
-                    "Interim acceptance pending the user's decision"
-                    if accepted[name][1].startswith("not yet weighed:")
-                    else "Declined by the block"
-                )
-                parts.append(f"{prefix}: {accepted[name][1]}")
+                parts.append(f"Declined by the block: {accepted[name][1]}")
             result.append(Line(check, by, _join(parts), NOT_OK, basis="guideline"))
             continue
         entry = accepted.get(name)
         description = f"{len(findings)} finding{'s' if len(findings) != 1 else ''}"
         if entry:
-            if entry[1].startswith("not yet weighed:"):
-                description += (
-                    f"; interim acceptance pending the user's decision: {entry[1]}"
-                )
-            else:
-                description += f"; declined by the block: {entry[1]}"
+            description += f"; declined by the block: {entry[1]}"
             description += f"; at {guidelines.places(findings)}"
         else:
             description += f"; no block decline; at {guidelines.places(findings)}"

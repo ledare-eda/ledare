@@ -325,3 +325,47 @@ estimates {
     }
   }
 }
+
+# The gate area of a block's MOSFETs wired as capacitors, together, as on
+# gf180mcuD: GF180MCU's 5.3 item 5, a guideline of Ledare's on sky130A, at
+# the same figure, from a gate oxide's defect density and a yield that
+# Ledare chooses to spend on them (proposals/pdk_rules.md, G19;
+# ic/ledare/layout/signoff/mos_capacitors.py).
+estimates {
+  name: "estimated_mos_capacitor_area"
+  phrase: "MOS capacitors' gate area"
+  missing: "SkyWater gives no guideline on a MOS capacitor's gate area, nor a "
+           "defect density of its gate oxide"
+  basis: RULE_OF_THUMB
+  firmness: ROUGH
+  source: "a gate oxide's defect density, 0.1 a cm^2, at a yield loss of Ledare's"
+  citations: "GF180MCU design manual, 5.3 item 5: \"Since thin-gate-oxide "
+             "integrity is driven by random process defects, avoid using large "
+             "gate oxide areas as decoupling capacitors\", a guideline that "
+             "SkyWater's rules have none of"
+  citations: "T. R. Bearda, \"Gate Oxide Evaluation by Characterisation of Oxide "
+             "Breakdown\", PhD thesis, KU Leuven and IMEC, 2001, chapter 1: \"In "
+             "presentday devices, the number of defect-induced gate oxide "
+             "breakdowns is required to be less than one per 10 cm^2\", as a search "
+             "engine's index of the thesis gives it; the PDF refused a download"
+  citations: "V. Sekar, \"How Foundries Calculate Die Yield\", Vik's Newsletter, "
+             "2024-09-15: \"D0 < 0.1 defects/cm2 results in a die yield of about "
+             "90%, which indicates a mature, manufacturable technology node\", of "
+             "every random defect, systematic ones left out, with the Poisson "
+             "yield, exp(-D0 A)"
+  derivation: "the Poisson yield, Y = exp(-D0 A), at D0 = 0.1 a cm^2, 1e-9 a um^2, "
+              "and a yield loss of 1e-5, Ledare's choice, so that a chip of a "
+              "hundred blocks loses 0.1 % to their MOS capacitors: A = -ln(1 - "
+              "1e-5) / 1e-9, about 10000 um^2"
+  spread: "the one figure found of a gate oxide's defects, which a die's D0 for "
+          "every defect bounds; the yield loss is Ledare's, and the figure moves "
+          "with it, ten times for ten times; GF180MCU's largest single MIM "
+          "(MIMTM.8b), 100 x 100 um^2, another dielectric, is the same area"
+  signoff {
+    mos_capacitor_area {
+      source: "GF180MCU design manual, 5.3 item 5"
+      guideline: true
+      limits { at_most_um2: 10000 }
+    }
+  }
+}

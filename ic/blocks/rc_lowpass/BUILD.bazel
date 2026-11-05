@@ -2,8 +2,6 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("//ic/ledare:ledare.bzl", "ledare_block")
 
-_INTERIM_DFM2 = "not yet weighed: widening these routes is a layout change awaiting the user's decision; layout_coverage.md, DFM.2"
-
 package(default_visibility = ["//ic/blocks:users"])
 
 proto_library(
@@ -25,10 +23,6 @@ ledare_block(
         "rc_lowpass_spec.py",
     ],
     generator = "rc_lowpass:rc_lowpass",
-    guideline_declines = {"gf180mcuD": {"DFM.2": {
-        "outputs": {"DFM.2_Metal3": 2},
-        "why": _INTERIM_DFM2,
-    }}},
     layout = "rc_lowpass_layout:rc_lowpass_layout",
     layout_srcs = ["rc_lowpass_layout.py"],
     parameters_files = {

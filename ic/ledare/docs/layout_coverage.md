@@ -45,41 +45,32 @@ groups inside one module, not child cells. Child layouts keep fixed pins
 and are drawn independently of parents; parents place and connect them.
 Picture bands for child instances are still a proposal.
 
-**End pads on generated routes remain a framework gap.** Pictures,
-authored routing, rows, and `Layout.via` cannot ask for a landing wider
-than its line. A block can draw a pad by hand with `Layout.add`, as
-[dac_comparator](../../blocks/dac_comparator/dac_comparator_layout.py)
-does, or with `Layout.wire(width=)` (which records its shape as
-generated); that is possible today, though it bypasses the
-stated-technique direction in concepts.md. The framework reason for
-DMF.5 applies only to guideline findings whose landing's recorded
-provenance is a route Ledare generated. A block-drawn `Layout.add`
-landing needs the block's own answer, and a finding with unknown
-provenance gets no framework reason. The user's 2026-11-03
-direction is later work:
+**End pads on generated routes follow G13 where room allows.** At each
+cut that Ledare generated, the routing's vias, `Layout.via`'s stacks and
+the rows' and passives' contacts and taps, the finishing pass measures
+the attached line on the conductors that the DMF.5 deck reads (poly at
+a contact, both metals at a via) and adds the cut's end enclosure beyond
+it on both sides, mirrored cuts both or neither. The deck asks this only
+of a line at most twice the cut's width; a wider line needs no pad. A
+landing left without one keeps a Guidelines finding with what kept it
+out: no room, its mirror image's want of a pad, or a neighbouring pad
+that wants the same room. A block may state `no_end_pads(...,
+why=...)` for a justified exception; a cut it draws separately with
+`Layout.add` remains its own answer. Where a pad would leave a notch
+with more of its own net, the facing-edge fill that would close it is
+G13's later part, the same-net notch fill (pdk_rules.md, "Later
+steps").
 
-> it seems like it would make sense to make Ledare use the wider pads by
-> default, and allow blocks to opt out of them with a "technique". Then,
-> these recommended checks could be silenced either with explicit opt-out,
-> or perhaps by some kind of intent.
-
-Default end pads where they fit, with an opt-out technique carrying the
-block's reason, would close this gap.
-
-**GF180MCU DFM.2 route widths await a layout decision.** The guideline
-deck finds 60 minimum-width routes in eleven block layouts: buffer
-(4, M3), inverter_x3 (2, M3), current_dac (12, M2), dac_comparator
-(4, M3), inverter (2, M3), miller_ota (18, M2/M3), ota_low_offset (6,
-M2/M3), power_switch (2, M3), rc_lowpass (2, M3), strongarm (4, M3)
-and strongarm_four_tracks (4, M3).
-Four Ledare layout fixtures add eight M3 findings. A probe of the
-marked pairs found room for a 5 nm outward widening without moving
-another wire or extending a block's published bounding box. Choosing
-it would change GDS and golden geometry; extraction, post-layout
-results and qualification tables would need rerunning. The interim
-`guideline_declines` pin today's output counts and say that the
-decision has not been weighed. They do not claim a block chose the
-current width as a trade-off.
+**GF180MCU's G13 widens least-width metal where room allows.** Ledare
+reads the low end of 5.3 item 2's 10 % to 20 %, rounded up to the
+grid. It adds width within each cell without moving a wire, pin or
+published edge; mirrored and matched lines change alike, whatever order
+they were drawn in. Beside a close parallel line, where the full figure
+does not fit, it takes a smaller grid step, which the DFM.2 deck asks
+for. A block that must keep the least width states `least_widths(...,
+why=...)`, which sign-off names; G13's check finds each line left at
+the least where the cell has room, with the reason.
+[Details](decisions/layout_library.md#the-layout-library).
 
 ## Reading the table
 
@@ -178,7 +169,7 @@ Checks used below:
 | Shielding | A grounded wire between an aggressor and a victim, or a grounded plane under a sensitive net | `shield(net, by=...)` checks flanking, connected supply/ground columns on M3 and above, including adjacent-layer aggressors. The mirror bank uses it. Track shields and planes can be authored with wires but have no corresponding general shield statement. | partly: library, check | expand and finish check stated column shields; post measures benefit. A picture shields only the named net; its mirror image needs its own statement. | [Techniques][picture-techniques]; [mirror bank][mirror-bank]; [shield tests][technique-tests] |
 | Kelvin connections | A voltage sensed at a device's terminal on a wire that carries no current, apart from the wire that does (a mirror's sources, a sense resistor) | Public native contact windows and authored branches remove the old terminal-access barrier: force and sense routes can meet at a selected device/passive terminal. No force/sense intent or check that the sense branch carries negligible current. | partly: intent, check | finish/LVS check the net connection, not Kelvin semantics; extracted IR-drop checks and post can measure its electrical result. | [Native terminals][native-code]; [authoring][authoring]; [electrical checks][mirror] |
 | Star connections | The returns of several branches joined at one point, so that one branch's current doesn't move another's reference | Choose one `Design.junction` and route branches from native terminals to it; a picture can draw branches meeting at a tee/via. No imposed per-net tree from the automatic router. | yes | finish/LVS check connectivity; post sees common impedance. No dedicated star-return declaration/check or automatic star construction. | [Authoring][authoring]; [wires][picture-wires] |
-| Widths for current and IR drop | Wires that carry current (tails, supplies, a mirror's sources) wide enough that their drops don't matter | `width(nets, nm)` sizes routed M2-and-up wires, or those on the metals that `layers=` names; `rail_widths` sizes native tap rails. The power switch, the current DAC, the folded cascode, the voltage divider and the Miller OTA choose widths. Native contact escapes remain minimum width, and no operating current chooses a width automatically. | partly: library, intent | finish checks widths; sym checks requested group drops; post sees IR drop; the electromigration test holds each wire's current per µm of its width to the PDK's limit. The remaining limit is native access/current sizing, not an inability to widen authored routing. | [Widths][widths]; [power switch][power-switch]; [current DAC][current-dac] |
+| Widths for current and IR drop | Wires that carry current (tails, supplies, a mirror's sources) wide enough that their drops don't matter | `width(nets, nm)` sizes routed M2-and-up wires, or those on the metals that `layers=` names; `rail_widths` sizes native tap rails. The power switch, the current DAC, the folded cascode, the voltage divider and the Miller OTA choose widths. Native contact escapes start at the least width; G13 widens eligible metal where room allows. No operating current chooses a width automatically. | partly: library, intent | finish checks widths; sym checks requested group drops; post sees IR drop; the electromigration test holds each wire's current per µm of its width to the PDK's limit. The remaining limit is native access/current sizing, not an inability to widen authored routing. | [Widths][widths]; [power switch][power-switch]; [current DAC][current-dac] |
 | Via arrays | Several cuts where current flows or resistance must be low and alike, and for yield | Lowering draws the largest cut array that stated wide wires at a junction and its landing window can hold, including GF180MCU’s large-array spacing; every other via at least two cuts, room made for the second, mirror images alike, and as many as fit within its shapes; the rows' gate heads two contacts or mcons; a block's `single_cuts(nets, why=...)` keeps one cut on its nets; direct drawing takes `cuts=2`. | partly: intent, library, check | DRC/LVS and post for resistance; the electromigration test holds each cut's current to its limit, an array's cuts sharing it; the redundant cuts' check holds every connection to two cuts but on stated nets, which the sign-off table names; no via-count requirement beyond two or per-contact array choice. | [Widths][widths]; [via primitives][primitives]; [width tests][width-tests] |
 | Electromigration | Current density in wires and vias within the foundry's limit for the circuit's lifetime | Manual wire widths and via arrays are available; specs declare DC states with `@operating_point` and activities with `@activity` (or explicitly refuse them), and each use states its lifetime's junction temperature and supplies (`ledare.Lifetime`). GF180MCU's and SKY130's limits are in their descriptors, with Ledare's rough estimates of what SKY130's source leaves out, its limits at 125 °C, where the inverter's use runs, and its licon's, which the results name; `li` and both PDKs' MIM top plates stay unchecked, no figure found. The check splits each net's current over its drawn metal, at every MOSFET corner with every corner of the resistors and capacitors, and each supply that the use states: a DC state's, and an activity's over its period, held as each PDK's source holds a current that reverses; a block of blocks with its children's cells, flat, and each child's lifetime no cooler than its parent's. | partly: intent, library, check | `:<block>_<pdk>_electromigration` fails on a wire over its limit unless `known_violations` lists it; blocks without a DC state or an activity are reported unchecked, and a block of blocks lists a shortfall in a child's cell as its own; a sweep counts each variant's shortfalls (`em`). The EM proposal is built: steps 1 to 6 and 8 to 10, and step 7 for each block that listed shortfalls, the voltage divider (!258), the Miller OTA (!262) and the resistor-load preamplifier (!264). | [EM proposal][em]; [declared hooks][dc-states]; [widths][widths] |
 | Layer assignment | Which metals carry which nets: sensitive nets high above the substrate, crossings on other layers, the parent's wiring above the block's | Pictures draw M1–M5 runs and explicit vias; Python routing chooses conductor layers directly. The former M1-strap/M2-track/M3-column automatic router has been removed. Device terminal layers remain physical constraints. | yes | Lowering clearances, DRC/LVS, sym/post. No automatic layer selection. A picture reaching a capacitor uses that PDK’s terminal metal. | [Wires][picture-wires]; [passive terminals][picture-passives]; [authoring][authoring] |
@@ -210,7 +201,7 @@ Checks used below:
 
 | Technique | For | Ledare today | Status | Checks and remaining gaps | Evidence |
 |---|---|---|---|---|---|
-| Unit resistors side by side | Matched resistors of one width and length, as parallel strips at one space, so that ends and edges scale alike | `Layout.resistors` or native `resistors("R1 \| R2", name="loads")`: equal-size strips, one per multiplier, matched spacing and shared markers, with a body tap; pictures route their real terminals. | yes | DRC/LVS and post; match (unit devices, distance, same metal, non-minimum size) on the strips. sky130A’s descriptor offers one of SKY130’s five res_high_po widths, 0.35 µm, its least, so no matched strip there meets the non-minimum size, which the voltage divider and the resistor-load preamplifier list. The lowering keeps no via’s pads off a matched strip, as it keeps metal off a group’s gates (proposals/framework_feedback.md, “The lowering keeps no via’s pads off a matched strip”): the divider’s picture on sky130A lists its same metal. On GF180MCU, Monte Carlo varies `poly_high` by Ledare’s estimate, as GF publishes no mismatch of it, and `poly_p` by GF’s own figure, which its ngspice models set to 0. | [Passive rows][picture-passives]; [resistor fixtures][resistor-cases]; [Ledare’s estimates][estimates-decisions] |
+| Unit resistors side by side | Matched resistors of one width and length, as parallel strips at one space, so that ends and edges scale alike | `Layout.resistors` or native `resistors("R1 \| R2", name="loads")`: equal-size strips, one per multiplier, matched spacing and shared markers, with a body tap; pictures route their real terminals. | yes | DRC/LVS and post; match (unit devices, distance, same well, same metal, non-minimum size) on the strips. sky130A’s descriptor offers one of SKY130’s five res_high_po widths, 0.35 µm, its least, so no matched strip there meets the non-minimum size, which the voltage divider and the resistor-load preamplifier list. The lowering keeps no via’s pads off a matched strip, as it keeps metal off a group’s gates (proposals/framework_feedback.md, “The lowering keeps no via’s pads off a matched strip”): the divider’s picture on sky130A lists its same metal. On GF180MCU, Monte Carlo varies `poly_high` by Ledare’s estimate, as GF publishes no mismatch of it, and `poly_p` by GF’s own figure, which its ngspice models set to 0. | [Passive rows][picture-passives]; [resistor fixtures][resistor-cases]; [Ledare’s estimates][estimates-decisions] |
 | Interdigitation and common centroid | Matched resistors' segments alternated or placed about a centre, as for transistors | Choose the order of separately named unit resistors in native rows and place several rows/frames. A device’s multiplier strips stay together; there is no unit-distribution or common-centroid constructor for resistors. | partly: library, model | match (interdigitation, common centroid, dispersion, compactness) on the strips; LVS/post for ratios; no spatial-gradient model of resistors. | [Passive rows][picture-passives]; [matching rules][match] |
 | Dummy resistors | Strips at the ends of a matched row, so that the end strips are etched as the inner ones are | Declare real schematic dummy resistors and draw them at row ends; no layout-only passive dummy mechanism. | partly: library, model | match (dummies): an identical strip beside each long side of every strip of a group; LVS compares the devices; no etch model. GF180MCU MP.4. | [Passives][passives]; [matching rules][match] |
 | Orientation and current direction | Matched strips parallel, in one orientation, so that piezoresistance and etch don't tell them apart; and each resistor's segments in pairs with opposite currents, so that the thermoelectric voltages at its contacts cancel | `flipped` turns chosen resistors end for end; a chain can alternate current directions. `Devices.orient` rotates a separately drawn row, while native rows use their fixed upright orientation. | yes | DRC/LVS for geometry/connections; match (gate and current direction) on the strips; no thermoelectric or piezoresistive model. | [Passive rows][picture-passives]; [divider][divider] |
@@ -234,7 +225,7 @@ Checks used below:
 | Bipolar transistors in a common-centroid array | A bandgap's or a temperature sensor's vertical PNPs, ratioed 1 : 8 in a 3 × 3 array with the unit in the centre and dummies around it, so that the ratio of their current densities, which sets the difference of their base-emitter voltages, is the ratio of their counts alone | No bipolar device class, schematic/netlisting support or native layout primitive for the PDKs’ PNP devices. | no: library | No supported device/array check. | [PDK format][pdk-format]; [circuit format][circuit-format] |
 | Diodes | Junction diodes as devices: clamps, temperature sensing, and the antenna diodes above | No PDK diode class or native junction-diode primitive, including antenna diodes. | no: library | No supported diode-device check. GF180MCU 5.4 item 2, 14.3.3. | [PDK format][pdk-format]; [circuit format][circuit-format] |
 | MOM capacitors | Interdigitated metal fingers on several layers: a capacitor without MIM's extra layer, of small units matched by their geometry | Metal fingers can be drawn, but there is no schematic PDK MOM class/model contract or native MOM primitive; extraction-only coupling does not provide one. | no: library | No supported MOM-device check. | [PDK format][pdk-format]; [circuit format][circuit-format] |
-| MOS capacitors and varactors | A gate over its channel, or over an accumulation-mode well, as a dense capacitor (decoupling, filters) or a tunable one | A MOSFET with source, drain and bulk tied together is drawable and simulatable. No dedicated PDK MOS-capacitor or varactor class/primitive. | partly: library | LVS/post for the tied MOSFET; no qualification of the missing dedicated devices. GF180MCU 5.3 item 5. | [PDK format][pdk-format]; [MOS drawing][mos] |
+| MOS capacitors and varactors | A gate over its channel, or over an accumulation-mode well, as a dense capacitor (decoupling, filters) or a tunable one | A MOSFET with source, drain and bulk tied together is drawable and simulatable. No dedicated PDK MOS-capacitor or varactor class/primitive. | partly: library | LVS/post for the tied MOSFET; their gate area together, a drain and source on one net and a gate on another, against Ledare's estimate (`mos_capacitor_area`, GF180MCU 5.3 item 5); no qualification of the missing dedicated devices. | [PDK format][pdk-format]; [MOS drawing][mos] |
 
 ## Summary
 

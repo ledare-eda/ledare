@@ -575,7 +575,7 @@ class ShapesTest(unittest.TestCase):
         # The well's edges, nearest first: its left edge 1 um from MB, and
         # from MC 0.9 um its right edge, 1 um its bottom, 1.6 um its left
         # and 2 um its top.
-        self.assertEqual((mb.well, mc.well), (False, True))
+        self.assertEqual((mb.well, mc.well), ("out", "in"))
         self.assertEqual(mb.wells[0], Edge(5000, -1000, 5000, 3000))
         self.assertEqual(mb.wells[0].distance(mb.channel), 1000)
         self.assertEqual(
@@ -1015,7 +1015,7 @@ class PlacedTest(unittest.TestCase):
                 Edge(0, 5000, 2000, 5000),
             ],
         )
-        self.assertFalse(x1.well)
+        self.assertEqual(x1.well, "out")
 
 
 class EdgesTest(unittest.TestCase):

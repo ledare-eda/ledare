@@ -76,8 +76,6 @@ _SINGLE_CUT_DECLINES = {
     },
 }
 
-_INTERIM_DFM2 = "not yet weighed: widening these routes is a layout change awaiting the user's decision; layout_coverage.md, DFM.2"
-
 package(default_visibility = ["//ic/blocks:users"])
 
 _PDKS = [
@@ -200,22 +198,10 @@ _BUFFER_EXCURSIONS = {
 # tap on each side. gf180mcuD's 15 um holds it at 7.98 um without
 # (decisions/blocks.md, "The inverter draws a well tap between its rows
 # where its parameters ask, ...").
-_ORIGINAL_GUIDELINES_INVERTER_X3 = {"gf180mcuD": {"DFM.2": {
-    "outputs": {"DFM.2_Metal3": 2},
-    "why": _INTERIM_DFM2,
-}}}
-
 ledare_variant(
     name = "inverter_x3",
     block = "//ic/blocks/inverter",
-    guideline_declines = {
-        pdk: _ORIGINAL_GUIDELINES_INVERTER_X3.get(pdk, {}) | _SINGLE_CUT_DECLINES["inverter_x3"].get(pdk, {})
-        for pdk in [
-            "gf180mcuD",
-            "sky130A",
-        ]
-        if pdk in _ORIGINAL_GUIDELINES_INVERTER_X3 or pdk in _SINGLE_CUT_DECLINES["inverter_x3"]
-    },
+    guideline_declines = _SINGLE_CUT_DECLINES["inverter_x3"],
     parameters = {
         "gf180mcuD": {
             "wn": {"um": 3.0},
@@ -250,11 +236,6 @@ ledare_variant(
     transient_figures = LOGIC_TRANSIENT_FIGURES,
 )
 
-_ORIGINAL_GUIDELINES_BUFFER = {"gf180mcuD": {"DFM.2": {
-    "outputs": {"DFM.2_Metal3": 4},
-    "why": _INTERIM_DFM2,
-}}}
-
 ledare_block(
     name = "buffer",
     srcs = [
@@ -281,14 +262,7 @@ ledare_block(
         "second": ":inverter_x3",
     },
     generator = "buffer:buffer",
-    guideline_declines = {
-        pdk: _ORIGINAL_GUIDELINES_BUFFER.get(pdk, {}) | _SINGLE_CUT_DECLINES["buffer"].get(pdk, {})
-        for pdk in [
-            "gf180mcuD",
-            "sky130A",
-        ]
-        if pdk in _ORIGINAL_GUIDELINES_BUFFER or pdk in _SINGLE_CUT_DECLINES["buffer"]
-    },
+    guideline_declines = _SINGLE_CUT_DECLINES["buffer"],
     known_violations = {
         pdk: {"voltages": voltages}
         for pdk, voltages in excursions(_BUFFER_EXCURSIONS, "gates").items()

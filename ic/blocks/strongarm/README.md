@@ -1679,6 +1679,18 @@ apart on each layer as the default's, so what its crossing beside the
 axis adds is between layers or further off than a spacing of twice the
 least keeps.
 
+### G13 clock metal
+
+GF180MCU's default G13 drawing widens the clock's least-width metal and
+pads its cuts' ends where room allows, as it does the rest of the cell's.
+The block states no exception: the spec no longer bounds the clock's
+coupling into the outputs, which the dummy switches' `clkb` left little
+to keep from them (see "The clock and the outputs"). Before them, G13's
+wider clock metal had raised that coupling past its ceiling, and the
+block kept the clock's `m2` at its least width, and on the four tracks
+left out the clock's `m2` and `m3` end pads. Both outputs remain mirror
+images.
+
 ### The rows' gaps
 
 Every gap is `auto`, on both PDKs, since the ceiling on the clock's

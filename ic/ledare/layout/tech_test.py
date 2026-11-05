@@ -197,6 +197,42 @@ class PdkTest(unittest.TestCase):
         with self.assertRaisesRegex(TechError, "gf180mcuD has no cut layer 'mcon'"):
             self.gf180.connects("mcon")
 
+    def test_relaxed_widths(self) -> None:
+        """G13's width: gf180mcuD's 10 % of a metal's least width, the
+        increase rounded up to the 5 nm grid: 23 nm to 25 on m1, 28 to
+        30 on m3, 44 to 45 on m5; none off the metals, nor on sky130A,
+        whose descriptor gives no figure."""
+        for layer, least, increase in (
+            ("m1", 230, 25),
+            ("m3", 280, 30),
+            ("m5", 440, 45),
+        ):
+            with self.subTest(layer=layer):
+                self.assertEqual(self.gf180.width(layer), least)
+                self.assertEqual(self.gf180.relaxed_width(layer), least + increase)
+        self.assertIsNone(self.gf180.relaxed_width("poly"))
+        self.assertIsNone(self.sky130.relaxed_width("m3"))
+
+    def test_a_relaxed_width_names_its_source(self) -> None:
+        """A descriptor that gives G13's figure says what it reads, which
+        the sign-off names."""
+        for tech in (self.gf180, self.sky130):
+            rules = tech.rules
+            self.assertEqual(
+                rules.HasField("relaxed_line_width_percent"),
+                bool(rules.relaxed_line_width_source),
+                tech.name,
+            )
+
+    def test_end_pad_layers(self) -> None:
+        """gf180mcuD's DMF.5 pads poly at a contact, not m1 or diffusion,
+        and both metals at a via; sky130A asks for none."""
+        self.assertEqual(self.gf180.end_pad_layers("contact"), ("poly",))
+        self.assertEqual(self.gf180.end_pad_layers("via1"), ("m1", "m2"))
+        self.assertEqual(self.gf180.end_pad_layers("via4"), ("m4", "m5"))
+        for cut in self.sky130.rules.cuts:
+            self.assertEqual(self.sky130.end_pad_layers(cut.name), (), cut.name)
+
     def test_kinds_of_layers(self) -> None:
         for tech in (self.gf180, self.sky130):
             with self.subTest(tech.name):
@@ -660,6 +696,10 @@ class DescriptorTest(unittest.TestCase):
                 conductors = tech.conductors
                 for below, above in zip(conductors, conductors[1:]):
                     tech.cut_between(below, above)
+                for cut in tech.rules.cuts:
+                    self.assertLessEqual(
+                        set(cut.end_pad_layers), set(tech.connects(cut.name)), cut.name
+                    )
 
     def test_rules_the_layout_code_looks_up(self) -> None:
         for name in _PDKS:

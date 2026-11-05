@@ -389,6 +389,13 @@ message MatchGroup {
     // moderate and precise presets ask for (decided by the user,
     // 2026-10-30).
     NON_MINIMUM_SIZE = 15;
+    // Every finger's channel and every strip's body of every member in one
+    // connected n-well, or every one in none, none across a well's edge:
+    // GF180MCU's MP.13, "Matched pair devices shall have same well
+    // (either both Nwell or both Pwell) underneath", which every preset
+    // asks for, as a condition of any matched pair (decided by the user,
+    // 2026-11-05).
+    SAME_WELL = 16;
   }
   enum Electrical {
     ELECTRICAL_UNSPECIFIED = 0;

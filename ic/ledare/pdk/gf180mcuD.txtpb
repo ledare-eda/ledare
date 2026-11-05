@@ -507,6 +507,11 @@ klayout_layer_properties: "gf180mcuD/libs.tech/klayout/tech/gf180mcu.lyp"
 # the deck's. On D, Metal5 is the 11 kA top metal (MT rules); MetalTop (53/0)
 # and Via5 are for six metals and aren't read.
 layout {
+  # Design manual 5.3 item 2 recommends 10% to 20% above minimum line
+  # and space values where density is not limited. Ledare reads the low
+  # end of that range for G13's lines, rounded up to the 5 nm grid.
+  relaxed_line_width_percent: 10
+  relaxed_line_width_source: "the low end of GF180MCU 5.3 item 2's 10 % to 20 %"
   # CAP_MK, which must cover the top plate of MIM capacitors (MIMTM.7).
   layers {
     name: "cap_mk"
@@ -689,6 +694,7 @@ layout {
     name: "contact"
     below: [ "diff", "tap", "poly" ]
     above: "m1"
+    end_pad_layers: "poly"
     size_nm: 220
     space_nm: 250
   }
@@ -697,6 +703,7 @@ layout {
     name: "via1"
     below: "m1"
     above: "m2"
+    end_pad_layers: [ "m1", "m2" ]
     size_nm: 260
     space_nm: 260
     array_space_nm: 360
@@ -706,6 +713,7 @@ layout {
     name: "via2"
     below: "m2"
     above: "m3"
+    end_pad_layers: [ "m2", "m3" ]
     size_nm: 260
     space_nm: 260
     array_space_nm: 360
@@ -715,6 +723,7 @@ layout {
     name: "via3"
     below: "m3"
     above: "m4"
+    end_pad_layers: [ "m3", "m4" ]
     size_nm: 260
     space_nm: 260
     array_space_nm: 360
@@ -724,6 +733,7 @@ layout {
     name: "via4"
     below: "m4"
     above: "m5"
+    end_pad_layers: [ "m4", "m5" ]
     size_nm: 260
     space_nm: 260
     array_space_nm: 360

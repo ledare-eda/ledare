@@ -59,7 +59,7 @@ from ic.ledare.layout.electromigration.simulation import (
     conditions_of,
     described,
 )
-from ic.ledare.layout.geometry import Rect
+from ic.ledare.layout.geometry import Rect, regions
 from ic.ledare.layout.signoff import high_voltage_wells_report_pb2, pool_measuring
 from ic.ledare.layout.signoff.holding import VOLTS, tolerance
 from ic.ledare.layout.tech import Tech
@@ -97,27 +97,6 @@ class Peak:
     into_s: float
 
 
-def _regions(rects: Sequence[Rect]) -> list[list[int]]:
-    """`rects`' indices grouped by touch, transitively, each group in the
-    order of its first index, the groups in the order of theirs."""
-    parent = list(range(len(rects)))
-
-    def find(i: int) -> int:
-        while parent[i] != i:
-            parent[i] = parent[parent[i]]
-            i = parent[i]
-        return i
-
-    for i, a in enumerate(rects):
-        for j in range(i):
-            if a.touches(rects[j]):
-                parent[find(i)] = find(j)
-    groups: dict[int, list[int]] = {}
-    for i in range(len(rects)):
-        groups.setdefault(find(i), []).append(i)
-    return sorted(groups.values())
-
-
 def wells(cell: Cell, package: circuit_pb2.Package, layer: str) -> list[Well]:
     """The wells of `cell`, the layout of `package`'s top module, on
     `layer`: its touching shapes and its placed cells', flat, each on the
@@ -133,7 +112,7 @@ def wells(cell: Cell, package: circuit_pb2.Package, layer: str) -> list[Well]:
         if shape.layer == TAP and shape.net
     ]
     found: list[Well] = []
-    for group in _regions(rects):
+    for group in regions(rects):
         shapes = tuple(rects[i] for i in group)
         tied = sorted(
             {net for tap, net in taps if any(tap.overlaps(r) for r in shapes)}

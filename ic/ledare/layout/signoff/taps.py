@@ -75,7 +75,7 @@ from typing import Protocol
 import numpy as np
 
 from ic.ledare.layout.cell import Shape
-from ic.ledare.layout.geometry import Rect
+from ic.ledare.layout.geometry import Rect, regions
 from ic.ledare.layout.tech import Tech
 
 # How far, at most, the furthest point's distance is below what `furthest`
@@ -162,23 +162,12 @@ class Distances:
     def __init__(self, drawing: Drawing) -> None:
         self.drawing = drawing
         wells = list(drawing.wells)
-        # The n-wells that touch are one region.
-        parent = list(range(len(wells)))
-
-        def root(i: int) -> int:
-            while parent[i] != i:
-                parent[i] = parent[parent[i]]
-                i = parent[i]
-            return i
-
-        for i, a in enumerate(wells):
-            for j in range(i):
-                if a.touches(wells[j]):
-                    parent[root(i)] = root(j)
+        # The n-wells that touch are one region, by its first shape's index.
         self._groups: dict[int, list[Rect]] = {}
-        for i, well in enumerate(wells):
-            self._groups.setdefault(root(i), []).append(well)
-        self._component = {i: root(i) for i in range(len(wells))}
+        self._component: dict[int, int] = {}
+        for group in regions(wells):
+            self._groups[group[0]] = [wells[i] for i in group]
+            self._component.update({i: group[0] for i in group})
         self._fields: dict[int | None, _Field] = {}
 
     def region(self, rect: Rect) -> int | None:

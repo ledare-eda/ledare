@@ -19,7 +19,9 @@ py_library(
         ":abutment",
         ":cell_py_pb2",
         ":cells",
+        ":fingers",
         ":pinning",
+        ":relaxed_rules",
         ":techniques",
         "//ic/ledare:parameters_py_pb2",
         "//ic/ledare:units",
@@ -29,6 +31,32 @@ py_library(
         "//ic/ledare/pdk",
         "//ic/ledare/schematic",
         "//tools/python:protobuf",
+    ],
+)
+
+py_library(
+    name = "relaxed_rules",
+    srcs = ["relaxed_rules.py"],
+    deps = [
+        ":abutment",
+        ":cells",
+        ":techniques",
+        "//ic/ledare/layout/rows:placement",
+    ],
+)
+
+# G13's widths, outcomes, check and end pads, on gf180mcuD's rules.
+py_test(
+    name = "relaxed_rules_test",
+    size = "small",
+    srcs = ["relaxed_rules_test.py"],
+    deps = [
+        ":cells",
+        ":relaxed_rules",
+        ":techniques",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
     ],
 )
 
@@ -232,6 +260,7 @@ py_test(
         ":gds",
         ":names",
         "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
         "//ic/ledare/pdk:sky130A_descriptor",
         "@pypi//gdstk",
     ],

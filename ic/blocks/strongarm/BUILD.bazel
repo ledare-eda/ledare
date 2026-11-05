@@ -318,8 +318,6 @@ _SINGLE_CUT_DECLINES = {
     },
 }
 
-_INTERIM_DFM2 = "not yet weighed: widening these routes is a layout change awaiting the user's decision; layout_coverage.md, DFM.2"
-
 package(default_visibility = ["//ic/blocks:users"])
 
 _PARAMETERS_FILES = {
@@ -485,10 +483,6 @@ _VOLTAGES = excursions(_EXCURSIONS, "ideal clocks")
 
 _ORIGINAL_GUIDELINES_STRONGARM = {
     "gf180mcuD": {
-        "DFM.2": {
-            "outputs": {"DFM.2_Metal3": 4},
-            "why": _INTERIM_DFM2,
-        },
         "matching": _GUIDELINE_MATCHING["gf180mcuD"],
     },
     "sky130A": {"matching": _GUIDELINE_MATCHING["sky130A"]},
@@ -606,10 +600,6 @@ _FOUR_TRACKS_SINGLE_CUTS = {
 # levels', as below the crossing the two pictures are the same.
 _ORIGINAL_GUIDELINES_STRONGARM_FOUR_TRACKS = {
     "gf180mcuD": {
-        "DFM.2": {
-            "outputs": {"DFM.2_Metal3": 4},
-            "why": _INTERIM_DFM2,
-        },
         "matching": _GUIDELINE_MATCHING["gf180mcuD"],
     },
     "sky130A": {"matching": _GUIDELINE_MATCHING["sky130A"]},

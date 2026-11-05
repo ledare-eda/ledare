@@ -382,7 +382,7 @@ rendered_table_test(
 rendered_table_test(
     name = "transistor_signoff_table_test",
     lines = [
-        "## sky130A guidelines: 6 OK, 3 Unchecked, 1 Not OK",
+        "## sky130A guidelines: 7 OK (1 against Ledare's estimate), 3 Unchecked, 1 Not OK",
         "| Well bias: Unchecked | Ledare's rough estimate declined, as its BUILD.bazel lists: a test of a decline of a check's figure, with $ and \\| in its reason | Ledare's rough estimate, from another PDK's rule, GF180MCU's LU.9 and LU.10, as SkyWater's latch-up rules are under NDA (known_issues, \"Latchup and soft design rules\"); for reliability |",
     ],
     parts = [

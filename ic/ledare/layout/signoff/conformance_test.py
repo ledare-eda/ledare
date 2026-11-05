@@ -16,12 +16,12 @@ layout tests run:
   that it is the hazard that the rule caught;
 - by Ledare's check: the sign-off report must have a finding of the hazard
   that falls short; and so where Ledare estimates what the PDK leaves out,
-  as sky130A's well bias, tap contacts, |V_GB| and matched sizes and
+  as sky130A's well bias, tap contacts, |V_GB| and matched sizes,
   gf180mcuD's forward bias, poly resistors' voltage and contact coverage,
-  a hazard or a figure that an estimate answers being Ledare's check's on
-  that PDK, its fixture falling short against the estimate, as the
-  checks' programs fill the catalogue from it
-  (ic/ledare/pdk/check_estimates.py);
+  and both PDKs' MOS capacitors' gate area, a hazard or a figure that an
+  estimate answers being Ledare's check's on that PDK, its fixture
+  falling short against the estimate, as the checks' programs fill the
+  catalogue from it (ic/ledare/pdk/check_estimates.py);
 - as unchecked: the sign-off report must list it as unchecked, with the
   descriptor's reason.
 
@@ -36,9 +36,9 @@ The sign-off report (`_reports`) is the one that the sign-off checks'
 action writes (main.py): the findings of Ledare's checks, the tap
 distance's since step 5a, the well bias's since 8a, the tap contacts'
 and the contact coverage's since 8b-1, the redundant cuts' since 8b-2,
-the matched cuts' since 8c and the device sizes' since G27 of
-proposals/pdk_rules.md, and the unchecked
-hazards from the PDK's answers alone, so that the unchecked branch holds by
+the matched cuts' since 8c, the device sizes' since G27 of
+proposals/pdk_rules.md and the MOS capacitors' since its G19, and the
+unchecked hazards from the PDK's answers alone, so that the unchecked branch holds by
 construction. A step that builds a check of Ledare's adds it to that
 action, and its hazard's fixture here. The voltage check, which reads no
 layout, holds its own fixture's devices and DC states, each beyond a
@@ -508,6 +508,30 @@ class ConformanceTest(unittest.TestCase):
         )
         self.assertEqual([f for f in report.findings if f.hazard == "matched_cuts"], [])
         self.assertIn("matched_cuts", report.checked)
+
+    def test_the_mos_capacitors_are_the_nmos_s(self) -> None:
+        """The MOS capacitors' fixture falls short by its NMOS, its gate
+        area over the figure, where Ledare's check answers the hazard: on
+        both PDKs, by Ledare's estimate, which the finding names."""
+        _, signoff, _ = self._reports("mos_capacitor_area")
+        found = [f for f in signoff.findings if f.hazard == "mos_capacitor_area"]
+        answer = self.answers.mos_capacitor_area
+        if answer.WhichOneof("answer") != "limits":
+            self.assertEqual(found, [])
+            self.assertIn("mos_capacitor_area", [u.hazard for u in signoff.unchecked])
+            return
+        (finding,) = found
+        self.assertEqual(finding.item, "MOS capacitors")
+        area = (
+            fixtures.MOS_CAPACITOR_FINGERS
+            * fixtures.MOS_CAPACITOR_WIDTH_NM
+            * fixtures.MOS_CAPACITOR_LENGTH_NM
+            / 1e6
+        )
+        self.assertAlmostEqual(finding.value, area, places=6)
+        self.assertEqual(finding.limit, answer.limits.at_most_um2)
+        self.assertGreater(finding.ratio, 1)
+        self.assertEqual(finding.estimate, "estimated_mos_capacitor_area")
 
     def test_each_fixture_is_caught_as_its_hazard_is_answered(self) -> None:
         for hazard in fixtures.FIXTURES:

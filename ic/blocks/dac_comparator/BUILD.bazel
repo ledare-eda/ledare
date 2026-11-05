@@ -3,8 +3,6 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/ledare:ledare.bzl", "ledare_block")
 
-_INTERIM_DFM2 = "not yet weighed: widening these routes is a layout change awaiting the user's decision; layout_coverage.md, DFM.2"
-
 # The comparator's clkb columns end in a via of two cuts across them,
 # whose landings its own routes draw. This cell's pins copy the
 # comparator's, metal and all, and so cover them: a pin must be on metal
@@ -365,10 +363,6 @@ ledare_block(
     generator = "dac_comparator:dac_comparator",
     guideline_declines = {
         "gf180mcuD": {
-            "DFM.2": {
-                "outputs": {"DFM.2_Metal3": 4},
-                "why": _INTERIM_DFM2,
-            },
             "DMF.5": {
                 "outputs": {"DMF.5_Via2_Metal3": 4},
                 "why": _CLKB_LANDINGS,

@@ -86,6 +86,14 @@ lowering refuses a narrower one):
 `d.wire("w", start, end, layer="m1", direction="left", width=380)`; a
 net's wires from `m2` up are made wider together by a width of the net
 (`Design.width`, see [Wire widths](#wire-widths)). A wire
+that starts at the least width may receive GF180MCU's G13 finishing
+width after all the cell's routes and direct shapes are drawn. The
+finishing pass adds metal only on free edges; it does not move the
+wire or its pin. `least_widths(nets=..., layers=..., why=...)` keeps a
+named scope at the least when the circuit needs it. At a route-end cut,
+the same pass adds the PDK's end pad when it fits; a block can state
+`no_end_pads(nets=..., layers=..., why=...)` for a justified exception.
+A PDK without G13's descriptor figure draws its old widths. A wire
 marked `continues=True` continues a tap row's rail, whose pin its start
 is, beyond the rail's end and along it, left or right, as a picture takes
 a rail on to the cell's edge:

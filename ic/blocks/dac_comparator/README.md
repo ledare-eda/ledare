@@ -65,11 +65,10 @@ places it (see "Cells that abut their neighbours" in
   its rails, to this cell's edges, where they are its supplies' pins; each
   array's ground column, at the cell's outer edge, rises to the ground
   rail through a via.
-  On gf180mcuD, each landing puts its two Via1 cuts along the rail.
-  Over the outer cut, an `m1` pad extends to the cell's edge and stands
-  60 nm taller than the rail on each side. Via2 keeps its two cuts
-  along the narrow ground column. This clears the four block-drawn
-  `DMF.5_Via1_Metal1` findings without changing the cell's size.
+  On gf180mcuD, one `Layout.via` call per landing puts its two Via1
+  cuts along the rail and its Via2 cuts along the narrow ground column.
+  The API clamps Via1's position to the cell's edge, and G13 draws its
+  `m1` end pad there where room allows. The cell's size is unchanged.
 * The comparator's `clk`, `outp` and `outn` pins and its two `clkb`
   pins, at its sides (its README, "Dummy switches"), are this cell's,
   each a copy of the comparator's, metal and all, where a parent joins

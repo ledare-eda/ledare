@@ -220,13 +220,15 @@ class ReportTest(unittest.TestCase):
                 "redundant_cuts",
                 "matched_cuts",
                 "device_sizes",
+                "mos_capacitor_area",
             ],
         )
 
     def test_a_check_that_ran_is_checked_whatever_it_found(self) -> None:
         """The inverter's bodies are on its supply and ground: no finding
         of the well bias, but the check ran, on gf180mcuD; by sky130A's
-        answer, unchecked, without Ledare's estimate of it, it didn't."""
+        answer, unchecked, without Ledare's estimate of it, it didn't, nor,
+        without Ledare's estimates, did the MOS capacitors' check."""
         found = main.measure(self.cells, self.block.package, GF180)
         self.assertNotIn("well_bias", [f.hazard for f in found.findings])
         self.assertEqual(
@@ -239,6 +241,7 @@ class ReportTest(unittest.TestCase):
                 "redundant_cuts",
                 "matched_cuts",
                 "device_sizes",
+                "mos_capacitor_area",
             ],
         )
         answers = signoff_pb2.Signoff()

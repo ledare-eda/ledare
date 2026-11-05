@@ -29,6 +29,8 @@ from ic.ledare.layout.layout import (
     auto,
     frame,
     layout,
+    least_widths,
+    no_end_pads,
     parameters_single_cuts,
     row,
     single_cuts,
@@ -750,6 +752,15 @@ class ShapesTest(unittest.TestCase):
         self.layout.add("nwell", Rect(0, 0, 1000, 1000))
         self.assertEqual(len(self.layout.cell.shapes), 1)
 
+    def test_g13_scope_accepts_poly_pads_but_metal_widths_only(self) -> None:
+        self.layout.state(no_end_pads(layers="poly", why="measured gate load"))
+        with self.assertRaisesRegex(LayoutError, "unknown layers poly"):
+            self.layout.state(least_widths(layers="poly", why="measured gate load"))
+        with self.assertRaisesRegex(LayoutError, "unknown nets"):
+            self.layout.state(least_widths("absent", why="measured load"))
+        with self.assertRaisesRegex(LayoutError, "why"):
+            self.layout.state(no_end_pads("a", why=""))
+
     def test_via_draws_a_stack(self) -> None:
         self.layout.via("a", 1000, 2000, "m1", "m3")
         layers = sorted((s.layer, s.net) for s in self.layout.cell.shapes)
@@ -777,6 +788,130 @@ class ShapesTest(unittest.TestCase):
         for layer in ("m1", "m2"):
             self.assertLess(pads[layer].area, tech.area(layer), layer)
         self.assertGreater(pads["m2"].height, pads["m2"].width)
+
+    def test_g13_direct_via_end_pad_uses_existing_rail(self) -> None:
+        for width, opted, pad_expected in (
+            (500, False, True),
+            (500, True, False),
+            (600, False, False),
+        ):
+            netlist = Netlist()
+            netlist.net("p")
+            layout = Layout(netlist.build("cut_rail", [inout("p")]), self.pdk)
+            layout.add("ndmy", Rect(-2000, -2000, 2000, 2000))
+            rail = Rect(-1500, -width // 2, 1500, width // 2)
+            layout.add("m1", rail, "p")
+            layout.pin("p", "m1", Rect(-1500, -width // 2, -1000, width // 2))
+            if opted:
+                layout.state(no_end_pads("p", layers="m1", why="measured load"))
+            layout.via("p", 1200, 0, "m1", "m2", cuts=2, along="x")
+            cell = layout.finish()
+            self.assertTrue(any(s.layer == "via1" for s in cell.shapes))
+            self.assertEqual(
+                any(o.drawn and o.metal == "m1" for o in cell.end_pad_outcomes),
+                pad_expected,
+            )
+            if opted:
+                self.assertTrue(
+                    any(
+                        o.metal == "m1" and o.statement_why == "measured load"
+                        for o in cell.end_pad_outcomes
+                    )
+                )
+
+    def test_g13_finish_records_only_stated_available_width(self) -> None:
+        for opted in (False, True):
+            netlist = Netlist()
+            netlist.net("p")
+            layout = Layout(netlist.build("width_rail", [inout("p")]), self.pdk)
+            layout.add("ndmy", Rect(-2000, -3000, 2000, 3000))
+            line = Rect(-140, -2000, 140, 2000)
+            layout.add("m3", line, "p")
+            layout.pin("p", "m3", Rect(-140, -2000, 140, -1500))
+            if opted:
+                layout.state(least_widths("p", layers="m3", why="measured pin load"))
+            cell = layout.finish()
+            self.assertEqual(len(cell.g13_lines), int(opted))
+            self.assertEqual(
+                any(s.relaxed_strip and s.layer == "m3" for s in cell.shapes),
+                not opted,
+            )
+            if opted:
+                self.assertEqual(cell.g13_lines[0].statement, "least_widths")
+                self.assertEqual(cell.g13_lines[0].why, "measured pin load")
+
+    def test_g13_statements_of_one_kind_cover_each_line_once(self) -> None:
+        self.layout.state(least_widths("a", layers="m3", why="measured load"))
+        with self.assertRaisesRegex(LayoutError, "covers a's lines on m3 too"):
+            self.layout.state(least_widths(layers="m3", why="measured wiring"))
+        with self.assertRaisesRegex(LayoutError, "covers a's lines on m3 too"):
+            self.layout.state(least_widths(("a", "y"), why="measured wiring"))
+        self.layout.state(least_widths("a", layers="m2", why="measured wiring"))
+        self.layout.state(least_widths("y", layers="m3", why="measured wiring"))
+        self.layout.state(no_end_pads("a", layers="m3", why="measured load"))
+        with self.assertRaisesRegex(LayoutError, "covers a's lines on m3 too"):
+            self.layout.state(no_end_pads(why="measured wiring"))
+
+    def test_g13_opt_out_of_a_paired_net_covers_its_mirror_image(self) -> None:
+        layout = Layout(_differential(self.pdk, load=False, pairs=True), self.pdk)
+        with self.assertRaisesRegex(
+            LayoutError, "inp's mirror image inn needs the same opt-out"
+        ):
+            layout.state(least_widths("inp", layers="m3", why="measured load"))
+        with self.assertRaisesRegex(
+            LayoutError, "inn's mirror image inp needs the same opt-out"
+        ):
+            layout.state(no_end_pads("inn", why="measured load"))
+        layout.state(least_widths(("inn", "inp"), layers="m3", why="measured load"))
+        layout.state(
+            no_end_pads("inp", why="measured load"),
+            no_end_pads("inn", why="measured load"),
+        )
+
+    def test_g13_pads_no_contact_on_m1_and_judges_each_cut_once(self) -> None:
+        """The inverter's source and drain straps land on their contacts
+        on m1, which DMF.5 doesn't read: no pad there. Each cut's end is
+        judged once, however often the pad loop reads the cuts again."""
+        layout = Layout(inverter(units.um(1), self.pdk), self.pdk)
+        inverter_case.draw_inverter(layout)
+        cell = layout.finish()
+        self.assertTrue(cell.end_pad_outcomes)
+        self.assertFalse(
+            [
+                o
+                for o in cell.end_pad_outcomes
+                if o.cut.layer == "contact" and o.metal != "poly"
+            ]
+        )
+        judged = [(o.cut, o.metal) for o in cell.end_pad_outcomes]
+        self.assertEqual(len(judged), len(set(judged)))
+
+    def test_g13_keeps_other_nets_off_gates_that_ask_for_no_unrelated_metal(
+        self,
+    ) -> None:
+        """M1 and M2, matched precisely, ask for no unrelated metal over
+        their gates: G13 adds none but their terminals' nets' there. M3 and
+        M4, matched moderately, and M0, in no group, keep nothing off."""
+        rows = testing.rows_of("M3 | M4\nM1 | M2\nM0 | M0\ntap vss", sd="up")
+        layout = Layout(
+            _differential(
+                self.pdk, load=True, pairs=False, mirrored=True, grouped=True
+            ),
+            self.pdk,
+        )
+        layout.place_rows(*rows)
+        kept = layout._unrelated_metal_gates()
+        self.assertEqual(
+            sorted({tuple(sorted(gate.nets)) for gate in kept}),
+            [("inn", "t", "vss", "y"), ("inp", "t", "vss", "x")],
+        )
+        self.assertEqual(len(kept), 4)
+        plain = Layout(
+            _differential(self.pdk, load=True, pairs=False, mirrored=True),
+            self.pdk,
+        )
+        plain.place_rows(*rows)
+        self.assertEqual(plain._unrelated_metal_gates(), [])
 
     def test_substrate_tap(self) -> None:
         rail = self.layout.substrate_tap("vss", 0, 2000, 500)
@@ -836,6 +971,36 @@ class CutsTest(unittest.TestCase):
         self.layout.via("a", 1000, 2000, "m1", "m3")
         for layer in ("via1", "via2"):
             self.assertEqual(len(self.cuts(self.layout, layer)), 1, layer)
+
+    def test_a_via_with_axes_by_cut(self) -> None:
+        """A mapping of the stack's cuts to axes, the rest along x; one cut
+        needs none, and an empty cell has no box to keep a row within."""
+        layout = Layout(inverter(units.um(1), self.pdk), self.pdk)
+        layout.via("a", 0, 0, "m1", "m3", along={})
+        self.assertEqual(len(self.cuts(layout, "via1")), 1)
+        layout = Layout(inverter(units.um(1), self.pdk), self.pdk)
+        layout.via("a", 0, 0, "m1", "m3", cuts=2, along={"via2": "y"})
+        first, second = self.cuts(layout, "via1")
+        self.assertEqual(first.cy, second.cy)
+        first, second = self.cuts(layout, "via2")
+        self.assertEqual(first.cx, second.cx)
+        with self.assertRaisesRegex(LayoutError, "no cut in this via stack"):
+            layout.via("a", 0, 0, "m1", "m2", cuts=2, along={"via2": "y"})
+
+    def test_a_via_with_axes_by_cut_keeps_its_rows_within_the_cell(self) -> None:
+        """At a rail's end, each row of cuts moves in, along x and along
+        y, until its pads' region meets the cell's edge, the rail's."""
+        for x, y, along in (
+            (1900, 0, {"via1": "x", "via2": "y"}),
+            (0, 400, {"via1": "y", "via2": "y"}),
+        ):
+            with self.subTest(x=x, y=y):
+                layout = Layout(inverter(units.um(1), self.pdk), self.pdk)
+                box = Rect(-2000, -600, 2000, 600)
+                layout.add("m1", box, "a")
+                layout.via("a", x, y, "m1", "m3", cuts=2, along=along)
+                for shape in layout.cell.shapes:
+                    self.assertTrue(box.contains(shape.rect), shape)
 
     def test_a_via_draws_its_cuts_in_a_row_along_x_unless_given(self) -> None:
         grid = self.layout.tech.grid

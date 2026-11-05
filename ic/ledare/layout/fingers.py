@@ -41,7 +41,7 @@ from typing import Literal
 
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout.cell import Cell, Shape
-from ic.ledare.layout.geometry import Rect
+from ic.ledare.layout.geometry import Rect, Region, Within
 
 # Which way a gate runs over its channel: "y" for a gate along y (as rows
 # draw every gate), with the source and drain left and right of it; "x" for
@@ -106,8 +106,13 @@ class Finger:
     # its length, both ways, as far as diffusion as wide as the channel
     # goes on.
     diffusion: Rect
-    # Whether the channel is in an n-well.
-    well: bool
+    # How the channel lies against the n-wells: in them, out of them, or
+    # across an edge of one.
+    well: Within
+    # The connected n-well that holds the channel, the n-well shapes that
+    # touch, by the index of its first among the cell's (`Region`); None
+    # where it lies in none.
+    region: int | None
     # The pieces of the n-wells' outline within WELL_REACH_NM of the
     # channel, nearest first: of the well that it is in, or of those
     # beside it.
@@ -160,7 +165,7 @@ def fingers(cell: Cell, package: circuit_pb2.Package) -> list[Finger]:
     flat = list(cell.flat())
     diffusion = [s.rect for _, s in flat if s.layer == "diff"]
     outline = edges(s.rect for _, s in flat if s.layer == "nwell")
-    wells = [s.rect for _, s in flat if s.layer == "nwell"]
+    wells = Region(s.rect for _, s in flat if s.layer == "nwell")
     by_path: dict[str, list[Shape]] = defaultdict(list)
     for path, shape in flat:
         by_path[path].append(shape)
@@ -193,8 +198,9 @@ def fingers(cell: Cell, package: circuit_pb2.Package) -> list[Finger]:
                 continue
             device, direction, source = recognised
             run = _run(channel, direction, diffusion)
-            within = [e for e in outline if e.distance(channel) <= WELL_REACH_NM]
-            within.sort(key=lambda e: (e.distance(channel), e.x0, e.y0, e.x1, e.y1))
+            well, region = wells.lying(channel)
+            nearby = [e for e in outline if e.distance(channel) <= WELL_REACH_NM]
+            nearby.sort(key=lambda e: (e.distance(channel), e.x0, e.y0, e.x1, e.y1))
             own.append(
                 Finger(
                     path=path,
@@ -204,8 +210,9 @@ def fingers(cell: Cell, package: circuit_pb2.Package) -> list[Finger]:
                     direction=direction,
                     source=source,
                     diffusion=run,
-                    well=any(_inside(channel, well) for well in wells),
-                    wells=tuple(within),
+                    well=well,
+                    region=region,
+                    wells=tuple(nearby),
                     dummy=device in dummies,
                 )
             )
@@ -458,10 +465,3 @@ def edges(rects: Iterable[Rect]) -> list[Edge]:
                 else:
                     out.append(Edge(start, at, end, at))
     return out
-
-
-def _inside(channel: Rect, well: Rect) -> bool:
-    """Whether the centre of `channel` is in `well`."""
-    x = (channel.x0 + channel.x1) / 2
-    y = (channel.y0 + channel.y1) / 2
-    return well.x0 <= x <= well.x1 and well.y0 <= y <= well.y1

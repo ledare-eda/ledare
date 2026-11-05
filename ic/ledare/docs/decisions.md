@@ -13,7 +13,7 @@ where.
 | [specs.md](decisions/specs.md) | Requirements, expectations, costs, statistics, gradients, the simulations that a target leaves out, sweeps and qualification tables |
 | [pdks_and_tools.md](decisions/pdks_and_tools.md) | PDK descriptors, corners, conformance, each PDK's answers to what sign-off checks, and hermetic tools |
 | [layout_library.md](decisions/layout_library.md) | Cells, passives, hierarchy, pins, composition, GDS and golden tests |
-| [verification.md](decisions/verification.md) | DRC, LVS, extraction, post-layout specs, the symmetry, matching and electromigration tests, the voltage, resistor current, poly and high-voltage wells' checks, floating conductors, the sign-off report and table, the tap distance, the well bias, the device sizes, the tap contacts, the contact coverage, the redundant cuts and the matched cuts |
+| [verification.md](decisions/verification.md) | DRC, LVS, extraction, post-layout specs, the symmetry, matching and electromigration tests, the voltage, resistor current, poly and high-voltage wells' checks, floating conductors, the sign-off report and table, the tap distance, the well bias, the device sizes, the tap contacts, the contact coverage, the redundant cuts, the matched cuts and the MOS capacitors' gate area |
 | [authored_routing.md](decisions/authored_routing.md) | Authored routing, native row and frame placement, the lowering and routing pictures |
 | [rows.md](decisions/rows.md) | The rows' placement: row and tap declarations, fingers, mirrored rows and the schematic's pairs, taps, dummies |
 | [blocks.md](decisions/blocks.md) | Rules every block follows, its targets and build macros ("All blocks"), then each block's design decisions |
@@ -236,8 +236,10 @@ still needs to hold or except.
 basis, in a file of its own per PDK, each estimate with its basis and how
 firm it is: on by default, declined or overridden by a block one at a time
 with a reason, and named in every result that rests on one. A PDK's own
-figure always wins; an estimate loosens no figure that Ledare holds, and
-never changes what a layout draws.** The file is
+figure always wins; an estimate loosens no figure that Ledare holds or
+changes what a layout draws.** A drawing may use Ledare's stated reading
+of a figure that the PDK itself publishes, as G13 uses GF180MCU's 5.3
+item 2 (decisions/pdks_and_tools.md, "Estimates"). The file is
 `ic/ledare/pdk/<pdk>_estimates.txtpb`, beside the PDK's descriptor and
 sign-off file, which hold the PDK's answers alone; each estimate is a
 binary of its own, which a program names to load, and its messages are

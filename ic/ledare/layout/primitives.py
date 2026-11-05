@@ -120,6 +120,7 @@ def via(
     landed: Collection[str] = (),
     regions: Mapping[str, Rect] | None = None,
     around: Mapping[str, Mapping[str, int]] | None = None,
+    centers: Mapping[str, tuple[int, int]] | None = None,
 ) -> list[Shape]:
     """A stack of cuts at (x, y) from conductor `bottom` up to `top`, with a
     pad on every conductor from `bottom` to `top`. If `bottom` is diffusion
@@ -142,14 +143,15 @@ def via(
     cuts_: list[Shape] = []
     pads: dict[str, Rect] = {}
     for cut in tech.stack(bottom, top):
+        cx, cy = (centers or {}).get(cut.name, (x, y))
         size = cut.size_nm
         below = bottom if bottom in cut.below else cut.below[0]
         layers = [layer for layer in (below, cut.above) if layer in tech.conductors]
         region = (regions or {}).get(cut.name)
-        squares = [Shape(cut.name, Rect.centered(x, y, size, size), net)]
+        squares = [Shape(cut.name, Rect.centered(cx, cy, size, size), net)]
         if region is not None:
             inset = array_inset(tech, cut.name, layers, (around or {}).get(cut.name))
-            inner = region.moved(x, y).grown(-inset)
+            inner = region.moved(cx, cy).grown(-inset)
             if inner.width >= size and inner.height >= size:
                 squares = cuts(tech, cut.name, inner, net)
         cuts_ += squares

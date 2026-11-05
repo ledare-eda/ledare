@@ -251,6 +251,15 @@ device_sizes {
     }
   }
 }
+# Ledare's check holds a block's MOSFETs wired as capacitors, their gate
+# area together, against its estimate of a figure, GF180MCU's guideline's
+# (sky130A_estimates.txtpb; ic/ledare/layout/signoff/mos_capacitors.py).
+mos_capacitor_area {
+  unchecked {
+    reason: "SkyWater gives no guideline on a MOS capacitor's gate area, nor "
+            "a defect density of its gate oxide"
+  }
+}
 aging {
   unchecked {
     reason: "SkyWater gives no figure for hot carriers, BTI or TDDB, and its "

@@ -106,23 +106,23 @@ condition and the figure at which each is worst, so a sweep of a supply's
 width shows what each width buys.
 
 `signoff` and `volts` count what the block's sign-off tests would find
-([proposals/done/signoff.md](proposals/done/signoff.md)), in two columns, as
-there are two kinds of test. `signoff` is the checks of the variant's cell and
-circuit, as `:<block>_<pdk>_signoff` holds them: the tap distance, the
-well bias, the device sizes, the tap contacts, the contact coverage, the
-redundant cuts and the matched cuts. `volts` is the checks that read the
-electromigration check's simulations beside it, as
-`:<block>_<pdk>_voltages`, `_resistor_currents`,
+([proposals/done/signoff.md](proposals/done/signoff.md)), in two columns,
+as there are two kinds of test. `signoff` is the checks of the variant's
+cell and circuit, as `:<block>_<pdk>_signoff` holds them: the tap
+distance, the well bias, the device sizes, the tap contacts, the contact
+coverage, the redundant cuts, the matched cuts and the MOS capacitors'
+gate area. `volts` is the checks that read the electromigration check's
+simulations beside it, as `:<block>_<pdk>_voltages`, `_resistor_currents`,
 `_preferred_resistor_currents`, `_poly_currents`, `_narrow_poly` and
 `_high_voltage_wells` hold them, at every condition that `em` simulates:
 each device's terminals against the PDK's voltage figures, and each well
 on a net above the PDK's voltage under its marker, at every DC state and
-over every activity's period, each resistor's current per µm of its
-width at the DC states, against the PDK's figure and against the current
-that it prefers, a guideline (its peak over an activity's period is
-reported, unchecked, and not counted), and each run of poly's current per
-µm of its width at the DC states, against the PDK's figure, and its width
-where its DC drop is critical, against a guideline's. Each is `ok`, or how many
+over every activity's period, each resistor's current per µm of its width
+at the DC states, against the PDK's figure and against the current that it
+prefers, a guideline (its peak over an activity's period is reported,
+unchecked, and not counted), and each run of poly's current per µm of its
+width at the DC states, against the PDK's figure, and its width where its
+DC drop is critical, against a guideline's. Each is `ok`, or how many
 shortfalls its checks find, as the block's `known_violations` keys them,
 with those that it lists (a sweep doesn't read them), as `em` counts its
 own: a hazard's item, `tap_distance: M3`; a node and the cause that put
@@ -130,16 +130,15 @@ the voltages of devices on it over their figures, `y: overshoot`, as a
 block lists them, or an item that no node puts there, `core: supply`; a
 resistor; a net. `volts` holds the voltages to the block's own figure for
 a class's transients where its BUILD.bazel gives one
-(`transient_figures`), as its voltage test does, so that an item within
-it counts nothing, and to Ledare's estimates whatever the block declines
-or overrides of them. It is `-` if nothing was measured: no check ran, as
-the PDK answers each unchecked (which the sign-off table doesn't list),
-or, for `volts`, a spec that declares no DC state and no activity, which
-the sign-off table rates Unchecked; and `error` if a check couldn't
-measure, which `report.txtpb` explains (a use that states no lifetime,
-say). The inverter on gf180mcuD, at its parameters and at 1.5 times its
-widths, with `tests: "test_delay"` and `tests: "test_area"` (about 11 s at
-`--jobs=1`):
+(`transient_figures`), as its voltage test does, so that an item within it
+counts nothing, and to Ledare's estimates whatever the block declines or
+overrides of them. It is `-` if nothing was measured: no check ran, as the
+PDK answers each unchecked (which the sign-off table doesn't list), or,
+for `volts`, a spec that declares no DC state and no activity, which the
+sign-off table rates Unchecked; and `error` if a check couldn't measure,
+which `report.txtpb` explains (a use that states no lifetime, say). The
+inverter on gf180mcuD, at its parameters and at 1.5 times its widths, with
+`tests: "test_delay"` and `tests: "test_area"` (about 11 s at `--jobs=1`):
 
 ```
 variant  size µm  DRC  LVS  sym  match  em  signoff  volts  area                 delay            energy         energy_budget
@@ -210,19 +209,21 @@ A sweep file is a textproto of `ledare.Sweep`
   no GDS, DRC, LVS, extraction or post-layout spec tests. A spec that
   measures the layout (`Spec.layout_size`) still draws it, so its area
   limit is checked. Of the sign-off checks, it runs those that need no
-  layout: in `signoff` the well bias and the device sizes, which read the
-  circuit (on sky130A, which answers the well bias unchecked, `signoff`
-  counts its shortfalls against Ledare's rough estimate of it, which the
-  legend names), and in `volts` all but the high-voltage wells and the
-  poly checks, which read the drawn cell. So a screening
-  sweep of sizes and bias meets the voltage figures before any layout, but
-  it simulates for them what `em` would, the DC states and activities at
-  every MOSFET corner with every passive corner and each supply of the
-  use, as it runs no `em`: 15 more sessions a variant of the inverter, 20
-  where there were 5, which took it from 0.3 to about 1.3 s a variant on
-  gf180mcuD and from 2.3 s to between 7 and 9.5 s on sky130A, by the
-  machine's load; a block with more DC states or activities pays what they
-  cost `em` (see [Running](#running)).
+  layout: in `signoff` the well bias, the device sizes and the MOS
+  capacitors' gate area, which read the circuit (on sky130A, which answers
+  the well bias unchecked, `signoff` counts its shortfalls against
+  Ledare's rough estimate of it, which the legend names; the MOS
+  capacitors' gate area against Ledare's rough estimate on both PDKs,
+  without the dummies that only a layout draws), and in `volts` all but
+  the high-voltage wells and the poly checks, which read the drawn cell.
+  So a screening sweep of sizes and bias meets the voltage figures before
+  any layout, but it simulates for them what `em` would, the DC states and
+  activities at every MOSFET corner with every passive corner and each
+  supply of the use, as it runs no `em`: 15 more sessions a variant of the
+  inverter, 20 where there were 5, which took it from 0.3 to about 1.3 s a
+  variant on gf180mcuD and from 2.3 s to between 7 and 9.5 s on sky130A,
+  by the machine's load; a block with more DC states or activities pays
+  what they cost `em` (see [Running](#running)).
 * `declined_estimates` and `estimate_overrides`: Ledare's estimates of
   what the PDK doesn't publish that every variant declines, by name, and
   the sweep's own figures in place of others', by name, in each one's unit

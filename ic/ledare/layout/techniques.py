@@ -196,6 +196,49 @@ class SingleCuts:
         return f"single_cuts({_side_text(self.nets)}{at}, why={self.why!r})"
 
 
+@dataclass(frozen=True)
+class LeastWidths:
+    """Nets and metal layers that retain minimum line widths for `why`."""
+
+    nets: tuple[str, ...]
+    layers: tuple[str, ...]
+    why: str
+
+    def __str__(self) -> str:
+        parts = []
+        if self.nets:
+            parts.append(f"nets={_side_text(self.nets)}")
+        if self.layers:
+            parts.append(f"layers={_side_text(self.layers)}")
+        parts.append(f"why={self.why!r}")
+        return "least_widths(" + ", ".join(parts) + ")"
+
+
+@dataclass(frozen=True)
+class NoEndPads:
+    """Nets and metal layers whose route ends omit extra pads for `why`."""
+
+    nets: tuple[str, ...]
+    layers: tuple[str, ...]
+    why: str
+
+    def __str__(self) -> str:
+        parts = []
+        if self.nets:
+            parts.append(f"nets={_side_text(self.nets)}")
+        if self.layers:
+            parts.append(f"layers={_side_text(self.layers)}")
+        parts.append(f"why={self.why!r}")
+        return "no_end_pads(" + ", ".join(parts) + ")"
+
+
+def relaxation_scope(
+    nets: str | Sequence[str], layers: str | Sequence[str]
+) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """Normalize an opt-out's net and layer scope; empty means all."""
+    return _side(nets), _side(layers)
+
+
 def single_cut_nets(
     nets: str | Sequence[str], why: str, at: str | Sequence[str] = ()
 ) -> SingleCuts:
@@ -323,7 +366,16 @@ def least_spacing(tech: Tech, layer: str, times: int) -> int:
 
 # What authored routing on native rows states with `Layout.state`, and a
 # block's nets that keep single cuts, which it may state without rows.
-Stated = Shielded | Cleared | Spaced | Widened | SameMetal | SingleCuts
+Stated = (
+    Shielded
+    | Cleared
+    | Spaced
+    | Widened
+    | SameMetal
+    | SingleCuts
+    | LeastWidths
+    | NoEndPads
+)
 
 
 def spacing_problem(a: Sequence[str], b: Sequence[str], times: object) -> str:
@@ -376,6 +428,17 @@ def stated_problem(statement: Stated) -> str:
         twice = sorted({v for v in statement.at if statement.at.count(v) > 1})
         if twice:
             return f"{statement}: names {' and '.join(twice)} twice"
+        return ""
+    if isinstance(statement, (LeastWidths, NoEndPads)):
+        if not isinstance(statement.why, str) or not statement.why.strip():
+            return f"{statement}: say why the block keeps this minimum rule"
+        if any(not isinstance(n, str) or not n.strip() for n in statement.nets):
+            return f"{statement}: name valid nets"
+        if any(
+            not isinstance(layer, str) or not layer.strip()
+            for layer in statement.layers
+        ):
+            return f"{statement}: name valid metal layers"
         return ""
     if isinstance(statement, Shielded):
         for what, net in (
@@ -938,7 +1001,11 @@ def narrow_wires(
         upper = sized_layers(tech, statement)
         for net in statement.nets:
             on = {
-                layer: [s.rect for s in shapes if s.layer == layer and s.net == net]
+                layer: [
+                    s.rect
+                    for s in shapes
+                    if s.layer == layer and s.net == net and not s.relaxed_strip
+                ]
                 for layer in upper
             }
             cuts = {

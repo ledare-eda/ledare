@@ -227,8 +227,12 @@ class ReportTest(unittest.TestCase):
             ["tap_distance", "tap_contacts", "matched_cuts"],
         )
         # The contact coverage, which reads no fingers, ran, against Ledare's
-        # estimate.
-        self.assertEqual([e.hazard for e in found.estimated], ["contact_coverage"])
+        # estimate, and the MOS capacitors', whose check reads the circuit,
+        # which has none.
+        self.assertEqual(
+            [e.hazard for e in found.estimated],
+            ["contact_coverage", "mos_capacitor_area"],
+        )
         self.assertEqual(len({e.reason for e in found.errors}), 1)
         for hazard in ("tap_distance", "tap_contacts", "matched_cuts"):
             self.assertNotIn(hazard, found.checked)

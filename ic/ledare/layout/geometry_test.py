@@ -5,7 +5,16 @@ from __future__ import annotations
 import itertools
 import unittest
 
-from ic.ledare.layout.geometry import Rect, Transform, covered, joined, union_area
+from ic.ledare.layout.geometry import (
+    Rect,
+    Region,
+    Transform,
+    covered,
+    joined,
+    regions,
+    union_area,
+    within,
+)
 
 _ORIENTATIONS = [
     (rotation, mirror) for mirror in (False, True) for rotation in (0, 90, 180, 270)
@@ -128,6 +137,43 @@ class ConductorTest(unittest.TestCase):
         self.assertTrue(covered(rect, [Rect(0, 0, 60, 100), Rect(50, 0, 100, 100)]))
         self.assertFalse(covered(rect, [Rect(0, 0, 60, 100), Rect(70, 0, 100, 100)]))
         self.assertFalse(covered(rect, []))
+
+    def test_within_a_region(self) -> None:
+        """A rectangle lies in a region that covers it, however fractured;
+        out of one that it only touches; across one that covers a part."""
+        rect = Rect(0, 0, 100, 100)
+        self.assertEqual(within(rect, [Rect(-10, -10, 110, 110)]), "in")
+        self.assertEqual(
+            within(rect, [Rect(-10, -10, 50, 110), Rect(50, -10, 110, 110)]), "in"
+        )
+        self.assertEqual(within(rect, [Rect(100, 0, 200, 100)]), "out")
+        self.assertEqual(within(rect, []), "out")
+        self.assertEqual(within(rect, [Rect(50, -10, 110, 110)]), "across")
+        self.assertEqual(
+            within(rect, [Rect(-10, -10, 40, 110), Rect(60, -10, 110, 110)]), "across"
+        )
+
+    def test_regions_join_what_touches(self) -> None:
+        """Rectangles that overlap or share a stretch of edge join, through
+        others too; a corner alone or a gap doesn't."""
+        rects = [
+            Rect(0, 0, 10, 10),
+            Rect(20, 0, 30, 10),
+            Rect(10, 0, 20, 5),
+            Rect(30, 10, 40, 20),
+            Rect(50, 0, 60, 10),
+        ]
+        self.assertEqual(regions(rects), [[0, 1, 2], [3], [4]])
+
+    def test_the_part_of_a_region_that_holds_a_rectangle(self) -> None:
+        wells = Region(
+            [Rect(0, 0, 50, 100), Rect(50, 0, 100, 100), Rect(200, 0, 300, 100)]
+        )
+        self.assertEqual(wells.lying(Rect(40, 10, 60, 20)), ("in", 0))
+        self.assertEqual(wells.lying(Rect(60, 10, 70, 20)), ("in", 0))
+        self.assertEqual(wells.lying(Rect(210, 10, 220, 20)), ("in", 2))
+        self.assertEqual(wells.lying(Rect(90, 10, 210, 20)), ("across", None))
+        self.assertEqual(wells.lying(Rect(120, 10, 130, 20)), ("out", None))
 
     def test_filled_facing_gap_is_a_join_but_unfilled_notch_is_not(self) -> None:
         arm = Rect(0, 0, 1000, 200)

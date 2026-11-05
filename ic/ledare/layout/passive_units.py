@@ -31,14 +31,11 @@ from typing import Literal
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import passive_shapes
 from ic.ledare.layout.cell import Cell, Shape
-from ic.ledare.layout.geometry import Rect, covered
+from ic.ledare.layout.geometry import Rect, Region, Within
 from ic.ledare.layout.passive_shapes import Direction, Side
 from ic.ledare.pdk import pdk_pb2
 
 Kind = Literal["resistor", "capacitor"]
-# Where a unit's body is against the n-wells: wholly in them, wholly out
-# of them, or across an edge of one.
-Well = Literal["in", "out", "across"]
 
 
 class UnitError(ValueError):
@@ -82,7 +79,12 @@ class Unit:
     # The layer of a strip's heads, the conductor that it is made of, as
     # its resistor layout draws it; "" for a plate.
     head: str
-    well: Well
+    # How its body lies against the n-wells: in them, out of them, or
+    # across an edge of one.
+    well: Within
+    # The connected n-well that holds its body, by the index of its first
+    # shape among the cell's (`Region`); None where it lies in none.
+    region: int | None
     # The conductors that lie over it: every one over a strip (None); those
     # above a plate, bottom up.
     over: tuple[str, ...] | None
@@ -117,7 +119,7 @@ def units(
     of a cell whose units there are other than its multipliers."""
     modules = {module.name: module for module in package.modules}
     flat = list(cell.flat())
-    wells = [s.rect for _, s in flat if s.layer == "nwell"]
+    wells = Region(s.rect for _, s in flat if s.layer == "nwell")
     by_path: dict[str, list[Shape]] = defaultdict(list)
     for path, shape in flat:
         by_path[path].append(shape)
@@ -197,7 +199,7 @@ def units(
                     a_side,
                     contacts,
                     shapes[strip.start[0]].layer,
-                    _well(body, wells),
+                    *wells.lying(body),
                     None,
                     r.a == r.b,
                 )
@@ -237,7 +239,7 @@ def units(
                     None,
                     (),
                     "",
-                    _well(top.rect, wells),
+                    *wells.lying(top.rect),
                     above.get(top.layer, ()),
                     capacitors[name].a == capacitors[name].b,
                 )
@@ -328,15 +330,6 @@ def _device(
         return f"{between} is {names}, none of them of its size"
     # Dummies of one net and one size are a pool, which its first stands for.
     return (pools.get(sized[0], sized[0]),)
-
-
-def _well(body: Rect, wells: Sequence[Rect]) -> Well:
-    """Whether `body` is wholly in the n-wells, wholly out of them, or
-    across an edge of one."""
-    near = [w for w in wells if w.overlaps(body)]
-    if not near:
-        return "out"
-    return "in" if covered(body, near) else "across"
 
 
 def _above(rules: pdk_pb2.LayoutRules) -> dict[str, tuple[str, ...]]:

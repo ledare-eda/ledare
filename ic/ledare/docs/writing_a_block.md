@@ -1259,9 +1259,12 @@ cause, `fn: overshoot`, `X1:mid: PMOS forward bias`, or, where no node
 does, a device and a quantity, `M3: V_GS`, or a class and its supply,
 `core: supply`, `resistor_currents` and `preferred_resistor_currents`, a
 resistor, `R1`, `poly_currents` and `narrow_poly`, a net whose poly
-falls short, `vdd`, and `matched_cuts`, a matched device and a cut's layer
+falls short, `vdd`, `matched_cuts`, a matched device and a cut's layer
 whose metal falls short of the PDK's figure on some side, `M1: contact`,
-which the sign-off test reads, which hold a figure; of which
+and `mos_capacitor_area`, its one item, `MOS capacitors`, the block's
+MOSFETs wired as capacitors, whose gate area together exceeds the
+figure, the last two of which the sign-off test reads, which hold a
+figure; of which
 `electromigration`, `voltages`, `resistor_currents`,
 `preferred_resistor_currents`, `poly_currents`, `narrow_poly`,
 `high_voltage_wells` and `drops` can be unchecked.

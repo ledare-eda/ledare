@@ -62,11 +62,6 @@ py_proto_library(
     deps = [":sized_proto"],
 )
 
-_ORIGINAL_GUIDELINES_SIZED = {"gf180mcuD": {"DFM.2": {
-    "outputs": {"DFM.2_Metal3": 2},
-    "why": "not yet weighed: widening these routes is a layout change awaiting the user's decision; layout_coverage.md, DFM.2",
-}}}
-
 ledare_block(
     name = "sized",
     srcs = [
@@ -74,14 +69,7 @@ ledare_block(
         "sized_spec.py",
     ],
     generator = "sized:sized",
-    guideline_declines = {
-        pdk: _ORIGINAL_GUIDELINES_SIZED.get(pdk, {}) | _SINGLE_CUT_DECLINES["sized"].get(pdk, {})
-        for pdk in [
-            "gf180mcuD",
-            "sky130A",
-        ]
-        if pdk in _ORIGINAL_GUIDELINES_SIZED or pdk in _SINGLE_CUT_DECLINES["sized"]
-    },
+    guideline_declines = _SINGLE_CUT_DECLINES["sized"],
     layout = "sized:sized_layout",
     parameters_files = {"gf180mcuD": "parameters/gf180mcuD.txtpb"},
     requirements_files = {"gf180mcuD": "requirements/gf180mcuD.txtpb"},
@@ -107,23 +95,11 @@ ledare_block(
 
 # In the block's own package, a variant may set any parameter, here the
 # length, which the block doesn't expose, and states its own schedule,
-# which replaces the block's.
-_ORIGINAL_GUIDELINES_SIZED_LONG = {"gf180mcuD": {"DFM.2": {
-    "outputs": {"DFM.2_Metal3": 2},
-    "why": "not yet weighed: widening these routes is a layout change awaiting the user's decision; layout_coverage.md, DFM.2",
-}}}
-
+# whose planning batches are then Ledare's default, not the block's.
 ledare_variant(
     name = "sized_long",
     block = ":sized",
-    guideline_declines = {
-        pdk: _ORIGINAL_GUIDELINES_SIZED_LONG.get(pdk, {}) | _SINGLE_CUT_DECLINES["sized_long"].get(pdk, {})
-        for pdk in [
-            "gf180mcuD",
-            "sky130A",
-        ]
-        if pdk in _ORIGINAL_GUIDELINES_SIZED_LONG or pdk in _SINGLE_CUT_DECLINES["sized_long"]
-    },
+    guideline_declines = _SINGLE_CUT_DECLINES["sized_long"],
     parameters = {"gf180mcuD": {"l": {"um": 1}}},
     simulations = simulation_schedule(stages = 2),
     unchecked = {
@@ -524,7 +500,7 @@ rendered_table_test(
 rendered_table_test(
     name = "sized_signoff_table_test",
     parts = [
-        "| Metal routing width and spacing: Not OK | 2 findings; interim acceptance pending the user's decision: not yet weighed: widening these routes is a layout change awaiting the user's decision; layout_coverage.md, DFM.2; at DFM.2_Metal3: ",
+        "| Redundant cuts: Not OK | Every other connection holds two cuts. Accepts `s: via1` (1) and `s: via2` (1): the lowering finds no room for a second cut at its vias | ",
     ],
     path = "ic/ledare/variant_test/sized_signoff.md",
     table = ":sized_signoff_table_launcher",

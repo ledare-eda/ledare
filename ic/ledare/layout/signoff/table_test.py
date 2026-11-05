@@ -47,6 +47,8 @@ _TARGET = "//ic/blocks/toy:toy_signoff_table"
 _DECLARED = ["the DC state midway"]
 _CONDITIONS = "tt, 90 °C, vdd 1.62, 1.8 and 1.949 V"
 _NO_ACTIVITY = "biased at DC"
+# What a descriptor's relaxed width reads, as the G13 line names it.
+_G13_SOURCE = "the low end of a range"
 _UNFINISHING = frozenset({"antenna", "drc", "postlayout", "tap_distance"})
 # What sky130A's matching line says of the non-minimum size, which it
 # answers unchecked.
@@ -174,6 +176,7 @@ def _reports() -> table.Reports:
                 "redundant_cuts",
                 "matched_cuts",
                 "device_sizes",
+                "mos_capacitor_area",
             ],
         ),
         matching=verification_pb2.MatchingReport(
@@ -358,10 +361,13 @@ def _estimated_reports() -> table.Reports:
             "redundant_cuts",
             "matched_cuts",
             "device_sizes",
+            "mos_capacitor_area",
         ]
     )
     signoff.estimated.extend(
-        _words("estimated_well_bias", 4) + _words("estimated_tap_contacts", 2)
+        _words("estimated_well_bias", 4)
+        + _words("estimated_tap_contacts", 2)
+        + _words("estimated_mos_capacitor_area", 0)
     )
     voltages = reports.voltages
     assert voltages is not None
@@ -589,6 +595,36 @@ class LinesTest(unittest.TestCase):
         cuts = line("redundant_cuts", answers.redundant_cuts)
         self.assertEqual(cuts.result, "None falls short")
 
+    def test_the_mos_capacitors_line_names_their_area(self) -> None:
+        """The MOS capacitors' line, by its title: where the circuit has no
+        MOSFET wired as a capacitor, its finding is none, which it says; and
+        their gate area against Ledare's figure in µm², by its one item."""
+        answer = table.answers_of(pdk_lib.load("gf180mcuD")).mos_capacitor_area
+        found = report_pb2.SignoffReport(
+            cell="toy", pdk="gf180mcuD", checked=["mos_capacitor_area"]
+        )
+        none = table.signoff_line(
+            "mos_capacitor_area", answer, found, table.Listed((), (), _UNFINISHING)
+        )
+        self.assertEqual(
+            (none.check, none.result, none.status),
+            ("MOS capacitors' gate area", "No MOSFET wired as a capacitor", table.OK),
+        )
+        found.findings.add(
+            hazard="mos_capacitor_area",
+            item="MOS capacitors",
+            value=11_000,
+            limit=10_000,
+            ratio=1.1,
+            unit="um^2",
+        )
+        known = ("mos_capacitor_area|MOS capacitors|1.2|a test's",)
+        short = table.signoff_line(
+            "mos_capacitor_area", answer, found, table.Listed(known, (), _UNFINISHING)
+        )
+        self.assertEqual(short.status, table.NOT_OK)
+        self.assertIn("Worst 1.1 of 10000 µm², `MOS capacitors`", short.result)
+
     def test_stated_single_cuts_are_accepted_shortfalls(self) -> None:
         """A single cut on a net that the block states keeps single cuts is
         a connection by one cut that the block accepts, with its reason:
@@ -766,6 +802,49 @@ class LinesTest(unittest.TestCase):
                 matching, table.Listed((), (), _UNFINISHING), sky130
             ).result,
         )
+
+    def test_a_same_well_shortfall_goes_to_its_pdks_line(self) -> None:
+        """The same well is a guideline of gf180mcuD's, MP.13, which its
+        sign-off file names: a group that falls short of it fails the
+        Matching guidance line, and the Matching line, of the rules, stays
+        OK. sky130A has no MP.13, and the rule holds there by intent, on
+        its Matching line."""
+        for pdk, failing, passing in (
+            ("gf180mcuD", "Matching guidance", "Matching"),
+            ("sky130A", "Matching", None),
+        ):
+            with self.subTest(pdk=pdk):
+                report = verification_pb2.MatchingReport(
+                    cell="toy",
+                    pdk=pdk,
+                    groups=[
+                        verification_pb2.MatchingGroup(
+                            name="R1/R2",
+                            level="minimal",
+                            rules=[
+                                verification_pb2.MatchingRule(
+                                    rule="unit devices", passed=True
+                                ),
+                                verification_pb2.MatchingRule(
+                                    rule="same well", passed=False
+                                ),
+                            ],
+                        )
+                    ],
+                )
+                lines = {
+                    line.check: line
+                    for line in table._matching_basis_lines(
+                        report,
+                        signoff_lib.load(pdk_lib.load(pdk)),
+                        table.Listed((), (), _UNFINISHING),
+                    )
+                }
+                self.assertEqual(lines[failing].status, table.NOT_OK)
+                self.assertIn("R1/R2: same well falls short", lines[failing].result)
+                if passing is not None:
+                    self.assertEqual(lines[passing].status, table.OK)
+                    self.assertNotIn("same well", lines[passing].result)
 
     def test_the_non_minimum_size_names_its_source_and_a_guideline(self) -> None:
         """gf180mcuD's matching line names the source of the multiple that
@@ -1905,7 +1984,7 @@ class EstimatesTest(unittest.TestCase):
         )
         self.assertEqual(
             table.heading("sky130A", list(found.values())),
-            "## sky130A: 19 OK (4 against Ledare's estimates)",
+            "## sky130A: 20 OK (4 against Ledare's estimates)",
         )
 
     def test_a_declined_estimate_leaves_its_line_unchecked(self) -> None:
@@ -2444,7 +2523,7 @@ class PackageGuidelineTextTest(unittest.TestCase):
         for source, phrase in (
             (cell_pb2.Shape.BLOCK, "block-drawn landings"),
             (cell_pb2.Shape.UNKNOWN, "untraceable landing provenance"),
-            (cell_pb2.Shape.GENERATED, "layout_coverage.md, End pads"),
+            (cell_pb2.Shape.GENERATED, "no recorded blocker"),
         ):
             with self.subTest(source=source):
                 line = table._package_guidelines(self._report(source), {}, ())[0]
@@ -2475,6 +2554,111 @@ class PackageGuidelineTextTest(unittest.TestCase):
         self.assertIn("(DFM.2)", line.by)
         self.assertIn("declined by the block: Keep the compact routing", line.result)
         self.assertEqual(line.status, table.NOT_OK)
+
+    def test_g13_statements_are_visible_as_accepted_guidelines(self) -> None:
+        signoff = report_pb2.SignoffReport(cell="toy", pdk="gf180mcuD")
+        signoff.g13_lines.add(
+            cell="toy",
+            net="clk",
+            layer="m3",
+            line=cell_pb2.Rect(x0=0, y0=0, x1=280, y1=2000),
+            target_width_nm=310,
+            drawn_width_nm=280,
+            statement="least_widths",
+            why="measured clock coupling",
+        )
+        line = table._g13_line(signoff, {}, 10, _G13_SOURCE)
+        self.assertIn("Accepts least_widths (1): measured clock coupling", line.result)
+        self.assertEqual(line.status, table.NOT_OK)
+        self.assertIn("10 % above the least width", line.by)
+        self.assertIn("(Ledare's reading of the low end of a range)", line.by)
+        self.assertIn(
+            "20 % above the least width",
+            table._g13_line(signoff, {}, 20, _G13_SOURCE).by,
+        )
+        sparse = report_pb2.SignoffReport(cell="toy", pdk="gf180mcuD")
+        sparse.stated_least_widths.add(
+            cell="toy",
+            net="clk",
+            layer="m3",
+            line=cell_pb2.Rect(x0=0, y0=0, x1=280, y1=2000),
+            why="measured clock coupling",
+        )
+        accepted_without_room = table._g13_line(sparse, {}, 10, _G13_SOURCE)
+        self.assertEqual(accepted_without_room.result, "No findings")
+        self.assertEqual(accepted_without_room.status, table.OK)
+        self.assertEqual(
+            table._g13_line(report_pb2.SignoffReport(), {}, 10, _G13_SOURCE).status,
+            table.OK,
+        )
+        signoff.g13_lines[0].statement = "outcome"
+        signoff.g13_lines[0].why = "its mirror image has no room for the same addition"
+        explained = table._g13_line(signoff, {}, 10, _G13_SOURCE)
+        self.assertEqual(
+            explained.result,
+            "1 line with room left at the least width: its mirror image has no "
+            "room for the same addition",
+        )
+        self.assertEqual(explained.status, table.NOT_OK)
+        signoff.g13_lines[0].statement = ""
+        signoff.g13_lines[0].why = ""
+        uncovered = table._g13_line(signoff, {}, 10, _G13_SOURCE)
+        self.assertEqual(uncovered.result, "1 line with room and no recorded outcome")
+        self.assertEqual(uncovered.status, table.NOT_OK)
+        declined = table._g13_line(
+            signoff, {"G13": ({"G13_m3": 1}, "measured load")}, 10, _G13_SOURCE
+        )
+        self.assertEqual(
+            declined.result, "Accepts guideline_declines (1): measured load"
+        )
+        signoff.g13_lines[0].statement = "least_widths"
+        signoff.g13_lines[0].why = "measured clock coupling"
+
+        report = self._report(cell_pb2.Shape.BLOCK)
+        report.guidelines[0].violations[0].places[0].bounds_nm.x0 = 1
+        report.guidelines[0].violations[0].places[0].bounds_nm.y0 = 2
+        report.guidelines[0].violations[0].places[0].bounds_nm.x1 = 2
+        report.guidelines[0].violations[0].places[0].bounds_nm.y1 = 3
+        signoff.stated_no_end_pads.add(
+            cell="toy",
+            net="clk",
+            metal="m1",
+            cut=cell_pb2.Shape(
+                layer="via1",
+                net="clk",
+                rect=cell_pb2.Rect(x0=1, y0=2, x1=2, y1=3),
+            ),
+            why="measured clock coupling",
+        )
+        (pad,) = table._package_guidelines(report, {}, (), signoff)
+        self.assertIn("Accepts no_end_pads (1): measured clock coupling", pad.result)
+        self.assertEqual(pad.status, table.NOT_OK)
+
+    def test_generated_pad_blocker_matches_polys_and_rounded_cut_boxes(self) -> None:
+        for output, metal in (
+            ("DMF.5_Via1_Metal1", "m1"),
+            ("DMF.5_Contact_Poly2", "poly"),
+        ):
+            report = self._report(cell_pb2.Shape.GENERATED)
+            report.guidelines[0].name = output
+            place = report.guidelines[0].violations[0].places[0]
+            place.bounds_nm.x0 = 0
+            place.bounds_nm.y0 = 0
+            place.bounds_nm.x1 = 261
+            place.bounds_nm.y1 = 261
+            signoff = report_pb2.SignoffReport(cell="toy", pdk="gf180mcuD")
+            signoff.end_pads.add(
+                cell="toy",
+                metal=metal,
+                cut=cell_pb2.Shape(
+                    layer="via1" if metal == "m1" else "contact",
+                    net="clk",
+                    rect=cell_pb2.Rect(x0=0, y0=0, x1=260, y1=260),
+                ),
+                blocker="same-net notch spacing",
+            )
+            (line,) = table._package_guidelines(report, {}, (), signoff)
+            self.assertIn("same-net notch spacing", line.result)
 
 
 def _poly_report(

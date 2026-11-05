@@ -53,6 +53,21 @@ spec, and kept their rows-engine layouts until then.
 lowering; a joint placement and routing solver before a concrete need;
 adopting blocks without their own qualification.
 
+**G13 finishes metal after pictures, authored routing and direct drawing
+have joined the same cell.** It measures the complete local geometry,
+including a direct via's landing on a child's rail, so that one default
+applies to all three ways of drawing and the room measure sees the final
+obstacles. Each shape that Ledare draws is marked as generated
+(`Shape.source`); the pass pads every generated cut of the cell, the
+routing's vias, `Layout.via`'s stacks and the rows' and the passives'
+contacts and taps alike, and a child's cut that the cell's own metal
+lands on, where the descriptor names the cut's conductor for an end pad
+(layout_library.md, "A finished cell draws G13's wider metal lines and
+cut end pads by default ..."). A cut drawn with `Layout.add` is the
+block's own, whose DMF.5 finding the block answers. *Rejected:*
+widening picture columns alone (misses authored and direct routes), and
+reconstructing which drawing made a cut from a flattened GDS (loses it).
+
 **Extract the routing-construction core on placed terminals first.**
 `layout/routing` owns typed authoring, retained groups and paths, graph values,
 spatial orders, transforms, metric constraints and geometry lowering. Explicit

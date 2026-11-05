@@ -5,8 +5,14 @@ from __future__ import annotations
 import itertools
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
+from typing import Literal
 
 from ic.ledare.layout import cell_pb2
+
+# How a rectangle lies against a region, the union of some rectangles, as a
+# channel or a resistor's strip against the n-wells (`within`): wholly in
+# it, wholly out of it, or across its edge.
+Within = Literal["in", "out", "across"]
 
 
 @dataclass(frozen=True, order=True)
@@ -174,6 +180,59 @@ def covered(rect: Rect, actual: Sequence[Rect]) -> bool:
         if not missing:
             return True
     return not missing
+
+
+def within(rect: Rect, region: Sequence[Rect]) -> Within:
+    """How `rect` lies against the union of `region`: wholly in it, wholly
+    out of it, or across its edge. A side on the region's edge isn't
+    across it."""
+    near = [r for r in region if r.overlaps(rect)]
+    if not near:
+        return "out"
+    return "in" if covered(rect, near) else "across"
+
+
+def regions(rects: Sequence[Rect]) -> list[list[int]]:
+    """`rects`' indices grouped by touch, transitively, as shapes of one
+    layer join (`Rect.touches`): each group in the order of its first
+    index, the groups in the order of theirs."""
+    parent = list(range(len(rects)))
+
+    def find(i: int) -> int:
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    for i, a in enumerate(rects):
+        for j in range(i):
+            if a.touches(rects[j]):
+                parent[find(i)] = find(j)
+    groups: dict[int, list[int]] = {}
+    for i in range(len(rects)):
+        groups.setdefault(find(i), []).append(i)
+    return sorted(groups.values())
+
+
+class Region:
+    """The union of some rectangles, a layer's shapes as the n-wells, and
+    the connected parts that they make, those that touch, transitively
+    (`regions`): where a rectangle lies against it, and which part holds
+    it."""
+
+    def __init__(self, rects: Iterable[Rect]) -> None:
+        self.rects = list(rects)
+        self._first = {i: group[0] for group in regions(self.rects) for i in group}
+
+    def lying(self, rect: Rect) -> tuple[Within, int | None]:
+        """How `rect` lies against the union (`within`) and, where it lies
+        in it, the connected part that holds it, by the index of that
+        part's first rectangle; None where it doesn't."""
+        where = within(rect, self.rects)
+        if where != "in":
+            return where, None
+        first = next(i for i, r in enumerate(self.rects) if r.overlaps(rect))
+        return where, self._first[first]
 
 
 def joined(a: Rect, b: Rect, actual: Sequence[Rect]) -> bool:

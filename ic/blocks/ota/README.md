@@ -554,6 +554,11 @@ The cell is 28.08 × 35.025 µm (984 µm²) on gf180mcuD and 85.09 × 40.235 µm
 (3424 µm²) on sky130A, and passes DRC, LVS, the matching test, where both
 quads fall short of precise by their dummies alone, and the symmetry
 test, whose 106 and 444 parasitics all match their mirror images'.
+On gf180mcuD, G13 adds no other net's metal over the input pairs'
+gates, which precise matching keeps free of unrelated metal: the `x` and
+`out` m3 columns that cross them stay 280 nm wide, where widening them
+had put unrelated metal over 1.16 % of each input gate, above the 1 %
+limit. The other eligible metal takes G13's default relaxation.
 `bazel run //ic/blocks/ota:ota_low_offset_picture_explain` shows what each
 element of the picture expands to, on both PDKs.
 

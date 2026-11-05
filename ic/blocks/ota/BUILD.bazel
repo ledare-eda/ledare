@@ -145,8 +145,6 @@ _SINGLE_CUT_DECLINES = {
     },
 }
 
-_INTERIM_DFM2 = "not yet weighed: widening these routes is a layout change awaiting the user's decision; layout_coverage.md, DFM.2"
-
 package(default_visibility = ["//ic/blocks:users"])
 
 _PARAMETERS_FILES = {
@@ -280,13 +278,6 @@ _LOW_OFFSET_TAPS = "%s taps hold 747 contacts of 21.59 um^2 against %s um^2 of c
 # parameters, requirements and layout (the input pair and the load as
 # cross-coupled quads), with the base's schematic and bench.
 _ORIGINAL_GUIDELINES_OTA_LOW_OFFSET = {
-    "gf180mcuD": {"DFM.2": {
-        "outputs": {
-            "DFM.2_Metal2": 4,
-            "DFM.2_Metal3": 2,
-        },
-        "why": _INTERIM_DFM2,
-    }},
     "sky130A": {"tap_contacts": {
         "n-well of M3": {
             "at_most": 1.39,

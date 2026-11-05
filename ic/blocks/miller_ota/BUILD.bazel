@@ -5,8 +5,6 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
 load("//ic/ledare:ledare.bzl", "ledare_block", "picture_explain")
 
-_INTERIM_DFM2 = "not yet weighed: widening these routes is a layout change awaiting the user's decision; layout_coverage.md, DFM.2"
-
 package(default_visibility = ["//ic/blocks:users"])
 
 # The routing parameters state why these single cuts remain; the BUILD
@@ -152,13 +150,6 @@ ledare_block(
     generator = "miller_ota:miller_ota",
     guideline_declines = {
         "gf180mcuD": {
-            "DFM.2": {
-                "outputs": {
-                    "DFM.2_Metal2": 10,
-                    "DFM.2_Metal3": 8,
-                },
-                "why": _INTERIM_DFM2,
-            },
             "redundant_cuts": _REDUNDANT_CUT_DECLINES["gf180mcuD"],
         },
         "sky130A": {"redundant_cuts": _REDUNDANT_CUT_DECLINES["sky130A"]},
