@@ -48253,21 +48253,21 @@ do not implement this requirement.
 
 Deck own: none.
 
-Deck guidelines: partial.
+Deck guidelines: partial, titled "Redundant contacts and vias".
 
-- Output: x.18_mcon. Source:
+- Output: x.18_mcon, of x.18. Source:
 sky130A/guideline_sections/redundant_cuts.drc:27.
 
-- Output: x.18_via. Source:
+- Output: x.18_via, of x.18. Source:
 sky130A/guideline_sections/redundant_cuts.drc:27.
 
-- Output: x.18_via2. Source:
+- Output: x.18_via2, of x.18. Source:
 sky130A/guideline_sections/redundant_cuts.drc:27.
 
-- Output: x.18_via3. Source:
+- Output: x.18_via3, of x.18. Source:
 sky130A/guideline_sections/redundant_cuts.drc:27.
 
-- Output: x.18_via4. Source:
+- Output: x.18_via4, of x.18. Source:
 sky130A/guideline_sections/redundant_cuts.drc:27.
 
 Case intent_or_terminals (needs_annotations): The GDS geometry does not
@@ -48720,24 +48720,24 @@ requirement was identified in the configured magic_antenna code.
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
-Deck guidelines: partial.
+Deck guidelines: partial, titled "Precision resistor routing keep-out".
 
-- Output: PRECISION_ROUTING_diff. Source:
+- Output: PRECISION_ROUTING_diff, of PRECISION_ROUTING. Source:
 sky130A/guideline_sections/precision_keepout.drc:7.
 
-- Output: PRECISION_ROUTING_tap. Source:
+- Output: PRECISION_ROUTING_tap, of PRECISION_ROUTING. Source:
 sky130A/guideline_sections/precision_keepout.drc:7.
 
-- Output: PRECISION_ROUTING_m2. Source:
+- Output: PRECISION_ROUTING_m2, of PRECISION_ROUTING. Source:
 sky130A/guideline_sections/precision_keepout.drc:7.
 
-- Output: PRECISION_ROUTING_m3. Source:
+- Output: PRECISION_ROUTING_m3, of PRECISION_ROUTING. Source:
 sky130A/guideline_sections/precision_keepout.drc:7.
 
-- Output: PRECISION_ROUTING_m4. Source:
+- Output: PRECISION_ROUTING_m4, of PRECISION_ROUTING. Source:
 sky130A/guideline_sections/precision_keepout.drc:7.
 
-- Output: PRECISION_ROUTING_m5. Source:
+- Output: PRECISION_ROUTING_m5, of PRECISION_ROUTING. Source:
 sky130A/guideline_sections/precision_keepout.drc:7.
 
 Case intent_or_terminals (needs_annotations): The GDS geometry does not
@@ -48857,9 +48857,10 @@ do not implement this requirement.
 
 Deck own: none.
 
-Deck guidelines: full.
+Deck guidelines: full, titled "Floating Metal2 spacing".
 
-- Output: m2.3c. Source: sky130A/guideline_sections/floating_m2.drc:32.
+- Output: m2.3c, of m2.3c. Source:
+sky130A/guideline_sections/floating_m2.drc:32.
 
 All required layers: met2 (69/20).
 
@@ -49191,21 +49192,21 @@ do not implement this requirement.
 
 Deck own: none.
 
-Deck guidelines: partial.
+Deck guidelines: partial, titled "Redundant contacts and vias".
 
-- Output: x.18_mcon. Source:
+- Output: x.18_mcon, of x.18. Source:
 sky130A/guideline_sections/redundant_cuts.drc:27.
 
-- Output: x.18_via. Source:
+- Output: x.18_via, of x.18. Source:
 sky130A/guideline_sections/redundant_cuts.drc:27.
 
-- Output: x.18_via2. Source:
+- Output: x.18_via2, of x.18. Source:
 sky130A/guideline_sections/redundant_cuts.drc:27.
 
-- Output: x.18_via3. Source:
+- Output: x.18_via3, of x.18. Source:
 sky130A/guideline_sections/redundant_cuts.drc:27.
 
-- Output: x.18_via4. Source:
+- Output: x.18_via4, of x.18. Source:
 sky130A/guideline_sections/redundant_cuts.drc:27.
 
 Case intent_or_terminals (needs_annotations): The GDS geometry does not
@@ -49249,9 +49250,11 @@ do not implement this requirement.
 
 Deck own: none.
 
-Deck guidelines: full.
+Deck guidelines: full, titled "Substrate taps at substrate-cut
+boundaries".
 
-- Output: x.23f. Source: sky130A/guideline_sections/substrate_cut.drc:3.
+- Output: x.23f, of x.23f. Source:
+sky130A/guideline_sections/substrate_cut.drc:3.
 
 All required layers: areaid.st (81/53), tap (65/44).
 

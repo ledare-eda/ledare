@@ -9,6 +9,33 @@ message RulesIndex {
   string pdk = 1;
   // Guidance rows have parts or a whole answer. Coverage rows have a case.
   repeated RuleAnswer rules = 2;
+  // The title of the level-3 heading of ic/ledare/docs/proposals/
+  // pdk_rules.md's inventory under which this PDK's guidance rows are
+  // listed, up to the next heading of that level or above.
+  string inventory = 3;
+  // Each flagged ledger entry that a guidance row of another ID answers.
+  repeated FlaggedRow flagged_rows = 4;
+  // The inventory's cells, in its section, that name several rows.
+  repeated InventoryGroup groups = 5;
+  // The device library's prefix, which the ledger's device classes carry
+  // and the descriptor's classes and cells don't: "gf180mcu_fd_pr__".
+  string library_prefix = 6;
+}
+
+// A cell of the inventory's first column, as the section gives it, and the
+// rule IDs that it names; another cell names one, itself.
+message InventoryGroup {
+  string label = 1;
+  repeated string ids = 2;
+}
+
+// A flagged ledger entry whose published ID isn't its guidance row's, as
+// where the manual lists the entry again in a table of its own.
+message FlaggedRow {
+  // The ID of one or more ledger entries with a flagged case.
+  string ledger_id = 1;
+  // The ID of the guidance row that answers them.
+  string row = 2;
 }
 
 message RuleAnswer {

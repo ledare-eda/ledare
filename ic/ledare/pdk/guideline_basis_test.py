@@ -1,4 +1,5 @@
-"""The BUILD-time guideline map agrees with descriptors and ledger kinds."""
+"""The BUILD-time guideline map agrees with descriptors and ledger kinds,
+and the guideline IDs that Ledare's checks judge are the ledger's."""
 
 from __future__ import annotations
 
@@ -37,12 +38,12 @@ def _answers(pdk: str) -> tuple[signoff_pb2.Signoff, pdk_pb2.Pdk]:
     return answers, descriptor
 
 
-def _mapped() -> dict[str, list[str]]:
+def _mapped(name: str = "GUIDELINE_CHECKS") -> dict[str, list[str]]:
     listing = _read("ic/ledare/listing.bzl")
-    literal = listing.split("GUIDELINE_CHECKS = {", 1)[1].split("\n}", 1)[0]
+    literal = listing.split(f"\n{name} = {{", 1)[1].split("\n}", 1)[0]
     result = ast.literal_eval("{" + literal + "\n}")
     if not isinstance(result, dict):
-        raise TypeError("GUIDELINE_CHECKS must be a dictionary")
+        raise TypeError(f"{name} must be a dictionary")
     return result
 
 
@@ -65,6 +66,17 @@ class GuidelineBasisTest(unittest.TestCase):
                 if descriptor.signoff.matched_cuts.guideline:
                     flagged.add("matched_cuts")
                 self.assertEqual(set(mapped), flagged)
+
+    def test_build_map_of_matching_guidelines_is_the_sign_off_files(self) -> None:
+        mapped = _mapped("GUIDELINE_MATCHING_RULES")
+        self.assertEqual(set(mapped), {"gf180mcuD", "sky130A"})
+        for pdk, rules in mapped.items():
+            with self.subTest(pdk=pdk):
+                answers, _ = _answers(pdk)
+                self.assertEqual(
+                    sorted(rules),
+                    sorted(rule.name for rule in answers.matching.guideline_rules),
+                )
 
     def test_cited_entries_have_the_same_kind_as_the_answer(self) -> None:
         # Every own guideline whose source names ledger IDs, or, of a prose
@@ -114,6 +126,40 @@ class GuidelineBasisTest(unittest.TestCase):
                                     entry.purpose_attributions[0],
                                     answers.contact_coverage.purposes,
                                 )
+
+    def test_judged_guidelines_are_the_ledgers(self) -> None:
+        """Each ID of `package_guidelines` is one that the DRC package's
+        guideline deck reports, and the matched cuts' name a guideline for
+        each cut and conductor whose enclosure the descriptor holds."""
+        for pdk in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk):
+                answers, descriptor = _answers(pdk)
+                ledger = text_format.Parse(
+                    _read(f"ic/drc/{pdk}/rules.txtpb"), drc.RuleLedger()
+                )
+                reported = {
+                    output.guideline
+                    for rule in ledger.rules
+                    for deck in rule.decks
+                    if deck.deck == "guidelines"
+                    for output in deck.outputs
+                }
+                judged = answers.package_guidelines
+                pairs = [(item.cut, item.layer) for item in judged.matched_cuts]
+                self.assertEqual(len(pairs), len(set(pairs)))
+                ids = [item.guideline for item in judged.matched_cuts]
+                ids += judged.redundant_cuts
+                self.assertTrue(ids)
+                self.assertLessEqual(set(ids), reported)
+                self.assertLessEqual(
+                    {
+                        (enclosure.cut, enclosure.layer)
+                        for enclosure in (
+                            descriptor.signoff.matched_cuts.limits.enclosures
+                        )
+                    },
+                    set(pairs),
+                )
 
 
 if __name__ == "__main__":

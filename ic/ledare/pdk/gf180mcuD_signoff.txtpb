@@ -305,3 +305,20 @@ matching {
     least_multiple: 2
   }
 }
+# The DRC package's guideline IDs that Ledare's checks judge in its
+# guideline deck's place, which the DRC test and the sign-off table leave
+# to them: CO.6iii and Vn.3iii and Vn.4iii by matching intent (decision
+# 15), each cut by its conductor, and DMF.3's single cuts by what a block
+# states of its nets.
+package_guidelines {
+  matched_cuts { cut: "contact" layer: "m1" guideline: "CO.6iii" }
+  matched_cuts { cut: "via1" layer: "m1" guideline: "V1.3iii" }
+  matched_cuts { cut: "via1" layer: "m2" guideline: "V1.4iii" }
+  matched_cuts { cut: "via2" layer: "m2" guideline: "V2.3iii" }
+  matched_cuts { cut: "via2" layer: "m3" guideline: "V2.4iii" }
+  matched_cuts { cut: "via3" layer: "m3" guideline: "V3.3iii" }
+  matched_cuts { cut: "via3" layer: "m4" guideline: "V3.4iii" }
+  matched_cuts { cut: "via4" layer: "m4" guideline: "V4.3iii" }
+  matched_cuts { cut: "via4" layer: "m5" guideline: "V4.4iii" }
+  redundant_cuts: "DMF.3"
+}

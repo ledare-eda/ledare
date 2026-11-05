@@ -473,13 +473,15 @@ def _output_kinds(
     pdk: str,
 ) -> dict[
     tuple[str, str],
-    tuple[rules_pb2.RuleKind, tuple[rules_pb2.GuidelinePurpose, ...]],
+    tuple[rules_pb2.RuleKind, tuple[rules_pb2.GuidelinePurpose, ...], str, str],
 ]:
     """Classify configured outputs from the pinned source reading.
 
     Several ledger entries can cite one output. A mandatory rule takes
     precedence if one output serves both kinds; otherwise purposes are
-    collected across the cited guideline entries.
+    collected across the cited guideline entries. Every reading that cites
+    an output gives it the same title and guideline ID
+    (`ledger.validate_entries`).
     """
     data = text_format.Parse(
         locate(f"_main/ic/drc/{pdk}/rules.txtpb").read_text(),
@@ -487,17 +489,20 @@ def _output_kinds(
     )
     kinds: dict[tuple[str, str], set[rules_pb2.RuleKind]] = {}
     purposes: dict[tuple[str, str], set[rules_pb2.GuidelinePurpose]] = {}
+    titles: dict[tuple[str, str], tuple[str, str]] = {}
     for entry in data.rules:
         for deck in entry.decks:
             for output in deck.outputs:
                 key = (deck.deck, output.name)
                 kinds.setdefault(key, set()).add(entry.kind)
+                titles[key] = (deck.title, output.guideline)
                 if entry.kind == rules_pb2.guideline:
                     purposes.setdefault(key, set()).update(entry.purposes)
     return {
         key: (
             rules_pb2.rule if rules_pb2.rule in values else rules_pb2.guideline,
             () if rules_pb2.rule in values else tuple(sorted(purposes[key])),
+            *titles[key],
         )
         for key, values in kinds.items()
     }
@@ -536,8 +541,8 @@ def check(
         else:
             rules = _antenna(resources, deck.magic_antenna, gds, cell, directory)
         for rule in rules:
-            rule.kind, purposes = classifications.get(
-                (deck.id, rule.name or rule.description), (rules_pb2.rule, ())
+            rule.kind, purposes, rule.title, rule.guideline = classifications.get(
+                (deck.id, rule.name or rule.description), (rules_pb2.rule, (), "", "")
             )
             rule.purposes.extend(purposes)
         rule_count = sum(

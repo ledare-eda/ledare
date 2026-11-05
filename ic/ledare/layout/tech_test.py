@@ -715,7 +715,7 @@ class DescriptorTest(unittest.TestCase):
                     sorted(field.name for field, _ in answers.ListFields()),
                     sorted(
                         [hazard for hazard, _ in catalogue.hazards(answers)]
-                        + ["left_out", "matching"]
+                        + ["left_out", "matching", "package_guidelines"]
                     ),
                 )
 
@@ -793,7 +793,9 @@ class DescriptorTest(unittest.TestCase):
 
     def test_every_hazard_is_answered_alike(self) -> None:
         """Each field of `Signoff` but `left_out`, what the checks leave out,
-        and `matching`, the matching test's figures, is a hazard's message,
+        `matching`, the matching test's figures, and `package_guidelines`,
+        the package's guideline IDs that Ledare's checks judge, is a
+        hazard's message,
         so that a new hazard is answered as the others are, by the same
         field numbers: a oneof `answer` of the hazard's figures, if any, as
         `limits` (1), a deck's rules (2) and unchecked (3); and `guideline`
@@ -804,7 +806,7 @@ class DescriptorTest(unittest.TestCase):
         hazards = {name for name, _ in catalogue.hazards(signoff_pb2.Signoff())}
         self.assertEqual(
             {field.name for field in signoff.fields} - hazards,
-            {"left_out", "matching"},
+            {"left_out", "matching", "package_guidelines"},
         )
         for field in signoff.fields:
             if field.name not in hazards:

@@ -1,4 +1,106 @@
 pdk: "gf180mcuD"
+inventory: "GF180MCU"
+# The device library's prefix, which the ledger's device classes
+# carry and the descriptor's classes and cells don't.
+library_prefix: "gf180mcu_fd_pr__"
+# The inventory's cells that name several rows, each a cell as the
+# section gives it and the IDs that it names.
+groups {
+  label: "10.6.2, \"Matched pair layout guidelines\""
+  ids: [ "10.6.2" ]
+}
+groups {
+  label: "11.0, \"SCRIBE LINE & GUARD RING GUIDELINES (Except Guard Ring design rule check)\""
+  ids: [ "11.0" ]
+}
+groups {
+  label: "13.0, \"RELIABILITY GUIDELINES (Except Latchup rules)\""
+  ids: [ "13.0" ]
+}
+groups {
+  label: "CUP.4, CUP.7a-b"
+  ids: [ "CUP.4", "CUP.7a-b" ]
+}
+groups {
+  label: "GR.9, GR.10"
+  ids: [ "GR.9", "GR.10" ]
+}
+groups {
+  label: "LVESD.2, HVNESD.2, HVPESD.2"
+  ids: [ "LVESD.2", "HVNESD.2", "HVPESD.2" ]
+}
+groups {
+  label: "DCF.2a, DCF.3, DCF.7a, DCF.7b, DCF.7c, DCF.7d, DCF.9, DCF.10"
+  ids: [
+    "DCF.2a",
+    "DCF.3",
+    "DCF.7a",
+    "DCF.7b",
+    "DCF.7c",
+    "DCF.7d",
+    "DCF.9",
+    "DCF.10"
+  ]
+}
+groups {
+  label: "DPF.2a, DPF.3, DPF.7, DPF.10"
+  ids: [ "DPF.2a", "DPF.3", "DPF.7", "DPF.10" ]
+}
+groups {
+  label: "DM.2a, DM.9, DM.10"
+  ids: [ "DM.2a", "DM.9", "DM.10" ]
+}
+groups {
+  label: "DMF.3a, DMF.3b"
+  ids: [ "DMF.3a", "DMF.3b" ]
+}
+groups {
+  label: "DCF.8b, DCF.11b"
+  ids: [ "DCF.8b", "DCF.11b" ]
+}
+groups {
+  label: "6.0 items 1 to 3"
+  ids: [ "6.0 item 1", "6.0 item 2", "6.0 item 3" ]
+}
+groups {
+  label: "9.0, 9.1, 9.2, 9.3, 9.4"
+  ids: [ "9.0", "9.1", "9.2", "9.3", "9.4" ]
+}
+groups {
+  label: "O.PL.5a, O.PL.5b, O.SB.5a, O.SB.12"
+  ids: [ "O.PL.5a", "O.PL.5b", "O.SB.5a", "O.SB.12" ]
+}
+groups {
+  label: "MDN.10, MDN.13, MDN.16, MDP.13, MDP.14"
+  ids: [ "MDN.10", "MDN.13", "MDN.16", "MDP.13", "MDP.14" ]
+}
+groups {
+  label: "Y.DF.4d, Y.PL.6"
+  ids: [ "Y.DF.4d", "Y.PL.6" ]
+}
+groups {
+  label: "LU.1, LU.2"
+  ids: [ "LU.1", "LU.2" ]
+}
+groups {
+  label: "IO.0, IO.1, IO.2, IO.3, IO.4"
+  ids: [ "IO.0", "IO.1", "IO.2", "IO.3", "IO.4" ]
+}
+groups {
+  label: "14.3.4 items 1 and 2"
+  ids: [ "14.3.4 item 1", "14.3.4 item 2" ]
+}
+groups {
+  label: "14.4, 14.5"
+  ids: [ "14.4", "14.5" ]
+}
+groups {
+  label: "14.6.2 items 1 to 3"
+  ids: [ "14.6.2 item 1", "14.6.2 item 2", "14.6.2 item 3" ]
+}
+# The MIM table's ID cell reads "Guideline"; the manual's table of rules
+# not coded lists the entry as G.MIMTM, its guidance row's ID.
+flagged_rows { ledger_id: "Guideline" row: "G.MIMTM" }
 rules {
   id: "PL.3b"
   source: "16_Poly2_42.csv:7:PL.3b"

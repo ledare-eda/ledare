@@ -620,6 +620,14 @@ GUIDELINE_CHECKS = {
     "sky130A": ["well_bias", "tap_contacts", "preferred_resistor_currents", "contact_coverage", "redundant_cuts"],
 }
 
+# The matching rules whose basis is a guideline of the PDK's own, beside
+# "non-minimum size", MP.9's, on every PDK: the names of its sign-off file's
+# `matching.guideline_rules`, which guideline_basis_test holds this to.
+GUIDELINE_MATCHING_RULES = {
+    "gf180mcuD": ["no MIM above"],
+    "sky130A": [],
+}
+
 def is_guideline_item(pdk, check, item):
     """Whether a listed check item belongs in `guideline_declines`.
 
@@ -633,7 +641,7 @@ def is_guideline_item(pdk, check, item):
     """
     if check == "matching":
         rule = item.rpartition(": ")[2]
-        return rule == "non-minimum size" or (pdk == "gf180mcuD" and rule == "no MIM above")
+        return rule == "non-minimum size" or rule in GUIDELINE_MATCHING_RULES.get(pdk, [])
     return check in GUIDELINE_CHECKS.get(pdk, [])
 
 def check_guideline_listings(name, processes, layout, known_violations, guideline_declines, spec = True):

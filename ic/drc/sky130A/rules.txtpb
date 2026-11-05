@@ -3275,33 +3275,39 @@ rules {
   decks { deck: "own" coverage: none }
   decks {
     deck: "guidelines"
+    title: "Redundant contacts and vias"
     coverage: partial
     outputs {
       name: "x.18_mcon"
+      guideline: "x.18"
       file: "sky130A/guideline_sections/redundant_cuts.drc"
       line: 27
       end_line: 28
     }
     outputs {
       name: "x.18_via"
+      guideline: "x.18"
       file: "sky130A/guideline_sections/redundant_cuts.drc"
       line: 27
       end_line: 28
     }
     outputs {
       name: "x.18_via2"
+      guideline: "x.18"
       file: "sky130A/guideline_sections/redundant_cuts.drc"
       line: 27
       end_line: 28
     }
     outputs {
       name: "x.18_via3"
+      guideline: "x.18"
       file: "sky130A/guideline_sections/redundant_cuts.drc"
       line: 27
       end_line: 28
     }
     outputs {
       name: "x.18_via4"
+      guideline: "x.18"
       file: "sky130A/guideline_sections/redundant_cuts.drc"
       line: 27
       end_line: 28
@@ -3707,9 +3713,11 @@ rules {
   decks { deck: "own" coverage: none }
   decks {
     deck: "guidelines"
+    title: "Substrate taps at substrate-cut boundaries"
     coverage: full
     outputs {
       name: "x.23f"
+      guideline: "x.23f"
       file: "sky130A/guideline_sections/substrate_cut.drc"
       line: 3
       end_line: 4
@@ -15299,9 +15307,11 @@ rules {
   decks { deck: "own" coverage: none }
   decks {
     deck: "guidelines"
+    title: "Floating Metal2 spacing"
     coverage: full
     outputs {
       name: "m2.3c"
+      guideline: "m2.3c"
       file: "sky130A/guideline_sections/floating_m2.drc"
       line: 32
       end_line: 33
@@ -48966,39 +48976,46 @@ rules {
   }
   decks {
     deck: "guidelines"
+    title: "Precision resistor routing keep-out"
     coverage: partial
     outputs {
       name: "PRECISION_ROUTING_diff"
+      guideline: "PRECISION_ROUTING"
       file: "sky130A/guideline_sections/precision_keepout.drc"
       line: 7
       end_line: 8
     }
     outputs {
       name: "PRECISION_ROUTING_tap"
+      guideline: "PRECISION_ROUTING"
       file: "sky130A/guideline_sections/precision_keepout.drc"
       line: 7
       end_line: 8
     }
     outputs {
       name: "PRECISION_ROUTING_m2"
+      guideline: "PRECISION_ROUTING"
       file: "sky130A/guideline_sections/precision_keepout.drc"
       line: 7
       end_line: 8
     }
     outputs {
       name: "PRECISION_ROUTING_m3"
+      guideline: "PRECISION_ROUTING"
       file: "sky130A/guideline_sections/precision_keepout.drc"
       line: 7
       end_line: 8
     }
     outputs {
       name: "PRECISION_ROUTING_m4"
+      guideline: "PRECISION_ROUTING"
       file: "sky130A/guideline_sections/precision_keepout.drc"
       line: 7
       end_line: 8
     }
     outputs {
       name: "PRECISION_ROUTING_m5"
+      guideline: "PRECISION_ROUTING"
       file: "sky130A/guideline_sections/precision_keepout.drc"
       line: 7
       end_line: 8

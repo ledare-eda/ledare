@@ -3471,12 +3471,16 @@ boilerplate; one mixed list, which hides whether a bypassed Not OK is a
 rule or guideline.
 
 **The sign-off table names guideline checks in words in Check and puts
-their published IDs with the deck in What checked it.** Short names,
-such as "Diffusion resistor width" for `DF.1b`, describe the package's
-actual reading; other PDKs or outputs use their report descriptions
-until given a short name. *Rejected:* an ID as the check's name, which
-asks the reader to look up what was checked before they can understand
-its rating.
+their published IDs with the deck in What checked it.** The words are
+the DRC package's title of the guideline's outputs, such as "Diffusion
+resistor width" for `DF.1b`, which its ledger gives each output of its
+guideline deck and its report carries; they describe the package's
+actual reading. An output without a title uses its report description.
+*Rejected:* an ID as the check's name, which asks the reader to look up
+what was checked before they can understand its rating; the titles in
+the table's code, keyed by PDK (a PDK's data in Ledare's Python, apart
+from the package that documents the readings, which pdks_and_tools.md's
+"Ledare's Python names no PDK, ..." refuses).
 
 **Every block and variant has a sign-off table, `<name>_signoff.md` in its
 package, or `signoff/<name>.md` in one with more than one, of every

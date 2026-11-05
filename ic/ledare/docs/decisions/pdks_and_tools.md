@@ -35,6 +35,55 @@ and each has targets of its own, so one `bazel test //...` checks every
 supported PDK and caches each one's results independently.
 *Rejected:* a global PDK flag (a build would check one PDK only).
 
+**Ledare's Python names no PDK: what differs between PDKs is in their
+files, so that a new PDK is added by data alone, and the build fails on a
+PDK's name, or its family's, in a string of a Python file of Ledare's but
+its tests' (approved by the user, 2026-11-05).** A PDK's facts are in its
+descriptor, sign-off file, estimates and rules index. The index's file
+names the section of pdk_rules.md's inventory that lists its guidance, the
+inventory's cells that name several rows, each flagged ledger entry that a
+guidance row of another ID answers, and its device library's prefix
+(`inventory`, `groups`, `flagged_rows`, `library_prefix`); the sign-off
+file, the DRC package's guideline IDs that Ledare's checks judge in its
+deck's place (`package_guidelines`). The package's own readings, a
+guideline output's title and published ID, are in its ledger, which its
+report carries (verification.md, "The sign-off table names guideline
+checks in words in Check ..."). The `pdk_names` aspect
+(ic/ledare/lint/pdk_names.bzl) holds it, applied to every build in
+.bazelrc with its output group, as ty's aspect is, so that `bazel test
+//...` fails on a name, and following `deps`, so that building a binary
+checks its libraries. Of a target in an ic/ledare package of the main
+repository, but one that is `testonly` or a test or that `ledare_block`
+tags as a block's code (`block-code`), it reads a `py_library`'s or
+`py_binary`'s own source files in one action, pdk_names.py, against the
+PDKs' names and families from their compiled descriptors
+(//ic/ledare/pdk:descriptors), and fails a rule of another kind with
+Python sources at analysis, as they would go unread. A docstring, another
+string that stands alone as a statement, or a comment may name a PDK, as
+pdk.py's example does; so may a test, a `testonly` fixture, a block, whose
+layout may differ on one PDK, and a file that the build writes from data,
+as the estimates' listings from listing.bzl's `ESTIMATES`. Its one
+trade-off: a `manual` target, which `//...` leaves out, is read only when
+something builds it. A .bzl or BUILD file names a PDK only where loading
+needs it, as loading reads no proto: ic/ledare/pdk's BUILD file, where
+each PDK has its targets (pdks.bzl), with its family's repository; and,
+keyed by the PDK, a copy of what the PDK's files say that a test holds to
+them, as listing.bzl's `GUIDELINE_CHECKS` and `GUIDELINE_MATCHING_RULES`
+are to the answers' guideline flags and matching rules
+(guideline_basis_test.py). Their code tests no PDK's name but for a test's
+own targets, which review holds, as the aspect reads Python alone. DMF.5's
+judgement by its landings' provenance is still named in guidelines.py and
+table.py, for G13, which reworks it (proposals/framework_feedback.md,
+"DMF.5's judgement is named in Ledare's Python"). *Rejected:* a finalizer
+macro that every BUILD file of Ledare's called, `non_test_python`,
+gathering the package's files for one test (the user, 2026-11-05: a call
+in every BUILD file is brittle, and its name unclear); a list of the
+files, or of the fixtures, by hand (each new one needs an entry, and a
+stale one passes unseen); the files that the programs reach from a few
+roots (rules_index.py, which only a test loads, is out of their reach); a
+check of the names in code against pdks.bzl's (a new PDK would still edit
+code for its data).
+
 **SKY130 and GF180MCU from the start.** Two PDKs keep the framework honest.
 GF180MCU uses the same tools but differs in voltages, metal stacks and model
 library structure, which exposes hidden assumptions.
@@ -175,12 +224,15 @@ them as text, and writing a block's file again spares as much).
 ledger guideline and every case its DRC ledger leaves for Ledare.**
 `<pdk>_rules.txtpb` records intent, technique, check and outcome, or a
 whole-row answer for the chip, a feature the descriptor cannot draw, or
-an unchecked case with why. A `has` check names a key of `CHECKS`, and a
-check supplied by the package cites its ledger entry; later work names a
-step in `rules_steps.txtpb`. The per-PDK coverage test requires the
-proposal's guidance rows, each applicable flagged rule's row, every
-guideline ledger source with its purposes and their attribution, and
-every case of an applicable partial or uncovered entry. A claim about
+an unchecked case with why, and the PDK's facts that the coverage test
+reads, as the section of pdk_rules.md's inventory that lists its
+guidance ("Ledare's Python names no PDK, ...", above). A `has` check names
+a key of `CHECKS`, and a check supplied by the package cites its ledger
+entry; later work names a step in `rules_steps.txtpb`. The per-PDK
+coverage test requires the proposal's guidance rows, each applicable
+flagged rule's row, every guideline ledger source with its purposes and
+their attribution, and every case of an applicable partial or uncovered
+entry. A claim about
 the guideline deck must cite a coded guideline entry. Applicability
 uses required GDS pairs and device classes, any-of groups, and named
 areaid/coreid markers; prose

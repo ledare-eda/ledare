@@ -95,7 +95,10 @@ that the entry states none. Each purpose is tagged as stated with its
 exact manual phrase, or as a package reading with a reason; the coverage
 document shows the difference. A rule with soft wording about another
 subclause or a mixed required and recommended scope gives an explicit
-reason for its classification.
+reason for its classification. The guideline deck's reading of an entry
+gives its outputs a title, a short name of their check, and each output
+its published guideline ID, which its layer outputs share; both are the
+same in every entry that cites an output.
 For SKY130, the manual's RR and NC flags make entries guidelines; RC
 stays a rule because it is required at IP level. NC means the manual
 says the entry should be used as a guideline only, even when the row's
@@ -185,8 +188,10 @@ include passing rules. KLayout names them by category path; Magic uses
 the description alone. The inventory records active declarations; it
 does not prove that the deck implements each declaration correctly.
 Each rule result carries the kind and purposes assigned by the ledger's
-deck-output mapping, so a report can present guideline findings
-separately. The `violations` totals count only mandatory-rule markers;
+deck-output mapping, and a guideline output its title and guideline ID,
+so a report can present guideline findings separately, grouped and
+named. The `violations`
+totals count only mandatory-rule markers;
 `guideline_findings` counts advice separately. Neither total imposes
 a pass, fail or gating decision.
 

@@ -3,101 +3,51 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 from pathlib import Path
 
 from ic.drc import rules_pb2 as drc
 from ic.ledare.pdk import pdk_pb2
 from ic.ledare.pdk import rules_pb2 as ledare
 
-# Combined IDs in the proposal's inventory. Its other first-column cells
-# name one row each; this small syntax map keeps the source table authoritative.
-_GROUPS: dict[str, tuple[str, ...]] = {
-    '10.6.2, "Matched pair layout guidelines"': ("10.6.2",),
-    '11.0, "SCRIBE LINE & GUARD RING GUIDELINES (Except Guard Ring design rule check)"': (
-        "11.0",
-    ),
-    '13.0, "RELIABILITY GUIDELINES (Except Latchup rules)"': ("13.0",),
-    "CUP.4, CUP.7a-b": ("CUP.4", "CUP.7a-b"),
-    "GR.9, GR.10": ("GR.9", "GR.10"),
-    "LVESD.2, HVNESD.2, HVPESD.2": ("LVESD.2", "HVNESD.2", "HVPESD.2"),
-    "DCF.2a, DCF.3, DCF.7a, DCF.7b, DCF.7c, DCF.7d, DCF.9, DCF.10": (
-        "DCF.2a",
-        "DCF.3",
-        "DCF.7a",
-        "DCF.7b",
-        "DCF.7c",
-        "DCF.7d",
-        "DCF.9",
-        "DCF.10",
-    ),
-    "DPF.2a, DPF.3, DPF.7, DPF.10": ("DPF.2a", "DPF.3", "DPF.7", "DPF.10"),
-    "DM.2a, DM.9, DM.10": ("DM.2a", "DM.9", "DM.10"),
-    "DMF.3a, DMF.3b": ("DMF.3a", "DMF.3b"),
-    "DCF.8b, DCF.11b": ("DCF.8b", "DCF.11b"),
-    "6.0 items 1 to 3": ("6.0 item 1", "6.0 item 2", "6.0 item 3"),
-    "9.0, 9.1, 9.2, 9.3, 9.4": ("9.0", "9.1", "9.2", "9.3", "9.4"),
-    "O.PL.5a, O.PL.5b, O.SB.5a, O.SB.12": ("O.PL.5a", "O.PL.5b", "O.SB.5a", "O.SB.12"),
-    "MDN.10, MDN.13, MDN.16, MDP.13, MDP.14": (
-        "MDN.10",
-        "MDN.13",
-        "MDN.16",
-        "MDP.13",
-        "MDP.14",
-    ),
-    "Y.DF.4d, Y.PL.6": ("Y.DF.4d", "Y.PL.6"),
-    "LU.1, LU.2": ("LU.1", "LU.2"),
-    "IO.0, IO.1, IO.2, IO.3, IO.4": ("IO.0", "IO.1", "IO.2", "IO.3", "IO.4"),
-    "14.3.4 items 1 and 2": ("14.3.4 item 1", "14.3.4 item 2"),
-    "14.4, 14.5": ("14.4", "14.5"),
-    "14.6.2 items 1 to 3": ("14.6.2 item 1", "14.6.2 item 2", "14.6.2 item 3"),
-    "denmos.9a, denmos.9b, depmos.9a, depmos.9b": (
-        "denmos.9a",
-        "denmos.9b",
-        "depmos.9a",
-        "depmos.9b",
-    ),
-    "vhvi.vhv.1, vhvi.vhv.2, vhvi.vhv.3, vhvi.vhv.4, vhvi.vhv.6": (
-        "vhvi.vhv.1",
-        "vhvi.vhv.2",
-        "vhvi.vhv.3",
-        "vhvi.vhv.4",
-        "vhvi.vhv.6",
-    ),
-    'm1.X.1, m2.X.1, m3.X.1, m4.X.1 (rendered "m1.-" to "m4.-")': (
-        "m1.X.1",
-        "m2.X.1",
-        "m3.X.1",
-        "m4.X.1",
-    ),
-    "m1.pd.1, m2.pd.1, m3.pd.1, m4.pd.1": ("m1.pd.1", "m2.pd.1", "m3.pd.1", "m4.pd.1"),
-    "m1.pd.2a to m4.pd.2b (8 rows, A)": tuple(
-        f"m{i}.pd.2{s}" for i in range(1, 5) for s in ("a", "b")
-    ),
-    "POLYRCD, POLYRSPC": ("POLYRCD", "POLYRSPC"),
-    "areaid.sf, areaid.sl (81:7), areaid.sr": ("areaid.sf", "areaid.sl", "areaid.sr"),
-}
 
-_FLAGGED_GUIDANCE = {
-    ("gf180mcuD", "CO.6"): "CO.6iii",
-    ("gf180mcuD", "Vn.3"): "Vn.3iii",
-    ("gf180mcuD", "Vn.4"): "Vn.4iii",
-    ("gf180mcuD", "Guideline"): "G.MIMTM",
-}
-
-
-def inventory_ids(proposal: str, pdk: str) -> set[str]:
-    """Expand the published inventory's rule cells, including its groups."""
-    start = "### GF180MCU" if pdk == "gf180mcuD" else "### SKY130"
-    end = "### SKY130" if pdk == "gf180mcuD" else "### What the inventory comes to"
-    section = proposal.split(start, 1)[1].split(end, 1)[0]
+def inventory_ids(
+    proposal: str, heading: str, groups: Sequence[ledare.InventoryGroup]
+) -> set[str]:
+    """Expand the rule cells of the published inventory under `heading`, a
+    level-3 heading's title, to the next heading of that level or above
+    outside fenced code, each of `groups` to its IDs and another to itself."""
+    lines = proposal.splitlines()
+    starts = [n for n, line in enumerate(lines) if line == "### " + heading]
+    _require(
+        len(starts) == 1,
+        f"pdk_rules.md has {len(starts)} headings '### {heading}', not one",
+    )
+    section: list[str] = []
+    fenced = False
+    for line in lines[starts[0] + 1 :]:
+        if line.startswith("```"):
+            fenced = not fenced
+        if not fenced and line.startswith(("# ", "## ", "### ")):
+            break
+        section.append(line)
+    _require(not fenced, f"pdk_rules.md's ### {heading} ends in fenced code")
+    named = {group.label: tuple(group.ids) for group in groups}
+    _require(len(named) == len(groups), f"{heading}: a group's label repeats")
     result: set[str] = set()
-    for line in section.splitlines():
+    labels: set[str] = set()
+    for line in section:
         if not line.startswith("| "):
             continue
         label = line.split("|", 2)[1].strip()
         if label in ("Rule", "Rules", "---") or set(label) == {"-"}:
             continue
-        result.update(_GROUPS.get(label, (label,)))
+        labels.add(label)
+        result.update(named.get(label, (label,)))
+    _require(
+        set(named) <= labels,
+        f"groups name no cell of ### {heading}: {sorted(set(named) - labels)}",
+    )
     return result
 
 
@@ -109,8 +59,10 @@ def check_keys(listing: str) -> set[str]:
     }
 
 
-def drawable_classes(descriptor: pdk_pb2.Pdk) -> set[str]:
-    """Class roles and PDK cells for classes Ledare can lay out."""
+def drawable_classes(descriptor: pdk_pb2.Pdk, library_prefix: str) -> set[str]:
+    """Class roles and PDK cells for classes Ledare can lay out, each also
+    with the device library's prefix, `library_prefix`, where it has one
+    (`RulesIndex.library_prefix`)."""
     classes = {
         item.name
         for item in (
@@ -125,8 +77,8 @@ def drawable_classes(descriptor: pdk_pb2.Pdk) -> set[str]:
         item.cell
         for item in (*descriptor.resistor_classes, *descriptor.capacitor_classes)
     )
-    if descriptor.family == "gf180mcu":
-        classes.update("gf180mcu_fd_pr__" + name for name in tuple(classes))
+    if library_prefix:
+        classes.update(library_prefix + name for name in tuple(classes))
     return classes
 
 
@@ -404,7 +356,7 @@ def validate(
         (layer.gds.layer, layer.gds.datatype) for layer in descriptor.layout.layers
     }
     names = {layer.name.lower() for layer in descriptor.layout.layers}
-    classes = drawable_classes(descriptor)
+    classes = drawable_classes(descriptor, index.library_prefix)
     cases: set[tuple[str, str]] = set()
     guidance: set[str] = set()
     guidance_sources: set[str] = set()
@@ -539,13 +491,32 @@ def validate(
                         f"{label}: coded guideline lacks ledger reference",
                     )
     expected = inventory_ids(
-        (root / "ic/ledare/docs/proposals/pdk_rules.md").read_text(), index.pdk
+        (root / "ic/ledare/docs/proposals/pdk_rules.md").read_text(),
+        index.inventory,
+        index.groups,
     )
-    for rule in ledger.rules:
-        if any(case.reason == drc.UncheckedCase.flagged for case in rule.cases):
-            applies = _applies(rule.needs, names, pairs, classes)
-            if applies and rule.id:
-                expected.add(_FLAGGED_GUIDANCE.get((index.pdk, rule.id), rule.id))
+    # The IDs of the flagged entries that apply, each of which needs a row.
+    flagged = {
+        rule.id
+        for rule in ledger.rules
+        if rule.id
+        and any(case.reason == drc.UncheckedCase.flagged for case in rule.cases)
+        and _applies(rule.needs, names, pairs, classes)
+    }
+    rows: dict[str, str] = {}
+    for item in index.flagged_rows:
+        _require(
+            item.ledger_id in flagged,
+            f"{item.ledger_id}: no flagged ledger entry of this ID applies, "
+            "so its flagged row is dead",
+        )
+        _require(
+            item.row and item.row != item.ledger_id,
+            f"{item.ledger_id}: a flagged row names another row",
+        )
+        _require(item.ledger_id not in rows, f"{item.ledger_id}: duplicate flagged row")
+        rows[item.ledger_id] = item.row
+    expected.update(rows.get(rule_id, rule_id) for rule_id in flagged)
     _require(
         expected <= guidance, f"missing guidance rows: {sorted(expected - guidance)}"
     )

@@ -57,7 +57,7 @@ from __future__ import annotations
 import math
 import re
 from collections import defaultdict
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 
 from ic.ledare.circuit import circuit_pb2
@@ -138,8 +138,11 @@ def judgements(
     package: circuit_pb2.Package,
     hazard: pdk_pb2.MatchedCuts,
     held: Sequence[Cut],
+    guidelines: Mapping[tuple[str, str], str],
 ) -> list[report_pb2.MatchedCutJudgement]:
-    """Every matched cut's measured enclosure for deck comparison."""
+    """Every matched cut's measured enclosure for deck comparison, under the
+    guideline of the package's deck that holds its cut's layer and
+    conductor, `guidelines` (`PackageGuidelines.matched_cuts`)."""
     by_layer = _flat(cell, package)
     limits = figures(hazard)
     judged: list[report_pb2.MatchedCutJudgement] = []
@@ -147,17 +150,12 @@ def judgements(
         for (cut_layer, conductor), required in limits.items():
             if cut.layer != cut_layer:
                 continue
-            if cut_layer == "contact":
-                output = "CO.6iii"
-            elif cut_layer.startswith("via"):
-                number = cut_layer.removeprefix("via")
-                output = (
-                    f"V{number}.3iii"
-                    if conductor == f"m{number}"
-                    else f"V{number}.4iii"
+            output = guidelines.get((cut_layer, conductor))
+            if output is None:
+                raise ValueError(
+                    f"no guideline of the package's deck holds {conductor} "
+                    f"over {cut_layer} (Signoff.package_guidelines.matched_cuts)"
                 )
-            else:
-                continue
             shapes = [
                 rect
                 for rect, net in by_layer.get(conductor, [])

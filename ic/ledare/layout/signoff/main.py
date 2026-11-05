@@ -168,7 +168,16 @@ def measure(
     else:
         if cuts is not None:
             found.matched_cut_guidelines.extend(
-                matched_cuts.judgements(cell, package, signoff.matched_cuts, cuts)
+                matched_cuts.judgements(
+                    cell,
+                    package,
+                    signoff.matched_cuts,
+                    cuts,
+                    {
+                        (item.cut, item.layer): item.guideline
+                        for item in signoff.package_guidelines.matched_cuts
+                    },
+                )
             )
         found.findings.extend(
             matched_cuts.findings(

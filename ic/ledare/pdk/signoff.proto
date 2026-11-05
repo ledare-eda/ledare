@@ -110,14 +110,39 @@ message Signoff {
   // No hazard, but what the checks that sign-off checks leave out of the
   // source's rules, and why, which the sign-off table says on their lines
   // (ic/ledare/layout/signoff/table.py): every field of `Signoff` but this
-  // one and `matching` is a hazard, a message with an `answer`, which the
-  // hazards' readers find by it (ic/ledare/layout/signoff/hazards.py).
+  // one, `matching` and `package_guidelines` is a hazard, a message with an
+  // `answer`, which the hazards' readers find by it
+  // (ic/ledare/layout/signoff/hazards.py).
   LeftOut left_out = 16;
 
   // No hazard either, but what the matching test, whose rules are Ledare's
   // own on every PDK, holds a PDK's matched devices to by the PDK's own
   // figures (ic/ledare/layout/matching.py).
   MatchingFigures matching = 17;
+
+  // No hazard either, but the guideline IDs of the DRC package's guideline
+  // deck that a check of Ledare's judges in the deck's place, which the DRC
+  // test and the sign-off table leave to it (ic/ledare/layout/guidelines.py).
+  PackageGuidelines package_guidelines = 21;
+}
+
+// The DRC package's guideline IDs that Ledare's checks judge, as its report
+// gives them (`drc.Rule.guideline`), each a guideline of the PDK's ledger.
+message PackageGuidelines {
+  // The matched cuts' check's: the guideline by which the deck holds each
+  // conductor's enclosure of a cut, which the check holds on matched
+  // devices' cuts and whose findings elsewhere the table counts apart.
+  repeated MatchedCutGuideline matched_cuts = 1;
+  // The redundant cuts' check's.
+  repeated string redundant_cuts = 2;
+}
+
+message MatchedCutGuideline {
+  // The cut's layer and its conductor's, as `MatchedCuts.limits` names
+  // them: "via1" and "m2".
+  string cut = 1;
+  string layer = 2;
+  string guideline = 3;
 }
 
 // The PDK's figures that the matching test reads, each a figure with its

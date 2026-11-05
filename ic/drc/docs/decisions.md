@@ -86,9 +86,9 @@ is no proof that its implementation works; each rule needs its fixtures.
 **The ledger classifies each reported output as a rule or guideline.**
 
 The runner joins each output name and deck ID to the ledger's output
-mapping and copies its kind and purposes into the report. A rule that is
-not mapped remains a rule. If one output serves both a mandatory rule
-and a guideline, the mandatory kind takes precedence; the shared
+mapping and copies its kind, purposes, title and guideline ID into the
+report. A rule that is not mapped remains a rule. If one output serves both a mandatory
+rule and a guideline, the mandatory kind takes precedence; the shared
 `PL.6` output is such a case. This makes a report sufficient to present
 guideline findings separately. It also makes the ledger an input of a
 check and reruns that check when the ledger changes. Keeping the ledger
@@ -96,6 +96,21 @@ out of the runner would force every report consumer to do a second join
 and could silently mix soft findings into mandatory rule findings.
 The report and CLI count mandatory rule violations and guideline findings
 separately, so a guideline marker cannot inflate a rule total.
+
+**The ledger titles each reading of the guideline deck, and names each
+of its outputs' published guideline ID, which the report carries.**
+
+A title is a short name of the reading's check, not of its verdict or
+figure. A guideline ID is what a layer's outputs share, "SH.2" of
+"SH.2_COMP", or the output's name where it has no layer. Each is the
+same in every entry that cites an output, and no other deck's reading
+or output has one. So a reader names and groups guideline findings by
+the package's reading without parsing the ledger or the outputs' names.
+A title per output would repeat one name over a guideline's layer
+outputs; one ID per reading can't name the via levels' own IDs, V1.3iii
+to V4.3iii, of one entry; a reader that kept them, or split names by its
+own rule, would hold the package's readings outside the package that
+documents them, a copy for each PDK.
 
 **Published guidelines have their own kind, one or more purposes, and a separate deck.**
 
