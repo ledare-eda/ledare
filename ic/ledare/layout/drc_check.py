@@ -61,10 +61,16 @@ def _origin(
     violation: report_pb2.Violation,
     cells: dict[str, list[cell_pb2.Shape]],
 ) -> cell_pb2.Shape.Source:
-    """Read the recorded source of a DMF.5 conductor landing, if known."""
-    if not output.startswith("DMF.5_"):
+    """Read the recorded source of the conductor under a landing's marker,
+    if known: of an output that the deck names `<guideline>_<cut>_<conductor>`,
+    as "DMF.5_Via1_Metal1", a cut's landing on a conductor. Every such
+    output has one, which the readers judge by of the guideline that the
+    PDK's sign-off file names (`PackageGuidelines.end_pads`), as this
+    program loads no sign-off file."""
+    parts = output.split("_")
+    if len(parts) < 3:
         return cell_pb2.Shape.UNKNOWN
-    conductor = output.rsplit("_", 1)[-1]
+    conductor = parts[-1]
     layer = "poly" if conductor == "Poly2" else "m" + conductor.removeprefix("Metal")
     if layer == "m" or not violation.places:
         return cell_pb2.Shape.UNKNOWN

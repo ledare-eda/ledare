@@ -379,7 +379,12 @@ matching {
 # guideline deck's place, which the DRC test and the sign-off table leave
 # to them: CO.6iii and Vn.3iii and Vn.4iii by matching intent (decision
 # 15), each cut by its conductor, and DMF.3's single cuts by what a block
-# states of its nets.
+# states of its nets. And the two that G13 answers, whose findings the
+# DRC test and the sign-off table read with what the block states and what
+# G13 recorded: DFM.2's parallel least-width lines, which a `least_widths`
+# statement covers, and DMF.5's end landings of narrow lines, by their
+# provenance, the blocker that the end-pad pass recorded on a generated
+# one (GF180MCU design manual, 5.3 item 2, DFM.2 and DMF.5).
 package_guidelines {
   matched_cuts { cut: "contact" layer: "m1" guideline: "CO.6iii" }
   matched_cuts { cut: "via1" layer: "m1" guideline: "V1.3iii" }
@@ -391,4 +396,6 @@ package_guidelines {
   matched_cuts { cut: "via4" layer: "m4" guideline: "V4.3iii" }
   matched_cuts { cut: "via4" layer: "m5" guideline: "V4.4iii" }
   redundant_cuts: "DMF.3"
+  relaxed_widths: "DFM.2"
+  end_pads: "DMF.5"
 }

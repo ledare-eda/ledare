@@ -340,6 +340,8 @@ def check_drc(args: argparse.Namespace, outputs: Path) -> bool:
         read_report(report_pb2.SignoffReport, args.signoff_report)
         if getattr(args, "signoff_report", "")
         else None,
+        answers.package_guidelines.relaxed_widths,
+        answers.package_guidelines.end_pads,
     )
     if problems:
         print("\nThe DRC check fails:")

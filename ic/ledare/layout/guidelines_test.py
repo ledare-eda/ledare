@@ -12,6 +12,8 @@ from ic.ledare.layout.signoff import report_pb2
 # Of gf180mcuD's, the IDs that its sign-off file names (package_guidelines).
 MATCHED = {"CO.6iii", "V1.3iii", "V1.4iii"}
 JUDGED = MATCHED | {"DMF.3"}
+RELAXED_WIDTHS = {"DFM.2"}
+END_PADS = {"DMF.5"}
 
 
 def _report(name: str, sources: list[int]) -> drc_report_pb2.DrcReport:
@@ -37,8 +39,35 @@ def _problems(
     report: drc_report_pb2.DrcReport,
     accepted: dict[str, tuple[dict[str, int], str]],
     signoff: report_pb2.SignoffReport | None = None,
+    relaxed_widths: set[str] = RELAXED_WIDTHS,
+    end_pads: set[str] = END_PADS,
 ) -> list[str]:
-    return guidelines.problems(report, accepted, JUDGED, MATCHED, signoff)
+    return guidelines.problems(
+        report, accepted, JUDGED, MATCHED, signoff, relaxed_widths, end_pads
+    )
+
+
+def _stated(cell: str = "top") -> report_pb2.SignoffReport:
+    """A sign-off report whose block states the least width of a line on
+    m3, and no end pad at a via1 on m1, both over (0, 0) to (1, 1)."""
+    signoff = report_pb2.SignoffReport(cell=cell, pdk="gf180mcuD")
+    signoff.stated_least_widths.add(
+        cell=cell,
+        net="clk",
+        layer="m3",
+        line=cell_pb2.Rect(x0=0, y0=0, x1=1, y1=1),
+        why="the measured clock load needs the least width",
+    )
+    signoff.stated_no_end_pads.add(
+        cell=cell,
+        net="clk",
+        metal="m1",
+        cut=cell_pb2.Shape(
+            layer="via1", net="clk", rect=cell_pb2.Rect(x0=0, y0=0, x1=1, y1=1)
+        ),
+        why="the measured coupling needs this landing",
+    )
+    return signoff
 
 
 class GuidelineGateTest(unittest.TestCase):
@@ -58,12 +87,41 @@ class GuidelineGateTest(unittest.TestCase):
             " ".join(_problems(report, accepted)),
         )
 
-    def test_g13s_guidelines_by_their_ids(self) -> None:
-        self.assertTrue(guidelines.is_relaxed_widths("DFM.2"))
-        self.assertTrue(guidelines.is_end_pads("DMF.5"))
-        for name in ("DMF.3", "CO.6iii", "SH.3"):
-            self.assertFalse(guidelines.is_relaxed_widths(name), name)
-            self.assertFalse(guidelines.is_end_pads(name), name)
+    def test_a_pdk_without_g13s_guidelines_judges_none_as_g13s(self) -> None:
+        """Where the PDK names no guideline of relaxed widths or end pads,
+        its deck's findings of the same outputs are as any guideline's: a
+        `least_widths` or `no_end_pads` statement covers none, and a
+        generated landing needs a decline, not a recorded blocker."""
+        signoff = _stated()
+        for name in ("DFM.2_Metal3", "DMF.5_Via1_Metal1"):
+            report = _report(name, [cell_pb2.Shape.GENERATED])
+            error = " ".join(_problems(report, {}, signoff, set(), set()))
+            self.assertIn("1 undeclined guideline finding(s)", error, name)
+            self.assertNotIn("no recorded blocker", error, name)
+
+    def test_g13s_judgement_under_the_pdks_ids(self) -> None:
+        """A PDK that names other guidelines as its relaxed widths' and end
+        pads' gets G13's judgement under those: its statements cover their
+        findings, and a generated landing needs the blocker that G13
+        recorded; the IDs that are gf180mcuD's are then any guideline's."""
+        signoff = _stated()
+        widths, pads = {"XW.1"}, {"XP.5"}
+        width = _report("XW.1_Metal3", [cell_pb2.Shape.BLOCK])
+        pad = _report("XP.5_Via1_Metal1", [cell_pb2.Shape.BLOCK])
+        self.assertEqual(_problems(width, {}, signoff, widths, pads), [])
+        self.assertEqual(_problems(pad, {}, signoff, widths, pads), [])
+        generated = _report("XP.5_Via1_Metal1", [cell_pb2.Shape.GENERATED])
+        self.assertIn(
+            "XP.5: 1 generated landing(s) with no recorded blocker",
+            " ".join(_problems(generated, {}, None, widths, pads)),
+        )
+        for name in ("DFM.2_Metal3", "DMF.5_Via1_Metal1"):
+            report = _report(name, [cell_pb2.Shape.BLOCK])
+            self.assertIn(
+                "undeclined",
+                " ".join(_problems(report, {}, signoff, widths, pads)),
+                name,
+            )
 
     def test_decline_pins_each_output_count(self) -> None:
         report = _report("DFM.2_Metal3", [cell_pb2.Shape.BLOCK])
@@ -148,25 +206,7 @@ class GuidelineGateTest(unittest.TestCase):
         self.assertIn("DMF.5_Via1_Metal1: top", unknown)
 
     def test_stated_relaxations_cover_only_their_marked_places(self) -> None:
-        signoff = report_pb2.SignoffReport(cell="top", pdk="gf180mcuD")
-        signoff.stated_least_widths.add(
-            cell="top",
-            net="clk",
-            layer="m3",
-            line=cell_pb2.Rect(x0=0, y0=0, x1=1, y1=1),
-            why="the measured clock load needs the least width",
-        )
-        signoff.stated_no_end_pads.add(
-            cell="top",
-            net="clk",
-            metal="m1",
-            cut=cell_pb2.Shape(
-                layer="via1",
-                net="clk",
-                rect=cell_pb2.Rect(x0=0, y0=0, x1=1, y1=1),
-            ),
-            why="the measured coupling needs this landing",
-        )
+        signoff = _stated()
         width = _report("DFM.2_Metal3", [cell_pb2.Shape.BLOCK])
         pad = _report("DMF.5_Via1_Metal1", [cell_pb2.Shape.BLOCK])
         self.assertEqual(_problems(width, {}, signoff), [])

@@ -156,6 +156,14 @@ message PackageGuidelines {
   repeated MatchedCutGuideline matched_cuts = 1;
   // The redundant cuts' check's.
   repeated string redundant_cuts = 2;
+  // G13's relaxed widths': the guideline that finds parallel least-width
+  // lines, whose findings a block's `least_widths` statement covers.
+  repeated string relaxed_widths = 3;
+  // G13's end pads': the guideline that finds narrow lines' end landings,
+  // which G13 pads and whose findings it judges by their landings'
+  // provenance: a block's on what it draws, the blocker that the end-pad
+  // pass recorded on a generated one.
+  repeated string end_pads = 4;
 }
 
 message MatchedCutGuideline {

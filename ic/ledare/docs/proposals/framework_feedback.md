@@ -703,17 +703,6 @@ history.
   *Proposal:* a spec that integrates a source's charge recomputes its
   worst condition by Gear and reports both figures, so that a method
   that moves the figure shows where it does.
-- **DMF.5's judgement is named in Ledare's Python** (the PDK-data
-  cleanup's MR). The guideline gate and the sign-off table judge
-  gf180mcuD's DMF.5 by its landings' provenance, Ledare's on generated
-  routes, which have no end-pad technique yet, and the block's on what it
-  draws, by the ID in guidelines.py's `problems` and table.py's
-  `_package_guidelines`, where every other ID that Ledare's checks judge
-  is the PDK's answer, `package_guidelines` in its sign-off file
-  (decisions/pdks_and_tools.md, "Ledare's Python names no PDK, ...").
-  The guard doesn't catch it, as it names no PDK. *Proposal:* when G13,
-  which reworks DMF.5's judgement, lands, give `PackageGuidelines` the
-  guidelines judged by landing provenance, and read DMF.5 from it.
 - **The voltage test and its sign-off line mark the report that they
   judge, so judging it twice judges a marked report** (!380).
   `voltages_reading.as_taken` sets an overridden estimate's items' figure,

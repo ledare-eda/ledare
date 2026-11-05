@@ -7,7 +7,9 @@ place appears in the committed sign-off page. The guideline IDs that a
 check of Ledare's judges in the deck's place are the PDK's answer
 (`Signoff.package_guidelines`), which callers pass as sets: the matched
 cuts' outputs are scoped by the sign-off check's matching intent and
-judged there.
+judged there. So are the two that G13 answers, whose findings are read
+with what the block states and what G13 recorded: the relaxed widths'
+and the end pads'.
 """
 
 from __future__ import annotations
@@ -202,30 +204,6 @@ def declines(lines: Sequence[str]) -> dict[str, tuple[dict[str, int], str]]:
     return found
 
 
-# The guidelines of the package's deck that G13 answers: the one that
-# finds parallel least-width lines, whose lines a block's `least_widths`
-# statement covers, and the one that finds narrow lines' end landings,
-# whose pads G13's end-pad pass draws or records a blocker for. They are
-# to be the PDK's data, as the guideline IDs that Ledare's checks judge
-# are (`Signoff.package_guidelines`; framework_feedback.md, "DMF.5's
-# judgement is named in Ledare's Python").
-_RELAXED_WIDTHS = "DFM.2"
-_END_PADS = "DMF.5"
-
-
-def is_relaxed_widths(name: str) -> bool:
-    """Whether guideline `name` finds parallel least-width lines, which
-    G13 widens and a `least_widths` statement covers."""
-    return name == _RELAXED_WIDTHS
-
-
-def is_end_pads(name: str) -> bool:
-    """Whether guideline `name` finds narrow lines' end landings, which
-    G13 pads, and whose findings on generated landings need the blocker
-    that it recorded (`measured_pad_blocker`)."""
-    return name == _END_PADS
-
-
 def scope(
     report: drc_report_pb2.DrcReport,
     signoff: signoff_pb2.SignoffReport,
@@ -269,15 +247,23 @@ def problems(
     judged: Collection[str],
     matched: Collection[str],
     signoff: signoff_pb2.SignoffReport | None = None,
+    relaxed_widths: Collection[str] = (),
+    end_pads: Collection[str] = (),
 ) -> list[str]:
     """Unaccepted findings, changed pins, and obsolete declines, but of the
     guideline IDs that Ledare's checks judge, `judged`, `matched` the
     matched cuts' among them, which their checks hold; and G13's findings
     that nothing explains, or that differ from the block's decline of
-    `G13`."""
+    `G13`. The findings of `relaxed_widths`, the guidelines that find
+    parallel least-width lines, are less those that a `least_widths`
+    statement of `signoff` covers; those of `end_pads`, the guidelines
+    that find narrow lines' end landings, are judged by their landings'
+    provenance, a generated one's by the blocker that G13 recorded
+    (`measured_pad_blocker`). Each set is the PDK's answer
+    (`Signoff.package_guidelines`)."""
     groups = {
         name: [f for f in findings if not stated_width_why(f, signoff)]
-        if is_relaxed_widths(name)
+        if name in relaxed_widths
         else findings
         for name, findings in grouped(report).items()
     }
@@ -291,7 +277,7 @@ def problems(
             # below.
             continue
         findings = groups.get(name, [])
-        if is_end_pads(name):
+        if name in end_pads:
             findings = [
                 f
                 for f in findings
@@ -312,7 +298,7 @@ def problems(
             continue
         if name in judged:
             continue
-        if is_end_pads(name):
+        if name in end_pads:
             findings = [f for f in findings if not stated_pad_why(f, signoff)]
             block = [f for f in findings if f.source == cell_pb2.Shape.BLOCK]
             unknown = [f for f in findings if f.source == cell_pb2.Shape.UNKNOWN]

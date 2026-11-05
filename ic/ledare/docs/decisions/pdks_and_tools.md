@@ -45,7 +45,11 @@ inventory's cells that name several rows, each flagged ledger entry that a
 guidance row of another ID answers, and its device library's prefix
 (`inventory`, `groups`, `flagged_rows`, `library_prefix`); the sign-off
 file, the DRC package's guideline IDs that Ledare's checks judge in its
-deck's place (`package_guidelines`). The package's own readings, a
+deck's place, and the two whose findings G13's statements and records
+explain, its relaxed widths' and its end pads' (`package_guidelines`).
+The DRC action, which loads no sign-off file, records the provenance of
+every landing output, a cut's on a conductor, whatever its ID, and the
+readers judge by it the end pads' guideline. The package's own readings, a
 guideline output's title and published ID, are in its ledger, which its
 report carries (verification.md, "The sign-off table names guideline
 checks in words in Check ..."). The `pdk_names` aspect
@@ -71,10 +75,8 @@ keyed by the PDK, a copy of what the PDK's files say that a test holds to
 them, as listing.bzl's `GUIDELINE_CHECKS` and `GUIDELINE_MATCHING_RULES`
 are to the answers' guideline flags and matching rules
 (guideline_basis_test.py). Their code tests no PDK's name but for a test's
-own targets, which review holds, as the aspect reads Python alone. DMF.5's
-judgement by its landings' provenance is still named in guidelines.py and
-table.py, for G13, which reworks it (proposals/framework_feedback.md,
-"DMF.5's judgement is named in Ledare's Python"). *Rejected:* a finalizer
+own targets, which review holds, as the aspect reads Python alone.
+*Rejected:* a finalizer
 macro that every BUILD file of Ledare's called, `non_test_python`,
 gathering the package's files for one test (the user, 2026-11-05: a call
 in every BUILD file is brittle, and its name unclear); a list of the
@@ -82,7 +84,9 @@ files, or of the fixtures, by hand (each new one needs an entry, and a
 stale one passes unseen); the files that the programs reach from a few
 roots (rules_index.py, which only a test loads, is out of their reach); a
 check of the names in code against pdks.bzl's (a new PDK would still edit
-code for its data).
+code for its data); the DRC action given the PDK's end pads' guideline
+(every DRC would rerun on an edit of the sign-off file, which only its
+readers load).
 
 **SKY130 and GF180MCU from the start.** Two PDKs keep the framework honest.
 GF180MCU uses the same tools but differs in voltages, metal stacks and model

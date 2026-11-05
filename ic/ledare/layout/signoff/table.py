@@ -2395,7 +2395,14 @@ def lines(
             for line in found
         ]
         found.extend(
-            _package_guidelines(drc, accepted, judged, need(reports.signoff, "signoff"))
+            _package_guidelines(
+                drc,
+                accepted,
+                judged,
+                need(reports.signoff, "signoff"),
+                answers.package_guidelines.relaxed_widths,
+                answers.package_guidelines.end_pads,
+            )
         )
         rules = pdk_lib.load(pdk).descriptor.layout
         if rules.HasField("relaxed_line_width_percent"):
@@ -2468,12 +2475,15 @@ def _package_guidelines(
     accepted: Mapping[str, tuple[dict[str, int], str]],
     judged: Collection[str],
     signoff: report_pb2.SignoffReport | None = None,
+    relaxed_widths: Collection[str] = (),
+    end_pads: Collection[str] = (),
 ) -> list[Line]:
     """The guideline deck's outputs, one line per published ID, but those
     that Ledare's checks judge, `judged`; the findings of the guidelines
-    that G13 answers read with `signoff`, the block's sign-off report:
-    its `least_widths` and `no_end_pads` statements and the blockers that
-    the end-pad pass recorded."""
+    that G13 answers, `relaxed_widths` and `end_pads`, the PDK's
+    (`Signoff.package_guidelines`), read with `signoff`, the block's
+    sign-off report: its `least_widths` and `no_end_pads` statements and
+    the blockers that the end-pad pass recorded."""
     groups = guidelines.grouped(report)
     result: list[Line] = []
     for name, findings in sorted(groups.items()):
@@ -2505,7 +2515,7 @@ def _package_guidelines(
         if not findings:
             result.append(Line(check, by, "No findings", OK, basis="guideline"))
             continue
-        if guidelines.is_relaxed_widths(name) and signoff is not None:
+        if name in relaxed_widths and signoff is not None:
             stated: dict[str, int] = {}
             remaining = []
             for finding in findings:
@@ -2529,7 +2539,7 @@ def _package_guidelines(
                 )
             result.append(Line(check, by, _join(parts), NOT_OK, basis="guideline"))
             continue
-        if guidelines.is_end_pads(name):
+        if name in end_pads:
             stated: dict[str, int] = {}
             remaining = []
             for finding in findings:

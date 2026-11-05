@@ -48,6 +48,9 @@ _DECLARED = ["the DC state midway"]
 _CONDITIONS = "tt, 90 °C, vdd 1.62, 1.8 and 1.949 V"
 _NO_ACTIVITY = "biased at DC"
 # What a descriptor's relaxed width reads, as the G13 line names it.
+# gf180mcuD's guideline of end pads (`PackageGuidelines.end_pads`).
+_END_PADS = ("DMF.5",)
+
 _G13_SOURCE = "the low end of a range"
 _UNFINISHING = frozenset({"antenna", "drc", "postlayout", "tap_distance"})
 # What sky130A's matching line says of the non-minimum size, which it
@@ -2526,7 +2529,9 @@ class PackageGuidelineTextTest(unittest.TestCase):
             (cell_pb2.Shape.GENERATED, "no recorded blocker"),
         ):
             with self.subTest(source=source):
-                line = table._package_guidelines(self._report(source), {}, ())[0]
+                line = table._package_guidelines(
+                    self._report(source), {}, (), None, (), _END_PADS
+                )[0]
                 self.assertIn(phrase, line.result)
                 self.assertEqual(line.check, "Route end pads")
                 self.assertIn("(DMF.5)", line.by)
@@ -2630,7 +2635,7 @@ class PackageGuidelineTextTest(unittest.TestCase):
             ),
             why="measured clock coupling",
         )
-        (pad,) = table._package_guidelines(report, {}, (), signoff)
+        (pad,) = table._package_guidelines(report, {}, (), signoff, (), _END_PADS)
         self.assertIn("Accepts no_end_pads (1): measured clock coupling", pad.result)
         self.assertEqual(pad.status, table.NOT_OK)
 
@@ -2657,8 +2662,38 @@ class PackageGuidelineTextTest(unittest.TestCase):
                 ),
                 blocker="same-net notch spacing",
             )
-            (line,) = table._package_guidelines(report, {}, (), signoff)
+            (line,) = table._package_guidelines(report, {}, (), signoff, (), _END_PADS)
             self.assertIn("same-net notch spacing", line.result)
+
+    def test_g13s_guidelines_are_the_pdks(self) -> None:
+        """The guidelines that G13 answers are the PDK's answer: gf180mcuD
+        names DFM.2 and DMF.5, sky130A neither. Where the PDK names no end
+        pads' guideline, a generated landing's finding is as any
+        guideline's; under another ID that a PDK names, it is G13's."""
+        found = {
+            name: table.answers_of(pdk_lib.load(name)).package_guidelines
+            for name in ("gf180mcuD", "sky130A")
+        }
+        self.assertEqual(
+            (
+                list(found["gf180mcuD"].relaxed_widths),
+                list(found["gf180mcuD"].end_pads),
+            ),
+            (["DFM.2"], ["DMF.5"]),
+        )
+        self.assertEqual(
+            (list(found["sky130A"].relaxed_widths), list(found["sky130A"].end_pads)),
+            ([], []),
+        )
+        report = self._report(cell_pb2.Shape.GENERATED)
+        (plain,) = table._package_guidelines(report, {}, ())
+        self.assertIn("1 finding; no block decline", plain.result)
+        self.assertNotIn("no recorded blocker", plain.result)
+        report.guidelines[0].name = "XP.5_Via1_Metal1"
+        report.guidelines[0].guideline = "XP.5"
+        (other,) = table._package_guidelines(report, {}, (), None, (), {"XP.5"})
+        self.assertIn("no recorded blocker", other.result)
+        self.assertIn("(XP.5)", other.by)
 
 
 def _poly_report(
