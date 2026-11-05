@@ -521,10 +521,15 @@ def accuracy_gate(
     return cell
 
 
-def dense_gate_pair(wider_region_closer: bool) -> gdstk.Cell:
+def dense_gate_pair(
+    wider_region_closer: bool,
+    *,
+    extra_gate: bool = False,
+    constant_width: bool = False,
+) -> gdstk.Cell:
     """DFM.11's layout-b and layout-c gate-spacing alternatives."""
     cell = gdstk.Cell("dense_gate_pair")
-    box(cell, "comp", (0, 0, 10, 10))
+    box(cell, "comp", (0, 0, 16 if extra_gate else 10, 10))
     # A long lower region with close gates is layout-b; a short one
     # puts the wider spacing beside the larger transistor, layout-c.
     low, high = (6, 7) if wider_region_closer else (3, 4)
@@ -538,8 +543,8 @@ def dense_gate_pair(wider_region_closer: bool) -> gdstk.Cell:
                 (2.4, high),
                 (2.4, 10.5),
                 (2, 10.5),
-                (2, high),
-                (3, low),
+                (2, high - (0.4 if constant_width else 0)),
+                (3, low - (0.4 if constant_width else 0)),
             ],
             layer=number,
             datatype=datatype,
@@ -550,8 +555,8 @@ def dense_gate_pair(wider_region_closer: bool) -> gdstk.Cell:
             [
                 (6.6, -0.5),
                 (7, -0.5),
-                (7, low),
-                (8, high),
+                (7, low - (0.4 if constant_width else 0)),
+                (8, high - (0.4 if constant_width else 0)),
                 (8, 10.5),
                 (7.6, 10.5),
                 (7.6, high),
@@ -561,27 +566,171 @@ def dense_gate_pair(wider_region_closer: bool) -> gdstk.Cell:
             datatype=datatype,
         )
     )
+    if extra_gate:
+        cell.add(
+            gdstk.Polygon(
+                [
+                    (11.6, -0.5),
+                    (12, -0.5),
+                    (12, low),
+                    (13, high),
+                    (13, 10.5),
+                    (12.6, 10.5),
+                    (12.6, high),
+                    (11.6, low),
+                ],
+                layer=number,
+                datatype=datatype,
+            )
+        )
+    return cell
+
+
+def stepped_gate_pairs(
+    wide_gap: float,
+    narrow_gap: float = 1.0,
+    *,
+    both_edges: bool = False,
+    heads: bool = False,
+) -> gdstk.Cell:
+    """Two straight gate pairs cross the two widths of one stepped COMP."""
+    cell = gdstk.Cell("stepped_gate_pairs")
+    number, datatype = LAYERS["comp"]
+    cell.add(
+        gdstk.Polygon(
+            (
+                [(0, 0), (10, 0), (10, 4), (20, 4), (20, 8), (10, 8), (10, 9), (0, 9)]
+                if both_edges
+                else [(0, 0), (10, 0), (10, 4), (20, 4), (20, 8), (0, 8)]
+            ),
+            layer=number,
+            datatype=datatype,
+        )
+    )
+    for x in (2, 2.4 + wide_gap):
+        box(cell, "poly", (x, -0.5, x + 0.4, 9.5 if both_edges else 8.5))
+        if heads:
+            box(cell, "poly", (x - 0.3, 8.5, x + 0.7, 9))
+    for x in (12, 12.4 + narrow_gap):
+        box(cell, "poly", (x, 3.5, x + 0.4, 8.5))
+        if heads:
+            box(cell, "poly", (x - 0.3, 8.5, x + 0.7, 9))
+    return cell
+
+
+def separate_comp_gate_pair(
+    wider_region_closer: bool, *, cmos: bool = False, equal_gap: bool = False
+) -> gdstk.Cell:
+    """The same two jogged gates cross narrow and wide separate COMPs."""
+    cell = gdstk.Cell("separate_comp_gate_pair")
+    box(cell, "comp", (0, 0, 10, 4))
+    box(cell, "comp", (0, 6, 10, 14))
+    if cmos:
+        box(cell, "nplus", (-0.25, -0.25, 10.25, 4.25))
+        box(cell, "pplus", (-0.25, 5.75, 10.25, 14.25))
+    upper_right = 5 if wider_region_closer else 5.6 if equal_gap else 8
+    number, datatype = LAYERS["poly"]
+    for low, high in ((3.0, 2.0), (6.6, upper_right)):
+        cell.add(
+            gdstk.Polygon(
+                [
+                    (low, -0.5),
+                    (low + 0.4, -0.5),
+                    (low + 0.4, 4.5),
+                    (high + 0.4, 5.5),
+                    (high + 0.4, 14.5),
+                    (high, 14.5),
+                    (high, 5.5),
+                    (low, 4.5),
+                ],
+                layer=number,
+                datatype=datatype,
+            )
+        )
     return cell
 
 
 def bus_turns(
-    level: int, square: bool, count: int = 3, nonparallel: bool = False
+    level: int,
+    square: bool,
+    count: int = 3,
+    split: bool = False,
+    unequal_pitch: bool = False,
 ) -> gdstk.Cell:
     """Three nested right-angle bus turns or their mitered alternative."""
     cell = gdstk.Cell("bus_turns")
     number, datatype = LAYERS[f"m{level}"]
     for index in range(count):
         x = float(index)
-        y = 8.0 - 2.0 * index
+        y = 8.0 - 2.0 * index - (0.5 if unequal_pitch and index == 2 else 0)
+        if split:
+            box(cell, f"m{level}", (x, 0, x + 0.5, y + 0.5))
+            box(cell, f"m{level}", (x, y, 10, y + 0.5))
+            continue
         points: list[tuple[float, float]] = [(x, 0), (x + 0.5, 0)]
         if square:
             points += [(x + 0.5, y), (10, y)]
         else:
             points += [(x + 0.5, y - 0.5), (x + 1, y), (10, y)]
         points += [(10, y + 0.5), (x, y + 0.5)]
-        if nonparallel and index == count - 1:
-            points = [(10 - px, py) for px, py in points]
         cell.add(gdstk.Polygon(points, layer=number, datatype=datatype))
+    return cell
+
+
+def bus_turn_probe(level: int, form: str) -> gdstk.Cell:
+    """Isolate same and opposite turns, corner overlaps, and a blocked lane."""
+    cell = gdstk.Cell("bus_turn_probe")
+    number, datatype = LAYERS[f"m{level}"]
+    # The two normal lines are the package's smallest bus.
+    if form in ("pair", "opposite_third", "blocked"):
+        source = bus_turns(level, True, count=2)
+        cell.add(*source.polygons)
+    elif form in ("small_inside", "corner_overlap", "opposite_pair"):
+        source = bus_turns(level, True, count=1)
+        cell.add(*source.polygons)
+    if form in ("opposite_third", "opposite_pair"):
+        # This L has the opposite hand and touches neither normal line.
+        cell.add(
+            gdstk.Polygon(
+                [(2, 0.5), (9.5, 0.5), (9.5, 5.5), (9, 5.5), (9, 1), (2, 1)],
+                layer=number,
+                datatype=datatype,
+            )
+        )
+    elif form == "small_inside":
+        cell.add(
+            gdstk.Polygon(
+                [(8, 0.5), (8.3, 0.5), (8.3, 1), (9, 1), (9, 1.3), (8, 1.3)],
+                layer=number,
+                datatype=datatype,
+            )
+        )
+    elif form == "corner_overlap":
+        cell.add(
+            gdstk.Polygon(
+                [(5, 6), (5.5, 6), (5.5, 7), (12, 7), (12, 7.5), (5, 7.5)],
+                layer=number,
+                datatype=datatype,
+            )
+        )
+    elif form == "blocked":
+        box(cell, f"m{level}", (0.7, 0, 0.8, 5))
+    return cell
+
+
+def multi_turn_bus(level: int, count: int, *, z_turn: bool = False) -> gdstk.Cell:
+    """One or two isolated U or Z wires with two square corners each."""
+    cell = gdstk.Cell("multi_turn_bus")
+    for index in range(count):
+        left = float(index)
+        top = 8.0 - 2.0 * index
+        right = 10.0 + index if z_turn else 10.0 - index
+        box(cell, f"m{level}", (left, 0, left + 0.5, top + 0.5))
+        box(cell, f"m{level}", (left, top, right, top + 0.5))
+        if z_turn:
+            box(cell, f"m{level}", (right - 0.5, top, right, 14 - 2 * index))
+        else:
+            box(cell, f"m{level}", (right - 0.5, 4 - 2 * index, right, top + 0.5))
     return cell
 
 

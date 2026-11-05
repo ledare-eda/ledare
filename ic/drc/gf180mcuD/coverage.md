@@ -38178,7 +38178,9 @@ Evidence: source reading, high confidence; followed up. Rule fixtures are
 referenced below.
 
 Fixture references: gf180mcuD/guideline_test.py::test_dmf1_bus_turns,
-gf180mcuD/guideline_test.py::test_dmf1_two_wire_and_nonparallel_turns.
+gf180mcuD/guideline_test.py::test_dmf1_separate_rectangles_and_unequal_pitch,
+gf180mcuD/guideline_test.py::test_dmf1_neighbours_and_unblocked_arms,
+gf180mcuD/guideline_test.py::test_dmf1_each_multi_turn_corner.
 
 Deck klayout_drc: none. Its limits: The configured deck does not implement
 this qualitative shape/pattern preference. The cited illustration remains
@@ -38186,35 +38188,40 @@ part of the manual; no unstated numerical threshold is inferred.
 
 Deck own: none.
 
-Deck guidelines: partial. Its limits: Only three same-handed square L
-turns with overlapping bounding boxes are recognized. Their parallelism
-follows from axis-aligned legs, but equal pitch and endpoint alignment are
-not tested. The manual gives no criterion for other bus shapes.
+Deck guidelines: partial. Its limits: The output recognizes two or more
+same-handed square turns with facing runs in both arms and no intervening
+same-layer metal. The manual pictures three equal-pitch lines; two as a
+bus is the package's reading. Endpoint alignment and net identities are
+not tested. Branched and oblique routes lack a pictured comparison.
 
-- Output: DMF.1_Metal1. Source: gf180mcuD/guideline_sections/dmf1.drc:45.
+- Output: DMF.1_Metal1. Source: gf180mcuD/guideline_sections/dmf1.drc:100.
 
-- Output: DMF.1_Metal2. Source: gf180mcuD/guideline_sections/dmf1.drc:45.
+- Output: DMF.1_Metal2. Source: gf180mcuD/guideline_sections/dmf1.drc:100.
 
-- Output: DMF.1_Metal3. Source: gf180mcuD/guideline_sections/dmf1.drc:45.
+- Output: DMF.1_Metal3. Source: gf180mcuD/guideline_sections/dmf1.drc:100.
 
-- Output: DMF.1_Metal4. Source: gf180mcuD/guideline_sections/dmf1.drc:45.
+- Output: DMF.1_Metal4. Source: gf180mcuD/guideline_sections/dmf1.drc:100.
 
-- Output: DMF.1_Metal5. Source: gf180mcuD/guideline_sections/dmf1.drc:45.
+- Output: DMF.1_Metal5. Source: gf180mcuD/guideline_sections/dmf1.drc:100.
 
-Case other_bus_geometries (no_figure): The source compares only its
-pictured square and mitered bus turns; it gives no geometric criterion for
-other bus routing topologies.
+Case other_bus_geometries (no_figure): Branched and oblique routes have no
+comparison in the manual's square and mitered bus turns. Mixed-handed
+lines do not turn together as the pictured bus. Net identity is not
+encoded by this geometric mask check.
 
 All required areas: DFM shape/pattern guideline.
 
 At least one of: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4
 (46/0), Metal5 (81/0).
 
-Interpretation: The pictured square-turn bus is approximated by three or
-more axis-aligned, same-handed L polygons whose bounding boxes overlap.
-This does not test equal pitch or endpoint alignment; the source gives
-neither a pitch nor a length figure. Two wires and opposite-handed turns
-pass.
+Interpretation: The manual pictures three equal-pitch, isolated metal
+lines. The package reads two lines turning together as the least bus. Each
+pair must have facing parallel runs longer than their crosswise separation
+in both arms, with no same-layer shape between. Each square corner of a
+multi-turn wire is compared locally. Touching rectangles merge before this
+test. Lines can belong to different nets; net labels are not required.
+Unequal pitch is allowed because the words give no pitch figure. Endpoint
+alignment is not tested. A lone, opposite-handed or mitered turn passes.
 
 #### DFM.2; lines 11-11
 
@@ -38693,7 +38700,13 @@ Evidence: source reading, high confidence; followed up. Rule fixtures are
 referenced below.
 
 Fixture references:
-gf180mcuD/guideline_test.py::test_dfm11_dense_gate_pair.
+gf180mcuD/guideline_test.py::test_dfm11_dense_gate_pair,
+gf180mcuD/guideline_test.py::test_dfm11_three_jogged_gates_and_orientation,
+gf180mcuD/guideline_test.py::test_dfm11_stepped_active_straight_gates,
+gf180mcuD/guideline_test.py::test_dfm11_constant_width_jogs,
+gf180mcuD/guideline_test.py::test_dfm11_stepped_heads_and_both_edges,
+gf180mcuD/guideline_test.py::test_dfm11_separate_comp_gate_pair,
+gf180mcuD/guideline_test.py::test_dfm11_cmos_separate_comp_gate_pair.
 
 Deck klayout_drc: none. Its limits: The configured deck does not implement
 this qualitative shape/pattern preference. The cited illustration remains
@@ -38701,23 +38714,30 @@ part of the manual; no unstated numerical threshold is inferred.
 
 Deck own: none.
 
-Deck guidelines: partial. Its limits: The deck tests only the pictured
-paired, jogged gates. Other geometric topologies remain open; the manual
-gives a relative preference but no farther-apart figure.
+Deck guidelines: partial. Its limits: The deck compares paired jogged
+gates on rectangular COMP, straight gate pairs on one stepped COMP, and a
+shared jogged pair across separate COMPs, in both orientations. Branched
+gates and more than one width step have no pictured W1/W2 pairing. The
+manual gives no farther-apart figure.
 
-- Output: DFM.11. Source: gf180mcuD/guideline_sections/dfm11.drc:42.
+- Output: DFM.11. Source: gf180mcuD/guideline_sections/dfm11.drc:133.
 
-Case other_gate_topologies (no_figure): Only the paired, jogged gate
-topology of layouts b and c gives a geometric W1/W2 and spacing
-comparison. Other topologies remain open; the manual gives no
-farther-apart figure.
+Case other_gate_topologies (no_figure): Branched gates and active with
+more than one width step have no W1/W2 pairing in layouts b and c. The
+manual gives no farther-apart figure for an absolute spacing check.
+
+All required layers: COMP (22/0), Poly2 (30/0).
 
 All required areas: DFM shape/pattern guideline.
 
-Interpretation: For the pictured two-gate topology, infer each transistor
-width from the straight Poly2 segment length inside one rectangular COMP.
-Report layout-b when the longer segment has the smaller gate spacing. No
-absolute spacing is invented; other topologies remain a review case.
+Interpretation: Layouts b and c picture jogged gates on one rectangular
+COMP; their constant-width 45-degree and sheared jogs are compared across
+straight segments. The package also reads the W1/W2 sentence as comparing
+straight gates on one stepped COMP, including Poly2 heads outside active
+and a step on both COMP edges, or the same jogged pair across two separate
+COMPs, including N and P regions. Both axes are checked. A narrower gap at
+the wider region reports; equal gaps pass. No absolute spacing is
+inferred.
 
 #### 5.3 item 1; lines 6-6
 

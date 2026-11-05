@@ -1218,6 +1218,7 @@ rules {
     name: "module_cut_angles"
     reason: not_coded
     words: "Non-Manhattan via3 (70/44) or via4 (71/44) in areaid.mt (81/10) can evade these rectangle/angle outputs. moduleCut.1 rejects the area marker separately; it is not a check of cut angles."
+    needs { layers { name: "areaid.mt" layer: 81 datatype: 10 } }
   }
   needs {
     any_of {
@@ -1228,7 +1229,8 @@ rules {
   reading { confidence: high followed_up: true }
   upstream_bugs: "sky-klayout-angles"
   upstream_bugs: "sky-klayout-li-angle"
-  interpretation: "VIA3/VIA4 rectangle checks omit areaid.mt; corner checks do not prove every edge direction. moduleCut.1 is a separate marker-use prohibition."
+  interpretation: "VIA3/VIA4 rectangle checks reject a one-grid-step slanted cut outside areaid.mt; via3_angle and via4_angle also mark its acute corner. At the exact Manhattan boundary the cut passes. The slanted minimum-size cut also trips each cut's width output. VIA3/VIA4 rectangle checks omit areaid.mt. An all-obtuse octagon inside it passes the cut angle and rectangle outputs, although moduleCut.1 rejects areaid.mt and the via4 fixture also trips via4.1_a."
+  fixtures: "sky130A/deck_beol_test.py::test_x2_via3_via4_angles"
   exemptions: "anchors"
   decks { deck: "guidelines" coverage: none }
 }

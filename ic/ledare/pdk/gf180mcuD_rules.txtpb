@@ -847,9 +847,8 @@ rules {
     intent { answer: "All" }
     technique { answer: "No: Ledare draws rectangles alone" }
     check {
-      answer: "Has in part: the package guideline deck reports three same-handed square L turns with overlapping boxes on each metal layer. G14 owns other bus topologies."
+      answer: "Has in part: the package guideline deck reports two or more same-handed square turns on each metal layer when both arms run alongside with no intervening metal. It checks each corner of a multi-turn bus. Two turning lines are the package's least bus; the PDK pictures three. Ledare's rectangles turn square, so it cannot follow the mitered advice. Branched and oblique routes lack a pictured comparison, as the ledger records."
       refs { ledger_key: "drm_05_2.rst:4:prose" }
-      later_steps: "G14"
     }
     outcome { answer: "No: yield" }
   }
@@ -1056,9 +1055,8 @@ rules {
       answer: "Has: where a row\'s \"~\" marks neighbours of two widths, their shared region steps a diffusion end\'s length (`Dimensions.end`, 0.44 um) from the wider gate and poly\'s space to diffusion (PL.5b\'s 0.1 um) from the narrower, the wider gate the further from the step, as the manual\'s layout c; Layout.finish checks both distances (`techniques.unmarked_sharing`)"
     }
     check {
-      answer: "Has in part: the package guideline deck reports the pictured layout-b geometry, with closer gate spacing at the wider active region. G14 owns other gate topologies; G13 supplies Ledare's farther-apart spacing figure from the PDK's 5.3 item 2 range."
+      answer: "Has in part: the package guideline deck reports closer gate spacing at the wider active region for sheared and constant-width jogged gates on rectangular COMP. The package also reads the W1/W2 words as straight gate pairs across stepped COMP, including heads and both-edge steps, or one jogged pair across separate COMPs. Both axes are checked. G13 supplies Ledare's farther-apart spacing figure from the PDK's 5.3 item 2 range. The ledger records unpictured topologies."
       refs { ledger_key: "drm_05_2.rst:81:prose" }
-      later_steps: "G14"
       later_steps: "G13"
     }
     outcome { answer: "No: yield" }
@@ -10990,7 +10988,9 @@ rules {
   ledger_case {
     key: "drm_05_2.rst:4:prose"
     name: "other_bus_geometries"
-    not_yet: "G14"
+    whole {
+      unchecked: "The manual compares pictured square and mitered bus turns; it gives no criterion for branched or oblique routes. Mixed-handed lines do not turn together as the pictured bus. Ledare draws rectangles alone, so it cannot draw the preferred miter."
+    }
   }
 }
 rules {
@@ -11053,7 +11053,9 @@ rules {
   ledger_case {
     key: "drm_05_2.rst:81:prose"
     name: "other_gate_topologies"
-    not_yet: "G14"
+    whole {
+      unchecked: "The manual compares only two active widths and gives no W1/W2 pairing for branched gates or multiple width steps. It gives no absolute spacing figure."
+    }
   }
 }
 rules {
@@ -14084,9 +14086,8 @@ rules {
     intent { answer: "All" }
     technique { answer: "The package reads the pictured geometry from GDS." }
     check {
-      answer: "Has in part: the package guideline deck reports layout-b's closer gate pair at the wider active region. G14 owns other gate topologies; G13 supplies the farther-apart figure."
+      answer: "Has in part: the package guideline deck reports the closer pair at the wider region in jogged arrays and stepped COMP, in either orientation. G13 supplies the farther-apart figure; the ledger names unpictured topologies."
       refs { ledger_key: "drm_05_2.rst:81:prose" }
-      later_steps: "G14"
       later_steps: "G13"
     }
     outcome {

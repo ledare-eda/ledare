@@ -1,43 +1,134 @@
-# DFM.11 compares two paired, jogged Poly2 gates across adjacent active
-# widths. In layout-b the longer active region has the closer gate pair;
-# layout-c puts the wider spacing there. Check that pictured topology,
-# without inventing an absolute spacing or width threshold.
-dfm11 = polygon_layer
-ordinary_comp.merged.data.each do |body|
-  active = body.bbox
-  next unless body.area == active.area
-  active_layer = polygon_layer
-  active_layer.data.insert(body)
-  gates = []
-  poly.interacting(active_layer).merged.data.each do |shape|
-    overlap = RBA::Region.new(shape) & active_layer.data
+# DFM.11 prefers the wider transistor region to have the farther-apart
+# gate pair. Compare relative gaps only: the manual gives no distance.
+# Layouts b and c picture jogged gates on one rectangular COMP. Gate pairs
+# on stepped or separate COMPs are the package's reading of the W1/W2 words.
+# Rotate the masks to read either gate orientation.
+def dfm11_pair_gaps(boxes)
+  boxes.sort_by(&:left).each_cons(2).map { |first, second| second.left - first.right }
+end
+
+def dfm11_jogged(active, shapes)
+  groups = Hash.new { |hash, key| hash[key] = [] }
+  shapes.each do |shape|
+    overlap = RBA::Region.new(shape) & RBA::Region.new(active)
     next if overlap.is_empty?
     box = overlap.bbox
-    next unless box.bottom == active.bottom && box.top == active.top
-    inner_ys = []
+    next unless box.bottom == active.bbox.bottom && box.top == active.bbox.top
+    inner = []
     shape.each_point_hull do |point|
-      inner_ys << point.y if point.y > active.bottom && point.y < active.top
+      inner << point.y if point.y > box.bottom && point.y < box.top
     end
-    inner_ys.uniq!
-    next unless inner_ys.length == 2
-    gates << [overlap, inner_ys.sort]
+    inner = inner.uniq.sort
+    groups[[inner.first, inner.last]] << overlap if (2..4).cover?(inner.length)
   end
-  next unless gates.length == 2 && gates[0][1] == gates[1][1]
-  lower_end, upper_start = gates[0][1]
-  lower_width = lower_end - active.bottom
-  upper_width = active.top - upper_start
-  next if lower_width == upper_width || lower_width <= 0 || upper_width <= 0
-  lower_y = (active.bottom + lower_end) / 2
-  upper_y = (upper_start + active.top) / 2
-  spacings = [lower_y, upper_y].map do |y|
-    strip = RBA::Region.new(RBA::Box.new(active.left, y, active.right, y + 1))
-    runs = gates.map { |gate, _| (gate & strip).bbox }.sort_by(&:left)
-    runs[1].left - runs[0].right
+  groups.any? do |(lower_end, upper_start), gates|
+    next false unless gates.length >= 2
+    lower_width = lower_end - active.bbox.bottom
+    upper_width = active.bbox.top - upper_start
+    next false if lower_width <= 0 || upper_width <= 0 || lower_width == upper_width
+    samples = [(active.bbox.bottom + lower_end) / 2,
+               (upper_start + active.bbox.top) / 2]
+    gaps = samples.map do |y|
+      strip = RBA::Region.new(RBA::Box.new(active.bbox.left, y, active.bbox.right, y + 1))
+      dfm11_pair_gaps(gates.map { |gate| (gate & strip).bbox })
+    end
+    (lower_width > upper_width && gaps[0].zip(gaps[1]).any? { |a, b| a < b }) ||
+      (upper_width > lower_width && gaps[0].zip(gaps[1]).any? { |a, b| b < a })
   end
-  lower_space, upper_space = spacings
-  wrong = (lower_width > upper_width && lower_space < upper_space) ||
-          (upper_width > lower_width && upper_space < lower_space)
-  dfm11.data.insert(body) if wrong
+end
+
+def dfm11_stepped(active, shapes)
+  groups = Hash.new { |hash, key| hash[key] = [] }
+  active_region = RBA::Region.new(active)
+  shapes.each do |shape|
+    overlap = RBA::Region.new(shape) & active_region
+    next if overlap.is_empty? || overlap.area != overlap.bbox.area
+    box = overlap.bbox
+    next unless shape.bbox.bottom < box.bottom && shape.bbox.top > box.top
+    # Each gate must cross the whole active width at its x position.
+    probe = RBA::Region.new(RBA::Box.new(box.left, active.bbox.bottom - 1,
+                                          box.left + 1, active.bbox.top + 1))
+    section = active_region & probe
+    next if section.is_empty?
+    next unless section.bbox.bottom == box.bottom && section.bbox.top == box.top
+    groups[[box.bottom, box.top]] << box
+  end
+  return false unless groups.length == 2 && groups.values.all? { |gates| gates.length >= 2 }
+  widths = groups.keys.map { |bottom, top| top - bottom }
+  return false if widths[0] == widths[1]
+  gaps = groups.values.map { |boxes| dfm11_pair_gaps(boxes).min }
+  wide = widths[0] > widths[1] ? 0 : 1
+  gaps[wide] < gaps[1 - wide]
+end
+
+def dfm11_separate(first, second, shapes)
+  return false unless first.area == first.bbox.area && second.area == second.bbox.area
+  lower, upper = [first, second].sort_by { |body| body.bbox.bottom }
+  return false unless lower.bbox.top < upper.bbox.bottom
+  return false unless lower.bbox.left < upper.bbox.right &&
+                      upper.bbox.left < lower.bbox.right
+  lower_boxes = []
+  upper_boxes = []
+  shapes.each do |shape|
+    low = RBA::Region.new(shape) & RBA::Region.new(lower)
+    high = RBA::Region.new(shape) & RBA::Region.new(upper)
+    next if low.is_empty? || high.is_empty?
+    next unless low.area == low.bbox.area && high.area == high.bbox.area
+    next unless low.bbox.bottom == lower.bbox.bottom && low.bbox.top == lower.bbox.top
+    next unless high.bbox.bottom == upper.bbox.bottom && high.bbox.top == upper.bbox.top
+    lower_boxes << low.bbox
+    upper_boxes << high.bbox
+  end
+  return false if lower_boxes.length < 2
+  low_gaps = dfm11_pair_gaps(lower_boxes)
+  high_gaps = dfm11_pair_gaps(upper_boxes)
+  widths = [lower.bbox.height, upper.bbox.height]
+  return false if widths[0] == widths[1]
+  widths[0] > widths[1] ? low_gaps.zip(high_gaps).any? { |a, b| a < b } :
+                          low_gaps.zip(high_gaps).any? { |a, b| b < a }
+end
+
+dfm11 = polygon_layer
+poly_shapes = []
+poly.interacting(ordinary_comp).merged.data.each { |shape| poly_shapes << shape }
+comp_bodies = []
+ordinary_comp.merged.data.each { |body| comp_bodies << body }
+comp_bodies.each do |body|
+  gates = poly_shapes.select { |shape| shape.bbox.overlaps?(body.bbox) }
+  next if gates.length < 2
+  [0, 1].each do |quarter_turn|
+    rotation = RBA::Trans.new(quarter_turn)
+    active = body.transformed(rotation)
+    turned_gates = gates.map { |shape| shape.transformed(rotation) }
+    if active.area == active.bbox.area
+      wrong = dfm11_jogged(active, turned_gates)
+    else
+      points = []
+      active.each_point_hull { |point| points << point }
+      wrong = [6, 8].include?(points.length) && dfm11_stepped(active, turned_gates)
+    end
+    if wrong
+      dfm11.data.insert(body)
+      break
+    end
+  end
+end
+comp_bodies.each_with_index do |first, index|
+  comp_bodies[(index + 1)..].each do |second|
+    gates = poly_shapes.select do |shape|
+      shape.bbox.overlaps?(first.bbox) && shape.bbox.overlaps?(second.bbox)
+    end
+    next if gates.length < 2
+    [0, 1].each do |quarter_turn|
+      rotation = RBA::Trans.new(quarter_turn)
+      if dfm11_separate(first.transformed(rotation), second.transformed(rotation),
+                        gates.map { |shape| shape.transformed(rotation) })
+        dfm11.data.insert(first)
+        dfm11.data.insert(second)
+        break
+      end
+    end
+  end
 end
 dfm11.output(
-  "DFM.11", "DFM.11, the package's coding, guideline: wider active region has closer gate spacing than its narrower neighbour; basis: manual layouts b and c")
+  "DFM.11", "DFM.11, the package's coding, guideline: wider active region has closer gate spacing than its narrower neighbour; jogged gates follow manual layouts b and c, stepped or separate COMP is the package's W1/W2 reading")

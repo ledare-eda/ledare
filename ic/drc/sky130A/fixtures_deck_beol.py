@@ -17,7 +17,10 @@ LAYERS = {
     "m3": (70, 20),
     "via3": (70, 44),
     "m4": (71, 20),
+    "via4": (71, 44),
+    "m5": (72, 20),
     "capm": (89, 44),
+    "areaid.mt": (81, 10),
 }
 
 CUT_STACK = {
@@ -25,6 +28,7 @@ CUT_STACK = {
     "via": ("m1", "m2", 0.15),
     "via2": ("m2", "m3", 0.20),
     "via3": ("m3", "m4", 0.20),
+    "via4": ("m4", "m5", 0.80),
 }
 
 
@@ -122,6 +126,53 @@ def cut_nonrectangle(cut: str) -> gdstk.Cell:
     cell.add(
         gdstk.Polygon(
             [(0, 0), (size, 0), (size, half), (half, half), (half, size), (0, size)],
+            layer=number,
+            datatype=datatype,
+        )
+    )
+    return cell
+
+
+def cut_angle(cut: str, *, slanted: bool) -> gdstk.Cell:
+    """One grid step of slant crosses the Manhattan cut boundary."""
+    lower, upper, size = CUT_STACK[cut]
+    cell = gdstk.Cell("case")
+    margin = 1.0 if cut == "via4" else 0.4
+    for metal in (lower, upper):
+        box(cell, metal, (-margin, -margin, size + margin, size + margin))
+    number, datatype = LAYERS[cut]
+    cell.add(
+        gdstk.Polygon(
+            [(0, 0), (size, 0), (size, size), (0.005 if slanted else 0, size)],
+            layer=number,
+            datatype=datatype,
+        )
+    )
+    return cell
+
+
+def module_cut_octagon(cut: str) -> gdstk.Cell:
+    """An all-obtuse non-Manhattan cut inside areaid.mt."""
+    lower, upper, size = CUT_STACK[cut]
+    cell = gdstk.Cell("case")
+    margin = 1.0 if cut == "via4" else 0.4
+    for metal in (lower, upper):
+        box(cell, metal, (-margin, -margin, size + margin, size + margin))
+    box(cell, "areaid.mt", (-2, -2, size + 2, size + 2))
+    number, datatype = LAYERS[cut]
+    corner = 0.005
+    cell.add(
+        gdstk.Polygon(
+            [
+                (corner, 0),
+                (size - corner, 0),
+                (size, corner),
+                (size, size - corner),
+                (size - corner, size),
+                (corner, size),
+                (0, size - corner),
+                (0, corner),
+            ],
             layer=number,
             datatype=datatype,
         )
