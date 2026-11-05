@@ -130,7 +130,7 @@ floorplan: the selected cell's area, rounded up to whole square
 micrometres, plus a quarter. That gives 5072.5 µm² on GF180MCU and
 4265 µm² on SKY130, from the rows-engine layout's baselines of 4058 and
 3412 µm² when the limits were set; the picture's cell takes 4222 and
-3421 µm².
+3459 µm².
 
 The receiver's range and resistance and these limits are the block's
 requirements (`requirements/<pdk>.txtpb`, `CurrentDacRequirements`),
@@ -241,7 +241,17 @@ matching test's 1 %:
   outermost, so that no gate's feed crosses another control's column.
 * The outputs' columns stand beside the switches, `outp`'s left and
   `outn`'s right. Each switch row's drains of each output are collected
-  and fed to its column, which reaches the top edge as its pin.
+  and fed to its column, which reaches the top edge as its pin. On
+  SKY130 one via keeps one cut, `outn`'s `via2` from swa's drains to its
+  column beside tapb's row (`via.Q.tapb+1`), where two cuts' pads can't
+  be proven apart from the shapes beside them; the parameters name it
+  (`single_cuts`'s `at`), and every other connection holds two cuts.
+  Where they stated `outn` whole, its 11 vias kept one cut, in a
+  cell 0.48 µm less tall, 3421.24 µm² against 3459.34 µm². The
+  extraction's capacitances from `outn` to other nets now sum to
+  8.75 fF against `outp`'s 8.88 fF, where they summed to 8.51 fF against
+  8.86 fF, and the post-layout transfer, its DNL and INL, agrees to
+  three figures.
 
 The array's rows and tap rows are their own images top to bottom, which
 the picture declares, so that the gaps that the lowering derives keep

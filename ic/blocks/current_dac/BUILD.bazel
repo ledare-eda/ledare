@@ -12,13 +12,9 @@ package(default_visibility = ["//ic/blocks:users"])
 # pins each guideline item and count for sign-off review.
 _REDUNDANT_CUT_DECLINES = {
     "sky130A": {
-        "outn: via1": {
-            "at_most": 8,
-            "why": "two cuts' pads on its via by Q's tap can't be proven apart from the shapes beside it, and leave four of vss's vias no room either",
-        },
         "outn: via2": {
-            "at_most": 3,
-            "why": "two cuts' pads on its via by Q's tap can't be proven apart from the shapes beside it, and leave four of vss's vias no room either",
+            "at_most": 1,
+            "why": "two cuts' pads on its via2 from swa's drains to outn's column, beside tapb's row, can't be proven apart from the shapes beside them",
         },
     },
 }
@@ -147,7 +143,7 @@ _SOURCE_MISMATCHES = {
         "M0/M1/M2/M3/M4: same diffusion lengths": {"why": "M0, M1 and M4 occupy centre units, while M2 and M3 occupy outer pairs: end dummies give every gate neighbours but leave the centre units with longer diffusion beyond them (32.6 to 32.7 % difference in the stress metric)"},
     },
     "symmetry": {
-        "M0/M1/M2/M3/M4: same coupling": {"why": "the source drains' routes have comparable lengths but different finger counts and destinations: M1, M2 and M3 feed steering pairs, M4 a fixed switch and M0 its bias diode, each bit's drains leaving the array for a column beside it; capacitance per finger to vss differs (up to 0.740 fF on GF180MCU and 0.794 fF on SKY130), while their DC wiring drops meet their limits"},
+        "M0/M1/M2/M3/M4: same coupling": {"why": "the source drains' routes have comparable lengths but different finger counts and destinations: M1, M2 and M3 feed steering pairs, M4 a fixed switch and M0 its bias diode, each bit's drains leaving the array for a column beside it; capacitance per finger to vss differs (up to 0.740 fF on GF180MCU and 0.793 fF on SKY130), while their DC wiring drops meet their limits"},
     },
 }
 

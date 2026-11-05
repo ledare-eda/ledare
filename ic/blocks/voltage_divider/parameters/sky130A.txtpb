@@ -13,12 +13,16 @@ unit_length { um: 19 }
 top_units: 2
 bottom_units: 1
 
-# The nets whose connections keep one cut, each with what a second cut
-# would cost on this layout, measured (routing.md, "Single cuts";
-# decisions/blocks.md, "A block's parameters state the nets whose
-# connections keep single cuts, ...").
+# The vias that keep one cut, each with what a second cut would cost on
+# this layout, measured (routing.md, "Single cuts"; decisions/blocks.md,
+# "A block's parameters state the nets whose connections keep single
+# cuts, ..."). Every other connection of vss holds two cuts. Naming
+# the landing on the substrate tap's rail instead leaves the cell at
+# 93.27 um^2, as with every via two cuts.
 single_cuts {
   nets: [ "vss" ]
-  why: "two cuts on the body's landing make the divider 93.27 um^2, "
-       "past the 93 um^2 that its requirements allow"
+  at: [ "via.S.chain+4" ]
+  why: "two cuts on its via2 where the rail's m2 feed meets vss's strap "
+       "make the divider 93.27 um^2, past the 93 um^2 that its "
+       "requirements allow"
 }

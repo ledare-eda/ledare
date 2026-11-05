@@ -172,7 +172,8 @@ for a port with an edge that they don't reach.
 
 Measured with the repository's pinned PDKs, extractor and simulator, with
 GF180MCU's 6 µm units and
-SKY130's 19 µm (14 µm at 2 + 2), on 2026-11-02. Both constructions and
+SKY130's 19 µm (14 µm at 2 + 2), the pictures on 2026-11-05 and the
+authored construction on 2026-11-02. Both constructions and
 both chains ran the whole spec and the physical checks, through the
 sweeps in the [qualification record](qualification/README.md#reproduce).
 Ratio and current are the worst over their spec conditions; resistance is
@@ -180,15 +181,15 @@ at the nominal condition. Dimensions and shape counts are from the current golde
 
 | Measure | GF180 2 + 1 | SKY130 2 + 1 | GF180 2 + 2 | SKY130 2 + 2 |
 |---|---:|---:|---:|---:|
-| Cell, picture (µm) | 5.53 × 8.84 | 3.84 × 24.135 | 6.93 × 8.84 | 4.67 × 19.29 |
+| Cell, picture (µm) | 5.53 × 8.95 | 3.84 × 24.135 | 6.93 × 8.95 | 4.67 × 19.29 |
 | Cell, authored construction (µm) | 4.92 × 8.84 | 3.18 × 24.135 | 6.32 × 8.84 | 4.01 × 19.135 |
-| Area, picture / authored (µm²) | 48.89 / 43.49 | 92.68 / 76.75 | 61.26 / 55.87 | 90.08 / 76.73 |
-| Ratio error after layout, picture | +0.0140 % | +0.0202 % | +0.0005 % | +0.0005 % |
+| Area, picture / authored (µm²) | 49.49 / 43.49 | 92.68 / 76.75 | 62.02 / 55.87 | 90.08 / 76.73 |
+| Ratio error after layout, picture | +0.0140 % | +0.0077 % | +0.0005 % | +0.0005 % |
 | Ratio error after layout, authored construction | +0.0128 % | −0.0007 % | +0.0099 % | +0.0001 % |
-| Total resistance over the schematic's, picture / authored | +0.100 / +0.062 % | +0.084 / +0.065 % | +0.093 / +0.065 % | +0.100 / +0.087 % |
+| Total resistance over the schematic's, picture / authored | +0.100 / +0.062 % | +0.078 / +0.065 % | +0.093 / +0.065 % | +0.100 / +0.087 % |
 | Current from `vin` after layout, picture / authored (µA) | 187.2 / 187.3 | 28.5 / 28.5 | 140.4 / 140.5 | 28.6 / 28.6 |
-| Pins, picture (µm): `vin`, `vss`; `out` | 0.46 × 8.84; 0.46 × 0.81 | 0.30 × 24.135; 0.30 × 2.405 | 0.46 × 8.84; 0.46 × 1.63 | 0.30 × 19.29; 0.30 × 1.185 |
-| Shapes, picture / authored | 125 / 91 | 132 / 95 | 154 / 120 | 167 / 123 |
+| Pins, picture (µm): `vin`, `vss`; `out` | 0.46 × 8.95; 0.46 × 0.81 | 0.30 × 24.135; 0.30 × 2.405 | 0.46 × 8.95; 0.46 × 1.74 | 0.30 × 19.29; 0.30 × 1.185 |
+| Shapes, picture / authored | 126 / 91 | 136 / 95 | 155 / 120 | 167 / 123 |
 
 The cell dimensions and areas include SKY130's 0.48 µm strip spacing
 (poly.9, licon.2c and npc.5), measured on 2026-11-02. The picture layouts
@@ -196,33 +197,44 @@ fit their shared 93 µm² area limit: 92.6784 µm² at 2 + 1 and 90.0843 µm²
 at 2 + 2. The user set the limit on 2026-11-02, the 2 + 1 cell's area
 rounded up. The previous 80 µm² came from strips 0.21 µm apart, which
 broke those rules. Any change that grows the cell fails `test_area`, and
-its limit goes back to the user. The electrical measurements above include
-that spacing and today's cut choices. Rerunning main's (`29c9802b`) 0.21 µm drawing
-rules reproduced its GDS byte for byte: the base's ratio error was already
-+0.0202268 %, against +0.0201582 % now. The older +0.0122 % figure
-was already stale on main; its difference from today's figure is not the
-strip spacing's effect (qualification/README.md).
+its limit goes back to the user. The electrical measurements above
+include that spacing and today's cut choices. Rerunning main's
+(`29c9802b`) 0.21 µm drawing rules reproduced its GDS byte for byte: the
+base's ratio error was already +0.0202268 %, against +0.0201582 % at
+0.48 µm, with each of `vss`'s vias one cut (`vss` stated whole). The
+older +0.0122 % figure was already stale on main; its difference from
+today's figure is not the strip spacing's effect
+(qualification/README.md).
 
 The limit on the ratio's error is 0.1 %. At 2 + 1 the vias between the
 chain and the `vin` and `vss` pins move the ratio: `vss`'s in the lower
 leg raise it, `vin`'s in the upper lower it by half as much, as the upper
-leg is twice the lower. The SKY130 base states `vss`'s single cuts;
-the even chain states none. With 19 µm units the complete picture's error
-is +0.0202 %;
-on GF180MCU, with each end head's two stacks of `via1` and `via2` in
-parallel and 6 µm units, +0.0140 %. At 2 + 2, where the legs are
-alike, they balance. With `m2` pins, one cut each, it moved by +0.033 %
-and +0.022 % (a draft with 5 µm units, not kept: the supplies' straps are
-`m3`, which an abutting neighbour's continue). The authored construction's
-ratio on SKY130, where the pins are the units' own `m1`, has none of those
-vias; on GF180MCU it uses head pins without the picture's `m3` straps.
-Where the picture is worse: it draws the targets' two chains
-only; the cell is 0.61 µm (GF180MCU) and 0.66 µm (SKY130) wider, for the
-straps beside the row; the ratio is further from its target at 2 + 1, and
-on SKY130 2 µm units, a sweep point, fail it (qualification/README.md);
-and it joins the last unit
-to the rail through vias and `m2`, where the authored construction draws
-one straight `m1` wire. With the rail as the ground's pin, as a draft with
+leg is twice the lower. The SKY130 base keeps one cut at `vss`'s `via2`
+where the rail's `m2` feed meets its strap (`via.S.chain+4`), whose
+second cut would take the cell to 93.27 µm², past its limit, and two at
+`vss`'s other vias; the even chain keeps none. GF180MCU keeps one at the
+landing on the substrate tap's rail (`chain.landing`), whose second
+cut's pad fits its pin's window neither way, at both chains; there
+`via.S.chain+4` holds two cuts, for which each cell is 0.11 µm taller,
+8.95 µm rather than 8.84 µm (+1.2 % of its area). Named too, it would
+draw the cell of `vss` stated whole again, 48.89 µm² at 2 + 1, but its
+second cut fits, so the parameters don't name it. With 19 µm units the
+complete picture's error is +0.0077 %, where it was +0.0202 % with each
+of `vss`'s vias one cut (`vss` stated whole); on GF180MCU, with each end
+head's two stacks of `via1` and `via2` in parallel and 6 µm units,
++0.0140 %. At 2 + 2, where the legs are alike, they balance. With `m2`
+pins, one cut each, it moved by +0.033 % and +0.022 % (a draft with
+5 µm units, not kept: the supplies' straps are `m3`, which an abutting
+neighbour's continue). The authored construction's ratio on SKY130,
+where the pins are the units' own `m1`, has none of those vias; on
+GF180MCU it uses head pins without the picture's `m3` straps. Where the
+picture is worse: it draws the targets' two chains only; the cell is
+0.61 µm (GF180MCU) and 0.66 µm (SKY130) wider, for the straps beside the
+row, and on GF180MCU 0.11 µm taller, for the two cuts where the rail's
+feed meets `vss`'s strap; the ratio is further from its target at 2 + 1
+(qualification/README.md); and it joins the last unit to the rail
+through vias and `m2`, where the authored construction draws one
+straight `m1` wire. With the rail as the ground's pin, as a draft with
 `m1` pins had it, the rail's two vias, 9.6 Ω on GF180MCU, stood in the
 lower leg, 0.14 % of the ratio. The shapes added are the vias, the straps
 and their runs, and the terminals' `m1`, which a row of resistors draws as
@@ -259,7 +271,8 @@ limit: at worst each head's contacts, 0.92 (0.69 at 2 + 2), the landings'
 0.56 mA per µm, 0.83 (0.62); nothing is listed. The authored variants also
 run the chain on `m2` from two landings on each head and pass: their worst
 is the heads' contacts too, 0.92 (0.69 at 2 + 2). These figures were
-refreshed with both constructions on 2026-11-02.
+refreshed with both constructions on 2026-11-02, and with the pictures on
+2026-11-05.
 
 On sky130A, whose units are long enough to hold SKY130's preferred
 current ([Resistor current](#resistor-current)), it carries much less,
@@ -267,7 +280,8 @@ current ([Resistor current](#resistor-current)), it carries much less,
 resistances too (`ll`) (34.4 µA at 2 + 2), against SKY130's higher limits
 (its standard cells' tech LEF), and passes with `m1` joints at the least
 widths: at most the `via1` connections from the heads to the straps,
-0.12 of its limit (0.06 at 2 + 2), and the `m1` from each head, 0.14 µm,
+0.06 of its limit at both chains (0.12 at 2 + 1 with each of `vss`'s
+vias one cut, `vss` stated whole), and the `m1` from each head, 0.14 µm,
 0.09 (0.09); each head's contact, a licon on poly, 0.034 mA, 0.12 of
 `licon`'s figure at 90 °C, 0.28 mA, Ledare's rough estimate of it,
 GF180MCU's COMP contact's at 110 °C, the most (0.12). The 2026-11-02

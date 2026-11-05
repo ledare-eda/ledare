@@ -24,12 +24,13 @@ bottom_units: 1
 # 0.62 um is the widest that fits there, as 0.64 um falls 10 nm short.
 wire_width { um: 0.46 }
 
-# The nets whose connections keep one cut, each with what a second cut
-# would cost on this layout, measured (routing.md, "Single cuts";
-# decisions/blocks.md, "A block's parameters state the nets whose
-# connections keep single cuts, ...").
+# The vias that keep one cut, each with why a second cut doesn't fit on
+# this layout, measured (routing.md, "Single cuts"; decisions/blocks.md,
+# "A block's parameters state the nets whose connections keep single
+# cuts, ..."). Every other connection of vss holds two cuts.
 single_cuts {
   nets: [ "vss" ]
-  why: "a second cut's pad on the body's landing fits its pin's window "
-       "neither way"
+  at: [ "chain.landing" ]
+  why: "a second cut's pad on the landing on the substrate tap's rail "
+       "fits its pin's window neither way"
 }

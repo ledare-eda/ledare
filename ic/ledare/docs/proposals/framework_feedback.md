@@ -19,6 +19,34 @@ history.
   *Proposal:* let `at` name a row's terminal contacts (`precharge.MD3.sd`,
   say), as it names a picture's vias, so that a net keeps one cut where
   its row can hold no more and two at every via.
+- **A named via keeps every cut layer of its stack at one cut** (!400).
+  `single_cuts`'s `at` names a via, and the lowering makes no room at any
+  of its cut layers, where at a via that no statement names it makes room
+  layer by layer. The Miller OTA's `rz.RZ.b.landing` on gf180mcuD stacks
+  `via1` to `via4` onto the compensation resistor's pin: with `n`
+  unstated, only its `via1` keeps one cut ("a second cut's pad fits its
+  pin's window neither way") and `via2` to `via4` take two; named, all
+  four keep one, the same four that `n` stated whole accepts, so stating
+  `n` by its via gains nothing (the per-via survey behind !400).
+  *Proposal:* let `at` name a via's cut layer (`rz.RZ.b.landing:via1`,
+  say), so that a statement accepts the layer that can't take two and
+  the lowering makes room at the others.
+- **Nothing lists which vias of a net stated whole would keep one cut
+  without the statement** (!400). Restating a net by its vias needs, for
+  each via of the net, whether it keeps one cut with the statement
+  removed, and why; `Layout._cuts_kept` gives the lowering's reasons by
+  mirror group, one name each, for the vias that it tried, and nothing
+  says which via's second cut costs what a statement's reason gives. The
+  per-via survey drew each layout with statements removed and matched
+  each single cut to the routing via that drew it through the lowering's
+  owners, a scratch probe. The divider's sky130A statement blamed "the
+  body's landing" for the cell's 93.27 µm²; named, that landing
+  (`chain.landing`) leaves the cell at 93.27 µm², and only
+  `via.S.chain+4`, where the rail's `m2` feed meets `vss`'s strap, keeps
+  it at 92.68 µm². *Proposal:* a binary beside `picture_explain` that
+  draws a block's layout with a statement removed and lists each via of
+  its nets that keeps one cut, by the name that `at` takes, with its
+  cuts' layers, its mirror images and the lowering's reason.
 - **The symmetry test doesn't compare mirror images' junctions** (!386).
   It compares the wiring's capacitances and resistances through the
   mirror map, not the devices' source and drain areas and perimeters,
