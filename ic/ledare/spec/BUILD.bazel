@@ -22,7 +22,8 @@ gradient_cases_python(name = "_gradient_cases")
 # Carlo statistic, are a library of their own (quantiles.py), which
 # spec.py's `sigma` and `mean` import by name when called, and which this
 # library doesn't depend on: the programs that run a spec's tests depend on
-# it, and a spec check's planner, which runs none, doesn't
+# it, or on a block, which carries it, and a spec check's planner, which
+# runs none, doesn't
 # (decisions/netlists_and_simulation.md, "A spec check's simulations and
 # reports are rules ..."). Not a type-only dependency (`pyi_deps`), whose
 # sources rules_python's binaries carry all the same.
@@ -71,6 +72,15 @@ py_test(
     ],
 )
 
+# Without them, as a program that forgot them: bounding a statistic names
+# what to depend on.
+py_test(
+    name = "quantiles_missing_test",
+    size = "small",
+    srcs = ["quantiles_missing_test.py"],
+    deps = [":spec"],
+)
+
 # That the spec library and the runner carry neither scipy nor its
 # quantiles, which a spec's planner, of the runner and a block's code, would
 # otherwise load and hold in every planning action's sandbox; and that the
@@ -88,7 +98,7 @@ no_dependency_test(
         ":runner",
         ":spec",
     ],
-    why = "spec.py imports scipy's quantiles by name when `sigma` or `mean` is called, and doesn't depend on them, so that a spec check's planner carries no scipy; a program that runs a spec's tests depends on //ic/ledare/spec:quantiles itself",
+    why = "spec.py imports scipy's quantiles by name when `sigma` or `mean` is called, and doesn't depend on them, so that a spec check's planner carries no scipy; a program that runs a spec's tests depends on //ic/ledare/spec:quantiles, or on a block, which carries them",
 )
 
 no_dependency_test(
@@ -427,20 +437,26 @@ py_proto_library(
 no_dependency_test(
     name = "extracted_marks_imports_test",
     size = "small",
-    forbidden = ["ic/ledare/layout/eda.py"],
+    forbidden = [
+        "ic/ledare/layout/eda.py",
+        "ic/ledare/layout/extraction.py",
+    ],
     programs = [
         ":runner",
         "//ic/ledare/layout:extracted",
         "//ic/ledare/layout:places",
     ],
-    why = "Readers of extracted netlist marks may not depend on eda.py, so that an edit of how DRC, LVS or extraction runs reruns no spec planning or report action (decisions/verification.md, \"An extracted netlist's marks live apart from the EDA tool runners\")",
+    why = "Readers of extracted netlist marks may not depend on eda.py or extraction.py, so that an edit of how DRC, LVS or extraction runs reruns no spec planning or report action (decisions/verification.md, \"An extracted netlist's marks live apart from the EDA tool runners\")",
 )
 
 no_dependency_test(
     name = "extracted_marks_imports_found_test",
     size = "small",
     expected = True,
-    forbidden = ["ic/ledare/layout/eda.py"],
+    forbidden = [
+        "ic/ledare/layout/eda.py",
+        "ic/ledare/layout/extraction.py",
+    ],
     programs = ["//ic/ledare/layout:extract"],
 )
 
@@ -523,7 +539,7 @@ py_test(
 py_library(
     name = "preparation",
     srcs = ["preparation.py"],
-    # The merge tool, which merges `local`'s stages and `merge`'s batches.
+    # The merge tool, which `local` and `merge` run.
     data = ["//ic/ledare/spec/merge:preparation_merge"],
     deps = [
         ":bench",

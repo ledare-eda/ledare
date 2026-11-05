@@ -370,9 +370,8 @@ def _block_impl(ctx):
     # A variant takes its block's schedule unless it states its own.
     simulations = base.simulations if base and not ctx.attr.stages else simulation_schedule(
         stages = ctx.attr.stages,
-        planning_batches = ctx.attr.planning_batches,
     )
-    symmetry_simulations = simulation_schedule(stages = _SYMMETRY_STAGES, planning_batches = 1)
+    symmetry_simulations = simulation_schedule(stages = _SYMMETRY_STAGES)
 
     # Nothing here reaches the runfiles of what depends on the block: a
     # check that needs a file gets it from this provider, as the matching
@@ -441,7 +440,6 @@ _block = rule(
         "layout_generator": attr.label(cfg = "exec", executable = True),
         "parameters_files": attr.string_keyed_label_dict(allow_files = [".txtpb"], mandatory = True),
         "parameters_merger": attr.label(cfg = "exec", executable = True),
-        "planning_batches": attr.int(),
         "processes": attr.string_list(mandatory = True),
         # Without a spec, none: a block may lack one, and then has no
         # requirements.
@@ -1757,8 +1755,9 @@ def ledare_block(
         no deadline of their own"), among
         which the methods at their conditions are dealt.
       simulations: simulation_schedule(...) options for the shared pool:
-        maximum stage depth and planning batches. Solver sessions are
-        deduplicated before check sharding; every solve uses one CPU.
+        maximum stage depth, each stage planned in one action. Solver
+        sessions are deduplicated before check sharding; every solve uses
+        one CPU.
       visibility: Visibility of `name`, the block.
       layout_golden: Golden file's path within the package (default
         name_layout_golden.txtpb); may include a subdirectory. Only
@@ -1819,11 +1818,15 @@ def ledare_block(
     # The block's code, which `name` forwards, and which the binaries that
     # `name` names import: `name` depends on them, so they can't depend on
     # it. A parent's children are among its dependencies, so that an
-    # unfinished one fails the parent's `name`, with its reason.
+    # unfinished one fails the parent's `name`, with its reason. With a
+    # spec, it carries scipy's quantiles, which `spec.sigma` and `spec.mean`
+    # import by name, so that a program that depends on the block, a sweep,
+    # a probe or a test, can bound its statistics; the planners, which
+    # depend on `name_schematic`, carry none.
     py_library(
         name = name + "_code",
         srcs = sorted(srcs + layout_srcs),
-        deps = _distinct(deps + layout_deps + list(children.values())) + _FRAMEWORK_DEPS + (["//ic/ledare/layout"] if layout else []),
+        deps = _distinct(deps + layout_deps + list(children.values())) + _FRAMEWORK_DEPS + (["//ic/ledare/layout"] if layout else []) + (["//ic/ledare/spec:quantiles"] if spec else []),
         # A block's code may name a PDK, which the pdk_names aspect reads in
         # Ledare's other Python (ic/ledare/lint/pdk_names.bzl).
         tags = [BLOCK_CODE],
@@ -1882,7 +1885,6 @@ def ledare_block(
         estimate_overrides = {pdk: json.encode(overrides) for pdk, overrides in estimate_overrides.items()},
         transient_figures = {pdk: json.encode(figures) for pdk, figures in transient_figures.items()},
         stages = schedule.stages,
-        planning_batches = schedule.planning_batches,
         layout_generator = ":" + name + "_layout_generator" if layout else None,
         requirements_checker = ":" + name + "_requirements_check" if spec else None,
         parameters_merger = ":" + name + "_merged_parameters",
@@ -2120,7 +2122,7 @@ def ledare_variant(
             source = source,
         )
         built["requirements"][pdk] = ":" + target
-    schedule = simulations or struct(stages = 0, planning_batches = 0)
+    schedule = simulations or struct(stages = 0)
 
     # The variant: its block's code, and what its checks are built from.
     _block(
@@ -2138,7 +2140,6 @@ def ledare_variant(
         estimate_overrides = {pdk: json.encode(overrides) for pdk, overrides in estimate_overrides.items()},
         transient_figures = {pdk: json.encode(figures) for pdk, figures in transient_figures.items()},
         stages = schedule.stages,
-        planning_batches = schedule.planning_batches,
         visibility = library_visibility,
     )
     _schematic(

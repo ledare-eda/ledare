@@ -1026,9 +1026,21 @@ def _quantiles() -> _Quantiles:
     check's planner imports this module, with a block's spec, and runs none
     of its tests, so that this library doesn't depend on them, and scipy is
     in none of the planners' runfiles; a program that runs a spec's tests
-    depends on //ic/ledare/spec:quantiles (decisions/netlists_and_simulation.md,
-    "A spec check's simulations and reports are rules ...")."""
-    return cast(_Quantiles, importlib.import_module("ic.ledare.spec.quantiles"))
+    depends on //ic/ledare/spec:quantiles, or on a block, which carries them
+    (decisions/netlists_and_simulation.md, "A spec check's simulations and
+    reports are rules ...")."""
+    try:
+        module = importlib.import_module("ic.ledare.spec.quantiles")
+    except ModuleNotFoundError as error:
+        if error.name != "ic.ledare.spec.quantiles":
+            raise
+        raise ModuleNotFoundError(
+            "bounding a Monte Carlo statistic needs scipy's quantiles"
+            " (ic/ledare/spec/quantiles.py), which this program doesn't carry:"
+            " depend on //ic/ledare/spec:quantiles, or on a block, which carries them",
+            name=error.name,
+        ) from error
+    return cast(_Quantiles, module)
 
 
 def sigma(values: npt.ArrayLike) -> Estimate:

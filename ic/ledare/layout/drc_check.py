@@ -11,8 +11,6 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import cast
 
-import gdstk
-
 from ic.drc import decks_pb2, report_pb2, rules_pb2, runner
 from ic.drc.resources import Resources, configuration
 from ic.ledare import arguments
@@ -224,7 +222,7 @@ def drc_report(
 ) -> drc_report_pb2.DrcReport:
     """Run all configured decks, keeping guideline findings separate."""
     name = pdk if isinstance(pdk, str) else pdk.name
-    tops = [cell.name for cell in gdstk.read_gds(str(gds)).top_level()]
+    tops = runner.top_cells(gds)
     if len(tops) != 1:
         raise ValueError(f"{gds} must have one top cell, got {tops}")
     found = runner.check(

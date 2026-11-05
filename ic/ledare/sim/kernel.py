@@ -1,21 +1,21 @@
-"""Small hermetic solver kernel: instructions and models in, raw data out.
+"""The solver kernel's protocol, and `execute`, which runs the kernel for
+in-process callers.
 
-Keep this target independent of circuits, benches, specs and waveform analysis:
-changes to their Python code must not invalidate a completed solver action.
-A solver action runs this program alone (ic/ledare/spec/simulation.bzl), so
-whatever it depends on is in every solver action's key: kernel_closure_test
-pins that. The action gives it no deadline; `execute`'s is for in-process
-callers.
+The kernel is a Rust program (ic/ledare/sim/solver), which every solver
+action runs alone (ic/ledare/spec/simulation.bzl), so whatever it holds is
+in every solver action's key: kernel_closure_test pins that. `execute` runs
+the same binary, so that a sweep's results are the pool's to the byte. The
+action gives it no deadline; `execute`'s is for in-process callers.
 """
 
 from __future__ import annotations
 
-import argparse
+import functools
 import hashlib
+import signal
 import subprocess
-import sys
 import tempfile
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from pathlib import Path
 
 from python.runfiles import runfiles
@@ -25,47 +25,44 @@ from ic.ledare.sim import session_pb2
 MODELS = "@LEDARE_MODELS@"
 OUTPUT = "@LEDARE_OUTPUT@"
 
+_KERNEL = "_main/ic/ledare/sim/solver/kernel"
+
+# The kernel's exit status where ngspice ran past its deadline, and where
+# its own I/O failed, not the session (solver/main.rs).
+_TIMEOUT = 3
+_IO = 4
+
 
 class SimulationError(RuntimeError):
     """A failed solver invocation or invalid solver output."""
+
+
+class SimulationTimeout(SimulationError):
+    """ngspice ran past its deadline, which a busy machine may make."""
 
 
 def digest(request: session_pb2.SessionRequest) -> str:
     return hashlib.sha256(request.SerializeToString(deterministic=True)).hexdigest()
 
 
-def normalize_raw(data: bytes, prefix: str) -> bytes:
-    """Validate one binary plot and remove volatile headers, without NumPy."""
-    header, separator, payload = data.partition(b"Binary:\n")
-    if not separator:
-        raise SimulationError("ngspice did not write a binary raw plot")
-    lines = header.splitlines()
-    fields = {
-        key.strip(): value.strip()
-        for line in lines
-        for key, colon, value in [line.partition(b":")]
-        if colon
-    }
+@functools.cache
+def _kernel() -> str:
+    files = runfiles.Create()
+    path = files.Rlocation(_KERNEL) if files is not None else None
+    if path is None or not Path(path).exists():
+        raise SimulationError(
+            f"the kernel ({_KERNEL}) is not in the runfiles; depend on "
+            "//ic/ledare/sim:kernel_lib"
+        )
+    return path
+
+
+def _signal(number: int) -> str:
+    """The signal's name, or its number where it has none."""
     try:
-        count = int(fields[b"No. Variables"])
-        points = int(fields[b"No. Points"])
-        name = fields[b"Plotname"].decode("ascii")
-    except (KeyError, ValueError, UnicodeError) as error:
-        raise SimulationError("invalid raw plot header") from error
-    if not name.lower().startswith(prefix) or count < 1 or points < 1:
-        raise SimulationError(f"expected {prefix!r}, received {name!r}")
-    width = 16 if b"complex" in fields.get(b"Flags", b"") else 8
-    if len(payload) != count * points * width:
-        raise SimulationError("raw plot has an invalid binary payload length")
-    variables = [line for line in lines if line.startswith((b"\t", b" "))]
-    if len(variables) != count:
-        raise SimulationError("raw plot has an invalid variable count")
-    stable = [line for line in lines if not line.startswith((b"Date:", b"Command:"))]
-    return b"\n".join(stable) + b"\nBinary:\n" + payload
-
-
-def _tail(log: str) -> str:
-    return "\n".join(log.splitlines()[-40:])
+        return signal.Signals(number).name
+    except ValueError:
+        return f"signal {number}"
 
 
 def execute(
@@ -76,81 +73,40 @@ def execute(
     *,
     timeout: int | None,
 ) -> session_pb2.SessionResult:
-    if not request.outputs:
-        raise SimulationError("a simulation must request at least one output")
-    names = [output.name for output in request.outputs]
-    if len(set(names)) != len(names) or any(Path(name).name != name for name in names):
-        raise SimulationError("simulation output names must be unique basenames")
-    with tempfile.TemporaryDirectory(prefix="ledare-sim-") as temporary:
+    """Simulates `request` with the models in `model_root`: the kernel runs
+    `ngspice` in `environment` and the session's directory, its HOME, and,
+    given a `timeout` in seconds, kills it past that and raises
+    SimulationTimeout; it raises SimulationError where the session fails,
+    and OSError where the kernel's own I/O does (a full disk, too many open
+    files, no temporary directory), as the Python kernel did, or a signal
+    stops the kernel (an interrupted sweep), which say nothing of the
+    session, so that session_cache doesn't keep them."""
+    with tempfile.TemporaryDirectory(prefix="ledare-kernel-") as temporary:
         directory = Path(temporary)
-        deck = directory / "deck.cir"
-        deck.write_text(
-            request.deck.replace(MODELS, str(model_root.resolve())).replace(
-                OUTPUT, str(directory)
-            )
+        given, written = directory / "request.binpb", directory / "result.binpb"
+        given.write_bytes(request.SerializeToString(deterministic=True))
+        completed = subprocess.run(
+            [
+                _kernel(),
+                f"--request={given}",
+                f"--output={written}",
+                f"--model-root={model_root}",
+                f"--ngspice={ngspice}",
+                *(f"--env={name}={value}" for name, value in environment.items()),
+                *([f"--timeout-s={timeout}"] if timeout is not None else []),
+            ],
+            capture_output=True,
+            check=False,
         )
-        (directory / ".spiceinit").write_text(
-            "".join(f"{line}\n" for line in request.spiceinit)
-        )
-        # At a deadline, which in-process callers give, subprocess.run kills
-        # the process that it started, which is ngspice itself, as
-        # //tools/ngspice's launcher execs it; ngspice stays in the kernel's
-        # process group, which Bazel kills when it cancels the action.
-        try:
-            completed = subprocess.run(
-                [ngspice, "-b", str(deck)],
-                cwd=directory,
-                env={**environment, "HOME": str(directory)},
-                capture_output=True,
-                text=True,
-                check=False,
-                timeout=timeout,
-            )
-        except subprocess.TimeoutExpired as expired:
-            # What ngspice wrote before it was killed: bytes, even with text.
-            written = b"".join(
-                output for output in (expired.stdout, expired.stderr) if output
-            )
-            raise SimulationError(
-                f"ngspice exceeded its {timeout} second timeout:\n"
-                + _tail(written.decode(errors="replace"))
-            ) from None
-        log = _tail(completed.stdout + completed.stderr)
+        if completed.returncode < 0:
+            raise OSError(f"the kernel was stopped by {_signal(-completed.returncode)}")
         if completed.returncode:
-            raise SimulationError(f"ngspice failed:\n{log}")
-        result = session_pb2.SessionResult(request_digest=digest(request))
-        for output in request.outputs:
-            path = directory / output.name
-            if not path.is_file():
-                raise SimulationError(f"missing {output.name}:\n{log}")
-            try:
-                raw = normalize_raw(path.read_bytes(), output.plot_prefix)
-            except SimulationError as error:
-                raise SimulationError(f"{output.name}: {error}\n{log}") from error
-            result.waveforms.add(name=output.name, raw=raw)
-        return result
-
-
-def main(argv: Sequence[str]) -> int:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--request", required=True)
-    parser.add_argument("--output", required=True)
-    parser.add_argument("--model-root", required=True)
-    args = parser.parse_args(argv)
-    files = runfiles.Create()
-    ngspice = files.Rlocation("_main/tools/ngspice/ngspice") if files else None
-    if files is None or ngspice is None:
-        raise SimulationError("ngspice is not in the runfiles")
-    result = execute(
-        session_pb2.SessionRequest.FromString(Path(args.request).read_bytes()),
-        Path(args.model_root),
-        ngspice,
-        files.EnvVars(),
-        timeout=None,
-    )
-    Path(args.output).write_bytes(result.SerializeToString(deterministic=True))
-    return 0
-
-
-if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+            message = completed.stderr.decode(errors="replace").removesuffix("\n")
+            if completed.returncode == _TIMEOUT:
+                raise SimulationTimeout(message)
+            if completed.returncode == _IO:
+                raise OSError(message)
+            raise SimulationError(
+                message or f"the kernel failed with status {completed.returncode}"
+            )
+        return session_pb2.SessionResult.FromString(written.read_bytes())

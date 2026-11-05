@@ -108,6 +108,11 @@ stays a rule because it is required at IP level. NC means the manual
 says the entry should be used as a guideline only, even when the row's
 sentence uses mandatory wording.
 
+The runner doesn't read the ledger. `//ic/drc/<pdk>:output_kinds`
+compiles it to `output_kinds.binpb`, which holds each mapped output's kind,
+purposes, title and guideline ID and which `//ic/drc:resources` carries.
+An edit of the ledger that changes none of them reruns no check.
+
 Repeated table IDs keep separate source-place keys. A prose rule can
 use its source and place without an invented table ID.
 
@@ -227,6 +232,8 @@ resources)`. Load a configuration with `resources.configuration(pdk)`
 and its pinned inputs with `Resources.for_pdk(pdk)`. The call returns a
 `Report`; native files and logs stay below `work`. A caller supplies a
 fresh work directory or keeps it free of concurrent runs.
+`runner.top_cells(gds)` lists a GDS's top cells, as KLayout reads its
+cells and references without their shapes; the runner imports no gdstk.
 
 `decks.proto` defines the configuration messages. `upstream_bugs.proto`
 defines source findings, their confidence, status, optional reproducer

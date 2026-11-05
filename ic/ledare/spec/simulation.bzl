@@ -27,20 +27,18 @@ sessions, a list of Files in the order of the stages (the runner's
     },
 )
 
-def simulation_schedule(stages = 1, planning_batches = 1):
-    """Allocate workflow depth and preparation concurrency; each solve uses one CPU.
+def simulation_schedule(stages = 1):
+    """Allocate workflow depth; each stage plans in one action, and each solve uses one CPU.
 
     Args:
       stages: Maximum number of result-dependent simulation stages.
-      planning_batches: Single-CPU preparation actions per stage.
 
     Returns:
       Scheduling options for ledare_block's shared simulation pools.
     """
-    for name, value in [("stages", stages), ("planning_batches", planning_batches)]:
-        if type(value) != "int" or value < 1:
-            fail("simulation_schedule.%s must be a positive integer" % name)
-    return struct(stages = stages, planning_batches = planning_batches)
+    if type(stages) != "int" or stages < 1:
+        fail("simulation_schedule.stages must be a positive integer")
+    return struct(stages = stages)
 
 def block_arguments(info, pdk):
     """What names a spec check's block to the runner, from its provider.
@@ -113,9 +111,10 @@ def spec_cells(label, info, pdk, layout):
 def _resources(_os, _inputs):
     return {"cpu": 1, "memory": 512}
 
-# A solver action runs the kernel alone: a change to anything in its key
-# (the kernel's closure, which //ic/ledare/sim:kernel_closure_test pins)
-# reruns every simulation.
+# A solver action runs the kernel alone, a Rust program
+# (ic/ledare/sim/solver): a change to anything in its key (the kernel's
+# closure, which //ic/ledare/sim:kernel_closure_test pins) reruns every
+# simulation. It gives the kernel no deadline.
 def _solve(template_ctx, *, input_directories, output_directories, tools, additional_inputs, additional_params):
     for request in input_directories["requests"].children:
         output = template_ctx.declare_file(request.basename, directory = output_directories["results"])
@@ -153,42 +152,45 @@ def _pool(ctx, *, runner, args, parameters_file, requirements_file, files, sched
     # The last planning round consumes final results and requires Done; it
     # may not create a fifth simulation in a four-stage pool.
     for stage in range(schedule.stages + 1):
-        manifests = []
-        requests = []
-        for index in range(schedule.planning_batches):
-            prefix = ctx.label.name + "/stage_%d/batch_%d" % (stage, index)
-            manifest = ctx.actions.declare_file(prefix + ".binpb")
-            request_dir = ctx.actions.declare_directory(prefix + "_requests")
-            planning = list(args) + [
-                "--input-paths",
-                "--parameters-file=" + parameters_file.path,
-                "--simulation-plan-out=" + manifest.path,
-                "--simulation-requests-out=" + request_dir.path,
-                "--simulation-batch-index=" + str(index),
-                "--simulation-batch-count=" + str(schedule.planning_batches),
-                "--simulation-stages=" + str(schedule.stages),
-            ] + (["--requirements-file=" + requirements_file.path] if requirements_file else []) + [
-                flag + "=" + file.path
-                for flag, file in files
-            ]
-            inputs = [parameters_file] + ([requirements_file] if requirements_file else []) + [file for _, file in files] + results + mismatch_results
-            if previous:
-                planning.append("--simulation-previous=" + previous.path)
-                inputs.append(previous)
-            planning += ["--simulation-results=" + result.path for result in results]
-            planning += ["--simulation-mismatch-results=" + result.path for result in mismatch_results]
-            if stage == schedule.stages:
-                planning.append("--simulation-final")
-            single_cpu_action(
-                ctx,
-                runner = runner,
-                args = planning,
-                inputs = inputs,
-                outputs = [manifest, request_dir],
-                mnemonic = "LedarePlan",
-            )
-            manifests.append(manifest)
-            requests.append(request_dir)
+        # One planning action a stage, whose time is almost all its start
+        # (decisions/netlists_and_simulation.md, "A stage of a pool plans
+        # in one action: ...").
+        prefix = ctx.label.name + "/stage_%d_plan" % stage
+        manifest = ctx.actions.declare_file(prefix + ".binpb")
+        request_dir = ctx.actions.declare_directory(prefix + "_requests")
+        planning = list(args) + [
+            "--input-paths",
+            "--parameters-file=" + parameters_file.path,
+            "--simulation-plan-out=" + manifest.path,
+            "--simulation-requests-out=" + request_dir.path,
+            "--simulation-stages=" + str(schedule.stages),
+        ] + (["--requirements-file=" + requirements_file.path] if requirements_file else []) + [
+            flag + "=" + file.path
+            for flag, file in files
+        ]
+        inputs = [parameters_file] + ([requirements_file] if requirements_file else []) + [file for _, file in files] + results + mismatch_results
+        if previous:
+            planning.append("--simulation-previous=" + previous.path)
+            inputs.append(previous)
+        planning += ["--simulation-results=" + result.path for result in results]
+        planning += ["--simulation-mismatch-results=" + result.path for result in mismatch_results]
+        if stage == schedule.stages:
+            planning.append("--simulation-final")
+
+        # The planning tool, which copies a round whose previous plan has
+        # every invocation complete and runs the planner, a tool of the
+        # action, in every other (decisions/netlists_and_simulation.md, "A
+        # planning round whose previous plan has every invocation complete
+        # is copied by a Rust program, ...").
+        single_cpu_action(
+            ctx,
+            runner = ctx.attr._plan[DefaultInfo].files_to_run,
+            args = [runner.executable.path] + planning,
+            inputs = inputs,
+            outputs = [manifest, request_dir],
+            tools = [runner],
+            mnemonic = "LedarePlan",
+        )
         merged = ctx.actions.declare_file(ctx.label.name + "/stage_%d.binpb" % stage)
         unique = ctx.actions.declare_directory(ctx.label.name + "/requests_%d" % stage)
 
@@ -200,8 +202,8 @@ def _pool(ctx, *, runner, args, parameters_file, requirements_file, files, sched
         single_cpu_action(
             ctx,
             runner = ctx.attr._merge[DefaultInfo].files_to_run,
-            args = ["--manifest=" + file.path for file in manifests] + ["--requests=" + file.path for file in requests] + ["--output=" + merged.path, "--requests-output=" + unique.path, "--mismatch-requests-output=" + dealt.path],
-            inputs = manifests + requests,
+            args = ["--manifest=" + manifest.path, "--requests=" + request_dir.path, "--output=" + merged.path, "--requests-output=" + unique.path, "--mismatch-requests-output=" + dealt.path],
+            inputs = [manifest, request_dir],
             outputs = [merged, unique, dealt],
             mnemonic = "LedareMerge",
         )
@@ -231,16 +233,20 @@ def _pool(ctx, *, runner, args, parameters_file, requirements_file, files, sched
 
 # What both pools have: Ledare's copies of the PDK's models, which other
 # sessions and Monte Carlo samples simulate with (ic/ledare/pdk/models.py,
-# each a directory laid out as the PDK's root), and the tools that merge
-# plans and simulate. The merge tool is Rust (ic/ledare/spec/merge), so a
-# `LedareMerge` action runs no Python and its sandbox links no interpreter's
-# runfiles (decisions/netlists_and_simulation.md, "Merging is a Rust
-# program, ...").
+# each a directory laid out as the PDK's root), and the tools that plan,
+# merge plans and simulate. The merge tool (ic/ledare/spec/merge) and the
+# kernel (ic/ledare/sim/solver) are Rust, so a `LedareMerge` or
+# `LedareSimulate` action runs no Python and its sandbox links no
+# interpreter's runfiles (decisions/netlists_and_simulation.md, "Merging is
+# a Rust program, ..." and "A solver action runs the kernel alone, ..."),
+# and so is the planning tool, which runs the planner only where a round
+# has work to plan.
 _ATTRS = {
     "mismatch_models": attr.label(allow_single_file = True, mandatory = True),
     "models": attr.label(allow_single_file = True, mandatory = True),
-    "_kernel": attr.label(default = "//ic/ledare/sim:kernel", executable = True, cfg = "exec"),
+    "_kernel": attr.label(default = "//ic/ledare/sim/solver:kernel", executable = True, cfg = "exec"),
     "_merge": attr.label(default = "//ic/ledare/spec/merge:preparation_merge", executable = True, cfg = "exec"),
+    "_plan": attr.label(default = "//ic/ledare/spec/merge:preparation_plan", executable = True, cfg = "exec"),
 }
 
 def _spec_simulations_impl(ctx):
@@ -349,7 +355,7 @@ symmetry_simulations = rule(
 # then each device held at its terminals' voltages (`max_stages` of
 # `_DcTerminals.terminals` in ic/ledare/layout/electromigration/simulation.py);
 # over an activity's period, its transient alone, in the first.
-_ELECTROMIGRATION_SCHEDULE = simulation_schedule(stages = 2, planning_batches = 1)
+_ELECTROMIGRATION_SCHEDULE = simulation_schedule(stages = 2)
 
 def _electromigration_simulations_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]

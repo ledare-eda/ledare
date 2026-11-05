@@ -1465,11 +1465,16 @@ each crate that Ledare's Rust uses directly (`crate.spec`), with its
 default features off where it needs none, for Linux on x86-64 alone
 ("Linux only (for now)"); `CARGO_BAZEL_REPIN=1` rewrites the lockfiles
 after a spec changes, and a build without it fetches what they pin. The
-first is `sha2`, for the merge tool's SHA-256 (netlists_and_simulation.md,
-"Merging is a Rust program, ..."), which uses the processor's SHA
+first is `sha2`, for the merge tool's and the solver kernel's SHA-256
+(netlists_and_simulation.md, "Merging is a Rust program, ..." and "A
+solver action runs the kernel alone, ..."), which uses the processor's SHA
 instructions where it has them, as Python's hashlib does: a stage's
 requests can be hundreds of megabytes. The protobuf runtime stays
-`@rrprd//:prost`, the version that rules_rust_prost generates code for.
+`@rrprd//:prost`, the version that rules_rust_prost generates code for,
+and the runfiles library rules_rust's own (`@rules_rust//rust/runfiles`).
+What the kernel links is in every solver action's key, so a crate added
+to it, or upgraded, reruns every simulation: it uses std where a crate
+would save a few lines, as for its session's directory.
 *Rejected:* a SHA-256 of Ledare's own (a few dozen lines, checkable
 against the standard's vectors, but cryptographic code to review and keep,
 and a portable one several times slower than the SHA instructions); the
@@ -1543,6 +1548,49 @@ KLayout find their files in the runfiles. Tests set `RUNFILES_DIR`, but
 binaries run with `bazel run` (such as sweeps) don't pass it to their
 subprocesses, so `eda.py` adds the runfiles variables to the tools'
 environment.
+
+**Bazel builds no runfiles trees (`--nobuild_runfile_links`), and a
+binary run from bazel-bin needs `--build_runfile_links`.** A sandboxed
+action or test links its runfiles from the manifest, so the trees on disk
+served only binaries run from bazel-bin, at the cost of their actions and
+of millions of inodes per output base (the merge request that made the
+change measured both). `bazel run`, and the actions and tests that run
+outside the sandbox, still get theirs; the script launcher (below) finds
+nothing without one. A tool that runs binaries from bazel-bin builds them
+with `--build_runfile_links` (ic/ledare/layout/signoff/update_tables.py),
+which, as an option of the configuration, discards the Bazel server's
+analysis cache. *Rejected:* the trees for every binary; running each
+binary with `bazel run`, which analyses once per binary.
+
+**A Python program carries the hermetic runtime's standard library and
+each third-party distribution's packages as directories, precompiled and
+read-only, and starts from rules_python's script launcher.**
+tools/python/rules_python_precompiled_directories.patch makes each entry
+of the runtime's `include`, `lib` and `share`, and each of a
+distribution's packages (`site-packages/*`), one input, a file or a
+directory, which a sandbox links once rather than file by file. Bazel
+tracks what a source directory holds, so an edit inside one reruns what
+carries it. A sandboxed process can't keep what it compiles, so each
+compiled every module it imported; the repository rules compile the
+standard library and the distributions when they fetch them, with
+unchecked hashes, the sources' directory written relative and a fixed
+hash seed, so that the bytes are the same in every output base, whose
+disk cache the worktrees share, and leave a file that doesn't compile as
+it is. They make them read-only, so that a process outside the sandbox,
+as `bazel run` starts, can't write its own into a directory that every
+program's key holds. The launcher is a shell script, where rules_python's
+default runs a stub with the host's `python3` to find the hermetic one. A
+distribution's library has no `srcs`, so the ty aspect takes its packages
+from its `data` (tools/python/typecheck.bzl), and `no_dependency_test`
+counts them as its own files. The merge request that made the change
+measured the runfiles and the start-up times.
+*Rejected:* rules_python's `precompile` for the repository's own sources
+(a compile action and a runfiles entry for each source, and a `.pyc`
+without its source would cost tracebacks their lines, for the smaller
+part of what a process compiles); trimming the runtime's files (as
+directories, what they hold no longer sets how many entries a sandbox
+links); the runtime as a tree artifact (the linux-sandbox stages a tree
+artifact file by file).
 
 **Tools run in UTC.** Magic reads a GDS cell's date in the local time zone
 (with `mktime`) and writes it into the cell's `.ext` file, and Bazel doesn't

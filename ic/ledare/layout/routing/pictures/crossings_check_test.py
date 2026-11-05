@@ -20,8 +20,8 @@ from ic.ledare.layout import (
     check,
     drc_check,
     dummies,
-    eda,
     extracted_marks,
+    extraction,
     gds,
     lvs_check,
 )
@@ -112,7 +112,7 @@ class CrossingsCheckTest(unittest.TestCase):
                     directory / "lvs",
                 )
                 self.assertTrue(lvs.netlists_match and lvs.properties_match, lvs)
-                extracted = eda.extract_parasitics(
+                extracted = extraction.extract_parasitics(
                     runfile(MAGIC),
                     pdk,
                     drawing,

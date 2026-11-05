@@ -4,6 +4,13 @@ load("@rules_python//python:py_info.bzl", "PyInfo")
 
 _RULE_KINDS = ["py_binary", "py_library", "py_test"]
 
+_DistributionsInfo = provider(
+    doc = "The packages of the third-party distributions that a target depends on, which ty reads through their search paths.",
+    fields = {
+        "files": "Depset of each distribution's packages, its library's `data`: a directory or a file each, as a distribution has no sources (tools/python/rules_python_precompiled_directories.patch).",
+    },
+)
+
 def _ty_binary(ctx):
     for file in ctx.attr._ty[DefaultInfo].default_runfiles.files.to_list():
         if file.path.endswith("/bin/ty"):
@@ -11,11 +18,16 @@ def _ty_binary(ctx):
     fail("the ty wheel does not provide bin/ty")
 
 def _ty_impl(target, ctx):
+    deps = getattr(ctx.rule.attr, "deps", [])
     checked = [
         dep[OutputGroupInfo].ty
-        for dep in getattr(ctx.rule.attr, "deps", [])
+        for dep in deps
         if OutputGroupInfo in dep and hasattr(dep[OutputGroupInfo], "ty")
     ]
+    distributions = _DistributionsInfo(files = depset(
+        ctx.rule.files.data if ctx.rule.kind == "py_library" and target.label.workspace_root else [],
+        transitive = [dep[_DistributionsInfo].files for dep in deps if _DistributionsInfo in dep],
+    ))
     srcs = []
 
     # Targets tagged "no-typecheck" (throwaway code, see AGENTS.md) skip their
@@ -28,7 +40,7 @@ def _ty_impl(target, ctx):
             if src.extension in ("py", "pyi") and not src.owner.workspace_root
         ]
     if not srcs:
-        return [OutputGroupInfo(ty = depset(transitive = checked))]
+        return [OutputGroupInfo(ty = depset(transitive = checked)), distributions]
 
     # Generated modules, such as protobuf's, share the source tree's packages
     # from the output root; third-party distributions each bring their own.
@@ -55,6 +67,9 @@ def _ty_impl(target, ctx):
             ] + [
                 info.transitive_pyi_files
                 for info in (target[PyInfo], ctx.attr._protobuf[PyInfo])
+            ] + [
+                distributions.files,
+                ctx.attr._protobuf[DefaultInfo].default_runfiles.files,
             ],
         ),
         tools = [ty],
@@ -81,7 +96,7 @@ done < "$search_paths"
         mnemonic = "Ty",
         progress_message = "Type checking %{label}",
     )
-    return [OutputGroupInfo(ty = depset([output], transitive = checked))]
+    return [OutputGroupInfo(ty = depset([output], transitive = checked)), distributions]
 
 ty_aspect = aspect(
     implementation = _ty_impl,

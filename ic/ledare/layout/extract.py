@@ -1,7 +1,7 @@
 """Extracts a layout with its parasitics, for post-layout simulation, with
-the net names of its schematic (a binary Package; see `eda.extract_parasitics`),
-whose devices are the schematic's and the dummies that the layout's cells
-report (a binary Library; see `dummies.py`).
+the net names of its schematic (a binary Package; see
+`extraction.extract_parasitics`), whose devices are the schematic's and the
+dummies that the layout's cells report (a binary Library; see `dummies.py`).
 
 Usage (see ic/ledare/ledare.bzl):
 
@@ -19,7 +19,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from ic.ledare.circuit import circuit_pb2
-from ic.ledare.layout import cell_pb2, dummies, eda
+from ic.ledare.layout import cell_pb2, eda, extraction, reported_dummies
 from ic.ledare.pdk import pdk as pdk_lib
 
 
@@ -38,13 +38,13 @@ def main(argv: Sequence[str]) -> int:
     with tempfile.TemporaryDirectory() as workdir:
         try:
             # Not resolved: the wrapper finds Magic in its runfiles, next to it.
-            netlist = eda.extract_parasitics(
+            netlist = extraction.extract_parasitics(
                 Path(args.magic).absolute(),
                 pdk,
                 Path(args.gds).resolve(),
                 Path(workdir),
                 schematic,
-                dummies.of_library(cells),
+                reported_dummies.of_library(cells),
             )
         except eda.ToolError:
             # The extraction with resistance, and the one that names the nets.

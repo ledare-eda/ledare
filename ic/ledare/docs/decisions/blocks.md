@@ -696,8 +696,11 @@ layouts itself, and layouts are data"), still in Python. Writing some
 block parts in a second language would give every block two mental
 models. Python also brings numpy and scipy for benches. Tools that only
 work on Ledare's data (protos in and out) needn't be Python: the
-schematic parser and the merging of a stage's plans
-(netlists_and_simulation.md, "Merging is a Rust program, ...") are Rust.
+schematic parser, the merging of a stage's plan, the copy of a planning
+round whose work is done (netlists_and_simulation.md, "Merging is a Rust
+program, ..." and "A planning round whose previous plan has every
+invocation complete is copied by a Rust program, ...") and the solver
+kernel ("A solver action runs the kernel alone, ...") are Rust.
 *Rejected:* Starlark with a Rust host (purity by construction, but we would have
 to build the numerics and the layout library ourselves); Rust for block code
 (strong typing, but no layout ecosystem and heavy for circuit authoring).

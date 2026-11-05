@@ -1,11 +1,15 @@
-"""That the merge tool (preparation_merge) writes, for a stage's planning
-batches, the bytes that the Python merging that it replaced wrote: the
-merged plan and every request, whose bytes are the solver actions' keys,
-so that a byte of difference would simulate every block again; and that it
-fails where the Python failed, with its messages. The digests and messages
-are what the Python wrote and said for these batches: the commit that added
-the tool ran this test on both, comparing them byte for byte. A change that
-means to write other bytes updates them, and reruns every simulation."""
+"""That the merge tool (preparation_merge) writes, for a stage's plan, the
+bytes that the Python merging that it replaced wrote: the merged plan and
+every request, whose bytes are the solver actions' keys, so that a byte of
+difference would simulate every block again; and that it fails where the
+Python failed, with its messages. The digests and messages are what the
+Python wrote and said: the commit that added the tool ran this test on
+both, comparing them byte for byte, for a stage planned in two batches,
+whose plans and requests this stage's one plan and directory hold, so that
+it merges to the same bytes. Where a message names a request, it names the
+first in the directory that fails, as the batches' first did. A change
+that means to write other bytes updates them, and reruns every
+simulation."""
 
 from __future__ import annotations
 
@@ -58,36 +62,32 @@ def _request(
 
 @dataclass
 class _Case:
-    """A stage's batches: their plans, by manifest, and their requests, by
-    directory, each with the length of its shared lines."""
+    """A stage's plan, and its requests, each with the length of its
+    shared lines."""
 
-    plans: list[preparation_pb2.Preparation]
-    requests: list[list[tuple[session_pb2.SessionRequest, int]]]
+    plan: preparation_pb2.Preparation
+    requests: list[tuple[session_pb2.SessionRequest, int]]
     # Bytes to write in place of a request's own, by its digest.
     raw: dict[str, bytes] = field(default_factory=dict)
     # Files in the requests' output before merging, by name.
     existing: dict[str, bytes] = field(default_factory=dict)
     mismatch: bool = True
 
-    def write(self, root: Path) -> tuple[list[Path], list[Path]]:
-        manifests, directories = [], []
-        for index, plan in enumerate(self.plans):
-            manifests.append(root / f"plan{index}.binpb")
-            manifests[-1].write_bytes(plan.SerializeToString(deterministic=True))
-        for index, requests in enumerate(self.requests):
-            directory = root / f"requests{index}"
-            directory.mkdir()
-            for request, _ in requests:
-                digest = kernel.digest(request)
-                (directory / f"{digest}.binpb").write_bytes(
-                    self.raw.get(digest, request.SerializeToString(deterministic=True))
-                )
-            directories.append(directory)
+    def write(self, root: Path) -> tuple[Path, Path]:
+        manifest = root / "planned.binpb"
+        manifest.write_bytes(self.plan.SerializeToString(deterministic=True))
+        directory = root / "requests"
+        directory.mkdir()
+        for request, _ in self.requests:
+            digest = kernel.digest(request)
+            (directory / f"{digest}.binpb").write_bytes(
+                self.raw.get(digest, request.SerializeToString(deterministic=True))
+            )
         if self.existing:
             (root / "out").mkdir()
             for name, payload in self.existing.items():
                 (root / "out" / name).write_bytes(payload)
-        return manifests, directories
+        return manifest, directory
 
 
 def _session(
@@ -112,14 +112,13 @@ def _invocation(
 
 
 def _stage() -> _Case:
-    """Batches whose merging takes every branch: requests that share their
-    lines, apart by their `.spiceinit`, across batches and directories;
-    requests alone, by their structure or as they share no lines; requests
-    that simulate with the models that deal mismatch, alone or with the
-    PDK's too; requests that earlier stages simulated, with either models;
-    earlier stages' sessions, which each batch names; invocations out of
-    order; a request in two directories, one in bytes that aren't its
-    canonical encoding, and one already in the output."""
+    """A stage whose merging takes every branch: requests that share their
+    lines, apart by their `.spiceinit`; requests alone, by their structure
+    or as they share no lines; requests that simulate with the models that
+    deal mismatch, alone or with the PDK's too; requests that earlier
+    stages simulated, with either models; earlier stages' sessions;
+    invocations out of order; a request in bytes that aren't its canonical
+    encoding, and one already in the output."""
     shared = len(_SHARED)
     other = len(_OTHER)
     alike = [
@@ -152,55 +151,51 @@ def _stage() -> _Case:
             "seen_dealt": seen_dealt,
         }.items()
     }
+    # The earlier stages' sessions, the second as the Python dict that
+    # merged the batches kept it: its last batch's value.
     earlier = [
         preparation_pb2.CombinedSession(digest="e" * 64, members=["1" * 64, "2" * 64]),
-        preparation_pb2.CombinedSession(digest="d" * 64, members=["3" * 64, "4" * 64]),
+        preparation_pb2.CombinedSession(
+            digest="d" * 64, members=["3" * 64, "4" * 64, "5" * 64]
+        ),
     ]
-
-    def plan(
-        *invocations: preparation_pb2.PreparedInvocation,
-    ) -> preparation_pb2.Preparation:
-        return preparation_pb2.Preparation(
-            identity="block/sky130A/schematic",
-            invocations=invocations,
-            seen_requests=sorted([digests["seen"], digests["seen_both"], "1" * 64]),
-            seen_mismatch_requests=[digests["seen_dealt"]],
-            combined=earlier,
-        )
-
-    first = plan(
-        _invocation(
-            "test_supply/ss@125",
-            _session(alike[2], shared),
-            _session(both, shared),
-            _session(both, shared, mismatch=True),
-        ),
-        _invocation("ä/unicode", _session(apart[0], shared)),
-        _invocation("Z/upper", _session(structure, other), _session(unshared, 0)),
+    planned = preparation_pb2.Preparation(
+        identity="block/sky130A/schematic",
+        invocations=[
+            _invocation(
+                "test_supply/ss@125",
+                _session(alike[2], shared),
+                _session(both, shared),
+                _session(both, shared, mismatch=True),
+            ),
+            _invocation("ä/unicode", _session(apart[0], shared)),
+            _invocation("Z/upper", _session(structure, other), _session(unshared, 0)),
+            _invocation(
+                "test_supply/tt@27",
+                _session(alike[0], shared),
+                _session(alike[1], shared),
+            ),
+            _invocation("test_input/tt@27", _session(apart[1], shared)),
+            _invocation("test_mc/0", _session(dealt, 0, mismatch=True)),
+            _invocation(
+                "test_seen/tt@27",
+                _session(seen, shared),
+                _session(seen_both, shared),
+                _session(seen_both, shared, mismatch=True),
+                _session(seen_dealt, shared, mismatch=True),
+                _session(seen_dealt, shared),
+            ),
+        ],
+        seen_requests=sorted([digests["seen"], digests["seen_both"], "1" * 64]),
+        seen_mismatch_requests=[digests["seen_dealt"]],
+        combined=earlier,
     )
-    first.invocations[0].state.type_name = "ledare.spec.Example"
-    first.invocations[0].state.payload = b"\x00\x01state"
-    first.invocations[0].stages = 2
+    planned.invocations[0].state.type_name = "ledare.spec.Example"
+    planned.invocations[0].state.payload = b"\x00\x01state"
+    planned.invocations[0].stages = 2
     # A state that is set and empty.
-    first.invocations[1].state.SetInParent()
-    second = plan(
-        _invocation(
-            "test_supply/tt@27", _session(alike[0], shared), _session(alike[1], shared)
-        ),
-        _invocation("test_input/tt@27", _session(apart[1], shared)),
-        _invocation("test_mc/0", _session(dealt, 0, mismatch=True)),
-        _invocation(
-            "test_seen/tt@27",
-            _session(seen, shared),
-            _session(seen_both, shared),
-            _session(seen_both, shared, mismatch=True),
-            _session(seen_dealt, shared, mismatch=True),
-            _session(seen_dealt, shared),
-        ),
-    )
-    second.invocations[0].complete = True
-    # An earlier stage's session again, whose last value a Python dict kept.
-    second.combined[1].members.append("5" * 64)
+    planned.invocations[1].state.SetInParent()
+    planned.invocations[3].complete = True
     # Out of the order of its digest, fields that parse to `structure`.
     reordered = (
         session_pb2.SessionRequest(outputs=structure.outputs).SerializeToString()
@@ -209,25 +204,20 @@ def _stage() -> _Case:
         ).SerializeToString()
     )
     return _Case(
-        plans=[first, second],
+        plan=planned,
         requests=[
-            [
-                (alike[2], shared),
-                (both, shared),
-                (apart[0], shared),
-                (structure, other),
-            ],
-            [
-                (unshared, 0),
-                (alike[0], shared),
-                (alike[1], shared),
-                (alike[2], shared),
-                (apart[1], shared),
-                (dealt, 0),
-                (seen, shared),
-                (seen_both, shared),
-                (seen_dealt, shared),
-            ],
+            (alike[2], shared),
+            (both, shared),
+            (apart[0], shared),
+            (structure, other),
+            (unshared, 0),
+            (alike[0], shared),
+            (alike[1], shared),
+            (apart[1], shared),
+            (dealt, 0),
+            (seen, shared),
+            (seen_both, shared),
+            (seen_dealt, shared),
         ],
         raw={kernel.digest(structure): reordered},
         existing={
@@ -257,12 +247,12 @@ def _written(root: Path) -> dict[str, bytes]:
 
 
 def _rust(case: _Case, root: Path) -> _Outcome:
-    manifests, directories = case.write(root)
+    manifest, directory = case.write(root)
     completed = subprocess.run(
         [
             _tool(),
-            *(f"--manifest={path}" for path in manifests),
-            *(f"--requests={path}" for path in directories),
+            f"--manifest={manifest}",
+            f"--requests={directory}",
             f"--output={root / 'plan.binpb'}",
             f"--requests-output={root / 'out'}",
             *(
@@ -296,23 +286,21 @@ _WRITTEN = [
 
 # What the Python said where `_stage()`, changed so, can't merge.
 _FAILURES = {
-    "identity": "inconsistent planning batch identities",
     "duplicate": "duplicate planning invocation ownership",
     "disagree": "sessions of "
     "418f4fd8cda53183984fbd54fe3b45c99736af8cbf9f633bd24760a1e9269c06 "
     "share different lines",
-    "misnamed": "invalid simulation request identity <root>/requests0/"
+    "misnamed": "invalid simulation request identity <root>/requests/"
     "418f4fd8cda53183984fbd54fe3b45c99736af8cbf9f633bd24760a1e9269c06.binpb",
     "collision": "simulation request digest collision",
-    "unplanned": "no planned session simulates <root>/requests0/"
+    "unplanned": "no planned session simulates <root>/requests/"
     "61083cde22bac83547d3373d1fbf76e6db491d65784fd9f76925ec2da38ffd0f.binpb",
-    "undealt": "<root>/requests0/"
-    "a2eb581ebbd126769550af8d40feee9f15a44cead3bfc725e4ad623978992f10.binpb "
+    "undealt": "<root>/requests/"
+    "4cacedaef71482c5b89d75006f303a12d3a4e92036e6e83b5e4b044527a56bee.binpb "
     "needs the models that deal mismatch",
     "unaligned": "a deck can't share its first 45 characters",
     "unended": "a deck that shares 46 characters isn't one",
     "unwritten": "a deck writes 1 outputs where its request names 2",
-    "empty": "inconsistent planning batch identities",
 }
 
 
@@ -349,59 +337,49 @@ class MergeTest(unittest.TestCase):
             change(case)
             return case
 
-        def identity(case: _Case) -> None:
-            case.plans[1].identity = "another"
-
         def duplicate(case: _Case) -> None:
-            case.plans[1].invocations.append(case.plans[0].invocations[0])
+            case.plan.invocations.append(case.plan.invocations[0])
 
         def disagree(case: _Case) -> None:
             session = preparation_pb2.PreparedSession()
-            session.CopyFrom(case.plans[0].invocations[0].sessions[0])
+            session.CopyFrom(case.plan.invocations[0].sessions[0])
             session.shared += 1
-            case.plans[1].invocations[0].sessions.append(session)
+            case.plan.invocations[3].sessions.append(session)
 
         def misnamed(case: _Case) -> None:
-            request, _ = case.requests[0][0]
+            request, _ = case.requests[0]
             case.raw[kernel.digest(request)] = b""
 
         def collision(case: _Case) -> None:
-            request, _ = case.requests[0][3]
+            request, _ = case.requests[3]
             case.existing[f"{kernel.digest(request)}.binpb"] = b"other"
 
         def unplanned(case: _Case) -> None:
-            case.requests[0].append((_request(_OTHER, "op\n"), 0))
+            case.requests.append((_request(_OTHER, "op\n"), 0))
 
         def undealt(case: _Case) -> None:
             case.mismatch = False
 
         def unaligned(case: _Case) -> None:
-            for plan in case.plans:
-                for invocation in plan.invocations:
-                    for session in invocation.sessions:
-                        if session.shared == len(_SHARED):
-                            session.shared -= 1
+            for invocation in case.plan.invocations:
+                for session in invocation.sessions:
+                    if session.shared == len(_SHARED):
+                        session.shared -= 1
 
         def unended(case: _Case) -> None:
-            for requests in case.requests:
-                for request, _ in requests:
-                    if request.deck.startswith(_SHARED) and "dc=1.8\n" in request.deck:
-                        request.deck = request.deck.removesuffix(_END)
+            for request, _ in case.requests:
+                if request.deck.startswith(_SHARED) and "dc=1.8\n" in request.deck:
+                    request.deck = request.deck.removesuffix(_END)
             # Its digest changed: plan it so.
             self._replan(case)
 
         def unwritten(case: _Case) -> None:
-            for requests in case.requests:
-                for request, _ in requests:
-                    if "dc=1.62" in request.deck:
-                        request.outputs.add(name="0_9.raw")
+            for request, _ in case.requests:
+                if "dc=1.62" in request.deck:
+                    request.outputs.add(name="0_9.raw")
             self._replan(case)
 
-        def empty(case: _Case) -> None:
-            del case.plans[:]
-
         for change in (
-            identity,
             duplicate,
             disagree,
             misnamed,
@@ -411,24 +389,34 @@ class MergeTest(unittest.TestCase):
             unaligned,
             unended,
             unwritten,
-            empty,
         ):
             with self.subTest(change.__name__):
                 found = self._merge(change.__name__, broken(change))
                 self.assertEqual(found.error, _FAILURES[change.__name__])
                 self.assertEqual(found.files, {})
 
+    def test_a_flag_given_twice_fails(self) -> None:
+        for flag in ("--manifest", "--mismatch-requests-output"):
+            with self.subTest(flag=flag):
+                completed = subprocess.run(
+                    [_tool(), f"{flag}=a", f"{flag}=b"],
+                    capture_output=True,
+                    check=False,
+                )
+                self.assertEqual(completed.returncode, 1)
+                self.assertEqual(
+                    completed.stderr.decode().strip(), f"{flag} is given twice"
+                )
+
     def _replan(self, case: _Case) -> None:
-        """Names in `case`'s plans each request by its digest, whose
+        """Names in `case`'s plan each request by its digest, whose
         contents a test changed (that of `alike`'s first and second)."""
-        stage = _stage()
-        old = [kernel.digest(r) for requests in stage.requests for r, _ in requests]
-        new = [kernel.digest(r) for requests in case.requests for r, _ in requests]
+        old = [kernel.digest(r) for r, _ in _stage().requests]
+        new = [kernel.digest(r) for r, _ in case.requests]
         renamed = dict(zip(old, new))
-        for plan in case.plans:
-            for invocation in plan.invocations:
-                for session in invocation.sessions:
-                    session.digest = renamed.get(session.digest, session.digest)
+        for invocation in case.plan.invocations:
+            for session in invocation.sessions:
+                session.digest = renamed.get(session.digest, session.digest)
 
 
 if __name__ == "__main__":

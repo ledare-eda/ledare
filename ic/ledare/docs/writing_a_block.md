@@ -1645,8 +1645,7 @@ sources.
   that may not hold at the variant's. A listed shortfall that marks it
   unfinished makes its `name` fail to build, as a block's. Its
   simulations' schedule is its block's, unless it states `simulations`,
-  which then replaces the whole schedule, so `simulation_schedule(stages =
-  2)` takes Ledare's default planning batches, not the block's.
+  which then replaces it.
 * **Its block has a spec.** A variant's checks are those of a block with
   a spec, so a variant of one without fails to build, saying so.
 * **Its block's layout.** A block may have only a schematic, a bench and
@@ -1704,7 +1703,6 @@ ledare_variant(
     # What the block's own tests measure of the rows that both place;
     # it marks the variant unfinished.
     unsimulated = {"gradients": _KEPT, "monte_carlo": _KEPT},
-    simulations = simulation_schedule(planning_batches = 1, stages = 4),
     signoff_table = "signoff/strongarm_four_tracks.md",
 )
 ```
@@ -1731,10 +1729,6 @@ ledare_variant(
   package, scratch code and ic/framework_tests can use its
   `name_library`
   ([decisions/specs.md](decisions/specs.md#simulations-that-a-target-leaves-out)).
-* **Its schedule.** Without its Monte Carlo population, each of the four
-  tracks' spec checks runs 80 solver actions, which one planning batch a
-  stage (`planning_batches = 1`) plans in 5 planning actions, where the
-  block's sixteen took 80, with the block's stages.
 * **Its own figures.** Its listings are its own, and so is a limit that
   is its layout's regression limit rather than the use's, in requirements
   files of its own (`requirements_files`), merged over the block's.
@@ -1942,15 +1936,15 @@ load("//ic/ledare:ledare.bzl", "ledare_block", "simulation_schedule")
 ledare_block(
     # Existing block definition...
     name = "amplifier",
-    simulations = simulation_schedule(stages = 1, planning_batches = 8),
+    simulations = simulation_schedule(stages = 2),
 )
 ```
 
 Simulation requests from every check share one pool before sharding. Distinct
 complete sessions run as independent single-CPU Bazel actions, with no
-deadline of their own. Increase `stages` for adaptive bench measurements and
-`planning_batches` for request preparation concurrency. Sample counts, seeds and
-gradient cases belong to Python declarations and do not depend on scheduling.
+deadline of their own. Increase `stages` for adaptive bench measurements;
+each stage plans in one action. Sample counts, seeds and gradient cases belong
+to Python declarations and do not depend on scheduling.
 The [simulation guide](simulations.md) covers ordinary, population and adaptive
 bench APIs, request/result artifacts and cache behavior.
 

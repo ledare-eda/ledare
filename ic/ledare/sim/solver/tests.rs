@@ -1,0 +1,342 @@
+//! The parts of the kernel whose Python semantics Rust's don't share, and
+//! its running of ngspice, with a stand-in. kernel_test.py holds the whole
+//! kernel to the bytes and messages that the Python kernel wrote.
+
+use super::*;
+
+use std::os::unix::fs::PermissionsExt;
+
+use session_proto::ledare::sim::Output;
+
+fn raw(date: &str, command: &str) -> Vec<u8> {
+    let mut raw = format!(
+        "Title: fixed\nDate: {date}\nCommand: {command}\n\
+         Plotname: Operating Point\nFlags: real\nNo. Variables: 1\n\
+         No. Points: 1\nVariables:\n\t0\tv(out)\tvoltage\nBinary:\n"
+    )
+    .into_bytes();
+    raw.extend_from_slice(&1.25f64.to_le_bytes());
+    raw
+}
+
+#[test]
+fn digests_are_sha256_in_lowercase_hex() {
+    // SHA-256 of the empty string: an empty request encodes as no bytes.
+    assert_eq!(
+        digest(&SessionRequest::default()),
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    );
+}
+
+#[test]
+fn volatile_headers_do_not_change_waveforms() {
+    let first = normalize_raw(&raw("today", "/a/deck.cir"), "operating point").unwrap();
+    let second = normalize_raw(&raw("tomorrow", "/b/deck.cir"), "operating point").unwrap();
+    assert_eq!(first, second);
+    assert!(!first.windows(5).any(|window| window == b"Date:"));
+    assert!(first.ends_with(&1.25f64.to_le_bytes()));
+}
+
+#[test]
+fn lines_split_as_python_bytes_split_them() {
+    assert_eq!(byte_lines(b""), Vec::<&[u8]>::new());
+    assert_eq!(byte_lines(b"\n"), vec![b"".as_slice()]);
+    assert_eq!(
+        byte_lines(b"a\r\nb\rc\n\nd"),
+        vec![b"a".as_slice(), b"b", b"c", b"", b"d"]
+    );
+}
+
+#[test]
+fn integers_read_as_python_reads_them() {
+    for (text, value) in [
+        ("12", Some(12)),
+        ("+7", Some(7)),
+        ("-3", Some(-3)),
+        ("007", Some(7)),
+        ("1_000", Some(1000)),
+        ("", None),
+        ("-", None),
+        ("_1", None),
+        ("1_", None),
+        ("1__0", None),
+        ("1.0", None),
+        ("0x10", None),
+    ] {
+        assert_eq!(python_int(text.as_bytes()), value, "{text:?}");
+    }
+    assert_eq!(python_int("9".repeat(60).as_bytes()), Some(i128::MAX));
+}
+
+#[test]
+fn names_are_written_as_python_writes_them() {
+    for (text, written) in [
+        ("ac analysis", "'ac analysis'"),
+        ("it's", "\"it's\""),
+        ("'\"", "'\\'\"'"),
+        ("a\\b\tc\nd\re\x01\x7f", "'a\\\\b\\tc\\nd\\re\\x01\\x7f'"),
+        ("µΩ\u{a0}\u{2028}𝄞", "'µΩ\\xa0\\u2028𝄞'"),
+    ] {
+        assert_eq!(python_repr(text), written);
+    }
+}
+
+#[test]
+fn logs_keep_their_last_forty_lines_as_python_splits_them() {
+    assert_eq!(tail(""), "");
+    assert_eq!(tail("a\n"), "a");
+    assert_eq!(tail("a\n\nb\x0cc"), "a\n\nb\nc");
+    let long: String = (0..50).map(|line| format!("{line}\n")).collect();
+    assert_eq!(tail(&long).lines().next(), Some("10"));
+    assert_eq!(text(b"a\r\nb\rc\xff"), "a\nb\nc\u{fffd}");
+}
+
+#[test]
+fn basenames_are_what_python_takes_for_them() {
+    for name in ["point.raw", "..", ""] {
+        assert!(basename(name), "{name:?}");
+    }
+    for name in [".", "../escape.raw", "/absolute.raw", "a/"] {
+        assert!(!basename(name), "{name:?}");
+    }
+}
+
+#[test]
+fn paths_resolve_as_python_resolves_them() {
+    let directory = std::env::temp_dir().join("kernel-resolve");
+    let _ = fs::remove_dir_all(&directory);
+    fs::create_dir_all(directory.join("real")).unwrap();
+    std::os::unix::fs::symlink(directory.join("real"), directory.join("link")).unwrap();
+    let real = fs::canonicalize(directory.join("real")).unwrap();
+    assert_eq!(resolve(&directory.join("link")).unwrap(), real);
+    assert_eq!(
+        resolve(&directory.join("link/missing/../x")).unwrap(),
+        real.join("x")
+    );
+    assert_eq!(
+        resolve(Path::new("/does/not/exist")).unwrap(),
+        PathBuf::from("/does/not/exist")
+    );
+    fs::remove_dir_all(&directory).unwrap();
+}
+
+#[test]
+fn a_solver_action_gives_ngspice_no_deadline() {
+    let words = |line: &str| line.split(' ').map(OsString::from).collect::<Vec<_>>();
+    let given = arguments(words("--request=r --output=o --model-root=m").into_iter()).unwrap();
+    assert_eq!(
+        given,
+        Arguments {
+            request: "r".into(),
+            output: "o".into(),
+            model_root: "m".into(),
+            ..Arguments::default()
+        }
+    );
+    let given = arguments(
+        words("--request=r --output=o --model-root=m --ngspice=n --env=A=b=c --timeout-s=17")
+            .into_iter(),
+    )
+    .unwrap();
+    assert_eq!(given.ngspice, Some("n".into()));
+    assert_eq!(given.environment, vec![("A".into(), "b=c".into())]);
+    assert_eq!(given.deadline, Some(17));
+    for wrong in [
+        "--request=r --output=o",
+        "--request=r --output=o --model-root=m --timeout-s=0",
+        "--request=r --output=o --model-root=m --timeout-s=1.5",
+        "--request=r --output=o --model-root=m --env=A=b",
+        "--request=r --output=o --model-root=m --timeout=17",
+        "--request r --output=o --model-root=m",
+    ] {
+        assert!(arguments(words(wrong).into_iter()).is_err(), "{wrong}");
+    }
+}
+
+/// A directory with an executable stand-in for ngspice, `script`.
+fn stand_in(name: &str, script: &str) -> (PathBuf, PathBuf) {
+    let directory = std::env::temp_dir().join(name);
+    let _ = fs::remove_dir_all(&directory);
+    fs::create_dir_all(&directory).unwrap();
+    let ngspice = directory.join("ngspice");
+    fs::write(&ngspice, script).unwrap();
+    fs::set_permissions(&ngspice, fs::Permissions::from_mode(0o755)).unwrap();
+    (directory, ngspice)
+}
+
+fn request(deck: &str) -> SessionRequest {
+    SessionRequest {
+        deck: deck.to_string(),
+        spiceinit: vec!["set ngbehavior=hsa".to_string()],
+        outputs: vec![Output {
+            name: "point.raw".to_string(),
+            plot_prefix: "operating point".to_string(),
+        }],
+    }
+}
+
+#[test]
+fn execution_substitutes_paths_and_gives_ngspice_its_environment() {
+    // The stand-in writes down what it was given, and, in its working
+    // directory, the plot that the deck asks for.
+    let (directory, ngspice) = stand_in(
+        "kernel-execute",
+        "#!/bin/sh\nset -e\n\
+         { echo \"$1 $2\"; echo \"$HOME\"; echo \"$MODEL_FLAG ${TEST_SRCDIR-unset}\"; \
+           cat .spiceinit; } > \"$WHERE/seen\"\n\
+         cat \"$2\" > \"$WHERE/deck\"\n\
+         cp \"$WHERE/plot.raw\" point.raw\n",
+    );
+    fs::write(directory.join("plot.raw"), raw("today", "x")).unwrap();
+    let solver = Solver {
+        ngspice,
+        // Of the kernel's own environment, none: not Bazel's TEST_SRCDIR.
+        environment: vec![
+            ("PATH".into(), std::env::var_os("PATH").unwrap_or_default()),
+            ("MODEL_FLAG".into(), "value".into()),
+            ("WHERE".into(), directory.clone().into()),
+        ],
+        deadline: Some(60),
+    };
+    let request = request(&format!(
+        ".include {MODELS}/model.spice\nwrite {OUTPUT}/point.raw\n"
+    ));
+    let result = execute(&request, Path::new("/models"), &solver).unwrap();
+    assert_eq!(result.request_digest, digest(&request));
+    assert_eq!(
+        result.waveforms,
+        vec![Waveform {
+            name: "point.raw".to_string(),
+            raw: normalize_raw(&raw("today", "x"), "operating point").unwrap(),
+        }]
+    );
+    let seen = fs::read_to_string(directory.join("seen")).unwrap();
+    let lines: Vec<&str> = seen.lines().collect();
+    let session = lines[1];
+    assert!(session.contains("/ledare-sim-"), "{session}");
+    assert_eq!(lines[0], format!("-b {session}/deck.cir"));
+    assert_eq!(lines[2], "value unset");
+    assert_eq!(lines[3], "set ngbehavior=hsa");
+    assert_eq!(
+        fs::read_to_string(directory.join("deck")).unwrap(),
+        format!(".include /models/model.spice\nwrite {session}/point.raw\n")
+    );
+    // The session's directory is gone.
+    assert!(!Path::new(session).exists());
+    fs::remove_dir_all(&directory).unwrap();
+}
+
+#[test]
+fn a_simulation_past_its_deadline_is_killed_and_fails() {
+    // The stand-in execs its sleep, as //tools/ngspice's launcher execs
+    // ngspice, so the process that the kernel kills is the one that sleeps.
+    let (directory, ngspice) = stand_in(
+        "kernel-deadline",
+        "#!/bin/sh\necho \"$$\" > \"$WHERE/pid\"\necho started\nexec sleep 60\n",
+    );
+    let solver = Solver {
+        ngspice,
+        environment: vec![
+            ("PATH".into(), std::env::var_os("PATH").unwrap_or_default()),
+            ("WHERE".into(), directory.clone().into()),
+        ],
+        deadline: Some(1),
+    };
+    let started = Instant::now();
+    let error = execute(&request("* deck\n"), &directory, &solver).unwrap_err();
+    assert_eq!(
+        error,
+        Error::Timeout("ngspice exceeded its 1 second timeout:\nstarted".to_string())
+    );
+    assert!(started.elapsed() < Duration::from_secs(30));
+    let pid = fs::read_to_string(directory.join("pid")).unwrap();
+    // The process is gone: no /proc entry, or a zombie's at most.
+    let status = fs::read_to_string(format!("/proc/{}/status", pid.trim())).unwrap_or_default();
+    assert!(!status.contains("State:\tS"), "{status}");
+    fs::remove_dir_all(&directory).unwrap();
+}
+
+#[test]
+fn the_kernels_own_io_failures_are_not_the_sessions() {
+    // An ngspice that isn't there, and an output that can't be read: the
+    // kernel's I/O, which says nothing of the session, as a missing output
+    // says of ngspice.
+    let (directory, _) = stand_in("kernel-io", "#!/bin/sh\nexit 0\n");
+    let solver = |ngspice: PathBuf| Solver {
+        ngspice,
+        environment: vec![("PATH".into(), std::env::var_os("PATH").unwrap_or_default())],
+        deadline: Some(60),
+    };
+    let error = execute(
+        &request("* deck\n"),
+        &directory,
+        &solver(directory.join("missing")),
+    )
+    .unwrap_err();
+    assert_eq!(
+        error,
+        Error::Io("can't run ngspice: No such file or directory (os error 2)".to_string())
+    );
+    let (_, unreadable) = stand_in(
+        "kernel-io-output",
+        "#!/bin/sh\n: > point.raw\nchmod 000 point.raw\n",
+    );
+    let error = execute(&request("* deck\n"), &directory, &solver(unreadable)).unwrap_err();
+    assert!(
+        matches!(&error, Error::Io(message) if message.starts_with("point.raw: ")),
+        "{error:?}"
+    );
+    let (_, silent) = stand_in("kernel-io-missing", "#!/bin/sh\nexit 0\n");
+    let error = execute(&request("* deck\n"), &directory, &solver(silent)).unwrap_err();
+    assert_eq!(error, Error::Failed("missing point.raw:\n".to_string()));
+    for name in ["kernel-io", "kernel-io-output", "kernel-io-missing"] {
+        fs::remove_dir_all(std::env::temp_dir().join(name)).unwrap();
+    }
+}
+
+/// Runs `script` as ngspice with a deadline of 1 s, and returns its error,
+/// after killing the process that it started, which holds ngspice's pipes,
+/// and whose pid it wrote.
+fn held_open(name: &str, script: &str) -> Error {
+    let (directory, ngspice) = stand_in(name, script);
+    let solver = Solver {
+        ngspice,
+        environment: vec![
+            ("PATH".into(), std::env::var_os("PATH").unwrap_or_default()),
+            ("WHERE".into(), directory.clone().into()),
+        ],
+        deadline: Some(1),
+    };
+    let started = Instant::now();
+    let error = execute(&request("* deck\n"), &directory, &solver).unwrap_err();
+    let elapsed = started.elapsed();
+    let held = fs::read_to_string(directory.join("held")).unwrap();
+    let _ = Command::new("kill").arg(held.trim()).status();
+    fs::remove_dir_all(&directory).unwrap();
+    // Not the 60 s for which the process that holds the pipes sleeps.
+    assert!(elapsed < Duration::from_secs(30), "{elapsed:?}");
+    error
+}
+
+#[test]
+fn a_process_that_holds_ngspices_pipes_keeps_the_kernel_to_its_deadline() {
+    // Killed at its deadline, while what it started holds its pipes.
+    let error = held_open(
+        "kernel-held-killed",
+        "#!/bin/sh\necho started\nsleep 60 &\necho \"$!\" > \"$WHERE/held\"\nexec sleep 60\n",
+    );
+    assert_eq!(
+        error,
+        Error::Timeout("ngspice exceeded its 1 second timeout:\nstarted".to_string())
+    );
+    // Exited with its plot written, but what it started holds its pipes past
+    // the deadline, as Python's `subprocess.run` failed it.
+    let error = held_open(
+        "kernel-held-exited",
+        "#!/bin/sh\necho done\nsleep 60 &\necho \"$!\" > \"$WHERE/held\"\nexit 0\n",
+    );
+    assert_eq!(
+        error,
+        Error::Timeout("ngspice exceeded its 1 second timeout:\ndone".to_string())
+    );
+}

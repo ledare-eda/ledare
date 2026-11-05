@@ -238,7 +238,7 @@ change); the copy for every request (every simulation would run again); a
 line of a Monte Carlo sample's deck that marks its models (what only
 planning reads, in what the solver reads, in a format that one function
 knows); a field of `SessionRequest` for them (a change to session.proto
-reruns every simulation: "A solver action runs the kernel alone").
+reruns every simulation: "A solver action runs the kernel alone, ...").
 
 **A cell whose models draw no mismatch gets one from the PDK's documented
 matching, or, where it documents none, from Ledare's estimate, whose
@@ -458,27 +458,72 @@ or merging approximately similar analyses (can change numerical semantics;
 requests that differ only in their sources' values share a session exactly,
 "Requests that differ only in their testbenches' own sources' DC values ...").
 
-**A solver action runs the kernel alone.** Every solver action's key holds
-the kernel's closure (kernel.py, the code generated from session.proto, the
-protobuf and runfiles libraries that it imports, Python and ngspice), so a
-change to any of it reruns every simulation of every block (about 28
-CPU-hours at !191). `//ic/ledare/sim:kernel_closure_test` pins the kernel's
-files and its runfiles' repositories, whose names change with an upgrade of
-Python or of the protobuf wheel. What the rest of Ledare needs to know
-about a session and the solver doesn't, such as its models, travels in its
-plan (`PreparedSession`, preparation.proto), which merging and readers read
-and no solver action does, so it changes no solver action's key;
-session.proto holds what the kernel reads and writes, and says how.
-*Rejected:* a launcher around the kernel (a second program in every key:
-f484c67b changed the one that planning had to report other actions'
-phases, and so reran every simulation); a protobuf codec of the kernel's
-own, so that neither session.proto nor protobuf is in the closure (a second
-reader of one schema to keep in step; with session.proto holding only the
-kernel's protocol, it would save a rerun only at a protobuf upgrade); a
-`genquery` of the kernel's `deps()` as the pin (it doesn't follow
-toolchains, which bring Python and the protobuf runtime, and it holds rules
-that never reach the key). The pinned names carry the exec platform's, so
-the test runs on Linux x86-64 alone.
+**A solver action runs the kernel alone, a Rust program, which
+`kernel.execute` runs too.** Every solver action's key holds the kernel's
+closure, so a change to any of it reruns every simulation of every block
+(about 28 CPU-hours at !191): the kernel's binary
+(ic/ledare/sim/solver, `kernel`), which links the code that prost
+generates from session.proto, prost, sha2 and rules_rust's runfiles
+library, so that an edit of its Rust or of session.proto (even of a
+comment, which prost writes into its code), or an upgrade of rustc,
+rules_rust, rules_rust_prost's prost or sha2, changes its bytes;
+and ngspice, its launcher and its init file.
+`//ic/ledare/sim:kernel_closure_test` pins the kernel's files and its
+runfiles' repositories (what the binary links is in its bytes, not its
+runfiles, so no test can list it). No Python is in it, so that an upgrade of Python, rules_python,
+the protobuf wheel or Python's runfiles library reruns no simulation, and
+a solver action neither links an interpreter's runfiles nor starts one.
+It writes the bytes that the Python kernel
+wrote, and fails where it failed, with its messages: a result's encoding
+is prost's, protobuf's deterministic one for these messages, as the merge
+tool's is ("Merging is a Rust program, ..."), and it reads a plot's header
+with Python's semantics (`int`, `repr`, `splitlines`). solver/kernel_test.py
+pins what the Python wrote for 25 sessions that take every branch. The
+merge request that made the change measured what a solver action's
+sandbox links (11 runfiles, where the Python's were 1,928) and the
+kernel's time a request (3 ms with a stand-in for ngspice, where the
+Python took 160 ms), and found that both kernels wrote the bytes that the
+pools' cached results held, for 594 requests of eight pools on both PDKs
+and the 50 of the inverter's two, and failed alike on six broken ones.
+`kernel.execute`, for in-process callers (`preparation.local`,
+`Simulator`, the PDKs' conformance and the tests), runs the same binary,
+found in its runfiles, as drawing.py runs the parser, and gives it its
+ngspice and environment and its deadline (`--ngspice`, `--env`,
+`--timeout-s`), which a solver action's command line has none of; past
+the deadline the kernel kills ngspice, which it doesn't exec, as it
+validates and normalizes its plots after it, and returns at the
+deadline, as Python's `subprocess.run` did, waiting for no process that
+ngspice started (a deck's `shell` command) and that holds its pipes; and
+it exits with a status of its own, which `execute` raises as
+`SimulationTimeout`, which session_cache doesn't keep. Where the kernel's
+own I/O fails rather than the session (a full disk, too many open files,
+no temporary directory), it exits with another status of its own, which
+`execute` raises as `OSError`, as the Python kernel raised it, which
+session_cache doesn't keep either, so that it isn't raised to the run's
+other askers of the session as a failure of ngspice's is. Its build is
+reproducible, so that every machine's solver actions have one key: its
+bytes name no path of the build's. What the rest of Ledare needs to
+know about a session and the solver doesn't, such as its models, travels
+in its plan (`PreparedSession`, preparation.proto), which merging and
+readers read and no solver action does, so it changes no solver action's
+key; session.proto holds what the kernel reads and writes, and says how.
+*Rejected:* the Python kernel (Python's closure, 1,928 files, in every
+key, so that an upgrade of Python or of the protobuf wheel reran every
+simulation, and its start in every action); a launcher around the kernel
+(a second program in every key: f484c67b changed the one that planning
+had to report other actions' phases, and so reran every simulation); a
+protobuf codec of the kernel's own, decoding and encoding session.proto's
+messages by hand so that neither prost nor the generated code is in the
+closure (a second reader of one schema to keep in step; prost's code is
+generated from session.proto, as the Python's was, so it is the schema's
+own codec, and rules_rust_prost pins prost, so that its upgrade is as
+rare as the protobuf wheel's was, and would rerun the merging too); the
+Python kernel kept for in-process callers (two implementations of one
+byte format, whose drift would make a sweep's results differ from the
+pool's); the kernel exec'ing ngspice, so that a deadline kills the
+process that the caller started (the kernel works after ngspice ends);
+a `genquery` of the kernel's `deps()` as the pin (it doesn't follow
+toolchains, and it holds rules that never reach the key).
 
 **Requests that differ only in their testbenches' own sources' DC values
 simulate in one solver session, and every deck that may share one sets
@@ -542,11 +587,68 @@ into its requests', under their own digests (363 actions more for the
 blocks' pools, about 1 s each, which the plans' sessions spare); a session
 a request (the cost above).
 
+**A stage of a pool plans in one action: a planning action's time is
+almost all its start.** `simulation_schedule` takes a pool's number of
+stages alone; each planning round is one `LedarePlan` action, which plans
+every entry of the catalog (`plan_stage` in ic/ledare/spec/preparation.py),
+and the stage's `LedareMerge` action merges its plan ("Merging is a Rust
+program, ..."), as `preparation.local` plans and merges a sweep's stages.
+The StrongARM and the double tail planned in 16 batches a stage, and each
+batch took about as long as a round that only copied finished work, as
+long as their variant's one action a round that planned all of it: the
+batches bought no time, and cost 75 actions a pool (the merge request that
+made the change measured them). A stage's merged plan doesn't depend on
+how it is dealt, as the merge sorts the invocations by id and keys
+requests and sessions by digest, so the change reran no simulation.
+*Rejected:* the batches kept, as a knob set to 1 (a number that nothing
+needs, and that nothing measures before someone tunes it); batches for a
+large catalog (no pool's planning takes long; one whose preparation did
+would split that, not the start that every action repeats).
+
+**A planning round whose previous plan has every invocation complete is
+copied by a Rust program, which writes the bytes that the planner would
+write, and runs the planner in every other round.** A pool's `LedarePlan`
+action runs `preparation_plan` (ic/ledare/spec/merge, plan.rs and
+copy.rs), with the round's planner, the check's own Python program, and
+its arguments: where `--simulation-previous` names a plan whose every
+invocation is complete, the round would plan nothing, and the tool writes
+the plan that `plan_stage` writes then (`copy::copied`: the plan's
+identity, its seen digests sorted, each once, its sessions of several and
+its invocations by their ids, which `plan_stage` writes them by, as
+merging does, so that the copy needn't know the catalog's order) and an
+empty directory of requests; otherwise it replaces itself with the
+planner (`exec`), with the same arguments and environment, so that the
+planner is the process that Bazel started. The planner is a tool of the
+action, whose runfiles the sandbox stages. Such a round started Python
+and imported the block's code to copy, and such rounds are about a third
+of a full run's planning actions; the copy takes milliseconds (the merge
+request that made the change measured both). It skips the planner's
+checks that the previous plan is its catalog's (`Catalog.validate`), which
+Bazel's graph makes redundant, as a round's previous plan is the merge of
+the round before, which the same planner planned with the same arguments
+in the same build, and that the catalog's measurements fit the stages,
+which the first round checked. In the last round (`--simulation-final`)
+its plan passes the planner's check, as every invocation is complete and
+it writes no request. It is in the merge's crate, which decodes and
+encodes these messages with prost and is held to the bytes that Python
+writes ("Merging is a Rust program, ..."), so that one crate keeps them in
+step with preparation.proto; copy_test.py holds it to the bytes that
+`plan_stage` writes after a pool's merged plans, in the last round too,
+and to running the planner otherwise. A change to what `plan_stage` copies
+of a complete plan changes `copied` with it.
+*Rejected:* a thin Python entry that copies before it imports the block
+(the interpreter still starts, and the sandbox still links its runfiles);
+the previous plan's bytes copied as they are (they are the planner's only
+while merging sorts and dedups as the planner does, where decoding them
+holds the copy to what the planner writes); fewer rounds in Starlark (how
+many stages a measurement takes is known only as it plans); the planner
+as a tool found in the copy's runfiles (each pool has its own planner,
+which the rule knows, not the tool).
+
 **Merging is a Rust program, the one implementation, which writes the
 bytes that the Python merging that it replaced wrote.** A stage's
 `LedareMerge` action (ic/ledare/spec/merge, `preparation_merge`) reads its
-batches' plans and requests and writes the merged plan and the stage's
-sessions. It is bookkeeping over protobufs, which the Python spent most
+plan and requests and writes the merged plan and the stage's sessions. It is bookkeeping over protobufs, which the Python spent most
 of each action on, besides the sandbox's linking of its runfiles, most of
 them the hermetic interpreter's standard library, at some 600 actions of
 a sign-off rebuild; compiled, it takes milliseconds on most stages (the
@@ -559,7 +661,7 @@ of a byte reruns every simulation of every block: its encoding is prost's,
 which is protobuf's deterministic one for these messages (no maps, no
 packed fields, fields declared in the order of their numbers), a deck's
 shared length counts characters, as Python's `str` did, and merge_test.py
-pins the digests of what it writes for batches that take every branch,
+pins the digests of what it writes for a stage that takes every branch,
 which the Python wrote (and the pools of the voltage divider, the current
 DAC, the folded cascode and the OTA, before and after layout, merged again
 to the same bytes, when it replaced the Python). A change that means to
@@ -570,8 +672,8 @@ sandbox); a persistent worker (a protocol and a process to keep for a tool
 that, compiled, takes milliseconds); the Rust tool for the pool and the
 Python for `local` (two implementations of one byte format to keep in
 step, whose drift would make a sweep's sessions and results differ from
-the pool's); merging in the planner's last batch (merging reads every
-batch, which plan in parallel).
+the pool's); merging in the planner's last batch, when stages planned
+in several (merging read every batch, which planned in parallel).
 
 **A simulation pool's actions and a spec check's report actions have no
 deadline of their own.** Planning, merging, solver and report actions run
@@ -585,7 +687,9 @@ kernel's and a launcher's; on a loaded machine a session that took about
 build with the cause only in the build's output. In-process simulation
 keeps its deadline: `kernel.execute` takes one from each caller,
 `preparation.local` (sweeps' and standalone tools' specs) and `Simulator`
-(a sweep's operating points and other direct simulations). The report
+(a sweep's operating points and other direct simulations), and gives it
+to the kernel (`--timeout-s`), which a solver action's command line, and
+so its key, has none of ("A solver action runs the kernel alone, ..."). The report
 actions of a layout's checks have none either (verification.md, "A report
 action has no deadline of its own, ...").
 *Rejected:* deadlines measured per block (the deadline is in every
@@ -632,7 +736,7 @@ that reads its report (specs.md, "Qualification tables"). The cost is that
 a check has a test's timeout and retries no more: one that hangs is stopped
 by the command's outer timeout ("A simulation pool's actions and a spec
 check's report actions have no deadline of their own"), and `bazel build`
-of a test runs its check. Simulation stages and planning batches belong to
+of a test runs its check. Simulation stages belong to
 `simulation_schedule`.
 *Rejected:* the check in the test, which wrote its report to the test's
 undeclared outputs (another target can't read a test's outputs, so a table
@@ -673,8 +777,10 @@ quantiles (ic/ledare/spec/quantiles.py), as only a spec's tests evaluate
 a Monte Carlo statistic, and planning runs none of them, so that no
 planning action loads scipy or holds it; spec.py imports the quantiles
 by name when `sigma` or `mean` is called, typed by what it asks of them,
-and doesn't depend on them, and a program that runs a spec's tests in
-process, as a sweep, depends on them
+and doesn't depend on them; a block's own target carries them, so that
+a program that depends on the block, a sweep, a probe or a test, can run
+its spec's tests, and another program that runs them depends on them,
+and is told so if it doesn't (`quantiles_missing_test`)
 (`//ic/ledare/spec:spec_scipy_imports_test` holds that the spec library
 and the runner carry neither, and each block's
 `name_planner_imports_test` that its planners carry no quantiles, nor
@@ -724,8 +830,8 @@ planning and report actions reserve `cpu: 1` with the same environment
 reports in layout.bzl and ledare.bzl); ty runs with `TY_MAX_PARALLELISM=1`,
 the Ruff launchers set `RAYON_NUM_THREADS=1`, rustc gets
 `codegen_units=1`, LLD `--threads=1` in the target and exec
-configurations, and the Rust tests, the schematic parser's and the merge
-tool's, `--test-threads=1`.
+configurations, and the Rust tests, the schematic parser's, the merge
+tool's and the solver kernel's, `--test-threads=1`.
 A new action, test or tool is capped alike, and a test that needs more
 declares it with `parallel_py_test` (next entry). The sweep's program,
 which runs outside Bazel's scheduler with the environment that `bazel run`

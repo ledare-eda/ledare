@@ -7,7 +7,7 @@ import unittest
 
 from ic.ledare import units
 from ic.ledare.circuit import circuit_pb2
-from ic.ledare.layout import dummies
+from ic.ledare.layout import dummies, reported_dummies
 from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.pdk import pdk as pdk_lib
@@ -67,7 +67,7 @@ class DummiesTest(unittest.TestCase):
         found = dummies.by_module(cell)
         self.assertEqual(list(found), [self.leaf])
         self.assertEqual([d.name for d in found[self.leaf]], ["dummy1"])
-        self.assertEqual(dummies.of_library(cell.library("gf180mcuD")), found)
+        self.assertEqual(reported_dummies.of_library(cell.library("gf180mcuD")), found)
 
     def test_the_circuit_as_drawn(self) -> None:
         """Each module's netlist with its cell's dummies among its devices,

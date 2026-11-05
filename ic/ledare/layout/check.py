@@ -251,7 +251,7 @@ def report_symmetry(args: argparse.Namespace) -> bool:
 
 
 def plan_symmetry(args: argparse.Namespace) -> bool:
-    """Materialize currents and calibration requests before measuring batches."""
+    """Materialize currents and calibration requests before measuring them."""
     if os.environ.get("LEDARE_WORKERS", "1") != "1":
         raise ValueError("symmetry planning must use one CPU")
     pdk = pdk_lib.load(args.pdk)
@@ -274,7 +274,7 @@ def plan_symmetry(args: argparse.Namespace) -> bool:
             if args.simulation_previous
             else None
         )
-        planned = preparation.plan_batch(
+        planned = preparation.plan_stage(
             catalog,
             previous,
             preparation.Results(
@@ -283,8 +283,6 @@ def plan_symmetry(args: argparse.Namespace) -> bool:
                 previous.combined if previous is not None else (),
             ),
             Path(args.simulation_requests_out),
-            args.simulation_batch_index,
-            args.simulation_batch_count,
             args.simulation_stages,
         )
         if args.simulation_final and (
@@ -327,8 +325,6 @@ def main(argv: Sequence[str]) -> int:
     planning.add_argument("--simulation-plan-out")
     planning.add_argument("--simulation-requests-out")
     planning.add_argument("--simulation-previous")
-    planning.add_argument("--simulation-batch-index", type=int, default=0)
-    planning.add_argument("--simulation-batch-count", type=int, default=1)
     planning.add_argument("--simulation-stages", type=int, default=3)
     planning.add_argument("--simulation-final", action="store_true")
     args = arguments.parse(parser, argv)

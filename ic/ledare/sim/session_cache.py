@@ -25,7 +25,6 @@ import contextvars
 import fcntl
 import hashlib
 import os
-import subprocess
 import tempfile
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
@@ -106,7 +105,9 @@ def execute(
     `alone`, the result shared for the request and `model_root`, which the
     first process or thread to ask simulates and keeps while the others wait
     for it. A failure of ngspice's is kept as well, and raised to every
-    asker, but not a timeout, which a busy machine may make."""
+    asker, but not a timeout, which a busy machine may make, nor the
+    kernel's own I/O failure, an OSError (a full disk, too many open
+    files), which says nothing of the session."""
 
     def simulate() -> session_pb2.SessionResult:
         return kernel.execute(
@@ -136,8 +137,7 @@ def execute(
         try:
             result = simulate()
         except kernel.SimulationError as error:
-            # kernel.execute raises a timeout's from subprocess's.
-            if not isinstance(error.__context__, subprocess.TimeoutExpired):
+            if not isinstance(error, kernel.SimulationTimeout):
                 _keep(failed, str(error).encode())
             raise
         _keep(path, result.SerializeToString(deterministic=True))

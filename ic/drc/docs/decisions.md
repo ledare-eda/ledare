@@ -97,16 +97,37 @@ is no proof that its implementation works; each rule needs its fixtures.
 **The ledger classifies each reported output as a rule or guideline.**
 
 The runner joins each output name and deck ID to the ledger's output
-mapping and copies its kind, purposes, title and guideline ID into the
-report. A rule that is not mapped remains a rule. If one output serves both a mandatory
+mapping, read from the table compiled from the ledger (next entry), and
+copies its kind, purposes, title and guideline ID into the report. A rule
+that is not mapped remains a rule. If one output serves both a mandatory
 rule and a guideline, the mandatory kind takes precedence; the shared
 `PL.6` output is such a case. This makes a report sufficient to present
-guideline findings separately. It also makes the ledger an input of a
-check and reruns that check when the ledger changes. Keeping the ledger
-out of the runner would force every report consumer to do a second join
-and could silently mix soft findings into mandatory rule findings.
+guideline findings separately. It also makes the classification an input
+of every check, which reruns when an output's classification changes (next
+entry). Leaving the classification out of the runner would force every
+report consumer to do a second join with the ledger, and could silently
+mix soft findings into mandatory rule findings.
 The report and CLI count mandatory rule violations and guideline findings
 separately, so a guideline marker cannot inflate a rule total.
+
+**The runner reads each output's classification from a table that the
+build compiles from the ledger, never the ledger itself.**
+
+`:output_kinds` (output_kinds.py) compiles each PDK's `rules.txtpb` to
+`<pdk>/output_kinds.binpb`: for each output that an entry maps, its deck
+ID and name, kind, purposes, title and guideline ID, which is all that the
+runner copies. The rows are sorted and written deterministically, and
+`:resources` carries the tables and no ledger. A run therefore parses no
+text, where parsing a ledger of 2 MB took 0.3 s of every check. An edit of
+the ledger that changes none of those fields, such as a description, a
+citation, a case or a need, writes the same bytes and reruns no check.
+A ledger that doesn't parse fails its compile, which names the file,
+line and column. The ledger's tests, the coverage documents and other
+readers read the text, as people write it. Parsing the text at each run,
+as before, cost 0.3 s per check and reran every check on every edit of the
+ledger. Compiling the whole ledger to binary would read in 1 ms but still
+rerun every check on every edit. A classification kept by hand beside the
+ledger would be a second source to keep in step.
 
 **The ledger titles each reading of the guideline deck, and names each
 of its outputs' published guideline ID, which the report carries.**

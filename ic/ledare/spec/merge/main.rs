@@ -1,8 +1,8 @@
-//! Merges a stage's planning batches into one plan and its solver sessions
+//! Merges a stage's plan and makes its solver sessions
 //! (`preparation_merge::merge`), as simulation.bzl's `LedareMerge` actions
 //! and `preparation.merge` run it:
 //!
-//!     preparation_merge --manifest=<plan> ... --requests=<directory> ...
+//!     preparation_merge --manifest=<plan> --requests=<directory>
 //!         --output=<plan> --requests-output=<directory>
 //!         [--mismatch-requests-output=<directory>]
 //!
@@ -15,8 +15,8 @@ use prost::Message;
 
 #[derive(Default)]
 struct Arguments {
-    manifests: Vec<PathBuf>,
-    requests: Vec<PathBuf>,
+    manifest: Option<PathBuf>,
+    requests: Option<PathBuf>,
     output: Option<PathBuf>,
     requests_output: Option<PathBuf>,
     mismatch_requests_output: Option<PathBuf>,
@@ -24,6 +24,7 @@ struct Arguments {
 
 fn arguments(mut given: impl Iterator<Item = String>) -> Result<Arguments, String> {
     let mut found = Arguments::default();
+    let mut mismatch_given = false;
     while let Some(argument) = given.next() {
         let (flag, value) = match argument.split_once('=') {
             Some((flag, value)) => (flag.to_string(), value.to_string()),
@@ -35,17 +36,24 @@ fn arguments(mut given: impl Iterator<Item = String>) -> Result<Arguments, Strin
             }
         };
         let value = PathBuf::from(value);
-        match flag.as_str() {
-            "--manifest" => found.manifests.push(value),
-            "--requests" => found.requests.push(value),
-            "--output" => found.output = Some(value),
-            "--requests-output" => found.requests_output = Some(value),
+        let into = match flag.as_str() {
+            "--manifest" => &mut found.manifest,
+            "--requests" => &mut found.requests,
+            "--output" => &mut found.output,
+            "--requests-output" => &mut found.requests_output,
             "--mismatch-requests-output" => {
+                if std::mem::replace(&mut mismatch_given, true) {
+                    return Err(format!("{flag} is given twice"));
+                }
                 // As an empty one is none.
                 found.mismatch_requests_output =
                     Some(value).filter(|path| !path.as_os_str().is_empty());
+                continue;
             }
             _ => return Err(format!("unknown argument {flag}")),
+        };
+        if into.replace(value).is_some() {
+            return Err(format!("{flag} is given twice"));
         }
     }
     Ok(found)
@@ -53,13 +61,15 @@ fn arguments(mut given: impl Iterator<Item = String>) -> Result<Arguments, Strin
 
 fn run() -> Result<(), String> {
     let given = arguments(std::env::args().skip(1))?;
+    let manifest = given.manifest.ok_or("--manifest is required")?;
+    let requests = given.requests.ok_or("--requests is required")?;
     let output = given.output.ok_or("--output is required")?;
     let requests_output = given
         .requests_output
         .ok_or("--requests-output is required")?;
     let plan = preparation_merge::merge(
-        &given.manifests,
-        &given.requests,
+        &manifest,
+        &requests,
         &requests_output,
         given.mismatch_requests_output.as_deref(),
     )

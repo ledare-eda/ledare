@@ -34,14 +34,15 @@ from ic.ledare.layout import (
     eda,
     extracted,
     extracted_marks,
+    extraction,
     gds,
-    lvs_check,
     mirror,
     names,
     operating_point,
     places,
     reading,
     verification_pb2,
+    verified,
 )
 from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.geometry import Rect
@@ -814,7 +815,7 @@ class CheckTest(unittest.TestCase):
         devices, so that settings in the extracted netlist that would change
         how other devices are read (such as `.option scale`) show too.
         """
-        dut = lvs_check.extract_verified(
+        dut = verified.extract_verified(
             self.magic, self.netgen, self.pdk, self.gds, self.block, self.directory
         ).block
         (condition,) = nominal.resolve(self.pdk)
@@ -862,7 +863,7 @@ class CheckTest(unittest.TestCase):
         transistor's drain terminals, with `length` nm of minimum-width wire
         between them."""
         gds = self._drain_wire(length)
-        spice = eda.extract_parasitics(
+        spice = extraction.extract_parasitics(
             self.magic, self.pdk, gds, self.directory / f"pex_{length}"
         )
         text = spice.read_text()
@@ -896,7 +897,7 @@ class CheckTest(unittest.TestCase):
         """
         netlist = workdir / "extracted.spice"
         script = (
-            eda._load_top_cell(gds)
+            eda.load_top_cell(gds)
             + f"""
 extract do capacitance
 extract do coupling
@@ -931,7 +932,7 @@ ext2spice -o {netlist}
         block = self._strap()
         gds = self._write(_cell(block, self.pdk, _stage), "strap.gds")
         workdir = self.directory / "pex"
-        spice = eda.extract_parasitics(self.magic, self.pdk, gds, workdir)
+        spice = extraction.extract_parasitics(self.magic, self.pdk, gds, workdir)
         # x's resistor network replaced it.
         networks = (workdir / f"{block.name}.res.ext").read_text()
         self.assertIn("killnode", networks)
@@ -965,7 +966,7 @@ ext2spice -o {netlist}
         block = self._strap()
         gds = self._write(_cell(block, self.pdk, _stage), "strap.gds")
         workdir = self.directory / "strap_pex"
-        eda.extract_parasitics(self.magic, self.pdk, gds, workdir)
+        extraction.extract_parasitics(self.magic, self.pdk, gds, workdir)
         ext = (workdir / f"{block.name}.ext").read_text()
         rnodes = _records((workdir / f"{block.name}.res.ext").read_text(), "rnode")
         self.assertEqual([words for words in rnodes if float(words[3]) < 0], [])
@@ -1026,7 +1027,7 @@ ext2spice -o small.spice small
         netlist.add("M2", nmos, d="y", g="x", s="s", b="s")
         block = netlist.build("mirror", [out("y"), ground("s")])
         gds = self._write(_cell(block, self.pdk, _mirror_layout), "mirror.gds")
-        spice = eda.extract_parasitics(
+        spice = extraction.extract_parasitics(
             self.magic, self.pdk, gds, self.directory / "mirror"
         ).read_text()
         # M2's gate, at its drain y.
@@ -1115,7 +1116,7 @@ ext2spice -o small.spice small
         capacitance."""
         block = chain(NoParameters(), self.pdk)
         gds = self._chain_gds()
-        post_layout = lvs_check.extract_verified(
+        post_layout = verified.extract_verified(
             self.magic, self.netgen, self.pdk, gds, block, self.directory
         )
         spice, dut = post_layout.netlist, post_layout.block
@@ -1137,7 +1138,7 @@ ext2spice -o small.spice small
         for k, zone in enumerate(["UTC0", "JST-9", "EST5"]):
             workdir = self.directory / f"pex{k}"
             with mock.patch.dict(os.environ, {"TZ": zone}):
-                eda.extract_parasitics(self.magic, self.pdk, gds, workdir)
+                extraction.extract_parasitics(self.magic, self.pdk, gds, workdir)
             runs.append(
                 {
                     str(path.relative_to(workdir)): path.read_bytes()
@@ -1165,7 +1166,7 @@ ext2spice -o small.spice small
         for block, cell in layouts:
             with self.subTest(block=block.name):
                 gds = self._write(cell, f"{block.name}.gds")
-                post_layout = lvs_check.extract_verified(
+                post_layout = verified.extract_verified(
                     self.magic,
                     self.netgen,
                     self.pdk,
@@ -1210,7 +1211,7 @@ ext2spice -o small.spice small
         )
         self.assertTrue(result.netlists_match, result.result)
         # names.check: each transistor is on the nets the schematic names.
-        spice = eda.extract_parasitics(
+        spice = extraction.extract_parasitics(
             self.magic, self.pdk, gds, self.directory / "pex", block.package
         ).read_text()
         nets = {_net(word) for line in spice.splitlines() for word in line.split()[1:3]}
@@ -1241,7 +1242,7 @@ ext2spice -o small.spice small
         self.assertTrue(result.netlists_match, result.result)
         self.assertTrue(result.properties_match)
 
-        spice = eda.extract_parasitics(
+        spice = extraction.extract_parasitics(
             self.magic, self.pdk, gds, self.directory / "pex", block.package
         ).read_text()
         comparison = mirror.compare(spice, block.package)
@@ -1281,7 +1282,7 @@ ext2spice -o small.spice small
         """`block`, a `grouped_mirror`, drawn as `M2 M1 M2` and extracted
         with its parasitics."""
         gds = self._write(_cell(block, self.pdk, _grouped_layout), "mirror.gds")
-        return eda.extract_parasitics(
+        return extraction.extract_parasitics(
             self.magic, self.pdk, gds, self.directory / "pex", block.package
         )
 
@@ -1426,7 +1427,7 @@ ext2spice -o small.spice small
         library.write_gds(str(stripped))
 
         def values(path: Path, workdir: str) -> list[tuple[str, float]]:
-            spice = eda.extract_parasitics(
+            spice = extraction.extract_parasitics(
                 self.magic, self.pdk, path, self.directory / workdir
             ).read_text()
             return sorted(
@@ -1447,7 +1448,7 @@ ext2spice -o small.spice small
         gds = self._write(
             _pair_layout(block, self.pdk, stub_nm=5000), "asymmetric_pair.gds"
         )
-        spice = eda.extract_parasitics(
+        spice = extraction.extract_parasitics(
             self.magic, self.pdk, gds, self.directory / "pex", block.package
         ).read_text()
         quantities = {
@@ -1462,7 +1463,7 @@ ext2spice -o small.spice small
         gds = self._write(
             _cell(block, self.pdk, _transistors_layout), "transistors.gds"
         )
-        spice = eda.extract_parasitics(
+        spice = extraction.extract_parasitics(
             self.magic, self.pdk, gds, self.directory / "pex"
         )
         layout = _junctions(spice.read_text())
@@ -1499,7 +1500,7 @@ ext2spice -o small.spice small
         self.assertFalse(result.netlists_match, result.result)
 
     def test_extract_verified_ties_lvs_to_the_gds(self) -> None:
-        post_layout = lvs_check.extract_verified(
+        post_layout = verified.extract_verified(
             self.magic, self.netgen, self.pdk, self.gds, self.block, self.directory
         )
         self.assertEqual(post_layout.lvs.gds_sha256, eda.gds_sha256(self.gds))
@@ -1521,7 +1522,7 @@ ext2spice -o small.spice small
         with self.assertRaisesRegex(
             extracted.UnverifiedError, "doesn't pass LVS"
         ) as raised:
-            lvs_check.extract_verified(
+            verified.extract_verified(
                 self.magic, self.netgen, self.pdk, self.gds, wrong, self.directory
             )
         self.assertFalse(raised.exception.lvs.netlists_match)

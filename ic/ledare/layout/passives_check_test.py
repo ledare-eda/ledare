@@ -17,7 +17,7 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 from ic.ledare import units, units_pb2
-from ic.ledare.layout import drc_check, eda, gds, lvs_check, names
+from ic.ledare.layout import drc_check, extraction, gds, lvs_check, names
 from ic.ledare.layout.cell import Pin
 from ic.ledare.layout.layout import Cell, Devices, Layout, Rect, layout
 from ic.ledare.layout.tech import Tech
@@ -397,7 +397,7 @@ class PassivesCheckTest(unittest.TestCase):
             return [r]
 
         gds_path = self._check("chain", block, draw)
-        netlist_path = eda.extract_parasitics(
+        netlist_path = extraction.extract_parasitics(
             self.magic, self.pdk, gds_path, self.outputs / "chain" / "pex"
         )
         ends = [
@@ -433,7 +433,7 @@ class PassivesCheckTest(unittest.TestCase):
 
         block = self._resistors(5, resistor_class=resistor_class)
         gds_path = self._check(name, block, draw)
-        return eda.extract_parasitics(
+        return extraction.extract_parasitics(
             self.magic, pdk, gds_path, self.outputs / name / "pex"
         ).read_text()
 

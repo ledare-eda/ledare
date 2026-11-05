@@ -10,7 +10,7 @@ Results of a layout that doesn't match its schematic don't describe the
 block, so a block is only made of an extracted netlist together with a
 passing LVS report of the same layout: same cell, same GDS, and only if its
 nets have the schematic's names (see `extracted_marks.naming_error`).
-`lvs_check.extract_verified` runs both and makes the block.
+`verified.extract_verified` runs both and makes the block.
 """
 
 from __future__ import annotations
@@ -59,7 +59,7 @@ def _verify(schematic: Block, spice: str, lvs: lvs_report_pb2.LvsReport) -> None
     if extracted_from is None:
         raise UnverifiedError(
             "the extracted netlist doesn't say which GDS it is of; extract it "
-            "with eda.extract_parasitics",
+            "with extraction.extract_parasitics",
             lvs,
         )
     if extracted_from != lvs.gds_sha256:

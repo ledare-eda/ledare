@@ -1,15 +1,14 @@
 """A sweep's shared sessions (session_cache.py): none unless shared; while
 shared, a request simulated once with each models, by whichever asks
-first, a failure of ngspice's kept but not a timeout, the least recently
-used evicted beyond the bound, and nothing that the disk refuses failing a
-simulation; none shared by a context alone; and each process's order of
-requests its own."""
+first, a failure of ngspice's kept but not a timeout nor the kernel's own
+I/O failure, the least recently used evicted beyond the bound, and nothing
+that the disk refuses failing a simulation; none shared by a context
+alone; and each process's order of requests its own."""
 
 from __future__ import annotations
 
 import os
 import shutil
-import subprocess
 import tempfile
 import threading
 import unittest
@@ -50,11 +49,9 @@ class SessionCacheTest(unittest.TestCase):
             if self.failing == "ngspice":
                 raise kernel.SimulationError("ngspice failed")
             if self.failing == "timeout":
-                # As kernel.execute raises it, from subprocess's.
-                try:
-                    raise subprocess.TimeoutExpired("ngspice", 1)
-                except subprocess.TimeoutExpired:
-                    raise kernel.SimulationError("ngspice exceeded its 1 s") from None
+                raise kernel.SimulationTimeout("ngspice exceeded its 1 s")
+            if self.failing == "io":
+                raise OSError("can't create a directory: No space left on device")
             return session_pb2.SessionResult(
                 request_digest=kernel.digest(request),
                 waveforms=[session_pb2.Waveform(name="0_0.raw", raw=b"%d" % count)],
@@ -126,6 +123,20 @@ class SessionCacheTest(unittest.TestCase):
         self.simulate(second)
         self.simulate(second)
         self.assertEqual(len(self.calls), 4)
+
+    def test_the_kernels_own_io_failure_is_not_kept(self) -> None:
+        session_cache.share(self.directory)
+        first = _request("* a\n")
+        self.failing = "io"
+        for _ in range(2):
+            with self.assertRaisesRegex(OSError, "No space left"):
+                self.simulate(first)
+        self.assertEqual(len(self.calls), 2)
+        self.assertEqual(list(self.directory.glob("*.failed")), [])
+        self.failing = ""
+        self.simulate(first)
+        self.simulate(first)
+        self.assertEqual(len(self.calls), 3)
 
     def test_the_least_recently_used_go_beyond_the_bound(self) -> None:
         session_cache.share(self.directory)

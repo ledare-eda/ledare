@@ -398,7 +398,7 @@ the schematic (the inputs at the bottom, from the DAC; the outputs and
 `clkb` at the top, to the logic; `clk`, which drives the input stage,
 none), and each of those pins reaching only its edge (`plan.port`).
 Each layout goes through DRC (0 violations, but for the quads with
-shielded inputs, below), LVS and extraction (`lvs_check.extract_verified`),
+shielded inputs, below), LVS and extraction (`verified.extract_verified`),
 then:
 
 - the extracted netlist's capacitance between each two nets, the
@@ -1825,7 +1825,7 @@ has it. The targets are tagged `manual` and `no-typecheck`.
   lists where two nets' shapes come within 0.3 µm, by layer.
 - `scratch/coupling/wires.py`: `bazel run //scratch/coupling:wires --
   <pdk>` draws the two-wire structures, extracts them with
-  `eda.extract_parasitics` and prints their capacitances.
+  `extraction.extract_parasitics` and prints their capacitances.
 
 The historical simulations ran two at a time (`LEDARE_WORKERS=2`). Current
 benches use declared solver requests and prepared results; these commands are

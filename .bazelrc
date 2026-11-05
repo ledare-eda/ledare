@@ -11,12 +11,22 @@ build --output_groups=+ty
 build --aspects=//ic/ledare/lint:pdk_names.bzl%pdk_names
 build --output_groups=+pdk_names
 build --incompatible_default_to_explicit_init_py
+# A Python program starts the hermetic interpreter from a shell script, rather
+# than from a stub that the host's Python runs first.
+build --@rules_python//python/config_settings:bootstrap_impl=script
 
 # Bazel schedules compilation and linking. Their internal workers must not
 # each claim the whole machine, including tools built in the exec configuration.
 build --linkopt=-Wl,--threads=1
 build --host_linkopt=-Wl,--threads=1
 build --@rules_rust//rust/settings:codegen_units=1
+
+# A sandboxed action or test links each of its runfiles from the manifest, not
+# from the runfiles tree on disk, so building the trees costs only time and
+# millions of inodes. `bazel run`, and the tests and actions that run outside
+# the sandbox, still get theirs. A binary run from bazel-bin needs
+# --build_runfile_links (ic/ledare/layout/signoff/update_tables.py).
+build --nobuild_runfile_links
 
 build:lint --aspects=//tools/lint:linters.bzl%ruff
 build:lint --aspects=//tools/lint:linters.bzl%buildifier

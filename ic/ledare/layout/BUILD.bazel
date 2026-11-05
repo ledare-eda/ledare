@@ -421,26 +421,37 @@ py_test(
     ],
 )
 
+# Magic and netgen, which LVS's program runs without gdstk, numpy or the
+# check of the net names, which the extraction with parasitics brings
+# (`:extraction`).
 py_library(
     name = "eda",
     srcs = ["eda.py"],
     deps = [
-        ":extracted_marks",
-        ":names",
-        "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/pdk",
-        "//ic/ledare/pdk:pdk_py_pb2",
-        "@pypi//gdstk",
         "@rules_python//python/runfiles",
     ],
 )
 
-py_test(
-    name = "eda_test",
-    size = "small",
-    srcs = ["eda_test.py"],
+py_library(
+    name = "extraction",
+    srcs = ["extraction.py"],
     deps = [
         ":eda",
+        ":extracted_marks",
+        ":names",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/pdk",
+        "@pypi//gdstk",
+    ],
+)
+
+py_test(
+    name = "extraction_test",
+    size = "small",
+    srcs = ["extraction_test.py"],
+    deps = [
+        ":extraction",
         ":names",
         "@pypi//gdstk",
     ],
@@ -475,11 +486,21 @@ py_library(
     name = "dummies",
     srcs = ["dummies.py"],
     deps = [
-        ":cell_py_pb2",
         ":cells",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/pdk:pdk_py_pb2",
         "//ic/ledare/sim:netlister",
+    ],
+)
+
+# The dummies that a layout's cells report, read from their binary Library,
+# without the cells' code or the netlister, for the extraction's program.
+py_library(
+    name = "reported_dummies",
+    srcs = ["reported_dummies.py"],
+    deps = [
+        ":cell_py_pb2",
+        "//ic/ledare/circuit:circuit_py_pb2",
     ],
 )
 
@@ -490,6 +511,7 @@ py_test(
     deps = [
         ":cells",
         ":dummies",
+        ":reported_dummies",
         "//ic/ledare:units",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/pdk",
@@ -576,8 +598,9 @@ py_binary(
     srcs = ["extract.py"],
     deps = [
         ":cell_py_pb2",
-        ":dummies",
         ":eda",
+        ":extraction",
+        ":reported_dummies",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD_verification",
@@ -802,6 +825,7 @@ no_dependency_test(
     forbidden_targets = HEAVY,
     programs = [
         ":eda",
+        ":extraction",
         ":mirror",
         "//ic/ledare/layout/electromigration",
         "//ic/ledare/layout/routing",
@@ -859,6 +883,77 @@ no_dependency_test(
         "//ic/ledare/pdk:gf180mcuD_model_sources",
         "//ic/ledare/pdk:sky130A",
         "//ic/ledare/pdk:sky130A_model_sources",
+    ],
+)
+
+# DRC's, LVS's and the extraction's programs carry only what they use, so
+# that each starts without the rest and an edit of it reruns none of their
+# actions (decisions/verification.md, "LVS's program runs Magic and netgen
+# alone, ..."): DRC's no gdstk, numpy or DRC ledger, whose classifications
+# it reads from the DRC package's table; LVS's none of what extracts with
+# parasitics, nor the schematic, the netlister or the dummies; the
+# extraction's neither the netlister nor the cells' code. And what carries
+# them, so that the tests can tell.
+_NOT_DRC = [
+    "ic/drc/gf180mcuD/rules.txtpb",
+    "ic/drc/sky130A/rules.txtpb",
+]
+
+_NOT_EXTRACT = [
+    "ic/ledare/layout/cell.py",
+    "ic/ledare/layout/dummies.py",
+    "ic/ledare/sim/netlister.py",
+]
+
+_NOT_LVS = _NOT_EXTRACT + [
+    "ic/ledare/layout/extraction.py",
+    "ic/ledare/schematic/schematic.py",
+]
+
+no_dependency_test(
+    name = "drc_imports_test",
+    size = "small",
+    forbidden = _NOT_DRC,
+    forbidden_targets = [
+        "@pypi//gdstk",
+        "@pypi//numpy",
+    ],
+    programs = [":drc"],
+    why = "DRC's program finds the top cell through the DRC package, without gdstk, and the DRC package reads its outputs' classifications from a table compiled from the ledger (ic/drc/docs/decisions.md, \"The runner reads each output's classification from a table ...\")",
+)
+
+no_dependency_test(
+    name = "lvs_imports_test",
+    size = "small",
+    forbidden = _NOT_LVS,
+    forbidden_targets = [
+        "@pypi//gdstk",
+        "@pypi//numpy",
+    ],
+    programs = [":lvs"],
+    why = "LVS's program runs Magic and netgen alone (eda.py, lvs_check.py); what extracts with parasitics is extraction.py's, and what runs both, with the schematic and the dummies, verified.py's (decisions/verification.md, \"LVS's program runs Magic and netgen alone, ...\")",
+)
+
+no_dependency_test(
+    name = "extract_imports_test",
+    size = "small",
+    forbidden = _NOT_EXTRACT,
+    programs = [":extract"],
+    why = "The extraction's program reads the cells' dummies through reported_dummies.py, without the cells' code or the netlister (decisions/verification.md, \"LVS's program runs Magic and netgen alone, ...\")",
+)
+
+no_dependency_test(
+    name = "verification_imports_found_test",
+    size = "small",
+    expected = True,
+    forbidden = _NOT_DRC + _NOT_LVS,
+    forbidden_targets = [
+        "@pypi//gdstk",
+        "@pypi//numpy",
+    ],
+    programs = [
+        ":verified",
+        "//ic/drc:coverage_lib",
     ],
 )
 
@@ -936,7 +1031,6 @@ py_library(
         "//ic/ledare:arguments",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:pdk_py_pb2",
-        "@pypi//gdstk",
     ],
 )
 
@@ -985,9 +1079,22 @@ py_library(
     name = "lvs_check",
     srcs = ["lvs_check.py"],
     deps = [
-        ":dummies",
         ":eda",
+        ":lvs_report_py_pb2",
+        "//ic/ledare/pdk",
+    ],
+)
+
+# LVS and the extraction with parasitics of a layout, for post-layout
+# simulation, which a sweep and tests run, and LVS's program doesn't carry.
+py_library(
+    name = "verified",
+    srcs = ["verified.py"],
+    deps = [
+        ":dummies",
         ":extracted",
+        ":extraction",
+        ":lvs_check",
         ":lvs_report_py_pb2",
         "//ic/ledare:parallel",
         "//ic/ledare/pdk",
@@ -1526,6 +1633,7 @@ py_test(
             ":eda",
             ":extracted",
             ":extracted_marks",
+            ":extraction",
             ":gds",
             ":layout",
             ":mirror",
@@ -1547,7 +1655,7 @@ py_test(
             "//ic/ledare/pdk:" + pdk,
             "//ic/ledare/pdk:" + pdk + "_signoff",
             ":drc_check",
-            ":lvs_check",
+            ":verified",
             "//ic/ledare/pdk:pdk_py_pb2",
             "//ic/ledare/schematic",
             "//ic/ledare/schematic:parts",
@@ -1676,7 +1784,7 @@ py_test(
         deps = [
             ":cells",
             ":drc_check",
-            ":eda",
+            ":extraction",
             ":gds",
             ":layout",
             ":lvs_check",

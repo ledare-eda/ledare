@@ -154,9 +154,12 @@ class SignoffTablesTest(unittest.TestCase):
             ["bazelisk", "query", update_tables.expression([])],
         )
         build = calls[1].args[0]
-        self.assertEqual(build[:3], ["bazelisk", "build", "--local_resources=cpu=2"])
-        self.assertTrue(build[3].startswith("--build_event_json_file="))
-        self.assertEqual(build[4:], self.targets)
+        self.assertEqual(
+            build[:4],
+            ["bazelisk", "build", "--local_resources=cpu=2", "--build_runfile_links"],
+        )
+        self.assertTrue(build[4].startswith("--build_event_json_file="))
+        self.assertEqual(build[5:], self.targets)
         self.assertEqual(
             [call.args[0] for call in calls[2:]],
             [[str(writer), "--update"] for writer in self.writers],

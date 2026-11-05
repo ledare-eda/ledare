@@ -1,9 +1,12 @@
 """What every solver action's key holds of the kernel: its files and its
 runfiles', as an action runs it (`tool_files`). Every solver action runs the
 kernel alone (ic/ledare/spec/simulation.bzl), so a file or repository that
-enters them reruns every simulation of every block, and so does an upgrade
-of Python or of the protobuf wheel, whose repositories' names change with
-it."""
+enters them reruns every simulation of every block. The kernel is a Rust
+binary, which holds what it links (prost, sha2, rules_rust's runfiles
+library, the code generated from session.proto and Rust's standard
+library) in its bytes, not its runfiles: an upgrade of one of them, or of
+rustc, changes the binary and reruns every simulation too, which no list
+here can show."""
 
 from __future__ import annotations
 
@@ -12,28 +15,19 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-# The kernel's files in this repository: its program and Python's launch of
-# it, the protocol that it reads and writes (session.proto's generated code),
-# and ngspice's launcher and its init file.
+# The kernel's files in this repository: its binary, and ngspice's launcher
+# and its init file. No Python: an upgrade of Python, rules_python or the
+# protobuf wheel reruns no simulation.
 _OWN = {
-    "ic/ledare/sim/_kernel.venv/lib/python3.12/site-packages/_bazel_site_init.py",
-    "ic/ledare/sim/_kernel.venv/lib/python3.12/site-packages/bazel.pth",
-    "ic/ledare/sim/_kernel_stage2_bootstrap.py",
-    "ic/ledare/sim/kernel",
-    "ic/ledare/sim/kernel.py",
-    "ic/ledare/sim/session_pb2.py",
+    "ic/ledare/sim/solver/kernel",
     "tools/ngspice/ngspice",
     "tools/ngspice/scripts/spinit",
 }
 
 # The external repositories of its files, by their canonical names: ngspice
-# and its code models, rules_python's runfiles library, the protobuf runtime
-# that session_pb2.py imports, and Python.
+# and its code models.
 _EXTERNAL = {
     "+http_archive+ngspice",
-    "rules_python+",
-    "rules_python++pip+pypi_312_protobuf_cp39_abi3_manylinux_2_17_x86_64_3df850c2",
-    "rules_python++python+python_3_12_x86_64-unknown-linux-gnu",
 }
 
 

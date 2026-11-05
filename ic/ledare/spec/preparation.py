@@ -371,17 +371,19 @@ class Catalog:
                 entry.bench._prepared.clear()
 
 
-def plan_batch(
+def plan_stage(
     catalog: Catalog,
     previous: preparation_pb2.Preparation | None,
     results: Results,
     requests: Path,
-    index: int,
-    count: int,
     stages: int,
 ) -> preparation_pb2.Preparation:
-    if count < 1 or not 0 <= index < count or stages < 1:
-        raise ValueError("invalid planning coordinates or stage capacity")
+    """A stage's plan of every entry of `catalog`, after `previous`, the
+    merged plan of the stage before, whose results `results` reads, or
+    None for the first; it writes the requests that no earlier stage
+    simulated in `requests`, and allows a measurement `stages` stages."""
+    if stages < 1:
+        raise ValueError("invalid stage capacity")
     for entry in catalog.entries:
         if entry.call.method().max_stages > stages:
             raise ValueError(
@@ -396,7 +398,7 @@ def plan_batch(
     if previous is not None:
         plan.combined.extend(previous.combined)
     requests.mkdir(parents=True, exist_ok=True)
-    for entry in catalog.entries[index::count]:
+    for entry in catalog.entries:
         method, bench, call = entry.call.method(), entry.bench, entry.call
         invocation = preparation_pb2.PreparedInvocation(id=entry.id)
         if previous is None:
@@ -465,6 +467,10 @@ def plan_batch(
                 added=sorted(lowered.added),
             )
         plan.invocations.append(invocation)
+    # By their ids, as merging writes them, so that a round whose previous
+    # plan is complete, which the planning tool copies without the catalog
+    # (ic/ledare/spec/merge/copy.rs), writes them in the same order.
+    plan.invocations.sort(key=lambda invocation: invocation.id)
     return plan
 
 
@@ -497,18 +503,19 @@ def _merge_tool() -> str:
 
 
 def merge(
-    manifests: Sequence[Path],
-    directories: Sequence[Path],
+    manifest: Path,
+    directory: Path,
     output: Path,
     mismatch_output: Path | None = None,
 ) -> preparation_pb2.Preparation:
-    """The batches' plans as one, and the solver sessions of their requests,
-    each request once, in `output`, a session for several that share their
-    lines, which the plan's `combined` records with those of the earlier
-    stages, but those of sessions that simulate with the models that deal
-    mismatch (`PreparedSession.mismatch_models`) in `mismatch_output`, whose
-    solvers take that copy of the models, each alone; a request that
-    sessions simulate with both is in both. The merge tool
+    """A stage's plan, in `manifest`, merged, and the solver sessions of its
+    requests, in `directory`, in `output`: a request alone, or a session
+    for several that share their lines, which the plan's `combined` records
+    with those of the earlier stages; but those of sessions that simulate
+    with the models that deal mismatch (`PreparedSession.mismatch_models`)
+    in `mismatch_output`, whose solvers take that copy of the models, each
+    alone; a request that sessions simulate with both is in both. The merge
+    tool
     (ic/ledare/spec/merge), which a pool's `LedareMerge` actions run, merges
     them; a ValueError says why it can't."""
     with tempfile.TemporaryDirectory(prefix="ledare-merge-") as temporary:
@@ -516,8 +523,8 @@ def merge(
         completed = subprocess.run(
             [
                 _merge_tool(),
-                *(f"--manifest={path}" for path in manifests),
-                *(f"--requests={path}" for path in directories),
+                f"--manifest={manifest}",
+                f"--requests={directory}",
                 f"--output={plan}",
                 f"--requests-output={output}",
                 *(
@@ -558,7 +565,7 @@ def local(
     ngspice, environment = _ngspice()
     for stage in range(capacity + 1):
         requests = directory / f"requests_{stage}"
-        plan = plan_batch(catalog, previous, results, requests, 0, 1, capacity)
+        plan = plan_stage(catalog, previous, results, requests, capacity)
         if stage == capacity:
             catalog.validate(plan, complete=True)
             return plan, results
@@ -576,7 +583,7 @@ def local(
             False: directory / f"sessions_{stage}",
             True: directory / f"mismatch_sessions_{stage}",
         }
-        merged = merge([manifest], [requests], sessions[False], sessions[True])
+        merged = merge(manifest, requests, sessions[False], sessions[True])
         seen = _seen([plan])
         fresh = {
             False: sorted(set(merged.seen_requests) - seen[False]),

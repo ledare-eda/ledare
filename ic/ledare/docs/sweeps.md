@@ -546,7 +546,7 @@ bazel run //ic/blocks/strongarm:strongarm_layout_golden -- --update
   skips LVS can be badly misleading: an n-well that wasn't connected to the
   supply once made a StrongARM look 10 % faster than it was. So a variant
   that fails LVS isn't simulated after layout, and scratch code gets
-  post-layout blocks from `lvs_check.extract_verified`, which runs LVS and
+  post-layout blocks from `verified.extract_verified`, which runs LVS and
   extraction within the shared worker budget; `extracted.block` refuses a
   netlist without a passing LVS report of the same GDS.
 * A netlist intervention is an **unverified diagnostic copy**, even when

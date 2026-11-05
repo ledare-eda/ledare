@@ -29,7 +29,6 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 
 from ic.ledare.circuit import circuit_pb2
-from ic.ledare.layout import cell_pb2
 from ic.ledare.layout.cell import Cell
 from ic.ledare.pdk import pdk_pb2
 from ic.ledare.sim import netlister
@@ -47,16 +46,6 @@ def by_module(cell: Cell) -> dict[str, list[circuit_pb2.Device]]:
         if placed.dummies:
             found[name] = list(placed.dummies)
     return found
-
-
-def of_library(library: cell_pb2.Library) -> dict[str, list[circuit_pb2.Device]]:
-    """The dummies that the cells of `library` report, by module, as
-    `by_module` gives them."""
-    return {
-        cell.name: list(cell.geometry.dummies)
-        for cell in library.cells
-        if cell.HasField("geometry") and cell.geometry.dummies
-    }
 
 
 def drawn(package: circuit_pb2.Package, dummies: ByModule) -> circuit_pb2.Package:
