@@ -295,6 +295,7 @@ class TransientsTest(unittest.TestCase):
             voltages_report_pb2.VoltageFinding(
                 item="M3: forward V_DB",
                 device="M3",
+                kind="pmos",
                 quantity="forward V_DB",
                 volts=0.112,
                 limit_v=0.1,
@@ -307,7 +308,7 @@ class TransientsTest(unittest.TestCase):
             )
         )
         lines = voltages_reading.to_list(report, {}, _NOTHING_TAKEN).splitlines()
-        self.assertIn('    "y": {"forward bias": 1.21},', lines)
+        self.assertIn('    "y": {"PMOS forward bias": 1.21},', lines)
 
     def test_an_item_worst_at_a_dc_state(self) -> None:
         """An item worst at a DC state, whose activity's period reaches
@@ -489,7 +490,8 @@ def _kicked() -> voltages_report_pb2.VoltagesReport:
     above vdd; the gate to the drain by `x` and `y`, as far within their
     tolerances, as mirror images are; the drain to the source by `z` below
     ground, `x` a little beyond vdd too, beyond its tolerance short of
-    `z`'s; a forward bias by `y`; and one that no node puts there."""
+    `z`'s; a PMOS's forward bias by `y`; and one that no node puts
+    there."""
     report = voltages_report_pb2.VoltagesReport(
         cell="block",
         pdk="sky130A",
@@ -528,6 +530,7 @@ def _kicked() -> voltages_report_pb2.VoltagesReport:
             voltages_report_pb2.VoltageFinding(
                 item=item,
                 device=device,
+                kind="pmos" if device == "M3" else "nmos",
                 quantity=quantity,
                 volts=volts,
                 limit_v=limit,
@@ -546,7 +549,7 @@ def _kicked() -> voltages_report_pb2.VoltagesReport:
 # puts over its figure, and the item that none does.
 _NODES = {
     "x: overshoot": _entry(1.08, "an output"),
-    "y: forward bias": _entry(1.6, "a forward bias"),
+    "y: PMOS forward bias": _entry(1.6, "a forward bias"),
     "y: overshoot": _entry(1.14, "a kick"),
     "z: overshoot": _entry(1.03, "a tail"),
     "M5: V_DS": _entry(1.06),
@@ -576,13 +579,18 @@ class NodesTest(unittest.TestCase):
         )
         self.assertEqual(
             [voltages_reading.cause(f) for f in report.transients],
-            ["overshoot"] * 3 + ["forward bias"] + ["overshoot"] * 2,
+            ["overshoot"] * 3 + ["PMOS forward bias"] + ["overshoot"] * 2,
         )
         self.assertEqual(
-            voltages_reading.node_entry("X1:mid: forward bias"),
-            ("X1:mid", "forward bias"),
+            voltages_reading.node_entry("X1:mid: PMOS forward bias"),
+            ("X1:mid", "PMOS forward bias"),
+        )
+        self.assertEqual(
+            voltages_reading.node_entry("X1:mid: NMOS forward bias"),
+            ("X1:mid", "NMOS forward bias"),
         )
         self.assertIsNone(voltages_reading.node_entry("X1:M3: V_GS"))
+        self.assertIsNone(voltages_reading.node_entry("X1:mid: forward bias"))
 
     def test_a_finding_as_bad_as_the_worst_covers_it_too(self) -> None:
         """An item's worst at a DC state that no node puts there, and over a
@@ -647,7 +655,7 @@ class NodesTest(unittest.TestCase):
                 "M1: V_GS": "y: overshoot",
                 "M1: V_GD": "x: overshoot",
                 "M2: V_DS": "z: overshoot",
-                "M3: forward V_DB": "y: forward bias",
+                "M3: forward V_DB": "y: PMOS forward bias",
                 "M4: V_GS": "",
                 "M5: V_DS": "M5: V_DS",
             },
@@ -662,8 +670,8 @@ class NodesTest(unittest.TestCase):
         there by, and an item listed where a node puts it there."""
         listed = {
             "y: overshoot": _entry(1.13),
-            "y: forward bias": _entry(1.2),
-            "z: forward bias": _entry(1.1),
+            "y: PMOS forward bias": _entry(1.2),
+            "z: PMOS forward bias": _entry(1.1),
             "M1: V_GS": _entry(1.2),
             "M5: V_DS": _entry(1.06),
         }
@@ -675,13 +683,103 @@ class NodesTest(unittest.TestCase):
             [
                 "known_violations lists M1: V_GS, which y puts over its figure: "
                 "list the node and its cause, y: overshoot, not the item",
-                "known_violations lists z: forward bias, but z puts no item over "
-                "its figure by forward bias in block on sky130A: remove it from "
-                "the list",
+                "known_violations lists z: PMOS forward bias, but z puts no item "
+                "over its figure by PMOS forward bias in block on sky130A: remove "
+                "it from the list",
                 "M2: V_DS is over its figure, which z puts there by overshoot, "
                 "which known_violations doesn't list on sky130A",
                 "M3: forward V_DB is 1.5 of its figure, more than the 1.2 that "
-                "known_violations accepts of y: forward bias",
+                "known_violations accepts of y: PMOS forward bias",
+            ],
+        )
+
+    def test_a_forward_bias_by_its_polarity(self) -> None:
+        """A node's forward-bias entry accepts the junctions of the polarity
+        that it names, and no other's: `y`, kicked above vdd, forward-biases
+        a PMOS's drain past 0.1 V, and below ground an NMOS's source past
+        0.3 V, 1.17 of it, within the 1.6 of `y: PMOS forward bias`, which
+        refuses it, and an entry of its own accepts it; an NMOS's entry
+        where no NMOS's junction is over its figure is stale; and what the
+        failure suggests gives each polarity its own items and bound."""
+        report = _kicked()
+        report.transients.append(
+            voltages_report_pb2.VoltageFinding(
+                item="M6: forward V_SB",
+                device="M6",
+                kind="nmos",
+                quantity="forward V_SB",
+                volts=0.35,
+                limit_v=0.3,
+                ratio=0.35 / 0.3,
+                over=True,
+                state="cycling",
+                condition="ff, 90 °C, vdd 1.949 V",
+                time_s=1.5e-9,
+                causes=[_cause("y", 0.35, -0.35)],
+            )
+        )
+        self.assertEqual(
+            [voltages_reading.cause(f) for f in report.transients[-4:]],
+            ["PMOS forward bias", "overshoot", "overshoot", "NMOS forward bias"],
+        )
+        (refused,) = voltages_reading.judge(report, TARGET, "", _NODES)
+        self.assertTrue(
+            refused.startswith(
+                "M6: forward V_SB is over its figure, which y puts there by NMOS "
+                "forward bias, which known_violations doesn't list on sky130A: "
+                "M6: forward V_SB, 0.35 V, 1.17 of 0.3 V"
+            ),
+            refused,
+        )
+        by = {f.item: f.known_by for f in report.transients}
+        self.assertEqual(by["M3: forward V_DB"], "y: PMOS forward bias")
+        self.assertEqual(by["M6: forward V_SB"], "")
+        self.assertEqual(
+            voltages_reading.cover(report),
+            {
+                "y": ["NMOS forward bias", "PMOS forward bias", "overshoot"],
+                "z": ["overshoot"],
+            },
+        )
+        self.assertEqual(
+            {
+                entry.key: [f.item for f in entry.findings]
+                for entry in voltages_reading.entries(report)
+                if entry.node == "y"
+            },
+            {
+                "y: NMOS forward bias": ["M6: forward V_SB"],
+                "y: PMOS forward bias": ["M3: forward V_DB"],
+                "y: overshoot": ["M1: V_GS", "M1: V_GD"],
+            },
+        )
+        self.assertIn(
+            '    "y": {"NMOS forward bias": 1.2, "PMOS forward bias": 1.59, '
+            '"overshoot": 1.14},',
+            voltages_reading.to_list(report, {}, _NOTHING_TAKEN).splitlines(),
+        )
+        own = {**_NODES, "y: NMOS forward bias": _entry(1.25, "an NMOS's")}
+        self.assertEqual(voltages_reading.judge(report, TARGET, "", own), [])
+        by = {f.item: f.known_by for f in report.transients}
+        self.assertEqual(by["M3: forward V_DB"], "y: PMOS forward bias")
+        self.assertEqual(by["M6: forward V_SB"], "y: NMOS forward bias")
+        nmos_only = {k: v for k, v in own.items() if k != "y: PMOS forward bias"}
+        self.assertEqual(
+            [
+                p.split(": M3")[0]
+                for p in voltages_reading.judge(report, TARGET, "", nmos_only)
+            ],
+            [
+                "M3: forward V_DB is over its figure, which y puts there by PMOS "
+                "forward bias, which known_violations doesn't list on sky130A"
+            ],
+        )
+        self.assertEqual(
+            voltages_reading.judge(_kicked(), TARGET, "", own),
+            [
+                "known_violations lists y: NMOS forward bias, but y puts no item "
+                "over its figure by NMOS forward bias in block on sky130A: remove "
+                "it from the list"
             ],
         )
 
@@ -690,7 +788,7 @@ class NodesTest(unittest.TestCase):
         found = voltages_reading.entries(report)
         self.assertEqual(
             [entry.key for entry in found],
-            ["y: forward bias", "y: overshoot", "z: overshoot", "M5: V_DS"],
+            ["y: PMOS forward bias", "y: overshoot", "z: overshoot", "M5: V_DS"],
         )
         self.assertEqual(
             [[finding.item for finding in entry.findings] for entry in found],
@@ -701,7 +799,7 @@ class NodesTest(unittest.TestCase):
                 ["M5: V_DS"],
             ],
         )
-        self.assertEqual((found[0].node, found[0].cause), ("y", "forward bias"))
+        self.assertEqual((found[0].node, found[0].cause), ("y", "PMOS forward bias"))
         self.assertEqual((found[-1].node, found[-1].cause), ("", ""))
 
     def test_an_infinite_ratio_is_counted_individually_but_not_listed(self) -> None:
@@ -709,7 +807,7 @@ class NodesTest(unittest.TestCase):
         finding = next(f for f in report.transients if f.item == "M3: forward V_DB")
         finding.ratio = float("inf")
         found = voltages_reading.entries(report)
-        self.assertNotIn("y: forward bias", [entry.key for entry in found])
+        self.assertNotIn("y: PMOS forward bias", [entry.key for entry in found])
         individual = next(entry for entry in found if entry.key == finding.item)
         self.assertFalse(individual.node)
         self.assertIn(
@@ -726,7 +824,7 @@ class NodesTest(unittest.TestCase):
         report = _kicked()
         self.assertEqual(
             voltages_reading.cover(report),
-            {"y": ["forward bias", "overshoot"], "z": ["overshoot"]},
+            {"y": ["PMOS forward bias", "overshoot"], "z": ["overshoot"]},
         )
         at_most = {
             item: voltages_reading.entry_at_most(report, item)
@@ -740,7 +838,7 @@ class NodesTest(unittest.TestCase):
             "For voltages on sky130A, the sky130A entries of the block's "
             "constant of excursions would be, a node each, with a bound for each "
             "cause:\n"
-            f'    "y": {{"forward bias": {at_most["M3: forward V_DB"]:g}, '
+            f'    "y": {{"PMOS forward bias": {at_most["M3: forward V_DB"]:g}, '
             f'"overshoot": {past:g}}},\n'
             f'    "z": {{"overshoot": {at_most["M2: V_DS"]:g}}},  # listed: '
             'overshoot: "a tail"\n'
@@ -865,11 +963,11 @@ class AsTakenTest(unittest.TestCase):
 
 def _owned() -> voltages_report_pb2.VoltagesReport:
     """A block on sky130A that switches alone, whose activity's period puts
-    four items of its core devices over their figures, each with its value
+    five items of its core devices over their figures, each with its value
     beyond its tolerance and its time past its figure: a gate kicked 0.15 V
     past 1.95 V for 3 % of a period, by `y`; a gate to its drain 0.25 V past
     it for 2 %, by `x`; a drain past it by 0.05 V for 8 %, by `z`; and a
-    junction's forward bias, by `y`."""
+    PMOS's junction's forward bias, by `y`, and an NMOS's, by `w`."""
     report = voltages_report_pb2.VoltagesReport(
         cell="block",
         pdk="sky130A",
@@ -886,6 +984,7 @@ def _owned() -> voltages_report_pb2.VoltagesReport:
         ("M1: V_GD", 2.2, 1.95, 0.02, "x"),
         ("M2: V_DS", 2.0, 1.95, 0.08, "z"),
         ("M3: forward V_DB", 0.15, 0.1, 0.04, "y"),
+        ("M4: forward V_SB", 0.35, 0.3, 0.04, "w"),
     ):
         device, _, quantity = item.partition(": ")
         report.transients.append(
@@ -893,7 +992,7 @@ def _owned() -> voltages_report_pb2.VoltagesReport:
                 item=item,
                 device=device,
                 device_class="core",
-                kind="nmos",
+                kind="pmos" if device == "M3" else "nmos",
                 quantity=quantity,
                 volts=volts,
                 beyond_v=volts - 0.004,
@@ -933,8 +1032,8 @@ class OwnFiguresTest(unittest.TestCase):
         tolerance and by its time past its DC figure isn't over, needs no
         entry, and makes a node's entry that covered it stale; one beyond its
         peak, or past its DC figure for longer than its duty, stays over, and
-        is listed as at DC; a junction's forward bias is no quantity that it
-        holds."""
+        is listed as at DC; a junction's forward bias, of either polarity, is
+        no quantity that it holds."""
         report = _owned()
         self.assertEqual(
             voltages_reading.own_figures(report, {"core": _figure()}, _NOTHING_TAKEN),
@@ -948,12 +1047,15 @@ class OwnFiguresTest(unittest.TestCase):
             with self.subTest(beyond=beyond):
                 self.assertTrue(found[beyond].over)
                 self.assertFalse(found[beyond].transient_figure.met)
-        self.assertTrue(found["M3: forward V_DB"].over)
-        self.assertFalse(found["M3: forward V_DB"].HasField("transient_figure"))
+        for forward in ("M3: forward V_DB", "M4: forward V_SB"):
+            with self.subTest(forward=forward):
+                self.assertTrue(found[forward].over)
+                self.assertFalse(found[forward].HasField("transient_figure"))
         listed = {
             "x: overshoot": _entry(1.14, "an output"),
             "z: overshoot": _entry(1.03, "a tail"),
-            "y: forward bias": _entry(1.6, "a forward bias"),
+            "y: PMOS forward bias": _entry(1.6, "a forward bias"),
+            "w: NMOS forward bias": _entry(1.25, "an NMOS's forward bias"),
         }
         self.assertEqual(voltages_reading.judge(report, TARGET, "", listed), [])
         (stale,) = voltages_reading.judge(
@@ -1086,7 +1188,8 @@ class OwnFiguresTest(unittest.TestCase):
             [],
         )
         self.assertEqual(
-            [f.item for f in again.transients if f.over], ["M3: forward V_DB"]
+            [f.item for f in again.transients if f.over],
+            ["M3: forward V_DB", "M4: forward V_SB"],
         )
         self.assertEqual(count, 3)
 

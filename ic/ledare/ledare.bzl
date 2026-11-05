@@ -11,13 +11,18 @@ load("//ic/ledare/spec:report.bzl", "spec_report")
 load("//ic/ledare/spec:simulation.bzl", "SimulationsInfo", "electromigration_simulations", "spec_simulations", "symmetry_simulations", _simulation_schedule = "simulation_schedule")
 load(":block_info.bzl", "LedareBlockInfo", "check_layout", "check_process")
 load(":dependency_test.bzl", "no_dependency_test")
-load(":listing.bzl", "CHECKS", "ESTIMATE_READERS", "LINE_BREAKS", "check_estimates", "check_guideline_listings", "check_listing", "check_transient_figures", "check_unsimulated", "estimate_figure_arguments", "estimate_reason_arguments", "estimates_of", "estimates_planned", "estimates_read_by", "known_arguments", "known_child_arguments", "planned_estimate_arguments", "sweep_estimate_arguments", "transient_figure_arguments", "unchecked_arguments", "unfinished", "unsimulated_arguments", "unsimulated_words")
+load(":listing.bzl", "CHECKS", "ESTIMATE_READERS", "LINE_BREAKS", "check_estimates", "check_guideline_listings", "check_listing", "check_transient_figures", "check_unsimulated", "estimate_figure_arguments", "estimate_reason_arguments", "estimates_of", "estimates_planned", "estimates_read_by", "known_arguments", "known_child_arguments", "planned_estimate_arguments", "sweep_estimate_arguments", "transient_figure_arguments", "unchecked_arguments", "unfinished", "unsimulated_arguments", "unsimulated_words", _VOLTAGE_CAUSES = "VOLTAGE_CAUSES")
 load(":single_cpu.bzl", "single_cpu_action")
 load(":users.bzl", "USERS")
 
 visibility(USERS)
 
 simulation_schedule = _simulation_schedule
+
+# The causes by which a node's entry for the voltage check bounds its items
+# (listing.bzl's `VOLTAGE_CAUSES`), for the blocks' file of reasons,
+# ic/blocks/voltages.bzl, which can't load listing.bzl.
+VOLTAGE_CAUSES = _VOLTAGE_CAUSES
 
 # The symmetry test's simulation stages: as many as its calibration's
 # measurement takes (`max_stages` in ic/ledare/layout/calibration.py).

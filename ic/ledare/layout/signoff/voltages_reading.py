@@ -148,11 +148,17 @@ def judged(
 
 
 # A node's entry in `known_violations` bounds what one cause puts over the
-# figures at it, "fn: overshoot", "fn: forward bias" (decided by the user on
-# 2026-10-30): a junction's forward bias, a PMOS's drain or source above its
-# well, or any other quantity, a node kicked past a rail, as
-# ic/blocks/voltages.bzl gives their reasons.
-CAUSES = ("forward bias", "overshoot")
+# figures at it, a bound for each cause (decided by the user on
+# 2026-10-30), "fn: overshoot", "fn: PMOS forward bias": a junction's
+# forward bias, by its device's polarity (`FORWARD_BIAS`; the polarity
+# named at the user's request, !391), or any other quantity, a node kicked
+# past a rail, as ic/blocks/voltages.bzl gives their reasons. A forward
+# bias names its polarity, as a PMOS's figure and an NMOS's differ,
+# SKY130's 0.1 V and 0.3 V, so that an entry sized for one accepts none of
+# the other's. ic/ledare/listing.bzl's `VOLTAGE_CAUSES` is the same, for
+# the BUILD files.
+FORWARD_BIAS = {"nmos": "NMOS forward bias", "pmos": "PMOS forward bias"}
+CAUSES = (*FORWARD_BIAS.values(), "overshoot")
 
 
 def figure_of(finding: voltages_report_pb2.VoltageFinding) -> str:
@@ -237,8 +243,13 @@ def as_taken(
 
 
 def cause(finding: voltages_report_pb2.VoltageFinding) -> str:
-    """What puts `finding` over its figure, of `CAUSES`, by its quantity."""
-    return "forward bias" if finding.quantity.startswith("forward") else "overshoot"
+    """What puts `finding` over its figure, of `CAUSES`, by its quantity,
+    and, of a junction's forward bias, its device's polarity (`kind`): a
+    PMOS's drain or source above its well, "PMOS forward bias", or an
+    NMOS's below its body, "NMOS forward bias"."""
+    if finding.quantity.startswith("forward"):
+        return FORWARD_BIAS[finding.kind]
+    return "overshoot"
 
 
 def holds_transients(finding: voltages_report_pb2.VoltageFinding) -> bool:

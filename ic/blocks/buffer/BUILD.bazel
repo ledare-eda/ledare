@@ -184,7 +184,7 @@ py_proto_library(
 # forward bias, which it doesn't hold, stays on sky130A.
 _BUFFER_EXCURSIONS = {
     "sky130A": {
-        "mid": {"forward bias": 1.22},
+        "mid": {"PMOS forward bias": 1.22},
     },
 }
 

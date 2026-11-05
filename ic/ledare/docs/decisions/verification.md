@@ -2922,15 +2922,16 @@ no entry; a node's entry that then covers nothing is stale, as the test
 fails it ("A block may hold its devices' transients to a figure of its
 own, ..."), and one past that figure is listed here. A switching block
 states `_EXCURSIONS`, by PDK, each node and, for each cause of the items
-over their figures that it covers, "forward bias" (a junction's forward
-bias) or "overshoot" (any other quantity), an `at_most`: the largest over
-those items of each one's ratio and two of its tolerances as fractions of
-its figure, rounded up to a hundredth (voltages_reading.py's `margin`,
-`at_most` and `entry_at_most`). Two tolerances, as two solutions of the
-transient, the one that an entry lists and a later one, may each sit a
-tolerance from the exact value, on either side, so that convergence fails
-no test, and a change of the block or of its bench that moves an item
-further fails it.
+over their figures that it covers, "PMOS forward bias" or "NMOS forward
+bias" (a junction's forward bias, by its device's polarity: "A finding
+keeps every node that may put it where it is worst, ...") or "overshoot"
+(any other quantity), an `at_most`: the largest over those items of each
+one's ratio and two of its tolerances as fractions of its figure, rounded
+up to a hundredth (voltages_reading.py's `margin`, `at_most` and
+`entry_at_most`). Two tolerances, as two solutions of the transient, the
+one that an entry lists and a later one, may each sit a tolerance from the
+exact value, on either side, so that convergence fails no test, and a
+change of the block or of its bench that moves an item further fails it.
 Each item's own tolerance, as quantities differ: a forward bias is the
 difference of two nodes near the supply, whose tolerance is 0.04 of
 SKY130's 0.1 V figure, and 0.074 of the same 0.1 V, Ledare's estimate,
@@ -2948,35 +2949,41 @@ list in that form, a small cover of the items by their nodes for each
 cause (`cover`). `voltages_reading.entries` selects those entries and the
 individual items that no node covers, including infinite ratios that no
 listing accepts; the pasteable listing and the sweep's shortfall count
-both read that selection. `excursions` of ic/blocks/voltages.bzl makes each node's
-cause an entry of `known_violations`' `voltages`, `fn: overshoot`, with
-the reason of its PDK and cause, each worst at the use's highest supply (a
-forward bias, the node a PMOS's drain or source kicked above its well;
-an overshoot, the node kicked past a rail through the overlap capacitance
-of the gates that switch it), and the stimulus that it depends on: the
-logic blocks' inputs from gates (specs.md, "A logic block's activity
-drives its input from gates, ..."), the comparators' ideal clock edges,
-until a use states what drives their clocks, which add items when a gate
-drives them, so that the comparators' entries are no bound. An item that
-no node puts over its figure is listed by its item, a device and a
-quantity, with a why of the author's, in `known_violations` beside the
-constant. A constant in the block's BUILD.bazel, as every listing is, so
-that its edit reruns its tests alone, and the reasons in one .bzl, as
-they are the same for every block of a PDK and cause.
-*Rejected:* an entry per item, as 7b listed them (189 entries for 17
-nodes on each PDK, which the user found too much data); an entry per
-event, a node at a time (a node's events at the mirror-image activities'
-times would be entries apart); the reasons written out in each block's
+both read that selection. `excursions` of ic/blocks/voltages.bzl makes
+each node's cause an entry of `known_violations`' `voltages`, `fn:
+overshoot`, with the reason of its PDK and cause, each worst at the use's
+highest supply (a PMOS's forward bias, the node a PMOS's drain or source
+kicked above its well; an overshoot, the node kicked past a rail through
+the overlap capacitance of the gates that switch it), a cause's reason on
+a PDK written with the first block that lists it there, which measured it,
+and kept once none does, as voltages_test.bzl holds it, and the stimulus
+that it depends on: the logic blocks' inputs from gates (specs.md, "A
+logic block's activity drives its input from gates, ..."), the
+comparators' ideal clock edges, until a use states what drives their
+clocks, which add items when a gate drives them, so that the comparators'
+entries are no bound. An item that no node puts over its figure is listed
+by its item, a device and a quantity, with a why of the author's, in
+`known_violations` beside the constant. A constant in the block's
+BUILD.bazel, as every listing is, so that its edit reruns its tests alone,
+and the reasons in one .bzl, as they are the same for every block of a PDK
+and cause.
+*Rejected:* an entry per item, as 7b listed them (189 entries for 17 nodes
+on each PDK, which the user found too much data); an entry per event, a
+node at a time (a node's events at the mirror-image activities' times
+would be entries apart); the reasons written out in each block's
 BUILD.bazel (five copies of three reasons); `at_most` the ratio rounded up
 alone (it left from 0 to 0.01 above a ratio, 33 of 7b's 189 entries less
 than 0.001, at least 47 less than their own tolerances and 93 less than
-this bound, which solver noise would fail); one margin for every
-quantity, 0.005 (a forward bias's tolerance is eight times that); the
-tolerance from the two terminals' voltages (only where the bound's
-assumption fails would the margin change, which no listed item does);
-listing the comparators' excursions only once their clocks are driven
-from a gate (no use states that driver, and the check would stay unjudged
-for them until one does).
+this bound, which solver noise would fail); one margin for every quantity,
+0.005 (a forward bias's tolerance is eight times that); the tolerance from
+the two terminals' voltages (only where the bound's assumption fails would
+the margin change, which no listed item does); both PDKs' reasons for an
+NMOS's forward bias written before a block lists one, mirroring the PMOS's
+(a reason that no listed item measured: the first block that lists a cause
+on a PDK measures what its reason says, where the node stands and against
+which figure); listing the comparators' excursions only once their clocks
+are driven from a gate (no use states that driver, and the check would
+stay unjudged for them until one does).
 
 **A finding keeps every node that may put it where it is worst, and the
 test lets a listed node cover it within their tolerances, by a bound for
@@ -3007,12 +3014,20 @@ rail as the furthest of them, within both's tolerances (`coverage`), so
 that a finding at a DC state that no node puts there and one over a period
 nearly as bad that a node does don't trade the item between its node and
 its own entry on the solver's noise. A node's entry bounds one cause
-(decided by the user on 2026-10-30): `fn: forward bias`, `fn: overshoot`,
-by the item's quantity (`cause`), as a forward bias and an overshoot at
+(decided by the user on 2026-10-30): `fn: PMOS forward bias`, `fn: NMOS
+forward bias`, `fn: overshoot`, by the item's quantity and, of a
+junction's forward bias, its device's polarity, which the report keeps
+(`cause`, by the finding's `kind`), as a forward bias and an overshoot at
 one node are different hazards with different margins, a junction
 forward-biased to 3.3 times SKY130's 0.1 V where a node kicked past a rail
 puts a quantity at 1.15 of its 1.95 V, so that one bound would hide the
-smaller under the larger. The item is accepted by the entry of a node that
+smaller under the larger; and a PMOS's forward bias and an NMOS's are
+held to different figures, 0.1 V and 0.3 V on SKY130 and in Ledare's
+estimates of gf180mcuD's, so that one entry for both, at a node that is a
+PMOS's drain and an NMOS's, as a logic gate's output is, accepted an
+NMOS's junction to three times the voltage of a PMOS's, under a reason
+that names a PMOS's (!341's review; the polarity named at the user's
+request, !391). The item is accepted by the entry of a node that
 covers it for its cause, whose `at_most` its ratio is within, or, where no
 node puts it there, by its item's entry; it fails where no such entry is
 listed or it is beyond each that is, a node's entry fails where its node
@@ -3031,6 +3046,25 @@ until each is. *Rejected:*
   (the user's rejection: it hid an overshoot at 1.15 under a forward bias
   at 3.28 at the double tail's `tail2`, which could grow to three times
   its figure unseen);
+- one "forward bias" for both polarities, as !341 left it (above);
+- "a PMOS's forward bias", framework_feedback.md's proposal (it reads as
+  prose in the test's failure, "by a PMOS's forward bias", but as a key,
+  `mid: a PMOS's forward bias`, in a block's constant and the sign-off
+  table, an article and a possessive beside `overshoot`, which has
+  neither);
+- "forward bias" kept, with the polarity in a field of the entry (a node
+  has one key for a cause, so that it couldn't list both polarities, and
+  `known_violations`' entries would hold a field of one check's beside
+  `why` and `at_most`);
+- the cause named by the device's class too, as Ledare's estimates name
+  their figures, `core: pmos` (": " parts a node from its cause, and a
+  class adds nothing that a block could list: a thick-oxide junction's
+  0 V figure, on both PDKs, makes any forward bias infinitely over, which
+  no `at_most` accepts);
+- "pmos forward bias", in lower case, as the report's `kind` and the
+  estimates' figures spell a polarity (people read the key, in a block's
+  constant, the test's failure and the sign-off table, beside its reason,
+  and the docs, the reasons and the tables write "PMOS");
 - breaking a tie between mirror images by an order, the earliest activity
   where values within the tolerance are as bad (the user rejected a
   tie-break: the report keeps the data, and the test applies the

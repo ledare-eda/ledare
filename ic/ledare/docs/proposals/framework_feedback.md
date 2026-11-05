@@ -722,23 +722,6 @@ history.
   *Proposal:* `connect` takes several nets and joins first those with
   the fewest legal heights; or its refusal names the heights that the
   pins allow and the wires that stand there.
-- **A node's forward-bias entry accepts either polarity's junction, under
-  a reason that names a PMOS's** (!341). The voltage test matches an
-  entry by its node and its cause alone (voltages_reading.py's
-  `_accepting`), and both PDKs' reasons for "forward bias"
-  (ic/blocks/voltages.bzl) name a PMOS's drain or source kicked above its
-  well. A node is often an NMOS's drain too: the double tail's `outn` is
-  M6's, which on gf180mcuD dips to −0.080 V, 0.27 of the NMOS's 0.3 V,
-  and `fn` and `fp` are its NMOS input pair's drains. `outn: forward
-  bias`, at most 2.74 of the PMOS's 0.1 V, would accept an NMOS's forward
-  bias there up to 0.82 V, and `fn`'s and `fp`'s, at most 2.44, up to
-  0.73 V, under a reason that names neither. The entry form is the
-  user's, and the same on both PDKs, but the PMOS's 0.1 V and the NMOS's
-  0.3 V, SKY130's own figures and Ledare's estimate of gf180mcuD's, make
-  an entry sized for one polarity three times looser for the other.
-  *Proposal:* the cause carries the polarity that its reason names, "a
-  PMOS's forward bias", so that an NMOS's forward bias at the node needs
-  an entry of its own.
 - **`relabelled_fingerprints` can't tell that a test's draw left a
   statement's vias behind** (!332). A block's parameters that name the
   vias that keep one cut (`single_cuts`'s `at`) name them after the
@@ -1536,6 +1519,23 @@ history.
   on !238 (proposals/done/electromigration.md, decision 12), and needs its
   accuracy measured, also on the slivers of offset shapes that the split
   served on main (30 % of the folded cascode's nodes there).
+- **An edit of one check's judging code reruns every layout check's
+  tests** (!391). Eight checks' tests share one program,
+  ic/ledare/layout/reading.py, which imports each of their readers: the
+  voltages', the electromigration's, LVS's, the matching's, the
+  symmetry's, the high-voltage wells', and the resistor current check's
+  and its guideline's. So an edit of voltages_reading.py alone reran all
+  eight tests of every block on both PDKs (456), the blocks' sign-off
+  table checks (30), 131 of Ledare's tests and framework_tests' two sweep
+  tests, about 17 minutes of test time at a load near 10, though no action
+  reran. decisions/verification.md, "No action's program contains a test's
+  judging code", says that such an edit "reruns its tests alone".
+  *Proposal:* reading.py's one source built as a binary per check, each
+  importing its check's reader alone, so that an edit of a judge reruns
+  its check's tests and the tables. That entry rejects "a test program per
+  check (five programs for one way of reading a report)": here the way of
+  reading stays one program's text, and only what each binary carries
+  differs.
 - **A voltage figure's edit still reruns every program** (!282, !290).
   6c moved the sign-off answers that only checks and tests read into each
   PDK's sign-off file, which only they load, but the voltage figures stay

@@ -20,11 +20,13 @@ def _kicked(
 ) -> voltages_report_pb2.VoltageFinding:
     """An item at `volts` against `limit` over an activity's period, which
     each of `nodes`, a node, how far beyond its rail and its voltage, may
-    put there."""
+    put there: a forward bias a PMOS's, as a node kicked above vdd puts it
+    there, and any other quantity an NMOS's."""
     device, _, quantity = item.partition(": ")
     return voltages_report_pb2.VoltageFinding(
         item=item,
         device=device,
+        kind="pmos" if quantity.startswith("forward") else "nmos",
         quantity=quantity,
         volts=volts,
         limit_v=limit,
@@ -43,9 +45,9 @@ def _kicked(
 class VoltagesTest(unittest.TestCase):
     def test_by_the_node_and_the_cause_as_the_target_lists_them(self) -> None:
         """Five items over their figures are four entries: `y`'s overshoot,
-        which puts two there, one of them with `x`, as far, `y`'s forward
-        bias, `z`'s overshoot, and an item that no node puts there, by its
-        item; an item within its figure is none."""
+        which puts two there, one of them with `x`, as far, a PMOS's forward
+        bias by `y`, `z`'s overshoot, and an item that no node puts there,
+        by its item; an item within its figure is none."""
         report = voltages_report_pb2.VoltagesReport(
             cell="block",
             pdk="sky130A",
@@ -61,7 +63,7 @@ class VoltagesTest(unittest.TestCase):
         )
         self.assertEqual(
             shortfalls.voltages(report, {}),
-            ["y: forward bias", "y: overshoot", "z: overshoot", "M5: V_DS"],
+            ["y: PMOS forward bias", "y: overshoot", "z: overshoot", "M5: V_DS"],
         )
 
     def test_an_item_that_no_entry_accepts_by_its_item(self) -> None:
@@ -112,10 +114,10 @@ class VoltagesTest(unittest.TestCase):
                 voltages_report_pb2.TimePast(fraction=0.03, seconds=6e-11)
             )
         self.assertEqual(
-            shortfalls.voltages(report, {}), ["y: forward bias", "y: overshoot"]
+            shortfalls.voltages(report, {}), ["y: PMOS forward bias", "y: overshoot"]
         )
         figures = {"core": listing.TransientFigure(1.1, 0.05, "a test's")}
-        self.assertEqual(shortfalls.voltages(report, figures), ["y: forward bias"])
+        self.assertEqual(shortfalls.voltages(report, figures), ["y: PMOS forward bias"])
         self.assertTrue(report.transients[0].over)
         self.assertFalse(report.transients[0].HasField("transient_figure"))
 

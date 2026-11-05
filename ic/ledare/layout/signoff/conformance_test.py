@@ -600,7 +600,7 @@ class ConformanceTest(unittest.TestCase):
                 [
                     f.item
                     for f in held.transients
-                    if f.over and voltages_reading.cause(f) != "forward bias"
+                    if f.over and voltages_reading.cause(f) == "overshoot"
                 ],
                 [],
             )

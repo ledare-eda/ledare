@@ -57,7 +57,7 @@ _PARAMETERS_FILES = {
 # forward bias, which it doesn't hold, stays on sky130A.
 _EXCURSIONS = {
     "sky130A": {
-        "y": {"forward bias": 1.15},
+        "y": {"PMOS forward bias": 1.15},
     },
 }
 

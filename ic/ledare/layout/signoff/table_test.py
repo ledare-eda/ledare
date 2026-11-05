@@ -1632,7 +1632,7 @@ class LinesTest(unittest.TestCase):
         def kicked(longest: float = 0.02, forward: bool = False) -> table.Reports:
             """The toy block's reports, its activity putting two items past
             their DC figures, the second for `longest` of a period, and,
-            where `forward`, a forward bias."""
+            where `forward`, a PMOS's forward bias."""
             reports = _reports()
             assert reports.voltages is not None
             kicks = [
@@ -1647,7 +1647,7 @@ class LinesTest(unittest.TestCase):
                     item=item,
                     device=device,
                     device_class="core",
-                    kind="nmos",
+                    kind="pmos" if device == "M5" else "nmos",
                     quantity=quantity,
                     volts=volts,
                     beyond_v=volts - 0.004,
