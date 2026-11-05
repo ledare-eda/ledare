@@ -28,9 +28,21 @@ its instance joins it to and its other nets by their path (`cell.Nets`),
 as the electromigration check names its items ("vdd: diff", "X1/mid: li"),
 each the worst of its shapes on the layer. Each item that falls short is a
 finding, worst first, or, where none does, the one that comes nearest, of
-each of the two figures. The descriptor's answer says what it holds them
-to: its figures (`limits`); a hazard that a deck answers is DRC's, and one
-that is unchecked the report lists without a finding."""
+each of the figures; or, where the figures are Ledare's estimate, every
+item, so that a block's own figure in its place holds each. The
+descriptor's answer says what it holds them to: its figures (`limits`),
+the sources' and drains', and each conductor's that it names, none in
+Ledare's estimate for a PDK without local interconnect; a hazard that a
+deck answers is DRC's, and one that is unchecked the report lists without
+a finding.
+
+GF180MCU's DMF.4, a guideline that no deck checks, ranks a column of
+contacts across a source or drain region best and a contact at its corner
+worst, and its DFM.10 warns that a corner contact raises a drain's
+resistance, without a figure; Ledare estimates one in DMF.4's form, the
+sources' and drains' alone (ic/ledare/pdk/gf180mcuD_estimates.txtpb),
+which the sign-off checks' action fills the answer from
+(ic/ledare/pdk/check_estimates.py)."""
 
 from __future__ import annotations
 
@@ -208,11 +220,14 @@ def findings(
     package: circuit_pb2.Package,
     descriptor: pdk_pb2.Pdk,
     hazard: signoff_pb2.ContactCoverage,
+    *,
+    every: bool = False,
 ) -> list[report_pb2.SignoffFinding]:
     """The contact coverage's findings of finished `cell`, whose modules
     `package` has, on the PDK of `descriptor`, by its cuts: of the sources and
     drains, and of each conductor that the figures name, each item that falls
-    short, worst first, or, where none does, the one that comes nearest;
+    short, worst first, or, where none does, the one that comes nearest, or,
+    with `every`, as where the figures are Ledare's estimate, every item;
     none where the PDK doesn't answer the hazard by its figures."""
     if hazard.WhichOneof("answer") != "limits":
         return []
@@ -244,6 +259,7 @@ def findings(
             "um",
             "",
             hazard,
+            every,
         )
     for conductor in rules.conductors:
         cuts = rects(
@@ -265,6 +281,7 @@ def findings(
             "squares",
             f"over the {conductor.layer}'s width",
             hazard,
+            every,
         )
     return found
 
@@ -300,10 +317,11 @@ def _ranked(
     unit: str,
     context: str,
     hazard: signoff_pb2.ContactCoverage,
+    every: bool,
 ) -> list[report_pb2.SignoffFinding]:
     """The findings of `measured`, each item's widest stretch and its value
     in `unit`, against `limit`: those that fall short, worst first, or the
-    one that comes nearest."""
+    one that comes nearest, or, with `every`, each, worst first."""
     ranked = sorted(
         (
             report_pb2.SignoffFinding(
@@ -323,5 +341,7 @@ def _ranked(
         ),
         key=lambda f: (-f.ratio, f.item),
     )
+    if every:
+        return ranked
     falling = [f for f in ranked if f.ratio > 1]
     return falling or ranked[:1]

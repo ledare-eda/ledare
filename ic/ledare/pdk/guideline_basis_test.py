@@ -32,7 +32,7 @@ def _answers(pdk: str) -> tuple[signoff_pb2.Signoff, pdk_pb2.Pdk]:
     for estimate in estimates.estimates:
         if estimate.HasField("signoff"):
             for field, value in estimate.signoff.ListFields():
-                if field.name in ("well_bias", "tap_contacts"):
+                if field.name in ("well_bias", "tap_contacts", "contact_coverage"):
                     getattr(answers, field.name).CopyFrom(value)
     return answers, descriptor
 
@@ -67,12 +67,18 @@ class GuidelineBasisTest(unittest.TestCase):
                 self.assertEqual(set(mapped), flagged)
 
     def test_cited_entries_have_the_same_kind_as_the_answer(self) -> None:
-        # Every own guideline whose source names ledger IDs. The preferred
-        # resistor-current note has no ID and is located by its words.
+        # Every own guideline whose source names ledger IDs, or, of a prose
+        # line that has none, its key. The preferred resistor-current note
+        # has no ID and is located by its words.
         citations = {
             "gf180mcuD": {
                 "well_bias": ("LU.9", "LU.10"),
                 "tap_contacts": ("LU.7",),
+                # DMF.4 and DFM.10, which Ledare's estimate answers.
+                "contact_coverage": (
+                    "drm_05_2.rst:32:prose",
+                    "drm_05_2.rst:74:prose",
+                ),
                 "redundant_cuts": ("Note.1",),
                 "matched_cuts": ("CO.6iii", "Vn.3iii", "Vn.4iii"),
                 "matching": ("MP.9", "G.MIM", "G.MIMTM"),
@@ -96,7 +102,9 @@ class GuidelineBasisTest(unittest.TestCase):
                     else bool(getattr(answers, check).guideline)
                 )
                 for rule_id in ids:
-                    entries = [rule for rule in ledger.rules if rule.id == rule_id]
+                    entries = [
+                        rule for rule in ledger.rules if rule_id in (rule.id, rule.key)
+                    ]
                     self.assertTrue(entries, (pdk, rule_id))
                     for entry in entries:
                         with self.subTest(pdk=pdk, check=check, key=entry.key):

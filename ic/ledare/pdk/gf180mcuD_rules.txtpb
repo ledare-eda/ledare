@@ -923,9 +923,8 @@ rules {
       answer: "Has: a column of contacts in every source and drain region (mos.py)"
     }
     check {
-      answer: "G20: an estimate of Ledare\'s for gf180mcuD\'s `contact_coverage` in DMF.4\'s own form, from CO.2a\'s contact space ([Decisions](#decisions), 7)"
+      answer: "Has: `contact_coverage`, against Ledare\'s rough estimate in DMF.4\'s own form: each source or drain\'s widest stretch along its gate that no contact reaches, at most 0.305 µm, what a centred column at CO.2a\'s space leaves past its end, so that corner contacts on a region over 0.595 µm fall short, and a centred one where a second fits with room to spare, over 0.83 µm ([Decisions](#decisions), 7)"
       refs { check: "contact_coverage" }
-      later_steps: "G20"
     }
     outcome {
       answer: "Not yet: each transistor\'s source and drain squares, nrs and nrd, which the models\' cards read with their rsh (7 Ω a square on gf180mcuD\'s) and Ledare\'s netlists don\'t give, a proposal of its own, as SA and SB are (estimates.md, decision 10)"
@@ -1038,8 +1037,10 @@ rules {
     intent { answer: "Has: groups" }
     technique { answer: "Has: a column of contacts in every region" }
     check {
-      answer: "Has in part: the matching test\'s same metal and same diffusion lengths, tolerances of Ledare\'s own. Where a region\'s contacts stand: G20"
-      later_steps: "G20"
+      answer: "Has in part: the matching test\'s same metal and same diffusion lengths, tolerances of Ledare\'s own, and `contact_coverage`, DMF.4\'s estimate, which a contact at the corner of a region over 0.595 µm along its gate falls short of. A corner contact on a narrower region, as a matched pair at MP.9\'s least width, 0.44 µm, passes both: comparing where matched devices\' contacts stand, a rule of the matching test, G9"
+      refs { check: "contact_coverage" }
+      refs { check: "matching" }
+      later_steps: "G9"
     }
     outcome { answer: "Not yet: as DMF.4" }
   }
@@ -10999,7 +11000,7 @@ rules {
   ledger_case {
     key: "drm_05_2.rst:32:prose"
     name: "unchecked_geometry"
-    not_yet: "G20"
+    has_check: "contact_coverage"
   }
 }
 rules {
@@ -11044,7 +11045,7 @@ rules {
   ledger_case {
     key: "drm_05_2.rst:74:prose"
     name: "unchecked_geometry"
-    not_yet: "G20"
+    not_yet: "G9"
   }
 }
 rules {
@@ -13942,9 +13943,8 @@ rules {
       answer: "Has: a column of contacts in every source and drain region (mos.py)"
     }
     check {
-      answer: "G20: an estimate of Ledare\'s for gf180mcuD\'s `contact_coverage` in DMF.4\'s own form, from CO.2a\'s contact space ([Decisions](#decisions), 7)"
+      answer: "Has: `contact_coverage`, against Ledare\'s rough estimate in DMF.4\'s own form: each source or drain\'s widest stretch along its gate that no contact reaches, at most 0.305 µm, what a centred column at CO.2a\'s space leaves past its end, so that corner contacts on a region over 0.595 µm fall short, and a centred one where a second fits with room to spare, over 0.83 µm ([Decisions](#decisions), 7)"
       refs { check: "contact_coverage" }
-      later_steps: "G20"
     }
     outcome {
       answer: "Not yet: each transistor\'s source and drain squares, nrs and nrd, which the models\' cards read with their rsh (7 Ω a square on gf180mcuD\'s) and Ledare\'s netlists don\'t give, a proposal of its own, as SA and SB are (estimates.md, decision 10)"
@@ -14061,8 +14061,10 @@ rules {
     intent { answer: "Has: groups" }
     technique { answer: "Has: a column of contacts in every region" }
     check {
-      answer: "Has in part: the matching test\'s same metal and same diffusion lengths, tolerances of Ledare\'s own. Where a region\'s contacts stand: G20"
-      later_steps: "G20"
+      answer: "Has in part: the matching test\'s same metal and same diffusion lengths, tolerances of Ledare\'s own, and `contact_coverage`, DMF.4\'s estimate, which a contact at the corner of a region over 0.595 µm along its gate falls short of. A corner contact on a narrower region, as a matched pair at MP.9\'s least width, 0.44 µm, passes both: comparing where matched devices\' contacts stand, a rule of the matching test, G9"
+      refs { check: "contact_coverage" }
+      refs { check: "matching" }
+      later_steps: "G9"
     }
     outcome { answer: "Not yet: as DMF.4" }
   }

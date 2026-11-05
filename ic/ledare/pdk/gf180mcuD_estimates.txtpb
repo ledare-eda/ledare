@@ -167,3 +167,84 @@ estimates {
     }
   }
 }
+
+# Each source or drain's widest stretch along its gate that no contact
+# reaches, which GF180MCU's DMF.4 ranks, a column of contacts across the
+# region the best and a contact at its corner the worst, and its DFM.10
+# warns of, a corner contact raising a drain's resistance, guidelines
+# without a figure: the most that a centred column at CO.2a's contact
+# space leaves, in DMF.4's own form (proposals/pdk_rules.md, decision 7,
+# its step G20). Of the sources and drains alone, as GF180MCU has no local
+# interconnect, whose squares SKY130's li.2 bounds. Measured first against
+# the rows, which draw such a column, centred, in every source and drain
+# (ic/ledare/layout/mos.py): of the 843 sources and drains of the 29
+# gf180mcuD layouts, 755 at CO.2a's 0.25 um, between two contacts, and 88
+# at their column's ends, 0.275 to 0.29 um, each too short to hold another
+# contact.
+estimates {
+  name: "estimated_contact_coverage"
+  phrase: "contact coverage"
+  missing: "GF180MCU's DMF.4 ranks a column of contacts across a source or drain "
+           "best and a contact at its corner worst, and its DFM.10 warns that a "
+           "corner contact raises a drain's resistance, guidelines without a "
+           "figure that its deck doesn't code; its contact rules, CO.1 to CO.11, "
+           "bound no diffusion that a contact doesn't cover"
+  basis: SAME_PDK_FIGURE
+  firmness: ROUGH
+  source: "GF180MCU's CO.4, CO.1 and CO.2a, a centred column of contacts at "
+          "CO.2a's space"
+  citations: "GF180MCU design manual, 5.2 (drm_05_2.rst, lines 32 and 74, with "
+             "dmf4.png and dmf10.png): DMF.4, \"layout-C is the best\", a column "
+             "of contacts across each region, the worst a contact at its corner; "
+             "DFM.10, \"T1 will have higher drain resistance due to contact at the "
+             "active corner\""
+  citations: "GF180MCU design manual, 7.12 (21_Contact_56.csv): CO.1, a contact's "
+             "size, 0.22 um; CO.2a, their space, 0.25 um; CO.4, COMP's overlap of "
+             "a contact, 0.07 um, as gf180mcuD.txtpb gives them"
+  derivation: "a column of contacts at CO.2a's space, centred along a region, as "
+              "DMF.4's layout-c and the rows draw one, leaves CO.2a's 0.25 um "
+              "between its contacts, and at each end CO.4's 0.07 um and less than "
+              "half of a contact and a space, CO.1 and CO.2a, 0.235 um, as a whole "
+              "one would hold another contact: 0.305 um at most. It assumes the "
+              "column centred: one pinned to an end of the region can leave up to "
+              "0.535 um at the other and fall short with no room for another "
+              "contact. So a region of any width meets it by a centred column, one "
+              "just under 0.83 um, which holds one contact, leaving up to 0.305 um "
+              "on each side of it; a corner contact falls short of it on a region "
+              "over 0.595 um along its gate, as DMF.4's layout-a and DFM.10's T1 "
+              "do, and a single centred one where a second fits with room to spare, "
+              "over 0.83 um, as layout-b. Neither it nor CO.2a's 0.25 um holds a "
+              "corner contact on every region wider than a contact, 0.36 um with "
+              "CO.4's enclosures: a corner contact passes up to 0.595 um at it, and "
+              "up to 0.54 um at 0.25 um"
+  spread: "CO.2a's 0.25 um alone, which no contacts meet on regions of some "
+          "widths, 0.72 to 0.83 um and 5 um among them; SKY130's licon.12, 5.7 um "
+          "(another PDK's rule, of the same quantity), which passes a corner "
+          "contact on any region narrower than that, so DMF.4 in part and DFM.10 "
+          "not at all"
+  signoff {
+    contact_coverage {
+      source: "GF180MCU design manual, 5.2 (DMF.4 and DFM.10)"
+      guideline: true
+      # The ledger's attributions of DMF.4 and DFM.10 (ic/drc/gf180mcuD/
+      # rules.txtpb): both the package's reading of manufacturing yield, and
+      # DFM.10's own "matching".
+      purposes {
+        purpose: manufacturing_yield
+        source: package_reading
+        reason: "The package assigns manufacturing yield from the DFM guideline "
+                "context; this entry does not state that purpose."
+      }
+      purposes {
+        purpose: matching_variation
+        source: stated
+        manual_words: "matching"
+      }
+      limits {
+        # A column at CO.2a's space, past its end: CO.4's 0.07 um and half
+        # of CO.1's 0.22 um and CO.2a's 0.25 um.
+        diffusion_without_contact_nm: 305
+      }
+    }
+  }
+}

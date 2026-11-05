@@ -226,7 +226,9 @@ class ReportTest(unittest.TestCase):
             [e.hazard for e in found.errors],
             ["tap_distance", "tap_contacts", "matched_cuts"],
         )
-        self.assertEqual(list(found.estimated), [])
+        # The contact coverage, which reads no fingers, ran, against Ledare's
+        # estimate.
+        self.assertEqual([e.hazard for e in found.estimated], ["contact_coverage"])
         self.assertEqual(len({e.reason for e in found.errors}), 1)
         for hazard in ("tap_distance", "tap_contacts", "matched_cuts"):
             self.assertNotIn(hazard, found.checked)

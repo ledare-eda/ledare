@@ -192,7 +192,8 @@ class ReportTest(unittest.TestCase):
     def test_its_findings_follow_the_tap_distance_s(self) -> None:
         """With the supply's role changed in the circuit, which the cell
         doesn't see, the PMOS's n-well falls short, after the tap distance's
-        finding, in the catalogue's order."""
+        finding and before the tap contacts' and the contact coverage's, in
+        the catalogue's order."""
         package = circuit_pb2.Package()
         package.CopyFrom(self.block.package)
         (top,) = [m for m in package.modules if m.name == package.top]
@@ -204,7 +205,10 @@ class ReportTest(unittest.TestCase):
             [(f.hazard, f.item) for f in found.findings][1:2], [("well_bias", "MP")]
         )
         self.assertEqual(found.findings[0].hazard, "tap_distance")
-        self.assertEqual([f.hazard for f in found.findings][2:], ["tap_contacts"])
+        hazards = [f.hazard for f in found.findings]
+        self.assertEqual(hazards[2:3], ["tap_contacts"])
+        self.assertTrue(hazards[3:])
+        self.assertEqual(set(hazards[3:]), {"contact_coverage"})
         self.assertNotIn("well_bias", [u.hazard for u in found.unchecked])
         self.assertEqual(
             list(found.checked),
@@ -212,6 +216,7 @@ class ReportTest(unittest.TestCase):
                 "tap_distance",
                 "well_bias",
                 "tap_contacts",
+                "contact_coverage",
                 "redundant_cuts",
                 "matched_cuts",
             ],
@@ -229,6 +234,7 @@ class ReportTest(unittest.TestCase):
                 "tap_distance",
                 "well_bias",
                 "tap_contacts",
+                "contact_coverage",
                 "redundant_cuts",
                 "matched_cuts",
             ],

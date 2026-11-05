@@ -119,11 +119,19 @@ tap_contacts {
     at_least_fraction: 0.03
   }
 }
+# The design manual's DMF.4 (5.2), a guideline that the deck doesn't code,
+# ranks a column of contacts across a source or drain best and a corner
+# contact worst, and its DFM.10 warns that a corner contact raises a
+# drain's resistance, without a figure, which Ledare estimates in
+# gf180mcuD_estimates.txtpb (`estimated_contact_coverage`), and which its
+# check holds unless a block declines it.
 contact_coverage {
   unchecked {
     reason: "GF180MCU bounds no diffusion that a contact doesn't cover: its "
-            "contact rules, CO.1 to CO.11, have no such rule, and it has no local "
-            "interconnect"
+            "contact rules, CO.1 to CO.11, have no such rule, and its DMF.4 and "
+            "DFM.10, guidelines that its deck doesn't code, rank a column of "
+            "contacts across a source or drain best and warn of a corner "
+            "contact, without a figure; it has no local interconnect"
   }
 }
 # The design manual's contact and via pages advise against single cuts, in

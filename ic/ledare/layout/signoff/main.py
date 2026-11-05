@@ -71,8 +71,9 @@ def measure(
     the checks' figures, each from its library, and of `answers`, none
     (`check_estimates.filled`); each that a check held is in the report's
     `estimated`, with how many items it held to it, and of the tap
-    contacts' every region is a finding, which its test holds to the
-    block's own figure where the block gives one."""
+    contacts' every region, and of the contact coverage's every net and
+    layer, is a finding, which its test holds to the block's own figure
+    where the block gives one."""
     if library.top != package.top:
         raise ValueError(
             f"the cells are of {library.top}, the circuit of {package.top}"
@@ -127,7 +128,11 @@ def measure(
         _checked(found, tap_contacts.HAZARD, signoff.tap_contacts)
     found.findings.extend(
         contact_coverage.findings(
-            cell, package, pdk.descriptor, signoff.contact_coverage
+            cell,
+            package,
+            pdk.descriptor,
+            signoff.contact_coverage,
+            every=bool(filled.of(contact_coverage.HAZARD)),
         )
     )
     _checked(found, contact_coverage.HAZARD, signoff.contact_coverage)

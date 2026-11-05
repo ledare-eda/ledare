@@ -647,15 +647,21 @@ an n-well by the first of its devices:
     (GF180MCU design manual, 14.3.1 (LU.7), a guideline)
 ```
 
-The contact coverage holds each source or drain's widest stretch along
-its gate that no contact reaches, and each stretch of li that no licon or
-mcon reaches, in squares of its width, to SKY130's licon.12, 5.7 µm, and
-li.2, 10 squares, guidelines that no deck checks (GF180MCU answers it
-unchecked), by a net and its layer, `vdd: diff`, `vss: li`. A stretch runs
-on into the shapes of its net that touch it where no cut does, so an L of
-li is measured from its nearest cut around the corner. The rows contact
-every source and drain along it and draw li only over cuts, so today's
-blocks meet both by far.
+The contact coverage holds each source or drain's widest stretch along its
+gate that no contact reaches, and each stretch of li that no licon or mcon
+reaches, in squares of its width, to SKY130's licon.12, 5.7 µm, and li.2,
+10 squares, guidelines that no deck checks, by a net and its layer,
+`vdd: diff`, `vss: li`. GF180MCU answers it unchecked, and gf180mcuD holds
+its sources and drains to Ledare's rough estimate of DMF.4, what a centred
+column of contacts at CO.2a's space leaves past its end, 0.305 µm, against
+which the report keeps every net, so that a block's own figure in its
+place holds each. A column drawn from one end of a region can leave more
+and fall short. A stretch runs on into the shapes of its net that touch it
+where no cut does, so an L of li is measured from its nearest cut around
+the corner. The rows draw such a column in every source and drain and li
+only over cuts, so today's blocks meet them: sky130A's by far, and
+gf180mcuD's at 0.29 µm at worst, where a region's leftover length is too
+short for another contact.
 
 The redundant cuts hold each connection by one cut, between a piece of
 its conductor below and one above, whether or not a second would fit:

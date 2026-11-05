@@ -53,7 +53,7 @@ steps {
 }
 steps {
   id: "G9"
-  work: "As [Decisions](#decisions), 4 decided: the matched figure beyond a matched device's contacts and first via1s"
+  work: "As [Decisions](#decisions), 4 decided: the matched figure beyond a matched device's contacts and first via1s; and, of matched devices' contacts too, a rule of the matching test comparing where a matched group's members' contacts stand in their sources and drains, the rest of DFM.10 beside G20's widest stretch"
   owner: "ic/ledare"
   check_built: false
 }
@@ -136,7 +136,11 @@ steps {
   id: "G20"
   work: "gf180mcuD's contact coverage, an estimate of Ledare's in estimates.md's form, on the loading of a check's estimates that its step 3 built (!337): the widest stretch of a source or drain along its gate that no contact reaches, at a figure from CO.2a's contact space, DMF.4's own form, measured first against the rows ([Decisions](#decisions), 7)"
   owner: "ic/ledare"
-  check_built: false
+  check_built: true
+  built_parts {
+    work: "gf180mcuD's contact coverage, DMF.4's estimate"
+    mr: "!402"
+  }
 }
 steps {
   id: "G21"
