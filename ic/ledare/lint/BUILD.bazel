@@ -1,5 +1,8 @@
+load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load(":pdk_names.bzl", "BLOCK_CODE")
+load(":pdk_names_analysis_test.bzl", "pdk_names_refused_test", "pdk_names_scanned_test")
 
 package(default_visibility = ["//ic/ledare:users"])
 
@@ -13,4 +16,105 @@ py_test(
     size = "small",
     srcs = ["purity_test.py"],
     deps = [":purity"],
+)
+
+# What differs between PDKs is in their files, and no Python of Ledare's
+# but its tests' names one, or its family: the check that the `pdk_names`
+# aspect (pdk_names.bzl) runs on each Python target (decisions/
+# pdks_and_tools.md, "Ledare's Python names no PDK, ...").
+py_library(
+    name = "pdk_names",
+    srcs = ["pdk_names.py"],
+    deps = ["//ic/ledare/pdk:pdk_py_pb2"],
+)
+
+py_binary(
+    name = "pdk_names_tool",
+    main_module = "ic.ledare.lint.pdk_names",
+    deps = [":pdk_names"],
+)
+
+py_test(
+    name = "pdk_names_test",
+    size = "small",
+    srcs = ["pdk_names_test.py"],
+    args = ["$(rlocationpaths //ic/ledare/pdk:descriptors)"],
+    data = ["//ic/ledare/pdk:descriptors"],
+    deps = [
+        ":pdk_names",
+        "//ic/ledare/pdk:pdk_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# The aspect's choice of what it reads, on fixtures that name a PDK, which
+# only these tests analyse (`manual`): a library's own sources, and its
+# dependencies' through a binary; not a testonly target's, nor a block's
+# code; and another kind's Python refused.
+py_library(
+    name = "pdk_names_fixture",
+    srcs = ["testdata/names_a_pdk.py"],
+    tags = ["manual"],
+)
+
+py_binary(
+    name = "pdk_names_fixture_binary",
+    srcs = ["testdata/names_no_pdk.py"],
+    main = "testdata/names_no_pdk.py",
+    tags = ["manual"],
+    deps = [":pdk_names_fixture"],
+)
+
+py_library(
+    name = "pdk_names_fixture_testonly",
+    testonly = True,
+    srcs = ["testdata/names_a_pdk_testonly.py"],
+    tags = ["manual"],
+)
+
+py_library(
+    name = "pdk_names_fixture_block_code",
+    srcs = ["testdata/names_a_pdk_block_code.py"],
+    tags = [
+        BLOCK_CODE,
+        "manual",
+    ],
+)
+
+filegroup(
+    name = "pdk_names_fixture_filegroup",
+    srcs = ["testdata/names_a_pdk.py"],
+    tags = ["manual"],
+)
+
+pdk_names_scanned_test(
+    name = "pdk_names_reads_a_library_test",
+    read = ["pdk_names_fixture"],
+    target_under_test = ":pdk_names_fixture",
+)
+
+pdk_names_scanned_test(
+    name = "pdk_names_reads_a_binarys_libraries_test",
+    read = [
+        "pdk_names_fixture",
+        "pdk_names_fixture_binary",
+    ],
+    target_under_test = ":pdk_names_fixture_binary",
+)
+
+pdk_names_scanned_test(
+    name = "pdk_names_skips_testonly_test",
+    read = [],
+    target_under_test = ":pdk_names_fixture_testonly",
+)
+
+pdk_names_scanned_test(
+    name = "pdk_names_skips_block_code_test",
+    read = [],
+    target_under_test = ":pdk_names_fixture_block_code",
+)
+
+pdk_names_refused_test(
+    name = "pdk_names_refuses_another_kinds_python_test",
+    target_under_test = ":pdk_names_fixture_filegroup",
 )

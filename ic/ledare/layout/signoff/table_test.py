@@ -2364,10 +2364,13 @@ class PackageGuidelineTextTest(unittest.TestCase):
                 for output in outputs:
                     report.guidelines.add(
                         name=output,
+                        guideline=rule,
+                        title=title,
+                        description=f"{output}: the deck's description",
                         kind=drc_rules_pb2.guideline,
                         purposes=[drc_rules_pb2.electrical_performance],
                     )
-                (line,) = table._package_guidelines(report, {})
+                (line,) = table._package_guidelines(report, {}, ())
                 self.assertEqual(line.check, title)
                 self.assertEqual(
                     line.by,
@@ -2375,23 +2378,35 @@ class PackageGuidelineTextTest(unittest.TestCase):
                 )
                 self.assertEqual(line.status, table.OK)
 
-    def test_another_pdks_guideline_uses_its_report_description(self) -> None:
+    def test_an_untitled_guideline_uses_its_report_description(self) -> None:
         report = verification_pb2.DrcReport(cell="toy", pdk="another")
         report.guidelines.add(
             name="DF.1b",
+            guideline="DF.1b",
             description="Diffusion spacing",
             kind=drc_rules_pb2.guideline,
         )
-        (line,) = table._package_guidelines(report, {})
+        (line,) = table._package_guidelines(report, {}, ())
         self.assertEqual(line.check, "Diffusion spacing")
         self.assertIn("(DF.1b)", line.by)
+
+    def test_a_guideline_that_ledare_judges_has_no_line_of_its_own(self) -> None:
+        report = verification_pb2.DrcReport(cell="toy", pdk="toy")
+        report.guidelines.add(
+            name="DMF.3_Via1", guideline="DMF.3", kind=drc_rules_pb2.guideline
+        )
+        self.assertEqual(table._package_guidelines(report, {}, {"DMF.3"}), [])
+        self.assertEqual(len(table._package_guidelines(report, {}, ())), 1)
 
     def _report(self, source: int) -> verification_pb2.DrcReport:
         report = verification_pb2.DrcReport(
             cell="toy", pdk="gf180mcuD", guideline_findings=1
         )
         output = report.guidelines.add(
-            name="DMF.5_Via1_Metal1", kind=drc_rules_pb2.guideline
+            name="DMF.5_Via1_Metal1",
+            guideline="DMF.5",
+            title="Route end pads",
+            kind=drc_rules_pb2.guideline,
         )
         output.violations.add().places.add(cell="toy", value="cut at (1,2)")
         report.guideline_origins.add(source=source)
@@ -2404,7 +2419,7 @@ class PackageGuidelineTextTest(unittest.TestCase):
             (cell_pb2.Shape.GENERATED, "layout_coverage.md, End pads"),
         ):
             with self.subTest(source=source):
-                line = table._package_guidelines(self._report(source), {})[0]
+                line = table._package_guidelines(self._report(source), {}, ())[0]
                 self.assertIn(phrase, line.result)
                 self.assertEqual(line.check, "Route end pads")
                 self.assertIn("(DMF.5)", line.by)
@@ -2414,7 +2429,8 @@ class PackageGuidelineTextTest(unittest.TestCase):
     def test_undeclined_finding_text(self) -> None:
         report = self._report(cell_pb2.Shape.BLOCK)
         report.guidelines[0].name = "DFM.2_Metal3"
-        line = table._package_guidelines(report, {})[0]
+        report.guidelines[0].guideline = "DFM.2"
+        line = table._package_guidelines(report, {}, ())[0]
         self.assertIn("no block decline", line.result)
         self.assertIn("cut at (1,2)", line.result)
         self.assertEqual(line.status, table.NOT_OK)
@@ -2422,8 +2438,10 @@ class PackageGuidelineTextTest(unittest.TestCase):
     def test_declined_guideline_keeps_its_name_and_rule_source(self) -> None:
         report = self._report(cell_pb2.Shape.BLOCK)
         report.guidelines[0].name = "DFM.2_Metal3"
+        report.guidelines[0].guideline = "DFM.2"
+        report.guidelines[0].title = "Metal routing width and spacing"
         (line,) = table._package_guidelines(
-            report, {"DFM.2": ({"DFM.2_Metal3": 1}, "Keep the compact routing")}
+            report, {"DFM.2": ({"DFM.2_Metal3": 1}, "Keep the compact routing")}, ()
         )
         self.assertEqual(line.check, "Metal routing width and spacing")
         self.assertIn("(DFM.2)", line.by)

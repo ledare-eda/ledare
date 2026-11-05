@@ -330,9 +330,13 @@ def check_drc(args: argparse.Namespace, outputs: Path) -> bool:
         for found in drc_problems(report, answers, listed, checked).values()
         for problem in found
     ]
+    # The package's guideline IDs that Ledare's checks judge, the PDK's.
+    matched = {item.guideline for item in answers.package_guidelines.matched_cuts}
     problems += guidelines.problems(
         report,
         guidelines.declines(getattr(args, "guideline_decline", [])),
+        matched | set(answers.package_guidelines.redundant_cuts),
+        matched,
         read_report(report_pb2.SignoffReport, args.signoff_report)
         if getattr(args, "signoff_report", "")
         else None,

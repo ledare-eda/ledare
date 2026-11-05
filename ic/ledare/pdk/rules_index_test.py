@@ -72,7 +72,7 @@ class IndexTest(unittest.TestCase):
         index, _, descriptor, _, _, _ = _inputs()
         if index.pdk != "sky130A":
             self.skipTest("SKY130 device-class absence only")
-        classes = rules_index.drawable_classes(descriptor)
+        classes = rules_index.drawable_classes(descriptor, index.library_prefix)
         self.assertFalse(
             any(name.startswith("sky130_fd_pr__rf_") for name in classes),
             "Re-answer difftap.13, poly.16 and diff.13 for the new RF class",
@@ -226,7 +226,7 @@ class IndexTest(unittest.TestCase):
         pairs = {
             (layer.gds.layer, layer.gds.datatype) for layer in descriptor.layout.layers
         }
-        classes = rules_index.drawable_classes(descriptor)
+        classes = rules_index.drawable_classes(descriptor, index.library_prefix)
         rule = next(
             rule
             for rule in ledger.rules
@@ -238,6 +238,79 @@ class IndexTest(unittest.TestCase):
         rule.cases[0].reason = drc.UncheckedCase.flagged
         with self.assertRaisesRegex(ValueError, "missing guidance rows"):
             rules_index.validate(index, ledger, descriptor, steps, listing, root)
+
+    def test_inventory_is_the_index_files_heading(self) -> None:
+        index, ledger, descriptor, steps, listing, root = _inputs()
+        proposal = (root / "ic/ledare/docs/proposals/pdk_rules.md").read_text()
+        self.assertTrue(
+            rules_index.inventory_ids(proposal, index.inventory, index.groups)
+        )
+        index.inventory = "No such inventory"
+        with self.assertRaisesRegex(ValueError, "0 headings '### No such inventory'"):
+            rules_index.validate(index, ledger, descriptor, steps, listing, root)
+        section = (
+            "### A\n| Rule | Answer |\n| r.1 | x |\n#### B\n| r.2, r.3 | x |\n"
+            "```\n### Not a heading in fenced code\n```\n| r.4 | x |\n"
+        )
+        groups = [ledare.InventoryGroup(label="r.2, r.3", ids=["r.2", "r.3"])]
+        self.assertEqual(
+            rules_index.inventory_ids(section + "### C\n| r.5 | x |\n", "A", groups),
+            {"r.1", "r.2", "r.3", "r.4"},
+        )
+        groups.append(ledare.InventoryGroup(label="gone", ids=["r.6"]))
+        with self.assertRaisesRegex(
+            ValueError, r"groups name no cell of ### A: \['gone'\]"
+        ):
+            rules_index.inventory_ids(section, "A", groups)
+        with self.assertRaisesRegex(ValueError, "ends in fenced code"):
+            rules_index.inventory_ids("### A\n```\n| r.1 | x |\n", "A", [])
+
+    def test_the_library_prefix_names_the_classes_again(self) -> None:
+        index, _, descriptor, _, _, _ = _inputs()
+        bare = rules_index.drawable_classes(descriptor, "")
+        prefixed = rules_index.drawable_classes(descriptor, "library__")
+        self.assertEqual(prefixed, bare | {"library__" + name for name in bare})
+
+    def test_flagged_rows_name_another_guidance_row(self) -> None:
+        index, ledger, descriptor, steps, listing, root = _inputs()
+        names = {layer.name.lower() for layer in descriptor.layout.layers}
+        pairs = {
+            (layer.gds.layer, layer.gds.datatype) for layer in descriptor.layout.layers
+        }
+        classes = rules_index.drawable_classes(descriptor, index.library_prefix)
+        named = {item.ledger_id for item in index.flagged_rows}
+
+        def entry(applies: bool, besides: str = "") -> drc.RuleEntry:
+            return next(
+                rule
+                for rule in ledger.rules
+                if rule.id
+                and rule.id not in (*named, besides)
+                and rule.cases
+                and rules_index._applies(rule.needs, names, pairs, classes) == applies
+            )
+
+        def fails(why: str) -> None:
+            with self.assertRaisesRegex(ValueError, why):
+                rules_index.validate(index, ledger, descriptor, steps, listing, root)
+
+        rule = entry(True)
+        rule.cases[0].reason = drc.UncheckedCase.flagged
+        index.flagged_rows.add(ledger_id=rule.id, row="unanswered")
+        fails(r"missing guidance rows: \['unanswered'\]")
+        index.flagged_rows.add(ledger_id=rule.id, row="unanswered")
+        fails("duplicate flagged row")
+        del index.flagged_rows[-1]
+        index.flagged_rows[-1].row = rule.id
+        fails("a flagged row names another row")
+        index.flagged_rows[-1].row = "unanswered"
+        # A row for an entry that doesn't apply, or isn't flagged, is dead.
+        dead = entry(False, rule.id)
+        dead.cases[0].reason = drc.UncheckedCase.flagged
+        index.flagged_rows.add(ledger_id=dead.id, row="unanswered")
+        fails("so its flagged row is dead")
+        index.flagged_rows[-1].ledger_id = "no.such.rule"
+        fails("so its flagged row is dead")
 
     def test_stale_package_answer_fails(self) -> None:
         index, ledger, descriptor, steps, listing, root = _inputs()

@@ -115,6 +115,13 @@ exports_files(
     visibility = ["//visibility:private"],
 )
 
+# Each PDK's compiled descriptor, from which the pdk_names aspect reads the
+# PDKs' names and families (ic/ledare/lint/pdk_names.bzl).
+filegroup(
+    name = "descriptors",
+    srcs = [":%s_descriptor_binpb" % pdk for pdk in PDKS],
+)
+
 py_library(
     name = "pdk",
     srcs = ["pdk.py"],

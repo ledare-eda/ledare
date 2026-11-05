@@ -6,6 +6,7 @@ load("@rules_python//python:py_info.bzl", "PyInfo")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/ledare/layout:layout.bzl", "LedareDrcInfo", "LedareExtractionInfo", "LedareLayoutInfo", "LedareLvsInfo", "block_layout", "extracted_netlist", "layout_drc", "layout_extraction", "layout_gds", "layout_lvs", "layout_process", "layout_signoff")
+load("//ic/ledare/lint:pdk_names.bzl", "BLOCK_CODE")
 load("//ic/ledare/pdk:pdks.bzl", "PDKS")
 load("//ic/ledare/spec:report.bzl", "spec_report")
 load("//ic/ledare/spec:simulation.bzl", "SimulationsInfo", "electromigration_simulations", "spec_simulations", "symmetry_simulations", _simulation_schedule = "simulation_schedule")
@@ -1700,6 +1701,9 @@ def ledare_block(
         name = name + "_code",
         srcs = srcs,
         deps = _distinct(deps + list(children.values())) + _FRAMEWORK_DEPS + (["//ic/ledare/layout"] if layout else []),
+        # A block's code may name a PDK, which the pdk_names aspect reads in
+        # Ledare's other Python (ic/ledare/lint/pdk_names.bzl).
+        tags = [BLOCK_CODE],
         visibility = ["//visibility:private"],
     )
 

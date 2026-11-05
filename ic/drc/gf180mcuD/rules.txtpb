@@ -2884,9 +2884,11 @@ rules {
   decks { deck: "own" coverage: none }
   decks {
     deck: "guidelines"
+    title: "Diffusion resistor width"
     coverage: partial
     outputs {
       name: "DF.1b"
+      guideline: "DF.1b"
       file: "gf180mcuD/guideline_sections/resistor_width.drc"
       line: 3
       end_line: 4
@@ -4199,15 +4201,18 @@ rules {
   decks { deck: "own" coverage: none }
   decks {
     deck: "guidelines"
+    title: "Gate spacing for low diffusion resistance"
     coverage: full
     outputs {
       name: "PL.3b_LV"
+      guideline: "PL.3b"
       file: "gf180mcuD/guideline_sections/pl3b.drc"
       line: 27
       end_line: 28
     }
     outputs {
       name: "PL.3b_MV"
+      guideline: "PL.3b"
       file: "gf180mcuD/guideline_sections/pl3b.drc"
       line: 29
       end_line: 30
@@ -7788,9 +7793,11 @@ rules {
   decks { deck: "own" coverage: none }
   decks {
     deck: "guidelines"
+    title: "Metal1 enclosure of contacts on all sides"
     coverage: full
     outputs {
       name: "CO.6iii"
+      guideline: "CO.6iii"
       file: "gf180mcuD/guideline_sections/cut_enclosure.drc"
       line: 4
       end_line: 5
@@ -8678,27 +8685,32 @@ rules {
   decks { deck: "own" coverage: none }
   decks {
     deck: "guidelines"
+    title: "Lower metal enclosure of vias on all sides"
     coverage: full
     outputs {
       name: "V1.3iii"
+      guideline: "V1.3iii"
       file: "gf180mcuD/guideline_sections/cut_enclosure.drc"
       line: 10
       end_line: 11
     }
     outputs {
       name: "V2.3iii"
+      guideline: "V2.3iii"
       file: "gf180mcuD/guideline_sections/cut_enclosure.drc"
       line: 10
       end_line: 11
     }
     outputs {
       name: "V3.3iii"
+      guideline: "V3.3iii"
       file: "gf180mcuD/guideline_sections/cut_enclosure.drc"
       line: 10
       end_line: 11
     }
     outputs {
       name: "V4.3iii"
+      guideline: "V4.3iii"
       file: "gf180mcuD/guideline_sections/cut_enclosure.drc"
       line: 10
       end_line: 11
@@ -8948,27 +8960,32 @@ rules {
   decks { deck: "own" coverage: none }
   decks {
     deck: "guidelines"
+    title: "Upper metal enclosure of vias on all sides"
     coverage: full
     outputs {
       name: "V1.4iii"
+      guideline: "V1.4iii"
       file: "gf180mcuD/guideline_sections/cut_enclosure.drc"
       line: 12
       end_line: 13
     }
     outputs {
       name: "V2.4iii"
+      guideline: "V2.4iii"
       file: "gf180mcuD/guideline_sections/cut_enclosure.drc"
       line: 12
       end_line: 13
     }
     outputs {
       name: "V3.4iii"
+      guideline: "V3.4iii"
       file: "gf180mcuD/guideline_sections/cut_enclosure.drc"
       line: 12
       end_line: 13
     }
     outputs {
       name: "V4.4iii"
+      guideline: "V4.4iii"
       file: "gf180mcuD/guideline_sections/cut_enclosure.drc"
       line: 12
       end_line: 13
@@ -11745,9 +11762,11 @@ rules {
   decks { deck: "own" coverage: none }
   decks {
     deck: "guidelines"
+    title: "P-well resistor width"
     coverage: partial
     outputs {
       name: "LPW.Note1"
+      guideline: "LPW.Note1"
       file: "gf180mcuD/guideline_sections/resistor_width.drc"
       line: 5
       end_line: 6
@@ -27936,9 +27955,11 @@ rules {
   decks { deck: "own" coverage: none }
   decks {
     deck: "guidelines"
+    title: "Low-voltage ESD channel length"
     coverage: partial
     outputs {
       name: "LVESD.3(a)"
+      guideline: "LVESD.3(a)"
       file: "gf180mcuD/guideline_sections/esd_fingers.drc"
       line: 21
     }
@@ -28958,9 +28979,11 @@ rules {
   decks { deck: "own" coverage: none }
   decks {
     deck: "guidelines"
+    title: "High-voltage NMOS ESD channel length"
     coverage: partial
     outputs {
       name: "G_HVNESD.3"
+      guideline: "G_HVNESD.3"
       file: "gf180mcuD/guideline_sections/esd_fingers.drc"
       line: 24
     }
@@ -29900,9 +29923,11 @@ rules {
   decks { deck: "own" coverage: none }
   decks {
     deck: "guidelines"
+    title: "High-voltage PMOS ESD channel length"
     coverage: partial
     outputs {
       name: "G_HVPESD.3"
+      guideline: "G_HVPESD.3"
       file: "gf180mcuD/guideline_sections/esd_fingers.drc"
       line: 27
     }
@@ -38785,9 +38810,11 @@ rules {
   decks { deck: "own" coverage: none }
   decks {
     deck: "guidelines"
+    title: "Diffusion resistor width"
     coverage: partial
     outputs {
       name: "DF.1b"
+      guideline: "DF.1b"
       file: "gf180mcuD/guideline_sections/resistor_width.drc"
       line: 3
       end_line: 4
@@ -38930,15 +38957,18 @@ rules {
   decks { deck: "own" coverage: none }
   decks {
     deck: "guidelines"
+    title: "Gate spacing for low diffusion resistance"
     coverage: full
     outputs {
       name: "PL.3b_LV"
+      guideline: "PL.3b"
       file: "gf180mcuD/guideline_sections/pl3b.drc"
       line: 27
       end_line: 28
     }
     outputs {
       name: "PL.3b_MV"
+      guideline: "PL.3b"
       file: "gf180mcuD/guideline_sections/pl3b.drc"
       line: 29
       end_line: 30
@@ -39003,9 +39033,11 @@ rules {
   decks { deck: "own" coverage: none }
   decks {
     deck: "guidelines"
+    title: "Metal1 enclosure of contacts on all sides"
     coverage: full
     outputs {
       name: "CO.6iii"
+      guideline: "CO.6iii"
       file: "gf180mcuD/guideline_sections/cut_enclosure.drc"
       line: 4
       end_line: 5
@@ -39051,27 +39083,32 @@ rules {
   decks { deck: "own" coverage: none }
   decks {
     deck: "guidelines"
+    title: "Lower metal enclosure of vias on all sides"
     coverage: full
     outputs {
       name: "V1.3iii"
+      guideline: "V1.3iii"
       file: "gf180mcuD/guideline_sections/cut_enclosure.drc"
       line: 10
       end_line: 11
     }
     outputs {
       name: "V2.3iii"
+      guideline: "V2.3iii"
       file: "gf180mcuD/guideline_sections/cut_enclosure.drc"
       line: 10
       end_line: 11
     }
     outputs {
       name: "V3.3iii"
+      guideline: "V3.3iii"
       file: "gf180mcuD/guideline_sections/cut_enclosure.drc"
       line: 10
       end_line: 11
     }
     outputs {
       name: "V4.3iii"
+      guideline: "V4.3iii"
       file: "gf180mcuD/guideline_sections/cut_enclosure.drc"
       line: 10
       end_line: 11
@@ -39114,27 +39151,32 @@ rules {
   decks { deck: "own" coverage: none }
   decks {
     deck: "guidelines"
+    title: "Upper metal enclosure of vias on all sides"
     coverage: full
     outputs {
       name: "V1.4iii"
+      guideline: "V1.4iii"
       file: "gf180mcuD/guideline_sections/cut_enclosure.drc"
       line: 12
       end_line: 13
     }
     outputs {
       name: "V2.4iii"
+      guideline: "V2.4iii"
       file: "gf180mcuD/guideline_sections/cut_enclosure.drc"
       line: 12
       end_line: 13
     }
     outputs {
       name: "V3.4iii"
+      guideline: "V3.4iii"
       file: "gf180mcuD/guideline_sections/cut_enclosure.drc"
       line: 12
       end_line: 13
     }
     outputs {
       name: "V4.4iii"
+      guideline: "V4.4iii"
       file: "gf180mcuD/guideline_sections/cut_enclosure.drc"
       line: 12
       end_line: 13
@@ -42186,39 +42228,47 @@ rules {
   decks { deck: "own" coverage: none }
   decks {
     deck: "guidelines"
+    title: "Circular and arched shapes"
     coverage: partial
     outputs {
       name: "SH.1_COMP"
+      guideline: "SH.1"
       file: "gf180mcuD/guideline_sections/acute_arcs.drc"
       line: 20
     }
     outputs {
       name: "SH.1_Poly2"
+      guideline: "SH.1"
       file: "gf180mcuD/guideline_sections/acute_arcs.drc"
       line: 20
     }
     outputs {
       name: "SH.1_Metal1"
+      guideline: "SH.1"
       file: "gf180mcuD/guideline_sections/acute_arcs.drc"
       line: 20
     }
     outputs {
       name: "SH.1_Metal2"
+      guideline: "SH.1"
       file: "gf180mcuD/guideline_sections/acute_arcs.drc"
       line: 20
     }
     outputs {
       name: "SH.1_Metal3"
+      guideline: "SH.1"
       file: "gf180mcuD/guideline_sections/acute_arcs.drc"
       line: 20
     }
     outputs {
       name: "SH.1_Metal4"
+      guideline: "SH.1"
       file: "gf180mcuD/guideline_sections/acute_arcs.drc"
       line: 20
     }
     outputs {
       name: "SH.1_Metal5"
+      guideline: "SH.1"
       file: "gf180mcuD/guideline_sections/acute_arcs.drc"
       line: 20
     }
@@ -42269,39 +42319,47 @@ rules {
   decks { deck: "own" coverage: none }
   decks {
     deck: "guidelines"
+    title: "Acute corners"
     coverage: partial
     outputs {
       name: "SH.2_COMP"
+      guideline: "SH.2"
       file: "gf180mcuD/guideline_sections/acute_arcs.drc"
       line: 46
     }
     outputs {
       name: "SH.2_Poly2"
+      guideline: "SH.2"
       file: "gf180mcuD/guideline_sections/acute_arcs.drc"
       line: 46
     }
     outputs {
       name: "SH.2_Metal1"
+      guideline: "SH.2"
       file: "gf180mcuD/guideline_sections/acute_arcs.drc"
       line: 46
     }
     outputs {
       name: "SH.2_Metal2"
+      guideline: "SH.2"
       file: "gf180mcuD/guideline_sections/acute_arcs.drc"
       line: 46
     }
     outputs {
       name: "SH.2_Metal3"
+      guideline: "SH.2"
       file: "gf180mcuD/guideline_sections/acute_arcs.drc"
       line: 46
     }
     outputs {
       name: "SH.2_Metal4"
+      guideline: "SH.2"
       file: "gf180mcuD/guideline_sections/acute_arcs.drc"
       line: 46
     }
     outputs {
       name: "SH.2_Metal5"
+      guideline: "SH.2"
       file: "gf180mcuD/guideline_sections/acute_arcs.drc"
       line: 46
     }
@@ -42352,9 +42410,11 @@ rules {
   decks { deck: "own" coverage: none }
   decks {
     deck: "guidelines"
+    title: "Diffusion shoulders at gates"
     coverage: full
     outputs {
       name: "SH.3"
+      guideline: "SH.3"
       file: "gf180mcuD/guideline_sections/shapes.drc"
       line: 18
       end_line: 19
@@ -42396,9 +42456,11 @@ rules {
   decks { deck: "own" coverage: none }
   decks {
     deck: "guidelines"
+    title: "Tapered gates"
     coverage: full
     outputs {
       name: "SH.4"
+      guideline: "SH.4"
       file: "gf180mcuD/guideline_sections/shapes.drc"
       line: 23
       end_line: 24
@@ -42443,9 +42505,11 @@ rules {
   decks { deck: "own" coverage: none }
   decks {
     deck: "guidelines"
+    title: "Poly bends in active"
     coverage: full
     outputs {
       name: "SH.5"
+      guideline: "SH.5"
       file: "gf180mcuD/guideline_sections/shapes.drc"
       line: 39
       end_line: 40
@@ -42489,9 +42553,11 @@ rules {
   decks { deck: "own" coverage: none }
   decks {
     deck: "guidelines"
+    title: "Diffusion U-notch width"
     coverage: partial
     outputs {
       name: "SH.6"
+      guideline: "SH.6"
       file: "gf180mcuD/guideline_sections/shapes.drc"
       line: 80
       end_line: 81
@@ -42535,9 +42601,11 @@ rules {
   decks { deck: "own" coverage: none }
   decks {
     deck: "guidelines"
+    title: "Diffusion loops at gates"
     coverage: full
     outputs {
       name: "SH.7"
+      guideline: "SH.7"
       file: "gf180mcuD/guideline_sections/shapes.drc"
       line: 126
       end_line: 127
@@ -42577,9 +42645,11 @@ rules {
   decks { deck: "own" coverage: none }
   decks {
     deck: "guidelines"
+    title: "Contacts on diffusion appendices"
     coverage: partial
     outputs {
       name: "SH.8"
+      guideline: "SH.8"
       file: "gf180mcuD/guideline_sections/shapes.drc"
       line: 163
       end_line: 164
@@ -42625,9 +42695,11 @@ rules {
   decks { deck: "own" coverage: none }
   decks {
     deck: "guidelines"
+    title: "Resistor body corners"
     coverage: partial
     outputs {
       name: "SH.9"
+      guideline: "SH.9"
       file: "gf180mcuD/guideline_sections/shapes.drc"
       line: 201
       end_line: 202
@@ -42681,33 +42753,39 @@ rules {
   decks { deck: "own" coverage: none }
   decks {
     deck: "guidelines"
+    title: "Bus turns"
     coverage: partial
     outputs {
       name: "DMF.1_Metal1"
+      guideline: "DMF.1"
       file: "gf180mcuD/guideline_sections/dmf1.drc"
       line: 100
       end_line: 101
     }
     outputs {
       name: "DMF.1_Metal2"
+      guideline: "DMF.1"
       file: "gf180mcuD/guideline_sections/dmf1.drc"
       line: 100
       end_line: 101
     }
     outputs {
       name: "DMF.1_Metal3"
+      guideline: "DMF.1"
       file: "gf180mcuD/guideline_sections/dmf1.drc"
       line: 100
       end_line: 101
     }
     outputs {
       name: "DMF.1_Metal4"
+      guideline: "DMF.1"
       file: "gf180mcuD/guideline_sections/dmf1.drc"
       line: 100
       end_line: 101
     }
     outputs {
       name: "DMF.1_Metal5"
+      guideline: "DMF.1"
       file: "gf180mcuD/guideline_sections/dmf1.drc"
       line: 100
       end_line: 101
@@ -42761,29 +42839,35 @@ rules {
   decks { deck: "own" coverage: none }
   decks {
     deck: "guidelines"
+    title: "Metal routing width and spacing"
     coverage: partial
     outputs {
       name: "DFM.2_Metal1"
+      guideline: "DFM.2"
       file: "gf180mcuD/guideline_sections/metal_margin.drc"
       line: 63
     }
     outputs {
       name: "DFM.2_Metal2"
+      guideline: "DFM.2"
       file: "gf180mcuD/guideline_sections/metal_margin.drc"
       line: 63
     }
     outputs {
       name: "DFM.2_Metal3"
+      guideline: "DFM.2"
       file: "gf180mcuD/guideline_sections/metal_margin.drc"
       line: 63
     }
     outputs {
       name: "DFM.2_Metal4"
+      guideline: "DFM.2"
       file: "gf180mcuD/guideline_sections/metal_margin.drc"
       line: 63
     }
     outputs {
       name: "DFM.2_Metal5"
+      guideline: "DFM.2"
       file: "gf180mcuD/guideline_sections/metal_margin.drc"
       line: 63
     }
@@ -42832,34 +42916,41 @@ rules {
   decks { deck: "own" coverage: none }
   decks {
     deck: "guidelines"
+    title: "Redundant contacts and vias"
     coverage: partial
     outputs {
       name: "DMF.3_Contact_COMP"
+      guideline: "DMF.3"
       file: "gf180mcuD/guideline_sections/redundant_cuts.drc"
       line: 33
     }
     outputs {
       name: "DMF.3_Contact_Poly2"
+      guideline: "DMF.3"
       file: "gf180mcuD/guideline_sections/redundant_cuts.drc"
       line: 33
     }
     outputs {
       name: "DMF.3_Via1"
+      guideline: "DMF.3"
       file: "gf180mcuD/guideline_sections/redundant_cuts.drc"
       line: 33
     }
     outputs {
       name: "DMF.3_Via2"
+      guideline: "DMF.3"
       file: "gf180mcuD/guideline_sections/redundant_cuts.drc"
       line: 33
     }
     outputs {
       name: "DMF.3_Via3"
+      guideline: "DMF.3"
       file: "gf180mcuD/guideline_sections/redundant_cuts.drc"
       line: 33
     }
     outputs {
       name: "DMF.3_Via4"
+      guideline: "DMF.3"
       file: "gf180mcuD/guideline_sections/redundant_cuts.drc"
       line: 33
     }
@@ -42907,34 +42998,41 @@ rules {
   decks { deck: "own" coverage: none }
   decks {
     deck: "guidelines"
+    title: "Redundant contacts and vias"
     coverage: partial
     outputs {
       name: "DMF.3_Contact_COMP"
+      guideline: "DMF.3"
       file: "gf180mcuD/guideline_sections/redundant_cuts.drc"
       line: 33
     }
     outputs {
       name: "DMF.3_Contact_Poly2"
+      guideline: "DMF.3"
       file: "gf180mcuD/guideline_sections/redundant_cuts.drc"
       line: 33
     }
     outputs {
       name: "DMF.3_Via1"
+      guideline: "DMF.3"
       file: "gf180mcuD/guideline_sections/redundant_cuts.drc"
       line: 33
     }
     outputs {
       name: "DMF.3_Via2"
+      guideline: "DMF.3"
       file: "gf180mcuD/guideline_sections/redundant_cuts.drc"
       line: 33
     }
     outputs {
       name: "DMF.3_Via3"
+      guideline: "DMF.3"
       file: "gf180mcuD/guideline_sections/redundant_cuts.drc"
       line: 33
     }
     outputs {
       name: "DMF.3_Via4"
+      guideline: "DMF.3"
       file: "gf180mcuD/guideline_sections/redundant_cuts.drc"
       line: 33
     }
@@ -43018,57 +43116,67 @@ rules {
   decks { deck: "own" coverage: none }
   decks {
     deck: "guidelines"
+    title: "Route end pads"
     coverage: partial
     outputs {
       name: "DMF.5_Contact_Poly2"
+      guideline: "DMF.5"
       file: "gf180mcuD/guideline_sections/dmf5.drc"
       line: 70
       end_line: 71
     }
     outputs {
       name: "DMF.5_Via1_Metal1"
+      guideline: "DMF.5"
       file: "gf180mcuD/guideline_sections/dmf5.drc"
       line: 70
       end_line: 71
     }
     outputs {
       name: "DMF.5_Via1_Metal2"
+      guideline: "DMF.5"
       file: "gf180mcuD/guideline_sections/dmf5.drc"
       line: 70
       end_line: 71
     }
     outputs {
       name: "DMF.5_Via2_Metal2"
+      guideline: "DMF.5"
       file: "gf180mcuD/guideline_sections/dmf5.drc"
       line: 70
       end_line: 71
     }
     outputs {
       name: "DMF.5_Via2_Metal3"
+      guideline: "DMF.5"
       file: "gf180mcuD/guideline_sections/dmf5.drc"
       line: 70
       end_line: 71
     }
     outputs {
       name: "DMF.5_Via3_Metal3"
+      guideline: "DMF.5"
       file: "gf180mcuD/guideline_sections/dmf5.drc"
       line: 70
       end_line: 71
     }
     outputs {
       name: "DMF.5_Via3_Metal4"
+      guideline: "DMF.5"
       file: "gf180mcuD/guideline_sections/dmf5.drc"
       line: 70
       end_line: 71
     }
     outputs {
       name: "DMF.5_Via4_Metal4"
+      guideline: "DMF.5"
       file: "gf180mcuD/guideline_sections/dmf5.drc"
       line: 70
       end_line: 71
     }
     outputs {
       name: "DMF.5_Via4_Metal5"
+      guideline: "DMF.5"
       file: "gf180mcuD/guideline_sections/dmf5.drc"
       line: 70
       end_line: 71
@@ -43306,9 +43414,11 @@ rules {
   decks { deck: "own" coverage: none }
   decks {
     deck: "guidelines"
+    title: "Gate spacing in dense layouts"
     coverage: partial
     outputs {
       name: "DFM.11"
+      guideline: "DFM.11"
       file: "gf180mcuD/guideline_sections/dfm11.drc"
       line: 133
       end_line: 134
@@ -43398,29 +43508,35 @@ rules {
   decks { deck: "own" coverage: none }
   decks {
     deck: "guidelines"
+    title: "Metal routing width and spacing"
     coverage: partial
     outputs {
       name: "DFM.2_Metal1"
+      guideline: "DFM.2"
       file: "gf180mcuD/guideline_sections/metal_margin.drc"
       line: 63
     }
     outputs {
       name: "DFM.2_Metal2"
+      guideline: "DFM.2"
       file: "gf180mcuD/guideline_sections/metal_margin.drc"
       line: 63
     }
     outputs {
       name: "DFM.2_Metal3"
+      guideline: "DFM.2"
       file: "gf180mcuD/guideline_sections/metal_margin.drc"
       line: 63
     }
     outputs {
       name: "DFM.2_Metal4"
+      guideline: "DFM.2"
       file: "gf180mcuD/guideline_sections/metal_margin.drc"
       line: 63
     }
     outputs {
       name: "DFM.2_Metal5"
+      guideline: "DFM.2"
       file: "gf180mcuD/guideline_sections/metal_margin.drc"
       line: 63
     }
@@ -43650,34 +43766,41 @@ rules {
   decks { deck: "own" coverage: none }
   decks {
     deck: "guidelines"
+    title: "Redundant contacts and vias"
     coverage: partial
     outputs {
       name: "DMF.3_Contact_COMP"
+      guideline: "DMF.3"
       file: "gf180mcuD/guideline_sections/redundant_cuts.drc"
       line: 33
     }
     outputs {
       name: "DMF.3_Contact_Poly2"
+      guideline: "DMF.3"
       file: "gf180mcuD/guideline_sections/redundant_cuts.drc"
       line: 33
     }
     outputs {
       name: "DMF.3_Via1"
+      guideline: "DMF.3"
       file: "gf180mcuD/guideline_sections/redundant_cuts.drc"
       line: 33
     }
     outputs {
       name: "DMF.3_Via2"
+      guideline: "DMF.3"
       file: "gf180mcuD/guideline_sections/redundant_cuts.drc"
       line: 33
     }
     outputs {
       name: "DMF.3_Via3"
+      guideline: "DMF.3"
       file: "gf180mcuD/guideline_sections/redundant_cuts.drc"
       line: 33
     }
     outputs {
       name: "DMF.3_Via4"
+      guideline: "DMF.3"
       file: "gf180mcuD/guideline_sections/redundant_cuts.drc"
       line: 33
     }
@@ -44236,34 +44359,41 @@ rules {
   decks { deck: "own" coverage: none }
   decks {
     deck: "guidelines"
+    title: "Redundant contacts and vias"
     coverage: partial
     outputs {
       name: "DMF.3_Contact_COMP"
+      guideline: "DMF.3"
       file: "gf180mcuD/guideline_sections/redundant_cuts.drc"
       line: 33
     }
     outputs {
       name: "DMF.3_Contact_Poly2"
+      guideline: "DMF.3"
       file: "gf180mcuD/guideline_sections/redundant_cuts.drc"
       line: 33
     }
     outputs {
       name: "DMF.3_Via1"
+      guideline: "DMF.3"
       file: "gf180mcuD/guideline_sections/redundant_cuts.drc"
       line: 33
     }
     outputs {
       name: "DMF.3_Via2"
+      guideline: "DMF.3"
       file: "gf180mcuD/guideline_sections/redundant_cuts.drc"
       line: 33
     }
     outputs {
       name: "DMF.3_Via3"
+      guideline: "DMF.3"
       file: "gf180mcuD/guideline_sections/redundant_cuts.drc"
       line: 33
     }
     outputs {
       name: "DMF.3_Via4"
+      guideline: "DMF.3"
       file: "gf180mcuD/guideline_sections/redundant_cuts.drc"
       line: 33
     }
@@ -44316,34 +44446,41 @@ rules {
   decks { deck: "own" coverage: none }
   decks {
     deck: "guidelines"
+    title: "Redundant contacts and vias"
     coverage: partial
     outputs {
       name: "DMF.3_Contact_COMP"
+      guideline: "DMF.3"
       file: "gf180mcuD/guideline_sections/redundant_cuts.drc"
       line: 33
     }
     outputs {
       name: "DMF.3_Contact_Poly2"
+      guideline: "DMF.3"
       file: "gf180mcuD/guideline_sections/redundant_cuts.drc"
       line: 33
     }
     outputs {
       name: "DMF.3_Via1"
+      guideline: "DMF.3"
       file: "gf180mcuD/guideline_sections/redundant_cuts.drc"
       line: 33
     }
     outputs {
       name: "DMF.3_Via2"
+      guideline: "DMF.3"
       file: "gf180mcuD/guideline_sections/redundant_cuts.drc"
       line: 33
     }
     outputs {
       name: "DMF.3_Via3"
+      guideline: "DMF.3"
       file: "gf180mcuD/guideline_sections/redundant_cuts.drc"
       line: 33
     }
     outputs {
       name: "DMF.3_Via4"
+      guideline: "DMF.3"
       file: "gf180mcuD/guideline_sections/redundant_cuts.drc"
       line: 33
     }

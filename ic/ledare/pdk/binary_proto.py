@@ -93,7 +93,7 @@ def main(argv: Sequence[str]) -> int:
         "--parts-from",
         default="the build",
         help="what names the parts, which an error of a key names: "
-        "ESTIMATES in ic/ledare/listing.bzl for gf180mcuD",
+        "ESTIMATES in ic/ledare/listing.bzl for <pdk>",
     )
     parser.add_argument(
         "--part",

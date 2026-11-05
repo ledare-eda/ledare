@@ -238,3 +238,7 @@ matching {
     unchecked { reason: "SkyWater publishes no matched-pair size guideline" }
   }
 }
+# The DRC package's guideline IDs that Ledare's checks judge in its
+# guideline deck's place, which the DRC test and the sign-off table leave
+# to them: x.18's single cuts by what a block states of its nets.
+package_guidelines { redundant_cuts: "x.18" }

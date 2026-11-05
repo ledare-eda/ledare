@@ -122,6 +122,11 @@ message DeckCoverage {
   // A deck's limits can be covered by another deck in a full entry.
   string missing = 4;
   repeated string notes = 5;
+  // The guideline deck's short name for what its outputs check of this
+  // entry, which the report carries: the check, not its verdict or
+  // figure. Each of that deck's readings with outputs has one, the same
+  // in every entry that cites an output; no other deck's reading has one.
+  string title = 6;
 }
 
 message RuleOutput {
@@ -132,6 +137,11 @@ message RuleOutput {
   uint32 line = 3;
   // For an output declaration spanning several lines; inclusive.
   uint32 end_line = 4;
+  // Of the guideline deck's output, the published guideline ID that it
+  // reports, which the report carries: its name, or the start of its name
+  // before a layer's suffix ("SH.2" of "SH.2_COMP"). The same in every
+  // entry that cites the output; no other deck's output has one.
+  string guideline = 5;
 }
 
 message UncheckedCase {

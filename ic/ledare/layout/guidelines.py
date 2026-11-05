@@ -1,15 +1,19 @@
 """Guideline findings, their output-count pins, and Ledare's verdict.
 
-The package keeps guideline outputs apart from mandatory rules. A block's
-decline accepts output names and their finding counts. A changed place
-appears in the committed sign-off page. Matched-cut outputs are scoped
-by the sign-off check's matching intent and judged there.
+The package keeps guideline outputs apart from mandatory rules, and its
+report gives each its published guideline ID (`drc.Rule.guideline`). A
+block's decline accepts output names and their finding counts. A changed
+place appears in the committed sign-off page. The guideline IDs that a
+check of Ledare's judges in the deck's place are the PDK's answer
+(`Signoff.package_guidelines`), which callers pass as sets: the matched
+cuts' outputs are scoped by the sign-off check's matching intent and
+judged there.
 """
 
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 
 from ic.drc import report_pb2, rules_pb2
@@ -27,27 +31,21 @@ class Finding:
     source: int
 
 
-def guideline_id(output: str) -> str:
-    """The ledger ID shared by an output's layer-specific categories."""
-    if output.startswith("PRECISION_ROUTING_"):
-        return "PRECISION_ROUTING"
-    if output in ("G_HVNESD.3", "G_HVPESD.3"):
-        return output
-    return output.partition("_")[0]
-
-
 def grouped(report: drc_report_pb2.DrcReport) -> dict[str, list[Finding]]:
-    """All findings under each guideline ID, without merging their places."""
+    """All findings under each guideline ID that the report gives, without
+    merging their places."""
     found: dict[str, list[Finding]] = defaultdict(list)
     position = 0
     for output in report.guidelines:
-        found.setdefault(guideline_id(output.name), [])
         if output.kind != rules_pb2.guideline:
             raise ValueError(f"{output.name} is not a guideline output")
+        if not output.guideline:
+            raise ValueError(f"{output.name} names no guideline ID")
+        found.setdefault(output.guideline, [])
         for violation in output.violations:
             if position >= len(report.guideline_origins):
                 raise ValueError("guideline origins are shorter than findings")
-            found[guideline_id(output.name)].append(
+            found[output.guideline].append(
                 Finding(
                     output.name,
                     tuple(output.purposes),
@@ -103,30 +101,18 @@ def declines(lines: Sequence[str]) -> dict[str, tuple[dict[str, int], str]]:
                 or int(raw) < 1
             ):
                 raise ValueError(f"invalid guideline output count: {item}")
-            if guideline_id(output) != name:
-                raise ValueError(f"{output} is not an output of {name}")
             counts[output] = int(raw)
         found[name] = (counts, why)
     return found
 
 
-def is_matched_cut(name: str) -> bool:
-    """Whether decision 15 already judges this guideline on matched cuts."""
-    return name == "CO.6iii" or (
-        name.startswith("V") and name.endswith((".3iii", ".4iii"))
-    )
-
-
-def judged_by_ledare(name: str) -> bool:
-    """A package output whose guideline Ledare already judges by intent."""
-    return is_matched_cut(name) or name in ("DMF.3", "x.18")
-
-
 def scope(
     report: drc_report_pb2.DrcReport,
     signoff: signoff_pb2.SignoffReport,
+    matched: Collection[str],
 ) -> tuple[dict[str, int], list[str]]:
-    """Count deck markers outside matching intent and compare shared cuts."""
+    """Count deck markers outside matching intent and compare shared cuts,
+    of the guideline IDs that the matched cuts' check judges, `matched`."""
     judged = {
         (item.output, item.cut.x0, item.cut.y0, item.cut.x1, item.cut.y1): item
         for item in signoff.matched_cut_guidelines
@@ -134,7 +120,7 @@ def scope(
     deck: set[tuple[str, int, int, int, int]] = set()
     outside: dict[str, int] = defaultdict(int)
     for name, findings in grouped(report).items():
-        if not is_matched_cut(name):
+        if name not in matched:
             continue
         for finding in findings:
             for place in finding.violation.places:
@@ -160,24 +146,36 @@ def scope(
 def problems(
     report: drc_report_pb2.DrcReport,
     accepted: Mapping[str, tuple[dict[str, int], str]],
+    judged: Collection[str],
+    matched: Collection[str],
     signoff: signoff_pb2.SignoffReport | None = None,
 ) -> list[str]:
-    """Unaccepted findings, changed pins, and obsolete declines."""
+    """Unaccepted findings, changed pins, and obsolete declines, but of the
+    guideline IDs that Ledare's checks judge, `judged`, `matched` the
+    matched cuts' among them, which their checks hold."""
     groups = grouped(report)
     errors: list[str] = []
     if signoff is not None:
-        _, disagreements = scope(report, signoff)
+        _, disagreements = scope(report, signoff, matched)
         errors.extend(disagreements)
-    for name in accepted:
+    for name, (counts, _) in accepted.items():
         findings = groups.get(name, [])
         if name == "DMF.5":
             findings = [f for f in findings if f.source == cell_pb2.Shape.BLOCK]
-        if not findings or judged_by_ledare(name):
+        if not findings or name in judged:
             errors.append(f"{name}: decline has no findings")
+        outputs = {
+            output.name for output in report.guidelines if output.guideline == name
+        }
+        errors.extend(
+            f"{output} is not an output of {name}"
+            for output in sorted(counts)
+            if output not in outputs
+        )
     for name, findings in groups.items():
         if not findings:
             continue
-        if judged_by_ledare(name):
+        if name in judged:
             continue
         if name == "DMF.5":
             block = [f for f in findings if f.source == cell_pb2.Shape.BLOCK]

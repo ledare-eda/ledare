@@ -28,8 +28,8 @@ message DrcReport {
   // Each deck that the DRC package configures, in the order run, with the
   // options that it ran with and what it found.
   repeated DrcDeck decks = 6;
-  // Guideline outputs retain the package's kind, purposes and exact places.
-  // They are separate from mandatory-rule violations and `rules`.
+  // Guideline outputs retain the package's kind, purposes, title and exact
+  // places. They are separate from mandatory-rule violations and `rules`.
   repeated drc.Rule guidelines = 7;
   int64 guideline_findings = 8;
   // In the order of `guidelines` and of each output's violations. UNKNOWN

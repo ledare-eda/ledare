@@ -1030,6 +1030,98 @@ class RulesTest(unittest.TestCase):
         self.assertNotIn("case_class", rendered())
         self.assertNotIn(f"Case {case.name} needs", rendered())
 
+    def test_guideline_outputs_have_one_title_and_id(self) -> None:
+        """The guideline deck's readings title their outputs, and each output
+        names its published guideline ID; no other deck's has either."""
+        original, config, pending = (
+            coverage.ledger(PDK),
+            configuration(PDK),
+            coverage.unread(PDK),
+        )
+        data = pb.RuleLedger()
+
+        def readings() -> list[pb.DeckCoverage]:
+            return [
+                deck
+                for rule in data.rules
+                for deck in rule.decks
+                if deck.deck == "guidelines" and deck.outputs
+            ]
+
+        def fails(why: str) -> None:
+            with self.assertRaisesRegex(ValueError, why):
+                ledger.validate_entries(data, config, pending)
+
+        data.CopyFrom(original)
+        self.assertTrue(readings())
+        self.assertTrue(all(deck.title for deck in readings()))
+        self.assertTrue(
+            all(output.guideline for deck in readings() for output in deck.outputs)
+        )
+        readings()[0].ClearField("title")
+        fails("outputs need a title")
+        data.CopyFrom(original)
+        readings()[0].outputs[0].ClearField("guideline")
+        fails("needs its guideline ID")
+        data.CopyFrom(original)
+        readings()[0].outputs[0].guideline = "elsewhere"
+        fails("doesn't start with its guideline ID elsewhere")
+        data.CopyFrom(original)
+        other = next(
+            deck
+            for rule in data.rules
+            for deck in rule.decks
+            if deck.outputs and deck.deck != "guidelines"
+        )
+        other.title = "A rule deck's title"
+        fails("only the guideline deck titles")
+        other.ClearField("title")
+        other.outputs[0].guideline = other.outputs[0].name
+        fails("only the guideline deck's outputs have an ID")
+        data.CopyFrom(original)
+        first = readings()[0]
+        second = next(deck for deck in readings() if deck.title != first.title)
+        second.outputs.add().CopyFrom(first.outputs[0])
+        fails("has another title in another entry")
+        # An entry that cites a layer's output as its own guideline.
+        data.CopyFrom(original)
+        rule = next(
+            rule
+            for rule in data.rules
+            for deck in rule.decks
+            if deck.deck == "guidelines"
+            and any(output.name != output.guideline for output in deck.outputs)
+        )
+        copy = data.rules.add()
+        copy.CopyFrom(rule)
+        copy.key += ":copy"
+        output = next(
+            output
+            for deck in copy.decks
+            for output in deck.outputs
+            if output.name != output.guideline
+        )
+        output.guideline = output.name
+        fails("has another guideline ID in another entry")
+
+        small = pb.RuleLedger()
+        small.CopyFrom(original)
+        del small.rules[:]
+        rule = next(
+            rule for rule in original.rules if any(deck.title for deck in rule.decks)
+        )
+        small.rules.add().CopyFrom(rule)
+        deck = next(deck for deck in rule.decks if deck.title)
+        rendered = " ".join(coverage.render(small).split())
+        self.assertIn(
+            f'Deck guidelines: {pb.Coverage.Name(deck.coverage)}, titled "{deck.title}".',
+            rendered,
+        )
+        output = deck.outputs[0]
+        self.assertIn(
+            f"- Output: {output.name}, of {output.guideline}. Source:", rendered
+        )
+
     def test_coverage_document(self) -> None:
         self.assertEqual(
             coverage.render(coverage.ledger(PDK)),

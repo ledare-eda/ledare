@@ -203,6 +203,15 @@ PDK's simulates at the typical ones whichever it names, which holds while
 no MOSFET's model reads their parameters (a conformance case on each PDK).
 [Details](decisions/pdks_and_tools.md#pdks).
 
+**Ledare's Python names no PDK.** What differs between PDKs is in their
+files, so that a new PDK is added by data alone, and the DRC package's
+readings in its ledger, which its report carries; an aspect fails the
+build on a PDK's name, or its family's, in a string of Ledare's Python
+but its tests', `testonly` fixtures and blocks. A .bzl or BUILD file
+names a PDK only where loading needs it: the PDK's own targets, or a
+copy of its files that a test holds to them.
+[Details](decisions/pdks_and_tools.md#pdks).
+
 **Every PDK answers every hazard of `Signoff`: by a deck and its
 rules, by the figures that Ledare's generic check reads, each with its
 source, or as unchecked with a reason. Ledare never presents a figure that

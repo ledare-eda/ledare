@@ -295,6 +295,7 @@ def validate_entries(
     _require(len(unread.keys) == len(set(unread.keys)), "duplicate unread key")
     keys: set[str] = set()
     pending: set[str] = set()
+    titles: dict[tuple[str, str], tuple[str, str]] = {}
     for rule in data.rules:
         label = rule.key
         validate_kind(rule)
@@ -409,6 +410,42 @@ def validate_entries(
             )
             if deck.coverage in (pb.full, pb.partial):
                 _require(deck.outputs, f"{label}/{deck.deck}: missing outputs")
+            # The report carries a guideline output's title and published ID
+            # to its readers.
+            guidelines = deck.deck == "guidelines"
+            if guidelines and deck.outputs:
+                _require(deck.title, f"{label}/{deck.deck}: outputs need a title")
+            elif not guidelines:
+                _require(
+                    not deck.title,
+                    f"{label}/{deck.deck}: only the guideline deck titles",
+                )
+            for output in deck.outputs:
+                where = f"{label}/{deck.deck}: {output.name}"
+                if guidelines:
+                    _require(output.guideline, f"{where} needs its guideline ID")
+                    _require(
+                        output.name == output.guideline
+                        or output.name.startswith(output.guideline + "_"),
+                        f"{where} doesn't start with its guideline ID "
+                        f"{output.guideline}",
+                    )
+                else:
+                    _require(
+                        not output.guideline,
+                        f"{where}: only the guideline deck's outputs have an ID",
+                    )
+                named = titles.setdefault(
+                    (deck.deck, output.name), (deck.title, output.guideline)
+                )
+                _require(
+                    named[0] == deck.title,
+                    f"{where} has another title in another entry: {named[0]!r}",
+                )
+                _require(
+                    named[1] == output.guideline,
+                    f"{where} has another guideline ID in another entry: {named[1]!r}",
+                )
         if rule.coverage in (pb.full, pb.partial):
             _require(
                 any(deck.outputs for deck in rule.decks), f"{label}: missing outputs"

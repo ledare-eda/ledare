@@ -1,4 +1,44 @@
 pdk: "sky130A"
+inventory: "SKY130"
+# The inventory's cells that name several rows, each a cell as the
+# section gives it and the IDs that it names.
+groups {
+  label: "denmos.9a, denmos.9b, depmos.9a, depmos.9b"
+  ids: [ "denmos.9a", "denmos.9b", "depmos.9a", "depmos.9b" ]
+}
+groups {
+  label: "vhvi.vhv.1, vhvi.vhv.2, vhvi.vhv.3, vhvi.vhv.4, vhvi.vhv.6"
+  ids: [ "vhvi.vhv.1", "vhvi.vhv.2", "vhvi.vhv.3", "vhvi.vhv.4", "vhvi.vhv.6" ]
+}
+groups {
+  label: "m1.X.1, m2.X.1, m3.X.1, m4.X.1 (rendered \"m1.-\" to \"m4.-\")"
+  ids: [ "m1.X.1", "m2.X.1", "m3.X.1", "m4.X.1" ]
+}
+groups {
+  label: "m1.pd.1, m2.pd.1, m3.pd.1, m4.pd.1"
+  ids: [ "m1.pd.1", "m2.pd.1", "m3.pd.1", "m4.pd.1" ]
+}
+groups {
+  label: "m1.pd.2a to m4.pd.2b (8 rows, A)"
+  ids: [
+    "m1.pd.2a",
+    "m1.pd.2b",
+    "m2.pd.2a",
+    "m2.pd.2b",
+    "m3.pd.2a",
+    "m3.pd.2b",
+    "m4.pd.2a",
+    "m4.pd.2b"
+  ]
+}
+groups {
+  label: "POLYRCD, POLYRSPC"
+  ids: [ "POLYRCD", "POLYRSPC" ]
+}
+groups {
+  label: "areaid.sf, areaid.sl (81:7), areaid.sr"
+  ids: [ "areaid.sf", "areaid.sl", "areaid.sr" ]
+}
 rules {
   id: "pwres.1.-"
   source: "p056-pwres_dotdash_dotdash.csv:2"

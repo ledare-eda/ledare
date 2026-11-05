@@ -50,6 +50,8 @@ class GuidelineTest(unittest.TestCase):
         rule = next(rule for rule in result.decks[0].rules if rule.name == name)
         self.assertEqual(rule.kind, rules_pb2.guideline)
         self.assertTrue(rule.purposes)
+        self.assertTrue(rule.title)
+        self.assertTrue(rule.guideline and name.startswith(rule.guideline))
 
     def test_m23c(self) -> None:
         for gap, found in ((0.140, True), (0.145, True), (0.150, False)):

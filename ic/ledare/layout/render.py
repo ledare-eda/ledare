@@ -136,7 +136,9 @@ def main(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--gds", required=True, help="the layout")
     parser.add_argument(
-        "--pdk", required=True, help="its PDK, for the layers' colours, e.g. sky130A"
+        "--pdk",
+        required=True,
+        help="its PDK, as pdks.bzl names it, for the layers' colours",
     )
     parser.add_argument("--out", required=True, help="the PNG to write")
     parser.add_argument(

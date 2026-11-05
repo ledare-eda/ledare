@@ -2199,12 +2199,15 @@ def lines(
     if layout:
         drc = need(reports.drc, "drc")
         accepted = guidelines.declines(guideline_declines)
-        outside, _ = guidelines.scope(drc, need(reports.signoff, "signoff"))
+        # The package's guideline IDs that Ledare's checks judge, the PDK's.
+        matched = {item.guideline for item in answers.package_guidelines.matched_cuts}
+        judged = matched | set(answers.package_guidelines.redundant_cuts)
+        outside, _ = guidelines.scope(drc, need(reports.signoff, "signoff"), matched)
         scoped = sorted(
             {
-                guidelines.guideline_id(output.name)
+                output.guideline
                 for output in drc.guidelines
-                if guidelines.is_matched_cut(guidelines.guideline_id(output.name))
+                if output.guideline in matched
             }
         )
         found = [
@@ -2226,63 +2229,31 @@ def lines(
             else line
             for line in found
         ]
-        found.extend(_package_guidelines(drc, accepted))
+        found.extend(_package_guidelines(drc, accepted, judged))
     # What the PDK can't support in the block isn't listed (`OK`).
     return [line for line in found if line.status != UNLISTED]
-
-
-# Short names for the package readings documented in each PDK's
-# ic/drc/<pdk>/guideline_rules.md. These describe the check, not its verdict
-# or threshold; the published ID stays with its source in "What checked it".
-_GUIDELINE_TITLES = {
-    "gf180mcuD": {
-        "DF.1b": "Diffusion resistor width",
-        "DFM.2": "Metal routing width and spacing",
-        "DFM.11": "Gate spacing in dense layouts",
-        "DMF.1": "Bus turns",
-        "DMF.5": "Route end pads",
-        "G_HVNESD.3": "High-voltage NMOS ESD channel length",
-        "G_HVPESD.3": "High-voltage PMOS ESD channel length",
-        "LPW.Note1": "P-well resistor width",
-        "LVESD.3(a)": "Low-voltage ESD channel length",
-        "PL.3b": "Gate spacing for low diffusion resistance",
-        "SH.1": "Circular and arched shapes",
-        "SH.2": "Acute corners",
-        "SH.3": "Diffusion shoulders at gates",
-        "SH.4": "Tapered gates",
-        "SH.5": "Poly bends in active",
-        "SH.6": "Diffusion U-notch width",
-        "SH.7": "Diffusion loops at gates",
-        "SH.8": "Contacts on diffusion appendices",
-        "SH.9": "Resistor body corners",
-    },
-    "sky130A": {
-        "PRECISION_ROUTING": "Precision resistor routing keep-out",
-        "m2.3c": "Floating Metal2 spacing",
-        "x.23f": "Substrate taps at substrate-cut boundaries",
-    },
-}
 
 
 def _package_guidelines(
     report: verification_pb2.DrcReport,
     accepted: Mapping[str, tuple[dict[str, int], str]],
+    judged: Collection[str],
 ) -> list[Line]:
-    """The guideline deck's outputs, one line per published ID."""
+    """The guideline deck's outputs, one line per published ID, but those
+    that Ledare's checks judge, `judged`."""
     groups = guidelines.grouped(report)
     result: list[Line] = []
     for name, findings in sorted(groups.items()):
-        if guidelines.judged_by_ledare(name):
+        if name in judged:
             # Matched cuts and redundant cuts have Ledare judges whose
             # intent and block statements the raw deck cannot see.
             continue
-        outputs = [
-            output
-            for output in report.guidelines
-            if guidelines.guideline_id(output.name) == name
-        ]
+        outputs = [output for output in report.guidelines if output.guideline == name]
+        # The package's title of the outputs, which its ledger gives and its
+        # report carries, or else their descriptions; the published ID stays
+        # with its source in "What checked it".
         check = (
-            _GUIDELINE_TITLES.get(report.pdk, {}).get(name)
+            _join(sorted({output.title for output in outputs if output.title}))
             or _join(
                 sorted({output.description for output in outputs if output.description})
             )

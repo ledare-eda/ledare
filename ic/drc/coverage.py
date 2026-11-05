@@ -135,12 +135,16 @@ def _entry(rule: pb.RuleEntry, reason: int | None = None) -> str:
         out += _paragraph("Fixture references: " + ", ".join(rule.fixtures) + ".")
     for deck in rule.decks:
         out += _paragraph(
-            f"Deck {deck.deck}: {pb.Coverage.Name(deck.coverage)}."
+            f"Deck {deck.deck}: {pb.Coverage.Name(deck.coverage)}"
+            + (f', titled "{deck.title}"' if deck.title else "")
+            + "."
             + (" Its limits: " + deck.missing if deck.missing else "")
         )
         for output in deck.outputs:
             out += _paragraph(
-                f"- Output: {output.name}. Source: {output.file}:{output.line}."
+                f"- Output: {output.name}"
+                + (f", of {output.guideline}" if output.guideline else "")
+                + f". Source: {output.file}:{output.line}."
             )
         for note in deck.notes:
             out += _paragraph("Reading detail: " + note)
