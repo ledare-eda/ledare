@@ -93,6 +93,10 @@ multiple of their class's least L and W, which the PDK's sign-off file states
 moderate and precise presets include both. Each names a checked property, not a
 particular arrangement of rows. Existing checks and their tolerances are
 described in [proposals/done/matching.md](proposals/done/matching.md).
+A group of resistors or of MIM capacitors asks for the same properties,
+which the matching test measures on its strips and plates; one that its
+kind can't break, such as a plate's current direction, passes, and its
+report says why.
 
 ## Electrical scope and verification
 

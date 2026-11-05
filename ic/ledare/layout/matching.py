@@ -1,5 +1,6 @@
-"""How well a layout's transistors match: the rules that the levels of its
-schematic's matched groups ask for, measured from the drawn cell.
+"""How well a layout's transistors, resistors and capacitors match: the
+rules that the levels of its schematic's matched groups ask for, measured
+from the drawn cell.
 
 A matched group (`MatchGroup`; matching presets in `intents=`) has explicit
 geometric properties. The usual presets are: minimal, moderate or precise, each a set
@@ -62,8 +63,9 @@ Precise, also:
 * compactness: nothing but the group in its array (another device's
   finger, other than a dummy, the schematic's (its source and drain on
   one net and its gate on its bulk) or one that the cell reports, or a
-  member of a group that shares a member with this one), and no gap
-  wider than 5 um between neighbouring fingers
+  member of a group that shares a member with this one; or another
+  device's resistor strip or capacitor plate, as MP.11 asks of every
+  device), and no gap wider than 5 um between neighbouring fingers
   in a row of it, or between its neighbouring rows;
 * same well edges: each member's mean, over its fingers, of the sum over
   the n-wells' edges within 20 um of (1 um / d)^2, d the distance from a
@@ -75,6 +77,23 @@ Precise, also:
 
 ic/ledare/docs/proposals/done/matching.md has the measurements that the
 tolerances come from.
+
+A group of PDK resistors or of MIM capacitors is measured by the same
+rules, from its units, a resistor's strips and a capacitor's top plates,
+which passive_units.py recognises in the cell's shapes, as fingers are:
+the distance, interdigitation, common centroid, dispersion and the metal
+over them as above, each unit as a finger's channel, the metal over a
+plate on the conductors above it alone; the rules that read what a strip
+or a plate is by matching_passives.py's measures; and those that guard
+against what a kind doesn't have, the diffusion lengths and well edges
+of a strip of the gate's conductor and of a plate, and a plate's gate
+and current directions and a MIM above it, passed, saying why
+(`MatchingRule.inapplicable`); a group of strips of another conductor
+that asks for the first two isn't checked, as no rule measures them on a
+strip (`matching_passives.unmeasured`). So
+GF180MCU's matched-pair guidelines (10.6.2's MP.1 to MP.13) and its MIMs'
+G.MIMTM hold the resistors and capacitors that its 10.6.1 names as they
+hold transistors, to the same tolerances.
 
 `report` measures every group of the cell's module, and of the blocks
 placed in it, by every explicitly requested geometric property. A placed block's group is
@@ -109,8 +128,8 @@ passes, without what the block lists; and a test, `:<block>_<pdk>_matching`
 verdict, which this program doesn't contain), which reads that report and
 passes if the rules that fall short are exactly those that the block
 lists, and it places no cell of another block's code that no test of its
-own checks. Groups of resistors, capacitors and instances are listed as
-not checked, until they have rules of their own.
+own checks. Groups of instances are listed as not checked, until they have
+rules of their own.
 
     matching report --layout=module:generator --parameters-file=<path>
                     --pdk=<pdk> --cells=<path>
@@ -136,10 +155,7 @@ from __future__ import annotations
 
 import argparse
 import importlib
-import itertools
-import math
 import sys
-from collections import defaultdict
 from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -152,98 +168,26 @@ from ic.ledare import arguments, parameters
 from ic.ledare import child as child_lib
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.circuit import intents as circuit_intents
-from ic.ledare.layout import cell_pb2, matching_report_pb2
+from ic.ledare.layout import cell_pb2, matching_report_pb2, passive_units
 from ic.ledare.layout import fingers as fingers_lib
-from ic.ledare.layout.cell import Cell, Nets, Shape, from_library
-from ic.ledare.layout.fingers import Finger
-from ic.ledare.layout.geometry import Rect, union_area
+from ic.ledare.layout import matching_measures as measures
+from ic.ledare.layout import matching_passives as passives
+from ic.ledare.layout.cell import Cell, from_library
 from ic.ledare.layout.layout import LayoutGenerator
-from ic.ledare.layout.matching_rules import (
-    group_name,
-    in_words,
-    meets,
-    natural,
-    three_digits,
+from ic.ledare.layout.matching_measures import (
+    NON_MINIMUM,
+    ROUNDING,
+    Measured,
+    Parts,
+    Sizes,
 )
-from ic.ledare.pdk import check_estimates, estimates_pb2, signoff_pb2
+from ic.ledare.layout.matching_rules import group_name, meets, natural
+from ic.ledare.pdk import check_estimates, estimates_pb2, pdk_pb2
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk import signoff as signoff_lib
 from ic.ledare.pdk.matching_estimates_listing import ESTIMATES
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.schematic import Block
-
-# The tolerances, from proposals/done/matching.md's measurements: each between
-# what the arrangements that do what its rule is for measure and what those
-# that don't measure.
-# Members whose nearest fingers are this far apart are joined: a default
-# that catches members drawn apart by mistake, not derived from a gradient.
-DISTANCE_NM = 20_000
-# Interdigitated (ABAB), the centroids are at most about a third of the
-# extent apart; side by side, half of it or more.
-INTERDIGITATION = 0.4
-# Two steps of both PDKs' 5 nm grid: the rows draw common centroids exactly.
-CENTROID_NM = 10
-# Of the group's mean squared distance from its centroid: a one-row ABBA's
-# members are 160 % apart, ABBA BAAB's and a quad's 0 %.
-DISPERSION = 0.05
-# The arrays measured have rows at most 4.03 um apart and fingers at most
-# 1.18 um; a quad with another row between its halves, 9.07 um.
-GAP_NM = 5_000
-# Of the members' mean: a ratioed mirror's 68 % moved its ratio by -5.8 %
-# in SKY130's models, 18 % by -0.65 %.
-DIFFUSION_LENGTHS = 0.02
-# One edge 10 um away, plus 2 % of the largest sum.
-WELL_EDGES = 0.01
-WELL_EDGES_OF_LARGEST = 0.02
-# Of the gate area.
-METAL = 0.01
-# A placed block's group, measured in its parent and in its cell by itself,
-# differs only by rounding, the cell being moved and turned, unless the
-# parent's shapes change it: by more than this, relative to the value.
-ROUNDING = 1e-9
-
-# The layers that are metal over a gate: SKY130's local interconnect, the
-# metals, and MIM capacitors' top plates.
-METALS = ("li", "m1", "m2", "m3", "m4", "m5", "capm")
-
-# A MIM capacitor's top plate, which "no MIM above" holds the gates from.
-MIM = "capm"
-
-# GF180MCU's G.MIM and G.MIMTM, the rule of `NO_MIM_ABOVE`.
-NO_MIM = "no MIM above"
-
-# GF180MCU's MP.9, the rule of `NON_MINIMUM_SIZE`.
-NON_MINIMUM = "non-minimum size"
-
-
-@dataclass(frozen=True)
-class Sizes:
-    """What the non-minimum size holds a matched group's fingers to: the
-    least width and length of each device class and polarity, by its name
-    and `Polarity`, from the descriptor, and the multiple of them that the
-    PDK's sign-off file states."""
-
-    multiple: float
-    least: Mapping[tuple[str, int], tuple[int, int]]
-
-    @staticmethod
-    def of(pdk: Pdk, answer: signoff_pb2.MatchedSizes) -> Sizes | None:
-        """`pdk`'s, by `answer`, its sign-off file's `matching.sizes`; None
-        where it doesn't state a multiple, so that the rule isn't held."""
-        if answer.WhichOneof("answer") != "least_multiple":
-            return None
-        least: dict[tuple[str, int], tuple[int, int]] = {}
-        for c in pdk.descriptor.device_classes:
-            for polarity, cell in (
-                (circuit_pb2.NMOS, c.nmos),
-                (circuit_pb2.PMOS, c.pmos),
-            ):
-                if cell.cell:
-                    least[c.name, polarity] = (
-                        cell.min_finger_width_nm,
-                        cell.min_length_nm,
-                    )
-        return Sizes(answer.least_multiple, least)
 
 
 def checked_sizes(pdk: Pdk) -> tuple[Sizes | None, list[check_estimates.Fill]]:
@@ -392,706 +336,74 @@ def _untested(
     ]
 
 
-def _unchecked(group: Group) -> str:
-    """Why `group`'s rules aren't measured; "" if they are."""
+# The kinds of device that the rules measure, by the circuit's kind: a
+# transistor's fingers, a resistor's strips and a capacitor's plates.
+_KINDS = {
+    "mosfet": "mosfet",
+    "pdk_resistor": "resistor",
+    "pdk_capacitor": "capacitor",
+}
+
+
+def _kind(group: Group) -> str:
+    """The kind of `group`'s members: "mosfet", "resistor", "capacitor",
+    or what else they are ("instance"), one kind, as validation holds a
+    group to (circuit/validate.py)."""
     devices = {d.name: d for d in group.module.netlist.devices}
     kinds = {
-        devices[m].WhichOneof("kind") if m in devices else "instance"
+        devices[m].WhichOneof("kind") or "" if m in devices else "instance"
         for m in group.members
     }
-    if kinds == {"mosfet"}:
+    return " and ".join(sorted(_KINDS.get(kind, kind) for kind in kinds))
+
+
+def _unchecked(group: Group, layout: pdk_pb2.LayoutRules | None = None) -> str:
+    """Why `group`'s rules aren't measured; "" if they are: a group of
+    instances, or of resistors of another conductor than the gate's, by
+    the PDK's `layout` of their cells, that asks for a rule that weighs a
+    channel's diffusion and wells (`matching_passives.unmeasured`)."""
+    kind = _kind(group)
+    if kind not in _KINDS.values():
+        return f"its members are {kind}s, which have no rules yet"
+    if kind != "resistor" or layout is None:
         return ""
-    what = {
-        "pdk_resistor": "resistors",
-        "pdk_capacitor": "capacitors",
-        "instance": "instances",
-    }
-    names = " and ".join(sorted(what.get(kind or "", kind or "?") for kind in kinds))
-    return f"its members are {names}, which have no rules yet"
+    devices = {d.name: d for d in group.module.netlist.devices}
+    cells = {devices[m].pdk_resistor.cell for m in group.members}
+    heads = {r.head for r in layout.resistors if r.cell in cells}
+    return passives.unmeasured(kind, heads, group.rules)
 
 
-def _dummy(m: circuit_pb2.Mosfet) -> bool:
-    """Whether `m` is a dummy: its source and drain on one net, so that it
-    conducts nothing, and its gate on its bulk, so that it is off."""
-    return m.s == m.d and m.g == m.b
-
-
-class _Measured:
-    """A cell, as the rules see it: its fingers, its metal and the names
-    of its blocks' nets in it."""
-
-    def __init__(self, cell: Cell, package: circuit_pb2.Package) -> None:
-        modules = {module.name: module for module in package.modules}
-        self.fingers = fingers_lib.fingers(cell, package)
-        self.by_device: dict[tuple[str, str], list[Finger]] = defaultdict(list)
-        for f in self.fingers:
-            self.by_device[(f.path, f.device)].append(f)
-        dummies = {
-            (module, name)
-            for module in {f.module for f in self.fingers}
-            for name, m in _mosfets(modules[module]).items()
-            if _dummy(m)
-        }
-        # The schematic's dummies and those that the cells report (the rows'
-        # at their ends), which compactness lets into an array.
-        self.dummies = {
-            (f.path, f.device)
-            for f in self.fingers
-            if f.dummy or (f.module, f.device) in dummies
-        }
-        # Each placed cell's nets as this cell names them: a block's ports
-        # by the nets they are connected to, its other nets by their path.
-        self.net = Nets(cell, package).net
-        self.metal: dict[str, list[Shape]] = defaultdict(list)
-        for path, shape in cell.flat():
-            if shape.layer in METALS:
-                self.metal[shape.layer].append(
-                    Shape(shape.layer, shape.rect, self.net(path, shape.net))
-                )
-
-
-def _mosfets(module: circuit_pb2.Module) -> dict[str, circuit_pb2.Mosfet]:
-    return {
-        d.name: d.mosfet
+def _passives(package: circuit_pb2.Package) -> bool:
+    """Whether any module of `package` has a PDK resistor or capacitor,
+    whose units a group's compactness counts as another device's."""
+    return any(
+        d.WhichOneof("kind") in ("pdk_resistor", "pdk_capacitor")
+        for module in package.modules
+        if module.HasField("netlist")
         for d in module.netlist.devices
-        if d.WhichOneof("kind") == "mosfet"
-    }
-
-
-# --- Measuring ---------------------------------------------------------------
-
-
-@dataclass(frozen=True)
-class _Member:
-    name: str
-    fingers: list[Finger]
-    # The nets of its terminals, as the measured cell names them.
-    own: frozenset[str]
-
-    @property
-    def area(self) -> int:
-        return sum(f.channel.area for f in self.fingers)
-
-    @property
-    def centroid(self) -> tuple[float, float]:
-        return _centroid(self.fingers)
-
-
-def _centre(f: Finger) -> tuple[float, float]:
-    c = f.channel
-    return (c.x0 + c.x1) / 2, (c.y0 + c.y1) / 2
-
-
-def _centroid(fingers: Sequence[Finger]) -> tuple[float, float]:
-    area = sum(f.channel.area for f in fingers)
-    return (
-        sum(_centre(f)[0] * f.channel.area for f in fingers) / area,
-        sum(_centre(f)[1] * f.channel.area for f in fingers) / area,
     )
-
-
-def _um(nm: float) -> str:
-    return f"{three_digits(nm / 1000)} um"
-
-
-def _of(counts: Sequence[tuple[int, str, int]]) -> str:
-    """Counts of members' fingers, (count, member, fingers) each: "2 of
-    M1's 6 fingers and 4 of M2's 6"."""
-    parts = [f"{n} of {name}'s {total}" for n, name, total in counts]
-    parts[0] += " finger" if counts[0][2] == 1 else " fingers"
-    return in_words(parts)
-
-
-# The quantities that a rule's verdict depends on, by name, each the worse
-# the larger it is: its value, or those that it is the largest of, such as
-# each layer's for the same metal. A parent's shapes add to a placed
-# block's shortfall if they make any of them larger.
-_Parts = dict[str, float]
-
-
-def _rule(
-    rule: str, value: float, limit: float, unit: str, passed: bool, detail: str
-) -> matching_report_pb2.MatchingRule:
-    return matching_report_pb2.MatchingRule(
-        rule=rule, value=value, limit=limit, unit=unit, passed=passed, detail=detail
-    )
-
-
-def _unit_devices(members: Sequence[_Member]) -> matching_report_pb2.MatchingRule:
-    sizes: dict[tuple[int, int], dict[str, int]] = defaultdict(lambda: defaultdict(int))
-    for m in members:
-        for f in m.fingers:
-            sizes[(f.width, f.length)][m.name] += 1
-
-    def size(key: tuple[int, int]) -> str:
-        return f"{three_digits(key[0] / 1000)} x {three_digits(key[1] / 1000)} um"
-
-    if len(sizes) == 1:
-        (key,) = sizes
-        return _rule("unit devices", 0, 0, "um", True, f"every finger {size(key)}")
-    value = max(
-        max(abs(a[0] - b[0]), abs(a[1] - b[1]))
-        for a, b in itertools.combinations(sizes, 2)
-    )
-    described = [
-        f"{size(key)} ({in_words([f'{n} of {name}' for name, n in counts.items()])})"
-        for key, counts in sorted(sizes.items(), reverse=True)
-    ]
-    detail = f"fingers of {len(sizes)} sizes, W x L: {'; '.join(described)}"
-    return _rule("unit devices", value / 1000, 0, "um", False, detail)
-
-
-def _gate_direction(members: Sequence[_Member]) -> matching_report_pb2.MatchingRule:
-    counts: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
-    for m in members:
-        for f in m.fingers:
-            counts[f.direction][m.name] += 1
-    if len(counts) == 1:
-        (direction,) = counts
-        return _rule("gate direction", 0, 0, "", True, f"every gate along {direction}")
-    # The value is the number of fingers whose gates run the less usual way.
-    fewer = min(sum(c.values()) for c in counts.values())
-    described = [
-        f"along {d}: {in_words([f'{n} of {name}' for name, n in c.items()])}"
-        for d, c in sorted(counts.items(), reverse=True)
-    ]
-    return _rule("gate direction", fewer, 0, "", False, f"gates {'; '.join(described)}")
-
-
-def _distance(members: Sequence[_Member]) -> matching_report_pb2.MatchingRule:
-    gaps = {
-        (a.name, b.name): min(
-            fa.channel.distance(fb.channel) for fa in a.fingers for fb in b.fingers
-        )
-        for a, b in itertools.combinations(members, 2)
-    }
-    joined = {members[0].name}
-    link, linked = 0.0, ("", "")
-    while len(joined) < len(members):
-        gap, a, b = min(
-            (g, a, b) for (a, b), g in gaps.items() if (a in joined) != (b in joined)
-        )
-        if gap >= link:
-            link, linked = gap, (a, b)
-        joined |= {a, b}
-    if len(members) == 2:
-        detail = f"their nearest fingers {_um(link)} apart"
-    else:
-        detail = (
-            f"linked by nearest fingers at most {_um(link)} apart "
-            f"({linked[0]} and {linked[1]})"
-        )
-    return _rule(
-        "distance", link / 1000, DISTANCE_NM / 1000, "um", link <= DISTANCE_NM, detail
-    )
-
-
-def _current_direction(members: Sequence[_Member]) -> matching_report_pb2.MatchingRule:
-    along_x = all(f.direction == "x" for m in members for f in m.fingers)
-    side = "below" if along_x else "on the left"
-    fractions: dict[str, float] = {}
-    counts: list[tuple[int, str, int]] = []
-    for m in members:
-        # A finger whose source and drain are one net conducts nothing.
-        conducting = [f for f in m.fingers if f.source is not None]
-        if not conducting:
-            continue
-        on_first = sum(1 for f in conducting if f.source in ("left", "bottom"))
-        fractions[m.name] = on_first / len(conducting)
-        counts.append((on_first, m.name, len(conducting)))
-    spread = max(fractions.values()) - min(fractions.values()) if fractions else 0.0
-    if counts:
-        detail = f"sources {side}: {_of(counts)}, {three_digits(spread * 100)} % apart"
-    else:
-        detail = "every member's source and drain are one net"
-    return _rule("current direction", spread * 100, 0, "%", spread < 1e-9, detail)
-
-
-def _apart(members: Sequence[_Member]) -> tuple[float, float]:
-    """The largest distance between two members' centroids along x and
-    along y, nm."""
-    cs = [m.centroid for m in members]
-    return (
-        max(c[0] for c in cs) - min(c[0] for c in cs),
-        max(c[1] for c in cs) - min(c[1] for c in cs),
-    )
-
-
-def _interdigitation(members: Sequence[_Member]) -> matching_report_pb2.MatchingRule:
-    every = [f for m in members for f in m.fingers]
-    xs = [_centre(f)[0] for f in every]
-    ys = [_centre(f)[1] for f in every]
-    extent = (max(xs) - min(xs), max(ys) - min(ys))
-    apart = _apart(members)
-    # Centroids within the common centroid's tolerance coincide.
-    fractions = [
-        0.0 if apart[k] <= CENTROID_NM or extent[k] == 0 else apart[k] / extent[k]
-        for k in range(2)
-    ]
-    k = 0 if fractions[0] >= fractions[1] else 1
-    axis = "xy"[k]
-    if fractions[k] == 0:
-        detail = "centroids within 10 nm of each other"
-    else:
-        detail = (
-            f"centroids {_um(apart[k])} apart along {axis}, "
-            f"{fractions[k]:.2f} of the group's extent there ({_um(extent[k])})"
-        )
-    value = fractions[k]
-    return _rule(
-        "interdigitation", value, INTERDIGITATION, "", value <= INTERDIGITATION, detail
-    )
-
-
-def _beside(f: Finger, others: Sequence[Finger]) -> tuple[bool, bool]:
-    """Whether a gate of `others` is beside `f` on each side, in its run
-    of diffusion: left and right of a gate along y, below and above one
-    along x."""
-    run, c = f.diffusion, f.channel
-    before = after = False
-    for g in others:
-        if g is f or g.direction != f.direction:
-            continue
-        o = g.channel
-        if f.direction == "y":
-            if not (
-                o.y0 < run.y1 and o.y1 > run.y0 and o.x0 >= run.x0 and o.x1 <= run.x1
-            ):
-                continue
-            before = before or o.x1 <= c.x0
-            after = after or o.x0 >= c.x1
-        else:
-            if not (
-                o.x0 < run.x1 and o.x1 > run.x0 and o.y0 >= run.y0 and o.y1 <= run.y1
-            ):
-                continue
-            before = before or o.y1 <= c.y0
-            after = after or o.y0 >= c.y1
-    return before, after
-
-
-def _dummies(
-    members: Sequence[_Member], measured: _Measured
-) -> matching_report_pb2.MatchingRule:
-    # A gate in a member's run of diffusion is in the runs' bounding box.
-    box = Rect.bounding(f.diffusion for m in members for f in m.fingers)
-    near = [f for f in measured.fingers if f.channel.overlaps(box)]
-    ends: dict[str, int] = {}
-    for m in members:
-        ends[m.name] = sum(1 for f in m.fingers if not all(_beside(f, near)))
-    count = sum(ends.values())
-    if count == 0:
-        detail = "a gate beside every finger on both sides"
-    else:
-        detail = "at a diffusion's end: " + _of(
-            [(ends[m.name], m.name, len(m.fingers)) for m in members if ends[m.name]]
-        )
-    return _rule("dummies", count, 0, "", count == 0, detail)
-
-
-def _lod(f: Finger) -> float:
-    """BSIM4's 1/(SA + L/2) + 1/(SB + L/2), in 1/um."""
-    half = f.length / 2
-    return 1000 / (f.sa + half) + 1000 / (f.sb + half)
-
-
-def _diffusion_lengths(members: Sequence[_Member]) -> matching_report_pb2.MatchingRule:
-    means = {m.name: sum(_lod(f) for f in m.fingers) / len(m.fingers) for m in members}
-    values = list(means.values())
-    spread = (max(values) - min(values)) / (sum(values) / len(values))
-    detail = (
-        "1/(SA + L/2) + 1/(SB + L/2): "
-        + in_words([f"{name} {three_digits(v)}" for name, v in means.items()])
-        + f" per um, {three_digits(spread * 100)} % apart"
-    )
-    return _rule(
-        "same diffusion lengths",
-        spread * 100,
-        DIFFUSION_LENGTHS * 100,
-        "%",
-        spread <= DIFFUSION_LENGTHS,
-        detail,
-    )
-
-
-def _clip(rect: Rect, to: Rect) -> Rect | None:
-    x0, y0 = max(rect.x0, to.x0), max(rect.y0, to.y0)
-    x1, y1 = min(rect.x1, to.x1), min(rect.y1, to.y1)
-    if x0 >= x1 or y0 >= y1:
-        return None
-    return Rect(x0, y0, x1, y1)
-
-
-def _covered(member: _Member, shapes: Sequence[Shape]) -> float:
-    """The fraction of `member`'s gate area under `shapes`."""
-    area = 0
-    for f in member.fingers:
-        clipped = [c for s in shapes if (c := _clip(s.rect, f.channel)) is not None]
-        area += union_area(clipped)
-    return area / member.area
-
-
-def _metal_over(
-    members: Sequence[_Member], measured: _Measured
-) -> dict[str, list[Shape]]:
-    """The metal over the members' array, by layer."""
-    box = Rect.bounding(f.channel for m in members for f in m.fingers)
-    return {
-        layer: [s for s in shapes if s.rect.overlaps(box)]
-        for layer, shapes in measured.metal.items()
-    }
-
-
-def _same_metal(
-    members: Sequence[_Member], metal: Mapping[str, Sequence[Shape]]
-) -> tuple[matching_report_pb2.MatchingRule, _Parts]:
-    """The rule, and how far apart the members' fractions are on each
-    layer."""
-    # The layer whose fractions differ most, or of those that differ alike,
-    # the one that covers the most.
-    worst, layer_of, fractions = (-1.0, -1.0), "", {}
-    spreads: _Parts = {}
-    for layer in METALS:
-        over = {m.name: _covered(m, metal.get(layer, [])) for m in members}
-        key = (max(over.values()) - min(over.values()), max(over.values()))
-        spreads[layer] = key[0] * 100
-        if key > worst:
-            worst, layer_of, fractions = key, layer, over
-    spread, most = worst
-    if most == 0:
-        rule = _rule("same metal", 0, METAL * 100, "%", True, "no metal over the gates")
-        return rule, spreads
-    ranked = sorted(fractions.items(), key=lambda item: -item[1])
-    parts = [f"{three_digits(v * 100)} % of {name}'s" for name, v in ranked]
-    parts[0] += " gate area"
-    detail = f"{layer_of} over {in_words(parts)}"
-    rule = _rule(
-        "same metal", spread * 100, METAL * 100, "%", spread <= METAL + 1e-12, detail
-    )
-    return rule, spreads
-
-
-def _no_mim(
-    members: Sequence[_Member], metal: Mapping[str, Sequence[Shape]]
-) -> tuple[matching_report_pb2.MatchingRule, _Parts]:
-    """The rule, and the percentage of each member's gate area under a MIM
-    capacitor's top plate."""
-    under = {m.name: _covered(m, metal.get(MIM, [])) for m in members}
-    worst = max(under.values())
-    if worst == 0:
-        detail = "no MIM over the gates"
-    else:
-        ranked = sorted(under.items(), key=lambda item: -item[1])
-        parts = [f"{three_digits(v * 100)} % of {name}'s" for name, v in ranked if v]
-        parts[0] += " gate area"
-        detail = f"a MIM's top plate ({MIM}) over {in_words(parts)}"
-    rule = _rule(NO_MIM, worst * 100, 0, "%", worst == 0, detail)
-    return rule, {name: fraction * 100 for name, fraction in under.items()}
-
-
-def _non_minimum(
-    members: Sequence[_Member],
-    mosfets: Mapping[str, circuit_pb2.Mosfet],
-    sizes: Sizes,
-) -> matching_report_pb2.MatchingRule:
-    """The rule: every finger's width and length against the multiple of
-    its class's least; its value the least ratio of a finger's to its
-    class's least, which must reach the multiple."""
-    worst: tuple[float, str, str, int, int] | None = None
-    short: dict[str, tuple[float, str, int, int]] = {}
-    for m in members:
-        mosfet = mosfets[m.name]
-        least_w, least_l = sizes.least[mosfet.device_class, mosfet.polarity]
-        for f in m.fingers:
-            for what, size, least in (
-                ("L", f.length, least_l),
-                ("W", f.width, least_w),
-            ):
-                ratio = size / least
-                if worst is None or ratio < worst[0]:
-                    worst = (ratio, m.name, what, size, least)
-                if ratio < sizes.multiple and (
-                    m.name not in short or ratio < short[m.name][0]
-                ):
-                    short[m.name] = (ratio, what, size, least)
-    assert worst is not None
-    ratio, name, what, size, least = worst
-    if not short:
-        detail = (
-            f"every finger's L and W at least {sizes.multiple:g} times its "
-            f"class's least: the nearest, {name}'s {what} {_um(size)}, "
-            f"{ratio:.2f} times {_um(least)}"
-        )
-    else:
-        alike: dict[tuple[float, str, int, int], list[str]] = defaultdict(list)
-        for name, shortest in sorted(short.items(), key=lambda item: natural(item[0])):
-            alike[shortest].append(name)
-        parts = [
-            f"the {what} of {in_words(names)}, {_um(size)}, {r:.2f} times the "
-            f"least, {_um(lst)}"
-            for (r, what, size, lst), names in alike.items()
-        ]
-        detail = f"{'; '.join(parts)}: below {sizes.multiple:g} times"
-    return _rule(NON_MINIMUM, ratio, sizes.multiple, "", not short, detail)
-
-
-def _common_centroid(members: Sequence[_Member]) -> matching_report_pb2.MatchingRule:
-    apart = _apart(members)
-    k = 0 if apart[0] >= apart[1] else 1
-    detail = f"centroids {_um(apart[k])} apart along {'xy'[k]}"
-    return _rule(
-        "common centroid",
-        apart[k] / 1000,
-        CENTROID_NM / 1000,
-        "um",
-        apart[k] <= CENTROID_NM,
-        detail,
-    )
-
-
-def _dispersion(members: Sequence[_Member]) -> matching_report_pb2.MatchingRule:
-    every = [f for m in members for f in m.fingers]
-    gx, gy = _centroid(every)
-    total = sum(f.channel.area for f in every)
-    scale = (
-        sum(
-            ((_centre(f)[0] - gx) ** 2 + (_centre(f)[1] - gy) ** 2) * f.channel.area
-            for f in every
-        )
-        / total
-    )
-    moments: dict[str, tuple[float, float]] = {}
-    for m in members:
-        moments[m.name] = (
-            sum((_centre(f)[0] - gx) ** 2 * f.channel.area for f in m.fingers) / m.area,
-            sum((_centre(f)[1] - gy) ** 2 * f.channel.area for f in m.fingers) / m.area,
-        )
-    spreads = [
-        max(v[k] for v in moments.values()) - min(v[k] for v in moments.values())
-        for k in range(2)
-    ]
-    k = 0 if spreads[0] >= spreads[1] else 1
-    value = spreads[k] / scale if scale > 0 else 0.0
-    axis = "xy"[k]
-    detail = (
-        f"second moments along {axis}: "
-        + in_words(
-            [f"{name} {three_digits(v[k] / 1e6)}" for name, v in moments.items()]
-        )
-        + f" um^2, {three_digits(value * 100)} % of the group's mean squared distance "
-        f"from its centroid ({three_digits(scale / 1e6)} um^2)"
-    )
-    return _rule(
-        "dispersion", value * 100, DISPERSION * 100, "%", value <= DISPERSION, detail
-    )
-
-
-def _compactness(
-    group: Group,
-    path: str,
-    members: Sequence[_Member],
-    measured: _Measured,
-    related: frozenset[str],
-) -> tuple[matching_report_pb2.MatchingRule, _Parts]:
-    """The rule, and its widest gap and how many other devices have
-    fingers in the group's array."""
-    box = Rect.bounding(f.channel for m in members for f in m.fingers)
-
-    def inside(f: Finger) -> bool:
-        x, y = _centre(f)
-        return box.x0 <= x <= box.x1 and box.y0 <= y <= box.y1
-
-    allowed = set(group.members) | related
-    others = sorted(
-        {
-            f.name
-            for f in measured.fingers
-            if inside(f)
-            and not (f.path == path and f.device in allowed)
-            and (f.path, f.device) not in measured.dummies
-        }
-    )
-    # The rows of the array, each the fingers of one direction and one
-    # extent across it, and their positions along it.
-    rows: dict[tuple[str, int, int], list[tuple[int, int]]] = defaultdict(list)
-    for f in measured.fingers:
-        if f.path == path and f.device in allowed and inside(f):
-            c = f.channel
-            if f.direction == "y":
-                rows[("y", c.y0, c.y1)].append((c.x0, c.x1))
-            else:
-                rows[("x", c.x0, c.x1)].append((c.y0, c.y1))
-    in_row = 0
-    for spans in rows.values():
-        spans.sort()
-        in_row = max([in_row, *(b[0] - a[1] for a, b in itertools.pairwise(spans))])
-    between = 0
-    for direction in ("x", "y"):
-        keys = sorted((k[1], k[2]) for k in rows if k[0] == direction)
-        between = max([between, *(b[0] - a[1] for a, b in itertools.pairwise(keys))])
-    gap = max(in_row, between)
-    passed = not others and gap <= GAP_NM
-    widest = f"its widest gaps {_um(in_row)} in a row and {_um(between)} between rows"
-    if others:
-        what = in_words(others)
-        detail = f"{what}'s fingers in the group's array; {widest}"
-    else:
-        detail = f"nothing else in the group's array; {widest}"
-    rule = _rule("compactness", gap / 1000, GAP_NM / 1000, "um", passed, detail)
-    return rule, {"gap": gap / 1000, "others": len(others)}
-
-
-def _well_sum(f: Finger) -> float:
-    """The mean over `f`'s channel (5 x 5 points) of the sum over the
-    n-wells' edges within reach of (1 um / d)^2, d the distance from the
-    point to the edge."""
-    c = f.channel
-    total = 0.0
-    for i in range(5):
-        for j in range(5):
-            px = c.x0 + (i + 0.5) * c.width / 5
-            py = c.y0 + (j + 0.5) * c.height / 5
-            for e in f.wells:
-                d = math.hypot(
-                    px - min(max(px, e.x0), e.x1), py - min(max(py, e.y0), e.y1)
-                )
-                if d < fingers_lib.WELL_REACH_NM:
-                    total += (1000 / max(d, 1.0)) ** 2
-    return total / 25
-
-
-def _well_edges(members: Sequence[_Member]) -> matching_report_pb2.MatchingRule:
-    sums = {
-        m.name: sum(_well_sum(f) for f in m.fingers) / len(m.fingers) for m in members
-    }
-    largest = max(sums.values())
-    spread = largest - min(sums.values())
-    limit = WELL_EDGES + WELL_EDGES_OF_LARGEST * largest
-    if largest == 0:
-        detail = "no n-well edge within 20 um of the gates"
-    else:
-        detail = "sums over the n-wells' edges of (1 um / d)^2: " + in_words(
-            [f"{name} {three_digits(v)}" for name, v in sums.items()]
-        )
-    return _rule("same well edges", spread, limit, "", spread <= limit, detail)
-
-
-def _unrelated_metal(
-    members: Sequence[_Member], metal: Mapping[str, Sequence[Shape]]
-) -> tuple[matching_report_pb2.MatchingRule, _Parts]:
-    """The rule, and the percentage of each member's gate area under other
-    nets' metal."""
-    fractions: dict[str, float] = {}
-    for m in members:
-        foreign = [s for shapes in metal.values() for s in shapes if s.net not in m.own]
-        fractions[m.name] = _covered(m, foreign)
-    worst = max(fractions.values())
-    if worst == 0:
-        detail = "no other nets' metal over the gates"
-    else:
-        # Each member that has any, the most first, with the nets over it:
-        # a pair's halves under different nets couple to them unalike.
-        parts = []
-        for m in sorted(members, key=lambda m: -fractions[m.name]):
-            if fractions[m.name] == 0:
-                continue
-            nets: dict[str, set[str]] = defaultdict(set)
-            for layer in METALS:
-                for s in metal.get(layer, []):
-                    if s.net not in m.own and any(
-                        s.rect.overlaps(f.channel) for f in m.fingers
-                    ):
-                        nets[layer].add(s.net or "no net")
-            under = in_words(
-                [f"{layer} of {in_words(sorted(n))}" for layer, n in nets.items()]
-            )
-            area = "" if parts else " gate area"
-            share = three_digits(fractions[m.name] * 100)
-            parts.append(f"{share} % of {m.name}'s{area} under {under}")
-        # The parts have lists of their own, so a comma before the last.
-        detail = ", ".join(parts[:-1]) + ", and " + parts[-1] if parts[1:] else parts[0]
-    rule = _rule(
-        "no unrelated metal",
-        worst * 100,
-        METAL * 100,
-        "%",
-        worst <= METAL + 1e-12,
-        detail,
-    )
-    return rule, {name: fraction * 100 for name, fraction in fractions.items()}
 
 
 def _measure(
-    measured: _Measured,
+    measured: Measured,
     path: str,
     group: Group,
     rules: Sequence[str],
     related: frozenset[str],
-    sizes: Sizes | None = None,
-) -> tuple[dict[str, matching_report_pb2.MatchingRule], dict[str, _Parts]]:
-    """`rules` of `group` of the cell placed at `path` in `measured`, and
-    the quantities that each one's verdict depends on; the non-minimum size
-    by `sizes`, which a group that asks for it has."""
-    mosfets = _mosfets(group.module)
-    members = [
-        _Member(
-            name,
-            measured.by_device[(path, name)],
-            frozenset(
-                measured.net(path, net)
-                for net in (
-                    mosfets[name].d,
-                    mosfets[name].g,
-                    mosfets[name].s,
-                    mosfets[name].b,
-                )
-            ),
+    sizes: Sizes | None,
+) -> tuple[dict[str, matching_report_pb2.MatchingRule], dict[str, Parts]]:
+    """`rules` of `group`, measured where the cell placed at `path` in
+    `measured` holds it, by its kind's measures: a group of transistors'
+    (matching_measures.py), or of resistors' or capacitors'
+    (matching_passives.py)."""
+    kind = _kind(group)
+    if kind == "resistor" or kind == "capacitor":
+        return passives.measure(
+            measured, path, group.module, group.members, kind, rules, related, sizes
         )
-        for name in group.members
-    ]
-    metal = (
-        _metal_over(members, measured)
-        if {"same metal", NO_MIM, "no unrelated metal"} & set(rules)
-        else {}
+    return measures.measure(
+        measured, path, group.module, group.members, rules, related, sizes
     )
-    out: dict[str, matching_report_pb2.MatchingRule] = {}
-    parts: dict[str, _Parts] = {}
-    for rule in rules:
-        if rule == "unit devices":
-            out[rule] = _unit_devices(members)
-        elif rule == "gate direction":
-            out[rule] = _gate_direction(members)
-        elif rule == "distance":
-            out[rule] = _distance(members)
-        elif rule == "current direction":
-            out[rule] = _current_direction(members)
-        elif rule == "interdigitation":
-            out[rule] = _interdigitation(members)
-        elif rule == "dummies":
-            out[rule] = _dummies(members, measured)
-        elif rule == "same diffusion lengths":
-            out[rule] = _diffusion_lengths(members)
-        elif rule == "same metal":
-            out[rule], parts[rule] = _same_metal(members, metal)
-        elif rule == NO_MIM:
-            out[rule], parts[rule] = _no_mim(members, metal)
-        elif rule == NON_MINIMUM:
-            assert sizes is not None
-            out[rule] = _non_minimum(members, mosfets, sizes)
-        elif rule == "common centroid":
-            out[rule] = _common_centroid(members)
-        elif rule == "dispersion":
-            out[rule] = _dispersion(members)
-        elif rule == "compactness":
-            out[rule], parts[rule] = _compactness(
-                group, path, members, measured, related
-            )
-        elif rule == "same well edges":
-            out[rule] = _well_edges(members)
-        elif rule == "no unrelated metal":
-            out[rule], parts[rule] = _unrelated_metal(members, metal)
-        parts.setdefault(rule, {"value": out[rule].value})
-    return out, parts
 
 
 def _related(group: Group, every: Sequence[Group]) -> frozenset[str]:
@@ -1127,6 +439,7 @@ def report(
     foreign: Mapping[str, str] | None = None,
     sizes: Sizes | None = None,
     estimated: Sequence[check_estimates.Fill] = (),
+    layout: pdk_pb2.LayoutRules | None = None,
 ) -> matching_report_pb2.MatchingReport:
     """How well finished `cell` meets the levels of its module's matched
     groups and those of the blocks placed in it; `package` has the
@@ -1143,10 +456,15 @@ def report(
     states no multiple and a group's rule of it isn't measured or
     reported. `estimated` are Ledare's estimates that `sizes` rests on
     (`checked_sizes`), which the report names with how many groups each
-    held."""
+    held. `layout` is the PDK's layout rules, which say how it draws its
+    resistors and capacitors, whose units passive_units.py recognises; by
+    default `pdk`'s descriptor's, where the circuit has some and a group is
+    checked."""
     out = matching_report_pb2.MatchingReport(cell=cell.name, pdk=pdk)
     every = groups(cell, package)
-    checked = [g for g in every if not _unchecked(g)]
+    if layout is None and every and _passives(package):
+        layout = pdk_lib.load(pdk).descriptor.layout
+    checked = [g for g in every if not _unchecked(g, layout)]
     children = {instance.name: instance.cell for instance in cell.instances}
     drawn = {c.fingerprint() for c in tested}
     if foreign:
@@ -1159,13 +477,17 @@ def report(
         for head in {g.path.partition("/")[0] for g in checked if g.path}
         if children[head].fingerprint() in drawn
     }
-    measured: dict[str, _Measured] = {}
+    # The passives' units are recognised where a group is checked and the
+    # circuit has passives: a group of them is measured by them, and a
+    # group's compactness counts them as other devices.
+    recognised = layout if checked and _passives(package) else None
+    measured: dict[str, Measured] = {}
     try:
         if checked:
-            measured[""] = _Measured(cell, package)
+            measured[""] = Measured(cell, package, recognised)
         for head in own:
-            measured[head] = _Measured(children[head], package)
-    except fingers_lib.FingerError as error:
+            measured[head] = Measured(children[head], package, recognised)
+    except (fingers_lib.FingerError, passive_units.UnitError) as error:
         out.error = str(error)
         return out
     for group in every:
@@ -1173,7 +495,7 @@ def report(
             name=group.name,
             module=group.module.name,
             level=group.level,
-            unchecked=_unchecked(group),
+            unchecked=_unchecked(group, layout),
         )
         if entry.unchecked:
             continue
@@ -1211,7 +533,7 @@ def report(
     return out
 
 
-def _adds(here: _Parts, alone: _Parts) -> bool:
+def _adds(here: Parts, alone: Parts) -> bool:
     """Whether a placed block's group falls further short of a rule where
     it is placed (`here`) than in the cell that holds it by itself
     (`alone`): whether any quantity that the rule's verdict depends on is
@@ -1311,6 +633,7 @@ def measure(args: argparse.Namespace) -> matching_report_pb2.MatchingReport:
         pdk.name,
         sizes=sizes,
         estimated=estimated,
+        layout=pdk.descriptor.layout,
         tested=tested_cells(args.tested, cell, pdk, Path),
         foreign=foreign_modules(
             schematic, [child_lib.other(entry) for entry in args.other]

@@ -37,6 +37,7 @@ py_library(
         "//ic/ledare/layout:fingers",
         "//ic/ledare/layout:names",
         "//ic/ledare/layout:operating_point",
+        "//ic/ledare/layout:passive_shapes",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:check_estimates",
         "//ic/ledare/pdk:estimate_part_py_pb2",

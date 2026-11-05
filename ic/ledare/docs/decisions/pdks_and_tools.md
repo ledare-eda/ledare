@@ -756,13 +756,16 @@ its rules are a die's, ..."). gf180mcuD leaves out its deck's density
 rules, which `decks=all,-density` drops, as a die's, which fill brings up
 to their coverage and a block alone can't be held to; and says how far the
 matching rules hold its matched-pair guidelines (10.6.2), its sign-off
-file's comment naming the rule that holds each: MP.3, MP.7 and MP.8, which
-state no threshold, to tolerances of Ledare's own; MP.6 and MP.10 in part
-(no rule compares wires' widths and lengths; no unrelated metal holds
-other nets' metal over the gates, at precise, but not poly or diffusion,
-nor what lies under them); MP.9, matched sizes 2 or 3 times the least,
-the matching test holds from moderate up, at gf180mcuD's `matching`
-answer, below. sky130A leaves out its density rules, which neither of its
+file's comment naming the rule that holds each: MP.3, MP.4, MP.7 and
+MP.8, which state no threshold, to tolerances of Ledare's own, the reach
+of a strip's or a plate's dummies among them; MP.6, MP.10 and MP.12
+in part (no rule compares wires' widths and lengths; no unrelated metal
+holds other nets' metal over the gates, strips and plates, at precise,
+but not poly or diffusion, nor what lies under them; the symmetry test
+compares the drops and coupling of no group of resistors or capacitors);
+MP.9, matched sizes 2 or 3 times the least, the matching test holds from
+moderate up, at gf180mcuD's `matching` answer, below. sky130A leaves out
+its density rules, which neither of its
 decks as run checks (sky130A_mr.drc has none; the PDK's
 met_min_ca_density.lydrc and Magic's `density` style, which do, aren't
 run). The sign-off file is a dependency of every program that reads a
@@ -786,9 +789,10 @@ and a loader more a PDK for a few reasons, which change about as rarely as
 the answers beside them).
 
 **A PDK's matched sizes are a multiple of each device class's least L and
-W, which the matching test holds every finger of a matched group's members
-to from moderate up: GF180MCU's MP.9, 2, a guideline; SKY130's unchecked
-(decided by the user, 2026-10-30).** `Signoff.matching` (`MatchingFigures`)
+W, which the matching test holds every finger, strip and plate of a
+matched group's members to from moderate up: GF180MCU's MP.9, 2, a
+guideline; SKY130's unchecked (decided by the user, 2026-10-30).**
+`Signoff.matching` (`MatchingFigures`)
 holds what the matching test reads of a PDK's sources, beside its own
 rules: no hazard, as `left_out` isn't, as the matching test, not the
 sign-off checks, holds it and the matching line of the sign-off table
@@ -799,9 +803,15 @@ Minimum device dimensions (L and W) used for matched pair shall be 2 or 3X
 to the minimum design rules in that technology for those devices", a
 guideline that its deck doesn't code, so `guideline` is set; the least L
 and W are the descriptor's (`MosfetCell.min_length_nm`,
-`min_finger_width_nm`), its DRC's least, so the answer states the multiple
-alone. sky130A answers it unchecked: SkyWater publishes no matched-pair
-size guideline; Ledare estimates it apart by MP.9's 2
+`min_finger_width_nm`; a resistor's or capacitor's class's `min_width_nm`
+and `min_length_nm`), its DRC's least, so the answer states the multiple
+alone, which MP.9 asks of every matched device's L and W
+(verification.md, "A group of resistors or of capacitors is measured by
+the same rules, ..."), the width of a class of one width too: sky130A's
+poly_high is the one of SKY130's five res_high_po widths, 0.35 um, that
+the descriptor offers, so a strip there falls short, where another class
+would widen it. sky130A answers it unchecked: SkyWater publishes no
+matched-pair size guideline; Ledare estimates it apart by MP.9's 2
 (`estimated_matched_sizes`, "Estimates", below), which the test holds
 there, named as Ledare's rough estimate (verification.md, "A matched group
 from moderate up asks for non-minimum sizes, ..."). `DescriptorTest`

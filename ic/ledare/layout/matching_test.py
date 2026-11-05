@@ -20,6 +20,7 @@ from ic.ledare.child import Other
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import (
     matching,
+    matching_measures,
     matching_reading,
     matching_rules,
     reading,
@@ -618,26 +619,28 @@ class ShapesTest(unittest.TestCase):
 
         def with_plate(x: int) -> dict[str, verification_pb2.MatchingRule]:
             cell = _two(block)
-            cell.add(matching.MIM, Rect(x, -1000, x + 5000, 2000), "c")
+            cell.add(matching_measures.MIM, Rect(x, -1000, x + 5000, 2000), "c")
             return _shapes_rules(block, cell)
 
         # Both channels, from x = 0.6 to 1.1 um and from 3.3 to 3.8 um.
         over = with_plate(0)
         self.assertTrue(over["same metal"].passed)
-        self.assertFalse(over[matching.NO_MIM].passed)
-        self.assertEqual(over[matching.NO_MIM].value, 100)
+        self.assertFalse(over[matching_measures.NO_MIM].passed)
+        self.assertEqual(over[matching_measures.NO_MIM].value, 100)
         self.assertEqual(
-            over[matching.NO_MIM].detail,
+            over[matching_measures.NO_MIM].detail,
             "a MIM's top plate (capm) over 100 % of MA's gate area and 100 % of MB's",
         )
         beside = with_plate(5000)
-        self.assertTrue(beside[matching.NO_MIM].passed)
-        self.assertEqual(beside[matching.NO_MIM].detail, "no MIM over the gates")
+        self.assertTrue(beside[matching_measures.NO_MIM].passed)
+        self.assertEqual(
+            beside[matching_measures.NO_MIM].detail, "no MIM over the gates"
+        )
         group = next(
             c.match for c in block.module.netlist.intents if c.HasField("match")
         )
         group.geometry.remove(circuit_pb2.MatchGroup.NO_MIM_ABOVE)
-        self.assertNotIn(matching.NO_MIM, with_plate(0))
+        self.assertNotIn(matching_measures.NO_MIM, with_plate(0))
         self.assertIn("same metal", with_plate(0))
 
     def test_non_minimum_size(self) -> None:
@@ -695,6 +698,65 @@ class ShapesTest(unittest.TestCase):
             verification_pb2.MatchingRule(rule=matching.NON_MINIMUM, passed=False),
         ]
         self.assertEqual(matching._meets(short, "moderate"), "minimal")
+
+    def test_a_strip_or_a_plate_in_the_array(self) -> None:
+        """A resistor's strip, or a MIM's plate, between a pair's fingers is
+        another device in its array, as MP.11 asks of every device."""
+        core = self.pdk.device_class("core")
+        poly = self.pdk.resistor_class("poly_high").resistor(l=units.um(2))
+        mim = self.pdk.capacitor_class("mim").capacitor(w=units.um(6), l=units.um(6))
+        for part, drawn_with, noun in (
+            (poly, self._strip, "strips"),
+            (mim, self._plate, "plates"),
+        ):
+            netlist = Netlist()
+            for name, d in (("MA", "a"), ("MB", "b")):
+                netlist.add(name, core.nmos(w=1000, l=500), d=d, g="g", s="s", b="vss")
+            netlist.add(
+                "X",
+                part,
+                **(
+                    {"a": "s", "b": "x", "body": "vss"}
+                    if part is poly
+                    else {"a": "s", "b": "x"}
+                ),
+            )
+            netlist.add_intents(*precise_match(("MA", "MB")))
+            block = netlist.build(
+                "between",
+                [
+                    inout("a"),
+                    inout("b"),
+                    inp("g"),
+                    inout("s"),
+                    inout("x"),
+                    ground("vss"),
+                ],
+            )
+            cell = Cell(block.name)
+            _along_y(cell, 0, "s", "g", "a")
+            _along_y(cell, 20000, "b", "g", "s")
+            drawn_with(cell, 9000)
+            with self.subTest(noun=noun):
+                rule = _shapes_rules(block, cell)["compactness"]
+                self.assertFalse(rule.passed)
+                self.assertTrue(
+                    rule.detail.startswith(f"X's {noun} in the group's array"),
+                    rule.detail,
+                )
+
+    @staticmethod
+    def _strip(cell: Cell, x: int) -> None:
+        """A strip of X, from s to x, its body 1 um wide at `x`."""
+        cell.add("resistor", Rect(x, -500, x + 1000, 1500))
+        cell.add("poly", Rect(x, -1500, x + 1000, -500), "x")
+        cell.add("poly", Rect(x, 1500, x + 1000, 2500), "s")
+
+    @staticmethod
+    def _plate(cell: Cell, x: int) -> None:
+        """A top plate of X, of s, over a bottom plate of x, at `x`."""
+        cell.add("capm", Rect(x, -2500, x + 6000, 3500), "s")
+        cell.add("m4", Rect(x - 600, -3100, x + 6600, 4100), "x")
 
     def test_well_edges(self) -> None:
         """A PMOS pair in an n-well, one member near its edge and the other
@@ -1585,39 +1647,56 @@ class ReportTest(unittest.TestCase):
             )
 
     def test_unchecked(self) -> None:
-        """Groups of resistors have no rules yet: they are listed, and
+        """Groups of instances have no rules yet: they are listed, and
         known_violations can't name them."""
-        unit = self.pdk.resistor_class("poly_high").resistor(l=units.um(5))
+        child = _shapes_pair(self.pdk)
         netlist = Netlist()
-        netlist.add("R1", unit, a="a", b="m", body="vss")
-        netlist.add("R2", unit, a="m", b="b", body="vss")
-        netlist.add_intents(
-            *moderate_match(
-                (
-                    "R1",
-                    "R2",
-                )
-            )
-        )
-        block = netlist.build("divider", [inout("a"), inout("b"), ground("vss")])
+        for name in ("X1", "X2"):
+            netlist.add(name, child, a="a", b="b", g="g", s="s", vss="vss")
+        netlist.add_intents(*moderate_match(("X1", "X2")))
+        block = netlist.build("twins", [inout(net) for net in netlist.nets])
         cell = Cell(block.name)
         cell.freeze()
         report = _report(
-            cell, block.package, "gf180mcuD", {"R1/R2": {"dummies": "why"}}
+            cell, block.package, "gf180mcuD", {"X1/X2": {"dummies": "why"}}
         )
         self.assertEqual(
             matching_reading.summary(report),
             f"Matching of {block.name} on gf180mcuD: no group is checked\n"
-            "  R1/R2 (moderate): not checked: its members are resistors, which "
+            "  X1/X2 (moderate): not checked: its members are instances, which "
             "have no rules\n"
             "    yet",
         )
         self.assertEqual(
             matching_reading.problems(report),
             [
-                "known_violations lists R1/R2: dummies for matching, but R1/R2 isn't "
-                "checked: its members are resistors, which have no rules yet"
+                "known_violations lists X1/X2: dummies for matching, but X1/X2 isn't "
+                "checked: its members are instances, which have no rules yet"
             ],
+        )
+
+    def test_unrecognised_passives(self) -> None:
+        """A layout whose strips aren't the schematic's resistors can't be
+        measured: the report says why, and so does its summary."""
+        unit = self.pdk.resistor_class("poly_high").resistor(l=units.um(5))
+        netlist = Netlist()
+        netlist.add("R1", unit, a="a", b="m", body="vss")
+        netlist.add("R2", unit, a="m", b="b", body="vss")
+        netlist.add_intents(*moderate_match(("R1", "R2")))
+        block = netlist.build("divider", [inout("a"), inout("b"), ground("vss")])
+        cell = Cell(block.name)
+        cell.add("resistor", Rect(0, 0, 1000, 5000))
+        cell.add("poly", Rect(0, 5000, 1000, 6000), "a")
+        cell.freeze()
+        report = _report(cell, block.package, "gf180mcuD")
+        self.assertEqual(list(report.groups), [])
+        self.assertIn("its passives aren't the schematic's", report.error)
+        self.assertIn("heads on upper end, not on two opposite ends", report.error)
+        self.assertTrue(
+            matching_reading.summary(report).startswith(
+                f"Matching of {block.name} on gf180mcuD: its devices couldn't be "
+                "recognised:\n"
+            )
         )
 
     def test_unrecognised(self) -> None:

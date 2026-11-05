@@ -196,25 +196,33 @@ left_out {
   # by rule in gf180mcuD_rules.txtpb. The shortfalls below stay here for
   # the sign-off table's matching line.
   matching {
-    what: "MP.3, MP.7 and MP.8"
+    what: "MP.3, MP.4, MP.7 and MP.8"
     guideline: true
-    reason: "state no threshold: the distance, the compactness, the gate and the "
-            "current direction, the interdigitation and the common centroid hold "
-            "them, to tolerances of Ledare's own"
+    reason: "state no threshold: the distance, the compactness, the reach of a "
+            "strip's or a plate's dummies, the gate and the current direction, the "
+            "interdigitation and the common centroid hold them, to tolerances of "
+            "Ledare's own"
   }
   matching {
     what: "MP.6"
     guideline: true
     reason: "is held in part: by the symmetry test's mirrored parasitics, drops and "
-            "coupling, where declared; no rule compares the wires' widths and "
-            "lengths"
+            "coupling, where declared, of resistors and capacitors its mirrored "
+            "parasitics alone; no rule compares the wires' widths and lengths"
   }
   matching {
     what: "MP.10"
     guideline: true
     reason: "is held in part: no unrelated metal, at precise, holds other nets' "
-            "metal over the gates to 1 % of their area; not poly or salicided "
-            "diffusion, nor what lies under them"
+            "metal over the gates, strips and plates to 1 % of their area; not "
+            "poly or salicided diffusion, nor what lies under them"
+  }
+  matching {
+    what: "MP.12"
+    guideline: true
+    reason: "is held in part: by the symmetry test's same drops, where a group of "
+            "transistors asks for them; it compares no group of resistors or "
+            "capacitors"
   }
 }
 # The design manual's 10.6.2, MP.9: "Do not use smallest design rule lines
@@ -222,8 +230,8 @@ left_out {
 # shall be 2 or 3X to the minimum design rules in that technology for those
 # devices", a guideline that the deck doesn't code, which the matching
 # test's non-minimum size holds from moderate up, at the least of its "2 or
-# 3X", of each class's least L and W, the descriptor's (decided by the user,
-# 2026-10-30).
+# 3X", of each class's least L and W, the descriptor's, a transistor's, a
+# resistor's or a MIM's (decided by the user, 2026-10-30).
 matching {
   guideline_rules {
     name: "no MIM above"

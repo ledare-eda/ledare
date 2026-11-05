@@ -30,6 +30,71 @@ _SINGLE_CUT_DECLINES = {
 
 package(default_visibility = ["//ic/blocks:users"])
 
+# The rules of the units' group that the chain falls short of, as the
+# matching test measures its strips (decisions/verification.md, "A group
+# of resistors or of capacitors is measured by the same rules, ..."), by
+# rule: each member is one unit of the chain, so the legs' ratio, which
+# the spec holds, is the units' sum, which no rule of the group reads.
+_UNITS = {
+    "current direction": "the chain turns every other unit over, so that each meets the next at the end they share: each member, one unit, carries its current one way, its neighbours the other",
+    "dummies": "the row has no dummy strips at its ends, which would be resistors of the schematic (layout_coverage.md, \"Dummy resistors\")",
+    "interdigitation": "each member is one unit, which no order of the row interdigitates with another",
+}
+
+# And the block's picture on sky130A's.
+_UNITS2_1_SKY130A = dict(list(_UNITS.items()) + [
+    ("same metal", "out's via on R1's upper head, where the picture's column rises from the joint, stands 0.32 um over R1's strip on m2 and m3, 1.66 % of its area, as the lowering places it, which keeps no via's pads off a matched strip (proposals/framework_feedback.md, \"The lowering keeps no via's pads off a matched strip\")"),
+])
+
+# The units' width on gf180mcuD against GF180MCU's MP.9, a guideline.
+_WIDTH = "the units are 1 um wide, poly_high's least, half MP.9's twice it; units 2 um wide, of the same resistance, would be twice as long, 12 um"
+
+# And on sky130A, whose descriptor offers one width of SKY130's
+# res_high_po (ic/ledare/docs/layout_coverage.md, "Unit resistors side by
+# side").
+_SKY130A_WIDTH = "the strips are 0.35 um wide, the least of sky130A's res_high_po, against the 0.70 um of Ledare's rough estimate, GF180MCU's MP.9; SKY130 publishes res_high_po in five widths, 0.35, 0.69, 1.41, 2.85 and 5.73 um, of which the descriptor offers only the 0.35 um class"
+
+_MATCHING = {
+    "voltage_divider": {
+        "gf180mcuD": {"matching": {"R0/R1/R2: " + rule: {"why": why} for rule, why in _UNITS.items()}},
+        "sky130A": {"matching": {"R0/R1/R2: " + rule: {"why": why} for rule, why in _UNITS2_1_SKY130A.items()}},
+    },
+    "voltage_divider_authored": {
+        pdk: {"matching": {"R0/R1/R2: " + rule: {"why": why} for rule, why in _UNITS.items()}}
+        for pdk in ("gf180mcuD", "sky130A")
+    },
+    "voltage_divider_units2_2": {
+        pdk: {"matching": {"R0/R1/R2/R3: " + rule: {"why": why} for rule, why in _UNITS.items()}}
+        for pdk in ("gf180mcuD", "sky130A")
+    },
+}
+
+_DECLINES = {
+    target: {
+        "gf180mcuD": {
+            "matching": {group + ": non-minimum size": {"why": _WIDTH}},
+            "redundant_cuts": _SINGLE_CUT_DECLINES[target]["gf180mcuD"]["redundant_cuts"],
+        },
+        "sky130A": dict(
+            _SINGLE_CUT_DECLINES[target].get("sky130A", {}),
+            matching = {group + ": non-minimum size": {"why": _SKY130A_WIDTH}},
+        ),
+    }
+    for target, group in (
+        ("voltage_divider", "R0/R1/R2"),
+        ("voltage_divider_units2_2", "R0/R1/R2/R3"),
+    )
+}
+
+# The authored variants', which keep no single cuts.
+_SIZES = {
+    group: {
+        "gf180mcuD": {"matching": {group + ": non-minimum size": {"why": _WIDTH}}},
+        "sky130A": {"matching": {group + ": non-minimum size": {"why": _SKY130A_WIDTH}}},
+    }
+    for group in ("R0/R1/R2", "R0/R1/R2/R3")
+}
+
 proto_library(
     name = "voltage_divider_proto",
     srcs = ["voltage_divider.proto"],
@@ -59,7 +124,8 @@ ledare_block(
         "voltage_divider_spec.py",
     ],
     generator = "voltage_divider:voltage_divider",
-    guideline_declines = _SINGLE_CUT_DECLINES["voltage_divider"],
+    guideline_declines = _DECLINES["voltage_divider"],
+    known_violations = _MATCHING["voltage_divider"],
     layout = "voltage_divider_layout:voltage_divider_layout",
     parameters_files = _PARAMETERS_FILES,
     qualification_table = "qualification.md",
@@ -89,7 +155,8 @@ ledare_block(
 ledare_variant(
     name = "voltage_divider_units2_2",
     block = ":voltage_divider",
-    guideline_declines = _SINGLE_CUT_DECLINES["voltage_divider_units2_2"],
+    guideline_declines = _DECLINES["voltage_divider_units2_2"],
+    known_violations = _MATCHING["voltage_divider_units2_2"],
     parameters = {
         "gf180mcuD": {
             "bottom_units": 2,
@@ -159,11 +226,14 @@ py_test(
 # Their whole suites run, as the targets of a block that nothing places,
 # the spread's Monte Carlo test too, eight sessions of an operating point
 # on each PDK, before layout and after, of a few seconds each. Their
-# matching and symmetry tests report the units' group as not checked, as
-# their rules are for transistors so far, as the block's do.
+# matching tests measure the units' group, as the block's do, and their
+# symmetry tests report it as not compared, as the symmetry test's rules
+# are for transistors so far.
 ledare_variant(
     name = "voltage_divider_authored",
     block = ":voltage_divider",
+    guideline_declines = _SIZES["R0/R1/R2"],
+    known_violations = _MATCHING["voltage_divider_authored"],
     # Its routes keep no single cuts on either PDK, where the block's
     # pictures keep one cut at vss's chain.landing on gf180mcuD and its
     # via.S.chain+4 on sky130A (measured).
@@ -177,6 +247,8 @@ ledare_variant(
 ledare_variant(
     name = "voltage_divider_units2_2_authored",
     block = ":voltage_divider_units2_2",
+    guideline_declines = _SIZES["R0/R1/R2/R3"],
+    known_violations = _MATCHING["voltage_divider_units2_2"],
     # Its routes keep no single cuts on either PDK, where the even chain's
     # pictures keep one cut at vss's chain.landing on gf180mcuD and none
     # on sky130A (measured).

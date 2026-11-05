@@ -1838,8 +1838,10 @@ metal (precise's too). Its `MatchingReport` (`matching_report.proto`) has
 each rule's value, limit and verdict, what was measured in words, and,
 as a label only, the highest preset that each group meets (`custom` for
 another set that it meets); the test prints the rules that fall short.
-Groups of resistors, capacitors and instances are listed as not checked
-until they have rules of their own.
+Groups of resistors and capacitors are measured by their strips and
+plates ("A group of resistors or of capacitors is measured by the same
+rules, ..."); groups of instances are listed as not checked until they
+have rules of their own.
 On today's blocks, with the groups that proposals/done/matching.md assumed
 added to their modules by a scratch probe, the test gives the verdicts of
 the proposal's probe on all 94 groups and PDKs that it measures, and its
@@ -2041,9 +2043,12 @@ doesn't code (drm_16), with no figure; matching checks it for groups
 from moderate up. The moderate and precise presets include the intent
 (circuit/intents.py's `MODERATE` and `PRECISE`), and the matching test
 holds it as "no MIM above", at moderate in `RULES`, last, as the intent's
-number orders a group's rules: none of any member's gate area under a MIM
-capacitor's top plate (`capm`), of any net, which the same metal passes
-where the plate covers every member alike. It is listed as every
+number orders a group's rules: none of any member's gate area, or of a
+resistor's strips, under a MIM capacitor's top plate (`capm`), of any
+net, which the same metal passes where the plate covers every member
+alike; to a group of capacitors, whose members are the MIMs, it doesn't
+apply ("A group of resistors or of capacitors is measured by the same
+rules, ..."). It is listed as every
 matching rule is, "M1/M2: no MIM above". The probe of step 8b found no
 channel and no resistor under a MIM in any block on either PDK. As intents
 are part of a module's content, every module with a moderate or a precise
@@ -2075,12 +2080,19 @@ The moderate and precise presets include the intent, as they include
 moderate in `RULES`, last: each finger of each member, as drawn
 (fingers.py), its width and its length each at least the multiple of its
 class's least; its value the smallest ratio of a finger's to its least,
-against the multiple. sky130A answers it unchecked, as SkyWater publishes
-no matched-pair size guideline, and Ledare estimates it by MP.9's 2
-(proposals/done/estimates.md, decision 9), which the test holds there, the
-rule naming the estimate. The sign-off table gives the figure its own
-Guidelines line, naming Ledare's rough estimate on sky130A and
-gf180mcuD's MP.9 where a group is checked ("Each process has separate
+against the multiple. A resistor's strips and a capacitor's plates are
+held so too, to their class's least (`ResistorClass` and
+`CapacitorClass`'s `min_width_nm` and `min_length_nm`), as MP.9 asks it
+of every matched device, the width of a class of one width too:
+sky130A's poly_high is SKY130's res_high_po of 0.35 um, one of the five
+widths that SKY130 publishes, which another class could widen, so a
+strip at it falls short where the descriptor offers no other (decided in
+G5's review; the user can revisit it). sky130A answers it unchecked, as
+SkyWater publishes no matched-pair size guideline, and Ledare estimates
+it by MP.9's 2 (proposals/done/estimates.md, decision 9), which the test
+holds there, the rule naming the estimate. The sign-off table gives the
+figure its own Guidelines line, naming Ledare's rough estimate on sky130A
+and gf180mcuD's MP.9 where a group is checked ("Each process has separate
 Rules and Guidelines parts").
 A group short of
 it is listed as every matching rule is, "M1/M2: non-minimum size"; the
@@ -2096,6 +2108,60 @@ decision 18 rejects for G.MIM); every PDK, twice sky130A's least too (a
 figure that SkyWater doesn't publish); listing every short group, or
 deciding each block apart (the user decided which to lengthen, from the
 probe's costs).
+
+**A group of resistors or of capacitors is measured by the same rules,
+from its units, a resistor's strips and a capacitor's top plates, which
+the check recognises in the drawn cell by the PDK's layouts of them; a
+rule that guards against what its kind doesn't have passes, saying why,
+and the block can't list it (G5 of proposals/pdk_rules.md).** GF180MCU's
+10.6.1 names capacitors and resistors among matched pairs, and its
+10.6.2, MP.1 to MP.13, and G.MIMTM hold them as transistors. The blocks'
+groups of passives ask for the intents' properties already, which name
+what a layout does, not how a transistor does it, so no block-facing
+API changes. passive_shapes.py recognises a strip, a body of a resistor
+layout without a net with heads of one net each on two opposite ends,
+and a top plate over bottom plates of one net, for the matching test and
+the electromigration check alike; passive_units.py gives each its device,
+pooling dummies of one net and size. The rules read units where they
+read fingers, the metal over a plate on the conductors above it alone.
+Of what a unit is: unit devices, one size, a strip's heads of the same
+cuts and an n-well under every strip or none, none across an edge, MP.1
+and MP.13; gate direction, every strip's current one way; current
+direction, each member's fraction of strips with its terminal a first
+alike, a schematic naming, as a transistor's source is (GF180MCU's own
+sample alternates a resistor's strips, which this allows); dummies, an
+identical unit, aligned, beside each long side of a strip and each side
+of a plate, as near as the group's widest gap between its own facing
+units, across its current, or, where none faces another, on any side, a
+reach of Ledare's own; compactness, another device's strip, plate or
+finger in the array, for a group of transistors too, as MP.11 asks of
+every device. The same diffusion lengths and well edges don't apply to a
+strip of the gate's conductor, by its layout's head layer, nor to a
+plate, nor the gate and current directions or no MIM above to a plate;
+a group of strips of another conductor that asks for them isn't
+checked, as no rule measures them on a strip. Every tolerance is the
+transistors' own. MP.6's and MP.12's drops and coupling are the symmetry
+test's (G29). *Rejected:* intents of their own for passives
+(block-facing API, for properties that the existing ones name); the
+drawing code's account of what it drew (the check would trust the code
+that it checks); recognisers of their own in matching and in the
+electromigration check (two readings of one drawing, which disagreed on
+a strip's heads); the layers in the check's code (a bottom plate is
+`m4` on gf180mcuD and `m3` on sky130A, which the descriptor states);
+recognising passives in a circuit that has none (nothing to count, and
+a stray shape would fail it); leaving a rule that doesn't apply out of
+the report, or reporting it unmeasured (a reader couldn't tell it from
+one that the group doesn't ask for, or from a missing figure, and a
+listing of it would get the wrong error); applicability by the device's
+kind alone (a diffusion resistor would pass the diffusion's rules);
+MP.13 as one body net in the circuit's validation (a guideline as a
+refusal, which a group over two wells of one net would pass); MP.13 as
+a rule of its own, for now (it needs an intent of its own, `SameWell`,
+which is block-facing API, so the well stays inside unit devices until
+the user decides: framework_feedback.md, "MP.13 is no rule of its
+own"); each strip's current one way in every member (it refuses
+GF180MCU's own sample); a reach of the dummies from a figure (no source
+gives one).
 
 ## The electromigration test
 
@@ -3495,11 +3561,11 @@ the spec's tests that its spec checks leave out (`unsimulated`; specs.md,
 "A target may leave its spec's tests of Monte Carlo samples ..."), a
 block without a spec or without a layout; and Unsupported where Ledare
 can't check the line yet in what the block has, what it has no rules
-for yet: a matched group of capacitors, resistors or instances, which
-neither the matching test nor the symmetry check holds, nor the drops;
-of the symmetry check and the drops, a group whose members are in
-parallel, on the same nets, which the extracted netlist can't tell
-apart; and a hazard that the PDK's descriptor, which is Ledare's,
+for yet: of the matching test, a matched group of instances; of the
+symmetry check and the drops, a group of capacitors, resistors or
+instances, and a group whose members are in parallel, on the same nets,
+which the extracted netlist can't tell apart; and a hazard that the
+PDK's descriptor, which is Ledare's,
 doesn't answer, which `DescriptorTest` refuses. A line that the PDK
 doesn't support checking in what the block has, a hazard that the PDK
 answers unchecked, a line checked in part where no source gives a figure

@@ -2524,9 +2524,10 @@ of any length: the layout draws it where the parameters choose it
 `voltage_divider_units2_2_authored` do at both targets' chains, whose
 whole suites check it (their spec has no gradients, and its Monte Carlo
 test takes eight sessions of an operating point on each PDK before
-layout and eight after), and a sweep's variants may. Its matching and
-symmetry tests report the units' group as not checked, as the block's
-do. On GF180MCU it runs the chain as the pictures do, each head left by
+layout and eight after), and a sweep's variants may. Its matching test
+measures the units' group, which falls short as the block's does, and
+its symmetry test reports it as not compared, as the block's does. On
+GF180MCU it runs the chain as the pictures do, each head left by
 two landings and the chain on `m2` ("On GF180MCU, each head that the
 divider's chain leaves is left by two landings, ..."), as its `m1` at
 the least width carried 1.66 of the limit at 2 + 1 there, which its

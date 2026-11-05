@@ -114,9 +114,9 @@ estimates {
   }
 }
 
-# The least L and W of a matched group's transistors, as a multiple of
-# their class's least, which the matching test holds from moderate up, as
-# on gf180mcuD (ic/ledare/layout/matching.py).
+# The least L and W of a matched group's transistors, resistors and
+# capacitors, as a multiple of their class's least, which the matching test
+# holds from moderate up, as on gf180mcuD (ic/ledare/layout/matching.py).
 estimates {
   name: "estimated_matched_sizes"
   phrase: "matched sizes"
@@ -129,7 +129,9 @@ estimates {
   derivation: "MP.9: \"Minimum device dimensions (L and W) used for matched pair "
               "shall be 2 or 3X to the minimum design rules in that technology for "
               "those devices\"; the least of it, 2, times each class's least L and W, "
-              "the descriptor's, as on gf180mcuD"
+              "the descriptor's, as on gf180mcuD: of a transistor's fingers, a "
+              "resistor's strips and a MIM's plates; res_high_po's least width is "
+              "the descriptor's one, 0.35 um, of the five that SKY130 publishes"
   spread: "MP.9 gives 2 to 3 times; no other PDK's figure was found"
   signoff {
     matching {

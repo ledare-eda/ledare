@@ -106,7 +106,7 @@ class Widened:
 
 
 # The conductors over a gate that the matching test's same metal reads,
-# each a layer of its own (matching.METALS, which a test holds this to):
+# each a layer of its own (matching_measures.METALS, which a test holds this to):
 # SKY130's local interconnect, the metals and a MIM capacitor's top plate.
 COVERING = ("li", "m1", "m2", "m3", "m4", "m5", "capm")
 
@@ -117,7 +117,7 @@ COVERAGES = ("none", "equal")
 
 # The matching test's tolerance of the same metal: the members' shares of
 # their gate area under each conductor within this of each other
-# (matching.METAL, which a test holds this to).
+# (matching_measures.METAL, which a test holds this to).
 EQUAL_METAL = 0.01
 
 

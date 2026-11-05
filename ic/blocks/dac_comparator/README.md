@@ -35,7 +35,9 @@ other block can use it until it has one. It has a block's other checks: on each 
 (`:dac_comparator_<pdk>_drc`), LVS (`_lvs`), the extraction, the symmetry
 test (`_symmetry`), which checks the composed cell's `ParasiticSymmetry`,
 the matching test (`_matching`), which leaves the placed blocks' own
-shortfalls to their tests, and the children test; and its golden test,
+shortfalls to their tests, the comparator's and the two capacitor arrays'
+groups' among them, as each falls short as its own block's cell does,
+and the children test; and its golden test,
 `:dac_comparator_layout_golden`, and `:dac_comparator_purity`.
 
 ## Layout

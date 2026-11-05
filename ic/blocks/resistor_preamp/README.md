@@ -365,7 +365,7 @@ minimal. What the layout meets, by `:resistor_preamp_sky130A_matching`:
 | Group | Level | Meets | Falls short of |
 |---|---|---|---|
 | M1, M2 | precise | precise | |
-| R1, R2 | moderate | not checked: groups of resistors have no rules yet | |
+| R1, R2 | moderate | minimal | interdigitation, dummies, non-minimum size |
 | M5, M0 | minimal | minimal | |
 | M6, M7 | minimal | minimal | |
 
@@ -377,7 +377,13 @@ keeps clear of it (`clear`). `vss`'s and the tail's columns over it cover
 engine's layout). The rows engine's layout fell short of "no unrelated
 metal": its columns of the quad's inputs and outputs crossed it, 10.6 % of
 each member's gate area under the other member's, which its BUILD file
-listed then; it lists nothing for the matching test now. The electrical
+listed then. The loads' row keeps each load's three strips together and
+has no dummy strips at its ends, so R1/R2 falls short of the
+interdigitation, its centroids 0.60 of the row's extent apart, and of the
+dummies; its strips, 0.35 µm wide, the one width of SKY130's five of
+res_high_po that the descriptor offers, fall short of the non-minimum
+size by Ledare's estimate, twice it. Its BUILD file lists each, with
+why. The electrical
 symmetry and MOS-gradient checks remain enabled. R1/R2's separate declaration has the model-coverage
 limitation described above.
 

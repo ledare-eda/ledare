@@ -350,9 +350,9 @@ class Reports:
 # spec, or whose spec declares no DC state and no activity, must, as its
 # tests fail it until then), and a block without a spec or a layout; and
 # Unsupported where Ledare can't check it yet in what the block has, what it
-# has no rules for yet: a matched group of capacitors, resistors or
-# instances, which neither the matching test nor the symmetry check holds,
-# nor the drops; a group whose members are in parallel, which the extracted
+# has no rules for yet: of the matching test, a matched group of instances;
+# of the symmetry check and the drops, a group of capacitors, resistors or
+# instances, and a group whose members are in parallel, which the extracted
 # netlist can't tell apart; and a hazard that the PDK's descriptor, which is
 # Ledare's, doesn't answer, which `DescriptorTest` refuses. Unlisted, which
 # the table neither lists nor counts (`lines` drops it), where the PDK
@@ -938,8 +938,8 @@ def matching_line(
     lead = "Every other rule met" if entries or inner else "Every rule met"
     # Unsupported only where nothing was found: a shortfall, the block's own
     # or a placed block's, is an issue whatever else is unchecked. A group
-    # is unchecked as its members are capacitors, resistors or instances,
-    # which Ledare has no rules for yet (`matching._unchecked`). Unchecked
+    # is unchecked as its members are instances, which Ledare has no rules
+    # for yet (`matching._unchecked`). Unchecked
     # where the block declines an estimate that held a group, as it leaves
     # that rule out.
     if not (entries or inner) and all(group.unchecked for group in report.groups):

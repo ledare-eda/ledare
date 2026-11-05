@@ -131,9 +131,11 @@ message MatchingGuidelineRule {
   string source = 2;
 }
 
-// The least finger width and length of a matched group's transistors, as
-// a multiple of their class's and polarity's least
-// (`MosfetCell.min_finger_width_nm` and `min_length_nm`).
+// The least width and length of a matched group's transistors' fingers,
+// resistors' strips and capacitors' plates, as a multiple of their class's
+// least (`MosfetCell.min_finger_width_nm` and `min_length_nm`, of a class
+// and polarity; `ResistorClass` and `CapacitorClass`'s `min_width_nm` and
+// `min_length_nm`).
 message MatchedSizes {
   oneof answer {
     // At least 1: GF180MCU's MP.9, "2 or 3X to the minimum design rules",

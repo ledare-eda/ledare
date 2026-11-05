@@ -6,6 +6,39 @@ history.
 
 ## Functionality gaps
 
+- **MP.13 is no rule of its own** (G5). GF180MCU's MP.13, "Matched pair
+  devices shall have same well (either both Nwell or both Pwell)
+  underneath", is held of a group of transistors by the validation's one
+  polarity, and of a group of resistors inside the matching test's "unit
+  devices": an n-well under every strip or under none, none across an
+  edge. So a block that lists "R1/R2: unit devices" for its heads' cuts
+  would let a later change of the well under one strip pass unseen, and
+  no group can ask for the one without the other, which decisions 18 and
+  20 of proposals/done/signoff.md refused for G.MIM and MP.9. A rule of
+  its own needs an intent of its own, which is block-facing API, so it
+  waits for the user. *Proposal:* a geometric intent `SameWell`
+  (`SAME_WELL`), its rule "same well", every unit of every member in an
+  n-well or in none, none across an edge (a finger's channel as a
+  strip's body; it doesn't apply to a plate), in `MINIMAL` and so in
+  every preset, as MP.13 is no technique but a condition of any matched
+  pair. As intents are part of a module's content, that renames every
+  module with a matched group and reruns every simulation of those
+  blocks, the cost that the user accepted for `NoMimAbove` and
+  `NonMinimumSize`; in `MODERATE` and up alone it would rename the
+  moderate and precise groups' modules only, and leave minimal groups'
+  wells unheld.
+
+- **The lowering keeps no via's pads off a matched strip** (G5). Its
+  `same_metal` solve keeps metal off a transistor group's gates, or
+  covers each member alike, but nothing keeps a via that lands on a
+  resistor's head from standing over that resistor's strip. On sky130A,
+  out's via on the voltage divider's R1, where the picture's column
+  rises from the joint of R1's and R2's upper heads, stands 0.32 µm over
+  R1's strip on m2 and m3, 1.66 % of its area, and R0's and R2's none,
+  so the units' group falls short of the matching test's same metal,
+  which the block lists. *Proposal:* let the lowering hold a matched
+  strip's body as it holds a matched group's gates, keeping a via that
+  lands on its head beyond the body, or covering every member alike.
 - **A row's one contact makes its whole net single, every via of it
   included** (!388). A dummy switch half as wide as a narrow switch has an
   outer terminal too narrow for two contacts: the double tail's MD3 and
