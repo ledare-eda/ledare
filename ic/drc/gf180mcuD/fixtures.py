@@ -160,11 +160,200 @@ def write(
     path: Path, child: gdstk.Cell, rotation: int = 0, mirror: bool = False
 ) -> None:
     library = gdstk.Library(unit=1e-6, precision=1e-9)
-    library.add(child)
+    library.add(*child.dependencies(True), child)
     library.new_cell("fixture").add(
         gdstk.Reference(child, rotation=math.radians(rotation), x_reflection=mirror)
     )
     library.write_gds(str(path), timestamp=datetime.datetime(2000, 1, 1))
+
+
+def antenna_well_gate(
+    level: int,
+    cut: bool,
+    broken: bool,
+    thick: bool = False,
+    small_well: str = "",
+    junction: bool = False,
+    resistive_tap: bool = False,
+) -> gdstk.Cell:
+    """A gate and contacted Nwell on one net straddle one antenna limit."""
+    cell = gdstk.Cell("antenna_well_gate")
+    gate_height = 1.035 if cut else (1.7 if level == 5 else 1.8)
+    gate_width = 0.7 if thick else 0.325 if cut else (0.35 if level == 5 else 0.3)
+    box(cell, "comp", (0, 0, 2.2 if thick else 2, gate_height))
+    box(cell, "nplus", (-0.25, -0.25, 2.45 if thick else 2.25, gate_height + 0.25))
+    box(cell, "poly", (1, -0.3, 1 + gate_width, 3.3))
+    box(cell, "poly", (0.93, 2.4, 1.42, 3.3))
+    if thick:
+        box(cell, "dualgate", (-1, -1, 4, 3.7))
+    box(cell, "contact", (1.04, 2.7, 1.26, 2.92))
+    # The NCOMP tap supplies only a small COMP area; its Nwell is much
+    # larger. It meets the same M1 branch as the gate, below the first via.
+    box(cell, "nwell", (0.6, 3.75, 1.8, 4.65) if small_well else (0, 3.7, 3, 6.7))
+    box(cell, "comp", (0.9, 4, 1.5, 4.4))
+    box(cell, "nplus", (0.65, 3.75, 1.75, 4.65))
+    box(cell, "contact", (1.04, 4.1, 1.26, 4.32))
+    if resistive_tap:
+        box(cell, "res_mk", (0.8, 3.9, 1.6, 4.5))
+    if thick or junction:
+        box(cell, "comp", (0.9, 5.5, 1.5, 5.9))
+        box(cell, "pplus", (0.65, 5.25, 1.75, 6.15))
+        box(cell, "contact", (1.04, 5.6, 1.26, 5.82))
+    metals = ("m1", "m2", "m3", "m4", "m5")
+    if cut:
+        for metal_level in range(1, level + 2):
+            if metal_level <= level:
+                box(cell, metals[metal_level - 1], (0.9, 2.4, 1.5, 5))
+            if metal_level >= level:
+                box(cell, metals[metal_level - 1], (0, 4.5, 11, 16))
+        for via_level in range(1, level):
+            box(cell, f"via{via_level}", (1.04, 3.5, 1.3, 3.76))
+            box(cell, f"via{via_level}", (1.04, 4.1, 1.3, 4.36))
+        for i in range(242 if broken else 241):
+            x, y = 0.4 + (i % 16) * 0.62, 5 + (i // 16) * 0.62
+            box(cell, f"via{level}", (x, y, x + 0.26, y + 0.26))
+    else:
+        for metal_level in range(1, level):
+            box(cell, metals[metal_level - 1], (0.9, 2.4, 1.5, 4.5))
+            box(cell, f"via{metal_level}", (1.04, 3.5, 1.3, 3.76))
+            box(cell, f"via{metal_level}", (1.04, 4.1, 1.3, 4.36))
+        if small_well:
+            end = {"above": 1001.805, "equal": 1001.800, "below": 1001.795}[small_well]
+        elif junction:
+            end = 557.36 if broken else 557.35
+        elif thick:
+            end = 3135.135 if broken else 3135.130
+        else:
+            end = (
+                (182.475 if broken else 182.470)
+                if level == 5
+                else (379.580 if broken else 379.575)
+            )
+        box(cell, metals[level - 1], (0.9, 2.4, 1.5, end))
+    box(cell, "comp", (10, 0, 12, 2))
+    box(cell, "pplus", (9.75, -0.25, 12.25, 2.25))
+    return cell
+
+
+def antenna_well_mim(broken: bool, junction: bool = False) -> gdstk.Cell:
+    """Option-B FuseTop and Metal5 share contacted Nwell COMP."""
+    cell = gdstk.Cell("antenna_well_mim")
+    box(cell, "fusetop", (0, 0, 5, 5))  # MIMTM.8a's 25 um2 minimum.
+    box(cell, "cap_mk", (0, 0, 5, 5))
+    box(cell, "m4", (-0.6, -0.6, 5.6, 5.6))
+    for y in (0.4, 1.2):
+        box(cell, "via4", (0.4, y, 0.66, y + 0.26))
+
+    box(cell, "nwell", (0, 10.5, 3.3 if junction else 3, 14.5))
+    box(cell, "comp", (0.9, 11.5, 1.5, 13.5))
+    box(cell, "nplus", (0.65, 11.25, 1.75, 13.75))
+    for y in (12.0, 12.6):
+        box(cell, "contact", (1.04, y, 1.26, y + 0.22))
+        for level in range(1, 5):
+            box(cell, f"via{level}", (1.04, y, 1.30, y + 0.26))
+    for metal in ("m1", "m2", "m3"):
+        box(cell, metal, (0.9, 11.2, 1.5, 13.8))
+    if junction:
+        box(cell, "comp", (2.0, 11.5, 2.6, 11.9))
+        box(cell, "pplus", (1.8, 11.25, 2.8, 12.15))
+        box(cell, "contact", (2.18, 11.6, 2.4, 11.82))
+        for level in range(1, 5):
+            box(cell, f"via{level}", (2.16, 11.58, 2.42, 11.84))
+        for metal in ("m1", "m2", "m3", "m4"):
+            box(cell, metal, (2.0, 11.35, 2.6, 12.05))
+        box(cell, "m5", (0.9, 11.35, 2.6, 12.05))
+    end = (
+        (7829.335 if broken else 7829.330)
+        if junction
+        else (7225.395 if broken else 7225.390)
+    )
+    box(cell, "m4", (0, 10, 1.5, 14))
+    box(cell, "m5", (0, 0, 1.5, end))
+    return cell
+
+
+def antenna_hierarchy(broken: bool) -> gdstk.Cell:
+    """Gate in a child; its connected Metal1 antenna in the parent."""
+    source = antenna_well_gate(1, False, broken)
+    child = gdstk.Cell("antenna_gate_child")
+    top = gdstk.Cell("antenna_hierarchy")
+    for polygon in source.polygons:
+        (top if polygon.layer == LAYERS["m1"][0] else child).add(polygon.copy())
+    top.add(gdstk.Reference(child))
+    return top
+
+
+def antenna_res_marked_comp(well: bool, end: float) -> gdstk.Cell:
+    """A marked COMP resistor shares a gate net, optionally with Nwell."""
+    cell = gdstk.Cell("antenna_res_marked_comp")
+    box(cell, "comp", (0, 0, 2, 1.8))
+    box(cell, "nplus", (-0.25, -0.25, 2.25, 2.05))
+    box(cell, "poly", (1, -0.3, 1.3, 3.3))
+    box(cell, "poly", (0.93, 2.4, 1.42, 3.3))
+    box(cell, "contact", (1.04, 2.7, 1.26, 2.92))
+    box(cell, "m1", (0.9, 2.4, 1.5, end))
+
+    box(cell, "comp", (0.9, 4, 1.9, 5))
+    box(cell, "nplus", (0.65, 3.75, 2.15, 5.25))
+    box(cell, "res_mk", (0.8, 3.9, 2, 5.1))
+    box(cell, "contact", (1.04, 4.3, 1.26, 4.52))
+
+    if well:
+        box(cell, "nwell", (0, 7, 3, 10))
+        box(cell, "comp", (0.9, 8, 1.5, 8.4))
+        box(cell, "nplus", (0.65, 7.75, 1.75, 8.65))
+        box(cell, "contact", (1.04, 8.1, 1.26, 8.32))
+    box(cell, "comp", (10, 0, 12, 2))
+    box(cell, "pplus", (9.75, -0.25, 12.25, 2.25))
+    return cell
+
+
+def antenna_plate_short(kind: str, broken: bool) -> gdstk.Cell:
+    """One or two MIM top plates on a Metal4 bottom plate."""
+    cell = gdstk.Cell("antenna_plate_short")
+    first_end = 4201.085 if broken else 4201.080
+    for x in (0, 10) if kind in ("pool", "wrong_plate") else (0,):
+        box(cell, "fusetop", (x, 0, x + 5, 5))
+        box(cell, "cap_mk", (x, 0, x + 5, 5))
+        box(cell, "via4", (x + 0.4, 0.4, x + 0.66, 0.66))
+        if x:
+            box(cell, "m5", (x + 0.2, 0.2, x + 1, 1.2))
+    bottom_end = 15.6 if kind in ("pool", "wrong_plate") else 9
+    box(cell, "m4", (-0.6, -0.6, bottom_end, 5.6))
+    if kind == "wrong_plate":
+        first_end = 8401 if broken else 8399
+    if kind == "gate":
+        first_end = 90.160 if broken else 90.155
+    box(cell, "m5", (0.2, 0.2, 1, first_end))
+
+    if kind in ("diode", "gate"):
+        # This Via4 is outside FuseTop and reaches the bottom plate.
+        # Its separate M5 island reaches a junction via a remote stack.
+        box(cell, "via4", (8, 0.4, 8.26, 0.66))
+        box(cell, "m5", (7.8, 0.2, 8.8, 27.5))
+        box(cell, "nwell", (7.3, 24, 10.3, 29))
+        box(cell, "comp", (8, 25, 8.6, 27))
+        box(cell, "nplus", (7.75, 24.75, 8.85, 27.25))
+        for metal in ("m1", "m2", "m3", "m4"):
+            box(cell, metal, (7.9, 24.8, 8.7, 27.2))
+        box(cell, "contact", (8.2, 25.7, 8.42, 25.92))
+        for layer in ("via1", "via2", "via3", "via4"):
+            box(cell, layer, (8.2, 25.7, 8.46, 25.96))
+
+    if kind == "gate":
+        box(cell, "comp", (0, 130, 2, 131.8))
+        box(cell, "nplus", (-0.25, 129.75, 2.25, 132.05))
+        box(cell, "comp", (4, 130, 6, 132))
+        box(cell, "pplus", (3.75, 129.75, 6.25, 132.25))
+        box(cell, "poly", (1, 129.7, 1.3, 133.3))
+        box(cell, "poly", (0.93, 132.4, 1.42, 133.3))
+        box(cell, "contact", (1.04, 132.7, 1.26, 132.92))
+        box(cell, "m1", (0.3, 80, 1.5, 133.2))
+        for metal in ("m2", "m3", "m4"):
+            box(cell, metal, (0.3, 80, 1.5, 82))
+        for via in ("via1", "via2", "via3", "via4"):
+            box(cell, via, (0.5, 81, 0.76, 81.26))
+    return cell
 
 
 def wide_top(space: float, stub: bool = True, both_stubs: bool = False) -> gdstk.Cell:

@@ -237,7 +237,10 @@ py_test(
     size = "small",
     srcs = ["upstream_bugs_test.py"],
     args = ["$(rlocationpath :upstream_bugs.txtpb)"],
-    data = ["upstream_bugs.txtpb"],
+    data = [
+        "upstream_bugs.txtpb",
+        "@gf180mcu//:gf180mcuD_klayout_lvs_derivations",
+    ],
     deps = [
         ":resources",
         ":upstream_bugs_py_pb2",

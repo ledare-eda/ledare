@@ -40,12 +40,12 @@ drc_bjt = input(127, 5)
 
 ncomp = comp & nplus
 pcomp = comp & pplus
-ntap = ncomp & nwell
+ntap = ncomp.and(nwell).not(res_mk)
 pactive = pcomp & nwell
 gate = comp & poly
 
 deck_binding = binding
-%w[active implants salicide cuts metal slotting resistors bjt geometry dummy_rows].each do |section|
+%w[active implants salicide cuts metal slotting resistors bjt geometry dummy_rows antenna].each do |section|
   path = File.join(File.dirname(__FILE__), "sections", section + ".drc")
   eval(File.read(path), deck_binding, path)
 end
