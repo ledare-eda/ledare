@@ -212,6 +212,42 @@ py_library(
     ],
 )
 
+# The gaps between a layout's rows as a lowering placed them, and the
+# layout drawn again with them pinned: for the tests that derived gaps
+# draw the cells that they draw stated, this package's of the frames
+# fixtures and ic/framework_tests's of the blocks' layouts.
+py_library(
+    name = "derived_gaps",
+    testonly = True,
+    srcs = ["derived_gaps.py"],
+    deps = [
+        "//ic/ledare/layout",
+        "//ic/ledare/layout:cell_py_pb2",
+        "//ic/ledare/layout/rows:placement",
+    ],
+)
+
+# The picture fixtures whose rows leave a gap to the lowering, each drawn,
+# then again at its derived gaps stated, a class a family. It complements
+# //ic/framework_tests:derived_gaps_test, on the blocks' layouts, which
+# //ic/ledare/... doesn't run. Medium: 25 s at a load average of 16 to 22
+# (2026-11-05), most of it the frames fixtures', one class that sharding
+# wouldn't split; four times it is past small's 60 s. See
+# decisions/netlists_and_simulation.md, "A test's size is the least whose
+# timeout ...".
+py_test(
+    name = "derived_gaps_test",
+    size = "medium",
+    srcs = ["derived_gaps_test.py"],
+    deps = [
+        ":derived_gaps",
+        ":fixture_goldens",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+        "//tools/python:sharded_unittest",
+    ],
+)
+
 py_test(
     name = "testing_test",
     size = "small",
