@@ -8,21 +8,13 @@ _SINGLE_CUT_DECLINES = {
         "gf180mcuD": {"redundant_cuts": {
             "vss: via1": {
                 "at_most": 1,
-                "why": "a second cut's pad on the body's landing fits its pin's window neither way",
-            },
-            "vss: via2": {
-                "at_most": 1,
-                "why": "a second cut's pad on the body's landing fits its pin's window neither way",
+                "why": "a second cut's pad on the landing on the substrate tap's rail fits its pin's window neither way",
             },
         }},
         "sky130A": {"redundant_cuts": {
-            "vss: via1": {
-                "at_most": 2,
-                "why": "two cuts on the body's landing make the divider 93.27 um^2, past the 93 um^2 that its requirements allow",
-            },
             "vss: via2": {
-                "at_most": 2,
-                "why": "two cuts on the body's landing make the divider 93.27 um^2, past the 93 um^2 that its requirements allow",
+                "at_most": 1,
+                "why": "two cuts on its via2 where the rail's m2 feed meets vss's strap make the divider 93.27 um^2, past the 93 um^2 that its requirements allow",
             },
         }},
     },
@@ -30,11 +22,7 @@ _SINGLE_CUT_DECLINES = {
         "gf180mcuD": {"redundant_cuts": {
             "vss: via1": {
                 "at_most": 1,
-                "why": "a second cut's pad on the body's landing fits its pin's window neither way",
-            },
-            "vss: via2": {
-                "at_most": 1,
-                "why": "a second cut's pad on the body's landing fits its pin's window neither way",
+                "why": "a second cut's pad on the landing on the substrate tap's rail fits its pin's window neither way",
             },
         }},
     },
@@ -109,13 +97,13 @@ ledare_variant(
         },
         "sky130A": {
             "bottom_units": 2,
-            # None, in place of the block's, whose second cut on the
-            # body's landing takes the block to 93.27 um^2, past its
-            # 93 um^2 limit, but this chain fits (90.08 um^2). out's vias
-            # hold two cuts too:
-            # since !342 a parent's connect joins out with them, as with
-            # one cut, where it joins out before vin, as
-            # voltage_divider_layout_test does.
+            # None, in place of the block's, whose second cut at the via
+            # where the rail's m2 feed meets vss's strap takes the block
+            # to 93.27 um^2, past its 93 um^2 limit, but this chain fits
+            # (90.08 um^2). out's vias hold two cuts too: since !342 a
+            # parent's connect joins out with them, as with one cut,
+            # where it joins out before vin, as voltage_divider_layout_test
+            # does.
             "single_cuts": [],
             "top_units": 2,
             "unit_length": {"um": 14},
@@ -178,7 +166,8 @@ ledare_variant(
     name = "voltage_divider_authored",
     block = ":voltage_divider",
     # Its routes keep no single cuts on either PDK, where the block's
-    # pictures keep the body's (measured).
+    # pictures keep one cut at vss's chain.landing on gf180mcuD and its
+    # via.S.chain+4 on sky130A (measured).
     parameters = {pdk: {
         "routing": "AUTHORED",
         "single_cuts": [],
@@ -189,8 +178,9 @@ ledare_variant(
 ledare_variant(
     name = "voltage_divider_units2_2_authored",
     block = ":voltage_divider_units2_2",
-    # Its routes keep no single cuts on either PDK, where the block's
-    # pictures keep the body's (measured).
+    # Its routes keep no single cuts on either PDK, where the even chain's
+    # pictures keep one cut at vss's chain.landing on gf180mcuD and none
+    # on sky130A (measured).
     parameters = {pdk: {
         "routing": "AUTHORED",
         "single_cuts": [],

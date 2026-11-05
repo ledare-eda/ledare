@@ -55,6 +55,7 @@ from ic.ledare.layout.routing.renaming import (
     drawn,
     fingerprints,
     relabelled_fingerprints,
+    relabelled_statements,
     relabelling,
 )
 from ic.ledare.pdk import pdk as pdks
@@ -126,8 +127,8 @@ COVERED = (
 # and since !317, the first via1s on the matched rows' metal, and on the
 # tap rails that the routing joins to it, enclose their cuts by 0.12 um,
 # whose pads ask for more (27 lowerings and 37 orders before). With every
-# via two cuts on gf180mcuD, and on sky130A but on the net that its
-# parameters state keeps single cuts, 41 lowerings on gf180mcuD and 5 on
+# via two cuts on gf180mcuD, and on sky130A but at the via that its
+# parameters name keeps one cut, 41 lowerings on gf180mcuD and 5 on
 # sky130A, 4 and 2 more than when every via was one cut: the second cuts'
 # pads need some rows further apart (GAPS).
 DRAWS = {
@@ -140,7 +141,9 @@ DRAWS = {
 # room that draw widens by holds a gap and its images equal. On sky130A
 # five of them, among the switches' rows, are 320 to 400 nm wider than when
 # every via was one cut, for the second cuts' pads (DRAWS), the one above
-# the array 90 nm narrower, and the array's as they were; on gf180mcuD, the
+# the array 90 nm narrower, and the array's as they were, and since outn's
+# other vias hold two cuts, at all but the one that the parameters name,
+# the first, third and fifth are 160 nm wider again; on gf180mcuD, the
 # array's middle channel 2830 nm, from 1290 nm, and the switches' gaps
 # wider too. There, with ground's landings two cuts, the rows beside the
 # tap rows are 625 nm from them but the middle pair's, 1115 nm from the
@@ -168,11 +171,11 @@ GAPS = {
         625,
     ),
     "sky130A": (
-        2160,
+        2320,
         1460,
-        2160,
+        2320,
         1460,
-        2790,
+        2950,
         1590,
         310,
         710,
@@ -381,7 +384,12 @@ class CRelabelTest(unittest.TestCase):
         # sort the other way round, in ROUTING and COLUMNS alike, the
         # declarations' with them, draw the same layout, with the
         # techniques that the layout states
-        # (ic/ledare/layout/routing/renaming.py).
+        # (ic/ledare/layout/routing/renaming.py) and the via that the
+        # parameters name keeps one cut, relabelled; and the lowering finds
+        # it, so that a name that the relabelling left behind fails by
+        # name. Here the fingerprints would differ too, as the via can take
+        # a second cut unnamed, but a via that can't, as the folded
+        # cascode's, draws the same named or not.
         texts = [ROUTING, COLUMNS]
         names = relabelling(*texts)
         for name in PDKS:
@@ -395,6 +403,7 @@ class CRelabelTest(unittest.TestCase):
                 p: CurrentDacParameters = p,
             ) -> str:
                 layout = Layout(current_dac(p, pdk), pdk)
+                layout.state(*relabelled_statements(parameters_single_cuts(p), names))
                 native = place_current_dac(p, layout)
                 below, top = texts
                 expansion = expand(
@@ -405,6 +414,9 @@ class CRelabelTest(unittest.TestCase):
                     techniques=techniques(p),
                 )
                 draw(layout, expansion, native)
+                self.assertEqual(
+                    sorted(set(layout._single_vias()) - layout._vias_found), []
+                )
                 return layout.cell.fingerprint()
 
             with self.subTest(pdk=name):
@@ -418,13 +430,15 @@ class DRenamedTest(unittest.TestCase):
     def test_reversed_names_draw_the_same(self) -> None:
         # The lowering draws the picture's graph the same whatever its
         # objects are called (ic/ledare/layout/routing/renaming.py), with
-        # the techniques that the layout states.
+        # the techniques that the layout states and the via that the
+        # parameters name keeps one cut, renamed with it.
         for name in PDKS:
             pdk = pdks.load(name)
             p = params(name)
 
             def rows(p: CurrentDacParameters = p) -> tuple[Layout, NativeRows]:
                 layout = Layout(current_dac(p, pdk), pdk)
+                layout.state(*parameters_single_cuts(p))
                 return layout, place_current_dac(p, layout)
 
             layout, native = rows()

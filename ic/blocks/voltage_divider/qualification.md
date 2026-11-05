@@ -4,11 +4,11 @@
 
 | Test | Expectation | gf180mcuD | gf180mcuD post-layout | sky130A | sky130A post-layout |
 |---|---|---|---|---|---|
-| area | area | 48.89 µm^2 (≤ 67 µm^2; pass, 1 condition) | 48.89 µm^2 (≤ 67 µm^2; pass, 1 condition) | 92.68 µm^2 (≤ 93 µm^2; pass, 1 condition) | 92.68 µm^2 (≤ 93 µm^2; pass, 1 condition) |
+| area | area | 49.49 µm^2 (≤ 67 µm^2; pass, 1 condition) | 49.49 µm^2 (≤ 67 µm^2; pass, 1 condition) | 92.68 µm^2 (≤ 93 µm^2; pass, 1 condition) | 92.68 µm^2 (≤ 93 µm^2; pass, 1 condition) |
 | current | current_budget | 187.4 µA (≤ 280 µA; pass, 15 conditions) | 187.2 µA (≤ 280 µA; pass, 15 conditions) | 28.5 µA (≤ 124.5 µA; pass, 15 conditions) | 28.47 µA (≤ 124.5 µA; pass, 15 conditions) |
 | ratio | ratio | 0.3333 (0.333 to 0.3337; pass, 15 conditions) | 0.3334 (0.333 to 0.3337; pass, 15 conditions) | 0.3333 (0.333 to 0.3337; pass, 15 conditions) | 0.3334 (0.333 to 0.3337; pass, 15 conditions) |
 | ratio_spread† | ratio_3sigma | 0.03553, 95% bound 0.0417 of 64 samples (≤ 0.05212; pass, 1 condition) | 0.0355, 95% bound 0.04166 of 64 samples (≤ 0.05212; pass, 1 condition) | 0.02889, 95% bound 0.03391 of 64 samples (≤ 0.0478; pass, 1 condition) | 0.02887, 95% bound 0.03388 of 64 samples (≤ 0.0478; pass, 1 condition) |
-| resistance | total_resistance | 19.03 kohm (17.13 kohm to 20.94 kohm; pass, 1 condition) | 19.05 kohm (17.13 kohm to 20.94 kohm; pass, 1 condition) | 64.96 kohm (58.37 kohm to 71.34 kohm; pass, 1 condition) | 65.02 kohm (58.37 kohm to 71.34 kohm; pass, 1 condition) |
+| resistance | total_resistance | 19.03 kohm (17.13 kohm to 20.94 kohm; pass, 1 condition) | 19.05 kohm (17.13 kohm to 20.94 kohm; pass, 1 condition) | 64.96 kohm (58.37 kohm to 71.34 kohm; pass, 1 condition) | 65.01 kohm (58.37 kohm to 71.34 kohm; pass, 1 condition) |
 
 Each value is the worst case over the test's conditions: the evaluation with the smallest margin to its limit. A statistic of Monte Carlo samples gives its estimate and its one-sided confidence bound, which the limit is checked against.
 

@@ -28,7 +28,7 @@ from ic.blocks.voltage_divider.voltage_divider_layout import (
     techniques,
 )
 from ic.blocks.voltage_divider.voltage_divider_pb2 import VoltageDividerParameters
-from ic.ledare.layout.layout import Layout, NativeRows
+from ic.ledare.layout.layout import Layout, NativeRows, parameters_single_cuts
 from ic.ledare.layout.routing import lowering
 from ic.ledare.layout.routing.pictures import (
     Expansion,
@@ -49,6 +49,7 @@ from ic.ledare.layout.routing.renaming import (
     drawn,
     fingerprints,
     relabelled_fingerprints,
+    relabelled_statements,
     relabelling,
 )
 from ic.ledare.pdk import pdk as pdks
@@ -78,7 +79,9 @@ _PICTURES: dict[
 }
 
 # The lowerings that draw() makes and the orders that it completes, with
-# their digest, which the failure lists to re-pin, for each picture:
+# their digest, which the failure lists to re-pin, for each picture, drawn
+# as the block's layout draws it, with the via that its target's
+# parameters name keeping one cut (the same as with none named):
 # sky130A's lower once, completing none, as the orders that the picture
 # states keep everything apart; gf180mcuD's twice, as the first proof
 # lacks each head's two landings apart on m1 and the cuts that its
@@ -160,11 +163,16 @@ def params(name: str) -> tuple[pdks.Pdk, VoltageDividerParameters]:
     return pdks.load(pdk_name), parameters(pdk_name)
 
 
-def placed(name: str) -> tuple[Layout, NativeRows]:
+def placed(
+    name: str, names: Mapping[str, str] | None = None
+) -> tuple[Layout, NativeRows]:
     """The row that the picture ``name`` routes, placed at its target's
-    parameters on its PDK."""
+    parameters on its PDK, the vias that they name stated to keep one cut,
+    as the block's layout states them, named as the picture relabelled by
+    ``names`` names them (`relabelled_statements`)."""
     pdk, p = params(name)
     layout = Layout(voltage_divider(p, pdk), pdk)
+    layout.state(*relabelled_statements(parameters_single_cuts(p), names or {}))
     return layout, place_divider(p, layout)
 
 
@@ -195,6 +203,9 @@ class VoltageDividerPictureTest(unittest.TestCase):
             with self.subTest(picture=name):
                 pdk, p = params(name)
                 layout = Layout(voltage_divider(p, pdk), pdk)
+                # As the block's layout draws it, with the via that its
+                # target's parameters name keeping one cut.
+                layout.state(*parameters_single_cuts(p))
                 counted = mock.patch(
                     "ic.ledare.layout.routing.pictures.expansion.lower",
                     wraps=lowering.lower,
@@ -208,7 +219,8 @@ class VoltageDividerPictureTest(unittest.TestCase):
 
     def test_reversed_names_draw_the_same(self) -> None:
         # The lowering draws each picture's graph the same whatever its
-        # objects are called (ic/ledare/layout/routing/renaming.py).
+        # objects are called (ic/ledare/layout/routing/renaming.py), the
+        # via that its target's parameters name renamed with it.
         for name in _PICTURES:
             with self.subTest(picture=name):
 
@@ -229,8 +241,14 @@ class VoltageDividerPictureTest(unittest.TestCase):
     def test_relabelled_columns_draw_the_same(self) -> None:
         # Each picture's columns relabelled so that their names sort the
         # other way round, in it and its overlays alike, draw the same
-        # layout (ic/ledare/layout/routing/renaming.py); its one line's
-        # name is its row's, which names the placed row.
+        # layout (ic/ledare/layout/routing/renaming.py), with the via that
+        # its target's parameters name, relabelled, which the lowering
+        # finds, so that a name that the relabelling left behind fails by
+        # name: on sky130A the fingerprints would differ too, as
+        # via.S.chain+4 can take a second cut unnamed, and on gf180mcuD
+        # chain.landing, which can't, is named after its row, which the
+        # relabelling keeps. Its one line's name is its row's, which names
+        # the placed row.
         for name in _PICTURES:
             with self.subTest(picture=name):
 
@@ -241,7 +259,7 @@ class VoltageDividerPictureTest(unittest.TestCase):
                     name: str = name,
                 ) -> str:
                     pdk, p = params(name)
-                    layout, native = placed(name)
+                    layout, native = placed(name, names)
                     expansion = expand(
                         composed(*pictures),
                         native,
@@ -250,6 +268,10 @@ class VoltageDividerPictureTest(unittest.TestCase):
                         techniques=techniques(p, pdk.name),
                     )
                     draw(layout, expansion, native)
+                    self.assertEqual(
+                        sorted(set(layout._single_vias()) - layout._vias_found),
+                        [],
+                    )
                     return layout.cell.fingerprint()
 
                 mine = texts(name)
