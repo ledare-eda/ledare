@@ -149,15 +149,15 @@ put 8 of its devices' quantities over 3.63 V, each within the inverter's
 own figure for its core devices' transients: so the base counts nothing,
 as its voltage test lists nothing on gf180mcuD. At 1.5 times its widths,
 `y` forward-biases the PMOS's drain junction past Ledare's rough estimate
-of 0.1 V too, which no such figure holds, `y: forward bias`; on sky130A
-the base counts that 1 as well. With a layout, `volts` simulates nothing
-more than `em`: the variant simulates its DC states and activities once,
-which `em` and each of `volts`' checks read, as their actions read the
-pool; those checks took 0.1 to 0.2 s a variant of the inverter, of about
-6 s on gf180mcuD and 12.5 s on sky130A, and `signoff` a few milliseconds.
-`report.txtpb` has each check's report: the sign-off checks' findings,
-each device's quantities at their worst with the nodes that put them
-there, each resistor's current and each well's net.
+of 0.1 V too, which no such figure holds, `y: PMOS forward bias`; on
+sky130A the base counts that 1 as well. With a layout, `volts` simulates
+nothing more than `em`: the variant simulates its DC states and
+activities once, which `em` and each of `volts`' checks read, as their
+actions read the pool; those checks took 0.1 to 0.2 s a variant of the
+inverter, of about 6 s on gf180mcuD and 12.5 s on sky130A, and `signoff`
+a few milliseconds. `report.txtpb` has each check's report: the sign-off
+checks' findings, each device's quantities at their worst with the nodes
+that put them there, each resistor's current and each well's net.
 
 A spec that measures its offset under gradients across the die
 (`Gradients`, as the StrongARM's and the other specs of the blocks

@@ -407,7 +407,7 @@ _GUIDELINE_MATCHING = {
 # (decisions/verification.md, "A switching block lists each node that its
 # activities kick past a rail, ..."), by PDK: each node that puts items over
 # their figures, as the voltage test's failure prints it, with an `at_most`
-# for each cause of its items, "forward bias" or "overshoot", the largest over
+# for each cause (voltages_reading.py's `CAUSES`), the largest over
 # its items of that cause, each two of its tolerances above its worst ratio,
 # rounded up to a hundredth (voltages_reading.py's `at_most`), of which
 # ic/blocks/voltages.bzl makes an entry each with its cause's reason. They
@@ -418,38 +418,38 @@ _GUIDELINE_MATCHING = {
 _EXCURSIONS = {
     "gf180mcuD": {
         "M1.d": {
-            "forward bias": 2.67,
+            "PMOS forward bias": 2.67,
             "overshoot": 1.02,
         },
         "M10.d": {
-            "forward bias": 2.67,
+            "PMOS forward bias": 2.67,
             "overshoot": 1.02,
         },
         "outn": {
-            "forward bias": 1.85,
+            "PMOS forward bias": 1.85,
             "overshoot": 1.06,
         },
         "outp": {
-            "forward bias": 1.85,
+            "PMOS forward bias": 1.85,
             "overshoot": 1.06,
         },
         "tail": {"overshoot": 1.02},
     },
     "sky130A": {
         "M1.d": {
-            "forward bias": 3.72,
+            "PMOS forward bias": 3.72,
             "overshoot": 1.2,
         },
         "M10.d": {
-            "forward bias": 3.72,
+            "PMOS forward bias": 3.72,
             "overshoot": 1.2,
         },
         "outn": {
-            "forward bias": 1.28,
+            "PMOS forward bias": 1.28,
             "overshoot": 1.07,
         },
         "outp": {
-            "forward bias": 1.28,
+            "PMOS forward bias": 1.28,
             "overshoot": 1.07,
         },
         "tail": {"overshoot": 1.03},

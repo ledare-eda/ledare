@@ -233,7 +233,7 @@ def _device_and_quantity(item):
     """
     device, separator, quantity = item.rpartition(": ")
     if not separator or not device or device != device.strip() or " " in device or quantity not in _VOLTAGE_QUANTITIES:
-        return "isn't a device and a quantity, as the check names them, \"M3: V_GS\", nor a class and its supply, \"core: supply\", nor a node and a cause, \"fn: overshoot\"; the quantities are %s" % ", ".join(_VOLTAGE_QUANTITIES)
+        return "isn't a device and a quantity, as the check names them, \"M3: V_GS\", nor a class and its supply, \"core: supply\", nor a node and a cause, \"fn: overshoot\"; the quantities are %s, and the causes %s" % (", ".join(_VOLTAGE_QUANTITIES), ", ".join(VOLTAGE_CAUSES))
     problem = _device_problem(device)
     if problem:
         return "names %s, which %s" % (device, problem)
@@ -255,24 +255,28 @@ def _node_problem(node):
 
 # What puts a voltage check's item over its figure at a node, by which a
 # node's entry bounds it (`CAUSES` in ic/ledare/layout/signoff/
-# voltages_reading.py).
-_VOLTAGE_CAUSES = ["forward bias", "overshoot"]
+# voltages_reading.py): a junction's forward bias, by its device's
+# polarity, or an overshoot, any other quantity. ledare.bzl passes it on to
+# the blocks' file of reasons, ic/blocks/voltages.bzl, which refuses a
+# cause that isn't one before it looks for its reason.
+VOLTAGE_CAUSES = ["NMOS forward bias", "PMOS forward bias", "overshoot"]
 
 def _voltage_item(item):
     """What is wrong with `item` as the voltage check lists a shortfall, or None.
 
     A shortfall is listed by the node that puts it over its figure and the
-    cause, "fn: overshoot", "X1:mid: forward bias", each cause of a node with
-    a bound of its own (decided by the user on 2026-10-30), or, where no node
-    does, by its item, a device and a quantity, "M3: V_GS", or a class and
-    its supply, "core: supply" (`_device_and_quantity`).
+    cause, "fn: overshoot", "X1:mid: PMOS forward bias", each cause of a
+    node with a bound of its own (decided by the user on 2026-10-30), a
+    forward bias by its device's polarity, or, where no node does, by its
+    item, a device and a quantity, "M3: V_GS", or a class and its supply,
+    "core: supply" (`_device_and_quantity`).
     """
     node, separator, cause = item.rpartition(": ")
-    if separator and cause in _VOLTAGE_CAUSES:
+    if separator and cause in VOLTAGE_CAUSES:
         problem = _node_problem(node)
         return "names %s, which %s" % (node, problem) if problem else None
     if not separator:
-        return "isn't a node and a cause, \"fn: overshoot\", as the check lists what a node puts over its figure; the causes are %s" % ", ".join(_VOLTAGE_CAUSES)
+        return "isn't a node and a cause, \"fn: overshoot\", as the check lists what a node puts over its figure; the causes are %s" % ", ".join(VOLTAGE_CAUSES)
     return _device_and_quantity(item)
 
 def _device_item(item):

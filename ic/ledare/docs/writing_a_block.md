@@ -1104,7 +1104,8 @@ DC state or over a period. An item over its figure, a device and a
 quantity, `M3: V_GS`, is put there by a node, the net of a terminal that
 an activity kicks past a rail, `fn` or `X1:mid`, or by two that are as far
 beyond, as mirror images are, either of which covers it, by a forward
-bias, a junction's (`forward V_DB`), or an overshoot, any other quantity.
+bias, a junction's (`forward V_DB`), a PMOS's or an NMOS's, or an
+overshoot, any other quantity.
 It passes if `known_violations` lists for `voltages`, for each item over
 its figure, a node that covers it and its cause, `fn: overshoot`, with the
 worst ratio of the items of that cause that it covers that it accepts and
@@ -1117,12 +1118,12 @@ and when. Where it fails, it prints what the target would list to accept
 what it found: a small cover of the items by their nodes for each cause,
 each node with an `at_most` for each cause, the largest over its items of
 that cause of each one's ratio and two of its tolerances, rounded up to a
-hundredth, `"fn": {"forward bias": 1.51, "overshoot": 1.08}`, in the form
-in which the switching blocks state theirs, `_EXCURSIONS` in their
-BUILD.bazel, of which `excursions` of ic/blocks/voltages.bzl makes an
-entry for each cause, with its cause's reason and the stimulus that it
-depends on; and each item that no node puts there, which a block lists
-with a why of its own
+hundredth, `"fn": {"PMOS forward bias": 1.51, "overshoot": 1.08}`, in
+the form in which the switching blocks state theirs, `_EXCURSIONS` in
+their BUILD.bazel, of which `excursions` of ic/blocks/voltages.bzl makes
+an entry for each cause, with its cause's reason and the stimulus that
+it depends on; and each item that no node puts there, which a block
+lists with a why of its own
 ([decisions/verification.md](decisions/verification.md#the-voltage-check),
 "A switching block lists each node that its activities kick past a rail,
 ..." and "A finding keeps every node that may put it where it is worst,
@@ -1232,9 +1233,9 @@ a net of a port of the role that the PDK's rules ask for, in
 where two fit, `vdd: mcon`, which the sign-off test reads too; and
 `high_voltage_wells`, a net that a well is on, `vdd`; which hold none;
 and `voltages`, the node that puts a shortfall over its figure and its
-cause, `fn: overshoot`, `X1:mid: forward bias`, or, where no node does, a
-device and a quantity, `M3: V_GS`, or a class and its supply, `core:
-supply`, `resistor_currents` and `preferred_resistor_currents`, a
+cause, `fn: overshoot`, `X1:mid: PMOS forward bias`, or, where no node
+does, a device and a quantity, `M3: V_GS`, or a class and its supply,
+`core: supply`, `resistor_currents` and `preferred_resistor_currents`, a
 resistor, `R1`, and `matched_cuts`, a matched device and a cut's layer
 whose metal falls short of the PDK's figure on some side, `M1: contact`,
 which the sign-off test reads, which hold a figure; of which
