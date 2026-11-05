@@ -702,26 +702,6 @@ history.
   riser a turn stands. *Proposal:* the lowering orders an overlay's
   column against the base's columns that it stands beside, as it orders
   the base's own; or explain says where it doesn't.
-- **A parent's connects take their heights in the order it joins the
-  nets, and the refusal names neither the room nor what took it**
-  (!346). `Layout.connect` puts each net's wire at the lowest height
-  that keeps clear of what is drawn so far, and a port's wire crosses
-  the whole cell. On sky130A, at voltage_divider_units2_2, `out`'s
-  column, 1.185 µm from the bottom edge to the joint, holds a wire only
-  within y = −2.82 to −2.015 µm. Before !342, of the six orders of
-  `vin`, `out` and `vss`, the two that join `out` last failed. Since
-  !342, whose candidate heights include where a via's pad meets metal
-  of its own net, `vin` joined first stands at −2.53 µm, its via's pad
-  on that of its strap's via2, rather than at −1.79 µm, so the layout
-  test's order, `vin`, `out` and `vss`, failed too, with "no room for a
-  wire of out across the blocks". The test joins `out` first now. The
-  variant stated `out`'s single cuts on sky130A for the same want of
-  room, which held before !342 in three orders (`vin`, `out`, `vss` and
-  the two that join `out` first), and since then in none: one cut and
-  two join the same orders, those that join `out` before `vin` (!348).
-  *Proposal:* `connect` takes several nets and joins first those with
-  the fewest legal heights; or its refusal names the heights that the
-  pins allow and the wires that stand there.
 - **`relabelled_fingerprints` can't tell that a test's draw left a
   statement's vias behind** (!332). A block's parameters that name the
   vias that keep one cut (`single_cuts`'s `at`) name them after the

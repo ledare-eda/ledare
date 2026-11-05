@@ -153,7 +153,7 @@ def rc_and_r_layout(p: units_pb2.Length, layout: Layout) -> None:
     if layout.pdk.name == "gf180mcuD":
         _bridge_vss_above(layout, [x1.pin("vss")], x_vss)
     else:
-        y = layout.connect("vss")
+        y = layout.connect("vss").y
         layout.via("vss", x_vss, y, "m3", "m4", landed=("m3", "m4"))
     for net in ("a", "b"):
         layout.connect(net)

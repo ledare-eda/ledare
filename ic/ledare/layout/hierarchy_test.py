@@ -5,9 +5,12 @@ from __future__ import annotations
 
 import re
 import unittest
+from typing import Any
+from unittest import mock
 
 from ic.ledare import units, units_pb2
-from ic.ledare.layout import geometry
+from ic.ledare.layout import geometry, primitives
+from ic.ledare.layout import layout as layout_library
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.inverter_case import draw_inverter, draw_stage
 from ic.ledare.layout.layout import (
@@ -15,7 +18,9 @@ from ic.ledare.layout.layout import (
     Instance,
     Layout,
     LayoutError,
+    LayoutGenerator,
     Rect,
+    Trunk,
     layout,
 )
 from ic.ledare.layout.signoff.tap_distance_testing import fixture_pdk
@@ -196,6 +201,86 @@ def capacitors(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
         netlist.add(name, capacitor(p, pdk), top="top", bottom=bottom)
 
 
+def _pad(tech: Tech) -> tuple[int, int]:
+    """The bottom and the top, about its y, of the m3 pad of the via up
+    to m4 that connect lands on an m3 pin."""
+    stack = primitives.via(tech, "m3", "m4", 0, 0, "a", landed=("m3", "m4"))
+    rects = [s.rect for s in stack if s.layer == "m3"]
+    return min(r.y0 for r in rects), max(r.y1 for r in rects)
+
+
+def _crowd(layout: Layout, vdd_up_to_the_top: bool) -> None:
+    """The inverter, with second pins of its input and its supply, on
+    their columns, from 1 um above the foot of a's: a's 100 nm taller than
+    the pad of the via that connect lands on it, so that a parent's wire
+    of a stands only within 100 nm of the lowest height that the pin
+    holds it at; vdd's up to the top edge, or as tall as a's."""
+    draw_inverter(layout)
+    (a,) = [pin.rect for pin in layout.cell.pins if pin.net == "a"]
+    (vdd,) = [pin.rect for pin in layout.cell.pins if pin.net == "vdd"]
+    bottom, top = _pad(layout.tech)
+    y0 = a.y0 + 1000
+    y1 = y0 + top - bottom + 100
+    layout.pin("a", "m3", Rect(a.x0, y0, a.x1, y1))
+    layout.pin(
+        "vdd", "m3", Rect(vdd.x0, y0, vdd.x1, vdd.y1 if vdd_up_to_the_top else y1)
+    )
+
+
+@layout(schematic=inverter)
+def crowded_layout(p: units_pb2.Length, layout: Layout) -> None:
+    """The inverter, a's second pin short and vdd's up to the top edge
+    from the same height: vdd's wire, at the lowest height that its pins
+    hold it at, takes a's only room."""
+    _crowd(layout, vdd_up_to_the_top=True)
+
+
+@layout(schematic=inverter)
+def jammed_layout(p: units_pb2.Length, layout: Layout) -> None:
+    """The inverter, a's second pin and vdd's both short, side by side:
+    no heights fit the two nets' wires."""
+    _crowd(layout, vdd_up_to_the_top=False)
+
+
+def _pitch(tech: Tech) -> int:
+    """The least distance between the heights of two wires of connect's
+    across the blocks, of the least width: a wire as tall as the pad of
+    its vias to m4, and m4's space."""
+    cut = tech.cut_between("m3", "m4")
+    pad = primitives.via_pad(tech, "m4", cut.name, horizontal=True)
+    wide = max(tech.width("m4"), pad.height)
+    return -(-wide // (2 * tech.grid)) * 2 * tech.grid + tech.space("m4")
+
+
+def _bare(layout: Layout, net: str, low: int, high: int) -> Trunk:
+    """A wire of connect's of `net`, an m4 wire of the least width from x = 0
+    to 10 um without vias, that its pins hold from `low` to `high`."""
+    step = _pitch(layout.tech) - layout.tech.space("m4")
+
+    def shapes_at(y: int) -> list[Shape]:
+        return [Shape("m4", Rect(0, y - step // 2, 10000, y + step // 2), net)]
+
+    return Trunk(layout, net, shapes_at, shapes_at(0), low, high, [])
+
+
+@layout(schematic=inverter)
+def stacked_layout(p: units_pb2.Length, layout: Layout) -> None:
+    """`crowded_layout`, and a second pin of vss, on its strap, as short as
+    a's and a wire's pitch above it: where vdd's wire moves for a's, vss's
+    finds no room, so that it moves vdd's again."""
+    _crowd(layout, vdd_up_to_the_top=True)
+    (a,) = [p.rect for p in layout.cell.pins if p.net == "a" and p.rect.height < 1000]
+    (vss,) = [pin.rect for pin in layout.cell.pins if pin.net == "vss"]
+    step = _pitch(layout.tech)
+    layout.pin("vss", "m3", Rect(vss.x0, a.y0 + step, vss.x1, a.y1 + step))
+
+
+@generator(parameters=units_pb2.Length, ports=_PORTS)
+def one(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+    """An inverter `p` wide, its ports this block's."""
+    netlist.add("X", inverter(p, pdk), a="a", y="y", vdd="vdd", vss="vss")
+
+
 def _space(tech: Tech, a: str, b: str) -> int:
     """The rules' space between shapes on layers `a` and `b`, or 0."""
     if a == b:
@@ -339,18 +424,19 @@ class ConnectTest(unittest.TestCase):
         layout.add("m3", Rect(100, 0, 300, 1000), "mid")
         layout.add("m3", Rect(0, 1000, 600, 1600), "mid")
         landing = [Shape("m3", Rect(0, -200, 400, 200), "mid")]
-        self.assertEqual(layout._free_y("mid", landing, 600, 900), 800)
+        drawn = layout._drawn_shapes()
+        self.assertEqual(layout._free_y("mid", landing, 600, 900, drawn), 800)
         # The added joining candidate still obeys other nets' clearance.
         layout.add("m3", Rect(0, 900, 400, 1100), "vdd")
-        with self.assertRaisesRegex(LayoutError, "no room for a wire of mid"):
-            layout._free_y("mid", landing, 600, 900)
+        drawn = layout._drawn_shapes()
+        self.assertIsNone(layout._free_y("mid", landing, 600, 900, drawn))
 
     def test_keeps_clear_of_other_nets(self) -> None:
         layout = Layout(chain(units.um(3), self.pdk), self.pdk)
         first, _ = _place(layout)
         box = first.bbox
         layout.add("m4", Rect(box.x0, box.y0, box.x1, box.y0 + 2000), "vdd")
-        y = layout.connect("vss")
+        y = layout.connect("vss").y
         wire = next(rect for net, rect in _m4(layout.cell) if net == "vss")
         self.assertGreaterEqual(wire.y0, box.y0 + 2000 + self.tech.space("m4"))
         self.assertEqual(wire.cy, y)
@@ -443,7 +529,7 @@ class ConnectTest(unittest.TestCase):
                     ("a", (pins[("X1", "a")],)),
                     ("y", (pins[("X2", "y")],)),
                 ):
-                    y = layout.connect(net)
+                    y = layout.connect(net).y
                     for rect in joined:
                         self.assertTrue(rect.y0 < y < rect.y1, (net, rect, y))
                 layout.connect("vdd")
@@ -501,6 +587,231 @@ class ConnectTest(unittest.TestCase):
             ),
         ):
             layout.connect("q")
+
+
+class RunTest(unittest.TestCase):
+    """A run of connect calls, with nothing else drawn between them, takes
+    its wires' heights together: in `crowded_layout`, vdd's wire, joined
+    first at the lowest height that its pins hold it at, takes a's only
+    room."""
+
+    def _one(self, name: str, child: LayoutGenerator[units_pb2.Length]) -> Layout:
+        """A parent of one inverter 1 um wide, drawn by `child`, placed."""
+        pdk = fixture_pdk(name)
+        layout = Layout(one(units.um(1), pdk), pdk)
+        layout.instance("X", child)
+        return layout
+
+    def _room(self, layout: Layout) -> tuple[int, int]:
+        """The heights at which a's short pin holds its wire."""
+        (pin,) = [
+            pin for pin in layout.cell.instances[0].pins("a") if pin.rect.height < 1000
+        ]
+        bottom, top = _pad(layout.tech)
+        return pin.rect.y0 - bottom, pin.rect.y1 - top
+
+    def test_joins_its_nets_in_either_order(self) -> None:
+        """Joined after a, vdd stands above a's wire; joined first, it
+        moves there when a would find no room, and the cells are the
+        same."""
+        for name in _PDKS:
+            fingerprints = set()
+            for order in (("a", "vdd"), ("vdd", "a")):
+                with self.subTest(pdk=name, order=order):
+                    layout = self._one(name, crowded_layout)
+                    low, _ = self._room(layout)
+                    trunks = {}
+                    for net in order:
+                        trunks[net] = layout.connect(net)
+                        if net == order[0]:
+                            # Joined first, either stands where a's pin
+                            # holds a's wire lowest.
+                            first = trunks[net]._y
+                            self.assertEqual(first, layout.tech.snap_up(low))
+                    for net in ("y", "vss"):
+                        layout.connect(net)
+                    cell = layout.finish()
+                    self.assertEqual(trunks["a"].y, layout.tech.snap_up(low))
+                    self.assertGreater(trunks["vdd"].y, trunks["a"].y)
+                    fingerprints.add(cell.fingerprint())
+            self.assertEqual(len(fingerprints), 1, name)
+
+    def test_a_height_read_or_anything_drawn_ends_the_run(self) -> None:
+        """After either, vdd's wire stays where it stands, and a finds no
+        room."""
+        for name in _PDKS:
+            for ended in ("read", "drawn"):
+                with self.subTest(pdk=name, ended=ended):
+                    layout = self._one(name, crowded_layout)
+                    low, high = self._room(layout)
+                    vdd = layout.connect("vdd")
+                    if ended == "read":
+                        self.assertEqual(vdd.y, layout.tech.snap_up(low))
+                    else:
+                        layout.add("m4", Rect(0, -3000, 300, -2700), "y")
+                    with self.assertRaisesRegex(
+                        LayoutError,
+                        re.escape(
+                            "no room for a wire of a across the blocks: X's pin of "
+                            f"a holds it at y = {self._span(layout, 'a')} and X's "
+                            f"pin of a at {low / 1000:g} to {high / 1000:g} um, "
+                            f"where vdd's wire stands at y = {vdd._y / 1000:g} um, "
+                            "fixed there"
+                        )
+                        + "$",
+                    ):
+                        layout.connect("a")
+
+    def _span(self, layout: Layout, net: str) -> str:
+        """The heights at which the first pin of `net` holds its wire."""
+        pin = layout.cell.instances[0].pins(net)[0]
+        bottom, top = _pad(layout.tech)
+        return f"{(pin.rect.y0 - bottom) / 1000:g} to {(pin.rect.y1 - top) / 1000:g} um"
+
+    def test_names_the_room_where_no_heights_fit(self) -> None:
+        """a's and vdd's short pins hold their wires within 100 nm, side
+        by side, so that no heights fit the two: the refusal names the
+        heights that each of a's pins allows, the wire that stands there
+        and the heights that its pins allow, and leaves it where it was."""
+        for name in _PDKS:
+            with self.subTest(pdk=name):
+                layout = self._one(name, jammed_layout)
+                low, high = self._room(layout)
+                vdd = layout.connect("vdd")
+                drawn, pins = list(layout.cell.shapes), list(layout.cell.pins)
+                with self.assertRaisesRegex(
+                    LayoutError,
+                    re.escape(
+                        "no room for a wire of a across the blocks: X's pin of a "
+                        f"holds it at y = {self._span(layout, 'a')} and X's pin "
+                        f"of a at {low / 1000:g} to {high / 1000:g} um, where "
+                        f"vdd's wire stands at y = {vdd._y / 1000:g} um, which its "
+                        f"pins hold at {low / 1000:g} to {high / 1000:g} um; "
+                        "connect found no heights at which the wires of vdd and a "
+                        "fit together"
+                    )
+                    + "$",
+                ):
+                    layout.connect("a")
+                self.assertEqual(layout.cell.shapes, drawn)
+                self.assertEqual(layout.cell.pins, pins)
+
+    def test_names_the_shapes_where_they_leave_no_room(self) -> None:
+        for name in _PDKS:
+            with self.subTest(pdk=name):
+                layout = self._one(name, crowded_layout)
+                low, high = self._room(layout)
+                box = layout.cell.instances[0].bbox
+                layout.add("m4", Rect(box.x0, low - 500, box.x1, high + 500), "y")
+                with self.assertRaisesRegex(
+                    LayoutError,
+                    re.escape(
+                        "no room for a wire of a across the blocks: X's pin of a "
+                        f"holds it at y = {self._span(layout, 'a')} and X's pin "
+                        f"of a at {low / 1000:g} to {high / 1000:g} um, where the "
+                        "cell's shapes other than connect's wires leave it none"
+                    )
+                    + "$",
+                ):
+                    layout.connect("a")
+
+    def test_a_second_wire_of_a_net_starts_a_run_of_its_own(self) -> None:
+        """Two wires of one net may join, so a second call for vdd fixes
+        the first, and a, whose only room it takes, finds none."""
+        for name in _PDKS:
+            with self.subTest(pdk=name):
+                layout = self._one(name, crowded_layout)
+                low, high = self._room(layout)
+                first, second = layout.connect("vdd"), layout.connect("vdd")
+                with self.assertRaisesRegex(
+                    LayoutError,
+                    re.escape(
+                        f"of a at {low / 1000:g} to {high / 1000:g} um, where "
+                        f"vdd's wire stands at y = {first._y / 1000:g} um, fixed "
+                        f"there, and vdd's at {second._y / 1000:g} um, which its "
+                        "pins hold at "
+                    ),
+                ):
+                    layout.connect("a")
+
+    def test_a_run_goes_on_after_it_moves(self) -> None:
+        """vdd's wire moves above a's for a, and again above vss's for vss,
+        whose only room it took the first time."""
+        for name in _PDKS:
+            with self.subTest(pdk=name):
+                layout = self._one(name, stacked_layout)
+                low, _ = self._room(layout)
+                vdd, a, vss = (layout.connect(net) for net in ("vdd", "a", "vss"))
+                layout.connect("y")
+                layout.finish()
+                step = _pitch(layout.tech)
+                self.assertEqual(a.y, layout.tech.snap_up(low))
+                self.assertEqual((vss.y, vdd.y), (a.y + step, a.y + 2 * step))
+
+    def test_the_search_takes_the_first_heights_in_the_calls_order(self) -> None:
+        """Four wires across one span, a pitch p apart, which their pins
+        hold at 0, from p to 10p, from 2p to 10p and at p, in that order:
+        drawn one by one, the last finds no room. The first heights that
+        fit in the calls' order are 0, 2p, 3p and p, where drawing them in
+        the order of the first, the third, the fourth and the second gives
+        0, 3p, 2p and p."""
+        for name in _PDKS:
+            with self.subTest(pdk=name):
+                layout = self._one(name, crowded_layout)
+                step = _pitch(layout.tech)
+                trunks = [
+                    _bare(layout, net, step * low, step * high)
+                    for net, low, high in (
+                        ("a", 0, 0),
+                        ("y", 1, 10),
+                        ("vdd", 2, 10),
+                        ("vss", 1, 1),
+                    )
+                ]
+                self.assertEqual(
+                    layout._heights(trunks, [], 2000),
+                    ([0, 2 * step, 3 * step, step], True),
+                )
+
+    def test_a_search_stops_at_its_bound(self) -> None:
+        """Eight wires that their pins hold within seven pitches, which no
+        heights fit, but whose orders a search would try for long: it stops
+        at its bound, having computed as many lowest heights."""
+        for name in _PDKS:
+            with self.subTest(pdk=name):
+                layout = self._one(name, crowded_layout)
+                step = _pitch(layout.tech)
+                trunks = [_bare(layout, f"w{k}", 0, 6 * step) for k in range(8)]
+                computed: list[tuple[Any, ...]] = []
+                free_y = layout._free_y
+
+                def counted(*args: Any) -> int | None:
+                    computed.append(args)
+                    return free_y(*args)
+
+                with mock.patch.object(layout, "_free_y", counted):
+                    found = layout._heights(trunks, [], layout_library._SEARCH_BOUND)
+                self.assertEqual(found, (None, False))
+                self.assertEqual(len(computed), layout_library._SEARCH_BOUND)
+
+    def test_a_refusal_says_where_its_search_stopped(self) -> None:
+        for name in _PDKS:
+            with self.subTest(pdk=name):
+                layout = self._one(name, jammed_layout)
+                layout.connect("vdd")
+                with (
+                    mock.patch.object(layout_library, "_SEARCH_BOUND", 1),
+                    self.assertRaisesRegex(
+                        LayoutError,
+                        re.escape(
+                            "; connect stopped looking for heights at which the "
+                            "wires of vdd and a fit together at its bound, 1 "
+                            "lowest heights"
+                        )
+                        + "$",
+                    ),
+                ):
+                    layout.connect("a")
 
 
 if __name__ == "__main__":

@@ -263,7 +263,7 @@ class CapacitorEdgesTest(unittest.TestCase):
 
     def test_connect_keeps_its_vias_out_from_under_the_plate(self) -> None:
         layout = _with_child(shorted=True)
-        y = layout.connect("wire")
+        y = layout.connect("wire").y
         self.assertGreater(y, 10000)
         self.assertEqual(plate_problems(layout.tech, layout._drawn_shapes()), [])
 

@@ -314,10 +314,20 @@ def buffer_layout(p: BufferParameters, layout: Layout) -> None:
 * `side_by_side(*instances)` places them left to right, bottoms level, as
   close as the rules between their shapes allow (e.g. their wells' space).
 * `connect(net)` joins the instances' pins on `net` with a horizontal `m4`
-  wire across them, at the lowest height clear of everything drawn so far
+  wire across them, as low as it keeps clear of everything drawn so far
   (by the rules' spaces, from shapes of its own net too unless it joins
-  them), with vias down to each. If `net` is a port, the wire spans the cell
-  and is its pin. Connect after placing every block and device.
+  them), with vias down to each, and returns the wire (`Trunk`), whose `y`
+  is its height. If `net` is a port, the wire spans the cell and is its
+  pin. Connect after placing every block and device. Calls made one after
+  another, with nothing else drawn between them, take their wires' heights
+  together, each as low as it can, the earlier calls' first: a call that
+  finds no room moves the earlier calls' wires where that leaves room for
+  all, so the calls join their nets in any order where any heights fit
+  them. Reading a wire's `y`, drawing anything else, or joining a net of
+  the run again, whose two wires may join, fixes the wires drawn so far
+  where they stand. Where no heights fit, or the search for them stops at
+  its bound, `connect` names the heights at which each pin holds the wire
+  and the wires that stand there.
 
 The contract between levels: `connect` uses `m4` over the cells that it
 joins, at a height that every pin it joins reaches, so their pins are on

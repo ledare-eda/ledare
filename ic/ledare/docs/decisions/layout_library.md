@@ -488,13 +488,15 @@ than the rule. The buffer's inverters, whose `vss` rails reach their cells'
 sides at one height, are then as close as those rails' `m1` spacing allows
 (0.14 µm on SKY130, 0.23 µm on GF180MCU), their n-wells 1.62 and 1.63 µm
 apart, as each keeps its margin from its cell's sides; its glayout layout had
-a fixed 4 µm gap. `Layout.connect` puts a net's wire at the lowest height
-where it and its vias keep the rules' space from the shapes drawn so far (in
-the cell, inside the blocks placed in it, and the resistors and capacitors
-that join the cell when it is finished), and where the vias' pads stay on the
-pins. The candidate heights include where a pad meets or aligns with
-metal of its own net, judged by the same spacing and notch checks: a
-short pin beside its access via may have room only at that via's pad.
+a fixed 4 µm gap. `Layout.connect` puts a net's wire as low as it and
+its vias keep the rules' space from the shapes drawn so far (in the cell,
+inside the blocks placed in it, and the resistors and capacitors that
+join the cell when it is finished), and the vias' pads stay on the pins,
+beside the wires of the calls before it in its run, which take their
+heights together (next entry). The candidate heights include where a pad
+meets or aligns with metal of its own net, judged by the same spacing and
+notch checks: a short pin beside its access via may have room only at
+that via's pad.
 The space between two shapes on one layer is the layer's, or more next
 to wide metal (`wide_width_nm` and `wide_space_nm` of a `Layer`: SKY130's
 met1.3b, met2.3b, met3.3d and met4.5b, GF180MCU's M1.2b to M4.2b and MT.2b),
@@ -516,6 +518,65 @@ drawn to fit together); placing `connect`'s wires a pitch from the ones it
 drew before (it assumed they were all as wide as the new one, and missed
 shapes inside the blocks); keep-outs around capacitors carried in the cell's
 data (a new kind of shape, where the rules already say it from the shapes).
+
+**A run of `connect` calls, made one after another with nothing else drawn
+between them, takes its wires' heights together: each as low as it can,
+the earlier calls' first, among the heights at which every wire
+fits.** So a run joins its nets in any order where any heights fit them,
+and where the calls fit one by one, each at the lowest height left to it,
+the heights are those. A port's wire crosses the cell, so a net joined
+first could take the only room where a later net's short pin holds its
+via: on sky130A, at
+voltage_divider_units2_2, three of the six orders of `vin`, `out` and
+`vss` found no room for `out`'s wire, and the divider's parent test joined
+`out` first (!346). Now a call that finds no room where the run's wires
+stand moves them: it tries the orders of drawing the run's wires, the
+calls' own first, each wire at the lowest height left to it then, and
+takes the heights that come first in the calls' order. They are the least
+of all the heights that fit, in that order: lower each wire of any heights
+that fit, from the lowest up, to the lowest height that the shapes and the
+wires below it leave it, and every wire keeps clear, as two wires that
+keep clear do further apart. Where the calls fit one by one, no search
+runs and nothing moves, so no layout that joined moves. The search drops
+an order once a wire has no room left or the heights left can't come
+before the best found, and tries at most Σ n!/(n − k)! sets of placed
+wires, 16 for three wires and 13,700 for seven. It stops at 2,000 lowest
+heights, and the call is refused, naming the room as below and saying
+that the search stopped: every search of six wires or fewer ends within
+it, which computes 1,956 at most, and the longest that a run here needs
+computes 28, the buffer's trial of two cuts on `mid` at a sky130A second
+stage half as wide as its first. A lowest height takes 3.3 ms at the
+resistor preamplifier's parent, of 3,134 shapes, the largest that joins
+here, so a search stops within about 7 s. A second call for a net of the
+run starts a run of its own: two wires of one net may join, so they
+needn't keep clear further apart, which the search's argument above needs.
+`connect` returns the wire (`Trunk`), whose `y` is its height; reading it,
+or drawing anything else, which may rest on where the wires stand, ends
+the run, so a height once read never changes. Where no heights fit, the
+refusal names the heights at which each of the net's pins holds its wire,
+the wires that stand there, those of the run with the heights at which
+their pins hold them, the others fixed, or that the cell's other shapes
+leave it none. *Rejected:* `connect` taking several nets and joining first
+those with the fewest legal heights, framework_feedback.md's proposal
+(!346) (it moves the order into one call, and a parent with two calls
+still depends on theirs); choosing the heights at `finish`, or at the
+first operation that needs them (every other drawing operation, and
+reading the cell, would first have to place the waiting wires, and a
+refusal would come from a later call than the one whose net found no
+room); moving the run's wires with `connect` returning the height (a later
+call could move a wire whose height its caller holds); leaving room at
+each call for the placed blocks' nets not yet joined (it guesses which the
+parent joins with `connect`, and with what width and cuts, and a net that
+it joins by a route of its own would move the others); an order of
+connect's own, by name or by the fewest legal heights, whatever the calls'
+(the same heights for every order of the calls, but it would move the
+wires of parents that join now, the buffer's among them, which would rerun
+its checks and simulations after layout and every use of it); no bound on
+the search (a refusal of seven wires could compute 13,700 lowest heights,
+about 45 s at the preamplifier's parent, and of ten 9.9 million, about 9
+h, estimates, and a layout action has no deadline of its own); keeping, at
+the bound, the best heights found so far (they needn't be the first that
+fit, so the heights would depend on the bound).
 
 **Where a parent joins a port is the schematic's, on the port, and a
 layout's pins must keep it.** A port declares the edge where a parent

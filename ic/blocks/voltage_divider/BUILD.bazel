@@ -100,10 +100,9 @@ ledare_variant(
             # None, in place of the block's, whose second cut at the via
             # where the rail's m2 feed meets vss's strap takes the block
             # to 93.27 um^2, past its 93 um^2 limit, but this chain fits
-            # (90.08 um^2). out's vias hold two cuts too: since !342 a
-            # parent's connect joins out with them, as with one cut,
-            # where it joins out before vin, as voltage_divider_layout_test
-            # does.
+            # (90.08 um^2). out's vias hold two cuts too: a parent's
+            # connect joins out with them, as with one cut, in every
+            # order of its calls (voltage_divider_layout_test).
             "single_cuts": [],
             "top_units": 2,
             "unit_length": {"um": 14},
