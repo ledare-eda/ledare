@@ -40,8 +40,11 @@ resistor_classes {
   end_resistance { ohms: 170 }
   # rt1 and rt2, the heads with their contacts.
   heads_in_model: true
-  # HRES.2. A layout widens the salicide block of resistors shorter than
-  # about 1.1 um, for its minimum area (SB.13).
+  # HRES.2's least width. The manual gives no least length (10.3), so the
+  # class takes GF's Magic generator's (ppolyf_u_1k_defaults, lmin), which
+  # the device sizes' check holds (gf180mcuD_signoff.txtpb). A layout widens
+  # the salicide block of resistors shorter than about 1.1 um, for its
+  # minimum area (SB.13).
   min_width_nm: 1000
   min_length_nm: 1000
   # As the PDK's xschem symbol writes it. The model's `par` does nothing.
@@ -57,16 +60,15 @@ resistor_classes {
   end_resistance { ohms: 160 }
   # rt1 and rt2, the heads with their contacts.
   heads_in_model: true
-  # PRES.1. The manual gives no least length (10.1), nor does the model
-  # document, so the class takes the least width for it too, as `poly_high`
-  # takes HRES.2's: shorter than the 1.0 um that GF's Magic generator
-  # (ppolyf_u_defaults, lmin) allows, where for `poly_high` the two agree.
-  # The model is linear in length (r_dl is 0.02 nm). A layout widens the
+  # PRES.1's least width. The manual gives no least length (10.1), nor
+  # does the model document, so the class takes GF's Magic generator's
+  # (ppolyf_u_defaults, lmin), which the device sizes' check holds
+  # (gf180mcuD_signoff.txtpb), as `poly_high` does. A layout widens the
   # salicide block of short resistors, for its minimum area (SB.13). At
   # the least width a head holds one contact; two, which the redundant
   # cuts' check asks for, take 0.83 um.
   min_width_nm: 800
-  min_length_nm: 800
+  min_length_nm: 1000
   # As the PDK's xschem symbol writes it. The model's `par` does nothing;
   # the copy of the models reads it, which only Monte Carlo samples write
   # (mismatch_cells).
@@ -83,7 +85,9 @@ capacitor_classes {
   # Measured in the models: 815 fF at 20 x 20 um.
   density_ff_per_um2: 2.0
   # The signoff deck needs 25 um^2 (MIMTM.8a); Magic's DRC and the PDK's
-  # generator want both sides at least 5 um.
+  # generator want both sides at least 5 um, MIMTM.8a in sides, which the
+  # class keeps, where the device sizes' check holds the area
+  # (gf180mcuD_signoff.txtpb).
   min_width_nm: 5000
   min_length_nm: 5000
   # As the PDK's xschem symbol writes it. The model's `par` does nothing, and

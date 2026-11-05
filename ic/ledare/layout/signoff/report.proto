@@ -34,7 +34,9 @@ message SignoffReport {
   // the test: of the tap distance, the transistors' fingers that can't be
   // recognised (FingerError), which it names its items by, and so of the
   // tap contacts; of the well bias, a module of SPICE text, whose bodies it
-  // can't see.
+  // can't see; of the device sizes, a module of SPICE text, a device of a
+  // class that the PDK's answer doesn't name, or a transistor whose cell
+  // has no bins.
   repeated SignoffError errors = 6;
   // The hazards whose check ran without error, by their fields of
   // `Signoff`, in the catalogue's order: those that the descriptor answers

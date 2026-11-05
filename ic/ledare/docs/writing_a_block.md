@@ -1229,6 +1229,8 @@ the qualification table names its rows, which falls short after layout
 at any of its conditions; `well_bias`, a device whose body isn't on
 a net of a port of the role that the PDK's rules ask for, in
 `tap_distance`'s form, which the sign-off test reads too;
+`device_sizes`, a device whose sizes its class doesn't allow, in the same
+form, which the sign-off test reads too;
 `redundant_cuts`, a net and a cut's layer with a connection by one cut
 where two fit, `vdd: mcon`, which the sign-off test reads too; and
 `high_voltage_wells`, a net that a well is on, `vdd`; which hold none;
@@ -1257,10 +1259,13 @@ rule listed under another key than its own, which it names.
 A listing either accepts a trade-off or marks the block unfinished. A
 shortfall of `drc`, of `antenna`, of `tap_distance` (a foundry's rule, which
 GF180MCU's deck doesn't code) or of `postlayout` is one that a foundry or the
-block's use rejects: listing one keeps `bazel test //...` green,
-and the block's other checks running, but `:<block>` and
-`:<block>_<pdk>_gds` on that PDK fail to build, printing the entries, so
-that no other block and no chip uses it until it is fixed; the library is
+block's use rejects, and one of `device_sizes` a device outside its
+models' bins, for which ngspice selects no model, or one that the PDK's
+published rules refuse, or its generator where they give no figure.
+Listing one keeps `bazel test //...` green, and the block's other checks
+running, but `:<block>` and `:<block>_<pdk>_gds` on that PDK fail to
+build, printing the entries, so that no other block and no chip uses it
+until it is fixed; the library is
 then `:<block>_library`, which only the block's package, scratch code and
 ic/framework_tests can use (see `ic/ledare/known_failure_test`'s
 `unfinished`). Say in a DRC

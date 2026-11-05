@@ -4,7 +4,7 @@
 
 What a foundry's sign-off asks of the block, on each of its processes, in separate Rules and Guidelines parts, a line per check: what came of it and what checked it, from the checks' reports and the PDK's answers to what sign-off checks, with what the block accepts, and why. A check is OK where it identified no issue; Not OK where it identified one, also one that the block accepts in its BUILD.bazel, including cuts its parameters state remain single; a declined guideline is Not OK in Guidelines, with its reason and exact finding pin in BUILD.bazel; Unchecked where the block leaves it unchecked, as its BUILD.bazel lists, or as it has no layout or no spec; and Unsupported where Ledare can't check it yet in what the block has, as ic/ledare/docs/layout_coverage.md lists. The checks that the PDK can't support in what the block has aren't listed, nor what is the chip's: pads, ESD, I/O latch-up, the seal ring, fill and density, and die corners, which no block's check settles. A check of part of what its line names is rated on that part, but Unchecked where the block's BUILD.bazel leaves the rest out, as the spec's tests that it doesn't simulate. Each part's heading counts the block's three ratings, then, after a semicolon, the Unsupported lines, each where a line is of it. A ratio is the worst value's to the figure that holds it, to two significant figures, and names every item at it: the most that the value may be, or, where it says at least, the least, below 1 where it falls short. A line against Ledare's estimate, or Ledare's rough estimate, is held to a figure that the PDK doesn't publish, which Ledare chose (ic/ledare/pdk/<pdk>_estimates.txtpb), and is not the foundry's sign-off; one against the block's own figure is held to the figure that its BUILD.bazel gives in the estimate's place; and a process's heading counts the lines against Ledare's estimates within OK and Not OK.
 
-## gf180mcuD rules: 5 OK, 3 Unchecked, 1 Not OK; 2 Unsupported
+## gf180mcuD rules: 6 OK, 3 Unchecked, 1 Not OK; 2 Unsupported
 
 | Check | Result | What checked it |
 |---|---|---|
@@ -18,6 +18,7 @@ What a foundry's sign-off asks of the block, on each of its processes, in separa
 | Voltages: Unchecked | Unchecked, as its BUILD.bazel lists: capacitors only, with no DC state and no activity of its own; the DAC comparator, its only parent, has no spec yet, so nothing states the supplies that drive its plates |  |
 | Resistor currents: Unchecked | Unchecked, as its BUILD.bazel lists: capacitors only, with no resistors and no DC state of its own |  |
 | Electromigration: Unchecked | Unchecked, as its BUILD.bazel lists: capacitors only; the DAC comparator, its only parent, has no spec yet, so its switching current is unchecked |  |
+| Device sizes: OK | None falls short | GF180MCU's models' bins; its design manual, PRES.1, HRES.2, MIMTM.8a and MIMTM.8b; Magic's generators (gf180mcuD.tcl) |
 | Spec: OK, with the `mim` mismatch that Ledare reads from the PDK's documented matching | All 8 expectations met, before and after layout. Its Monte Carlo tests vary `mim` by the mismatch that Ledare reads from the PDK's documented matching, 5.27 % µm, as the PDK's models draw none: `mismatch` | Its requirements, before and after layout, at their conditions |
 
 ## gf180mcuD guidelines: 22 OK, 3 Not OK
@@ -50,7 +51,7 @@ What a foundry's sign-off asks of the block, on each of its processes, in separa
 | Contacts on diffusion appendices: OK | No findings | The DRC package's guideline deck (SH.8); for manufacturing yield |
 | Resistor body corners: OK | No findings | The DRC package's guideline deck (SH.9); for manufacturing yield and matching variation |
 
-## sky130A rules: 5 OK, 4 Unchecked, 1 Not OK; 2 Unsupported
+## sky130A rules: 6 OK, 4 Unchecked, 1 Not OK; 2 Unsupported
 
 | Check | Result | What checked it |
 |---|---|---|
@@ -65,6 +66,7 @@ What a foundry's sign-off asks of the block, on each of its processes, in separa
 | Resistor currents: Unchecked | Unchecked, as its BUILD.bazel lists: capacitors only, with no resistors and no DC state of its own |  |
 | High-voltage wells: Unchecked | Unchecked, as its BUILD.bazel lists: capacitors only, with no wells and no DC state of its own |  |
 | Electromigration: Unchecked | Unchecked, as its BUILD.bazel lists: capacitors only; the DAC comparator, its only parent, has no spec yet, so its switching current is unchecked |  |
+| Device sizes: OK | None falls short | SkyWater's models' bins; its device details, res_high_po; Magic's generators (sky130A.tcl) |
 | Spec: OK | All 8 expectations met, before and after layout | Its requirements, before and after layout, at their conditions |
 
 ## sky130A guidelines: 6 OK, 1 Unchecked, 2 Not OK (1 against Ledare's estimate)

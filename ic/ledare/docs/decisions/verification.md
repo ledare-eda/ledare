@@ -4,8 +4,8 @@ DRC, LVS, extraction, post-layout specs, the symmetry, matching and
 electromigration tests, the voltage, resistor current (with its
 guideline) and high-voltage wells' checks, floating conductors, the report
 of the checks of what sign-off checks, the sign-off table, the tap
-distance, the well bias, the tap contacts, the contact coverage, the
-redundant cuts and the matched cuts.
+distance, the well bias, the device sizes, the tap contacts, the contact
+coverage, the redundant cuts and the matched cuts.
 
 Its sections are by topic: a change reads the one for it, and any entry
 elsewhere whose title governs it (AGENTS.md, "Before changing Ledare").
@@ -480,11 +480,14 @@ alone).
 
 **A block that lists what a foundry or its use rejects is unfinished: no
 other block and no chip can use it.** A listed shortfall of `drc`, of a
-hazard that a deck answers (`antenna`), of `tap_distance` or of
-`postlayout`, the checks of `CHECKS` whose `unfinished` is set
-(proposals/done/signoff.md, decisions 10 and 12, the tap distance's
-decided by the user on !283: a foundry's rule, which GF180MCU's deck
-doesn't code and the foundry rejects all the same), keeps the block's
+hazard that a deck answers (`antenna`), of `tap_distance`, of
+`device_sizes` or of `postlayout`, the checks of `CHECKS` whose
+`unfinished` is set (proposals/done/signoff.md, decisions 10 and 12, the
+tap distance's decided by the user on !283: a foundry's rule, which
+GF180MCU's deck doesn't code and the foundry rejects all the same; the
+device sizes' since G27 of proposals/pdk_rules.md, "A device's sizes are
+held to what its class allows, ...", where only a generator states the
+size too, as the user decided on !398), keeps the block's
 tests green and its other checks running, so that it can be worked on in
 main. Otherwise a parent would build on a block that isn't finished, and
 the only record of that would be a line in the child's BUILD file, which
@@ -508,10 +511,12 @@ parents so that it lists one means fixing or removing the parents first;
 `bazel test //...` fails until then. A listed shortfall of another check
 (`matching`, `symmetry`, `drops`, `electromigration`, `voltages`,
 `well_bias`) is a trade-off that a finished block accepts, with why. The
-unfinished block of `ic/ledare/known_failure_test`, which lists all four
-on gf180mcuD (the tap distance by an n-well that it draws between its
-transistor and its tap) and nothing on sky130A, checks that a parent can't
-be built, and that its GDS fails on gf180mcuD and builds on sky130A. A
+unfinished block of `ic/ledare/known_failure_test`, which lists four of
+them on gf180mcuD, all but `device_sizes` (the tap distance by an n-well
+that it draws between its transistor and its tap), and nothing on
+sky130A, checks that a parent can't be built, and that its GDS fails on
+gf180mcuD and builds on sky130A; listing.bzl's test holds that a listed
+`device_sizes` entry marks a block unfinished. A
 target that leaves its spec's Monte Carlo or gradients unsimulated is
 unfinished too, on every PDK, as nothing has judged its statistics
 (specs.md, "A target may leave its spec's tests of Monte Carlo samples
@@ -3956,7 +3961,10 @@ keep single cuts, which it lists apart ("The redundant cuts hold every
 connection to two cuts ..."), and, since 8c, of the matched cuts, each
 matched device's cut layer that the metal over it encloses by less than
 the PDK's figure ("The matched cuts hold each matched device's contacts
-..."). Its program is Ledare's, the same for every block, with every PDK's
+..."), and, since G27 of proposals/pdk_rules.md, of the device sizes,
+which read the circuit alone, each device whose sizes its class doesn't
+allow ("A device's sizes are held to what its class allows, ...").
+Its program is Ledare's, the same for every block, with every PDK's
 descriptor, as DRC's package runner carries every PDK's configuration;
 it holds no judging code, not the catalogue that the DRC test judges by:
 report.py and catalogue.py
@@ -4098,6 +4106,84 @@ gates' check passes what it can't see behind one
 pass unseen); a listed shortfall marking the block unfinished (no
 foundry rejects an uncoded guideline, and a block breaks its letter on
 purpose, with why).
+
+
+## The device sizes
+
+**A device's sizes are held to what its class allows, from the circuit,
+flat: each transistor's finger width and length within a bin of its
+cell's models, which a build step extracts from the PDK's model files as
+its simulations load them, and each resistor's and capacitor's width,
+length and area within the sizes that the PDK publishes for its class,
+or, for a size of which it publishes no figure, its generator's limit; a
+device that its class doesn't allow breaks the rule, named by its path,
+and a listed one marks the block unfinished.** The first part of G27 of
+proposals/pdk_rules.md, which drc_package.md's decision 3 makes
+Ledare's. ic/ledare/layout/signoff/device_sizes.py, in the sign-off
+checks' action ("The sign-off checks that read the cell or the circuit
+are one action a layout, ..."):
+- Reads the circuit alone, as the well bias does: the layout draws each
+  device at the circuit's sizes, which LVS holds the extracted ones to;
+  a `schematic_only` sweep runs it too, before any layout. By the class
+  that the circuit names, so every class that a block uses, where the
+  package's deck holds seven classes' rectangular gates by their layers
+  (poly.X.1).
+- A transistor by each finger, as ngspice bins it: sky130A's netlists
+  write each finger as a device, and gf180mcuD's have ngspice divide `w`
+  by `nf` (HSPICE compatibility). The PDKs' conformance suite simulates
+  two fingers at the widest bin and one finger past it, where ngspice
+  finds no model.
+- The bins are those that the simulations load, never a copy in the
+  repository: `pdk_model_bins` (ic/ledare/pdk/model_bins_extraction.py)
+  follows the descriptor's includes and each corner's sections through
+  Ledare's copy of the models, `<pdk>_models`, which the simulations
+  include, reading its cards as sections.py does, and takes each cell's
+  bins as ngspice keeps them: within 1 nm of either end, but, in HSPICE
+  or Spectre compatibility, below the most for the cell's subcircuit's
+  own models, which ngspice prunes first (its subckt.c), as SKY130's
+  are. What it can't take so fails the build: bins that differ between
+  corners, a setup or an instance that bins a transistor by all its
+  fingers (`wnflag`), PSpice compatibility, a file included by `.inchs`
+  or `.incpslt` (pdks_and_tools.md, "A PDK's device sizes are each
+  class's, ...").
+- Its findings are a rule's ("A sign-off report's findings are flat,
+  ..."), as a bin is a rectangle of two sizes and their union need not
+  be one: no ratio, the `context` saying which sizes its class doesn't
+  allow and what it does: "its width, 40 um, is above the most that mim
+  allows, 30 um"; of a transistor, the sizes that the bins hold, where
+  their union is a rectangle, and else the nearest bin's. Its item is a
+  device by its path, without `at_most`. It takes no opt-out: a circuit
+  without devices has no finding.
+- A module of SPICE text, a device of a class that the answer doesn't
+  name and a transistor whose cell has no bins are its errors, which fail
+  the test, as what it can't see would pass unseen.
+- A listed shortfall marks the block unfinished: a transistor outside its
+  bins is one for which ngspice selects no model, and a passive outside
+  its class's sizes one that the PDK's published rules refuse, or, for a
+  size of which they give no figure, its generator, whose limit is then
+  the PDK's statement and holds as theirs do, with no waiver
+  (pdks_and_tools.md, "A PDK's device sizes are each class's, ...",
+  which the user decided on !398). A rule is held in the form that it is
+  published, an area as an area, as the deck that codes it holds it: a
+  gf180mcuD MIM of 50 by 200 µm meets MIMTM.8b's 10000 µm², which its
+  generator's 100 µm a side would refuse.
+
+*Rejected:* the drawn devices read from the cell (what LVS holds to the
+circuit already, and a schematic-only sweep would have nothing to read;
+a deck that reads layers misses a gate that isn't a rectangle); the
+descriptor's constructors (pdk.py) refusing them, as they refuse sizes
+below the least (a source's sizes are what checks read, in the sign-off
+file, which no program that draws loads, and a circuit built otherwise
+would pass); the bins written into the repository, or into the sign-off
+file (a copy that a PDK update leaves stale); each corner's bins held
+apart (both PDKs' agree, and the build fails where they don't); the whole
+width held to the bins (ngspice bins a finger); a ratio to the nearest
+end of a bin (no single figure bounds two sizes jointly); a listed
+shortfall as a trade-off (a transistor for which ngspice selects no model
+simulates nothing, and a passive that its source refuses is no device of
+its class); a generator's limits held where a published rule bounds the
+size too, or never (pdks_and_tools.md, "A PDK's device sizes are each
+class's, ...").
 
 
 ## The tap contacts, the contact coverage, the redundant cuts and the matched cuts

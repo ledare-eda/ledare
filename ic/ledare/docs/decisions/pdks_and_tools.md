@@ -412,9 +412,10 @@ same shape, with the same field numbers (`limits` 1, `deck` 2,
 `unchecked` 3, `guideline` 4, `source` 5, which `DescriptorTest`
 checks), its figures as `limits`, or, for a rule that states no figure, a
 message that names the rule: so the field's type changes and its wire and
-text formats don't. Ten have their own, `TapDistance`, `WellBias`,
+text formats don't. Eleven have their own, `TapDistance`, `WellBias`,
 `Voltages`, `ResistorCurrents`, `HighVoltageWells`, `Electromigration`,
-`TapContacts`, `ContactCoverage`, `RedundantCuts` and `MatchedCuts`.
+`TapContacts`, `ContactCoverage`, `RedundantCuts`, `MatchedCuts` and
+`DeviceSizes`.
 *Rejected:* a message per hazard now (15
 near-identical messages); a message of figures for every hazard now (each
 check's figures decided before the check that reads them).
@@ -824,6 +825,61 @@ sign-off checks' action doesn't hold it); figures of L and W per class
 SKY130's least as sky130A's answer (a figure that SkyWater doesn't
 publish, which "Every PDK answers every hazard of `Signoff`, ..." refuses
 as the PDK's: it is Ledare's estimate, apart).
+
+**A PDK's device sizes are each class's: a MOSFET class by the bins of
+its cells' models, which a build step extracts from the models that the
+simulations load, and a resistor or capacitor class by each size that the
+PDK publishes for it, in the form that it publishes it, an area as an
+area and a width as a width, and, for a size of which it publishes no
+figure, by its generator's limit, which then holds as a published rule
+does; each with its source, or unchecked with why.** The user decided
+the passives' part on !398. `Signoff.device_sizes` (`DeviceSizes`), in the
+sign-off file, answers each class of the descriptor once (`ClassSizes`),
+which `DescriptorTest` holds, for the device sizes' check
+(verification.md, "A device's sizes are held to what its class allows,
+..."). `model_bins` answers both PDKs' transistors: their figures are
+`<pdk>_model_bins.binpb` (model_bins.proto), which `pdk_model_bins`
+extracts from Ledare's copy of the PDK's models, `<pdk>_models`, which
+the simulations include, and which only that check and its tests carry
+(`<pdk>_model_bins`), so that a PDK update moves them and no copy in the
+repository goes stale ("A program reads the part of a PDK's file that it
+needs, ..."). `sizes` answers the passives by what the design manual, the
+device details or the models' documentation publishes, and by the PDK's
+Magic generator (`<pdk>.tcl`) for a size that they don't name, or name
+with no figure, as a row that reads N/A:
+- sky130A's res_high_po at the 0p35 cell's 0.35 µm, which its device
+  details (index.rst, lines 18 to 26) and rpm.1b allow it alone, and
+  0.50 µm long at least, its generator's, as the details say "Length is
+  variable" and no rpm rule bounds it;
+- sky130A's MiM at 2 to 30 µm a side, its generator's, as capm.1 and
+  capm.12 read N/A, which a DRC review found Ledare would exceed, so
+  that its area is 900 µm² at most;
+- gf180mcuD's resistors at PRES.1's 0.8 µm and HRES.2's 1.0 µm wide at
+  least, and 1.0 µm long at least, their generator's, as the manual and
+  the model document give no length, the least that the descriptor's
+  classes take too;
+- gf180mcuD's MIM at MIMTM.8a's and MIMTM.8b's areas, 25 to 10000 µm²,
+  which its deck checks as areas too, and at no width or length: its
+  generator's 5 to 100 µm a side is those rules in sides, as Magic's DRC
+  names MIMTM.8a for its 5 µm width (gf180mcuD.tech), which the rules'
+  own form replaces, so a MIM of 50 by 200 µm passes.
+
+A published rule held in its form agrees with the deck that codes it and
+holds no device to more than the PDK asks; where nothing is published,
+the generator's limit is the PDK's own statement of the size, which its
+tool refuses past, and nothing else would bound it. *Rejected:* the bins
+as the descriptor's figures, bounds of `MosfetCell` (a copy, and an edit
+would rerun every program that loads the descriptor); the bins copied
+into the sign-off file (a copy that a PDK update leaves stale); the bins
+extracted from the PDK's own files (a second reading of the libraries and
+their sections beside the copy's, which can differ from what the
+simulations include); the generator's limits held wherever it states them
+(a restatement of a published rule, stricter than it, refuses what the
+PDK allows, as the MIM of 50 by 200 µm); its limits never held (a size
+that only the generator states, as the resistors' least length, is then
+unchecked); one waived where the descriptor's class goes below it (the
+descriptor would draw what the PDK's tool refuses, as `poly_p` was 0.8 µm
+long at least).
 
 **A PDK's high-voltage wells' rule is a well layer, a voltage, a marker,
 which every well on a net above the voltage needs over it, and the supply

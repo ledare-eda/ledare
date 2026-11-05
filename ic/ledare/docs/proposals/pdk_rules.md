@@ -14,7 +14,7 @@ fails on one that names none. Sorting the unchecked rows raised them from
 
 | PDK | Waiting entries here | Named steps: entries |
 |---|---:|---|
-| sky130A | 49 | D10 15; G4 1; G22 1; G27 30 |
+| sky130A | 45 | D10 15; G4 1; G22 1; G27 26 |
 | gf180mcuD | 113 | G2 6; G3 7; G4 5; G6 11; G7 2; G9 4; G10 2; G11 1; G12 3; G13 18; G15 5; G16 5; G17 3; G18 3; G19 3; G21 9; G26 2; G27 12; G28 6; G29 3 |
 
 Three sky130A and eleven gf180mcuD outcomes still say "Not yet" without
@@ -1339,7 +1339,7 @@ its report and sign-off line call the figure Ledare's
 | G24 | Table C3's floating_met2, AR_met2_A and AR_met2_B over a cell's nets, and m2.3c's 0.145 µm between what they select | Check | m2.3c |
 | G25 | A check of a MIM's aspect ratio, at most 20 | Check | MiM_AR |
 | G26 | DCF.8b and DCF.11b: the package checks channel active in DCF.1a's 20 µm fill reach for an intervening row with at most DCF.2a's 3 µm gaps. The rows' drawing of one where the check finds none remains Ledare technique work. | Check built; technique open | DCF.8b; DCF.11b |
-| G27 | What a device's class implies, from the circuit, which drc_package.md's decision 3 makes Ledare's: Ledare's extraction tested against SkyWater's extraction rules, a fixture a rule, each held or naming the reader that Ledare lacks (a proposal of its own, as estimates.md's decision 10 decides); Ledare's LVS against the recognition rules of the devices that it draws; and each device's W and L against its class's model bins and allowed sizes. SH.9 separate resistor heads and their nets belong here | Check | SH.9; SKY130's rcx rules (23 records) and rcx.rst's manual capacitance; via2.X.1; antenna.rst's LVS convention; poly.X.1's other FET classes; res_high's allowed widths. GF180MCU's truth table (4.4) for the devices that Ledare draws (3.3 V NMOS and PMOS, the n-well tap, P+ poly and 1K HRS) and for the 2K and 3K HRS, which only their class tells from the 1K; 10.3's Resistor layer |
+| G27 | What a device's class implies, from the circuit, which drc_package.md's decision 3 makes Ledare's: Ledare's extraction tested against SkyWater's extraction rules, a fixture a rule, each held or naming the reader that Ledare lacks (a proposal of its own, as estimates.md's decision 10 decides); Ledare's LVS against the recognition rules of the devices that it draws; and each device's W and L against its class's model bins and allowed sizes, the part built as the device sizes' check (!398), from the circuit, which holds a passive by the sizes that the PDK publishes, an area as an area, and by its generator where it publishes no figure (decisions/verification.md, "A device's sizes are held to what its class allows, ..."), which answers poly.X.1's other FET classes, res_high's allowed widths and rpm.1b, as no gf180mcuD row of G27's is of a device's W and L. SH.9 separate resistor heads and their nets belong here | Check | SH.9; SKY130's rcx rules (23 records) and rcx.rst's manual capacitance; via2.X.1; antenna.rst's LVS convention. GF180MCU's truth table (4.4) for the devices that Ledare draws (3.3 V NMOS and PMOS, the n-well tap, P+ poly and 1K HRS) and for the 2K and 3K HRS, which only their class tells from the 1K; 10.3's Resistor layer |
 | G28 | Guidelines that only a spec's stated limit holds: in the sign-off table's Guidelines part, a line per block for each, OK where its spec states a limit that holds it, and Unchecked where it states none, its result saying so. Unchecked, not Not OK, as the block could state one, which is what decisions/verification.md rates Unchecked ("Unchecked where the block leaves the line unchecked, as it could change"), and as the user decided that "unchecked should not result in a 'Not OK' rating". New, as no step rates a block's spec for a guideline: G13 draws, and the Guidelines part rates the decks' findings | Check | 5.3 item 7; 5.4 item 4 |
 | G29 | The symmetry test's same drops and same coupling for groups of resistors and of capacitors, which it names not compared today: each member's terminals' drops at the typical DC state, held to a fraction of the members' own mismatch, as a transistor group's are to its unit's | Check | MP.6 and MP.12 for passives |
 
@@ -1375,7 +1375,7 @@ Ledare's holds already, which now name it.
 
 Seven sky130A rows and 28 gf180mcuD rows are still answered
 `unchecked` in the index, with their reasons. The indices also have
-44 sky130A and 44 gf180mcuD `not_yet` answers. Two of the rows
+41 sky130A and 44 gf180mcuD `not_yet` answers. Two of the rows
 below add to the outcomes that say "Not yet" without a step,
 DMF.4's and DFM.10's, under the ledger's prose keys, as the
 inventory's rows of the same rules do.
@@ -1399,7 +1399,8 @@ inventory's rows of the same rules do.
   circuit. The truth table's 2K and 3K HRS rows (`:52`, `:54`), which
   D11 first answered absent, name G27 too: their layers are the 1K's,
   and only the class, which the LVS deck takes from its POLY_RES option,
-  tells them apart.
+  tells them apart. G27's device sizes' check has since answered
+  poly.X.1's other FET classes and res_high's allowed width.
 - **G28**, new, 4 gf180mcuD rows: 5.3 item 7's top metal and 5.4 item 4's
   wider and longer resistors (`drm_05_3.rst:18`, `drm_05_4.rst:10`, each
   case and guidance), which a check holds only where a block's spec states
@@ -1488,7 +1489,8 @@ had given the package with per-net annotations: a space that depends on
 the voltage between two nets, and a device's W and L against its class's
 table. Of the ledger's rules of either kind, what Ledare draws today
 reaches W and L alone, res_high's allowed widths and poly.X.1's other FET
-classes, which are G27's. The rules by voltage are of layers and devices
+classes, which G27's device sizes' check holds. The rules by voltage are
+of layers and devices
 that the index answers absent, and come back as rows here when Ledare
 draws them, to be answered by a check that reads the nets' voltages from
 the DC states and activities, as the voltage check does: on sky130A,

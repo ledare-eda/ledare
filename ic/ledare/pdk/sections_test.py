@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import unittest
 
-from ic.ledare.pdk.sections import SectionError, section_file, split
+from ic.ledare.pdk.sections import SectionError, cards, included, section_file, split
 
 # As SKY130's library holds its corners: parameters, and the files of each
 # corner's models, by paths relative to the library.
@@ -136,6 +136,47 @@ class SplitTest(unittest.TestCase):
         library = split(".option scale=1u\n.lib tt\n.endl\n", "lib.spice")
         assert library is not None
         self.assertEqual(library.sections, {"tt": "\n"})
+
+
+class CardsTest(unittest.TestCase):
+    def test_cards_as_ngspice_reads_them(self) -> None:
+        """Comment lines, which begin with "*", "$" or "#" after blanks and
+        control characters, and blank lines are none; a continuation joins
+        the card before it across them; an end-of-line comment is cut off
+        from a ";", a "//", or a "$" after a blank, a tab or a comma, as
+        each part of a card loses its own, but not within quotes."""
+        self.assertEqual(
+            cards(
+                "* a comment\n.model m nmos\n\n* between\n+ lmin=1 $ why\n"
+                "\t +lmax=2;why\n$ another\n# and another\n"
+                "m1 d g s b m w='a$b' // the transistor\n"
+                'x1 a b c,$ why\n.param p="x;y"\n'
+            ),
+            [
+                ".model m nmos lmin=1 lmax=2",
+                "m1 d g s b m w='a$b'",
+                "x1 a b c,",
+                '.param p="x;y"',
+            ],
+        )
+
+    def test_a_card_that_its_comment_empties_is_none(self) -> None:
+        self.assertEqual(cards("  $ only a comment\n+ ; and another\n"), [])
+
+    def test_the_file_that_an_include_names(self) -> None:
+        for card, name in (
+            ('.include "corners/tt.spice"', "corners/tt.spice"),
+            (".INC 'a b.spice'", "a b.spice"),
+            (".include models.spice", "models.spice"),
+        ):
+            with self.subTest(card):
+                self.assertEqual(included(card, "lib.spice"), name)
+        for card in (".include", ".include ''", '.inc "'):
+            with (
+                self.subTest(card),
+                self.assertRaisesRegex(SectionError, "names no file"),
+            ):
+                included(card, "lib.spice")
 
 
 if __name__ == "__main__":

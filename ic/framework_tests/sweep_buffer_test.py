@@ -107,13 +107,16 @@ class SweepBufferTest(unittest.TestCase):
             )
             # The checks that read the pool and need no layout, from the
             # pool that the sweep simulated for them; not the high-voltage
-            # wells, which read the drawn marker; and the well bias, which
-            # sky130A answers unchecked, against Ledare's estimate of it.
+            # wells, which read the drawn marker; the well bias, which
+            # sky130A answers unchecked, against Ledare's estimate of it; and
+            # the device sizes, which read the circuit too.
             self.assertEqual(variant.voltages.error, "")
             self.assertEqual(list(variant.voltages.activities), ["cycling"])
             self.assertEqual(variant.resistor_currents.error, "")
             self.assertFalse(variant.HasField("high_voltage_wells"))
-            self.assertEqual(list(variant.signoff.checked), ["well_bias"])
+            self.assertEqual(
+                list(variant.signoff.checked), ["well_bias", "device_sizes"]
+            )
             self.assertEqual(
                 [e.estimate for e in variant.signoff.estimated],
                 ["estimated_well_bias"],

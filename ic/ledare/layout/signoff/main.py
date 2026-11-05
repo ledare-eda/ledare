@@ -9,7 +9,9 @@ cell and the circuit alone, on those that the block's layout action wrote,
 the tap distance (tap_distance.py), the tap contacts (tap_contacts.py), the
 contact coverage (contact_coverage.py), the redundant cuts
 (redundant_cuts.py) and the matched cuts (matched_cuts.py), of the cell, and
-the well bias (well_bias.py), of the circuit, and writes their
+the well bias (well_bias.py) and the device sizes (device_sizes.py), of the
+circuit, the latter by the bins of the PDK's models
+(ic/ledare/pdk/model_bins.py), and writes their
 SignoffReport, binary, whether or not the layout passes, with the hazards
 that the PDK answers as unchecked, in its descriptor or its sign-off file
 (`signoff.load`), but where Ledare estimates what the PDK leaves out, which
@@ -37,6 +39,7 @@ from ic.ledare.layout.cell import from_library
 from ic.ledare.layout.fingers import Finger, FingerError
 from ic.ledare.layout.signoff import (
     contact_coverage,
+    device_sizes,
     matched_cuts,
     redundant_cuts,
     report,
@@ -47,7 +50,14 @@ from ic.ledare.layout.signoff import (
     well_bias,
 )
 from ic.ledare.layout.tech import Tech
-from ic.ledare.pdk import check_estimates, estimates_pb2, pdk_pb2, signoff_pb2
+from ic.ledare.pdk import (
+    check_estimates,
+    estimates_pb2,
+    model_bins,
+    model_bins_pb2,
+    pdk_pb2,
+    signoff_pb2,
+)
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk import signoff as signoff_lib
 from ic.ledare.pdk.signoff_estimates_listing import ESTIMATES
@@ -59,6 +69,7 @@ def measure(
     pdk: pdk_lib.Pdk,
     answers: signoff_pb2.Signoff | None = None,
     estimated: Sequence[estimates_pb2.PdkEstimate] | None = None,
+    bins: model_bins_pb2.ModelBins | None = None,
 ) -> report_pb2.SignoffReport:
     """The sign-off report of the cells of `library`, a layout's, whose
     circuit is `package`, on `pdk`: what the checks find, and the hazards
@@ -73,7 +84,8 @@ def measure(
     `estimated`, with how many items it held to it, and of the tap
     contacts' every region, and of the contact coverage's every net and
     layer, is a finding, which its test holds to the block's own figure
-    where the block gives one."""
+    where the block gives one. The device sizes hold a transistor to
+    `bins`, by default the bins of the PDK's models (`model_bins.load`)."""
     if library.top != package.top:
         raise ValueError(
             f"the cells are of {library.top}, the circuit of {package.top}"
@@ -169,8 +181,35 @@ def measure(
             )
         )
         _checked(found, matched_cuts.HAZARD, signoff.matched_cuts)
+    sizes(found, package, pdk, signoff, bins)
     record_estimated(found, filled, held)
     return found
+
+
+def sizes(
+    found: report_pb2.SignoffReport,
+    package: circuit_pb2.Package,
+    pdk: pdk_lib.Pdk,
+    answers: signoff_pb2.Signoff,
+    bins: model_bins_pb2.ModelBins | None = None,
+) -> None:
+    """Adds to `found` the device sizes' findings of the circuit `package`
+    on `pdk`, by `answers`, a transistor's by `bins`, by default the bins of
+    the PDK's models, which it loads only where the PDK answers the hazard
+    by its classes' sizes; or the error that kept the check from measuring
+    it; and records that it ran. A sweep's report of the circuit alone
+    holds them so."""
+    answer = answers.device_sizes
+    if _runs(answer) and bins is None:
+        bins = model_bins.load(pdk.name)
+    try:
+        found.findings.extend(
+            device_sizes.findings(package, answer, bins or model_bins_pb2.ModelBins())
+        )
+    except device_sizes.DeviceSizesError as error:
+        found.errors.add(hazard=device_sizes.HAZARD, reason=str(error))
+    else:
+        _checked(found, device_sizes.HAZARD, answer)
 
 
 def checked_answers(
@@ -216,6 +255,7 @@ def record_estimated(
 
 _Answer = (
     pdk_pb2.TapDistance
+    | signoff_pb2.DeviceSizes
     | signoff_pb2.TapContacts
     | signoff_pb2.ContactCoverage
     | signoff_pb2.RedundantCuts
