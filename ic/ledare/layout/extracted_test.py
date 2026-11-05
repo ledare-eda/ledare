@@ -197,8 +197,8 @@ C0 y vss 1f
 
     def test_nets_must_have_the_schematic_names(self) -> None:
         """A netlist whose nets couldn't be named says why (see
-        `eda.extract_parasitics`), after LVS: a layout that doesn't pass LVS
-        is reported as that."""
+        `extraction.extract_parasitics`), after LVS: a layout that doesn't
+        pass LVS is reported as that."""
         spice = self.spice.replace(
             "* extracted\n",
             "* ledare: not named as the schematic: two nets are labelled y\n"

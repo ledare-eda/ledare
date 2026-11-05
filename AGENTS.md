@@ -83,6 +83,13 @@ decision findable:
   starts again from nothing: the low-offset OTA's extracted DC sweeps
   take over 900 s.
 - Trust Bazel's cache; do not force cached tests to rerun.
+- Keep comments and docstrings current. Editing one reruns the Python
+  actions and tests that carry its file, but no solver action, unless the
+  file is the solver kernel's (ic/ledare/sim/solver, session.proto): a
+  solver action's key holds the request's bytes, the copy of the models
+  and the kernel, and an edit that changes neither a request nor a copy's
+  bytes leaves them alone. A test that simulates in its own process reruns
+  as any test does.
 - `bazel test //...` builds, type checks (ty) and tests everything.
 
 ## Exploring a block's parameters
@@ -158,7 +165,9 @@ move anything worth keeping out of `scratch/` and drop the tags.
 Don't edit Python sources used by a running measurement or probe. Its
 runfiles may link to the working tree, so processes it starts later can
 read the edited sources. This applies to binaries run through `bazel run`
-and directly from `bazel-bin`, not only to sweeps.
+and directly from `bazel-bin`, not only to sweeps. A binary runs from
+`bazel-bin` only if built with `--build_runfile_links`, as `.bazelrc`
+builds no runfiles trees.
 
 ## Linting and formatting
 

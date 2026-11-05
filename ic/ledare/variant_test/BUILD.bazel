@@ -87,7 +87,7 @@ ledare_block(
     signoff_table = "signoff/sized.md",
     # Not Ledare's defaults, which a variant that states no schedule takes
     # from its block (sized_wide_block_info_test in ./elsewhere).
-    simulations = simulation_schedule(planning_batches = 2),
+    simulations = simulation_schedule(stages = 3),
     spec = "sized_spec:SizedSpec",
     unchecked = {
         "electromigration": NOTHING_TO_READ,
@@ -107,7 +107,7 @@ ledare_block(
 
 # In the block's own package, a variant may set any parameter, here the
 # length, which the block doesn't expose, and states its own schedule,
-# whose planning batches are then Ledare's default, not the block's.
+# which replaces the block's.
 _ORIGINAL_GUIDELINES_SIZED_LONG = {"gf180mcuD": {"DFM.2": {
     "outputs": {"DFM.2_Metal3": 2},
     "why": "not yet weighed: widening these routes is a layout change awaiting the user's decision; layout_coverage.md, DFM.2",

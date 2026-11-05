@@ -17,12 +17,10 @@ from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal
 from functools import lru_cache
 from pathlib import Path
 
-import gdstk
 import klayout.db as kdb
-from google.protobuf import text_format
 from klayout.rdb import RdbItemValue
 
-from ic.drc import decks_pb2, magic_rules, report_pb2, rules_pb2
+from ic.drc import decks_pb2, magic_rules, output_kinds_pb2, report_pb2, rules_pb2
 from ic.drc.resources import Resources, locate, validate
 
 _MARK = "DRC_PACKAGE"
@@ -477,35 +475,36 @@ def _output_kinds(
 ]:
     """Classify configured outputs from the pinned source reading.
 
-    Several ledger entries can cite one output. A mandatory rule takes
-    precedence if one output serves both kinds; otherwise purposes are
-    collected across the cited guideline entries. Every reading that cites
-    an output gives it the same title and guideline ID
-    (`ledger.validate_entries`).
+    The table is compiled from the PDK's ledger at build time
+    (output_kinds.py), so that a run parses no ledger text, and an edit of
+    the ledger that changes no output's classification reruns no check.
     """
-    data = text_format.Parse(
-        locate(f"_main/ic/drc/{pdk}/rules.txtpb").read_text(),
-        rules_pb2.RuleLedger(),
+    table = output_kinds_pb2.OutputKinds.FromString(
+        locate(f"_main/ic/drc/{pdk}/output_kinds.binpb").read_bytes()
     )
-    kinds: dict[tuple[str, str], set[rules_pb2.RuleKind]] = {}
-    purposes: dict[tuple[str, str], set[rules_pb2.GuidelinePurpose]] = {}
-    titles: dict[tuple[str, str], tuple[str, str]] = {}
-    for entry in data.rules:
-        for deck in entry.decks:
-            for output in deck.outputs:
-                key = (deck.deck, output.name)
-                kinds.setdefault(key, set()).add(entry.kind)
-                titles[key] = (deck.title, output.guideline)
-                if entry.kind == rules_pb2.guideline:
-                    purposes.setdefault(key, set()).update(entry.purposes)
     return {
-        key: (
-            rules_pb2.rule if rules_pb2.rule in values else rules_pb2.guideline,
-            () if rules_pb2.rule in values else tuple(sorted(purposes[key])),
-            *titles[key],
+        (output.deck, output.name): (
+            output.kind,
+            tuple(output.purposes),
+            output.title,
+            output.guideline,
         )
-        for key, values in kinds.items()
+        for output in table.outputs
     }
+
+
+def top_cells(gds: Path) -> list[str]:
+    """The names of the top cells of `gds`, which reads its cells and
+    references alone, none of their shapes."""
+    options = kdb.LoadLayoutOptions()
+    options.layer_map = kdb.LayerMap()
+    options.create_other_layers = False
+    layout = kdb.Layout()
+    try:
+        layout.read(str(gds), options)
+    except RuntimeError as error:
+        raise ValueError(f"cannot read {gds}: {error}") from error
+    return [cell.name for cell in layout.top_cells()]
 
 
 def check(
@@ -522,7 +521,7 @@ def check(
     """
     validate(config)
     gds, work = gds.resolve(), work.absolute()
-    tops = [top.name for top in gdstk.read_gds(str(gds)).top_level()]
+    tops = top_cells(gds)
     if tops != [cell]:
         raise ValueError(f"GDS must have the single top cell {cell!r}, got {tops}")
     report = report_pb2.Report(

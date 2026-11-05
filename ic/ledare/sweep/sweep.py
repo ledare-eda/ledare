@@ -63,13 +63,13 @@ from ic.ledare.layout import (
     drc_check,
     dummies,
     extracted,
-    lvs_check,
     matching,
     matching_reading,
     mirror,
     operating_point,
     reading,
     verification_pb2,
+    verified,
 )
 from ic.ledare.layout import gds as gds_lib
 from ic.ledare.layout.cell import Cell
@@ -625,7 +625,7 @@ def _check_variant(
     report.signoff.CopyFrom(signoff(cell, schematic.package, pdk))
     report.drc.CopyFrom(drc_check.drc_report(pdk, gds, directory / "drc"))
     try:
-        post_layout = lvs_check.extract_verified(
+        post_layout = verified.extract_verified(
             block.magic,
             block.netgen,
             pdk,

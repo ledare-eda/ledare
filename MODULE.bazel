@@ -3,6 +3,16 @@ module(name = "mic")
 bazel_dep(name = "platforms", version = "1.1.0")
 bazel_dep(name = "rules_shell", version = "0.8.0")
 bazel_dep(name = "rules_python", version = "1.7.0")
+
+# The runtime's standard library and each distribution's packages
+# precompiled, read-only and each one input, a directory; see the patch.
+single_version_override(
+    module_name = "rules_python",
+    patch_strip = 1,
+    patches = ["//tools/python:rules_python_precompiled_directories.patch"],
+    version = "1.7.0",
+)
+
 bazel_dep(name = "protobuf", version = "33.4")
 
 # Hides protobuf's pure-Python runtime; see //tools/python:protobuf.

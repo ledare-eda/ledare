@@ -126,7 +126,7 @@ block's requirements there, checked against the spec's requirements
 message (`name_<pdk>_requirements`). Keyed in the order of `processes`;
 empty for a block without a spec, which has no requirements.""",
         "simulations": """The spec checks' schedule, a
-`simulation_schedule(...)` struct of `stages` and `planning_batches`, by
+`simulation_schedule(...)` struct of `stages`, by
 which each spec check's pool (`spec_simulations`) plans and simulates.""",
         "spec": """The spec class, "module:Class" as `generator`, e.g.
 "ic.blocks.inverter.inverter_spec:InverterSpec", or None for a block

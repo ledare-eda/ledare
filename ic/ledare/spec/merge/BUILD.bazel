@@ -9,21 +9,18 @@ rust_prost_library(
     proto = "//ic/ledare/spec:preparation_proto",
 )
 
-rust_prost_library(
-    name = "session_rust_proto",
-    proto = "//ic/ledare/sim:session_proto",
-)
-
 rust_library(
     name = "merge",
     srcs = [
+        "copy.rs",
+        "copy_tests.rs",
         "lib.rs",
         "tests.rs",
     ],
     crate_name = "preparation_merge",
     deps = [
         ":preparation_rust_proto",
-        ":session_rust_proto",
+        "//ic/ledare/sim:session_rust_proto",
         "@crates//:sha2",
         "@rrprd//:prost",
     ],
@@ -38,7 +35,7 @@ rust_test(
     crate = ":merge",
 )
 
-# Merges a stage's planning batches (simulation.bzl's `LedareMerge`).
+# Merges a stage's plan and makes its sessions (simulation.bzl's `LedareMerge`).
 rust_binary(
     name = "preparation_merge",
     srcs = ["main.rs"],
@@ -58,6 +55,43 @@ py_test(
     deps = [
         "//ic/ledare/sim:kernel_lib",
         "//ic/ledare/sim:session_py_pb2",
+        "//ic/ledare/spec:preparation_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# A pool's planning action (simulation.bzl's `LedarePlan`): copies a round
+# whose previous plan has every invocation complete, and runs the planner,
+# its first argument, in every other round.
+rust_binary(
+    name = "preparation_plan",
+    srcs = ["plan.rs"],
+    deps = [
+        ":merge",
+        ":preparation_rust_proto",
+        "@rrprd//:prost",
+    ],
+)
+
+# That the planning tool writes the bytes that the planner writes for a
+# round whose work is done, and runs the planner in every other round.
+py_test(
+    name = "copy_test",
+    size = "small",
+    srcs = ["copy_test.py"],
+    data = [":preparation_plan"],
+    deps = [
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/schematic",
+        "//ic/ledare/schematic:parts",
+        "//ic/ledare/sim:kernel_lib",
+        "//ic/ledare/sim:session_py_pb2",
+        "//ic/ledare/sim:simulator",
+        "//ic/ledare/spec",
+        "//ic/ledare/spec:measurement_py_pb2",
+        "//ic/ledare/spec:preparation",
         "//ic/ledare/spec:preparation_py_pb2",
         "@rules_python//python/runfiles",
     ],

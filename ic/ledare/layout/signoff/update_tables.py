@@ -137,7 +137,17 @@ def main(argv: Sequence[str]) -> int:
             return 1
         with tempfile.TemporaryDirectory() as directory:
             events = Path(directory, "build_events.json")
-            run("build", *options, f"--build_event_json_file={events}", *targets)
+            # The writers run from bazel-bin, so they need the runfiles
+            # trees that .bazelrc's --nobuild_runfile_links leaves unbuilt.
+            # An option of the configuration: it discards the server's
+            # analysis cache, and the next build without it does again.
+            run(
+                "build",
+                *options,
+                "--build_runfile_links",
+                f"--build_event_json_file={events}",
+                *targets,
+            )
             writers = launchers(events, targets)
         for writer in writers:
             # A bazel-run parent supplies its own runfiles environment.

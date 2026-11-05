@@ -1,8 +1,8 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
-load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_rust_prost//:defs.bzl", "rust_prost_library")
 load(":tool_files.bzl", "tool_files")
 
 package(default_visibility = ["//ic/ledare:users"])
@@ -17,43 +17,39 @@ py_proto_library(
     deps = [":session_proto"],
 )
 
+rust_prost_library(
+    name = "session_rust_proto",
+    proto = ":session_proto",
+)
+
+# The kernel's constants, and `execute`, which runs the Rust kernel
+# (ic/ledare/sim/solver) for in-process callers.
 py_library(
     name = "kernel_lib",
     srcs = ["kernel.py"],
+    data = ["//ic/ledare/sim/solver:kernel"],
     deps = [
         ":session_py_pb2",
         "@rules_python//python/runfiles",
     ],
 )
 
-py_binary(
-    name = "kernel",
-    data = ["//tools/ngspice"],
-    main_module = "ic.ledare.sim.kernel",
-    deps = [":kernel_lib"],
-)
-
 # The kernel's files and its runfiles', which every solver action's key
 # holds (kernel_closure_test).
 tool_files(
     name = "kernel_closure",
-    tool = ":kernel",
+    tool = "//ic/ledare/sim/solver:kernel",
 )
 
-# The repositories' names that it pins carry the exec platform's (Python's,
-# and the protobuf wheel's).
 py_test(
     name = "kernel_closure_test",
     size = "small",
     srcs = ["kernel_closure_test.py"],
     data = [":kernel_closure"],
-    target_compatible_with = [
-        "@platforms//cpu:x86_64",
-        "@platforms//os:linux",
-    ],
     deps = ["@rules_python//python/runfiles"],
 )
 
+# The deadline case waits for its 1 s deadline.
 py_test(
     name = "kernel_test",
     size = "small",

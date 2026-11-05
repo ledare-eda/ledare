@@ -11,20 +11,41 @@ visibility(USERS)
 def _name(label):
     return "//%s:%s" % (label.package, label.name) if not label.repo_name else str(label)
 
+def _files(target):
+    """A target's own files.
+
+    Args:
+      target: The target: a library, a filegroup, a rule.
+
+    Returns:
+      Its DefaultInfo's files (a library's sources, a filegroup's files, a
+      rule's outputs), and, of a target of another repository, the files of
+      its runfiles that are that repository's: a distribution's packages,
+      which its library carries as data, each a directory
+      (tools/python/rules_python_precompiled_directories.patch).
+    """
+    files = target[DefaultInfo].files.to_list()
+    if target.label.repo_name:
+        files += [
+            f
+            for f in target[DefaultInfo].default_runfiles.files.to_list()
+            if f.owner and f.owner.repo_name == target.label.repo_name
+        ]
+    return files
+
 def _own(targets, allowed):
     """The targets' own files but those of `allowed`.
 
     Args:
-      targets: The targets whose files to take: DefaultInfo's, a library's
-        sources, a filegroup's files, a rule's outputs.
+      targets: The targets whose files to take (`_files`).
       allowed: The targets whose files to leave out.
 
     Returns:
       Each target's files' short paths, by the target's name.
     """
-    excluded = {f.short_path: True for target in allowed for f in target[DefaultInfo].files.to_list()}
+    excluded = {f.short_path: True for target in allowed for f in _files(target)}
     return {
-        _name(target.label): {f.short_path: True for f in target[DefaultInfo].files.to_list() if f.short_path not in excluded}
+        _name(target.label): {f.short_path: True for f in _files(target) if f.short_path not in excluded}
         for target in targets
     }
 
@@ -71,7 +92,8 @@ def _shell_quoted(text):
 # Passes when none of `programs` carries, in its runfiles, which is what a
 # program can import or read, any of `forbidden`, each a file's short path,
 # or any file of `forbidden_targets`' own (a library's sources, a
-# filegroup's files, a rule's outputs) but those of `allowed`, so that a
+# filegroup's files, a rule's outputs, a distribution's packages) but those
+# of `allowed`, so that a
 # program may carry the PDK's Magic setup and nothing else of its tree;
 # with `expected`, when every one carries one, and each of them is carried
 # by one, so that a test of the test shows that a file of that path exists,

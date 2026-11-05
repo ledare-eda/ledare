@@ -205,7 +205,7 @@ def run_plan(args: argparse.Namespace) -> bool:
         if args.simulation_previous
         else None
     )
-    planned = preparation.plan_batch(
+    planned = preparation.plan_stage(
         found,
         previous,
         preparation.Results(
@@ -214,8 +214,6 @@ def run_plan(args: argparse.Namespace) -> bool:
             previous.combined if previous is not None else (),
         ),
         Path(args.simulation_requests_out),
-        args.simulation_batch_index,
-        args.simulation_batch_count,
         args.simulation_stages,
     )
     if args.simulation_final and (
@@ -274,8 +272,6 @@ def main(argv: Sequence[str]) -> int:
     planning.add_argument("--simulation-plan-out", required=True)
     planning.add_argument("--simulation-requests-out", required=True)
     planning.add_argument("--simulation-previous")
-    planning.add_argument("--simulation-batch-index", type=int, default=0)
-    planning.add_argument("--simulation-batch-count", type=int, default=1)
     planning.add_argument("--simulation-stages", type=int, default=2)
     planning.add_argument("--simulation-final", action="store_true")
     args = arguments.parse(parser, argv)

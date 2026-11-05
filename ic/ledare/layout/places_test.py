@@ -141,9 +141,9 @@ def _centroids(found: Sequence[Place]) -> dict[str, tuple[float, float]]:
 def _extracted(
     block: Block, cell: Cell, moved: dict[int, tuple[int, int]] | None = None
 ) -> str:
-    """An extracted netlist of `cell`, as `eda.extract_parasitics` writes
-    one: a device per finger, on nodes of its nets' networks, with a point
-    of its channel, its lower left corner (or `moved`'s, by finger)."""
+    """An extracted netlist of `cell`, as `extraction.extract_parasitics`
+    writes one: a device per finger, on nodes of its nets' networks, with a
+    point of its channel, its lower left corner (or `moved`'s, by finger)."""
     mosfets = {d.name: d.mosfet for d in block.module.netlist.devices}
     mosfets |= {d.name: d.mosfet for d in cell.dummies}
     lines = [f"* ledare: extracted from the GDS with sha256 {'0' * 64}"]

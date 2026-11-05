@@ -117,7 +117,7 @@ def _sessions(
             plan.invocations.add(id=digest).sessions.add(digest=digest, shared=shared)
         (root / "plan.binpb").write_bytes(plan.SerializeToString(deterministic=True))
         merged = preparation.merge(
-            [root / "plan.binpb"], [root / "requests"], root / "sessions"
+            root / "plan.binpb", root / "requests", root / "sessions"
         )
 
         def read(digest: str) -> session_pb2.SessionRequest:

@@ -71,6 +71,48 @@ py_proto_library(
 )
 
 proto_library(
+    name = "output_kinds_proto",
+    srcs = ["output_kinds.proto"],
+    deps = [":rules_proto"],
+)
+
+py_proto_library(
+    name = "output_kinds_py_pb2",
+    deps = [":output_kinds_proto"],
+)
+
+# Compiles a PDK's ledger to the table of output kinds that the runner
+# reads (`//ic/drc/<pdk>:output_kinds`), so that an edit of the ledger that
+# changes no output's kind, purposes, title or guideline ID writes the same
+# bytes and reruns no check.
+py_library(
+    name = "output_kinds_lib",
+    srcs = ["output_kinds.py"],
+    deps = [
+        ":output_kinds_py_pb2",
+        ":rules_py_pb2",
+        "//tools/python:protobuf",
+    ],
+)
+
+py_binary(
+    name = "output_kinds",
+    srcs = ["output_kinds.py"],
+    deps = [":output_kinds_lib"],
+)
+
+py_test(
+    name = "output_kinds_test",
+    size = "small",
+    srcs = ["output_kinds_test.py"],
+    deps = [
+        ":output_kinds_lib",
+        ":output_kinds_py_pb2",
+        ":rules_py_pb2",
+    ],
+)
+
+proto_library(
     name = "magic_retirement_proto",
     srcs = ["magic_retirement.proto"],
 )
@@ -157,11 +199,11 @@ py_library(
     ],
     data = [
         "//ic/drc/gf180mcuD:decks.txtpb",
+        "//ic/drc/gf180mcuD:output_kinds",
         "//ic/drc/gf180mcuD:own",
-        "//ic/drc/gf180mcuD:rules.txtpb",
         "//ic/drc/sky130A:decks.txtpb",
+        "//ic/drc/sky130A:output_kinds",
         "//ic/drc/sky130A:own",
-        "//ic/drc/sky130A:rules.txtpb",
         "//tools/klayout:strmrun",
         "//tools/magic",
         # Of the PDKs' files, the roots and what the decks read: KLayout's
@@ -189,10 +231,10 @@ py_library(
     ],
     deps = [
         ":decks_py_pb2",
+        ":output_kinds_py_pb2",
         ":report_py_pb2",
         ":resources",
         ":rules_py_pb2",
-        "@pypi//gdstk",
         "@pypi//klayout",
     ],
 )
@@ -272,6 +314,7 @@ py_test(
     deps = [
         ":report_py_pb2",
         ":runner",
+        "@pypi//gdstk",
     ],
 )
 

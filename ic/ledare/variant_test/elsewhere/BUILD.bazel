@@ -128,7 +128,7 @@ block_info_test(
     parameters_files = {"gf180mcuD": "ic/ledare/variant_test/elsewhere/sized_wide_gf180mcuD_parameters.txtpb"},
     processes = ["gf180mcuD"],
     requirements_files = {"gf180mcuD": "ic/ledare/variant_test/elsewhere/sized_wide_gf180mcuD_requirements.txtpb"},
-    simulations = json.encode(simulation_schedule(planning_batches = 2)),
+    simulations = json.encode(simulation_schedule(stages = 3)),
     sources = [
         "ic/ledare/variant_test/sized.py",
         "ic/ledare/variant_test/sized_spec.py",

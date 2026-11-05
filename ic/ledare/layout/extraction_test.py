@@ -1,4 +1,4 @@
-"""Tests the extraction helpers."""
+"""Tests the extraction's helpers."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from pathlib import Path
 
 import gdstk
 
-from ic.ledare.layout import eda, names
+from ic.ledare.layout import extraction, names
 
 # A cell as Magic extracts it with only its pin, y, labelled: a_5_8 has a
 # resistor network, which replaced its node; a_9_9 has none, and keeps its
@@ -39,7 +39,7 @@ def _named_ext(*nodes: tuple[str, str]) -> str:
 
 class NamedNetsTest(unittest.TestCase):
     def test_nets_are_named_by_their_location(self) -> None:
-        named = eda._named_nets(
+        named = extraction._named_nets(
             _SPICE,
             _EXT,
             _named_ext(("mid", "5 8 m1"), ("y", "20 30 m1"), ("XX1.n2", "9 9 m2")),
@@ -52,19 +52,19 @@ class NamedNetsTest(unittest.TestCase):
 
     def test_every_net_has_a_name(self) -> None:
         with self.assertRaisesRegex(names.NamesError, "a_9_9 is not in the extraction"):
-            eda._named_nets(
+            extraction._named_nets(
                 _SPICE, _EXT, _named_ext(("mid", "5 8 m1"), ("y", "20 30 m1"))
             )
 
     def test_a_name_is_one_net(self) -> None:
         with self.assertRaisesRegex(names.NamesError, "two nets are labelled mid"):
-            eda._named_nets(
+            extraction._named_nets(
                 _SPICE,
                 _EXT,
                 _named_ext(("mid", "5 8 m1"), ("y", "20 30 m1"), ("mid", "9 9 m2")),
             )
         with self.assertRaisesRegex(names.NamesError, "are at one place"):
-            eda._named_nets(
+            extraction._named_nets(
                 _SPICE,
                 _EXT,
                 _named_ext(("mid", "5 8 m1"), ("y", "5 8 m1"), ("x", "9 9 m2")),
@@ -114,10 +114,12 @@ class LabelsTest(unittest.TestCase):
         self.top, self.child = cells["top"], cells["child"]
 
     def test_pins_are_labels_not_marked_as_nets(self) -> None:
-        self.assertEqual([label.text for label in eda._pins(self.child)], ["a", "b"])
+        self.assertEqual(
+            [label.text for label in extraction._pins(self.child)], ["a", "b"]
+        )
         # The pins' shapes, not the metal under them or the via under the
         # net's label.
-        shapes = eda._pin_shapes(self.child, {(34, 10)})
+        shapes = extraction._pin_shapes(self.child, {(34, 10)})
         self.assertEqual(
             sorted((s.layer, s.datatype, s.bounding_box()[0][0]) for s in shapes),
             [(34, 10, -0.1), (34, 10, 3.0)],
@@ -126,7 +128,7 @@ class LabelsTest(unittest.TestCase):
     def test_nets_inside_blocks_are_named_with_their_instances(self) -> None:
         labels = {
             label.text: tuple(round(float(v), 6) for v in label.origin)
-            for label in eda._labels_inside(self.top)
+            for label in extraction._labels_inside(self.top)
         }
         self.assertEqual(labels, {"XX1.m": (11.0, 0.0), "XX10.m": (0.0, 11.0)})
 
@@ -166,7 +168,7 @@ class DevicePointsTest(unittest.TestCase):
         # In nm, at 0.005 um per unit; devices in parallel are paired in
         # the order of their names and points.
         self.assertEqual(
-            eda._points(_RES_SPICE, _RES_EXT, 0.005),
+            extraction._points(_RES_SPICE, _RES_EXT, 0.005),
             [("X0", -8980, 8590), ("X1", 150, 100), ("X2", 250, 100)],
         )
 

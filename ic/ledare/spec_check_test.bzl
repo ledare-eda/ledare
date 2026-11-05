@@ -75,9 +75,9 @@ def _spec_simulations_test_impl(ctx):
     plans = [action for action in actions if action.mnemonic == "LedarePlan"]
     merges = [action for action in actions if action.mnemonic == "LedareMerge"]
 
-    # A planning round per stage and one more, each in the schedule's
-    # batches, from the block's provider.
-    asserts.equals(env, (ctx.attr.stages + 1) * ctx.attr.planning_batches, len(plans))
+    # A planning round per stage and one more, each one action, from the
+    # block's provider.
+    asserts.equals(env, ctx.attr.stages + 1, len(plans))
     asserts.equals(env, ctx.attr.stages + 1, len(merges))
 
     # Each stage's results, of its sessions that simulate with the PDK's
@@ -88,7 +88,7 @@ def _spec_simulations_test_impl(ctx):
     # The last round's planning reads every stage's results, of the sessions
     # that simulate with either models, by their flags.
     info = target[SimulationsInfo]
-    for plan in plans[-ctx.attr.planning_batches:]:
+    for plan in plans[-1:]:
         inputs = plan.inputs.to_list()
         for flag, results in (("--simulation-results", info.results), ("--simulation-mismatch-results", info.mismatch_results)):
             for result in results:
@@ -114,8 +114,8 @@ def _spec_simulations_test_impl(ctx):
     return analysistest.end(env)
 
 # Tests that `target_under_test`, a pool of simulations (a spec check's
-# `<check>_simulations`, or the symmetry test's), plans in the stages and
-# batches that its block's schedule gives, with `arguments` and `files`, a
+# `<check>_simulations`, or the symmetry test's), plans in the stages
+# that its block's schedule gives, with `arguments` and `files`, a
 # dict from flag to the short path of the file that it names, and none of
 # the flags of `absent`.
 spec_simulations_test = analysistest.make(
@@ -124,7 +124,6 @@ spec_simulations_test = analysistest.make(
         "absent": attr.string_list(),
         "arguments": attr.string_list(mandatory = True),
         "files": attr.string_dict(mandatory = True),
-        "planning_batches": attr.int(default = 1),
         "stages": attr.int(default = 1),
     },
 )

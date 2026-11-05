@@ -13,6 +13,7 @@ visibility(USERS)
 MEASURING = [
     "ic/ledare/layout/eda.py",
     "ic/ledare/layout/electromigration/check.py",
+    "ic/ledare/layout/extraction.py",
     "ic/ledare/layout/mirror.py",
     "ic/ledare/sim/simulator.py",
     "ic/ledare/spec/spec.py",

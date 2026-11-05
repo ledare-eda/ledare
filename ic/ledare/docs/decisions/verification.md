@@ -44,7 +44,7 @@ judges as the check in a test did, so making a check an action changes no
 verdict. As of a spec check,
 `bazel build` of a test runs its check. A sweep, whose variants have no
 targets, calls the functions that the actions call,
-`drc_check.drc_report`, `lvs_check.extract_verified` (LVS and the
+`drc_check.drc_report`, `verified.extract_verified` (LVS and the
 extraction), `check.symmetry_report`, given the spec's class,
 `matching.report`, `measure_layout` and the sign-off checks' `measure`
 (layout/signoff/main.py), and the `measure` of each program of the checks
@@ -905,7 +905,7 @@ another cell, or is of another GDS: the report and the netlist each record
 the SHA-256 of the GDS they were made from (the netlist in a comment on its
 first line), which catches a stale passing report from before a layout
 change, when the cell name, made from the schematic, stays the same.
-`lvs_check.extract_verified` runs LVS and then extraction, on one CPU, and
+`verified.extract_verified` runs LVS and then extraction, on one CPU, and
 makes the block, for sweeps and scratch code. A post-layout `SpecReport`
 holds the LVS report, and datasheets mark one without a passing report
 **UNVERIFIED**. In Bazel, LVS is a build action, `name_<pdk>_lvs_report`,
@@ -1017,11 +1017,11 @@ can be looked at (`bazel-bin/.../name_<pdk>_extracted.spice`).
 
 **An extracted netlist's marks live apart from the EDA tool runners.**
 `layout/extracted_marks.py` owns the comment prefixes and their readers,
-`extracted_from`, `naming_error` and `device_points`. `eda.extract_parasitics`
-writes them; `extracted.py` and `places.py` read them without importing
-eda.py, so an edit of how DRC, LVS or extraction runs doesn't rerun the
-spec checks' planning and reports when the extracted netlist and LVS
-report stay the same. `//ic/ledare/spec:extracted_marks_imports_test` holds
+`extracted_from`, `naming_error` and `device_points`.
+`extraction.extract_parasitics` writes them; `extracted.py` and `places.py`
+read them without importing eda.py or extraction.py, so an edit of how
+DRC, LVS or extraction runs doesn't rerun the spec checks' planning and
+reports when the extracted netlist and LVS report stay the same. `//ic/ledare/spec:extracted_marks_imports_test` holds
 that boundary in the runner's and the readers' runfiles. The SPICE comment
 format and its checks are unchanged ("Post-layout results need a layout
 that passes LVS", "An extracted netlist says where each transistor is"
@@ -1032,13 +1032,42 @@ and 12 reports on three blocks at !277, with no changed output);
 re-exporting the readers through eda.py (callers would still load the tool
 runners).
 
+**LVS's program runs Magic and netgen alone, and the extraction's what
+extracts with parasitics: eda.py runs the tools, extraction.py extracts and
+names the nets, and verified.py runs LVS and the extraction together, for a
+sweep and tests.** eda.py runs batch Magic, Magic's extraction for LVS and
+netgen, and imports neither gdstk nor numpy; extraction.py flattens the GDS
+with gdstk, extracts it with parasitics and names its nets
+(`extract_parasitics`); lvs_check.py writes LVS's report (`lvs_report`);
+and verified.py runs both (`extract_verified`) with the schematic, the
+netlister and the dummies, which neither action uses. The extraction's
+program reads the dummies that the cells report through
+reported_dummies.py (`of_library`), which needs neither the cells' code
+nor the netlister that dummies.py imports. So LVS's program (lvs.py)
+carries neither gdstk, numpy, the schematic and its drawing's parser, the
+netlister nor the cells' code, and the extraction's (extract.py) neither
+the netlister nor the cells' code: an edit of the netlister, the mismatch
+or the cells' code reruns no LVS or extraction action, and one of the
+schematic's code no LVS, and each starts faster (the merge request that
+made the change measured them). `//ic/ledare/layout:lvs_imports_test` and
+`:extract_imports_test` hold it at analysis, and `:drc_imports_test` that
+DRC's program carries neither gdstk nor numpy, which it no longer needs to
+find the top cell (`runner.top_cells`, ic/drc), nor the DRC package's
+ledger, whose classifications the package's runner reads from a table
+compiled from it. *Rejected:* the imports deferred into the functions
+that use them (the runfiles, every action's inputs, would keep the modules,
+so an edit of them would still rerun every LVS and extraction); eda.py
+re-exporting `extract_parasitics` (LVS's program would carry gdstk again);
+`extract_verified` beside `lvs_report` in lvs_check.py, as it was (LVS's
+program carried the schematic and the extraction).
+
 **Post-layout netlists of hierarchical layouts are extracted flat.** The
-cells are flattened (`eda._flat`) before extraction with resistance, so that
-the capacitance and resistance of a wire don't depend on which cell it is
-in. The subcells' pins are labelled with their own nets' names, which would
-join nets of the same name in different blocks (Magic then makes pins
-`a_uq0`, ...), so they are left out; the nets inside the subcells keep their
-names with the path of their instances (see below). A test checks that a
+cells are flattened (`extraction._flat`) before extraction with resistance,
+so that the capacitance and resistance of a wire don't depend on which
+cell it is in. The subcells' pins are labelled with their own nets' names,
+which would join nets of the same name in different blocks (Magic then
+makes pins `a_uq0`, ...), so they are left out; the nets inside the
+subcells keep their names with the path of their instances (see below). A test checks that a
 hierarchical layout extracted flat has the capacitance that Magic extracts
 hierarchically without resistance.
 *Rejected:* extracting with resistance hierarchically, cell by cell (not
@@ -1110,8 +1139,8 @@ within their rectangles, none with negative capacitance. *Rejected:*
 `ext2spice cthresh` below 0 (it writes the pin's negative capacitor,
 −0.18 fF in the strap fixture, and one of 0 F at every node of the
 substrate's network); each pin shrunk to a square at its lower left end in
-the copy extracted with resistance (`eda._flat`; it stands the pin at its
-strap's end, 2.3 Ω further from the divider's `vin` on sky130A, and fails
+the copy extracted with resistance (`extraction._flat`; it stands the pin at
+its strap's end, 2.3 Ω further from the divider's `vin` on sky130A, and fails
 where a via's pad splits the square); correcting the netlist afterwards
 (as for capacitance, above); leaving it (a net's capacitance would depend
 on where Magic's tiles split its pin).

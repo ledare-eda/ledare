@@ -798,8 +798,6 @@ def main(argv: Sequence[str]) -> int:
     # mismatch by device (`PreparedSession.mismatch_models`).
     parser.add_argument("--simulation-mismatch-results", action="append", default=[])
     parser.add_argument("--simulation-manifest")
-    parser.add_argument("--simulation-batch-index", type=int, default=0)
-    parser.add_argument("--simulation-batch-count", type=int, default=1)
     parser.add_argument("--simulation-stages", type=int, default=1)
     parser.add_argument("--simulation-final", action="store_true")
     # Each kind of simulation that the target's checks leave out
@@ -950,13 +948,11 @@ def main(argv: Sequence[str]) -> int:
             if args.simulation_previous
             else None
         )
-        plan = preparation_lib.plan_batch(
+        plan = preparation_lib.plan_stage(
             catalog,
             previous,
             results(previous),
             Path(args.simulation_requests_out),
-            args.simulation_batch_index,
-            args.simulation_batch_count,
             args.simulation_stages,
         )
         if args.simulation_final:

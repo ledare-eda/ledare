@@ -15,6 +15,17 @@ exports_files([
     "own.drc",
 ])
 
+# What the runner reads of the ledger: each output's kind, purposes, title
+# and guideline ID (//ic/drc:output_kinds), which an edit of anything else
+# in the ledger leaves the same.
+genrule(
+    name = "output_kinds",
+    srcs = ["rules.txtpb"],
+    outs = ["output_kinds.binpb"],
+    cmd = "$(execpath //ic/drc:output_kinds) $< $@",
+    tools = ["//ic/drc:output_kinds"],
+)
+
 filegroup(
     name = "own",
     srcs = glob([

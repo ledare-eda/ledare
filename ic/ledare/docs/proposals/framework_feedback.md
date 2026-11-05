@@ -2068,7 +2068,11 @@ history.
   sky130A, which made five pools' 280 Monte Carlo actions 37.
   *Proposal:* if gf180mcuD's pools' cost comes to matter, a solver action
   that runs several of a stage's requests, trading a request's own cache
-  entry for fewer starts.
+  entry for fewer starts. Since the kernel became a Rust program
+  (decisions/netlists_and_simulation.md, "A solver action runs the kernel
+  alone, ..."), it takes 3 to 8 ms of a session where Python took 160 to
+  220 ms, and its sandbox links 11 runfiles where it linked 1,928; what
+  remains of the action's own cost is Bazel's.
 
 - **An electromigration report keeps one wire a layer** (!254). For
   each net's layer it keeps the wire nearest its limit, with the figure

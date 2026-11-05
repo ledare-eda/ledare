@@ -349,7 +349,7 @@ no_dependency_test(
         "//ic/ledare/layout:drc",
         "//ic/ledare/layout:extract",
         "//ic/ledare/layout:lvs",
-        "//ic/ledare/sim:kernel",
+        "//ic/ledare/sim/solver:kernel",
     ],
     why = "Programs that draw, verify or simulate may not depend on :signoff_py_pb2 (decisions/pdks_and_tools.md, \"A sign-off answer is in a file that only its readers load, ...\")",
 )
@@ -780,7 +780,7 @@ no_dependency_test(
         "//ic/ledare/layout:drc",
         "//ic/ledare/layout:extract",
         "//ic/ledare/layout:lvs",
-        "//ic/ledare/sim:kernel",
+        "//ic/ledare/sim/solver:kernel",
         "//ic/ledare/spec",
     ],
     why = "Block code's libraries (//ic/ledare/spec, //ic/ledare/layout) and the programs that every block's checks share but a spec check's planner may not depend on :estimates_py_pb2, so that an edit of estimates.proto redraws no layout (decisions/pdks_and_tools.md, \"Estimates\")",

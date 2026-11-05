@@ -472,10 +472,7 @@ ledare_block(
         "sky130A": "requirements/sky130A.txtpb",
     },
     signoff_table = "signoff/double_tail.md",
-    simulations = simulation_schedule(
-        planning_batches = 16,
-        stages = 4,
-    ),
+    simulations = simulation_schedule(stages = 4),
     spec = "double_tail_spec:DoubleTailSpec",
     unchecked = _UNCHECKED,
     deps = [
@@ -639,15 +636,6 @@ ledare_variant(
         for pdk in _PARAMETERS_FILES
     },
     signoff_table = "signoff/double_tail_authored.md",
-    # One planning batch a stage, where the block plans its Monte Carlo
-    # population in sixteen: without it, each of the variant's checks, of
-    # 122 solver actions, took the block's 80 planning actions, 16 batches
-    # over 5 rounds, which took 737 s of the 1317 s of its spec after layout
-    # on both PDKs. The stages stay the block's.
-    simulations = simulation_schedule(
-        planning_batches = 1,
-        stages = 4,
-    ),
     unchecked = _UNCHECKED,
     unsimulated = {
         "gradients": _KEPT,

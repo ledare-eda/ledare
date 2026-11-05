@@ -35,8 +35,9 @@ from ic.ledare.spec.spec import BenchSamples, MonteCarlo, Spec, expect, spec
 
 
 def _raw(value: float) -> bytes:
+    """An operating point's plot, as the kernel writes it."""
     return (
-        b"Title: test\nDate: volatile\nPlotname: Operating Point\nFlags: real\n"
+        b"Title: test\nPlotname: Operating Point\nFlags: real\n"
         b"No. Variables: 1\nNo. Points: 1\nVariables:\n\t0\tv(value)\tvoltage\nBinary:\n"
         + struct.pack("<d", value)
     )
@@ -50,7 +51,7 @@ def _result(request: Path) -> bytes:
         seed = int(output.name.split("_")[0])
         result.waveforms.add(
             name=output.name,
-            raw=kernel.normalize_raw(_raw(float(seed or 1)), output.plot_prefix),
+            raw=_raw(float(seed or 1)),
         )
     return result.SerializeToString(deterministic=True)
 
@@ -63,13 +64,10 @@ def _numbered(request: session_pb2.SessionRequest) -> session_pb2.SessionResult:
         waveforms=[
             session_pb2.Waveform(
                 name=output.name,
-                raw=kernel.normalize_raw(
-                    _raw(
-                        int(output.name[1:].split("_")[0]) + 1
-                        if output.name.startswith("m")
-                        else 9
-                    ),
-                    output.plot_prefix,
+                raw=_raw(
+                    int(output.name[1:].split("_")[0]) + 1
+                    if output.name.startswith("m")
+                    else 9
                 ),
             )
             for output in request.outputs
@@ -243,8 +241,8 @@ class PreparationTest(unittest.TestCase):
         with patch.object(
             ExampleBench.value, "read", side_effect=AssertionError("reader ran")
         ):
-            plan = prep.plan_batch(
-                catalog, None, prep.Results(), self.root / "requests", 0, 1, 1
+            plan = prep.plan_stage(
+                catalog, None, prep.Results(), self.root / "requests", 1
             )
         # Two nominal checks share one session; twelve samples add twelve.
         self.assertEqual(len(list((self.root / "requests").iterdir())), 13)
@@ -259,12 +257,14 @@ class PreparationTest(unittest.TestCase):
     def test_sky130_population_preserves_complete_seed_sessions(self) -> None:
         pdk = pdk_lib.load("sky130A")
         catalog = prep.Catalog(ExampleSpec(_block(), pdk, NoParameters()), estimated=())
-        plan = prep.plan_batch(
-            catalog, None, prep.Results(), self.root / "requests", 0, 1, 1
-        )
+        plan = prep.plan_stage(catalog, None, prep.Results(), self.root / "requests", 1)
         self.assertEqual(len(list((self.root / "requests").iterdir())), 3)
+        # In the catalog's order, the samples'; the plan's is by their ids.
+        planned = {item.id: item for item in plan.invocations}
         population = [
-            item for item in plan.invocations if item.id.startswith("test_population/")
+            planned[entry.id]
+            for entry in catalog.entries
+            if entry.id.startswith("test_population/")
         ]
         self.assertEqual(
             [item.sessions[0].seed for item in population], list(range(1, 13))
@@ -280,8 +280,8 @@ class PreparationTest(unittest.TestCase):
         )
         self.addCleanup(run.close)
         self.assertEqual(len(run.catalog.entries), 1)
-        plan = prep.plan_batch(
-            run.catalog, None, prep.Results(), self.root / "requests", 0, 1, 1
+        plan = prep.plan_stage(
+            run.catalog, None, prep.Results(), self.root / "requests", 1
         )
         results = prep.Results([self._complete(self.root / "requests", "results")])
         with patch(
@@ -334,8 +334,8 @@ class PreparationTest(unittest.TestCase):
             estimated=(),
         )
         self.addCleanup(run.close)
-        plan = prep.plan_batch(
-            run.catalog, None, prep.Results(), self.root / "requests", 0, 1, 1
+        plan = prep.plan_stage(
+            run.catalog, None, prep.Results(), self.root / "requests", 1
         )
         results = prep.Results([self._complete(self.root / "requests", "results")])
 
@@ -359,9 +359,7 @@ class PreparationTest(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "not declared"):
             bench.value()
         catalog = prep.Catalog.for_bench(use(bench, ExampleBench.value.call(scale=1.0)))
-        plan = prep.plan_batch(
-            catalog, None, prep.Results(), self.root / "requests", 0, 1, 1
-        )
+        plan = prep.plan_stage(catalog, None, prep.Results(), self.root / "requests", 1)
         catalog.bind(
             ("bench", 0),
             plan,
@@ -386,9 +384,7 @@ class PreparationTest(unittest.TestCase):
             [entry.id for entry in catalog.entries],
             ["bench/0", "bench/1", "bench/2"],
         )
-        plan = prep.plan_batch(
-            catalog, None, prep.Results(), self.root / "requests", 0, 1, 1
-        )
+        plan = prep.plan_stage(catalog, None, prep.Results(), self.root / "requests", 1)
         self.assertEqual(len(list((self.root / "requests").iterdir())), 3)
         bound = catalog.bind(
             ("bench", 0),
@@ -420,22 +416,12 @@ class PreparationTest(unittest.TestCase):
         that simulate with the PDK's."""
         instance = ExampleSpec(_block(), self.pdk, NoParameters())
         catalog = prep.Catalog(instance, estimated=())
-        manifests, requests = [], []
-        for index in range(2):
-            plan = prep.plan_batch(
-                catalog,
-                None,
-                prep.Results(),
-                self.root / f"requests{index}",
-                index,
-                2,
-                1,
-            )
-            manifests.append(self.root / f"plan{index}.binpb")
-            manifests[-1].write_bytes(plan.SerializeToString(deterministic=True))
-            requests.append(self.root / f"requests{index}")
+        plan = prep.plan_stage(catalog, None, prep.Results(), self.root / "requests", 1)
+        manifest = self.root / "plan.binpb"
+        manifest.write_bytes(plan.SerializeToString(deterministic=True))
+        requests = self.root / "requests"
         merged = prep.merge(
-            manifests, requests, self.root / "pdk", self.root / "mismatch"
+            manifest, requests, self.root / "pdk", self.root / "mismatch"
         )
         sessions = [
             (invocation.id, session)
@@ -462,7 +448,7 @@ class PreparationTest(unittest.TestCase):
         self.assertEqual(set(merged.seen_mismatch_requests), dealt)
         self.assertEqual(set(merged.seen_requests), other)
         with self.assertRaisesRegex(ValueError, "needs the models that deal mismatch"):
-            prep.merge(manifests, requests, self.root / "only")
+            prep.merge(manifest, requests, self.root / "only")
 
     def test_a_request_simulated_with_both_models_has_a_result_of_each(
         self,
@@ -501,8 +487,8 @@ class PreparationTest(unittest.TestCase):
             manifest = self.root / f"{name}.binpb"
             manifest.write_bytes(plan.SerializeToString(deterministic=True))
             return prep.merge(
-                [manifest],
-                [requests],
+                manifest,
+                requests,
                 self.root / f"{name}_pdk",
                 self.root / f"{name}_mismatch",
             )
@@ -529,9 +515,7 @@ class PreparationTest(unittest.TestCase):
             directory = self.root / f"results_{dealt}"
             directory.mkdir()
             result = session_pb2.SessionResult(request_digest=digest)
-            result.waveforms.add(
-                name="0_0.raw", raw=kernel.normalize_raw(_raw(value), "operating point")
-            )
+            result.waveforms.add(name="0_0.raw", raw=_raw(value))
             (directory / f"{digest}.binpb").write_bytes(result.SerializeToString())
             results[dealt] = directory
         read = prep.Results([results[False]], [results[True]])
@@ -545,9 +529,7 @@ class PreparationTest(unittest.TestCase):
         manifest = self.root / "stray.binpb"
         manifest.write_bytes(stray.SerializeToString())
         with self.assertRaisesRegex(ValueError, "no planned session"):
-            prep.merge(
-                [manifest], [self.root / "both_requests"], self.root / "stray_pdk"
-            )
+            prep.merge(manifest, self.root / "both_requests", self.root / "stray_pdk")
 
     def test_a_request_seen_with_one_models_is_planned_again_with_the_other(
         self,
@@ -555,14 +537,12 @@ class PreparationTest(unittest.TestCase):
         catalog = prep.Catalog.for_bench(
             use(SameDeckBench(self.condition), getattr(SameDeckBench, "twice").call())
         )
-        first = prep.plan_batch(
-            catalog, None, prep.Results(), self.root / "first", 0, 1, 2
-        )
+        first = prep.plan_stage(catalog, None, prep.Results(), self.root / "first", 2)
         (path,) = (self.root / "first").iterdir()
         # As merging records the first stage's request.
         first.seen_requests.append(path.stem)
         results = prep.Results([self._complete(self.root / "first", "results")])
-        second = prep.plan_batch(catalog, first, results, self.root / "second", 0, 1, 2)
+        second = prep.plan_stage(catalog, first, results, self.root / "second", 2)
         self.assertEqual(
             [request.stem for request in (self.root / "second").iterdir()],
             [path.stem],
@@ -585,24 +565,14 @@ class PreparationTest(unittest.TestCase):
     ) -> None:
         """Requests that differ only in their testbenches' own sources'
         values simulate in one solver session, which the merged plan names
-        with its members, across planning batches; each session reads its
-        request's part of the session's result."""
+        with its members; each session reads its request's part of the
+        session's result."""
         _, catalog = self._sharing()
-        manifests, requests = [], []
-        for index in range(2):
-            plan = prep.plan_batch(
-                catalog,
-                None,
-                prep.Results(),
-                self.root / f"requests{index}",
-                index,
-                2,
-                1,
-            )
-            manifests.append(self.root / f"plan{index}.binpb")
-            manifests[-1].write_bytes(plan.SerializeToString(deterministic=True))
-            requests.append(self.root / f"requests{index}")
-        merged = prep.merge(manifests, requests, self.root / "sessions")
+        plan = prep.plan_stage(catalog, None, prep.Results(), self.root / "requests", 1)
+        manifest = self.root / "plan.binpb"
+        manifest.write_bytes(plan.SerializeToString(deterministic=True))
+        requests = self.root / "requests"
+        merged = prep.merge(manifest, requests, self.root / "sessions")
         digests = [invocation.sessions[0].digest for invocation in merged.invocations]
         self.assertTrue(all(i.sessions[0].shared for i in merged.invocations))
         (session,) = merged.combined
@@ -728,9 +698,7 @@ class PreparationTest(unittest.TestCase):
         second = prep.Catalog.for_bench(
             use(ExampleBench(self.condition, 2.0), ExampleBench.value.call())
         )
-        plan = prep.plan_batch(
-            first, None, prep.Results(), self.root / "requests", 0, 1, 1
-        )
+        plan = prep.plan_stage(first, None, prep.Results(), self.root / "requests", 1)
         with self.assertRaisesRegex(ValueError, "another circuit or population"):
             second.validate(plan)
 
@@ -741,9 +709,7 @@ class PreparationTest(unittest.TestCase):
             )
 
         first = catalog(self.condition, 1.0)
-        plan = prep.plan_batch(
-            first, None, prep.Results(), self.root / "requests", 0, 1, 1
-        )
+        plan = prep.plan_stage(first, None, prep.Results(), self.root / "requests", 1)
         for other in (
             catalog(self.condition, 2.0),
             catalog(replace(self.condition, mismatch=True), 1.0),
@@ -755,9 +721,7 @@ class PreparationTest(unittest.TestCase):
         catalog = prep.Catalog(
             ExampleSpec(_block(), self.pdk, NoParameters()), estimated=()
         )
-        plan = prep.plan_batch(
-            catalog, None, prep.Results(), self.root / "requests", 0, 1, 1
-        )
+        plan = prep.plan_stage(catalog, None, prep.Results(), self.root / "requests", 1)
         missing = preparation_pb2.Preparation()
         missing.CopyFrom(plan)
         del missing.invocations[-1]
@@ -781,9 +745,7 @@ class PreparationTest(unittest.TestCase):
         catalog = prep.Catalog.for_bench(
             use(bench, getattr(AdaptiveBench, "adaptive").call())
         )
-        first = prep.plan_batch(
-            catalog, None, prep.Results(), self.root / "first", 0, 1, 3
-        )
+        first = prep.plan_stage(catalog, None, prep.Results(), self.root / "first", 3)
         directory = self._complete(self.root / "first", "results")
         first.seen_requests.extend(
             path.stem for path in (self.root / "first").iterdir()
@@ -792,16 +754,10 @@ class PreparationTest(unittest.TestCase):
         with patch.object(
             AdaptiveBench.adaptive, "advance", wraps=AdaptiveBench.adaptive.advance
         ) as advance:
-            second = prep.plan_batch(
-                catalog, first, results, self.root / "second", 0, 1, 3
-            )
+            second = prep.plan_stage(catalog, first, results, self.root / "second", 3)
             self.assertEqual(list((self.root / "second").iterdir()), [])
-            done = prep.plan_batch(
-                catalog, second, results, self.root / "third", 0, 1, 3
-            )
-            again = prep.plan_batch(
-                catalog, done, results, self.root / "fourth", 0, 1, 3
-            )
+            done = prep.plan_stage(catalog, second, results, self.root / "third", 3)
+            again = prep.plan_stage(catalog, done, results, self.root / "fourth", 3)
             self.assertEqual(advance.call_count, 2)
         catalog.bind(("bench", 0), again, results)
         self.assertEqual(bench.adaptive(), 1.0)
@@ -812,26 +768,22 @@ class PreparationTest(unittest.TestCase):
             use(bench, getattr(AdaptiveBench, "adaptive").call())
         )
         with self.assertRaisesRegex(ValueError, "BUILD allocates"):
-            prep.plan_batch(catalog, None, prep.Results(), self.root / "bad", 0, 1, 1)
-        plan = prep.plan_batch(
-            catalog, None, prep.Results(), self.root / "first", 0, 1, 3
-        )
+            prep.plan_stage(catalog, None, prep.Results(), self.root / "bad", 1)
+        plan = prep.plan_stage(catalog, None, prep.Results(), self.root / "first", 3)
         results = prep.Results([self._complete(self.root / "first", "results")])
         plan.seen_requests.extend(path.stem for path in (self.root / "first").iterdir())
         for stage in range(2):
-            plan = prep.plan_batch(
-                catalog, plan, results, self.root / f"next{stage}", 0, 1, 3
+            plan = prep.plan_stage(
+                catalog, plan, results, self.root / f"next{stage}", 3
             )
         with self.assertRaisesRegex(ValueError, "stage budget"):
-            prep.plan_batch(catalog, plan, results, self.root / "last", 0, 1, 3)
+            prep.plan_stage(catalog, plan, results, self.root / "last", 3)
 
     def test_concurrent_local_preparation_runs_once(self) -> None:
         catalog = prep.Catalog(
             ExampleSpec(_block(), self.pdk, NoParameters()), estimated=()
         )
-        plan = prep.plan_batch(
-            catalog, None, prep.Results(), self.root / "requests", 0, 1, 1
-        )
+        plan = prep.plan_stage(catalog, None, prep.Results(), self.root / "requests", 1)
         results = prep.Results([self._complete(self.root / "requests", "results")])
         run = SpecRun(
             ExampleSpec(_block(), self.pdk, NoParameters()),
@@ -899,7 +851,7 @@ class PreparationTest(unittest.TestCase):
                 waveforms=[
                     session_pb2.Waveform(
                         name=output.name,
-                        raw=kernel.normalize_raw(_raw(1), output.plot_prefix),
+                        raw=_raw(1),
                     )
                     for output in request.outputs
                 ],
@@ -940,7 +892,7 @@ class PreparationTest(unittest.TestCase):
                 waveforms=[
                     session_pb2.Waveform(
                         name=output.name,
-                        raw=kernel.normalize_raw(_raw(1), output.plot_prefix),
+                        raw=_raw(1),
                     )
                     for output in request.outputs
                 ],
@@ -984,7 +936,7 @@ class PreparationTest(unittest.TestCase):
                 waveforms=[
                     session_pb2.Waveform(
                         name=output.name,
-                        raw=kernel.normalize_raw(_raw(1), output.plot_prefix),
+                        raw=_raw(1),
                     )
                     for output in request.outputs
                 ],

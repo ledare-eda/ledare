@@ -6,6 +6,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import gdstk
+
 from ic.drc import magic_rules, runner
 
 
@@ -104,6 +106,21 @@ end
         path.write_text('drc\nnewrule x "unknown"\nend\n')
         with self.assertRaisesRegex(ValueError, "unrecognized"):
             magic_rules.drc_rules(path, "drc(full)")
+
+    def test_top_cells_are_the_cells_that_no_cell_places(self) -> None:
+        library = gdstk.Library()
+        child = library.new_cell("child")
+        child.add(gdstk.rectangle((0, 0), (1, 1), layer=68, datatype=20))
+        array = library.new_cell("array")
+        top = library.new_cell("top")
+        top.add(gdstk.Reference(child), gdstk.Reference(array, columns=2, rows=2))
+        library.new_cell("other").add(gdstk.Reference(child, (5, 0)))
+        path = self.directory / "layout.gds"
+        library.write_gds(str(path))
+        self.assertEqual(sorted(runner.top_cells(path)), ["other", "top"])
+        path.write_bytes(b"not a GDS")
+        with self.assertRaisesRegex(ValueError, "cannot read"):
+            runner.top_cells(path)
 
 
 if __name__ == "__main__":

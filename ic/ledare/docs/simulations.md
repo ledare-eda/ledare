@@ -210,19 +210,17 @@ load("//ic/ledare:ledare.bzl", "ledare_block", "simulation_schedule")
 ledare_block(
     # Existing generator, spec, parameters, sources and dependencies...
     name = "strongarm",
-    simulations = simulation_schedule(
-        stages = 4,
-        planning_batches = 16,
-    ),
+    simulations = simulation_schedule(stages = 4),
 )
 ```
 
 `stages` bounds solver depth; Python `max_stages` describes the measurement's
 contract. An insufficient BUILD capacity fails before any solve. The final
-planning round requires all workflows to be complete. `planning_batches`
-partitions preparation and transitions, not solver sessions. Every solve uses
-one CPU, with no deadline of its own: a command's outer timeout bounds one
-that hangs. Stage boundaries are barriers.
+planning round requires all workflows to be complete. Each round plans in one
+action, which a Rust program copies through, without starting Python, where
+every workflow of the round before is complete. Every solve uses one CPU, with
+no deadline of its own: a command's outer timeout bounds one that hangs. Stage
+boundaries are barriers.
 
 Planning emits binary protobuf requests. Each distinct complete session gets
 one canonical request file and one Bazel action through `map_directory`.
@@ -244,8 +242,9 @@ testbench's own sources at 0 in its netlist and sets their values by `alter`
 after its `save`, and its title names its structure rather than the
 testbench: read a source's value from its `alter` line.
 
-Solver actions run the small execution kernel alone, which bounds ngspice's
-time, and depend on their request, model files, pinned ngspice and the kernel.
+Solver actions run the small execution kernel alone, a Rust program
+(ic/ledare/sim/solver), and depend on their request, model files, pinned
+ngspice and the kernel.
 They do not import framework, bench, spec or waveform analysis code. Framework
 edits that produce identical requests reuse completed solver actions. A change
 to the kernel's files, which `//ic/ledare/sim:kernel_closure_test` pins,

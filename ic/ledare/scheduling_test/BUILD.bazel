@@ -21,7 +21,7 @@ ledare_block(
 )
 
 # The same code, with its parameters stated inline (an empty dict, as its
-# parameters have no fields) and planned in two batches over two stages:
+# parameters have no fields) and planned over two stages:
 # what its `name` returns says so (staged_block_info_test).
 ledare_block(
     name = "staged",
@@ -30,12 +30,9 @@ ledare_block(
     parameters = {"gf180mcuD": {}},
     parameters_files = {"gf180mcuD": "parameters.txtpb"},
     signoff_table = "signoff/staged.md",
-    simulations = simulation_schedule(
-        planning_batches = 2,
-        stages = 2,
-    ),
+    simulations = simulation_schedule(stages = 2),
     spec = "scheduled:ScheduledSpec",
-    deps = [":scheduled"],
+    deps = [":scheduled_schematic"],
 )
 
 block_info_test(
@@ -45,17 +42,14 @@ block_info_test(
     parameters_files = {"gf180mcuD": "ic/ledare/scheduling_test/staged_gf180mcuD_parameters.txtpb"},
     processes = ["gf180mcuD"],
     requirements_files = {"gf180mcuD": "ic/ledare/scheduling_test/staged_gf180mcuD_requirements.txtpb"},
-    simulations = json.encode(simulation_schedule(
-        planning_batches = 2,
-        stages = 2,
-    )),
+    simulations = json.encode(simulation_schedule(stages = 2)),
     sources = ["ic/ledare/scheduling_test/scheduled.py"],
     spec = "ic.ledare.scheduling_test.scheduled:ScheduledSpec",
     symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
     target_under_test = ":staged",
 )
 
-# Its spec check plans in its schedule's batches and stages, from what its
+# Its spec check plans in its schedule's stages, from what its
 # `name` returns, and the test names each stage's results.
 spec_simulations_test(
     name = "staged_spec_simulations_test",
@@ -64,14 +58,12 @@ spec_simulations_test(
         "--spec=ic.ledare.scheduling_test.scheduled:ScheduledSpec",
         "--pdk=gf180mcuD",
         "--block=//ic/ledare/scheduling_test:staged",
-        "--simulation-batch-count=2",
         "--simulation-stages=2",
     ],
     files = {
         "--parameters-file": "ic/ledare/scheduling_test/staged_gf180mcuD_parameters.txtpb",
         "--requirements-file": "ic/ledare/scheduling_test/staged_gf180mcuD_requirements.txtpb",
     },
-    planning_batches = 2,
     stages = 2,
     target_under_test = ":staged_gf180mcuD_simulations",
 )

@@ -546,10 +546,7 @@ ledare_block(
         "sky130A": "requirements/sky130A.txtpb",
     },
     signoff_table = "signoff/strongarm.md",
-    simulations = simulation_schedule(
-        planning_batches = 16,
-        stages = 4,
-    ),
+    simulations = simulation_schedule(stages = 4),
     spec = "strongarm_spec:StrongArmSpec",
     unchecked = _UNCHECKED,
     deps = [
@@ -645,16 +642,6 @@ ledare_variant(
         for pdk in _PARAMETERS_FILES
     },
     signoff_table = "signoff/strongarm_four_tracks.md",
-    # One planning batch a stage, where the block plans its Monte Carlo
-    # population in sixteen: without it, each of the variant's checks, of 80
-    # solver actions, took the block's 80 planning actions, 16 batches over
-    # 5 rounds, which took 741 s of the 1590 s of its spec after layout on
-    # both PDKs; in one, its two checks after layout planned in 5 actions
-    # each, 16 s together (at a lower load). The stages stay the block's.
-    simulations = simulation_schedule(
-        planning_batches = 1,
-        stages = 4,
-    ),
     unchecked = _UNCHECKED,
     unsimulated = {
         "gradients": _KEPT,
