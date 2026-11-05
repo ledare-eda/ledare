@@ -1243,7 +1243,7 @@ as the DRC test prints it, its name in its deck's report (`M1.1`) or
 Magic's description of it; `antenna`, a hazard that a deck answers,
 which DRC's action runs too, a rule in the same form, which the
 DRC test tells from DRC's own by the PDK's answer (`ANT.16_i_ANT.2` on
-gf180mcuD, `Antenna violation detected at plane metal1` on sky130A);
+gf180mcuD, `.met1.1` on sky130A);
 `postlayout`, a test of the spec and an expectation, `delay: energy`, as
 the qualification table names its rows, which falls short after layout
 at any of its conditions; `well_bias`, a device whose body isn't on

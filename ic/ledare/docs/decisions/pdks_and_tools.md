@@ -289,8 +289,8 @@ this order of preference:
   conformance suite (below), and a block's DRC test, which judges a rule
   that the answer claims under the hazard's key (verification.md, "The
   DRC test reads `drc` and each hazard that a deck answers under its own
-  key, ..."); none of a deck of the hazard alone, Magic's antenna check
-  (`MAGIC_ANTENNA`), every violation of which is the hazard's;
+  key, ..."); SKY130's own KLayout deck names the 13 Table Ig outputs,
+  while a deck dedicated to one hazard could name none of its rules;
 - `limits`: what a check of Ledare's reads, with `source`, the document
   that it comes from: the hazard's figures, each with a comment beside it
   that names its rule, as the layout rules' comments do, or, of a rule
@@ -482,7 +482,7 @@ catch it).
 `Hazard`; a check of Ledare's gives its hazard a message of its own,
 with what it reads as `limits`.** `Hazard`'s answer is a deck or
 unchecked, as every hazard's is until its check is built, and the
-antenna's stays so (GF180MCU's KLayout deck, SKY130's Magic antenna
+antenna's stays so (GF180MCU's KLayout deck, SKY130's own Table Ig antenna
 check). The step that builds a check gives its hazard a message of the
 same shape, with the same field numbers (`limits` 1, `deck` 2,
 `unchecked` 3, `guideline` 4, `source` 5, which `DescriptorTest`

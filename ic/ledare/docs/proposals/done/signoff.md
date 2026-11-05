@@ -1749,9 +1749,9 @@ order in which they're built, below the list.
    sky130A layouts' DRC action, 1.4 s to the current DAC's. 2e's antenna
    line gives no worst figure, as the deck reports violations alone.
 
-   4b, **built** (!289): Magic patched
-   (`tools/magic/antenna_from_each_gate.patch`) to check each piece of a
-   gate's node: at each plane, what that plane and those made before it
+   4b, **built** (!289): Magic's antenna check was patched to check
+   each piece of a gate's node (the patch was retired in D10): at
+   each plane, what that plane and those made before it
    join, through every kind of contact, stacked ones too, SKY130's MiM
    plates made before metal4 and metal5, from each of the node's gates
    that no check from another has reached there, each piece once, over all

@@ -1,4 +1,5 @@
-// Exhaustive mapping from the pinned Magic full-style DRC declarations.
+// Exhaustive mapping from the pinned Magic full-style DRC and antenna
+// declarations to the configured KLayout outputs.
 syntax = "proto3";
 
 package drc;
@@ -6,6 +7,16 @@ package drc;
 message MagicRetirement {
   string tech_sha256 = 1;
   repeated MagicCheck checks = 2;
+  // The nine declarations of the retired extraction-style antenna check.
+  repeated MagicAntennaCheck antenna_checks = 3;
+}
+
+message MagicAntennaCheck {
+  uint32 line = 1;
+  string declaration = 2;
+  repeated MagicHolder held_by = 3;
+  // Where the source table and old extraction settings differ.
+  string difference = 4;
 }
 
 message MagicCheck {

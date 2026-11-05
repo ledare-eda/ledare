@@ -1,11 +1,11 @@
 # Proposal: a DRC package of its own, its decks tested rule by rule
 
-Status: D0, D1, D2, D3 (!383), D4 (!384), D5 (!397), D6, D9 (!392, !393)
-and D11 (!389) are built for Ledare's drawable features. D1's AGENTS.md
-guidance is in !375. G14's shape checks are built in !397, with DFM.11's
-spacing figure in G13. D5's fixtures cover the drawn-layer rules,
-including SKY130's x.2 seventh record (`p018-x_dotdash.csv:7`) for via3
-and via4 outside areaid.mt. An all-obtuse octagon inside areaid.mt
+Status: D0, D1, D2, D3 (!383), D4 (!384), D5 (!397), D6, D9 (!392, !393),
+D10 (!394, !396) and D11 (!389) are built for Ledare's drawable features.
+D1's AGENTS.md guidance is in !375. G14's shape checks are built in !397,
+with DFM.11's spacing figure in G13. D5's fixtures cover the drawn-layer
+rules, including SKY130's x.2 seventh record (`p018-x_dotdash.csv:7`) for
+via3 and via4 outside areaid.mt. An all-obtuse octagon inside areaid.mt
 confirms the record stays partial: the decks omit that cut-angle form.
 !383 added x.2a and other x.2, x.3 and x.3a fixtures. By decision 5,
 fixtures for layers no block draws wait. D7 (!385) builds G1's compound
@@ -16,8 +16,8 @@ stepped COMP and shared gates across separate COMPs. The ledger names
 visual forms outside the pictured selectors; SH.9's device and net
 context belongs to G27. G3's check, G16's stated areas and G26's row
 drawing remain Ledare work. D8 is deferred by the user's decision below:
-118 source-reading findings are recorded, none sent upstream. Of them,
-45 are reproduced, 57 confirmed by source, 15 interpretations and one
+122 source-reading findings are recorded, none sent upstream. Of them,
+47 are reproduced, 58 confirmed by source, 16 interpretations and one
 medium confidence. The !369 to !374 integration chain is merged: pinned
 sources and completeness test, visibility, Ledare DRC using the package,
 the rules index, docs and guideline sign-off.
@@ -46,9 +46,10 @@ also holds capm.12 at 900 um2, the package's reading of the pinned Magic
 MiM generator's 30 um W and L limits
 (`sky130A/libs.tech/magic/sky130A.tcl:1980-1991,2795-2804`). The
 descriptor cannot draw areaid.ce, UHVI or the die ring; the ledger names
-those scopes. The index names 15 sky130A cases `not_yet: "D10"`. The GF
-half of D10 (!394) checks directly connected COMP credit and separates
-option-B MIM plate nets. D11's 41 and 22 cases are answered absent, but
+those scopes. D10 is built by !394 and !396: SKY130's 15 cases are
+answered by the own deck and index, and GF180MCU checks directly
+connected COMP credit and separates option-B MIM plate nets. No index
+row names D10. D11's 41 and 22 cases are answered absent, but
 for gf180mcuD's 2K and 3K HRS cases, which wait for G27 as the 1K HRS
 case does.
 
@@ -783,8 +784,8 @@ may cite the package's, and the package's cite none of Ledare's.
 
 What it does, for a GDS with one top cell and a PDK's name:
 
-- runs every geometric deck of that PDK: the PDK's (Magic's `drc(full)`
-  while it stays, KLayout's, Magic's antenna check) and the package's own
+- runs every configured geometric deck: the pinned PDK's KLayout deck
+  and the package's own on sky130A, including Table Ig antennas
   ([Its decks](#its-decks));
 - writes its report, a binary proto of `ic/drc/report.proto`: each deck
   that ran with its switches, every rule that each checked, violated or
@@ -1012,9 +1013,8 @@ a rule whose fixture a deck misses moves to the package's own deck.
   the package's, so that DRC's test, `known_violations` and the sign-off
   table stay as they are: a violation of the package's deck is a rule of
   `drc` as any deck's, and a block that lists it is unfinished.
-  `DeckRules` gains the package's deck, which no hazard's answer names
-  today; `antenna`'s answer names Magic's antenna check as the package
-  runs it.
+  `DeckRules` names the package's own deck, which now answers SKY130's
+  antenna hazard under Table Ig's category names.
 - **pdk_rules.md's index answers, rule by rule, what the package's decks
   don't check in full**: beside its rows of the flagged rules and the
   guidelines, in their four parts, a row for each rule of the ledger that
@@ -1158,7 +1158,8 @@ When Magic's DRC retires (D6), verification.md's "DRC in Magic is the
 `drc(full)` deck, counted by error area", "Magic's DRC keeps drawn layers
 its rules need as mask hints" and "Magic is patched to keep a cell's own
 mask hints beside its subcells" retire with it, and the patch with them;
-the antenna check reads the GDS without mask hints, and stays.
+the antenna check then read the GDS without mask hints. D10 retires
+that check and uses the package's own KLayout deck for Table Ig.
 
 ## When Ledare draws more
 
@@ -1451,17 +1452,26 @@ answered unchecked; D11 follows D3 and D4.
     codes its antenna rules in KLayout:
     - SKY130 (15 cases: Table Ig's records 5 to 18,
       `docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv`, and
-      antenna.rst's EGAR condition, line 54): Magic's antenna check reads
-      cuts merged into contact areas, so a cut's raw area and count are
-      unseen; its poly sidewall check has no output, as gates and poly
-      share its active plane; and the diode bonus and pAntennaShort's
-      exemption aren't established. Table Ig is sky130A's: it alone names
-      S8PIR-10R and S8PF-10R*, the flows whose met5 is at least 1.6 µm
+      antenna.rst's EGAR condition, line 54): Magic's partial walk starts
+      above the gate plane, so poly and licon have no output. Its
+      mcon/via contact areas come from contact tiles, rather than the
+      original cut masks; the diode bonus and pAntennaShort's
+      exemption were not established. Table Ig is sky130A's: it alone
+      names S8PIR-10R and S8PF-10R*, whose met5 is at least 1.6 µm
       wide (the criteria page, `02-mins.csv`, Metal 5), as sky130A's m5.1
       holds it, against 0.8 µm in every other flow. D11 moved the other
       four tables' 44 ledger entries to `not_applicable`, and the index
       dropped their 44 rows: 43 had answered `no_requirement`, as not
       applying to this variant, and Ia's record 11 `absent`, on `pad`;
+    - SKY130's Table Ig and EGAR geometry are checked in the package's
+      own KLayout deck. Magic's antenna deck is retired:
+      it reports a gate connected to pAntennaShort on a long Metal1
+      wire. The retirement record maps its nine declarations to the
+      new outputs. Magic's different metal figures are extraction-stack
+      heights; its Via1 3/18 is a tech-file error. Neither is an
+      additional antenna rule. G15 owns a diode's reverse bias and
+      Ledare's antenna-diode technique. The SKY130 part is built in
+      !396;
     - GF180MCU (13 cases): the deck's ratio helper credits a connected
       n-well's area where ANT.16 credits every directly connected COMP,
       including taps (ANT.2 to ANT.12 and ANT.16,
@@ -1471,8 +1481,8 @@ answered unchecked; D11 follows D3 and D4.
       The own deck checks physical Via4 and Metal5 nets while excluding
       PDK-reported ratios. MIMTM.10 and MIMTM.4 make ANT.15 unbreakable
       on a physical variant-D top plate; false positives from the PDK
-      short remain recorded as unchecked cases. The GF part is in
-      review in !394. SKY130 remains open.
+      short remain recorded as unchecked cases. The GF part is built in
+      !394. With !394 and !396 merged, D10 has no remaining index row.
 11. **D11, the ledger's data that the index's exceptions rest on** is
     built. At the base, 59 cases and 4 rows of guidance concerned layers
     or devices Ledare cannot draw, while the ledger's needs did not name
@@ -1710,7 +1720,8 @@ deferred D8, which 9 describes.
    its share of the two that the decks check together, and its part of the
    19 of the 21 checked in part that it holds a part of, each with its
    fixtures passing (D6), so that both PDKs check geometry with one
-   engine; Magic stays for extraction, LVS and the antenna check.
+   engine; Magic stays for extraction and LVS. At D6, it still ran
+   the antenna check, which D10 retires.
    *Alternative:* Magic's DRC kept beside the package's deck (a second
    reading of the rules that costs little to run, and whose bugs and
    contact model the package's fixtures would show anyway).
@@ -1718,7 +1729,8 @@ deferred D8, which 9 describes.
    now. Moving away from Magic is a good thing imo." D6 in !363 retired
    `drc(full)` from the package's SKY130 configuration and mapped 275
    declarations, rather than only the 30 full rules estimated above.
-   Magic still performs the antenna check, extraction and LVS.
+   Magic still performs extraction and LVS. D10 subsequently retired
+   its antenna check after reproducing the pAntennaShort false positive.
 9. **The decks' bugs.** *Recommended:* the package patches none of the
    PDK's decks and checks what they miss; each bug that a fixture shows is
    reported to the deck's upstream project, the fixture as its reproducer,

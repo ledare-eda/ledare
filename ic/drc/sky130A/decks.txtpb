@@ -11,16 +11,6 @@ decks {
   }
 }
 decks {
-  id: "magic_antenna"
-  magic_antenna {
-    setup {
-      magicrc: "sky130A/libs.tech/magic/sky130A.magicrc"
-      tech: "sky130A/libs.tech/magic/sky130A.tech"
-    }
-    style: "ngspice()"
-  }
-}
-decks {
   id: "own"
   klayout_drc { package_deck: "sky130A/own.drc" }
 }

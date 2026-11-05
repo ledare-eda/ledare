@@ -68,7 +68,6 @@ class MagicDepmosTest(unittest.TestCase):
         }
         self.assertEqual(actual["own"], {expected} if expected else set(), actual)
         self.assertFalse(actual["klayout_drc"], actual)
-        self.assertFalse(actual["magic_antenna"], actual)
 
     def test_boundaries(self) -> None:
         """One 5 nm step around each dimension tests the EDID P-FET class.
@@ -114,7 +113,6 @@ class MagicDepmosTest(unittest.TestCase):
         }
         self.assertFalse(actual["own"], actual)
         self.assertFalse(actual["klayout_drc"], actual)
-        self.assertFalse(actual["magic_antenna"], actual)
 
     def test_pinned_device_library(self) -> None:
         """All pinned device tops, including RF HV cells, remain clean."""

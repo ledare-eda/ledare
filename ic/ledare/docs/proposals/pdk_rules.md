@@ -14,7 +14,7 @@ fails on one that names none. Sorting the unchecked rows raised them from
 
 | PDK | Waiting entries here | Named steps: entries |
 |---|---:|---|
-| sky130A | 45 | D10 15; G4 1; G22 1; G27 26 |
+| sky130A | 31 | G4 1; G15 1; G22 1; G27 26 |
 | gf180mcuD | 107 | G3 7; G4 5; G6 11; G7 2; G9 4; G10 2; G11 1; G12 3; G13 18; G15 5; G16 5; G17 3; G18 3; G19 3; G21 9; G26 2; G27 12; G28 6; G29 3 |
 
 Three sky130A and eleven gf180mcuD outcomes still say "Not yet" without
@@ -1212,8 +1212,8 @@ The NC rules that don't apply:
 | areaid.sf, areaid.sl (81:7), areaid.sr | Signal pads' diffusions, wells and metal, "for latchup DRC checks" (gds_layers.csv) | The chip's: pads and I/O latch-up |
 | areaid.hl | "HV nwell. Identifies nwells with thin oxide devices connected to high voltage" | Doesn't apply: no high-voltage nets |
 
-SkyWater's antenna rules (antenna.rst) aren't flagged and are checked, by
-Magic's `antennacheck` (`antenna`), so they are no row.
+SkyWater's antenna rules (antenna.rst) are checked by the DRC
+package's own Table Ig section. A diode's reverse bias is left to G15.
 
 Two readings that the rows rest on:
 
@@ -1327,7 +1327,7 @@ its report and sign-off line call the figure Ledare's
 | G12 | A block's statement of its speed-critical nets, and a check of their fanout above 10, 14.1.4.1 c's figure, the fanout being the devices whose gates a net drives, a device of several fingers or a multiplier counting once, as a logic gate's input does | Intent, check | 14.1.4.1 c |
 | G13 | Relaxed width, space, enclosure and end cap where Ledare's measure finds room, on by default. Ledare reads the PDK's 5.3 item 2 range of 10 % to 20 % at its lower end, rounded to the grid, for 5.3's items and derives its own figures for DFM.2, DMF.6, DFM.7, DFM.8 and DFM.11. DMF.5 joins G13 for lines at most twice the cut width: each cut gets an end pad wider than its line by that cut's PDK enclosure on each side. A block may state an opt-out technique with a reason; the check counts its findings and the Guidelines line rates Not OK, naming "Accepts ... (count): <why>" as G8 does. Covered findings do not fail the block; a finding covered by neither an opt-out nor a decline does. A decline remains Not OK with its reason. Its spaces of 5.3 item 2 hold 5.3 item 6 too: lines spread apart where room allows, and a Guidelines check of runs that stay parallel at the least space beyond a length of Ledare's, which the sign-off names as Ledare's. The MR that builds G13 records its decision in decisions/ | Technique, check | 5.3 items 1 to 3; 5.3 item 6; DFM.2; DMF.5; DMF.6; DFM.7; DFM.8; DFM.11 |
 | G14 | The package's guideline deck checks the pictured shape selectors and DMF.5 end pads. DMF.1 checks neighbouring square bus turns on two or more lines, with facing legs and no same-layer metal between them, including each U or Z corner. DFM.11 checks wider-region closer gate pairs in jogged arrays, on stepped COMP with Poly2 heads or steps on both edges, across separate COMPs, and at constant-width 45° jogs. The ledger names unpictured forms; SH.9 device and net context belongs to G27. | Check built | SH.3; SH.4; SH.6 to SH.9; DMF.1; DMF.5; DFM.11 |
-| G15 | Antenna diodes: a diode class and its drawing (layout_coverage.md, "Diodes"), and a check that each diode is reverse-biased at the DC states and in the activities, as ANT.16 asks of a diode added for a ratio | Technique, check | 5.4 item 2; 8.0 notes; ANT.16's reverse bias |
+| G15 | Antenna diodes: a diode class and its drawing (layout_coverage.md, "Diodes"), and a check that each diode is reverse-biased at the DC states and in the activities, as ANT.16 asks of a diode added for a ratio | Technique, check | 5.4 item 2; 8.0 notes; ANT.16's reverse bias; docs/rules/antenna.rst:EGAR condition line 54 |
 | G16 | Fill exclusion where needed: a block's statement of its fill-sensitive and critical areas, PMNDMY in gf180mcuD's layout, and a check that NDMY and PMNDMY cover a MIM's bottom plate and the stated areas alone, Ledare's, as the check reads the statement; the package's check of NDMY over a MIM's bottom plate (!360) stays the package's | Intent, technique, check | 7.7 note 2; DE.1; 13, the exclusion of fill |
 | G17 | More tap contacts than LU.7's 3 %: `tap(..., contact_rows=n)` (framework_feedback.md, "A tap row draws one row of contacts") | Technique | LU.7 |
 | G18 | MIM_L_MK on a MIM's length, for a foundry's LVS | Technique | MIMTM.12; 4.4's truth table, the MIM's row |
@@ -1353,10 +1353,10 @@ Ledare's, said to be Ledare's
 the readers that Ledare lacks, which are proposals of their own
 (estimates.md, decision 10).
 
-Order the remaining work by what it closes: D11's ledger data and index
-exceptions are built; G13, with default relaxed rules and end pads, then
-D9, D10, G27, G28 and the other later steps remain. D3 and D4's formerly
-`not_yet` cases are answered; their partial remainders have
+Order the remaining work by what it closes: D9, D10 and D11's ledger
+data and index exceptions are built; G13, with default relaxed rules and
+end pads, then G27, G28 and the other later steps remain. D3 and D4's
+formerly `not_yet` cases are answered; their partial remainders have
 named owners. Outcomes that need models of their own follow: SA and SB,
 nrs and nrd, variation of cuts' and wires' resistance, and resistor-body
 coupling. D8's upstream bug reports are deferred, by the user's decision
@@ -1375,7 +1375,7 @@ Ledare's holds already, which now name it.
 
 Seven sky130A rows and 28 gf180mcuD rows are still answered
 `unchecked` in the index, with their reasons. The indices also have
-41 sky130A and 44 gf180mcuD `not_yet` answers. Two of the rows
+27 sky130A and 41 gf180mcuD `not_yet` answers. Two of the rows
 below add to the outcomes that say "Not yet" without a step,
 DMF.4's and DFM.10's, under the ledger's prose keys, as the
 inventory's rows of the same rules do.

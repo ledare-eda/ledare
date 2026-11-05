@@ -1,10 +1,12 @@
-# Magic DRC retirement inventory
+# Magic DRC and antenna retirement inventory
 
 `magic_retirement.txtpb` is the exhaustive, line-keyed inventory of the
-pinned `sky130A.tech` `drc(full)` declarations. Its test compares all
-active `*`, `(fast),(full)` and `(full)` rules with the tech file,
-then resolves each named holder in the running configuration. It has
-275 declarations: 173 have at least one own-deck holder and 102 use
+pinned `sky130A.tech` `drc(full)` and antenna declarations. Its test
+compares all active `*`, `(fast),(full)` and `(full)` rules with the
+tech file, then resolves each named holder in the running
+configuration. It has
+284 declarations: 275 full-style checks and nine antenna entries.
+Of the full-style checks, 173 have an own-deck holder and 102 use
 KLayout alone. No declaration relies on an unmapped reason.
 
 The difftap.1 width declaration has a KLayout holder for rectangular
@@ -32,11 +34,33 @@ the reason it is a finding; none is a waiver of the rule.
 This is the per-deck reading on main at 4b792df8, before removing
 `drc(full)`. An entry may describe a check that Magic declared but
 implemented incorrectly; the own deck follows the manual words.
-The antenna deck is a separate configuration and is retained.
+At that D6 point, the antenna deck was still configured. D10 retires
+it after reproducing its pAntennaShort false positive. The nine
+antenna declarations map to the own deck's 13 Table Ig outputs;
+the six different Magic figures belong to its extraction-stack
+heights or, for Via1's 3/18, a tech-file error. They are recorded here
+and are not additional antenna rules. The configured check uses Table
+Ig's published figures.
+
+Table Ig's design limitations independently agree with its ratios:
+Metal1's 570/4280 µm, Metal3's 245/1870 µm, and Metal5's
+165/1240 µm limits follow 0.35, 0.8, and 1.2 µm thicknesses.
+Via1's 266/1866 cut counts follow limit 6 and K=36. Magic's
+`height` entries at `sky130A.tech:5053-5069` match the PDK metal-stack
+cross-section instead. Its Via1 3/18 occurs in none of Tables Ia-Ig.
+
+Magic kept MiM top and bottom plates separate. The first own antenna
+section joined them through via3 on capm and via4 on cap2m, losing
+antenna findings and granting false diode credit or pAntennaShort
+exemption. The own section now uses the pinned LVS deck's
+`m3.not(capm)` and `m4.not(cap2m)` bottom conductors and connects
+top-plate vias to capm and cap2m. The decoupling-MiM regressions fail
+with the former connections and pass with these.
 
 All 28 built SKY130 block GDS files reported zero violations with
-the original four-deck configuration. The generated layout tops
-and command results are recorded below after the comparison.
+the original four-deck configuration and pass DRC with the current
+three-deck configuration. The generated layout tops and original
+D6 command results are recorded below after the comparison.
 
 ## Full only in Magic (36)
 
@@ -229,10 +253,14 @@ and command results are recorded below after the comparison.
 
 ## Takeover result
 
-The configured KLayout DRC, own DRC and separate Magic antenna decks
-hold the 275 explicit checks in the tech-file inventory. The older
+The configured KLayout DRC and own DRC decks hold the 275 explicit
+full-style checks in the tech-file inventory. The same retirement
+record maps nine antenna declarations to the 13 Table Ig outputs in
+the own deck. The older
 176-case count below came from the manual ledger and omitted tech-only
-checks. No ledger row has a `magic_retired` case. Four LI cases are
+checks. The six model-height and Via1 differences are recorded only
+in this retirement record; no antenna ledger row has a
+`magic_retired` or `not_coded` case for them. Four LI cases are
 covered at their figures or stricter by the configured PDK deck;
 `licon.c1` is held by the own deck. The PDK deck's rejection of legal
 LI and xhigh resistor geometry is recorded in `upstream_bugs.txtpb`.
@@ -266,9 +294,12 @@ violation that Magic's narrower predicates would have reported.
 
 `//ic/drc:check` read each built SKY130 GDS top before and after the
 configuration change. The baseline used four decks at 4b792df8; the
-new run uses KLayout DRC, Magic antenna and the expanded own deck.
-No count changed. Both authored and generated targets were measured,
-including pairs that share one GDS.
+new D6 run used KLayout DRC, Magic antenna and the expanded own deck.
+The D10 configuration subsequently retired the separate Magic
+antenna check after its pAntennaShort false positive; every SKY130
+block DRC is rerun with that configuration.
+No block finding count changed. Both authored and generated targets were
+measured, including pairs that share one GDS.
 
 | GDS target | Before | After |
 |---|---:|---:|

@@ -390,8 +390,9 @@ class UnfinishedTest(unittest.TestCase):
         self.assertEqual(code, 1, printed)
         for item, key in (("M1.1", "drc"), ("ANT.16_i_ANT.2", "antenna")):
             self.assertIn(
-                f"known_violations lists {item} for {key}, which no deck reports on "
-                "sky130A: it no longer fails, or names no rule of the decks",
+                f"known_violations lists {item} for {key}, which names no rule "
+                "of the decks that ran on sky130A: klayout_drc "
+                "sky130A_mr.drc; own own.drc",
                 printed,
             )
 

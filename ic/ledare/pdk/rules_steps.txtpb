@@ -223,12 +223,16 @@ steps {
 }
 steps {
   id: "D10"
-  work: "The antenna rules where the configured checks fall short: on SKY130, the table of sky130A's metal stack read and the other tables' entries answered, raw cuts' area and count, poly's sidewall, the diode bonus and pAntennaShort; on GF180MCU, ANT.16's credit of every directly connected COMP without Nwell area, physical Via4/Metal5 MIM plate nets for ANT.6/7/14, and the PDK's remaining false positives recorded as unchecked cases; physical ANT.15 cannot exceed its limit under MIMTM.4 and MIMTM.10"
+  work: "Antenna rules where the configured checks fall short: on SKY130, Table Ig's ratios, raw cuts' area and count, poly sidewalls, diode bonus, pAntennaShort and EGAR in the own deck, with MiM plates kept separate; Magic's antenna deck retired because it reports an exempt tap-connected gate; its extraction heights and Via1 error do not define antenna rules; on GF180MCU, ANT.16's credit of every directly connected COMP without Nwell area, physical Via4/Metal5 MIM plate nets for ANT.6/7/14, and the PDK's remaining false positives recorded as unchecked cases; physical ANT.15 cannot exceed its limit under MIMTM.4 and MIMTM.10"
   owner: "ic/drc"
-  check_built: false
+  check_built: true
   built_parts {
     work: "gf180mcuD's antenna ratios: COMP credit and MIM plates"
     mr: "!394"
+  }
+  built_parts {
+    work: "sky130A's Table Ig antenna rules; Magic's antenna check retired"
+    mr: "!396"
   }
 }
 steps {

@@ -46,6 +46,9 @@ py_test(
     srcs = ["magic_retirement_test.py"],
     data = ["magic_retirement.txtpb"],
     deps = [
+        ":fixtures",
+        ":fixtures_antenna",
+        "//ic/drc:decks_py_pb2",
         "//ic/drc:magic_retirement_py_pb2",
         "//ic/drc:resources",
         "//ic/drc:runner",
@@ -114,6 +117,7 @@ py_test(
     srcs = ["//ic/drc:rules_test.py"],
     args = ["sky130A"],
     data = [
+        "antenna_test.py",
         "coverage.md",
         "criteria_test.py",
         "deck_beol_test.py",
@@ -168,6 +172,26 @@ py_library(
     testonly = True,
     srcs = ["fixtures.py"],
     deps = ["@pypi//gdstk"],
+)
+
+py_library(
+    name = "fixtures_antenna",
+    testonly = True,
+    srcs = ["fixtures_antenna.py"],
+    deps = [
+        ":fixtures",
+        "@pypi//gdstk",
+    ],
+)
+
+py_test(
+    name = "antenna_test",
+    size = "medium",
+    srcs = ["antenna_test.py"],
+    deps = [
+        ":fixtures_antenna",
+        ":magic_test_support",
+    ],
 )
 
 py_test(

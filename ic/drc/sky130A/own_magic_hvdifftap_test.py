@@ -63,7 +63,6 @@ class MagicHvdifftapTest(unittest.TestCase):
         }
         self.assertEqual(actual["own"], {expected} if expected else set(), actual)
         self.assertFalse(actual["klayout_drc"], actual)
-        self.assertFalse(actual["magic_antenna"], actual)
 
     def test_boundaries(self) -> None:
         """The selected raw DIFF, TAP and HVI boundaries cover each numeric predicate.
@@ -116,7 +115,6 @@ class MagicHvdifftapTest(unittest.TestCase):
         }
         self.assertEqual(actual["klayout_drc"], {"difftap.1_a"}, actual)
         self.assertFalse(actual["own"], actual)
-        self.assertFalse(actual["magic_antenna"], actual)
 
     def test_nwell_gap_owned_by_hvi(self) -> None:
         """The .24 geometry first violates the stronger drawn HVI/N-well gap."""
@@ -135,7 +133,6 @@ class MagicHvdifftapTest(unittest.TestCase):
         }
         self.assertEqual(actual["own"], {"hvi.5"}, actual)
         self.assertFalse(actual["klayout_drc"], actual)
-        self.assertFalse(actual["magic_antenna"], actual)
 
     def test_pinned_device_library(self) -> None:
         """All pinned device tops exercise HVI and active-marker context."""

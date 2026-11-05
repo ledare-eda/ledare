@@ -69,7 +69,6 @@ class MagicHvpolyTest(unittest.TestCase):
         }
         self.assertEqual(actual["own"], {expected} if expected else set(), actual)
         self.assertFalse(actual["klayout_drc"], actual)
-        self.assertFalse(actual["magic_antenna"], actual)
 
     def test_boundaries(self) -> None:
         """An irregular gate reaches the raw .13 scope; a boundary crossing tests .14.

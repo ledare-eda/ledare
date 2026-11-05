@@ -12160,134 +12160,8 @@ rules {
     key: "docs/known_issues.rst:verification recommendation line 124"
     name: "requirement"
     whole {
-      unchecked: "Asks nothing of a layout: it recommends Magic\'s checks beside Calibre\'s to flows that use Calibre, which Ledare\'s doesn\'t. Ledare\'s DRC runs the package\'s decks, which took over Magic\'s DRC on sky130A (D6), and Magic\'s antenna check."
+      unchecked: "Asks nothing of a layout: it recommends Magic\'s checks beside Calibre\'s to flows that use Calibre, which Ledare\'s doesn\'t. Ledare\'s DRC runs the package\'s decks, which took over Magic\'s DRC on sky130A (D6), and the package\'s own Table Ig antenna check."
     }
-  }
-}
-rules {
-  id: "docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 5"
-  source: "docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 5"
-  ledger_case {
-    key: "docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 5"
-    name: "unchecked_scope"
-    not_yet: "D10"
-  }
-}
-rules {
-  id: "docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 6"
-  source: "docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 6"
-  ledger_case {
-    key: "docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 6"
-    name: "unchecked_scope"
-    not_yet: "D10"
-  }
-}
-rules {
-  id: "docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 7"
-  source: "docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 7"
-  ledger_case {
-    key: "docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 7"
-    name: "unchecked_scope"
-    not_yet: "D10"
-  }
-}
-rules {
-  id: "docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 8"
-  source: "docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 8"
-  ledger_case {
-    key: "docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 8"
-    name: "unchecked_scope"
-    not_yet: "D10"
-  }
-}
-rules {
-  id: "docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 9"
-  source: "docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 9"
-  ledger_case {
-    key: "docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 9"
-    name: "unchecked_scope"
-    not_yet: "D10"
-  }
-}
-rules {
-  id: "docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 10"
-  source: "docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 10"
-  ledger_case {
-    key: "docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 10"
-    name: "unchecked_scope"
-    not_yet: "D10"
-  }
-}
-rules {
-  id: "docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 11"
-  source: "docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 11"
-  ledger_case {
-    key: "docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 11"
-    name: "unchecked_scope"
-    not_yet: "D10"
-  }
-}
-rules {
-  id: "docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 12"
-  source: "docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 12"
-  ledger_case {
-    key: "docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 12"
-    name: "unchecked_scope"
-    not_yet: "D10"
-  }
-}
-rules {
-  id: "docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 13"
-  source: "docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 13"
-  ledger_case {
-    key: "docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 13"
-    name: "unchecked_scope"
-    not_yet: "D10"
-  }
-}
-rules {
-  id: "docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 14"
-  source: "docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 14"
-  ledger_case {
-    key: "docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 14"
-    name: "unchecked_scope"
-    not_yet: "D10"
-  }
-}
-rules {
-  id: "docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 15"
-  source: "docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 15"
-  ledger_case {
-    key: "docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 15"
-    name: "unchecked_scope"
-    not_yet: "D10"
-  }
-}
-rules {
-  id: "docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 16"
-  source: "docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 16"
-  ledger_case {
-    key: "docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 16"
-    name: "unchecked_scope"
-    not_yet: "D10"
-  }
-}
-rules {
-  id: "docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 17"
-  source: "docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 17"
-  ledger_case {
-    key: "docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 17"
-    name: "unchecked_scope"
-    not_yet: "D10"
-  }
-}
-rules {
-  id: "docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 18"
-  source: "docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 18"
-  ledger_case {
-    key: "docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 18"
-    name: "unchecked_scope"
-    not_yet: "D10"
   }
 }
 rules {
@@ -12295,8 +12169,8 @@ rules {
   source: "docs/rules/antenna.rst:EGAR condition line 54"
   ledger_case {
     key: "docs/rules/antenna.rst:EGAR condition line 54"
-    name: "requirement"
-    not_yet: "D10"
+    name: "diode_reverse_bias"
+    not_yet: "G15"
   }
 }
 rules {
@@ -13563,7 +13437,7 @@ rules {
   source: "docs/known_issues.rst:verification recommendation line 124"
   words: "At the moment, if you are required to use Calibre as part of your design flow, it is recommended that you also use the open source tool Magic to check for errors and fix any issues reported."
   whole {
-    unchecked: "Asks nothing of a layout: it recommends Magic\'s checks beside Calibre\'s to flows that use Calibre, which Ledare\'s doesn\'t. Ledare\'s DRC runs the package\'s decks, which took over Magic\'s DRC on sky130A (D6), and Magic\'s antenna check."
+    unchecked: "Asks nothing of a layout: it recommends Magic\'s checks beside Calibre\'s to flows that use Calibre, which Ledare\'s doesn\'t. Ledare\'s DRC runs the package\'s decks, which took over Magic\'s DRC on sky130A (D6), and the package\'s own Table Ig antenna check."
   }
   source_quote: "At the moment, if you are required to use Calibre as part of your design flow, it is recommended that you also use the open source tool Magic to check for errors and fix any issues reported."
   purposes {

@@ -28,10 +28,11 @@ urpm = input(79, 20)
 active = diff | tap
 uhvi = input(74, 22)
 
-# Includes share the layer vocabulary above. Adding a rule family only
-# needs a new section and an include here; all are runfile inputs.
+# Includes share the layer vocabulary above. The antenna section must
+# stay last: it enables deep mode, clears connections, and redefines
+# shared layer names. All sections are runfile inputs.
 deck_binding = binding
-%w[connectivity geometry contacts resistors capacitors huge_metal implants fet_bins magic_takeover magic_capm magic_cap2m magic_latchup magic_extra magic_rpm magic_metal magic_licon magic_poly magic_res_high magic_nwell magic_photo magic_x magic_difftap magic_dnwell magic_hvi magic_varac magic_hvtp magic_lvtn magic_hvpoly magic_hvdifftap magic_denmos magic_depmos magic_assumptions magic_pwres].each do |section|
+%w[connectivity geometry contacts resistors capacitors huge_metal implants fet_bins magic_takeover magic_capm magic_cap2m magic_latchup magic_extra magic_rpm magic_metal magic_licon magic_poly magic_res_high magic_nwell magic_photo magic_x magic_difftap magic_dnwell magic_hvi magic_varac magic_hvtp magic_lvtn magic_hvpoly magic_hvdifftap magic_denmos magic_depmos magic_assumptions magic_pwres antenna].each do |section|
   path = File.join(File.dirname(__FILE__), "sections", section + ".drc")
   eval(File.read(path), deck_binding, path)
 end

@@ -2,8 +2,8 @@
 
 The GF180MCU deck's tools/pdk/gf180mcu_klayout_drc.patch guards its version
 query without Qt. Magic's tools/magic/mask_hints_of_the_top_cell.patch keeps
-the top cell's mask hints, and tools/magic/antenna_from_each_gate.patch
-checks every connected piece at each plane, including stacked contacts.
+the top cell's mask hints. The optional Magic antenna runner remains
+available to configurations that request it.
 """
 
 from __future__ import annotations

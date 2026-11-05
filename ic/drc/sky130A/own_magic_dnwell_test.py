@@ -72,7 +72,6 @@ class MagicDnwellTest(unittest.TestCase):
         self.assertEqual(
             actual["klayout_drc"], {expected_pdk} if expected_pdk else set(), actual
         )
-        self.assertFalse(actual["magic_antenna"], actual)
 
     def test_pdiff_crosses_deep_well(self) -> None:
         """A crossing and coincident boundary distinguish straddle from touch.

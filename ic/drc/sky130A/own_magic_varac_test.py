@@ -70,7 +70,6 @@ class MagicVaracTest(unittest.TestCase):
         self.assertEqual(
             actual["klayout_drc"], {expected_pdk} if expected_pdk else set(), actual
         )
-        self.assertFalse(actual["magic_antenna"], actual)
 
     def test_numeric_boundaries(self) -> None:
         """Each figure and one 5 nm step below it isolates a mask relation.

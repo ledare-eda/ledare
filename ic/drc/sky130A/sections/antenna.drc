@@ -1,0 +1,96 @@
+# Table Ig of the pinned SKY130 rules, records 5-18, and antenna.rst:36-54.
+# Rebuild each process stage on the drawn cut masks. Keep this section
+# last: deep mode and clear_connections change deck-wide state.
+# Connections to a diode or pAntennaShort enter only when their licon is
+# made. A higher conductor cannot protect a gate during an earlier etch.
+deep
+nwell = input(64, 20)
+diff = input(65, 20)
+tap = input(65, 44)
+poly = input(66, 20)
+licon = input(66, 44)
+li = input(67, 20)
+mcon = input(67, 44)
+m1 = input(68, 20)
+lower_via = input(68, 44)
+m2 = input(69, 20)
+via2 = input(69, 44)
+m3 = input(70, 20)
+via3 = input(70, 44)
+m4 = input(71, 20)
+via4 = input(71, 44)
+m5 = input(72, 20)
+capm = input(89, 44)
+cap2m = input(97, 44)
+m3_bottom = m3.not(capm)
+m4_bottom = m4.not(cap2m)
+antenna_gate = poly.and(diff)
+antenna_short = tap.not(poly).not(nwell)
+antenna_diode = (diff | tap).not(poly | antenna_short)
+antenna_licon = licon
+antenna_li = li
+antenna_mcon = mcon
+antenna_via = lower_via
+antenna_m5 = m5
+
+def antenna_egar(gates, conductor, diode, short, thickness, limit, k, bonus)
+  etched = thickness ? "perimeter(ANT) * #{thickness}" : "area(ANT)"
+  expression = "var g = area; var d = area(DIODE); " \
+    "var e = #{etched}; " \
+    "var r = e / (g > 0 ? g : 1) - (d > 0 ? #{k} * d + #{bonus} : 0); " \
+    "put('GATE_AREA', g); put('ETCH_AREA', e); " \
+    "put('DIODE_AREA', d); put('SHORT_AREA', area(SHORT)); put('EGAR', r); " \
+    "skip(!(g > 0.000001 && area(SHORT) < 0.000001 && r > #{limit}));"
+  evaluate_nets(gates,
+    { "ANT" => conductor, "DIODE" => diode,
+      "SHORT" => short }, expression)
+end
+
+clear_connections
+connect(poly, antenna_gate)
+antenna_egar(antenna_gate, poly, antenna_diode, antenna_short,
+  0.180, 50, 0, 0).output(".poly.1", "Table Ig poly EGAR > 50")
+
+# Each entry adds only the connection made by that layer. For cuts, the
+# numerator is the merged area of the drawn cut polygons. Legal cuts
+# do not overlap, so this equals their summed original areas.
+connect(poly, antenna_licon)
+connect(antenna_licon, antenna_diode)
+connect(antenna_licon, antenna_short)
+antenna_egar(antenna_gate, antenna_licon, antenna_diode, antenna_short,
+  nil, 3, 0, 0).output(".licon.1", "Table Ig licon EGAR > 3")
+connect(antenna_licon, antenna_li)
+antenna_egar(antenna_gate, antenna_li, antenna_diode, antenna_short,
+  0.100, 75, 450, 0).output(".li.1", "Table Ig LI EGAR > 75")
+connect(antenna_li, antenna_mcon)
+antenna_egar(antenna_gate, antenna_mcon, antenna_diode, antenna_short,
+  nil, 3, 18, 0).output(".mcon.1", "Table Ig mcon EGAR > 3")
+connect(antenna_mcon, m1)
+antenna_egar(antenna_gate, m1, antenna_diode, antenna_short,
+  0.350, 400, 400, 2200).output(".met1.1", "Table Ig Metal1 EGAR > 400")
+connect(m1, antenna_via)
+antenna_egar(antenna_gate, antenna_via, antenna_diode, antenna_short,
+  nil, 6, 36, 0).output(".via.1", "Table Ig Via1 EGAR > 6")
+connect(antenna_via, m2)
+antenna_egar(antenna_gate, m2, antenna_diode, antenna_short,
+  0.350, 400, 400, 2200).output(".met2.1", "Table Ig Metal2 EGAR > 400")
+connect(m2, via2)
+antenna_egar(antenna_gate, via2, antenna_diode, antenna_short,
+  nil, 6, 36, 0).output(".via2.1", "Table Ig Via2 EGAR > 6")
+connect(via2, m3_bottom)
+antenna_egar(antenna_gate, m3_bottom, antenna_diode, antenna_short,
+  0.800, 400, 400, 2200).output(".met3.1", "Table Ig Metal3 EGAR > 400")
+connect(m3_bottom, via3)
+connect(capm, via3)
+antenna_egar(antenna_gate, via3, antenna_diode, antenna_short,
+  nil, 6, 36, 0).output("via3.1", "Table Ig Via3 EGAR > 6")
+connect(via3, m4_bottom)
+antenna_egar(antenna_gate, m4_bottom, antenna_diode, antenna_short,
+  0.800, 400, 400, 2200).output("met4.1", "Table Ig Metal4 EGAR > 400")
+connect(m4_bottom, via4)
+connect(cap2m, via4)
+antenna_egar(antenna_gate, via4, antenna_diode, antenna_short,
+  nil, 6, 36, 0).output("via4.1", "Table Ig Via4 EGAR > 6")
+connect(via4, antenna_m5)
+antenna_egar(antenna_gate, antenna_m5, antenna_diode, antenna_short,
+  1.200, 400, 400, 2200).output("met5.1", "Table Ig Metal5 EGAR > 400")
