@@ -1259,8 +1259,9 @@ rules {
       later_steps: "G15"
     }
     check {
-      answer: "Has: the deck\'s antenna rules, ANT.14 and ANT.15 for a MIM\'s top plate (`antenna`)"
+      answer: "Has in part: the package checks physical ANT.14; legal variant-D top-plate Via4 cannot break ANT.15, while the PDK can report a plate-short false positive (`antenna`)"
       refs { check: "antenna" }
+      refs { ledger_key: "27_ANTENNA1_66.csv:16:ANT.14" }
     }
     outcome { answer: "No: plasma damage, as the legend\'s" }
   }
@@ -3252,114 +3253,6 @@ rules {
         layers { name: "LVS_IO" gds_layer: 119 gds_datatype: 5 }
       }
     }
-  }
-}
-rules {
-  id: "ANT.2"
-  source: "27_ANTENNA1_66.csv:4:ANT.2"
-  ledger_case {
-    key: "27_ANTENNA1_66.csv:4:ANT.2"
-    name: "unchecked_geometry"
-    not_yet: "D10"
-  }
-}
-rules {
-  id: "ANT.3"
-  source: "27_ANTENNA1_66.csv:5:ANT.3"
-  ledger_case {
-    key: "27_ANTENNA1_66.csv:5:ANT.3"
-    name: "unchecked_geometry"
-    not_yet: "D10"
-  }
-}
-rules {
-  id: "ANT.4"
-  source: "27_ANTENNA1_66.csv:6:ANT.4"
-  ledger_case {
-    key: "27_ANTENNA1_66.csv:6:ANT.4"
-    name: "unchecked_geometry"
-    not_yet: "D10"
-  }
-}
-rules {
-  id: "ANT.5"
-  source: "27_ANTENNA1_66.csv:7:ANT.5"
-  ledger_case {
-    key: "27_ANTENNA1_66.csv:7:ANT.5"
-    name: "unchecked_geometry"
-    not_yet: "D10"
-  }
-}
-rules {
-  id: "ANT.6"
-  source: "27_ANTENNA1_66.csv:8:ANT.6"
-  ledger_case {
-    key: "27_ANTENNA1_66.csv:8:ANT.6"
-    name: "unchecked_geometry"
-    not_yet: "D10"
-  }
-}
-rules {
-  id: "ANT.7"
-  source: "27_ANTENNA1_66.csv:9:ANT.7"
-  ledger_case {
-    key: "27_ANTENNA1_66.csv:9:ANT.7"
-    name: "unchecked_geometry"
-    not_yet: "D10"
-  }
-}
-rules {
-  id: "ANT.9"
-  source: "27_ANTENNA1_66.csv:11:ANT.9"
-  ledger_case {
-    key: "27_ANTENNA1_66.csv:11:ANT.9"
-    name: "unchecked_geometry"
-    not_yet: "D10"
-  }
-}
-rules {
-  id: "ANT.10"
-  source: "27_ANTENNA1_66.csv:12:ANT.10"
-  ledger_case {
-    key: "27_ANTENNA1_66.csv:12:ANT.10"
-    name: "unchecked_geometry"
-    not_yet: "D10"
-  }
-}
-rules {
-  id: "ANT.11"
-  source: "27_ANTENNA1_66.csv:13:ANT.11"
-  ledger_case {
-    key: "27_ANTENNA1_66.csv:13:ANT.11"
-    name: "unchecked_geometry"
-    not_yet: "D10"
-  }
-}
-rules {
-  id: "ANT.12"
-  source: "27_ANTENNA1_66.csv:14:ANT.12"
-  ledger_case {
-    key: "27_ANTENNA1_66.csv:14:ANT.12"
-    name: "unchecked_geometry"
-    not_yet: "D10"
-  }
-}
-rules {
-  id: "ANT.14"
-  source: "27_ANTENNA1_66.csv:16:ANT.14"
-  ledger_case {
-    key: "27_ANTENNA1_66.csv:16:ANT.14"
-    name: "unchecked_geometry"
-    not_yet: "D10"
-  }
-}
-rules {
-  id: "ANT.15"
-  source: "27_ANTENNA1_66.csv:17:ANT.15"
-  ledger_case {
-    key: "27_ANTENNA1_66.csv:17:ANT.15"
-    name: "unchecked_geometry"
-    not_yet: "D10"
   }
 }
 rules {
@@ -8980,12 +8873,58 @@ rules {
   }
 }
 rules {
+  id: "ANT.6"
+  source: "27_ANTENNA1_66.csv:8:ANT.6"
+  ledger_case {
+    key: "27_ANTENNA1_66.csv:8:ANT.6"
+    name: "mim_plate_short_false_positive"
+    whole {
+      unchecked: "The pinned PDK deck can report a physically separate gate through the MIM plate short. Its output cannot be retracted by the package's own deck."
+    }
+  }
+}
+rules {
+  id: "ANT.7"
+  source: "27_ANTENNA1_66.csv:9:ANT.7"
+  ledger_case {
+    key: "27_ANTENNA1_66.csv:9:ANT.7"
+    name: "mim_plate_short_false_positive"
+    whole {
+      unchecked: "The pinned PDK deck can report a physically separate MetalTop gate through the MIM plate short. Its output cannot be retracted by the package's own deck."
+    }
+  }
+}
+rules {
+  id: "ANT.14"
+  source: "27_ANTENNA1_66.csv:16:ANT.14"
+  ledger_case {
+    key: "27_ANTENNA1_66.csv:16:ANT.14"
+    name: "mim_plate_short_false_positive"
+    whole {
+      unchecked: "The pinned PDK deck can report one MIM top plate for another plate's Metal5. Its output cannot be retracted by the package's own deck."
+    }
+  }
+}
+rules {
+  id: "ANT.15"
+  source: "27_ANTENNA1_66.csv:17:ANT.15"
+  ledger_case {
+    key: "27_ANTENNA1_66.csv:17:ANT.15"
+    name: "mim_plate_short_false_positive"
+    whole {
+      unchecked: "The pinned PDK deck can assign bottom-plate Via4 area to a separate MIM top plate. MIMTM.4 keeps the physical top-plate ratio below ANT.15's limit."
+    }
+  }
+}
+rules {
   id: "ANT.16"
   source: "28_ANTENNA2_67.csv:2:ANT.16"
   ledger_case {
     key: "28_ANTENNA2_67.csv:2:ANT.16"
-    name: "unchecked_geometry"
-    not_yet: "D10"
+    name: "mim_plate_short_false_positive"
+    whole {
+      unchecked: "The pinned PDK deck can report a physically separate plate or gate through the MIM plate short. Its output cannot be retracted by the package's own deck."
+    }
   }
 }
 rules {
@@ -14432,8 +14371,9 @@ rules {
       later_steps: "G15"
     }
     check {
-      answer: "Has: the deck\'s antenna rules, ANT.14 and ANT.15 for a MIM\'s top plate (`antenna`)"
+      answer: "Has in part: the package checks physical ANT.14; legal variant-D top-plate Via4 cannot break ANT.15, while the PDK can report a plate-short false positive (`antenna`)"
       refs { check: "antenna" }
+      refs { ledger_key: "27_ANTENNA1_66.csv:16:ANT.14" }
     }
     outcome { answer: "No: plasma damage, as the legend\'s" }
   }

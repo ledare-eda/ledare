@@ -920,11 +920,12 @@ bugs {
     path: "gf180mcuD/libs.tech/klayout/tech/drc/generic_layers.rb"
     sha256: "f479825c3b9593c3018e4760d1bcfc690ba47ccbb7b4f8cb6dbdba8f2d6f2ad1"
   }
-  rule: "ANT.2; ANT.3; ANT.4; ANT.5; ANT.6; ANT.7; ANT.9; ANT.10; ANT.11; ANT.12; ANT.14; ANT.15; ANT.16"
+  rule: "ANT.2; ANT.3; ANT.4; ANT.5; ANT.6; ANT.7; ANT.9; ANT.10; ANT.11; ANT.12; ANT.14; ANT.16"
   rule_text: "Maximum ratio of Metal1 perimeter area to related gate oxide area Maximum ratio of Metal2 perimeter area to related gate oxide area Maximum ratio of Metal3 perimeter area to related gate oxide area Maximum ratio of Metal4 perimeter area to related gate oxide area Maximum ratio of Metal5 perimeter area to related gate oxide area Maximum ratio of MetalTop perimeter area to related gate oxide area Maximum ratio of Via1 area to related gate oxide area Maximum ratio of Via2 area to related gate oxide area Maximum ratio of Via3 area to related gate oxide area Maximum ratio of Via4 area to related gate oxide area If MIM is between Metaln and Metal (n+1), Then: Maximum ratio of each of the metal layer (Metal (n+1) to MetalTop) perimeter area to related MIM area (For example, If MIM is between Metal2 and Metal3, then need to check ANT.14 for M3, M4, ... MetalTop to its related MIM) If MIM is between Metaln and Metal (n+1), then: Maximum ratio of each of Via (Vian to most top Via) area to related MIM area (For example, If MIM is between Metal2 and Metal3, then need to check ANT.15 for V2, V3, ... most top Via to its related MIM) If any of the above antenna ratio rules fails then the antenna diodes shall be connected in a reverse bias mode between the metal line failing antenna ratio (connected to gate poly or MIM cap top plate) and the substrate underneath. For DRC check if Metaln or Vian fails antenna ratio then it shall check whether this Metaln or Vian is directly connected to COMP through lower level metals, vias and contacts or not? Case (a): Connection to COMP is not present: Flag error Case (b): Connection to COMP is present: Then: (i) For Thin gate case: (COMP AND Poly2 NOT DUALGATE): Treat Gate area = (thin gate area + MF* (COMP area directly connection that node)) This comp area contained the protection diode and any other drain or source junction connected to this node. MF: stand for multiplying factor, for this case MF=2 (ii) For Thick gate case (COMP AND Poly2 AND DUALGATE) Treat Gate area = (Thick gate area + MF* (COMP area directly connection that node)) This comp area contained the protection diode and any other drain or source junction connected to this node. MF: stand for multiplying factor, for this case MF=15 (iii) For MIM Cap case: Treat MIM area = (FuseTop area + MF* (COMP area directly connection that node))(For MIM option-A process) Treat MIM area = (FuseTop area + MF* (COMP area directly connection that node))(For MIM option-B process) This comp area contained the protection diode and any other drain or source junction connected to this node. MF: stand for multiplying factor, for this case MF=15 And check back the validity of antenna ratios as specified in rules ANT.1 to ANT.15."
-  finding: "The antenna helpers add area(nwell) to n_diode/p_diode COMP area before multiplying by MF. ANT.16 permits COMP area only. A connected large Nwell therefore grants arbitrary extra denominator credit and can hide excessive antenna."
+  finding: "The antenna helpers add area(nwell) to n_diode/p_diode COMP area before multiplying by MF. ANT.16 credits every COMP directly connected to the node, including an N tap, but not the Nwell's own area. The deck omits that N tap from its diode subsets while admitting NCOMP outside Nwell, including inside DNWELL, as n_diode. A large connected Nwell can hide excessive antenna."
   code_location: "antenna.rb:25-41; generic_layers.rb:180-194"
-  confidence: confirmed_by_source
+  confidence: reproduced
+  reproducer: "//ic/drc/gf180mcuD:own_test --test_arg=OwnTest.test_antenna_well_credit"
   status: not_reported
   deck_outputs: "ANT.16_i_ANT.10"
   deck_outputs: "ANT.16_i_ANT.11"
@@ -945,7 +946,6 @@ bugs {
   deck_outputs: "ANT.16_ii_ANT.6"
   deck_outputs: "ANT.16_ii_ANT.9"
   deck_outputs: "ANT.16_iii_ANT.14_M5_MIMB"
-  deck_outputs: "ANT.16_iii_ANT.15_V4_MIMB"
 }
 bugs {
   id: "gf180-antenna-mimb-stack"
@@ -957,12 +957,38 @@ bugs {
   }
   rule: "ANT.14; ANT.15; ANT.16"
   rule_text: "If MIM is between Metaln and Metal (n+1), Then: Maximum ratio of each of the metal layer (Metal (n+1) to MetalTop) perimeter area to related MIM area (For example, If MIM is between Metal2 and Metal3, then need to check ANT.14 for M3, M4, ... MetalTop to its related MIM) If MIM is between Metaln and Metal (n+1), then: Maximum ratio of each of Via (Vian to most top Via) area to related MIM area (For example, If MIM is between Metal2 and Metal3, then need to check ANT.15 for V2, V3, ... most top Via to its related MIM) If any of the above antenna ratio rules fails then the antenna diodes shall be connected in a reverse bias mode between the metal line failing antenna ratio (connected to gate poly or MIM cap top plate) and the substrate underneath. For DRC check if Metaln or Vian fails antenna ratio then it shall check whether this Metaln or Vian is directly connected to COMP through lower level metals, vias and contacts or not? Case (a): Connection to COMP is not present: Flag error Case (b): Connection to COMP is present: Then: (i) For Thin gate case: (COMP AND Poly2 NOT DUALGATE): Treat Gate area = (thin gate area + MF* (COMP area directly connection that node)) This comp area contained the protection diode and any other drain or source junction connected to this node. MF: stand for multiplying factor, for this case MF=2 (ii) For Thick gate case (COMP AND Poly2 AND DUALGATE) Treat Gate area = (Thick gate area + MF* (COMP area directly connection that node)) This comp area contained the protection diode and any other drain or source junction connected to this node. MF: stand for multiplying factor, for this case MF=15 (iii) For MIM Cap case: Treat MIM area = (FuseTop area + MF* (COMP area directly connection that node))(For MIM option-A process) Treat MIM area = (FuseTop area + MF* (COMP area directly connection that node))(For MIM option-B process) This comp area contained the protection diode and any other drain or source junction connected to this node. MF: stand for multiplying factor, for this case MF=15 And check back the validity of antenna ratios as specified in rules ANT.1 to ANT.15."
-  finding: "Option-B blocks at Via3 and Metal4 connect FuseTop to Via3 unconditionally for any metal count. In five-metal variant D, MIM B is reached through Via4 and Metal5, so these earlier stages merge nodes that are not connected at that process step."
-  code_location: "antenna.rb:323-325, 373-375, 439-441, 483-485"
+  finding: "Option-B blocks at Via3 and Metal4 connect FuseTop to Via3 for any metal count. In five-metal variant D, MIM B is reached through Via4 and Metal5. These early joins matter only with Via3 under FuseTop, which MIMTM.10 forbids. The later Via4 and Metal5 joins have a separate plate short."
+  code_location: "antenna.rb:323-331, 373-389"
   confidence: interpretation
   status: not_reported
-  deck_outputs: "ANT.16_i_ANT.2"
-  deck_outputs: "ANT.16_ii_ANT.2"
+  deck_outputs: "ANT.16_i_ANT.11"
+  deck_outputs: "ANT.16_ii_ANT.11"
+  deck_outputs: "ANT.16_iii_ANT.15_V3_MIMB"
+  deck_outputs: "ANT.16_i_ANT.5"
+  deck_outputs: "ANT.16_ii_ANT.5"
+  deck_outputs: "ANT.16_iii_ANT.14_M4_MIMB"
+}
+bugs {
+  id: "gf180-antenna-mimb-plate-short"
+  pdk: "gf180mcuD"
+  deck: "gf180mcu.drc"
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/antenna.rb"
+    sha256: "c825524a8764244c7bf2462aae16b01d8559402a1b365fbfc33c24388531c889"
+  }
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/lvs/rule_decks/general_derivations.lvs"
+    sha256: "ed9e9b612ffedf6d130e2cf4249784489f6566dfe0c9f705da46c7c1eafc04ce"
+  }
+  rule: "ANT.6; ANT.7; ANT.14; ANT.15; ANT.16"
+  rule_text: "ANT.6 and ANT.7 limit Metal5/MetalTop perimeter per related gate oxide area; ANT.14 limits upper-metal perimeter per related MIM area; ANT.15 limits upper-via area per related MIM area; ANT.16 credits directly connected COMP."
+  finding: "The Via4 and Metal5 stages connect every Via4 on FuseTop both to FuseTop and to Metal4, merging the MIM top and bottom plate nets. A bottom-plate junction can hide a top-plate violation; two top plates sharing a bottom pool FuseTop area; and a plate can be reported for another plate's Metal5. The LVS derivation instead splits via4.not(fusetop) from via4.and(fusetop)."
+  code_location: "antenna.rb:425-444, 479-501; lvs/rule_decks/general_derivations.lvs:115-116"
+  confidence: reproduced
+  reproducer: "//ic/drc/gf180mcuD:own_test --test_arg=OwnTest.test_antenna_plate_short --test_arg=OwnTest.test_antenna_wrong_plate_and_duplicate"
+  status: not_reported
+  deck_outputs: "ANT.16_i_ANT.6"
+  deck_outputs: "ANT.16_ii_ANT.6"
   deck_outputs: "ANT.16_iii_ANT.14_M5_MIMB"
   deck_outputs: "ANT.16_iii_ANT.15_V4_MIMB"
 }

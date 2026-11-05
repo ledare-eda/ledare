@@ -49,6 +49,13 @@ filegroup(
     visibility = ["//visibility:public"],
 )
 
+# The LVS derivation cited by the GF antenna upstream-bug record.
+filegroup(
+    name = "{variant}_klayout_lvs_derivations",
+    srcs = glob(["{variant}/libs.tech/klayout/tech/lvs/rule_decks/general_derivations.lvs"], allow_empty = True),
+    visibility = ["//visibility:public"],
+)
+
 # KLayout's layer properties: the colours and patterns of the layers, for
 # rendering layouts.
 filegroup(

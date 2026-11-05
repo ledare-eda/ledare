@@ -203,9 +203,13 @@ steps {
 }
 steps {
   id: "D10"
-  work: "The antenna rules where the configured antenna checks fall short, in the package's own decks: on SKY130, the table of sky130A's metal stack read and the other tables' entries answered, the raw cuts' area and count, poly's sidewall, the diode bonus and pAntennaShort; on GF180MCU, ANT.2 to ANT.16's diode credit of COMP alone and the MIM's stages for option B on five metals"
+  work: "The antenna rules where the configured checks fall short: on SKY130, the table of sky130A's metal stack read and the other tables' entries answered, raw cuts' area and count, poly's sidewall, the diode bonus and pAntennaShort; on GF180MCU, ANT.16's credit of every directly connected COMP without Nwell area, physical Via4/Metal5 MIM plate nets for ANT.6/7/14, and the PDK's remaining false positives recorded as unchecked cases; physical ANT.15 cannot exceed its limit under MIMTM.4 and MIMTM.10"
   owner: "ic/drc"
   check_built: false
+  built_parts {
+    work: "gf180mcuD's antenna ratios: COMP credit and MIM plates"
+    mr: "!394"
+  }
 }
 steps {
   id: "D11"

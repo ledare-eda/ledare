@@ -34,10 +34,11 @@ unchecked ([The rows answered unchecked](#the-rows-answered-unchecked)).
 The gf180mcuD part of D9 (!392) has answered 21 of its 23 index rows
 and moved two ambiguous resistor-class answers to G27; its package
 ledger retains wider PDK geometries outside those fixtures.
-D9 stays open for sky130A's 8 rows. The index names 15 and 13 cases
-`not_yet: "D10"`. D11's 41 and 22 cases are answered absent, but
-for gf180mcuD's 2K and 3K HRS cases, which wait for G27 as the 1K
-HRS case does.
+D9 stays open for sky130A's 8 rows. The index names 15 sky130A cases
+`not_yet: "D10"`. The GF half of D10 (!394) checks directly connected
+COMP credit and separates option-B MIM plate nets. D11's 41 and 22 cases
+are answered absent, but for gf180mcuD's 2K and 3K HRS cases, which
+wait for G27 as the 1K HRS case does.
 
 The user's completion criterion (2026-11-04) is:
 
@@ -1450,11 +1451,16 @@ answered unchecked; D11 follows D3 and D4.
       dropped their 44 rows: 43 had answered `no_requirement`, as not
       applying to this variant, and Ia's record 11 `absent`, on `pad`;
     - GF180MCU (13 cases): the deck's ratio helper credits a connected
-      n-well's area to the diode where ANT.16 credits COMP's alone (ANT.2
-      to ANT.12 and ANT.16, `27_ANTENNA1_66.csv` and
-      `28_ANTENNA2_67.csv:2`), and its MIM stages connect FuseTop at Via3
-      and Metal4, where variant D's MIM, option B on five metals, is
-      reached by Via4 and Metal5 (ANT.14 and ANT.15).
+      n-well's area where ANT.16 credits every directly connected COMP,
+      including taps (ANT.2 to ANT.12 and ANT.16,
+      `27_ANTENNA1_66.csv` and `28_ANTENNA2_67.csv:2`). Its option-B
+      MIM stages join FuseTop too early at Via3 and Metal4, and at
+      Via4 and Metal5 short the top plate to Metal4's bottom-plate net.
+      The own deck checks physical Via4 and Metal5 nets while excluding
+      PDK-reported ratios. MIMTM.10 and MIMTM.4 make ANT.15 unbreakable
+      on a physical variant-D top plate; false positives from the PDK
+      short remain recorded as unchecked cases. The GF part is in
+      review in !394. SKY130 remains open.
 11. **D11, the ledger's data that the index's exceptions rest on** is
     built. At the base, 59 cases and 4 rows of guidance concerned layers
     or devices Ledare cannot draw, while the ledger's needs did not name
