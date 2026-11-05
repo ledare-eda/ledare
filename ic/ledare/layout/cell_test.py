@@ -6,7 +6,17 @@ import unittest
 
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import cell_pb2
-from ic.ledare.layout.cell import Cell, CellError, Pin, Shape, from_library
+from ic.ledare.layout.cell import (
+    Cell,
+    CellError,
+    EndPadOutcome,
+    G13Line,
+    G13Outcome,
+    Pin,
+    RelaxationStatement,
+    Shape,
+    from_library,
+)
 from ic.ledare.layout.geometry import Rect, Transform
 
 
@@ -281,6 +291,37 @@ class ProtoTest(unittest.TestCase):
         self.assertEqual(ext.external, (b"gds", "ext"))
         self.assertEqual(ext.pins, external.pins)
         self.assertTrue(ext.frozen)
+
+    def test_g13s_records_round_trip(self) -> None:
+        """What G13 records in a cell: its statements, its added strips,
+        its check's findings, its width pass's outcomes and its end pads'."""
+        line = Shape("m3", Rect(0, 0, 280, 2000), "clk")
+        cut = Shape("via2", Rect(10, 10, 270, 270), "clk")
+        cell = Cell("relaxed")
+        cell.add(line.layer, line.rect, line.net, cell_pb2.Shape.GENERATED)
+        cell.add("m3", Rect(280, 0, 310, 2000), "clk", relaxed_strip=True)
+        cell.least_widths = [RelaxationStatement(("clk",), ("m3",), "measured")]
+        cell.no_end_pads = [RelaxationStatement((), ("m2", "m3"), "coupling")]
+        cell.g13_lines = [G13Line(line, 310, 280, "outcome", "its mirror image")]
+        cell.g13_outcomes = [G13Outcome(line, "a facing line wants the room")]
+        cell.end_pad_outcomes = [
+            EndPadOutcome(cut, "m2", False, "same-net notch spacing"),
+            EndPadOutcome(cut, "m3", False, "", "coupling"),
+        ]
+        cell.freeze()
+        made = from_library(cell.library("gf180mcuD"))
+        self.assertEqual(made.shapes, cell.shapes)
+        self.assertTrue(made.shapes[1].relaxed_strip)
+        for field in (
+            "least_widths",
+            "no_end_pads",
+            "g13_lines",
+            "g13_outcomes",
+            "end_pad_outcomes",
+        ):
+            with self.subTest(field=field):
+                self.assertEqual(getattr(made, field), getattr(cell, field))
+        self.assertEqual(made.library("gf180mcuD"), cell.library("gf180mcuD"))
 
     def test_from_library_needs_every_cell(self) -> None:
         top, _, _ = _hierarchy()

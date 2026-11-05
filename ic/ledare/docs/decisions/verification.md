@@ -5,8 +5,8 @@ electromigration tests, the voltage, resistor current (with its
 guideline), poly (with its guideline) and high-voltage wells' checks,
 floating conductors, the report of the checks of what sign-off checks,
 the sign-off table, the tap distance, the well bias, the device sizes,
-the tap contacts, the contact coverage, the redundant cuts and the
-matched cuts.
+the tap contacts, the contact coverage, the redundant cuts, the matched
+cuts and the MOS capacitors' gate area.
 
 Its sections are by topic: a change reads the one for it, and any entry
 elsewhere whose title governs it (AGENTS.md, "Before changing Ledare").
@@ -2072,59 +2072,106 @@ figure that SkyWater doesn't publish); listing every short group, or
 deciding each block apart (the user decided which to lengthen, from the
 probe's costs).
 
+**Every matched group asks for the same well, GF180MCU's MP.13, in every
+preset.** `SAME_WELL` (`SameWell`), a geometric intent of its own: every
+finger's channel and every strip's body of every member in one connected
+n-well, or every one in none, none across a well's edge, held by intent on
+every PDK (decided by the user, 2026-11-05, the reading of "same" too).
+GF180MCU's 10.6.2 MP.13 reads "Matched pair devices shall have same well
+(either both Nwell or both Pwell) underneath", a guideline that its deck
+doesn't code. It is no technique but a condition of any matched pair, so
+minimal asks for it (circuit/intents.py's `MINIMAL`), and with it every
+preset; the matching test holds it as "same well", at minimal in `RULES`,
+last, as the intent's number orders a group's rules. "Same" is one well:
+the parenthesis says whichever kind of well it is. A connected n-well is
+the n-well shapes that overlap or touch, transitively (geometry.py's
+`regions`, which the tap distance and the high-voltage wells' check join
+wells by too), and each finger's channel and each strip's body lies wholly
+in one, wholly out of every one, or across an edge (`Region.lying`). The
+rule passes where every unit of the group lies in one connected n-well, or
+every one in none; its value is the number of units that don't lie where
+most of the group's do, in another well than the commonest, out of every
+well or across an edge, and its detail counts the wells that hold units
+and gives, for each, how many units it holds and of which members. So a
+PMOS group whose members stand in two wells apart falls short, on one net
+or on two, which neither DRC nor LVS nor the validation, which compares no
+bulks (`_unit`), refuses. Of resistors, which no polarity places, it is
+the one check; Ledare's resistors draw no well under their strips. A plate
+is metal, with no well of its own, so the rule doesn't apply to it ("A
+group of resistors or of capacitors is measured by the same rules, ...").
+Ledare draws no isolated p-well, so every NMOS stands in the one
+substrate; a p-well that a deep n-well isolates would lie out of the
+n-wells as the substrate does, and the rule wouldn't tell the two apart.
+sky130A has no MP.13, and the rule holds there by intent, as no MIM above
+does, with no figure to state; gf180mcuD's sign-off file names it among
+its matching guideline rules, so that a shortfall there is a
+`guideline_declines` entry (listing.bzl's `is_guideline_item`) and the
+sign-off table puts it on its Matching guidance line. It is listed as
+every matching rule is, "R1/R2: same well". As intents are part of a
+module's content, the intent renames every module with a matched group,
+whose simulations rerun, a cost that the user accepted. *Rejected:* the
+same kind of well, "either both Nwell or both Pwell" read as the rule (for
+transistors it adds nothing to the validation's one polarity, which DRC
+and LVS hold to its well, and the name `SameWell` promises one well); the
+well inside "unit devices", as G5 built it (a block that listed a strip's
+heads' cuts as unit devices would let a later change of the well under one
+strip pass unseen, and no group could ask for the one without the other,
+as decisions 18 and 20 of proposals/done/signoff.md refuse for G.MIM and
+MP.9); moderate and up alone (it would rename only those groups' modules,
+and leave minimal groups' wells unheld, where MP.13 asks it of every
+matched pair); a hazard of the sign-off catalogue (the catalogue's answers
+are a PDK's, where this rule is Ledare's on every PDK, as no MIM above
+is).
+
 **A group of resistors or of capacitors is measured by the same rules,
 from its units, a resistor's strips and a capacitor's top plates, which
 the check recognises in the drawn cell by the PDK's layouts of them; a
 rule that guards against what its kind doesn't have passes, saying why,
 and the block can't list it (G5 of proposals/pdk_rules.md).** GF180MCU's
-10.6.1 names capacitors and resistors among matched pairs, and its
-10.6.2, MP.1 to MP.13, and G.MIMTM hold them as transistors. The blocks'
-groups of passives ask for the intents' properties already, which name
-what a layout does, not how a transistor does it, so no block-facing
-API changes. passive_shapes.py recognises a strip, a body of a resistor
-layout without a net with heads of one net each on two opposite ends,
-and a top plate over bottom plates of one net, for the matching test and
-the electromigration check alike; passive_units.py gives each its device,
-pooling dummies of one net and size. The rules read units where they
-read fingers, the metal over a plate on the conductors above it alone.
-Of what a unit is: unit devices, one size, a strip's heads of the same
-cuts and an n-well under every strip or none, none across an edge, MP.1
-and MP.13; gate direction, every strip's current one way; current
-direction, each member's fraction of strips with its terminal a first
-alike, a schematic naming, as a transistor's source is (GF180MCU's own
-sample alternates a resistor's strips, which this allows); dummies, an
-identical unit, aligned, beside each long side of a strip and each side
-of a plate, as near as the group's widest gap between its own facing
-units, across its current, or, where none faces another, on any side, a
-reach of Ledare's own; compactness, another device's strip, plate or
-finger in the array, for a group of transistors too, as MP.11 asks of
-every device. The same diffusion lengths and well edges don't apply to a
-strip of the gate's conductor, by its layout's head layer, nor to a
-plate, nor the gate and current directions or no MIM above to a plate;
-a group of strips of another conductor that asks for them isn't
-checked, as no rule measures them on a strip. Every tolerance is the
-transistors' own. MP.6's and MP.12's drops and coupling are the symmetry
-test's (G29). *Rejected:* intents of their own for passives
-(block-facing API, for properties that the existing ones name); the
-drawing code's account of what it drew (the check would trust the code
-that it checks); recognisers of their own in matching and in the
-electromigration check (two readings of one drawing, which disagreed on
-a strip's heads); the layers in the check's code (a bottom plate is
-`m4` on gf180mcuD and `m3` on sky130A, which the descriptor states);
-recognising passives in a circuit that has none (nothing to count, and
-a stray shape would fail it); leaving a rule that doesn't apply out of
-the report, or reporting it unmeasured (a reader couldn't tell it from
-one that the group doesn't ask for, or from a missing figure, and a
-listing of it would get the wrong error); applicability by the device's
-kind alone (a diffusion resistor would pass the diffusion's rules);
-MP.13 as one body net in the circuit's validation (a guideline as a
-refusal, which a group over two wells of one net would pass); MP.13 as
-a rule of its own, for now (it needs an intent of its own, `SameWell`,
-which is block-facing API, so the well stays inside unit devices until
-the user decides: framework_feedback.md, "MP.13 is no rule of its
-own"); each strip's current one way in every member (it refuses
-GF180MCU's own sample); a reach of the dummies from a figure (no source
-gives one).
+10.6.1 names capacitors and resistors among matched pairs, and its 10.6.2,
+MP.1 to MP.13, and G.MIMTM hold them as transistors. The blocks' groups of
+passives ask for the intents' properties already, which name what a layout
+does, not how a transistor does it, so no block-facing API changes.
+passive_shapes.py recognises a strip, a body of a resistor layout without
+a net with heads of one net each on two opposite ends, and a top plate
+over bottom plates of one net, for the matching test and the
+electromigration check alike; passive_units.py gives each its device,
+pooling dummies of one net and size. The rules read units where they read
+fingers, the metal over a plate on the conductors above it alone, and the
+same well, MP.13's, a strip's body where it reads a channel ("Every
+matched group asks for the same well, ..."). Of what a unit is: unit
+devices, one size and a strip's heads of the same cuts, MP.1; gate
+direction, every strip's current one way; current direction, each member's
+fraction of strips with its terminal a first alike, a schematic naming, as
+a transistor's source is (GF180MCU's own sample alternates a resistor's
+strips, which this allows); dummies, an identical unit, aligned, beside
+each long side of a strip and each side of a plate, as near as the group's
+widest gap between its own facing units, across its current, or, where
+none faces another, on any side, a reach of Ledare's own; compactness,
+another device's strip, plate or finger in the array, for a group of
+transistors too, as MP.11 asks of every device. The same diffusion lengths
+and well edges don't apply to a strip of the gate's conductor, by its
+layout's head layer, nor to a plate, nor the gate and current directions,
+the same well or no MIM above to a plate; a group of strips of another
+conductor that asks for them isn't checked, as no rule measures them on a
+strip. Every tolerance is the transistors' own. MP.6's and MP.12's drops
+and coupling are the symmetry test's (G29). *Rejected:* intents of their
+own for passives (block-facing API, for properties that the existing ones
+name); the drawing code's account of what it drew (the check would trust
+the code that it checks); recognisers of their own in matching and in the
+electromigration check (two readings of one drawing, which disagreed on a
+strip's heads); the layers in the check's code (a bottom plate is `m4` on
+gf180mcuD and `m3` on sky130A, which the descriptor states); recognising
+passives in a circuit that has none (nothing to count, and a stray shape
+would fail it); leaving a rule that doesn't apply out of the report, or
+reporting it unmeasured (a reader couldn't tell it from one that the group
+doesn't ask for, or from a missing figure, and a listing of it would get
+the wrong error); applicability by the device's kind alone (a diffusion
+resistor would pass the diffusion's rules); MP.13 as one body net in the
+circuit's validation (a guideline as a refusal that reads the schematic,
+not the drawn cell, which a strip across a well's edge would pass); each
+strip's current one way in every member (it refuses GF180MCU's own
+sample); a reach of the dummies from a figure (no source gives one).
 
 ## The electromigration test
 
@@ -3512,6 +3559,42 @@ item within its figure would read as one that names nothing).
 
 ## The sign-off table
 
+**G13's check reads the finished cell apart from the width pass, and a
+DMF.5 finding on a generated landing needs the blocker that the end-pad
+pass measured there.** G13's check (`relaxed_rules.room_findings`) finds
+each least-width metal line of a cell that the finished cell leaves below
+the relaxed figure although it has room for the whole of it, measured as
+the pass measures room but without its pairing or matching. A line
+without room is no finding: GF180MCU 5.3 item 2 asks for the relaxation
+where density is not limited. Every finding is Not OK in Guidelines:
+covered by the block's `least_widths` statement, `Accepts least_widths
+(count): <why>`; or by a decline of `G13` pinned to the findings' count
+by layer (`guideline_declines`), `Accepts guideline_declines (count):
+<why>`; or explained by the outcome that the pass recorded for the line
+(its mirror image or its matched group had no room for the same
+addition, a facing line wanted the same room, ...), with that reason.
+One that none covers or explains fails the block's DRC test: the pass
+left the line without saying why. The line names the figure as Ledare's
+reading of the low end of GF180MCU 5.3 item 2's 10 % to 20 %. The DFM.2
+deck still checks parallel minimum-pitch runs; where the full figure
+doesn't fit, one grid step can clear that reading. A DMF.5 finding on a
+landing that Ledare generated is Not OK with the blocker that G13's
+end-pad pass recorded at its cut, and doesn't fail the block: room that
+doesn't allow a pad, the guideline's own condition, or the pad left out
+to keep a mirrored pair alike, or two neighbouring pads that wanted the
+same room, each named; one at a cut where the pass recorded no blocker,
+or drew the pad, or found the end already covered, fails, as a
+difference between Ledare's reading of DMF.5 and the deck's. A
+`no_end_pads` statement's cuts show as `Accepts no_end_pads (count):
+<why>`, and a block's own landing needs its decline. *Rejected:*
+treating the PDK's recommendation as a hard DRC rule (it allows density
+trade-offs), a silent opt-out (hides the circuit cost), calling a
+blocked line a width failure (the condition is "where room allows"),
+comparing the pass with itself run without the block's
+statements (finds no line that the pass skips by its own pairing), and
+passing every generated DMF.5 finding (hides a difference between
+Ledare's reading and the deck's).
+
 **Each process has separate Rules and Guidelines parts; guideline
 findings are on by default and a block declines one by ID, with a reason
 and a pin of each output's finding count.** The DRC line counts mandatory
@@ -4608,6 +4691,71 @@ a matched strap or head alone, the routing's "m1" and the rails left out
 were short, and the check would need a carve-out for them that the PDK
 doesn't make); the vias above the first, Via2 to Via4 (the routing's,
 whatever their device: the user asked for the first).
+
+## The MOS capacitors' gate area
+
+**A block's MOSFETs wired as capacitors, each with its drain and source
+on one net and its gate on another, are held together, their gate areas
+summed over the block and the blocks that it places, to one figure,
+Ledare's estimate on both PDKs; a guideline, whose shortfall a block
+lists, or whose estimate it declines or replaces, with why.** GF180MCU's
+5.3 item 5 reads: "Since thin-gate-oxide integrity is driven by random
+process defects, avoid using large gate oxide areas as decoupling
+capacitors", with no figure of large, and SkyWater gives no such
+guideline (proposals/pdk_rules.md, G19).
+ic/ledare/layout/signoff/mos_capacitors.py, in the sign-off checks'
+action:
+- The total, not each device: a random defect fails the oxide wherever
+  it lands, so the yield that the capacitors cost grows with their area
+  together, and a figure per device would pass the same area split into
+  devices in parallel. GF180MCU's bounds of one device don't answer it
+  for that reason: MIMTM.8b's single MIM, at most 100 x 100 µm², allows
+  MIMs in parallel, and a MOSFET's W and L against its class's model
+  bins (G27) bound a finger.
+- Drain and source on one net, the gate on another, whatever the body's
+  net: under the well bias's rules a body is on a rail, so a capacitor
+  between two other nets leaves its body there, and its oxide costs the
+  same. A device whose gate is on that net too holds nothing across its
+  oxide. A dummy switch, as the double tail's, counts: its oxide is a
+  capacitor's.
+- Every device class counts, thick oxide too: the guideline names thin
+  gate oxide, but no source read gives a thick gate a lower defect
+  density, so the check holds both alike, the stricter reading.
+- It reads the circuit, flat, as the well bias does ("The well bias is
+  held on the circuit, flat, ..."): a child's capacitors count in every
+  parent that places it, which lists their total as its own. With them,
+  the dummies that each module's cell draws (`Geometry.dummies`), each on
+  its module's nets with its gate on its bulk, which the action reads
+  from the library that it is given: a dummy whose source and drain are
+  on another net than its bulk is a capacitor in the silicon, though no
+  netlist has it. A `schematic_only` sweep, which draws no cell, runs it
+  on the netlists' devices alone. The blocks' sign-off tables put each
+  block's total at 3.6 µm² at most, of 10,000: resistor_preamp's on
+  sky130A, two dummies; the rest are dummy switches (2026-11-05).
+- Its figure is 10,000 µm² on both PDKs, Ledare's rough estimate
+  (`estimated_mos_capacitor_area`): a gate oxide's defect density of 0.1
+  a cm², which a thesis gives as present-day devices' requirement
+  (Bearda, KU Leuven and IMEC, 2001), at a yield loss of 1e-5, Ledare's
+  choice, so that a chip of a hundred blocks loses 0.1 % to their MOS
+  capacitors, by the Poisson yield, exp(-D0 A). A block whose use the
+  figure doesn't fit declines it or gives its own, with why
+  (pdks_and_tools.md, "Estimates").
+- Its one item is "MOS capacitors", with `at_most`, the worst ratio to the
+  figure that the block accepts. A circuit without one has no finding,
+  and nothing for a decline to rest on; it takes no opt-out.
+- A listed shortfall is a trade-off that a finished block accepts, as no
+  foundry rejects a guideline.
+
+*Rejected:* a figure per device (devices in parallel pass, at the same
+cost); "not possible", for want of the PDK's figure (a search would take
+a MOS capacitor of any area at no cost in yield, and a rule of thumb
+gives a basis: proposals/pdk_rules.md, "Where a PDK gives no figure");
+MIMTM.8b's 100 x 100 µm² as the figure (another dielectric, and a bound
+of one device); drain, source and body on one net (under the well
+bias's rules, a rail's decoupling capacitor alone: a capacitor between
+two other nets would pass); the schematic's devices alone (a row's
+dummies on a signal net are capacitors that no netlist has); thin oxide
+alone (no source gives a thick gate a lower defect density).
 
 ## Deferred
 

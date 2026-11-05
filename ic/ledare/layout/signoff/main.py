@@ -9,10 +9,10 @@ cell and the circuit alone, on those that the block's layout action wrote,
 the tap distance (tap_distance.py), the tap contacts (tap_contacts.py), the
 contact coverage (contact_coverage.py), the redundant cuts
 (redundant_cuts.py) and the matched cuts (matched_cuts.py), of the cell, and
-the well bias (well_bias.py) and the device sizes (device_sizes.py), of the
-circuit, the latter by the bins of the PDK's models
-(ic/ledare/pdk/model_bins.py), and writes their
-SignoffReport, binary, whether or not the layout passes, with the hazards
+the well bias (well_bias.py), the device sizes (device_sizes.py) and the
+MOS capacitors' gate area (mos_capacitors.py), of the circuit, the device
+sizes by the bins of the PDK's models (ic/ledare/pdk/model_bins.py), and
+writes their SignoffReport, binary, whether or not the layout passes, with the hazards
 that the PDK answers as unchecked, in its descriptor or its sign-off file
 (`signoff.load`), but where Ledare estimates what the PDK leaves out, which
 its checks hold, each of its estimates of their figures from its library
@@ -29,18 +29,20 @@ from __future__ import annotations
 
 import argparse
 import sys
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from pathlib import Path
 
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import cell_pb2
 from ic.ledare.layout import fingers as fingers_lib
-from ic.ledare.layout.cell import from_library
+from ic.ledare.layout.cell import Cell, from_library
 from ic.ledare.layout.fingers import Finger, FingerError
+from ic.ledare.layout.geometry import Transform
 from ic.ledare.layout.signoff import (
     contact_coverage,
     device_sizes,
     matched_cuts,
+    mos_capacitors,
     redundant_cuts,
     report,
     report_pb2,
@@ -97,6 +99,125 @@ def measure(
         filled = check_estimates.filled(answers, estimated or [])
     signoff = filled.answers
     found = report.report(cell.name, pdk.name, signoff)
+    tech = Tech(pdk)
+    recorded_g13: set[tuple[str, str, str, int, int, int, int]] = set()
+    recorded_least: set[tuple[str, str, str, int, int, int, int]] = set()
+    recorded_pads: set[tuple[str, str, int, int, int, int, str]] = set()
+    for path, part, to_top in _cells(cell):
+        for finding in part.g13_lines:
+            r = finding.line.rect
+            key = (
+                part.name,
+                finding.line.net,
+                finding.line.layer,
+                r.x0,
+                r.y0,
+                r.x1,
+                r.y1,
+            )
+            if key in recorded_g13:
+                continue
+            recorded_g13.add(key)
+            found.g13_lines.add(
+                cell=part.name,
+                net=finding.line.net,
+                layer=finding.line.layer,
+                line=finding.line.rect.proto(),
+                target_width_nm=finding.target_width_nm,
+                drawn_width_nm=finding.drawn_width_nm,
+                statement=finding.statement,
+                why=finding.why,
+            )
+        for shape in part.shapes:
+            if shape.layer in tech.metals and min(
+                shape.rect.width, shape.rect.height
+            ) == tech.width(shape.layer):
+                for stated in part.least_widths:
+                    if (stated.nets and shape.net not in stated.nets) or (
+                        stated.layers and shape.layer not in stated.layers
+                    ):
+                        continue
+                    r = shape.rect
+                    key = (
+                        part.name,
+                        shape.net,
+                        shape.layer,
+                        r.x0,
+                        r.y0,
+                        r.x1,
+                        r.y1,
+                    )
+                    if key not in recorded_least:
+                        recorded_least.add(key)
+                        found.stated_least_widths.add(
+                            cell=part.name,
+                            net=shape.net,
+                            layer=shape.layer,
+                            line=r.proto(),
+                            why=stated.why,
+                        )
+                    break
+            if not tech.is_cut(shape.layer):
+                continue
+            for metal in tech.end_pad_layers(shape.layer):
+                for stated in part.no_end_pads:
+                    if (stated.nets and shape.net not in stated.nets) or (
+                        stated.layers and metal not in stated.layers
+                    ):
+                        continue
+                    owners = (
+                        ((part.name, shape.rect),)
+                        if not path
+                        else (
+                            (part.name, shape.rect),
+                            (cell.name, to_top.rect(shape.rect)),
+                        )
+                    )
+                    for owner, rect in owners:
+                        key = (
+                            owner,
+                            metal,
+                            rect.x0,
+                            rect.y0,
+                            rect.x1,
+                            rect.y1,
+                            stated.why,
+                        )
+                        if key in recorded_pads:
+                            continue
+                        recorded_pads.add(key)
+                        found.stated_no_end_pads.add(
+                            cell=owner,
+                            net=shape.net,
+                            metal=metal,
+                            cut=cell_pb2.Shape(
+                                layer=shape.layer,
+                                net=shape.net,
+                                rect=rect.proto(),
+                            ),
+                            why=stated.why,
+                        )
+        for outcome in part.end_pad_outcomes:
+            for owner, rect in (
+                ((part.name, outcome.cut.rect),)
+                if not path
+                else (
+                    (part.name, outcome.cut.rect),
+                    (cell.name, to_top.rect(outcome.cut.rect)),
+                )
+            ):
+                found.end_pads.add(
+                    cell=owner,
+                    cut=cell_pb2.Shape(
+                        layer=outcome.cut.layer,
+                        net=outcome.cut.net,
+                        rect=rect.proto(),
+                    ),
+                    metal=outcome.metal,
+                    drawn=outcome.drawn,
+                    blocker=outcome.blocker,
+                    statement_why=outcome.statement_why,
+                )
     # The transistors' fingers and the taps, which the tap distance and the
     # tap contacts both read, found once; fingers that can't be recognised
     # are the error of each check that runs and reads them.
@@ -191,6 +312,9 @@ def measure(
         )
         _checked(found, matched_cuts.HAZARD, signoff.matched_cuts)
     sizes(found, package, pdk, signoff, bins)
+    check_mos_capacitors(
+        found, package, signoff.mos_capacitor_area, held, dummies(library)
+    )
     record_estimated(found, filled, held)
     return found
 
@@ -219,6 +343,52 @@ def sizes(
         found.errors.add(hazard=device_sizes.HAZARD, reason=str(error))
     else:
         _checked(found, device_sizes.HAZARD, answer)
+
+
+def _cells(
+    cell: Cell, path: str = "", to_top: Transform = Transform()
+) -> Iterator[tuple[str, Cell, Transform]]:
+    """Each cell occurrence whose G13 room measure can report a line."""
+    yield path, cell, to_top
+    for instance in cell.instances:
+        next_path = f"{path}/{instance.name}" if path else instance.name
+        yield from _cells(
+            instance.cell,
+            next_path,
+            instance.transform.then(to_top),
+        )
+
+
+def dummies(library: cell_pb2.Library) -> dict[str, list[circuit_pb2.Device]]:
+    """The dummies that each cell of `library` draws and its module's
+    netlist doesn't have, by the module's name, which is the cell's
+    (`Geometry.dummies`)."""
+    return {
+        cell.name: list(cell.geometry.dummies)
+        for cell in library.cells
+        if cell.WhichOneof("body") == "geometry" and cell.geometry.dummies
+    }
+
+
+def check_mos_capacitors(
+    found: report_pb2.SignoffReport,
+    package: circuit_pb2.Package,
+    answer: signoff_pb2.MosCapacitorArea,
+    held: dict[str, int],
+    drawn: mos_capacitors.Dummies | None = None,
+) -> None:
+    """Adds to `found` the MOS capacitors' finding of the circuit `package`
+    by `answer` (mos_capacitors.py), with the dummies that its cells draw,
+    `drawn`, or its error, and to `held` the MOSFETs that it held, which a
+    sweep's report of the circuit alone, which has no cells, records
+    too."""
+    try:
+        found.findings.extend(mos_capacitors.findings(package, answer, drawn))
+        held[mos_capacitors.HAZARD] = mos_capacitors.held(package, drawn)
+    except mos_capacitors.MosCapacitorError as error:
+        found.errors.add(hazard=mos_capacitors.HAZARD, reason=str(error))
+    else:
+        _checked(found, mos_capacitors.HAZARD, answer)
 
 
 def checked_answers(
@@ -270,6 +440,7 @@ _Answer = (
     | signoff_pb2.RedundantCuts
     | pdk_pb2.MatchedCuts
     | signoff_pb2.WellBias
+    | signoff_pb2.MosCapacitorArea
 )
 
 

@@ -1,0 +1,828 @@
+"""Tests G13's finishing of a cell's metal (relaxed_rules.py) on
+gf180mcuD's rules, whose m3 is 280 nm wide and apart, 310 nm wide and
+apart where G13 relaxes it: lines widened where room allows, mirrored and
+matched lines alike or not at all, whatever order they were drawn in;
+why the pass leaves each line; its check of the finished cell; and its
+end pads at cuts."""
+
+from __future__ import annotations
+
+import itertools
+import unittest
+from collections.abc import Sequence
+from typing import Any
+
+from ic.ledare.layout import relaxed_rules
+from ic.ledare.layout.cell import Cell, Pin, Shape
+from ic.ledare.layout.geometry import Rect
+from ic.ledare.layout.relaxed_rules import (
+    EndPad,
+    KeepOff,
+    Room,
+    Widening,
+    WidthOutcome,
+)
+from ic.ledare.layout.tech import Tech
+from ic.ledare.layout.techniques import LeastWidths, NoEndPads
+from ic.ledare.pdk import pdk as pdk_lib
+
+GF = Tech(pdk_lib.load("gf180mcuD"))
+BOX = Rect(-3000, -3000, 3000, 3000)
+
+
+def _cell(
+    lines: Sequence[tuple[str, Rect]], box: Rect = BOX, layer: str = "m3"
+) -> Cell:
+    cell = Cell("g13")
+    cell.add("ndmy", box)
+    for net, rect in lines:
+        cell.add(layer, rect, net)
+    return cell
+
+
+def _widen(
+    lines: Sequence[tuple[str, Rect]],
+    box: Rect = BOX,
+    **options: Any,
+) -> tuple[Cell, list[Widening], list[WidthOutcome]]:
+    """The cell of `lines` within `box`, what G13 adds to it, and why it
+    leaves the lines it doesn't widen by the whole figure."""
+    cell = _cell(lines, box)
+    outcomes: list[WidthOutcome] = []
+    added = relaxed_rules.widen_lines(
+        cell, GF, list(cell.shapes), outcomes=outcomes, **options
+    )
+    return cell, added, outcomes
+
+
+def _strips(added: Sequence[Widening]) -> tuple[tuple[str, Rect], ...]:
+    return tuple(sorted((w.line.net, r) for w in added for r in w.added))
+
+
+def _reflected(rect: Rect) -> Rect:
+    return Rect(-rect.x1, rect.y0, -rect.x0, rect.y1)
+
+
+def _reasons(outcomes: Sequence[WidthOutcome]) -> dict[str, str]:
+    return {o.line.net: o.reason for o in outcomes}
+
+
+def _line(net: str, x0: int, layer: str = "m3", width: int = 280) -> Shape:
+    return Shape(layer, Rect(x0, -2000, x0 + width, 2000), net)
+
+
+class WideningTest(unittest.TestCase):
+    def test_mirrored_lines_split_the_free_width(self) -> None:
+        _, added, _ = _widen(
+            [
+                ("a", Rect(-1000, -2000, -720, 2000)),
+                ("b", Rect(720, -2000, 1000, 2000)),
+            ],
+            net_images={"a": "b", "b": "a"},
+        )
+        self.assertEqual(len(added), 2)
+        self.assertEqual({w.nm for w in added}, {30})
+        self.assertEqual({s.width for w in added for s in w.added}, {15})
+        by_net = {w.line.net: w for w in added}
+        self.assertEqual(
+            {_reflected(r) for r in by_net["a"].added}, set(by_net["b"].added)
+        )
+
+    def test_a_line_on_the_mirror_axis_takes_its_one_free_side(self) -> None:
+        for reflected, expected in (
+            (False, Rect(140, -2000, 170, 2000)),
+            (True, Rect(-170, -2000, -140, 2000)),
+        ):
+            near = Rect(-900, -2000, -430, 2000)
+            _, added, _ = _widen(
+                [
+                    ("a", Rect(-140, -2000, 140, 2000)),
+                    ("a", _reflected(near) if reflected else near),
+                ]
+            )
+            self.assertEqual([w.added for w in added], [(expected,)])
+
+    def test_a_mirror_pair_widens_alike_or_not_at_all(self) -> None:
+        """b is crowded, a free: neither widens; a, which had room, for
+        want of its image's, b by what stops it, whichever is drawn on
+        which side."""
+        lines = [
+            ("a", Rect(-1000, -2000, -720, 2000)),
+            ("b", Rect(720, -2000, 1000, 2000)),
+            ("c", Rect(300, -2000, 710, 2000)),
+            ("d", Rect(1010, -2000, 1400, 2000)),
+        ]
+        for reflected in (False, True):
+            _, added, outcomes = _widen(
+                [(n, _reflected(r) if reflected else r) for n, r in lines],
+                net_images={"a": "b", "b": "a"},
+            )
+            self.assertEqual(added, [])
+            self.assertEqual(
+                _reasons(outcomes),
+                {"a": relaxed_rules.IMAGE_BLOCKED, "b": "no room: c's m3"},
+            )
+
+    def test_a_matched_group_of_three_widens_alike_in_every_order(self) -> None:
+        """Three matched lines equally spaced are one group, which splits
+        each line alike, whichever order they were drawn in: drawn in order
+        abc, the pass had widened a and b, in order cba, c and b, and in
+        order bac, none."""
+        routes = {
+            "a": Rect(-800, -2000, -520, 2000),
+            "b": Rect(0, -2000, 280, 2000),
+            "c": Rect(800, -2000, 1080, 2000),
+        }
+        expected = tuple(
+            sorted(
+                (net, strip)
+                for net, rect in routes.items()
+                for strip in (
+                    Rect(rect.x0 - 15, rect.y0, rect.x0, rect.y1),
+                    Rect(rect.x1, rect.y0, rect.x1 + 15, rect.y1),
+                )
+            )
+        )
+        for order in itertools.permutations("abc"):
+            with self.subTest(order="".join(order)):
+                _, added, outcomes = _widen(
+                    [(net, routes[net]) for net in order], matched_nets=set(order)
+                )
+                self.assertEqual(_strips(added), expected)
+                self.assertEqual(outcomes, [])
+
+    def test_a_matched_group_widens_none_where_one_member_has_no_room(self) -> None:
+        _, added, outcomes = _widen(
+            [
+                ("a", Rect(-800, -2000, -520, 2000)),
+                ("b", Rect(0, -2000, 280, 2000)),
+                ("c", Rect(800, -2000, 1080, 2000)),
+                ("d", Rect(1370, -2000, 2000, 2000)),
+            ],
+            matched_nets={"a", "b", "c"},
+        )
+        self.assertEqual(added, [])
+        self.assertEqual(
+            _reasons(outcomes),
+            {
+                "a": relaxed_rules.GROUP_BLOCKED,
+                "b": relaxed_rules.GROUP_BLOCKED,
+                "c": f"{relaxed_rules.GROUP_SPLIT}: d's m3",
+            },
+        )
+
+    def test_a_mirror_pair_and_a_matched_line_beside_it_add_each_strip_once(
+        self,
+    ) -> None:
+        """a and c are mirror images, and b, on the axis, is matched with
+        them: one group, each line split once, not a twice, once with c
+        and once with b."""
+        for order in itertools.permutations("abc"):
+            routes = {
+                "a": Rect(-1080, -2000, -800, 2000),
+                "b": Rect(-140, -2000, 140, 2000),
+                "c": Rect(800, -2000, 1080, 2000),
+            }
+            with self.subTest(order="".join(order)):
+                cell, added, _ = _widen(
+                    [(net, routes[net]) for net in order],
+                    net_images={"a": "c", "c": "a"},
+                    matched_nets={"a", "b", "c"},
+                )
+                self.assertEqual(sorted(w.line.net for w in added), ["a", "b", "c"])
+                strips = [(s.layer, s.rect) for s in cell.shapes if s.relaxed_strip]
+                self.assertEqual(len(strips), len(set(strips)))
+                self.assertEqual(len(strips), 6)
+
+    def test_competing_lines_take_mirror_images_in_either_order(self) -> None:
+        """Two lines 330 nm apart can't both split, which brings them 300
+        nm apart, under the relaxed 310: neither takes the split, and each
+        then takes its outer side, mirror images, in either order. Drawn in
+        order ab, the pass had split a and widened b outward alone."""
+        routes = {
+            "a": Rect(-445, -2000, -165, 2000),
+            "b": Rect(165, -2000, 445, 2000),
+        }
+        found = []
+        for order in ("ab", "ba"):
+            _, added, _ = _widen([(net, routes[net]) for net in order])
+            found.append(_strips(added))
+        self.assertEqual(found[0], found[1])
+        self.assertEqual(
+            found[0],
+            (
+                ("a", Rect(-475, -2000, -445, 2000)),
+                ("b", Rect(445, -2000, 475, 2000)),
+            ),
+        )
+
+    def test_permuting_or_mirroring_the_lines_changes_nothing_but_mirrors(
+        self,
+    ) -> None:
+        lines = [
+            ("p", Rect(-1500, -2000, -1220, 2000)),
+            ("q", Rect(1220, -2000, 1500, 2000)),
+            ("a", Rect(-445, -2000, -165, 2000)),
+            ("b", Rect(165, -2000, 445, 2000)),
+            ("s", Rect(2000, -1000, 2280, 1500)),
+        ]
+        images = {"p": "q", "q": "p"}
+        first = None
+        for order in itertools.permutations(lines):
+            _, added, outcomes = _widen(order, net_images=images)
+            found = (
+                _strips(added),
+                sorted((o.line.net, o.line.rect, o.reason) for o in outcomes),
+            )
+            if first is None:
+                first = found
+            self.assertEqual(found, first)
+        assert first is not None
+        _, added, _ = _widen(
+            [(net, _reflected(rect)) for net, rect in lines], net_images=images
+        )
+        self.assertEqual(
+            sorted((net, _reflected(r)) for net, r in _strips(added)),
+            sorted(first[0]),
+        )
+
+    def test_a_wide_neighbour_keeps_its_own_space(self) -> None:
+        """A 10.1 x 12 um plate is wide metal, which GF180MCU keeps 300 nm
+        from other metal: a's step of 20 nm toward it, which the plate's
+        280 nm least space had let it take, is too near."""
+        _, added, _ = _widen(
+            [
+                ("b", Rect(-560, 0, -280, 3000)),
+                ("a", Rect(0, 0, 280, 3000)),
+                ("plate", Rect(580, -6000, 10680, 6000)),
+            ],
+            Rect(-3000, -7000, 13000, 7000),
+        )
+        self.assertNotIn("a", [w.line.net for w in added])
+
+    def test_keeps_the_box_and_the_abutment_margin(self) -> None:
+        for crowded in (False, True):
+            lines = [("a", Rect(580, -1500, 860, 1500))]
+            if crowded:
+                lines.append(("b", Rect(-100, -1500, 300, 1500)))
+            cell, added, _ = _widen(
+                lines, Rect(-2000, -2000, 1000, 2000), abutting={"right"}
+            )
+            self.assertEqual(cell.bbox, Rect(-2000, -2000, 1000, 2000))
+            self.assertEqual(
+                [w.added for w in added],
+                [] if crowded else [(Rect(550, -1500, 580, 1500),)],
+            )
+
+    def test_a_dfm2_pair_takes_the_largest_step_that_fits(self) -> None:
+        for gap, expected in ((280, 25), (310, 30)):
+            _, added, outcomes = _widen(
+                [
+                    ("a", Rect(0, 0, 280, 3000)),
+                    ("b", Rect(280 + gap, 0, 560 + gap, 3000)),
+                ],
+                Rect(-2000, -2000, 3000, 5000),
+            )
+            self.assertEqual({w.nm for w in added}, {expected})
+            self.assertEqual({w.line.net for w in added}, {"a", "b"})
+            self.assertEqual(
+                _reasons(outcomes),
+                dict.fromkeys("ab", relaxed_rules.STEP) if expected < 30 else {},
+            )
+
+    def test_a_line_without_room_widens_a_supported_stretch(self) -> None:
+        for half_gap, expected in ((600, True), (450, False)):
+            cell = _cell([])
+            line = cell.add("m3", Rect(-140, -2000, 140, 2000), "a")
+            cell.add("m3", Rect(140, -2000, 170, -half_gap), "a")
+            cell.add("m3", Rect(140, half_gap, 170, 2000), "a")
+            cell.add("m3", Rect(450, -2000, 700, -1000), "b")
+            cell.add("m3", Rect(-700, -half_gap, -450, half_gap), "c")
+            outcomes: list[WidthOutcome] = []
+            added = relaxed_rules.widen_lines(
+                cell, GF, list(cell.shapes), outcomes=outcomes
+            )
+            partial = [w for w in added if w.line == line]
+            self.assertEqual(bool(partial), expected)
+            if expected:
+                self.assertTrue(partial[0].partial)
+                self.assertEqual(partial[0].added, (Rect(140, -600, 170, 600),))
+                self.assertIn(WidthOutcome(line, relaxed_rules.PARTIAL), outcomes)
+
+    def test_sky130a_has_no_width_figure(self) -> None:
+        sky = Tech(pdk_lib.load("sky130A"))
+        cell = _cell([("a", Rect(-150, -2000, 150, 2000))])
+        before = tuple(cell.shapes)
+        self.assertEqual(relaxed_rules.widen_lines(cell, sky, list(before)), [])
+        self.assertEqual(tuple(cell.shapes), before)
+
+
+class PartnerTest(unittest.TestCase):
+    """A matched member's private line pairs with the one nearest matched
+    line beside it, unless two are as near; three or more, each beside
+    the next, are a group."""
+
+    def test_the_nearest_matched_line_beside(self) -> None:
+        line = _line("a", 0)
+        near, far = _line("b", 600), _line("c", -800)
+        self.assertEqual(
+            relaxed_rules._parallel_partner(line, [far, near], {"b", "c"}, GF),
+            (near, "x", 440),
+        )
+
+    def test_none_where_two_are_as_near_or_none_is_matched(self) -> None:
+        line = _line("a", 0)
+        left, right = _line("b", -600), _line("c", 600)
+        self.assertIsNone(
+            relaxed_rules._parallel_partner(line, [left, right], {"b", "c"}, GF)
+        )
+        self.assertIsNone(relaxed_rules._parallel_partner(line, [right], {"b"}, GF))
+
+    def test_lines_too_far_apart_or_unalike_are_no_partners(self) -> None:
+        line = _line("a", 0)
+        for other in (
+            _line("b", 280 + 3 * 280 + 5),
+            Shape("m3", Rect(600, -2000, 880, 0), "b"),
+            Shape("m2", Rect(600, -2000, 880, 2000), "b"),
+        ):
+            with self.subTest(other=other):
+                self.assertIsNone(
+                    relaxed_rules._parallel_partner(line, [other], {"b"}, GF)
+                )
+
+    def test_a_group_reaches_beside_and_through_mirror_images(self) -> None:
+        a, b, c = _line("a", -1080), _line("b", -140), _line("c", 800)
+        far = _line("d", 2500)
+        for order in itertools.permutations((a, b, c, far)):
+            self.assertEqual(
+                relaxed_rules._matched_group(
+                    b, order, {"a", "b", "c", "d"}, {"a": "c", "c": "a"}, BOX, GF
+                ),
+                (a, b, c),
+            )
+
+
+class RoomTest(unittest.TestCase):
+    """What keeps G13's whole figure from a line: a's m3, 0 to 280 nm, has
+    room unless the shapes beside it, on both sides, stop each way to
+    widen it."""
+
+    def setUp(self) -> None:
+        self.line = Shape("m3", Rect(0, 0, 280, 3000), "a")
+
+    def _room(self, shapes: Sequence[Shape], **options: Any) -> bool:
+        return relaxed_rules.full_width_room(
+            GF, self.line, [self.line, *shapes], Room(GF, BOX, **options)
+        )
+
+    def test_a_line_alone_has_room(self) -> None:
+        self.assertTrue(self._room([]))
+
+    def test_another_nets_cuts_under_the_strips(self) -> None:
+        cuts = [Rect(-270, 1000, -10, 1260), Rect(290, 1000, 550, 1260)]
+        self.assertTrue(self._room([Shape("via2", r, "a") for r in cuts]))
+        self.assertFalse(self._room([Shape("via2", r, "b") for r in cuts]))
+
+    def test_another_nets_pins(self) -> None:
+        pins = [Rect(-20, 0, -5, 100), Rect(285, 0, 300, 100)]
+        self.assertTrue(self._room([], pins=[Pin("a", "m3", r) for r in pins]))
+        self.assertFalse(self._room([], pins=[Pin("b", "m3", r) for r in pins]))
+
+    def test_a_gate_kept_off_but_by_its_own_nets(self) -> None:
+        gate = Rect(-100, 1000, 400, 1500)
+        self.assertFalse(self._room([], keep_off=[KeepOff(gate)]))
+        self.assertFalse(self._room([], keep_off=[KeepOff(gate, frozenset({"b"}))]))
+        self.assertTrue(self._room([], keep_off=[KeepOff(gate, frozenset({"a"}))]))
+
+    def test_a_spacing_statement_measured_as_its_check_measures(self) -> None:
+        """b stands 565 nm from a along x and 300 nm beyond its end, on
+        both sides: twice m3's space, 560, as the statement's check
+        measures it along x or along y, which each way to widen breaks,
+        though the corners stand further apart (Euclidean) than that."""
+        b = [
+            Shape("m3", Rect(-565 - 280, 3300, -565, 3600), "b"),
+            Shape("m3", Rect(280 + 565, 3300, 280 + 565 + 280, 3600), "b"),
+        ]
+        self.assertTrue(self._room(b))
+        self.assertFalse(self._room(b, separations={("a", "b", "m3"): 560}))
+        self.assertTrue(self._room(b, separations={("a", "b", "m2"): 560}))
+
+    def test_a_capacitor_bottom_plate_keeps_its_space(self) -> None:
+        line = Shape("m4", Rect(0, 0, 280, 3000), "a")
+        plates = [
+            Shape("m4", Rect(-1210 - 600, -500, -1210, 3500), "bot"),
+            Shape("m4", Rect(280 + 1210, -500, 280 + 1210 + 600, 3500), "bot"),
+        ]
+        tops = [Shape("capm", p.rect.grown(-100), "top") for p in plates]
+        for with_tops, expected in ((False, True), (True, False)):
+            shapes = [line, *plates, *(tops if with_tops else [])]
+            room = Room(
+                GF, BOX, capacitor_bases=relaxed_rules.capacitor_spacing(GF, shapes)
+            )
+            self.assertEqual(
+                relaxed_rules.full_width_room(GF, line, shapes, room), expected
+            )
+
+    def test_a_same_net_notch_under_the_layers_space(self) -> None:
+        """Pieces of a's own net beside it keep m3's least space, 280, not
+        G13's 310: 300 nm away, a still splits; 290 nm away, it leaves a
+        notch however it widens. Another net 300 nm away blocks it."""
+
+        def both(net: str, gap: int) -> list[Shape]:
+            return [
+                Shape("m3", Rect(-gap - 300, 0, -gap, 3000), net),
+                Shape("m3", Rect(280 + gap, 0, 580 + gap, 3000), net),
+            ]
+
+        self.assertTrue(self._room(both("a", 300)))
+        self.assertFalse(self._room(both("a", 290)))
+        self.assertFalse(self._room(both("b", 300)))
+
+    def test_corners_are_measured_from_corner_to_corner(self) -> None:
+        """A shape beyond a's end, diagonally, is as far as DRC measures,
+        corner to corner: 215 nm along x and 200 along y from a's split
+        is 294 nm, beyond m3's 280 for a's own net; 220 by 220 is 311,
+        beyond G13's 310 for another's."""
+        same = [
+            Shape("m3", Rect(-520, 3200, -230, 3500), "a"),
+            Shape("m3", Rect(510, 3200, 800, 3500), "a"),
+        ]
+        self.assertTrue(self._room(same))
+        other = [
+            Shape("m3", Rect(-520, 3220, -235, 3500), "b"),
+            Shape("m3", Rect(515, 3220, 800, 3500), "b"),
+        ]
+        self.assertTrue(self._room(other))
+
+
+class OutcomeTest(unittest.TestCase):
+    """Why the pass leaves each line below the whole figure, and G13's
+    check of the finished cell, apart from the pass's pairing."""
+
+    def test_every_line_left_below_has_its_reason(self) -> None:
+        stated = LeastWidths(("s",), ("m3",), "measured load")
+        cell, added, outcomes = _widen(
+            [
+                ("p", Rect(-1500, -2000, -1220, 2000)),
+                ("s", Rect(1800, -2000, 2080, 2000)),
+                ("m", Rect(-2500, -2000, -2220, 2000)),
+                ("w", Rect(2500, -2000, 2780, 2000)),
+            ],
+            net_images={"p": "q", "q": "p", "w": "v", "v": "w"},
+            matched_nets={"m"},
+            least_widths=[stated],
+        )
+        self.assertEqual(added, [])
+        self.assertEqual(
+            _reasons(outcomes),
+            {
+                "p": relaxed_rules.NO_IMAGE,
+                "s": relaxed_rules.STATED,
+                "m": relaxed_rules.NO_PARTNER,
+                "w": relaxed_rules.NO_IMAGE,
+            },
+        )
+
+    def test_a_statement_on_one_of_a_pair_keeps_both(self) -> None:
+        _, added, outcomes = _widen(
+            [
+                ("a", Rect(-1000, -2000, -720, 2000)),
+                ("b", Rect(720, -2000, 1000, 2000)),
+            ],
+            net_images={"a": "b", "b": "a"},
+            least_widths=[LeastWidths(("a",), (), "measured load")],
+        )
+        self.assertEqual(added, [])
+        self.assertEqual(
+            _reasons(outcomes),
+            {"a": relaxed_rules.STATED, "b": relaxed_rules.UNIT_STATED},
+        )
+
+    def test_lines_that_want_the_same_room_and_no_other(self) -> None:
+        """a and b, 330 nm apart, have room to split alone but not both,
+        and, with wide metal beside them, no other way: neither widens,
+        and the check finds each, with that reason."""
+        lines = [
+            ("c", Rect(-1300, -2000, -775, 2000)),
+            ("a", Rect(-445, -2000, -165, 2000)),
+            ("b", Rect(165, -2000, 445, 2000)),
+            ("d", Rect(775, -2000, 1300, 2000)),
+        ]
+        cell, added, outcomes = _widen(lines)
+        self.assertEqual(added, [])
+        self.assertEqual(
+            _reasons(outcomes), dict.fromkeys("ab", relaxed_rules.CONTESTED)
+        )
+        findings = relaxed_rules.room_findings(
+            GF,
+            relaxed_rules.least_width_lines(GF, cell.shapes),
+            added,
+            outcomes,
+            list(cell.shapes),
+            Room(GF, BOX),
+        )
+        self.assertEqual(
+            [(f.line.net, f.statement, f.why) for f in findings],
+            [
+                ("a", relaxed_rules.OUTCOME, relaxed_rules.CONTESTED),
+                ("b", relaxed_rules.OUTCOME, relaxed_rules.CONTESTED),
+            ],
+        )
+
+    def test_the_check_finds_a_line_that_the_pass_skips_by_its_pairing(
+        self,
+    ) -> None:
+        """A paired net's line with no mirror image has room, which the
+        check finds, apart from the pass: the pass's reason explains it,
+        and without one, nothing does, which the sign-off fails."""
+        cell, added, outcomes = _widen(
+            [("a", Rect(-140, -2000, 140, 2000))], net_images={"a": "b"}
+        )
+        self.assertEqual(added, [])
+        lines = relaxed_rules.least_width_lines(GF, cell.shapes)
+        room = Room(GF, BOX)
+        findings = relaxed_rules.room_findings(
+            GF, lines, added, outcomes, list(cell.shapes), room
+        )
+        self.assertEqual(
+            [
+                (f.statement, f.why, f.target_width_nm, f.drawn_width_nm)
+                for f in findings
+            ],
+            [(relaxed_rules.OUTCOME, relaxed_rules.NO_IMAGE, 310, 280)],
+        )
+        unexplained = relaxed_rules.room_findings(
+            GF, lines, added, [], list(cell.shapes), room
+        )
+        self.assertEqual([(f.statement, f.why) for f in unexplained], [("", "")])
+        stated = relaxed_rules.room_findings(
+            GF,
+            lines,
+            added,
+            outcomes,
+            list(cell.shapes),
+            room,
+            [LeastWidths(("a",), (), "measured load")],
+        )
+        self.assertEqual(
+            [(f.statement, f.why) for f in stated],
+            [(relaxed_rules.STATED, "measured load")],
+        )
+
+    def test_the_check_skips_widened_lines_and_lines_without_room(self) -> None:
+        cell, added, outcomes = _widen(
+            [
+                ("a", Rect(-1500, -2000, -1220, 2000)),
+                ("b", Rect(0, -2000, 280, 2000)),
+                ("c", Rect(-300, -2000, -10, 2000)),
+                ("c", Rect(290, -2000, 600, 2000)),
+            ]
+        )
+        self.assertEqual([w.line.net for w in added], ["a"])
+        self.assertEqual(
+            relaxed_rules.room_findings(
+                GF,
+                relaxed_rules.least_width_lines(GF, cell.shapes),
+                added,
+                outcomes,
+                list(cell.shapes),
+                Room(GF, BOX),
+            ),
+            [],
+        )
+
+
+def _via1(net: str, x: int) -> tuple[Shape, Shape]:
+    """A via1 at (x, 0) on the end of a narrow m1 line from below."""
+    return (
+        Shape("via1", Rect(x - 130, -130, x + 130, 130), net),
+        Shape("m1", Rect(x - 140, -1000, x + 140, 190), net),
+    )
+
+
+class EndPadTest(unittest.TestCase):
+    def test_a_pad_only_at_a_line_at_most_twice_the_cuts_width(self) -> None:
+        cut = Shape("via1", Rect(-130, -130, 130, 130), "a")
+        narrow = Shape("m1", Rect(-140, -1000, 140, 190), "a")
+        wide = Shape("m1", Rect(-300, -1000, 300, 190), "a")
+        self.assertEqual(
+            len(relaxed_rules.end_pad_candidates_at_cut(GF, cut, [narrow])), 1
+        )
+        self.assertEqual(relaxed_rules.end_pad_candidates_at_cut(GF, cut, [wide]), [])
+
+    def test_a_contact_pads_poly_but_not_m1(self) -> None:
+        """DMF.5's deck reads a contact on poly, not the m1 above it, as an
+        S/D strap's contacts have."""
+        cut = Shape("contact", Rect(-110, -110, 110, 110), "a")
+        metal = Shape("m1", Rect(-115, -1000, 115, 170), "a")
+        poly = Shape("poly", Rect(-140, -1000, 140, 180), "a")
+        self.assertEqual(relaxed_rules.end_pad_candidates_at_cut(GF, cut, [metal]), [])
+        self.assertEqual(
+            [
+                p.layer
+                for _, p in relaxed_rules.end_pad_candidates_at_cut(GF, cut, [poly])
+            ],
+            ["poly"],
+        )
+
+    def test_a_pad_reads_only_the_metal_joined_to_its_cut(self) -> None:
+        cut = Shape("via1", Rect(0, 0, 260, 260), "a")
+        landing = Shape("m1", Rect(-700, -70, 260, 330), "a")
+        separate = Shape("m1", Rect(250, 900, 530, 2400), "a")
+        candidates = relaxed_rules.end_pad_candidates_at_cut(
+            GF, cut, [landing, separate]
+        )
+        self.assertEqual(
+            [(line.layer, pad.rect) for line, pad in candidates],
+            [("m1", Rect(-60, -130, 320, 390))],
+        )
+        bridge = Shape("m1", Rect(250, 330, 530, 900), "a")
+        self.assertEqual(
+            relaxed_rules.end_pad_candidates_at_cut(
+                GF, cut, [landing, bridge, separate]
+            ),
+            [],
+        )
+
+    def test_a_pad_keeps_a_corner_overlap_wide(self) -> None:
+        line = Shape("m2", Rect(0, 0, 1200, 280), "vss")
+        pad = Shape("m2", Rect(-480, -320, 40, 70), "vss")
+        cut = Shape("via1", Rect(-420, -180, -160, 80), "vss")
+        outcome = relaxed_rules.end_pad_room(
+            GF, cut, line, pad, [line], Room(GF, Rect(-2000, -2000, 2000, 2000))
+        )
+        self.assertEqual(outcome, EndPad(cut, line, None, "same-net corner neck"))
+
+    def test_a_pad_keeps_the_box_and_the_abutment_margin(self) -> None:
+        line = Shape("m1", Rect(0, -500, 230, 500), "a")
+        pad = Shape("m1", Rect(0, -200, 500, 200), "a")
+        cut = Shape("via1", Rect(100, -130, 360, 130), "a")
+        box = Rect(-1000, -1000, 500, 1000)
+
+        def why(room: Room) -> str:
+            return relaxed_rules.end_pad_room(GF, cut, line, pad, [line], room).why
+
+        self.assertEqual(why(Room(GF, box)), "")
+        self.assertEqual(
+            why(Room(GF, box, abutting={"right"})), "metal or cut spacing, or abutment"
+        )
+        self.assertEqual(why(Room(GF, Rect(-1000, -1000, 495, 1000))), "cell boundary")
+
+    def test_a_same_net_corner_is_measured_from_corner_to_corner(self) -> None:
+        """A piece of the pad's own net 200 nm beyond it along x and along
+        y is 283 nm from it, beyond m2's 280: no notch."""
+        cut = Shape("via1", Rect(70, 70, 330, 330), "a")
+        line = Shape("m2", Rect(60, -1000, 340, 340), "a")
+        pad = Shape("m2", Rect(0, 0, 400, 400), "a")
+        corner = Shape("m2", Rect(600, 600, 900, 900), "a")
+        outcome = relaxed_rules.end_pad_room(
+            GF, cut, line, pad, [line, corner], Room(GF, BOX)
+        )
+        self.assertEqual(outcome.pad, pad)
+
+    def test_a_poly_pad_keeps_pl5as_space_from_comp(self) -> None:
+        """A poly pad keeps PL.5a's 100 nm from diffusion and from taps,
+        and covers neither, which would make a gate; but a pad that the
+        poly already covers isn't drawn, nor judged."""
+        cut = Shape("contact", Rect(-110, -110, 110, 110), "a")
+        line = Shape("poly", Rect(-140, -1000, 140, 170), "a")
+        pad = Shape("poly", Rect(-210, -180, 210, 180), "a")
+        room = Room(GF, Rect(-2000, -2000, 2000, 2000))
+        for layer in ("diff", "tap"):
+            for comp, why in (
+                (Rect(310, -200, 600, 200), ""),
+                (Rect(250, -200, 600, 200), relaxed_rules.POLY_TO_COMP),
+                (Rect(200, -200, 600, 200), relaxed_rules.POLY_TO_COMP),
+            ):
+                with self.subTest(layer=layer, comp=comp):
+                    outcome = relaxed_rules.end_pad_room(
+                        GF, cut, line, pad, [line, Shape(layer, comp, "")], room
+                    )
+                    self.assertEqual(outcome.why, why)
+        covered = Shape("poly", pad.rect, "a")
+        outcome = relaxed_rules.end_pad_room(
+            GF,
+            cut,
+            line,
+            pad,
+            [line, covered, Shape("diff", Rect(250, -200, 600, 200), "")],
+            room,
+        )
+        self.assertEqual(outcome.why, relaxed_rules.COVERED)
+
+
+class EndPadsTest(unittest.TestCase):
+    """The pad loop: mirrored cuts padded both or neither, whatever their
+    order, and each cut's end judged once."""
+
+    def _pads(
+        self,
+        net_shapes: Sequence[tuple[Shape, Shape]],
+        others: Sequence[Shape] = (),
+        **options: Any,
+    ) -> list[EndPad]:
+        cuts = [cut for cut, _ in net_shapes]
+        shapes = [shape for pair in net_shapes for shape in pair] + list(others)
+        return relaxed_rules.end_pads(GF, cuts, shapes, Room(GF, BOX), **options)
+
+    def test_mirrored_cuts_are_padded_both_or_neither_in_either_order(
+        self,
+    ) -> None:
+        images = {"p": "q", "q": "p"}
+        p, q = _via1("p", -1000), _via1("q", 1000)
+        near_q = Shape("m1", Rect(1210, -500, 1500, 500), "z")
+        for order in ((p, q), (q, p)):
+            free = self._pads(order, net_images=images)
+            self.assertEqual(len(free), 2)
+            self.assertTrue(all(pad.pad is not None for pad in free))
+            assert free[0].pad is not None and free[1].pad is not None
+            self.assertEqual(_reflected(free[0].pad.rect), free[1].pad.rect)
+            blocked = self._pads(order, [near_q], net_images=images)
+            self.assertEqual(
+                [(pad.cut.net, pad.pad, pad.why) for pad in blocked],
+                [
+                    ("p", None, relaxed_rules.IMAGE_PAD_BLOCKED),
+                    ("q", None, "metal or cut spacing, or abutment"),
+                ],
+            )
+
+    def test_a_paired_nets_cut_without_a_mirrored_cut_takes_none(self) -> None:
+        pads = self._pads([_via1("p", -1000)], net_images={"p": "q", "q": "p"})
+        self.assertEqual(
+            [(pad.pad, pad.why) for pad in pads],
+            [(None, relaxed_rules.NO_IMAGE_PAD)],
+        )
+        alone = self._pads([_via1("p", -1000)])
+        self.assertIsNotNone(alone[0].pad)
+
+    def test_a_statement_keeps_a_cut_and_its_mirror_image_unpadded(self) -> None:
+        pads = self._pads(
+            [_via1("p", -1000), _via1("q", 1000)],
+            net_images={"p": "q", "q": "p"},
+            no_end_pads=[NoEndPads(("p",), ("m1",), "measured load")],
+        )
+        self.assertEqual(
+            [(pad.cut.net, pad.why) for pad in pads],
+            [("p", relaxed_rules.STATED_PADS), ("q", relaxed_rules.STATED_PADS)],
+        )
+
+    def test_each_cuts_end_is_judged_once(self) -> None:
+        """One cut is padded, so the loop reads the cuts again; the other,
+        blocked, keeps its one outcome."""
+        crowd = Shape("m1", Rect(1210, -500, 1500, 500), "z")
+        pads = self._pads([_via1("a", -1000), _via1("b", 1000)], [crowd])
+        self.assertEqual(
+            [(pad.cut.net, pad.pad is not None) for pad in pads],
+            [("a", True), ("b", False)],
+        )
+
+    def test_two_pads_that_want_the_same_room_both_go_without(self) -> None:
+        """a's and b's pads, each with room alone, would stand 180 nm
+        apart, under m1's 230: neither is drawn, whichever cut comes
+        first, and alike in a mirror of the cell. Judged one after the
+        other, the first had taken its pad and left the second none. 50
+        nm further apart, at m1's 230, the pads meet the space, and both
+        are drawn."""
+        a, b = _via1("a", -290), _via1("b", 290)
+        for order in ((a, b), (b, a)):
+            pads = self._pads(order)
+            self.assertEqual(
+                [(pad.cut.net, pad.pad, pad.why) for pad in pads],
+                [
+                    ("a", None, relaxed_rules.CONTESTED_PAD),
+                    ("b", None, relaxed_rules.CONTESTED_PAD),
+                ],
+            )
+        for alone in (a, b):
+            (pad,) = self._pads([alone])
+            self.assertIsNotNone(pad.pad, alone[0].net)
+        apart = (_via1("a", -315), _via1("b", 315))
+        for order in (apart, apart[::-1]):
+            pads = self._pads(order)
+            self.assertEqual([pad.why for pad in pads], ["", ""])
+            assert pads[0].pad is not None and pads[1].pad is not None
+            self.assertEqual(pads[1].pad.rect.x0 - pads[0].pad.rect.x1, 230)
+
+    def test_a_short_line_padded_at_both_ends_is_read_again(self) -> None:
+        """Each end's pad changes the line that the other end reads, 500 nm
+        on: each end is judged again, until the line there is wider than
+        twice the cut's width, which the deck doesn't read as narrow; each
+        end keeps one outcome, its latest."""
+        line = Shape("m3", Rect(-140, 0, 140, 950), "a")
+        cuts = [
+            Shape("via2", Rect(-130, 10, 130, 270), "a"),
+            Shape("via2", Rect(-130, 680, 130, 940), "a"),
+        ]
+        pads = relaxed_rules.end_pads(GF, cuts, [line, *cuts], Room(GF, BOX))
+        self.assertEqual([pad.cut for pad in pads], cuts)
+        widths = [pad.pad.rect.width if pad.pad else 0 for pad in pads]
+        self.assertEqual(widths, [640, 640])
+        shapes = [line, *cuts, *(pad.pad for pad in pads if pad.pad)]
+        for cut in cuts:
+            self.assertEqual(
+                relaxed_rules.end_pad_candidates_at_cut(GF, cut, shapes), []
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()

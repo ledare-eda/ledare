@@ -65,6 +65,7 @@ py_library(
         "contact_coverage.py",
         "device_sizes.py",
         "matched_cuts.py",
+        "mos_capacitors.py",
         "redundant_cuts.py",
         "report.py",
         "tap_contacts.py",
@@ -776,6 +777,31 @@ py_test(
         "//ic/ledare/pdk:sky130A_signoff",
         "//ic/ledare/schematic",
         "//ic/ledare/schematic:parts",
+    ],
+)
+
+# The MOS capacitors' check of circuits made up for it, the gate area of
+# their MOSFETs wired as capacitors together, its report against Ledare's
+# estimate of its figure on both PDKs, as the action writes it, and the
+# sign-off test's verdict on it, a decline of the estimate among them.
+py_test(
+    name = "mos_capacitors_test",
+    size = "small",
+    srcs = ["mos_capacitors_test.py"],
+    deps = [
+        ":estimated",
+        ":main",
+        ":report_py_pb2",
+        ":signoff",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout:answers_reading",
+        "//ic/ledare/layout:cell_py_pb2",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_signoff",
+        "//ic/ledare/pdk:pdk_py_pb2",
+        "//ic/ledare/pdk:signoff_py_pb2",
+        "//ic/ledare/pdk:sky130A_signoff",
+        "//ic/ledare/schematic",
     ],
 )
 

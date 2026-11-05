@@ -22,7 +22,8 @@ to itself and its drains to `y`. The second stage, the compensation and
 the bias have no mirror image in the circuit.
 
 The input pair and the mirror are matched groups too, and the bias
-mirror, M8 with its copies M5 and M7, a ratioed one (see README.md,
+mirror, M8 with its copies M5 and M7, a ratioed one, M7 held to its
+units, direction and distance but not to M8's well (see README.md,
 "Matching").
 """
 
@@ -32,8 +33,11 @@ from ic.blocks.miller_ota.miller_ota_pb2 import MillerOtaParameters
 from ic.ledare.parameters_pb2 import MosfetSize
 from ic.ledare.pdk.pdk import DeviceClass, Pdk
 from ic.ledare.schematic.intents import (
+    GateDirection,
     Mirrored,
     ParasiticSymmetry,
+    Proximity,
+    UnitDevices,
     minimal_match,
     precise_match,
 )
@@ -99,15 +103,23 @@ def _copies(core: DeviceClass, size: MosfetSize, ratio: int) -> Mosfet:
     # The input pair and the mirror precise, as the offset is theirs and
     # its random part alone leaves little of the limit to spare, as in the
     # folded-cascode OTA, which serves the same stage; the bias mirror
-    # minimal, as its ratios set currents that both sides share (see
-    # README.md, "Matching").
+    # minimal, as its ratios set currents that both sides share: M8 and
+    # the tail M5 at minimal, and M7 with them drawn of their units, one
+    # way and near them, but not held to their n-well, as M7's ratio
+    # against M5's moves the offset without mismatch only through the
+    # first stage's gain, and on gf180mcuD M7 stands in the second stage's own
+    # well, which `stage_gap` keeps from the input pair (decided by the
+    # user, 2026-11-05; README.md, "Matching").
     intents=[
         Mirrored(("M1", "M2")),
         Mirrored(("M3", "M4")),
         ParasiticSymmetry(),
         *precise_match(("M1", "M2")),
         *precise_match(("M3", "M4")),
-        *minimal_match(("M8", "M5", "M7")),
+        *minimal_match(("M8", "M5")),
+        UnitDevices(("M8", "M5", "M7")),
+        GateDirection(("M8", "M5", "M7")),
+        Proximity(("M8", "M5", "M7")),
     ],
 )
 def miller_ota(p: MillerOtaParameters, pdk: Pdk) -> dict[str, Part]:

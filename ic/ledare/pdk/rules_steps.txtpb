@@ -85,9 +85,13 @@ steps {
 }
 steps {
   id: "G13"
-  work: "Relaxed width, space, enclosure and end cap where Ledare's measure finds room, on by default. Ledare reads the PDK's 5.3 item 2 range of 10 % to 20 % at its lower end, rounded to the grid, for 5.3's items and derives its own figures for DFM.2, DMF.6, DFM.7, DFM.8 and DFM.11. For DFM.11, G13 supplies Ledare's farther-apart spacing figure; the package guideline deck checks relative spacing across the coded gate topologies. DMF.5 joins G13 for lines at most twice the cut width: each cut gets an end pad wider than its line by that cut's PDK enclosure on each side. A block may state an opt-out technique with a reason; the check counts its findings and the Guidelines line rates Not OK, naming \"Accepts ... (count): <why>\" as G8 does. Covered findings do not fail the block; a finding covered by neither an opt-out nor a decline does. A decline remains Not OK with its reason. Its spaces of 5.3 item 2 hold 5.3 item 6 too: lines spread apart where room allows, and a Guidelines check of runs that stay parallel at the least space beyond a length of Ledare's, which the sign-off names as Ledare's. The MR that builds G13 records its decision in decisions/"
+  work: "Relaxed width, space, enclosure and end cap where Ledare's measure finds room, on by default. Ledare reads the PDK's 5.3 item 2 range of 10 % to 20 % at its lower end, rounded to the grid, for 5.3's items and derives its own figures for DFM.2, DMF.6, DFM.7, DFM.8 and DFM.11. For DFM.11, G13 supplies Ledare's farther-apart spacing figure; the package guideline deck checks relative spacing across the coded gate topologies. A block may state an opt-out technique with a reason; the check counts its findings and the Guidelines line rates Not OK, naming \"Accepts ... (count): <why>\" as G8 does, and covered findings do not fail the block. A decline remains Not OK with its reason. Built: least-width metal lines widened by the figure where room allows, a DFM.2 pair by the largest grid step that fits, with the check of the finished cell, whose finding that the width pass's recorded outcome explains is Not OK with that reason, and one that nothing covers or explains fails; and DMF.5's end pads, a cut at the end of a line at most twice its width padded by its PDK enclosure on each side, a finding on a generated landing Not OK with the blocker that G13 recorded at its cut (no room, a pad left out to keep a mirrored pair alike, or a neighbouring pad that wants the same room), which doesn't fail, and one with no recorded blocker failing, as Ledare's reading and the deck's differ. Later parts: the same-net notch fill, which closes the notch that a pad would leave beside more of its net, where 1,006 cut ends of the gf180mcuD blocks' cells take no pad, and 222 more whose pads would leave such a notch between them; the spaces of 5.3 item 2, which are to hold 5.3 item 6 too: lines spread apart where room allows, and a Guidelines check of runs that stay parallel at the least space beyond a length of Ledare's, which the sign-off names as Ledare's; and the enclosures, the end caps, DFM.2's spaces and the DMF.6, DFM.7, DFM.8 and DFM.11 figures. The MR that builds G13 records its decision in decisions/"
   owner: "ic/ledare"
   check_built: false
+  built_parts {
+    work: "least-width metal lines widened where room allows and DMF.5's end pads, with the check of the finished cell"
+    mr: "!407"
+  }
 }
 steps {
   id: "G14"
@@ -136,9 +140,13 @@ steps {
 }
 steps {
   id: "G19"
-  work: "A check of a MOSFET wired as a capacitor, its drain, source and body on one net, whose gate area is above a figure of Ledare's. No basis was found here; the step looks first, the antenna rules' gate areas being the nearest figures of the same PDK, and answers 5.3 item 5 \"not possible\" if it finds none"
+  work: "A check of a block's MOSFETs wired as capacitors, each with its drain and source on one net and its gate on another, their gate area together, the block's and its placed blocks', against Ledare's rough estimate on both PDKs, 10000 um^2, from a gate oxide's defect density of 0.1 a cm^2 (Bearda's thesis, 2001) at a yield loss of 1e-5, Ledare's (`mos_capacitor_area`). The total, as devices in parallel cost the same yield; neither MIMTM.8b's single MIM nor the MOSFETs' model bins (G27) bound it, each a bound of one device"
   owner: "ic/ledare"
-  check_built: false
+  check_built: true
+  built_parts {
+    work: "MOS capacitors' gate area, `mos_capacitor_area`"
+    mr: "!407"
+  }
 }
 steps {
   id: "G20"

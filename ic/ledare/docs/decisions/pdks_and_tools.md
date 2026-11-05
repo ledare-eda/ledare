@@ -488,10 +488,11 @@ same shape, with the same field numbers (`limits` 1, `deck` 2,
 `unchecked` 3, `guideline` 4, `source` 5, which `DescriptorTest`
 checks), its figures as `limits`, or, for a rule that states no figure, a
 message that names the rule: so the field's type changes and its wire and
-text formats don't. Eleven have their own, `TapDistance`, `WellBias`,
+text formats don't. Twelve have their own, `TapDistance`, `WellBias`,
 `Voltages`, `ResistorCurrents`, `HighVoltageWells`, `Electromigration`,
-`TapContacts`, `ContactCoverage`, `RedundantCuts`, `MatchedCuts` and
-`DeviceSizes`.
+`TapContacts`, `ContactCoverage`, `RedundantCuts`, `MatchedCuts`,
+`DeviceSizes` and `MosCapacitorArea`, the last two hazards added with
+their checks.
 *Rejected:* a message per hazard now (15
 near-identical messages); a message of figures for every hazard now (each
 check's figures decided before the check that reads them).
@@ -887,6 +888,22 @@ guideline of another quantity); Via2 to Via4's figures beside Via1's (the
 table would cite them as held, where no cut that the check holds is one,
 as !308's review found of every via's before the first vias were held).
 
+**A PDK's MOS capacitors' figure is the most gate area, in µm², of a
+block's MOSFETs wired as capacitors together, a guideline; both PDKs
+answer it unchecked, as neither gives one, and Ledare estimates it on
+both.** `MosCapacitorArea.limits` (`MosCapacitorAreaLimit.at_most_um2`).
+gf180mcuD answers it unchecked: its 5.3 item 5 asks to "avoid using
+large gate oxide areas as decoupling capacitors" with no figure of large,
+and its documents give no defect density of its gate oxide. sky130A
+answers it unchecked: SkyWater gives no such guideline. Ledare's estimate
+on both, 10,000 µm², rests on a gate oxide's defect density and a yield
+loss of Ledare's (`estimated_mos_capacitor_area`, "Estimates", below;
+verification.md, "A block's MOSFETs wired as capacitors, ..."); the
+source of its answer is GF180MCU's 5.3 item 5 on both, as sky130A's tap
+contacts' is LU.7. It is in the PDK's sign-off file. *Rejected:* the
+answer "not possible", for want of the PDK's figure
+(proposals/pdk_rules.md, "Where a PDK gives no figure").
+
 **What a check leaves out of a PDK's sources is the PDK's answer, in its
 sign-off file, beside the hazards: `Signoff.left_out`, an omission each,
 what and why, of DRC's decks as their options run them and of the
@@ -1072,7 +1089,12 @@ figure in its place, each with a reason (blocks.md, "A block declines one
 of Ledare's estimates ..."). Ledare's readings of a figure that a PDK's
 files publish, as the MIM capacitor's matching on gf180mcuD, stay the
 PDK's answers, in the descriptor, as the user decided on 2026-10-31, and
-the results that rest on one name it as Ledare's reading. *Rejected:* each
+the results that rest on one name it as Ledare's reading. G13's width,
+the low end of GF180MCU 5.3 item 2's 10 % to 20 %, is such a reading,
+in the descriptor on the same ground (`relaxed_line_width_percent`),
+which drawing reads, and the sign-off names it as Ledare's
+(layout_library.md, "A finished cell draws G13's wider metal lines and
+cut end pads by default ..."). *Rejected:* each
 estimate in the descriptor or the sign-off file, marked as Ledare's (the
 user's words; a mark is easier to miss than a file of its own, and an edit
 of the descriptor reruns every program of both PDKs); estimates in

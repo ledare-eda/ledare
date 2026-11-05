@@ -80,6 +80,102 @@ def places(findings: Sequence[Finding]) -> str:
     )
 
 
+def stated_width_why(
+    finding: Finding, signoff: signoff_pb2.SignoffReport | None
+) -> str:
+    """Why a DFM.2 marker's line keeps the least width, if stated."""
+    if signoff is None:
+        return ""
+    layer = "m" + finding.output.rsplit("Metal", 1)[-1]
+    for place in finding.violation.places:
+        if not place.HasField("bounds_nm"):
+            continue
+        r = place.bounds_nm
+        for stated in signoff.stated_least_widths:
+            s = stated.line
+            if (
+                stated.cell == place.cell
+                and stated.layer == layer
+                and max(r.x0, s.x0) < min(r.x1, s.x1)
+                and max(r.y0, s.y0) < min(r.y1, s.y1)
+            ):
+                return stated.why
+    return ""
+
+
+def _pad_metal(finding: Finding) -> str:
+    """The conductor of a DMF.5 output: "DMF.5_Via1_Metal1"'s m1, and
+    poly for the contact's."""
+    if "Metal" in finding.output:
+        return "m" + finding.output.rsplit("Metal", 1)[-1]
+    return "poly"
+
+
+def _at_cut(finding: Finding, cell: str, cut: cell_pb2.Rect) -> bool:
+    """Whether a DMF.5 marker stands on `cut` in `cell`. KLayout's polygon
+    box may extend one nm beyond the recorded grid-aligned cut at a high
+    edge."""
+    return any(
+        place.HasField("bounds_nm")
+        and place.cell == cell
+        and all(
+            abs(a - b) <= 1
+            for a, b in zip(
+                (
+                    place.bounds_nm.x0,
+                    place.bounds_nm.y0,
+                    place.bounds_nm.x1,
+                    place.bounds_nm.y1,
+                ),
+                (cut.x0, cut.y0, cut.x1, cut.y1),
+                strict=True,
+            )
+        )
+        for place in finding.violation.places
+    )
+
+
+def stated_pad_why(finding: Finding, signoff: signoff_pb2.SignoffReport | None) -> str:
+    """Why a DMF.5 marker's cut keeps its end without a pad, as a block's
+    `no_end_pads` statement says; "" where none covers it."""
+    if signoff is None:
+        return ""
+    metal = _pad_metal(finding)
+    return next(
+        (
+            stated.why
+            for stated in signoff.stated_no_end_pads
+            if stated.metal == metal and _at_cut(finding, stated.cell, stated.cut.rect)
+        ),
+        "",
+    )
+
+
+def measured_pad_blocker(
+    finding: Finding, signoff: signoff_pb2.SignoffReport | None
+) -> str:
+    """What G13's end-pad pass recorded as keeping a pad from a generated
+    DMF.5 marker's cut: no room for one, or the pad left out to keep a
+    mirrored pair alike, or a neighbouring pad that wants the same room;
+    "" where it recorded none, or drew the pad, or found the end already
+    covered, each a difference between Ledare's reading of DMF.5 and the
+    deck's."""
+    if signoff is None:
+        return ""
+    metal = _pad_metal(finding)
+    return next(
+        (
+            outcome.blocker
+            for outcome in signoff.end_pads
+            if outcome.metal == metal
+            and outcome.blocker
+            and outcome.blocker != "already covered"
+            and _at_cut(finding, outcome.cell, outcome.cut.rect)
+        ),
+        "",
+    )
+
+
 def declines(lines: Sequence[str]) -> dict[str, tuple[dict[str, int], str]]:
     """Parse `<ID>|<output=count,...>|<why>` with positive exact counts."""
     found: dict[str, tuple[dict[str, int], str]] = {}
@@ -104,6 +200,30 @@ def declines(lines: Sequence[str]) -> dict[str, tuple[dict[str, int], str]]:
             counts[output] = int(raw)
         found[name] = (counts, why)
     return found
+
+
+# The guidelines of the package's deck that G13 answers: the one that
+# finds parallel least-width lines, whose lines a block's `least_widths`
+# statement covers, and the one that finds narrow lines' end landings,
+# whose pads G13's end-pad pass draws or records a blocker for. They are
+# to be the PDK's data, as the guideline IDs that Ledare's checks judge
+# are (`Signoff.package_guidelines`; framework_feedback.md, "DMF.5's
+# judgement is named in Ledare's Python").
+_RELAXED_WIDTHS = "DFM.2"
+_END_PADS = "DMF.5"
+
+
+def is_relaxed_widths(name: str) -> bool:
+    """Whether guideline `name` finds parallel least-width lines, which
+    G13 widens and a `least_widths` statement covers."""
+    return name == _RELAXED_WIDTHS
+
+
+def is_end_pads(name: str) -> bool:
+    """Whether guideline `name` finds narrow lines' end landings, which
+    G13 pads, and whose findings on generated landings need the blocker
+    that it recorded (`measured_pad_blocker`)."""
+    return name == _END_PADS
 
 
 def scope(
@@ -152,16 +272,31 @@ def problems(
 ) -> list[str]:
     """Unaccepted findings, changed pins, and obsolete declines, but of the
     guideline IDs that Ledare's checks judge, `judged`, `matched` the
-    matched cuts' among them, which their checks hold."""
-    groups = grouped(report)
+    matched cuts' among them, which their checks hold; and G13's findings
+    that nothing explains, or that differ from the block's decline of
+    `G13`."""
+    groups = {
+        name: [f for f in findings if not stated_width_why(f, signoff)]
+        if is_relaxed_widths(name)
+        else findings
+        for name, findings in grouped(report).items()
+    }
     errors: list[str] = []
     if signoff is not None:
         _, disagreements = scope(report, signoff, matched)
         errors.extend(disagreements)
     for name, (counts, _) in accepted.items():
+        if name == "G13":
+            # G13's check is Ledare's, its outputs no deck's; it is held
+            # below.
+            continue
         findings = groups.get(name, [])
-        if name == "DMF.5":
-            findings = [f for f in findings if f.source == cell_pb2.Shape.BLOCK]
+        if is_end_pads(name):
+            findings = [
+                f
+                for f in findings
+                if f.source == cell_pb2.Shape.BLOCK and not stated_pad_why(f, signoff)
+            ]
         if not findings or name in judged:
             errors.append(f"{name}: decline has no findings")
         outputs = {
@@ -177,13 +312,26 @@ def problems(
             continue
         if name in judged:
             continue
-        if name == "DMF.5":
+        if is_end_pads(name):
+            findings = [f for f in findings if not stated_pad_why(f, signoff)]
             block = [f for f in findings if f.source == cell_pb2.Shape.BLOCK]
             unknown = [f for f in findings if f.source == cell_pb2.Shape.UNKNOWN]
+            generated_unexplained = [
+                f
+                for f in findings
+                if f.source == cell_pb2.Shape.GENERATED
+                and not measured_pad_blocker(f, signoff)
+            ]
             if unknown:
                 errors.append(
-                    f"DMF.5: {len(unknown)} landing(s) have no recorded source: "
+                    f"{name}: {len(unknown)} landing(s) have no recorded source: "
                     f"{places(unknown)}"
+                )
+            if generated_unexplained:
+                errors.append(
+                    f"{name}: {len(generated_unexplained)} generated landing(s) "
+                    "with no recorded blocker, where Ledare's end-pad reading "
+                    f"and the deck's differ: {places(generated_unexplained)}"
                 )
             findings = block
             if not findings:
@@ -199,5 +347,30 @@ def problems(
                 f"{name}: findings differ from the block's pinned output "
                 f"counts {entry[0]}; found {output_counts(findings)} at "
                 f"{places(findings)}"
+            )
+    if signoff is not None:
+        unaccepted = [
+            line
+            for line in signoff.g13_lines
+            if not (line.why and line.statement in ("least_widths", "outcome"))
+        ]
+        by_layer: dict[str, int] = defaultdict(int)
+        for line in unaccepted:
+            by_layer[f"G13_{line.layer}"] += 1
+        entry = accepted.get("G13")
+        if entry is None and unaccepted:
+            errors.append(
+                f"G13: {len(unaccepted)} line(s) with room for the relaxed "
+                "width and no statement, recorded outcome or decline: "
+                + "; ".join(
+                    f"{line.cell} {line.net} {line.layer} at "
+                    f"({line.line.x0}, {line.line.y0}) nm"
+                    for line in unaccepted
+                )
+            )
+        elif entry is not None and dict(by_layer) != entry[0]:
+            errors.append(
+                f"G13: findings differ from the block's pinned output "
+                f"counts {entry[0]}; found {dict(by_layer)}"
             )
     return errors

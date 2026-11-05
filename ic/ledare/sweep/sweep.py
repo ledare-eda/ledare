@@ -574,8 +574,9 @@ def _check_variant(
         return
     if sweep.schematic_only:
         # What needs no layout: of the sign-off checks, the well bias and the
-        # device sizes, and of those that read the pool, all but those that
-        # read the cells, which alone have the pool simulated.
+        # device sizes and the MOS capacitors', and of those that read the
+        # pool, all but those that read the cells, which alone have the pool
+        # simulated.
         report.signoff.CopyFrom(circuit_signoff(schematic.package, pdk))
         if reading_pool(block, cells=False):
             with pool() as simulations:
@@ -813,16 +814,17 @@ def circuit_signoff(
     package: circuit_pb2.Package, pdk: pdk_lib.Pdk
 ) -> report_pb2.SignoffReport:
     """The sign-off report of the checks that read a variant's circuit,
-    `package`, alone, the well bias (ic/ledare/layout/signoff/well_bias.py)
-    and the device sizes (device_sizes.py there), as the sign-off checks'
-    action measures them, for a schematic_only sweep,
-    which draws no layout; with every hazard that the PDK answers as
-    unchecked. What keeps it from measuring at all is an error of its own,
+    `package`, alone, the well bias (ic/ledare/layout/signoff/well_bias.py),
+    the device sizes (device_sizes.py there) and the MOS capacitors' gate
+    area (mos_capacitors.py there), as the sign-off checks' action measures
+    them, for a schematic_only sweep, which draws no layout; with every
+    hazard that the PDK answers as unchecked. What keeps it from measuring at all is an error of its own,
     not the variant's, as `signoff`'s is."""
     try:
         filled = signoff_main.checked_answers(pdk)
         answers = filled.answers
         found = signoff_report.report(package.top, pdk.name, answers)
+        held: dict[str, int] = {}
         try:
             found.findings.extend(well_bias.findings(package, answers.well_bias))
         except well_bias.WellBiasError as error:
@@ -830,10 +832,12 @@ def circuit_signoff(
         else:
             if answers.well_bias.WhichOneof("answer") == "limits":
                 found.checked.append(well_bias.HAZARD)
-                signoff_main.record_estimated(
-                    found, filled, {well_bias.HAZARD: well_bias.held(package)}
-                )
+                held[well_bias.HAZARD] = well_bias.held(package)
         signoff_main.sizes(found, package, pdk, answers)
+        signoff_main.check_mos_capacitors(
+            found, package, answers.mos_capacitor_area, held
+        )
+        signoff_main.record_estimated(found, filled, held)
     except Exception:  # noqa: BLE001 - reported, and the variant checked.
         return report_pb2.SignoffReport(
             cell=package.top,

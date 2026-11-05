@@ -33,6 +33,8 @@ from ic.ledare.layout.rows.native import NativeRows
 from ic.ledare.layout.tech import Tech
 from ic.ledare.layout.techniques import (
     Cleared,
+    LeastWidths,
+    NoEndPads,
     SameMetal,
     Shielded,
     SingleCuts,
@@ -98,6 +100,32 @@ def single_cuts(nets: str | Sequence[str], *, why: str) -> SingleCuts:
     symmetry keeps single cuts too, so that the images stay alike."""
     try:
         return layout_lib.single_cuts(nets, why=why)
+    except layout_lib.LayoutError as error:
+        raise PictureError(str(error)) from None
+
+
+def least_widths(
+    nets: str | Sequence[str] = (),
+    *,
+    layers: str | Sequence[str] = (),
+    why: str,
+) -> LeastWidths:
+    """Keep minimum metal widths in the named scope for ``why``."""
+    try:
+        return layout_lib.least_widths(nets, layers=layers, why=why)
+    except layout_lib.LayoutError as error:
+        raise PictureError(str(error)) from None
+
+
+def no_end_pads(
+    nets: str | Sequence[str] = (),
+    *,
+    layers: str | Sequence[str] = (),
+    why: str,
+) -> NoEndPads:
+    """Omit route end pads in the named scope for ``why``."""
+    try:
+        return layout_lib.no_end_pads(nets, layers=layers, why=why)
     except layout_lib.LayoutError as error:
         raise PictureError(str(error)) from None
 
@@ -233,7 +261,30 @@ def check(traced: Traced, statement: Stated) -> Verdict:
         return _same_metal(traced, statement)
     if isinstance(statement, SingleCuts):
         return _single_cuts(traced, statement)
+    if isinstance(statement, (LeastWidths, NoEndPads)):
+        return _relaxation(statement)
     return _clear(traced, statement)
+
+
+def _relaxation(statement: LeastWidths | NoEndPads) -> Verdict:
+    """What a statement that keeps G13's minimum asks: on a PDK that gives
+    G13's figure, the least width of the metal lines in its scope, or no
+    end pads at their cuts, as its reason says. It holds in any picture:
+    G13 finishes the cell after the picture is drawn, and a PDK without
+    the figure draws neither."""
+    nets = f"{_listed(list(statement.nets))}'s" if statement.nets else "every net's"
+    layers = _listed(list(statement.layers)) if statement.layers else "every layer"
+    if isinstance(statement, LeastWidths):
+        asks = (
+            f"{nets} metal lines on {layers} kept at their least width, not "
+            f"widened by G13, as {statement.why}"
+        )
+    else:
+        asks = (
+            f"{nets} cuts at the ends of narrow lines on {layers} left without "
+            f"G13's end pads, as {statement.why}"
+        )
+    return Verdict(statement, asks, ())
 
 
 def _single_cuts(traced: Traced, statement: SingleCuts) -> Verdict:

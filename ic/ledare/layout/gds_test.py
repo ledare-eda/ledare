@@ -244,6 +244,56 @@ def _external_gds(name: str, sub: str) -> bytes:
     return path.read_bytes()
 
 
+class RelaxedStripTest(unittest.TestCase):
+    """Where G13 added metal to a net on a layer, its shapes there are one
+    polygon each where they touch, so that a polygon deck sees the wider
+    line as one conductor; other nets' and layers' shapes stay
+    rectangles."""
+
+    def test_a_nets_strips_and_lines_are_written_as_their_union(self) -> None:
+        tech = Tech(pdk_lib.load("gf180mcuD"))
+        cell = Cell("relaxed")
+        cell.add("m3", Rect(0, 0, 280, 2000), "a")
+        cell.add("m3", Rect(280, 0, 310, 2000), "a", relaxed_strip=True)
+        cell.add("m3", Rect(-15, 500, 0, 1500), "a", relaxed_strip=True)
+        cell.add("m3", Rect(1000, 0, 1280, 2000), "a")
+        cell.add("m3", Rect(2000, 0, 2280, 2000), "b")
+        cell.add("m2", Rect(0, 0, 280, 2000), "a")
+        cell.add("poly", Rect(0, 0, 180, 1000), "g")
+        cell.add("poly", Rect(-40, 800, 220, 1100), "g", relaxed_strip=True)
+        cell.freeze()
+        path = Path(tempfile.mkdtemp()) / "relaxed.gds"
+        gds.write(cell, tech, path)
+        written = _cells(gdstk.read_gds(str(path), unit=1e-9))["relaxed"]
+        m3 = tech.layer("m3").gds
+        poly = tech.layer("poly").gds
+        a = sorted(
+            (round(p.area()), p.size)
+            for p in written.polygons
+            if (p.layer, p.datatype) == (m3.layer, m3.datatype)
+            and p.bounding_box()[0][0] < 1500
+        )
+        # The union's outline: 8 corners, around the line and both strips.
+        self.assertEqual(a, [(280 * 2000, 4), (280 * 2000 + 30 * 2000 + 15 * 1000, 8)])
+        self.assertIn(
+            (m3.layer, m3.datatype, 2000, 0, 2280, 2000),
+            {_box(p) for p in written.polygons if p.size == 4},
+        )
+        self.assertEqual(
+            sorted(
+                p.size
+                for p in written.polygons
+                if (p.layer, p.datatype) == (poly.layer, poly.datatype)
+            ),
+            [8],
+        )
+        m2 = tech.layer("m2").gds
+        self.assertIn(
+            (m2.layer, m2.datatype, 0, 0, 280, 2000),
+            {_box(p) for p in written.polygons if p.size == 4},
+        )
+
+
 class ExternalTest(unittest.TestCase):
     def setUp(self) -> None:
         self.tech = Tech(pdk_lib.load("sky130A"))

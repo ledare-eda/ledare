@@ -107,7 +107,9 @@ class MirrorPictureTest(unittest.TestCase):
                 drawn = Layout(current_mirror(p, pdk), pdk)
                 native = place_mirror(drawn)
                 draw(drawn, expand(parse(nameless), native, name="mirror"), native)
-                self.assertEqual(geometry(drawn.cell), geometry(named.cell))
+                # G13 finishes the cell after picture lowering. Compare
+                # both completed drawings, including its added metal.
+                self.assertEqual(geometry(drawn.finish()), geometry(named.cell))
                 with self.assertRaisesRegex(PictureError, "@iin is drawn on vss"):
                     expand(parse(misnamed), native, name="mirror")
 

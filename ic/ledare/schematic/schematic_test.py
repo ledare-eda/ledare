@@ -17,11 +17,15 @@ from ic.ledare.schematic.intents import (
     Aggressor,
     CommonCentroid,
     EqualCouplingPerUnit,
+    GateDirection,
     Intent,
     Mirrored,
     ParasiticSymmetry,
+    Proximity,
+    SameWell,
     Sensitive,
     Symmetric,
+    UnitDevices,
     WiringDropMatch,
     minimal_match,
     moderate_match,
@@ -1126,6 +1130,31 @@ class IntentsTest(unittest.TestCase):
         item = next(r for r in a.intents if r.property == "same coupling")
         self.assertEqual(item.sources, ("EqualCouplingPerUnit",))
         self.assertIn("precise_match", a.describe_intents())
+
+    def test_every_preset_asks_for_the_same_well(self) -> None:
+        """GF180MCU's MP.13, a condition of any matched pair: minimal's
+        fourth property, so every preset's, its four the same contract as
+        their handwritten declarations, whose module has the same name."""
+        for helper in (minimal_match, moderate_match, precise_match):
+            with self.subTest(helper=helper.__name__):
+                block = self.build(*helper(("M1", "M2")))
+                same = [r for r in block.intents if r.property == "same well"]
+                self.assertEqual(len(same), 1)
+                self.assertEqual(same[0].category, "geometric")
+                self.assertEqual(same[0].sources, (helper.__name__,))
+        members = ("M1", "M2")
+        handwritten = self.build(
+            UnitDevices(members),
+            GateDirection(members),
+            Proximity(members),
+            SameWell(members),
+        )
+        self.assertEqual(handwritten.name, self.build(*minimal_match(members)).name)
+        self.assertEqual(_groups(handwritten), {members: "MINIMAL"})
+        without = self.build(
+            UnitDevices(members), GateDirection(members), Proximity(members)
+        )
+        self.assertEqual(_groups(without), {members: "CUSTOM"})
 
     def test_identical_intents_keep_all_origins(self) -> None:
         block = self.build(*precise_match(("M1", "M2")), CommonCentroid(("M2", "M1")))

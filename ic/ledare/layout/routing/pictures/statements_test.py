@@ -30,6 +30,8 @@ from ic.ledare.layout.routing.pictures import (
     draw,
     expand,
     explain,
+    least_widths,
+    no_end_pads,
     overlay,
     parse,
     shield,
@@ -349,6 +351,16 @@ class DeclarationTest(unittest.TestCase):
         self.assertEqual(
             layout_lib.spacing("clk", "out", times=2), spacing("clk", "out", times=2)
         )
+        self.assertEqual(
+            layout_lib.least_widths("clk", layers="m2", why="measured load"),
+            least_widths("clk", layers="m2", why="measured load"),
+        )
+        self.assertEqual(
+            layout_lib.no_end_pads("clk", layers="m2", why="measured load"),
+            no_end_pads("clk", layers="m2", why="measured load"),
+        )
+        with self.assertRaisesRegex(PictureError, "why"):
+            no_end_pads("clk", why="")
         for make in (
             lambda: layout_lib.shield("vss", by="vss"),
             layout_lib.clear,
@@ -662,6 +674,28 @@ class ExplainTest(unittest.TestCase):
         self.assertIn(
             "\nTechniques: none stated\n",
             expand(parse(OVER_PAIR), native, name="stated").explain(),
+        )
+
+    def test_explain_says_what_g13s_opt_outs_ask(self) -> None:
+        _, native = _placed("gf180mcuD")
+        stated = [
+            least_widths(("ina", "out"), layers="m3", why="measured gate load"),
+            no_end_pads(why="measured coupling"),
+        ]
+        with explaining():
+            expansion = expand(
+                parse(OVER_PAIR), native, name="stated", techniques=stated
+            )
+        text = expansion.explain()
+        self.assertIn(
+            "holds: ina and out's metal lines on m3 kept at their least width, "
+            "not widened by G13, as measured gate load\n",
+            text,
+        )
+        self.assertIn(
+            "holds: every net's cuts at the ends of narrow lines on every layer "
+            "left without G13's end pads, as measured coupling\n",
+            text,
         )
 
     def test_explain_compares_a_spacings_distances_between_pdks(self) -> None:

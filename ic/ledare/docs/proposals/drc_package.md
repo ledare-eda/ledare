@@ -1571,7 +1571,14 @@ and guideline findings separately. DMF.5 is a partial guideline-deck
 check there, and draft !361 is closed. I5 adds Ledare's separate
 sign-off. This revisits signoff.md's decision 5, which made a
 guideline with a figure fail like a rule; I5 records the revised
-decision in verification.md.
+decision in verification.md. Where G13 draws DMF.5's end pads, Ledare's
+sign-off rates a DMF.5 finding on a landing that Ledare generated Not
+OK with the blocker that the end-pad pass recorded at its cut, room not
+allowing a pad or the pad left out to keep a mirrored pair alike, and
+doesn't fail the block for it; one at a cut where
+the pass recorded no blocker fails, as a difference between Ledare's
+reading of DMF.5 and the deck's (decisions/verification.md, "G13's
+check reads the finished cell apart from the width pass, ...").
 
 ## Decisions
 

@@ -187,6 +187,7 @@ class ResistorsTest(unittest.TestCase):
                 "same metal",
                 "no MIM above",
                 "non-minimum size",
+                "same well",
             ],
         )
         inapplicable = {r.rule: r.inapplicable for r in group.rules if r.inapplicable}
@@ -194,17 +195,17 @@ class ResistorsTest(unittest.TestCase):
         self.assertTrue(all(r.passed for r in group.rules))
         rules = {r.rule: r for r in group.rules}
         self.assertEqual(
-            rules["unit devices"].detail,
-            "every strip 2 x 5 um, each head of 1 cut, in no n-well",
+            rules["unit devices"].detail, "every strip 2 x 5 um, each head of 1 cut"
         )
+        self.assertEqual(rules["same well"].detail, "every strip in no n-well")
         self.assertEqual(
             rules["current direction"].detail,
             "terminal a below: 0 of R1's 2 strips and 0 of R2's 2, 0 % apart",
         )
 
     def test_unit_devices(self) -> None:
-        """A strip drawn narrower, a head with another number of cuts, or a
-        strip in an n-well, is another unit."""
+        """A strip drawn narrower, or a head with another number of cuts, is
+        another unit."""
         block = _resistors(self.pdk, multiplier=1)
         cell = Cell(block.name)
         strip(cell, 0, "p", "n1")
@@ -222,20 +223,91 @@ class ResistorsTest(unittest.TestCase):
             "heads of 2 kinds, by their cuts: 1 and 2 (1 of R2); 1 and 1 (1 of R1)",
             rule.detail,
         )
-        cell = Cell(block.name)
-        strip(cell, 0, "p", "n1")
-        strip(cell, 3000, "p", "n2")
-        cell.add("nwell", Rect(2500, -2000, 6000, 7000), "vdd")
-        rule = _rules(block, cell, self.pdk)["unit devices"]
-        self.assertFalse(rule.passed)
-        self.assertIn("in an n-well: 1 of R2; in no n-well: 1 of R1", rule.detail)
-        cell = Cell(block.name)
-        strip(cell, 0, "p", "n1")
-        strip(cell, 3000, "p", "n2")
-        cell.add("nwell", Rect(-1000, -2000, 6000, 3000), "vdd")
-        rule = _rules(block, cell, self.pdk)["unit devices"]
-        self.assertFalse(rule.passed)
-        self.assertIn("across an n-well's edge: 1 of R1 and 1 of R2", rule.detail)
+
+    def test_same_well(self) -> None:
+        """Every strip in one connected n-well, or every one in none, meets
+        the same well, MP.13's; strips in two n-wells apart, a strip across
+        a well's edge, or strips in an n-well beside strips in none, fall
+        short of it, and unit devices, which holds their sizes and heads
+        alone, still passes."""
+        block = _resistors(self.pdk, dummies=2)
+
+        def rules(*wells: Rect) -> dict[str, verification_pb2.MatchingRule]:
+            # R1's strips at x = 3 and 12 um, R2's at 6 and 9 um, each 2 um
+            # wide.
+            cell = self._cell(block, "DABBAD")
+            for well in wells:
+                cell.add("nwell", well, "vdd")
+            return _rules(block, cell, self.pdk)
+
+        # One well under the row, and two that touch, as one region, their
+        # edges across R2's left strip.
+        for wells in (
+            [Rect(-1000, -2000, 18000, 7000)],
+            [Rect(-1000, -2000, 7000, 7000), Rect(7000, -2000, 18000, 7000)],
+        ):
+            with self.subTest(wells=wells):
+                found = rules(*wells)
+                self.assertTrue(found["same well"].passed)
+                self.assertEqual(found["same well"].detail, "every strip in one n-well")
+        # Two wells 0.1 um apart, between R2's strips.
+        found = rules(Rect(-1000, -2000, 8500, 7000), Rect(8600, -2000, 18000, 7000))
+        self.assertFalse(found["same well"].passed)
+        self.assertEqual(found["same well"].value, 2)
+        self.assertEqual(
+            found["same well"].detail,
+            "strips in 2 n-wells: 2 in one (1 of R1 and 1 of R2), 2 in another (1 "
+            "of R1 and 1 of R2)",
+        )
+        # A well's edge across R1's left strip.
+        found = rules(Rect(4000, -2000, 18000, 7000))
+        self.assertFalse(found["same well"].passed)
+        self.assertEqual(found["same well"].value, 1)
+        self.assertEqual(
+            found["same well"].detail,
+            "strips in an n-well: 1 of R1 and 2 of R2; across an n-well's edge: 1 "
+            "of R1",
+        )
+        self.assertTrue(found["unit devices"].passed)
+        # A well under the right half of the row, its edge between strips.
+        found = rules(Rect(8500, -2000, 18000, 7000))
+        self.assertFalse(found["same well"].passed)
+        self.assertEqual(found["same well"].value, 2)
+        self.assertEqual(
+            found["same well"].detail,
+            "strips in an n-well: 1 of R1 and 1 of R2; in no n-well: 1 of R1 and 1 "
+            "of R2",
+        )
+        self.assertTrue(found["unit devices"].passed)
+
+    def test_same_well_is_listed_apart_from_unit_devices(self) -> None:
+        """A block lists the same well as a rule of its own: listed so, the
+        test passes; listed as unit devices, which the group meets, it fails
+        on both, the same well unlisted and unit devices listed for
+        nothing."""
+        block = _resistors(self.pdk, dummies=2)
+        cell = self._cell(block, "DABBAD")
+        cell.add("nwell", Rect(8500, -2000, 18000, 7000), "vdd")
+        cell.freeze()
+        sizes, estimated = matching.checked_sizes(self.pdk)
+
+        def problems(rule: str) -> list[str]:
+            report = matching.report(
+                cell, block.package, self.pdk.name, sizes=sizes, estimated=estimated
+            )
+            matching_reading.mark_known(report, {"R2/R1": {rule: "why"}})
+            return matching_reading.problems(report)
+
+        self.assertEqual(problems("same well"), [])
+        self.assertEqual(
+            problems("unit devices"),
+            [
+                "known_violations lists R1/R2: unit devices for matching, which "
+                "R1/R2 meets: remove it from the list",
+                "R1/R2: same well falls short, which known_violations doesn't list "
+                "for matching on gf180mcuD",
+            ],
+        )
 
     def test_gate_direction(self) -> None:
         """A strip whose current runs along x, beside one along y."""
@@ -553,9 +625,14 @@ class CapacitorsTest(unittest.TestCase):
                 "same diffusion lengths",
                 "same well edges",
                 "no MIM above",
+                "same well",
             ],
         )
         rules = {r.rule: r for r in group.rules}
+        self.assertEqual(
+            rules["same well"].detail,
+            "doesn't apply: a MIM's plates are metal, with no well of their own",
+        )
         self.assertEqual(
             rules["current direction"].detail,
             "doesn't apply: a capacitor's current crosses its dielectric, the same "
@@ -576,6 +653,31 @@ class CapacitorsTest(unittest.TestCase):
                 "C1/C2: current direction for matching, which doesn't apply to "
                 "C1/C2: a capacitor's current crosses its dielectric, the same way "
                 "in every plate"
+            ],
+        )
+
+    def test_same_well_doesnt_apply_to_plates(self) -> None:
+        """An n-well under some plates and not others leaves the same well
+        passed, as it doesn't apply to a plate, which a block can't list."""
+        block = _capacitors(self.pdk, dummies=12)
+        cell = Cell(block.name)
+        array(cell, ["DDDD", "DABD", "DBAD", "DDDD"])
+        cell.add("nwell", Rect(-2000, -2000, 17000, 50000), "vdd")
+        cell.freeze()
+        report = matching.report(cell, block.package, self.pdk.name)
+        (group,) = report.groups
+        self.assertEqual(group.meets, "precise")
+        (rule,) = [r for r in group.rules if r.rule == "same well"]
+        self.assertTrue(rule.passed)
+        self.assertEqual(
+            rule.inapplicable, "a MIM's plates are metal, with no well of their own"
+        )
+        matching_reading.mark_known(report, {"C1/C2": {"same well": "why"}})
+        self.assertEqual(
+            list(report.unknown),
+            [
+                "C1/C2: same well for matching, which doesn't apply to C1/C2: a "
+                "MIM's plates are metal, with no well of their own"
             ],
         )
 

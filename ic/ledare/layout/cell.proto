@@ -74,6 +74,49 @@ message Geometry {
   // reads the cell, not the routing, so the cell says which of its cuts
   // those vias drew.
   repeated NamedCut named_cuts = 6;
+  // G13's block-stated exceptions, scoped to nets and conductor layers.
+  repeated RelaxationStatement least_widths = 7;
+  repeated RelaxationStatement no_end_pads = 8;
+  // G13's check's findings in the cell: its least-width metal lines that
+  // the finished cell leaves below the relaxed figure although it has room
+  // for the whole of it (relaxed_rules.room_findings).
+  repeated G13Line g13_lines = 9;
+  // The end-pad pass's latest outcome at each cut's end that it read.
+  repeated EndPadOutcome end_pad_outcomes = 10;
+  // Why the width pass left each of the cell's least-width lines that it
+  // didn't widen by the whole figure so.
+  repeated G13Outcome g13_outcomes = 11;
+}
+
+message G13Outcome {
+  Shape line = 1;
+  string reason = 2;
+}
+
+message EndPadOutcome {
+  Shape cut = 1;
+  string metal = 2;
+  bool drawn = 3;
+  string blocker = 4;
+  string statement_why = 5;
+}
+
+message G13Line {
+  Shape line = 1;
+  int64 target_width_nm = 2;
+  int64 drawn_width_nm = 3;
+  // What explains the finding: "least_widths", the block's statement,
+  // with its reason in `why`; "outcome", the width pass's, with its
+  // reason; or "", nothing, which fails the sign-off.
+  string statement = 4;
+  string why = 5;
+}
+
+message RelaxationStatement {
+  // Empty nets or layers mean the whole cell or every applicable layer.
+  repeated string nets = 1;
+  repeated string layers = 2;
+  string why = 3;
 }
 
 // A cut that a via named by a statement of single cuts drew
@@ -109,6 +152,8 @@ message Shape {
     BLOCK = 2;
   }
   Source source = 4;
+  // An added strip of G13 metal, not an independently routed wire.
+  bool relaxed_strip = 5;
 }
 
 // A cell placed in another: first rotated counterclockwise about the

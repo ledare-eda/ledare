@@ -1744,7 +1744,7 @@ def _lower(
             raise LayoutError(
                 f"export {export}: a run's export names one of its segments"
             )
-    drawn = tuple(
+    drawn = list(
         (f.owner, f.shape(coordinates))
         for f in sorted(footprints, key=lambda f: (f.owner, f.layer))
     )
@@ -1791,7 +1791,7 @@ def _lower(
     )
     return DrawnGraph(
         tuple((n, coordinates[n + ".x"], coordinates[n + ".y"]) for n in sorted(nodes)),
-        drawn,
+        tuple(drawn),
         len(constraints.edges) + len(constraints.sums),
         tuple((run[0].name, tuple(s.name for s in run)) for run in runs),
         tuple(access_bounds),

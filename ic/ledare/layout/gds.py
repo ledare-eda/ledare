@@ -75,8 +75,42 @@ def library(top: Cell, tech: Tech) -> gdstk.Library:
             return known
         out = gdstk.Cell(cell.name)
         made[cell.name] = out
+        by_net: dict[tuple[str, str], list[Shape]] = {}
+        merged_keys = {
+            (shape.layer, shape.net)
+            for shape in cell.shapes
+            if shape.relaxed_strip and shape.layer in (*tech.metals, "poly")
+        }
+        for shape in cell.shapes:
+            key = (shape.layer, shape.net)
+            if key in merged_keys:
+                by_net.setdefault(key, []).append(shape)
+        emitted: set[tuple[str, str]] = set()
         for shape in cell.shapes:
             gds = tech.layer(shape.layer).gds
+            key = (shape.layer, shape.net)
+            if key in merged_keys:
+                if key in emitted:
+                    continue
+                emitted.add(key)
+                rectangles = [
+                    gdstk.rectangle(
+                        (_um(part.rect.x0), _um(part.rect.y0)),
+                        (_um(part.rect.x1), _um(part.rect.y1)),
+                    )
+                    for part in by_net[key]
+                ]
+                out.add(
+                    *gdstk.boolean(
+                        rectangles,
+                        [],
+                        "or",
+                        precision=0.001,
+                        layer=gds.layer,
+                        datatype=gds.datatype,
+                    )
+                )
+                continue
             r = shape.rect
             out.add(
                 gdstk.rectangle(

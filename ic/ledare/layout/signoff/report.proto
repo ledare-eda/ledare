@@ -61,6 +61,50 @@ message SignoffReport {
   // also judges, including those that meet the figure. This lets the DRC
   // reader compare the two judges at the same cut.
   repeated MatchedCutJudgement matched_cut_guidelines = 10;
+  // G13's check's findings in the block's cells: least-width metal lines
+  // left below the PDK's relaxed figure (`relaxed_line_width_percent`)
+  // although the finished cell has room for it, with what explains each.
+  repeated G13LineFinding g13_lines = 11;
+  // The end-pad pass's outcome at each cut's end that it read.
+  repeated EndPadFinding end_pads = 12;
+  repeated StatedLeastWidth stated_least_widths = 13;
+  repeated StatedNoEndPad stated_no_end_pads = 14;
+}
+
+message StatedLeastWidth {
+  string cell = 1;
+  string net = 2;
+  string layer = 3;
+  Rect line = 4;
+  string why = 5;
+}
+
+message StatedNoEndPad {
+  string cell = 1;
+  string net = 2;
+  string metal = 3;
+  Shape cut = 4;
+  string why = 5;
+}
+
+message EndPadFinding {
+  string cell = 1;
+  Shape cut = 2;
+  string metal = 3;
+  bool drawn = 4;
+  string blocker = 5;
+  string statement_why = 6;
+}
+
+message G13LineFinding {
+  string cell = 1;
+  string net = 2;
+  string layer = 3;
+  Rect line = 4;
+  int64 target_width_nm = 5;
+  int64 drawn_width_nm = 6;
+  string statement = 7;
+  string why = 8;
 }
 
 message MatchedCutJudgement {

@@ -103,6 +103,21 @@ class Tech:
         """The minimum width of `layer`'s shapes."""
         return self._required(self.layer(layer).min_width_nm, f"{layer} width")
 
+    def relaxed_width(self, layer: str) -> int | None:
+        """The width that G13 draws a least-width line of metal `layer`
+        at: its least width increased by the descriptor's
+        `relaxed_line_width_percent` of it, the increase rounded up to the
+        grid. None for a layer that isn't a metal, or on a PDK whose
+        descriptor gives no such figure."""
+        if layer not in self.metals or not self.rules.HasField(
+            "relaxed_line_width_percent"
+        ):
+            return None
+        percent = self.rules.relaxed_line_width_percent
+        return self.width(layer) + self.snap_up(
+            (self.width(layer) * percent + 99) // 100
+        )
+
     def space(self, layer: str, other: str | None = None) -> int:
         """The minimum space between shapes of `layer`, or between `layer`'s
         and `other`'s."""
@@ -180,6 +195,12 @@ class Tech:
         """The conductors that `cut` joins."""
         c = self.cut(cut)
         return (*c.below, c.above)
+
+    def end_pad_layers(self, cut: str) -> tuple[str, ...]:
+        """The conductors on which the PDK's end-pad guideline asks for a
+        pad wider than a narrow line at `cut`'s end (`Cut.end_pad_layers`
+        in pdk.proto): none on a PDK without one."""
+        return tuple(self.cut(cut).end_pad_layers)
 
     def is_cut(self, layer: str) -> bool:
         return layer in self._cuts

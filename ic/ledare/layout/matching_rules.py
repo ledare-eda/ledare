@@ -34,10 +34,11 @@ RULES: dict[str, Level] = {
     "compactness": "precise",
     "same well edges": "precise",
     "no unrelated metal": "precise",
-    # Moderate's too, last, as their intents' numbers are, which order a
-    # group's rules (circuit/canonical.py).
+    # Moderate's and minimal's too, last, as their intents' numbers are,
+    # which order a group's rules (circuit/canonical.py).
     "no MIM above": "moderate",
     "non-minimum size": "moderate",
+    "same well": "minimal",
 }
 
 

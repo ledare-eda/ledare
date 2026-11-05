@@ -267,6 +267,18 @@ device_sizes {
     }
   }
 }
+# 5.3 item 5: "Since thin-gate-oxide integrity is driven by random process
+# defects, avoid using large gate oxide areas as decoupling capacitors."
+# Ledare's check holds a block's MOSFETs wired as capacitors, their gate
+# area together, against its estimate of a figure
+# (gf180mcuD_estimates.txtpb; ic/ledare/layout/signoff/mos_capacitors.py).
+mos_capacitor_area {
+  unchecked {
+    reason: "GF180MCU's 5.3 item 5 asks to avoid large gate oxide areas as "
+            "decoupling capacitors, with no figure of large, and its documents "
+            "give no defect density of its gate oxide"
+  }
+}
 aging {
   unchecked {
     reason: "GF180MCU gives qualitative advice on hot carriers, BTI and TDDB, "
@@ -343,11 +355,19 @@ left_out {
 # devices", a guideline that the deck doesn't code, which the matching
 # test's non-minimum size holds from moderate up, at the least of its "2 or
 # 3X", of each class's least L and W, the descriptor's, a transistor's, a
-# resistor's or a MIM's (decided by the user, 2026-10-30).
+# resistor's or a MIM's (decided by the user, 2026-10-30). Its MP.13,
+# "Matched pair devices shall have same well (either both Nwell or both
+# Pwell) underneath", and the MIM tables' G.MIM and G.MIMTM are guidelines
+# that the matching test holds by intent on every PDK, as the same well and
+# no MIM above, which are named here for the sign-off table.
 matching {
   guideline_rules {
     name: "no MIM above"
     source: "GF180MCU design manual, G.MIM and G.MIMTM"
+  }
+  guideline_rules {
+    name: "same well"
+    source: "GF180MCU design manual, 10.6.2 (MP.13)"
   }
   sizes {
     source: "GF180MCU design manual, 10.6.2 (MP.9)"

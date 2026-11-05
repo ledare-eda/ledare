@@ -58,10 +58,17 @@ class GuidelineGateTest(unittest.TestCase):
             " ".join(_problems(report, accepted)),
         )
 
+    def test_g13s_guidelines_by_their_ids(self) -> None:
+        self.assertTrue(guidelines.is_relaxed_widths("DFM.2"))
+        self.assertTrue(guidelines.is_end_pads("DMF.5"))
+        for name in ("DMF.3", "CO.6iii", "SH.3"):
+            self.assertFalse(guidelines.is_relaxed_widths(name), name)
+            self.assertFalse(guidelines.is_end_pads(name), name)
+
     def test_decline_pins_each_output_count(self) -> None:
         report = _report("DFM.2_Metal3", [cell_pb2.Shape.BLOCK])
         accepted = guidelines.declines(
-            ["DFM.2|DFM.2_Metal3=1|awaiting layout decision"]
+            ["DFM.2|DFM.2_Metal3=1|measured route capacitance"]
         )
         self.assertEqual(_problems(report, accepted), [])
         report.guidelines[0].violations.add().places.add(
@@ -92,11 +99,42 @@ class GuidelineGateTest(unittest.TestCase):
                 ["DFM.2|DFM.2_Metal3=1|why", "DFM.2|DFM.2_Metal3=1|why"]
             )
 
-    def test_generated_route_reason_cannot_cover_a_hand_drawn_pad(self) -> None:
-        self.assertEqual(
-            _problems(_report("DMF.5_Via1_Metal1", [cell_pb2.Shape.GENERATED]), {}),
-            [],
+    def test_a_generated_landing_without_a_recorded_blocker_fails(self) -> None:
+        """A DMF.5 marker on a cut that Ledare generated, where its end-pad
+        pass recorded no blocker, is where Ledare's reading of DMF.5 and
+        the deck's differ: it fails. A blocker that it measured explains
+        it; a pad that it drew, or found already covered, doesn't."""
+        report = _report("DMF.5_Via1_Metal1", [cell_pb2.Shape.GENERATED])
+        self.assertIn(
+            "1 generated landing(s) with no recorded blocker",
+            " ".join(_problems(report, {})),
         )
+        signoff = report_pb2.SignoffReport(cell="top", pdk="gf180mcuD")
+        outcome = signoff.end_pads.add(
+            cell="top",
+            cut=cell_pb2.Shape(
+                layer="via1", rect=cell_pb2.Rect(x0=0, y0=0, x1=1, y1=1)
+            ),
+            metal="m1",
+            blocker="metal or cut spacing, or abutment",
+        )
+        self.assertEqual(_problems(report, {}, signoff), [])
+        self.assertEqual(
+            guidelines.measured_pad_blocker(
+                guidelines.grouped(report)["DMF.5"][0], signoff
+            ),
+            "metal or cut spacing, or abutment",
+        )
+        for drawn, blocker in ((True, ""), (False, "already covered")):
+            outcome.drawn, outcome.blocker = drawn, blocker
+            self.assertIn(
+                "no recorded blocker",
+                " ".join(_problems(report, {}, signoff)),
+            )
+        outcome.blocker, outcome.metal = "same-net notch spacing", "m2"
+        self.assertIn("no recorded blocker", " ".join(_problems(report, {}, signoff)))
+
+    def test_generated_route_reason_cannot_cover_a_hand_drawn_pad(self) -> None:
         self.assertIn(
             "undeclined",
             " ".join(
@@ -108,6 +146,74 @@ class GuidelineGateTest(unittest.TestCase):
         )
         self.assertIn("no recorded source", unknown)
         self.assertIn("DMF.5_Via1_Metal1: top", unknown)
+
+    def test_stated_relaxations_cover_only_their_marked_places(self) -> None:
+        signoff = report_pb2.SignoffReport(cell="top", pdk="gf180mcuD")
+        signoff.stated_least_widths.add(
+            cell="top",
+            net="clk",
+            layer="m3",
+            line=cell_pb2.Rect(x0=0, y0=0, x1=1, y1=1),
+            why="the measured clock load needs the least width",
+        )
+        signoff.stated_no_end_pads.add(
+            cell="top",
+            net="clk",
+            metal="m1",
+            cut=cell_pb2.Shape(
+                layer="via1",
+                net="clk",
+                rect=cell_pb2.Rect(x0=0, y0=0, x1=1, y1=1),
+            ),
+            why="the measured coupling needs this landing",
+        )
+        width = _report("DFM.2_Metal3", [cell_pb2.Shape.BLOCK])
+        pad = _report("DMF.5_Via1_Metal1", [cell_pb2.Shape.BLOCK])
+        self.assertEqual(_problems(width, {}, signoff), [])
+        self.assertEqual(_problems(pad, {}, signoff), [])
+        # A deck polygon may merge adjacent rectangles into one marker;
+        # KLayout can extend a cut marker's high edge by one nm.
+        width.guidelines[0].violations[0].places[0].bounds_nm.x1 = 2
+        pad.guidelines[0].violations[0].places[0].bounds_nm.x1 = 2
+        self.assertEqual(_problems(width, {}, signoff), [])
+        self.assertEqual(_problems(pad, {}, signoff), [])
+        width.guidelines[0].violations[0].places[0].bounds_nm.x0 = 5
+        pad.guidelines[0].violations[0].places[0].bounds_nm.x0 = 5
+        self.assertIn("undeclined", " ".join(_problems(width, {}, signoff)))
+        self.assertIn("undeclined", " ".join(_problems(pad, {}, signoff)))
+
+    def test_g13_finding_needs_a_statement_an_outcome_or_a_decline(self) -> None:
+        """A G13 finding with no statement and no recorded outcome fails;
+        the block's statement, the pass's outcome, or a decline pinned to
+        its count explains it, and a pin that the findings no longer meet
+        fails."""
+        report = _report("DFM.2_Metal3", [])
+        signoff = report_pb2.SignoffReport(cell="top", pdk="gf180mcuD")
+        finding = signoff.g13_lines.add(
+            cell="top",
+            net="clk",
+            layer="m3",
+            line=cell_pb2.Rect(x0=0, y0=0, x1=280, y1=2000),
+            target_width_nm=310,
+            drawn_width_nm=280,
+        )
+        self.assertIn(
+            "G13: 1 line(s) with room",
+            " ".join(_problems(report, {}, signoff)),
+        )
+        declined = {"G13": ({"G13_m3": 1}, "measured clock coupling")}
+        self.assertEqual(_problems(report, declined, signoff), [])
+        self.assertIn(
+            "differ",
+            " ".join(_problems(report, {"G13": ({"G13_m3": 2}, "measured")}, signoff)),
+        )
+        for statement in ("least_widths", "outcome"):
+            finding.statement = statement
+            finding.why = "measured clock coupling"
+            self.assertEqual(_problems(report, {}, signoff), [])
+            self.assertIn("differ", " ".join(_problems(report, declined, signoff)))
+        finding.why = ""
+        self.assertIn("G13", " ".join(_problems(report, {}, signoff)))
 
     def test_matched_cut_judges_must_agree(self) -> None:
         report = _report("CO.6iii", [cell_pb2.Shape.UNKNOWN])

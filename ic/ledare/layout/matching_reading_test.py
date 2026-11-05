@@ -79,7 +79,8 @@ class AsTakenTest(unittest.TestCase):
                 figures=(f"sky130A|{_ESTIMATE}||1.6",),
             ),
         )
-        self.assertFalse(report.groups[0].rules[-1].passed)
+        (size,) = [r for r in report.groups[0].rules if r.rule == "non-minimum size"]
+        self.assertFalse(size.passed)
 
     def test_what_nothing_rests_on_is_refused(self) -> None:
         """A decline where the check held no group to the estimate, and an

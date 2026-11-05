@@ -513,6 +513,17 @@ it the pin.
 arithmetic. `layout.tech` has the PDK's rules (`tech.width("m2")`,
 `tech.space("m2")`, `tech.enclosure("m2", "via1")`).
 
+A via stack whose rows of cuts run different ways, as from a rail to a
+column, names each cut's axis, the rest along x: `layout.via("vss", x,
+y, "m1", "m3", cuts=2, along={"via1": "x", "via2": "y"})`. Each row of
+such a stack then stands within the cell's box as drawn so far, moved in
+along x and along y where its pads' region would cross an edge, so that
+a via at a rail's end stays within the cell.
+
+On a PDK whose descriptor gives G13's width figure, `finish` also widens
+the cell's metal and pads its cuts where room allows: see
+[G13: wider lines and end pads](#g13-wider-lines-and-end-pads).
+
 For arrays of passives, `layout.capacitor_unit(name)` draws one of a MIM
 capacitor's multipliers on a bottom plate of its own, to place one by one
 (see [ic/blocks/cdac](../../blocks/cdac)); a block without transistors
@@ -578,6 +589,56 @@ the block's reason. The DRC count and the Rules part count mandatory
 violations alone. A framework reason covers only a finding whose drawn
 landing Ledare records as generated; the report leaves unknown origins
 unassigned.
+
+### G13: wider lines and end pads
+
+On a PDK whose descriptor gives G13's width figure
+(`relaxed_line_width_percent`, gf180mcuD's 10 %), `finish` widens each
+least-width metal line of the cell by that share, the increase rounded
+up to the grid (30 nm on m3), where the cell, with its children, has
+room, without moving a wire, a pin or a child. It keeps the cell's box,
+abutment margins, other nets' pins and cuts, the spaces of wide metal
+and of capacitors' bottom plates, the block's spacing statements and the
+gates kept off other nets' metal (`same_metal`, and a matched group that
+asks for no unrelated metal), and widens a mirrored pair, and a matched
+group's private lines, alike or not at all. Beside a DFM.2 neighbour at
+the least space it takes the largest grid step that fits, and it may
+widen a stretch of at least 1 µm when already wide metal supports its
+ends. It then pads each cut that Ledare generated in the cell, at the
+end of a line at most twice the cut's width, by the cut's end enclosure
+on each side, where room allows, on the conductors that the descriptor
+names for the cut (`end_pad_layers`: poly at a contact, both metals at a
+via); mirrored cuts get both pads or neither. A cut drawn with `add` is
+the block's own.
+
+G13's check then finds each least-width line that the finished cell
+leaves below the figure although it has room for it, apart from how the
+pass pairs lines, and the sign-off table's Guidelines part lists the
+findings, Not OK, under "Relaxed metal line width", each with what
+explains it: the pass's reason for the line (its mirror image had no
+room, a facing line wanted the same room, ...), or the block's statement.
+One that nothing explains, which the pass shouldn't leave, fails the DRC
+test unless the block declines `G13` in `guideline_declines`, pinned to
+its count by layer (`{"G13": {"outputs": {"G13_m3": 2}, "why":
+"..."}}`). A block whose circuit needs the least drawing states it,
+scoped by nets and layers, with its reason:
+
+```python
+layout.state(least_widths("clk", layers="m2", why="..."))
+layout.state(no_end_pads("clk", layers=("m2", "m3"), why="..."))
+```
+
+A picture states them among its techniques ([pictures.md](pictures.md)).
+Two statements of one kind may not cover the same line, and a paired
+net's covers its mirror image too. The G13 findings that a
+`least_widths` statement covers show as `Accepts least_widths (count):
+<why>`, and the DMF.5 findings at the cuts that a `no_end_pads`
+statement covers as `Accepts no_end_pads (count): <why>`. A DMF.5
+finding on a landing that Ledare generated shows what kept its pad out,
+Not OK: no room, the pad left out to keep a mirrored pair alike, or a
+neighbouring pad that wanted the same room. One where the pass recorded
+no blocker fails, as a difference between Ledare's reading of DMF.5 and
+the deck's.
 
 The sign-off check, `:<block>_<pdk>_signoff_report`
 (`ic/ledare/layout/signoff`), holds the cells and the circuit that the
@@ -732,6 +793,29 @@ decisions/authored_routing.md), so a block's layout has none short. A via
 that you draw on that metal yourself, with `Layout.via`, has the layers'
 own pads, short of it.
 
+The MOS capacitors read the circuit and the cells' dummies: the gate
+area of the block's MOSFETs wired as capacitors, each with its drain and
+source on one net and its gate on another, of every class, its placed
+blocks' and the dummies that its rows draw on a net other than their
+bulk too, summed, as GF180MCU's
+5.3 item 5 asks to "avoid using large gate oxide areas as decoupling
+capacitors", for the yield that the oxide's random defects cost, which
+grows with the area together. Neither PDK gives a figure, so both hold
+Ledare's rough estimate, 10,000 µm², from a gate oxide's defect density
+and a yield loss of Ledare's (decisions/verification.md, "A block's
+MOSFETs wired as capacitors, ..."), which the test and the sign-off table
+name. Its one item is `MOS capacitors`:
+
+```text
+  mos_capacitor_area: MOS capacitors: 12000.000 um^2, 1.20 of 10000 um^2; 1 MOSFET wired as a capacitor, M1, 12000 um^2
+    (GF180MCU design manual, 5.3 item 5, a guideline)
+```
+
+A block whose capacitors need more lists the item in `guideline_declines`
+with the worst ratio that it accepts, or declines the estimate, or gives
+its own figure in its place, each with why; a MIM capacitor is another
+dielectric, which the check doesn't hold.
+
 `ic/ledare/layout/fingers.py` recognises every transistor finger of a
 finished cell from its shapes, the blocks placed in it included: a `diff`
 shape without a net is a channel, the `poly` across it its gate, and the
@@ -772,7 +856,7 @@ takes to draw, without PDK files or extraction:
 
 | Level | Rules (`RULES` in `ic/ledare/layout/matching_rules.py`) |
 |---|---|
-| minimal | unit devices (one channel width and length), gate direction, distance (members joined by fingers within 20 um of each other) |
+| minimal | unit devices (one channel width and length), gate direction, distance (members joined by fingers within 20 um of each other), same well (every finger's channel in one connected n-well, the n-well shapes that overlap or touch, or every one in none, none across a well's edge, GF180MCU's MP.13) |
 | moderate | also: current direction (the same fraction of each member's sources on the left), interdigitation (centroids within 0.4 of the group's extent of each other), dummies (a gate beside every finger on both sides, in its diffusion: another member's, a schematic dummy's or one that the cell reports), same diffusion lengths (within 2 %), same metal (within 1 % of the gate area, layer by layer), no MIM above (none of any member's gate area under a MIM capacitor's top plate, GF180MCU's G.MIM), non-minimum size (every finger's L and W at least the PDK's multiple of its class's least, GF180MCU's MP.9, twice, where the PDK's sign-off file states it, and on sky130A by Ledare's rough estimate, MP.9's twice) |
 | precise | also: common centroid (within 10 nm), dispersion (equal second moments, within 5 %), compactness (nothing else in the group's array, no gap over 5 um in a row or between rows), same well edges (within 0.01 plus 2 % of the largest), no unrelated metal (at most 1 % of each member's gate area under other nets' metal) |
 
@@ -802,9 +886,10 @@ strips and top plates, which the test recognises in the cell's shapes by
 the layers of the PDK's layouts of them: a strip's current and terminal
 a give its gate and current directions, its two long sides need an
 identical strip beside them for its dummies, as a plate's four sides do,
-and its heads' cuts and its well are part of its unit; a rule that its
-kind can't break, a poly strip's diffusion lengths or a plate's current
-direction, passes, saying why, and the block can't list it. Any group's
+its heads' cuts are part of its unit, and the well under it is held as a
+channel's is; a rule that its kind can't break, a poly strip's diffusion
+lengths or a plate's current direction or well, passes, saying why, and
+the block can't list it. Any group's
 compactness counts another device's strip or plate in its array as it
 counts a finger. Groups of
 instances are listed as not checked; their rules are to come. The test
@@ -1166,6 +1251,12 @@ diff -r scratch/before scratch/after
    `<pdk>_signoff.binpb` (`:<pdk>_descriptor_binpb` and
    `:<pdk>_signoff_binpb`, for each PDK of `pdks.bzl`), so a file that
    doesn't parse fails at its compile, naming the line.
+   A PDK that recommends wider than least metal where room allows, as
+   GF180MCU's 5.3 item 2 does, gives Ledare's reading of it in the
+   optional `relaxed_line_width_percent`, and the conductors that its
+   end-pad guideline reads at each cut in the cut's `end_pad_layers`;
+   G13 draws nothing on a PDK that leaves both out (see
+   [G13: wider lines and end pads](#g13-wider-lines-and-end-pads)).
    Configure the DRC decks in `ic/drc/<pdk>/decks.txtpb`; Ledare's
    `Verification` keeps only Magic's extraction setup and netgen's LVS
    setup.

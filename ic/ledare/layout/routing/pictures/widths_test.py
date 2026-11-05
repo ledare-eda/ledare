@@ -68,6 +68,22 @@ def _drawn(pdk: str, case: Case) -> tuple[Layout, DrawnGraph]:
 
 
 class WidthsTest(unittest.TestCase):
+    def test_g13_lowered_route_cuts_gain_end_pads_only_on_gf(self) -> None:
+        for pdk_name in _PDKS:
+            layout, drawn = _drawn(pdk_name, CASES["arrays"])
+            recorded = {
+                (shape.layer, shape.net, shape.rect)
+                for _, shape in drawn.shapes
+                if layout.tech.is_cut(shape.layer)
+            }
+            cell = layout.finish()
+            pads = [o for o in cell.end_pad_outcomes if o.drawn]
+            self.assertEqual(bool(pads), pdk_name == "gf180mcuD")
+            if pads:
+                self.assertTrue(
+                    any((o.cut.layer, o.cut.net, o.cut.rect) in recorded for o in pads)
+                )
+
     def test_the_nets_wires_from_m2_up_are_that_wide(self) -> None:
         for pdk in _PDKS:
             with self.subTest(pdk=pdk):

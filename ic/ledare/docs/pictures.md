@@ -1060,7 +1060,19 @@ width("out", 900, layers=("m2", "m3"))     # out's wires on m2 and m3 0.9 um wid
 same_metal("MB1", "MB2", coverage="none")  # no metal over their gates
 same_metal("MB3", "M0", coverage="equal")  # the same share of each one's gates under each metal
 single_cuts(("inn", "inp"), why="...")     # inn's and inp's connections one cut, for a reason
+least_widths("clk", layers="m3", why="...") # clk's m3 at its least width
+no_end_pads("clk", layers="m3", why="...")  # no end pads at clk's m3 cuts
 ```
+
+G13 normally widens least-width metal and adds route-end pads at cuts
+where the completed cell has room
+([layout.md](layout.md#g13-wider-lines-and-end-pads)). These
+statements keep the named nets or layers at their least drawing for a
+circuit reason; an empty scope means the whole cell. Two of one kind
+may not cover the same line, and a paired net's covers its mirror image
+too. They appear as accepted findings in Guidelines, with their
+reasons. The picture's geometry and connections stay the same,
+including on PDKs without G13's descriptor figure.
 
 - **`shield(net, by=...)`.** `net`'s columns are its vertical runs on `m3`
   and above: `m1`'s are a contact's stubs and straps, and `m2`'s steps

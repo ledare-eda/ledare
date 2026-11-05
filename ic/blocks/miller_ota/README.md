@@ -706,10 +706,22 @@ What they draw, and why:
   the rows engine's 5 µm stood between its frames' boxes, wells
   included. At 5 µm between the envelopes, the wells 4.14 µm apart, the
   pair's well-edge sums were 0.23 and 0.244, 0.0143 apart against a
-  tolerance of 0.0149; at 5.86 µm they are 0.210 and 0.222 (Matching;
-  0.223 and 0.235 before step 8c, 0.222 and 0.233 with the frames
-  aligned at their tops, 0.228 and 0.240 at the least widths). The
-  routing alone needs less.
+  tolerance of 0.0149; at 5.86 µm they are 0.202 and 0.214, 0.0114
+  apart against 0.0143, in today's layout (Matching; 0.210 and 0.222
+  before !407, 0.223 and 0.235 before step 8c, 0.222 and 0.233
+  with the frames aligned at their tops, 0.228 and 0.240 at the least
+  widths). The routing alone needs less. So the bias mirror's M7 stands
+  in a well apart from M8's and M5's, which the same well, GF180MCU's
+  MP.13 as one connected n-well, refuses; its group asks for no same
+  well (Matching). Measured on today's layout, a band of n-well across
+  the gap at the core's well's top joins the wells and passes the rule,
+  but leaves M7's well edges and distance as they were and takes the
+  pair apart by 0.0138 against 0.0144 at 1 µm tall, 0.0140 and 0.0141
+  against 0.0144 at 2 and 3 µm, 96 to 98 % of its tolerance; a band
+  6 µm tall (0.0151 against 0.0145), the wells joined along their whole
+  height (0.115 against 0.014), or the gap closed, which also leaves no
+  room for its lanes, fails the pair; and M7's rows in the core's well,
+  as sky130A's picture draws them, would mean rewriting the picture.
 * **sky130A's compensation stands at least 5 µm from the core**
   (`compensation_gap`), which keeps CC's bottom plate, on `out`, from the
   inputs' wiring on the core's right (the [spacing
@@ -1876,10 +1888,15 @@ and "Blocks declare their groups at the levels their targets ask for" in
   room (7.91 against 16.5 mV after layout), but the level is the
   circuit's;
 * the bias mirror, M8 with its copies M5 (`tail_ratio` of them) and M7
-  (`source_ratio`), minimal: its ratios set the tail's and the second
-  stage's currents, whose errors move both sides of the first stage
-  alike; M7's against M5's moves the offset without mismatch only through
-  the first stage's gain.
+  (`source_ratio`): its ratios set the tail's and the second stage's
+  currents, whose errors move both sides of the first stage alike. M8
+  and M5 are minimal; M7 is held with them to unit devices, gate
+  direction and distance, but not to the same well (decided by the user,
+  2026-11-05), as M7's ratio against M5's moves the offset without
+  mismatch only through the first stage's gain, and on gf180mcuD M7
+  stands in the second stage's own well, which `stage_gap` keeps from the
+  input pair (Layout). The three are a custom group, which asks for no
+  same well, so GF180MCU's MP.13 isn't held between M7 and the others.
 
 M6 isn't in a group with the mirror, though its density against the
 mirror's sets the offset without mismatch (Design): on gf180mcuD it is
@@ -1893,7 +1910,8 @@ lists):
 |---|---|---|---|
 | M1, M2 | precise | minimal | dummies, common centroid (centroids 3.12 µm apart along x on sky130A, 4.32 µm on gf180mcuD) |
 | M3, M4 | precise | minimal | dummies, common centroid (2.56 and 3.04 µm) |
-| M8, M5, M7 | minimal | minimal | |
+| M8, M5 | minimal | minimal | |
+| M8, M5, M7 | custom: unit devices, gate direction, distance | custom | |
 
 The pair and the mirror meet every rule of moderate but dummies, on both
 PDKs: two places per member in one mirrored row (`M1 M2 | M1 M2`), whose
@@ -1919,8 +1937,9 @@ edges, but not a common centroid, which two places per member in one
 mirrored row can't give (ABBA BAAB, four places per member, as the
 folded cascode's mirror, would; the block doesn't try it, as every
 measurement after layout here is of these rows). The pair's well-edge
-sums are 0.210 and 0.222 on gf180mcuD, 0.0119 apart against a tolerance
-of 0.0144 (0.223 and 0.235 before step 8c's metal around the matched
+sums are 0.202 and 0.214 on gf180mcuD, 0.0114 apart against a tolerance
+of 0.0143 (0.210 and 0.222 before !407, 0.0119 apart against 0.0144;
+0.223 and 0.235 before step 8c's metal around the matched
 contacts, against 0.0147; 0.222 and 0.233 with the frames aligned at their tops, 0.228
 and 0.240 at the least widths; 0.13 and 0.14 in the rows
 engine's layout, whose core's well

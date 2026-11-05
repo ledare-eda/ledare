@@ -313,6 +313,16 @@ def _region_item(item):
         return "isn't a region as the check names it, \"substrate\" or an n-well by the first of its devices, \"n-well of M7\", a placed block's device by the path of its instances and \":\", \"n-well of X1:M3\""
     return None
 
+def _mos_capacitors_item(item):
+    """What is wrong with `item` as the MOS capacitors' item, or None.
+
+    The check has one item, a block's MOSFETs wired as capacitors together,
+    "MOS capacitors".
+    """
+    if item != "MOS capacitors":
+        return "isn't the item as the check names it, \"MOS capacitors\", a block's MOSFETs wired as capacitors together"
+    return None
+
 def _net(item):
     """What is wrong with `item` as a net, or None.
 
@@ -469,6 +479,24 @@ CHECKS = {
     "matching": struct(
         figure = False,
         item = _matching_item,
+        layout = True,
+        opt_out = False,
+        deck = False,
+        spec = False,
+        unfinished = False,
+    ),
+    # The gate area of a block's MOSFETs wired as capacitors, together, a
+    # hazard of the catalogue that Ledare's check answers with a figure, on
+    # both PDKs Ledare's estimate (ic/ledare/layout/signoff/
+    # mos_capacitors.py, GF180MCU's 5.3 item 5): its one item, "MOS
+    # capacitors", by the ratio of their area to the figure. It reads the
+    # circuit alone, but in a layout's sign-off action, as the well bias
+    # does. A circuit without one has nothing at risk, which no opt-out
+    # needs to say. A guideline, which no foundry rejects, so a listed
+    # shortfall is a trade-off.
+    "mos_capacitor_area": struct(
+        figure = True,
+        item = _mos_capacitors_item,
         layout = True,
         opt_out = False,
         deck = False,
@@ -648,15 +676,15 @@ CHECKS = {
 # estimate files are the authority; the PDK conformance test checks this
 # small BUILD-time map against their flags. Matching has both kinds of item.
 GUIDELINE_CHECKS = {
-    "gf180mcuD": ["well_bias", "tap_contacts", "contact_coverage", "redundant_cuts", "matched_cuts"],
-    "sky130A": ["well_bias", "tap_contacts", "preferred_resistor_currents", "contact_coverage", "redundant_cuts"],
+    "gf180mcuD": ["well_bias", "tap_contacts", "contact_coverage", "redundant_cuts", "matched_cuts", "mos_capacitor_area"],
+    "sky130A": ["well_bias", "tap_contacts", "preferred_resistor_currents", "contact_coverage", "redundant_cuts", "mos_capacitor_area"],
 }
 
 # The matching rules whose basis is a guideline of the PDK's own, beside
 # "non-minimum size", MP.9's, on every PDK: the names of its sign-off file's
 # `matching.guideline_rules`, which guideline_basis_test holds this to.
 GUIDELINE_MATCHING_RULES = {
-    "gf180mcuD": ["no MIM above"],
+    "gf180mcuD": ["no MIM above", "same well"],
     "sky130A": [],
 }
 
@@ -855,6 +883,19 @@ ESTIMATES = {
         unit = "times the least",
         plans = False,
     ),
+    # The gate area of a block's MOSFETs wired as capacitors, together,
+    # which GF180MCU's 5.3 item 5 asks to keep from being large, with no
+    # figure: 10000 um^2 on both PDKs, from a gate oxide's defect density of
+    # 0.1 a cm^2 and a yield loss of 1e-5, Ledare's (proposals/pdk_rules.md,
+    # G19).
+    "estimated_mos_capacitor_area": struct(
+        pdks = ["gf180mcuD", "sky130A"],
+        fills = "signoff",
+        answers = "mos_capacitor_area",
+        figures = [],
+        unit = "um^2",
+        plans = False,
+    ),
     # GF180MCU's narrow poly, which its 5.3 item 4 gives no width of: twice
     # poly's least width, after its MP.9's "2 or 3X"; and SKY130's, which
     # states no such guideline, the same, of its own least, by GF180MCU's
@@ -940,7 +981,7 @@ ESTIMATE_READERS = {
     "matching": ["matching"],
     "narrow_poly": ["narrow_poly"],
     "poly_currents": ["poly_currents"],
-    "signoff": ["well_bias", "tap_contacts", "contact_coverage", "redundant_cuts"],
+    "signoff": ["well_bias", "tap_contacts", "contact_coverage", "redundant_cuts", "mos_capacitor_area"],
     "voltages": ["voltages"],
 }
 

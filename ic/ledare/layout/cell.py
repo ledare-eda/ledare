@@ -32,9 +32,16 @@ class Shape:
     rect: Rect
     net: str = ""
     source: int = field(default=cell_pb2.Shape.UNKNOWN, compare=False)
+    relaxed_strip: bool = False
 
     def transformed(self, transform: Transform) -> Shape:
-        return Shape(self.layer, transform.rect(self.rect), self.net, self.source)
+        return Shape(
+            self.layer,
+            transform.rect(self.rect),
+            self.net,
+            self.source,
+            self.relaxed_strip,
+        )
 
 
 @dataclass(frozen=True)
@@ -47,6 +54,45 @@ class SingleCutsStatement:
     nets: tuple[str, ...]
     why: str
     at: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class RelaxationStatement:
+    """A block's scoped reason for keeping a G13 minimum."""
+
+    nets: tuple[str, ...]
+    layers: tuple[str, ...]
+    why: str
+
+
+@dataclass(frozen=True)
+class G13Line:
+    """A minimum-width line that has room for the PDK's relaxed figure."""
+
+    line: Shape
+    target_width_nm: int
+    drawn_width_nm: int
+    statement: str = ""
+    why: str = ""
+
+
+@dataclass(frozen=True)
+class G13Outcome:
+    """Why the width pass left one original line at least width."""
+
+    line: Shape
+    reason: str
+
+
+@dataclass(frozen=True)
+class EndPadOutcome:
+    """A recorded cut's measured end-pad answer on one metal."""
+
+    cut: Shape
+    metal: str
+    drawn: bool
+    blocker: str = ""
+    statement_why: str = ""
 
 
 @dataclass(frozen=True)
@@ -159,6 +205,11 @@ class Cell:
         # each statement with its reason, and the cuts of the vias that
         # they name (see cell.proto).
         self.single_cuts: list[SingleCutsStatement] = []
+        self.least_widths: list[RelaxationStatement] = []
+        self.no_end_pads: list[RelaxationStatement] = []
+        self.g13_lines: list[G13Line] = []
+        self.g13_outcomes: list[G13Outcome] = []
+        self.end_pad_outcomes: list[EndPadOutcome] = []
         self.named_cuts: list[NamedCut] = []
         # For external cells: their GDS and the name of the cell in it.
         self.external: tuple[bytes, str] | None = None
@@ -192,9 +243,10 @@ class Cell:
         rect: Rect,
         net: str = "",
         source: int = cell_pb2.Shape.UNKNOWN,
+        relaxed_strip: bool = False,
     ) -> Shape:
         self._check_open()
-        shape = Shape(layer, rect, net, source)
+        shape = Shape(layer, rect, net, source, relaxed_strip)
         self.shapes.append(shape)
         return shape
 
@@ -280,6 +332,7 @@ class Cell:
                 net=shape.net,
                 rect=shape.rect.proto(),
                 source=shape.source,
+                relaxed_strip=shape.relaxed_strip,
             )
         for instance in self.instances:
             t = instance.transform
@@ -295,6 +348,47 @@ class Cell:
         geometry.dummies.extend(self.dummies)
         for stated in self.single_cuts:
             geometry.single_cuts.add(nets=stated.nets, why=stated.why, at=stated.at)
+        for stated in self.least_widths:
+            geometry.least_widths.add(
+                nets=stated.nets, layers=stated.layers, why=stated.why
+            )
+        for stated in self.no_end_pads:
+            geometry.no_end_pads.add(
+                nets=stated.nets, layers=stated.layers, why=stated.why
+            )
+        for finding in self.g13_lines:
+            geometry.g13_lines.add(
+                line=cell_pb2.Shape(
+                    layer=finding.line.layer,
+                    net=finding.line.net,
+                    rect=finding.line.rect.proto(),
+                ),
+                target_width_nm=finding.target_width_nm,
+                drawn_width_nm=finding.drawn_width_nm,
+                statement=finding.statement,
+                why=finding.why,
+            )
+        for outcome in self.g13_outcomes:
+            geometry.g13_outcomes.add(
+                line=cell_pb2.Shape(
+                    layer=outcome.line.layer,
+                    net=outcome.line.net,
+                    rect=outcome.line.rect.proto(),
+                ),
+                reason=outcome.reason,
+            )
+        for outcome in self.end_pad_outcomes:
+            geometry.end_pad_outcomes.add(
+                cut=cell_pb2.Shape(
+                    layer=outcome.cut.layer,
+                    net=outcome.cut.net,
+                    rect=outcome.cut.rect.proto(),
+                ),
+                metal=outcome.metal,
+                drawn=outcome.drawn,
+                blocker=outcome.blocker,
+                statement_why=outcome.statement_why,
+            )
         for named in self.named_cuts:
             geometry.named_cuts.add(
                 via=named.via,
@@ -463,7 +557,13 @@ def from_library(library: cell_pb2.Library) -> Cell:
         else:
             cell = Cell(name)
             for shape in proto.geometry.shapes:
-                cell.add(shape.layer, Rect.of(shape.rect), shape.net, shape.source)
+                cell.add(
+                    shape.layer,
+                    Rect.of(shape.rect),
+                    shape.net,
+                    shape.source,
+                    shape.relaxed_strip,
+                )
             for placement in proto.geometry.placements:
                 instance = cell.place(placement.name, make(placement.cell))
                 instance.transform = Transform(
@@ -474,6 +574,42 @@ def from_library(library: cell_pb2.Library) -> Cell:
             cell.single_cuts = [
                 SingleCutsStatement(tuple(stated.nets), stated.why, tuple(stated.at))
                 for stated in proto.geometry.single_cuts
+            ]
+            cell.least_widths = [
+                RelaxationStatement(tuple(s.nets), tuple(s.layers), s.why)
+                for s in proto.geometry.least_widths
+            ]
+            cell.no_end_pads = [
+                RelaxationStatement(tuple(s.nets), tuple(s.layers), s.why)
+                for s in proto.geometry.no_end_pads
+            ]
+            cell.g13_lines = [
+                G13Line(
+                    Shape(
+                        f.line.layer, Rect.of(f.line.rect), f.line.net, f.line.source
+                    ),
+                    f.target_width_nm,
+                    f.drawn_width_nm,
+                    f.statement,
+                    f.why,
+                )
+                for f in proto.geometry.g13_lines
+            ]
+            cell.g13_outcomes = [
+                G13Outcome(
+                    Shape(o.line.layer, Rect.of(o.line.rect), o.line.net), o.reason
+                )
+                for o in proto.geometry.g13_outcomes
+            ]
+            cell.end_pad_outcomes = [
+                EndPadOutcome(
+                    Shape(o.cut.layer, Rect.of(o.cut.rect), o.cut.net),
+                    o.metal,
+                    o.drawn,
+                    o.blocker,
+                    o.statement_why,
+                )
+                for o in proto.geometry.end_pad_outcomes
             ]
             cell.named_cuts = [
                 NamedCut(

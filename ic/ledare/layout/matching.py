@@ -21,7 +21,15 @@ Minimal:
   drawn unequal);
 * gate direction: every gate runs one way;
 * distance: the members are joined, linking every two whose nearest
-  fingers are within 20 um of each other.
+  fingers are within 20 um of each other;
+* same well: every finger's channel of every member wholly in one
+  connected n-well, the n-well shapes that overlap or touch, or every one
+  in none, none across a well's edge, as GF180MCU's MP.13 asks of matched
+  pairs, "same well (either both Nwell or both Pwell) underneath", read
+  as one well of whichever kind, which Ledare holds on every PDK
+  (`SAME_WELL`, decided by the user, 2026-11-05): so a PMOS group in two
+  wells apart falls short, which DRC, LVS and the validation's one
+  polarity allow.
 
 Moderate, also:
 
@@ -83,11 +91,12 @@ rules, from its units, a resistor's strips and a capacitor's top plates,
 which passive_units.py recognises in the cell's shapes, as fingers are:
 the distance, interdigitation, common centroid, dispersion and the metal
 over them as above, each unit as a finger's channel, the metal over a
-plate on the conductors above it alone; the rules that read what a strip
-or a plate is by matching_passives.py's measures; and those that guard
-against what a kind doesn't have, the diffusion lengths and well edges
-of a strip of the gate's conductor and of a plate, and a plate's gate
-and current directions and a MIM above it, passed, saying why
+plate on the conductors above it alone, and the same well, each strip's
+body as a finger's channel; the rules that read what a strip or a plate
+is by matching_passives.py's measures; and those that guard against what
+a kind doesn't have, the diffusion lengths and well edges of a strip of
+the gate's conductor and of a plate, and a plate's gate and current
+directions, its well and a MIM above it, passed, saying why
 (`MatchingRule.inapplicable`); a group of strips of another conductor
 that asks for the first two isn't checked, as no rule measures them on a
 strip (`matching_passives.unmeasured`). So

@@ -6,28 +6,6 @@ history.
 
 ## Functionality gaps
 
-- **MP.13 is no rule of its own** (G5). GF180MCU's MP.13, "Matched pair
-  devices shall have same well (either both Nwell or both Pwell)
-  underneath", is held of a group of transistors by the validation's one
-  polarity, and of a group of resistors inside the matching test's "unit
-  devices": an n-well under every strip or under none, none across an
-  edge. So a block that lists "R1/R2: unit devices" for its heads' cuts
-  would let a later change of the well under one strip pass unseen, and
-  no group can ask for the one without the other, which decisions 18 and
-  20 of proposals/done/signoff.md refused for G.MIM and MP.9. A rule of
-  its own needs an intent of its own, which is block-facing API, so it
-  waits for the user. *Proposal:* a geometric intent `SameWell`
-  (`SAME_WELL`), its rule "same well", every unit of every member in an
-  n-well or in none, none across an edge (a finger's channel as a
-  strip's body; it doesn't apply to a plate), in `MINIMAL` and so in
-  every preset, as MP.13 is no technique but a condition of any matched
-  pair. As intents are part of a module's content, that renames every
-  module with a matched group and reruns every simulation of those
-  blocks, the cost that the user accepted for `NoMimAbove` and
-  `NonMinimumSize`; in `MODERATE` and up alone it would rename the
-  moderate and precise groups' modules only, and leave minimal groups'
-  wells unheld.
-
 - **The lowering keeps no via's pads off a matched strip** (G5). Its
   `same_metal` solve keeps metal off a transistor group's gates, or
   covers each member alike, but nothing keeps a via that lands on a

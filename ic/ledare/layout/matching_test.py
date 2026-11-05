@@ -758,6 +758,121 @@ class ShapesTest(unittest.TestCase):
         cell.add("capm", Rect(x, -2500, x + 6000, 3500), "s")
         cell.add("m4", Rect(x - 600, -3100, x + 6600, 4100), "x")
 
+    def test_same_well(self) -> None:
+        """GF180MCU's MP.13, asked by every preset: a PMOS pair's fingers in
+        one connected n-well, its shapes overlapping or touching, or an NMOS
+        pair's both in none, meet the same well; a pair in two n-wells apart
+        falls short, as do a finger across a well's edge and a pair with one
+        finger in an n-well and one in none, though DRC would refuse the
+        last two too. A group that doesn't ask for it, a custom set without
+        `SAME_WELL`, isn't held to it."""
+        block = _shapes_pair(self.pdk, level="minimal", pmos=True)
+
+        def with_well(*wells: Rect) -> dict[str, verification_pb2.MatchingRule]:
+            # The channels, from x = 0.6 to 1.1 um and from 3.3 to 3.8 um,
+            # y = 0 to 1 um.
+            cell = _two(block)
+            for well in wells:
+                cell.add("nwell", well, "vdd")
+            return _shapes_rules(block, cell)
+
+        # One well; two that overlap; two that touch along an edge.
+        for wells in (
+            [Rect(-2000, -3000, 6400, 4000)],
+            [Rect(-2000, -3000, 2600, 4000), Rect(2000, -3000, 6400, 4000)],
+            [Rect(-2000, -3000, 2200, 4000), Rect(2200, -3000, 6400, 4000)],
+        ):
+            with self.subTest(wells=wells):
+                rules = with_well(*wells)
+                self.assertEqual(list(rules)[-1], "same well")
+                self.assertTrue(rules["same well"].passed)
+                self.assertEqual(
+                    rules["same well"].detail, "every finger in one n-well"
+                )
+        # Three wells, A around MA, C around MB, apart below y = 2 um, and
+        # B between them above it, touching both: one well, transitively.
+        rules = with_well(
+            Rect(-2000, -3000, 1500, 4000),
+            Rect(1500, 2000, 2700, 4000),
+            Rect(2700, -3000, 6400, 4000),
+        )
+        self.assertTrue(rules["same well"].passed)
+        self.assertEqual(rules["same well"].value, 0)
+        self.assertEqual(rules["same well"].detail, "every finger in one n-well")
+        # Two wells 0.6 um apart, each around one finger.
+        rules = with_well(Rect(-2000, -3000, 1900, 4000), Rect(2500, -3000, 6400, 4000))
+        self.assertFalse(rules["same well"].passed)
+        self.assertEqual(rules["same well"].value, 1)
+        self.assertEqual(
+            rules["same well"].detail,
+            "fingers in 2 n-wells: 1 in one (1 of MA), 1 in another (1 of MB)",
+        )
+        # The well's left edge across MA's channel.
+        rules = with_well(Rect(800, -3000, 6400, 4000))
+        self.assertFalse(rules["same well"].passed)
+        self.assertEqual(rules["same well"].value, 1)
+        self.assertEqual(
+            rules["same well"].detail,
+            "fingers in an n-well: 1 of MB; across an n-well's edge: 1 of MA",
+        )
+        self.assertTrue(rules["unit devices"].passed)
+        # MB in a well, MA in none.
+        rules = with_well(Rect(2000, -3000, 6400, 4000))
+        self.assertFalse(rules["same well"].passed)
+        self.assertEqual(
+            rules["same well"].detail,
+            "fingers in an n-well: 1 of MB; in no n-well: 1 of MA",
+        )
+        nmos = _shapes_pair(self.pdk, level="minimal")
+        rule = _shapes_rules(nmos, _two(nmos))["same well"]
+        self.assertTrue(rule.passed)
+        self.assertEqual(rule.detail, "every finger in no n-well")
+        group = next(
+            c.match for c in block.module.netlist.intents if c.HasField("match")
+        )
+        group.geometry.remove(circuit_pb2.MatchGroup.SAME_WELL)
+        self.assertNotIn("same well", with_well(Rect(800, -3000, 6400, 4000)))
+
+    def test_same_well_counts_the_units_that_lie_unlike_most(self) -> None:
+        """Its value is the units that don't lie where most do. Every unit
+        across an edge: none lies in a well or out, so all count. As many in
+        as out: one side's count. Three in one well, two in another, one in
+        none: the three are most."""
+        across = ("across", None)
+        rule = matching_measures.same_well([("MA", [across]), ("MB", [across])])
+        self.assertFalse(rule.passed)
+        self.assertEqual(rule.value, 2)
+        self.assertEqual(
+            rule.detail, "fingers across an n-well's edge: 1 of MA and 1 of MB"
+        )
+        a, out = ("in", 0), ("out", None)
+        tie = matching_measures.same_well([("MA", [a, out]), ("MB", [out, a])])
+        self.assertFalse(tie.passed)
+        self.assertEqual(tie.value, 2)
+        b = ("in", 5)
+        rule = matching_measures.same_well([("MA", [b, b, a]), ("MB", [b, a, out])])
+        self.assertEqual(rule.value, 3)
+        self.assertEqual(
+            rule.detail,
+            "fingers in 2 n-wells: 3 in one (2 of MA and 1 of MB), 2 in another "
+            "(1 of MA and 1 of MB); in no n-well: 1 of MB",
+        )
+
+    def test_every_preset_asks_for_the_same_well(self) -> None:
+        """The same well is minimal's, so every preset's, and a group meets
+        minimal only with it."""
+        for level in ("minimal", "moderate", "precise"):
+            with self.subTest(level=level):
+                block = _shapes_pair(self.pdk, level=level, pmos=True)
+                cell = _two(block)
+                cell.add("nwell", Rect(2000, -3000, 6400, 4000), "vdd")
+                cell.freeze()
+                report = _report(cell, block.package, self.pdk.name)
+                (group,) = report.groups
+                self.assertEqual(group.level, level)
+                self.assertIn("same well", [r.rule for r in group.rules])
+                self.assertEqual(group.meets, "none")
+
     def test_well_edges(self) -> None:
         """A PMOS pair in an n-well, one member near its edge and the other
         in its middle, falls short; centred in it, it doesn't. So does an

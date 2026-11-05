@@ -69,6 +69,7 @@ from __future__ import annotations
 
 import itertools
 import operator
+from collections import Counter
 from collections.abc import (
     Callable,
     Collection,
@@ -94,14 +95,19 @@ from ic.ledare.layout import (
     passives,
     pinning,
     primitives,
+    relaxed_rules,
     techniques,
 )
+from ic.ledare.layout import fingers as fingers_lib
 from ic.ledare.layout.cell import (
     Cell,
     CellError,
+    EndPadOutcome,
+    G13Outcome,
     Instance,
     NamedCut,
     Pin,
+    RelaxationStatement,
     Shape,
     SingleCutsStatement,
 )
@@ -148,6 +154,8 @@ from ic.ledare.layout.spacing import plate_problems as _plate_problems
 from ic.ledare.layout.tech import Tech, TechError
 from ic.ledare.layout.techniques import (
     Cleared,
+    LeastWidths,
+    NoEndPads,
     SameMetal,
     Shielded,
     SingleCuts,
@@ -190,11 +198,15 @@ __all__ = [
     "Sd",
     "Shielded",
     "Cleared",
+    "LeastWidths",
+    "NoEndPads",
     "SameMetal",
     "Spaced",
     "Stated",
     "Widened",
     "clear",
+    "least_widths",
+    "no_end_pads",
     "same_metal",
     "shield",
     "spacing",
@@ -293,7 +305,43 @@ def single_cuts(
     return _written(techniques.single_cut_nets(nets, why, at))
 
 
-_S = TypeVar("_S", Shielded, Cleared, Spaced, Widened, SameMetal, SingleCuts)
+def least_widths(
+    nets: str | Sequence[str] = (),
+    *,
+    layers: str | Sequence[str] = (),
+    why: str,
+) -> LeastWidths:
+    """State why these nets or layers retain their least metal widths.
+
+    An empty scope means every net or every metal layer. The statement
+    governs G13 drawing and is reported in the Guidelines sign-off.
+    """
+    on, metals = techniques.relaxation_scope(nets, layers)
+    return _written(LeastWidths(on, metals, why))
+
+
+def no_end_pads(
+    nets: str | Sequence[str] = (),
+    *,
+    layers: str | Sequence[str] = (),
+    why: str,
+) -> NoEndPads:
+    """State why these nets or layers omit G13 route end pads."""
+    on, metals = techniques.relaxation_scope(nets, layers)
+    return _written(NoEndPads(on, metals, why))
+
+
+_S = TypeVar(
+    "_S",
+    Shielded,
+    Cleared,
+    Spaced,
+    Widened,
+    SameMetal,
+    SingleCuts,
+    LeastWidths,
+    NoEndPads,
+)
 
 
 def _single_cuts_problem(
@@ -333,6 +381,40 @@ def _single_cuts_problem(
         twice = sorted(set(other.at) & set(statement.at))
         if twice:
             return f"{statement}: {other} names {' and '.join(twice)} too"
+    return ""
+
+
+def _relaxation_problem(
+    statement: LeastWidths | NoEndPads, stated: Sequence[Stated]
+) -> str:
+    """Why `statement` isn't stated with `stated`, which includes it: a
+    statement of its kind that covers some of the same lines too, by a
+    net and a layer of both (an empty scope covers every one), each line
+    being kept at the least by one statement, with its reason; "" if it
+    can be stated."""
+    for other in stated:
+        if other is statement or type(other) is not type(statement):
+            continue
+        assert isinstance(other, (LeastWidths, NoEndPads))
+        if other == statement:
+            continue
+        nets = (
+            sorted(set(statement.nets) & set(other.nets))
+            if statement.nets and other.nets
+            else sorted(statement.nets or other.nets)
+        )
+        layers = (
+            sorted(set(statement.layers) & set(other.layers))
+            if statement.layers and other.layers
+            else sorted(statement.layers or other.layers)
+        )
+        if (statement.nets and other.nets and not nets) or (
+            statement.layers and other.layers and not layers
+        ):
+            continue
+        whose = f"{' and '.join(nets)}'s" if nets else "every net's"
+        where = " and ".join(layers) if layers else "every layer"
+        return f"{statement}: {other} covers {whose} lines on {where} too"
     return ""
 
 
@@ -488,6 +570,9 @@ class Layout:
         self._lowerings = 0
         self._vias_found: set[str] = set()
         self._named_cuts: list[NamedCut] = []
+        # Additions made by G13 after all ordinary drawing is present.
+        self._relaxed_lines: list[relaxed_rules.Widening] = []
+        self._end_pads: list[relaxed_rules.EndPad] = []
         # The sides on which the cell abuts its neighbours (`abut`), where
         # `finish` checks the boundary rule.
         self._abutting: frozenset[Edge] = frozenset()
@@ -942,7 +1027,9 @@ class Layout:
         native = self._native_rows
         if self.cell.frozen:
             raise LayoutError(f"{name} is finished and can't change")
-        if native is None and not all(isinstance(s, SingleCuts) for s in statements):
+        if native is None and not all(
+            isinstance(s, (SingleCuts, LeastWidths, NoEndPads)) for s in statements
+        ):
             raise LayoutError(f"{name}: state techniques after place_rows")
         power = {
             p.name
@@ -1004,9 +1091,23 @@ class Layout:
                 wrong = self._same_metal_problem(statement)
             if not wrong and isinstance(statement, SingleCuts):
                 wrong = _single_cuts_problem(statement, stated, nets, name)
+            if not wrong and isinstance(statement, (LeastWidths, NoEndPads)):
+                unknown = sorted(set(statement.nets) - nets)
+                layers = set(self.tech.metals)
+                if isinstance(statement, NoEndPads) and self.tech.has("poly"):
+                    layers.add("poly")
+                invalid = sorted(set(statement.layers) - layers)
+                if unknown:
+                    wrong = f"{statement}: unknown nets {', '.join(unknown)}"
+                elif invalid:
+                    wrong = f"{statement}: unknown layers {', '.join(invalid)}"
+                else:
+                    wrong = _relaxation_problem(statement, stated)
             if wrong:
                 raise LayoutError(f"{name}: {wrong}")
         wrong = self._single_images_problem(stated)
+        if not wrong:
+            wrong = self._relaxation_images_problem(stated)
         if wrong:
             raise LayoutError(f"{name}: {wrong}")
         # A lowering that drew has made room at the vias that it found; a
@@ -1069,6 +1170,33 @@ class Layout:
                     f"{image}, keeps two cuts: state it too, as mirror images "
                     "take their cuts alike"
                 )
+        return ""
+
+    def _relaxation_images_problem(self, stated: Sequence[Stated]) -> str:
+        """An opt-out of a paired net also covers its mirror image."""
+        scoped = [s for s in stated if isinstance(s, (LeastWidths, NoEndPads))]
+        if not scoped:
+            return ""
+        modules = {m.name: m for m in self.schematic.package.modules}
+        try:
+            images = symmetry.partial(modules, self.schematic.module.name)
+        except symmetry.SymmetryError:
+            return ""
+        for statement in scoped:
+            for net in statement.nets:
+                image = images.get(net, net)
+                if image == net:
+                    continue
+                if not any(
+                    isinstance(other, type(statement))
+                    and other.layers == statement.layers
+                    and (not other.nets or image in other.nets)
+                    for other in scoped
+                ):
+                    return (
+                        f"{statement}: {net}'s mirror image {image} needs the "
+                        "same opt-out on the same layers"
+                    )
         return ""
 
     def _single_nets(self) -> frozenset[str]:
@@ -2190,13 +2318,26 @@ class Layout:
             raise LayoutError(f"{self.schematic.name} has no net {net!r}")
         self.cell.add(layer, rect, net, cell_pb2.Shape.BLOCK)
 
-    def _add_generated(self, layer: str, rect: Rect, net: str = "") -> None:
+    def _add_generated(
+        self,
+        layer: str,
+        rect: Rect,
+        net: str = "",
+        *,
+        relaxed_strip: bool = False,
+    ) -> None:
         """Record a route lowered from Ledare's routing vocabulary."""
         if not self.tech.has(layer):
             raise LayoutError(f"{self.pdk.name} has no layer {layer!r}")
         if net and net not in self.schematic.module.netlist.nets:
             raise LayoutError(f"{self.schematic.name} has no net {net!r}")
-        self.cell.add(layer, rect, net, cell_pb2.Shape.GENERATED)
+        self.cell.add(
+            layer,
+            rect,
+            net,
+            cell_pb2.Shape.GENERATED,
+            relaxed_strip=relaxed_strip,
+        )
 
     def wire(
         self, net: str, layer: str, *points: tuple[int, int], width: int | None = None
@@ -2417,7 +2558,7 @@ class Layout:
         landed: Collection[str] = (),
         *,
         cuts: int = 1,
-        along: str | None = None,
+        along: str | Mapping[str, str] | None = None,
     ) -> None:
         """A stack of vias at (x, y) from conductor `bottom` up to `top`, with
         their pads. `horizontal` says, by conductor, whether a pad's long
@@ -2429,8 +2570,62 @@ class Layout:
         author asks, which the redundant cuts' check holds
         (decisions/layout_library.md, "Direct drawing draws one cut unless
         it asks for more, ..."). A LayoutError for fewer than one cut, an
-        axis with one cut, or another axis."""
-        axis = _cut_axis(cuts, along)
+        axis with one cut, or another axis.
+
+        `along` may instead map the names of the stack's cuts to their
+        axes, `{"via1": "x", "via2": "y"}`, a cut that it leaves out along
+        x, for a stack whose rows run different ways, as a via from a rail
+        to a column does. Then each row of two or more cuts stands within
+        the cell's box as drawn so far: where its region (the pads that
+        hold it, `primitives.row_regions`) would cross an edge of the box,
+        it moves in, along x or along y, until it meets that edge, which
+        keeps a via at a rail's end within the cell; one cut, a region
+        larger than the box, or a cell with nothing drawn yet, stays at
+        (x, y). A LayoutError for a mapping that names a cut that isn't
+        in the stack."""
+        try:
+            stack = self.tech.stack(bottom, top)
+        except TechError as error:
+            raise LayoutError(str(error)) from error
+        if isinstance(along, Mapping):
+            unknown = set(along) - {cut.name for cut in stack}
+            if unknown:
+                raise LayoutError(f"no cut in this via stack is {sorted(unknown)}")
+            axes = {cut.name: _cut_axis(cuts, along.get(cut.name)) for cut in stack}
+            regions = (
+                {
+                    cut.name: primitives.row_regions(
+                        self.tech, bottom, top, cuts, axes[cut.name]
+                    )[cut.name]
+                    for cut in stack
+                }
+                if cuts > 1
+                else {}
+            )
+            try:
+                box = self.cell.bbox
+            except CellError:
+                box = None
+            centers = (
+                {
+                    cut.name: (
+                        min(max(x, box.x0 - region.x0), box.x1 - region.x1)
+                        if box is not None and box.width >= region.width
+                        else x,
+                        min(max(y, box.y0 - region.y0), box.y1 - region.y1)
+                        if box is not None and box.height >= region.height
+                        else y,
+                    )
+                    for cut in stack
+                    for region in (regions[cut.name],)
+                }
+                if cuts > 1
+                else {cut.name: (x, y) for cut in stack}
+            )
+        else:
+            axis = _cut_axis(cuts, along)
+            regions = primitives.row_regions(self.tech, bottom, top, cuts, axis)
+            centers = None
         try:
             shapes = primitives.via(
                 self.tech,
@@ -2441,7 +2636,8 @@ class Layout:
                 net,
                 None if horizontal is None else dict(horizontal),
                 landed,
-                regions=primitives.row_regions(self.tech, bottom, top, cuts, axis),
+                regions=regions,
+                centers=centers,
             )
         except TechError as error:
             raise LayoutError(str(error)) from error
@@ -2520,6 +2716,8 @@ class Layout:
                 self.cell.add(layer, rect, net, cell_pb2.Shape.GENERATED)
                 if net in self._ports:
                     self.cell.pin(net, layer, rect)
+        if self.tech.rules.HasField("relaxed_line_width_percent"):
+            self._relax()
         problems: list[str] = []
         pinned = {pin.net for pin in self.cell.pins}
         missing = [port for port in self._ports if port not in pinned]
@@ -2661,7 +2859,7 @@ class Layout:
                     )
                 problems += techniques.unshielded_columns(
                     self.tech,
-                    drawn,
+                    [s for s in drawn if not s.relaxed_strip],
                     self.cell.pins,
                     [s for s in self._stated if isinstance(s, Shielded)],
                 )
@@ -2729,9 +2927,224 @@ class Layout:
         self.cell.single_cuts = [
             SingleCutsStatement(s.nets, s.why, s.at) for s in self.single_cuts()
         ]
+        self.cell.least_widths = [
+            RelaxationStatement(s.nets, s.layers, s.why)
+            for s in self._stated
+            if isinstance(s, LeastWidths)
+        ]
+        self.cell.no_end_pads = [
+            RelaxationStatement(s.nets, s.layers, s.why)
+            for s in self._stated
+            if isinstance(s, NoEndPads)
+        ]
         self.cell.named_cuts = list(self._named_cuts)
         self.cell.freeze()
         return self.cell
+
+    def _relax(self) -> None:
+        """G13's finishing of the cell, on a PDK whose descriptor gives its
+        figure (decisions/layout_library.md, "A finished cell draws G13's
+        wider metal lines and cut end pads by default ..."): its own
+        least-width metal lines widened where the cell, with its
+        children, has room (`relaxed_rules.widen_lines`), then end pads at
+        the ends of narrow lines at its cuts (`relaxed_rules.end_pads`),
+        and what G13's check finds of the finished cell
+        (`relaxed_rules.room_findings`), each recorded in the cell.
+
+        Its cuts are every cut that Ledare generated in it, the routing's
+        vias and `via`'s stacks, and the rows' and the passives' contacts
+        and taps, with each of its children's that its own metal lands
+        on; a cut drawn with `add` is its author's."""
+        modules = {m.name: m for m in self.schematic.package.modules}
+        try:
+            images = symmetry.partial(modules, self.schematic.module.name)
+        except symmetry.SymmetryError:
+            images = {}
+        matched = self._matched()
+        matched_uses: Counter[str] = Counter(
+            net
+            for device in self.schematic.module.netlist.devices
+            if device.name in matched
+            for net in (
+                (device.mosfet.d, device.mosfet.g, device.mosfet.s)
+                if device.HasField("mosfet")
+                else (device.pdk_resistor.a, device.pdk_resistor.b)
+                if device.HasField("pdk_resistor")
+                else ()
+            )
+        )
+        # A rail shared by matched members is common geometry, not one
+        # member's private route. Only private nets need an identical
+        # image in another member before widening.
+        matched_nets = {net for net, uses in matched_uses.items() if uses == 1}
+        allowed = abutment.edge_shapes(
+            self._meeting, self.cell.pins, self.schematic.edges
+        )
+        separations: dict[tuple[str, str, str], int] = {}
+        for statement in self._stated:
+            if not isinstance(statement, Spaced):
+                continue
+            for a in statement.a:
+                for b in statement.b:
+                    pair = sorted((a, b))
+                    for layer in self.tech.metals[1:]:
+                        key = (pair[0], pair[1], layer)
+                        separations[key] = max(
+                            separations.get(key, 0),
+                            statement.times * self.tech.space(layer),
+                        )
+        keep_off = [
+            relaxed_rules.KeepOff(gate)
+            for statement in self._stated
+            if isinstance(statement, SameMetal)
+            for gates in techniques.gates(
+                self.cell.shapes, statement, self._mosfets()
+            ).values()
+            for gate in gates
+        ] + self._unrelated_metal_gates()
+        widths = tuple(s for s in self._stated if isinstance(s, LeastWidths))
+        pads = tuple(s for s in self._stated if isinstance(s, NoEndPads))
+        lines = relaxed_rules.least_width_lines(self.tech, self.cell.shapes)
+        box = self.cell.bbox
+        outcomes: list[relaxed_rules.WidthOutcome] = []
+        self._relaxed_lines = relaxed_rules.widen_lines(
+            self.cell,
+            self.tech,
+            list(_flat(self.cell, self.schematic, "", {})),
+            abutting=self._abutting,
+            allowed=allowed,
+            net_images=images,
+            matched_nets=matched_nets,
+            separations=separations,
+            keep_off=keep_off,
+            least_widths=widths,
+            outcomes=outcomes,
+        )
+        self.cell.g13_outcomes = [
+            G13Outcome(outcome.line, outcome.reason) for outcome in outcomes
+        ]
+        # The end-pad guideline reads the completed line at a cut. Its pad
+        # must account for the edge metal just added by the width pass.
+        current = list(_flat(self.cell, self.schematic, "", {}))
+        recorded = {
+            (cut.layer, cut.net, cut.rect): cut
+            for cut in self.cell.shapes
+            if cut.source == cell_pb2.Shape.GENERATED and self.tech.is_cut(cut.layer)
+        }
+        # A parent's rail may meet a cut in a finished child. The parent
+        # may add its own pad there; the child never measures or changes
+        # in response to that parent connection.
+        own_metal = [s for s in self.cell.shapes if s.layer in self.tech.metals]
+        for cut in current:
+            if (
+                cut.source != cell_pb2.Shape.GENERATED
+                or not self.tech.is_cut(cut.layer)
+                or (cut.layer, cut.net, cut.rect) in recorded
+            ):
+                continue
+            if any(
+                metal.net == cut.net
+                and metal.layer in self.tech.connects(cut.layer)
+                and metal.rect.overlaps(cut.rect)
+                for metal in own_metal
+            ):
+                recorded[(cut.layer, cut.net, cut.rect)] = cut
+        self._end_pads = relaxed_rules.end_pads(
+            self.tech,
+            list(recorded.values()),
+            current,
+            relaxed_rules.Room(
+                self.tech,
+                box,
+                self.cell.pins,
+                self._abutting,
+                allowed,
+                separations,
+                keep_off,
+                relaxed_rules.capacitor_spacing(self.tech, current),
+            ),
+            net_images=images,
+            no_end_pads=pads,
+        )
+        for outcome in self._end_pads:
+            if outcome.pad is not None:
+                pad = outcome.pad
+                self._add_generated(pad.layer, pad.rect, pad.net, relaxed_strip=True)
+
+        def stated_why(line: Shape) -> str:
+            return next(
+                (
+                    s.why
+                    for s in pads
+                    if (not s.nets or line.net in s.nets)
+                    and (not s.layers or line.layer in s.layers)
+                ),
+                "",
+            )
+
+        self.cell.end_pad_outcomes = [
+            EndPadOutcome(
+                outcome.cut,
+                outcome.line.layer,
+                outcome.pad is not None,
+                "" if outcome.why == relaxed_rules.STATED_PADS else outcome.why,
+                stated_why(outcome.line)
+                if outcome.why == relaxed_rules.STATED_PADS
+                else "",
+            )
+            for outcome in self._end_pads
+        ]
+        finished = list(_flat(self.cell, self.schematic, "", {}))
+        self.cell.g13_lines = relaxed_rules.room_findings(
+            self.tech,
+            lines,
+            self._relaxed_lines,
+            outcomes,
+            finished,
+            relaxed_rules.Room(
+                self.tech,
+                box,
+                self.cell.pins,
+                self._abutting,
+                allowed,
+                separations,
+                keep_off,
+                relaxed_rules.capacitor_spacing(self.tech, finished),
+            ),
+            widths,
+        )
+
+    def _unrelated_metal_gates(self) -> list[relaxed_rules.KeepOff]:
+        """The gates of the cell's own transistors in a matched group that
+        asks for no unrelated metal (`NO_UNRELATED_METAL`), each with its
+        terminals' nets, which G13 adds no other net's metal over, so that
+        it never spends the group's budget for it."""
+        mosfets = self._mosfets()
+        members = {
+            member: mosfets[member]
+            for intent in self.schematic.module.netlist.intents
+            if intent.WhichOneof("kind") == "match"
+            and circuit_pb2.MatchGroup.NO_UNRELATED_METAL in intent.match.geometry
+            for member in intent.match.members
+            if member in mosfets
+        }
+        if not members:
+            return []
+        return [
+            relaxed_rules.KeepOff(
+                channel,
+                frozenset(
+                    (
+                        members[device].d,
+                        members[device].g,
+                        members[device].s,
+                        members[device].b,
+                    )
+                ),
+            )
+            for device, channel in fingers_lib.channels(self.cell.shapes, mosfets)
+            if device in members
+        ]
 
     def _unfound_vias(self) -> list[str]:
         """The statements of single cuts at vias (`at`) that name a via that
@@ -2988,7 +3401,13 @@ def _flattened(
         return outer.get(net, prefix + net) if net else ""
 
     for shape in cell.shapes:
-        yield Shape(shape.layer, shape.rect, name(shape.net))
+        yield Shape(
+            shape.layer,
+            shape.rect,
+            name(shape.net),
+            shape.source,
+            shape.relaxed_strip,
+        )
     if prefix:
         for pin in cell.pins:
             yield PlacedPin(

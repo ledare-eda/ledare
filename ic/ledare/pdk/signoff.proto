@@ -91,7 +91,7 @@ message Signoff {
   RedundantCuts redundant_cuts = 10;
   // a matched device's contacts and vias without the metal around them that
   // the PDK asks for "for minimum contact resistance variation" (GF180MCU's
-  // CO.6iii, Vn.3iii and Vn.4iii).
+  // CO.6iii, Vn.3iii and Vn.4iii);
   MatchedCuts matched_cuts = 19;
   // A device whose sizes its class doesn't allow: a transistor's finger
   // width and length outside its models' bins, where ngspice finds no model
@@ -99,6 +99,10 @@ message Signoff {
   // width and length outside what its source allows (SKY130's res_high_po
   // widths, the MiM sizes of its Magic generator).
   DeviceSizes device_sizes = 20;
+  // The gate area of a block's MOSFETs wired as capacitors, whose oxide's
+  // random defects cost yield (GF180MCU's 5.3 item 5: "avoid using large
+  // gate oxide areas as decoupling capacitors").
+  MosCapacitorArea mos_capacitor_area = 25;
 
   // What the PDKs don't publish enough to check (proposals/done/signoff.md,
   // "What the PDKs don't publish enough to check") and no other check covers,
@@ -432,6 +436,30 @@ message SizeLimits {
   // (GF180MCU's MIMTM.8a and MIMTM.8b, of a MIM's top plate).
   int64 min_area_nm2 = 6;
   int64 max_area_nm2 = 7;
+}
+
+// The gate area of a block's MOSFETs wired as capacitors, each with its
+// drain and source on one net and its gate on another, its own and its
+// children's together, which Ledare's check reads from the circuit
+// (ic/ledare/layout/signoff/mos_capacitors.py). Only that check and the
+// tests read it, in the PDK's sign-off file or an estimate.
+message MosCapacitorArea {
+  oneof answer {
+    MosCapacitorAreaLimit limits = 1;
+    DeckRules deck = 2;
+    Unchecked unchecked = 3;
+  }
+  // As `TapDistance`'s: GF180MCU's 5.3 item 5 is a guideline.
+  bool guideline = 4;
+  // Where `limits` come from; required with them.
+  string source = 5;
+}
+
+// The most gate area of a block's MOSFETs wired as capacitors, together,
+// as their oxide's random defects cost yield in proportion to it.
+message MosCapacitorAreaLimit {
+  // Above 0: 10000.
+  double at_most_um2 = 1;
 }
 
 // What the resistor current check holds a resistor's current per um of its

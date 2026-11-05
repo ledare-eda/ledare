@@ -34,10 +34,10 @@ message Sweep {
 
   // Check only the schematics: no GDS, DRC, LVS, extraction or post-layout
   // spec tests, and of the sign-off checks only those that need no layout,
-  // the well bias, the device sizes and the checks that read the
-  // electromigration check's pool but the high-voltage wells, which read the
-  // drawn marker. A spec that measures the layout (Spec.layout_size) still
-  // draws it.
+  // the well bias, the device sizes, the MOS capacitors' gate area and the
+  // checks that read the electromigration check's pool but the
+  // high-voltage wells, which read the drawn marker. A spec that measures
+  // the layout (Spec.layout_size) still draws it.
   bool schematic_only = 5;
 
   // Ledare's estimates of what the PDK doesn't publish that the variants

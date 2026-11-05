@@ -963,11 +963,11 @@ rules {
   parts {
     intent { answer: "All" }
     technique {
-      answer: "Has in part: a picture\'s `width` and `spacing` statements. Elsewhere: G13 relaxes by default where room allows, with a stated opt-out"
+      answer: "Has in part: G13 widens least-width metal lines where its room measure permits, and a DFM.2 pair by the largest safe grid step if 10 % will not fit. A block can state `least_widths` with a reason; pictures can state `width` and `spacing`. More-than-least spaces: G13 later."
       later_steps: "G13"
     }
     check {
-      answer: "G13: Ledare\'s figure for DFM.2, derived from the PDK\'s 5.3 item 2 range of 10 % to 20 %, read at its lower end and rounded to the grid, where Ledare\'s measure finds room beside a run; sign-off names the figure and any opt-out. The package guideline deck checks this guideline in part; the ledger indexes its remaining cases."
+      answer: "Has in part: G13 checks a least-width metal line with room for 10 %, Ledare\'s reading of GF\'s 5.3 item 2. The package guideline deck checks DFM.2; sign-off names a stated opt-out and its reason. More-than-least spaces: G13 later. The ledger indexes remaining package cases."
       refs { ledger_key: "drm_05_2.rst:11:prose" }
       later_steps: "G13"
     }
@@ -1041,11 +1041,11 @@ rules {
   parts {
     intent { answer: "All" }
     technique {
-      answer: "Has in part: the rows\' heads are poly pads wider than the gates. G13 draws end pads by default for lines at most twice the cut width where room allows, unless a block states an opt-out"
+      answer: "Has in part: the rows' heads are poly pads wider than the gates. G13 pads each cut that Ledare generates at the end of a line at most twice the cut's width, on the conductors that the deck reads (poly at a contact, both metals at a via), where room allows: mirrored cuts both or neither, a poly pad PL.5a's space from COMP. `no_end_pads` states a scoped reason; a cut drawn with `Layout.add` remains the block's answer. The same-net notch fill, which closes the notch that a pad would leave beside more of its net, where 1,006 cut ends of the gf180mcuD blocks' cells take no pad, and 222 more whose pads would leave such a notch between them: G13 later."
       later_steps: "G13"
     }
     check {
-      answer: "Has in part: the package guideline deck checks the cut-pad excess on end landings for lines at most twice the cut width. The figure does not ask for a wider pad on wider lines; branched or oblique terminals remain outside the selector."
+      answer: "Has in part: the package guideline deck checks narrow end landings for a pad wider by the cut's PDK enclosure; branched or oblique terminals remain visual. Sign-off rates a finding on a generated landing Not OK with the blocker that G13 recorded at its cut, no room or a pad left out to keep a mirrored pair alike, which doesn't fail the block, and fails one with no recorded blocker, as Ledare's reading and the deck's differ; a `no_end_pads` statement's are Not OK with its reason. The ledger indexes package cases."
       refs { ledger_key: "drm_05_2.rst:39:prose" }
     }
     outcome { answer: "No: yield" }
@@ -1173,11 +1173,11 @@ rules {
   parts {
     intent { answer: "All" }
     technique {
-      answer: "G13: the lowering now draws at the descriptor\'s least unless a block states a width or spacing; G13 relaxes by default where room allows, with a stated opt-out"
+      answer: "Has in part: G13 widens minimum-width metal lines where room allows. Other minimum dimensions remain for later G13 parts."
       later_steps: "G13"
     }
     check {
-      answer: "G13: the least where room allows serves neither size nor performance, so item 2\'s check holds it"
+      answer: "Has in part: G13 checks metal width where room allows; spaces and other dimensions: G13 later."
       later_steps: "G13"
     }
     outcome { answer: "No: yield" }
@@ -1191,11 +1191,11 @@ rules {
   parts {
     intent { answer: "All" }
     technique {
-      answer: "Has in part: `width` and `spacing`. Elsewhere: G13 relaxes by default where room allows, with a stated opt-out"
+      answer: "Has in part: G13 draws metal lines at least 10 % wider, rounded up to the grid, where room permits; pictures can state `width` and `spacing`. Spaces: G13 later."
       later_steps: "G13"
     }
     check {
-      answer: "G13: Ledare reads the PDK\'s 5.3 item 2 range of 10 % to 20 % at its lower end, rounded to the grid, where a run\'s neighbours leave room, by Ledare\'s measure of room, which reads \"when circuit density is not limited\""
+      answer: "Has in part: G13 checks a least-width metal line with room for the figure, naming 10 % as Ledare\'s reading of the PDK\'s 10 % to 20 %; spaces: G13 later."
       later_steps: "G13"
     }
     outcome {
@@ -1254,9 +1254,9 @@ rules {
       answer: "Has: a MOSFET as a capacitor is a block\'s choice; no class of MOS capacitor (layout_coverage.md, \"MOS capacitors and varactors\")"
     }
     check {
-      answer: "G19: a MOSFET wired as a capacitor, its drain, source and body on one net, above a gate area of Ledare\'s. Antenna: Has, the deck (`antenna`)"
+      answer: "Has: `mos_capacitor_area`, the gate area of a block\'s MOSFETs wired as capacitors, together, against Ledare\'s rough estimate, 10000 um^2, from a gate oxide\'s defect density and a yield loss of Ledare\'s (G19). Antenna: Has, the deck (`antenna`)"
+      refs { check: "mos_capacitor_area" }
       refs { check: "antenna" }
-      later_steps: "G19"
     }
     outcome {
       answer: "No: yield, as the legend\'s, the oxide\'s random defects"
@@ -1510,7 +1510,7 @@ rules {
       answer: "Has: the circuit\'s validation (one polarity, cell, finger width and length; a passive\'s cell, width and length: `_unit` and `_check_group`, ic/ledare/circuit/validate.py), the rows, and a row of resistors\' strips and a capacitor\'s plates of one size (passives.py)"
     }
     check {
-      answer: "Has: the validation and \"unit devices\" (minimal): every finger, strip or plate of one size, and a strip\'s heads of the same cuts and its well alike"
+      answer: "Has: the validation and \"unit devices\" (minimal): every finger, strip or plate of one size, and a strip\'s heads of the same cuts; the well under them, MP.13\'s \"same well\""
       refs { check: "matching" }
     }
     outcome { answer: "Has: Monte Carlo" }
@@ -1794,10 +1794,12 @@ rules {
   source: "37_Matched_pair_layout_guidelines_97.csv:15:MP.13"
   words: "\"Same well (either both Nwell or both Pwell) underneath\""
   parts {
-    intent { answer: "Has: groups" }
-    technique { answer: "Has: one polarity per group" }
+    intent { answer: "Has: groups, at every preset (`SameWell`)" }
+    technique {
+      answer: "Has in part: one polarity per group; a PMOS group\'s rows in one frame, which share its n-well; the resistors\' strips in none, as passives.py draws no well under them. Rows in frames apart: No, nothing joins frames\' wells, which the author\'s placement decides, and the check catches frames placed apart"
+    }
     check {
-      answer: "Has: the validation\'s one polarity; of a group of resistors, inside \"unit devices\", an n-well under every strip or under none, none across an edge, not as a rule of its own, which would need an intent of its own (framework_feedback.md, \"MP.13 is no rule of its own\"). Plates: doesn\'t apply, a MIM\'s plates being metal, over no well of their own"
+      answer: "Has: \"same well\" (minimal), every finger\'s channel and strip\'s body of every member in one connected n-well, the n-well shapes that overlap or touch, or every one in none, none across an edge, on every PDK. Plates: doesn\'t apply, a MIM\'s plates being metal, with no well of their own. A p-well isolated in a deep n-well, which Ledare doesn\'t draw, isn\'t told from the substrate"
       refs { check: "matching" }
     }
     outcome { answer: "Has: the models\' bodies, as drawn" }
@@ -11195,7 +11197,7 @@ rules {
   ledger_case {
     key: "drm_05_3.rst:14:prose"
     name: "unchecked_geometry"
-    not_yet: "G19"
+    has_check: "mos_capacitor_area"
   }
 }
 rules {
@@ -14303,9 +14305,9 @@ rules {
       answer: "Has: a MOSFET as a capacitor is a block\'s choice; no class of MOS capacitor"
     }
     check {
-      answer: "G19: a MOSFET wired as a capacitor, its drain, source and body on one net, above a gate area of Ledare\'s. Antenna: Has, the deck (`antenna`)"
+      answer: "Has: `mos_capacitor_area`, the gate area of a block\'s MOSFETs wired as capacitors, together, against Ledare\'s rough estimate, 10000 um^2, from a gate oxide\'s defect density and a yield loss of Ledare\'s (G19). Antenna: Has, the deck (`antenna`)"
+      refs { check: "mos_capacitor_area" }
       refs { check: "antenna" }
-      later_steps: "G19"
     }
     outcome {
       answer: "No: yield, as the legend\'s, the oxide\'s random defects"

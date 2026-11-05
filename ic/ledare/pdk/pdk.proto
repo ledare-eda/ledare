@@ -353,6 +353,15 @@ message LayoutRules {
   // one (GF180MCU's NDMY). Large areas without diffusion, such as arrays of
   // capacitors, break rules that fill would otherwise meet.
   string fill_exclusion = 9;
+  // The percent by which G13 widens a least-width metal line where the
+  // finished cell has room (Tech.relaxed_width): Ledare's reading of a
+  // figure that the PDK recommends, as the low end of a recommended
+  // range. Unset where the PDK recommends none, and then G13 draws
+  // nothing.
+  optional int32 relaxed_line_width_percent = 10;
+  // What `relaxed_line_width_percent` reads, in the PDK's documents, as
+  // the sign-off names it: "Ledare's reading of <this>". Given with it.
+  string relaxed_line_width_source = 11;
 }
 
 // A layer, under Ledare's name for it. Layouts use the same names on every
@@ -408,6 +417,12 @@ message Cut {
   // 0 where the PDK has no such rule.
   int64 array_space_nm = 6;
   int32 array_cuts = 7;
+  // The conductors among those that the cut joins on which the PDK's
+  // end-pad guideline asks for a pad wider than a narrow line at the
+  // cut's end, as GF180MCU's DMF.5 does for poly at a contact and for
+  // both metals at a via, and which G13 pads where room allows. Empty
+  // where it asks for none.
+  repeated string end_pad_layers = 8;
 }
 
 // Rules between the shapes of two layers. A rule sets only the fields it

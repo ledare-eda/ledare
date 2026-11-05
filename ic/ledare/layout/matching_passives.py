@@ -6,11 +6,13 @@ transistors measure fingers; the rules that read the units' places alone
 and the metal over them) are matching_measures.py's, as for fingers.
 
 * unit devices: every unit of every member drawn one size, W x L, as
-  drawn; and every strip with as many cuts in each head, and an n-well
-  under every strip or under none, none across a well's edge, so that the
-  heads' resistance and the well under them, which a matched-pair
-  guideline may ask to be one, are alike;
+  drawn; and every strip with as many cuts in each head, so that the
+  heads' resistance is alike;
 * gate direction: every strip's current runs one way;
+* same well: one connected n-well under every strip or none under any,
+  none across a well's edge, as GF180MCU's MP.13 asks of matched pairs,
+  measured as a finger's channel is (matching_measures.py's
+  `same_well`);
 * current direction: every member has the same fraction of its strips
   with its terminal a below (on the left, for a strip along x), a
   schematic naming, as a transistor's source is;
@@ -32,9 +34,10 @@ the group by saying why (`MatchingRule.inapplicable`): the same diffusion
 lengths and well edges, BSIM4's stress and well proximity of a channel,
 of a strip of the gate's conductor, by its layout's head layer, or of a
 plate; and, of a plate, the gate and current directions, as it carries
-no current along it, and no MIM above, as its members are MIMs. A group
-of strips of another conductor that asks for the first two isn't
-checked (`unmeasured`), as no rule measures them on a strip.
+no current along it, the same well, as it is metal, with no well of its
+own, and no MIM above, as its members are MIMs. A group of strips of
+another conductor that asks for the first two isn't checked
+(`unmeasured`), as no rule measures them on a strip.
 """
 
 from __future__ import annotations
@@ -49,6 +52,7 @@ from ic.ledare.layout.matching_measures import (
     METALS,
     NO_MIM,
     NON_MINIMUM,
+    SAME_WELL,
     WORDS,
     Least,
     Measured,
@@ -66,6 +70,7 @@ from ic.ledare.layout.matching_measures import (
     no_mim,
     of_units,
     same_metal,
+    same_well,
     um,
     unrelated_metal,
 )
@@ -107,6 +112,7 @@ INAPPLICABLE: dict[Kind, dict[str, str]] = {
         "current direction": (
             "a capacitor's current crosses its dielectric, the same way in every plate"
         ),
+        "same well": "a MIM's plates are metal, with no well of their own",
         "same diffusion lengths": (
             "a plate has no diffusion beside a gate, whose stress the rule "
             "weighs as BSIM4's SA and SB do"
@@ -120,14 +126,6 @@ INAPPLICABLE: dict[Kind, dict[str, str]] = {
             "the guideline keeps circuitry from under"
         ),
     },
-}
-
-
-# How unit devices' detail says where a strip is against the n-wells.
-_WELLS = {
-    "in": "in an n-well",
-    "out": "in no n-well",
-    "across": "across an n-well's edge",
 }
 
 
@@ -166,18 +164,16 @@ def inapplicable(kind: Kind, rule: str) -> matching_report_pb2.MatchingRule | No
 
 
 def unit_devices(kind: Kind, members: Members) -> matching_report_pb2.MatchingRule:
-    """Every unit one size, W x L as drawn; a strip's heads with the same
-    cuts, and the same well under every strip."""
+    """Every unit one size, W x L as drawn, and a strip's heads with the
+    same cuts."""
     noun = WORDS[kind].unit
     sizes: dict[tuple[int, int], dict[str, int]] = defaultdict(lambda: defaultdict(int))
     heads: dict[tuple[int, ...], dict[str, int]] = defaultdict(lambda: defaultdict(int))
-    wells: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
     for name, units in members:
         for u in units:
             sizes[(u.width, u.length)][name] += 1
             if kind == "resistor":
                 heads[tuple(sorted(u.contacts))][name] += 1
-                wells[u.well][name] += 1
     value = max(
         (
             max(abs(a[0] - b[0]), abs(a[1] - b[1]))
@@ -208,19 +204,7 @@ def unit_devices(kind: Kind, members: Members) -> matching_report_pb2.MatchingRu
         alike.append(
             f"heads of {len(heads)} kinds, by their cuts: {'; '.join(described)}"
         )
-    if len(wells) == 1 and "across" not in wells:
-        ((well, _),) = wells.items()
-        alike.append(_WELLS[well])
-    elif wells:
-        alike.append(
-            "; ".join(f"{_WELLS[w]}: {_counted(c)}" for w, c in sorted(wells.items()))
-        )
-    passed = (
-        len(sizes) == 1
-        and len(heads) <= 1
-        and len(wells) <= 1
-        and "across" not in wells
-    )
+    passed = len(sizes) == 1 and len(heads) <= 1
     return make_rule("unit devices", value / 1000, 0, "um", passed, ", ".join(alike))
 
 
@@ -454,6 +438,11 @@ def measure(
             )
         elif rule == "distance":
             out[rule] = distance(members, words)
+        elif rule == SAME_WELL:
+            out[rule] = same_well(
+                [(m.name, [(u.well, u.region) for u in m.units]) for m in members],
+                words,
+            )
         elif rule == "current direction":
             out[rule] = current_direction(units)
         elif rule == "interdigitation":

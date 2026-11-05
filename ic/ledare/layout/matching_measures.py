@@ -20,7 +20,7 @@ from ic.ledare.layout import fingers as fingers_lib
 from ic.ledare.layout import matching_report_pb2, passive_units
 from ic.ledare.layout.cell import Cell, Nets, Shape
 from ic.ledare.layout.fingers import Finger
-from ic.ledare.layout.geometry import Rect, union_area
+from ic.ledare.layout.geometry import Rect, Within, union_area
 from ic.ledare.layout.matching_rules import in_words, natural, three_digits
 from ic.ledare.pdk import pdk_pb2, signoff_pb2
 from ic.ledare.pdk.pdk import Pdk
@@ -67,6 +67,14 @@ NO_MIM = "no MIM above"
 
 # GF180MCU's MP.9, the rule of `NON_MINIMUM_SIZE`.
 NON_MINIMUM = "non-minimum size"
+
+# GF180MCU's MP.13, the rule of `SAME_WELL`.
+SAME_WELL = "same well"
+
+# Where a unit lies against the n-wells (`Finger.well`, `Unit.well`), with
+# the connected n-well that holds it, where one does (`Finger.region`,
+# `Unit.region`).
+Lying = tuple[Within, int | None]
 
 
 @dataclass(frozen=True)
@@ -310,6 +318,53 @@ def gate_direction(
     ]
     detail = f"{words.runs_plural} {'; '.join(described)}"
     return make_rule("gate direction", fewer, 0, "", False, detail)
+
+
+def same_well(
+    wells: Sequence[tuple[str, Sequence[Lying]]], words: Words = WORDS["mosfet"]
+) -> matching_report_pb2.MatchingRule:
+    """Every unit in one connected n-well, or every one in none, none
+    across a well's edge, by where each member's units lie, a finger's
+    channel or a strip's body; its value the number of units that don't
+    lie where most of the group's do: in another n-well than the commonest,
+    out of every well, or across an edge."""
+    counts: dict[Lying, dict[str, int]] = defaultdict(lambda: defaultdict(int))
+    for name, lying in wells:
+        for where in lying:
+            counts[where][name] += 1
+
+    def size(key: Lying) -> int:
+        return sum(counts[key].values())
+
+    def counted(key: Lying) -> str:
+        return in_words([f"{n} of {name}" for name, n in counts[key].items()])
+
+    if len(counts) == 1 and ("across", None) not in counts:
+        ((where, _),) = counts
+        held = "in one n-well" if where == "in" else "in no n-well"
+        return make_rule(SAME_WELL, 0, 0, "", True, f"every {words.unit} {held}")
+    total = sum(size(key) for key in counts)
+    most = max((size(key) for key in counts if key[0] != "across"), default=0)
+    held = sorted(
+        (key for key in counts if key[0] == "in"), key=lambda k: (-size(k), k[1])
+    )
+    described = []
+    if len(held) == 1:
+        described.append(f"in an n-well: {counted(held[0])}")
+    elif held:
+        parts = [
+            f"{size(key)} in {'one' if k == 0 else 'another'} ({counted(key)})"
+            for k, key in enumerate(held)
+        ]
+        described.append(f"in {len(held)} n-wells: {', '.join(parts)}")
+    for key, label in (
+        (("out", None), "in no n-well"),
+        (("across", None), "across an n-well's edge"),
+    ):
+        if key in counts:
+            described.append(f"{label}: {counted(key)}")
+    detail = f"{words.unit}s {'; '.join(described)}"
+    return make_rule(SAME_WELL, total - most, 0, "", False, detail)
 
 
 def distance(
@@ -858,6 +913,10 @@ def measure(
             )
         elif rule == "distance":
             out[rule] = distance(members)
+        elif rule == SAME_WELL:
+            out[rule] = same_well(
+                [(m.name, [(f.well, f.region) for f in m.fingers]) for m in members]
+            )
         elif rule == "current direction":
             out[rule] = _current_direction(members)
         elif rule == "interdigitation":

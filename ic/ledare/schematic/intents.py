@@ -326,6 +326,18 @@ class NonMinimumSize(GroupIntent):
 
 
 @dataclass(frozen=True)
+class SameWell(GroupIntent):
+    """Require every finger's channel and every resistor strip's body of
+    every member in one connected n-well, or every one in none, none
+    across a well's edge, in the drawn layout: GF180MCU's MP.13, "Matched
+    pair devices shall have same well (either both Nwell or both Pwell)
+    underneath", read as one well of whichever kind, held on every PDK.
+    It doesn't apply to a capacitor's plates. Every preset asks for it."""
+
+    geometry = circuit_pb2.MatchGroup.SAME_WELL
+
+
+@dataclass(frozen=True)
 class WiringDropMatch(GroupIntent):
     """Match wiring drops on shared nets at the Spec's operating point."""
 
@@ -339,10 +351,13 @@ class EqualCouplingPerUnit(GroupIntent):
     electrical = circuit_pb2.MatchGroup.EQUAL_COUPLING_PER_UNIT
 
 
+# The geometric declarations, each preset's the first of them: minimal's
+# four, moderate's eleven, precise's sixteen.
 _GEOMETRY: tuple[type[GroupIntent], ...] = (
     UnitDevices,
     GateDirection,
     Proximity,
+    SameWell,
     CurrentDirection,
     Interdigitation,
     EndDummies,
@@ -382,8 +397,9 @@ def minimal_match(
     *,
     electrical: Sequence[WiringDropMatch | EqualCouplingPerUnit] = (),
 ) -> tuple[Intent, ...]:
-    """Unit devices, gate direction and proximity; no electrical checks by default."""
-    return _match(members, 3, electrical, "minimal_match")
+    """Unit devices, gate direction, proximity and the same well; no
+    electrical checks by default."""
+    return _match(members, 4, electrical, "minimal_match")
 
 
 def moderate_match(
@@ -392,7 +408,7 @@ def moderate_match(
     electrical: Sequence[WiringDropMatch | EqualCouplingPerUnit] = (WiringDropMatch(),),
 ) -> tuple[Intent, ...]:
     """Moderate geometric matching and wiring drops, or the electrical override."""
-    return _match(members, 10, electrical, "moderate_match")
+    return _match(members, 11, electrical, "moderate_match")
 
 
 def precise_match(
@@ -404,7 +420,7 @@ def precise_match(
     ),
 ) -> tuple[Intent, ...]:
     """Precise geometry, wiring drops and per-unit coupling, unless overridden."""
-    return _match(members, 15, electrical, "precise_match")
+    return _match(members, 16, electrical, "precise_match")
 
 
 @dataclass(frozen=True)
