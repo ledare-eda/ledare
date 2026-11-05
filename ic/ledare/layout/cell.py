@@ -249,6 +249,16 @@ class Cell:
                     shape.transformed(instance.transform),
                 )
 
+    def walk(self, path: str = "") -> Iterator[tuple[str, Cell]]:
+        """This cell, at `path`, and the cells placed in it, at every level,
+        each with its path, as `flat` names it ("X1/X3" two levels down),
+        depth first, in the order they were placed."""
+        yield path, self
+        for instance in self.instances:
+            yield from instance.cell.walk(
+                f"{path}/{instance.name}" if path else instance.name
+            )
+
     def proto(self) -> cell_pb2.Cell:
         """The cell as data, without the cells it places."""
         cell = cell_pb2.Cell(name=self.name)

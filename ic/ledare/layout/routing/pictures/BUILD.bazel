@@ -921,6 +921,7 @@ py_test(
         "//ic/ledare/layout",
         "//ic/ledare/layout:cells",
         "//ic/ledare/layout:matching",
+        "//ic/ledare/layout:matching_measures",
         "//ic/ledare/layout:techniques",
         "//ic/ledare/layout/routing",
         "//ic/ledare/layout/signoff:tap_distance_testing",

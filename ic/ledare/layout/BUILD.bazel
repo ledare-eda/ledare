@@ -1004,6 +1004,31 @@ py_library(
     ],
 )
 
+# The strips of a PDK's resistors and the plates of its MIM capacitors
+# among a cell's shapes, which the electromigration check and the matching
+# test both read.
+py_library(
+    name = "passive_shapes",
+    srcs = ["passive_shapes.py"],
+    deps = [
+        ":cells",
+        "//ic/ledare/pdk:pdk_py_pb2",
+    ],
+)
+
+# The units of a cell's PDK resistors and MIM capacitors, each of a device,
+# for the checks of matching.
+py_library(
+    name = "passive_units",
+    srcs = ["passive_units.py"],
+    deps = [
+        ":cells",
+        ":passive_shapes",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/pdk:pdk_py_pb2",
+    ],
+)
+
 # Where a block's fingers are, before layout from its drawn cell and after
 # it from the extraction, for simulations under a gradient.
 py_library(
@@ -1023,9 +1048,43 @@ py_library(
     ],
 )
 
-# How well a cell's transistors match, by the rules of its matched groups'
-# levels, measured from their fingers; the program of blocks' matching
-# report actions (`<block>_<pdk>_matching_report`).
+# The matching check's measures: its tolerances, a cell as its rules see
+# it, and the rules of a group of transistors, with those that read a
+# group's places alone.
+py_library(
+    name = "matching_measures",
+    srcs = ["matching_measures.py"],
+    deps = [
+        ":cells",
+        ":fingers",
+        ":matching_report_py_pb2",
+        ":matching_rules",
+        ":passive_units",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:pdk_py_pb2",
+        "//ic/ledare/pdk:signoff_py_pb2",
+    ],
+)
+
+# The matching check's rules as they hold groups of resistors and of
+# capacitors, measured from their strips and plates.
+py_library(
+    name = "matching_passives",
+    srcs = ["matching_passives.py"],
+    deps = [
+        ":matching_measures",
+        ":matching_report_py_pb2",
+        ":matching_rules",
+        ":passive_units",
+        "//ic/ledare/circuit:circuit_py_pb2",
+    ],
+)
+
+# How well a cell's transistors, resistors and capacitors match, by the
+# rules of its matched groups' levels, measured from their fingers, strips
+# and plates; the program of blocks' matching report actions
+# (`<block>_<pdk>_matching_report`).
 py_library(
     name = "matching",
     srcs = ["matching.py"],
@@ -1034,8 +1093,11 @@ py_library(
         ":cells",
         ":fingers",
         ":layout",
+        ":matching_measures",
+        ":matching_passives",
         ":matching_report_py_pb2",
         ":matching_rules",
+        ":passive_units",
         "//ic/ledare:arguments",
         "//ic/ledare:child",
         "//ic/ledare:parameters",
@@ -1062,6 +1124,7 @@ py_test(
         ":fingers",
         ":layout",
         ":matching",
+        ":matching_measures",
         ":matching_reading",
         ":matching_rules",
         ":reading",
@@ -1079,6 +1142,31 @@ py_test(
         "//ic/ledare/pdk:sky130A_descriptor",
         "//ic/ledare/pdk:sky130A_signoff",
         "//ic/ledare/schematic",
+    ],
+)
+
+# Each rule of matching on groups of resistors and of capacitors, drawn
+# with shapes, meeting it and falling short of it.
+py_test(
+    name = "matching_passives_test",
+    size = "small",
+    srcs = ["matching_passives_test.py"],
+    deps = [
+        ":cells",
+        ":matching",
+        ":matching_measures",
+        ":matching_reading",
+        ":verification_py_pb2",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:gf180mcuD_signoff",
+        "//ic/ledare/pdk:pdk_py_pb2",
+        "//ic/ledare/pdk:signoff",
+        "//ic/ledare/pdk:sky130A_descriptor",
+        "//ic/ledare/pdk:sky130A_estimated_matched_sizes",
+        "//ic/ledare/pdk:sky130A_signoff",
+        "//ic/ledare/schematic",
+        "//ic/ledare/schematic:parts",
     ],
 )
 
@@ -1110,6 +1198,37 @@ py_library(
         "//ic/ledare/schematic",
         "//ic/ledare/schematic:parts",
         "@rules_python//python/runfiles",
+    ],
+)
+
+# What makes a resistor body a strip and a top plate a plate.
+py_test(
+    name = "passive_shapes_test",
+    size = "small",
+    srcs = ["passive_shapes_test.py"],
+    deps = [
+        ":cells",
+        ":passive_shapes",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+    ],
+)
+
+# Recognises the strips and plates of resistors and capacitors drawn as
+# Layout draws them on each PDK, and drawn with shapes.
+py_test(
+    name = "passive_units_test",
+    size = "small",
+    srcs = ["passive_units_test.py"],
+    deps = [
+        ":cells",
+        ":layout",
+        ":passive_units",
+        "//ic/ledare:units",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
+        "//ic/ledare/schematic",
     ],
 )
 

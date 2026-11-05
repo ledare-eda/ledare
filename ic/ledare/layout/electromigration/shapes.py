@@ -13,6 +13,7 @@ from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 
 from ic.ledare.circuit import circuit_pb2
+from ic.ledare.layout import passive_shapes
 from ic.ledare.layout.cell import Cell, Nets, Shape
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.tech import Tech
@@ -101,7 +102,7 @@ class Flat:
         the check doesn't know."""
         external = [
             f"{path} ({placed.name})" if path else placed.name
-            for path, placed in cells(cell)
+            for path, placed in cell.walk()
             if placed.external is not None
         ]
         if external:
@@ -165,7 +166,8 @@ class Face:
 
 def plates(shapes: Sequence[Shape], tech: Tech) -> list[tuple[Face, Face]]:
     """Where the current of each MIM capacitor of `shapes` enters its
-    plates (`Face`), a top plate's and its bottom plate's: each top plate,
+    plates (`Face`), a top plate's and its bottom plate's, as
+    ic/ledare/layout/passive_shapes.py recognises them: each top plate,
     a shape with a net on the layer of a capacitor's top plate in the PDK's
     layout rules, over its own area, its key its shape's index; and its
     bottom plate, the shapes of a net on the bottom plate's layer that the
@@ -176,42 +178,20 @@ def plates(shapes: Sequence[Shape], tech: Tech) -> list[tuple[Face, Face]]:
     each its current in under its own top plates. Raises
     ElectromigrationError for a top plate over no bottom plate, or over
     bottom plates of two nets."""
-    found: list[tuple[Face, Face]] = []
-    kinds = {(c.plate, c.bottom) for c in tech.rules.capacitors}
-    for plate_layer, bottom_layer in sorted(kinds):
-        bottoms = Index()
-        for k, shape in enumerate(shapes):
-            if shape.layer == bottom_layer and shape.net:
-                bottoms.add(k, shape.rect)
-        for k, shape in enumerate(shapes):
-            if shape.layer != plate_layer or not shape.net:
-                continue
-            under = [
-                j
-                for j in bottoms.near(shape.rect)
-                if shapes[j].rect.overlaps(shape.rect)
-            ]
-            nets = {shapes[j].net for j in under}
-            if len(nets) != 1:
-                raise ElectromigrationError(
-                    f"the capacitor's top plate of {shape.net} at {shape.rect} is "
-                    f"over {' and '.join(sorted(nets)) or 'no'} {bottom_layer} of "
-                    "a net, its bottom plate, not one"
-                )
-            found.append(
-                (
-                    Face(k, k, plate_layer, shape.rect),
-                    Face(len(shapes) + k, under[0], bottom_layer, shape.rect),
-                )
-            )
-    return found
-
-
-def cells(cell: Cell, path: str = "") -> Iterator[tuple[str, Cell]]:
-    """`cell` and the cells placed in it, at every level, each with its
-    path, as `Cell.flat` names it."""
-    yield path, cell
-    for instance in cell.instances:
-        yield from cells(
-            instance.cell, f"{path}/{instance.name}" if path else instance.name
+    found, problems = passive_shapes.plates(shapes, tech.rules)
+    if problems:
+        k, problem = problems[0]
+        shape = shapes[k]
+        raise ElectromigrationError(
+            f"the capacitor's top plate of {shape.net} at {shape.rect} is {problem}"
         )
+    faces: list[tuple[Face, Face]] = []
+    for plate in found:
+        top, bottom = shapes[plate.top], shapes[plate.bottoms[0]]
+        faces.append(
+            (
+                Face(plate.top, plate.top, top.layer, top.rect),
+                Face(len(shapes) + plate.top, plate.bottoms[0], bottom.layer, top.rect),
+            )
+        )
+    return faces

@@ -518,7 +518,39 @@ class PartsTest(unittest.TestCase):
             self.assertEqual((shapes[body].layer, shapes[body].net), ("resistor", ""))
         del shapes[strips[0][0]]
         with self.assertRaisesRegex(
-            ElectromigrationError, r"the resistor body at .* has 1 heads, not two"
+            ElectromigrationError,
+            r"the resistor body at .*: heads on (upper|lower) end, not on two "
+            "opposite ends",
+        ):
+            _strips(shapes, TECH)
+
+    def test_a_head_that_overlaps_into_its_body(self) -> None:
+        """A head that reaches into its strip's body, past its end, is its
+        head, as passive_shapes.py recognises it for the matching test too,
+        where the check once took only heads that touched without
+        overlapping."""
+        shapes = [
+            Shape("resistor", Rect(0, 0, 1000, 5000)),
+            Shape("poly", Rect(0, -1000, 1000, 200), "b"),
+            Shape("poly", Rect(0, 4800, 1000, 6000), "a"),
+        ]
+        self.assertEqual(_strips(shapes, TECH), [(1, 2, 0)])
+
+    def test_several_heads_of_one_net_on_an_end(self) -> None:
+        """Shapes of one net on an end are its head together, where the
+        check once raised for a body without exactly two heads: the
+        strip's head there is the lowest of them by index, through which
+        its region is the one that they share."""
+        shapes = [
+            Shape("resistor", Rect(0, 0, 1000, 5000)),
+            Shape("poly", Rect(0, 5000, 1000, 6000), "a"),
+            Shape("poly", Rect(500, -1000, 1000, 0), "b"),
+            Shape("poly", Rect(0, -1000, 500, 0), "b"),
+        ]
+        self.assertEqual(_strips(shapes, TECH), [(1, 2, 0)])
+        shapes[3] = Shape("poly", Rect(0, -1000, 500, 0), "c")
+        with self.assertRaisesRegex(
+            ElectromigrationError, "heads of b and c on its lower end"
         ):
             _strips(shapes, TECH)
 

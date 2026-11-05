@@ -155,9 +155,9 @@ def _reports() -> table.Reports:
                     rules=[verification_pb2.MatchingRule(rule="dummies", passed=True)],
                 ),
                 verification_pb2.MatchingGroup(
-                    name="R1/R2",
+                    name="X1/X2",
                     level="moderate",
-                    unchecked="its members are resistors",
+                    unchecked="its members are instances",
                 ),
             ],
         ),
@@ -452,7 +452,7 @@ class LinesTest(unittest.TestCase):
         )
         self.assertEqual(
             found["Matching"].result,
-            f"Every rule met. `R1/R2` not checked: its members are resistors. {_SIZES}",
+            f"Every rule met. `X1/X2` not checked: its members are instances. {_SIZES}",
         )
         self.assertEqual(
             found["Drops"].by,
@@ -715,7 +715,7 @@ class LinesTest(unittest.TestCase):
             matching, table.Listed((), (), _UNFINISHING), omissions
         )
         self.assertEqual(found.status, table.OK)
-        self.assertIn("MP.3, MP.7 and MP.8 state no threshold", found.result)
+        self.assertIn("MP.3, MP.4, MP.7 and MP.8 state no threshold", found.result)
         self.assertNotIn("MP.9", found.result)
         self.assertIn("MP.10 is held in part", found.result)
         self.assertNotIn("Non-minimum size", found.result)
@@ -802,12 +802,12 @@ class LinesTest(unittest.TestCase):
         short in its cell, as that block's own test checks."""
         reports = _reports()
         assert reports.matching is not None
-        reports.matching.groups[0].unchecked = "its members are resistors"
+        reports.matching.groups[0].unchecked = "its members are instances"
         del reports.matching.groups[0].rules[:]
         reports.matching.groups.add(
             name="X1:M1/M2",
             level="precise",
-            unchecked="its members are resistors",
+            unchecked="its members are instances",
             rules=[
                 verification_pb2.MatchingRule(rule="dummies", passed=False, inner=True)
             ],
@@ -855,8 +855,8 @@ class LinesTest(unittest.TestCase):
         )
         self.assertEqual(
             found["Matching"].result,
-            "Every other rule met. Accepts `M1/M2: dummies`: no room. `R1/R2` not "
-            f"checked: its members are resistors. {_SIZES}",
+            "Every other rule met. Accepts `M1/M2: dummies`: no room. `X1/X2` not "
+            f"checked: its members are instances. {_SIZES}",
         )
         self.assertIn(
             "Worst 1.1 of 1.95 V, `M3: V_DS` and `M4: V_DS`. Accepts `M3: V_DS` and "
@@ -999,9 +999,10 @@ class LinesTest(unittest.TestCase):
 
     def test_what_nothing_could_check_in_the_block(self) -> None:
         """Unsupported, listed, where Ledare can't check it yet in what the
-        block has: a matched group of resistors, which neither the matching
-        nor the symmetry test checks, nor the drops; and a hazard that the
-        PDK's descriptor, Ledare's, doesn't answer. Unlisted where the PDK
+        block has: a matched group of instances, which the matching test
+        doesn't check; one of resistors, which the symmetry test doesn't
+        compare, nor the drops; and a hazard that the PDK's descriptor,
+        Ledare's, doesn't answer. Unlisted where the PDK
         doesn't support checking it: a hazard that the PDK answers
         unchecked; a line checked in part, where no source gives a figure
         for anything that it measured. DRC's, LVS's and the spec's lines are
@@ -1009,11 +1010,11 @@ class LinesTest(unittest.TestCase):
         answers = signoff_lib.load(pdk_lib.load("sky130A"))
         answers.ClearField("aging")
         reports = _reports()
-        resistors = verification_pb2.MatchingGroup(
-            name="R1/R2", level="moderate", unchecked="its members are resistors"
+        instances = verification_pb2.MatchingGroup(
+            name="X1/X2", level="moderate", unchecked="its members are instances"
         )
         reports.matching = verification_pb2.MatchingReport(
-            cell="toy", pdk="sky130A", groups=[resistors]
+            cell="toy", pdk="sky130A", groups=[instances]
         )
         reports.symmetry = verification_pb2.SymmetryReport(
             cell="toy",
@@ -1090,7 +1091,7 @@ class LinesTest(unittest.TestCase):
         )
         self.assertEqual(
             found["Matching"].result,
-            "No group checked. `R1/R2` not checked: its members are resistors",
+            "No group checked. `X1/X2` not checked: its members are instances",
         )
         self.assertEqual(
             found["Symmetry"].result,

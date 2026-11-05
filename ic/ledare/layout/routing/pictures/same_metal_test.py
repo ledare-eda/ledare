@@ -17,7 +17,7 @@ from dataclasses import replace
 
 from ic.ledare import units
 from ic.ledare.layout import layout as layout_lib
-from ic.ledare.layout import matching, techniques
+from ic.ledare.layout import matching, matching_measures, techniques
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout, LayoutError, NativeRows, row, tap
@@ -255,8 +255,8 @@ class LoweringTest(unittest.TestCase):
 
 class MatchingTest(unittest.TestCase):
     def test_what_the_statement_counts_is_what_the_matching_test_reads(self) -> None:
-        self.assertEqual(techniques.COVERING, matching.METALS)
-        self.assertEqual(techniques.EQUAL_METAL, matching.METAL)
+        self.assertEqual(techniques.COVERING, matching_measures.METALS)
+        self.assertEqual(techniques.EQUAL_METAL, matching_measures.METAL)
 
     def test_the_drawn_cell_meets_the_matching_tests_same_metal(self) -> None:
         # Without the statement, T over one of M2's gates fails the same
@@ -508,13 +508,13 @@ class EqualTest(unittest.TestCase):
         )
         # The matching test's own measure agrees, and fails the plain one.
         for layout, held in ((plain, False), (equal, True)):
-            measured = matching._Measured(layout.cell, layout.schematic.package)
+            measured = matching_measures.Measured(layout.cell, layout.schematic.package)
             members = [
-                matching._Member(m, measured.by_device[("", m)], frozenset())
+                matching_measures.Member(m, measured.by_device[("", m)], frozenset())
                 for m in ("M1", "M2")
             ]
-            rule, _ = matching._same_metal(
-                members, matching._metal_over(members, measured)
+            rule, _ = matching_measures.same_metal(
+                members, matching_measures.metal_over(members, measured)
             )
             self.assertEqual(rule.passed, held)
 

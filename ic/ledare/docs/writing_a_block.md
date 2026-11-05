@@ -2089,8 +2089,9 @@ Unchecked where the block leaves it unchecked, as it
 could change: its BUILD.bazel's `unchecked` names it, its `unsimulated`
 leaves out some of its spec's tests (the Spec line), or it has no spec or
 no layout; and Unsupported where Ledare can't check it yet in what
-the block has: a matched group of resistors, capacitors or instances,
-which it has no rules for yet, say, as
+the block has: a matched group of instances, which the matching test has
+no rules for yet, or of resistors or capacitors, which the symmetry test
+and the drops compare none of, say, as
 [layout_coverage.md](layout_coverage.md) lists. What the PDK doesn't
 support checking in what the block has isn't listed: a hazard that the
 PDK answers unchecked, unless Ledare estimates it, and a check where no

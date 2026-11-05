@@ -35,7 +35,7 @@ from __future__ import annotations
 
 import math
 from collections import defaultdict
-from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
@@ -166,7 +166,7 @@ def fingers(cell: Cell, package: circuit_pb2.Package) -> list[Finger]:
         by_path[path].append(shape)
     found: list[Finger] = []
     problems: list[str] = []
-    for path, placed in _cells(cell):
+    for path, placed in cell.walk():
         if placed.external is not None:
             continue
         module = modules.get(placed.name)
@@ -254,16 +254,6 @@ def channels(
             found.append((recognised[0], channel))
     found.sort(key=lambda f: (f[1].y0, f[1].x0, f[0]))
     return found
-
-
-def _cells(cell: Cell, path: str = "") -> Iterator[tuple[str, Cell]]:
-    """`cell` and the cells placed in it, each with its path, as `Cell.flat`
-    names it."""
-    yield path, cell
-    for instance in cell.instances:
-        yield from _cells(
-            instance.cell, f"{path}/{instance.name}" if path else instance.name
-        )
 
 
 def _finger(

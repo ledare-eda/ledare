@@ -21,14 +21,13 @@ import numpy as np
 import numpy.typing as npt
 
 from ic.ledare.circuit import circuit_pb2
-from ic.ledare.layout import fingers, names
+from ic.ledare.layout import fingers, names, passive_shapes
 from ic.ledare.layout.cell import Cell, Shape
 from ic.ledare.layout.electromigration.shapes import (
     ElectromigrationError,
     Face,
     Flat,
     Index,
-    cells,
     plates,
     regions,
 )
@@ -306,7 +305,7 @@ def inlets_of(flat: Flat, package: circuit_pb2.Package, tech: Tech) -> Inlets:
     # their flat names.
     placed = {
         path: modules[cell.name].netlist.devices
-        for path, cell in cells(flat.hierarchy)
+        for path, cell in flat.hierarchy.walk()
         if cell.name in modules
     }
     kinds = {
@@ -478,27 +477,16 @@ def entering(
 
 
 def _strips(shapes: Sequence[Shape], tech: Tech) -> list[tuple[int, int, int]]:
-    """Each resistor strip of `shapes`, the PDK's resistor cells' bodies:
-    the indices of its two heads, the shapes with a net that its body
-    touches at its ends, and of its body."""
-    layouts = tech.rules.resistors
-    bodies = {layout.body for layout in layouts}
-    heads = {layout.head for layout in layouts}
-    found = []
-    for k, shape in enumerate(shapes):
-        if shape.layer not in bodies or shape.net:
-            continue
-        ends = [
-            j
-            for j, other in enumerate(shapes)
-            if other.layer in heads
-            and other.net
-            and shape.rect.touches(other.rect)
-            and not shape.rect.overlaps(other.rect)
-        ]
-        if len(ends) != 2:
-            raise ElectromigrationError(
-                f"the resistor body at {shape.rect} has {len(ends)} heads, not two"
-            )
-        found.append((ends[0], ends[1], k))
-    return found
+    """Each resistor strip of `shapes`, the PDK's resistor cells' bodies,
+    as ic/ledare/layout/passive_shapes.py recognises them: the indices of a
+    head at each of its ends, the lower first, and of its body. Raises
+    ElectromigrationError for a body that is no strip."""
+    found, problems = passive_shapes.strips(shapes, tech.rules)
+    if problems:
+        k, problem = problems[0]
+        raise ElectromigrationError(f"the resistor body at {shapes[k].rect}: {problem}")
+    strips: list[tuple[int, int, int]] = []
+    for strip in found:
+        first, second = sorted((strip.start[0], strip.end[0]))
+        strips.append((first, second, strip.body))
+    return strips

@@ -777,9 +777,19 @@ whose code it is. `ledare_block` tells the test which cells blocks' own
 tests draw, and whose code each module is, from every block that the
 block's library depends on. A sweep tells it neither, so a variant that
 places a child at other sizes (the buffer with its second stage wider) is
-measured with every shortfall the parent's, not refused. Groups of
-resistors, capacitors and instances are listed as not checked; their rules
-are to come. The test prints each rule that a group falls short of, with
+measured with every shortfall the parent's, not refused. A group of
+resistors or of MIM capacitors is measured by the same rules, from its
+strips and top plates, which the test recognises in the cell's shapes by
+the layers of the PDK's layouts of them: a strip's current and terminal
+a give its gate and current directions, its two long sides need an
+identical strip beside them for its dummies, as a plate's four sides do,
+and its heads' cuts and its well are part of its unit; a rule that its
+kind can't break, a poly strip's diffusion lengths or a plate's current
+direction, passes, saying why, and the block can't list it. Any group's
+compactness counts another device's strip or plate in its array as it
+counts a finger. Groups of
+instances are listed as not checked; their rules are to come. The test
+prints each rule that a group falls short of, with
 what it measured and the limit, for example
 `//ic/ledare/known_failure_test:mismatched_gf180mcuD_matching`, a pair
 drawn side by side that is to match precisely:

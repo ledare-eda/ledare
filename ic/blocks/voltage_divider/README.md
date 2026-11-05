@@ -322,16 +322,28 @@ chain therefore states its own length, the variant's in `BUILD.bazel`.
 The unit resistors R0 to R2 are a matched group at the moderate level
 (`voltage_divider.py`), as resistors that set a ratio are: the spec
 holds the ratio within 0.1 %. The matching test
-(`:voltage_divider_<pdk>_matching`) lists the group as not checked, as
-its rules are for transistors so far (see "Checks" in
-[layout.md](../../ledare/docs/layout.md#checks)), and the symmetry test
-reports it as not compared, as its parasitic rules are for MOSFETs. By
-moderate's techniques, both layouts draw units of one size, side by side
-in one row, but in the chain's order: the top leg's two units at the
-row's left and the bottom leg's one at its right, so a gradient along
-the row moves the ratio, which the bottom leg's unit between the top
-leg's two would cancel; and nothing beside the row's end units. The
-simulations have no gradients, so the spec can't show it.
+(`:voltage_divider_<pdk>_matching`) measures the group by its strips (see
+"Checks" in [layout.md](../../ledare/docs/layout.md#checks)), and the
+symmetry test reports it as not compared, as its parasitic rules are for
+MOSFETs. By moderate's techniques, both layouts draw units of one size,
+side by side in one row, but in the chain's order: the top leg's two
+units at the row's left and the bottom leg's one at its right, so a
+gradient along the row moves the ratio, which the bottom leg's unit
+between the top leg's two would cancel; and nothing beside the row's end
+units. The simulations have no gradients, so the spec can't show it.
+
+So every target falls short, on both PDKs, of the current direction, as
+the chain turns every other unit over; of the interdigitation, as each
+member is one unit; and of the dummies, at the row's ends. Its units
+fall short of the non-minimum size, a guideline, twice their class's
+least width: 1 µm, poly_high's least, on gf180mcuD, and 0.35 µm on
+sky130A, the one width of SKY130's five of res_high_po that the
+descriptor offers. The block's picture on sky130A falls short of the
+same metal, as out's via on R1's upper head stands over R1's strip on m2
+and m3, 1.66 % of its area, which the lowering does nothing to keep off
+a matched strip (proposals/framework_feedback.md, "The lowering keeps no
+via's pads off a matched strip"). `BUILD.bazel` lists each, with why.
+The rules read the units, not the legs, whose ratio the spec holds.
 
 The spec measures the units' random mismatch: `test_ratio_spread` holds
 the ratio's 3-sigma spread, relative to its target, of 64 Monte Carlo

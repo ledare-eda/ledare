@@ -23,15 +23,19 @@ steps {
 }
 steps {
   id: "G4"
-  work: "Unrelated conductors over and under matched devices: poly and salicided diffusion, and what lies under, for transistor groups; every conductor for resistor and capacitor groups; and every other net's conductor over or under a res_high_po body, matched or not, which rcx.rst asks and neither extraction models"
+  work: "Unrelated conductors over and under matched devices, beyond the other nets' metal over a group's gates, strips and plates that the matching test's no unrelated metal holds (G5): poly and salicided diffusion over or under any group's units; every conductor under them, such as other nets' metal below a capacitor's bottom plates; and every other net's conductor over or under a res_high_po body, matched or not, which rcx.rst asks and neither extraction models"
   owner: "ic/ledare"
   check_built: false
 }
 steps {
   id: "G5"
-  work: "The matching test's rules for resistor and capacitor groups, which it names \"not checked\" today"
+  work: "The matching test's rules for resistor and capacitor groups, which it measures by their strips and plates, but for MP.6's and MP.12's drops and coupling, which are the symmetry test's (G29)"
   owner: "ic/ledare"
-  check_built: false
+  check_built: true
+  built_parts {
+    work: "matching rules for resistor and capacitor groups"
+    mr: "!401"
+  }
 }
 steps {
   id: "G6"
@@ -242,6 +246,12 @@ steps {
 steps {
   id: "G28"
   work: "Guidelines that only a spec's stated limit holds: in the sign-off table's Guidelines part, a line per block for each, OK where its spec states a limit that holds it, and Unchecked where it states none, its result saying so, as the block could state one"
+  owner: "ic/ledare"
+  check_built: false
+}
+steps {
+  id: "G29"
+  work: "The symmetry test's same drops and same coupling for groups of resistors and of capacitors, which it names not compared today: each member's terminals' drops at the typical DC state, held to a fraction of the members' own mismatch, as a transistor group's are to its unit's"
   owner: "ic/ledare"
   check_built: false
 }

@@ -1162,7 +1162,8 @@ def _matching(report: verification_pb2.MatchingReport) -> str:
     """How well the matched groups match: "ok", or how many rules they fall
     short of, over all groups, those of the blocks placed in the layout
     included; "-" if no group's rules are measured; "error" if the layout's
-    fingers couldn't be recognised (`report.error` says why)."""
+    fingers, strips or plates couldn't be recognised (`report.error` says
+    why)."""
     if report.error:
         return "error"
     checked = [group for group in report.groups if not group.unchecked]

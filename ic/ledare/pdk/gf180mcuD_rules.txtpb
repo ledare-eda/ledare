@@ -170,8 +170,8 @@ rules {
       answer: "Has: the block\'s placement; no rule of placement keeps a MIM off a group\'s gates, and the check finds one there"
     }
     check {
-      answer: "Has: the matching test\'s \"no MIM above\", on transistor groups. Resistor and capacitor groups: G5"
-      later_steps: "G5"
+      answer: "Has: the matching test\'s \"no MIM above\", on transistor and resistor groups. A capacitor group\'s: doesn\'t apply, its members being the MIMs that the guideline keeps circuitry from under"
+      refs { check: "matching" }
     }
     outcome {
       answer: "Has in part: the extraction gives the plates\' coupling to the nets below. Of another cause: No, the guideline gives none"
@@ -1273,11 +1273,12 @@ rules {
   parts {
     intent { answer: "Has: groups at precise" }
     technique {
-      answer: "Has in part: `clear` rows and placement, and `same_metal(..., coverage=\"none\")`, which the lowering\'s solve holds, keeping all metal off a transistor group\'s gates (!320). Resistors, capacitors, poly and diffusion: G4"
+      answer: "Has in part: `clear` rows and placement, and `same_metal(..., coverage=\"none\")`, which the lowering\'s solve holds, keeping all metal off a transistor group\'s gates (!320). A strip\'s or a plate\'s metal: nothing keeps it off, which the matching test then holds (proposals/framework_feedback.md, \"The lowering keeps no via\'s pads off a matched strip\"). Poly and diffusion: G4"
       later_steps: "G4"
     }
     check {
-      answer: "Has: the matching test\'s \"no unrelated metal\", over transistor groups\' gates, at most 1 %, a tolerance of Ledare\'s own. Poly, diffusion, what lies under them, resistor and capacitor groups: G4"
+      answer: "Has in part: the matching test\'s \"no unrelated metal\", other nets\' metal over a group\'s gates, strips and plates, at most 1 %, a tolerance of Ledare\'s own. Poly, diffusion and what lies under them: G4"
+      refs { check: "matching" }
       later_steps: "G4"
     }
     outcome {
@@ -1405,12 +1406,11 @@ rules {
   parts {
     intent { answer: "Has: groups" }
     technique {
-      answer: "Has: the circuit\'s validation (one polarity, cell, finger width and length) and the rows. Passives: Has in part, the validation refuses a matched group whose members differ in cell, width or length (`_unit` and `_check_group`, ic/ledare/circuit/validate.py); their drawing: G5"
-      later_steps: "G5"
+      answer: "Has: the circuit\'s validation (one polarity, cell, finger width and length; a passive\'s cell, width and length: `_unit` and `_check_group`, ic/ledare/circuit/validate.py), the rows, and a row of resistors\' strips and a capacitor\'s plates of one size (passives.py)"
     }
     check {
-      answer: "Has: the validation and \"unit devices\" (minimal). Passives: Has in part, the validation; of their drawing, G5"
-      later_steps: "G5"
+      answer: "Has: the validation and \"unit devices\" (minimal): every finger, strip or plate of one size, and a strip\'s heads of the same cuts and its well alike"
+      refs { check: "matching" }
     }
     outcome { answer: "Has: Monte Carlo" }
   }
@@ -1431,8 +1431,8 @@ rules {
       answer: "Has: the schematic\'s finger size, count and multiplier. Passives: unit strips and unit capacitors (layout_coverage.md)"
     }
     check {
-      answer: "Has: \"unit devices\" (minimal). Passives: Has in part, the validation\'s one cell, width and length (as MP.1); of their drawing, G5"
-      later_steps: "G5"
+      answer: "Has: \"unit devices\" (minimal), on fingers, strips and plates"
+      refs { check: "matching" }
     }
     outcome { answer: "Has: Monte Carlo; LVS compares sizes" }
   }
@@ -1451,8 +1451,8 @@ rules {
     intent { answer: "Has: groups" }
     technique { answer: "Has: as MP.2a" }
     check {
-      answer: "Has: \"unit devices\" (minimal). Passives: G5"
-      later_steps: "G5"
+      answer: "Has: \"unit devices\" (minimal), on fingers, strips and plates: a member drawn as units of another size than the others\' falls short"
+      refs { check: "matching" }
     }
     outcome { answer: "Has: Monte Carlo" }
   }
@@ -1471,8 +1471,8 @@ rules {
     intent { answer: "Has: groups" }
     technique { answer: "Has: adjacent places, rows and frames" }
     check {
-      answer: "Has: \"distance\" (minimal, within 20 µm) and \"compactness\" (precise), tolerances of Ledare\'s own, as MP.3 states none. Passives: G5"
-      later_steps: "G5"
+      answer: "Has: \"distance\" (minimal, within 20 µm) and \"compactness\" (precise), tolerances of Ledare\'s own, as MP.3 states none, on fingers, strips and plates"
+      refs { check: "matching" }
     }
     outcome { answer: "Has: gradients, on transistors\' fingers" }
   }
@@ -1493,8 +1493,8 @@ rules {
       answer: "Has: `row(..., dummies=n)`. Resistors and capacitors: real schematic dummies only (layout_coverage.md, \"Dummy resistors\")"
     }
     check {
-      answer: "Has: \"dummies\" (moderate). Passives: G5"
-      later_steps: "G5"
+      answer: "Has: \"dummies\" (moderate): a gate beside every finger; an identical strip beside each long side of every strip, and an identical plate beside each side of every plate, as near as the group\'s widest gap between its own, a reach of Ledare\'s own, as MP.4 states none"
+      refs { check: "matching" }
     }
     outcome {
       answer: "Not yet: their stress, as MP.5. Their etch: No, lithography, which nothing gives a basis to model (estimates.md, \"What it leaves out\")"
@@ -1517,8 +1517,8 @@ rules {
       answer: "Has: rows and frames; the same metal by `same_metal`, which the lowering\'s solve holds, none over a group\'s gates or each member\'s share alike (!320, !324)"
     }
     check {
-      answer: "Has: \"same diffusion lengths\" and \"same metal\" (moderate), \"same well edges\" (precise), to tolerances of Ledare\'s own. Passives: G5"
-      later_steps: "G5"
+      answer: "Has: \"same diffusion lengths\" and \"same metal\" (moderate), \"same well edges\" (precise), to tolerances of Ledare\'s own. Strips and plates: \"same metal\", over them; a channel\'s diffusion lengths and well edges don\'t apply to them"
+      refs { check: "matching" }
     }
     outcome {
       answer: "Not yet: the diffusion\'s stress, each finger\'s SA and SB in the netlists, a proposal of its own (estimates.md, decision 10), with gf180mcuD\'s coefficients Ledare\'s estimate and sky130A\'s the PDK\'s own. Well proximity: No, nothing confirmed to base a number on (estimates.md)"
@@ -1539,9 +1539,9 @@ rules {
     intent { answer: "Has: groups; `ParasiticSymmetry` and a group\'s drops" }
     technique { answer: "Has: pictures reflect wiring" }
     check {
-      answer: "Has in part: the symmetry test\'s mirrored parasitics, drops and coupling, where declared, to tolerances of Ledare\'s own (`left_out`). Widths and lengths: G10. Passives: G5"
+      answer: "Has in part: the symmetry test\'s mirrored parasitics, drops and coupling, where declared, to tolerances of Ledare\'s own (`left_out`); of resistors and capacitors, the mirrored parasitics alone. Widths and lengths: G10. A group of resistors\' or capacitors\' drops and coupling: G29"
       later_steps: "G10"
-      later_steps: "G5"
+      later_steps: "G29"
     }
     outcome {
       answer: "Has: the extraction. Its variation: Not yet, estimates.md\'s wire mismatch (its decision 10)"
@@ -1565,8 +1565,8 @@ rules {
       later_steps: "G11"
     }
     check {
-      answer: "Has: \"gate direction\" (minimal) and \"current direction\" (moderate), tolerances of Ledare\'s own. Passives: G5"
-      later_steps: "G5"
+      answer: "Has: \"gate direction\" (minimal) and \"current direction\" (moderate), tolerances of Ledare\'s own, on fingers and strips, a strip\'s by its heads and its terminal a. Plates: neither applies, as a plate carries no current along it"
+      refs { check: "matching" }
     }
     outcome {
       answer: "No: lithography, the source and drain\'s asymmetry, as the legend\'s"
@@ -1587,8 +1587,8 @@ rules {
     intent { answer: "Has: groups" }
     technique { answer: "Has: the native rows\' orders (ABBA, ABAB, quads)" }
     check {
-      answer: "Has: \"interdigitation\" (moderate) and \"common centroid\" (precise), tolerances of Ledare\'s own. Passives: G5"
-      later_steps: "G5"
+      answer: "Has: \"interdigitation\" (moderate) and \"common centroid\" (precise), tolerances of Ledare\'s own, on fingers, strips and plates"
+      refs { check: "matching" }
     }
     outcome { answer: "Has: gradients" }
   }
@@ -1607,8 +1607,8 @@ rules {
     intent { answer: "Has: groups from moderate up (`NonMinimumSize`)" }
     technique { answer: "Has: the schematic\'s sizes" }
     check {
-      answer: "Has: \"non-minimum size\", twice the least (decision 20). Passives: G5"
-      later_steps: "G5"
+      answer: "Has: \"non-minimum size\", twice the least (decision 20), on fingers, strips and plates, each class\'s least the descriptor\'s; a strip\'s W held too where its class has one width"
+      refs { check: "matching" }
     }
     outcome {
       answer: "Has in part: Monte Carlo\'s area scaling. The edges\' variation beyond it: No, lithography, as the legend\'s"
@@ -1628,11 +1628,12 @@ rules {
   parts {
     intent { answer: "Has: groups at precise" }
     technique {
-      answer: "Has in part: `clear` rows, and `same_metal(..., coverage=\"none\")`, as 5.4 item 3\'s. Poly, diffusion, what lies under, and passives: G4"
+      answer: "Has in part: `clear` rows, and `same_metal(..., coverage=\"none\")`, as 5.4 item 3\'s; nothing keeps metal off a strip or a plate (proposals/framework_feedback.md, \"The lowering keeps no via\'s pads off a matched strip\"). Poly, diffusion and what lies under: G4"
       later_steps: "G4"
     }
     check {
-      answer: "Has in part: \"no unrelated metal\" (precise), other nets\' metal over the gates at most 1 %, a tolerance of Ledare\'s own (`left_out`). Poly, diffusion, what lies under: G4. Passives: G4"
+      answer: "Has in part: \"no unrelated metal\" (precise), other nets\' metal over the gates, strips and plates at most 1 %, a tolerance of Ledare\'s own (`left_out`). Poly, diffusion and what lies under: G4"
+      refs { check: "matching" }
       later_steps: "G4"
     }
     outcome {
@@ -1654,8 +1655,8 @@ rules {
     intent { answer: "Has: groups" }
     technique { answer: "Has: rows and frames" }
     check {
-      answer: "Has: \"compactness\" (precise), a tolerance of Ledare\'s own. Passives: G5"
-      later_steps: "G5"
+      answer: "Has: \"compactness\" (precise), a tolerance of Ledare\'s own: another device\'s finger, strip or plate in a group\'s array falls short, of transistors, resistors or capacitors"
+      refs { check: "matching" }
     }
     outcome { answer: "Has: gradients" }
   }
@@ -1674,8 +1675,9 @@ rules {
     intent { answer: "Has: groups that ask for drops" }
     technique { answer: "Has: the schematic" }
     check {
-      answer: "Has: the symmetry test\'s same drops, at the typical DC state. Passives: G5"
-      later_steps: "G5"
+      answer: "Has in part: the symmetry test\'s same drops, at the typical DC state, of transistor groups. Of groups of resistors and capacitors, which it compares none of: G29"
+      refs { check: "drops" }
+      later_steps: "G29"
     }
     outcome { answer: "Has: the spec\'s DC states" }
   }
@@ -1694,8 +1696,8 @@ rules {
     intent { answer: "Has: groups" }
     technique { answer: "Has: one polarity per group" }
     check {
-      answer: "Has: the validation\'s one polarity. Passives: G5"
-      later_steps: "G5"
+      answer: "Has: the validation\'s one polarity; of a group of resistors, inside \"unit devices\", an n-well under every strip or under none, none across an edge, not as a rule of its own, which would need an intent of its own (framework_feedback.md, \"MP.13 is no rule of its own\"). Plates: doesn\'t apply, a MIM\'s plates being metal, over no well of their own"
+      refs { check: "matching" }
     }
     outcome { answer: "Has: the models\' bodies, as drawn" }
   }
@@ -3127,7 +3129,7 @@ rules {
   ledger_case {
     key: "35_MIM2_88.csv:15:G.MIMTM"
     name: "published_guidance"
-    not_yet: "G5"
+    has_check: "matching"
   }
 }
 rules {
@@ -4056,7 +4058,7 @@ rules {
   ledger_case {
     key: "37_Matched_pair_layout_guidelines_97.csv:2:MP.1"
     name: "unchecked_geometry"
-    not_yet: "G5"
+    has_check: "matching"
   }
 }
 rules {
@@ -4065,7 +4067,7 @@ rules {
   ledger_case {
     key: "37_Matched_pair_layout_guidelines_97.csv:3:MP.2a"
     name: "unchecked_geometry"
-    not_yet: "G5"
+    has_check: "matching"
   }
 }
 rules {
@@ -4074,7 +4076,7 @@ rules {
   ledger_case {
     key: "37_Matched_pair_layout_guidelines_97.csv:4:MP.2b"
     name: "unchecked_geometry"
-    not_yet: "G5"
+    has_check: "matching"
   }
 }
 rules {
@@ -4083,7 +4085,7 @@ rules {
   ledger_case {
     key: "37_Matched_pair_layout_guidelines_97.csv:5:MP.3"
     name: "unchecked_geometry"
-    not_yet: "G5"
+    has_check: "matching"
   }
 }
 rules {
@@ -4092,7 +4094,7 @@ rules {
   ledger_case {
     key: "37_Matched_pair_layout_guidelines_97.csv:6:MP.4"
     name: "unchecked_geometry"
-    not_yet: "G5"
+    has_check: "matching"
   }
 }
 rules {
@@ -4101,7 +4103,7 @@ rules {
   ledger_case {
     key: "37_Matched_pair_layout_guidelines_97.csv:7:MP.5"
     name: "unchecked_geometry"
-    not_yet: "G5"
+    has_check: "matching"
   }
 }
 rules {
@@ -4119,7 +4121,7 @@ rules {
   ledger_case {
     key: "37_Matched_pair_layout_guidelines_97.csv:9:MP.7"
     name: "unchecked_geometry"
-    not_yet: "G5"
+    has_check: "matching"
   }
 }
 rules {
@@ -4128,7 +4130,7 @@ rules {
   ledger_case {
     key: "37_Matched_pair_layout_guidelines_97.csv:10:MP.8"
     name: "unchecked_geometry"
-    not_yet: "G5"
+    has_check: "matching"
   }
 }
 rules {
@@ -4137,7 +4139,7 @@ rules {
   ledger_case {
     key: "37_Matched_pair_layout_guidelines_97.csv:11:MP.9"
     name: "unchecked_geometry"
-    not_yet: "G5"
+    has_check: "matching"
   }
 }
 rules {
@@ -4155,7 +4157,7 @@ rules {
   ledger_case {
     key: "37_Matched_pair_layout_guidelines_97.csv:13:MP.11"
     name: "unchecked_geometry"
-    not_yet: "G5"
+    has_check: "matching"
   }
 }
 rules {
@@ -4164,7 +4166,7 @@ rules {
   ledger_case {
     key: "37_Matched_pair_layout_guidelines_97.csv:14:MP.12"
     name: "unchecked_geometry"
-    not_yet: "G5"
+    not_yet: "G29"
   }
 }
 rules {
@@ -4173,7 +4175,7 @@ rules {
   ledger_case {
     key: "37_Matched_pair_layout_guidelines_97.csv:15:MP.13"
     name: "unchecked_geometry"
-    not_yet: "G5"
+    has_check: "matching"
   }
 }
 rules {
@@ -10469,7 +10471,7 @@ rules {
   ledger_case {
     key: "70_not_coded_rules_187.csv:22:G.MIMTM"
     name: "unchecked_geometry"
-    not_yet: "G5"
+    has_check: "matching"
   }
 }
 rules {
@@ -11433,7 +11435,7 @@ rules {
   ledger_case {
     key: "drm_10_6.rst:26:prose"
     name: "unchecked_geometry"
-    not_yet: "G5"
+    has_check: "matching"
   }
 }
 rules {
@@ -11442,7 +11444,7 @@ rules {
   ledger_case {
     key: "drm_10_6.rst:63:prose"
     name: "unchecked_geometry"
-    not_yet: "G5"
+    has_check: "matching"
   }
 }
 rules {
@@ -12452,7 +12454,7 @@ rules {
   ledger_case {
     key: "drm_10_6_1.rst:33:prose"
     name: "unchecked_geometry"
-    not_yet: "G5"
+    has_check: "matching"
   }
 }
 rules {
@@ -12461,7 +12463,7 @@ rules {
   ledger_case {
     key: "drm_10_6_1.rst:42:prose"
     name: "unchecked_geometry"
-    not_yet: "G5"
+    has_check: "matching"
   }
 }
 rules {
@@ -12776,8 +12778,8 @@ rules {
       answer: "Has: the block\'s placement; no rule of placement keeps a MIM off a group\'s gates, and the check finds one there"
     }
     check {
-      answer: "Has: the matching test\'s \"no MIM above\", on transistor groups. Resistor and capacitor groups: G5"
-      later_steps: "G5"
+      answer: "Has: the matching test\'s \"no MIM above\", on transistor and resistor groups. A capacitor group\'s: doesn\'t apply, its members being the MIMs that the guideline keeps circuitry from under"
+      refs { check: "matching" }
     }
     outcome {
       answer: "Has in part: the extraction gives the plates\' coupling to the nets below. Of another cause: No, the guideline gives none"
@@ -14394,11 +14396,12 @@ rules {
   parts {
     intent { answer: "Has: groups at precise" }
     technique {
-      answer: "Has in part: `clear` rows and placement, and `same_metal(..., coverage=\"none\")`, which the lowering\'s solve holds, keeping all metal off a transistor group\'s gates (!320). Resistors, capacitors, poly and diffusion: G4"
+      answer: "Has in part: `clear` rows and placement, and `same_metal(..., coverage=\"none\")`, which the lowering\'s solve holds, keeping all metal off a transistor group\'s gates (!320). A strip\'s or a plate\'s metal: nothing keeps it off, which the matching test then holds (proposals/framework_feedback.md, \"The lowering keeps no via\'s pads off a matched strip\"). Poly and diffusion: G4"
       later_steps: "G4"
     }
     check {
-      answer: "Has: the matching test\'s \"no unrelated metal\", over transistor groups\' gates, at most 1 %, a tolerance of Ledare\'s own. Poly, diffusion, what lies under them, resistor and capacitor groups: G4"
+      answer: "Has in part: the matching test\'s \"no unrelated metal\", other nets\' metal over a group\'s gates, strips and plates, at most 1 %, a tolerance of Ledare\'s own. Poly, diffusion and what lies under them: G4"
+      refs { check: "matching" }
       later_steps: "G4"
     }
     outcome {
@@ -14577,9 +14580,8 @@ rules {
       answer: "Has: the rows mark a matched group\'s devices (`Group.matched`)"
     }
     check {
-      answer: "Has: the matching test, on transistor groups. Resistor and capacitor groups: G5"
+      answer: "Has: the matching test, on transistor, resistor and capacitor groups"
       refs { check: "matching" }
-      later_steps: "G5"
     }
     outcome { answer: "Has: Monte Carlo and gradients, on transistors" }
   }
@@ -14598,9 +14600,8 @@ rules {
     intent { answer: "Has: groups from moderate up (`NonMinimumSize`)" }
     technique { answer: "Has: the schematic\'s sizes" }
     check {
-      answer: "Has: the matching test\'s \"non-minimum size\", twice the least, on transistor groups. Resistor and capacitor groups: G5"
+      answer: "Has: the matching test\'s \"non-minimum size\", twice the least, on transistor, resistor and capacitor groups"
       refs { check: "matching" }
-      later_steps: "G5"
     }
     outcome {
       answer: "Has in part: Monte Carlo\'s area scaling. The edges\' variation beyond it: No, lithography, as the legend\'s"
@@ -15105,12 +15106,11 @@ rules {
   parts {
     intent { answer: "Has: groups" }
     technique {
-      answer: "Has: unit capacitors of one size. Their drawing as a group: G5"
-      later_steps: "G5"
+      answer: "Has: unit capacitors of one size, placed one by one (`capacitor_unit`), as the CDAC places them about its centre"
     }
     check {
-      answer: "G5: the matching test names a group of capacitors \"not checked\" today"
-      later_steps: "G5"
+      answer: "Has: the matching test, which measures a group of capacitors by its plates"
+      refs { check: "matching" }
     }
     outcome {
       answer: "Has: the MIM\'s mismatch by Ledare\'s reading of GF\'s matching figure"
@@ -15130,12 +15130,11 @@ rules {
   parts {
     intent { answer: "Has: groups" }
     technique {
-      answer: "Has: unit strips of one width. Their drawing as a group: G5"
-      later_steps: "G5"
+      answer: "Has: unit strips of one width, in rows of resistors in the order that a block states (`Layout.resistors`, native `resistors(...)`)"
     }
     check {
-      answer: "G5: the matching test names a group of resistors \"not checked\" today"
-      later_steps: "G5"
+      answer: "Has: the matching test, which measures a group of resistors by its strips"
+      refs { check: "matching" }
     }
     outcome {
       answer: "Has: Monte Carlo varies `poly_high` by Ledare\'s estimate and `poly_p` by GF\'s own figure"

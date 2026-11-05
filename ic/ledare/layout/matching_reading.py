@@ -99,6 +99,12 @@ def mark_known(
                 )
             elif rule not in {r.rule for r in entry.rules}:
                 out.unknown.append(f"{listed}, which {group}'s intents don't ask for")
+            elif inapplicable := next(
+                r.inapplicable for r in entry.rules if r.rule == rule
+            ):
+                out.unknown.append(
+                    f"{listed}, which doesn't apply to {group}: {inapplicable}"
+                )
             elif not why.strip():
                 # A rule is listed by its reason, which says why to people.
                 out.unknown.append(f"{listed}, with no reason")
@@ -192,7 +198,7 @@ def summary(report: verification_pb2.MatchingReport) -> str:
     )
     if report.error:
         return (
-            f"Matching of {report.cell} on {report.pdk}: its fingers couldn't be "
+            f"Matching of {report.cell} on {report.pdk}: its devices couldn't be "
             f"recognised:\n{report.error}{untested}"
         )
     if not report.groups:

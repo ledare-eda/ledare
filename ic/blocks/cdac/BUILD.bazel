@@ -104,6 +104,36 @@ _PARAMETERS_FILES = {
     "sky130A": "parameters/sky130A.txtpb",
 }
 
+# The rules of the units' group that the array falls short of, as the
+# matching test measures its plates (decisions/verification.md, "A group
+# of resistors or of capacitors is measured by the same rules, ..."), by
+# PDK: what follows from the dummy LSB's place, from one unit's bits and
+# from the channels between the rows, and what dummy units would add.
+_GROUP = "C0/C1/C2/C3/C4/CD"
+
+_CD = "CD, the dummy LSB, which only adds to the total, is a member of the group, one unit at a corner of the grid (cdac_placement.common_centroid), where the other bits' centroids meet at its centre"
+
+_MATCHING = {
+    pdk: {
+        _GROUP + ": interdigitation": {"why": _CD},
+        _GROUP + ": common centroid": {"why": _CD},
+        _GROUP + ": dispersion": {"why": "C0 is one unit, at the grid's centre, and CD one at a corner: no one unit spreads as the larger bits' units do"},
+        _GROUP + ": dummies": {"why": "the grid has no dummy units around it, which would be capacitors of the schematic (layout_coverage.md, \"Dummy units around an array\"), so its outer units have none beside them outside it"},
+        _GROUP + ": compactness": {"why": "each row's channel, which holds a track for each bottom plate's net in the row and a shield at either edge, stands %s between the rows, past Ledare's 5 um tolerance" % gap},
+    }
+    for pdk, gap in (
+        ("gf180mcuD", "8.54 um"),
+        ("sky130A", "6.21 um"),
+    )
+}
+
+# The units' size against GF180MCU's MP.9, twice the least, a guideline,
+# and Ledare's rough estimate of it on sky130A.
+_SIZES = {
+    "gf180mcuD": "the units are 5 um square, gf180mcuD's least MIM, half the 10 um of MP.9's twice it; 32 units 10 um square, at 2 fF per um^2, would be 6.4 pF, past the 2 pF stage load that the SAR ADC gives the array",
+    "sky130A": "the units are 3 um square, 1.5 times sky130A's least MIM, 2 um, against the 4 um of Ledare's rough estimate, GF180MCU's MP.9, as SkyWater publishes no matched-pair size guideline; 32 units 4 um square, at 2 fF per um^2, would be 1.02 pF, past the 1 pF stage load that the SAR ADC gives the array",
+}
+
 proto_library(
     name = "cdac_proto",
     srcs = ["cdac.proto"],
@@ -126,9 +156,13 @@ ledare_block(
     ],
     generator = "cdac:cdac",
     guideline_declines = {
-        pdk: {"redundant_cuts": items}
+        pdk: {
+            "matching": {_GROUP + ": non-minimum size": {"why": _SIZES[pdk]}},
+            "redundant_cuts": items,
+        }
         for pdk, items in _REDUNDANT_CUT_DECLINES.items()
     },
+    known_violations = {pdk: {"matching": items} for pdk, items in _MATCHING.items()},
     layout = "cdac_layout:cdac_layout",
     parameters_files = _PARAMETERS_FILES,
     # The budget that the SAR ADC gives the array (requirements/sar_adc.bzl):

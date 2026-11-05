@@ -163,6 +163,22 @@ class FlatTest(unittest.TestCase):
         # moved to (1000, 0) in mid, then moved up 5000 in X1.
         self.assertIn(Shape("m1", Rect(950, 5000, 1000, 5100), "a"), by_path["X1/X3"])
 
+    def test_the_cells_placed_at_every_level(self) -> None:
+        leaf = Cell("leaf")
+        leaf.add("m1", Rect(0, 0, 100, 100), "a")
+        leaf.freeze()
+        middle = Cell("middle")
+        middle.place("X3", leaf)
+        middle.freeze()
+        top = Cell("top")
+        top.place("X1", middle)
+        top.place("X2", leaf)
+        top.freeze()
+        self.assertEqual(
+            [(path, cell.name) for path, cell in top.walk()],
+            [("", "top"), ("X1", "middle"), ("X1/X3", "leaf"), ("X2", "leaf")],
+        )
+
     def test_external_cells_have_no_known_shapes(self) -> None:
         top = Cell("top")
         top.add("m1", Rect(0, 0, 10, 10), "a")

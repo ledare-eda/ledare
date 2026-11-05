@@ -61,7 +61,13 @@ ledare_block(
         # The input pair's length against Ledare's rough estimate of matched
         # sizes on sky130A, GF180MCU's MP.9 (ic/ledare/pdk/
         # sky130A_estimates.txtpb).
-        "matching": {"M1/M2: non-minimum size": {"why": "the input pair's L, 0.15 um, sky130A's least, against the 0.30 um, twice it, of Ledare's rough estimate, GF180MCU's MP.9, as SkyWater publishes no matched-pair size guideline; listed as estimates' step 3 measured it, which changes no design: a longer L for the pair is a follow-up, its cost to the bandwidth unmeasured (proposals/done/estimates.md, step 3)"}},
+        "matching": {
+            "M1/M2: non-minimum size": {"why": "the input pair's L, 0.15 um, sky130A's least, against the 0.30 um, twice it, of Ledare's rough estimate, GF180MCU's MP.9, as SkyWater publishes no matched-pair size guideline; listed as estimates' step 3 measured it, which changes no design: a longer L for the pair is a follow-up, its cost to the bandwidth unmeasured (proposals/done/estimates.md, step 3)"},
+            # The loads' width, which the descriptor's one res_high_po class
+            # fixes (ic/ledare/docs/layout_coverage.md, "Unit resistors side
+            # by side").
+            "R1/R2: non-minimum size": {"why": "the strips are 0.35 um wide, the least of sky130A's res_high_po, against the 0.70 um of Ledare's rough estimate, GF180MCU's MP.9; SKY130 publishes res_high_po in five widths, 0.35, 0.69, 1.41, 2.85 and 5.73 um, of which the descriptor offers only the 0.35 um class"},
+        },
         "preferred_resistor_currents": {
             "R1": {
                 "at_most": 3.9,
@@ -74,6 +80,13 @@ ledare_block(
         },
         "redundant_cuts": _REDUNDANT_CUT_DECLINES["sky130A"],
     }},
+    # The loads' rules that their row falls short of, as the matching test
+    # measures their strips (decisions/verification.md, "A group of
+    # resistors or of capacitors is measured by the same rules, ...").
+    known_violations = {"sky130A": {"matching": {
+        "R1/R2: dummies": {"why": "the loads' row has no dummy strips at its ends, which would be resistors of the schematic (layout_coverage.md, \"Dummy resistors\")"},
+        "R1/R2: interdigitation": {"why": "each load is three strips of one device, which a row of resistors keeps together, so R1's and R2's centroids are three strips apart, 0.60 of the row's extent; interleaving them would need a statement that the rows don't have (layout_coverage.md, \"Interdigitation and common centroid\")"},
+    }}},
     layout = "resistor_preamp_layout:resistor_preamp_layout",
     parameters_files = _PARAMETERS_FILES,
     # What the SAR ADC states about the preamplifier in front of its
