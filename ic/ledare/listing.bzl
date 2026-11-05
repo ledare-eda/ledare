@@ -365,7 +365,8 @@ CHECKS = {
     # How far a source or drain, and a conductor that the PDK names, run
     # without a contact, a hazard of the catalogue that Ledare's check
     # answers with the PDK's figures (ic/ledare/layout/signoff/
-    # contact_coverage.py, SKY130's licon.12 and li.2): an item is a net and
+    # contact_coverage.py, SKY130's licon.12 and li.2), or with Ledare's
+    # estimate (gf180mcuD's, in DMF.4's form): an item is a net and
     # the layer, "vdd: diff", "vss: li". A cell without diffusion or the
     # conductor has nothing at risk, which no opt-out needs to say. A
     # guideline, so a listed shortfall is a trade-off.
@@ -592,7 +593,7 @@ CHECKS = {
 # estimate files are the authority; the PDK conformance test checks this
 # small BUILD-time map against their flags. Matching has both kinds of item.
 GUIDELINE_CHECKS = {
-    "gf180mcuD": ["well_bias", "tap_contacts", "redundant_cuts", "matched_cuts"],
+    "gf180mcuD": ["well_bias", "tap_contacts", "contact_coverage", "redundant_cuts", "matched_cuts"],
     "sky130A": ["well_bias", "tap_contacts", "preferred_resistor_currents", "contact_coverage", "redundant_cuts"],
 }
 
@@ -718,6 +719,19 @@ def unsimulated_words(unsimulated):
 # figures (ic/ledare/pdk/estimates.bzl), so that a program carries the
 # listing of what it reads alone.
 ESTIMATES = {
+    # GF180MCU's contact coverage, which its DMF.4 ranks and its DFM.10
+    # warns of without a figure: each source or drain's widest stretch along
+    # its gate that no contact reaches, at most what a centred column of
+    # contacts at CO.2a's space leaves past its end, 0.305 um
+    # (proposals/pdk_rules.md, decision 7).
+    "estimated_contact_coverage": struct(
+        pdks = ["gf180mcuD"],
+        fills = "signoff",
+        answers = "contact_coverage",
+        figures = [],
+        unit = "µm",
+        plans = False,
+    ),
     # SKY130's electromigration limits above 90 °C, the one temperature of
     # its source: a column at 125 °C, 0.374 of the 90 °C one, by GF180MCU's
     # derating formula (proposals/done/estimates.md, decision 9), which the

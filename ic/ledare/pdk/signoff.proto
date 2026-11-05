@@ -251,7 +251,8 @@ message TapContactArea {
 }
 
 // Source and drain diffusion and a conductor that no contact reaches within
-// a distance (SKY130's licon.12 and li.2), which Ledare's check reads from
+// a distance (SKY130's licon.12 and li.2; Ledare's estimate of GF180MCU's
+// DMF.4, in gf180mcuD_estimates.txtpb), which Ledare's check reads from
 // the drawn cell (ic/ledare/layout/signoff/contact_coverage.py). Only that
 // check and the tests read it, in the PDK's sign-off file.
 message ContactCoverage {
@@ -272,14 +273,15 @@ message ContactCoverage {
 }
 
 // How far a contact may be from a transistor's source or drain, and from a
-// conductor's every stretch; both required.
+// conductor's every stretch; both required of a PDK's answer.
 message ContactCoverageRules {
   // The widest stretch of a source or drain, along its gate, that no
   // contact reaches: SKY130's licon.12, "Max SD width without licon",
   // 5.7 um.
   int64 diffusion_without_contact_nm = 1;
   // The conductors whose stretches that no cut reaches are bounded: SKY130's
-  // li.2, of li.
+  // li.2, of li. Ledare's estimate of GF180MCU's DMF.4 names none, as the
+  // PDK has no local interconnect.
   repeated ConductorSquares conductors = 2;
 }
 

@@ -15,7 +15,7 @@ fails on one that names none. Sorting the unchecked rows raised them from
 | PDK | Waiting entries here | Named steps: entries |
 |---|---:|---|
 | sky130A | 49 | D10 15; G4 1; G22 1; G27 30 |
-| gf180mcuD | 145 | G2 6; G3 7; G4 5; G5 37; G6 11; G7 2; G9 1; G10 2; G11 1; G12 3; G13 18; G15 5; G16 5; G17 3; G18 3; G19 3; G20 6; G21 9; G26 2; G27 12; G28 6 |
+| gf180mcuD | 144 | G2 6; G3 7; G4 5; G5 37; G6 11; G7 2; G9 4; G10 2; G11 1; G12 3; G13 18; G15 5; G16 5; G17 3; G18 3; G19 3; G21 9; G26 2; G27 12; G28 6 |
 
 Three sky130A and eleven gf180mcuD outcomes still say "Not yet" without
 naming a model-building step; estimates.md's decision 10 calls for a
@@ -392,7 +392,7 @@ the figure determines how:
 - **An estimate**, in `<pdk>_estimates.txtpb`, with its basis and how
   firm it is, on by default, declined or overridden by a block with a
   reason, and named in every result that rests on it, as gf180mcuD's
-  contact coverage would be (G20). A check's figure is admitted on any
+  contact coverage is (G20). A check's figure is admitted on any
   basis (estimates.md, "1. What to check"): another rule's figure of the
   same PDK, another PDK's rule or a rule of thumb, each named as firm as
   it is.
@@ -772,7 +772,7 @@ section 5 gap shows.
   to 6 landed after this inventory was first read (!319, !322, !323, !335,
   !337, !341, !345), and the rows that rest on them say so. A row whose
   gap estimates.md didn't list, as DMF.4's contact coverage on gf180mcuD,
-  names the estimate that a later step would add in estimates.md's form
+  named the estimate that a later step added in estimates.md's form
   (G20): the index is where such gaps are found, and the estimates' file
   where their figures live. A reader that Ledare lacks, as each
   transistor's nrs and nrd, which the models read, is a proposal of its
@@ -973,13 +973,13 @@ is always better to follow certain good practices of layout".
 | DMF.1 | Bus routing: 45° corners better than 90° | All | No: Ledare draws rectangles alone | Has in part: the package guideline deck reports two or more square-turn bus lines, including touching rectangles and unequal pitch; unpictured shapes lack a source criterion | No: yield |
 | DFM.2 | Several lines: "Avoid minimum line width and space if there is a space" | All | Has in part: a picture's `width` and `spacing` statements. Elsewhere: G13 relaxes by default where room allows, with a stated opt-out | G13: Ledare's figure for DFM.2, derived from the PDK's 5.3 item 2 range of 10 % to 20 %, read at its lower end and rounded to the grid, where Ledare's measure finds room beside a run; sign-off names the figure and any opt-out | Has: the extraction's resistance and coupling |
 | DMF.3a, DMF.3b | "Multiple contacts and via better than the single one" | All | Has: the lowering fills as many cuts as fit at a contact's via (!310), and a tap's strips (decisions/rows.md), and two cuts at every other via where its solve finds room (!325). Single cuts: on the nets and at the vias that a block states, with why (`single_cuts`, !325, !332) | Has: `redundant_cuts`, every connection two cuts, a block's stated single cuts each Not OK (!325) | Has: the electromigration check, per cut. Opens: No, yield |
-| DMF.4 | Source and drain contacts: a column across the region is best, corner contacts the worst | All | Has: a column of contacts in every source and drain region (mos.py) | G20: an estimate of Ledare's for gf180mcuD's `contact_coverage` in DMF.4's own form, from CO.2a's contact space ([Decisions](#decisions), 7) | Not yet: each transistor's source and drain squares, nrs and nrd, which the models' cards read with their rsh (7 Ω a square on gf180mcuD's) and Ledare's netlists don't give, a proposal of its own, as SA and SB are (estimates.md, decision 10) |
+| DMF.4 | Source and drain contacts: a column across the region is best, corner contacts the worst | All | Has: a column of contacts in every source and drain region (mos.py) | Has: `contact_coverage`, against Ledare's rough estimate in DMF.4's own form: each source or drain's widest stretch along its gate that no contact reaches, at most 0.305 µm, what a centred column at CO.2a's space leaves past its end, so that corner contacts on a region over 0.595 µm fall short, and a centred one where a second fits with room to spare, over 0.83 µm ([Decisions](#decisions), 7) | Not yet: each transistor's source and drain squares, nrs and nrd, which the models' cards read with their rsh (7 Ω a square on gf180mcuD's) and Ledare's netlists don't give, a proposal of its own, as SA and SB are (estimates.md, decision 10) |
 | DMF.5 | Poly contacts and vias on a pad wider than their line | All | Has in part: the rows' heads are poly pads wider than the gates. G13 draws end pads by default for lines at most twice the cut width where room allows, unless a block states an opt-out | Has in part: package guideline deck checks narrow lines (at most twice the cut width) for a pad wider by the cut's PDK enclosure on each side; branched or oblique terminals remain visual. Sign-off rates a block's opt-out Not OK and names its reason | No: yield |
 | DMF.6 | A gate's end cap longer than the least (Y2 > Y1) | All | G13: the rows now draw PL.4's least, 0.22 µm; G13 relaxes it by default where room allows, with a stated opt-out | G13: Y2 over Y1 by Ledare's figure derived from the PDK's 5.3 item 2 range of 10 % to 20 %, read at its lower end and rounded to the grid | No: lithography, the line end's shortening, as the legend's |
 | DFM.7 | Two transistors on one poly gate: the space from their joining poly to COMP "slightly bigger than minimum" | All | G13: the rows' heads now stand at the descriptor's rules; G13 relaxes them by default where room allows, with a stated opt-out | G13: "slightly bigger" by a figure of Ledare's, as DMF.6's | No: yield |
 | DFM.8 | No field poly at the least space where an active contact is near | All | G13: relax by default where room allows, with a stated opt-out | G13: a space beyond the least by a figure of Ledare's, as DMF.6's | No: yield |
 | DFM.9 | Substrate taps: a ring around a device is the most effective, a single tap is to be avoided | G6: a block's statement of the devices that a ring surrounds, as a ring is the block's choice | Has in part: tap rows beside the device rows (layout b). A ring: G6 | Has in part: `tap_distance` and `tap_contacts` hold what the taps serve. A ring: G6 | No: latch-up, as the legend's |
-| DFM.10 | Matched devices: a contact at a region's corner raises its drain resistance | Has: groups | Has: a column of contacts in every region | Has in part: the matching test's same metal and same diffusion lengths, tolerances of Ledare's own. Where a region's contacts stand: G20 | Not yet: as DMF.4 |
+| DFM.10 | Matched devices: a contact at a region's corner raises its drain resistance | Has: groups | Has: a column of contacts in every region | Has in part: the matching test's same metal and same diffusion lengths, tolerances of Ledare's own, and `contact_coverage`, DMF.4's estimate, which a contact at the corner of a region over 0.595 µm along its gate falls short of. A corner contact on a narrower region, as a matched pair at MP.9's least width, 0.44 µm, passes both: comparing where matched devices' contacts stand, a rule of the matching test, G9 | Not yet: as DMF.4 |
 | DFM.11 | Dense logic: the wider transistor's gates further apart where widths differ along a diffusion | All | Has: where a row's `~` marks neighbours of two widths, their shared region steps a diffusion end's length (`Dimensions.end`, 0.44 µm) from the wider gate and poly's space to diffusion (PL.5b's 0.1 µm) from the narrower, the wider gate the further from the step, as the manual's layout c; `Layout.finish` checks both distances (`techniques.unmarked_sharing`) | Has in part: the package checks jogged gate arrays and straight pairs over stepped COMP in both orientations; G13 supplies Ledare's farther-apart figure from the PDK's 5.3 item 2 range | No: yield |
 
 #### 5.3: other DFM guidelines
@@ -1321,7 +1321,7 @@ its report and sign-off line call the figure Ledare's
 | G6 | Guard rings: a block's statement of the devices that a ring surrounds, a primitive of the rows that draws rings of taps around them, and a check of them | Intent, technique, check | DFM.9; 14.3; 14.3.3; 14.3.4 items 4 and 5 |
 | G7 | Forward-biased diffusions: a block's statement of the diffusions that its circuit may forward-bias; Latchup_MK, which the layout draws on them, with G6's rings around them; and a check that compares the statement with the junctions that the voltage check's simulations forward-bias, at estimates.md's forward-bias estimate on gf180mcuD, which the voltage check holds since its step 4 (!341). The layout draws by the statement, never by a simulation | Intent, technique, check | 14.3; 14.3.3 |
 | G8 | Built by !325, after this inventory was first read: every connection held to two cuts, the lowering placing a second where it finds room, single cuts only on the nets, or at the vias (!332), that a block states, with why, each Not OK in its sign-off table; framework_feedback.md's entry on the 7 single via1s beside matched first vias, "A filled cut's metal stops where the track ends", went with it | Technique, check | 7.12 note 2; 7.14 note 3; DMF.3a; DMF.3b; 5.3 item 8; x.18 |
-| G9 | As [Decisions](#decisions), 4 decided: the matched figure beyond a matched device's contacts and first via1s | Intent, technique, check | CO.6iii; Vn.3iii; Vn.4iii; 5.3 item 3 |
+| G9 | As [Decisions](#decisions), 4 decided: the matched figure beyond a matched device's contacts and first via1s; and, of matched devices' contacts too, a rule of the matching test comparing where a matched group's members' contacts stand in their sources and drains, the rest of DFM.10 beside G20's widest stretch | Intent, technique, check | CO.6iii; Vn.3iii; Vn.4iii; 5.3 item 3; DFM.10 |
 | G10 | A rule of the matching test comparing the widths and lengths of a matched group's wires to each identical node | Check | MP.6 |
 | G11 | Current direction as a placement choice of the rows | Technique | MP.7 |
 | G12 | A block's statement of its speed-critical nets, and a check of their fanout above 10, 14.1.4.1 c's figure, the fanout being the devices whose gates a net drives, a device of several fingers or a multiplier counting once, as a logic gate's input does | Intent, check | 14.1.4.1 c |
@@ -1332,7 +1332,7 @@ its report and sign-off line call the figure Ledare's
 | G17 | More tap contacts than LU.7's 3 %: `tap(..., contact_rows=n)` (framework_feedback.md, "A tap row draws one row of contacts") | Technique | LU.7 |
 | G18 | MIM_L_MK on a MIM's length, for a foundry's LVS | Technique | MIMTM.12; 4.4's truth table, the MIM's row |
 | G19 | A check of a MOSFET wired as a capacitor, its drain, source and body on one net, whose gate area is above a figure of Ledare's. No basis was found here; the step looks first, the antenna rules' gate areas being the nearest figures of the same PDK, and answers 5.3 item 5 "not possible" if it finds none | Check | 5.3 item 5 |
-| G20 | gf180mcuD's contact coverage, an estimate of Ledare's in estimates.md's form, on the loading of a check's estimates that its step 3 built (!337): the widest stretch of a source or drain along its gate that no contact reaches, at a figure from CO.2a's contact space, DMF.4's own form, measured first against the rows ([Decisions](#decisions), 7) | Check | DMF.4; DFM.10 |
+| G20 | gf180mcuD's contact coverage, an estimate of Ledare's in estimates.md's form, on the loading of a check's estimates that its step 3 built (!337): the widest stretch of a source or drain along its gate that no contact reaches, at a figure from CO.2a's contact space, DMF.4's own form, measured first against the rows ([Decisions](#decisions), 7). Built at 0.305 µm, what a centred column at CO.2a's space leaves past its end, CO.4's 0.07 µm and half of CO.1's and CO.2a's 0.47 µm: every source and drain of the 29 gf180mcuD layouts within 0.29 µm. DFM.10 in part: comparing where matched devices' contacts stand is G9's | Check built | DMF.4; DFM.10 |
 | G21 | As [Decisions](#decisions), 8 decided: rough figures of Ledare's for 14.1.4.1's guidelines on hot carriers, held by the voltage check from its pool: a device at the least channel length that the activities give both a drain current and a \|V_DS\| above a fraction of its class's maximum (a); the same of the devices that a block states (b); and an NMOS at the least length whose drain current reverses (e) | Intent, check | 14.1.4.1 a, b and e |
 | G22 | sky130A's li over matched devices' mcons at TCONOVLP's 0.12 µm: `matched_cuts` on sky130A, its answer and its reason changed together ([Decisions](#decisions), 10), drawn by the rows as gf180mcuD's matched contacts are, its area measured first, as !317's was | Technique, check | TCONOVLP |
 | G23 | res_high_po's strips at POLYRSPC's 0.48 µm, a drawing change of every sky130A resistor, measured first, and a check of it | Technique, check | POLYRCD, POLYRSPC |
@@ -1374,12 +1374,12 @@ Ledare's holds already, which now name it.
 
 Seven sky130A rows and 28 gf180mcuD rows are still answered
 `unchecked` in the index, with their reasons. The indices also have
-44 sky130A and 62 gf180mcuD `not_yet` answers. Two of the rows
+44 sky130A and 61 gf180mcuD `not_yet` answers. Two of the rows
 below add to the outcomes that say "Not yet" without a step,
 DMF.4's and DFM.10's, under the ledger's prose keys, as the
 inventory's rows of the same rules do.
 
-**A step here**, 28 sky130A rows and 49 gf180mcuD rows:
+**A step here**, 28 sky130A rows and 48 gf180mcuD rows:
 
 - **G27**, new, 28 and 6: sky130A's extraction rules,
   `docs/rules/rcx/resistance-rules.csv`'s records 2, 5 to 10, 12, 13, 17
@@ -1405,20 +1405,20 @@ inventory's rows of the same rules do.
   a limit, and which the sign-off's Guidelines part rates Unchecked where
   it states none. It is new because no step rates what a block's spec
   states of a guideline.
-- **Steps that the inventory had**, 39 gf180mcuD rows, most of them rules
+- **Steps that the inventory had**, 38 gf180mcuD rows, most of them rules
   that the inventory answers in four parts already, under another of the
   ledger's keys (drm_16's, or a prose line's), whose rows now say the
   same: G2, 5.3 item 4 (2); G3, LU.8 and 14.3.4 item 3 (5); G4, 5.4 item 3
   (1); G5, G.MIMTM, 10.6's systematic mismatch and bigger L and W, and
   10.6.1's capacitor and resistor pairs (8); G6, DFM.9 and 14.3.4 items 4
-  and 5 (5); G12, 14.1.4.1 c (2); G13, 5.3 item 6's long parallel runs
-  (2), with G13's spaces and a Guidelines check of its own; G15, 5.4 item
-  2 and ANT.16's reverse bias (3), which G15 now checks with its diodes;
-  G16, DE.1 (2); G18, MIMTM.12 and the truth table's MIM, which asks for
-  MIM_L_MK (2); G19, 5.3 item 5 (2); G20, DMF.4 and DFM.10 (2); G21,
-  14.1.4.1 a, b and e (3).
+  and 5 (5); G9, DFM.10's comparison of matched contacts (1); G12,
+  14.1.4.1 c (2); G13, 5.3 item 6's long parallel runs (2), with G13's
+  spaces and a Guidelines check of its own; G15, 5.4 item 2 and ANT.16's
+  reverse bias (3), which G15 now checks with its diodes; G16, DE.1 (2);
+  G18, MIMTM.12 and the truth table's MIM, which asks for MIM_L_MK (2);
+  G19, 5.3 item 5 (2); G21, 14.1.4.1 a, b and e (3).
 
-**Held already**, 10 sky130A rows and 41 gf180mcuD rows, each now naming
+**Held already**, 10 sky130A rows and 42 gf180mcuD rows, each now naming
 its check (`has_check`), or, for guidance, with its four parts:
 
 - `voltages`: sky130A's hv.rst failure points of high-voltage devices
@@ -1447,7 +1447,8 @@ its check (`has_check`), or, for guidance, with its four parts:
   antenna rules;
 - `redundant_cuts`: 5.3 item 8 (`drm_05_3.rst:20`);
 - `contact_coverage`: sky130A's XMAXCON (assumptions.rst, line 79),
-  licon.12's 5.7 µm;
+  licon.12's 5.7 µm; gf180mcuD's DMF.4 (`drm_05_2.rst:32`), against
+  Ledare's estimate, which G20 built;
 - `Layout.finish`: as Ledare draws rectangles alone, sky130A's x.2 of via3
   and via4 in areaid.mt (`p018-x_dotdash.csv:7`), as x.3's row, and
   gf180mcuD's SH.1 and SH.2 (`drm_05_1.rst:6`, `:13`); the pins within
@@ -1657,13 +1658,17 @@ weighed.
    alike,
    with estimates.md's entry corrected. The rows draw a column of
    contacts across every region (mos.py), so a block that they draw
-   should meet it; the step measures that first. *Cost:* not measured.
-   The sign-off checks already run as one action per layout and hold
-   the contact coverage there, so no action is added: what changes is
-   that the program reads gf180mcuD's estimates file, and an edit of
-   the estimate reruns each gf180mcuD layout's sign-off action, a part
-   of the 149 that an edit of the sign-off file reran (!313); a region
-   that a block's own `Layout.add` draws might fall short.
+   should meet it; the step measures that first. *Cost:* measured by G20.
+   The sign-off checks already run as one action per layout and hold the
+   contact coverage there, so no action is added. Their one program
+   carries every PDK's estimates, so an edit of the estimate's figure
+   reran the estimates file's compile, the extraction of the estimate's
+   part and every layout's sign-off action on both PDKs, 69: sky130A's 31,
+   and the 6 gf180mcuD layouts without a source or drain, wrote the same
+   bytes, and the other 32 gf180mcuD reports changed, whose tests and
+   sign-off tables read them again. The rows' layouts meet it, at worst
+   0.29 µm; a region that a block's own `Layout.add` draws might fall
+   short.
    *Alternatives:* SKY130's licon.12, 5.7 µm (another PDK's rule, of
    the same quantity), which passes a corner contact on any region
    narrower than 5.7 µm, so that it holds DMF.4 in part and DFM.10 not

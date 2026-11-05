@@ -17,10 +17,11 @@ layout tests run:
 - by Ledare's check: the sign-off report must have a finding of the hazard
   that falls short; and so where Ledare estimates what the PDK leaves out,
   as sky130A's well bias, tap contacts, |V_GB| and matched sizes and
-  gf180mcuD's forward bias and poly resistors' voltage, a hazard or a
-  figure that an estimate answers being Ledare's check's on that PDK, its
-  fixture falling short against the estimate, as the checks' programs
-  fill the catalogue from it (ic/ledare/pdk/check_estimates.py);
+  gf180mcuD's forward bias, poly resistors' voltage and contact coverage,
+  a hazard or a figure that an estimate answers being Ledare's check's on
+  that PDK, its fixture falling short against the estimate, as the
+  checks' programs fill the catalogue from it
+  (ic/ledare/pdk/check_estimates.py);
 - as unchecked: the sign-off report must list it as unchecked, with the
   descriptor's reason.
 
@@ -375,12 +376,15 @@ class ConformanceTest(unittest.TestCase):
 
     def test_the_contact_coverage_is_the_source_s_and_the_stub_s(self) -> None:
         """The contact coverage's fixture falls short by its source's
-        diffusion run on beyond its contacts and by its stub of the lowest
-        conductor, where Ledare's check answers the hazard, sky130A's
-        licon.12 and li.2; gf180mcuD answers it unchecked."""
+        diffusion run on beyond its contacts, and by its stub of the lowest
+        conductor where the answer bounds that conductor, where Ledare's
+        check answers the hazard: sky130A's licon.12 and li.2, and gf180mcuD's
+        DMF.4 by Ledare's estimate, of the sources and drains alone."""
         _, signoff, _ = self._reports("contact_coverage")
         found = {
-            f.item: f.value for f in signoff.findings if f.hazard == "contact_coverage"
+            f.item: f.value
+            for f in signoff.findings
+            if f.hazard == "contact_coverage" and answers_reading.falls_short(f)
         }
         answer = self.answers.contact_coverage
         if answer.WhichOneof("answer") != "limits":
@@ -388,9 +392,13 @@ class ConformanceTest(unittest.TestCase):
             self.assertIn("contact_coverage", [u.hazard for u in signoff.unchecked])
             return
         lowest = Tech(self.pdk).cut("contact").above
-        self.assertEqual(sorted(found), sorted(["b: diff", f"b: {lowest}"]))
+        bounded = lowest in [c.layer for c in answer.limits.conductors]
+        self.assertEqual(
+            sorted(found), sorted(["b: diff", *([f"b: {lowest}"] if bounded else [])])
+        )
         self.assertGreaterEqual(found["b: diff"], fixtures.UNCONTACTED_NM / 1000)
-        self.assertGreaterEqual(found[f"b: {lowest}"], fixtures.STUB_WIDTHS)
+        if bounded:
+            self.assertGreaterEqual(found[f"b: {lowest}"], fixtures.STUB_WIDTHS)
 
     def test_the_redundant_cuts_are_every_single_cut_s(self) -> None:
         """The redundant cuts' fixture's connections by one cut, where

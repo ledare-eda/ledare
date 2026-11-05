@@ -2,18 +2,21 @@
 (contact_coverage.py) and the sign-off report that the action writes with
 it (main.py): each stretch of a shape that no cut reaches, on shapes made up
 for it, and the inverter of Ledare's layout tests drawn on both PDKs, held
-to sky130A's licon.12 and li.2 and to figures made up for it."""
+to sky130A's licon.12 and li.2, to Ledare's estimate of gf180mcuD's DMF.4
+and to figures made up for it; and DMF.4's three layouts of a transistor's
+contacts and DFM.10's corner contact, held to that estimate."""
 
 from __future__ import annotations
 
 import unittest
 
 from ic.ledare.circuit import circuit_pb2
-from ic.ledare.layout import inverter_case
+from ic.ledare.layout import inverter_case, primitives
 from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout
 from ic.ledare.layout.signoff import contact_coverage, main
+from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk import signoff as signoff_lib
 from ic.ledare.pdk import signoff_pb2
@@ -22,6 +25,10 @@ from ic.ledare.schematic.schematic import Block, Netlist, ground, inp, out, supp
 PDKS = ("gf180mcuD", "sky130A")
 SKY130 = pdk_lib.load("sky130A")
 RULES = signoff_lib.load(SKY130).contact_coverage
+GF180 = pdk_lib.load("gf180mcuD")
+# gf180mcuD's answer as the sign-off checks' action reads it, filled from
+# Ledare's estimate of DMF.4 (gf180mcuD_estimates.txtpb).
+ESTIMATED = main.checked_answers(GF180).answers.contact_coverage
 
 
 def _inverter(pdk: pdk_lib.Pdk) -> tuple[Block, Cell]:
@@ -181,25 +188,174 @@ class FindingsTest(unittest.TestCase):
             [],
         )
 
+    def test_every_item_where_the_figures_are_ledare_s_estimate(self) -> None:
+        """With `every`, as where the figures are Ledare's estimate, every
+        net's diffusion and li is a finding, those within the figures too,
+        worst first, so that a block's own figure in their place holds
+        each."""
+        block, cell = _inverter(SKY130)
+        found = contact_coverage.findings(
+            cell, block.package, SKY130.descriptor, RULES, every=True
+        )
+        nets = {s.net for s in cell.shapes if s.layer == "diff" and s.net}
+        diffusion = [f for f in found if f.unit == "um"]
+        self.assertEqual(
+            sorted(f.item for f in diffusion), [f"{n}: diff" for n in sorted(nets)]
+        )
+        self.assertTrue(all(f.ratio < 1 for f in found))
+        self.assertEqual(
+            [f.ratio for f in diffusion],
+            sorted((f.ratio for f in diffusion), reverse=True),
+        )
+        self.assertGreater(len([f for f in found if f.unit == "squares"]), 1)
+
+
+def _region(contacts: str, width: int) -> Cell:
+    """A transistor's source and drain, each `width` along its gate, beside
+    its channel, on gf180mcuD, with their contacts drawn as DMF.4's layouts
+    draw them: "corner", one at a corner of each, diagonally opposite, as
+    layout-a and DFM.10's T1; "centre", one in the middle of each, as
+    layout-b; "column", a column across each at CO.2a's space, centred,
+    as layout-c and the rows (`primitives.cuts`); or "pinned", the same
+    column from the region's bottom end."""
+    tech = Tech(GF180)
+    size = tech.cut("contact").size_nm
+    end = tech.enclosure("diff", "contact").ends
+    side = 500
+    channel = Rect(side, 0, side + 280, width)
+    cell = Cell(f"dmf4_{contacts}")
+    cell.add("diff", channel, "")
+    for net, x0 in (("s", 0), ("d", channel.x1)):
+        region = Rect(x0, 0, x0 + side, width)
+        cell.add("diff", region, net)
+        x = region.cx - size // 2
+        if contacts == "corner":
+            y = width - end - size if net == "s" else end
+            cell.add("contact", Rect(x, y, x + size, y + size), net)
+        elif contacts == "centre":
+            y = width // 2 - size // 2
+            cell.add("contact", Rect(x, y, x + size, y + size), net)
+        elif contacts == "column":
+            inner = Rect(x, end, x + size, width - end)
+            for cut in primitives.cuts(tech, "contact", inner, net):
+                cell.add(cut.layer, cut.rect, cut.net)
+        else:
+            pitch = size + tech.cut("contact").space_nm
+            for i in range((width - 2 * end - size) // pitch + 1):
+                y = end + i * pitch
+                cell.add("contact", Rect(x, y, x + size, y + size), net)
+    cell.freeze()
+    return cell
+
+
+class Dmf4Test(unittest.TestCase):
+    """DMF.4's three layouts of a transistor's contacts, and DFM.10's
+    corner contact, held to Ledare's estimate of gf180mcuD's contact
+    coverage: the most that a centred column of contacts at CO.2a's space
+    leaves, 0.305 um."""
+
+    def _widest(self, contacts: str, width: int) -> dict[str, float]:
+        found = contact_coverage.findings(
+            _region(contacts, width),
+            circuit_pb2.Package(),
+            GF180.descriptor,
+            ESTIMATED,
+            every=True,
+        )
+        for finding in found:
+            self.assertEqual(finding.limit, 0.305)
+            self.assertTrue(finding.guideline)
+        return {f.item: f.value for f in found}
+
+    def test_the_estimate_is_ledare_s_of_the_sources_and_drains(self) -> None:
+        self.assertEqual(ESTIMATED.WhichOneof("answer"), "limits")
+        self.assertEqual(ESTIMATED.limits.diffusion_without_contact_nm, 305)
+        self.assertFalse(ESTIMATED.limits.conductors)
+
+    def test_a_column_meets_it_and_corner_and_centre_contacts_fall_short(
+        self,
+    ) -> None:
+        """On a region 1 um along its gate, which holds two contacts:
+        layout-a's corner contacts leave 0.71 um, layout-b's centred one
+        0.39 um, both short, and layout-c's column of two, 0.25 um between
+        them, CO.2a's space, meets it."""
+        for contacts, widest in (("corner", 0.71), ("centre", 0.39), ("column", 0.25)):
+            with self.subTest(contacts):
+                self.assertEqual(
+                    self._widest(contacts, 1000),
+                    {"s: diff": widest, "d: diff": widest},
+                )
+
+    def test_a_column_meets_it_on_a_region_of_any_width(self) -> None:
+        """A column at CO.2a's space, centred, leaves at most 0.305 um past
+        its ends on a region of any width, the most on a region just under
+        one that holds another contact, as 0.825 um, which holds one. A
+        single contact, centred, sits at 0.305 um on a region of 0.83 um,
+        which holds two, and falls short where a second fits with room to
+        spare."""
+        for width in range(360, 6000, 5):
+            with self.subTest(width=width):
+                widest = self._widest("column", width)
+                self.assertLessEqual(max(widest.values()), 0.305)
+        self.assertEqual(max(self._widest("column", 825).values()), 0.305)
+        self.assertEqual(set(self._widest("centre", 830).values()), {0.305})
+        self.assertGreater(min(self._widest("centre", 840).values()), 0.305)
+
+    def test_it_assumes_the_column_centred(self) -> None:
+        """The same column pinned to one end of a region whose leftover
+        length is just short of another contact, 1.29 um, which holds two,
+        leaves 0.53 um at the other end and falls short, with no room for a
+        third; centred, it leaves 0.3 um at each."""
+        self.assertEqual(set(self._widest("pinned", 1290).values()), {0.53})
+        self.assertEqual(set(self._widest("column", 1290).values()), {0.3})
+
+    def test_a_corner_contact_falls_short_beyond_0p595_um(self) -> None:
+        """DFM.10's T1, a contact at a region's corner, falls short on a
+        region over 0.595 um along its gate, CO.4's enclosure, the contact
+        and the figure."""
+        self.assertEqual(set(self._widest("corner", 595).values()), {0.305})
+        self.assertEqual(set(self._widest("corner", 600).values()), {0.31})
+
 
 class ReportTest(unittest.TestCase):
-    def test_it_runs_where_the_pdk_answers_by_its_figures(self) -> None:
+    def test_it_runs_by_the_pdk_s_figures_or_ledare_s_estimate(self) -> None:
         """The report of the sign-off checks' action has the check's findings
-        and says that it ran on sky130A, which answers licon.12 and li.2;
-        gf180mcuD answers the hazard unchecked."""
+        and says that it ran: on sky130A, which answers licon.12 and li.2,
+        the item of each that comes nearest; on gf180mcuD, which answers the
+        hazard unchecked, against Ledare's estimate of DMF.4, which the
+        report names, every net's diffusion, each named by the estimate, so
+        that the test can hold each to a block's own figure. The rows'
+        column of contacts in each source and drain meets it."""
         for name in PDKS:
             with self.subTest(name):
                 pdk = pdk_lib.load(name)
                 block, cell = _inverter(pdk)
                 found = main.measure(cell.library(pdk.name), block.package, pdk)
-                hazards = [f.hazard for f in found.findings]
-                ran = name == "sky130A"
-                self.assertEqual(hazards.count("contact_coverage"), 2 if ran else 0)
-                self.assertEqual("contact_coverage" in found.checked, ran)
-                self.assertEqual(
-                    "contact_coverage" in [u.hazard for u in found.unchecked],
-                    not ran,
+                held = [f for f in found.findings if f.hazard == "contact_coverage"]
+                self.assertIn("contact_coverage", found.checked)
+                self.assertNotIn(
+                    "contact_coverage", [u.hazard for u in found.unchecked]
                 )
+                named = [e for e in found.estimated if e.hazard == "contact_coverage"]
+                if name == "sky130A":
+                    self.assertEqual([f.unit for f in held], ["um", "squares"])
+                    self.assertEqual([f.estimate for f in held], ["", ""])
+                    self.assertEqual(named, [])
+                    continue
+                nets = {s.net for s in cell.shapes if s.layer == "diff" and s.net}
+                self.assertEqual(
+                    sorted(f.item for f in held), [f"{n}: diff" for n in sorted(nets)]
+                )
+                self.assertEqual(
+                    {(f.estimate, f.limit) for f in held},
+                    {("estimated_contact_coverage", 0.305)},
+                )
+                self.assertTrue(all(f.ratio <= 1 for f in held))
+                (entry,) = named
+                self.assertEqual(entry.estimate, "estimated_contact_coverage")
+                self.assertEqual(entry.firmness, "Ledare's rough estimate")
+                self.assertEqual(entry.basis, "the same PDK's figure")
+                self.assertEqual(entry.held, len(nets))
 
 
 if __name__ == "__main__":

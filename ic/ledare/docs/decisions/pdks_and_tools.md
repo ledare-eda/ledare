@@ -655,7 +655,8 @@ GF180MCU doesn't publish).
 
 **A PDK's contact coverage is the widest diffusion without a contact and
 the most squares of each conductor that it names without a cut: SKY130's
-licon.12 and li.2, guidelines; GF180MCU's unchecked.**
+licon.12 and li.2, guidelines; GF180MCU's unchecked, its sources' and
+drains' figure Ledare's estimate.**
 `ContactCoverage.limits` (`ContactCoverageRules`):
 `diffusion_without_contact_nm`, licon.12's "Max SD width without licon",
 5.7 µm, and `conductors`, each a layer of the descriptor's layout and its
@@ -665,12 +666,20 @@ mcon", 10 for `li`, from SkyWater's periphery rules, which flag both NC,
 `guideline` is set. Which cuts reach a conductor, from below or above, is
 the descriptor's `cuts`', so that the answer names the layer alone.
 gf180mcuD answers it unchecked: its contact rules (CO.1 to CO.11) bound
-no diffusion that a contact doesn't cover, and it has no local
-interconnect. `DescriptorTest` requires both figures of an answer by
-them, each conductor once and one that cuts join. It is in the PDK's
-sign-off file. *Rejected:* a hazard each (one PDK's two guidelines of
-contacts, which one check reads in one pass); the cuts in the answer (the
-descriptor's cuts already say which reach a layer).
+no diffusion that a contact doesn't cover, its DMF.4 and DFM.10,
+guidelines that its deck doesn't code, rank and warn without a figure
+(DMF.4 a column of contacts across a source or drain best and a corner
+contact worst, DFM.10 a corner contact's drain resistance), and it has
+no local interconnect; Ledare estimates the sources' and drains' figure
+apart (`estimated_contact_coverage`, "gf180mcuD's contact coverage is
+Ledare's rough estimate in DMF.4's form, ...", below), with no
+conductor's. `DescriptorTest` requires both figures of a PDK's answer by
+them, each conductor once and one that cuts join; it reads the PDK's
+sign-off file alone, so the estimate's shape is the estimates' test's.
+It is in the PDK's sign-off file. *Rejected:* a hazard
+each (one PDK's two guidelines of contacts, which one check reads in one
+pass); the cuts in the answer (the descriptor's cuts already say which
+reach a layer).
 
 **A PDK's redundant cuts are the cuts that it names, each connection by
 one of them held to two cuts: SKY130's x.18, mcon and via1 to via4 with
@@ -1162,6 +1171,50 @@ model at the excursion, which would need a figure of current (decision 9's
 alternatives); `poly_high` alone (GF's unsalicided p+ poly, a poly
 resistor too, would answer its voltage unchecked where decision 9 gives a
 poly resistor a figure).
+
+**gf180mcuD's contact coverage is Ledare's rough estimate in DMF.4's form,
+the most that a centred column of contacts at CO.2a's space leaves past
+its end, 0.305 µm, of the sources and drains alone (decided by the user,
+2026-11-02: proposals/pdk_rules.md, decision 7; the figure, measured first
+against the rows, the author's call on G20, pending the user's review).**
+DMF.4 ranks a transistor's contacts, a corner contact the worst and a
+column across the region the best, and DFM.10 says that a corner contact
+raises a matched device's drain resistance, guidelines without a figure.
+The check's own form is DMF.4's, each source or drain's widest stretch
+along its gate that no contact reaches (verification.md, "The contact
+coverage reads each net's runs without a cut, ..."), so the estimate gives
+its figure alone (`estimated_contact_coverage`, a rough estimate, from the
+same PDK's figures, CO.4, CO.1 and CO.2a): a column at CO.2a's space, 0.25
+µm, centred, as layout-c and the rows (mos.py) draw one, leaves that space
+between its contacts and, past each end, CO.4's 0.07 µm and less than half
+of a contact and a space, CO.1's 0.22 µm and CO.2a's, or another contact
+would fit, so 0.305 µm at most, which the estimates' test derives from the
+descriptor's contact. The figure assumes the column centred: one pinned to
+an end can leave up to 0.535 µm at the other and fall short with no room
+for another contact. So a region of any width meets it by a centred
+column, one just under 0.83 µm, which holds one contact, leaving up to
+0.305 µm on each side of it; a corner contact falls short on a region over
+0.595 µm, and a centred one where a second fits with room to spare, over
+0.83 µm, as DMF.4's layouts a and b. Decision 7 took DFM.10 as held alike
+by a figure that holds a corner contact on any region wider than a
+contact, 0.36 µm with CO.4's enclosures, and neither 0.305 µm nor CO.2a's
+0.25 µm does, nor would any figure that a region of every width can meet,
+which is 0.305 µm at least: a corner contact passes up to 0.595 µm at the
+one and up to 0.54 µm at the other, so a matched pair at MP.9's least
+width, 0.44 µm, one with a corner contact and one centred, passes either.
+So DFM.10 is held in part, its comparison of matched devices' contact
+positions G9's, a rule of the matching test (proposals/pdk_rules.md,
+"Later steps"). The rows' sources and drains on every gf180mcuD layout
+meet it, at worst 0.29 µm (verification.md, the same entry). *Rejected:*
+CO.2a's 0.25 µm alone (no contacts meet it on regions of some widths, 0.72
+to 0.83 µm, and 5 µm among others: 88 of the rows' 843 sources and drains,
+none of which holds another contact, would fall short, and it holds DFM.10
+no better); SKY130's licon.12, 5.7 µm (another PDK's rule of the same
+quantity, which passes a corner contact on any region narrower than that,
+so DMF.4 in part and DFM.10 not at all, decision 7's alternative);
+estimates.md as it stood, the hazard unchecked with its reason corrected
+(decision 7's other alternative); a figure of a conductor's squares
+(gf180mcuD has no local interconnect, and DMF.4 asks nothing of metal).
 
 **A program reads the part of a PDK's file that it needs, which a build
 step extracts, and the file keeps the form in which people read and

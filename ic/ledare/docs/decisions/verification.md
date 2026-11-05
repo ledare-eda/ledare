@@ -3380,7 +3380,8 @@ and GF180MCU's G.MIM/G.MIMTM no-MIM item have guideline bases and go
 in Guidelines, still scoped by matching intent. A disagreement between
 the deck and `matched_cuts.py` fails and cannot be declined.
 SKY130's rough estimates of GF180MCU's LU.7, LU.9 and LU.10
-guidelines are also in Guidelines, labelled as Ledare's estimates.
+guidelines, and gf180mcuD's, of GF180MCU's own DMF.4, are also in
+Guidelines, labelled as Ledare's estimates.
 Preferred resistor current,
 contact coverage and redundant cuts keep their guideline basis.
 The separate `guideline_declines` BUILD attribute holds accepted
@@ -4120,7 +4121,17 @@ cell flat:
 The probe found every sky130A layout within both by far: the rows contact
 every source and drain along its whole width, the worst stretch 0.225 µm,
 0.04 of 5.7 µm, and draw li only over cuts, the worst 1.5 squares, 0.15
-of 10, by shape and by run alike. *Rejected:* each shape alone, as 8b-1
+of 10, by shape and by run alike. On gf180mcuD the check holds the
+sources and drains alone, to Ledare's estimate of DMF.4, 0.305 µm
+(pdks_and_tools.md, "gf180mcuD's contact coverage is Ledare's rough
+estimate in DMF.4's form, ..."), and reports every net's diffusion, as a
+check does where an estimate holds its figure, so that a block's own
+figure in its place holds each. Measured before it, the rows' column of
+contacts left 755 of the 843 sources and drains of the 29 gf180mcuD
+layouts at CO.2a's 0.25 µm, between two contacts, and 88 at their
+column's ends, 0.275 to 0.29 µm, none of them long enough for another
+contact: every layout meets it, the folded cascode's at worst, 0.95 of
+it. *Rejected:* each shape alone, as 8b-1
 first measured (a chain of shapes without cuts passes however long it
 runs, the review's L); a run's length over the merged piece's least width
 (a narrow neck would multiply every piece's squares); a source or drain without any contact alone, as "without licon"

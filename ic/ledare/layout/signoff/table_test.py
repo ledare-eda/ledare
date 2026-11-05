@@ -2309,6 +2309,34 @@ class MainTest(unittest.TestCase):
         )
 
 
+class PurposesTest(unittest.TestCase):
+    def test_the_package_s_reading_is_marked_where_the_manual_states_none(
+        self,
+    ) -> None:
+        """A purpose that the DRC package reads into a guideline is marked as
+        its reading, and one that the manual's own words state isn't, as
+        DFM.10's "matching" beside the package's manufacturing yield."""
+        read = drc_rules_pb2.PurposeAttribution(
+            purpose=drc_rules_pb2.manufacturing_yield,
+            source=drc_rules_pb2.package_reading,
+            reason="the DFM guideline context",
+        )
+        stated = drc_rules_pb2.PurposeAttribution(
+            purpose=drc_rules_pb2.matching_variation,
+            source=drc_rules_pb2.stated,
+            manual_words="matching",
+        )
+        self.assertEqual(
+            table._purposes([read, stated, read]),
+            "manufacturing yield (the DRC package's reading) and matching variation",
+        )
+        # A purpose that one entry states and another reads is the manual's.
+        both = drc_rules_pb2.PurposeAttribution()
+        both.CopyFrom(stated)
+        both.purpose = drc_rules_pb2.manufacturing_yield
+        self.assertEqual(table._purposes([read, both]), "manufacturing yield")
+
+
 class PackageGuidelineTextTest(unittest.TestCase):
     def test_guideline_names_and_sources(self) -> None:
         for pdk, outputs, title, rule in (

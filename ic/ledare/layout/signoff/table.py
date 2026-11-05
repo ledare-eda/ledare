@@ -426,6 +426,25 @@ def _code(text: str) -> str:
     return f"`{text}`"
 
 
+def _purposes(attributions: Iterable[rules_pb2.PurposeAttribution]) -> str:
+    """The purposes of a guideline that its answer gives, each in words,
+    marked as the DRC package's reading where every attribution of it is,
+    rather than the manual's words: "manufacturing yield (the DRC package's
+    reading) and matching variation"."""
+    sources: dict[str, set[int]] = {}
+    for entry in attributions:
+        name = rules_pb2.GuidelinePurpose.Name(entry.purpose).replace("_", " ")
+        sources.setdefault(name, set()).add(entry.source)
+    return _and(
+        [
+            f"{name} (the DRC package's reading)"
+            if found == {rules_pb2.package_reading}
+            else name
+            for name, found in sorted(sources.items())
+        ]
+    )
+
+
 def _named(items: Sequence[str], most: int = 3) -> str:
     """`items`, each as code, the first `most` and how many more where
     there are more than one more."""
@@ -2155,13 +2174,7 @@ def lines(
         if answer is not None and answer.guideline:
             purpose = purposes.get(hazard)
             if hazard == "contact_coverage" and answer.purposes:
-                named = sorted(
-                    {
-                        rules_pb2.GuidelinePurpose.Name(entry.purpose).replace("_", " ")
-                        for entry in answer.purposes
-                    }
-                )
-                purpose = _and(named) + " (the DRC package's reading)"
+                purpose = _purposes(answer.purposes)
             if purpose:
                 suffix = (
                     purpose

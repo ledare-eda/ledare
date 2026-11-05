@@ -20,13 +20,14 @@ What a foundry's sign-off asks of the block, on each of its processes, in separa
 | Electromigration: Unchecked | Unchecked, as its BUILD.bazel lists: capacitors only; the DAC comparator, its only parent, has no spec yet, so its switching current is unchecked |  |
 | Spec: OK, with the `mim` mismatch that Ledare reads from the PDK's documented matching | All 8 expectations met, before and after layout. Its Monte Carlo tests vary `mim` by the mismatch that Ledare reads from the PDK's documented matching, 5.27 % µm, as the PDK's models draw none: `mismatch` | Its requirements, before and after layout, at their conditions |
 
-## gf180mcuD guidelines: 21 OK, 2 Not OK; 1 Unsupported
+## gf180mcuD guidelines: 22 OK, 2 Not OK; 1 Unsupported
 
 | Check | Result | What checked it |
 |---|---|---|
 | Matching guidance: Unsupported | No group checked. `C0/C1/C2/C3/C4/CD` not checked: its members are capacitors, which have no rules yet. Intent scope: devices in matched groups; other devices are outside this guideline check | The matched groups' intents; GF180MCU design manual, 10.6.2 (MP.9) and GF180MCU design manual, G.MIM and G.MIMTM; for matching variation |
 | Well bias: OK | None falls short | GF180MCU design manual, 14.3.1 (LU.9 and LU.10), a guideline; for reliability |
 | Tap contacts: OK | None falls short | GF180MCU design manual, 14.3.1 (LU.7), a guideline; for reliability |
+| Contact coverage: OK | None falls short | Ledare's rough estimate, from the same PDK's figure, GF180MCU's CO.4, CO.1 and CO.2a, a centred column of contacts at CO.2a's space, as GF180MCU's DMF.4 ranks a column of contacts across a source or drain best and a contact at its corner worst, and its DFM.10 warns that a corner contact raises a drain's resistance, guidelines without a figure that its deck doesn't code; its contact rules, CO.1 to CO.11, bound no diffusion that a contact doesn't cover; for manufacturing yield (the DRC package's reading) and matching variation |
 | Redundant cuts: Not OK | Every other connection holds two cuts. Accepts `b0: via3` (1), `b0: via4` (1), `b1: via3` (2), `b1: via4` (2), `b2: via3` (4), `b2: via4` (4), `b3: via3` (4), `b3: via4` (4), `b4: via3` (5), `b4: via4` (5), `bd: via3` (1), `bd: via4` (1), `vss: via3` (11) and `vss: via4` (11): the columns and the tracks that pass them stand at their least pitch, where a second cut's pads have no room | GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3), a guideline; for manufacturing yield and reliability |
 | Matched cuts: OK | No matched devices. Intent scope: matched devices' contacts and first vias, where resistance variation matters to matching; guideline-deck findings outside it: CO.6iii 2, V1.3iii 2, V1.4iii 2, V2.3iii 2, V2.4iii 2, V3.3iii 38, V3.4iii 38, V4.3iii 102, V4.4iii 742 | GF180MCU design manual, 7.12 (CO.6iii) and 7.14 (Vn.3iii and Vn.4iii, of Via1, the first via above a matched device's Metal1), a guideline; for matching variation and electrical performance |
 | Diffusion resistor width: OK | No findings | The DRC package's guideline deck (DF.1b); for electrical performance |

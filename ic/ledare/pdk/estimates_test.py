@@ -91,6 +91,13 @@ _BOLTZMANN = 8.617333262e-5
 # below; at each column, its figure at its coolest column at or above it.
 _ANOTHERS_LAYER = {"estimated_licon_electromigration": ("gf180mcuD", "contact", "")}
 
+# The estimates of a source or drain's widest stretch without a contact
+# that are the most that a column of the PDK's contacts at their least
+# space leaves, centred along a region, past its end: the diffusion's
+# enclosure of the cut, and half of the cut's size and space, by the cut
+# that lands on diffusion.
+_COLUMN = {"estimated_contact_coverage": "contact"}
+
 _SUBCKT = re.compile(r"^\.subckt\s+(\S+)", re.IGNORECASE)
 _ENDS = re.compile(r"^\.ends\b", re.IGNORECASE)
 
@@ -534,6 +541,32 @@ class EstimatesTest(unittest.TestCase):
                         # steady limit there, which one would loosen.
                         self.assertEqual(given.bidirectional_ma, 0)
         self.assertEqual(seen, set(_ANOTHERS_LAYER))
+
+    def test_a_columns_stretch_is_its_contacts(self) -> None:
+        """Each estimate of a source or drain's widest stretch without a
+        contact that a column of contacts leaves is the diffusion's enclosure
+        of the PDK's contact at the column's ends and half of the contact's
+        size and space, as the PDK's descriptor gives them, so that an edit
+        of them shows here."""
+        seen = set()
+        for name in PDKS:
+            layout = pdk_lib.load(name).descriptor.layout
+            for estimate in self.loaded(name):
+                if estimate.name not in _COLUMN:
+                    continue
+                seen.add(estimate.name)
+                (cut,) = [c for c in layout.cuts if c.name == _COLUMN[estimate.name]]
+                (rule,) = [
+                    r for r in layout.rules if r.layer == "diff" and r.other == cut.name
+                ]
+                with self.subTest(pdk=name, estimate=estimate.name):
+                    end = max(rule.enclosure_nm, rule.end_enclosure_nm)
+                    limits = estimate.signoff.contact_coverage.limits
+                    self.assertEqual(
+                        limits.diffusion_without_contact_nm,
+                        end + (cut.size_nm + cut.space_nm) // 2,
+                    )
+        self.assertEqual(seen, set(_COLUMN))
 
     def test_ledares_estimate_only_of_a_measured_basis(self) -> None:
         """An estimate is "Ledare's estimate" only of a measured figure of a
