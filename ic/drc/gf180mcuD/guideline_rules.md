@@ -36,17 +36,41 @@ report it; summed category counts can exceed distinct places.
   recorded as electrical performance. `test_sh5_gate_bend` checks
   bends inside and outside COMP; `test_sh5_memory_mark_exceptions`
   checks every mark against the same unmarked bend.
-- `DMF.1_Metal1` through `DMF.1_Metal5` report the pictured square
-  bus turns as three same-handed L polygons with overlapping boxes.
-  This proxy does not establish equal pitch or endpoint alignment;
-  the source gives no such figure. `test_dmf1_bus_turns` checks the
-  square and mitered forms. `test_dmf1_two_wire_and_nonparallel_turns`
-  pins two wires and an opposite-handed L.
-- `DFM.11` compares the pictured two jogged gates in one rectangular
-  COMP. It reports the case where the wider transistor region has
-  the closer pair. It does not invent an absolute spacing figure;
-  other gate topologies remain in the ledger.
-  `test_dfm11_dense_gate_pair` tests both pictured forms.
+- `DMF.1_Metal1` through `DMF.1_Metal5` report two or more same-handed
+  square turns with facing parallel runs in both arms and no intervening
+  same-layer metal. The parallel overlap must exceed the width of the
+  corridor between the arms; a corner-only box overlap is insufficient.
+  Two turning lines are the package's least bus; the manual pictures
+  three equal-pitch lines. The new forms are two lines and individual
+  corners of multi-turn wires. Touching rectangles already merged and
+  unequal-pitch three-line buses already reported. The check does not
+  prove endpoint alignment or net identity. `test_dmf1_bus_turns` checks
+  the size edge, `test_dmf1_neighbours_and_unblocked_arms` checks clear
+  opposite-handed lines, unrelated corner overlaps and a foreign line
+  between the arms, and `test_dmf1_each_multi_turn_corner` checks U and Z
+  buses.
+
+  For K candidate turns and B same-layer bodies, the DMF.1 pair search
+  costs O(K²·B), with a bounding-box prefilter on intervening bodies.
+- `DFM.11` compares each adjacent pair of two or more jogged gates on
+  rectangular COMP, including constant-width 45-degree jogs. Layouts b
+  and c picture this form on one rectangular COMP. The package also
+  reads the W1/W2 sentence as comparing straight gate pairs across one
+  stepped COMP, including Poly2 heads and both-edge steps, or one jogged
+  pair across two separate COMPs. Both gate orientations are checked.
+  A closer pair at the wider active region reports; equal spacing passes.
+  No absolute figure is inferred. `test_dfm11_dense_gate_pair` and
+  `test_dfm11_three_jogged_gates_and_orientation` check the pictured
+  form. `test_dfm11_constant_width_jogs`,
+  `test_dfm11_stepped_active_straight_gates`,
+  `test_dfm11_stepped_heads_and_both_edges` and
+  `test_dfm11_separate_comp_gate_pair` check the other forms.
+  `test_dfm11_cmos_separate_comp_gate_pair` checks N and P regions with
+  unequal widths and equal-gap controls. Branched
+  gates and more than one width step lack a pictured W1/W2 pairing.
+
+  The separate-COMP search costs O(C²·P) for C COMP bodies and P Poly2
+  shapes. Both searches are fine for blocks but heavy at chip scale.
 - `DMF.5_Contact_Poly2` and `DMF.5_ViaN_MetalM` compare an end contact or
   via pad with its attached line 0.5 um beyond the cut. The manual gives
   no pad excess. The package chooses

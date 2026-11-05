@@ -215,11 +215,11 @@ decks {
   }
   files {
     path: "gf180mcuD/guideline_sections/dfm11.drc"
-    sha256: "ceac5a216842c9519b21dac546fc8b63e0d31d314902fa54dd862e5bf094cbf5"
+    sha256: "d9da5f3ca94a7bed06c94a95f84e95dd63b905cc744e079213d30af5cd1aee25"
   }
   files {
     path: "gf180mcuD/guideline_sections/dmf1.drc"
-    sha256: "e5c3c0c832f3410c9350c0c0bf88b35956771bee17a22177a9d142fa9c2eb74a"
+    sha256: "d1026db0fbc6a3899d28d12ef3dd0c72723d3e11b3906ab1f0470cfed18c94d7"
   }
   files {
     path: "gf180mcuD/guideline_sections/dmf5.drc"
@@ -317,11 +317,11 @@ decks {
   }
   files {
     path: "gf180mcuD/guideline_sections/dfm11.drc"
-    sha256: "ceac5a216842c9519b21dac546fc8b63e0d31d314902fa54dd862e5bf094cbf5"
+    sha256: "d9da5f3ca94a7bed06c94a95f84e95dd63b905cc744e079213d30af5cd1aee25"
   }
   files {
     path: "gf180mcuD/guideline_sections/dmf1.drc"
-    sha256: "e5c3c0c832f3410c9350c0c0bf88b35956771bee17a22177a9d142fa9c2eb74a"
+    sha256: "d1026db0fbc6a3899d28d12ef3dd0c72723d3e11b3906ab1f0470cfed18c94d7"
   }
   files {
     path: "gf180mcuD/guideline_sections/dmf5.drc"
@@ -42685,39 +42685,39 @@ rules {
     outputs {
       name: "DMF.1_Metal1"
       file: "gf180mcuD/guideline_sections/dmf1.drc"
-      line: 45
-      end_line: 46
+      line: 100
+      end_line: 101
     }
     outputs {
       name: "DMF.1_Metal2"
       file: "gf180mcuD/guideline_sections/dmf1.drc"
-      line: 45
-      end_line: 46
+      line: 100
+      end_line: 101
     }
     outputs {
       name: "DMF.1_Metal3"
       file: "gf180mcuD/guideline_sections/dmf1.drc"
-      line: 45
-      end_line: 46
+      line: 100
+      end_line: 101
     }
     outputs {
       name: "DMF.1_Metal4"
       file: "gf180mcuD/guideline_sections/dmf1.drc"
-      line: 45
-      end_line: 46
+      line: 100
+      end_line: 101
     }
     outputs {
       name: "DMF.1_Metal5"
       file: "gf180mcuD/guideline_sections/dmf1.drc"
-      line: 45
-      end_line: 46
+      line: 100
+      end_line: 101
     }
-    missing: "Only three same-handed square L turns with overlapping bounding boxes are recognized. Their parallelism follows from axis-aligned legs, but equal pitch and endpoint alignment are not tested. The manual gives no criterion for other bus shapes."
+    missing: "The output recognizes two or more same-handed square turns with facing runs in both arms and no intervening same-layer metal. The manual pictures three equal-pitch lines; two as a bus is the package's reading. Endpoint alignment and net identities are not tested. Branched and oblique routes lack a pictured comparison."
   }
   cases {
     name: "other_bus_geometries"
     reason: no_figure
-    words: "The source compares only its pictured square and mitered bus turns; it gives no geometric criterion for other bus routing topologies."
+    words: "Branched and oblique routes have no comparison in the manual's square and mitered bus turns. Mixed-handed lines do not turn together as the pictured bus. Net identity is not encoded by this geometric mask check."
   }
   needs {
     areas: "DFM shape/pattern guideline"
@@ -42730,9 +42730,11 @@ rules {
     }
   }
   reading { confidence: high followed_up: true }
-  interpretation: "The pictured square-turn bus is approximated by three or more axis-aligned, same-handed L polygons whose bounding boxes overlap. This does not test equal pitch or endpoint alignment; the source gives neither a pitch nor a length figure. Two wires and opposite-handed turns pass."
+  interpretation: "The manual pictures three equal-pitch, isolated metal lines. The package reads two lines turning together as the least bus. Each pair must have facing parallel runs longer than their crosswise separation in both arms, with no same-layer shape between. Each square corner of a multi-turn wire is compared locally. Touching rectangles merge before this test. Lines can belong to different nets; net labels are not required. Unequal pitch is allowed because the words give no pitch figure. Endpoint alignment is not tested. A lone, opposite-handed or mitered turn passes."
   fixtures: "gf180mcuD/guideline_test.py::test_dmf1_bus_turns"
-  fixtures: "gf180mcuD/guideline_test.py::test_dmf1_two_wire_and_nonparallel_turns"
+  fixtures: "gf180mcuD/guideline_test.py::test_dmf1_separate_rectangles_and_unequal_pitch"
+  fixtures: "gf180mcuD/guideline_test.py::test_dmf1_neighbours_and_unblocked_arms"
+  fixtures: "gf180mcuD/guideline_test.py::test_dmf1_each_multi_turn_corner"
   kind: guideline
   purposes: manufacturing_yield
   purpose_words: "Manual entry does not state these purposes; see package readings."
@@ -43308,20 +43310,30 @@ rules {
     outputs {
       name: "DFM.11"
       file: "gf180mcuD/guideline_sections/dfm11.drc"
-      line: 42
-      end_line: 43
+      line: 133
+      end_line: 134
     }
-    missing: "The deck tests only the pictured paired, jogged gates. Other geometric topologies remain open; the manual gives a relative preference but no farther-apart figure."
+    missing: "The deck compares paired jogged gates on rectangular COMP, straight gate pairs on one stepped COMP, and a shared jogged pair across separate COMPs, in both orientations. Branched gates and more than one width step have no pictured W1/W2 pairing. The manual gives no farther-apart figure."
   }
   cases {
     name: "other_gate_topologies"
     reason: no_figure
-    words: "Only the paired, jogged gate topology of layouts b and c gives a geometric W1/W2 and spacing comparison. Other topologies remain open; the manual gives no farther-apart figure."
+    words: "Branched gates and active with more than one width step have no W1/W2 pairing in layouts b and c. The manual gives no farther-apart figure for an absolute spacing check."
   }
-  needs { areas: "DFM shape/pattern guideline" }
+  needs {
+    layers { name: "COMP" layer: 22 datatype: 0 }
+    layers { name: "Poly2" layer: 30 datatype: 0 }
+    areas: "DFM shape/pattern guideline"
+  }
   reading { confidence: high followed_up: true }
-  interpretation: "For the pictured two-gate topology, infer each transistor width from the straight Poly2 segment length inside one rectangular COMP. Report layout-b when the longer segment has the smaller gate spacing. No absolute spacing is invented; other topologies remain a review case."
+  interpretation: "Layouts b and c picture jogged gates on one rectangular COMP; their constant-width 45-degree and sheared jogs are compared across straight segments. The package also reads the W1/W2 sentence as comparing straight gates on one stepped COMP, including Poly2 heads outside active and a step on both COMP edges, or the same jogged pair across two separate COMPs, including N and P regions. Both axes are checked. A narrower gap at the wider region reports; equal gaps pass. No absolute spacing is inferred."
   fixtures: "gf180mcuD/guideline_test.py::test_dfm11_dense_gate_pair"
+  fixtures: "gf180mcuD/guideline_test.py::test_dfm11_three_jogged_gates_and_orientation"
+  fixtures: "gf180mcuD/guideline_test.py::test_dfm11_stepped_active_straight_gates"
+  fixtures: "gf180mcuD/guideline_test.py::test_dfm11_constant_width_jogs"
+  fixtures: "gf180mcuD/guideline_test.py::test_dfm11_stepped_heads_and_both_edges"
+  fixtures: "gf180mcuD/guideline_test.py::test_dfm11_separate_comp_gate_pair"
+  fixtures: "gf180mcuD/guideline_test.py::test_dfm11_cmos_separate_comp_gate_pair"
   kind: guideline
   purposes: manufacturing_yield
   purpose_words: "Manual entry does not state these purposes; see package readings."

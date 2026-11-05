@@ -14780,8 +14780,10 @@ Source: p018-x_dotdash.csv, CSV record 7.
 
 Published figure: n x 90 deg.
 
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/deck_beol_test.py::test_x2_via3_via4_angles.
 
 Deck klayout_drc: partial. Its limits: The via3/via4 rectangle checks
 exclude cuts in areaid.mt (81/10); the corner-based angle checks alone
@@ -14818,13 +14820,21 @@ Case module_cut_angles (not_coded): Non-Manhattan via3 (70/44) or via4
 moduleCut.1 rejects the area marker separately; it is not a check of cut
 angles.
 
+Case module_cut_angles needs, beyond the entry's needs below:
+
+- All required layers: areaid.mt (81/10).
+
 At least one of: via3 (70/44), via4 (71/44).
 
 Exemption contexts: anchors.
 
-Interpretation: VIA3/VIA4 rectangle checks omit areaid.mt; corner checks
-do not prove every edge direction. moduleCut.1 is a separate marker-use
-prohibition.
+Interpretation: VIA3/VIA4 rectangle checks reject a one-grid-step slanted
+cut outside areaid.mt; via3_angle and via4_angle also mark its acute
+corner. At the exact Manhattan boundary the cut passes. The slanted
+minimum-size cut also trips each cut's width output. VIA3/VIA4 rectangle
+checks omit areaid.mt. An all-obtuse octagon inside it passes the cut
+angle and rectangle outputs, although moduleCut.1 rejects areaid.mt and
+the via4 fixture also trips via4.1_a.
 
 Upstream findings: sky-klayout-angles, sky-klayout-li-angle.
 

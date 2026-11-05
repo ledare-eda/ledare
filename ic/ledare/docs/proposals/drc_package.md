@@ -1,16 +1,22 @@
 # Proposal: a DRC package of its own, its decks tested rule by rule
 
-Status: D0, D1, D2, D3 (!383), D4 (!384), D6 and D11 (!389) are built for
-Ledare's drawable features. D1's AGENTS.md guidance is in !375. D4's
-remaining geometric cases belong to D9; its shape guidance belongs to G14,
-with DFM.11's spacing figure in G13. D5's fixtures cover drawn-layer rules
-except SKY130's x.2 seventh record (`p018-x_dotdash.csv:7`); !383 added
-x.2a and other x.2, x.3 and x.3a fixtures. By decision 5, fixtures for
-layers no block draws wait. D7 (!385) builds G1's compound COMP and G26's
-channel and row checks, and adds SH.3, SH.4, SH.6 to SH.9 and DMF.5's
-narrow-line pad check to G14. G14 remains open for DMF.1 and DFM.11's
-other geometries. The ledger names visual forms outside the pictured
-selectors; SH.9's device and net context belongs to G27. G3's check, G16's
+Status: D0, D1, D2, D3 (!383), D4 (!384), D5 (!397), D6 and
+D11 (!389) are built for Ledare's drawable features. D1's
+AGENTS.md guidance is in !375. GF180MCU's D9 geometry is merged
+in !392; SKY130's D9 is under review in !393. G14's shape checks
+are built in !397, with DFM.11's spacing figure in G13. D5's
+fixtures cover the drawn-layer rules, including SKY130's x.2
+seventh record (`p018-x_dotdash.csv:7`) for via3 and via4 outside
+areaid.mt. An all-obtuse octagon inside areaid.mt confirms the
+record stays partial: the decks omit that cut-angle form. !383 added
+x.2a and other x.2, x.3 and x.3a fixtures. By
+decision 5, fixtures for layers no block draws wait. D7 (!385) builds
+G1's compound COMP and G26's channel and row checks, and adds SH.3,
+SH.4, SH.6 to SH.9 and DMF.5's narrow-line pad check to G14. G14 now
+covers each neighbouring square turn of a multi-turn bus and DFM.11's
+jogged arrays, stepped COMP and shared gates across separate COMPs.
+The ledger names visual forms outside the pictured selectors; SH.9's
+device and net context belongs to G27. G3's check, G16's
 stated areas and G26's row drawing remain Ledare work. D8 is deferred by
 the user's decision below: 116 source-reading findings are recorded, none
 sent upstream. Of them, 42 are reproduced, 58 confirmed by source, 15
@@ -27,7 +33,7 @@ owns n/psd.9's geometric die-ring exemption. D11 added the
 extended-drain source class prerequisites for four errors.csv cases.
 The 22 gf180mcuD index cases once marked `not_yet: "D4"` are
 answered. The ledger keeps named partial geometries for D9 and
-shape guidance for G14; DFM.11's spacing figure belongs to G13.
+unpictured shape forms after G14; DFM.11's spacing figure belongs to G13.
 
 D9, D10 and D11 came from the sort of the rows that the index answered
 unchecked ([The rows answered unchecked](#the-rows-answered-unchecked)).
@@ -79,9 +85,9 @@ D4's remaining gf180mcuD cases are built in !384: the rule-gap deck, three
 guideline outputs, fixtures, ledger and index answers. The ledger keeps
 partial the special-device boundaries of PL.6 and SB.9, irregular CO.2b
 and Vn.2b arrays, oblique or compound MT.2b plates, and branched PRES.6
-bodies. D9 owns those remaining rule geometries. G14 owns DMF.1's other
-bus topologies and DFM.11's other gate topologies; G13 owns Ledare's
-farther-apart DFM.11 figure.
+bodies. GF180MCU's D9 geometry is merged; SKY130's D9 is under review
+in !393. G14 checks the geometric bus and gate forms described above;
+G13 owns Ledare's farther-apart DFM.11 figure.
 
 The user's 2026-11-03 guideline direction supersedes draft !361's DMF.5
 gating-rule approach; !361 is closed. !366 built separate guideline decks,
@@ -1383,11 +1389,11 @@ answered unchecked; D11 follows D3 and D4.
    answer the remaining cases in the index, with tested geometry or
    a named partial remainder. No D4 `not_yet` answer remains.
 5. **D5, a fixture for every rule that the ledger says a PDK's deck
-   checks, of those that apply to what Ledare draws** (three or four):
-   about 240 rules, two fixtures each; a rule whose fixture a deck misses
-   moves to the package's deck. The ledger's other `full` and `partial`
-   rules get theirs when a step answers again the index's rows of not
-   applying that held them ([Decisions](#decisions), 5).
+   checks, of those that apply to what Ledare draws** (built):
+   the drawn-layer rules have breaking and meeting fixtures. The
+   ledger's other `full` and `partial` rules get theirs when a step
+   answers again the index's rows of not applying that held them
+   ([Decisions](#decisions), 5).
 6. **D6, Magic's DRC taken over on sky130A** (one or two): the 30 rules
    that Magic alone checks in full, its share of the two that the decks
    check only together (x.2, licon.6), and its part of the 19 of the 21

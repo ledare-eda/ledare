@@ -24,10 +24,10 @@ class GuidelineTest(unittest.TestCase):
         self.config = decks_pb2.Decks(pdk=full.pdk, decks=[deck])
         self.resources = Resources.for_pdk(full.pdk)
 
-    def report(self, cell: gdstk.Cell) -> report_pb2.Report:
+    def report(self, cell: gdstk.Cell, rotation: int = 0) -> report_pb2.Report:
         self.serial += 1
         gds = self.directory / f"{self.serial}.gds"
-        f.write(gds, cell)
+        f.write(gds, cell, rotation=rotation)
         return runner.check(
             self.config,
             gds,
@@ -36,8 +36,10 @@ class GuidelineTest(unittest.TestCase):
             self.resources,
         )
 
-    def assert_finding(self, cell: gdstk.Cell, name: str, broken: bool) -> None:
-        result = self.report(cell)
+    def assert_finding(
+        self, cell: gdstk.Cell, name: str, broken: bool, rotation: int = 0
+    ) -> None:
+        result = self.report(cell, rotation=rotation)
         found = {rule.name for rule in result.decks[0].rules if rule.violations}
         self.assertEqual(found, {name} if broken else set(), name)
         rule = next(rule for rule in result.decks[0].rules if rule.name == name)
@@ -242,20 +244,51 @@ class GuidelineTest(unittest.TestCase):
                 self.assert_finding(cell, rule, False)
 
     def test_dmf1_bus_turns(self) -> None:
-        """Each metal's three square bus turns differ from mitered turns."""
+        """Each metal's two-line boundary differs from one and mitered turns."""
         for level in range(1, 6):
             name = f"DMF.1_Metal{level}"
             self.assert_finding(f.bus_turns(level, True), name, True)
             self.assert_finding(f.bus_turns(level, False), name, False)
+            self.assert_finding(f.bus_turns(level, True, count=2), name, True)
+            self.assert_finding(f.bus_turns(level, False, count=2), name, False)
             self.assert_finding(f.bus_turns(level, True, count=1), name, False)
 
-    def test_dmf1_two_wire_and_nonparallel_turns(self) -> None:
-        """Two wires and an opposite-handed L do not form the proxy bus."""
+    def test_dmf1_separate_rectangles_and_unequal_pitch(self) -> None:
+        """Merged touching rectangles and unequal-pitch isolated lines count."""
         for level in range(1, 6):
             name = f"DMF.1_Metal{level}"
-            self.assert_finding(f.bus_turns(level, True), name, True)
-            self.assert_finding(f.bus_turns(level, True, count=2), name, False)
-            self.assert_finding(f.bus_turns(level, True, nonparallel=True), name, False)
+            self.assert_finding(
+                f.bus_turns(level, True, count=2, split=True), name, True
+            )
+            self.assert_finding(
+                f.bus_turns(level, True, unequal_pitch=True), name, True
+            )
+
+    def test_dmf1_neighbours_and_unblocked_arms(self) -> None:
+        """A bus pair faces along both arms without intervening metal."""
+        for level in range(1, 6):
+            name = f"DMF.1_Metal{level}"
+            for form in ("pair", "opposite_third"):
+                self.assert_finding(f.bus_turn_probe(level, form), name, True)
+            for form in (
+                "opposite_pair",
+                "small_inside",
+                "corner_overlap",
+                "blocked",
+            ):
+                self.assert_finding(f.bus_turn_probe(level, form), name, False)
+
+    def test_dmf1_each_multi_turn_corner(self) -> None:
+        """Both corners of each U or Z line report at the two-line edge."""
+        for level in range(1, 6):
+            name = f"DMF.1_Metal{level}"
+            for z_turn in (True, False):
+                result = self.report(f.multi_turn_bus(level, 2, z_turn=z_turn))
+                rule = next(item for item in result.decks[0].rules if item.name == name)
+                self.assertEqual(len(rule.violations), 4)
+                self.assert_finding(
+                    f.multi_turn_bus(level, 1, z_turn=z_turn), name, False
+                )
 
     def test_dfm11_dense_gate_pair(self) -> None:
         """The pictured wider/closer choice differs from the better one."""
@@ -265,6 +298,71 @@ class GuidelineTest(unittest.TestCase):
             self.assertEqual(bool(rule.violations), wrong)
             self.assertEqual(rule.kind, rules_pb2.guideline)
             self.assertTrue(rule.purposes)
+
+    def test_dfm11_three_jogged_gates_and_orientation(self) -> None:
+        """The adjacent closer pair is found among three gates in both axes."""
+        for rotation in (0, 90):
+            for wrong in (True, False):
+                result = self.report(
+                    f.dense_gate_pair(wrong, extra_gate=True), rotation
+                )
+                rule = next(
+                    item for item in result.decks[0].rules if item.name == "DFM.11"
+                )
+                self.assertEqual(bool(rule.violations), wrong)
+
+    def test_dfm11_stepped_active_straight_gates(self) -> None:
+        """A 5 nm gap reversal crosses equality on stepped COMP in both axes."""
+        for rotation in (0, 90):
+            self.assert_finding(f.stepped_gate_pairs(0.995), "DFM.11", True, rotation)
+            self.assert_finding(f.stepped_gate_pairs(1.000), "DFM.11", False, rotation)
+
+    def test_dfm11_constant_width_jogs(self) -> None:
+        """A 45-degree jog keeps its gate width at both slanted edges."""
+        for rotation in (0, 90):
+            for wrong in (True, False):
+                result = self.report(
+                    f.dense_gate_pair(wrong, constant_width=True), rotation
+                )
+                rule = next(
+                    item for item in result.decks[0].rules if item.name == "DFM.11"
+                )
+                self.assertEqual(bool(rule.violations), wrong)
+
+    def test_dfm11_stepped_heads_and_both_edges(self) -> None:
+        """Outside-COMP Poly2 heads and an eight-vertex width step count."""
+        for rotation in (0, 90):
+            for form in ({"heads": True}, {"both_edges": True}):
+                self.assert_finding(
+                    f.stepped_gate_pairs(0.995, **form), "DFM.11", True, rotation
+                )
+                self.assert_finding(
+                    f.stepped_gate_pairs(1.000, **form), "DFM.11", False, rotation
+                )
+
+    def test_dfm11_separate_comp_gate_pair(self) -> None:
+        """One gate pair crossing two separate transistor widths is compared."""
+        for rotation in (0, 90):
+            for wrong in (True, False):
+                self.assert_finding(
+                    f.separate_comp_gate_pair(wrong), "DFM.11", wrong, rotation
+                )
+
+    def test_dfm11_cmos_separate_comp_gate_pair(self) -> None:
+        """N and P COMP widths compare, with equal gaps as the control."""
+        for rotation in (0, 90):
+            self.assert_finding(
+                f.separate_comp_gate_pair(True, cmos=True),
+                "DFM.11",
+                True,
+                rotation,
+            )
+            self.assert_finding(
+                f.separate_comp_gate_pair(False, cmos=True, equal_gap=True),
+                "DFM.11",
+                False,
+                rotation,
+            )
 
     def test_esd_gate_dimensions(self) -> None:
         for implant, hv, length_id, length in (

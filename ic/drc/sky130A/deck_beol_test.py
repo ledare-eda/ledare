@@ -384,6 +384,21 @@ class DeckBeolTest(unittest.TestCase):
         self.check(f.cut_size("via3", 0.200, 0.205), "via3.1_b")
         self.check(f.cut_nonrectangle("via3"), ("via3.1", "via3.1_a"))
 
+    def test_x2_via3_via4_angles(self) -> None:
+        """The configured rectangle and corner outputs reject a 5 nm slant."""
+        for cut, outputs in (
+            ("via3", ("via3.1", "via3.1_a", "via3_angle")),
+            ("via4", ("via4.1", "via4.1_a", "via4_angle")),
+        ):
+            with self.subTest(cut=cut):
+                self.check(f.cut_angle(cut, slanted=True), outputs)
+                self.check(f.cut_angle(cut, slanted=False))
+                # The all-obtuse octagon misses both x.2 outputs inside mt.
+                module_outputs = (
+                    ("moduleCut.1", "via4.1_a") if cut == "via4" else "moduleCut.1"
+                )
+                self.check(f.module_cut_octagon(cut), module_outputs)
+
     def test_via3_2(self) -> None:
         """Two supported via3 cuts straddle the 200 nm gap."""
         self.pair(lambda value: f.cut_spacing("via3", value), 0.195, 0.200, "via3.2")

@@ -1,14 +1,48 @@
-# DMF.1 illustrates a bus of three square-cornered L routes,
-# contrasted with the same turns mitered at 45 degrees. The source gives
-# no pitch or length figure. Report the pictured topology as three
-# separate same-handed L polygons whose bounding boxes overlap. This
-# geometric proxy does not establish equal pitch or endpoint alignment.
+# DMF.1 pictures three equal-pitch square bus turns beside mitered turns.
+# Two lines turning together are the package's least bus. A pair must have
+# facing parallel runs in both arms, longer than the corridor between them,
+# and no other same-layer metal in either corridor. No pitch is prescribed.
+def square_bus_neighbours(first, second, bodies)
+  _, hand_a, vertical_a, horizontal_a = first
+  _, hand_b, vertical_b, horizontal_b = second
+  return false if first[0].equal?(second[0])
+  return false unless hand_a == hand_b
+
+  left_v, right_v = [vertical_a, vertical_b].sort_by(&:left)
+  low_h, high_h = [horizontal_a, horizontal_b].sort_by(&:bottom)
+  vx0, vx1 = left_v.right, right_v.left
+  hy0, hy1 = low_h.top, high_h.bottom
+  vy0 = [vertical_a.bottom, vertical_b.bottom].max
+  vy1 = [vertical_a.top, vertical_b.top].min
+  hx0 = [horizontal_a.left, horizontal_b.left].max
+  hx1 = [horizontal_a.right, horizontal_b.right].min
+  return false unless vx0 < vx1 && hy0 < hy1 && vy0 < vy1 && hx0 < hx1
+  # A corner-only overlap is not a parallel run along either arm.
+  return false unless vy1 - vy0 > vx1 - vx0 && hx1 - hx0 > hy1 - hy0
+
+  corridors = [RBA::Box.new(vx0, vy0, vx1, vy1),
+               RBA::Box.new(hx0, hy0, hx1, hy1)]
+  bodies.none? do |body|
+    next false if body.equal?(first[0]) || body.equal?(second[0])
+    corridors.any? do |corridor|
+      body.bbox.overlaps?(corridor) &&
+        !(RBA::Region.new(body) & RBA::Region.new(corridor)).is_empty?
+    end
+  end
+end
+
 def square_bus_bends(layer)
+  bodies = []
+  layer.merged.data.each { |body| bodies << body }
   candidates = []
-  layer.merged.data.each do |body|
+  bodies.each do |body|
     points = []
     body.each_point_hull { |point| points << point }
-    next unless points.length == 6
+    next if points.length < 6
+    edges = points.each_with_index.map do |point, index|
+      [point, points[(index + 1) % points.length]]
+    end
+    next unless edges.all? { |a, b| a.x == b.x || a.y == b.y }
     area = 0
     points.each_with_index do |point, index|
       after = points[(index + 1) % points.length]
@@ -23,25 +57,46 @@ def square_bus_bends(layer)
       dx2, dy2 = after.x - at.x, after.y - at.y
       next unless (dx1.zero? && dy2.zero?) || (dy1.zero? && dx2.zero?)
       cross = dx1 * dy2 - dy1 * dx2
-      turns << [dx1 <=> 0, dy1 <=> 0, dx2 <=> 0, dy2 <=> 0] if cross * area < 0
+      next unless cross * area < 0
+      horizontal = dx1.zero? ? after : before
+      vertical = dy1.zero? ? after : before
+      hx = horizontal.x <=> at.x
+      vy = vertical.y <=> at.y
+      outer_x = edges.filter_map do |a, b|
+        next unless a.x == b.x && (a.x - at.x) * hx < 0
+        a.x if [a.y, b.y].min <= at.y && [a.y, b.y].max >= at.y
+      end.min_by { |x| (x - at.x).abs }
+      outer_y = edges.filter_map do |a, b|
+        next unless a.y == b.y && (a.y - at.y) * vy < 0
+        a.y if [a.x, b.x].min <= at.x && [a.x, b.x].max >= at.x
+      end.min_by { |y| (y - at.y).abs }
+      next unless outer_x && outer_y
+      vertical_box = RBA::Box.new([outer_x, at.x].min,
+                                  [vertical.y, at.y].min,
+                                  [outer_x, at.x].max,
+                                  [vertical.y, at.y].max)
+      horizontal_box = RBA::Box.new([horizontal.x, at.x].min,
+                                    [outer_y, at.y].min,
+                                    [horizontal.x, at.x].max,
+                                    [outer_y, at.y].max)
+      next if vertical_box.empty? || horizontal_box.empty?
+      marker = RBA::Box.new([outer_x, at.x].min, [outer_y, at.y].min,
+                            [outer_x, at.x].max, [outer_y, at.y].max)
+      turns << [body, [hx, vy], vertical_box, horizontal_box, marker]
     end
-    candidates << [body, turns.first] if turns.length == 1
+    candidates.concat(turns)
   end
   finding = polygon_layer
-  candidates.each do |body, orientation|
-    box = body.bbox
-    peers = candidates.count do |other, direction|
-      next false unless direction == orientation
-      bounds = other.bbox
-      [box.left, bounds.left].max < [box.right, bounds.right].min &&
-        [box.bottom, bounds.bottom].max < [box.top, bounds.top].min
+  candidates.each_with_index do |candidate, index|
+    peers = candidates.each_with_index.any? do |other, other_index|
+      index != other_index && square_bus_neighbours(candidate, other, bodies)
     end
-    finding.data.insert(body) if peers >= 3
+    finding.data.insert(candidate[4]) if peers
   end
   finding
 end
 
 {Metal1: metal1, Metal2: metal2, Metal3: metal3, Metal4: metal4, Metal5: metal5}.each do |name, layer|
   square_bus_bends(layer).output(
-    "DMF.1_#{name}", "DMF.1_#{name}, the package's coding, guideline: three same-handed square L turns with overlapping boxes on #{name}; the manual's mitered bus is preferred (figure DMF.1)")
+    "DMF.1_#{name}", "DMF.1_#{name}, the package's coding, guideline: two or more same-handed square turns on #{name} with unobstructed facing runs longer than their corridor width in both arms; two is the package's least bus, while manual figure DMF.1 pictures three")
 end
