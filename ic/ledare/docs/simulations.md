@@ -265,7 +265,7 @@ check. A check is a build action per shard, `<check>_report`, which runs the
 spec on the prepared results and writes a `SpecReport` textproto whether or
 not the block meets its spec; its test, `<check>`, only reads the reports, is
 small, and fails on any failed expectation or error, printing each. The
-reports are what the block's qualification table is checked against
+reports are what the block's qualification table is rendered from
 (writing_a_block.md, "Qualification tables"), and what a sweep or optimizer
 can read as data, from targets that build them, never from `bazel-bin`.
 `ledare_block.shard_count` deals a check's method/condition cases to that many

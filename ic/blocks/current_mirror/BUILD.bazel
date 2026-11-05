@@ -52,7 +52,6 @@ ledare_block(
         "gf180mcuD": "requirements/gf180mcuD.txtpb",
         "sky130A": "requirements/sky130A.txtpb",
     },
-    signoff_table = "signoff/current_mirror.md",
     spec = "current_mirror_spec:CurrentMirrorSpec",
     deps = [":current_mirror_py_pb2"],
 )
@@ -90,7 +89,6 @@ _VARIANT_REQUIREMENTS = ["ratio1"]
             pdk: "requirements/" + variant + "/" + pdk + ".txtpb"
             for pdk in _PARAMETERS_FILES
         } if variant in _VARIANT_REQUIREMENTS else {},
-        signoff_table = "signoff/current_mirror_" + variant + ".md",
     )
     for variant, values in _VARIANTS.items()
 ]

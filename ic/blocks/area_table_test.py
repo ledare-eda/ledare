@@ -1,4 +1,4 @@
-"""Tests of the README's area updater; area_table_check checks the real table."""
+"""Tests of the blocks' area table, which renders the goldens' areas."""
 
 from __future__ import annotations
 
@@ -6,16 +6,6 @@ import unittest
 
 from ic.blocks import area_table
 from ic.ledare.layout import golden_pb2
-
-_README = """An introduction.
-
-| Block | Area, sky130A / gf180mcuD | Area limit | Power | Power limit | Why |
-|---|---|---|---|---|---|
-| example | stale | 100 µm² | 3 µA | 5 µA | A budget. |
-
-An unrelated table:
-| example | keep this |
-"""
 
 
 def _golden() -> golden_pb2.GoldenFile:
@@ -26,22 +16,26 @@ def _golden() -> golden_pb2.GoldenFile:
 
 
 class AreaTableTest(unittest.TestCase):
-    def test_uses_bbox_extents_and_preserves_the_rest_of_the_document(self) -> None:
-        self.assertEqual(
-            area_table.updated(_README, {"example": _golden()}),
-            _README.replace("stale", "- / 16 µm²"),
+    def test_a_row_a_block_in_the_goldens_order(self) -> None:
+        both = _golden()
+        box = both.entries.add(name="sky130A").drawn.bbox
+        box.x0, box.y0, box.x1, box.y1 = 0, 0, 2, 3
+        text = area_table.table({"one": _golden(), "both": both}, "//ic/blocks:t")
+        self.assertTrue(
+            text.startswith("<!-- Rendered by `bazel run //ic/blocks:t`. -->")
+        )
+        self.assertTrue(
+            text.endswith(
+                "| Block | Area, sky130A / gf180mcuD |\n"
+                "|---|---|\n"
+                "| one | - / 16 µm² |\n"
+                "| both | 6 / 16 µm² |\n"
+            ),
+            text,
         )
 
-    def test_checks_both_pdks_in_the_document_order(self) -> None:
-        golden = _golden()
-        box = golden.entries.add(name="sky130A").drawn.bbox
-        box.x0, box.y0, box.x1, box.y1 = 0, 0, 2, 3
-        self.assertEqual(area_table.areas(golden), "6 / 16 µm²")
-
-    def test_missing_or_extra_sources_do_not_silently_leave_stale_rows(self) -> None:
-        for sources in ({}, {"example": _golden(), "other": _golden()}):
-            with self.subTest(sources=list(sources)), self.assertRaises(ValueError):
-                area_table.updated(_README, sources)
+    def test_uses_bbox_extents_with_a_dash_for_an_unsupported_pdk(self) -> None:
+        self.assertEqual(area_table.areas(_golden()), "- / 16 µm²")
 
     def test_a_failed_layout_is_not_an_unsupported_pdk(self) -> None:
         golden = _golden()
@@ -58,6 +52,10 @@ class AreaTableTest(unittest.TestCase):
         golden.entries.add().CopyFrom(golden.entries[0])
         with self.assertRaisesRegex(ValueError, "duplicate"):
             area_table.areas(golden)
+
+    def test_a_golden_without_entries_is_an_error(self) -> None:
+        with self.assertRaisesRegex(ValueError, "no entries"):
+            area_table.areas(golden_pb2.GoldenFile())
 
 
 if __name__ == "__main__":

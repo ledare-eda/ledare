@@ -213,6 +213,7 @@ via at 125 °C (section 14.2). At 1.5 µm, 0.27 and 0.53 mA per µm, and
 ## Sign-off
 
 What a foundry's sign-off asks of the block, a line per check on each PDK,
-with what checked it and what came of it, is in its generated [sign-off
-table](power_switch_signoff.md) ([Sign-off
-tables](../../ledare/docs/writing_a_block.md#sign-off-tables)).
+with what checked it and what came of it, is in its sign-off table, which
+`bazel run //ic/blocks/power_switch:power_switch_signoff_table` prints
+([Rendering the
+tables](../../ledare/docs/writing_a_block.md#rendering-the-tables)).

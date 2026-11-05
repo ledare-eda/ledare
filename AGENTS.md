@@ -28,7 +28,7 @@ table below, and read its guide and its area decisions. Of an area file in
 | Change the rows' placement: row and tap declarations, fingers, taps, dummies | [layout.md, Rows](ic/ledare/docs/layout.md#rows) | [Rows' placement](ic/ledare/docs/decisions/rows.md) |
 | Change DRC, LVS, extraction or matching checks | [layout.md, Checks](ic/ledare/docs/layout.md#checks) | [Verification](ic/ledare/docs/decisions/verification.md) |
 | Explore parameters with a sweep | [sweeps.md](ic/ledare/docs/sweeps.md) | [specs.md, Sweeps](ic/ledare/docs/decisions/specs.md#sweeps) |
-| Refresh qualification tables or published areas | [Qualification tables](ic/ledare/docs/writing_a_block.md#qualification-tables) | [specs.md, Qualification tables](ic/ledare/docs/decisions/specs.md#qualification-tables) |
+| Change what the sign-off or qualification tables or the blocks' areas say, or the tool that renders them | [Rendering the tables](ic/ledare/docs/writing_a_block.md#rendering-the-tables), [Sign-off tables](ic/ledare/docs/writing_a_block.md#sign-off-tables), [Qualification tables](ic/ledare/docs/writing_a_block.md#qualification-tables) | [verification.md, The sign-off table](ic/ledare/docs/decisions/verification.md#the-sign-off-table), [specs.md, Qualification tables](ic/ledare/docs/decisions/specs.md#qualification-tables) |
 | Change PDK descriptors or EDA tooling | [layout.md, Adding a PDK](ic/ledare/docs/layout.md#adding-a-pdk) | [PDKs and tools](ic/ledare/docs/decisions/pdks_and_tools.md) |
 | Anything else (the netlister, the circuit format or parser, the build macros, golden tests, ...) | The guide that covers it | The files that [decisions.md](ic/ledare/docs/decisions.md)'s table names for it |
 
@@ -91,6 +91,20 @@ decision findable:
   bytes leaves them alone. A test that simulates in its own process reruns
   as any test does.
 - `bazel test //...` builds, type checks (ty) and tests everything.
+
+## Rendering the tables
+
+Each block's and variant's sign-off table, its qualification table, and
+the blocks' measured areas are rendered from build outputs, and are in no
+file of the source tree: `bazel run //ic/blocks:tables -- --output=<dir>`
+writes them all into a new directory, at each block's package
+(`//ic/blocks/<block>/...` after `--` for some; Ledare's fixtures with
+`bazel run //ic/ledare/tables:render -- //ic/ledare/... --output=<dir>`).
+Run it when you judge it useful, for instance at the commit before your
+change and after it, to say in the MR description what the change moved
+of a block's sign-off, figures or area; it isn't a step of every change.
+See [Rendering the
+tables](ic/ledare/docs/writing_a_block.md#rendering-the-tables).
 
 ## Exploring a block's parameters
 

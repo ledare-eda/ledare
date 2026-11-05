@@ -1,0 +1,102 @@
+load("@rules_python//python:py_binary.bzl", "py_binary")
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load(":tables.bzl", "ledare_table", "rendered_table_test")
+
+package(default_visibility = ["//ic/ledare:users"])
+
+exports_files(["tables.bzl"])
+
+# Renders the tables of the targets that patterns select into a directory
+# (render.py). A project's target sets its default pattern, as
+# //ic/blocks:tables does; it finds the tables' launchers anywhere in a
+# caller's workspace.
+py_binary(
+    name = "render",
+    srcs = ["render.py"],
+)
+
+py_test(
+    name = "render_test",
+    size = "small",
+    srcs = ["render_test.py"],
+    deps = [":render"],
+)
+
+# Where a table's writer puts its table: printed, or at its `--output`.
+py_library(
+    name = "table_file",
+    srcs = ["table_file.py"],
+)
+
+py_test(
+    name = "table_file_test",
+    size = "small",
+    srcs = ["table_file_test.py"],
+    deps = [":table_file"],
+)
+
+# The program of `rendered_table_test`, by which Ledare's fixtures hold the
+# lines of their tables that their cases are about.
+py_library(
+    name = "rendered",
+    srcs = ["rendered.py"],
+    deps = ["@rules_python//python/runfiles"],
+)
+
+py_test(
+    name = "rendered_test",
+    size = "small",
+    srcs = ["rendered_test.py"],
+    deps = [":rendered"],
+)
+
+# A writer and its launcher of the package's own, which the test below runs
+# as the renderer does: the launcher gives the writer its arguments whole,
+# `$`, `|` and `'` too, a `$(rlocationpath)` expanded and a
+# `$(rlocationpaths)` an argument a file, and the files that they name in
+# its runfiles; and a test's `--path` with a space in it. Rendering
+# //ic/ledare/... writes its table too.
+py_binary(
+    name = "example_writer",
+    testonly = True,
+    srcs = ["example_writer.py"],
+    deps = ["@rules_python//python/runfiles"],
+)
+
+filegroup(
+    name = "examples",
+    testonly = True,
+    srcs = [
+        "example.txt",
+        "example_2.txt",
+    ],
+)
+
+ledare_table(
+    name = "example_writer_launcher",
+    testonly = True,
+    data = [
+        "example.txt",
+        ":examples",
+    ],
+    path = "example table.md",
+    writer = ":example_writer",
+    writer_args = [
+        "--line=| Layout: Unchecked | with $ and \\| and ' in its reason |  |",
+        "$(rlocationpath example.txt)",
+        "$(rlocationpaths :examples)",
+    ],
+)
+
+rendered_table_test(
+    name = "example_rendered_test",
+    lines = [
+        "| Layout: Unchecked | with $ and \\| and ' in its reason |  |",
+        "| Spec: OK | Worst 0.52 of its limit |",
+        "| Drops: OK | No matched group |",
+    ],
+    parts = ["| Spec: OK | Worst "],
+    path = "ic/ledare/tables/example table.md",
+    table = ":example_writer_launcher",
+)

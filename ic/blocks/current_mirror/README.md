@@ -157,11 +157,11 @@ one sigma); their gates' are within it too.
 ## Sign-off
 
 What a foundry's sign-off asks of the block, a line per check on each PDK,
-with what checked it and what came of it, is in its generated [sign-off
-table](signoff/current_mirror.md), and its variants' in
-[current_mirror_length0p9](signoff/current_mirror_length0p9.md),
-[current_mirror_length1p1](signoff/current_mirror_length1p1.md),
-[current_mirror_ratio1](signoff/current_mirror_ratio1.md),
-[current_mirror_width3p6](signoff/current_mirror_width3p6.md) and
-[current_mirror_width4p4](signoff/current_mirror_width4p4.md) ([Sign-off
-tables](../../ledare/docs/writing_a_block.md#sign-off-tables)).
+with what checked it and what came of it, is in its sign-off table, which
+`bazel run //ic/blocks/current_mirror:current_mirror_signoff_table`
+prints, and its variants' by `current_mirror_length0p9_signoff_table`,
+`current_mirror_length1p1_signoff_table`,
+`current_mirror_ratio1_signoff_table`,
+`current_mirror_width3p6_signoff_table` and
+`current_mirror_width4p4_signoff_table` ([Rendering the
+tables](../../ledare/docs/writing_a_block.md#rendering-the-tables)).

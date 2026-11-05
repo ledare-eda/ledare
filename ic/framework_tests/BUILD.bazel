@@ -982,7 +982,7 @@ check_arguments_test(
 )
 
 # The inverter's tests that read reports, of its spec checks and its
-# layout's checks, and its tables' checks, carry none of what measures, nor
+# layout's checks, and its tables' writers, carry none of what measures, nor
 # a PDK's files or Ledare's copies of the models (ic/ledare/layout/heavy.bzl,
 # whose items //ic/ledare/layout:reading_measuring_imports_found_test shows
 # exist): the programs as the block's macro makes them, which
@@ -1011,12 +1011,12 @@ no_dependency_test(
     forbidden = MEASURING,
     forbidden_targets = HEAVY,
     programs = [
-        "//ic/blocks/inverter:inverter_qualification_table_check",
-        "//ic/blocks/inverter:inverter_signoff_table_check",
+        "//ic/blocks/inverter:inverter_qualification_table",
+        "//ic/blocks/inverter:inverter_signoff_table",
     ] + [
         "//ic/blocks/inverter:inverter_%s%s" % (pdk, test)
         for pdk in _PDKS
         for test in _READING_TESTS
     ],
-    why = "A block's tests that read its checks' reports, and its tables' checks, may not carry what measures, which brings numpy, scipy, gdstk and ngspice into each of their runfiles, nor a PDK's files (decisions/verification.md, \"No action's program contains a test's judging code\")",
+    why = "A block's tests that read its checks' reports, and its tables' writers, may not carry what measures, which brings numpy, scipy, gdstk and ngspice into each of their runfiles, nor a PDK's files (decisions/verification.md, \"No action's program contains a test's judging code\")",
 )

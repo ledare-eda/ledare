@@ -9,8 +9,9 @@ beside it as Ledare's example of authored routing on passive terminals,
 which the layout draws where the parameters choose it (`routing:
 AUTHORED`); its results when it was the layout are below. Schematic parameters and spec limits are
 the block's. The spec's current results at the parameter files' sizes,
-on both PDKs before and after layout, are its generated [qualification
-table](../qualification.md).
+on both PDKs before and after layout, are in its qualification table,
+which `bazel run
+//ic/blocks/voltage_divider:voltage_divider_qualification_table` renders.
 
 ## Reproduce
 
@@ -74,10 +75,9 @@ done
 The variant's parameters select `routing: AUTHORED`. The 2026-11-02
 refresh ran all five spec tests, including the 64-sample spread, and the
 physical checks on both constructions and both PDKs. It also regenerated
-the spec and sign-off tables with `:voltage_divider_qualification_table`
-(`-- --update`) and `//ic/blocks:signoff_tables`, and read the shape counts
-from the committed goldens. Render each sweep point's datasheet with the
-tool in writing_a_block.md, "Qualification tables", for example:
+the spec and sign-off tables, then in the source tree, and read the shape
+counts from the committed goldens. Render each sweep point's datasheet
+with the tool in writing_a_block.md, "Qualification tables", for example:
 
 ```sh
 timeout -k 60 -s INT 1800 bazel run //ic/ledare/spec:datasheet -- \

@@ -3,6 +3,7 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/ledare:layout_check_test.bzl", "check_arguments_test")
 load("//ic/ledare:ledare.bzl", "ledare_block")
+load("//ic/ledare/tables:tables.bzl", "rendered_table_test")
 
 # Ledare's own fixture of a block's own figure for its transients
 # (decisions/verification.md, "A block may hold its devices' transients to
@@ -68,7 +69,6 @@ ledare_block(
         ],
         "temperature": {"celsius": 90},
     }}},
-    signoff_table = "signoff/kicked.md",
     spec = "kicked_spec:KickedSpec",
     transient_figures = {"sky130A": {"core": {
         "duty": 0.3,
@@ -147,4 +147,23 @@ py_test(
         "//ic/ledare/sweep:sweep_py_pb2",
         "//tools/python:protobuf",
     ],
+)
+
+# The lines of its targets' tables that each case is about, as the
+# launchers render them (ic/ledare/tables/tables.bzl), rather than whole
+# tables in the source tree.
+# A block's own figure for a class's transients, which its Voltages line and
+# heading count, and its reason whole.
+rendered_table_test(
+    name = "kicked_signoff_table_test",
+    lines = [
+        "## sky130A rules: 13 OK (2 against Ledare's estimates, 1 with transients against the block's own figure), 1 Unchecked",
+    ],
+    parts = [
+        "| Voltages: OK, V_GB against Ledare's rough estimate; transients against the block's own figure | ",
+        "Its BUILD.bazel gives it in place of the DC figure: a test of a block's own figure for its transients, with $ and \\| and ' in its reason.",
+        "A line with transients against the block's own figure holds the items of a class of its devices that its activities put past the voltage figures that hold them at DC to a peak and a time past those figures in each period that its BUILD.bazel gives, with why, in their place: the block's judgment, not the foundry's or the PDK's figure; and a process's heading counts those lines within OK and Not OK.",
+    ],
+    path = "ic/ledare/transient_figures_test/kicked_signoff.md",
+    table = ":kicked_signoff_table_launcher",
 )

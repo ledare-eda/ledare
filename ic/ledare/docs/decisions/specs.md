@@ -517,40 +517,50 @@ of no check).
 
 ## Qualification tables
 
-**Current qualification tables are rendered from reports, which are
-build outputs, and a test checks each against them.** READMEs link to
-generated current figures and keep design reasons and historical
-experiments. A spec check is a build action that writes its report
-whether or not the block meets its spec, and its test only reads it
-(netlists_and_simulation.md, "A spec check is a build action per shard,
-..."). A block that names its table (`qualification_table`) has a test,
-`name_qualification_table_check`, that the table is the datasheet of its
-reports on every process, before layout and after it, and a binary that
-writes it, `name_qualification_table`; both depend on the reports'
-targets, and nothing generates a table from a report in `bazel-testlogs`
-or `bazel-bin`. So no check runs twice: the test, the table and whatever
-else reads a report, such as a tool that compares designs by their
-margins, read the one that the check wrote (../decisions.md, "Specs record
-values, limits and margins at declared conditions"). And a stale report
-can't be read: whatever needs a report fails to build when its check or
-its simulations do, where `bazel-testlogs` kept the last report that
-passed, of the layout before, and a table was refreshed from one before
-its simulations' failure was seen (!210). Generation retains failures,
-confidence bounds and missing verification: a table names a check's
-failures as its report does: a block that lists a post-layout shortfall
-keeps its table's check in `bazel test //...`, never tagged manual, with
-the shortfall shown as it fails (verification.md, "A post-layout
-shortfall is listed by expectation, ..."). The overview's measured areas
-are checked against committed layout goldens, without drawing; budgets
-and their reasons remain authored.
-*Rejected:* copying current measurements into several tables (they
-drift); a check test that recomputes the reports (each check would run
-twice, the spec test's and its own); refusing a report whose LVS report's
-`gds_sha256` isn't the layout's that builds now (it catches only
-post-layout reports, of a changed layout, and needs a reader of reports
-to know the layout); reading reports from `bazel-testlogs`, as the
-datasheet did (it keeps what an earlier build left, and Bazel can't give
-a test's outputs to another target).
+**A block's qualification table is rendered from its reports, which are
+build outputs, by a binary of every block and variant with a spec; no
+table is in the source tree, nor the overview's measured areas.** READMEs
+keep design reasons and historical experiments, and say how to render
+the current figures, which they don't copy. A spec check is a build
+action that writes its report whether or not the block meets its spec,
+and its test only reads it (netlists_and_simulation.md, "A spec check is a
+build action per shard, ..."). `name_qualification_table` renders the
+datasheet of the block's reports on every process, before layout and
+after it, and its launcher writes it for `//ic/ledare/tables:render`
+(verification.md, "Ledare renders every block's and variant's sign-off
+table, ..."); both depend on the reports' targets, and nothing renders a
+table from a report in `bazel-testlogs` or `bazel-bin`. So no check runs
+twice: its test, the table and whatever else reads a report, such as a
+tool that compares designs by their margins, read the one that the check
+wrote (../decisions.md, "Specs record values, limits and margins at
+declared conditions"). And a stale report can't be read: whatever needs a
+report fails to build when its check or its simulations do, where
+`bazel-testlogs` kept the last report that passed, of the layout before,
+and a table was refreshed from one before its simulations' failure was
+seen (!210). Rendering retains failures, confidence bounds and missing
+verification: a table names a check's failures as its report does,
+a listed post-layout shortfall too, as it fails (verification.md, "A
+post-layout shortfall is listed by expectation, ..."). The overview's
+measured areas, the cells' bounding boxes in the committed layout
+goldens, render without drawing (`//ic/blocks:area_table`, which
+`//ic/blocks:tables` renders with the blocks' other tables); its budgets,
+power figures and their reasons remain authored, and a test holds the
+overview's rows to the blocks whose areas render, in their order
+(`//ic/blocks:area_table_goldens_test`). That no table, nor the measured
+areas, is in the source tree is verification.md's "Ledare renders every
+block's and variant's sign-off table, ...", with its reasons and what it
+rejects; so every block and variant with a spec has a qualification
+table, as one that no one renders costs nothing. *Rejected:* copying
+current measurements into several tables (they drift); a block's opt-in
+to a table (`qualification_table`, which named its file in the source
+tree); a
+writer that recomputes the reports (each check would run twice, the spec
+test's and its own); refusing a report whose LVS report's `gds_sha256`
+isn't the layout's that builds now (it catches only post-layout reports,
+of a changed layout, and needs a reader of reports to know the layout);
+reading reports from `bazel-testlogs`, as the datasheet did (it keeps
+what an earlier build left, and Bazel can't give a test's outputs to
+another target).
 [Usage](../writing_a_block.md#qualification-tables).
 
 **A change that moves some figures of a record or a README that a sweep or

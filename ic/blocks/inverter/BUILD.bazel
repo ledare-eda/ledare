@@ -84,8 +84,6 @@ ledare_block(
     layout_deps = ["//ic/ledare/layout/routing/pictures"],
     layout_srcs = ["inverter_layout.py"],
     parameters_files = _PARAMETERS_FILES,
-    # Its spec reports' worst cases (README.md, "Layout").
-    qualification_table = "qualification.md",
     requirements_files = {
         "gf180mcuD": "requirements/gf180mcuD.txtpb",
         "sky130A": "requirements/sky130A.txtpb",

@@ -10,6 +10,7 @@ load("//ic/ledare/lint:pdk_names.bzl", "BLOCK_CODE")
 load("//ic/ledare/pdk:pdks.bzl", "PDKS", "REPOSITORIES")
 load("//ic/ledare/spec:report.bzl", "spec_report")
 load("//ic/ledare/spec:simulation.bzl", "SimulationsInfo", "electromigration_simulations", "spec_simulations", "symmetry_simulations", _simulation_schedule = "simulation_schedule")
+load("//ic/ledare/tables:tables.bzl", "ledare_table")
 load(":block_info.bzl", "LedareBlockInfo", "check_layout", "check_process")
 load(":dependency_test.bzl", "no_dependency_test")
 load(":listing.bzl", "CHECKS", "ESTIMATE_READERS", "LINE_BREAKS", "check_estimates", "check_guideline_listings", "check_listing", "check_transient_figures", "check_unsimulated", "estimate_figure_arguments", "estimate_reason_arguments", "estimates_of", "estimates_planned", "estimates_read_by", "known_arguments", "known_child_arguments", "planned_estimate_arguments", "sweep_estimate_arguments", "transient_figure_arguments", "unchecked_arguments", "unfinished", "unsimulated_arguments", "unsimulated_words", _VOLTAGE_CAUSES = "VOLTAGE_CAUSES")
@@ -1155,9 +1156,7 @@ def ledare_block(
         shard_count = 1,
         simulations = None,
         visibility = None,
-        layout_golden = None,
-        qualification_table = None,
-        signoff_table = None):
+        layout_golden = None):
     """An IC block: its code, and tests that check it against its spec.
 
     Creates:
@@ -1255,19 +1254,30 @@ def ledare_block(
       models, and with `layout_srcs` none of its layout's code, nor the
       routing or HiGHS; and that its spec checks' planners carry neither
       scipy's quantiles nor, with `layout_srcs`, scipy.
-    * `name_signoff_table_check`: a test that `name_signoff.md` in the
-      package (or `signoff_table`) is the block's sign-off table: on each
-      PDK, a line per check that a foundry's sign-off asks for, but those
-      that the PDK can't support in the block, rated OK, Not OK, Unchecked
-      or Unsupported, what came of it and what checked the block, from every
-      check's report, the PDK's answers to what sign-off checks and what
-      the block lists (see ic/ledare/layout/signoff/table.py).
-      `name_signoff_table`: `bazel
-      run` it with `-- --update` to write the table, which it builds the
-      reports for first. It doesn't read the table, so it writes a block's
-      first one too. A rule writes their arguments
-      (`name_signoff_table_arguments`) from the LedareBlockInfo of `name`
-      and the reports.
+    * `name_signoff_table`: a binary that renders the block's sign-off
+      table: on each PDK, a line per check that a foundry's sign-off asks
+      for, but those that the PDK can't support in the block, rated OK, Not
+      OK, Unchecked or Unsupported, what came of it and what checked the
+      block, from every check's report, the PDK's answers to what sign-off
+      checks and what the block lists (see
+      ic/ledare/layout/signoff/table.py). `bazel run` it to print the
+      table, which it builds the reports for first, or with `--
+      --output=<path>` to write it there; no table is in the source tree.
+      A rule writes its arguments (`name_signoff_table_arguments`) from the
+      LedareBlockInfo of `name` and the reports.
+      `name_signoff_table_launcher`, tagged `ledare_table`, writes it as
+      `name_signoff.md` at the package of the directory that
+      `//ic/ledare/tables:render` gives it (ic/ledare/tables/tables.bzl).
+    * `name_qualification_table`: unless the block has no spec, a binary
+      that renders its qualification table, the datasheet of the spec
+      checks' reports (ic/ledare/spec/datasheet.py) on every PDK, before
+      layout and after it, which it reads from their actions; for a block
+      that lists a post-layout shortfall, the table shows it as it fails.
+      `bazel run` it to print the table, which it builds the reports for
+      first, or with `-- --output=<path>` to write it there.
+      `name_qualification_table_launcher`, tagged `ledare_table`, writes it
+      as `name_qualification.md` at the package of the directory that
+      `//ic/ledare/tables:render` gives it.
     * `name_sweep`: a binary that checks variants of the block's parameters
       against its spec, through layout, the sign-off checks and
       post-layout simulation if the block has a layout, and reports the
@@ -1492,17 +1502,6 @@ def ledare_block(
       above are private to the package, so this is the only way to use the
       layout elsewhere. If the block is unfinished on the PDK, building it
       fails, printing the entries, and if it has no spec, saying so.
-
-    With `qualification_table`, also:
-
-    * `name_qualification_table_check`: a test that the table is the
-      datasheet of the spec checks' reports (ic/ledare/spec/datasheet.py)
-      on every PDK, before layout and after it, which it reads from their
-      actions; for a block that lists a post-layout shortfall, the table
-      shows it as it fails.
-    * `name_qualification_table`: `bazel run` it with `-- --update` to
-      write the table from those reports, which it builds first. It
-      doesn't read the table, so it writes a block's first one too.
 
     and once, for all PDKs:
 
@@ -1762,16 +1761,6 @@ def ledare_block(
       layout_golden: Golden file's path within the package (default
         name_layout_golden.txtpb); may include a subdirectory. Only
         with a `layout`.
-      qualification_table: The path within the package of the block's
-        qualification table, generated from its spec reports (e.g.
-        "qualification.md"), which `name_qualification_table_check`
-        checks, or None for a block that publishes none. Only with a
-        `spec`.
-      signoff_table: The path within the package of the block's sign-off
-        table, which `name_signoff_table_check` checks and
-        `name_signoff_table` writes (default `name_signoff.md`); may include
-        a subdirectory, as a package with more than one table puts each in
-        `signoff/`, `signoff/<name>.md`.
     """
     processes = _processes(name, {
         "parameters": parameters,
@@ -1914,8 +1903,6 @@ def ledare_block(
         shard_count = shard_count,
         unfinished = unfinished_by_pdk,
         visibility = library_visibility,
-        qualification_table = qualification_table,
-        signoff_table = signoff_table or name + "_signoff.md",
         unsimulated = unsimulated,
         declined_estimates = declined_estimates,
         estimate_overrides = estimate_overrides,
@@ -1951,9 +1938,7 @@ def ledare_variant(
         shard_count = 1,
         simulations = None,
         visibility = None,
-        layout_golden = None,
-        qualification_table = None,
-        signoff_table = None):
+        layout_golden = None):
     """A declared parameter set of a block, and every check of the block at it.
 
     A variant is the block at other parameters, or for a use with other
@@ -1976,9 +1961,8 @@ def ledare_variant(
     variant's `name` as `ledare_block` makes a block's from its own
     (`name`, `name_<pdk>`, `name_<pdk>_parameters`,
     `name_<pdk>_requirements`, `name_parameters`, `name_<pdk>_children`,
-    `name_signoff_table_check` and `name_signoff_table`, whose table,
-    `name_signoff.md` or `signoff_table`, is in the variant's package, and
-    `name_sweep`, and
+    `name_signoff_table` and `name_qualification_table`, which render its
+    tables, and `name_sweep`, and
     for a block with a layout, the layout's and its
     checks, the spec after layout, `name_<pdk>_gds` and
     `name_layout_golden`; see `ledare_block`), but none of a block's code:
@@ -2067,10 +2051,6 @@ def ledare_variant(
       layout_golden: Golden file's path within the package (default
         name_layout_golden.txtpb); may include a subdirectory. Not
         with `has_layout = False`.
-      qualification_table: The path within the package of the variant's
-        qualification table, as `ledare_block`'s `qualification_table`.
-      signoff_table: The path within the package of the variant's sign-off
-        table, as `ledare_block`'s `signoff_table`.
     """
     if type(block) != "string":
         fail("block: %s's block is a %s, not the label of a block's target" % (name, type(block)))
@@ -2161,8 +2141,6 @@ def ledare_variant(
         shard_count = shard_count,
         unfinished = unfinished_by_pdk,
         visibility = library_visibility,
-        qualification_table = qualification_table,
-        signoff_table = signoff_table or name + "_signoff.md",
         unsimulated = unsimulated,
         declined_estimates = declined_estimates,
         estimate_overrides = estimate_overrides,
@@ -3806,8 +3784,6 @@ def _block_checks(
         layout_generator = None,
         layout_files = [],
         spec = True,
-        qualification_table = None,
-        signoff_table = None,
         unsimulated = {},
         declined_estimates = {},
         estimate_overrides = {}):
@@ -3854,9 +3830,6 @@ def _block_checks(
         carry none of; none for a variant, which can't know its block's.
       spec: Whether the block has a spec, without which it has no spec
         checks and no sweep.
-      qualification_table: The path in the package of the block's
-        qualification table, which its reports check, or None.
-      signoff_table: The path in the package of the block's sign-off table.
       unsimulated: What the block's spec checks leave out, and why, which
         its qualification table says, and which its GDS fails to build
         with.
@@ -3876,8 +3849,6 @@ def _block_checks(
         source = "//%s:%s" % (native.package_name(), name),
         visibility = visibility,
     )
-    if qualification_table and not spec:
-        fail("qualification_table: %s has no spec, whose reports the table would be of" % name)
 
     # The spec checks' reports, before and after layout on each process,
     # which the qualification table is of; and every check's report on each
@@ -4034,12 +4005,14 @@ def _block_checks(
             size = size,
         )
 
-    if qualification_table:
-        _qualification_table(name, qualification_table, reports, processes, unsimulated, declined_estimates, estimate_overrides)
+    # The datasheet of its spec's reports, for every block and variant with
+    # a spec.
+    if spec:
+        _qualification_table(name, reports, processes, unsimulated, declined_estimates, estimate_overrides)
 
     # What a foundry's sign-off asks of the block, check by check, on each
     # process, for every block and variant.
-    _signoff_table(name, block, processes, signoff_reports, signoff_table)
+    _signoff_table(name, block, processes, signoff_reports)
 
     # Checks variants of the parameters against the spec, which a block
     # may lack; see ic/ledare/docs/sweeps.md. It
@@ -4085,21 +4058,22 @@ def _block_checks(
         }) if layout else []),
     )
 
-def _qualification_table(name, table, reports, processes, unsimulated = {}, declined_estimates = {}, estimate_overrides = {}):
-    """A block's qualification table's test, and the binary that writes it.
+def _qualification_table(name, reports, processes, unsimulated = {}, declined_estimates = {}, estimate_overrides = {}):
+    """The binary that renders a block's qualification table, and its launcher.
 
-    The test checks that the table is the datasheet of the block's reports.
-    Both run ic/ledare/spec/qualification.py on `reports`, the labels of
-    the block's spec checks' reports, so that `bazel run` of the binary
-    builds them first, and neither reads a report that an earlier build
-    left in `bazel-testlogs` or `bazel-bin` (decisions/specs.md,
-    "Qualification tables"). The binary has the reports and not the table,
-    which it writes without reading, so that it writes a block's first
-    table: a missing file in its runfiles would fail it to build.
+    The binary, `name_qualification_table`, prints the datasheet of the
+    block's reports, or writes it where its `--output` says; the launcher,
+    `name_qualification_table_launcher`, writes it as
+    `name_qualification.md` at the package in the directory that
+    `//ic/ledare/tables:render` gives it (ic/ledare/tables/tables.bzl). Both
+    run ic/ledare/spec/qualification.py on `reports`, the labels of the
+    block's spec checks' reports, so that `bazel run` of the binary builds
+    them first, and neither reads a report that an earlier build left in
+    `bazel-testlogs` or `bazel-bin` (decisions/specs.md, "A block's
+    qualification table is rendered from its reports, ...").
 
     Args:
       name: The block's name.
-      table: The table's path in the package, e.g. "qualification.md".
       reports: The labels of the block's checks' reports.
       processes: The block's processes.
       unsimulated: What the block's spec checks leave out, and why
@@ -4114,30 +4088,24 @@ def _qualification_table(name, table, reports, processes, unsimulated = {}, decl
     """
     package = native.package_name()
     binary = name + "_qualification_table"
-    args = [
-        "--source=%s/%s" % (package, table),
-        "--target=//%s:%s" % (package, binary),
-    ] + [
-        _quoted(line)
-        for line in unsimulated_arguments(unsimulated) + estimate_reason_arguments(declined_estimates, estimate_overrides, processes, reads = ["mismatch"])
-    ] + ["$(rlocationpaths %s)" % report for report in reports]
-    deps = ["//ic/ledare/spec:qualification"]
-    _check_test(
-        "qualification_table",
-        name = binary + "_check",
-        size = "small",
-        main_module = "ic.ledare.spec.qualification",
-        args = ["--table=$(rlocationpath %s)" % table] + args,
-        data = [table] + reports,
-        deps = deps,
-    )
+    reasons = unsimulated_arguments(unsimulated) + estimate_reason_arguments(declined_estimates, estimate_overrides, processes, reads = ["mismatch"])
+    target = "--target=//%s:%s" % (package, binary)
     py_binary(
         name = binary,
         testonly = True,
         main_module = "ic.ledare.spec.qualification",
-        args = args,
+        args = [target] + [_quoted(line) for line in reasons] + ["$(rlocationpaths %s)" % report for report in reports],
         data = reports,
-        deps = deps,
+        deps = ["//ic/ledare/spec:qualification"],
+    )
+    ledare_table(
+        name = binary + "_launcher",
+        testonly = True,
+        writer = ":" + binary,
+        path = name + "_qualification.md",
+        writer_args = [target] + reasons + ["$(rlocationpaths %s)" % report for report in reports],
+        data = reports,
+        visibility = ["//visibility:private"],
     )
 
 # The checks of a layout whose reports the sign-off table reads, each
@@ -4168,8 +4136,6 @@ BLOCK_TEST_CHECKS = _TABLE_CHECKS + [
     "purity",
     "signoff_imports",
     "check_imports",
-    "qualification_table",
-    "signoff_table",
 ]
 
 def _check_test(check, **kwargs):
@@ -4235,7 +4201,7 @@ def _signoff_table_arguments_impl(ctx):
     )]
 
 # The sign-off table's arguments, a file of them, one a line, which its
-# check and its binary read (`@` and its path in the runfiles; see
+# binary and its launcher read (`@` and its path in the runfiles; see
 # ic/ledare/layout/signoff/table.py): what the block is (its label, whether
 # it has a layout and a spec), the checks whose listed shortfall marks a
 # block unfinished, from `CHECKS`, what its `unchecked` names, and what it
@@ -4254,54 +4220,22 @@ _signoff_table_arguments = rule(
     },
 )
 
-def _signoff_table_update_impl(ctx):
-    writer = ctx.attr.writer[DefaultInfo]
-    executable = writer.files_to_run.executable
-    args = [_rlocationpath(ctx, executable)] + ctx.attr.default_args + ["@" + _rlocationpath(ctx, ctx.file.arguments)]
-    quoted = ["'" + arg.replace("'", "'\\''") + "'" for arg in args]
-    out = ctx.actions.declare_file(ctx.label.name + ".sh")
-    ctx.actions.write(
-        out,
-        "#!/bin/sh\nexec \"${RUNFILES_DIR:?}/\"%s %s \"$@\"\n" % (
-            quoted[0],
-            " ".join(quoted[1:]),
-        ),
-        is_executable = True,
-    )
-    return [DefaultInfo(
-        executable = out,
-        runfiles = ctx.runfiles(files = [executable]).merge(writer.default_runfiles),
-    )]
+def _signoff_table(name, block, processes, reports):
+    """The binary that renders a block's sign-off table, and its launcher.
 
-# A batch launcher carries the same default arguments as `bazel run` of
-# the writer, plus its current reports and all its other runfiles. The bulk
-# updater builds these together, finds their exact paths in that build's
-# events, and runs them directly with RUNFILES_DIR set to their own tree.
-_signoff_table_update = rule(
-    implementation = _signoff_table_update_impl,
-    executable = True,
-    attrs = {
-        "arguments": attr.label(mandatory = True, allow_single_file = True),
-        "default_args": attr.string_list(),
-        "writer": attr.label(mandatory = True, executable = True, cfg = "target"),
-    },
-)
-
-def _signoff_table(name, block, processes, reports, table):
-    """A block's sign-off table's test, and the binary that writes it.
-
-    The test checks that `table` in the package is the sign-off table of
-    the block's checks' reports on every process, by what the
-    block lists; both run ic/ledare/layout/signoff/table.py on a file of
-    arguments that a rule writes from the block's LedareBlockInfo and the
-    reports, so that `bazel run` of the binary builds the reports first,
-    and neither reads a report that an earlier build left in
-    `bazel-testlogs` or `bazel-bin`, as the qualification table's targets
-    (`_qualification_table`). Neither is an action: what the block lists
-    reaches tests alone (decisions/verification.md, "A check's action
-    measures, and its test judges by what the block lists"). The binary
-    doesn't have the table, which it writes without reading, so that it
-    writes a block's first table.
+    The binary, `name_signoff_table`, prints the sign-off table of the
+    block's checks' reports on every process, by what the block lists, or
+    writes it where its `--output` says; the launcher,
+    `name_signoff_table_launcher`, writes it as `name_signoff.md` at the
+    package in the directory that `//ic/ledare/tables:render` gives it
+    (ic/ledare/tables/tables.bzl). Both run ic/ledare/layout/signoff/table.py
+    on a file of arguments that a rule writes from the block's
+    LedareBlockInfo and the reports, so that `bazel run` of the binary
+    builds the reports first, and neither reads a report that an earlier
+    build left in `bazel-testlogs` or `bazel-bin`, as the qualification
+    table's (`_qualification_table`). Neither is an action: what the block
+    lists reaches tests and binaries alone (decisions/verification.md, "A
+    check's action measures, and its test judges by what the block lists").
 
     Args:
       name: The block's name.
@@ -4310,8 +4244,6 @@ def _signoff_table(name, block, processes, reports, table):
         LedareBlockInfo.
       processes: The block's processes, whose PDKs' answers the table reads.
       reports: Every check's report, by "<pdk>|<check>".
-      table: The table's path in the package, `name_signoff.md` or
-        `signoff/name.md`.
     """
     package = native.package_name()
     binary = name + "_signoff_table"
@@ -4323,11 +4255,10 @@ def _signoff_table(name, block, processes, reports, table):
         tags = ["manual"],
         visibility = ["//visibility:private"],
     )
-    default_args = [
-        "--source=%s/%s" % (package, table),
+    args = [
         "--target=//%s:%s" % (package, binary),
+        "@$(rlocationpath :%s_arguments)" % binary,
     ]
-    args = default_args + ["@$(rlocationpath :%s_arguments)" % binary]
 
     # The PDKs' answers, the descriptors' and the sign-off files', whose
     # sources and reasons the table gives.
@@ -4338,15 +4269,6 @@ def _signoff_table(name, block, processes, reports, table):
         for pdk in processes
         for estimate in estimates_of(pdk, "signoff")
     ]
-    _check_test(
-        "signoff_table",
-        name = binary + "_check",
-        size = "small",
-        main_module = "ic.ledare.layout.signoff.table",
-        args = ["--table=$(rlocationpath %s)" % table] + args,
-        data = [table, ":" + binary + "_arguments"],
-        deps = deps,
-    )
     py_binary(
         name = binary,
         testonly = True,
@@ -4355,13 +4277,13 @@ def _signoff_table(name, block, processes, reports, table):
         data = [":" + binary + "_arguments"],
         deps = deps,
     )
-    _signoff_table_update(
-        name = binary + "_update",
+    ledare_table(
+        name = binary + "_launcher",
         testonly = True,
         writer = ":" + binary,
-        default_args = default_args,
-        arguments = ":" + binary + "_arguments",
-        tags = ["manual", "ledare_signoff_table_update"],
+        path = name + "_signoff.md",
+        writer_args = args,
+        data = [":" + binary + "_arguments"],
         visibility = ["//visibility:private"],
     )
 

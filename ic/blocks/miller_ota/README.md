@@ -116,7 +116,7 @@ it, to the array.
   the folded cascode. On gf180mcuD the samples vary RZ by Ledare's
   estimate of its mismatch, which GF's models don't draw, and CC by the
   mismatch that Ledare reads from GF's matching figure
-  ([qualification.md](qualification.md)'s notes); neither moves the
+  (its qualification table's notes); neither moves the
   offset, a DC operating point at which RZ, in series with CC, carries no
   current: RZ's estimate moved the 3-sigma offset by less than one part in
   10^10 (!319).
@@ -246,7 +246,8 @@ up to 1.1 of the supply as the spec caps it, 1.95 V, measured on
 6b-2). Where the text compares them with the rows engine's layout, which the
 block no longer has, or with the original sizing, those figures are dated, and
 on sky130A at up to 1.98 V, above the 1.95 V up to which SKY130's models are
-valid. The spec's current figures are in [qualification.md](qualification.md).
+valid. The spec's current figures are in its qualification table
+("Before and after").
 
 The ordinary block spec uses nominal passive models. The independent
 passive characterization additionally uses `ll`, `lh`, `hl` and `hh`
@@ -779,7 +780,7 @@ What they draw, and why:
   via to the edge, 0.33 and 0.315 µm tall, shorter than the pad of the
   via that a parent's `Layout.connect` lands on a pin. The mark changes
   the pins alone: the metal drawn is the same, and so are the spec's
-  figures after layout ([qualification.md](qualification.md)). A
+  figures after layout (its qualification table). A
   parent's `connect` joins the three top-edge pins with a trunk across
   the cell on both PDKs: a scratch parent that places the block, the
   inputs and `ibias` its ports, joins each at y = 25.92 µm on gf180mcuD
@@ -822,13 +823,12 @@ to refuse.
 
 ### Before and after
 
-The pictures' current spec results, before and after layout, are in the
-generated [qualification table](qualification.md), which
-`:miller_ota_qualification_table_check` checks against the spec checks'
-reports. Refresh it from them, which this builds first:
+The pictures' current spec results, before and after layout, are in its
+qualification table, which this renders from the spec checks' reports,
+building them first ([Rendering the tables](../../ledare/docs/writing_a_block.md#rendering-the-tables)):
 
 ```sh
-bazel run //ic/blocks/miller_ota:miller_ota_qualification_table -- --update
+bazel run //ic/blocks/miller_ota:miller_ota_qualification_table
 ```
 
 The table below records the port: the worst value of each of the spec's
@@ -1118,7 +1118,7 @@ What moved, on gf180mcuD:
   their mirror images', the nearest `inn`'s and `inp`'s to `vss`,
   0.0040 fF apart (0.0052), against 0.016 fF.
 * **The spec after layout**, the worst of each measurement over its
-  conditions ([qualification.md](qualification.md)):
+  conditions (its qualification table):
 
   | | Aligned at their tops | At their bottom rails | Limit |
   |---|---:|---:|---:|
@@ -1181,7 +1181,7 @@ wider. The lowering keeps the via's `m4` pad the capacitor rules' space,
   finger to `tail`, the known shortfall, and 0 of 223 parasitics
   differing from their mirror images'.
 * **The spec after layout**, the worst of each measurement over its
-  conditions ([qualification.md](qualification.md)):
+  conditions (its qualification table):
 
   | | The lane on `m2` and `m3`, 0.9 µm | On `m4` | Limit |
   |---|---:|---:|---:|
@@ -1254,7 +1254,7 @@ to 6 µm.
   capacitors (1464). The rail stands between the tail's gates' access,
   on `ibias`, and the pair's, on the inputs: each input couples 0.99 fF
   to `ibias` (1.38) and 3.04 fF to `vdd` (2.51), 8.34 fF in all (8.15).
-* **The spec after layout** ([qualification.md](qualification.md)):
+* **The spec after layout** (its qualification table):
   every requirement passes. What moved, before in brackets: the phase
   margin 73.50° (73.44°), at the output's low and high ends 73.76° and
   72.89° (73.69°, 72.84°), the unity-gain frequency 80.31 MHz (80.35),
@@ -1312,7 +1312,7 @@ the user decided on 2026-10-30:
   and below its rows, so `rail_width` leaves it at its least (`UNLOADED`):
   at the stated 0.9 µm the cell was 32.48 µm tall, 2079 µm².
 * **The spec after layout**, every expectation passing, each figure within
-  0.2 % of what it was (qualification.md), the systematic offset's
+  0.2 % of what it was (its qualification table), the systematic offset's
   227.3 µV to 226.9 the most: the unity-gain frequency
   94.28 MHz (94.26), the phase margin 66.59° (66.58), the rising slew rate
   95.68 V/µs (95.59), the supply current 520.4 µA (520.2).
@@ -1332,7 +1332,7 @@ The input pair, precise, 0.5 µm long, was 1.79 times GF180MCU's
 0.28 µm; the mirror, 1 µm, meets it, and the bias mirror, minimal,
 isn't held to it. The pair is 0.56 µm long, its width kept, as the user
 decided on 2026-10-30, every expectation passing after layout
-(qualification.md):
+(its qualification table):
 
 | After layout, gf180mcuD, before step 8c's metal around the matched contacts | 0.5 µm | 0.56 µm |
 |---|---:|---:|
@@ -2415,6 +2415,7 @@ What was not:
 ## Sign-off
 
 What a foundry's sign-off asks of the block, a line per check on each PDK,
-with what checked it and what came of it, is in its generated [sign-off
-table](miller_ota_signoff.md) ([Sign-off
-tables](../../ledare/docs/writing_a_block.md#sign-off-tables)).
+with what checked it and what came of it, is in its sign-off table, which
+`bazel run //ic/blocks/miller_ota:miller_ota_signoff_table` prints
+([Rendering the
+tables](../../ledare/docs/writing_a_block.md#rendering-the-tables)).

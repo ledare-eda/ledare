@@ -342,8 +342,8 @@ py_binary(
     ],
 )
 
-# The main of a block's qualification check and of the binary that updates
-# its table (`qualification_table` in `ledare_block`).
+# The main of the binary that renders a block's qualification table
+# (`name_qualification_table` of `ledare_block`).
 py_library(
     name = "qualification",
     srcs = ["qualification.py"],
@@ -352,8 +352,8 @@ py_library(
         ":reading",
         ":spec_report_py_pb2",
         "//ic/ledare:listing",
+        "//ic/ledare/tables:table_file",
         "//tools/python:protobuf",
-        "@rules_python//python/runfiles",
     ],
 )
 

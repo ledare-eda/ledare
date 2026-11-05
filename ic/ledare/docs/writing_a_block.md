@@ -1387,8 +1387,8 @@ block's package; elsewhere, the layout is `:inverter_sky130A_gds`. If a
 block meets its spec in the schematic but not after layout on a PDK, it
 lists each expectation that falls short under `postlayout` there (above):
 its `:<block>_<pdk>_postlayout` test passes when exactly those fall short,
-so its other requirements stay checked, and it isn't tagged manual, nor is
-its qualification table's check; but the block is unfinished, so
+so its other requirements stay checked, and it isn't tagged manual; but
+the block is unfinished, so
 `:<block>_<pdk>_gds` and `:<block>` fail to build, printing the entries.
 Every block also gets `:inverter_sweep`, for exploring its parameters (see
 [sweeps.md](sweeps.md)).
@@ -1703,7 +1703,6 @@ ledare_variant(
     # What the block's own tests measure of the rows that both place;
     # it marks the variant unfinished.
     unsimulated = {"gradients": _KEPT, "monte_carlo": _KEPT},
-    signoff_table = "signoff/strongarm_four_tracks.md",
 )
 ```
 
@@ -1732,8 +1731,9 @@ ledare_variant(
 * **Its own figures.** Its listings are its own, and so is a limit that
   is its layout's regression limit rather than the use's, in requirements
   files of its own (`requirements_files`), merged over the block's.
-* **Its tables.** Its sign-off table stands beside the block's, each in
-  `signoff/` (`signoff_table`).
+* **Its tables.** Its sign-off and qualification tables are its own,
+  which render beside the block's ([Rendering the
+  tables](#rendering-the-tables)).
 
 ## Blocks of blocks
 
@@ -1971,35 +1971,26 @@ prints a table of every expectation before and after layout. See
 
 ## Qualification tables
 
-Publish the current spec results in a generated file beside the block's
-README, and link to it from the README. Keep design reasons and historical
-experiments in prose. This avoids copying the current figures into several
-tables. Name the file in `ledare_block`:
-
-```starlark
-ledare_block(
-    # Existing block definition...
-    name = "inverter",
-    qualification_table = "qualification.md",
-)
-```
-
-Write it from the block's spec reports, on every PDK, before layout and
-after it, the first time and after a change to the block or the framework:
+A block's current spec results, on every PDK, before layout and after it,
+are its qualification table, the datasheet of its spec checks' reports.
+Every block and variant with a spec has one, which its binary renders:
 
 ```sh
-bazel run //ic/blocks/inverter:inverter_qualification_table -- --update
+bazel run //ic/blocks/inverter:inverter_qualification_table
+bazel run //ic/blocks/inverter:inverter_qualification_table -- --output=/tmp/inverter_qualification.md
 ```
 
-Its test, `:inverter_qualification_table_check`, which `bazel test //...`
-runs, fails if the file isn't the datasheet of those reports, printing what
-differs; until the file exists, it fails to build. Both read the reports
-from the report actions that they depend on, so they build them first, and
-if a check can't run or its simulations fail, they fail to build rather
-than read a report that an earlier build left in `bazel-testlogs` or
-`bazel-bin`. A report is written whether or not the block meets its spec,
-so a listed post-layout shortfall is published too, as it fails; the
-table's check isn't tagged manual, as the post-layout test isn't.
+The first prints it; the second writes it, outside the source tree, as a
+relative path would be taken from the directory that `bazel run` started
+in. No table is in the source tree
+([Rendering the tables](#rendering-the-tables)), so a README copies no
+current figures and links to none: it keeps design reasons and historical
+experiments in prose, and says how to render the table. The binary reads
+the reports from the report actions that it depends on, so it builds them
+first, and if a check can't run or its simulations fail, it fails to build
+rather than read a report that an earlier build left in `bazel-testlogs`
+or `bazel-bin`. A report is written whether or not the block meets its
+spec, so a listed post-layout shortfall shows in the table, as it fails.
 `//ic/ledare/spec:datasheet` writes no file of spec reports.
 The datasheet combines a check's shards into one column per PDK and
 netlist, summing evaluation and failure counts and keeping the worst
@@ -2033,54 +2024,38 @@ checks and known shortfalls stay visible. A variant with errors or
 undeclared children is refused; inspect the full report before publishing
 it. Run separate commands for variants with different names.
 
-The measured area column in [the blocks' overview](../../blocks/README.md#area-and-power)
-comes from the committed layout goldens, rounded to whole µm². Its Bazel
-test runs without layouts or simulation:
+The blocks' measured areas are no column of [the blocks'
+overview](../../blocks/README.md#area-and-power), which keeps what is
+authored: budgets, power figures and the reasons for limits. A table of
+their own renders them from the committed layout goldens, rounded to whole
+µm², without layouts or simulation:
 
 ```sh
-bazel test //ic/blocks:area_table_check
-bazel run //ic/blocks:area_table -- --update
+bazel run //ic/blocks:area_table
 ```
 
-After updating goldens for an intended layout change, run the updater and
-commit the README with them. It changes only the measured areas; budgets,
-power figures and the reasons for limits remain authored. A new table row
-needs its source golden in `_AREA_GOLDENS` in `ic/blocks/BUILD.bazel`.
+A block that it should list needs its source golden in `_AREA_GOLDENS` in
+`ic/blocks/BUILD.bazel`.
 
 ## Sign-off tables
 
-Every block and variant has a generated sign-off table, `<name>_signoff.md`
-beside its BUILD.bazel, which says, on each of its PDKs, what a foundry's
-sign-off asks of it, a line per check but those that the PDK can't
-support in it, for a reader who doesn't know Ledare's checks: the check
-rated OK, Not OK, Unchecked or Unsupported, what came of it and what
-checked it. A package with more
-than one table, as a block with variants beside it, names each one's path
-in `signoff/` (`signoff_table`):
-
-```starlark
-ledare_variant(
-    # Existing variant definition...
-    name = "ota_fast",
-    signoff_table = "signoff/ota_fast.md",
-)
-```
-
-Link it from the README. Write it the first time, and after a change to
-the block, to what it lists or to Ledare that changes what a check
-reports:
+Every block and variant has a sign-off table, which says, on each of its
+PDKs, what a foundry's sign-off asks of it, a line per check but those
+that the PDK can't support in it, for a reader who doesn't know Ledare's
+checks: the check rated OK, Not OK, Unchecked or Unsupported, what came of
+it and what checked it. Its binary renders it, as the qualification
+table's does, and a README says how, rather than linking to a file
+([Rendering the tables](#rendering-the-tables)):
 
 ```sh
-bazel run //ic/blocks/inverter:inverter_signoff_table -- --update
+bazel run //ic/blocks/inverter:inverter_signoff_table
 ```
 
-Its test, `:inverter_signoff_table_check`, which `bazel test //...` runs,
-fails if the file isn't the table of the block's checks' reports, printing
-what differs; until the file exists, it fails to build. Both read every
-check's report from the actions that they depend on (DRC, LVS, the
+It reads every check's report from the actions that it depends on (DRC,
+LVS, the
 sign-off checks, matching, symmetry, electromigration, the voltages, the
 resistors' currents, the high-voltage wells, and the spec before and after
-layout), as the qualification table's do, with what the block's
+layout), as the qualification table's does, with what the block's
 BUILD.bazel lists, `known_violations`, `guideline_declines` and
 `unchecked`, and the PDK's answers
 to what sign-off checks (ic/ledare/layout/signoff/table.py). Each line's
@@ -2104,7 +2079,7 @@ the block unfinished. The BUILD keeps guideline acceptances in
 from rules' `known_violations`, by PDK and guideline ID. Each entry
 names its output counts and a reason. The Guidelines part stays Not OK
 when a block declines a finding; a changed count fails its test, and
-the committed table shows the places for review.
+the rendered table shows the places for review.
 Unchecked where the block leaves it unchecked, as it
 could change: its BUILD.bazel's `unchecked` names it, its `unsimulated`
 leaves out some of its spec's tests (the Spec line), or it has no spec or
@@ -2162,43 +2137,74 @@ own figure, within OK and Not OK, "sky130A rules: 15 OK (2 against
 Ledare's estimates, 1 with transients against the block's own figure),
 2 Not OK (1 against Ledare's estimate)".
 
-After a change to Ledare that changes what the tables say, update all
-real blocks and variants together:
+## Rendering the tables
+
+No table is in the source tree: each moved with most changes to its block
+or to Ledare, and conflicted between merge requests that moved it
+([decisions/verification.md](decisions/verification.md#the-sign-off-table)).
+To read them all, or to see what a change moves, render them into a
+directory:
 
 ```sh
-timeout -k 60 -s INT 3600 bazel run //ic/blocks:signoff_tables -- --jobs=8 --local_resources=cpu=8
+timeout -k 60 -s INT 3600 bazel run //ic/blocks:tables -- --output=/tmp/tables --jobs=8
 ```
 
-This target selects the repository's example blocks and calls Ledare's
-reusable updater, `//ic/ledare/layout/signoff:update_tables`. The tool
-finds tagged writers in the selected packages, builds their current
-reports together, then updates the tables without another Bazel invocation
-per table. A failed build writes no tables; cached reports still update
-this checkout. Explicit patterns after `--` replace the default selection,
-for example `//ic/blocks/inverter/...`; `-//ic/blocks/ota/...` excludes a
-package. Other options pass to the inner build.
+This writes, at each package's path in the directory, every block's and
+variant's sign-off table, `<name>_signoff.md`, its qualification table
+where it has a spec, `<name>_qualification.md`, and the blocks' areas,
+`ic/blocks/areas.md`, and prints each file that it wrote. The directory,
+taken from where `bazel run` started, must be new or empty. Explicit
+patterns after `--` replace the default selection, for example
+`//ic/blocks/inverter/...`; `-//ic/blocks/ota/...` excludes a package.
+Other options pass to the inner build; give their values after `=`.
+`BAZEL` names another Bazel launcher, as bazelisk. The tool finds the
+tables' launchers by their tag in the selected packages, builds their
+reports together, then renders the tables without another Bazel
+invocation per table. A failed build renders no table, and the tool names
+what failed; cached reports render all the same. A table whose writer
+fails doesn't stop the others: the tool writes and lists those that
+render, names each writer that failed, and exits non-zero. Its inner
+build runs with `--build_runfile_links`, as the launchers run from
+bazel-bin, which discards the Bazel server's analysis cache once.
 
-Other projects can run the updater with their own packages:
+Render when it helps; it is no rule of a change. The specs' and the
+checks' tests catch what must not pass, and the tables say it in words. To
+say in a merge request's description how a change moves a block's
+sign-off, its figures or its area, render the tables at the commit before
+the change and after it, into two directories, and compare them (`diff
+-r`).
+
+`//ic/blocks:tables` selects the repository's example blocks and calls
+Ledare's reusable renderer, `//ic/ledare/tables:render`. Other projects
+can run it with their own packages:
 
 ```sh
-bazel run //ic/ledare/layout/signoff:update_tables -- //analog/...
+bazel run //ic/ledare/tables:render -- //analog/... --output=/tmp/tables
 ```
 
 Or configure a project target:
 
 ```starlark
 py_binary(
-    name = "signoff_tables",
-    main_module = "ic.ledare.layout.signoff.update_tables",
+    name = "tables",
+    main_module = "ic.ledare.tables.render",
     args = ["--default-pattern=//analog/..."],
-    deps = ["//ic/ledare/layout/signoff:update_tables"],
+    deps = ["//ic/ledare/tables:render"],
 )
 ```
 
-Without a configured default or explicit patterns, the reusable updater
-selects all tagged writers under `//...`. Ledare's own fixtures can be
-updated together too:
+Without a configured default or explicit patterns, the renderer selects
+every table under `//...`. A project's own table, as ic/blocks' areas, has
+a writer that prints it or writes it to its `--output`, and a launcher
+that the renderer finds, `ledare_table` (ic/ledare/tables/tables.bzl).
+Ledare's fixtures render too:
 
 ```sh
-timeout -k 60 -s INT 3600 bazel run //ic/ledare/layout/signoff:update_tables -- //ic/ledare/... --jobs=8 --local_resources=cpu=8
+timeout -k 60 -s INT 3600 bazel run //ic/ledare/tables:render -- //ic/ledare/... --output=/tmp/fixtures --jobs=8
 ```
+
+A fixture's test, `rendered_table_test` (ic/ledare/tables/tables.bzl),
+holds the lines of its tables that its case is about, as of a block
+without a layout or a spec, an unfinished one or a variant in another
+package; a block's tables have no test of their own, as its checks' tests
+judge what the tables say.

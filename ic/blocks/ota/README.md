@@ -899,8 +899,8 @@ picture's.
 ## Sign-off
 
 What a foundry's sign-off asks of the block, a line per check on each PDK,
-with what checked it and what came of it, is in the generated sign-off
-tables of the OTA, [ota](signoff/ota.md), of
-[ota_fast](signoff/ota_fast.md) and of
-[ota_low_offset](signoff/ota_low_offset.md) ([Sign-off
-tables](../../ledare/docs/writing_a_block.md#sign-off-tables)).
+with what checked it and what came of it, is in the sign-off tables of the
+OTA, which `bazel run //ic/blocks/ota:ota_signoff_table` prints, and of
+its variants, which `ota_fast_signoff_table` and
+`ota_low_offset_signoff_table` print ([Rendering the
+tables](../../ledare/docs/writing_a_block.md#rendering-the-tables)).

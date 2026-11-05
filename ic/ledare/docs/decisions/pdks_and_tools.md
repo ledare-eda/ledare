@@ -917,8 +917,8 @@ there does: every layout's sign-off report action on both PDKs (the
 action's program carries both files), the resistor current,
 high-voltage wells' and poly report actions of the PDK's targets, the
 matching report actions, since step 8b-4, as the matching test's program
-reads the file's `matching`, the DRC and sign-off tests and the table
-checks, and no layout, DRC, LVS, extraction, planning or simulation.
+reads the file's `matching`, and the DRC and sign-off tests, and no
+layout, DRC, LVS, extraction, planning or simulation.
 *Rejected:* the reasons in the descriptor's comments, as the density's
 was (no reader of the table could find them); a reason beside each deck's
 option in `Verification` (the descriptor, which every program loads, and
@@ -926,10 +926,10 @@ the matching test's rules have no options); a hazard per omission (the
 sign-off table would show it unchecked beside the check that covers what
 it qualifies, which "A row of proposals/done/signoff.md's ..." rejects); a
 third file per PDK that only the tables load, `<pdk>_left_out.txtpb`
-(an edit of a reason would rerun the table checks alone, where in the
-sign-off file it reruns seconds' actions and tests of every layout; a file
-and a loader more a PDK for a few reasons, which change about as rarely as
-the answers beside them).
+(an edit of a reason would rerun what renders the tables alone, where in
+the sign-off file it reruns seconds' actions and tests of every layout; a
+file and a loader more a PDK for a few reasons, which change about as
+rarely as the answers beside them).
 
 **A PDK's matched sizes are a multiple of each device class's least L and
 W, which the matching test holds every finger, strip and plate of a
@@ -1199,7 +1199,7 @@ unmeasured):
   on its library, as which circuits have the cell isn't known when the
   build is analysed, and only the simulations of the requests of
   circuits that have its cell; the sweeps' and the conformance test's
-  runs; and the tests and tables that read the reports. The copy of the
+  runs; and the tests that read the reports. The copy of the
   models reads its form, whose extraction writes the same bytes, so no
   copy and no other Monte Carlo solver action reruns;
 - a new or removed mismatch: also the listing of mismatches, so every
@@ -1210,7 +1210,7 @@ unmeasured):
   estimates' test reads, and the listing of its readers, so their reports
   on both PDKs, the readers' programs being one for both (the sign-off
   checks') or carrying the listing for both (the voltage check's, the
-  matching check's), their tests and the tables; no planning (measured in
+  matching check's), and their tests; no planning (measured in
   !341: two of gf180mcuD's estimates of voltage figures, six figures,
   reran the 68 voltage reports, every sky130A one and 12 of gf180mcuD's
   writing the same bytes, the tests of the 26 that changed, every sign-off
@@ -1218,7 +1218,7 @@ unmeasured):
 - a check's figure, or the words that results quote: its readers' reports
   on its PDK, the sign-off checks' on both, as their one program carries
   every PDK's estimates as it carries every PDK's sign-off file, their
-  tests and the tables; and, of an electromigration figure, as licon's,
+  tests; and, of an electromigration figure, as licon's,
   every pool's planning on its PDK too, as the check's program plans the
   pool, which writes the same bytes and reruns no simulation (of licon's:
   sky130A's, about 90 actions and 211 s of their logged time, measured in
@@ -1229,11 +1229,11 @@ unmeasured):
   the electromigration check's writing the same bytes, as they read only
   the temperatures that it covers, and no simulation unless those
   change, as an edit of its figures leaves the plans' requests as they
-  were; its tests and the tables. A block's decline or override of it:
+  were; and its tests. A block's decline or override of it:
   that block's planning and the five reports on the PDK, an override's
   four beside the electromigration check's writing the same bytes, and
-  the simulations that the decline leaves out; its reason, the tests and
-  tables alone. Adding the two of sky130A, with the inverter's use at
+  the simulations that the decline leaves out; its reason, the tests
+  alone. Adding the two of sky130A, with the inverter's use at
   125 °C (step 5), as the programs changed too, reran every pool's
   planning on both PDKs, 204 actions, and the five checks' 340 reports,
   each writing the same bytes but sky130A's electromigration reports,
@@ -1557,7 +1557,7 @@ of millions of inodes per output base (the merge request that made the
 change measured both). `bazel run`, and the actions and tests that run
 outside the sandbox, still get theirs; the script launcher (below) finds
 nothing without one. A tool that runs binaries from bazel-bin builds them
-with `--build_runfile_links` (ic/ledare/layout/signoff/update_tables.py),
+with `--build_runfile_links` (ic/ledare/tables/render.py),
 which, as an option of the configuration, discards the Bazel server's
 analysis cache. *Rejected:* the trees for every binary; running each
 binary with `bazel run`, which analyses once per binary.

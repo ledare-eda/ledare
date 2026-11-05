@@ -332,7 +332,7 @@ SH.6 guideline advises against and the DRC package's gf180mcuD guideline
 deck finds. So on gf180mcuD M7 and M8 are two fingers of 0.5 µm, whose
 dummies, half as wide, are one finger as wide, and no group of the row is
 narrower than both its neighbours: the deck finds no SH.3, SH.6 or SH.7
-shape in either gf180mcuD layout (the sign-off tables, signoff/). A
+shape in either gf180mcuD layout (their sign-off tables). A
 shallow notch remains: M7's first finger and MD7, one width, make a run
 of 0.5 µm diffusion 1.28 µm long, narrower than M9's 0.7 µm on one side
 and M5's 2 µm on the other, 0.2 µm deep on M9's side, which the deck's
@@ -1819,7 +1819,7 @@ step 8c, 0.155 µm taller, within the area limit of 321 µm², and the four
 tracks' cell 14.86 × 18.81 µm, 279.5 µm², 0.8 % larger; the DAC
 comparator, which places the cell, 0.18 % larger. After layout its worst
 decision is 679.9 rather than 667.5 ps, and its energy at most 1.49 rather
-than 1.473 pJ ([qualification table](qualification.md)). Sources and
+than 1.473 pJ (its qualification table). Sources and
 drains alone, sparing the heads, which CO.6iii doesn't, coupled 528.5 aF
 at 1200 nm. The spacing at three times the least, with the channel at
 1200 nm, doesn't draw. On sky130A, which answers the hazard unchecked,
@@ -1880,7 +1880,7 @@ The cell is 14.86 × 18.78 µm, 279.1 µm², 2.9 % more than before !317,
 within the 321 µm² limit; the four tracks' 14.86 × 19.34 µm, 287.4 µm²;
 the DAC comparator, which places the cell, 0.60 % larger. After layout its
 worst decision takes 691.2 ps, against 679.9 ps before, and its energy at
-most 1.505 pJ, against 1.49 pJ ([qualification table](qualification.md)).
+most 1.505 pJ, against 1.49 pJ (its qualification table).
 On sky130A nothing changes.
 
 ### The tap row between the latch and the pair
@@ -2007,13 +2007,12 @@ track in the gates' channel to the top edge, and each supply two, its
 rail's ends at the left and right edges.
 
 The current worst cases over each test's conditions, before and after
-layout, are in the generated [qualification table](qualification.md).
+layout, are in its qualification table, which this renders from the spec
+checks' reports, building them first ([Rendering the tables](../../ledare/docs/writing_a_block.md#rendering-the-tables)).
 The area and gradients before layout are the picture's too.
-`:strongarm_qualification_table_check` checks the table against the spec
-checks' reports; refresh it from them, which this builds first:
 
 ```sh
-bazel run //ic/blocks/strongarm:strongarm_qualification_table -- --update
+bazel run //ic/blocks/strongarm:strongarm_qualification_table
 ```
 
 The comparisons below record the earlier `auto` layout and the experiments
@@ -2666,7 +2665,7 @@ Distances between columns and pins are from centre to centre.
 ## Sign-off
 
 What a foundry's sign-off asks of the block, a line per check on each PDK,
-with what checked it and what came of it, is in its generated [sign-off
-table](signoff/strongarm.md), and the four tracks' in
-[strongarm_four_tracks](signoff/strongarm_four_tracks.md) ([Sign-off
-tables](../../ledare/docs/writing_a_block.md#sign-off-tables)).
+with what checked it and what came of it, is in its sign-off table, which
+`bazel run //ic/blocks/strongarm:strongarm_signoff_table` prints, and the
+four tracks' by `strongarm_four_tracks_signoff_table` ([Rendering the
+tables](../../ledare/docs/writing_a_block.md#rendering-the-tables)).

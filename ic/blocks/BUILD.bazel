@@ -2,6 +2,7 @@ load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/ledare:ledare.bzl", "BLOCK_TEST_CHECKS")
+load("//ic/ledare/tables:tables.bzl", "ledare_table")
 load(":users.bzl", "USERS")
 load(":voltages_test.bzl", "voltages_bzl_test_suite")
 
@@ -48,56 +49,56 @@ py_library(
     ],
 )
 
-# The layouts whose measured areas the Area and power table publishes.
-# These are source goldens: checking the table needs no drawing or simulation.
+# The layouts whose measured areas the area table renders, in the order of
+# the README's Area and power table, which area_table_goldens_test holds.
+# Source goldens: rendering the table needs no drawing or simulation.
 _AREA_GOLDENS = [
+    "//ic/blocks/inverter:inverter_layout_golden.txtpb",
+    "//ic/blocks/current_mirror:golden/current_mirror_layout_golden.txtpb",
+    "//ic/blocks/rc_lowpass:rc_lowpass_layout_golden.txtpb",
+    "//ic/blocks/voltage_divider:voltage_divider_layout_golden.txtpb",
+    "//ic/blocks/ota:golden/ota_layout_golden.txtpb",
+    "//ic/blocks/ota:golden/ota_fast_layout_golden.txtpb",
+    "//ic/blocks/ota:golden/ota_low_offset_layout_golden.txtpb",
+    "//ic/blocks/strongarm:golden/strongarm_layout_golden.txtpb",
     "//ic/blocks/buffer:buffer_layout_golden.txtpb",
     "//ic/blocks/buffer:inverter_x3_layout_golden.txtpb",
     "//ic/blocks/cdac:cdac_layout_golden.txtpb",
+    "//ic/blocks/preamp:preamp_layout_golden.txtpb",
+    "//ic/blocks/mirror_bank:mirror_bank_layout_golden.txtpb",
     "//ic/blocks/current_dac:current_dac_layout_golden.txtpb",
-    "//ic/blocks/current_mirror:golden/current_mirror_layout_golden.txtpb",
     "//ic/blocks/double_tail:golden/double_tail_layout_golden.txtpb",
     "//ic/blocks/folded_cascode:folded_cascode_layout_golden.txtpb",
-    "//ic/blocks/inverter:inverter_layout_golden.txtpb",
     "//ic/blocks/miller_ota:miller_ota_layout_golden.txtpb",
-    "//ic/blocks/mirror_bank:mirror_bank_layout_golden.txtpb",
-    "//ic/blocks/ota:golden/ota_fast_layout_golden.txtpb",
-    "//ic/blocks/ota:golden/ota_layout_golden.txtpb",
-    "//ic/blocks/ota:golden/ota_low_offset_layout_golden.txtpb",
     "//ic/blocks/power_switch:power_switch_layout_golden.txtpb",
-    "//ic/blocks/preamp:preamp_layout_golden.txtpb",
-    "//ic/blocks/rc_lowpass:rc_lowpass_layout_golden.txtpb",
-    "//ic/blocks/strongarm:golden/strongarm_layout_golden.txtpb",
-    "//ic/blocks/voltage_divider:voltage_divider_layout_golden.txtpb",
 ]
 
-_AREA_ARGS = ["--readme=$(rlocationpath README.md)"] + [
+_AREA_ARGS = ["--target=//ic/blocks:area_table"] + [
     "--golden=$(rlocationpath " + golden + ")"
     for golden in _AREA_GOLDENS
 ]
 
-_AREA_DEPS = [
-    "//ic/ledare/layout:golden_py_pb2",
-    "//tools/python:protobuf",
-    "@rules_python//python/runfiles",
-]
-
+# The blocks' measured areas, which `:tables` renders with their other
+# tables (area_table.py).
 py_binary(
     name = "area_table",
     srcs = ["area_table.py"],
     args = _AREA_ARGS,
-    data = ["README.md"] + _AREA_GOLDENS,
-    deps = _AREA_DEPS,
+    data = _AREA_GOLDENS,
+    deps = [
+        "//ic/ledare/layout:golden_py_pb2",
+        "//ic/ledare/tables:table_file",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
 )
 
-py_test(
-    name = "area_table_check",
-    size = "small",
-    srcs = ["area_table.py"],
-    args = _AREA_ARGS,
-    data = ["README.md"] + _AREA_GOLDENS,
-    main = "area_table.py",
-    deps = _AREA_DEPS,
+ledare_table(
+    name = "area_table_launcher",
+    data = _AREA_GOLDENS,
+    path = "areas.md",
+    writer = ":area_table",
+    writer_args = _AREA_ARGS,
 )
 
 py_test(
@@ -107,6 +108,22 @@ py_test(
     deps = [
         ":area_table",
         "//ic/ledare/layout:golden_py_pb2",
+    ],
+)
+
+# The README's Area and power rows name the blocks of _AREA_GOLDENS, in its
+# order, and the areas render from them. The rows are authored (limits,
+# power and reasons) and move with no result, so this holds no table that
+# changes with a layout.
+py_test(
+    name = "area_table_goldens_test",
+    size = "small",
+    srcs = ["area_table_goldens_test.py"],
+    args = ["--readme=$(rlocationpath README.md)"] + _AREA_ARGS,
+    data = ["README.md"] + _AREA_GOLDENS,
+    deps = [
+        ":area_table",
+        "@rules_python//python/runfiles",
     ],
 )
 
@@ -124,9 +141,12 @@ py_test(
     for check in BLOCK_TEST_CHECKS
 ]
 
+# Renders the blocks' and their variants' sign-off and qualification
+# tables, and their areas, into a directory: `bazel run //ic/blocks:tables
+# -- --output=<dir>` (ic/ledare/tables/render.py).
 py_binary(
-    name = "signoff_tables",
+    name = "tables",
     args = ["--default-pattern=//ic/blocks/..."],
-    main_module = "ic.ledare.layout.signoff.update_tables",
-    deps = ["//ic/ledare/layout/signoff:update_tables"],
+    main_module = "ic.ledare.tables.render",
+    deps = ["//ic/ledare/tables:render"],
 )

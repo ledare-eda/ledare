@@ -1239,12 +1239,12 @@ py_test(
     ] + ["//ic/ledare/pdk:" + pdk + "_signoff" for pdk in PDKS],
 )
 
-# The sign-off table of a block or a variant: the main of its check and of
-# the binary that writes it (`name_signoff_table` in ledare.bzl), which
-# reads every check's report and judges it as its test does, with the tests'
-# own verdicts, by what the block lists. A test's program, which no action's
-# contains (decisions/verification.md, "No action's program contains a
-# test's judging code").
+# The sign-off table of a block or a variant: the main of the binary that
+# renders it (`name_signoff_table` in ledare.bzl), which reads every check's
+# report and judges it as its test does, with the tests' own verdicts, by
+# what the block lists. A test's program, which no action's contains
+# (decisions/verification.md, "No action's program contains a test's
+# judging code").
 py_library(
     name = "table",
     srcs = ["table.py"],
@@ -1289,13 +1289,14 @@ py_library(
         "//ic/ledare/spec:reading",
         "//ic/ledare/spec:reports",
         "//ic/ledare/spec:spec_report_py_pb2",
+        "//ic/ledare/tables:table_file",
         "//tools/python:protobuf",
         "@rules_python//python/runfiles",
     ],
 )
 
 # The table's lines on reports made up for it, against the PDKs' answers,
-# and its check and update on files of the test's own.
+# and what its binary prints and writes, on files of the test's own.
 py_test(
     name = "table_test",
     size = "small",
@@ -1333,18 +1334,4 @@ py_test(
         for pdk in PDKS
         for estimate in estimates_of(pdk, "signoff")
     ],
-)
-
-# Project targets can choose their default block pattern; the reusable
-# updater discovers and updates tables anywhere in a caller's workspace.
-py_binary(
-    name = "update_tables",
-    srcs = ["update_tables.py"],
-)
-
-py_test(
-    name = "update_tables_test",
-    size = "small",
-    srcs = ["update_tables_test.py"],
-    deps = [":update_tables"],
 )

@@ -75,9 +75,10 @@ written as code: the chains follow from the parameters.
 at `voltage_divider_units2_2`, a variant (`ledare_variant` in
 `BUILD.bazel`) with an even chain of 2 + 2 units, which turns the first
 unit over, 14 µm long on sky130A where the parameter files' are 19 µm: the
-two qualified sizes. The [qualification table](qualification.md),
-generated from the spec checks' reports, gives the block's results on both
-PDKs, before and after layout. The [qualification
+two qualified sizes. Its qualification table, which `bazel run
+//ic/blocks/voltage_divider:voltage_divider_qualification_table` renders
+from the spec checks' reports, gives the block's results on both PDKs,
+before and after layout. The [qualification
 record](qualification/README.md) gives the layout's results over the full
 spec at those sizes and at sweep points of the unit length on both PDKs,
 which its sweep reruns on demand, the authored construction's at other
@@ -360,10 +361,9 @@ ppolyf_u_1k, so on gf180mcuD they vary the units' bodies by Ledare's
 estimate of it, 3.47 % µm a device, SKY130's res_high_po's and
 res_xhigh_po's figure
 ([proposals/done/estimates.md](../../ledare/docs/proposals/done/estimates.md),
-step 2), which its results name: the [qualification
-table](qualification.md) marks the row, and the [sign-off
-table](signoff/voltage_divider.md)'s spec line reads "Spec: OK, with
-Ledare's estimated resistor mismatch".
+step 2), which its results name: its qualification table marks the row,
+and its sign-off table's spec line reads "Spec: OK, with Ledare's
+estimated resistor mismatch".
 
 By Pelgrom's law alone, a unit's body spreads by the coefficient over the
 square root of its area: on gf180mcuD, 6 µm by 0.97 µm after the models'
@@ -398,10 +398,9 @@ a divider whose ratio held 0.1 % at 3 sigma would take units of more than
 ## Sign-off
 
 What a foundry's sign-off asks of the block, a line per check on each PDK,
-with what checked it and what came of it, is in its generated [sign-off
-table](signoff/voltage_divider.md), the even chain's in
-[voltage_divider_units2_2](signoff/voltage_divider_units2_2.md), and the
-authored construction's in
-[voltage_divider_authored](signoff/voltage_divider_authored.md) and
-[voltage_divider_units2_2_authored](signoff/voltage_divider_units2_2_authored.md)
-([Sign-off tables](../../ledare/docs/writing_a_block.md#sign-off-tables)).
+with what checked it and what came of it, is in its sign-off table, which
+`bazel run //ic/blocks/voltage_divider:voltage_divider_signoff_table`
+prints, the even chain's by `voltage_divider_units2_2_signoff_table`, and
+the authored construction's by `voltage_divider_authored_signoff_table`
+and `voltage_divider_units2_2_authored_signoff_table` ([Rendering the
+tables](../../ledare/docs/writing_a_block.md#rendering-the-tables)).

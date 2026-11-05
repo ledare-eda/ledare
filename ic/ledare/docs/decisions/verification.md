@@ -38,7 +38,8 @@ the block lists where the report has a field for it (DRC's hasn't), as
 textproto to its undeclared outputs for people, with
 KLayout's DRC report, `drc/drc.lyrdb`, or netgen's report. So a check
 runs once, for its test and for whatever else reads its report: the
-sign-off table ("Every block and variant has a sign-off table, ..."), a
+sign-off table ("Ledare renders every block's and variant's sign-off
+table, ..."), a
 parent's test that reads its children's (framework_feedback.md). A test
 judges as the check in a test did, so making a check an action changes no
 verdict. As of a spec check,
@@ -954,10 +955,10 @@ as an item; on a listed one that meets its limit at every condition, or
 that names no expectation of the spec's; and on any error, which no entry
 accepts. With `--test`, the entries of the tests that it doesn't select
 aren't judged. The test before layout takes no entries. So the block's
-other requirements stay checked, and so does the qualification table,
-whose check isn't tagged manual either: it shows the shortfall as it
-fails. A listed shortfall marks the block unfinished ("A block that lists what
-a foundry or its use rejects is unfinished, ...").
+other requirements stay checked, and its qualification table, rendered,
+shows the shortfall as it fails. A listed shortfall marks the block
+unfinished ("A block that lists what a foundry or its use rejects is
+unfinished, ...").
 ic/ledare/known_failure_test's unfinished block, whose spec asks on
 gf180mcuD for what only the schematic meets, lists it there, and
 ic/ledare/variant_test/elsewhere's `sized_unfinished`, a variant whose
@@ -3610,7 +3611,7 @@ findings are on by default and a block declines one by ID, with a reason
 and a pin of each output's finding count.** The DRC line counts mandatory
 rule violations alone. The Guidelines part names each guideline's
 purposes and rates a declined finding Not OK with its reason. A moved
-or new finding appears in the committed table; a new finding count
+or new finding appears in the rendered table; a new finding count
 invalidates the decline. A framework reason applies only
 where recorded provenance shows Ledare generated the landing; a raw
 `Layout.add` landing belongs to the block. This follows the user's
@@ -3642,7 +3643,7 @@ Preferred resistor current,
 contact coverage and redundant cuts keep their guideline basis.
 The separate `guideline_declines` BUILD attribute holds accepted
 guideline findings; `known_violations` holds rules. The output and
-count pin lets a reviewer read changed places in the committed table.
+count pin lets a reviewer read changed places in the rendered table.
 *Rejected:* a hash of places, which breaks on unrelated moves and
 schematic edits and prints no readable difference; an ID alone, which
 would accept unseen new findings. SH.9, DFM.10, G.MIM/G.MIMTM and
@@ -3667,18 +3668,18 @@ the table's code, keyed by PDK (a PDK's data in Ledare's Python, apart
 from the package that documents the readings, which pdks_and_tools.md's
 "Ledare's Python names no PDK, ..." refuses).
 
-**Every block and variant has a sign-off table, `<name>_signoff.md` in its
-package, or `signoff/<name>.md` in one with more than one, of every
-check's report on each of its processes, by what it lists, which a test
-checks and a binary writes, as a qualification table's; no action renders
-it (proposals/done/signoff.md, step 2e and decision 9).** `ledare_block`
-and `ledare_variant` make `name_signoff_table_check` and
-`name_signoff_table` (`_signoff_table`, ic/ledare/ledare.bzl) for every
-target, Ledare's fixtures too, at the path that their optional
-`signoff_table` gives, `name_signoff.md` by default; a package with more
-than one table sets it for each, to `signoff/<name>.md`, so that its
-tables stand together, as the user decided on 2026-10-30, as a block's
-`qualification_table` names its table's path. Each runs
+**Ledare renders every block's and variant's sign-off table, of every
+check's report on each of its processes, by what it lists, through a
+binary that depends on the reports; no table is in the source tree, nor a
+test that holds one there (proposals/done/signoff.md, step 2e and decision
+9, which the user changed on 2026-11-05).** `ledare_block` and
+`ledare_variant` make `name_signoff_table` (`_signoff_table`,
+ic/ledare/ledare.bzl) for every target, Ledare's fixtures too, which
+prints the table, or writes it where its `--output` says, and its
+launcher, `name_signoff_table_launcher`, by which
+`//ic/ledare/tables:render` writes it as `name_signoff.md` at the
+target's package in a directory ("The renderer discovers the tables'
+launchers by tag ..."). The binary runs
 ic/ledare/layout/signoff/table.py on a file of arguments that a rule
 writes from the target's LedareBlockInfo (its label, whether it has a
 layout and a spec, its `unchecked` and, on each process, its
@@ -3703,38 +3704,71 @@ and the block's own opt-out reads as the block's ("Unchecked, as its
 BUILD.bazel lists: ..."), apart from what the PDK leaves unchecked, which
 isn't listed (below). So what the block lists reaches tests alone, as "A
 check's action measures, and its test judges by what the block lists" has
-it, and an edit of a listing reruns the block's tests and its table's
-check; and a report is read as its action wrote it, never from
-`bazel-testlogs`. A target's check fails to build until its table exists,
-as a qualification table's does, and its binary, which doesn't read it,
-writes the first. *Rejected:* - an action that renders the table, compared
-by its test (the action would read the listing and hold the tests'
-verdicts, both the tests' alone: "No action's program contains a test's
-judging code"; and it would save a fraction of a second of rendering); - a
-table for the blocks that publish a qualification table alone, as
-`qualification_table` opts in (decision 9 is every block's and variant's);
-- tables for `ic/blocks` alone (the macro would tell a fixture from a
-block by its package or an attribute, where the fixtures' tables check the
-table on what no block has: a block without a layout, an unfinished one, a
-variant in another package); - the tests' own summaries (they name the
+it, and an edit of a listing reruns the block's tests; and a report is
+read as its action wrote it, never from `bazel-testlogs`. From decision
+9, of 2026-10-30, each table was a file in its package, which a test held
+to the reports, until the user decided on 2026-11-05 that they leave the
+source tree: "it causes conflicts between MRs which triggers rebases
+upon rebases, recalculating the signoffs quadratically to the number of
+open MRs". The
+checks cost little (in a full test run, the 52 sign-off tables' checks
+took 77 s of 10,096 s of tests), but a table moved with most changes to
+its block or to Ledare, so open merge requests that moved one conflicted,
+and each rebase built its reports again. An agent renders the tables when
+it judges it useful, as before and after a change, to say in its merge
+request's description what the change moved of a block's sign-off,
+figures or area; it is no rule of a change, as the specs' and the checks'
+tests are there to catch what must not pass. A case of the table that no
+block has, as a block without a layout, is held by a fixture's test of
+the lines of its tables that the case is about (`rendered_table_test`,
+ic/ledare/tables/tables.bzl), never of its whole table; a block's tables
+have no test. *Rejected:* - the tables in the source tree, each
+held by a test, as decision 9 had them (the conflicts above); - the
+tables posted to the merge request as a comment (the user rejected it); -
+a `--base <commit>` option that renders the tables at another commit too
+(agents know their git setups, which vary between users, and render
+before and after themselves); - each fixture's whole table pinned by its
+test (every change of the table's words or a fixture's figures would move
+it, as the files did); - an action that renders the table (the action
+would read the listing and hold the tests' verdicts, both the tests'
+alone: "No action's program contains a test's judging code"); - a table
+for the blocks that publish a qualification table alone (decision 9 is
+every block's and variant's, and since the tables left the source tree
+every block and variant with a spec has a qualification table too:
+specs.md, "A block's qualification table is rendered from its reports,
+..."); - tables for `ic/blocks` alone (the macro would tell a fixture from
+a block by its package or an attribute, where the fixtures' tests render
+what no block has, as above); - the tests' own summaries (they name the
 cell by its content hash, and places and values that every change moves);
-- every table in `signoff/`, or every one beside its BUILD.bazel (a
-directory of one file, or a package's files crowded by its variants'
-tables, as the current mirror's six).
+- a path of its own for each table, `signoff/<name>.md` in a package with
+more than one, as the source tree had them (`signoff_table`; in a
+directory of tables alone, `<name>_signoff.md` at the package reads as
+plainly).
 
-**The bulk sign-off table updater discovers writers by tag within the
-caller's target patterns and builds their current reports before writing
-any table.** `//ic/ledare/layout/signoff:update_tables` builds batch
-launchers with the writers' default arguments and report runfiles, then
-runs them directly. It defaults to `//...`; a project target can set
-`--default-pattern`, which explicit patterns replace. The
-`//ic/blocks:signoff_tables` target configures this for this repository's
-example blocks. The successful build's events identify the launchers,
-including on cache hits; no output directory is scanned for old reports.
-*Rejected:* a framework tool in `ic/blocks` or restricted to its package,
-a second list of blocks and variants to maintain, a Bazel invocation per
-table, or updating some tables before discovering that another report
-failed to build.
+**The renderer discovers the tables' launchers by tag within the caller's
+target patterns, builds their current reports before writing any table,
+and writes the tables into a directory that it is given, new or empty, at
+each target's package.** `//ic/ledare/tables:render` builds the
+launchers (`ledare_table` in ic/ledare/tables/tables.bzl, tagged
+`ledare_table` and not `manual`, so that `bazel build //...` builds each),
+each with its writer's default arguments and report runfiles, then runs
+every one directly: one that fails stops none of the others, and the
+renderer writes and lists the tables that rendered, names each launcher
+that failed and exits non-zero. It
+defaults to `//...`; a project target can set `--default-pattern`, which
+explicit patterns replace. The `//ic/blocks:tables` target configures
+this for this repository's example blocks, whose areas
+(`//ic/blocks:area_table`) a launcher of the same kind renders with them.
+The successful build's events identify the launchers, including on cache
+hits; no output directory is scanned for old reports. It builds them with
+`--build_runfile_links` and runs them from bazel-bin (pdks_and_tools.md,
+"Bazel builds no runfiles trees ..."). *Rejected:* a framework tool in
+`ic/blocks` or restricted to its package, a second list of blocks and
+variants to maintain, a Bazel invocation per table, or writing some
+tables before discovering that another report failed to build; stopping
+at the first launcher that fails (it hid the others' failures); writing
+into the source tree (above); a directory that holds files
+already (a table from another run would read as this one's).
 
 **A line of the sign-off table is rated OK, Not OK, Unchecked or
 Unsupported, what Ledare can't check yet in the block, and says in a few
@@ -3874,7 +3908,7 @@ line that its layout's checks don't apply. A passing line gives no place,
 no worst item's value, state or condition, no count of what was compared,
 and not the cell's name, whose content hash every change of the circuit
 moves; a failing line gives its test's words, which do. So a change that
-moves a ratio by less than its second figure leaves the file as it was,
+moves a ratio by less than its second figure leaves the table as it was,
 unless the ratio sits at a rounding boundary, which a small change
 crosses, moving the ratio and the items at it; two mirror images that
 round alike are both named, whichever the solver puts ahead, and two that
@@ -4546,11 +4580,14 @@ in the sign-off checks' action, reads the cell flat:
   left, with how many it has; a finding has no value, as the rule states
   no figure, and a listed one is a trade-off, as both are recommendations.
 
-A statement takes no maximum count: its single cuts are counted where the
-sign-off table names them, whose check fails until the table is made
-again, so that a new single cut on a stated net is a change that review
-reads; a count in the statement would be one more figure per PDK and
-variant, as the statement is the layout's, which draws both. What the
+A statement takes no maximum count: its single cuts are counted where
+`guideline_declines` accepts them, whose `at_most` the sign-off checks'
+test holds exactly (`signoff_problems`, answers_reading.py), failing on a
+stated item that it doesn't list or whose count differs, so that a new
+single cut on a stated net is a change of the BUILD file that review
+reads, and the rendered table shows where the cuts are; a count in the
+statement would be one more figure per PDK and variant, as the statement
+is the layout's, which draws both. What the
 stricter reading cost each layout, with the nets that each block states,
 is the merge request's (!325). *Rejected:* "a second cut fits", each
 connection by one cut held where its shapes have room for two, as the
