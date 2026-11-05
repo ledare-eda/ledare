@@ -313,8 +313,7 @@ rules {
   parts {
     intent { answer: "All" }
     technique {
-      answer: "Has: tap rows, whose strips hold as many cuts as fit (decisions/rows.md). \"Maximize\": G17"
-      later_steps: "G17"
+      answer: "Has: tap rows, whose strips hold as many cuts as fit, and as many rows of contacts as a block states, `tap(..., contact_rows=n)`, for a region that one row leaves short (decisions/rows.md)"
     }
     check {
       answer: "Has: `tap_contacts`, per region (decision 14)"
@@ -13018,8 +13017,7 @@ rules {
   parts {
     intent { answer: "All" }
     technique {
-      answer: "Has: tap rows, whose strips hold as many cuts as fit (decisions/rows.md). \"Maximize\": G17"
-      later_steps: "G17"
+      answer: "Has: tap rows, whose strips hold as many cuts as fit, and as many rows of contacts as a block states, `tap(..., contact_rows=n)`, for a region that one row leaves short (decisions/rows.md)"
     }
     check {
       answer: "Has: `tap_contacts`, per region (decision 14)"
@@ -13583,8 +13581,7 @@ rules {
   parts {
     intent { answer: "All" }
     technique {
-      answer: "Has: tap rows, whose strips hold as many cuts as fit (decisions/rows.md). \"Maximize\": G17"
-      later_steps: "G17"
+      answer: "Has: tap rows, whose strips hold as many cuts as fit, and as many rows of contacts as a block states, `tap(..., contact_rows=n)`, for a region that one row leaves short (decisions/rows.md)"
     }
     check {
       answer: "Has: `tap_contacts`, per region (decision 14)"

@@ -103,6 +103,37 @@ native = layout.place_rows(
   from the block's PDK-specific parameters for a rail that carries current.
   Omitted, the PDK's rules determine it; via-pad, matching and grid
   requirements still apply (see [routing.md](routing.md#native-transistor-rows)).
+  Its optional `contact_rows=n` draws n rows of contacts along the tap
+  instead of one, for a region whose channels need more tap contacts
+  than one row holds (GF180MCU's LU.7, see [Checks](#checks)).
+  * The tap is as tall as holds the rows, at the contacts' space and its
+    enclosure of them. Where the PDK gives contacts a larger space in an
+    array (GF180MCU's CO.2b, 0.28 um in one of 4 x 4 or more), its rows
+    and columns keep that space once both are that many at it; four rows
+    on a tap with room for four columns at the contacts' space alone, as
+    one 1.77 to 1.86 um long on gf180mcuD, draw three columns at it, no
+    array. One row, the default, draws what a tap drew before
+    `contact_rows`.
+  * The strap stack covers every row: `m1` on gf180mcuD, so that its
+    rail is at least as tall as the rows, 0.70 um for two; `li` on
+    sky130A, whose `m1` rail stays at its least until the mcons between
+    `li` and `m1` are two rows, at three rows of contacts.
+  * `rail_width` states the rail's height as before, but at least the
+    metal over the rows, or it is an error. A matched net's rail grows
+    from that least as from one row's.
+  * On a PDK with an array rule, the rows beside a tap of more than one
+    row, long enough for an array as the PDK's deck reads one (1.5 um on
+    gf180mcuD, three contacts and three array spaces), keep their
+    contacts the array's pitch from the tap's, 0.50 um on gf180mcuD.
+    GF180MCU's deck takes contacts within 0.32 um of each other for one
+    array, so that a gate's head 0.32 um from a tap of two rows fails
+    CO.2b, and 0.325 um passes; the pitch is Ledare's conservative
+    figure, the descriptor's own, as the descriptor has no field for the
+    deck's 0.32 um. Beside one row, or a shorter tap, they keep the
+    contacts' space.
+  * A picture draws the tap as before: one line, its rail, whatever its
+    rows of contacts. So a block can choose `contact_rows` by PDK without
+    a picture of its own for each.
 * `row("M4 M4 | M4 M4", name="mirror", sd="up", dummies=1)` puts a dummy
   finger at each end of the row's diffusion (each half's outer end, in a
   mirrored row) (see [Dummies](#dummies)).
@@ -731,6 +762,10 @@ an n-well by the first of its devices:
   tap_contacts: n-well of M1: 3.258 %, 1.09 of at least 3 %, the figure 0.92 of it, at (0.00, 18.83) um; 70 contacts of 3.388 um^2 on its taps, against 104 um^2 of channels
     (GF180MCU design manual, 14.3.1 (LU.7), a guideline)
 ```
+
+A region that falls short gets more contacts from more rows of them in
+its tap rows, `tap(..., contact_rows=n)` (see [Rows](#rows)), whose every
+row the check counts, or from another tap row.
 
 The contact coverage holds each source or drain's widest stretch along its
 gate that no contact reaches, and each stretch of li that no licon or mcon

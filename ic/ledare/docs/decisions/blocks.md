@@ -2207,8 +2207,10 @@ on both PDKs, its tap rows go on both, ..."). The README's "The third
 well tap of gf180mcuD's second stage" gives the figures. *Rejected:*
 listing the shortfall, a guideline's trade-off (the user chose the tap,
 at 3.5 % of the cell); two rows of contacts in the taps above and below
-(a tap that the rows don't draw); the middle rail as tall as the others
-(0.52 µm taller for a rail that carries nothing).
+(a tap that the rows didn't draw until G17's `contact_rows`, rows.md, "A
+tap row draws as many rows of contacts as it states, ..."); the middle
+rail as tall as the others (0.52 µm taller for a rail that carries
+nothing).
 
 **The Miller OTA's input pair is 0.56 µm long on gf180mcuD, twice the
 least, as GF180MCU's MP.9 asks of a matched group from moderate up, its

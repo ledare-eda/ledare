@@ -22,7 +22,11 @@ close above the one below as all of these allow:
   where p+ implant keeps off poly contacts, every row's heads also keep
   that clearance from its neighbours' enclosed p-diffusion or p-taps;
 * a new well keeps the space of wells from the last one below, as if they
-  were on different nets.
+  were on different nets;
+* a tap of more than one row of contacts (`tap(..., contact_rows=n)`), on
+  a PDK whose contacts keep a larger space in an array, keeps its
+  neighbours' contacts the array's pitch from its own where it is long
+  enough for an array (`_tap_array_gap`).
 
 A passive row (a `passives.Drawing`, a resistor row or a capacitor row
 of native placement) draws its own implants and markers, if any, and
@@ -95,6 +99,7 @@ def native_offsets(
             )
         else:
             gap = max(gap, _passive_gap(tech, a, b))
+        gap = max(gap, _tap_array_gap(tech, a, b))
         offset = offsets[-1] + _top(a) + gap - _bottom(b)
         # A new well, apart from the last one below. (Wells on the same net
         # may be nearer on some PDKs; the layer's space is for any two.)
@@ -150,6 +155,45 @@ def _rules_gap(
             if space:
                 gap = max(gap, space - (bottom - upper_bottom) - (lower_top - top))
     return gap
+
+
+def _tap_array_gap(tech: Tech, a: Stacked, b: Stacked) -> int:
+    """The least gap between row `a` and row `b` above it where either is a
+    tap of more than one row of contacts on which an array of contacts can
+    form, on a PDK whose contacts keep a larger space in an array
+    (`array_space_nm`): the other row's contacts at least the array's
+    pitch, a contact and that space, from the tap's, so that none joins an
+    array of them as the PDK's deck reads one; else 0.
+
+    GF180MCU's deck takes contacts within 0.32 um of each other for one
+    array, and holds every space in an array of 16 contacts or more, 1.5 um
+    or more across both ways, to CO.2b's 0.28 um: a gate's head 0.255 um
+    from a tap's two rows joined them, and the head's own 0.25 um spaces
+    failed, as they did 0.32 um away, where 0.325 um passes. The pitch,
+    0.50 um, is Ledare's conservative figure, the descriptor's own, as the
+    descriptor has no field for the deck's 0.32 um. An array can form on a
+    tap as long as the deck's least array, `array_cuts` - 1 contacts and as
+    many array spaces (1.5 um), beside a row of transistors, whose contacts
+    stand within the tap's length, as the tap spans the rows' diffusion;
+    beside a passive row, whose contacts may stand beyond it, on any tap."""
+    cut = tech.cut("contact")
+    if not cut.array_space_nm:
+        return 0
+    least = (cut.array_cuts - 1) * (cut.size_nm + cut.array_space_nm)
+    passive = any(isinstance(r, passives.Drawing) for r in (a, b))
+    if not any(
+        isinstance(r, mos.Row)
+        and r.contact_rows > 1
+        and (passive or r.active.width >= least)
+        for r in (a, b)
+    ):
+        return 0
+    below = [s.rect.y1 for s in a.shapes if s.layer == "contact"]
+    above = [s.rect.y0 for s in b.shapes if s.layer == "contact"]
+    if not below or not above:
+        return 0
+    pitch = cut.size_nm + cut.array_space_nm
+    return pitch - (min(above) - _bottom(b)) - (_top(a) - max(below))
 
 
 def _passive_gap(tech: Tech, a: Stacked, b: Stacked) -> int:

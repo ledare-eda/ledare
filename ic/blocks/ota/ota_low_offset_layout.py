@@ -169,22 +169,33 @@ TECHNIQUES = (
 )
 
 
+# The rows of contacts of the tap rows beyond the quads, vdd and vdd2 in
+# the well and vss2 and vss in the substrate, by PDK, else one: on sky130A
+# two, as one row in every tap held 2.16 % of the well's channels' area
+# and 2.22 % of the substrate's, short of Ledare's rough estimate of more
+# than 3 % (GF180MCU's LU.7), where two hold 3.60 % and 3.70 %, the cell
+# 0.16 um taller; the quads' own tap rows, between their rows, keep one
+# (README.md, "ota_low_offset", "Layout").
+_OUTER_CONTACT_ROWS = {"sky130A": 2}
+
+
 def place_ota_low_offset(layout: Layout, gaps: Sequence[Gap] = ()) -> NativeRows:
     """Place the rows that ROUTING routes, `gaps` apart: normally none
     given, which means `auto`, as near as the rules let them until the
     lowering places them again where the routing needs room."""
+    outer = _OUTER_CONTACT_ROWS.get(layout.pdk.name, 1)
     return layout.place_rows(
-        tap("vdd", name="vdd"),
+        tap("vdd", name="vdd", contact_rows=outer),
         row("M3 M4 | M3 M4", name="load1", sd="up"),
         tap("vdd", name="vdd_load"),
         row("M4 M3 | M4 M3", name="load2", sd="down"),
-        tap("vdd", name="vdd2"),
-        tap("vss", name="vss2"),
+        tap("vdd", name="vdd2", contact_rows=outer),
+        tap("vss", name="vss2", contact_rows=outer),
         row("M1 M2 | M1 M2", name="pair1", sd="down"),
         tap("vss", name="vss_pair"),
         row("M2 M1 | M2 M1", name="pair2", sd="down"),
         row("M5 M6 | M6 M5", name="bias", sd="down"),
-        tap("vss", name="vss"),
+        tap("vss", name="vss", contact_rows=outer),
         gaps=gaps,
     )
 

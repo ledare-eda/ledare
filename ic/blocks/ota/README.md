@@ -545,15 +545,28 @@ contacts). What the two cost, before step 8c (Results):
   larger, so that the spec's 74 solves after layout took about half as
   long again there.
 
-The gaps between the rows are `auto`: the lowering derives them, 1105,
-230, 230, 1105, 300, 2390, 1715, 810, 1765 and 160 nm on gf180mcuD and
-1130, 135, 135, 1130, 305, 1785, 1600, 690, 1760 and 65 nm on sky130A, top
-to bottom. The widest are the channels of the inputs' crossing and of the
-pair's rows' drains, the lower row's with the tail's track.
-The cell is 28.08 × 35.025 µm (984 µm²) on gf180mcuD and 85.09 × 40.235 µm
-(3424 µm²) on sky130A, and passes DRC, LVS, the matching test, where both
-quads fall short of precise by their dummies alone, and the symmetry
-test, whose 106 and 444 parasitics all match their mirror images'.
+The gaps between the rows are `auto`: the lowering derives them, 1175,
+230, 230, 1175, 280, 4000, 1845, 1040, 1845 and 100 nm on gf180mcuD and
+1640, 135, 135, 1640, 310, 2805, 1750, 690, 1760 and 140 nm on sky130A,
+top to bottom, as G17's revision draws them. The widest are the channels
+of the inputs' crossing and of the pair's rows' drains, the lower row's
+with the tail's track.
+The cell is 28.08 × 36.585 µm (1027 µm²) on gf180mcuD and 85.09 ×
+43.415 µm (3694 µm²) on sky130A, and passes DRC, LVS, the matching
+test, where both quads fall short of precise by their dummies alone, and
+the symmetry test, whose 106 and 444 parasitics all match their mirror
+images'.
+On sky130A the tap rows beyond the quads, `vdd` and `vdd2` in the well
+and `vss2` and `vss` in the substrate, hold two rows of contacts each
+(`tap(..., contact_rows=2)`), and the quads' own tap rows one: with one
+row in every tap, the well's 747 contacts were 2.16 % of its channels'
+1000 µm² and the substrate's 2.22 % of its 972 µm², short of Ledare's
+rough estimate of more than 3 % (GF180MCU's LU.7, as SkyWater's latch-up
+rules are under NDA), shortfalls that the block listed; with two, 1245
+contacts each are 3.60 % and 3.70 %, and the cell is 0.16 µm taller than
+its 43.255 µm. Two rows in the quads' tap rows and two of the others
+instead cost 0.90 or 1.14 µm, and in all six 1.25 µm. gf180mcuD's
+regions are above 4 % with one row.
 On gf180mcuD, G13 adds no other net's metal over the input pairs'
 gates, which precise matching keeps free of unrelated metal: the `x` and
 `out` m3 columns that cross them stay 280 nm wide, where widening them

@@ -37,15 +37,6 @@ _COUPLING = "each output's drains are collected and fed to its column on wiring 
 
 _COLLECTOR_METAL = "the middle pair has mirrored bias and ground collectors to balance the unit outputs' surroundings; these add more m2 over M0, M1 and M2 than over M3 and M4 (README.md, Matching); equal coverage across the whole ratioed bank remains a geometric shortfall"
 
-# The substrate's tap contacts on sky130A against Ledare's rough estimate,
-# GF180MCU's LU.7, which SkyWater's NDA leaves unknown
-# (ic/ledare/pdk/sky130A_estimates.txtpb), with the worst ratio of the
-# figure to its value, rounded up to a hundredth.
-_TAP_CONTACTS = {"sky130A": {"tap_contacts": {"substrate": {
-    "at_most": 1.03,
-    "why": "the substrate's taps hold 780 contacts of 22.54 um^2 against 768 um^2 of channels, 2.94 %, against the more than 3 % of Ledare's rough estimate, GF180MCU's LU.7, a guideline, as SkyWater's latch-up rules are under NDA; listed as estimates' step 3 measured it, which changes no design: 18 more contacts of sky130A's 0.17 um on its taps would reach it, a follow-up (proposals/done/estimates.md, step 3)",
-}}}}
-
 ledare_block(
     name = "mirror_bank",
     srcs = [
@@ -54,7 +45,6 @@ ledare_block(
         "mirror_bank_spec.py",
     ],
     generator = "mirror_bank:mirror_bank",
-    guideline_declines = _TAP_CONTACTS,
     # See README.md, "Matching".
     known_violations = {
         pdk: {

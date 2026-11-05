@@ -213,7 +213,7 @@ end of the tap, at no area (decided by the user, 2026-10-30).** `tap_row`
 (mos.py) draws a tap's contacts along it and the strap stack over them up
 to `m1`, then runs each strap layer from end to end of the tap, and
 `_strip_cuts` then draws as many cuts between two strap layers as fit in
-the row of the stack's cuts, within both strips by the cut's enclosures,
+the rows of the stack's cuts, within both strips by the cut's enclosures,
 where more fit than the stack's: sky130A's mcons between `li` and `m1`,
 which the stack drew over the contacts alone, so that a tap one contact
 long had one mcon in strips with room for two, which the redundant cuts'
@@ -224,7 +224,77 @@ step 8b-2. *Rejected:* more cuts only where the stack put one (it would
 leave a long strip with fewer cuts than fit, against the proposal's "as
 many as fit", which the user confirmed after !303's review); redrawing
 every strip's cuts (it would re-centre cuts in layouts that gain none); a
-second row of cuts (the strips are one cut tall).
+second row of cuts (the strips are one cut tall, but where a tap's rows of
+contacts make them taller, "A tap row draws as many rows of contacts as it
+states, ...", and the stack's rows are as many as fit).
+
+**A tap row draws as many rows of contacts as it states, one by default,
+the tap as tall as holds them; where the PDK's contacts keep a larger
+space in an array, its rows and columns keep that space once both are as
+many at it as the rule counts, and the rows beside a tap of more than one
+row long enough for an array keep their contacts the array's pitch from
+its own, Ledare's conservative figure (G17 of proposals/pdk_rules.md).**
+GF180MCU's LU.7 holds a region's tap contacts against its channels' area,
+which grows with a row's width as well as its length, where a tap's one
+row of contacts grows with its length alone (verification.md, "The tap
+contacts are held per region, ..."): the Miller OTA's M7 well needed a
+third tap row, 1.07 um of height and a band in its picture (blocks.md, the
+Miller OTA's entry). `tap(..., contact_rows=n)` states n rows
+(`Taps.contact_rows`), which `tap_row` (mos.py) draws from the descriptor
+alone: the contacts' size and space and the tap's enclosure of them, or
+its least width where that is more, and the strap stack over them all; its
+rail is at least the metal over them, which a `rail_width` must hold too,
+and a matched net's rail grows from that least as `_rail_width` grows one
+row's. One row draws what a tap drew before: no golden of a layout that
+states none moved. gf180mcuD's descriptor now gives its contacts CO.2b's
+0.28 um in an array of 4 x 4 or more (`array_space_nm`, `array_cuts`),
+which no layout drew before: no golden moved, and no two contacts of a
+gf180mcuD layout stand more than 0.25 and at most 0.28 um apart, so the
+electromigration network's arrays of cuts, which read that space, are as
+they were. Four rows on a tap with room for four columns at the contacts'
+space but three at the array's (1.77 to 1.86 um long on gf180mcuD) draw
+three columns at the contacts' space, no array, as many contacts as the
+array's space would draw in a tap 0.09 um less tall. The rows beside a tap
+of more than one row keep their contacts at least a contact and the
+array's space, its pitch, 0.50 um on gf180mcuD, from the tap's
+(`stacking._tap_array_gap`): its deck takes contacts within 0.32 um of
+each other for one array, and holds every space in one of 16 contacts or
+more, 1.5 um or more across, to 0.28 um, as the DRC package's own coding
+of CO.2b does. A gate's head 0.255 um above a tap of two rows joined the
+tap's contacts to the head's row and the sources' and drains' columns
+beyond it, and the decks found the 0.25 um spaces among them, as they did
+with the head 0.28 um away and 0.32 um away; at 0.325 um they found none,
+nor at 0.50 um (rows_check_test's taps of rows of contacts, the clearance
+set by hand for the probe). So an array forms on a tap as long as the
+deck's least array, three contacts and three array spaces (1.5 um), its
+coding's `co2b_egde_length`, and only there do the rows keep the pitch, as
+the contacts of the rows of transistors beside a tap stand within its
+length, which spans their diffusion; beside a passive row, whose contacts
+may stand beyond it, on any tap. A tap of three rows 1.16 um long keeps a
+head 0.25 um from its contacts, and the decks find nothing. sky130A has no
+array rule, and its rows keep their layers' rules alone. A picture draws a
+tap as it did, one line, its rail, so that a block states its rows of
+contacts by PDK in its layout code without a picture of its own for each,
+as the mirror bank and the low-offset OTA do on sky130A (blocks.md, "Where
+one picture draws a block on both PDKs, ...", is of tap rows).
+*Rejected:* another tap row (a band and a landing in the picture, and more
+height: the Miller OTA's 1.07 um, against about 0.94 um for a second row
+of contacts in the taps above and below, as !301 estimated); rows of
+contacts that placement derives from the region's channels (the rows don't
+know a region's channels until every row is placed, and a block's tap is a
+technique that a search explores, so the layout states it); the array's
+space in every tap of more than one row (two and three rows are no 4 x 4
+array, and would hold fewer contacts); the neighbours at the array's
+space, 0.28 um (the decks still found the case's head among the tap's
+contacts); the least clearance that the decks don't group, 0.325 um, as a
+figure of Ledare's or of the descriptor (the deck's 0.32 um is a selector
+of its coding, not the PDK's rule; a field of pdk.proto would rerun every
+action that loads its Python, every block's simulations among them, where
+the pitch is the descriptor's already, for 0.175 um beside a tap that no
+block draws on gf180mcuD); the pitch beside every tap of more than one row
+(a short tap's neighbours stood 0.25 um further away for nothing); a tap's
+rows of contacts in its picture's line (the line is the rail, and nothing
+that the routing reads changes).
 
 **A gate's head holds two cuts at least, a second row of contacts below
 the first where its gates' span holds one, its straps' pads reaching down
@@ -682,10 +752,11 @@ parent's LVS needs its children's dummies).
 
 **A matrix of rows is checked with each PDK's signoff DRC, unrouted, and
 dummies with LVS on rows of their own.** `rows_check_test_<pdk>` places
-41 cases as `place_rows` does, over the range of devices that blocks use
+45 cases as `place_rows` does, over the range of devices that blocks use
 (finger counts, widths and lengths from the least up, multipliers split
 across rows, mirrored and interdigitated rows, both polarities with
-their taps, dummies), turned up and down. Unrouted, a case can pass
+their taps, taps of two to four rows of contacts, dummies), turned up and
+down. Unrouted, a case can pass
 neither LVS nor `finish`'s connectivity check, so it gets the PDK's DRC
 decks but for `m1`'s least area (SKY130's met1.6, GF180MCU's M1.3),
 which only routing meets, the test checking instead that every smaller

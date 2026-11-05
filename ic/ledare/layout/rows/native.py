@@ -866,14 +866,15 @@ def _named(frames: Sequence[Frame], align: object) -> tuple[str, ...]:
     return align
 
 
-def _rail_width(tech: Tech, stated: int, matched: bool) -> int:
-    """How tall a tap's rail is drawn: as `stated`, else the least that
-    holds a via's pad, but where it is on a `matched` group's net no less
-    than holds as many rows of a first via's cuts at the PDK's figure for a
-    matched device's cuts (`Tech.matched_enclosure`) as of another via's at
-    the layers' own enclosure (`primitives.array_inset`): 0.50 um for the
-    least on gf180mcuD and 1.02 um for a stated 0.9 um, and a height that
-    holds them already as it is, an even number of grid steps."""
+def _rail_width(tech: Tech, stated: int, matched: bool, least: int) -> int:
+    """How tall a tap's rail is drawn: as `stated`, else `least`, the least
+    that holds its contacts and a via's pad, but where it is on a `matched`
+    group's net no less than holds as many rows of a first via's cuts at the
+    PDK's figure for a matched device's cuts (`Tech.matched_enclosure`) as
+    of another via's at the layers' own enclosure
+    (`primitives.array_inset`): 0.50 um for the least on gf180mcuD and
+    1.02 um for a stated 0.9 um, and a height that holds them already as it
+    is, an even number of grid steps."""
     if not matched:
         return stated
     via1 = tech.cut_between("m1", tech.conductors[tech.conductors.index("m1") + 1])
@@ -883,7 +884,7 @@ def _rail_width(tech: Tech, stated: int, matched: bool) -> int:
     held = primitives.array_inset(tech, via1.name, layers, figures)
     if held <= own:
         return stated
-    height = stated or via1.size_nm + 2 * tech.enclosure("m1", via1.name).ends
+    height = stated or least
     pitch = via1.size_nm + via1.space_nm
     rows = max(1, (height - 2 * own + via1.space_nm) // pitch)
     if (height - 2 * held + via1.space_nm) // pitch >= rows:
@@ -891,6 +892,39 @@ def _rail_width(tech: Tech, stated: int, matched: bool) -> int:
     need = rows * via1.size_nm + (rows - 1) * via1.space_nm + 2 * held
     step = 2 * tech.grid
     return -(-need // step) * step
+
+
+def _tap_row(
+    tech: Tech,
+    placeholder: mos.Row,
+    declaration: Taps,
+    x0: int,
+    x1: int,
+    rail_widths: Mapping[str, int],
+    matched: bool,
+) -> mos.Row:
+    """The tap row of `declaration` from x0 to x1, in place of the
+    `placeholder` that `building.upright` drew for it: as many rows of
+    contacts as it states, and its rail as tall as it states, or the
+    legacy `rail_widths` does, else the least that holds its contacts and
+    a via's pad, but on a `matched` group's net as tall as `_rail_width`
+    asks."""
+    rows = declaration.contact_rows
+    least = mos.tap_row(
+        tech, placeholder.kind, placeholder.net, x0, x1, contact_rows=rows
+    )
+    assert least.rail is not None
+    stated = (
+        declaration.rail_width
+        if declaration.rail_width is not None
+        else rail_widths.get(declaration.name, 0)
+    )
+    width = _rail_width(tech, stated, matched, least.rail.height)
+    if not width:
+        return least
+    return mos.tap_row(
+        tech, placeholder.kind, placeholder.net, x0, x1, width, contact_rows=rows
+    )
 
 
 def _rail_middles(
@@ -1239,22 +1273,16 @@ def _place(
         # metal, as the routing joins the strap to the rail.
         matched_nets = {t.net for r in built_cells for t in r.terminals if t.matched}
         built_cells = [
-            mos.tap_row(
+            _tap_row(
                 tech,
-                r.kind,
-                r.net,
+                r,
+                declaration,
                 tech.snap_down(left),
                 tech.snap_up(right),
-                _rail_width(
-                    tech,
-                    declaration.rail_width
-                    if isinstance(declaration, Taps)
-                    and declaration.rail_width is not None
-                    else rail_widths.get(declaration.name, 0),
-                    r.net in matched_nets,
-                ),
+                rail_widths,
+                r.net in matched_nets,
             )
-            if r.rail is not None
+            if isinstance(declaration, Taps)
             else r
             for r, declaration in zip(built_cells, reversed(cells), strict=True)
         ]

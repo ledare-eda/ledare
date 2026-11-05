@@ -115,6 +115,14 @@ _ARRAY = (
 )
 
 
+# The rows of contacts of the middle tap rows, tap1 and tap2, each other's
+# images, by PDK, else one: on sky130A two, as one row in every tap held
+# 2.94 % of the channels' area, short of Ledare's rough estimate of more
+# than 3 % (GF180MCU's LU.7), where two hold 4.40 %, the cell 0.02 um
+# taller (README.md, "The layout drawn").
+_MIDDLE_CONTACT_ROWS = {"sky130A": 2}
+
+
 def place_bank(p: MirrorBankParameters, layout: Layout) -> NativeRows:
     """Place the six rows, a dummy at each end of each, between four tap
     rows, each pair of rows facing each other, as near as the rules let
@@ -134,7 +142,11 @@ def place_bank(p: MirrorBankParameters, layout: Layout) -> NativeRows:
         row(names, name=f"r{5 - k}", sd="down" if k % 2 == 0 else "up", dummies=1)
         for k, names in enumerate(_ARRAY)
     ]
-    taps = [tap("vss", name=f"tap{i}") for i in (3, 2, 1, 0)]
+    middle = _MIDDLE_CONTACT_ROWS.get(layout.pdk.name, 1)
+    taps = [
+        tap("vss", name=f"tap{i}", contact_rows=middle if i in (1, 2) else 1)
+        for i in (3, 2, 1, 0)
+    ]
     return layout.place_rows(
         taps[0], *rows[0:2], taps[1], *rows[2:4], taps[2], *rows[4:6], taps[3]
     )

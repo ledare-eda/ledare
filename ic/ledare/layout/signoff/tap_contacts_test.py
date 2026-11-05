@@ -19,7 +19,7 @@ from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import answers_reading, inverter_case
 from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.layout import Layout
+from ic.ledare.layout.layout import Layout, row, tap
 from ic.ledare.layout.signoff import main, tap_contacts, taps
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk import pdk_pb2, signoff_pb2
@@ -148,6 +148,39 @@ class FindingsTest(unittest.TestCase):
         self.assertEqual(
             sorted(f.item for f in found), ["n-well of X1:MP", "substrate"]
         )
+
+    def test_it_counts_the_contacts_of_every_row_of_a_tap(self) -> None:
+        """The inverter's rows placed with taps of one, two and three rows of
+        contacts (`tap(..., contact_rows=n)`), unrouted: each region's
+        contacts are n times one row's, their area too, on both PDKs."""
+        for name in PDKS:
+            pdk = pdk_lib.load(name)
+            block, _ = _inverter(pdk)
+            found: dict[int, dict[str, tuple[int, float]]] = {}
+            for n in (1, 2, 3):
+                layout = Layout(block, pdk)
+                layout.place_rows(
+                    tap("vdd", name="vdd", contact_rows=n),
+                    row("MP", name="pmos", sd="up"),
+                    row("MN", name="nmos", sd="down"),
+                    tap("vss", name="vss", contact_rows=n),
+                )
+                layout.cell.freeze()
+                # A figure that every region falls short of, so that each
+                # is a finding.
+                found[n] = {
+                    f.item: (int(f.context.split()[0]), f.value)
+                    for f in tap_contacts.findings(
+                        layout.cell, block.package, _answer(1000)
+                    )
+                }
+            for n in (2, 3):
+                with self.subTest(name, rows=n):
+                    self.assertEqual(found[n].keys(), {"substrate", "n-well of MP"})
+                    for item, (contacts, value) in found[n].items():
+                        one, value_of_one = found[1][item]
+                        self.assertEqual(contacts, n * one)
+                        self.assertAlmostEqual(value, n * value_of_one)
 
     def test_two_wells_of_one_device_are_two_items(self) -> None:
         """A PMOS whose two fingers stand in two n-wells, each with a tap of

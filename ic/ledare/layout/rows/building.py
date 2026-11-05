@@ -191,37 +191,35 @@ def _head_run(groups: Sequence[mos.Group], marks: Sequence[str] = ()) -> int:
 
 
 def shifted(row: mos.Row, dx: int, dy: int = 0) -> mos.Row:
-    return mos.Row(
+    """`row` moved by (dx, dy), its coordinates moved and every other field
+    kept, a tap's rows of contacts among them."""
+    return replace(
+        row,
         shapes=[Shape(s.layer, s.rect.moved(dx, dy), s.net) for s in row.shapes],
         terminals=[replace(t, strap=t.strap.moved(dx, dy)) for t in row.terminals],
         bottom=row.bottom + dy,
         top=row.top + dy,
         active=row.active.moved(dx, dy),
-        kind=row.kind,
-        net=row.net,
         rail=row.rail.moved(dx, dy) if row.rail else None,
-        fingers=row.fingers,
-        dummies=row.dummies,
+        end=row.end + dx,
     )
 
 
 def turned(row: mos.Row) -> mos.Row:
-    """`row` turned over (y to -y): sources and drains down."""
+    """`row` turned over (y to -y): sources and drains down, every other
+    field kept, a tap's rows of contacts among them."""
 
     def flip(r: Rect) -> Rect:
         return Rect(r.x0, -r.y1, r.x1, -r.y0)
 
-    return mos.Row(
+    return replace(
+        row,
         shapes=[Shape(s.layer, flip(s.rect), s.net) for s in row.shapes],
         terminals=[replace(t, strap=flip(t.strap)) for t in row.terminals],
         bottom=-row.top,
         top=-row.bottom,
         active=flip(row.active),
-        kind=row.kind,
-        net=row.net,
         rail=flip(row.rail) if row.rail else None,
-        fingers=row.fingers,
-        dummies=row.dummies,
     )
 
 

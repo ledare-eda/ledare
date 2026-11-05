@@ -716,8 +716,10 @@ class Layout:
         can't move, PDK clearances enlarging it. Omitted, every gap is
         ``auto``. `tap(..., rail_width=nm)` states how tall to draw its
         "m1" rail, for a rail that carries current: at least
-        the least that holds a via's pad either way, which every other rail
-        is, and an even number of grid steps; the rows placed again keep it.
+        the least that holds its contacts and a via's pad either way, which
+        every other rail is, and an even number of grid steps; the rows
+        placed again keep it. `tap(..., contact_rows=n)` draws n rows of
+        contacts along the tap, which is as tall as holds them.
         The legacy ``rail_widths`` mapping, by tap row name, is accepted
         for taps without a declared width; supplying both is an error.
         No routing is generated and no pins exported. Nothing may be drawn

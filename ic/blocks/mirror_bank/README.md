@@ -442,9 +442,17 @@ shows what each of its elements expands to:
 `outa`'s and `outb`'s pins are their crossing tracks, on `m2` across the
 middle of the cell; `ibias`'s, `vss`'s, `outc`'s and `outd`'s are
 lengths of their columns, on `m3` at its right edge. The cell is
-74.015 × 28.88 µm (2138 µm²) on gf180mcuD and 72.54 × 21.7 µm
-(1574 µm²) on sky130A, and passes DRC and LVS on both, LVS comparing it
-with the schematic and the dummies that its cell reports. The members'
+74.015 × 28.88 µm (2138 µm²) on gf180mcuD and 72.54 × 21.72 µm
+(1576 µm²) on sky130A, and passes DRC and LVS on both, LVS comparing it
+with the schematic and the dummies that its cell reports. On sky130A the
+middle tap rows, `tap1` and `tap2`, each other's images, hold two rows of
+contacts each (`tap(..., contact_rows=2)`): with one row in every tap,
+the substrate's 780 contacts were 2.94 % of its channels' 768 µm², short
+of Ledare's rough estimate of more than 3 % (GF180MCU's LU.7, as
+SkyWater's latch-up rules are under NDA), a shortfall that the block
+listed; the 1170 contacts of two are 4.40 %, and the cell is 0.02 µm
+taller than its 21.7 µm. gf180mcuD's 584 contacts are 3.68 %, and its
+taps keep one row. The members'
 centroids are within 10 nm of each other. The symmetry test compares 265
 parasitics on gf180mcuD and 266 on sky130A with their mirror images' (by
 the symmetric pair, `outa`'s with `outb`'s), and none differ.

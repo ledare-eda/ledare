@@ -103,6 +103,28 @@ class ItemsTest(unittest.TestCase):
                 with self.assertRaises(DeclarationError):
                     Taps("vss", rail_width=cast(Any, wrong))
 
+    def test_tap_contact_rows_are_part_of_its_declaration(self) -> None:
+        made = tap("vdd", name="top", contact_rows=2)
+        self.assertEqual(made.contact_rows, 2)
+        self.assertEqual(made, Taps("vdd", name="top", contact_rows=2))
+        self.assertEqual(repr(made), 'tap("vdd", name="top", contact_rows=2)')
+        # One row is the default, which repr leaves out.
+        self.assertEqual(tap("vss").contact_rows, 1)
+        self.assertEqual(tap("vss", contact_rows=1), tap("vss"))
+        self.assertEqual(repr(tap("vss", contact_rows=1)), 'tap("vss")')
+        self.assertNotEqual(made, dataclasses.replace(made, contact_rows=1))
+        self.assertEqual(pickle.loads(pickle.dumps(made)), made)
+        for wrong in (0, -1, 2.0, False, True):
+            with self.subTest(rows=wrong):
+                with self.assertRaises(DeclarationError) as raised:
+                    tap("vss", contact_rows=cast(Any, wrong))
+                self.assertRegex(
+                    str(raised.exception), r"declarations_test\.py:\d+: tap\("
+                )
+                self.assertIn("a whole number from 1", str(raised.exception))
+                with self.assertRaises(DeclarationError):
+                    Taps("vss", contact_rows=cast(Any, wrong))
+
     def test_strings_that_arent_rows_are_errors(self) -> None:
         """At once, after the line of the call of `row`."""
         cases = {

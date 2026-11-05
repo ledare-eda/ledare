@@ -549,10 +549,14 @@ class MoveTest(unittest.TestCase):
     """Rows turned over and moved, with all they hold."""
 
     def _rows(self, tech: Tech) -> dict[str, mos.Row]:
-        """An unlike symmetric row, and a tap row with a rail."""
+        """An unlike symmetric row, and tap rows with a rail, of one row of
+        contacts and of three."""
         return {
             "nmos": building.build_mos(tech, _cases(tech)["unlike"]),
             "ptap": mos.tap_row(tech, "ptap", "vss", -1000, 1000),
+            "ptap of three rows": mos.tap_row(
+                tech, "ptap", "vss", -1000, 1000, contact_rows=3
+            ),
         }
 
     def test_turned_turns_a_row_over(self) -> None:
@@ -583,9 +587,25 @@ class MoveTest(unittest.TestCase):
                         (-row.top, -row.bottom, flip(row.active)),
                     )
                     self.assertEqual(turned.rail, flip(row.rail) if row.rail else None)
+                    # Every other field as it was: a tap's rows of contacts,
+                    # which stacking reads (`_tap_array_gap`), among them.
                     self.assertEqual(
-                        (turned.kind, turned.net, turned.fingers),
-                        (row.kind, row.net, row.fingers),
+                        (
+                            turned.kind,
+                            turned.net,
+                            turned.fingers,
+                            turned.dummies,
+                            turned.contact_rows,
+                            turned.end,
+                        ),
+                        (
+                            row.kind,
+                            row.net,
+                            row.fingers,
+                            row.dummies,
+                            row.contact_rows,
+                            row.end,
+                        ),
                     )
                     for t in turned.terminals:
                         if t.side == "sd":
@@ -622,8 +642,22 @@ class MoveTest(unittest.TestCase):
                         moved.rail, row.rail.moved(30, -500) if row.rail else None
                     )
                     self.assertEqual(
-                        (moved.kind, moved.net, moved.fingers),
-                        (row.kind, row.net, row.fingers),
+                        (
+                            moved.kind,
+                            moved.net,
+                            moved.fingers,
+                            moved.dummies,
+                            moved.contact_rows,
+                            moved.end,
+                        ),
+                        (
+                            row.kind,
+                            row.net,
+                            row.fingers,
+                            row.dummies,
+                            row.contact_rows,
+                            row.end + 30,
+                        ),
                     )
                     # Along x only, by default.
                     along = building.shifted(row, 30)
@@ -669,6 +703,47 @@ class TapRowTest(unittest.TestCase):
                 self.assertGreaterEqual(
                     len(cuts), primitives.cut_count(tech, "mcon", room)
                 )
+
+    def test_a_short_tap_of_three_rows_gets_every_mcon_that_fits(self) -> None:
+        """sky130A's tap 0.70 um long, three rows of licons, whose stack puts
+        two rows of mcons over its contacts, one each: its strips hold two a
+        row, four, as many as fit between them by their enclosures, where
+        comparing one row's room with every row's cuts kept the stack's
+        two."""
+        tech = testing.tech("sky130A")
+        row = mos.tap_row(tech, "ptap", "vss", -350, 350, contact_rows=3)
+        cuts = [s.rect for s in row.shapes if s.layer == "mcon"]
+        self.assertEqual(len({c.y0 for c in cuts}), 2)
+        self.assertEqual(len(cuts), 4)
+        (li,) = [s.rect for s in row.shapes if s.layer == "li"]
+        (rail,) = [s.rect for s in row.shapes if s.layer == "m1"]
+        m1 = tech.enclosure("m1", "mcon")
+        for cut in cuts:
+            self.assertTrue(li.contains(cut))
+            self.assertTrue(rail.grown(-m1.sides).contains(cut))
+
+    def test_four_rows_are_an_array_only_where_its_columns_fit(self) -> None:
+        """On gf180mcuD, four rows on a tap 1.80 um long, whose contacts fit
+        four columns at CO.2a's 0.25 um and three at CO.2b's 0.28 um, are
+        three columns at 0.25 um, no array, the tap 1.77 um tall, where
+        three at 0.28 um would take 1.86 um; on a tap 2.0 um long, four
+        columns at 0.28 um, an array; three rows always keep 0.25 um."""
+        tech = testing.tech("gf180mcuD")
+        cut = tech.cut("contact")
+        for half, rows, space, columns, height in (
+            (900, 4, cut.space_nm, 3, 1770),
+            (1000, 4, cut.array_space_nm, 4, 1860),
+            (1000, 3, cut.space_nm, 4, 1300),
+        ):
+            with self.subTest(length=2 * half, rows=rows):
+                row = mos.tap_row(tech, "ptap", "vss", -half, half, contact_rows=rows)
+                contacts = [s.rect for s in row.shapes if s.layer == "contact"]
+                xs = sorted({c.x0 for c in contacts})
+                ys = sorted({c.y0 for c in contacts})
+                self.assertEqual((len(xs), len(ys)), (columns, rows))
+                self.assertEqual(xs[1] - xs[0], cut.size_nm + space)
+                self.assertEqual(ys[1] - ys[0], cut.size_nm + space)
+                self.assertEqual(row.active.height, height)
 
     def test_strips_without_room_keep_their_cuts(self) -> None:
         """A tap whose strips hold no more cuts than it has keeps them where
