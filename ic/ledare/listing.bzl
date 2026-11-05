@@ -592,6 +592,27 @@ CHECKS = {
         spec = False,
         unfinished = False,
     ),
+    # The devices whose gates each net that a block states speed-critical
+    # drives, each device once (`SpeedCritical` in ic/ledare/schematic/
+    # intents.py), its own and its placed blocks', a hazard of the
+    # catalogue that Ledare's check answers with a figure, on gf180mcuD
+    # GF180MCU's 14.1.4.1 c's and on sky130A Ledare's estimate of it
+    # (ic/ledare/layout/signoff/speed_critical_fanout.py): an item is a
+    # stated net, a placed block's by its path (`_net`), by the ratio of its
+    # fanout to the figure. It reads the circuit alone, but in a layout's
+    # sign-off action, as the well bias does. A block that states no net
+    # has no stated net to check, which no opt-out needs to say. A
+    # guideline, which no foundry rejects, so a listed shortfall is a
+    # trade-off.
+    "speed_critical_fanout": struct(
+        figure = True,
+        item = _net,
+        layout = True,
+        opt_out = False,
+        deck = False,
+        spec = False,
+        unfinished = False,
+    ),
     # The parasitics that the symmetry test compares with their mirror
     # images, and the matched groups' parasitic rules but the drops.
     "symmetry": struct(
@@ -676,8 +697,8 @@ CHECKS = {
 # estimate files are the authority; the PDK conformance test checks this
 # small BUILD-time map against their flags. Matching has both kinds of item.
 GUIDELINE_CHECKS = {
-    "gf180mcuD": ["well_bias", "tap_contacts", "contact_coverage", "redundant_cuts", "matched_cuts", "mos_capacitor_area"],
-    "sky130A": ["well_bias", "tap_contacts", "preferred_resistor_currents", "contact_coverage", "redundant_cuts", "mos_capacitor_area"],
+    "gf180mcuD": ["well_bias", "tap_contacts", "contact_coverage", "redundant_cuts", "matched_cuts", "mos_capacitor_area", "speed_critical_fanout"],
+    "sky130A": ["well_bias", "tap_contacts", "preferred_resistor_currents", "contact_coverage", "redundant_cuts", "mos_capacitor_area", "speed_critical_fanout"],
 }
 
 # The matching rules whose basis is a guideline of the PDK's own, beside
@@ -948,6 +969,17 @@ ESTIMATES = {
         unit = "% um",
         plans = False,
     ),
+    # The devices whose gates a speed-critical net drives, which SKY130
+    # gives no guideline on: GF180MCU's 14.1.4.1 c's 10 (proposals/
+    # pdk_rules.md, G12).
+    "estimated_speed_critical_fanout": struct(
+        pdks = ["sky130A"],
+        fills = "signoff",
+        answers = "speed_critical_fanout",
+        figures = [],
+        unit = "devices",
+        plans = False,
+    ),
     # SKY130's tap contacts, under NDA: GF180MCU's LU.7, more than 3 % of
     # the channels' area in each region.
     "estimated_tap_contacts": struct(
@@ -981,7 +1013,7 @@ ESTIMATE_READERS = {
     "matching": ["matching"],
     "narrow_poly": ["narrow_poly"],
     "poly_currents": ["poly_currents"],
-    "signoff": ["well_bias", "tap_contacts", "contact_coverage", "redundant_cuts", "mos_capacitor_area"],
+    "signoff": ["well_bias", "tap_contacts", "contact_coverage", "redundant_cuts", "mos_capacitor_area", "speed_critical_fanout"],
     "voltages": ["voltages"],
 }
 

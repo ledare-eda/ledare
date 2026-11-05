@@ -315,6 +315,7 @@ message Intent {
     Sensitive sensitive = 5;
     Aggressor aggressor = 6;
     DummySwitch dummy_switch = 7;
+    SpeedCritical speed_critical = 8;
   }
 }
 
@@ -345,6 +346,14 @@ message Sensitive {
 // A net that swings and can capacitively disturb sensitive signals.
 // A net may be both sensitive and an aggressor.
 message Aggressor {
+  string net = 1;
+}
+
+// A net whose edges the block's use needs fast, as a comparator's clock,
+// which the speed-critical fanout check holds to the PDK's figure of the
+// gates that one net may drive (GF180MCU's 14.1.4.1 c; see "A block states
+// its speed-critical nets, ..." in ic/ledare/docs/decisions/schematics.md).
+message SpeedCritical {
   string net = 1;
 }
 

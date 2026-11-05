@@ -53,6 +53,16 @@ def classified_nets(
     )
 
 
+def speed_critical(module: circuit_pb2.Module) -> frozenset[str]:
+    """The nets that `module` states speed-critical (`SpeedCritical` in
+    ic/ledare/schematic/intents.py), which no port's role implies."""
+    return frozenset(
+        c.speed_critical.net
+        for c in module.netlist.intents
+        if c.HasField("speed_critical")
+    )
+
+
 def complements(module: circuit_pb2.Module) -> dict[str, str]:
     """Each clock port of `module` that states its complement
     (`Port.complement`), with that complement. Both ports of a pair state

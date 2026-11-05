@@ -1261,10 +1261,12 @@ does, a device and a quantity, `M3: V_GS`, or a class and its supply,
 resistor, `R1`, `poly_currents` and `narrow_poly`, a net whose poly
 falls short, `vdd`, `matched_cuts`, a matched device and a cut's layer
 whose metal falls short of the PDK's figure on some side, `M1: contact`,
-and `mos_capacitor_area`, its one item, `MOS capacitors`, the block's
+`mos_capacitor_area`, its one item, `MOS capacitors`, the block's
 MOSFETs wired as capacitors, whose gate area together exceeds the
-figure, the last two of which the sign-off test reads, which hold a
-figure; of which
+figure, and `speed_critical_fanout`, a net that the block states
+speed-critical, `clk`, a placed block's by its path, `X1/clk`, that
+drives the gates of more devices than the figure, the last three of
+which the sign-off test reads, which hold a figure; of which
 `electromigration`, `voltages`, `resistor_currents`,
 `preferred_resistor_currents`, `poly_currents`, `narrow_poly`,
 `high_voltage_wells` and `drops` can be unchecked.

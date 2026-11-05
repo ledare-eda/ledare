@@ -913,6 +913,25 @@ contacts' is LU.7. It is in the PDK's sign-off file. *Rejected:* the
 answer "not possible", for want of the PDK's figure
 (proposals/pdk_rules.md, "Where a PDK gives no figure").
 
+**A PDK's speed-critical fanout figure is the most devices whose gates
+a net that a block states speed-critical may drive, a guideline;
+gf180mcuD answers it by its figure, GF180MCU's 14.1.4.1 c's 10, and
+sky130A unchecked, as SkyWater gives none, where Ledare's estimate, the
+same figure, holds it.** `SpeedCriticalFanout.limits`
+(`FanoutLimit.at_most`), in the PDK's sign-off file: 14.1.4.1 c's "In the
+event of high fanout (>10), speed-critical circuits should preferably be
+partitioned so that each driver has smaller number of fanouts", a
+guideline that no deck codes, read as at most 10. sky130A answers it
+unchecked: SkyWater gives no guideline on a net's fanout, nor on hot
+carriers. Ledare's rough estimate there,
+`estimated_speed_critical_fanout`, is GF180MCU's figure, another PDK's
+rule ("Estimates", below;
+verification.md, "Each net that a block states speed-critical ..."), as
+sky130A's tap contacts' estimate is LU.7. *Rejected:* sky130A unchecked
+with no estimate (a block that states a net would go unheld there, where
+another PDK's rule of the same stress gives a basis); the figure in
+Python (decisions.md, "Ledare's Python names no PDK").
+
 **What a check leaves out of a PDK's sources is the PDK's answer, in its
 sign-off file, beside the hazards: `Signoff.left_out`, an omission each,
 what and why, of DRC's decks as their options run them and of the

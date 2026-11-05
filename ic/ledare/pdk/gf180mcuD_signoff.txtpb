@@ -279,6 +279,20 @@ mos_capacitor_area {
             "give no defect density of its gate oxide"
   }
 }
+# 14.1.4.1 c, a guideline on hot carriers: "In the event of high fanout
+# (>10), speed-critical circuits should preferably be partitioned so that
+# each driver has smaller number of fanouts." Ledare's check holds each net
+# that a block states speed-critical, the devices whose gates it drives,
+# its own and its placed blocks', each device once
+# (ic/ledare/layout/signoff/speed_critical_fanout.py).
+speed_critical_fanout {
+  source: "GF180MCU design manual, 14.1.4.1 c"
+  guideline: true
+  limits {
+    # "high fanout (>10)".
+    at_most: 10
+  }
+}
 aging {
   unchecked {
     reason: "GF180MCU gives qualitative advice on hot carriers, BTI and TDDB, "

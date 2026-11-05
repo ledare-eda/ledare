@@ -15,7 +15,7 @@ fails on one that names none. Sorting the unchecked rows raised them from
 | PDK | Waiting entries here | Named steps: entries |
 |---|---:|---|
 | sky130A | 31 | G4 1; G15 1; G22 1; G27 26 |
-| gf180mcuD | 101 | G3 7; G4 5; G6 11; G7 2; G9 4; G10 2; G11 1; G12 3; G13 18; G15 5; G16 5; G17 3; G21 9; G26 2; G27 12; G28 6; G29 3 |
+| gf180mcuD | 98 | G3 7; G4 5; G6 11; G7 2; G9 4; G10 2; G11 1; G13 18; G15 5; G16 5; G17 3; G21 9; G26 2; G27 12; G28 6; G29 3 |
 
 Three sky130A and eleven gf180mcuD outcomes still say "Not yet" without
 naming a model-building step; estimates.md's decision 10 calls for a
@@ -336,9 +336,9 @@ density is not limited", as room beside a run; 14.1.4.1 e's
 states anything. A rule that holds what only the block knows needs the
 block's statement, which is "Has" where one exists: MP.10's "precision
 matching components", the schematic's matched groups at their presets
-(intents.md); 14.1.4.1 c's "speed-critical circuits", DE.1's "only if
-necessary" and DFM.9's ring, which later steps would give one. All is
-tallied apart from Has, as no statement stands behind it.
+(intents.md), and 14.1.4.1 c's "speed-critical circuits", G12's nets;
+DE.1's "only if necessary" and DFM.9's ring, which later steps would
+give one. All is tallied apart from Has, as no statement stands behind it.
 
 The four parts are concepts.md's four things that a technique needs
 before a search can choose it: "A way to state the choice", "A library
@@ -1062,7 +1062,7 @@ comment above `left_out` lists too until step 1 makes it a pointer here
 | 14.1.4.1, opening | "Power supply voltage must be controlled to within 10% over Vdd (Vddmax)", and "In case of multiple power supplies on same chip, special attention must be paid to FETs connected to higher power supply so that voltage across them does not exceed Vddmax for any significant amount of time" | Has: the use's supplies (`ledare.Lifetime`) | Has: sizes and bias | Has: `voltages`, every time point of the activities against each class's DC maximum (decision 7), the strictest reading of "any significant amount of time", or, where a block gives its own figure for a class's transients, a peak and a time past the maximum in a period that the check measures, with its reason | Has: the DC states and activities that `voltages` reads |
 | 14.1.4.1 a | "Use minimum-channel FETs only when necessary" | All; a block declines or overrides G21's figure, with why, where the least length is necessary | Has: L is a parameter | G21: a rough figure of Ledare's on the guideline's own form, a device at the least length that the activities give both a drain current and a \|V_DS\| above a fraction of its class's maximum ([Decisions](#decisions), 8), where estimates.md found nothing to base a lifetime on | No: aging, as the legend's |
 | 14.1.4.1 b | Longer than minimum channel FETs "For applications where stability of linear region drive current or Tran conductance of an NMOSFET is critical and the very same NMOSFET is subjected to high drain-to-source voltage" | G21: the block's statement of the devices whose linear-region drive current or transconductance is critical, the guideline's own condition | Has: as a | G21: as a, of the devices that the block states | No: as a |
-| 14.1.4.1 c | Review circuits with high capacitive load, fan out, slow input ramp and high duty cycles "for voltages over Vddmax"; "In the event of high fanout (>10), speed-critical circuits should preferably be partitioned" | G12: the block's statement of its speed-critical nets, the guideline's own condition | Has: sizes and topology | Has: `voltages` holds every time of the activities to the DC maximum (decision 7), or to a block's own figure for a class's transients, with its reason. Fanout above 10: G12 | No: as a |
+| 14.1.4.1 c | Review circuits with high capacitive load, fan out, slow input ramp and high duty cycles "for voltages over Vddmax"; "In the event of high fanout (>10), speed-critical circuits should preferably be partitioned" | Has: `SpeedCritical`, the block's statement of its speed-critical nets, the guideline's own condition (intents.md, "Speed-critical nets"; G12) | Has: sizes and topology | Has: `voltages` holds every time of the activities to the DC maximum (decision 7), or to a block's own figure for a class's transients, with its reason. Fanout above 10: `speed_critical_fanout`, each net that a block states speed-critical against 14.1.4.1 c's 10, its fanout the devices whose gates it drives, each device once, however many its fingers or its multiplier, its placed blocks' through their ports (G12) | No: as a |
 | 14.1.4.1 d | "Minimize switching time and current in the circuits" | Has: the spec's power limits | Has: sizes | Has in part: the spec's power and energy limits, where a block's spec states them | Has: the spec's energy and power measurements |
 | 14.1.4.1 e | "Longer than minimum channel length should be used in circuits where NMOSFETs are used in bi-directional mode" | All: every NMOS in bi-directional mode, which the activities' currents show | Has: as a | G21: an NMOS at the least length whose drain current reverses | No: as a |
 | 14.1.4.2, DC | The gate-node voltage at most 3.63 V, 6.5 or 6 V for thick gates | All | Has: sizes and bias | Has: `voltages`, \|V_GS\|, \|V_GD\| and \|V_GB\| | Has: the DC states and activities |
@@ -1273,12 +1273,12 @@ MP.10's check, counted as Has:
 
 | Part | All | Has | Not possible | Not yet |
 |---|---|---|---|---|
-| Intent | 64 | 31 | 0 | 10 |
+| Intent | 64 | 32 | 0 | 9 |
 | Technique | | 86 | 1 | 18 |
 | Check | | 70 | 1 | 34 |
 | Outcome | | 48 | 46 | 11 |
 
-Of the intents, 64 are All: no block states anything, and 31 rest on a
+Of the intents, 64 are All: no block states anything, and 32 rest on a
 block's statement, matched groups' above all.
 
 The outcome's 46 "not possible" are what Ledare has no model of, and
@@ -1324,7 +1324,7 @@ its report and sign-off line call the figure Ledare's
 | G9 | As [Decisions](#decisions), 4 decided: the matched figure beyond a matched device's contacts and first via1s; and, of matched devices' contacts too, a rule of the matching test comparing where a matched group's members' contacts stand in their sources and drains, the rest of DFM.10 beside G20's widest stretch | Intent, technique, check | CO.6iii; Vn.3iii; Vn.4iii; 5.3 item 3; DFM.10 |
 | G10 | A rule of the matching test comparing the widths and lengths of a matched group's wires to each identical node | Check | MP.6 |
 | G11 | Current direction as a placement choice of the rows | Technique | MP.7 |
-| G12 | A block's statement of its speed-critical nets, and a check of their fanout above 10, 14.1.4.1 c's figure, the fanout being the devices whose gates a net drives, a device of several fingers or a multiplier counting once, as a logic gate's input does | Intent, check | 14.1.4.1 c |
+| G12 | A block's statement of its speed-critical nets, and a check of their fanout above 10, 14.1.4.1 c's figure, the fanout being the devices whose gates a net drives, a device of several fingers or a multiplier counting once, as a logic gate's input does. Built (!414): `SpeedCritical(net)`, an intent, module content, which validation holds to a signal net of the module, stated where a block's own documents say that its use needs the net's edges fast (the StrongARM's and the double tail's clocks); and `speed_critical_fanout`, a guideline of the sign-off checks, each stated net's devices, its placed blocks' through their ports, against gf180mcuD's 10 from its sign-off file and, on sky130A, which gives none, Ledare's rough estimate of it, GF180MCU's figure; a block that states no net has its line OK, "No net stated speed-critical" | Intent, check built | 14.1.4.1 c |
 | G13 | Relaxed width, space, enclosure and end cap where Ledare's measure finds room, on by default. Ledare reads the PDK's 5.3 item 2 range of 10 % to 20 % at its lower end, rounded to the grid, for 5.3's items and derives its own figures for DFM.2, DMF.6, DFM.7, DFM.8 and DFM.11. For DFM.11, G13 supplies Ledare's farther-apart spacing figure; the package guideline deck checks relative spacing across the coded gate topologies. A block may state an opt-out technique with a reason; the check counts its findings and the Guidelines line rates Not OK, naming "Accepts ... (count): <why>" as G8 does, and covered findings do not fail the block. A decline remains Not OK with its reason. Built: least-width metal lines widened by the figure where room allows, a DFM.2 pair by the largest grid step that fits, with the check of the finished cell, whose finding that the width pass's recorded outcome explains is Not OK with that reason, and one that nothing covers or explains fails; and DMF.5's end pads, a cut at the end of a line at most twice its width padded by its PDK enclosure on each side, a finding on a generated landing Not OK with the blocker that G13 recorded at its cut (no room, a pad left out to keep a mirrored pair alike, or a neighbouring pad that wants the same room), which doesn't fail, and one with no recorded blocker failing, as Ledare's reading and the deck's differ. Later parts: the same-net notch fill, which closes the notch that a pad would leave beside more of its net, where 1,006 cut ends of the gf180mcuD blocks' cells take no pad, and 222 more whose pads would leave such a notch between them; the spaces of 5.3 item 2, which are to hold 5.3 item 6 too: lines spread apart where room allows, and a Guidelines check of runs that stay parallel at the least space beyond a length of Ledare's, which the sign-off names as Ledare's; and the enclosures, the end caps, DFM.2's spaces and the DMF.6, DFM.7, DFM.8 and DFM.11 figures. The MR that builds G13 records its decision in decisions/ | Technique, check | 5.3 items 1 to 3; 5.3 item 6; DFM.2; DMF.5; DMF.6; DFM.7; DFM.8; DFM.11 |
 | G14 | The package's guideline deck checks the pictured shape selectors and DMF.5 end pads. DMF.1 checks neighbouring square bus turns on two or more lines, with facing legs and no same-layer metal between them, including each U or Z corner. DFM.11 checks wider-region closer gate pairs in jogged arrays, on stepped COMP with Poly2 heads or steps on both edges, across separate COMPs, and at constant-width 45° jogs. The ledger names unpictured forms; SH.9 device and net context belongs to G27. | Check built | SH.3; SH.4; SH.6 to SH.9; DMF.1; DMF.5; DFM.11 |
 | G15 | Antenna diodes: a diode class and its drawing (layout_coverage.md, "Diodes"), and a check that each diode is reverse-biased at the DC states and in the activities, as ANT.16 asks of a diode added for a ratio | Technique, check | 5.4 item 2; 8.0 notes; ANT.16's reverse bias; docs/rules/antenna.rst:EGAR condition line 54 |
@@ -1380,7 +1380,7 @@ below add to the outcomes that say "Not yet" without a step,
 DMF.4's and DFM.10's, under the ledger's prose keys, as the
 inventory's rows of the same rules do.
 
-**A step here**, 28 sky130A rows and 44 gf180mcuD rows:
+**A step here**, 28 sky130A rows and 42 gf180mcuD rows:
 
 - **G27**, new, 28 and 6: sky130A's extraction rules,
   `docs/rules/rcx/resistance-rules.csv`'s records 2, 5 to 10, 12, 13, 17
@@ -1407,22 +1407,23 @@ inventory's rows of the same rules do.
   a limit, and which the sign-off's Guidelines part rates Unchecked where
   it states none. It is new because no step rates what a block's spec
   states of a guideline.
-- **Steps that the inventory had**, 34 gf180mcuD rows, most of them rules
+- **Steps that the inventory had**, 32 gf180mcuD rows, most of them rules
   that the inventory answers in four parts already, under another of the
   ledger's keys (drm_16's, or a prose line's), whose rows now say the
   same: G2, 5.3 item 4 (2); G3, LU.8 and 14.3.4 item 3 (5); G4, 5.4 item 3
   (1); G5, G.MIMTM, 10.6's systematic mismatch and bigger L and W, and
   10.6.1's capacitor and resistor pairs (8); G6, DFM.9 and 14.3.4 items 4
-  and 5 (5); G9, DFM.10's comparison of matched contacts (1); G12,
-  14.1.4.1 c (2); G13, 5.3 item 6's long parallel runs (2), with G13's
-  spaces and a Guidelines check of its own; G15, 5.4 item 2 and ANT.16's
-  reverse bias (3), which G15 now checks with its diodes; G16, DE.1 (2);
-  G21, 14.1.4.1 a, b and e (3). G18's two rows, MIMTM.12 and the truth
-  table's MIM, which asks for MIM_L_MK, moved when it was built: the
-  package's own deck holds MIMTM.12 in full, and the MIM's row is
-  `drc`'s, below.
+  and 5 (5); G9, DFM.10's comparison of matched contacts (1); G13, 5.3
+  item 6's long parallel runs (2), with G13's spaces and a Guidelines
+  check of its own; G15, 5.4 item 2 and ANT.16's reverse bias (3), which
+  G15 now checks with its diodes; G16, DE.1 (2); G21, 14.1.4.1 a, b and
+  e (3). G12's two rows, 14.1.4.1 c, moved when it was built:
+  `speed_critical_fanout` holds them, below. G18's two rows, MIMTM.12 and
+  the truth table's MIM, which asks for MIM_L_MK, moved when it was
+  built: the package's own deck holds MIMTM.12 in full, and the MIM's
+  row is `drc`'s, below.
 
-**Held already**, 10 sky130A rows and 45 gf180mcuD rows, each now naming
+**Held already**, 10 sky130A rows and 47 gf180mcuD rows, each now naming
 its check (`has_check`), or, for guidance, with its four parts:
 
 - `voltages`: sky130A's hv.rst failure points of high-voltage devices
@@ -1457,6 +1458,8 @@ its check (`has_check`), or, for guidance, with its four parts:
 - `mos_capacitor_area`: 5.3 item 5 (`drm_05_3.rst:14`), whose gate areas
   G19 holds against a figure of Ledare's, the antenna ratios staying the
   deck's;
+- `speed_critical_fanout`: 14.1.4.1 c (`drm_14_1.rst:41`), each net that
+  a block states speed-critical, its fanout above 10, which G12 holds;
 - `contact_coverage`: sky130A's XMAXCON (assumptions.rst, line 79),
   licon.12's 5.7 µm; gf180mcuD's DMF.4 (`drm_05_2.rst:32`), against
   Ledare's estimate, which G20 built;
@@ -1468,7 +1471,7 @@ its check (`has_check`), or, for guidance, with its four parts:
   (summary.rst, line 14), whose other layers the decks' spaces hold;
 - in four parts: gf180mcuD's guidance of LU.9 and LU.10 (drm_16's), 5.3
   item 5, 5.4 items 1 and 5, 10.6's consultation of the designer, and
-  14.1.4.1's opening and d, as the inventory's rows of the same rules;
+  14.1.4.1's opening, c and d, as the inventory's rows of the same rules;
   and 10.6.1's NMOS and PMOS pairs, held by the groups and the matching
   test.
 

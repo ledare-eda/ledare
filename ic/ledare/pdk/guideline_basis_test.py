@@ -38,6 +38,7 @@ def _answers(pdk: str) -> tuple[signoff_pb2.Signoff, pdk_pb2.Pdk]:
                     "tap_contacts",
                     "contact_coverage",
                     "mos_capacitor_area",
+                    "speed_critical_fanout",
                 ):
                     getattr(answers, field.name).CopyFrom(value)
     return answers, descriptor
@@ -66,6 +67,7 @@ class GuidelineBasisTest(unittest.TestCase):
                         "contact_coverage",
                         "redundant_cuts",
                         "mos_capacitor_area",
+                        "speed_critical_fanout",
                     )
                     if getattr(answers, name).guideline
                 }

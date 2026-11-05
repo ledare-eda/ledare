@@ -209,6 +209,45 @@ still check the resulting kickback, offset or settling. See
 [the coupling proposal](proposals/coupling.md#step-1-as-built) for the adopted
 blocks' regression ceilings and the implemented explicit shielding design.
 
+## Speed-critical nets
+
+`SpeedCritical("clk")` states that the block's use needs a net's edges
+fast, as a comparator's clock, whose edge starts the decision that its
+spec times. Add it to `intents=` where the block's README, spec or
+requirements say so; no port's role implies it, a clock's neither:
+
+```python
+from ic.ledare.schematic.intents import SpeedCritical
+
+@schematic(..., intents=[SpeedCritical("clk"), ...])
+```
+
+The sign-off checks hold each stated net's fanout, the devices whose
+gates it drives, to the PDK's figure, GF180MCU's 14.1.4.1 c, "In the
+event of high fanout (>10), speed-critical circuits should preferably be
+partitioned so that each driver has smaller number of fanouts", and on
+sky130A, which gives none, Ledare's estimate of it, GF180MCU's: a
+guideline, in the table's Guidelines part
+([layout.md, Checks](layout.md#checks)). A device counts once, whatever
+its fingers or multiplier, as a logic gate's input does, and so does each
+device of a placed block whose port is on the net, at every level. The
+count stops at the net: it counts the gates on the named net itself,
+never through a resistor or a conducting channel, so a clock that a
+resistor or a pass device carries on to eleven gates counts none of
+them, and the net beyond needs a statement of its own. A child's
+statement stays its own: its net is held within it, named by its
+path, `X1/clk`, in its parent's check too.
+
+Validation refuses a net that the module doesn't have, and a supply or a
+ground. A statement is module content, as the other intents are: it
+changes the module's name, so the simulations of the block and of every
+block that places it rerun. `describe_intents` lists it, and
+`Block.speed_critical` gives the stated nets:
+
+```text
+speed: clk: speed-critical (from SpeedCritical)
+```
+
 ## Dummy switches
 
 A dummy switch cancels a clocked switch's charge injection and clock

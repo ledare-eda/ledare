@@ -110,18 +110,28 @@ class SweepBufferTest(unittest.TestCase):
             # wells, which read the drawn marker; the well bias, which
             # sky130A answers unchecked, against Ledare's estimate of it; the
             # device sizes, which read the circuit too; and the MOS
-            # capacitors' gate area, against Ledare's estimate too.
+            # capacitors' gate area and the speed-critical fanout, against
+            # Ledare's estimates too.
             self.assertEqual(variant.voltages.error, "")
             self.assertEqual(list(variant.voltages.activities), ["cycling"])
             self.assertEqual(variant.resistor_currents.error, "")
             self.assertFalse(variant.HasField("high_voltage_wells"))
             self.assertEqual(
                 list(variant.signoff.checked),
-                ["well_bias", "device_sizes", "mos_capacitor_area"],
+                [
+                    "well_bias",
+                    "device_sizes",
+                    "mos_capacitor_area",
+                    "speed_critical_fanout",
+                ],
             )
             self.assertEqual(
                 [e.estimate for e in variant.signoff.estimated],
-                ["estimated_well_bias", "estimated_mos_capacitor_area"],
+                [
+                    "estimated_well_bias",
+                    "estimated_mos_capacitor_area",
+                    "estimated_speed_critical_fanout",
+                ],
             )
         self.assertGreater(
             wide.schematic.expectations[0].worst.value,

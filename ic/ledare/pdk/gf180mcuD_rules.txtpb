@@ -1959,14 +1959,13 @@ rules {
   words: "Review circuits with high capacitive load, fan out, slow input ramp and high duty cycles \"for voltages over Vddmax\"; \"In the event of high fanout (>10), speed-critical circuits should preferably be partitioned\""
   parts {
     intent {
-      answer: "G12: the block\'s statement of its speed-critical nets, the guideline\'s own condition"
-      later_steps: "G12"
+      answer: "Has: `SpeedCritical`, the block\'s statement of its speed-critical nets, the guideline\'s own condition (intents.md, \"Speed-critical nets\"; G12)"
     }
     technique { answer: "Has: sizes and topology" }
     check {
-      answer: "Has: `voltages` holds every time of the activities to the DC maximum (decision 7), or to a block\'s own figure for a class\'s transients, with its reason. Fanout above 10: G12"
+      answer: "Has: `voltages` holds every time of the activities to the DC maximum (decision 7), or to a block\'s own figure for a class\'s transients, with its reason. Fanout above 10: `speed_critical_fanout`, each net that a block states speed-critical against 14.1.4.1 c\'s 10, its fanout the devices whose gates it drives, each device once, however many its fingers or its multiplier, its placed blocks\' through their ports (G12)"
       refs { check: "voltages" }
-      later_steps: "G12"
+      refs { check: "speed_critical_fanout" }
     }
     outcome { answer: "No: as a" }
   }
@@ -12037,7 +12036,7 @@ rules {
   ledger_case {
     key: "drm_14_1.rst:41:prose"
     name: "unchecked_geometry"
-    not_yet: "G12"
+    has_check: "speed_critical_fanout"
   }
 }
 rules {
@@ -14855,14 +14854,13 @@ rules {
   words: "c. Review circuits with high capacitive load (e.g. pads driving off-chip load), fan out (e.g. clock tree), slow input ramp, high duty cycles for voltages over Vddmax because such circuits may have NMOSFETs that are spending a significant fraction of time in the worst-case stress bias condition. In the event of high fanout (>10), speed-critical circuits should preferably be partitioned so that each driver has smaller number of fanouts."
   parts {
     intent {
-      answer: "G12: the block\'s statement of its speed-critical nets, the guideline\'s own condition"
-      later_steps: "G12"
+      answer: "Has: `SpeedCritical`, the block\'s statement of its speed-critical nets, the guideline\'s own condition (intents.md, \"Speed-critical nets\"; G12)"
     }
     technique { answer: "Has: sizes and topology" }
     check {
-      answer: "Has: `voltages` holds every time of the activities to the DC maximum (decision 7). Fanout above 10: G12"
+      answer: "Has: `voltages` holds every time of the activities to the DC maximum (decision 7). Fanout above 10: `speed_critical_fanout`, each net that a block states speed-critical against 14.1.4.1 c\'s 10, its fanout the devices whose gates it drives, each device once, however many its fingers or its multiplier, its placed blocks\' through their ports (G12)"
       refs { check: "voltages" }
-      later_steps: "G12"
+      refs { check: "speed_critical_fanout" }
     }
     outcome { answer: "No: as a" }
   }

@@ -41,6 +41,7 @@ from ic.ledare.schematic.intents import (
     Intent,
     ParasiticSymmetry,
     Sensitive,
+    SpeedCritical,
     Symmetric,
     dummy_switch_size,
     minimal_match,
@@ -158,6 +159,14 @@ _DUMMY_SWITCHES = """
         # and aggressors while swinging. Clock ports are aggressors by role.
         *(Sensitive(net) for net in ("inp", "inn", "fn", "fp", "outp", "outn")),
         *(Aggressor(net) for net in ("fn", "fp", "outp", "outn")),
+        # The clocks, whose edges its use times: "inputs of +5 mV and -5 mV
+        # are decided correctly, ... within 500 ps on sky130A and 1.5 ns on
+        # gf180mcuD of the clock's rising edge", and "It needs two clock
+        # phases, whose timing it depends on" (README.md, "Spec" and
+        # "Compared with the StrongARM"). The sign-off checks hold the
+        # devices that each drives to GF180MCU's 14.1.4.1 c.
+        SpeedCritical("clk"),
+        SpeedCritical("clkb"),
         *_dummy_switches(p),
     ],
     ports=[

@@ -369,3 +369,32 @@ estimates {
     }
   }
 }
+
+# The devices whose gates a net that a block states speed-critical drives,
+# as on gf180mcuD, by GF180MCU's figure, a guideline of its hot-carrier
+# rules that SkyWater's documents have none of (proposals/pdk_rules.md,
+# G12; ic/ledare/layout/signoff/speed_critical_fanout.py).
+estimates {
+  name: "estimated_speed_critical_fanout"
+  phrase: "speed-critical fanout"
+  missing: "SkyWater gives no guideline on a net's fanout, nor on hot carriers"
+  basis: OTHER_PDK_RULE
+  firmness: ROUGH
+  source: "GF180MCU's 14.1.4.1 c"
+  citations: "GF180MCU design manual, 14.1.4.1 c (drm_14_1.rst), a guideline on "
+             "hot carriers that no deck codes, as gf180mcuD_signoff.txtpb quotes it"
+  derivation: "14.1.4.1 c: \"In the event of high fanout (>10), speed-critical "
+              "circuits should preferably be partitioned so that each driver has "
+              "smaller number of fanouts\"; held on each net that a block states "
+              "speed-critical, each device once, as on gf180mcuD"
+  spread: "the one basis found: SkyWater's documents give no figure; the stage "
+          "effort of about 4 at which logical effort makes a chain of gates "
+          "fastest is a figure of delay, not of a driver's stress"
+  signoff {
+    speed_critical_fanout {
+      source: "GF180MCU design manual, 14.1.4.1 c"
+      guideline: true
+      limits { at_most: 10 }
+    }
+  }
+}

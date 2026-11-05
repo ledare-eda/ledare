@@ -450,7 +450,7 @@ def _check_netlist(
             referenced = [intent.symmetry.a, intent.symmetry.b]
         elif kind == "mirrored":
             referenced = [intent.mirrored.a, intent.mirrored.b]
-        elif kind in ("sensitive", "aggressor"):
+        elif kind in ("sensitive", "aggressor", "speed_critical"):
             referenced = []
             net = getattr(intent, kind).net
             if net not in nets:

@@ -260,6 +260,16 @@ mos_capacitor_area {
             "a defect density of its gate oxide"
   }
 }
+# Ledare's check holds each net that a block states speed-critical, the
+# devices whose gates it drives, against its estimate of a figure,
+# GF180MCU's 14.1.4.1 c's (sky130A_estimates.txtpb;
+# ic/ledare/layout/signoff/speed_critical_fanout.py).
+speed_critical_fanout {
+  unchecked {
+    reason: "SkyWater gives no guideline on a net's fanout, nor on hot "
+            "carriers"
+  }
+}
 aging {
   unchecked {
     reason: "SkyWater gives no figure for hot carriers, BTI or TDDB, and its "

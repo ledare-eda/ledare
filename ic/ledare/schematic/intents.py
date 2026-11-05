@@ -48,6 +48,24 @@ class Aggressor(Intent):
 
 
 @dataclass(frozen=True)
+class SpeedCritical(Intent):
+    """A net whose edges the block's use needs fast, as a comparator's
+    clock, which the block's README, spec or requirements say: the
+    speed-critical fanout check holds the devices whose gates it drives,
+    its own and its placed blocks', to the PDK's figure (GF180MCU's 14.1.4.1
+    c, "In the event of high fanout (>10), speed-critical circuits should
+    preferably be partitioned"; ic/ledare/layout/signoff/
+    speed_critical_fanout.py)."""
+
+    net: str
+
+    def expand(self) -> tuple[circuit_pb2.Intent, ...]:
+        return (
+            circuit_pb2.Intent(speed_critical=circuit_pb2.SpeedCritical(net=self.net)),
+        )
+
+
+@dataclass(frozen=True)
 class Symmetric(Intent):
     """Two parts related by a symmetry of the circuit; no implied RC equality."""
 
@@ -439,6 +457,10 @@ def describe(intent: circuit_pb2.Intent) -> tuple[EffectiveIntent, ...]:
     kind = intent.WhichOneof("kind")
     if kind in ("sensitive", "aggressor"):
         return (EffectiveIntent("coupling", (getattr(intent, kind).net,), kind),)
+    if kind == "speed_critical":
+        return (
+            EffectiveIntent("speed", (intent.speed_critical.net,), "speed-critical"),
+        )
     if kind in ("symmetry", "mirrored"):
         pair = getattr(intent, kind)
         return (EffectiveIntent("structural", (pair.a, pair.b), kind),)

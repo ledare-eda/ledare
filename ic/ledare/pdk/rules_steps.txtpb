@@ -81,7 +81,11 @@ steps {
   id: "G12"
   work: "A block's statement of its speed-critical nets, and a check of their fanout above 10, 14.1.4.1 c's figure, the fanout being the devices whose gates a net drives, a device of several fingers or a multiplier counting once, as a logic gate's input does"
   owner: "ic/ledare"
-  check_built: false
+  check_built: true
+  built_parts {
+    work: "the `SpeedCritical` statement of a block's nets and their fanout's check, `speed_critical_fanout`"
+    mr: "!414"
+  }
 }
 steps {
   id: "G13"
