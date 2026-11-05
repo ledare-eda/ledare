@@ -136,7 +136,11 @@ steps {
   id: "G18"
   work: "MIM_L_MK on a MIM's length, for a foundry's LVS"
   owner: "ic/ledare"
-  check_built: false
+  check_built: true
+  built_parts {
+    work: "MIM_L_MK on every MIM top plate's length, and the package's MIMTM.12"
+    mr: "!413"
+  }
 }
 steps {
   id: "G19"

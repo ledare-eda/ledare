@@ -450,6 +450,40 @@ class OwnTest(unittest.TestCase):
         self.check(f.mim_bottom_via(disconnected=True), "MIMTM.10", pdk_error=True)
         self.check(f.mim_bottom_via(via=False))
 
+    def test_mimtm12(self) -> None:
+        """A top plate needs MIM_L_MK along one whole edge.
+
+        The PDK deck codes no MIMTM.12; its LVS takes FuseTop for a MIM
+        only where MIM_L_MK meets it, and not under a fuse mark.
+        """
+        for mark in ("edge", "wide", "outside", "whole"):
+            with self.subTest(mark=mark):
+                self.check(f.mim_length_mark(mark))
+        self.check(f.mim_length_mark(), rotation=90, mirror=True)
+        for mark in ("none", "short", "inset", "middle"):
+            with self.subTest(mark=mark):
+                self.check(f.mim_length_mark(mark), "MIMTM.12")
+        self.check(f.mim_length_mark("short"), "MIMTM.12", 90, True)
+        # A fuse mark takes the area that it covers out of the MIM, and no
+        # more. The PDK deck reports PLFUSE over a plate, and nothing of
+        # EFUSE_MK.
+        for fuse, pdk_error in (("efuse_mk", False), ("plfuse", True)):
+            with self.subTest(fuse=fuse):
+                self.check(f.mim_length_mark("none", fuse), pdk_error=pdk_error)
+                self.check(
+                    f.mim_length_mark("none", fuse, "touching"),
+                    "MIMTM.12",
+                    pdk_error=pdk_error,
+                )
+                self.check(
+                    f.mim_length_mark("none", fuse, "partial"),
+                    "MIMTM.12",
+                    pdk_error=pdk_error,
+                )
+                self.check(
+                    f.mim_length_mark("edge", fuse, "partial"), pdk_error=pdk_error
+                )
+
     def test_bjt_voltage_class(self) -> None:
         """An MV class marker on DRC_BJT evades the PDK's LV reading."""
         self.check(f.bjt_voltage_mark("dualgate", True), "BJT.LV", 90, True)

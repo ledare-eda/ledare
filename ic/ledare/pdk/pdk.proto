@@ -537,6 +537,17 @@ message CapacitorLayout {
   // The top plate must not straddle these layers: their shapes are
   // disjoint from it (abutment allowed), or enclose it, whatever their net.
   repeated string no_straddle = 10;
+  // The marker that marks the capacitor's length for a foundry's LVS, on
+  // each top plate, if the PDK has one (GF180MCU's MIM_L_MK, MIMTM.12).
+  LengthMarker length_marker = 11;
+}
+
+// A strip inside a MIM capacitor's top plate, along its edge at the start
+// of its length (y = 0), across its whole width, `depth_nm` deep, as
+// GF180MCU's own MIM generators draw MIM_L_MK (draw_cap_mim.py).
+message LengthMarker {
+  string layer = 1;
+  int64 depth_nm = 2;
 }
 
 // The hazards of the catalogue (`Signoff` in ic/ledare/pdk/signoff.proto)

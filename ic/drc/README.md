@@ -57,6 +57,9 @@ the repository pins them, including these existing patches:
 
 - `tools/pdk/gf180mcu_klayout_drc.patch` guards the GF180MCU version
   query for KLayout without Qt. It changes no rule.
+- `tools/pdk/gf180mcu_klayout_lvs.patch` takes the GF180MCU LVS deck's
+  logged memory figure from KLayout, as its DRC deck does, not from the
+  host's `pmap`. It changes only a log line; the package runs no LVS.
 - `tools/magic/mask_hints_of_the_top_cell.patch` preserves the top
   cell's mask hints when its paint is copied for hierarchical checks.
 

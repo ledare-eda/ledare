@@ -37,6 +37,8 @@ LAYERS: dict[str, tuple[int, int]] = {
     "res_mk": (110, 5),
     "ndmy": (111, 5),
     "cap_mk": (117, 5),
+    "mim_l_mk": (117, 10),
+    "plfuse": (125, 5),
     "dummy_comp": (22, 4),
     "m1_dummy": (34, 4),
     "m2_dummy": (36, 4),
@@ -91,6 +93,7 @@ def wide_metal_exempt(kind: str, partial: bool = False) -> gdstk.Cell:
     if kind == "fusetop":
         box(cell, kind, (1, 1, 39, 29))
         box(cell, "cap_mk", (1, 1, 39, 29))
+        box(cell, "mim_l_mk", (1, 1, 39, 1.1))
     else:
         box(cell, kind, (0, 0, 2 if partial else 40, 30.005))
     return cell
@@ -240,6 +243,7 @@ def antenna_well_mim(broken: bool, junction: bool = False) -> gdstk.Cell:
     cell = gdstk.Cell("antenna_well_mim")
     box(cell, "fusetop", (0, 0, 5, 5))  # MIMTM.8a's 25 um2 minimum.
     box(cell, "cap_mk", (0, 0, 5, 5))
+    box(cell, "mim_l_mk", (0, 0, 5, 0.1))
     box(cell, "m4", (-0.6, -0.6, 5.6, 5.6))
     for y in (0.4, 1.2):
         box(cell, "via4", (0.4, y, 0.66, y + 0.26))
@@ -315,6 +319,7 @@ def antenna_plate_short(kind: str, broken: bool) -> gdstk.Cell:
     for x in (0, 10) if kind in ("pool", "wrong_plate") else (0,):
         box(cell, "fusetop", (x, 0, x + 5, 5))
         box(cell, "cap_mk", (x, 0, x + 5, 5))
+        box(cell, "mim_l_mk", (x, 0, x + 5, 0.1))
         box(cell, "via4", (x + 0.4, 0.4, x + 0.66, 0.66))
         if x:
             box(cell, "m5", (x + 0.2, 0.2, x + 1, 1.2))
@@ -882,10 +887,48 @@ def mim_bottom_via(
         box(cell, "m4", (0, 0, 10, 10))
     box(cell, "fusetop", (1, 1, 7, 7))
     box(cell, "cap_mk", (1, 1, 7, 7))
+    box(cell, "mim_l_mk", (1, 1, 7, 1.1))
     if via:
         x = 8 if outside_top else 4
         box(cell, "via3", (x, 4, x + 0.26, 4.26))
         box(cell, "m3", (x - 0.50, 3.50, x + 0.76, 4.76))
+    return cell
+
+
+def mim_length_mark(
+    mark: str = "edge", fuse: str = "", place: str = "over"
+) -> gdstk.Cell:
+    """A 6 x 5 um MIM top plate on its Metal4 bottom plate, with MIM_L_MK
+    as `mark` says: "edge", 0.1 um deep along its bottom edge, as the PDK's
+    generator draws it; "wide", past both ends of the edge; "outside", the
+    same strip below the edge, abutting it; "whole", over the whole plate;
+    "short", 5 nm short of the edge's end; "inset", 5 nm above the edge;
+    "middle", across the middle of the plate; or "none". `fuse` names a
+    fuse mark ("efuse_mk" or "plfuse"), whose area the PDK's LVS takes for
+    no MIM, `place`d "over" the whole plate, "touching" its right edge from
+    outside, or over its right half ("partial")."""
+    cell = gdstk.Cell("mim_length_mark")
+    box(cell, "m4", (0, 0, 10, 10))
+    box(cell, "fusetop", (1, 1, 7, 6))
+    box(cell, "cap_mk", (1, 1, 7, 6))
+    marks = {
+        "edge": (1, 1, 7, 1.1),
+        "wide": (0.5, 1, 7.5, 1.1),
+        "outside": (1, 0.9, 7, 1),
+        "whole": (1, 1, 7, 6),
+        "short": (1, 1, 6.995, 1.1),
+        "inset": (1, 1.005, 7, 1.105),
+        "middle": (1, 3, 7, 3.1),
+    }
+    if mark != "none":
+        box(cell, "mim_l_mk", marks[mark])
+    if fuse:
+        places = {
+            "over": (0.5, 0.5, 7.5, 6.5),
+            "touching": (7, 1, 8, 6),
+            "partial": (4, 0.5, 7.5, 6.5),
+        }
+        box(cell, fuse, places[place])
     return cell
 
 

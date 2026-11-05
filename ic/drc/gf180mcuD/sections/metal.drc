@@ -14,3 +14,14 @@ missed_wide_top.separation(other_top, 0.600, euclidian).output(
 bottom_plate = metal4.interacting(fusetop)
 (via3 & bottom_plate).not(fusetop).output(
   "MIMTM.10", "MIMTM.10, the package's coding: Via3 on MIM bottom plate outside FuseTop; only Via4 may contact it")
+
+# MIMTM.12: MIM_L_MK marks a MIM capacitor's length, so that LVS can tell
+# its length from its width. The manual's figure (images/MIM2.png) draws
+# the marker along one whole edge of the top plate; the PDK's LVS takes a
+# capacitor only where FuseTop meets CAP_MK and MIM_L_MK, less the area
+# that EFUSE_MK and PLFUSE cover (mimcap_derivations.lvs). The PDK deck
+# codes no MIMTM.12.
+mim_top = fusetop.not(efuse_mk).not(plfuse)
+marked_edges = mim_top.edges.inside(mim_l_mk.edges)
+mim_top.not_interacting(marked_edges).output(
+  "MIMTM.12", "MIMTM.12, the package's coding: MIM top plate (FuseTop) with no whole edge on MIM_L_MK, which marks its length")

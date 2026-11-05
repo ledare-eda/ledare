@@ -273,6 +273,35 @@ Via4s inside CAP_MK over Metal4, which would leave the bottom plate
 unconnected (the PDK's KLayout generator draws it over the whole bottom
 plate). A multiplier's top plates share one bottom plate.
 
+**A MIM capacitor's top plate carries the PDK's length marker, where it
+has one: GF180MCU's MIM_L_MK, a strip 0.1 µm deep inside the plate along
+its edge at the start of its length, across its width, as the PDK's own
+MIM generators draw it.** MIMTM.12 asks for MIM_L_MK "to mark MIM
+capacitor's length", for LVS, and gives no figure; the manual's option-B
+figure draws it along one whole edge of FuseTop, and both of the PDK's
+generators (pymacros/cells/draw_cap_mim.py and
+klayout_api_cells/draw_cap_mim.py) draw `Box(0, 0, w, 0.1)` on a plate
+`w` wide along x and `l` long along y, Ledare's axes.
+`CapacitorLayout.length_marker` names the layer and the depth, which
+`passives` draws on each top plate, a multiplier's and a unit's alike, so
+that it turns and mirrors with its plate. Inside the plate, it costs no
+area: the layouts that it moved gained a shape a plate and kept their
+bounding boxes. The PDK's KLayout LVS deck takes FuseTop for a capacitor
+only where it meets CAP_MK and MIM_L_MK, and compares it by its area and
+perimeter (mimcap_derivations.lvs, custom_classes.lvs), which
+`foundry_lvs_test` holds on a capacitor that Ledare draws, with the
+marker and without it; Magic reads the layer into none of its own
+(`templayer nolayer CAP_LENGTH`), so Ledare's own LVS is as it was. The
+package's own deck checks MIMTM.12: a top plate with no whole edge on the
+marker. *Rejected:* the strip along a side of the plate's length (the
+manual's words can be read so, but the generators, on the same axes,
+draw it across the width, and the pinned LVS deck can't tell the two
+apart); the marker over the whole plate (the package's reading allows
+it, but it says nothing of which side is the length); a check of
+Ledare's that reads the circuit for the length's side (no deck of the
+pinned PDK reads the side, and `passives_test` holds that Ledare draws
+it there).
+
 **A MIM top plate must not straddle the layers its descriptor names,
 whatever their net: their shapes are disjoint from it, or enclose it.**
 `CapacitorLayout.no_straddle` names sky130A's nwell, diff, tap, poly, li,

@@ -820,6 +820,22 @@ bugs {
   workaround: "tools/pdk/gf180mcu_klayout_drc.patch"
 }
 bugs {
+  id: "gf180-lvs-host-pmap"
+  pdk: "gf180mcuD"
+  deck: "gf180mcu.lvs"
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/lvs/gf180mcu.lvs"
+    sha256: "4e51ce2f7dc3fd789c70926e44707123c86167abeff14299dcfaf4101cb876b5"
+  }
+  rule: "tool compatibility (no rule)"
+  rule_text: "Log each step with the process\'s memory use."
+  finding: "The upstream logger runs `pmap #{Process.pid} | tail -1` and takes [10, 40].strip of its output. On a host without pmap the output is empty, the slice is nil, and the deck stops with NoMethodError before it extracts anything; the DRC deck takes the figure from RBA::Timer.memory_size instead. The repository\'s existing correction does the same in the LVS deck and changes only the logged figure. The hash here identifies the pinned file with that correction already applied."
+  code_location: "gf180mcu.lvs, the logger\'s formatter after Logger.new"
+  confidence: confirmed_by_source
+  status: not_reported
+  workaround: "tools/pdk/gf180mcu_klayout_lvs.patch"
+}
+bugs {
   id: "gf180-butted-implant-scope"
   pdk: "gf180mcuD"
   deck: "gf180mcu.drc"

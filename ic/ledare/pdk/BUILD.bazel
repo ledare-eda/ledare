@@ -82,11 +82,18 @@ py_library(
             "//ic/ledare:docs/layout_coverage.md",
             "//ic/ledare:docs/proposals/pdk_rules.md",
             "//ic/ledare:listing.bzl",
-        ] + ([
-            "sky130A.txtpb",
-            "pdk.py",
-            "//ic/ledare/layout:lvs.py",
-        ] if pdk == "sky130A" else []),
+        ] + {
+            # The files that the PDK's rows cite (`refs { file: ... }`).
+            "gf180mcuD": [
+                "//ic/ledare/layout:foundry_lvs_test.py",
+                "//ic/ledare/layout:passives.py",
+            ],
+            "sky130A": [
+                "sky130A.txtpb",
+                "pdk.py",
+                "//ic/ledare/layout:lvs.py",
+            ],
+        }[pdk],
         main = "rules_index_test.py",
         deps = [
             ":pdk_py_pb2",
@@ -247,6 +254,16 @@ py_library(
         ":gf180mcuD_descriptor",
         ":signoff",
     ],
+)
+
+# GF180MCU's KLayout LVS deck, which a test runs on what Ledare draws
+# (ic/ledare/layout/foundry_lvs_test.py); Ledare's own LVS is Magic's and
+# netgen's.
+py_library(
+    name = "gf180mcuD_klayout_lvs",
+    testonly = True,
+    data = ["@gf180mcu//:gf180mcuD_klayout_lvs"],
+    deps = [":gf180mcuD_descriptor"],
 )
 
 # The PDKs' layer properties, for rendering layouts. The PDK targets above

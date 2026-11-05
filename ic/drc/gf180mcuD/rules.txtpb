@@ -255,7 +255,7 @@ decks {
   }
   files {
     path: "gf180mcuD/own.drc"
-    sha256: "6bf8fe5159cfbc4b7f4228a0b482c13d9455bd084f516f846ef513dfbf9d7537"
+    sha256: "db8a0723b658e53bf9b996c77dd4967e18fe06a467578bf40811d7679a598e7f"
   }
   files {
     path: "gf180mcuD/sections/active.drc"
@@ -287,7 +287,7 @@ decks {
   }
   files {
     path: "gf180mcuD/sections/metal.drc"
-    sha256: "b3dc50e13271841b797764e2c7980c4c66cffcbec23310d2ffa22d7eeefde52a"
+    sha256: "f08aa314d24488dc8763030251ffbeafb8e70afc705565023328d3d54578ced6"
   }
   files {
     path: "gf180mcuD/sections/resistors.drc"
@@ -357,7 +357,7 @@ decks {
   }
   files {
     path: "gf180mcuD/own.drc"
-    sha256: "6bf8fe5159cfbc4b7f4228a0b482c13d9455bd084f516f846ef513dfbf9d7537"
+    sha256: "db8a0723b658e53bf9b996c77dd4967e18fe06a467578bf40811d7679a598e7f"
   }
   files {
     path: "gf180mcuD/sections/active.drc"
@@ -389,7 +389,7 @@ decks {
   }
   files {
     path: "gf180mcuD/sections/metal.drc"
-    sha256: "b3dc50e13271841b797764e2c7980c4c66cffcbec23310d2ffa22d7eeefde52a"
+    sha256: "f08aa314d24488dc8763030251ffbeafb8e70afc705565023328d3d54578ced6"
   }
   files {
     path: "gf180mcuD/sections/resistors.drc"
@@ -11160,17 +11160,12 @@ rules {
   section: "MIMTM"
   words: "For MIM need to identify its\' length and width, use MIM_L_MK to mark MIM capacitor\'s length"
   flags: "*"
-  coverage: none
+  coverage: full
   decks {
     deck: "klayout_drc"
     coverage: none
     missing: "not coded (LVS)"
     notes: "Follow-up: compared the selected input derivation, numerical operations and exclusions with this table row and the special-device tables at the pinned manual revision."
-  }
-  cases {
-    name: "connectivity"
-    reason: other_check
-    words: "MIM_L_MK length identification is left to LVS; mim_b.rb declares no active check of this marking requirement."
   }
   needs {
     layers { name: "CAP_MK" layer: 117 datatype: 5 }
@@ -11178,9 +11173,23 @@ rules {
     layers { name: "Metal4" layer: 46 datatype: 0 }
     device_classes: "gf180mcu_fd_pr__cap_mim_2f0fF"
   }
-  reading { confidence: high followed_up: true }
-  interpretation: "on GF\'s \'Rules not coded\' list (drm_16)"
-  decks { deck: "own" coverage: none }
+  reading {
+    confidence: high
+    confidence_because: "Fixtures mark a whole edge inside, outside, past its ends and over the plate, and fail a mark short of the edge, off it, in the middle or absent, turned and mirrored; EFUSE_MK and PLFUSE over a plate exempt it, touching it exempt none of it, and over half of it leave the rest held."
+    followed_up: true
+  }
+  interpretation: "on GF\'s \'Rules not coded\' list (drm_16). The manual gives no figure for the marker. Its option-B figure (images/MIM2.png) draws MIM_L_MK along one whole edge of FuseTop, and both of the PDK\'s MIM generators draw it 0.1 um deep inside FuseTop along its edge at y = 0 (pymacros/cells/draw_cap_mim.py, klayout_api_cells/draw_cap_mim.py). The own deck reads the figure: a top plate meets the rule where one of its edges lies wholly on MIM_L_MK\'s edges, inside, outside or past its ends; it holds no depth. The PDK\'s LVS takes FuseTop for a MIM only where it interacts with CAP_MK and MIM_L_MK, less the area that EFUSE_MK and PLFUSE cover (mimcap_derivations.lvs:27-28). The own deck takes that area out likewise and holds each part of FuseTop that remains as a plate: a fuse mark that only touches a plate exempts none of it, and a plate that one covers in part needs a whole edge of what remains on MIM_L_MK. That is stricter than the LVS, which also takes a plate whose only marker lies under the covered part. Coverage is full of what the GDS shows: every top plate is held to a marked edge. Which side of the plate is the capacitor\'s length needs the circuit; the pinned LVS deck compares a MIM by its area and perimeter (custom_classes.lvs), which leave the side open."
+  decks {
+    deck: "own"
+    coverage: full
+    outputs {
+      name: "MIMTM.12"
+      file: "gf180mcuD/sections/metal.drc"
+      line: 26
+      end_line: 27
+    }
+  }
+  fixtures: "gf180mcuD/own_test.py::test_mimtm12"
   decks { deck: "guidelines" coverage: none }
 }
 rules {
@@ -39463,17 +39472,12 @@ rules {
   words: "- Commented (not coded by default). Caught by LVS. If user wants to check, uncomment the section"
   flags: "*"
   flags: "Rules not coded"
-  coverage: none
+  coverage: full
   decks {
     deck: "klayout_drc"
     coverage: none
     missing: "not coded (LVS)"
     notes: "Follow-up: compared the selected input derivation, numerical operations and exclusions with this table row and the special-device tables at the pinned manual revision."
-  }
-  cases {
-    name: "connectivity"
-    reason: other_check
-    words: "MIM_L_MK length identification is left to LVS; mim_b.rb declares no active check of this marking requirement."
   }
   needs {
     layers { name: "CAP_MK" layer: 117 datatype: 5 }
@@ -39485,8 +39489,18 @@ rules {
     device_classes: "gf180mcu_fd_pr__cap_mim_2f0fF"
   }
   reading { confidence: high followed_up: true }
-  interpretation: "Appendix statement compared with the table reading at 35_MIM2_88.csv:14:MIMTM.12. The appendix describes an older release and is not proof that a current enabled check is absent."
-  decks { deck: "own" coverage: none }
+  interpretation: "Appendix statement compared with the table reading at 35_MIM2_88.csv:14:MIMTM.12, which the own deck codes. The appendix describes an older release and is not proof that a current enabled check is absent."
+  decks {
+    deck: "own"
+    coverage: full
+    outputs {
+      name: "MIMTM.12"
+      file: "gf180mcuD/sections/metal.drc"
+      line: 26
+      end_line: 27
+    }
+  }
+  fixtures: "gf180mcuD/own_test.py::test_mimtm12"
   decks { deck: "guidelines" coverage: none }
 }
 rules {

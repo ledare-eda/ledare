@@ -606,6 +606,15 @@ layout {
     wide_width_nm: 10005
     wide_space_nm: 600
   }
+  # MIM_L_MK, "Min length marking layer for MIM Capacitor" (the design
+  # manual's drawn layers, 06_Drawn_layer10.csv), which marks a MIM
+  # capacitor's length (MIMTM.12). The PDK's KLayout LVS deck takes a
+  # capacitor only where its top plate meets CAP_MK and MIM_L_MK
+  # (mimcap_derivations.lvs); Magic's extraction ignores it.
+  layers {
+    name: "mim_l_mk"
+    gds { layer: 117 datatype: 10 }
+  }
   # NDMY, which keeps dummy fill out (DE.2). DCF.1a asks for diffusion in
   # every 20 um square of a cell larger than 40 um, unless NDMY covers it.
   # DE.4: shapes closer than 20 um must merge. DE.3 (as the deck checks
@@ -867,6 +876,11 @@ layout {
     plate_space_nm: 600
     # MIMTM.1.
     space_nm: 1200
+    # MIMTM.12: MIM_L_MK 0.1 um deep along the top plate's edge at y = 0,
+    # across its width, as the PDK's MIM generators draw it
+    # (libs.tech/klayout/tech/pymacros/cells/draw_cap_mim.py, `l_mk_w`, and
+    # klayout_api_cells/draw_cap_mim.py, `mim_l_mk_width`).
+    length_marker { layer: "mim_l_mk" depth_nm: 100 }
   }
 }
 

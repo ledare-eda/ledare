@@ -1,0 +1,22 @@
+Takes the LVS deck's logged memory figure from KLayout, as gf180mcu.drc's
+logger does (RBA::Timer.memory_size), rather than from `pmap | tail`,
+which needs those host tools and fails on a host without pmap. It changes
+only what the deck logs.
+
+diff --git a/gf180mcuD/libs.tech/klayout/tech/lvs/gf180mcu.lvs b/gf180mcuD/libs.tech/klayout/tech/lvs/gf180mcu.lvs
+--- a/gf180mcuD/libs.tech/klayout/tech/lvs/gf180mcu.lvs
++++ b/gf180mcuD/libs.tech/klayout/tech/lvs/gf180mcu.lvs
+@@ -72,9 +72,11 @@
+ 
+ logger = Logger.new($stdout)
+ 
++# The memory figure from KLayout itself, as gf180mcu.drc's logger takes it,
++# rather than from the host's pmap and tail.
+ logger.formatter = proc do |_severity, datetime, _progname, msg|
+-  "#{datetime}: Memory Usage (" + `pmap #{Process.pid} | tail -1`[10, 40].strip + ") : #{msg}
+-"
++  memory_usage = "#{RBA::Timer.memory_size / 1024}K"
++  "#{datetime}: Memory Usage (#{memory_usage}) : #{msg}\n"
+ end
+ 
+ #================================================

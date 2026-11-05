@@ -2,9 +2,9 @@
 
 | Coverage | Entries |
 |---|---:|
-| full | 344 |
+| full | 346 |
 | partial | 223 |
-| none | 402 |
+| none | 400 |
 | not_applicable | 51 |
 | Not yet read | 0 |
 
@@ -143,7 +143,7 @@ The manuals' full inventory is not checked yet.
 | needs_annotations | 10 | 19 |
 | whole_chip | 1 | 117 |
 | flagged | 8 | 100 |
-| other_check | 70 | 36 |
+| other_check | 70 | 34 |
 | no_figure | 2 | 5 |
 | not_coded | 133 | 101 |
 | published_layout_rule | 0 | 0 |
@@ -5718,6 +5718,63 @@ All required layers: CAP_MK (117/5), FuseTop (75/0), Metal4 (46/0).
 
 All required device classes: gf180mcu_fd_pr__cap_mim_2f0fF.
 
+### MIMTM.12
+
+Entry: 35_MIM2_88.csv:14:MIMTM.12.
+
+> For MIM need to identify its' length and width, use MIM_L_MK to mark MIM
+> capacitor's length
+
+Source: 35_MIM2_88.csv, CSV record 14.
+
+Published flags: *.
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Confidence: Fixtures mark a whole edge inside, outside, past its ends and
+over the plate, and fail a mark short of the edge, off it, in the middle
+or absent, turned and mirrored; EFUSE_MK and PLFUSE over a plate exempt
+it, touching it exempt none of it, and over half of it leave the rest
+held.
+
+Fixture references: gf180mcuD/own_test.py::test_mimtm12.
+
+Deck klayout_drc: none. Its limits: not coded (LVS)
+
+Reading detail: Follow-up: compared the selected input derivation,
+numerical operations and exclusions with this table row and the
+special-device tables at the pinned manual revision.
+
+Deck own: full.
+
+- Output: MIMTM.12. Source: gf180mcuD/sections/metal.drc:26.
+
+Deck guidelines: none.
+
+All required layers: CAP_MK (117/5), FuseTop (75/0), Metal4 (46/0).
+
+All required device classes: gf180mcu_fd_pr__cap_mim_2f0fF.
+
+Interpretation: on GF's 'Rules not coded' list (drm_16). The manual gives
+no figure for the marker. Its option-B figure (images/MIM2.png) draws
+MIM_L_MK along one whole edge of FuseTop, and both of the PDK's MIM
+generators draw it 0.1 um deep inside FuseTop along its edge at y = 0
+(pymacros/cells/draw_cap_mim.py, klayout_api_cells/draw_cap_mim.py). The
+own deck reads the figure: a top plate meets the rule where one of its
+edges lies wholly on MIM_L_MK's edges, inside, outside or past its ends;
+it holds no depth. The PDK's LVS takes FuseTop for a MIM only where it
+interacts with CAP_MK and MIM_L_MK, less the area that EFUSE_MK and PLFUSE
+cover (mimcap_derivations.lvs:27-28). The own deck takes that area out
+likewise and holds each part of FuseTop that remains as a plate: a fuse
+mark that only touches a plate exempts none of it, and a plate that one
+covers in part needs a whole edge of what remains on MIM_L_MK. That is
+stricter than the LVS, which also takes a plate whose only marker lies
+under the covered part. Coverage is full of what the GDS shows: every top
+plate is held to a marked edge. Which side of the plate is the capacitor's
+length needs the circuit; the pinned LVS deck compares a MIM by its area
+and perimeter (custom_classes.lvs), which leave the side open.
+
 ### DE.2
 
 Entry: 39_Dummy_layers_104.csv:3:DE.2.
@@ -11256,6 +11313,44 @@ At least one of: Metal1_Slot (34/3), Metal2_Slot (36/3), Metal3_Slot
 (42/3), Metal4_Slot (46/3), Metal5_Slot (81/3).
 
 Upstream findings: gf180-slotting-gaps.
+
+### MIMTM.12
+
+Entry: 70_not_coded_rules_187.csv:21:MIMTM.12.
+
+> - Commented (not coded by default). Caught by LVS. If user wants to
+> check, uncomment the section
+
+Source: 70_not_coded_rules_187.csv, CSV record 21, MIMTM.12.
+
+Published flags: *, Rules not coded.
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: gf180mcuD/own_test.py::test_mimtm12.
+
+Deck klayout_drc: none. Its limits: not coded (LVS)
+
+Reading detail: Follow-up: compared the selected input derivation,
+numerical operations and exclusions with this table row and the
+special-device tables at the pinned manual revision.
+
+Deck own: full.
+
+- Output: MIMTM.12. Source: gf180mcuD/sections/metal.drc:26.
+
+Deck guidelines: none.
+
+All required layers: CAP_MK (117/5), FuseTop (75/0), MIM_L_MK (117/10),
+Metal4 (46/0), Metal5 (81/0), Via4 (41/0).
+
+All required device classes: gf180mcu_fd_pr__cap_mim_2f0fF.
+
+Interpretation: Appendix statement compared with the table reading at
+35_MIM2_88.csv:14:MIMTM.12, which the own deck codes. The appendix
+describes an older release and is not proof that a current enabled check
+is absent.
 
 ### 3.4 grid; lines 10-10
 
@@ -31716,39 +31811,6 @@ All required layers: COMP (22/0), DNWELL (12/0), Nplus (32/0).
 
 Interpretation: on GF's 'Rules not coded' list (drm_16)
 
-#### MIMTM.12
-
-Entry: 35_MIM2_88.csv:14:MIMTM.12.
-
-> For MIM need to identify its' length and width, use MIM_L_MK to mark MIM
-> capacitor's length
-
-Source: 35_MIM2_88.csv, CSV record 14.
-
-Published flags: *.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: not coded (LVS)
-
-Reading detail: Follow-up: compared the selected input derivation,
-numerical operations and exclusions with this table row and the
-special-device tables at the pinned manual revision.
-
-Deck own: none.
-
-Deck guidelines: none.
-
-Case connectivity (other_check): MIM_L_MK length identification is left to
-LVS; mim_b.rb declares no active check of this marking requirement.
-
-All required layers: CAP_MK (117/5), FuseTop (75/0), Metal4 (46/0).
-
-All required device classes: gf180mcu_fd_pr__cap_mim_2f0fF.
-
-Interpretation: on GF's 'Rules not coded' list (drm_16)
-
 #### LPW.4
 
 Entry: 12_LVPWELL29_1.csv:7:LPW.4.
@@ -32525,42 +32587,6 @@ All required layers: COMP (22/0), DNWELL (12/0), Nplus (32/0).
 
 Interpretation: Appendix statement compared with the table reading at
 14_COMP33_1.csv:27:DF.15b. The appendix describes an older release and is
-not proof that a current enabled check is absent.
-
-#### MIMTM.12
-
-Entry: 70_not_coded_rules_187.csv:21:MIMTM.12.
-
-> - Commented (not coded by default). Caught by LVS. If user wants to
-> check, uncomment the section
-
-Source: 70_not_coded_rules_187.csv, CSV record 21, MIMTM.12.
-
-Published flags: *, Rules not coded.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: not coded (LVS)
-
-Reading detail: Follow-up: compared the selected input derivation,
-numerical operations and exclusions with this table row and the
-special-device tables at the pinned manual revision.
-
-Deck own: none.
-
-Deck guidelines: none.
-
-Case connectivity (other_check): MIM_L_MK length identification is left to
-LVS; mim_b.rb declares no active check of this marking requirement.
-
-All required layers: CAP_MK (117/5), FuseTop (75/0), MIM_L_MK (117/10),
-Metal4 (46/0), Metal5 (81/0), Via4 (41/0).
-
-All required device classes: gf180mcu_fd_pr__cap_mim_2f0fF.
-
-Interpretation: Appendix statement compared with the table reading at
-35_MIM2_88.csv:14:MIMTM.12. The appendix describes an older release and is
 not proof that a current enabled check is absent.
 
 #### note 6 label purposes; lines 22-22

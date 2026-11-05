@@ -661,6 +661,10 @@ class DescriptorTest(unittest.TestCase):
                     named.update((rule.layer, rule.other))
                 if rules.fill_exclusion:
                     named.add(rules.fill_exclusion)
+                for capacitor in rules.capacitors:
+                    named.update(marker.layer for marker in capacitor.markers)
+                    if capacitor.HasField("length_marker"):
+                        named.add(capacitor.length_marker.layer)
                 self.assertLessEqual(named, set(layers))
 
     def test_every_layer_that_is_drawn_has_a_gds_layer(self) -> None:

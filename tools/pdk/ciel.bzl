@@ -82,6 +82,18 @@ filegroup(
     visibility = ["//visibility:public"],
 )
 
+# KLayout's LVS deck, where the PDK has one (gf180mcu's), without its
+# tests: for tests that hold what Ledare draws to the foundry's LVS.
+filegroup(
+    name = "{variant}_klayout_lvs",
+    srcs = glob(
+        ["{variant}/libs.tech/klayout/tech/lvs/**"],
+        allow_empty = True,
+        exclude = ["{variant}/libs.tech/klayout/tech/lvs/testing/**"],
+    ),
+    visibility = ["//visibility:public"],
+)
+
 # The LVS derivation cited by the GF antenna upstream-bug record.
 filegroup(
     name = "{variant}_klayout_lvs_derivations",
