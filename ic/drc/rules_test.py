@@ -28,6 +28,42 @@ PDK = sys.argv.pop(1)
 
 
 class RulesTest(unittest.TestCase):
+    def test_source_rule_reasons_require_evidence(self) -> None:
+        data = coverage.ledger(PDK)
+        config = configuration(PDK)
+        unread = coverage.unread(PDK)
+        rule = next(
+            rule
+            for rule in data.rules
+            if rule.cases and any(deck.outputs for deck in rule.decks)
+        )
+        case = rule.cases[0]
+        case.reason = pb.UncheckedCase.published_layout_rule
+        case.words = "A rule exists elsewhere."
+        with self.assertRaisesRegex(ValueError, "needs a cited output"):
+            ledger.validate_entries(data, config, unread)
+        case.reason = pb.UncheckedCase.explicit_exemption
+        with self.assertRaisesRegex(
+            ValueError, "exemption needs a cited output and scope"
+        ):
+            ledger.validate_entries(data, config, unread)
+        case.words = "This shape is exempt in some circumstances."
+        with self.assertRaisesRegex(
+            ValueError, "exemption needs a cited output and scope"
+        ):
+            ledger.validate_entries(data, config, unread)
+        output = next(output.name for deck in rule.decks for output in deck.outputs)
+        case.words = f"{output} exempts some geometry."
+        with self.assertRaisesRegex(
+            ValueError, "exemption needs a cited output and scope"
+        ):
+            ledger.validate_entries(data, config, unread)
+        case.words = "UHVI is exempt."
+        with self.assertRaisesRegex(
+            ValueError, "exemption needs a cited output and scope"
+        ):
+            ledger.validate_entries(data, config, unread)
+
     def test_case_needs_have_drawable_feature_identity(self) -> None:
         data = coverage.ledger(PDK)
         config = configuration(PDK)

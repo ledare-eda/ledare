@@ -303,12 +303,14 @@ class PassivesCheckTest(unittest.TestCase):
                 self._capacitor(30, 25),
                 lambda layout: [layout.capacitor("C")],
             ),
-            # Large enough for GF180MCU's dummy diffusion rule (DCF.1a),
-            # which asks for diffusion in every 20 um square of a cell
-            # larger than 40 um.
+            # GF's 40 um specimen exercises DCF.1a dummy diffusion.
+            # SKY130's 30 um plate meets the Magic generator's W/L
+            # maximum and the package's derived capm.12 area bound.
             (
                 "larger",
-                self._capacitor(40, 40),
+                self._capacitor(40, 40)
+                if self.pdk.name == "gf180mcuD"
+                else self._capacitor(30, 30),
                 lambda layout: [layout.capacitor("C")],
             ),
         ]

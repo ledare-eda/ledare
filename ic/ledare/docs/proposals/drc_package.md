@@ -1,50 +1,56 @@
 # Proposal: a DRC package of its own, its decks tested rule by rule
 
-Status: D0, D1, D2, D3 (!383), D4 (!384), D5 (!397), D6 and
-D11 (!389) are built for Ledare's drawable features. D1's
-AGENTS.md guidance is in !375. GF180MCU's D9 geometry is merged
-in !392; SKY130's D9 is under review in !393. G14's shape checks
-are built in !397, with DFM.11's spacing figure in G13. D5's
-fixtures cover the drawn-layer rules, including SKY130's x.2
-seventh record (`p018-x_dotdash.csv:7`) for via3 and via4 outside
-areaid.mt. An all-obtuse octagon inside areaid.mt confirms the
-record stays partial: the decks omit that cut-angle form. !383 added
-x.2a and other x.2, x.3 and x.3a fixtures. By
-decision 5, fixtures for layers no block draws wait. D7 (!385) builds
-G1's compound COMP and G26's channel and row checks, and adds SH.3,
-SH.4, SH.6 to SH.9 and DMF.5's narrow-line pad check to G14. G14 now
-covers each neighbouring square turn of a multi-turn bus and DFM.11's
-jogged arrays, stepped COMP and shared gates across separate COMPs.
-The ledger names visual forms outside the pictured selectors; SH.9's
-device and net context belongs to G27. G3's check, G16's
-stated areas and G26's row drawing remain Ledare work. D8 is deferred by
-the user's decision below: 116 source-reading findings are recorded, none
-sent upstream. Of them, 42 are reproduced, 58 confirmed by source, 15
-interpretations and one medium confidence. The !369 to !374 integration
-chain is merged: pinned sources and completeness test, visibility, Ledare
-DRC using the package, the rules index, docs and guideline sign-off.
+Status: D0, D1, D2, D3 (!383), D4 (!384), D5 (!397), D6, D9 (!392, !393)
+and D11 (!389) are built for Ledare's drawable features. D1's AGENTS.md
+guidance is in !375. G14's shape checks are built in !397, with DFM.11's
+spacing figure in G13. D5's fixtures cover the drawn-layer rules,
+including SKY130's x.2 seventh record (`p018-x_dotdash.csv:7`) for via3
+and via4 outside areaid.mt. An all-obtuse octagon inside areaid.mt
+confirms the record stays partial: the decks omit that cut-angle form.
+!383 added x.2a and other x.2, x.3 and x.3a fixtures. By decision 5,
+fixtures for layers no block draws wait. D7 (!385) builds G1's compound
+COMP and G26's channel and row checks, and adds SH.3, SH.4, SH.6 to SH.9
+and DMF.5's narrow-line pad check to G14. G14 now covers each
+neighbouring square turn of a multi-turn bus and DFM.11's jogged arrays,
+stepped COMP and shared gates across separate COMPs. The ledger names
+visual forms outside the pictured selectors; SH.9's device and net
+context belongs to G27. G3's check, G16's stated areas and G26's row
+drawing remain Ledare work. D8 is deferred by the user's decision below:
+118 source-reading findings are recorded, none sent upstream. Of them,
+45 are reproduced, 57 confirmed by source, 15 interpretations and one
+medium confidence. The !369 to !374 integration chain is merged: pinned
+sources and completeness test, visibility, Ledare DRC using the package,
+the rules index, docs and guideline sign-off.
 
 The 22 sky130A index cases once marked `not_yet: "D3"` are answered.
 The RF device and UHV diode classes remain uncoded PDK cases because
 Ledare's descriptor cannot draw them; the ledger retains these gaps.
 Ledare owns the remaining class-aware rpm.1b answer in G27; its
-constructor fixes the width and LVS checks the extracted class. D9
-owns n/psd.9's geometric die-ring exemption. D11 added the
-extended-drain source class prerequisites for four errors.csv cases.
+constructor fixes the width and LVS checks the extracted class. The
+n/psd.9 die-ring exemption needs whole-die context, which Ledare
+does not draw. D11 added the extended-drain source class prerequisites
+for four errors.csv cases.
 The 22 gf180mcuD index cases once marked `not_yet: "D4"` are
-answered. The ledger keeps named partial geometries for D9 and
-unpictured shape forms after G14; DFM.11's spacing figure belongs to G13.
+answered. The ledger keeps named partial geometries after D9 and
+unpictured shape forms after G14; DFM.11's spacing figure belongs to
+G13.
 
 D9, D10 and D11 came from the sort of the rows that the index answered
 unchecked ([The rows answered unchecked](#the-rows-answered-unchecked)).
-The gf180mcuD part of D9 (!392) has answered 21 of its 23 index rows
-and moved two ambiguous resistor-class answers to G27; its package
-ledger retains wider PDK geometries outside those fixtures.
-D9 stays open for sky130A's 8 rows. The index names 15 sky130A cases
-`not_yet: "D10"`. The GF half of D10 (!394) checks directly connected
-COMP credit and separates option-B MIM plate nets. D11's 41 and 22 cases
-are answered absent, but for gf180mcuD's 2K and 3K HRS cases, which
-wait for G27 as the 1K HRS case does.
+D9 is built in !392 (gf180mcuD) and !393 (sky130A). The gf180mcuD part
+answered 21 of its 23 index rows and moved two ambiguous resistor-class
+answers to G27; its package ledger retains wider PDK geometries outside
+those fixtures. SKY130's drawable cases use the published layout figures
+for Tables 3a, 3c and 3e where each geometric pair has one. The own deck
+also holds capm.12 at 900 um2, the package's reading of the pinned Magic
+MiM generator's 30 um W and L limits
+(`sky130A/libs.tech/magic/sky130A.tcl:1980-1991,2795-2804`). The
+descriptor cannot draw areaid.ce, UHVI or the die ring; the ledger names
+those scopes. The index names 15 sky130A cases `not_yet: "D10"`. The GF
+half of D10 (!394) checks directly connected COMP credit and separates
+option-B MIM plate nets. D11's 41 and 22 cases are answered absent, but
+for gf180mcuD's 2K and 3K HRS cases, which wait for G27 as the 1K HRS
+case does.
 
 The user's completion criterion (2026-11-04) is:
 
@@ -1737,7 +1743,8 @@ deferred D8, which 9 describes.
     via3 for via2), and capm.10 by its words for the layers below a bottom
     plate (nwell, diff, tap, poly, li1, met1, and met2 one metal up), each
     output saying it is that reading, not SkyWater's figure; capm.6 at the
-    criteria page's 20; capm.12 unchecked until a figure is found.
+    criteria page's 20; D9 later reads capm.12's 900 um2 bound
+    from the pinned Magic MiM generator.
     rc_lowpass's vss moves (D0). *Alternatives:* capm.10 by its literal
     layers, without met2 (rc_lowpass moves either way); capm's rules left
     to the decks, unread further, as N/A (no capm.10, capm.6 or capm.12,

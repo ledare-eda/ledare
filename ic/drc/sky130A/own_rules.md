@@ -161,9 +161,9 @@ Additional covered-case fixtures require PDK errors and no own errors.
   Active in seal cells with the manual's name prefixes and the gated
   NPN cell is excluded; a near-miss name and a gated-NPN tap fixture
   confirm the filter. The source of an extendedDrain FET is recorded
-  as an uncoded exemption. A 0.300 um die-edge diffusion ring longer
-  than 1000 um is a geometric exemption not yet identified by the
-  deck; the ledger keeps that case open.
+  as an uncoded exemption. A 0.300 um diffusion ring longer than
+  1000 um around a die is a whole-chip exemption; a block has no die
+  boundary or ring generator, and the ledger keeps that scope explicit.
   A missing-implant case for each type reproduces the former Magic
   check; an unimplanted areaid.zr control is exempt. Partial coverage
   remains for the die-ring exception.
@@ -230,10 +230,49 @@ Additional covered-case fixtures require PDK errors and no own errors.
   classes and nonrectangular gates remain.
 - `difftap.9`, `difftap.10` and `difftap.11`: drawn N+ diffusion
   to N-well at 340 nm, N-well enclosure of drawn N+ tap at 180 nm,
-  and drawn P+ tap to N-well at 130 nm, outside UHVI. Each has a
-  Magic-caught case 5 nm below the figure, a meeting boundary, and
-  a mirrored child. Drawn NSDM and PSDM select the active doping;
-  missing implants remain under `n/psd.9`.
+  and drawn P+ tap to N-well at 130 nm, outside UHVI. Difftap.11
+  also rejects P+ tap touching or overlapping N-well, matching
+  Magic's `touching_illegal` declaration at sky130A.tech:4246.
+  `criteria_test.py` checks the 0.125/0.130 um spacing boundary and
+  requires difftap.11 for P+ tap/N-well overlap at 0.055, 0.060 and
+  0.065 um; overlap has no meeting case.
+  Drawn NSDM and PSDM select the active doping; missing implants
+  remain under `n/psd.9`.
+- `MINFWR`: Table 3c gives a 0.120 um process criterion. The
+  published `difftap.1` layout figure is 0.150 um for periphery
+  DIFF and TAP; `difftap.c1` gives 0.140 um for core DIFF and TAP.
+  KLayout checks rectangular periphery masks and core DIFF. Its
+  `.rectangles` selection misses an L-shaped DIFF straddling areaid.ce
+  and the core part of a nonrectangular crossing TAP. A wholly core
+  TAP remains a gap for a general GDS; 0.135 um fixtures reproduce
+  it, and `sky-klayout-core-tap-width` records the defect.
+- `NPNWLU`: Table 3e gives a 0.230 um latch-up process criterion.
+  Four published layout rules govern the doped active/N-well pairs:
+  `difftap.8` encloses P+ DIFF by 0.180 um, `difftap.9` spaces N+
+  DIFF by 0.340 um, `difftap.10` encloses N+ TAP by 0.180 um, and
+  `difftap.11` spaces P+ TAP by 0.130 um. errors.csv gives core
+  splits `difftap.c8/c10/c13` of 0.150/0.150/0.320 um. The
+  periphery rules exempt UHVI. The own deck retains those rules and
+  adds no 0.230 um output.
+- `XNWESD`: Table 3e gives a 0.040 um process criterion for N-well
+  enclosure of TAP. `difftap.10` gives the N+ TAP pair 0.180 um
+  outside UHVI; errors.csv r442 names the nonESD scope. No 0.040 um UHVI
+  output is added. `XNWPTS` gives a 0.060 um maximum P+ TAP overlap;
+  `difftap.11` instead spaces that pair by 0.130 um outside UHVI
+  and rejects overlap, while `n/psd.9` also catches crossing taps
+  where implant typing applies. The ledger records areaid.zr and
+  named-cell implant exemptions separately from difftap.11.
+- `MINPWWID` and `SDM3`: the PDK's `nwell.2a` holds implicit P-well
+  pockets and channels to 1.270 um, above 0.330 um. The own deck's
+  `difftap.5` holds a TAP strip bounded by two DIFF shapes to
+  0.400 um, above 0.340 um. The core `difftap.c5` limit and
+  `n/psd.1` PSDM width are 0.380 um. Fixtures exercise each edge.
+- `capm.12`: the pinned periphery table says N/A for maximum capm
+  area. Magic's MiM generator limits W and L to 30 um in
+  `sky130A.tcl:1980-1991`, with both clamped by `cap_check` at
+  `:2795-2804`. The package reads their product as a 900 um2
+  maximum plate area. A 30 by 30 um plate meets the figure; a
+  30 by 30.005 um plate breaks it.
 - `poly.3`: the drawn resistor body, poly intersected with its
   resistor purpose, has 330 nm minimum width. A 325 nm body
   reproduces Magic's case; 330 nm in a rotated child passes.
@@ -284,8 +323,9 @@ that gap isolates the forbidden merge as npc.5 alone.
 
 The test `sky130_fd_pr_test` runs the own deck separately on all 266
 physical top cells of the pinned device library (290 cells including
-children). Forty-one top cells have findings, with every marker pinned
-in `sky130_fd_pr_findings.txtpb`. These are findings under the stated
+children). Sixty-nine top cells have own or guideline findings, with
+every marker pinned in `sky130_fd_pr_findings.txtpb`. These are findings
+under the stated
 rule readings; they are not exemptions or suppressed outputs:
 
 Selected cell/rule pairs are shown below; the findings file gives
@@ -337,7 +377,8 @@ from (102.270, 99.845) to (102.455, 99.965) um, about 0.221 um against
 no RF or VPP exemption. The RF NPN's poly ring overlaps tap outside
 nwell; its name is not the rule's exempt gated-NPN name. The RF pFET's
 poly overlaps tap in HVI, which the rule's expression includes. Neither
-is inside UHVI. All other own rules report zero on the library.
+is inside UHVI. All other own rules
+report zero on the library.
 The same RF pFET has two uncontacted tap strips in HVI; they also
 break licon.16, whose exemption is for UHVI.
 The RF NFET cells have off-grid met2 pin vertices; the RF PNP and coil

@@ -2541,7 +2541,9 @@ rules {
   ledger_case {
     key: "p032-n_psd_dotdash.csv:10"
     name: "die_ring_scope"
-    not_yet: "D9"
+    whole {
+      chip: "The exception is a diffusion ring around the die, over 1000 um long and 0.300 um wide. Ledare's block descriptor and layouts have no die boundary or die-ring generator."
+    }
   }
 }
 rules {
@@ -2560,15 +2562,6 @@ rules {
     key: "p035-li_dotdash_dotdash.csv:4"
     name: "published_guidance"
     has_check: "contact_coverage"
-  }
-}
-rules {
-  id: "capm.12"
-  source: "p036-capm_dotdash.csv:13"
-  ledger_case {
-    key: "p036-capm_dotdash.csv:13"
-    name: "unpublished_figure"
-    not_yet: "D9"
   }
 }
 rules {
@@ -9388,15 +9381,6 @@ rules {
   }
 }
 rules {
-  id: "docs/rules/assumptions.rst:line 49"
-  source: "docs/rules/assumptions.rst:line 49"
-  ledger_case {
-    key: "docs/rules/assumptions.rst:line 49"
-    name: "unchecked_scope"
-    not_yet: "D9"
-  }
-}
-rules {
   id: "docs/rules/assumptions.rst:line 64"
   source: "docs/rules/assumptions.rst:line 64"
   ledger_case {
@@ -9423,17 +9407,13 @@ rules {
   source: "docs/rules/assumptions.rst:line 77"
   ledger_case {
     key: "docs/rules/assumptions.rst:line 77"
-    name: "unchecked_scope"
-    not_yet: "D9"
-  }
-}
-rules {
-  id: "docs/rules/assumptions.rst:line 78"
-  source: "docs/rules/assumptions.rst:line 78"
-  ledger_case {
-    key: "docs/rules/assumptions.rst:line 78"
-    name: "unchecked_scope"
-    not_yet: "D9"
+    name: "core_tap"
+    whole {
+      absent {
+        reason: "The descriptor has no areaid.ce marker. KLayout's rectangular DIFF and TAP checks miss wholly core TAP and nonrectangular crossings; the published difftap.c1 0.140 um and difftap.1 0.150 um layout figures govern this area."
+        layers { name: "areaid.ce" gds_layer: 81 gds_datatype: 2 }
+      }
+    }
   }
 }
 rules {
@@ -9450,8 +9430,22 @@ rules {
   source: "docs/rules/assumptions.rst:line 103"
   ledger_case {
     key: "docs/rules/assumptions.rst:line 103"
-    name: "unchecked_scope"
-    not_yet: "D9"
+    name: "periphery_figures_govern"
+    has_check: "drc"
+  }
+}
+rules {
+  id: "docs/rules/assumptions.rst:line 103"
+  source: "docs/rules/assumptions.rst:line 103"
+  ledger_case {
+    key: "docs/rules/assumptions.rst:line 103"
+    name: "uhvi_exemption"
+    whole {
+      absent {
+        reason: "The descriptor cannot draw UHVI. The published difftap.8/.9/.10/.11 and hvdifftap.19 rules exempt this area, so their layout figures do not apply there."
+        layers { name: "uhvi" gds_layer: 74 gds_datatype: 22 }
+      }
+    }
   }
 }
 rules {
@@ -9459,8 +9453,13 @@ rules {
   source: "docs/rules/assumptions.rst:line 104"
   ledger_case {
     key: "docs/rules/assumptions.rst:line 104"
-    name: "unchecked_scope"
-    not_yet: "D9"
+    name: "uhvi_exemption"
+    whole {
+      absent {
+        reason: "Difftap.10 explicitly exempts UHVI and the descriptor cannot draw UHVI. Its 0.180 um published N+ TAP layout figure governs outside that area, above XNWESD's 0.040 um process criterion."
+        layers { name: "uhvi" gds_layer: 74 gds_datatype: 22 }
+      }
+    }
   }
 }
 rules {
@@ -9468,8 +9467,41 @@ rules {
   source: "docs/rules/assumptions.rst:line 105"
   ledger_case {
     key: "docs/rules/assumptions.rst:line 105"
-    name: "unchecked_scope"
-    not_yet: "D9"
+    name: "implant_exempt_scope"
+    whole {
+      absent {
+        reason: "The descriptor cannot draw areaid.zr. n/psd.9 exempts it, and the published difftap.11 rule exempts an overlap only inside UHVI."
+        layers { name: "areaid.zr" gds_layer: 81 gds_datatype: 18 }
+      }
+    }
+  }
+}
+rules {
+  id: "docs/rules/assumptions.rst:line 105"
+  source: "docs/rules/assumptions.rst:line 105"
+  ledger_case {
+    key: "docs/rules/assumptions.rst:line 105"
+    name: "uhvi_exemption"
+    whole {
+      absent {
+        reason: "The descriptor cannot draw UHVI, where difftap.11 has an express exemption and no P+ TAP/N-well overlap figure applies."
+        layers { name: "uhvi" gds_layer: 74 gds_datatype: 22 }
+      }
+    }
+  }
+}
+rules {
+  id: "docs/rules/assumptions.rst:punchthrough line 92"
+  source: "docs/rules/assumptions.rst:punchthrough line 92"
+  ledger_case {
+    key: "docs/rules/assumptions.rst:punchthrough line 92"
+    name: "uhvi_exemption"
+    whole {
+      absent {
+        reason: "The descriptor cannot draw UHVI. Published difftap.8 exempts P+ DIFF/N-well enclosure there, and Table 3c's PPTS gives no independent UHVI layout figure."
+        layers { name: "uhvi" gds_layer: 74 gds_datatype: 22 }
+      }
+    }
   }
 }
 rules {

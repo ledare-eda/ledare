@@ -186,6 +186,25 @@ SKY130 sections document the source expressions behind each exclusion,
 with covered-case fixtures. Repeating a full rule would inflate counts
 and hide which engine establishes each part of its coverage.
 
+**A published periphery rule governs its geometric pair over a process
+criterion.**
+
+SKY130's assumptions.rst Tables 3a, 3c and 3e give semiconductor
+process criteria. The periphery tables give layout figures and scopes
+for specific drawn pairs. The package codes the periphery rule and records
+the criterion beside it; it codes a criterion only when no periphery rule
+covers that pair. This preserves the published permissions and exemptions.
+The direct KLayout scan of pinned `sky130_fd_sc_hd.gds` found P+ DIFF
+at difftap.8's 0.180 um N-well enclosure in 403 tops and N+ TAP at
+difftap.10's 0.180 um enclosure in 12 of its 442 tops. The
+[standard-cell library test](../sky130A/library_test.py) checks every
+top against the own deck. Magic's `sky130A.tech` has no PPTS rule
+declaration, so the former `criteria.PPTS` output duplicated the
+published difftap.8 pair and is retired. Applying Table 3's different
+figures to those pairs would reject permitted layouts; retaining the
+duplicate output would report one geometry twice. Treating a process
+criterion as a waiver of a stricter periphery rule would lose its check.
+
 **The sky130A configuration retires Magic's `drc(full)` and records
 every remaining loss of coverage in the ledger.**
 

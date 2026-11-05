@@ -146,6 +146,10 @@ message UncheckedCase {
     other_check = 5;
     no_figure = 6;
     not_coded = 7;
+    // A process criterion's pair has a published layout rule instead.
+    published_layout_rule = 8;
+    // The published layout rule expressly excludes this context.
+    explicit_exemption = 9;
   }
   Reason reason = 2;
   string words = 3;

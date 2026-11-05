@@ -1,7 +1,0 @@
-# The 1.8 V P+ punch-through spacing is the drawn P-diffusion margin
-# to the implicit P-well outside NWELL. HV, VHV and extended-drain
-# markers identify other device classes; missing PSDM does not hide it.
-criteria_high_voltage = input(75, 20) | input(74, 21) | uhvi | input(81, 57) | dnwell
-criteria_pplus = diff.inside(nwell).not(criteria_high_voltage)
-criteria_pplus.not_inside(nwell.sized(-0.050)).output(
-  "criteria.PPTS", "PPTS, the package's coding: 1.8 V P+ DIFF in NWELL to implicit P-well < 0.050 um")

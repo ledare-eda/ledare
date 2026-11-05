@@ -52,12 +52,12 @@ class DifftapTest(MagicFixtureTest):
         self.check(f.butt(0.290, well=True))
         self.check(
             f.butt(0.395, second=True, well=True),
-            ("difftap.5", "criteria.PPTS", "difftap.8"),
+            ("difftap.5", "difftap.8"),
             pdk_error=True,
         )
         self.check(
             f.butt(0.400, second=True, well=True),
-            ("criteria.PPTS", "difftap.8"),
+            "difftap.8",
             pdk_error=True,
         )
 

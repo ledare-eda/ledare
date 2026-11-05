@@ -146,6 +146,8 @@ The manuals' full inventory is not checked yet.
 | other_check | 70 | 36 |
 | no_figure | 2 | 5 |
 | not_coded | 133 | 101 |
+| published_layout_rule | 0 | 0 |
+| explicit_exemption | 0 | 0 |
 
 ## full
 

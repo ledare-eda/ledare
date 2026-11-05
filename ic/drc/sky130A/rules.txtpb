@@ -62,11 +62,11 @@ decks {
   }
   files {
     path: "sky130A/own.drc"
-    sha256: "586a396cadc8fc8b48e0a5ae5a20235cf6e4e0566b3a049987db4efade7ef4ac"
+    sha256: "82085280aea4946d024ed51ffc06e129a3b3fe28318d44eaf0b1b624fd40578e"
   }
   files {
     path: "sky130A/sections/capacitors.drc"
-    sha256: "87138880568d852f8de1d32a5ff07500dccaec4263e4ef74ef56da00d1114196"
+    sha256: "69a546a2583a4c26749eee4eed462faf3948543d07f0e4661daa5bbacf826bfb"
   }
   files {
     path: "sky130A/sections/connectivity.drc"
@@ -103,10 +103,6 @@ decks {
   files {
     path: "sky130A/sections/magic_capm.drc"
     sha256: "229ef4678f782b2a49ad0531b24384e12ad07b65081ef04903d26e8b9c63e4ce"
-  }
-  files {
-    path: "sky130A/sections/magic_criteria.drc"
-    sha256: "c2e1fbc70f8ad031de4693849d6af3a5a5b1c13c7e660a6682ea57b1f34152db"
   }
   files {
     path: "sky130A/sections/magic_denmos.drc"
@@ -186,7 +182,7 @@ decks {
   }
   files {
     path: "sky130A/sections/magic_takeover.drc"
-    sha256: "32ffb91e99afd3f0156bb6503fe095401c14ea4237c6786ed80eea244c4b4ab9"
+    sha256: "d615f0e5d7dc780cad796f03d55d146a2c7c1be794e2f18c9e3404b02052b536"
   }
   files {
     path: "sky130A/sections/magic_varac.drc"
@@ -228,11 +224,11 @@ decks {
   }
   files {
     path: "sky130A/own.drc"
-    sha256: "586a396cadc8fc8b48e0a5ae5a20235cf6e4e0566b3a049987db4efade7ef4ac"
+    sha256: "82085280aea4946d024ed51ffc06e129a3b3fe28318d44eaf0b1b624fd40578e"
   }
   files {
     path: "sky130A/sections/capacitors.drc"
-    sha256: "87138880568d852f8de1d32a5ff07500dccaec4263e4ef74ef56da00d1114196"
+    sha256: "69a546a2583a4c26749eee4eed462faf3948543d07f0e4661daa5bbacf826bfb"
   }
   files {
     path: "sky130A/sections/connectivity.drc"
@@ -269,10 +265,6 @@ decks {
   files {
     path: "sky130A/sections/magic_capm.drc"
     sha256: "229ef4678f782b2a49ad0531b24384e12ad07b65081ef04903d26e8b9c63e4ce"
-  }
-  files {
-    path: "sky130A/sections/magic_criteria.drc"
-    sha256: "c2e1fbc70f8ad031de4693849d6af3a5a5b1c13c7e660a6682ea57b1f34152db"
   }
   files {
     path: "sky130A/sections/magic_denmos.drc"
@@ -352,7 +344,7 @@ decks {
   }
   files {
     path: "sky130A/sections/magic_takeover.drc"
-    sha256: "32ffb91e99afd3f0156bb6503fe095401c14ea4237c6786ed80eea244c4b4ab9"
+    sha256: "d615f0e5d7dc780cad796f03d55d146a2c7c1be794e2f18c9e3404b02052b536"
   }
   files {
     path: "sky130A/sections/magic_varac.drc"
@@ -1132,8 +1124,8 @@ rules {
     outputs {
       name: "capm.7"
       file: "sky130A/sections/magic_takeover.drc"
-      line: 25
-      end_line: 26
+      line: 27
+      end_line: 28
     }
     notes: "Drawn-edge fixtures in sky130A/own_magic_x_test.py; KLayout owns acute corners and ordinary cuts."
   }
@@ -4464,8 +4456,8 @@ rules {
     outputs {
       name: "nwell.4"
       file: "sky130A/sections/magic_takeover.drc"
-      line: 31
-      end_line: 32
+      line: 33
+      end_line: 34
     }
     notes: "Fixture method OwnTest.test_magic_nwell4 in sky130A/own_test.py."
   }
@@ -6973,6 +6965,12 @@ rules {
       line: 15
       end_line: 16
     }
+    outputs {
+      name: "difftap.11"
+      file: "sky130A/sections/magic_takeover.drc"
+      line: 17
+      end_line: 18
+    }
     notes: "Drawn-layer fixture in sky130A/own_test.py."
   }
   needs {
@@ -6981,6 +6979,7 @@ rules {
   }
   reading { confidence: high followed_up: true }
   fixtures: "sky130A/own_test.py"
+  fixtures: "sky130A/criteria_test.py::test_xnwpts_implant_coverage"
   exemptions: "inside uhvi"
   decks { deck: "guidelines" coverage: none }
 }
@@ -7692,8 +7691,8 @@ rules {
     outputs {
       name: "poly.3"
       file: "sky130A/sections/magic_takeover.drc"
-      line: 20
-      end_line: 21
+      line: 22
+      end_line: 23
     }
     notes: "Drawn-layer fixture in sky130A/own_test.py."
   }
@@ -10096,8 +10095,8 @@ rules {
   }
   cases {
     name: "die_ring_scope"
-    reason: not_coded
-    words: "A qualifying diffusion ring is 0.300 um wide with total length over 1000 um. The deck does not yet identify a closed constant-width ring and sum its centerline; the geometry can be in the input GDS."
+    reason: whole_chip
+    words: "The exception is a 0.300 um diffusion ring around the die with total length over 1000 um. A block has no die boundary; the deck does not identify or measure a whole-die ring in a general GDS."
   }
   needs {
     any_of {
@@ -11561,8 +11560,8 @@ rules {
     outputs {
       name: "licon.14"
       file: "sky130A/sections/magic_takeover.drc"
-      line: 40
-      end_line: 41
+      line: 42
+      end_line: 43
     }
     notes: "Fixture method OwnTest.test_magic_licon14 in sky130A/own_test.py."
   }
@@ -12556,8 +12555,8 @@ rules {
     outputs {
       name: "capm.3"
       file: "sky130A/sections/capacitors.drc"
-      line: 20
-      end_line: 21
+      line: 26
+      end_line: 27
     }
     outputs {
       name: "capm.3"
@@ -12748,8 +12747,8 @@ rules {
     outputs {
       name: "capm.7"
       file: "sky130A/sections/magic_takeover.drc"
-      line: 25
-      end_line: 26
+      line: 27
+      end_line: 28
     }
     notes: "Drawn-layer fixture in sky130A/own_test.py."
   }
@@ -12917,26 +12916,36 @@ rules {
   words: "Max area of capm (um^2)"
   figure: "N/A"
   unit: "N/A"
-  coverage: none
+  coverage: full
   decks { deck: "klayout_drc" coverage: none missing: "No check" }
   decks {
     deck: "magic_antenna"
     coverage: none
     missing: "This periphery-table reading identifies no antenna output for this rule."
   }
-  decks { deck: "own" coverage: none }
-  cases {
-    name: "unpublished_figure"
-    reason: no_figure
-    words: "Maximum capm area unchecked"
+  decks {
+    deck: "own"
+    coverage: full
+    outputs {
+      name: "capm.12"
+      file: "sky130A/sections/capacitors.drc"
+      line: 20
+      end_line: 21
+    }
+    notes: "The package reads Magic's pinned MiM generator: sky130A.tcl:1980-1991 bounds W and L to 30 um and cap_check:2795-2804 clamps both. Their product bounds area at 900 um2; the periphery row itself gives N/A."
   }
   needs {
     layers { name: "capm" layer: 89 datatype: 44 }
     device_classes: "sky130_fd_pr__cap_mim_m3_1"
     scope: "MiM on met3 in this variant; the quoted manual describes the met2 flow."
   }
-  reading { confidence: high followed_up: true }
-  interpretation: "The manual gives N/A for the met2 MiM flow. This reading translates met2 to met3, via2 to via3 and via to via2 for this variant, as the decks do. Manual N/A"
+  reading {
+    confidence: medium
+    confidence_because: "The periphery row gives N/A; 900 um2 is the package's reading of the pinned Magic generator's 30 um W and L bounds."
+    followed_up: true
+  }
+  fixtures: "sky130A/criteria_test.py::test_capm12_generator_area"
+  interpretation: "This variant's MiM uses capm on met3. The published row gives N/A, but the pinned Magic generator limits each dimension to 30 um (sky130A.tcl:1980-1991, 2795-2804); the package derives a 900 um2 maximum area."
   decks { deck: "guidelines" coverage: none }
 }
 rules {
@@ -26120,6 +26129,7 @@ rules {
     }
   }
   reading { confidence: high followed_up: true }
+  upstream_bugs: "sky-klayout-core-tap-width"
   decks { deck: "guidelines" coverage: none }
 }
 rules {
@@ -28899,8 +28909,8 @@ rules {
     outputs {
       name: "licon.c1"
       file: "sky130A/sections/magic_takeover.drc"
-      line: 42
-      end_line: 43
+      line: 44
+      end_line: 45
     }
     notes: "Core spacing is 0.130 um; the periphery licon.14 output uses 0.190 um."
   }
@@ -38877,8 +38887,8 @@ rules {
     outputs {
       name: "poly.3"
       file: "sky130A/sections/magic_takeover.drc"
-      line: 20
-      end_line: 21
+      line: 22
+      end_line: 23
     }
     outputs {
       name: "poly.9"
@@ -41452,33 +41462,35 @@ rules {
   source { file: "docs/rules/assumptions.rst" place: "line 49" }
   section: "rules"
   words: "min. p-well width to guarantee 90 % peak concentr.,um,0.33,MINPWWID"
-  coverage: none
+  figure: "0.33"
+  unit: "µm"
+  coverage: full
   decks {
     deck: "klayout_drc"
-    coverage: none
-    missing: "No implementation of this requirement was identified in the configured klayout_drc code."
+    coverage: full
+    outputs {
+      name: "nwell.2a"
+      file: "sky130A/libs.tech/klayout/drc/sky130A_mr.drc"
+      line: 319
+      end_line: 321
+    }
+    notes: "The published nwell.2a layout rule holds an implicit P-well between or inside N-well polygons to 1.270 um. The Table 3a process criterion is 0.330 um."
   }
   decks {
     deck: "magic_antenna"
     coverage: none
     missing: "No implementation of this requirement was identified in the configured magic_antenna code."
   }
-  decks {
-    deck: "own"
-    coverage: none
-    missing: "The own deck implements thirteen geometric gap predicates; none implements this requirement."
+  decks { deck: "own" coverage: none }
+  needs { layers { name: "nwell" layer: 64 datatype: 20 } }
+  reading {
+    confidence: medium
+    confidence_because: "Table 3a is a semiconductor process criterion; nwell.2a is the published layout rule for the same well gap at a larger figure."
+    followed_up: true
   }
-  cases {
-    name: "unchecked_scope"
-    reason: not_coded
-    words: "This is a geometric dimension, and no complete predicate at the quoted figure and scope was identified. The concentration, latchup or resistivity purpose does not make its dimensional requirement non-geometric."
-  }
-  needs {
-    layers { name: "diff" layer: 65 datatype: 20 }
-    layers { name: "nwell" layer: 64 datatype: 20 }
-    layers { name: "tap" layer: 65 datatype: 44 }
-  }
-  reading { confidence: high followed_up: true }
+  fixtures: "sky130A/criteria_test.py::test_minpwwid_stricter_nwell_spacing"
+  fixtures: "sky130A/criteria_test.py::test_minpwwid_surrounded_pwell"
+  interpretation: "P-well is the complement of drawn N-well. The PDK's nwell.2a checks both gaps and enclosed pockets at a stricter width."
   decks { deck: "guidelines" coverage: none }
 }
 rules {
@@ -41546,6 +41558,8 @@ rules {
   source { file: "docs/rules/assumptions.rst" place: "line 77" }
   section: "rules"
   words: "Min. diff/tap width for reproducible resistivity,um,0.12,MINFWR"
+  figure: "0.12"
+  unit: "µm"
   coverage: partial
   decks {
     deck: "klayout_drc"
@@ -41563,27 +41577,30 @@ rules {
       end_line: 423
     }
     outputs {
+      name: "difftap.1_b"
+      file: "sky130A/libs.tech/klayout/drc/sky130A_mr.drc"
+      line: 435
+      end_line: 437
+    }
+    outputs {
       name: "difftap.1_c"
       file: "sky130A/libs.tech/klayout/drc/sky130A_mr.drc"
       line: 442
       end_line: 442
     }
-    missing: "Raw DIFF minima are 0.14/0.15 um and periphery TAP is 0.15 um, stricter than 0.12 um. Core TAP coverage and all raw-device cases are not established."
+    missing: "KLayout sizes rectangular DIFF and periphery/crossing TAP at the published 0.140/0.150 um figures. Its .rectangles selection misses L-shaped DIFF straddling areaid.ce and the core part of nonrectangular crossing TAP; a wholly core TAP is also unsized."
   }
   decks {
     deck: "magic_antenna"
     coverage: none
     missing: "No implementation of this requirement was identified in the configured magic_antenna code."
   }
-  decks {
-    deck: "own"
-    coverage: none
-    missing: "The own deck implements thirteen geometric gap predicates; none implements this requirement."
-  }
+  decks { deck: "own" coverage: none }
   cases {
-    name: "unchecked_scope"
+    name: "core_tap"
     reason: not_coded
-    words: "Raw DIFF minima are 0.14/0.15 um and periphery TAP is 0.15 um, stricter than 0.12 um. Core TAP coverage and all raw-device cases are not established."
+    words: "KLayout misses TAP wholly inside areaid.ce, the core part of nonrectangular crossing TAP, and L-shaped DIFF straddling areaid.ce. errors.csv:difftap.c1 r432 publishes 0.140 um for core TAP; difftap.1 publishes 0.150 um for crossing shapes, above MINFWR's 0.120 um process criterion."
+    needs { layers { name: "areaid.ce" layer: 81 datatype: 2 } }
   }
   needs {
     any_of {
@@ -41591,8 +41608,17 @@ rules {
       layers { name: "tap" layer: 65 datatype: 44 }
     }
   }
-  reading { confidence: high followed_up: true }
+  reading {
+    confidence: medium
+    confidence_because: "The 0.120 um Table 3c process criterion differs from difftap.1's 0.150 um periphery and difftap.c1's 0.140 um core layout figures."
+    followed_up: true
+  }
+  upstream_bugs: "sky-klayout-core-tap-width"
   fixtures: "sky130A/deck_feol_test.py::test_difftap1"
+  fixtures: "sky130A/criteria_test.py::test_minfwr_core_tap_gap"
+  fixtures: "sky130A/criteria_test.py::test_minfwr_crossing_tap"
+  fixtures: "sky130A/criteria_test.py::test_minfwr_l_diff_gap"
+  interpretation: "Difftap.1 and difftap.c1 publish layout figures for raw DIFF and TAP. KLayout's rectangle selection leaves nonrectangular crossings and wholly core TAP unsized for general GDS; the drawable descriptor has no areaid.ce."
   decks { deck: "guidelines" coverage: none }
 }
 rules {
@@ -41600,7 +41626,9 @@ rules {
   source { file: "docs/rules/assumptions.rst" place: "line 78" }
   section: "rules"
   words: "Min. width to open a strip of tap between two diffs,um,0.34,SDM3"
-  coverage: none
+  figure: "0.34"
+  unit: "µm"
+  coverage: full
   decks {
     deck: "klayout_drc"
     coverage: none
@@ -41613,20 +41641,33 @@ rules {
   }
   decks {
     deck: "own"
-    coverage: none
-    missing: "The own deck implements thirteen geometric gap predicates; none implements this requirement."
-  }
-  cases {
-    name: "unchecked_scope"
-    reason: not_coded
-    words: "This is a geometric dimension, and no complete predicate at the quoted figure and scope was identified. The concentration, latchup or resistivity purpose does not make its dimensional requirement non-geometric."
+    coverage: full
+    outputs {
+      name: "difftap.5"
+      file: "sky130A/sections/magic_difftap.drc"
+      line: 17
+      end_line: 18
+    }
+    outputs {
+      name: "difftap.5"
+      file: "sky130A/sections/implants.drc"
+      line: 74
+      end_line: 75
+    }
+    notes: "Difftap.5 publishes 0.400 um for a TAP bounded by two DIFF shapes, above SDM3's 0.340 um. errors.csv:difftap.c5 r445 gives 0.380 um in core; periphery n/psd.1 and errors.csv:psd.1 r475-476 give 0.380 um PSDM width. Same-doped UHVI butts are included."
   }
   needs {
     layers { name: "diff" layer: 65 datatype: 20 }
-    layers { name: "nwell" layer: 64 datatype: 20 }
     layers { name: "tap" layer: 65 datatype: 44 }
   }
-  reading { confidence: high followed_up: true }
+  reading {
+    confidence: medium
+    confidence_because: "Table 3c gives a 0.340 um process criterion; difftap.5 gives the same drawn strip a 0.400 um layout figure."
+    followed_up: true
+  }
+  fixtures: "sky130A/criteria_test.py::test_sdm3_stricter_sandwiched_tap"
+  fixtures: "sky130A/own_magic_difftap_test.py::test_butt_width"
+  interpretation: "A strip opened between two diffusions is the sandwiched TAP bounded by both DIFF shapes; difftap.5 holds the narrower dimension to 0.400 um."
   decks { deck: "guidelines" coverage: none }
 }
 rules {
@@ -41664,7 +41705,9 @@ rules {
   source { file: "docs/rules/assumptions.rst" place: "line 103" }
   section: "rules"
   words: "Minimum n+ or p+ - nwell spacing to prevent latch-up,um,0.23,NPNWLU"
-  coverage: none
+  figure: "0.23"
+  unit: "µm"
+  coverage: partial
   decks {
     deck: "klayout_drc"
     coverage: none
@@ -41677,13 +41720,49 @@ rules {
   }
   decks {
     deck: "own"
-    coverage: none
-    missing: "The own deck implements thirteen geometric gap predicates; none implements this requirement."
+    coverage: partial
+    outputs {
+      name: "difftap.8"
+      file: "sky130A/sections/magic_difftap.drc"
+      line: 32
+      end_line: 33
+    }
+    outputs {
+      name: "difftap.9"
+      file: "sky130A/sections/magic_takeover.drc"
+      line: 11
+      end_line: 12
+    }
+    outputs {
+      name: "difftap.10"
+      file: "sky130A/sections/magic_takeover.drc"
+      line: 13
+      end_line: 14
+    }
+    outputs {
+      name: "difftap.11"
+      file: "sky130A/sections/magic_takeover.drc"
+      line: 15
+      end_line: 16
+    }
+    outputs {
+      name: "n/psd.9"
+      file: "sky130A/sections/implants.drc"
+      line: 62
+      end_line: 63
+    }
+    notes: "Table 3e gives 0.230 um as a process criterion. Published layout rules govern each pair: difftap.8 P+ DIFF enclosure 0.180 um, difftap.9 N+ DIFF spacing 0.340 um, difftap.10 N+ TAP enclosure 0.180 um, and difftap.11 P+ TAP spacing 0.130 um. errors.csv:difftap.c8/c10/c13 gives core figures 0.150/0.150/0.320 um. Difftap.8/9/10/11 and hvdifftap.19 exempt UHVI."
   }
   cases {
-    name: "unchecked_scope"
-    reason: not_coded
-    words: "This is a geometric dimension, and no complete predicate at the quoted figure and scope was identified. The concentration, latchup or resistivity purpose does not make its dimensional requirement non-geometric."
+    name: "periphery_figures_govern"
+    reason: published_layout_rule
+    words: "The 0.230 um Table 3e process criterion is governed outside UHVI by published layout outputs difftap.8, difftap.9, difftap.10 and difftap.11 for the four active/N-well pairs. Their differing figures must not be replaced by 0.230 um."
+  }
+  cases {
+    name: "uhvi_exemption"
+    reason: explicit_exemption
+    words: "The published difftap.8, difftap.9, difftap.10, difftap.11 and hvdifftap.19 rules expressly exempt their active/N-well pairs inside UHVI. No published layout figure applies there; the Table 3e criterion is a process assumption, not an independent UHVI layout limit."
+    needs { layers { name: "uhvi" layer: 74 datatype: 22 } }
   }
   needs {
     layers { name: "nwell" layer: 64 datatype: 20 }
@@ -41692,7 +41771,15 @@ rules {
       layers { name: "tap" layer: 65 datatype: 44 }
     }
   }
-  reading { confidence: high followed_up: true }
+  reading {
+    confidence: medium
+    confidence_because: "Table 3e is headed Semiconductor Criteria; the periphery table gives every candidate pair its own layout figure and scope, some below 0.230 um."
+    followed_up: true
+  }
+  fixtures: "sky130A/criteria_test.py::test_npnwlu_periphery_p_tap"
+  fixtures: "sky130A/criteria_test.py::test_npnwlu_touch"
+  fixtures: "sky130A/criteria_test.py::test_npnwlu_uhvi_exemptions"
+  interpretation: "A same-type tap is the latch-up guard, not a parasitic emitter. N+ DIFF uses the stricter difftap.9 figure; P+ DIFF and both tap pairs use their published layout figures. No fifth doped-active/N-well pair is drawn."
   decks { deck: "guidelines" coverage: none }
 }
 rules {
@@ -41700,7 +41787,9 @@ rules {
   source { file: "docs/rules/assumptions.rst" place: "line 104" }
   section: "rules"
   words: "Min n-well enclos. of tap to ensure bkdwn N-w/P-w before N+/P-w (ESD),um,0.04,XNWESD"
-  coverage: none
+  figure: "0.04"
+  unit: "µm"
+  coverage: partial
   decks {
     deck: "klayout_drc"
     coverage: none
@@ -41713,19 +41802,33 @@ rules {
   }
   decks {
     deck: "own"
-    coverage: none
-    missing: "The own deck implements thirteen geometric gap predicates; none implements this requirement."
+    coverage: partial
+    outputs {
+      name: "difftap.10"
+      file: "sky130A/sections/magic_takeover.drc"
+      line: 13
+      end_line: 14
+    }
+    notes: "Table 3e's XNWESD process criterion is 0.040 um. Difftap.10 publishes 0.180 um N-well enclosure for N+ TAP outside UHVI; errors.csv:r442 names NTAP_nonESD_nonuhvi and r447 gives 0.150 um in core. P+ TAP overlapping N-well breaks difftap.11 outside UHVI and n/psd.9 where implant typing applies."
   }
   cases {
-    name: "unchecked_scope"
-    reason: not_coded
-    words: "This is a geometric dimension, and no complete predicate at the quoted figure and scope was identified. The concentration, latchup or resistivity purpose does not make its dimensional requirement non-geometric."
+    name: "uhvi_exemption"
+    reason: explicit_exemption
+    words: "Difftap.10 and hvdifftap.19 expressly exempt UHVI. Their published N+ TAP layout figures do not apply there; Table 3e's 0.040 um XNWESD process assumption does not supply an independent UHVI layout rule."
+    needs { layers { name: "uhvi" layer: 74 datatype: 22 } }
   }
   needs {
     layers { name: "nwell" layer: 64 datatype: 20 }
     layers { name: "tap" layer: 65 datatype: 44 }
   }
-  reading { confidence: high followed_up: true }
+  reading {
+    confidence: medium
+    confidence_because: "Difftap.10 and its core error split specify the N+ TAP layout figures and UHVI exemption; Table 3e supplies a different process criterion."
+    followed_up: true
+  }
+  fixtures: "sky130A/criteria_test.py::test_xnwesd_stricter_n_tap_enclosure"
+  fixtures: "sky130A/criteria_test.py::test_xnwesd_uhvi_boundary"
+  interpretation: "N-well enclosure applies to its N+ TAP. The published difftap.10 layout rule is stronger outside UHVI and explicitly exempts UHVI."
   decks { deck: "guidelines" coverage: none }
 }
 rules {
@@ -41733,7 +41836,9 @@ rules {
   source { file: "docs/rules/assumptions.rst" place: "line 105" }
   section: "rules"
   words: "Max. overlap of n-well by p+ tap,um,0.06,XNWPTS"
-  coverage: none
+  figure: "0.06"
+  unit: "µm"
+  coverage: partial
   decks {
     deck: "klayout_drc"
     coverage: none
@@ -41746,20 +41851,45 @@ rules {
   }
   decks {
     deck: "own"
-    coverage: none
-    missing: "The own deck implements thirteen geometric gap predicates; none implements this requirement."
+    coverage: partial
+    outputs {
+      name: "difftap.11"
+      file: "sky130A/sections/magic_takeover.drc"
+      line: 17
+      end_line: 18
+    }
+    outputs {
+      name: "n/psd.9"
+      file: "sky130A/sections/implants.drc"
+      line: 62
+      end_line: 63
+    }
+    notes: "Table 3e's XNWPTS process criterion gives 0.060 um maximum overlap. Published difftap.11 instead requires 0.130 um P+ TAP separation from N-well, including touching and overlap, outside UHVI. n/psd.9 also catches a crossing TAP where implant typing applies."
   }
   cases {
-    name: "unchecked_scope"
-    reason: not_coded
-    words: "This is a geometric dimension, and no complete predicate at the quoted figure and scope was identified. The concentration, latchup or resistivity purpose does not make its dimensional requirement non-geometric."
+    name: "implant_exempt_scope"
+    reason: explicit_exemption
+    words: "n/psd.9 expressly exempts areaid.zr; difftap.11 still checks P+ TAP/N-well overlap there outside UHVI. Where areaid.zr and UHVI coincide, both published checks are exempt, and the 0.060 um process assumption is no independent layout rule."
+    needs { layers { name: "areaid.zr" layer: 81 datatype: 18 } }
+  }
+  cases {
+    name: "uhvi_exemption"
+    reason: explicit_exemption
+    words: "Difftap.11 expressly exempts UHVI, where n/psd.9 may still require implant typing but sets no P+ TAP/N-well overlap figure. The process assumption does not override that published exemption."
+    needs { layers { name: "uhvi" layer: 74 datatype: 22 } }
   }
   needs {
-    layers { name: "diff" layer: 65 datatype: 20 }
     layers { name: "nwell" layer: 64 datatype: 20 }
     layers { name: "tap" layer: 65 datatype: 44 }
+    layers { name: "psdm" layer: 94 datatype: 20 }
   }
-  reading { confidence: high followed_up: true }
+  reading {
+    confidence: medium
+    confidence_because: "Difftap.11 gives the P+ TAP/N-well pair a 0.130 um spacing figure, while Table 3e gives a 0.060 um maximum-overlap process criterion."
+    followed_up: true
+  }
+  fixtures: "sky130A/criteria_test.py::test_xnwpts_implant_coverage"
+  interpretation: "P+ TAP means TAP carrying PSDM. Difftap.11 governs its separated, touching and overlapping N-well pair outside UHVI. n/psd.9 independently types implants; areaid.zr and named-cell exemptions from that typing do not waive difftap.11. Within UHVI the pair has no published geometric figure."
   decks { deck: "guidelines" coverage: none }
 }
 rules {
@@ -53109,7 +53239,7 @@ rules {
   source { file: "docs/rules/assumptions.rst" place: "punchthrough line 92" }
   section: "criteria"
   words: "Minimum spacing for 3.3V punchthrough (1.8V devices): p+ in nwell to pwell,um,0.05,PPTS"
-  coverage: full
+  coverage: partial
   decks {
     deck: "klayout_drc"
     coverage: none
@@ -53122,15 +53252,20 @@ rules {
   }
   decks {
     deck: "own"
-    coverage: full
+    coverage: partial
     outputs {
-      name: "criteria.PPTS"
-      file: "sky130A/sections/magic_criteria.drc"
-      line: 6
-      end_line: 7
+      name: "difftap.8"
+      file: "sky130A/sections/magic_difftap.drc"
+      line: 32
+      end_line: 33
     }
-    notes: "The 1.8 V P+ diffusion margin is measured against the drawn N-well edge; P-well is implicit outside that edge."
-    notes: "Boundary and marker fixtures in own_magic_criteria_test.py."
+    notes: "Table 3c gives a 0.050 um process assumption for this pair; the published difftap.8 layout rule requires 0.180 um N-well enclosure of P+ DIFF outside UHVI. The pinned Magic technology has no PPTS declaration."
+  }
+  cases {
+    name: "uhvi_exemption"
+    reason: explicit_exemption
+    words: "The published difftap.8 rule at p026-difftap_dotdash.csv:11 expressly exempts P+ DIFF/N-well enclosure inside UHVI. Table 3c's PPTS is a process assumption and supplies no independent UHVI layout figure."
+    needs { layers { name: "uhvi" layer: 74 datatype: 22 } }
   }
   needs {
     layers { name: "diff" layer: 65 datatype: 20 }
@@ -53138,7 +53273,9 @@ rules {
     layers { name: "pwell" layer: 64 datatype: 13 }
   }
   reading { confidence: high followed_up: true }
-  interpretation: "The 1.8 V P+ diffusion margin is measured against the drawn N-well edge; P-well is implicit outside that edge."
+  fixtures: "sky130A/own_magic_criteria_test.py::test_pplus_uses_difftap8_once"
+  fixtures: "sky130A/own_magic_criteria_test.py::test_ppts_uhvi_exemption"
+  interpretation: "P-well is implicit outside N-well. Difftap.8's published figure holds this geometric pair outside UHVI; the rule expressly exempts UHVI. Duplicate criteria.PPTS output is retired."
   decks { deck: "guidelines" coverage: none }
 }
 rules {

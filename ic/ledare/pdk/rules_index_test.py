@@ -82,6 +82,57 @@ class IndexTest(unittest.TestCase):
             "Re-answer ulvt-.1 for the new diode class",
         )
 
+    def test_xnwpts_areaid_zr_absence_reopens(self) -> None:
+        if sys.argv[1] != "sky130A":
+            self.skipTest("SKY130 areaid.zr case only")
+        index, ledger, descriptor, steps, listing, root = _inputs()
+        key = "docs/rules/assumptions.rst:line 105"
+        source = next(rule for rule in ledger.rules if rule.key == key)
+        case = next(
+            item for item in source.cases if item.name == "implant_exempt_scope"
+        )
+        self.assertEqual(case.needs.layers[0].name, "areaid.zr")
+        row = next(
+            row.ledger_case
+            for row in index.rules
+            if row.WhichOneof("answer") == "ledger_case"
+            and row.ledger_case.key == key
+            and row.ledger_case.name == case.name
+        )
+        self.assertEqual(row.whole.WhichOneof("answer"), "absent")
+        layer = descriptor.layout.layers.add()
+        layer.name = "areaid.zr"
+        layer.gds.layer = 81
+        layer.gds.datatype = 18
+        with self.assertRaisesRegex(ValueError, "absent layer is drawable"):
+            rules_index.validate(index, ledger, descriptor, steps, listing, root)
+
+    def test_ppts_uhvi_absence_reopens(self) -> None:
+        if sys.argv[1] != "sky130A":
+            self.skipTest("SKY130 PPTS case only")
+        index, ledger, descriptor, steps, listing, root = _inputs()
+        key = "docs/rules/assumptions.rst:punchthrough line 92"
+        source = next(rule for rule in ledger.rules if rule.key == key)
+        self.assertEqual(source.coverage, drc.partial)
+        own = next(deck for deck in source.decks if deck.deck == "own")
+        self.assertEqual(own.coverage, drc.partial)
+        case = next(item for item in source.cases if item.name == "uhvi_exemption")
+        self.assertEqual(case.needs.layers[0].name, "uhvi")
+        row = next(
+            row.ledger_case
+            for row in index.rules
+            if row.WhichOneof("answer") == "ledger_case"
+            and row.ledger_case.key == key
+            and row.ledger_case.name == case.name
+        )
+        self.assertEqual(row.whole.WhichOneof("answer"), "absent")
+        layer = descriptor.layout.layers.add()
+        layer.name = "uhvi"
+        layer.gds.layer = 74
+        layer.gds.datatype = 22
+        with self.assertRaisesRegex(ValueError, "absent layer is drawable"):
+            rules_index.validate(index, ledger, descriptor, steps, listing, root)
+
     def test_missing_case_fails(self) -> None:
         index, ledger, descriptor, steps, listing, root = _inputs()
         position = next(

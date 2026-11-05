@@ -14,6 +14,8 @@ n_plus_tap.interacting(nwell).not_inside(nwell.sized(-0.180)).not_interacting(uh
   "difftap.10", "difftap.10, the package's coding: N-well enclosure of N+ tap < 0.180 um outside UHVI")
 p_plus_tap.separation(nwell, 0.130, euclidian).not_interacting(uhvi).output(
   "difftap.11", "difftap.11, the package's coding: P+ tap to N-well < 0.130 um outside UHVI")
+(p_plus_tap & nwell).not_interacting(uhvi).output(
+  "difftap.11", "difftap.11, the package's coding: P+ tap overlaps N-well outside UHVI")
 
 # poly.3: the resistor identification purpose is the body to size.
 # A poly contact head outside that purpose is not part of its width.

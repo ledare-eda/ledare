@@ -2184,3 +2184,19 @@ bugs {
   status: not_reported
   deck_outputs: "licon.1"
 }
+bugs {
+  id: "sky-klayout-core-tap-width"
+  pdk: "sky130A"
+  deck: "sky130A_mr.drc"
+  files {
+    path: "sky130A/libs.tech/klayout/drc/sky130A_mr.drc"
+    sha256: "caf4a6b08cb12f78d6bb2d120737424c786b3bae8d6489234b9b269e91107bfc"
+  }
+  rule: "difftap.1 and difftap.c1"
+  rule_text: "difftap.1: 0.150 um DIFF/TAP width; errors.csv r432: 0.140 um core TAP width"
+  finding: "KLayout sizes crossing DIFF/TAP only after .rectangles, then selects DIFF with outside/inside areaid.ce. An L-shaped DIFF straddling areaid.ce and the core part of a nonrectangular crossing TAP escape those paths. A contacted TAP spur wholly inside areaid.ce at 0.135 um also has no KLayout output despite errors.csv r432's 0.140 um core minimum. The rectangular crossing TAP does fire difftap.1_b at 0.145 um and meets it at 0.150 um."
+  code_location: "sky130A_mr.drc:402-443, .rectangles, outside/inside, tap_cross_areaid_ce and tap.not(areaid_ce)"
+  confidence: reproduced
+  reproducer: "//ic/drc/sky130A:criteria_test --test_arg=CriteriaTest.test_minfwr_core_tap_gap"
+  status: not_reported
+}

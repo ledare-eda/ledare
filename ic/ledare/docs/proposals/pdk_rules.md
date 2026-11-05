@@ -14,7 +14,7 @@ fails on one that names none. Sorting the unchecked rows raised them from
 
 | PDK | Waiting entries here | Named steps: entries |
 |---|---:|---|
-| sky130A | 57 | D9 8; D10 15; G4 1; G22 1; G27 30 |
+| sky130A | 49 | D10 15; G4 1; G22 1; G27 30 |
 | gf180mcuD | 145 | G2 6; G3 7; G4 5; G5 37; G6 11; G7 2; G9 1; G10 2; G11 1; G12 3; G13 18; G15 5; G16 5; G17 3; G18 3; G19 3; G20 6; G21 9; G26 2; G27 12; G28 6 |
 
 Three sky130A and eleven gf180mcuD outcomes still say "Not yet" without
@@ -1372,11 +1372,12 @@ what can't be checked. The rest are this proposal's: those that need what
 a GDS doesn't carry, which now name a step here, and those that a check of
 Ledare's holds already, which now name it.
 
-Six sky130A rows and thirteen gf180mcuD rows are still answered
-unchecked: what nothing can show, with why, and ten gf180mcuD rows of work
-in flight. Two of the rows below add to the outcomes that say "Not yet"
-without a step, DMF.4's and DFM.10's, under the ledger's prose keys, as
-the inventory's rows of the same rules do.
+Seven sky130A rows and 28 gf180mcuD rows are still answered
+`unchecked` in the index, with their reasons. The indices also have
+44 sky130A and 62 gf180mcuD `not_yet` answers. Two of the rows
+below add to the outcomes that say "Not yet" without a step,
+DMF.4's and DFM.10's, under the ledger's prose keys, as the
+inventory's rows of the same rules do.
 
 **A step here**, 28 sky130A rows and 49 gf180mcuD rows:
 

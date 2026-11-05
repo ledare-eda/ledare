@@ -200,10 +200,14 @@ steps {
 }
 steps {
   id: "D9"
-  work: "Package checks for the remaining geometric cases that Ledare draws and that no other step names: SKY130's criteria MINPWWID, MINFWR, SDM3, NPNWLU, XNWESD and XNWPTS and capm.12; GF180MCU's compound and topological cases of DF.6, PL.4, NP.3a, NP.3c, NP.5d, PP.3a, PP.3c, PP.5d, HRES.5, HRES.9, MSLOT.1 and 14.6.1's slots, and 3.3's notches"
+  work: "Package checks for the remaining geometric cases that Ledare draws and that no other step names: SKY130's criteria MINPWWID, MINFWR, SDM3, NPNWLU, XNWESD and XNWPTS and capm.12; GF180MCU's compound and topological cases of DF.6, PL.4, NP.3a, NP.3c, NP.5d, PP.3a, PP.3c, PP.5d, HRES.5, HRES.9, PRES.9a and HRES.12a, MSLOT.1 and 14.6.1's slots, and 3.3's notches. The SKY130 drawable part follows published periphery figures for geometric pairs in Tables 3a, 3c and 3e. The package reads the pinned Magic MiM generator's 30 um W and L limits as a 900 um2 capm.12 area bound. The die-ring, areaid.ce, areaid.zr and UHVI contexts are outside Ledare's drawing."
   owner: "ic/drc"
-  check_built: false
+  check_built: true
   built_parts { work: "gf180mcuD's geometric cases and fixtures" mr: "!392" }
+  built_parts {
+    work: "sky130A's geometric criteria, capm.12 and difftap.11's overlap"
+    mr: "!393"
+  }
 }
 steps {
   id: "D10"

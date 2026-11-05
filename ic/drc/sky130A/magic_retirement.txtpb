@@ -171,6 +171,9 @@ checks {
       line: 408
     }
   }
+  held_by {
+    reason: "KLayout checks rectangular crossings, but misses L-shaped DIFF straddling areaid.ce and nonrectangular core TAP segments; wholly core TAP also escapes. See sky-klayout-core-tap-width."
+  }
 }
 checks {
   line: 4218
@@ -386,6 +389,13 @@ checks {
       line: 15
     }
   }
+  held_by {
+    own {
+      name: "difftap.11"
+      file: "sky130A/sections/magic_takeover.drc"
+      line: 17
+    }
+  }
 }
 checks {
   line: 4248
@@ -396,6 +406,13 @@ checks {
       name: "difftap.11"
       file: "sky130A/sections/magic_takeover.drc"
       line: 15
+    }
+  }
+  held_by {
+    own {
+      name: "difftap.11"
+      file: "sky130A/sections/magic_takeover.drc"
+      line: 17
     }
   }
 }
@@ -1284,7 +1301,7 @@ checks {
     own {
       name: "licon.14"
       file: "sky130A/sections/magic_takeover.drc"
-      line: 40
+      line: 42
     }
   }
 }
@@ -2496,7 +2513,7 @@ checks {
   declaration: "width mrp1 330 \"mrp1 resistor width < %d (poly.3)\""
   message: "mrp1 resistor width < %d (poly.3)"
   held_by {
-    own { name: "poly.3" file: "sky130A/sections/magic_takeover.drc" line: 20 }
+    own { name: "poly.3" file: "sky130A/sections/magic_takeover.drc" line: 22 }
   }
 }
 checks {
@@ -2672,7 +2689,7 @@ checks {
   declaration: "rect_only *mimcap \"MiM cap must be rectangular (capm.7)"
   message: "MiM cap must be rectangular (capm.7)"
   held_by {
-    own { name: "capm.7" file: "sky130A/sections/magic_takeover.drc" line: 25 }
+    own { name: "capm.7" file: "sky130A/sections/magic_takeover.drc" line: 27 }
   }
 }
 checks {
