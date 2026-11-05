@@ -170,9 +170,11 @@ class Row:
     active: Rect
     # "nmos", "pmos", "ptap" or "ntap".
     kind: str
-    # For tap rows: the net, and the rail on "m1" that straps can reach.
+    # For tap rows: the net, the rail on "m1" that straps can reach, and
+    # how many rows of contacts the tap holds (`tap_row`).
     net: str = ""
     rail: Rect | None = None
+    contact_rows: int = 1
     # Fingers drawn per device.
     fingers: dict[str, int] = field(default_factory=dict)
     # The dummy fingers drawn at its ends, each end's as a MOSFET of their
@@ -983,26 +985,59 @@ def _head(
 
 
 def tap_row(
-    tech: Tech, kind: str, net: str, x0: int, x1: int, rail_width: int = 0
+    tech: Tech,
+    kind: str,
+    net: str,
+    x0: int,
+    x1: int,
+    rail_width: int = 0,
+    contact_rows: int = 1,
 ) -> Row:
-    """A tap from x0 to x1, from y = 0, with contacts along it and a rail
-    on the conductors up to "m1": `rail_width` tall, about the tap's
-    middle, where it states one (at least the least that it draws, an even
-    number of grid steps, as a wire that continues it is centred on the
-    rail's middle), else the least that holds a via's pad either way."""
-    contact = tech.cut("contact").size_nm
+    """A tap from x0 to x1, from y = 0, with `contact_rows` rows of
+    contacts along it and a rail on the conductors up to "m1": `rail_width`
+    tall, about the tap's middle, where it states one (at least the least
+    that it draws, an even number of grid steps, as a wire that continues
+    it is centred on the rail's middle), else the least that holds its
+    contacts and a via's pad either way. The contacts keep their space,
+    and their array space both ways where the PDK has an array rule
+    (GF180MCU's CO.2b) and the rows and the columns at that space are both
+    as many as it counts; where the rows are that many and the columns are
+    only at the contacts' space, the columns are one fewer, at that space,
+    no array. The tap is as tall as holds the rows so spaced and its
+    enclosure of them, or its least width where that is more."""
+    if contact_rows < 1:
+        raise MosError(
+            f"tap {net}: {contact_rows} rows of contacts; a tap has one or more"
+        )
+    cut = tech.cut("contact")
+    contact = cut.size_nm
     enclosure = tech.enclosure("tap", "contact")
-    height = tech.snap_up(max(tech.width("tap"), contact + 2 * enclosure.sides))
+    space = cut.space_nm
+    inner_x0, inner_x1 = x0 + enclosure.ends, x1 - enclosure.ends
+    if (
+        cut.array_space_nm
+        and contact_rows >= cut.array_cuts
+        and primitives.cut_count(tech, "contact", inner_x1 - inner_x0) >= cut.array_cuts
+    ):
+        pitch = contact + cut.array_space_nm
+        if (inner_x1 - inner_x0 + cut.array_space_nm) // pitch >= cut.array_cuts:
+            space = cut.array_space_nm
+        else:
+            # Room for an array's columns at the contacts' space alone: as
+            # many as stay short of one, as many contacts as the array's
+            # space would draw, in a tap less tall.
+            columns = cut.array_cuts - 1
+            wide = columns * contact + (columns - 1) * space
+            inner_x0 = tech.snap_down((inner_x0 + inner_x1 - wide) // 2)
+            inner_x1 = inner_x0 + wide
+    span = contact_rows * contact + (contact_rows - 1) * space
+    height = tech.snap_up(max(tech.width("tap"), span + 2 * enclosure.sides))
     tap = Rect(x0, 0, x1, height)
-    inner = Rect(x0 + enclosure.ends, 0, x1 - enclosure.ends, height)
     region = Rect(
-        inner.x0, (height - contact) // 2, inner.x1, (height - contact) // 2 + contact
-    )
-    region = Rect(
-        tech.snap_down(region.x0),
-        tech.snap_down(region.y0),
-        tech.snap_down(region.x1),
-        tech.snap_down(region.y0) + contact,
+        tech.snap_down(inner_x0),
+        tech.snap_down((height - span) // 2),
+        tech.snap_down(inner_x1),
+        tech.snap_down((height - span) // 2) + span,
     )
     contacts = primitives.cuts(tech, "contact", region, net)
     d = dimensions(tech, tech.width("poly"))
@@ -1032,8 +1067,8 @@ def tap_row(
         if rail_width < rail.height or rail_width % (2 * tech.grid):
             raise MosError(
                 f"tap {net}: a rail_width of {rail_width} nm; a rail is at least "
-                f"{rail.height} nm tall, the least that holds a via's pad either "
-                f"way, and an even number of {tech.name}'s {tech.grid} nm grid "
+                f"{rail.height} nm tall, the least that holds its contacts and a "
+                f"via's pad either way, and an even number of {tech.name}'s {tech.grid} nm grid "
                 "steps, as a wire that continues it is centred on its middle"
             )
         below = tech.snap_down((rail_width - rail.height) // 2)
@@ -1051,6 +1086,7 @@ def tap_row(
         kind=kind,
         net=net,
         rail=rail,
+        contact_rows=contact_rows,
     )
 
 
@@ -1059,11 +1095,11 @@ def _strip_cuts(
 ) -> list[Shape]:
     """A tap's `shapes` with as many cuts between each two of its strap
     layers as fit along the strips that run from end to end of it, in the
-    row of the cuts that its contacts' strap stack put there, where more
-    fit than that stack's: SKY130's x.18, redundant cuts, "recommended at
-    any IP level", which a strap over one contact, as a short tap has,
-    would leave a single mcon. Where no more fit, the stack's stay as they
-    are."""
+    rows of the cuts that its contacts' strap stack put there, where more
+    fit than that stack's, all its rows counted: SKY130's x.18, redundant
+    cuts, "recommended at any IP level", which a strap over one contact,
+    as a short tap has, would leave a single mcon. Where no more fit, the
+    stack's stay as they are."""
     for lower, upper in zip(straps, straps[1:]):
         cut = tech.cut_between(lower, upper).name
         cuts = [s for s in shapes if s.layer == cut]
@@ -1077,9 +1113,8 @@ def _strip_cuts(
             tech.snap_down(min(low.x1, high.x1) - ends),
             row.y1,
         )
-        if primitives.cut_count(tech, cut, region.width) <= len(cuts):
+        filled = primitives.cuts(tech, cut, region, net)
+        if len(filled) <= len(cuts):
             continue
-        shapes = [s for s in shapes if s.layer != cut] + primitives.cuts(
-            tech, cut, region, net
-        )
+        shapes = [s for s in shapes if s.layer != cut] + filled
     return shapes

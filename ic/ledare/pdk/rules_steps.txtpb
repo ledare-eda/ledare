@@ -132,9 +132,13 @@ steps {
 }
 steps {
   id: "G17"
-  work: "More tap contacts than LU.7's 3 %: `tap(..., contact_rows=n)` (framework_feedback.md, \"A tap row draws one row of contacts\")"
+  work: "More tap contacts than LU.7's 3 %: `tap(..., contact_rows=n)` (decisions/rows.md, \"A tap row draws as many rows of contacts as it states, ...\")"
   owner: "ic/ledare"
-  check_built: false
+  check_built: true
+  built_parts {
+    work: "`tap(..., contact_rows=n)`, taps of as many rows of contacts as they state"
+    mr: "!415"
+  }
 }
 steps {
   id: "G18"

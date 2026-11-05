@@ -156,11 +156,14 @@ def _block(
 class _Rows:
     """A block to place as a picture of rows (`testing.rows_of`), with
     `dummies` at the ends of some rows, each the index of a row of the
-    picture and its dummies (`Transistors.dummies`)."""
+    picture and its dummies (`Transistors.dummies`), and `contact_rows` in
+    some taps, each the index of a tap row and its rows of contacts
+    (`Taps.contact_rows`)."""
 
     block: Block
     picture: str
     dummies: tuple[tuple[int, int], ...] = ()
+    contact_rows: tuple[tuple[int, int], ...] = ()
 
 
 def _declared(rows: _Rows) -> list[CellRow]:
@@ -168,15 +171,19 @@ def _declared(rows: _Rows) -> list[CellRow]:
     them: each row of transistors turned the other way from the one above
     it, the first with its sources and drains up, so that neighbouring
     rows face each other both ways, gates to gates and sources and drains
-    to sources and drains; with the dummies that `rows` states."""
+    to sources and drains; with the dummies and the taps' rows of contacts
+    that `rows` states."""
     found = list(testing.rows_of(rows.picture))
     dummies = dict(rows.dummies)
+    contact_rows = dict(rows.contact_rows)
     turned = 0
     for k, row in enumerate(found):
         if isinstance(row, Transistors):
             sd = "up" if turned % 2 == 0 else "down"
             found[k] = dataclasses.replace(row, sd=sd, dummies=dummies.get(k, 0))
             turned += 1
+        elif k in contact_rows:
+            found[k] = dataclasses.replace(row, contact_rows=contact_rows[k])
     return found
 
 
@@ -545,6 +552,41 @@ def _dummies_one_finger_pair(t: _Kind) -> _Rows:
     return _Rows(block, picture, dummies=((1, 1),))
 
 
+def _contact_rows(t: _Kind) -> _Rows:
+    """Taps of one to four rows of contacts, each between rows of four
+    fingers 1 um wide, so that four rows on a tap of as many columns keep
+    the array's space where the PDK has that rule (GF180MCU's CO.2b)."""
+    devices = {
+        f"M{k}": (t(1000, fingers=4), f"d{k}", f"g{k}", t.bulk, t.bulk)
+        for k in range(1, 4)
+    }
+    b = t.bulk
+    picture = f"tap {b}\nM1\ntap {b}\nM2\ntap {b}\nM3\ntap {b}"
+    block = _block(f"contact_rows_{t.name}", devices)
+    return _Rows(block, picture, contact_rows=((2, 2), (4, 3), (6, 4)))
+
+
+def _short_contact_rows(t: _Kind) -> _Rows:
+    """Taps of two and three rows of contacts too short for an array of
+    them, beside a transistor of one finger, its heads facing the lower:
+    their neighbours keep the layers' rules alone (`stacking`)."""
+    devices = {"M1": (t(1000), "d1", "g1", t.bulk, t.bulk)}
+    b = t.bulk
+    block = _block(f"short_contact_rows_{t.name}", devices)
+    return _Rows(block, f"tap {b}\nM1\ntap {b}", contact_rows=((0, 2), (2, 3)))
+
+
+def _narrow_array_contact_rows(t: _Kind) -> _Rows:
+    """Taps of four rows of contacts about 1.8 um long, beside a gate
+    0.92 um long: on gf180mcuD four columns fit there at the contacts'
+    space and three at CO.2b's array space, so the rows draw three at the
+    contacts' space, no array (`mos.tap_row`)."""
+    devices = {"M1": (t(1000, length=920), "d1", "g1", t.bulk, t.bulk)}
+    b = t.bulk
+    block = _block(f"narrow_array_contact_rows_{t.name}", devices)
+    return _Rows(block, f"tap {b}\nM1\ntap {b}", contact_rows=((0, 4), (2, 4)))
+
+
 # --- Cases of both polarities ----------------------------------------------
 
 
@@ -880,6 +922,9 @@ _ONE: dict[str, Callable[[_Kind], _Rows]] = {
     "dummies_unmirrored": _dummies_unmirrored,
     "dummies_one_finger": _dummies_one_finger,
     "dummies_one_finger_pair": _dummies_one_finger_pair,
+    "contact_rows": _contact_rows,
+    "short_contact_rows": _short_contact_rows,
+    "narrow_array_contact_rows": _narrow_array_contact_rows,
 }
 _BOTH: dict[str, Callable[[_Kind, _Kind], _Rows]] = {
     "stack": _stack,
@@ -1115,6 +1160,21 @@ class RowsCheckTest(unittest.TestCase):
             "dummies_one_finger_p",
             "dummies_one_finger_pair_n",
             "dummies_one_finger_pair_p",
+        )
+
+    def test_taps_of_rows_of_contacts(self) -> None:
+        """Taps of two, three and four rows of contacts, four on a tap of as
+        many columns, which GF180MCU's CO.2b spaces as an array, taps of
+        two and three rows too short for an array, beside a transistor's
+        heads and its sources and drains, and taps of four rows with room
+        for an array's columns at the contacts' space alone."""
+        self._passes(
+            "contact_rows_n",
+            "contact_rows_p",
+            "short_contact_rows_n",
+            "short_contact_rows_p",
+            "narrow_array_contact_rows_n",
+            "narrow_array_contact_rows_p",
         )
 
     def test_mixed_widths_and_lengths(self) -> None:

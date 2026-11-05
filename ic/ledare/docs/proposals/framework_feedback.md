@@ -574,16 +574,6 @@ history.
   room that the rest needs. *Proposal:* for the room alone, the choices of
   every shape that its extent could stand over a gate, found without the
   differences; and the shares' rows made again on the freed rows.
-- **A tap row draws one row of contacts** (!301). GF180MCU's LU.7 holds a
-  region's tap contacts against its channels' area, which grows with a
-  row's width as well as its length, where a tap's contacts grow with its
-  length alone: the Miller OTA's second stage, M7's two rows of 72 µm²
-  each, needed a third well tap row, a band in its picture with a landing
-  of `vdd`'s strap, which re-pinned its framework test, and 1.07 µm of
-  height, where a second row of contacts in the taps above and below
-  would have taken about 0.94 µm and no edit of the picture. *Proposal:*
-  `tap(..., contact_rows=n)`, n rows of contacts in one tap row, which
-  `rail_width` and the tap distance read as one.
 - **A strap stack's cuts are drawn before its straps take their extents**
   (!303). `_strap_stack` (mos.py) puts the cuts between two strap layers
   in the pad over the contacts below, and `tap_row` then runs each strap

@@ -3,12 +3,16 @@
 from __future__ import annotations
 
 import dataclasses
+import itertools
 import math
 import unittest
 from unittest import mock
 
+from ic.ledare.layout import mos
+from ic.ledare.layout.cell import Shape
+from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.rows import native, testing
-from ic.ledare.layout.rows.declarations import RowsError, Transistors, row, tap
+from ic.ledare.layout.rows.declarations import RowsError, Sd, Transistors, row, tap
 from ic.ledare.layout.signoff import taps as distance
 
 
@@ -370,8 +374,199 @@ class RailWidthTest(unittest.TestCase):
             (900, False, 900),
         ):
             with self.subTest(stated=stated, matched=matched):
-                self.assertEqual(native._rail_width(tech, stated, matched), drawn)
-        self.assertEqual(native._rail_width(testing.tech("sky130A"), 0, True), 0)
+                self.assertEqual(native._rail_width(tech, stated, matched, 380), drawn)
+        self.assertEqual(native._rail_width(testing.tech("sky130A"), 0, True, 320), 0)
+
+
+class ContactRowsTest(unittest.TestCase):
+    """A tap row's `contact_rows`: as many rows of contacts along the tap,
+    the tap as tall as holds them, its strap stack over all of them."""
+
+    @staticmethod
+    def _tap(
+        pdk: str,
+        ground: native.Taps,
+        matched: tuple[str, ...] = (),
+        sd: Sd = "down",
+    ) -> tuple[native.NativeRow, list[Shape]]:
+        """The tap row `ground` placed below a mirror's row on `pdk`, turned
+        `sd`, and the shapes over its tap."""
+        drawn, _, shapes = ContactRowsTest._placed(pdk, ground, matched, sd)
+        return drawn, shapes
+
+    @staticmethod
+    def _placed(
+        pdk: str, ground: native.Taps, matched: tuple[str, ...], sd: Sd
+    ) -> tuple[native.NativeRow, list[Rect], list[Shape]]:
+        """As `_tap`, with the contacts of the mirror's row too."""
+        tech = testing.tech(pdk)
+        rows = (row("M1 M2", name="mirror", sd=sd), ground)
+        placed = native.place(tech, rows, testing.mirror(tech.pdk), matched=matched)
+        drawn = placed.rows[-1]
+        others = [
+            s.rect
+            for s in placed.shapes
+            if s.layer == "contact" and not s.rect.overlaps(drawn.active)
+        ]
+        return (
+            drawn,
+            others,
+            [s for s in placed.shapes if s.rect.overlaps(drawn.active)],
+        )
+
+    @staticmethod
+    def _contacts(shapes: list[Shape]) -> list[Rect]:
+        return sorted(s.rect for s in shapes if s.layer == "contact")
+
+    def test_the_default_draws_one_row_as_before(self) -> None:
+        """One row of contacts across the tap's middle, the tap and its rail
+        as tall as before `contact_rows`: 0.36 um and 0.38 um on gf180mcuD,
+        and 0.17 um and 0.32 um on sky130A."""
+        for pdk, height, rail in (("gf180mcuD", 360, 380), ("sky130A", 170, 320)):
+            with self.subTest(pdk=pdk):
+                drawn, shapes = self._tap(pdk, tap("vss", name="ground"))
+                stated, stated_shapes = self._tap(
+                    pdk, tap("vss", name="ground", contact_rows=1)
+                )
+                self.assertEqual(shapes, stated_shapes)
+                self.assertEqual(drawn.active.height, height)
+                size = testing.tech(pdk).cut("contact").size_nm
+                middle = drawn.active.y0 + (height - size) // 2
+                self.assertEqual({c.y0 for c in self._contacts(shapes)}, {middle})
+                assert drawn.rail is not None
+                self.assertEqual(drawn.rail.shape.rect.height, rail)
+
+    def test_a_tap_draws_its_rows_of_contacts(self) -> None:
+        for pdk in testing.PDKS:
+            tech = testing.tech(pdk)
+            cut = tech.cut("contact")
+            enclosure = tech.enclosure("tap", "contact")
+            first = mos.dimensions(tech, tech.width("poly")).straps[0]
+            one, _ = self._tap(pdk, tap("vss", name="ground"))
+            for n in (1, 2, 3):
+                with self.subTest(pdk=pdk, rows=n):
+                    drawn, shapes = self._tap(
+                        pdk, tap("vss", name="ground", contact_rows=n)
+                    )
+                    contacts = self._contacts(shapes)
+                    rows = sorted({c.y0 for c in contacts})
+                    self.assertEqual(len(rows), n)
+                    pitch = cut.size_nm + cut.space_nm
+                    self.assertEqual(
+                        [b - a for a, b in itertools.pairwise(rows)], [pitch] * (n - 1)
+                    )
+                    self.assertEqual(len(contacts), n * len({c.x0 for c in contacts}))
+                    span = n * cut.size_nm + (n - 1) * cut.space_nm
+                    self.assertEqual(
+                        drawn.active.height,
+                        tech.snap_up(
+                            max(tech.width("tap"), span + 2 * enclosure.sides)
+                        ),
+                    )
+                    self.assertEqual(drawn.active.width, one.active.width)
+                    self.assertTrue(all(drawn.active.contains(c) for c in contacts))
+                    (strap,) = [s.rect for s in shapes if s.layer == first]
+                    self.assertTrue(all(strap.contains(c) for c in contacts))
+                    assert drawn.rail is not None and one.rail is not None
+                    self.assertGreaterEqual(
+                        drawn.rail.shape.rect.height, one.rail.shape.rect.height
+                    )
+
+    def test_a_rail_width_holds_the_rows(self) -> None:
+        """On gf180mcuD, whose contacts land on m1, a stated rail shorter
+        than the m1 over the rows is an error; a taller one is drawn as
+        stated over the same contacts; and a matched net's rail grows from
+        the rows' least as from one row's."""
+        two, shapes = self._tap("gf180mcuD", tap("vss", name="ground", contact_rows=2))
+        assert two.rail is not None
+        least = two.rail.shape.rect.height
+        self.assertGreater(least, 380)
+        with self.assertRaisesRegex(RowsError, "the least that holds its contacts"):
+            self._tap(
+                "gf180mcuD", tap("vss", name="ground", rail_width=500, contact_rows=2)
+            )
+        wide, wide_shapes = self._tap(
+            "gf180mcuD",
+            tap("vss", name="ground", rail_width=least + 400, contact_rows=2),
+        )
+        assert wide.rail is not None
+        self.assertEqual(wide.rail.shape.rect.height, least + 400)
+        self.assertEqual(self._contacts(wide_shapes), self._contacts(shapes))
+        tech = testing.tech("gf180mcuD")
+        matched, _ = self._tap(
+            "gf180mcuD", tap("vss", name="ground", contact_rows=2), ("M1", "M2")
+        )
+        assert matched.rail is not None
+        self.assertEqual(
+            matched.rail.shape.rect.height,
+            native._rail_width(tech, 0, True, least) or least,
+        )
+
+    def test_neighbours_keep_the_array_s_pitch_from_several_rows(self) -> None:
+        """On gf180mcuD, whose contacts keep a larger space in an array,
+        the mirror's contacts, its heads' or its sources' and drains', stand
+        at least the array's pitch, 0.50 um, from a tap's of two rows, and
+        its heads nearer to one row's, at the contacts' space, as before.
+        sky130A has no array rule, so its rows keep their layers' rules
+        alone."""
+        cut = testing.tech("gf180mcuD").cut("contact")
+        for sd in ("up", "down"):
+            gaps = {}
+            for n in (1, 2):
+                _, others, shapes = self._placed(
+                    "gf180mcuD", tap("vss", name="ground", contact_rows=n), (), sd
+                )
+                top = max(c.y1 for c in self._contacts(shapes))
+                gaps[n] = min(c.y0 for c in others) - top
+            with self.subTest(sd=sd):
+                self.assertGreaterEqual(gaps[2], cut.size_nm + cut.array_space_nm)
+                if sd == "up":
+                    self.assertLess(gaps[1], cut.size_nm + cut.space_nm)
+        self.assertFalse(testing.tech("sky130A").cut("contact").array_space_nm)
+
+    def test_a_tap_too_short_for_an_array_keeps_its_layers_rules(self) -> None:
+        """On gf180mcuD a tap shorter than the deck's least array, 1.5 um,
+        three contacts and three array spaces, can't hold one with the
+        contacts beside it, which stand within its length: an inverter's
+        tap of two rows keeps the NMOS's heads at the contacts' space, as
+        one row does, where the mirror's, longer, keeps them the array's
+        pitch away."""
+        tech = testing.tech("gf180mcuD")
+        cut = tech.cut("contact")
+        least = (cut.array_cuts - 1) * (cut.size_nm + cut.array_space_nm)
+        gaps = {}
+        for n in (1, 2):
+            rows = (
+                row("MN", name="nmos", sd="up"),
+                tap("vss", name="ground", contact_rows=n),
+            )
+            placed = native.place(tech, rows, testing.inverter(tech.pdk))
+            drawn = placed.rows[-1]
+            self.assertLess(drawn.active.width, least)
+            contacts = [s.rect for s in placed.shapes if s.layer == "contact"]
+            mine = [c for c in contacts if drawn.active.contains(c)]
+            others = [c for c in contacts if not drawn.active.contains(c)]
+            gaps[n] = min(c.y0 for c in others) - max(c.y1 for c in mine)
+        self.assertLess(gaps[2], cut.size_nm + cut.array_space_nm)
+        self.assertLess(gaps[1], cut.size_nm + cut.array_space_nm)
+        mirror, _ = self._tap("gf180mcuD", tap("vss", name="ground", contact_rows=2))
+        self.assertGreaterEqual(mirror.active.width, least)
+
+    def test_rows_of_the_array_rule_keep_its_space(self) -> None:
+        """Rows as many as the PDK's contact array rule counts, on a tap of
+        as many columns, keep the array's space: GF180MCU's CO.2b, 0.28 um
+        in an array of 4 x 4 or more."""
+        tech = testing.tech("gf180mcuD")
+        cut = tech.cut("contact")
+        self.assertTrue(cut.array_space_nm)
+        _, shapes = self._tap(
+            "gf180mcuD", tap("vss", name="ground", contact_rows=cut.array_cuts)
+        )
+        contacts = self._contacts(shapes)
+        self.assertGreaterEqual(len({c.x0 for c in contacts}), cut.array_cuts)
+        rows = sorted({c.y0 for c in contacts})
+        self.assertEqual(len(rows), cut.array_cuts)
+        self.assertEqual(rows[1] - rows[0], cut.size_nm + cut.array_space_nm)
 
 
 class TapDescriptionTest(unittest.TestCase):

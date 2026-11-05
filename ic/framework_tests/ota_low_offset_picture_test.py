@@ -111,10 +111,15 @@ COVERED = (
 # sky130A it then completed two orders more, the landings of vdd's columns
 # on their well tap's rail left of vss's on the substrate tap's, which the
 # two rails' rows left no room to stand above one another; now it
-# completes those that it completes on gf180mcuD.
+# completes those that it completes on gf180mcuD. sky130A's outer tap rows
+# of two rows of contacts (`_OUTER_CONTACT_ROWS`) took three lowerings off
+# its ten: at the rules' least they stand vdd2's and vss2's rails 310 nm
+# apart, where one row's stood them 160 nm apart, which the routing
+# widened to 505 nm in a step of its own, and the rows beside them reach
+# the room that the routing needs in one step, where one row's took two.
 DRAWS = {
     "gf180mcuD": (5, 2, "62152662e8c47086"),
-    "sky130A": (10, 2, "62152662e8c47086"),
+    "sky130A": (7, 2, "62152662e8c47086"),
 }
 
 # How many edits the tools accept on each picture, and what they do.

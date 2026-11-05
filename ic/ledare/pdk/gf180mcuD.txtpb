@@ -698,7 +698,8 @@ layout {
     gds { layer: 41 datatype: 0 }
   }
 
-  # CO.1 (exactly 0.22), CO.2a.
+  # CO.1 (exactly 0.22), CO.2a; CO.2b, in an array of 4 x 4 contacts or
+  # more.
   cuts {
     name: "contact"
     below: [ "diff", "tap", "poly" ]
@@ -706,6 +707,8 @@ layout {
     end_pad_layers: "poly"
     size_nm: 220
     space_nm: 250
+    array_space_nm: 280
+    array_cuts: 4
   }
   # V*.1 (exactly 0.26), V*.2a; V*.2b, in an array of 4 x 4 cuts or more.
   cuts {

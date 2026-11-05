@@ -161,11 +161,15 @@ class Taps(_Statement):
     """A row of taps on `net`: substrate taps if it is the bulk of NMOS
     rows, well taps if it is the bulk of PMOS rows. `rail_width` is the
     requested height of its metal rail in nm, or None for the PDK's least;
-    placement keeps the via enclosures and the grid that the rail needs."""
+    placement keeps the via enclosures and the grid that the rail needs.
+    `contact_rows` is how many rows of contacts the tap holds along it, 1
+    by default, the tap as tall as holds them (`mos.tap_row`); `repr`
+    gives it only where it isn't 1."""
 
     net: str
     name: str = field(default="", kw_only=True)
     rail_width: int | None = field(default=None, kw_only=True)
+    contact_rows: int = field(default=1, kw_only=True)
 
     def __post_init__(self) -> None:
         super().__post_init__()
@@ -178,10 +182,21 @@ class Taps(_Statement):
                 f"rail_width is {_code(self.rail_width)}; a rail's width is "
                 "a positive whole number of nanometres, or None for the PDK's least",
             )
+        if not _whole(self.contact_rows) or self.contact_rows == 0:
+            raise _failed(
+                self.source,
+                repr(self),
+                f"contact_rows is {_code(self.contact_rows)}; a tap's contact "
+                "rows are a whole number from 1",
+            )
 
     def __repr__(self) -> str:
         return _call(
-            "tap", self.net, name=self.name or None, rail_width=self.rail_width
+            "tap",
+            self.net,
+            name=self.name or None,
+            rail_width=self.rail_width,
+            contact_rows=None if self.contact_rows == 1 else self.contact_rows,
         )
 
 
@@ -245,12 +260,17 @@ class Transistors(_Statement):
 CellRow = Taps | Transistors
 
 
-def tap(net: str, *, name: str = "", rail_width: int | None = None) -> Taps:
+def tap(
+    net: str, *, name: str = "", rail_width: int | None = None, contact_rows: int = 1
+) -> Taps:
     """A row of taps on `net`: tap("vdd", name="top", rail_width=nm).
     Omit `rail_width` for the PDK's least rail height; an explicit height
-    is positive integer nm that meets the via pads and grid; matched via
-    enclosures may require a taller rail."""
-    return Taps(net, name=name, rail_width=rail_width)
+    is positive integer nm that meets the via pads, the contacts and the
+    grid; matched via enclosures may require a taller rail.
+    `contact_rows=n` draws n rows of contacts along the tap, for a region
+    whose channels need more contacts than one row holds (GF180MCU's
+    LU.7), the tap as tall as holds them; omit it for one."""
+    return Taps(net, name=name, rail_width=rail_width, contact_rows=contact_rows)
 
 
 def row(names: str, *, sd: Sd, dummies: int = 0, name: str = "") -> Transistors:

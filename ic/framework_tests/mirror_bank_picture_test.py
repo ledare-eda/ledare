@@ -276,14 +276,15 @@ class BankPictureTest(unittest.TestCase):
         # array's middle, at the qualification's unit widths too: without
         # it, 3.6 um units on gf180mcuD derived the middle pair 35 nm
         # nearer one tap row (350 against 280 nm), and the matching test's
-        # common centroid failed.
+        # common centroid failed. On sky130A the middle tap rows hold two
+        # rows of contacts each, which the channels beside them widen for.
         derived = {
             # With second cuts, the middle channel 3570 nm, from 1070 nm
             # with single cuts, and the rows beside the inner tap rows
             # further apart, ground's landings on those rails mirror images
             # of each other, which the lowering holds alike.
             "gf180mcuD": (410, 730, 520, 560, 3570, 560, 520, 730, 410),
-            "sky130A": (270, 710, 270, 270, 500, 270, 270, 710, 270),
+            "sky130A": (270, 710, 655, 335, 660, 335, 655, 710, 270),
         }
         for name, gaps in derived.items():
             with self.subTest(pdk=name):
@@ -303,18 +304,20 @@ class BankPictureTest(unittest.TestCase):
     def test_rows_too_near_report_the_room_of_every_channel(self) -> None:
         # The rows as near as the rules let them leave the channels short,
         # each gate's channel between a row and its tap row and each drain's
-        # channel between a pair's rows, all nine on sky130A. On gf180mcuD
-        # seven: the middle pair's gates' channels, between r3 and r2 and
-        # their tap rows, are as wide as the picture needs at the rules'
-        # least, since the matched rows' heads and straps, which enclose
-        # their contacts by 0.12 um (step 8c of proposals/done/signoff.md),
-        # reach further into them, where all nine were short before. The room,
+        # channel between a pair's rows, seven of the nine: the middle
+        # pair's gates' channels, between r3 and r2 and their tap rows, are
+        # as wide as the picture needs at the rules' least. On gf180mcuD,
+        # the matched rows' heads and straps, which enclose their contacts
+        # by 0.12 um (step 8c of proposals/done/signoff.md), reach further
+        # into them, where all nine were short before; on sky130A the
+        # middle tap rows' two rows of contacts do, where all nine were
+        # short with one. The room,
         # which reflects the bank's half turns about its pairs' rows, widens
         # every short one, the array's outer channels as its inner ones,
         # mirror images.
         rooms = {
             "gf180mcuD": (370, 620, 370, 230, 650, 230, 370, 620, 370),
-            "sky130A": (510, 710, 510, 270, 500, 270, 510, 710, 510),
+            "sky130A": (510, 710, 415, 185, 500, 185, 415, 710, 510),
         }
         for pdk_name, room in rooms.items():
             with self.subTest(pdk=pdk_name):
@@ -337,7 +340,7 @@ class BankPictureTest(unittest.TestCase):
                 found = caught.exception.room
                 assert found is not None and found.gaps is not None
                 self.assertEqual(tuple(g.least for g in found.gaps), room)
-                enough = {"gf180mcuD": {3, 5}, "sky130A": set()}[pdk_name]
+                enough = {"gf180mcuD": {3, 5}, "sky130A": {3, 5}}[pdk_name]
                 self.assertEqual(
                     {k for k, g in enumerate(found.gaps) if g.least <= g.placed},
                     enough,

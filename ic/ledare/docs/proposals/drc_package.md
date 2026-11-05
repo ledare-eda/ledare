@@ -627,7 +627,7 @@ scope; no gf180mcuD layout of Ledare's breaks one today:
 | NP.5d.I, PP.5d.II | 0.16 µm | The case chosen by the COMP's edge, not the implant's: an implant within 0.43 µm of the n-well held to 0.02 | Holds: every tap's implant reaches 0.16 µm past it | D4 |
 | SB.5a | 0.3 µm | A SAB's space to a neighbouring resistor's head (poly under any SAB counts as related) | Holds within a row; between cells, depends | D4 |
 | SB.9 | 0.22 µm | A SAB narrower than the resistor's Poly2; a zero extension (`.polygons()` drops it) | Holds: SAB 0.28 µm past the Poly2 on both sides | D4 |
-| CO.2b | 0.28 µm, arrays of 4 × 4 or more | A 4 × 4 block joined to a narrow row of contacts | Holds: no contact array is 4 × 4 | D4 |
+| CO.2b | 0.28 µm, arrays of 4 × 4 or more | A 4 × 4 block joined to a narrow row of contacts | Holds: no contact array is 4 × 4 but a tap's of four rows of contacts or more, which keeps 0.28 µm, its neighbours' contacts 0.50 µm away (decisions/rows.md, "A tap row draws as many rows of contacts as it states, ...") | D4 |
 | Vn.2b | 0.36 µm, arrays of 4 × 4 or more | As CO.2b, and diagonal spaces in staggered arrays | A wire about 2.2 µm wide makes a 4 × 4 array, whose neighbour's cuts are kept 0.26 µm away; none today | D4 |
 | MT.2b | 0.6 µm to MetalTop wider than 10 µm both ways | A plate with any edge under 10 µm, a stub or a jog, held to 0.46 | Holds: Ledare judges "wide" by each rectangle, and keeps 0.6 | D4 |
 | PRES.4 | 0.6 µm | A PRES to an HRES, or to other SAB-covered Poly2 | Holds within a row of one class; between cells, depends; no block draws a PRES | D4 |
