@@ -91,7 +91,7 @@ message DoubleTailRequirements {
   // How late clkb may fall after clk rises, as a fraction of the clock
   // period, which the late-clkb test decides with: what the clock
   // generator that makes both phases has to meet.
-  double clkb_delay_per_clock_period = 8 [features.field_presence = LEGACY_REQUIRED];
+  double clkb_delay_period_fraction = 8 [features.field_presence = LEGACY_REQUIRED];
   // The most 3-sigma offset from mismatch, and the most mean offset, over
   // Monte Carlo samples at the nominal condition, on the difference
   // between the inputs at clk's rising edge, as the bench measures it: the

@@ -208,7 +208,12 @@ whose gates are on the bulk.
   field of its own, unset for none, which its drawing, intents and rows
   read as functions of the parameters ("A drawing may be a function of
   the parameters, ..."), so that a sweep compares the block with and
-  without it, and at other ratios.
+  without it, and at other ratios. A block may require the field
+  instead, where the drawn schematic's own port is the complement that
+  gates its dummies, rather than leave it unset for none, which would
+  leave that port with nothing to drive: the StrongARM's `clkb`
+  (blocks.md, "The StrongARM's reset switches have dummy switches on
+  `clkb`, ..."); a sweep then compares it at other ratios only.
 - A clock port's complement is stated on both ports, each naming the
   other (`Port.complement`), so that "the opposite clock" is something a
   check reads, and so that one circuit has one spelling, which reads the
@@ -261,7 +266,11 @@ validation's message spells out); a dummy switch on an internal clock net
 (nothing in the circuit says which net is a clock and which its
 complement); a check of the dummy's place in the sign-off checks, with a
 listable shortfall (no block would accept a dummy switch apart from its
-switch: it would then state none); naming it after the rows' dummies.
+switch: it would then state none); naming it after the rows' dummies; the
+ratio unset for none in every block, where the block's own port is the
+complement (the StrongARM's `clkb` would have nothing to drive in the
+schematic without its dummies, a port of no use that every variant still
+has).
 
 ## Symmetry and matching
 

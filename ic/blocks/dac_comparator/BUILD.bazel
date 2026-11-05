@@ -5,27 +5,43 @@ load("//ic/ledare:ledare.bzl", "ledare_block")
 
 _INTERIM_DFM2 = "not yet weighed: widening these routes is a layout change awaiting the user's decision; layout_coverage.md, DFM.2"
 
+# The comparator's clkb columns end in a via of two cuts across them,
+# whose landings its own routes draw. This cell's pins copy the
+# comparator's, metal and all, and so cover them: a pin must be on metal
+# of this cell, and the flat extraction names the nets where the pins
+# stand, so a pin's metal that stopped above the via would move clkb's
+# node from where the comparator's pin puts it.
+_CLKB_LANDINGS = "the comparator's clkb columns end in a via of two cuts across them, which its own routes draw; this cell's pins copy the comparator's, metal and all, which covers the vias' landings (a pin above them moves the net from where the flat extraction names it: README.md)"
+
 package(default_visibility = ["//ic/blocks:users"])
 
 # The routing parameters state why these single cuts remain; the BUILD
 # pins each guideline item and count for sign-off review.
 _REDUNDANT_CUT_DECLINES = {
     "gf180mcuD": {
+        "XC/M1.d: contact": {
+            "at_most": 3,
+            "why": "MD9's and MD10's terminals, 0.7 um wide, as M9's and M10's, hold one contact, and a net whose contacts keep one cut is stated whole; second cuts on its vias make the cell 313.9 um^2 rather than 295.7 um^2, and the four tracks' 322.8 um^2, past the 321.25 um^2 that the use allows",
+        },
         "XC/M1.d: via1": {
-            "at_most": 5,
-            "why": "with two cuts on the vias of M1's and M10's drains the clock couples 0.577 fF into each output, past the 0.57 fF that the spec allows (0.563 fF with one), and with the four-track crossing 0.610 fF, past its 0.60 fF (0.596 fF)",
+            "at_most": 7,
+            "why": "MD9's and MD10's terminals, 0.7 um wide, as M9's and M10's, hold one contact, and a net whose contacts keep one cut is stated whole; second cuts on its vias make the cell 313.9 um^2 rather than 295.7 um^2, and the four tracks' 322.8 um^2, past the 321.25 um^2 that the use allows",
         },
         "XC/M1.d: via2": {
+            "at_most": 5,
+            "why": "MD9's and MD10's terminals, 0.7 um wide, as M9's and M10's, hold one contact, and a net whose contacts keep one cut is stated whole; second cuts on its vias make the cell 313.9 um^2 rather than 295.7 um^2, and the four tracks' 322.8 um^2, past the 321.25 um^2 that the use allows",
+        },
+        "XC/M10.d: contact": {
             "at_most": 3,
-            "why": "with two cuts on the vias of M1's and M10's drains the clock couples 0.577 fF into each output, past the 0.57 fF that the spec allows (0.563 fF with one), and with the four-track crossing 0.610 fF, past its 0.60 fF (0.596 fF)",
+            "why": "MD9's and MD10's terminals, 0.7 um wide, as M9's and M10's, hold one contact, and a net whose contacts keep one cut is stated whole; second cuts on its vias make the cell 313.9 um^2 rather than 295.7 um^2, and the four tracks' 322.8 um^2, past the 321.25 um^2 that the use allows",
         },
         "XC/M10.d: via1": {
-            "at_most": 5,
-            "why": "with two cuts on the vias of M1's and M10's drains the clock couples 0.577 fF into each output, past the 0.57 fF that the spec allows (0.563 fF with one), and with the four-track crossing 0.610 fF, past its 0.60 fF (0.596 fF)",
+            "at_most": 7,
+            "why": "MD9's and MD10's terminals, 0.7 um wide, as M9's and M10's, hold one contact, and a net whose contacts keep one cut is stated whole; second cuts on its vias make the cell 313.9 um^2 rather than 295.7 um^2, and the four tracks' 322.8 um^2, past the 321.25 um^2 that the use allows",
         },
         "XC/M10.d: via2": {
-            "at_most": 3,
-            "why": "with two cuts on the vias of M1's and M10's drains the clock couples 0.577 fF into each output, past the 0.57 fF that the spec allows (0.563 fF with one), and with the four-track crossing 0.610 fF, past its 0.60 fF (0.596 fF)",
+            "at_most": 5,
+            "why": "MD9's and MD10's terminals, 0.7 um wide, as M9's and M10's, hold one contact, and a net whose contacts keep one cut is stated whole; second cuts on its vias make the cell 313.9 um^2 rather than 295.7 um^2, and the four tracks' 322.8 um^2, past the 321.25 um^2 that the use allows",
         },
         "b0n: via3": {
             "at_most": 1,
@@ -123,20 +139,28 @@ _REDUNDANT_CUT_DECLINES = {
             "at_most": 1,
             "why": "the columns and the tracks that pass them stand at their least pitch, where a second cut's pads have no room",
         },
+        "clk: contact": {
+            "at_most": 2,
+            "why": "two cuts on the clock's vias put its metal over the input pair's gates, M1/M2's no unrelated metal 8 % against 1 %",
+        },
         "clk: via1": {
-            "at_most": 3,
+            "at_most": 5,
             "why": "two cuts on the clock's vias put its metal over the input pair's gates, M1/M2's no unrelated metal 8 % against 1 %",
         },
         "clk: via2": {
             "at_most": 6,
             "why": "two cuts on the clock's vias put its metal over the input pair's gates, M1/M2's no unrelated metal 8 % against 1 %",
         },
-        "outn: contact": {
+        "clkb: via1": {
             "at_most": 2,
+            "why": "MD7's and MD8's gate vias on clkb's track stand between the outputs' gate accesses, on m1 0.45 um along the track, and the outputs' tracks, on m2 0.28 um below it: two cuts about a gate, along the track or across it, come nearer them than a spacing",
+        },
+        "outn: contact": {
+            "at_most": 4,
             "why": "another net's native metal stands in the lanes of the outputs' accesses in the latch, beside a second cut's pads, or their constraints contradict with two cuts",
         },
         "outn: via1": {
-            "at_most": 5,
+            "at_most": 6,
             "why": "another net's native metal stands in the lanes of the outputs' accesses in the latch, beside a second cut's pads, or their constraints contradict with two cuts",
         },
         "outn: via2": {
@@ -144,16 +168,20 @@ _REDUNDANT_CUT_DECLINES = {
             "why": "another net's native metal stands in the lanes of the outputs' accesses in the latch, beside a second cut's pads, or their constraints contradict with two cuts",
         },
         "outp: contact": {
-            "at_most": 2,
+            "at_most": 4,
             "why": "another net's native metal stands in the lanes of the outputs' accesses in the latch, beside a second cut's pads, or their constraints contradict with two cuts",
         },
         "outp: via1": {
-            "at_most": 5,
+            "at_most": 6,
             "why": "another net's native metal stands in the lanes of the outputs' accesses in the latch, beside a second cut's pads, or their constraints contradict with two cuts",
         },
         "outp: via2": {
             "at_most": 6,
             "why": "another net's native metal stands in the lanes of the outputs' accesses in the latch, beside a second cut's pads, or their constraints contradict with two cuts",
+        },
+        "vdd: contact": {
+            "at_most": 2,
+            "why": "two cuts' pads on the supply's vias can't be proven apart from the shapes beside them",
         },
         "vdd: via1": {
             "at_most": 2,
@@ -174,19 +202,19 @@ _REDUNDANT_CUT_DECLINES = {
     },
     "sky130A": {
         "XC/M1.d: via1": {
-            "at_most": 6,
+            "at_most": 8,
             "why": "the accesses to M1's and M10's drains stand between native pins that the rows fix, with no room for a second cut's pad",
         },
         "XC/M1.d: via2": {
-            "at_most": 3,
+            "at_most": 5,
             "why": "the accesses to M1's and M10's drains stand between native pins that the rows fix, with no room for a second cut's pad",
         },
         "XC/M10.d: via1": {
-            "at_most": 6,
+            "at_most": 8,
             "why": "the accesses to M1's and M10's drains stand between native pins that the rows fix, with no room for a second cut's pad",
         },
         "XC/M10.d: via2": {
-            "at_most": 3,
+            "at_most": 5,
             "why": "the accesses to M1's and M10's drains stand between native pins that the rows fix, with no room for a second cut's pad",
         },
         "b0n: via3": {
@@ -254,7 +282,7 @@ _REDUNDANT_CUT_DECLINES = {
             "why": "another net's native metal stands in the lanes of the outputs' accesses in the latch, or pins that the rows fix stand either side; the room for the rest makes the cell 187.86 um^2 rather than 170.40 um^2",
         },
         "outn: via1": {
-            "at_most": 4,
+            "at_most": 5,
             "why": "another net's native metal stands in the lanes of the outputs' accesses in the latch, or pins that the rows fix stand either side; the room for the rest makes the cell 187.86 um^2 rather than 170.40 um^2",
         },
         "outn: via2": {
@@ -266,7 +294,7 @@ _REDUNDANT_CUT_DECLINES = {
             "why": "another net's native metal stands in the lanes of the outputs' accesses in the latch, or pins that the rows fix stand either side; the room for the rest makes the cell 187.86 um^2 rather than 170.40 um^2",
         },
         "outp: via1": {
-            "at_most": 4,
+            "at_most": 5,
             "why": "another net's native metal stands in the lanes of the outputs' accesses in the latch, or pins that the rows fix stand either side; the room for the rest makes the cell 187.86 um^2 rather than 170.40 um^2",
         },
         "outp: via2": {
@@ -343,6 +371,10 @@ ledare_block(
             "DFM.2": {
                 "outputs": {"DFM.2_Metal3": 4},
                 "why": _INTERIM_DFM2,
+            },
+            "DMF.5": {
+                "outputs": {"DMF.5_Via2_Metal3": 4},
+                "why": _CLKB_LANDINGS,
             },
             "redundant_cuts": _REDUNDANT_CUT_DECLINES["gf180mcuD"],
         },

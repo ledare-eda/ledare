@@ -4,7 +4,9 @@ measures, on the schematic of the parameter files at tt, 27 C, the nominal
 supply and the common mode of that test: that it is zero without mismatch,
 that with an offset at the inputs millivolts from zero it is that offset,
 and that under gradients across the die it is where the decisions change,
-within a microvolt, where the spec's step search finds 2 mV."""
+within a microvolt, where the spec's step search finds 2 mV; and that the
+bench makes clkb as late as it is told, and counts clkb's charge in a
+decision's energy."""
 
 from __future__ import annotations
 
@@ -12,6 +14,8 @@ import unittest
 from collections.abc import Sequence
 from dataclasses import replace
 from unittest import mock
+
+import numpy as np
 
 from ic.blocks.strongarm import strongarm_parameters, strongarm_spec
 from ic.blocks.strongarm.strongarm import strongarm
@@ -28,7 +32,9 @@ from ic.ledare.parallel import map_conditions
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic import parts
 from ic.ledare.schematic.schematic import Block
+from ic.ledare.sim import rawfile
 from ic.ledare.sim.gradient import Gradient, Parameter, Polarity
+from ic.ledare.sim.simulator import Result
 from ic.ledare.spec import runner
 from ic.ledare.spec.bench import use
 from ic.ledare.spec.conditions import Condition, nominal
@@ -163,6 +169,66 @@ class _Case(unittest.TestCase):
                 found[(pdk, gradient)] = offset
                 self.check(around, pdk=pdk, gradient=gradient.describe(), found=offset)
         return found
+
+
+class ClkbTest(unittest.TestCase):
+    """The late-clkb test's bench makes clkb late, and a cycle's energy
+    counts the charge that clkb's source drives into the circuit, on
+    neither of which any other test depends: without them,
+    test_late_clkb would decide with clkb on time, and the energy would
+    leave out the dummy switches' gates."""
+
+    def _bench(self, delay: float) -> StrongArmBench:
+        pdk = pdk_lib.load("sky130A")
+        requirements = strongarm_parameters.requirements(pdk.name)
+        (condition,) = nominal.resolve(pdk)
+        return StrongArmBench(
+            strongarm(strongarm_parameters.parameters(pdk.name), pdk),
+            condition,
+            requirements.clock_period.seconds,
+            load_farads=requirements.load.farads,
+            clkb_delay_s=delay,
+        )
+
+    def test_clkb_s_edges_are_as_late_as_the_bench_says(self) -> None:
+        for delay in (0.0, 10e-12):
+            with self.subTest(delay=delay):
+                module = self._bench(delay).testbench([5e-3, -5e-3], 0.9).module
+                pulses = {
+                    d.name: d.voltage_source.value.pulse
+                    for d in module.netlist.devices
+                    if d.name in ("VCLK", "VCLKB")
+                }
+                clk, clkb = pulses["VCLK"], pulses["VCLKB"]
+                self.assertAlmostEqual(clkb.delay_s - clk.delay_s, delay, delta=1e-15)
+                # Its complement: high while clk is low, the same edges.
+                self.assertEqual((clkb.initial, clkb.pulsed), (clk.pulsed, clk.initial))
+                self.assertEqual(
+                    (clkb.rise_s, clkb.fall_s, clkb.width_s, clkb.period_s),
+                    (clk.rise_s, clk.fall_s, clk.width_s, clk.period_s),
+                )
+
+    def test_the_energy_counts_clkb_s_charge(self) -> None:
+        # A cycle in which clkb's source alone drives 1 uA into the
+        # circuit, and nothing else draws a current: its energy is that
+        # charge at the supply.
+        bench = self._bench(0.0)
+        period, vdd = bench.period, bench.condition.vdd
+        t = np.linspace(0.0, 2 * period, 2001)
+        zero = np.zeros_like(t)
+        driven = {"VDD": zero, "VCLK": zero, "VCLKB": -1e-6 + zero}
+        vectors: dict[str, np.ndarray] = {
+            "time": t,
+            "v(outp)": vdd + zero,
+            "v(outn)": zero,
+            **{f"i(v{name.lower()})": i for name, i in driven.items()},
+        }
+        plot = rawfile.Plot("transient", vectors, list(vectors))
+        result = Result(bench.transient(2), plot)
+        rising = [period / 2, 3 * period / 2]
+        cycles = bench._cycles(result, rising, [5e-3, 5e-3])
+        for cycle in cycles:
+            self.assertAlmostEqual(cycle.energy, vdd * 1e-6 * period, delta=1e-20)
 
 
 class OffsetTest(_Case):

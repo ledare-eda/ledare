@@ -27,7 +27,6 @@ from ic.blocks.strongarm.strongarm_layout import (
     ROUTING,
     SYMMETRY,
     TAIL,
-    TECHNIQUES,
     draw_four_tracks,
     draw_strongarm,
     place_strongarm,
@@ -82,46 +81,27 @@ class StrongArmLayoutTest(unittest.TestCase):
                     self.assertEqual((left.y0, left.y1), (right.y0, right.y1))
                 self.assertEqual(layout.abutting, {"top", "bottom", "left", "right"})
                 # Every port's pins; one a parent joins at an edge has one,
-                # reaching it.
+                # reaching it, but clkb, which has two, its columns at the
+                # ends of the PMOS row, mirror images.
                 self.assertEqual(
                     {q.net for q in cell.pins},
-                    {"inp", "inn", "outp", "outn", "clk", "vdd", "vss"},
+                    {"inp", "inn", "outp", "outn", "clk", "clkb", "vdd", "vss"},
                 )
                 for net, edge in layout.schematic.edges.items():
-                    (pin,) = [q for q in cell.pins if q.net == net]
-                    reach = (
-                        pin.rect.y1 == box.y1
-                        if edge == "top"
-                        else pin.rect.y0 == box.y0
-                    )
-                    self.assertTrue(reach, (net, edge))
-
-    def test_keeps_the_clock_from_the_outputs(self) -> None:
-        # In the finished cell, on each layer from m2 up where both are
-        # drawn, m2 and m3, twice the layer's least spacing, as TECHNIQUES
-        # states (README.md, "The clock kept from the outputs").
-        for pdk_name in strongarm_parameters.PROCESSES:
-            with self.subTest(pdk=pdk_name):
-                pdk = pdks.load(pdk_name)
-                p = params(pdk_name)
-                layout = Layout(strongarm(p, pdk), pdk)
-                draw_strongarm(p, layout)
-                cell = layout.finish()
-                tech = layout.tech
-                for m in ("m2", "m3"):
-                    gap = min(
-                        max(
-                            s.rect.x0 - f.rect.x1,
-                            f.rect.x0 - s.rect.x1,
-                            s.rect.y0 - f.rect.y1,
-                            f.rect.y0 - s.rect.y1,
+                    pins = [q for q in cell.pins if q.net == net]
+                    self.assertEqual(len(pins), 2 if net == "clkb" else 1, net)
+                    for pin in pins:
+                        reach = (
+                            pin.rect.y1 == box.y1
+                            if edge == "top"
+                            else pin.rect.y0 == box.y0
                         )
-                        for f in cell.shapes
-                        if f.layer == m and f.net == "clk"
-                        for s in cell.shapes
-                        if s.layer == m and s.net in ("outp", "outn")
-                    )
-                    self.assertGreaterEqual(gap, 2 * tech.space(m), m)
+                        self.assertTrue(reach, (net, edge))
+                left, right = sorted(
+                    (q.rect for q in cell.pins if q.net == "clkb"),
+                    key=lambda r: r.x0,
+                )
+                self.assertEqual((left.x0, left.x1), (-right.x1, -right.x0))
 
     def test_its_clock_over_the_pair_keeps_it_from_stating_it_clear(self) -> None:
         # The clock's columns C and D rise within the pair's brackets, so the
@@ -132,14 +112,16 @@ class StrongArmLayoutTest(unittest.TestCase):
         for pdk_name in strongarm_parameters.PROCESSES:
             with self.subTest(pdk=pdk_name):
                 pdk = pdks.load(pdk_name)
-                native = place_strongarm(Layout(strongarm(params(pdk.name), pdk), pdk))
+                native = place_strongarm(
+                    params(pdk.name), Layout(strongarm(params(pdk.name), pdk), pdk)
+                )
                 with self.assertRaises(PictureError):
                     expand(
                         routing(),
                         native,
                         name="strongarm",
                         symmetry=[SYMMETRY],
-                        techniques=[*TECHNIQUES, clear("pair")],
+                        techniques=[clear("pair")],
                     )
 
 
@@ -167,8 +149,8 @@ class FourTracksLayoutTest(unittest.TestCase):
         self.assertEqual(four[2:4], [default[2].replace("top", "   ", 1), default[3]])
         # From the vdd rail down.
         self.assertEqual(four[at(four, "vdd") :], default[at(default, "vdd") :])
-        # Twenty-two lines and the text's last line break.
-        self.assertEqual(len(default) - at(default, "vdd"), 23)
+        # Twenty-three lines and the text's last line break.
+        self.assertEqual(len(default) - at(default, "vdd"), 24)
 
     def test_the_layout_draws_it_where_the_parameters_choose_it(self) -> None:
         # The layout's generator draws the three levels at the parameter

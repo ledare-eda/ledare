@@ -56,11 +56,50 @@ latch_p {
 # 0.5 um wide reset switches did not fully reset the outputs and internal nodes
 # in half a clock period with the layout's wiring capacitance, so a decision
 # depended on the one before (post-layout, at 125 C and a common mode of 0.8
-# vdd).
+# vdd). These are the outputs' (M7, M8), in two fingers of 0.5 um, so that
+# their dummies, half as wide, are one finger as wide as theirs: in one
+# finger of 1 um, MD7 and MD8 stood 0.5 um wide between it and M5's 2 um,
+# a U of diffusion that GF180MCU's SH.6 advises against (README.md, "Dummy
+# switches").
 reset {
   w { um: 1 }
   l { um: 0.28 }
+  fingers: 2
 }
+# The internal nodes' (M9, M10), narrower than the outputs': while the clock
+# is low the internal nodes rise back to the supply, and M3's or M4's gate,
+# the winning output, gives up its channel's charge into that output as
+# they do, which kicks it above the supply. With the dummy switches below,
+# the winning output's PMOS junctions are forward-biased by 0.102 V at most
+# with 1 um switches and 2 um dummies, 0.100 V at 0.85 um (dummies 1.18 um)
+# and 0.091 V at 0.7 um, against the 0.1 V of Ledare's estimate; at 0.5 um
+# with 2 um dummies, 0.049 V, but the decisions depend on the one before,
+# as the bench's threshold scan finds (README.md, "Dummy switches"). They
+# can't take an even number of fingers, as the PMOS row puts each between
+# its dummy on the internal node and M7 on vdd, and M7 and M8 an odd
+# number, in one place, or twice an odd number, in two
+# (strongarm_layout.pmos_row).
+internal_reset {
+  w { um: 0.7 }
+  l { um: 0.28 }
+}
+# The dummy switches (README.md, "Dummy switches"): on clkb, each with its
+# drain and source on its switch's node, sharing its diffusion. Without them
+# the reset switches' charge, as the clock turns them off, forward-biases
+# the internal nodes' junctions by 0.251 V and the outputs' by 0.170 V. The
+# outputs' at half of M7's and M8's width, the half of a switch's channel
+# that its node takes: at a quarter, 0.111 V. The internal nodes' wider than
+# M9 and M10, as the input pair's channel, forming as the tail falls, kicks
+# its drains up too: at half of 1 um switches, 0.108 V, by the outputs' kick
+# above. Twice these 0.7 um switches, two fingers as wide as theirs: after
+# layout, the winning output at 0.0886 V and the internal nodes at 0.015 V,
+# against 0.0905 and 0.017 V at 3/2, one finger 1.05 um wide, which the
+# PMOS row held to while the internal nodes' columns stood beside it, as
+# two fingers made it 0.135 um too long; it decides as soon, with 1.2 %
+# more energy, 1.72 against 1.70 pJ at worst (README.md, "Dummy
+# switches").
+output_dummy_switches { numerator: 1 denominator: 2 }
+internal_dummy_switches { numerator: 2 denominator: 1 }
 
 # The inputs' pins stand at the bottom edge where a SAR ADC's DAC meets
 # them, its two arrays' top plates abutting the cell from below (README.md,
@@ -82,10 +121,11 @@ pins {
 # connections keep single cuts, ...").
 single_cuts {
   nets: [ "M1.d", "M10.d" ]
-  why: "with two cuts on the vias of M1's and M10's drains the clock "
-       "couples 0.577 fF into each output, past the 0.57 fF that the "
-       "spec allows (0.563 fF with one), and with the four-track "
-       "crossing 0.610 fF, past its 0.60 fF (0.596 fF)"
+  why: "MD9's and MD10's terminals, 0.7 um wide, as M9's and M10's, hold "
+       "one contact, and a net whose contacts keep one cut is stated "
+       "whole; second cuts on its vias make the cell 313.9 um^2 rather "
+       "than 295.7 um^2, and the four tracks' 322.8 um^2, past the "
+       "321.25 um^2 that the use allows"
 }
 single_cuts {
   nets: [ "clk" ]
@@ -97,6 +137,14 @@ single_cuts {
   why: "another net's native metal stands in the lanes of the outputs' "
        "accesses in the latch, beside a second cut's pads, or their "
        "constraints contradict with two cuts"
+}
+single_cuts {
+  nets: [ "clkb" ]
+  at: [ "pmos.clkb.gate.collect.via1", "pmos.clkb.gate.collect.via2" ]
+  why: "MD7's and MD8's gate vias on clkb's track stand between the "
+       "outputs' gate accesses, on m1 0.45 um along the track, and the "
+       "outputs' tracks, on m2 0.28 um below it: two cuts about a gate, "
+       "along the track or across it, come nearer them than a spacing"
 }
 single_cuts {
   nets: [ "vdd" ]

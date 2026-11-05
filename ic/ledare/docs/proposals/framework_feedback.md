@@ -676,6 +676,22 @@ history.
 
 ## Footguns
 
+- **A bench's energy takes in the trapezoidal rule's ringing at ideal
+  complementary clock edges** (!390). The StrongARM's dummy switches turn
+  on as its reset switches turn off, `clkb` against `clk` on both sides
+  of a node, at once, with nothing before layout to damp the edges. The
+  trapezoidal rule, `Tran`'s default `method`, rings there; the clock
+  sources' currents ring with it, and the energy that the bench
+  integrates from them takes the ringing in. Before layout the worst
+  energy per decision is 0.462 pJ on sky130A, against 0.376 pJ by Gear,
+  and 1.407 pJ against 1.378 pJ on gf180mcuD (its reset switches then in
+  one finger). After layout the wiring's resistance damps the edges, and
+  the two agree within 0.6 %. A schematic spec's energy passes or fails
+  against its limit with the ringing in it, and nothing shows how much of
+  it is the rule's.
+  *Proposal:* a spec that integrates a source's charge recomputes its
+  worst condition by Gear and reports both figures, so that a method
+  that moves the figure shows where it does.
 - **The voltage test and its sign-off line mark the report that they
   judge, so judging it twice judges a marked report** (!380).
   `voltages_reading.as_taken` sets an overridden estimate's items' figure,
@@ -1168,6 +1184,26 @@ history.
 
 ## Usability and ergonomics
 
+- **A layout's decision memory that its schematic doesn't show stopped
+  its spec's planning, at a condition that the error didn't name** (!390).
+  With M7 and M8, the StrongARM's output reset switches, in two fingers
+  of 0.5 µm on sky130A, the bench's threshold scan raised "threshold scan
+  has no resolved negative-to-positive transition" while the spec after
+  layout planned, and the plan action's traceback named no condition,
+  test or stage; a probe that ran the scan at each of the 20 conditions
+  found the one, fs, 125 °C and a common mode of 0.8 of the supply. There
+  a decision followed the one before: after a positive one every input
+  from -1.0 to +0.5 mV decided positive, and after a negative one every
+  input from -2.25 to -0.75 mV negative, though both outputs reset to
+  1.799 of 1.800 V. The schematic, in one finger or two, and the
+  one-finger layout, under the old picture or the new, decided cleanly
+  there; three arrangements of the two-finger row had the memory, and so
+  did the layout with the clock's spacing from the outputs put back, and
+  their extracted PMOS junctions are mirror images. Why is unknown, so
+  sky130A keeps one finger. *Proposal:* the planner names the condition,
+  the test and the stage of a measurement that raises; and a bench check,
+  a threshold scanned up and then down at each condition, that tells a
+  memory from an offset before layout and after.
 - **What the room for second cuts costs is nowhere reported** (!388). The
   lowering widens the rows for the second cuts that it tries, and nothing
   says by how much: the double tail's second cuts on `fn` and `fp` took

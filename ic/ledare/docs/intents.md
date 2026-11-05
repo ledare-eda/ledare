@@ -253,7 +253,12 @@ def block(p: Params, pdk: Pdk) -> dict[str, Part]:
   (`dummy_switches { numerator: 1 denominator: 2 }`), unset for none,
   which the drawing (a function of the parameters, as `drawing=` takes
   one), the intents and the layout's rows read, so that a sweep compares
-  the block with and without it, and at other ratios.
+  the block with and without it, and at other ratios. Where the
+  complement is a port of the block's own, as the StrongARM's `clkb`, the
+  field may be required instead of unset for none, which would leave that
+  port nothing to drive in the schematic without the dummies
+  (decisions/schematics.md, "A dummy switch is a device of the schematic
+  ...").
 - **The clock** of the switch is a clock port whose complement both
   ports state, each naming the other, as above. Validation refuses a
   complement that one port states alone, and one that names a third port

@@ -1,14 +1,15 @@
 """Ledare's pictures, routing and lowering on the StrongARM's layout's two
-pictures (ic/blocks/strongarm/strongarm_layout.py), the three levels' and
-the four tracks', which its parameters choose: their symmetry checks'
-reports and explanations, what an overlay refuses after an edit of the
-picture below alone, `about=` naming a dotted net, the default's stated
-spacing of the clock from the outputs and what refuses its pair kept
+pictures (ic/blocks/strongarm/strongarm_layout.py), the three levels'
+and the four tracks', which its parameters choose: their symmetry
+checks' reports and explanations, what an overlay refuses after an edit
+of the picture below alone, `about=` naming a dotted net, a spacing of
+the clock from the outputs stated on the default's picture, as the block
+stated it until its dummy switches, and what refuses its pair kept
 clear, the orders that draw() completes on each PDK, the four tracks'
-ends drawn a spacing of m2 from what faces them, that names move nothing,
-and that each keeps its routing through every edit that the edit tools
-accept, on both PDKs, but for the edits that change what its symmetry
-check finds, which the test pins.
+ends drawn a spacing of m2 from what faces them, that names move
+nothing, and that each keeps its routing through every edit that the
+edit tools accept, on both PDKs, but for the edits that change what its
+symmetry check finds, which the test pins.
 
 The block's own layout tests are in
 ic/blocks/strongarm/strongarm_layout_test.py.
@@ -29,7 +30,6 @@ from ic.blocks.strongarm.strongarm_layout import (
     ROUTING,
     SYMMETRY,
     TAIL,
-    TECHNIQUES,
     draw_four_tracks,
     draw_strongarm,
     four_tracks_routing,
@@ -57,6 +57,7 @@ from ic.ledare.layout.routing.pictures import (
     mirror_x,
     overlay,
     parse,
+    spacing,
 )
 from ic.ledare.layout.routing.pictures.editing import insert_lines
 from ic.ledare.layout.routing.pictures.testing import (
@@ -73,6 +74,13 @@ from ic.ledare.layout.routing.renaming import (
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdks
 from tools.python import sharded_unittest
+
+# The clock's metal twice each layer's least spacing from the outputs',
+# which the block's pictures stated until its dummy switches' clkb track,
+# between the clock's track and the outputs' gate accesses, left it 4.2 to
+# 4.5 aF of the clock's coupling into each output to take (the block's
+# README, "The clock and the outputs"): a spacing on a real picture.
+CLOCK_FROM_OUTPUTS = (spacing("clk", ("outp", "outn"), times=2),)
 
 
 def params(name: str) -> StrongArmParameters:
@@ -93,72 +101,48 @@ def gaps(native: NativeRows) -> list[int]:
 # An edit of ROUTING alone that moves it against TAIL, which composing or
 # expanding them refuses, is misaligned: a column inserted or deleted left
 # of T, which moves T, or a line among those that TAIL draws on; and so is
-# every edit of TAIL alone but one. Made in both alike, as
-# "all alike" counts them, they are checked as the others are. The symmetry
-# check finds otherwise after these, those left of T made alike:
+# every edit of TAIL alone but one. Made in both alike, as "all alike"
+# counts them, they are checked as the others are. The symmetry check
+# finds otherwise after these, those left of T made alike:
 # - a column inserted or deleted between two named columns on one side of
-#   the axis (between I and C, G and N, P and H, H and D, or D and J): it
-#   moves the named pairs outside it and not those inside, so their centres
-#   disagree; and one inserted between J's via and its label on the line of
-#   the inputs' jogs (129, 130), which moves J's pair off its image;
-# - a column inserted between the rails' arrows and the rows' brackets at
-#   either end (9 to 12, 137 to 140), across which the rails grow, which
-#   moves the arrows at that end off their images, and, inserted between
-#   vss's landings beyond the brackets and the brackets (11, 12, 137, 138),
-#   the landings of vss's columns on the vss and vss2 rails too;
-# - a rail cell deleted between the arrows and vss's landings (9, 139),
-#   which moves the arrows at that end off their images;
+#   the axis: it moves the named pairs outside it and not those inside, so
+#   their centres disagree: N and P's (112 to 117 inserted, 112 and 113
+#   deleted; 59 to 63, and 59, 61 and 62, alike), G and H's (118 to 125;
+#   46 to 49 and 50 alike), C and D's (131 to 144; 30 to 45, and 38 and
+#   39, alike), and K and L's (161, 162);
+# - a column inserted or deleted between the rails' arrows and the rows'
+#   brackets at either end (163 to 166 inserted, 163 and 165 deleted; 9 to
+#   14, and 9 and 11, alike), across which the rails grow, which moves the
+#   arrows at that end, or clkb's column there (K, L), off their images;
 # - every move and swap of columns that the tools accept, each of which
-#   moves a column off its image, with its edge arrow: N or P a place to
-#   either side, column 118 a place right (its image, 30, can't move: the
-#   kept form puts vdd.sd in that column on line 12), and two columns on
-#   one side swapped.
-# A rail cell beside N's or P's column across the vdd rail (49, 99) may be
-# deleted, as one between two named columns on one side.
-# The tools refuse the edits that would change which labels and elements
-# overlap from one line to another, as the kept form writes each label's
-# arrow against its word, so the words' columns differ from the spaced
-# form's: between N and P, such as the latch's outp.g label over its outn
-# drain's landing; and, as the inputs' labels stand outside their gates'
-# vias, on the line of their jogs, and the tail band's labels between the
-# inputs' own columns (E, F), a column inserted at either end of the vdd
-# rail (14, 135) or between E and T (71 to 74), and the swaps of I's or J's
-# column with an outer one (20>36, 112>128). Swapped with each other
-# (20>128), I's and J's vias would pass the other ends of their jogs.
+#   moves a column off its image, with its edge arrow: K or L, clkb's
+#   columns, a place or two to either side, N or P a place to either side,
+#   and two columns on one side swapped, I's or J's with an outer one
+#   (22>49, 125>152) among them.
 # A line inserted at 4 or 14 adds an order between two columns that then
 # face each other, which the orders before imply only where a column stands
-# at its ends. A swap of two columns between N and T, 53 and 61, or of
-# their images, 87 and 95, adds one of G's (H's) via on the latch's gates'
-# track below the clock's via, which they imply only where a track stands
-# at its ends: G's column joins that via to the one on the PMOS gates'
-# track, and the expansion orders no two vias that one column joins. A
-# swap of C's column, 32, with the clock gate's access's, C+6 at 38, or of
-# their images, D-6 at 110 and D at 116, brings the clock gate's access,
-# with its label, over the latch's M1 drain's track (A to C+4): the track
-# then faces the clock's track on the nearest line above it, against
-# which the expansion orders it, rather than A's (B's) via on the PMOS
-# row's track further up, an order that the orders after imply only where
-# A's column stands at their ends.
+# at its ends; and one inserted at 18, 19 or 20, below the internal nodes'
+# step in to their columns within the PMOS row, an order of A's column
+# left of G's or N's, which then face each other there. Since the dummy
+# switches, the clock's gates are one track, with clkb's below it, and no
+# column holds an access of the clock's gate: the swaps of two columns
+# between N and T or their images that the tools accept (66>74, 100>108)
+# move only the pairs.
 EDITS = """
 ROUTING under TAIL
-  ROUTING: 26 same, 35 symmetry, 27 misaligned
-    moves and swaps: 23 symmetry
-    symmetry: insert_columns 99-112 118-130 137-140, delete_columns 99 100 119 139, move_column 50>(49 52) 98>(97 100) 118>(120), swap_columns 30>32 32>36 32>38 36>38 53>54 53>57 53>61 54>57 57>61 87>91 87>95 91>94 91>95 94>95 110>112 110>116 112>116 116>118
+  ROUTING: 27 same, 38 symmetry, 47 misaligned
+    moves and swaps: 24 symmetry
+    symmetry: insert_columns 112-125 131-144 161-166, delete_columns 112 113 163 165, move_column 12>(10 11 14) 63>(62 65) 111>(110 113) 162>(161 164 165), swap_columns 22>49 45>49 66>67 66>70 66>74 67>70 70>74 100>104 100>108 104>107 104>108 107>108 125>129 125>152
     tolerated: insert_lines 4: wire.P.top-upper left of wire.B+1.above-below
     tolerated: insert_lines 14: wire.T.top-pmos+3 left of wire.P.pmos+1-drain
-    tolerated: swap_columns 32>38: lost wire.latch+1.A-I+16 below via.A.pmos+1
-    tolerated: swap_columns 53>61: via.G.pmos+5 below via.T.pmos+2
-    tolerated: swap_columns 87>95: via.H.pmos+5 below via.T.pmos+2
-    tolerated: swap_columns 110>116: lost wire.latch+1.D+2-B below via.B.pmos+1
-  TAIL: 1 same, 147 misaligned
-    moves and swaps: 67 misaligned
-  all alike: 8 same, 19 symmetry
-    moves and swaps: 23 symmetry
-    symmetry: insert_columns 9-12 28-32 46-50, delete_columns 9 28 46 48 49, move_column 50>(49 52) 98>(97 100) 118>(120), swap_columns 30>32 32>36 32>38 36>38 53>54 53>57 53>61 54>57 57>61 87>91 87>95 91>94 91>95 94>95 110>112 110>116 112>116 116>118
-    tolerated: swap_columns 32>38: lost wire.latch+1.A-I+16 below via.A.pmos+1
-    tolerated: swap_columns 53>61: via.G.pmos+5 below via.T.pmos+2
-    tolerated: swap_columns 87>95: via.H.pmos+5 below via.T.pmos+2
-    tolerated: swap_columns 110>116: lost wire.latch+1.D+2-B below via.B.pmos+1
+    tolerated: insert_lines 18: wire.A.pmos+5-latch+1 left of wire.G.pmos+4-pmos+7
+    tolerated: insert_lines 19: wire.A.pmos+5-latch+1 left of wire.N.pmos+1-drain
+    tolerated: insert_lines 20: wire.A.pmos+5-latch+2 left of wire.N.pmos+1-drain
+  TAIL: 1 same, 173 misaligned
+    moves and swaps: 80 misaligned
+  all alike: 8 same, 39 symmetry
+    moves and swaps: 24 symmetry
+    symmetry: insert_columns 9-14 30-49 59-63, delete_columns 9 11 38 39 50 59 61 62, move_column 12>(10 11 14) 63>(62 65) 111>(110 113) 162>(161 164 165), swap_columns 22>49 45>49 66>67 66>70 66>74 67>70 70>74 100>104 100>108 104>107 104>108 107>108 125>129 125>152
 """
 
 
@@ -168,34 +152,27 @@ ROUTING under TAIL
 # centre half a line off them, so that the steps' bends and the ends that
 # they hold lose their images, and the declarations refuse the picture: an
 # end needs one. So do the moves of a trunk's column that the three levels
-# refuse (50>48, 98>101). An edit of
-# FOUR_TRACKS alone that moves it against TAIL is misaligned, as there, and
-# made in both alike it is checked as the others are.
-# A column inserted between the steps and the axis (71, 72), which would
-# move the axis half a column off the steps, the tools refuse, as the
-# three levels' picture's, for the tail band's labels below. The swaps
-# that the three levels' tolerate, 32>38, 53>61, 87>95 and 110>116, are
-# tolerated here too.
+# refuse (63>61, 111>114). An edit of FOUR_TRACKS alone that moves it
+# against TAIL is misaligned, as there, and made in both alike it is
+# checked as the others are. A column inserted between the steps and the
+# axis (84, 85), which would move the axis half a column off the steps,
+# the tools refuse, as the three levels' picture's, for the tail band's
+# labels below. As there, no swap adds an order.
 FOUR_TRACKS_EDITS = """
 FOUR_TRACKS under TAIL
-  FOUR_TRACKS: 24 same, 39 symmetry, 27 misaligned
-    moves and swaps: 25 symmetry
-    symmetry: insert_columns 99-112 118-130 137-140, delete_columns 99 100 119 139, insert_lines 5 6 9 10, move_column 50>(48 49 52) 98>(97 100 101) 118>(120), swap_columns 30>32 32>36 32>38 36>38 53>54 53>57 53>61 54>57 57>61 87>91 87>95 91>94 91>95 94>95 110>112 110>116 112>116 116>118
-    tolerated: insert_lines 11: wire.C13.L3-low+2 left of wire.G.low-pmos+3
+  FOUR_TRACKS: 25 same, 42 symmetry, 47 misaligned
+    moves and swaps: 26 symmetry
+    symmetry: insert_columns 112-125 131-144 161-166, delete_columns 112 113 163 165, insert_lines 5 6 9 10, move_column 12>(10 11 14) 63>(61 62 65) 111>(110 113 114) 162>(161 164 165), swap_columns 22>49 45>49 66>67 66>70 66>74 67>70 70>74 100>104 100>108 104>107 104>108 107>108 125>129 125>152
+    tolerated: insert_lines 11: wire.K+3.L3-low+2 left of wire.G.low-pmos+4
     tolerated: insert_lines 16: wire.T.L1-pmos+3 left of wire.P.pmos+1-drain
-    tolerated: swap_columns 32>38: lost wire.latch+1.A-I+16 below via.A.pmos+1
-    tolerated: swap_columns 53>61: via.G.pmos+5 below via.T.pmos+2
-    tolerated: swap_columns 87>95: via.H.pmos+5 below via.T.pmos+2
-    tolerated: swap_columns 110>116: lost wire.latch+1.D+2-B below via.B.pmos+1
-  TAIL: 1 same, 147 misaligned
-    moves and swaps: 67 misaligned
-  all alike: 8 same, 19 symmetry
-    moves and swaps: 25 symmetry
-    symmetry: insert_columns 9-12 28-32 46-50, delete_columns 9 28 46 48 49, move_column 50>(48 49 52) 98>(97 100 101) 118>(120), swap_columns 30>32 32>36 32>38 36>38 53>54 53>57 53>61 54>57 57>61 87>91 87>95 91>94 91>95 94>95 110>112 110>116 112>116 116>118
-    tolerated: swap_columns 32>38: lost wire.latch+1.A-I+16 below via.A.pmos+1
-    tolerated: swap_columns 53>61: via.G.pmos+5 below via.T.pmos+2
-    tolerated: swap_columns 87>95: via.H.pmos+5 below via.T.pmos+2
-    tolerated: swap_columns 110>116: lost wire.latch+1.D+2-B below via.B.pmos+1
+    tolerated: insert_lines 20: wire.A.pmos+5-latch+1 left of wire.G.pmos+4-pmos+7
+    tolerated: insert_lines 21: wire.A.pmos+5-latch+1 left of wire.N.pmos+1-drain
+    tolerated: insert_lines 22: wire.A.pmos+5-latch+2 left of wire.N.pmos+1-drain
+  TAIL: 1 same, 173 misaligned
+    moves and swaps: 80 misaligned
+  all alike: 8 same, 39 symmetry
+    moves and swaps: 26 symmetry
+    symmetry: insert_columns 9-14 30-49 59-63, delete_columns 9 11 38 39 50 59 61 62, move_column 12>(10 11 14) 63>(61 62 65) 111>(110 113 114) 162>(161 164 165), swap_columns 22>49 45>49 66>67 66>70 66>74 67>70 70>74 100>104 100>108 104>107 104>108 107>108 125>129 125>152
 """
 
 
@@ -211,7 +188,7 @@ class StrongArmPictureTest(unittest.TestCase):
         with self.assertRaisesRegex(
             PictureError,
             re.escape(
-                "line 7, column 74: the overlay's via touches a via below, a line "
+                "line 7, column 87: the overlay's via touches a via below, a line "
                 "or a column away"
             ),
         ):
@@ -227,10 +204,9 @@ class StrongArmPictureTest(unittest.TestCase):
         layout = Layout(strongarm(params(pdk.name), pdk), pdk)
         expansion = expand(
             routing(),
-            place_strongarm(layout),
+            place_strongarm(params(pdk.name), layout),
             name="strongarm",
             symmetry=[SYMMETRY],
-            techniques=TECHNIQUES,
         )
         self.assertEqual(
             expansion.asymmetric,
@@ -246,79 +222,77 @@ class StrongArmPictureTest(unittest.TestCase):
     def test_explain_gives_the_declaration_as_written(self) -> None:
         # The dotted nets are in the mapping, as no keyword can name them.
         pdk = pdks.load("gf180mcuD")
-        native = place_strongarm(Layout(strongarm(params(pdk.name), pdk), pdk))
+        native = place_strongarm(
+            params(pdk.name), Layout(strongarm(params(pdk.name), pdk), pdk)
+        )
         expansion = expand(
             routing(),
             native,
             name="strongarm",
             symmetry=[SYMMETRY],
-            techniques=TECHNIQUES,
         )
         self.assertIn(
             "\nSymmetry:\n"
-            "  mirror_x 0, 29 pairs and 6 points on its axis: "
+            "  mirror_x 0, 32 pairs and 6 points on its axis: "
             'mirror_x({"M1.d": "M10.d"}, inp="inn", outp="outn", A="B", I="J", '
-            'C="D", G="H", N="P", E="F")\n',
+            'C="D", G="H", N="P", E="F", K="L")\n',
             expansion.explain(),
         )
 
     def test_draws_on_both_pdks(self) -> None:
         # The orders draw() completes from the lowering's proof, by PDK,
         # once it has widened the rows, whose gaps are auto, and drawn again
-        # (8 lowerings on gf180mcuD and 11 on sky130A): 26 on gf180mcuD (24
-        # before the first via1s on the matched rows' metal enclosed their
-        # cuts by 0.12 um, !317) and 32 on sky130A, most of them the
-        # outputs' drains' vias and tracks below the internal nodes'
-        # accesses and tracks, on m2, and the clock's columns and vias
-        # beside the outputs' trunks' and the inputs', on m3, which the
-        # proof lacks pair by pair. (They were 85 and 83 before the tap row
-        # vss2 stood between the clock's jog and the pair, most of them the
-        # pair's collectors' vias and buses below the jog.) Among them, on
-        # sky130A, the foot of the clock's column C left of the top of the
-        # input's column E, on m3, where their pads face, which on gf180mcuD
-        # the clock's spacing from the tail's metal (_CLOCK_COLUMNS) keeps
-        # apart already; on both, G's via on the crossing's middle track
-        # left of outp's step, on m2; and outn's trunk's foot below the
-        # internal node's drain's access, on m2. vdd's landing on the rail's
-        # left end, which the vdd row, on its own layers, keeps only a grid
-        # off the via and the track above it, the expansion orders below
-        # that track, on m2, as it orders an item below every one that faces
-        # it on the nearest line above it: when it ordered only the first
-        # that it found there, draw completed the landing's orders against
-        # the track and its via, on via2 and m2 but not m3, on which their
-        # column C10 joins them. C's top is below outn's trunk's foot on
-        # gf180mcuD, two m2 to m3 vias that the expansion orders on m2,
-        # where they face, whose m3 pads the proof needs apart too, and left
-        # of it on sky130A, where the rows stand nearer. On both, the
-        # latch's gate is below the PMOS row's on the left, on m1 (on
-        # sky130A on the right too); on sky130A the internal node's column's
-        # top below vdd's landing, on m3, and the latch's outn drain below
-        # its source, on m2, which doesn't keep the trunk's foot clear too.
-        # All of them, by a digest of the sorted list, which the failure
-        # lists to re-pin. The lowerings, with the nets that keep single
-        # cuts stated as the block's layout states them: on gf180mcuD 2
-        # more than when every via was one cut, as the inputs' vias,
-        # which it states only on sky130A, are two cuts each, whose second
-        # cuts' pads need the tail's channel wider (stated single there
-        # too, they draw in 6); on sky130A 7 fewer than when a landing
-        # could stand nearer native metal of its own net that it can't
-        # join than the layer's space (lowering.py's _unjoinable).
+        # (22 lowerings on gf180mcuD, 10 before the reset switches were two
+        # fingers there and the internal nodes stepped in to land in the
+        # PMOS row, and 11 on sky130A): 36 on gf180mcuD and 32 on sky130A,
+        # most of them the outputs' drains' vias and tracks below the
+        # internal nodes' accesses and tracks, on m2, and the clock's
+        # columns and vias beside the outputs' trunks' and the inputs', on
+        # m3, which the proof lacks pair by pair. (They were 85 and 83
+        # before the tap row vss2 stood between the clock's jog and the
+        # pair, most of them the pair's collectors' vias and buses below the
+        # jog.) Among them, on sky130A, the foot of the clock's column C
+        # left of the top of the input's column E, on m3, where their pads
+        # face, which on gf180mcuD the clock's spacing from the tail's metal
+        # (_CLOCK_COLUMNS) keeps apart already; on both, G's via on the
+        # crossing's middle track left of outp's step, on m2, and the
+        # outputs' drain tracks below the internal nodes' accesses in the
+        # latch, on m2. On gf180mcuD, where the PMOS row reaches past the
+        # pair's drains, the internal node's step in (the run on line 18 to
+        # its landing column) left of G's vias on the gates' channel's
+        # tracks, and clkb's feed from K below the clock's gates' vias, on
+        # m2; on sky130A the internal node's landing column's top below
+        # vdd's landing, on m3, the latch's gate below the PMOS row's, on
+        # m1, and the latch's outn drain below its source, on m2. C's top is
+        # below outn's trunk's foot on gf180mcuD, two m2 to m3 vias that the
+        # expansion orders on m2, where they face, and left of it on
+        # sky130A, where the rows stand nearer. All of them, by a digest of
+        # the sorted list, which the failure lists to re-pin. The lowerings,
+        # with the nets that keep single cuts stated as the block's layout
+        # states them: on sky130A 7 fewer than when a landing could stand
+        # nearer native metal of its own net that it can't join than the
+        # layer's space (lowering.py's _unjoinable).
         clock_input = ("left_to_right", ("via.C.clock", "via.E.clock+1"), ("m3",))
         everywhere = [
             ("left_to_right", ("via.G.mid", "wire.G+3.upper-mid"), ("m2",)),
-            ("bottom_to_top", ("via.N.drain", "latch.M1.d.sd.access.via"), ("m2",)),
+            (
+                "bottom_to_top",
+                ("wire.drain.N-N+11", "latch.M1.d.sd.access.via"),
+                ("m2",),
+            ),
         ]
         completed = {
             "gf180mcuD": (
-                8,
-                26,
+                22,
+                36,
                 [
                     *everywhere,
                     ("bottom_to_top", ("via.C.jog", "via.N.drain"), ("m3",)),
+                    ("left_to_right", ("via.I+18.pmos+5", "via.G.pmos+4"), ("m2",)),
                     (
                         "bottom_to_top",
-                        ("latch.outp.gate.access.via", "pmos.outp.gate.access.via"),
-                        ("m1", "m2"),
+                        ("wire.pmos+3.K-A+2", "pmos.clk.gate.collect.via3"),
+                        ("m2",),
                     ),
                 ],
             ),
@@ -329,7 +303,7 @@ class StrongArmPictureTest(unittest.TestCase):
                     clock_input,
                     *everywhere,
                     ("left_to_right", ("via.C.jog", "via.N.drain"), ("m3",)),
-                    ("bottom_to_top", ("via.A.pmos+1", "vdd.landing"), ("m3",)),
+                    ("bottom_to_top", ("landing.I+18.pmos+1", "vdd.landing"), ("m3",)),
                     (
                         "bottom_to_top",
                         ("latch.outp.gate.access.via", "pmos.outp.gate.access.via"),
@@ -343,7 +317,7 @@ class StrongArmPictureTest(unittest.TestCase):
                 ],
             ),
         }
-        digests = {"gf180mcuD": "0ac6f7c33e240b9f", "sky130A": "4647893333ecf7c4"}
+        digests = {"gf180mcuD": "3575acac23fb60ff", "sky130A": "aee14b11f1b1e4ed"}
         for pdk_name, (lowerings, count, among) in completed.items():
             with self.subTest(pdk=pdk_name):
                 pdk = pdks.load(pdk_name)
@@ -380,16 +354,17 @@ class StrongArmPictureTest(unittest.TestCase):
         # the matched rows' metal enclose their cuts by 0.12 um (!317),
         # 160 nm wider, with the jog's channel at the 1110 nm that its first
         # via1s' pads need too. On sky130A they need the gates' channel
-        # 45 nm wider, as a landing keeps the layer's space from native
-        # metal of its own net that it can't join (lowering.py's
-        # _unjoinable), where before the turned orders needed the gates'
-        # and the tail's channels wider, and the picture drew with the
-        # tail's channel 5 nm narrower than they asked, as the room is the
-        # least for the orders that draw added on the nearer rows, which
-        # wider rows don't all need. The room of the first turned orders,
-        # which counts orders that a later pass turned and that hold so,
-        # asked 100 nm more of two other channels on gf180mcuD before step
-        # 8c and 370 nm on sky130A.
+        # 410 nm wider, for clkb's gate track, which stands in it between
+        # the clock's and the outputs' (45 nm before the dummy switches, as
+        # a landing keeps the layer's space from native metal of its own net
+        # that it can't join, lowering.py's _unjoinable), where before the
+        # turned orders needed the gates' and the tail's channels wider, and
+        # the picture drew with the tail's channel 5 nm narrower than they
+        # asked, as the room is the least for the orders that draw added on
+        # the nearer rows, which wider rows don't all need. The room of the
+        # first turned orders, which counts orders that a later pass turned
+        # and that hold so, asked 100 nm more of two other channels on
+        # gf180mcuD before step 8c and 370 nm on sky130A.
         cases = {
             "gf180mcuD": (
                 (160, 1545, 1110, 160, 715, 160),
@@ -398,7 +373,7 @@ class StrongArmPictureTest(unittest.TestCase):
             ),
             "sky130A": (
                 (65, 980, 695, 65, 370, 65),
-                (65, 1025, 695, 65, 370, 65),
+                (65, 1390, 695, 65, 370, 65),
                 (),
             ),
         }
@@ -417,8 +392,8 @@ class StrongArmPictureTest(unittest.TestCase):
                 layout = Layout(strongarm(p, pdk), pdk)
                 layout.state(*parameters_single_cuts(p))
 
-                def placed(at: Layout) -> NativeRows:
-                    rows = place_strongarm(Layout(at.schematic, at.pdk)).rows
+                def placed(q: StrongArmParameters, at: Layout) -> NativeRows:
+                    rows = place_strongarm(q, Layout(at.schematic, at.pdk)).rows
                     return at.place_rows(*(r.declaration for r in rows), gaps=gaps)
 
                 with mock.patch.object(layout_module, "place_strongarm", placed):
@@ -447,22 +422,29 @@ class StrongArmPictureTest(unittest.TestCase):
         # was bound to at least 1100 nm while the latch's matched outp head
         # left a notch at the 1000 nm that auto derived (step 8c of
         # proposals/done/signoff.md), the first via1s' pads on the matched
-        # rows' metal, which enclose their cuts by 0.12 um (!317), widen it
-        # to 1410 nm, so it has no bound. With the nets that its parameters
-        # state keep single cuts, the derived gaps are the least that draw
-        # every via two cuts: the gates' channel a grid step narrower,
-        # pinned, doesn't draw (the others are as near as the constraints
-        # let them be, the first room's from the rules' gaps), and on
-        # gf180mcuD the tail's channel a grid step narrower draws with the
-        # clock's via one cut. The decision allows gaps that aren't the
-        # least (decisions/authored_routing.md, "A gap between native rows
-        # is pinned, or at least a value, ..."): with M1's and M10's drains
-        # two cuts, the channel between the pair and the ground tap row
-        # above it on gf180mcuD derived 235 nm, where the rules' 160 nm
-        # drew too.
+        # rows' metal, which enclose their cuts by 0.12 um (!317), widened
+        # it to 1410 nm, so it has no bound, and clkb's gate track, which
+        # stands in it between the clock's gate track and the outputs'
+        # accesses, widened it to 1425 nm, 1330 nm since the reset switches
+        # are two fingers, and on sky130A from 1025 to 1390 nm. Since the
+        # clock is no longer kept from the outputs, nothing widens the jog's
+        # channel past the 830 nm on gf180mcuD and 555 nm on sky130A that
+        # its own tracks and vias need (1110 and 695 nm with the spacing,
+        # test_the_rows_widen_for_the_clocks_spacing). With the nets that
+        # its parameters state keep single cuts,
+        # the derived gaps are the least that draw every via two cuts: the
+        # gates' channel a grid step narrower, pinned, doesn't draw (the
+        # others are as near as the constraints let them be, the first
+        # room's from the rules' gaps), and on gf180mcuD the tail's channel
+        # a grid step narrower draws with the clock's via one cut. The
+        # decision allows gaps that aren't the least
+        # (decisions/authored_routing.md, "A gap between native rows is
+        # pinned, or at least a value, ..."): with M1's and M10's drains two
+        # cuts, the channel between the pair and the ground tap row above it
+        # on gf180mcuD derived 235 nm, where the rules' 160 nm drew too.
         derived = {
-            "gf180mcuD": (100, 1410, 1110, 160, 1285, 160),
-            "sky130A": (65, 1025, 695, 65, 370, 65),
+            "gf180mcuD": (100, 1330, 830, 160, 1285, 160),
+            "sky130A": (65, 1390, 555, 65, 370, 65),
         }
         for pdk_name, gaps_derived in derived.items():
             with self.subTest(pdk=pdk_name):
@@ -474,8 +456,8 @@ class StrongArmPictureTest(unittest.TestCase):
                     layout = Layout(strongarm(p, pdk), pdk)
                     layout.state(*parameters_single_cuts(p))
 
-                    def placed(at: Layout) -> NativeRows:
-                        rows = place_strongarm(Layout(at.schematic, at.pdk)).rows
+                    def placed(q: StrongArmParameters, at: Layout) -> NativeRows:
+                        rows = place_strongarm(q, Layout(at.schematic, at.pdk)).rows
                         return at.place_rows(*(r.declaration for r in rows), gaps=gaps)
 
                     with mock.patch.object(layout_module, "place_strongarm", placed):
@@ -492,50 +474,52 @@ class StrongArmPictureTest(unittest.TestCase):
                     drawn_at(narrower)
 
     def test_keeps_the_clock_from_the_outputs_as_stated(self) -> None:
-        # The picture states the clock's metal twice each layer's least
-        # spacing from the outputs' (TECHNIQUES), on m2 and m3, which holds
-        # on both PDKs.
+        # The clock's metal twice each layer's least spacing from the
+        # outputs' (CLOCK_FROM_OUTPUTS), on m2 and m3, holds on both PDKs.
         for pdk_name in strongarm_parameters.PROCESSES:
             with self.subTest(pdk=pdk_name):
                 pdk = pdks.load(pdk_name)
-                native = place_strongarm(Layout(strongarm(params(pdk_name), pdk), pdk))
+                native = place_strongarm(
+                    params(pdk_name), Layout(strongarm(params(pdk_name), pdk), pdk)
+                )
                 expansion = expand(
                     routing(),
                     native,
                     name="strongarm",
                     symmetry=[SYMMETRY],
-                    techniques=TECHNIQUES,
+                    techniques=CLOCK_FROM_OUTPUTS,
                 )
                 (verdict,) = expansion.techniques
                 self.assertEqual(verdict.problems, ())
                 self.assertEqual(verdict.layers, ("m2", "m3"))
 
     def test_the_rows_widen_for_the_clocks_spacing(self) -> None:
-        # The block's gaps are auto (on gf180mcuD but the latch's and the
-        # tap row's below it, vss2, at least 1.2 um, place_strongarm), so
-        # the lowering widens the rows for the spacing: on sky130A the
-        # gates' channel, where the clock's gate track stands below the
-        # outputs' gate accesses, 140 nm, and the latch's and vss2's, where
-        # the clock's jog stands below the outputs' drain tracks, 140 nm. On
-        # gf180mcuD the jog's bound, which the ceiling on the clock's
-        # coupling sets, is auto here, as on sky130A, and the spacing widens
-        # the gates' channel to 1410 nm, from 1130 nm without it, and the
-        # jog's to 1110 nm, from 830 nm, as the first via1s on the matched
+        # The block's gaps are auto (place_strongarm), so the lowering
+        # widens the rows for the spacing (CLOCK_FROM_OUTPUTS, stated here
+        # on the block's picture): the latch's and vss2's, where the clock's
+        # jog stands below the outputs' drain tracks, by 140 nm on sky130A
+        # and by 280 nm on gf180mcuD, where the first via1s on the matched
         # rows' metal, whose pads enclose their cuts by 0.12 um (!317),
-        # stand there. With every via two cuts but on the nets that its
-        # parameters state keep single cuts, the tail's channel on
+        # stand there too. The gates' channel, where the clock's gate track
+        # stands below the outputs' gate accesses, it widened 140 nm too
+        # until the dummy switches, whose clkb gate track stands between
+        # the two and sets the channel, 1390 nm on sky130A with the spacing
+        # and without (1025 and 885 nm before), and 1330 nm on gf180mcuD
+        # (1425 nm with one-finger reset switches; 1410 and 1130 nm before
+        # the dummy switches). With every via two cuts but on the nets that
+        # its parameters state keep single cuts, the tail's channel on
         # gf180mcuD and the gates' on sky130A are wider than with single
         # cuts (875 nm on gf180mcuD), as the derived gaps are
         # (test_auto_gaps_derive_the_least_that_draw). With the spacing and
         # without, top to bottom:
         derived = {
             "gf180mcuD": (
-                (100, 1410, 1110, 160, 1285, 160),
-                (100, 1130, 830, 160, 1285, 160),
+                (100, 1330, 1110, 160, 1285, 160),
+                (100, 1330, 830, 160, 1285, 160),
             ),
             "sky130A": (
-                (65, 1025, 695, 65, 370, 65),
-                (65, 885, 555, 65, 370, 65),
+                (65, 1390, 695, 65, 370, 65),
+                (65, 1390, 555, 65, 370, 65),
             ),
         }
         for pdk_name, expected in derived.items():
@@ -543,12 +527,13 @@ class StrongArmPictureTest(unittest.TestCase):
                 pdk = pdks.load(pdk_name)
                 p = params(pdk_name)
                 found = []
-                for techniques in (TECHNIQUES, ()):
+                for techniques in (CLOCK_FROM_OUTPUTS, ()):
                     layout = Layout(strongarm(p, pdk), pdk)
                     layout.state(*parameters_single_cuts(p))
-                    with (
-                        mock.patch.object(layout_module, "TECHNIQUES", techniques),
-                        mock.patch.object(layout_module, "_LATCH_TO_TAP", {}),
+                    stated = layout_module._CLOCK_COLUMNS.get(pdk_name, ())
+                    with mock.patch.dict(
+                        layout_module._CLOCK_COLUMNS,
+                        {pdk_name: (*stated, *techniques)},
                     ):
                         draw_strongarm(p, layout)
                     assert layout.native_rows is not None
@@ -563,14 +548,14 @@ class StrongArmPictureTest(unittest.TestCase):
             with self.subTest(pdk=pdk_name):
                 pdk = pdks.load(pdk_name)
                 p = params(pdk.name)
-                native = place_strongarm(Layout(strongarm(p, pdk), pdk))
+                native = place_strongarm(p, Layout(strongarm(p, pdk), pdk))
                 with self.assertRaisesRegex(
                     PictureError,
                     "^"
                     + re.escape(
-                        'clear("pair"): clk\'s m3 column at L23C32 is within '
-                        "pair's brackets; clk's m3 column at L23C116 is within "
-                        "pair's brackets (pair's brackets, L23–24C13–135, hold the "
+                        'clear("pair"): clk\'s m3 column at L24C45 is within '
+                        "pair's brackets; clk's m3 column at L24C129 is within "
+                        "pair's brackets (pair's brackets, L24–25C15–159, hold the "
                         "metal of M1.d, M10.d, inn, inp, tail and vss only, the "
                         "rows' devices' terminals and bulks and their taps' nets)"
                     )
@@ -581,12 +566,14 @@ class StrongArmPictureTest(unittest.TestCase):
                         native,
                         name="strongarm",
                         symmetry=[SYMMETRY],
-                        techniques=[*TECHNIQUES, clear("pair")],
+                        techniques=[clear("pair")],
                     )
 
     def test_about_names_a_dotted_net(self) -> None:
         pdk = pdks.load("gf180mcuD")
-        native = place_strongarm(Layout(strongarm(params(pdk.name), pdk), pdk))
+        native = place_strongarm(
+            params(pdk.name), Layout(strongarm(params(pdk.name), pdk), pdk)
+        )
         stated = mirror_x(
             {"M1.d": "M10.d"},
             inp="inn",
@@ -604,7 +591,6 @@ class StrongArmPictureTest(unittest.TestCase):
             native,
             name="strongarm",
             symmetry=[stated],
-            techniques=TECHNIQUES,
         )
         self.assertTrue(expansion.graph.correspondences)
         with self.assertRaisesRegex(PictureError, "renamed twice: inp"):
@@ -620,7 +606,7 @@ class StrongArmPictureTest(unittest.TestCase):
 
             def placed() -> tuple[Layout, NativeRows]:
                 layout = Layout(strongarm(p, pdk), pdk)
-                return layout, place_strongarm(layout)
+                return layout, place_strongarm(p, layout)
 
             with self.subTest(pdk=pdk_name):
                 layout, native = placed()
@@ -629,7 +615,6 @@ class StrongArmPictureTest(unittest.TestCase):
                     native,
                     name="strongarm",
                     symmetry=[SYMMETRY],
-                    techniques=TECHNIQUES,
                 )
                 first, renamed = fingerprints(placed, drawn(layout, expansion, native))
                 self.assertEqual(renamed, first)
@@ -649,14 +634,13 @@ class StrongArmPictureTest(unittest.TestCase):
                 names: Mapping[str, str],
             ) -> str:
                 layout = Layout(strongarm(p, pdk), pdk)
-                native = place_strongarm(layout)
+                native = place_strongarm(p, layout)
                 below, top = texts
                 expansion = expand(
                     overlay(parse(below), parse(top)),
                     native,
                     name="strongarm",
                     symmetry=symmetry,
-                    techniques=TECHNIQUES,
                 )
                 draw(layout, expansion, native)
                 return layout.cell.fingerprint()
@@ -672,13 +656,14 @@ class StrongArmPictureTest(unittest.TestCase):
 class FourTracksPictureTest(unittest.TestCase):
     def expanded(self, pdk_name: str) -> Expansion:
         pdk = pdks.load(pdk_name)
-        native = place_strongarm(Layout(strongarm(params(pdk_name), pdk), pdk))
+        native = place_strongarm(
+            params(pdk_name), Layout(strongarm(params(pdk_name), pdk), pdk)
+        )
         return expand(
             four_tracks_routing(),
             native,
             name="strongarm",
             symmetry=FOUR_TRACKS_SYMMETRY,
-            techniques=TECHNIQUES,
         )
 
     def test_symmetric(self) -> None:
@@ -689,15 +674,15 @@ class FourTracksPictureTest(unittest.TestCase):
     def test_explain_gives_each_end_its_images(self) -> None:
         notes = dict(self.expanded("gf180mcuD").notes)
         self.assertEqual(
-            notes[(9, 76)],
+            notes[(9, 89)],
             "◦ end.T+3.low: wire.low.T+3-H ends at nothing, held at the image of "
-            "bend.E+4.low (L10C71) under mirror_x 0, and at the image of "
-            "end.E+4.high (L4C71) under half_turn 1",
+            "bend.E+4.low (L10C84) under mirror_x 0, and at the image of "
+            "end.E+4.high (L4C84) under half_turn 1",
         )
         self.assertEqual(
-            notes[(7, 67)],
+            notes[(7, 80)],
             "◦ end.E+1.high+4: wire.high+4.N-E+1 ends at nothing, held at the image of "
-            "end.T+6.high+2 (L6C80) under half_turn 1",
+            "end.T+6.high+2 (L6C93) under half_turn 1",
         )
 
     def test_draws_the_crossing_a_spacing_apart(self) -> None:
@@ -705,33 +690,29 @@ class FourTracksPictureTest(unittest.TestCase):
         # and drawn again, each on the layers that the proof names: as the
         # three levels' picture's (StrongArmPictureTest), but for its step,
         # which the ends hold; all of them by a digest, which the failure
-        # lists to re-pin. With the clock kept from the outputs, 24 and 30
-        # (22 on gf180mcuD before !317),
-        # where they were 83 and 81 before the tap row vss2 stood between the
-        # clock's jog and the pair's collectors, whose vias the proof then
-        # lacked below the jog. It lowers 8 times on gf180mcuD and 11 on
-        # sky130A, as the three levels' picture does, for the same reasons
-        # (6 and 18 before).
+        # lists to re-pin: 34 and 30, where they were 83 and 81 before the
+        # tap row vss2 stood between the clock's jog and the pair's
+        # collectors, whose vias the proof then lacked below the jog. It
+        # lowers 22 times on gf180mcuD and 11 on sky130A, as the three
+        # levels' picture does, for the same reasons (10 on gf180mcuD
+        # before the reset switches were two fingers there; 6 and 18 before
+        # the dummy switches and the tap row).
         clock_input = ("left_to_right", ("via.C.clock", "via.E.clock+1"), ("m3",))
         everywhere = [
             (
                 "bottom_to_top",
-                ("via.N.drain", "latch.M1.d.sd.access.via"),
+                ("wire.drain.N-N+11", "latch.M1.d.sd.access.via"),
                 ("m2",),
             ),
         ]
         completed = {
             "gf180mcuD": (
-                8,
-                24,
+                22,
+                34,
                 [
                     *everywhere,
                     ("bottom_to_top", ("via.C.jog", "via.N.drain"), ("m3",)),
-                    (
-                        "bottom_to_top",
-                        ("latch.outp.gate.access.via", "pmos.outp.gate.access.via"),
-                        ("m1", "m2"),
-                    ),
+                    ("left_to_right", ("via.I+18.pmos+5", "via.G.pmos+4"), ("m2",)),
                 ],
             ),
             "sky130A": (
@@ -741,7 +722,7 @@ class FourTracksPictureTest(unittest.TestCase):
                     clock_input,
                     *everywhere,
                     ("left_to_right", ("via.C.jog", "via.N.drain"), ("m3",)),
-                    ("bottom_to_top", ("via.A.pmos+1", "vdd.landing"), ("m3",)),
+                    ("bottom_to_top", ("landing.I+18.pmos+1", "vdd.landing"), ("m3",)),
                     (
                         "bottom_to_top",
                         ("latch.outp.gate.access.via", "pmos.outp.gate.access.via"),
@@ -755,7 +736,7 @@ class FourTracksPictureTest(unittest.TestCase):
                 ],
             ),
         }
-        digests = {"gf180mcuD": "ec1c996000875437", "sky130A": "f462c70cdb56f714"}
+        digests = {"gf180mcuD": "b3fab239ef1a2a3f", "sky130A": "fd010846a3b4d7a0"}
         for pdk_name, (lowerings, count, among) in completed.items():
             with self.subTest(pdk=pdk_name):
                 pdk = pdks.load(pdk_name)
@@ -819,7 +800,7 @@ class FourTracksPictureTest(unittest.TestCase):
 
             def placed() -> tuple[Layout, NativeRows]:
                 layout = Layout(strongarm(p, pdk), pdk)
-                return layout, place_strongarm(layout)
+                return layout, place_strongarm(p, layout)
 
             with self.subTest(pdk=pdk_name):
                 layout, native = placed()
@@ -828,7 +809,6 @@ class FourTracksPictureTest(unittest.TestCase):
                     native,
                     name="strongarm",
                     symmetry=FOUR_TRACKS_SYMMETRY,
-                    techniques=TECHNIQUES,
                 )
                 first, renamed = fingerprints(placed, drawn(layout, expansion, native))
                 self.assertEqual(renamed, first)
@@ -848,14 +828,13 @@ class FourTracksPictureTest(unittest.TestCase):
                 names: Mapping[str, str],
             ) -> str:
                 layout = Layout(strongarm(p, pdk), pdk)
-                native = place_strongarm(layout)
+                native = place_strongarm(p, layout)
                 below, top = texts
                 expansion = expand(
                     overlay(parse(below), parse(top)),
                     native,
                     name="strongarm",
                     symmetry=symmetry,
-                    techniques=TECHNIQUES,
                 )
                 draw(layout, expansion, native)
                 return layout.cell.fingerprint()
@@ -880,7 +859,9 @@ class AcceptedEditsTest(unittest.TestCase):
 
     def edits_keep_the_routing(self, pdk_name: str) -> None:
         pdk = pdks.load(pdk_name)
-        native = place_strongarm(Layout(strongarm(params(pdk.name), pdk), pdk))
+        native = place_strongarm(
+            params(pdk.name), Layout(strongarm(params(pdk.name), pdk), pdk)
+        )
 
         def expanded(picture: Picture, symmetry: Sequence[Symmetry]) -> Expansion:
             return expand(
@@ -888,7 +869,6 @@ class AcceptedEditsTest(unittest.TestCase):
                 native,
                 name="strongarm",
                 symmetry=symmetry,
-                techniques=TECHNIQUES,
             )
 
         three_levels = Composition(("ROUTING",), "TAIL")

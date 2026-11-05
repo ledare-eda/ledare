@@ -2,8 +2,8 @@
 
 What a use requires, what the SAR ADC states about its comparator (the
 clock, the load, the smallest input, the time to decide it and the
-offset) and where its chip runs for its lifetime, and the limits on the
-energy, the area, the clock's coupling and the offset without mismatch,
+offset) and where its chip runs for its lifetime, how late clkb may be,
+and the limits on the energy, the area and the offset without mismatch,
 are the requirements (`requirements/<pdk>.txtpb`, and `SAR_ADC` in
 `ic/blocks/cdac/requirements/sar_adc.bzl`), whose comments say where
 each comes from.
@@ -39,10 +39,16 @@ from ic.ledare.spec.spec import (
 
 # The most half-width of the resolved bracket in which the decision
 # threshold without mismatch lies (test_systematic_offset): a bound on the
-# measurement's quality, not on the circuit. Near metastability SKY130
-# widened the half-bracket to 100 uV; 125 uV bounds measurement quality
+# measurement's quality, not on the circuit, whose threshold the bracket's
+# ends hold to the requirements' max_systematic_offset. Near metastability
+# the scan leaves cycles unresolved, which widen the bracket: SKY130
+# widened it to 100 uV, and the dummy switches, which slow the latch near
+# metastability, to 137.5 uV on the four tracks at ss, -40 C and half the
+# supply after layout, where it was 87.5 uV without them (README.md,
+# "Dummy switches"). The user raised the bound from 125 to 150 uV for
+# them (2026-11-04), so that it still bounds the measurement's quality
 # rather than quietly treating every scan as +/-12.5 uV.
-_MAX_THRESHOLD_HALF_WIDTH_V = 125e-6
+_MAX_THRESHOLD_HALF_WIDTH_V = 150e-6
 
 # The common mode at which test_offset and test_gradient measure the
 # offset, as a fraction of the supply: where a capacitor DAC's top plates
@@ -89,12 +95,13 @@ class StrongArmSpec(
         "from its activity"
     ),
 ):
-    def _bench(self, condition: Condition) -> StrongArmBench:
+    def _bench(self, condition: Condition, clkb_delay_s: float = 0.0) -> StrongArmBench:
         return StrongArmBench(
             self.dut,
             condition,
             self.requirements.clock_period.seconds,
             load_farads=self.requirements.load.farads,
+            clkb_delay_s=clkb_delay_s,
         )
 
     def _sequence(self) -> list[float]:
@@ -210,17 +217,29 @@ class StrongArmSpec(
     def large_negative_at_0_8_of_supply(self, condition: Condition) -> Activity:
         return self._large_activity(condition, -1)
 
-    @spec()
-    def test_coupling(self, condition: Condition) -> None:
-        """The clock's wiring coupling into each output, alone rather than
-        against the other's, which it moves alike: a regression limit,
-        which states that the picture keeps the clock from the outputs
-        (strongarm_layout.TECHNIQUES)."""
-        for net in ("outp", "outn"):
-            clock = self.coupling(net, difference=False)["clk"]
-            expect(clock, f"{net}_clock_coupling", "F").at_most(
-                self.requirements.max_clock_coupling.farads
-            )
+    def _late_clkb_bench(self, condition: Condition) -> BenchUse[StrongArmBench]:
+        required = self.requirements
+        delay = required.clkb_delay_period_fraction * required.clock_period.seconds
+        common_mode = condition["common_mode"] * condition.vdd
+        return use(
+            self._bench(condition, delay),
+            StrongArmBench.cycles.call(self._sequence(), common_mode),
+        )
+
+    @spec(
+        corners() * temperatures(-40, 125) * sweep("common_mode", *_INPUT_RANGE),
+        benches=(_late_clkb_bench,),
+    )
+    def test_late_clkb(self, condition: Condition, bench: StrongArmBench) -> None:
+        """With clkb as late as the clock generator may make it, at both of
+        its edges, small inputs of either sign in turn are still decided
+        correctly. (The time limit is for the clocks' nominal timing.)"""
+        common_mode = condition["common_mode"] * condition.vdd
+        cycles = bench.cycles(self._sequence(), common_mode)
+        expect_true(
+            all(c.decision == (1 if c.input_difference > 0 else -1) for c in cycles),
+            "correct_decisions_late_clkb",
+        )
 
     @spec()
     def test_area(self, condition: Condition) -> None:

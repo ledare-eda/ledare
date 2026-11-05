@@ -2,7 +2,8 @@
 
 Each measurement is one transient simulation over several clock cycles. The
 clock is low (reset) for the first half of each period and high (evaluate)
-for the second; the inputs only change during reset, and the outputs are read
+for the second, and clkb is its complement, with the same edges unless it is
+made late; the inputs only change during reset, and the outputs are read
 just before the clock falls.
 """
 
@@ -66,8 +67,8 @@ class Cycle:
     reset_level: float
     # The energy that the cycle takes, in joules: the supply's charge over
     # the cycle, which resets the nodes that the decision before discharged
-    # and makes this one, and the charge that the clock's source drives
-    # into `clk` (where it drives it in: a driver takes that from its
+    # and makes this one, and the charge that the clocks' sources drive into
+    # `clk` and `clkb` (where they drive it in: a driver takes that from its
     # supply, and returns it to ground), at the supply's voltage. The first
     # cycle starts from the reset operating point, so it has no reset's.
     energy: float
@@ -138,6 +139,7 @@ class StrongArmBench(Bench):
         *,
         max_step_s: float | None = None,
         method: IntegrationMethod = "trapezoidal",
+        clkb_delay_s: float = 0.0,
     ) -> None:
         self.dut = dut
         self.condition = condition
@@ -147,6 +149,8 @@ class StrongArmBench(Bench):
         if not math.isfinite(self.max_step) or self.max_step <= 0:
             raise ValueError("max_step_s must be finite and positive")
         self.method = method
+        # How much later than clk's edges clkb's are.
+        self.clkb_delay = clkb_delay_s
 
     def _prepare_cycles(
         self, differences: Sequence[float], common_mode: float
@@ -189,29 +193,30 @@ class StrongArmBench(Bench):
             inp="inp",
             inn="inn",
             clk="clk",
+            clkb="clkb",
             outp="outp",
             outn="outn",
             vdd="vdd",
             vss=GROUND,
         )
         netlist.add("VDD", parts.vsource(vdd), p="vdd", n=GROUND)
-        netlist.add(
-            "VCLK",
-            parts.vsource(
-                0,
+
+        def clock(initial: float, pulsed: float, delay: float) -> parts.IdealPart:
+            return parts.vsource(
+                initial,
                 transient=parts.pulse(
-                    0,
-                    vdd,
-                    delay_s=period / 2,
+                    initial,
+                    pulsed,
+                    delay_s=period / 2 + delay,
                     rise_s=edge,
                     fall_s=edge,
                     width_s=period / 2 - edge,
                     period_s=period,
                 ),
-            ),
-            p="clk",
-            n=GROUND,
-        )
+            )
+
+        netlist.add("VCLK", clock(0, vdd, 0.0), p="clk", n=GROUND)
+        netlist.add("VCLKB", clock(vdd, 0, self.clkb_delay), p="clkb", n=GROUND)
         netlist.add(
             "VINP",
             parts.vsource(positive[0], transient=list(zip(times, positive))),
@@ -255,7 +260,9 @@ class StrongArmBench(Bench):
         # ngspice's current of a source flows from p through it to n: the
         # supply's and the clock's into the circuit are their negatives.
         supply = -np.real(result.i("VDD"))
-        clock = np.maximum(-np.real(result.i("VCLK")), 0.0)
+        clock = sum(
+            np.maximum(-np.real(result.i(source)), 0.0) for source in ("VCLK", "VCLKB")
+        )
         cycles: list[Cycle] = []
         for difference, start in zip(differences, rising):
             end = start + self.period / 2 * (1 - 2 * _EDGE_FRACTION)
