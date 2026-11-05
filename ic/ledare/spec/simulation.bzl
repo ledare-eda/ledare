@@ -23,7 +23,7 @@ a list of Files in the order of the stages (the runner's
         "results": """The directories of the results of each stage's other
 sessions, a list of Files in the order of the stages (the runner's
 `--simulation-results`): of a session that simulates several requests
-(ic/ledare/spec/combined.py), the session's, which the plans name.""",
+(ic/ledare/spec/merge/lib.rs), the session's, which the plans name.""",
     },
 )
 
@@ -232,12 +232,15 @@ def _pool(ctx, *, runner, args, parameters_file, requirements_file, files, sched
 # What both pools have: Ledare's copies of the PDK's models, which other
 # sessions and Monte Carlo samples simulate with (ic/ledare/pdk/models.py,
 # each a directory laid out as the PDK's root), and the tools that merge
-# plans and simulate.
+# plans and simulate. The merge tool is Rust (ic/ledare/spec/merge), so a
+# `LedareMerge` action runs no Python and its sandbox links no interpreter's
+# runfiles (decisions/netlists_and_simulation.md, "Merging is a Rust
+# program, ...").
 _ATTRS = {
     "mismatch_models": attr.label(allow_single_file = True, mandatory = True),
     "models": attr.label(allow_single_file = True, mandatory = True),
     "_kernel": attr.label(default = "//ic/ledare/sim:kernel", executable = True, cfg = "exec"),
-    "_merge": attr.label(default = "//ic/ledare/spec:preparation_merge", executable = True, cfg = "exec"),
+    "_merge": attr.label(default = "//ic/ledare/spec/merge:preparation_merge", executable = True, cfg = "exec"),
 }
 
 def _spec_simulations_impl(ctx):
@@ -282,10 +285,11 @@ spec_simulations = rule(
         "lvs": attr.label(allow_single_file = True),
         "pdk": attr.string(mandatory = True),
         # The planner: the spec check's own program, ic/ledare/spec/runner.py
-        # as a binary that imports the block's code and its PDK, which the
-        # macro that makes the check makes beside it. It isn't the
-        # provider's: with it, every PDK's files would enter the closure of
-        # everything that depends on a block.
+        # as a binary that imports the block's code without its layout's
+        # (`name_schematic`) and its PDK's descriptor, which the macro that
+        # makes the check makes beside it. It isn't the provider's: with it,
+        # every planner would enter the closure of everything that depends
+        # on a block.
         "runner": attr.label(executable = True, cfg = "exec", mandatory = True),
     }),
 )

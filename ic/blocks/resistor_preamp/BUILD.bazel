@@ -51,7 +51,6 @@ ledare_block(
     srcs = [
         "resistor_preamp.py",
         "resistor_preamp_bench.py",
-        "resistor_preamp_layout.py",
         "resistor_preamp_spec.py",
     ],
     generator = "resistor_preamp:resistor_preamp",
@@ -88,6 +87,13 @@ ledare_block(
         "R1/R2: interdigitation": {"why": "each load is three strips of one device, which a row of resistors keeps together, so R1's and R2's centroids are three strips apart, 0.60 of the row's extent; interleaving them would need a statement that the rows don't have (layout_coverage.md, \"Interdigitation and common centroid\")"},
     }}},
     layout = "resistor_preamp_layout:resistor_preamp_layout",
+    # The preamp's whole code too, as the resistor preamp's matching check
+    # draws the cells of each block whose code its own uses.
+    layout_deps = [
+        "//ic/blocks/preamp",
+        "//ic/ledare/layout/routing/pictures",
+    ],
+    layout_srcs = ["resistor_preamp_layout.py"],
     parameters_files = _PARAMETERS_FILES,
     # What the SAR ADC states about the preamplifier in front of its
     # comparator (ic/blocks/cdac/requirements/sar_adc.bzl): the capacitor
@@ -119,8 +125,7 @@ ledare_block(
     deps = [
         ":resistor_preamp_py_pb2",
         "//ic/blocks:process",
-        "//ic/blocks/preamp",
-        "//ic/ledare/layout/routing/pictures",
+        "//ic/blocks/preamp:preamp_schematic",
     ],
 )
 
@@ -157,7 +162,7 @@ py_test(
         "//ic/ledare/layout",
         "//ic/ledare/layout/routing/pictures",
         "//ic/ledare/pdk",
-        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/pdk:sky130A_descriptor",
         "//ic/ledare/schematic",
         "//tools/python:protobuf",
     ],
@@ -173,6 +178,6 @@ py_test(
         ":resistor_preamp_py_pb2",
         "//ic/ledare:units",
         "//ic/ledare/pdk",
-        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/pdk:sky130A_descriptor",
     ],
 )

@@ -1203,7 +1203,21 @@ diff -r scratch/before scratch/after
    ngspice would, and the conformance suite simulates at the widest bin's
    edge (decisions/pdks_and_tools.md, "A PDK's device sizes are each
    class's, ...").
-2. Add the PDK to the layout tests, which list the PDKs they run on: the
+2. Give the PDK's files to the programs that read them, and only to them
+   (decisions/pdks_and_tools.md, "DRC, LVS and extraction depend on the
+   PDK's files that their tools read, ..."). `ciel_pdk`
+   (`tools/pdk/ciel.bzl`) makes its repository's filegroups, of its tree
+   and of each tool's files; `REPOSITORIES` in `pdks.bzl` names the
+   repository. In `ic/ledare/pdk/BUILD.bazel`, `:<pdk>_verification`
+   carries its root and Magic's and netgen's setup, which the extraction
+   and LVS read, `:<pdk>` adds Ledare's copies of its models, which the
+   simulations include, and `:<pdk>_model_sources` its own models, for the
+   tests that compare against them. The tests that hold programs to what
+   they may carry name its targets: `HEAVY` in
+   `ic/ledare/layout/heavy.bzl`, and `_VERIFICATION_ALLOWED` and
+   `_NOT_VERIFICATION` in `ic/ledare/layout/BUILD.bazel`; each block's
+   `name_check_imports_test` finds its tree by `REPOSITORIES`.
+3. Add the PDK to the layout tests, which list the PDKs they run on: the
    three `for pdk in [...]` loops in `ic/ledare/layout/BUILD.bazel`
    (`check_test_<pdk>`, `rows_check_test_<pdk>` and
    `passives_check_test_<pdk>`), the PDK tuples of `tech_test`,
@@ -1211,7 +1225,7 @@ diff -r scratch/before scratch/after
    `source_drain_test`, with its descriptor in their `deps`, and the rows'
    tests' `PDKS` in `ic/ledare/layout/rows/testing.py`, with its
    descriptor in the `deps` of the `testing` target there.
-3. Run `//ic/ledare/layout/...`: on the new PDK, the tests place rows of
+4. Run `//ic/ledare/layout/...`: on the new PDK, the tests place rows of
    every kind, draw via stacks, resistors and capacitors and check them
    with its DRC decks and LVS, and check that DRC, LVS and extraction
    catch what they should. The sign-off conformance suite

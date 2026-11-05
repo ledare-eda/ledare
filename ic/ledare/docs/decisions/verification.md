@@ -144,13 +144,21 @@ reruns its tests alone, as an edit of what the block lists does ("A
 check's action measures, and its test judges by what the block lists"),
 where the steps that move the listings to `known_violations` and add
 hazards (proposals/done/signoff.md, 2d to 8) would otherwise rerun every
-check's action. A test may depend on what measures, as reading.py on
-mirror.py, answers_reading.py on eda.py (for the rules that a KLayout deck
-checked), and the voltage test on holding.py (for a node's tolerance),
-whose edits rerun the actions anyway; and the DRC test on the sign-off
-catalogue (`catalogue.claims`), a library of its own,
-`//ic/ledare/layout/signoff:catalogue`, which no action's program
-contains, so that a check of the signoff package that the rows call (step
+check's action. Nor does a test's program carry what measures, which
+brings numpy, scipy, gdstk and ngspice, which each of these tests, about
+ten a block on each PDK, would load and hold in its runfiles to read a
+report: what a check and its test share that the check's measuring
+holds is in a library of its own, which measures nothing, as
+mirror_rules.py holds the symmetry check's rules and the names of its
+groups, klayout_report.py the rules that a KLayout deck checked, which
+the DRC test reads, holding.py, with ic/ledare/sim/tolerances.py, a
+node's tolerance, which the voltage test reads, and the electromigration
+package's at.py where its check takes a block's currents;
+`//ic/ledare/layout:reading_measuring_imports_test` holds it. And the
+DRC test depends on the sign-off catalogue (`catalogue.claims`), a
+library of its own, `//ic/ledare/layout/signoff:catalogue`, which no
+action's program contains, so that a check of the signoff package that
+the rows call (step
 5 of proposals/done/signoff.md), a library of its own, brings it into no
 layout's; and on the PDK's sign-off file, by which it tells a hazard's
 rules, which no action's program loads but those of the checks that read
@@ -167,7 +175,10 @@ layout generator or a spec check's planner to `:reading`,
 `:pool_reading`. *Rejected:* a test program per check (five programs for
 one way of reading a report); the judges in the actions' programs behind
 commands of their own, as they were (an edit of a judge reran every action
-of its check).
+of its check); the tests' programs on what measures, as reading.py was on
+mirror.py, the simulator and the electromigration check, and
+answers_reading.py on eda.py (each test loaded numpy and scipy, or gdstk,
+and held them in its runfiles, to read a report).
 
 **The tests of a layout's checks whose verdicts read the PDK's sign-off
 answers have a program of their own, which the other tests' doesn't
@@ -829,14 +840,17 @@ process, and `name_<pdk>_extraction`, whose LedareExtractionInfo gives the
 extracted netlist and the layout that it is of. It fails to build if the
 layout is another block's, or the extraction another layout's. Its
 planner, `name_<pdk>_symmetry_plan_tool`, is check.py as a binary that
-imports the block's code and its PDK, which the macro makes beside the
-test and the pool and the report, `name_<pdk>_symmetry_report`, take as
-their runner, as a spec check's are (netlists_and_simulation.md, "A spec
-check's simulations and reports are rules that read the block's
-LedareBlockInfo, ..."); the electromigration check's,
-`name_<pdk>_electromigration_plan_tool`, alike; and the matching check's
-program, `name_<pdk>_matching_tool`, matching.py with the block and its
-PDK's descriptor. The report rules (`_symmetry_report`, `_matching_report`,
+imports the block's code without its layout's (`name_schematic`; blocks.md,
+"A block's layout code is apart from its other code, ...") and its PDK's
+descriptor, which the macro makes beside the test and the pool and the
+report, `name_<pdk>_symmetry_report`, take as their runner, as a spec
+check's are (netlists_and_simulation.md, "A spec check's simulations and
+reports are rules that read the block's LedareBlockInfo, ..."); the
+electromigration check's, `name_<pdk>_electromigration_plan_tool`, and
+the programs of the pool's other checks, alike; and the matching check's
+program, `name_<pdk>_matching_tool`, matching.py with the block, all its
+code, as it draws the children that it tests, and its PDK's descriptor.
+The report rules (`_symmetry_report`, `_matching_report`,
 `_pool_report`) give their actions the files by their paths,
 from the same providers and the pools, and nothing that the block lists
 ("A check's action measures, and its test judges by what the block
@@ -2796,7 +2810,7 @@ to ngspice's reltol, 1e-6 for an `Op`, of its voltage, and its vntol,
 and V2, each with that error, so a value at most reltol × (|V1| + |V2|) +
 2 vntol over the figure, at each state, meets it: 5.6 µV for a gate at
 3.63 V over a source at 0. reltol is read strictly from the option that
-the `Op`'s command says (simulator.py's `STATIC_RELTOL`), so that a change
+the `Op`'s command says (tolerances.py's `STATIC_RELTOL`), so that a change
 of the `Op`'s tolerance moves it, and vntol is ngspice's default
 (`VNTOL`), which a test of simulator.py checks that no deck and no PDK's
 `spiceinit` sets; part 1's supply, which bounds the states' differences,

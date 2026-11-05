@@ -43,6 +43,7 @@ py_library(
     name = "sweep",
     srcs = ["sweep.py"],
     deps = [
+        "//ic/ledare/layout/electromigration:at",
         "//ic/ledare/pdk:signoff",
         ":sweep_py_pb2",
         "//ic/ledare:arguments",
@@ -89,6 +90,7 @@ py_library(
         "//ic/ledare/sim:session_cache",
         "//ic/ledare/spec",
         "//ic/ledare/spec:prefixes",
+        "//ic/ledare/spec:quantiles",
         "//ic/ledare/spec:reading",
         "//ic/ledare/spec:runner",
         "//ic/ledare/spec:spec_report_py_pb2",

@@ -147,7 +147,6 @@ ledare_block(
     srcs = [
         "miller_ota.py",
         "miller_ota_bench.py",
-        "miller_ota_layout.py",
         "miller_ota_spec.py",
     ],
     generator = "miller_ota:miller_ota",
@@ -173,6 +172,8 @@ ledare_block(
         }}},
     },
     layout = "miller_ota_layout:miller_ota_layout",
+    layout_deps = ["//ic/ledare/layout/routing/pictures"],
+    layout_srcs = ["miller_ota_layout.py"],
     parameters_files = _PARAMETERS_FILES,
     # Its spec reports' worst cases (README.md, "Before and after").
     qualification_table = "qualification.md",
@@ -212,7 +213,6 @@ ledare_block(
     deps = [
         ":miller_ota_py_pb2",
         "//ic/blocks:switched_capacitor",
-        "//ic/ledare/layout/routing/pictures",
     ],
 )
 
@@ -246,8 +246,8 @@ py_test(
         "//ic/ledare/layout",
         "//ic/ledare/layout/routing/pictures",
         "//ic/ledare/pdk",
-        "//ic/ledare/pdk:gf180mcuD",
-        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
         "//tools/python:protobuf",
     ],
 )
@@ -313,6 +313,7 @@ py_binary(
         "//ic/ledare/pdk:sky130A",
         "//ic/ledare/schematic",
         "//ic/ledare/spec",
+        "//ic/ledare/spec:quantiles",
         "//ic/ledare/spec:runner",
         "//ic/ledare/sweep:sweep_py_pb2",
         "//tools/python:protobuf",

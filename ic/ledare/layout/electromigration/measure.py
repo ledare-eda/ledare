@@ -17,10 +17,10 @@ import numpy.typing as npt
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import electromigration_report_pb2
 from ic.ledare.layout.cell import Cell
+from ic.ledare.layout.electromigration.at import At
 from ic.ledare.layout.electromigration.entering import (
     FLOOR,
     Amperes,
-    At,
     Entering,
     Measured,
     inlets_of,

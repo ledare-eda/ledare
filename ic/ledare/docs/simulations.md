@@ -231,12 +231,12 @@ initialization and seed grouping remain part of the request. Partially
 overlapping sweeps and different probe sets are not automatically combined.
 The requests of a stage whose testbenches differ only in their own sources'
 DC values, of operating points and AC analyses alone, simulate in one session
-(`ic/ledare/spec/combined.py`), as a corner's supplies and a test's DC inputs
+(`ic/ledare/spec/merge/lib.rs`), as a corner's supplies and a test's DC inputs
 at them do: each such deck sets those values by `alter` after the lines that
 they share, alone or not, so a request's results are the same, to the bit,
 whatever shares its session, which the plans name with its requests, so
 that a reader reads each request's part of it. A sweep's `preparation.local`
-combines them alike
+merges each stage with the pool's own merge tool, so it combines them alike
 ([decisions/netlists_and_simulation.md](decisions/netlists_and_simulation.md),
 "Requests that differ only in their testbenches' own sources' DC values ...").
 So a deck of operating points and AC analyses, alone too, shows its
@@ -278,11 +278,14 @@ that read the block's `name` target (its LedareBlockInfo, see
 `ic/ledare/block_info.bzl`): the generator, spec and layout generator, the built
 parameters and requirements on the PDK, and `simulations`. The number of stages,
 and so the results that the reports read, is known only when Bazel analyses the
-pool, which is why they are rules. The pool plans, and the reports check, with
-`<check>_simulations_plan`, the runner as a binary with the check's own
-dependencies, which `ledare_block` makes beside each check (see "A spec check's
-simulations and reports are rules that read the block's LedareBlockInfo, ..."
-in [decisions/netlists_and_simulation.md](decisions/netlists_and_simulation.md)).
+pool, which is why they are rules. The pool plans with
+`<check>_simulations_plan`, and the reports check with `<check>_report_tool`,
+each the runner as a binary with the check's own dependencies, the block's code
+without its layout's (`<block>_schematic`), which `ledare_block` makes beside
+each check; the reports' program adds the quantiles that bound a Monte Carlo
+statistic, which planning never evaluates (see "A spec check's simulations and
+reports are rules that read the block's LedareBlockInfo, ..." in
+[decisions/netlists_and_simulation.md](decisions/netlists_and_simulation.md)).
 
 Judge a method alone without adding BUILD targets:
 

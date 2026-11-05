@@ -5,6 +5,8 @@ load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/ledare:dependency_test.bzl", "no_dependency_test")
 load("//ic/ledare:parallel.bzl", "parallel_py_test")
+load("//ic/ledare/pdk:pdks.bzl", "PDKS")
+load(":heavy.bzl", "HEAVY", "MEASURING")
 
 package(default_visibility = ["//ic/ledare:users"])
 
@@ -444,6 +446,20 @@ py_test(
     ],
 )
 
+# The rules that a KLayout DRC deck checked, read from its report, which
+# DRC's tests read, apart from what runs the tools (klayout_report.py).
+py_library(
+    name = "klayout_report",
+    srcs = ["klayout_report.py"],
+)
+
+py_test(
+    name = "klayout_report_test",
+    size = "small",
+    srcs = ["klayout_report_test.py"],
+    deps = [":klayout_report"],
+)
+
 py_library(
     name = "names",
     srcs = ["names.py"],
@@ -514,6 +530,7 @@ py_library(
     name = "mirror",
     srcs = ["mirror.py"],
     deps = [
+        ":mirror_rules",
         ":names",
         ":parasitics",
         "//ic/ledare/circuit",
@@ -521,6 +538,16 @@ py_library(
         "@pypi//numpy",
         "@pypi//scipy",
     ],
+)
+
+# The symmetry check's rules and the names of its groups, which its program
+# and its test's verdict (reading.py) share, without numpy and scipy, which
+# mirror.py's measuring loads (decisions/verification.md, "No action's
+# program contains a test's judging code").
+py_library(
+    name = "mirror_rules",
+    srcs = ["mirror_rules.py"],
+    deps = ["//ic/ledare/circuit:circuit_py_pb2"],
 )
 
 py_test(
@@ -650,7 +677,7 @@ py_library(
     deps = [
         ":matching_reading",
         ":matching_rules",
-        ":mirror",
+        ":mirror_rules",
         ":report_files",
         ":verification_py_pb2",
         "//ic/ledare:arguments",
@@ -675,8 +702,8 @@ py_library(
     srcs = ["answers_reading.py"],
     deps = [
         ":cell_py_pb2",
-        ":eda",
         ":guidelines",
+        ":klayout_report",
         ":report_files",
         ":verification_py_pb2",
         "//ic/ledare:arguments",
@@ -720,6 +747,119 @@ no_dependency_test(
     expected = True,
     forbidden = ["ic/ledare/pdk/signoff_pb2.py"],
     programs = [":answers_reading"],
+)
+
+# The programs of the tests of a layout's checks and of the spec checks,
+# which read reports alone, carry none of the checks' measuring, which
+# brings numpy, scipy, gdstk and ngspice into a program, nor those
+# libraries, nor any PDK's files or Ledare's copies of the models
+# (heavy.bzl), so that each of those tests, about ten a block on each PDK,
+# starts without them and its runfiles hold thousands of files fewer
+# (decisions/verification.md, "No action's program contains a test's
+# judging code"); and each module's or library's own library, or a program
+# that needs it, carries it, so that a rename, or a library whose files
+# moved, can't pass the test silently. The test holds the programs as the
+# macros make them (`_check_test` in ic/ledare/ledare.bzl), with what they
+# carry beside the library, as a binary's runfiles carry its dependencies'
+# sources, which a library's don't show, and
+# //ic/framework_tests:reading_tests_imports_test holds a real block's
+# tests. Never built: the test reads what they would carry when the build
+# is analysed.
+py_binary(
+    name = "reading_program",
+    testonly = True,
+    main_module = "ic.ledare.layout.reading",
+    tags = ["manual"],
+    deps = [":reading"],
+)
+
+py_binary(
+    name = "answers_reading_program",
+    testonly = True,
+    main_module = "ic.ledare.layout.answers_reading",
+    tags = ["manual"],
+    deps = [":answers_reading"] + ["//ic/ledare/pdk:" + pdk + "_signoff" for pdk in PDKS],
+)
+
+no_dependency_test(
+    name = "reading_measuring_imports_test",
+    size = "small",
+    forbidden = MEASURING,
+    forbidden_targets = HEAVY,
+    programs = [
+        ":answers_reading_program",
+        ":reading_program",
+        "//ic/ledare/spec:reading_program",
+    ],
+    why = "The tests of a layout's checks and of the spec checks read reports alone, and may not carry what measures, which brings numpy, scipy, gdstk and ngspice into each of their runfiles, nor a PDK's files: what a check and its test share goes in a library of its own, as mirror_rules.py and klayout_report.py hold theirs (decisions/verification.md, \"No action's program contains a test's judging code\")",
+)
+
+no_dependency_test(
+    name = "reading_measuring_imports_found_test",
+    size = "small",
+    expected = True,
+    forbidden = MEASURING,
+    forbidden_targets = HEAVY,
+    programs = [
+        ":eda",
+        ":mirror",
+        "//ic/ledare/layout/electromigration",
+        "//ic/ledare/layout/routing",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/sim:simulator",
+        "//ic/ledare/spec",
+    ],
+)
+
+# The extraction's, LVS's and DRC's programs carry, of the PDKs' files,
+# Magic's and netgen's setup alone, besides DRC's decks, which the PDK's
+# tree leaves out, and no copy of the models, so that a dependency that
+# brought the whole tree back, as `<pdk>_verification` held it, fails here,
+# at analysis (decisions/pdks_and_tools.md, "DRC, LVS and extraction depend
+# on the PDK's files that their tools read, ..."); and what carries the
+# rest, so that the test can tell.
+_VERIFICATION_ALLOWED = [
+    "@gf180mcu//:gf180mcuD_magic",
+    "@gf180mcu//:gf180mcuD_netgen",
+    "@sky130//:sky130A_magic",
+    "@sky130//:sky130A_netgen",
+]
+
+_NOT_VERIFICATION = [
+    "//ic/ledare/pdk:gf180mcuD_mismatch_models",
+    "//ic/ledare/pdk:gf180mcuD_models",
+    "//ic/ledare/pdk:sky130A_mismatch_models",
+    "//ic/ledare/pdk:sky130A_models",
+    "@gf180mcu//:gf180mcuD",
+    "@sky130//:sky130A",
+]
+
+no_dependency_test(
+    name = "verification_pdk_files_test",
+    size = "small",
+    allowed = _VERIFICATION_ALLOWED,
+    forbidden_targets = _NOT_VERIFICATION,
+    programs = [
+        ":drc",
+        ":extract",
+        ":lvs",
+    ],
+    why = "DRC, LVS and the extraction depend on the PDK's files that their tools read, Magic's and netgen's setup and DRC's decks, not on the PDK's whole tree, nor on Ledare's copies of its models (decisions/pdks_and_tools.md, \"DRC, LVS and extraction depend on the PDK's files that their tools read, ...\")",
+)
+
+no_dependency_test(
+    name = "verification_pdk_files_found_test",
+    size = "small",
+    allowed = _VERIFICATION_ALLOWED,
+    expected = True,
+    forbidden_targets = _NOT_VERIFICATION,
+    programs = [
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:gf180mcuD_model_sources",
+        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/pdk:sky130A_model_sources",
+    ],
 )
 
 # The matching test's verdict on its check's report.
@@ -870,6 +1010,7 @@ py_library(
         "//ic/ledare/sim:session_cache",
         "//ic/ledare/sim:simulator",
         "//ic/ledare/spec",
+        "//ic/ledare/spec:quantiles",
         "@pypi//numpy",
     ],
 )
@@ -1448,10 +1589,12 @@ py_test(
         tags = ["cpu:4"],
         deps = [
             ":cells",
+            ":drc_check",
             ":dummies",
             ":gds",
             ":inverter_case",
             ":layout",
+            ":lvs_check",
             ":verification_py_pb2",
             "//ic/ledare:parameters_py_pb2",
             "//ic/ledare:units",
@@ -1461,9 +1604,7 @@ py_test(
             "//ic/ledare/layout/rows:testing",
             "//ic/ledare/layout/signoff:tap_distance_testing",
             "//ic/ledare/pdk",
-            "//ic/ledare/pdk:" + pdk,
-            ":drc_check",
-            ":lvs_check",
+            "//ic/ledare/pdk:" + pdk + "_verification",
             "//ic/ledare/schematic",
             "//ic/ledare/schematic:parts",
             "@rules_python//python/runfiles",
@@ -1534,16 +1675,16 @@ py_test(
         main = "passives_check_test.py",
         deps = [
             ":cells",
+            ":drc_check",
             ":eda",
             ":gds",
             ":layout",
+            ":lvs_check",
             ":names",
             "//ic/ledare:units",
             "//ic/ledare:units_py_pb2",
             "//ic/ledare/pdk",
-            "//ic/ledare/pdk:" + pdk,
-            ":drc_check",
-            ":lvs_check",
+            "//ic/ledare/pdk:" + pdk + "_verification",
             "//ic/ledare/pdk:pdk_py_pb2",
             "//ic/ledare/schematic",
             "//ic/ledare/sim:netlister",
@@ -1580,6 +1721,7 @@ py_library(
         "//ic/ledare/spec",
         "//ic/ledare/spec:preparation",
         "//ic/ledare/spec:preparation_py_pb2",
+        "//ic/ledare/spec:quantiles",
         "@pypi//numpy",
     ],
 )
@@ -1601,6 +1743,7 @@ py_test(
         "//ic/ledare/pdk:sky130A_descriptor",
         "//ic/ledare/schematic",
         "//ic/ledare/spec",
+        "//ic/ledare/spec:quantiles",
         "@pypi//numpy",
     ],
 )

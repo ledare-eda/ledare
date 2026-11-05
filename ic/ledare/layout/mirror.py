@@ -80,9 +80,8 @@ from __future__ import annotations
 
 import itertools
 import math
-import re
 from collections import Counter, defaultdict
-from collections.abc import Callable, Collection, Iterable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -92,6 +91,10 @@ from scipy.sparse import linalg as sparse_linalg
 from ic.ledare.circuit import circuit_pb2, electrical, symmetry
 from ic.ledare.circuit import intents as circuit_intents
 from ic.ledare.layout import names, parasitics
+
+# The parasitic rules of matched groups and how groups are named, which
+# the symmetry test's verdict shares (mirror_rules.py).
+from ic.ledare.layout.mirror_rules import COUPLING, DROPS, RULES, group_name
 
 # A value matches its mirror image's if they differ by at most the absolute
 # tolerance plus the relative tolerance of the larger.
@@ -566,18 +569,6 @@ def compare(
     return Comparison(compared, mismatches, sorted(flat.unmirrored), comparisons)
 
 
-# The parasitic rules of matched groups, by the name that reports give
-# them, with the explicit proto intents that ask for them. A target lists
-# the coupling's shortfalls under `symmetry` in its `known_violations`,
-# "M1/M2: same coupling", and the drops', a check of their own, under
-# `drops`, by group, "M1/M2".
-DROPS = "same drops"
-COUPLING = "same coupling"
-RULES = {
-    DROPS: circuit_pb2.MatchGroup.WIRING_DROP_MATCH,
-    COUPLING: circuit_pb2.MatchGroup.EQUAL_COUPLING_PER_UNIT,
-}
-
 # Two members' drops may differ by this fraction of the random spread of
 # their gate voltages' difference.
 DROPS_FRACTION = 0.1
@@ -695,23 +686,6 @@ class GroupComparison:
     rules: list[RuleComparison]
     # Why its rules weren't measured, e.g. for a group of resistors.
     not_checked: str = ""
-
-
-def group_name(members: Iterable[str]) -> str:
-    """A matched group's name: its members joined by "/", in the order of
-    their names' letters and numbers (M9 before M10), whatever the order
-    they come in: `M6/M5` is `M5/M6`."""
-    return "/".join(sorted(members, key=_natural))
-
-
-def _natural(name: str) -> list[tuple[int, str]]:
-    """A key that orders names by their letters and numbers: M9 before
-    M10."""
-    return [
-        (int(part), "") if part.isdigit() else (-1, part)
-        for part in re.split(r"(\d+)", name)
-        if part
-    ]
 
 
 def groups(package: circuit_pb2.Package) -> list[circuit_pb2.MatchGroup]:

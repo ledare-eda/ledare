@@ -10,7 +10,7 @@ import unittest
 from ic.ledare import listing
 from ic.ledare.layout.signoff import voltages_reading, voltages_report_pb2
 from ic.ledare.pdk import pdk_pb2
-from ic.ledare.sim.simulator import STATIC_RELTOL, TRANSIENT_RELTOL
+from ic.ledare.sim.tolerances import STATIC_RELTOL, TRANSIENT_RELTOL
 
 TARGET = "//t:block"
 

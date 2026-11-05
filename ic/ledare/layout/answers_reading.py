@@ -58,7 +58,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ic.ledare import arguments, listing
-from ic.ledare.layout import cell_pb2, eda, guidelines, verification_pb2
+from ic.ledare.layout import cell_pb2, guidelines, klayout_report, verification_pb2
 from ic.ledare.layout.report_files import (
     read_report,
     runfile,
@@ -309,7 +309,7 @@ def check_drc(args: argparse.Namespace, outputs: Path) -> bool:
     write_report(report, outputs / "drc_report.txtpb")
     shutil.copytree(runfile(args.files), outputs / "drc", dirs_exist_ok=True)
     lyrdb = outputs / "drc" / "drc.lyrdb"
-    checked = eda.read_klayout_categories(lyrdb) if lyrdb.exists() else []
+    checked = klayout_report.read_klayout_categories(lyrdb) if lyrdb.exists() else []
     print(f"DRC of {report.cell} on {report.pdk}: {report.violations} violation(s)")
     for deck in report.decks:
         kind = pdk_pb2.DeckRules.Deck.Name(deck.kind).lower()

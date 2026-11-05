@@ -73,7 +73,7 @@ from ic.ledare import units_pb2
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.circuit import devices as circuit_devices
 from ic.ledare.layout import operating_point
-from ic.ledare.layout.electromigration.entering import At
+from ic.ledare.layout.electromigration.at import At
 from ic.ledare.layout.electromigration.simulation import (
     VoltageReadings,
     Voltages,
@@ -88,7 +88,7 @@ from ic.ledare.pdk import check_estimates, pdk_pb2
 from ic.ledare.pdk.figures import required
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.schematic import Block
-from ic.ledare.sim.simulator import STATIC_RELTOL, TRANSIENT_RELTOL
+from ic.ledare.sim.tolerances import STATIC_RELTOL, TRANSIENT_RELTOL
 from ic.ledare.spec.conditions import SUPPLY_BOUNDED, Condition
 from ic.ledare.spec.spec import Spec, activities, dc_states
 

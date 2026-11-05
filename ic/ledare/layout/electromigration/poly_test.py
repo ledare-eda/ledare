@@ -14,12 +14,8 @@ import numpy as np
 from ic.ledare import units
 from ic.ledare.layout import passives
 from ic.ledare.layout.cell import Cell
-from ic.ledare.layout.electromigration.entering import (
-    At,
-    Entering,
-    Waveforms,
-    inlets_of,
-)
+from ic.ledare.layout.electromigration.at import At
+from ic.ledare.layout.electromigration.entering import Entering, Waveforms, inlets_of
 from ic.ledare.layout.electromigration.measure import measure_entering
 from ic.ledare.layout.electromigration.poly import measure_poly, measure_poly_entering
 from ic.ledare.layout.electromigration.shapes import Flat

@@ -22,7 +22,8 @@ from ic.ledare import units, units_pb2
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import passives
 from ic.ledare.layout.cell import Cell
-from ic.ledare.layout.electromigration.entering import At, Measured, Waveforms
+from ic.ledare.layout.electromigration.at import At
+from ic.ledare.layout.electromigration.entering import Measured, Waveforms
 from ic.ledare.layout.electromigration.poly import Run
 from ic.ledare.layout.electromigration.testing import (
     inverter_layout,

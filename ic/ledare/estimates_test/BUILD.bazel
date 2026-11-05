@@ -120,6 +120,8 @@ rules_for_tests.spec_check_report(
     name = "resistor_declined_gf180mcuD",
     block = ":resistor_declined",
     pdk = "gf180mcuD",
+    # The code that it forwards, the resistor's, without its layout's.
+    schematic = ":resistor_schematic",
     shard_count = 1,
 )
 

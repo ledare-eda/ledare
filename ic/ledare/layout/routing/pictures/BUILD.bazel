@@ -164,8 +164,8 @@ py_test(
         "//ic/ledare/layout",
         "//ic/ledare/layout/routing",
         "//ic/ledare/pdk",
-        "//ic/ledare/pdk:gf180mcuD",
-        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
         "//ic/ledare/schematic",
     ],
 )
@@ -287,7 +287,7 @@ py_library(
             "//ic/ledare/layout/routing:renaming",
             "//ic/ledare/layout/signoff:tap_distance_testing",
             "//ic/ledare/pdk",
-            "//ic/ledare/pdk:" + pdk,
+            "//ic/ledare/pdk:" + pdk + "_verification",
             "@rules_python//python/runfiles",
         ],
     )
@@ -344,8 +344,8 @@ py_test(
         "//ic/ledare/layout",
         "//ic/ledare/layout/routing",
         "//ic/ledare/pdk",
-        "//ic/ledare/pdk:gf180mcuD",
-        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
         "//ic/ledare/schematic",
     ],
 )
@@ -377,7 +377,7 @@ py_test(
             "//ic/ledare/layout:lvs_check",
             "//ic/ledare/layout/routing:renaming",
             "//ic/ledare/pdk",
-            "//ic/ledare/pdk:" + pdk,
+            "//ic/ledare/pdk:" + pdk + "_verification",
             "@rules_python//python/runfiles",
         ],
     )
@@ -421,8 +421,8 @@ py_test(
         "//ic/ledare/layout:cells",
         "//ic/ledare/layout/routing",
         "//ic/ledare/pdk",
-        "//ic/ledare/pdk:gf180mcuD",
-        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
         "//ic/ledare/schematic",
     ],
 )
@@ -455,7 +455,7 @@ py_test(
             "//ic/ledare/layout:lvs_check",
             "//ic/ledare/layout/routing:renaming",
             "//ic/ledare/pdk",
-            "//ic/ledare/pdk:" + pdk,
+            "//ic/ledare/pdk:" + pdk + "_verification",
             "@rules_python//python/runfiles",
         ],
     )
@@ -501,8 +501,8 @@ py_test(
         "//ic/ledare/layout/routing",
         "//ic/ledare/layout/rows:placement",
         "//ic/ledare/pdk",
-        "//ic/ledare/pdk:gf180mcuD",
-        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
         "//ic/ledare/schematic",
     ],
 )
@@ -538,7 +538,7 @@ py_test(
             "//ic/ledare/layout:lvs_check",
             "//ic/ledare/layout/routing:renaming",
             "//ic/ledare/pdk",
-            "//ic/ledare/pdk:" + pdk,
+            "//ic/ledare/pdk:" + pdk + "_verification",
             "@rules_python//python/runfiles",
         ],
     )
@@ -592,7 +592,7 @@ py_library(
             "//ic/ledare/layout:lvs_check",
             "//ic/ledare/layout/signoff:tap_distance_testing",
             "//ic/ledare/pdk",
-            "//ic/ledare/pdk:" + pdk,
+            "//ic/ledare/pdk:" + pdk + "_verification",
             "@rules_python//python/runfiles",
         ],
     )
@@ -642,7 +642,7 @@ py_library(
             "//ic/ledare/layout:gds",
             "//ic/ledare/layout:lvs_check",
             "//ic/ledare/pdk",
-            "//ic/ledare/pdk:" + pdk,
+            "//ic/ledare/pdk:" + pdk + "_verification",
             "@rules_python//python/runfiles",
         ],
     )
@@ -702,7 +702,7 @@ py_library(
             "//ic/ledare/layout:gds",
             "//ic/ledare/layout:lvs_check",
             "//ic/ledare/pdk",
-            "//ic/ledare/pdk:" + pdk,
+            "//ic/ledare/pdk:" + pdk + "_verification",
             "@pypi//gdstk",
             "@rules_python//python/runfiles",
         ],
@@ -730,8 +730,8 @@ py_test(
         "//ic/ledare/layout/routing",
         "//ic/ledare/layout/signoff:tap_distance_testing",
         "//ic/ledare/pdk",
-        "//ic/ledare/pdk:gf180mcuD",
-        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
         "//ic/ledare/schematic",
     ],
 )
@@ -763,7 +763,7 @@ py_test(
             "//ic/ledare/layout:lvs_check",
             "//ic/ledare/layout/routing:renaming",
             "//ic/ledare/pdk",
-            "//ic/ledare/pdk:" + pdk,
+            "//ic/ledare/pdk:" + pdk + "_verification",
             "@rules_python//python/runfiles",
         ],
     )
@@ -787,8 +787,8 @@ py_test(
         "//ic/ledare/layout",
         "//ic/ledare/layout/routing",
         "//ic/ledare/pdk",
-        "//ic/ledare/pdk:gf180mcuD",
-        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
     ],
 )
 
@@ -808,8 +808,8 @@ py_test(
         "//ic/ledare/layout/signoff",
         "//ic/ledare/layout/signoff:taps",
         "//ic/ledare/pdk",
-        "//ic/ledare/pdk:gf180mcuD",
-        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
     ],
 )
 
@@ -829,9 +829,9 @@ py_test(
         "//ic/ledare/layout",
         "//ic/ledare/layout/routing",
         "//ic/ledare/pdk",
-        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
         "//ic/ledare/pdk:pdk_py_pb2",
-        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/pdk:sky130A_descriptor",
     ],
 )
 
@@ -846,8 +846,8 @@ py_test(
         "//ic/ledare/layout:cells",
         "//ic/ledare/layout/routing",
         "//ic/ledare/pdk",
-        "//ic/ledare/pdk:gf180mcuD",
-        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
     ],
 )
 
@@ -862,8 +862,8 @@ py_test(
         "//ic/ledare:units",
         "//ic/ledare/layout",
         "//ic/ledare/pdk",
-        "//ic/ledare/pdk:gf180mcuD",
-        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
         "//ic/ledare/schematic",
     ],
 )
@@ -881,8 +881,8 @@ py_test(
         "//ic/ledare/layout:pinning",
         "//ic/ledare/layout/routing",
         "//ic/ledare/pdk",
-        "//ic/ledare/pdk:gf180mcuD",
-        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
         "//ic/ledare/schematic",
     ],
 )
@@ -903,8 +903,8 @@ py_test(
         "//ic/ledare/layout/routing",
         "//ic/ledare/layout/signoff:tap_distance_testing",
         "//ic/ledare/pdk",
-        "//ic/ledare/pdk:gf180mcuD",
-        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
         "//ic/ledare/schematic",
     ],
 )
@@ -926,8 +926,8 @@ py_test(
         "//ic/ledare/layout/routing",
         "//ic/ledare/layout/signoff:tap_distance_testing",
         "//ic/ledare/pdk",
-        "//ic/ledare/pdk:gf180mcuD",
-        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
         "//ic/ledare/schematic",
     ],
 )
@@ -972,8 +972,8 @@ py_test(
         "//ic/ledare/layout:pinning",
         "//ic/ledare/layout/routing",
         "//ic/ledare/pdk",
-        "//ic/ledare/pdk:gf180mcuD",
-        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
         "//ic/ledare/schematic",
     ],
 )
@@ -990,8 +990,8 @@ py_test(
         "//ic/ledare/layout",
         "//ic/ledare/layout/routing",
         "//ic/ledare/pdk",
-        "//ic/ledare/pdk:gf180mcuD",
-        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
         "//ic/ledare/schematic",
     ],
 )
@@ -1013,8 +1013,8 @@ py_test(
         "//ic/ledare/layout",
         "//ic/ledare/layout/routing",
         "//ic/ledare/pdk",
-        "//ic/ledare/pdk:gf180mcuD",
-        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
         "//ic/ledare/schematic",
     ],
 )
@@ -1030,7 +1030,7 @@ py_test(
         "//ic/ledare:units",
         "//ic/ledare/layout",
         "//ic/ledare/pdk",
-        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
         "//ic/ledare/schematic",
     ],
 )
@@ -1051,8 +1051,8 @@ py_test(
         "//ic/ledare/layout:fingers",
         "//ic/ledare/layout/routing",
         "//ic/ledare/pdk",
-        "//ic/ledare/pdk:gf180mcuD",
-        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
         "//ic/ledare/schematic",
     ],
 )
@@ -1068,8 +1068,8 @@ py_test(
         "//ic/ledare:units",
         "//ic/ledare/layout",
         "//ic/ledare/pdk",
-        "//ic/ledare/pdk:gf180mcuD",
-        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
         "//ic/ledare/schematic",
     ],
 )

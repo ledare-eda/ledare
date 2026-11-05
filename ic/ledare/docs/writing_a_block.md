@@ -945,11 +945,12 @@ ledare_block(
     srcs = [
         "inverter.py",
         "inverter_bench.py",
-        "inverter_layout.py",
         "inverter_spec.py",
     ],
     generator = "inverter:inverter",
     layout = "inverter_layout:inverter_layout",
+    layout_deps = ["//ic/ledare/layout/routing/pictures"],
+    layout_srcs = ["inverter_layout.py"],
     spec = "inverter_spec:InverterSpec",
     parameters_files = {
         "gf180mcuD": "parameters/gf180mcuD.txtpb",
@@ -959,12 +960,19 @@ ledare_block(
         "gf180mcuD": "requirements/gf180mcuD.txtpb",
         "sky130A": "requirements/sky130A.txtpb",
     },
-    deps = [
-        ":inverter_py_pb2",
-        "//ic/ledare/layout/routing/pictures",
-    ],
+    deps = [":inverter_py_pb2"],
 )
 ```
+
+The layout's code is apart from the rest: `layout_srcs` are its files, the
+layout generator's module and any that only it imports, and `layout_deps`
+what only they import, as the routing pictures. The programs of the
+block's checks that draw nothing, as the spec checks' planners, depend on
+the rest alone (`:inverter_schematic`), so that an edit of the layout's
+code reruns none of them; a generator, bench or spec that imports the
+layout's code, or a library of `layout_deps`, fails its type check
+([decisions/blocks.md](decisions/blocks.md), "A block's layout code is
+apart from its other code, ...").
 
 This creates `:inverter`, the block, which other blocks depend on to use
 its code, a spec test per PDK

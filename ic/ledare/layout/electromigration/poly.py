@@ -32,9 +32,9 @@ from scipy import sparse
 
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout.cell import Cell
+from ic.ledare.layout.electromigration.at import At
 from ic.ledare.layout.electromigration.entering import (
     FLOOR,
-    At,
     Entering,
     Measured,
     Waveforms,

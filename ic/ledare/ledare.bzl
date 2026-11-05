@@ -7,7 +7,7 @@ load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/ledare/layout:layout.bzl", "LedareDrcInfo", "LedareExtractionInfo", "LedareLayoutInfo", "LedareLvsInfo", "block_layout", "extracted_netlist", "layout_drc", "layout_extraction", "layout_gds", "layout_lvs", "layout_process", "layout_signoff")
 load("//ic/ledare/lint:pdk_names.bzl", "BLOCK_CODE")
-load("//ic/ledare/pdk:pdks.bzl", "PDKS")
+load("//ic/ledare/pdk:pdks.bzl", "PDKS", "REPOSITORIES")
 load("//ic/ledare/spec:report.bzl", "spec_report")
 load("//ic/ledare/spec:simulation.bzl", "SimulationsInfo", "electromigration_simulations", "spec_simulations", "symmetry_simulations", _simulation_schedule = "simulation_schedule")
 load(":block_info.bzl", "LedareBlockInfo", "check_layout", "check_process")
@@ -465,6 +465,54 @@ _block = rule(
     },
 )
 
+def _schematic_impl(ctx):
+    if len(ctx.attr.deps) != 1:
+        fail("%s forwards one library, not %d" % (ctx.label, len(ctx.attr.deps)))
+
+    # Its code, forwarded as `name` forwards the block's (`_forwarded`), and
+    # the block's LedareBlockInfo, so that the `_depended_on` aspect finds
+    # whose code it is in a block that depends on it.
+    return _forwarded(ctx.attr.deps[0]) + [ctx.attr.block[LedareBlockInfo]]
+
+# A block's code without its layout's, `name_schematic`
+# (`name_library_schematic` for an unfinished block, or one without a
+# spec): its `srcs` and their dependencies, without its `layout_srcs` and
+# `layout_deps`, and with its children's `name_schematic`; or a variant's,
+# which forwards its block's. The programs that plan and judge a spec
+# check, and a layout's symmetry and pool checks, which read what the
+# layout's action drew and draw nothing, depend on it rather than on
+# `name`, so that the layout's code, the routing and scipy and HiGHS, which
+# the routing's lowering solves with, are in none of their sandboxes, and
+# an edit of the layout's code reruns none of them
+# (decisions/blocks.md, "A block's layout code is apart from its other
+# code, ...").
+_schematic = rule(
+    implementation = _schematic_impl,
+    attrs = {
+        # The block's or the variant's `name` (`name_library`), whose
+        # LedareBlockInfo it returns too.
+        "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
+        # `name_schematic_code`, or a variant's block's `name_schematic`: a
+        # list of one, under the name that the aspects which follow a
+        # library's dependencies follow.
+        "deps": attr.label_list(mandatory = True, providers = [PyInfo]),
+    },
+)
+
+def _schematic_of(label):
+    """The label of a block's or variant's `name_schematic`.
+
+    Args:
+      label: The block's or variant's `name`, as "//ic/blocks/inverter" or
+        ":inverter_x3".
+
+    Returns:
+      Its `name_schematic`'s label.
+    """
+    if ":" not in label:
+        label = label + ":" + label.rsplit("/", 1)[-1]
+    return label + "_schematic"
+
 def _variant_requirements_impl(ctx):
     pdk = ctx.attr.pdk
     info = _variant_block(ctx, pdk)
@@ -705,7 +753,12 @@ def _depended_on_impl(target, ctx):
         info = target[LedareBlockInfo]
         if info.layout:
             direct = [(info.layout, pdk, file) for pdk, file in info.parameters_files.items()]
-        codes = [(info.block, info.owner, info.generator, _modules(target))]
+
+        # A block's code without its layout's (`_schematic`) names the
+        # block's modules as its `name` does, so that a block that depends on
+        # both counts the other once.
+        code = ctx.rule.attr.block if ctx.rule.kind == "_schematic" else target
+        codes = [(info.block, info.owner, info.generator, _modules(code))]
     transitive = []
     transitive_codes = []
     for attribute in ("deps", "data"):
@@ -773,7 +826,7 @@ def _arguments_file(ctx, args):
     ctx.actions.write(out, "".join([arg + "\n" for arg in args]))
     return out
 
-def _spec_check(name, block, pdk, shard_count, layout = None, extracted = None, lvs = None):
+def _spec_check(name, block, schematic, pdk, shard_count, layout = None, extracted = None, lvs = None):
     """A check of `block` against its spec on `pdk`: its reports and its test.
 
     Its simulations and its reports come from the block's LedareBlockInfo at
@@ -794,6 +847,9 @@ def _spec_check(name, block, pdk, shard_count, layout = None, extracted = None, 
       block: The block's `name` (`name_library` for an unfinished
         block, or for one without a spec), which returns its
         LedareBlockInfo.
+      schematic: The block's code without its layout's, `name_schematic`
+        (`name_library_schematic`), which the programs that draw nothing
+        depend on.
       pdk: The process, one of the block's.
       shard_count: The report's actions.
       layout: The block's `name_<pdk>_layout`, for a block with a layout,
@@ -805,7 +861,7 @@ def _spec_check(name, block, pdk, shard_count, layout = None, extracted = None, 
     Returns:
       The label of its reports, `<name>_report`.
     """
-    report = _spec_check_report(name, block, pdk, shard_count, layout, extracted, lvs)
+    report = _spec_check_report(name, block, schematic, pdk, shard_count, layout, extracted, lvs)
     _spec_arguments(
         name = name + "_arguments",
         testonly = True,
@@ -827,30 +883,45 @@ def _spec_check(name, block, pdk, shard_count, layout = None, extracted = None, 
     )
     return report
 
-def _spec_check_report(name, block, pdk, shard_count, layout = None, extracted = None, lvs = None):
+def _spec_check_report(name, block, schematic, pdk, shard_count, layout = None, extracted = None, lvs = None):
     """A spec check's planner, simulations and reports, without its test.
 
     As `_spec_check` takes its arguments; it returns the label of the
     reports, `<name>_report`.
     """
 
-    # The check's program, which plans the pool's simulations and writes
-    # the reports, as a binary that imports the block's code and its PDK
-    # and nothing else, but Ledare's estimates of a mismatch that the PDK's
-    # models don't draw, which its samples deal, each its library
+    # The check's programs, which plan the pool's simulations and write the
+    # reports, each ic/ledare/spec/runner.py as a binary that imports the
+    # block's code without its layout's (`schematic`) and its PDK's
+    # descriptor and nothing else, but Ledare's estimates of a mismatch that
+    # the PDK's models don't draw, which its samples deal, each its library
     # (ic/ledare/pdk/mismatch_estimates.py), so that an edit of one reruns
-    # the planning on its PDK alone. It depends on the block's `name`, its
-    # target, not its sources: it isn't in LedareBlockInfo (see
+    # the planning on its PDK alone. No PDK file and no copy of the models:
+    # planning names the copy by the kernel's placeholder. The reports'
+    # program adds scipy's quantiles, by which its Monte Carlo statistics are
+    # bounded, which planning, which runs none of the spec's tests, doesn't
+    # load (decisions/netlists_and_simulation.md, "A spec check's
+    # simulations and reports are rules ..."). Each depends on the block's
+    # targets, not its sources: neither is in LedareBlockInfo (see
     # block_info.bzl).
+    program = [schematic, "//ic/ledare/pdk:" + pdk + "_descriptor", "//ic/ledare/spec:runner"] + [
+        "//ic/ledare/pdk:%s_%s" % (pdk, estimate)
+        for estimate in estimates_of(pdk, "mismatch")
+    ]
     planner = name + "_simulations_plan"
     py_binary(
         name = planner,
         testonly = True,
         main_module = "ic.ledare.spec.runner",
-        deps = [block, "//ic/ledare/pdk:" + pdk, "//ic/ledare/spec:runner"] + [
-            "//ic/ledare/pdk:%s_%s" % (pdk, estimate)
-            for estimate in estimates_of(pdk, "mismatch")
-        ],
+        deps = program,
+        tags = ["manual"],
+    )
+    reporter = name + "_report_tool"
+    py_binary(
+        name = reporter,
+        testonly = True,
+        main_module = "ic.ledare.spec.runner",
+        deps = program + ["//ic/ledare/spec:quantiles"],
         tags = ["manual"],
     )
     pool = name + "_simulations"
@@ -873,7 +944,7 @@ def _spec_check_report(name, block, pdk, shard_count, layout = None, extracted =
         testonly = True,
         block = block,
         pdk = pdk,
-        runner = ":" + planner,
+        runner = ":" + reporter,
         simulations = ":" + pool,
         layout = layout,
         extracted = extracted,
@@ -1037,15 +1108,25 @@ def _library(name, package, visibility, unfinished, spec = True, unsimulated = {
     if not reasons:
         return name, visibility
     library = name + "_library"
+    reason = "//%s:%s %s. (Scratch code and ic/framework_tests can use :%s.)" % (
+        package,
+        name,
+        "; and it ".join(reasons),
+        library,
+    )
     _unusable(
         name = name,
-        reason = "//%s:%s %s. (Scratch code and ic/framework_tests can use :%s.)" % (
-            package,
-            name,
-            "; and it ".join(reasons),
-            library,
-        ),
+        reason = reason,
         # Not built by `bazel build //...`, only by what needs it.
+        tags = ["manual"],
+        visibility = visibility,
+    )
+
+    # And its code without its layout's, which another block would use as it
+    # would `name`, and `name_library_schematic` is.
+    _unusable(
+        name = name + "_schematic",
+        reason = reason.replace(":%s.)" % library, ":%s_schematic.)" % library),
         tags = ["manual"],
         visibility = visibility,
     )
@@ -1070,6 +1151,8 @@ def ledare_block(
         transient_figures = {},
         children = {},
         deps = [],
+        layout_srcs = [],
+        layout_deps = [],
         size = "small",
         shard_count = 1,
         simulations = None,
@@ -1093,6 +1176,11 @@ def ledare_block(
       then `name_library`, which only the block's own package, scratch code
       (`//scratch/...`) and Ledare's tests on real blocks
       (`//ic/framework_tests`) can use.
+    * `name_schematic`: the block's code without its layout's (`layout_srcs`
+      and `layout_deps`), `name_schematic_code`, forwarded with its
+      LedareBlockInfo, on which the programs of its checks that draw
+      nothing depend; `name_library_schematic` where `name` is
+      `name_library`, as `name_schematic` then fails to build too.
     * `name_code`: the py_library of the block's code, private to the
       package, which `name` forwards, and which the binaries that its
       LedareBlockInfo names import (the layout generator, and the tools
@@ -1159,9 +1247,16 @@ def ledare_block(
     * `name_purity`: a test that the block's code has no side effects.
     * `name_signoff_imports_test`: a test, judged when the build is
       analysed, that its layout generator and the programs of its checks
-      that don't load a PDK's sign-off file, its planners' and the voltage
-      check's, carry none of signoff.proto's generated code, whose edit
+      that don't load a PDK's sign-off file, its spec checks' planners and
+      reports' programs and the voltage check's, carry none of
+      signoff.proto's generated code, whose edit
       would otherwise rerun them (ic/ledare/dependency_test.bzl).
+    * `name_check_imports_test` and `name_planner_imports_test`: tests,
+      judged when the build is analysed, that the programs of its checks
+      that draw nothing carry no PDK's files nor Ledare's copies of the
+      models, and with `layout_srcs` none of its layout's code, nor the
+      routing or HiGHS; and that its spec checks' planners carry neither
+      scipy's quantiles nor, with `layout_srcs`, scipy.
     * `name_signoff_table_check`: a test that `name_signoff.md` in the
       package (or `signoff_table`) is the block's sign-off table: on each
       PDK, a line per check that a foundry's sign-off asks for, but those
@@ -1429,7 +1524,8 @@ def ledare_block(
       name: Name of the block.
       srcs: The block's own Python files: its spec, and its generator, bench
         and layout generator unless another block's library in `deps`
-        provides them. Each file is in one block's `srcs`.
+        provides them, but those of its layout's code (`layout_srcs`). Each
+        file is in one block's `srcs` or `layout_srcs`.
       generator: The schematic generator, as "module:function", where module
         is a file in this package without ".py", e.g. "inverter:inverter".
       spec: The spec class, as "module:Class", e.g.
@@ -1439,8 +1535,8 @@ def ledare_block(
         and `name` fails to build, saying so, so that nothing uses a block
         that nothing can judge, as for an unfinished block.
       layout: The layout generator, as "module:function", or None. Its file
-        is in this package, in `srcs` or in another block's library in
-        `deps`.
+        is in this package, in `layout_srcs` or `srcs`, or in another
+        block's library in `deps`.
       known_violations: What a check finds that the block accepts, by PDK, check
         and item: a dict from PDK name to a dict from a check's key to a dict
         from each shortfall, as the check's failure names it, to its entry, a
@@ -1638,7 +1734,16 @@ def ledare_block(
         fail to build, naming it. A field is one message: a repeated field
         or a map can't be named by one target.
       deps: Further dependencies, e.g. the proto library of the block's
-        parameters, and other blocks.
+        parameters, and other blocks whose code its own uses, by their
+        `name_schematic` (`_schematic_of`), with their `name` in
+        `layout_deps`, as its layout's checks draw their cells too.
+      layout_srcs: The files of the block's layout's code: the layout
+        generator's module, and those that only it imports, which none of
+        `srcs` imports. They are in `name_code` and not in
+        `name_schematic` (see `name_schematic`), and the build's type
+        checking holds that `srcs` import none of them, nor `layout_deps`.
+      layout_deps: What only the files of `layout_srcs` import, e.g.
+        //ic/ledare/layout/routing/pictures.
       size: Size of the layout's golden test (default small), which reads
         the layout that its layout action drew rather than drawing it. The
         block's other tests, such as its children and purity tests, stay
@@ -1717,16 +1822,28 @@ def ledare_block(
     # unfinished one fails the parent's `name`, with its reason.
     py_library(
         name = name + "_code",
-        srcs = srcs,
-        deps = _distinct(deps + list(children.values())) + _FRAMEWORK_DEPS + (["//ic/ledare/layout"] if layout else []),
+        srcs = sorted(srcs + layout_srcs),
+        deps = _distinct(deps + layout_deps + list(children.values())) + _FRAMEWORK_DEPS + (["//ic/ledare/layout"] if layout else []),
         # A block's code may name a PDK, which the pdk_names aspect reads in
         # Ledare's other Python (ic/ledare/lint/pdk_names.bzl).
         tags = [BLOCK_CODE],
         visibility = ["//visibility:private"],
     )
 
+    # And without its layout's, with its children's without theirs, which
+    # `name_schematic` forwards: its type checking holds that `srcs` import
+    # neither `layout_srcs` nor `layout_deps`.
+    py_library(
+        name = name + "_schematic_code",
+        srcs = srcs,
+        deps = _distinct(deps + [_schematic_of(child) for child in children.values()]) + _FRAMEWORK_DEPS + (["//ic/ledare/layout"] if layout else []),
+        # Block code, as `name_code` is.
+        tags = [BLOCK_CODE],
+        visibility = ["//visibility:private"],
+    )
+
     # Other packages use the block's code through `name`, not its files.
-    native.exports_files(srcs, visibility = ["//visibility:private"])
+    native.exports_files(srcs + layout_srcs, visibility = ["//visibility:private"])
 
     requirement_targets = _requirements(name, package, spec, processes, requirements_files, requirements) if spec else {}
     schedule = simulations or simulation_schedule()
@@ -1771,6 +1888,12 @@ def ledare_block(
         parameters_merger = ":" + name + "_merged_parameters",
         visibility = library_visibility,
     )
+    _schematic(
+        name = library + "_schematic",
+        block = ":" + library,
+        deps = [":" + name + "_schematic_code"],
+        visibility = library_visibility,
+    )
 
     # Every check of the block, and its sweep, made from the block's target
     # and what is chosen here, when BUILD files load, as a variant's are made
@@ -1778,9 +1901,11 @@ def ledare_block(
     _block_checks(
         name = name,
         block = ":" + library,
+        schematic = ":" + library + "_schematic",
         processes = processes,
         layout = bool(layout),
         layout_generator = ":" + name + "_layout_generator" if layout else None,
+        layout_files = ["%s/%s" % (package, src) for src in layout_srcs],
         spec = bool(spec),
         golden = layout_golden or name + "_layout_golden.txtpb",
         size = size,
@@ -1800,8 +1925,8 @@ def ledare_block(
         name = name + "_purity",
         size = "small",
         main_module = "ic.ledare.lint.purity",
-        args = ["$(rootpaths " + src + ")" for src in srcs],
-        data = srcs,
+        args = ["$(rootpaths " + src + ")" for src in srcs + layout_srcs],
+        data = srcs + layout_srcs,
         deps = ["//ic/ledare/lint:purity"],
     )
 
@@ -1875,6 +2000,10 @@ def ledare_variant(
       ic/framework_tests can use.
       A variant of a block that is unfinished, or has no spec, fails to
       build, as the block's `name` does.
+    * `name_schematic` forwards the block's `name_schematic`, its code
+      without its layout's, with the variant's LedareBlockInfo, as a
+      block's does (`name_library_schematic` where `name` is
+      `name_library`).
     * `name_<pdk>_parameters` and `name_<pdk>_requirements`, for each of
       its processes, are its parameters and requirements there, built by
       the block's own binaries, `name_merged_parameters` and
@@ -2012,11 +2141,18 @@ def ledare_variant(
         planning_batches = schedule.planning_batches,
         visibility = library_visibility,
     )
+    _schematic(
+        name = library + "_schematic",
+        block = ":" + library,
+        deps = [_schematic_of(block)],
+        visibility = library_visibility,
+    )
 
     # Every check of its block, as a block's are made.
     _block_checks(
         name = name,
         block = ":" + library,
+        schematic = ":" + library + "_schematic",
         processes = processes,
         layout = has_layout,
         golden = layout_golden or name + "_layout_golden.txtpb",
@@ -2479,8 +2615,8 @@ _symmetry_report = rule(
         # The block's `name_<pdk>_layout`.
         "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
         # The check's program, ic/ledare/layout/check.py as a binary that
-        # imports the block's code and its PDK: the one that plans
-        # `simulations`.
+        # imports the block's code without its layout's (`name_schematic`)
+        # and its PDK's descriptor: the one that plans `simulations`.
         "runner": attr.label(executable = True, cfg = "exec", mandatory = True),
         "simulations": attr.label(mandatory = True, providers = [SimulationsInfo]),
     },
@@ -3032,7 +3168,7 @@ _signoff_arguments = rule(
     },
 )
 
-def _layout_checks(name, block, pdk):
+def _layout_checks(name, block, schematic, pdk):
     """The sign-off, symmetry and matching checks of a layout, and the pool's.
 
     The pool's checks are the electromigration check and those that read
@@ -3056,6 +3192,9 @@ def _layout_checks(name, block, pdk):
       block: The block's `name` (`name_library` for an unfinished
         block, or for one without a spec), which returns its
         LedareBlockInfo.
+      schematic: The block's code without its layout's, `name_schematic`
+        (`name_library_schematic`), which the programs that draw nothing
+        depend on.
       pdk: The process, one of the block's.
     """
 
@@ -3063,7 +3202,7 @@ def _layout_checks(name, block, pdk):
     private = ["//visibility:private"]
     layout = ":" + name + "_layout"
     extraction = ":" + name + "_extraction"
-    deps = [block, "//ic/ledare/layout:check", "//ic/ledare/pdk:" + pdk]
+    deps = [schematic, "//ic/ledare/layout:check", "//ic/ledare/pdk:" + pdk + "_descriptor"]
 
     # The hazards of the PDK's catalogue that Ledare's checks answer from the
     # cells and the circuit that the layout action drew, the tap distance and
@@ -3105,8 +3244,9 @@ def _layout_checks(name, block, pdk):
     # The mirror images of nets must have the same parasitics, and the
     # members of matched groups what their levels ask for; see
     # ic/ledare/layout/mirror.py. The planner is the check's own program, as
-    # a spec check's is, which depends on the block's `name` and which the
-    # pool and the report take as their runner.
+    # a spec check's is, which depends on the block's code without its
+    # layout's (`schematic`), as it draws nothing, and which the pool and the
+    # report take as their runner.
     symmetry = name + "_symmetry"
     planner = symmetry + "_plan_tool"
     py_binary(
@@ -3201,9 +3341,9 @@ def _layout_checks(name, block, pdk):
             testonly = True,
             main_module = _library_module(traits.program),
             deps = [
-                block,
+                schematic,
                 traits.program,
-                "//ic/ledare/pdk:" + pdk,
+                "//ic/ledare/pdk:" + pdk + "_descriptor",
             ] + (["//ic/ledare/pdk:" + pdk + "_signoff"] if traits.signoff else []) + [
                 # Ledare's estimates of the check's figures that the PDK
                 # leaves out, which its program loads by name, and those
@@ -3654,6 +3794,7 @@ def _children_test(name, block, pdk):
 def _block_checks(
         name,
         block,
+        schematic,
         processes,
         layout,
         golden,
@@ -3662,6 +3803,7 @@ def _block_checks(
         unfinished,
         visibility,
         layout_generator = None,
+        layout_files = [],
         spec = True,
         qualification_table = None,
         signoff_table = None,
@@ -3685,6 +3827,9 @@ def _block_checks(
       block: The block's `name` (`name_library` for an unfinished
         block, or for one without a spec), which returns its
         LedareBlockInfo.
+      schematic: The block's code without its layout's, `name_schematic`
+        (`name_library_schematic`), which the programs that draw nothing
+        depend on.
       processes: The block's processes.
       layout: Whether the block has a layout generator, which decides
         whether the layout's targets, and those of the spec after it,
@@ -3703,6 +3848,9 @@ def _block_checks(
       layout_generator: The block's layout generator, which
         `name_signoff_imports_test` holds with the checks' programs, or None
         for a variant, which draws with its block's.
+      layout_files: The short paths of the block's `layout_srcs`, which
+        `name_check_imports_test` holds the programs of its checks to
+        carry none of; none for a variant, which can't know its block's.
       spec: Whether the block has a spec, without which it has no spec
         checks and no sweep.
       qualification_table: The path in the package of the block's
@@ -3740,6 +3888,12 @@ def _block_checks(
     # without its PDK's sign-off file, which `name_signoff_imports_test`
     # holds to carry none of the sign-off file's messages.
     programs = [layout_generator] if layout_generator else []
+
+    # The programs of its checks, which read what the layout's action drew
+    # and draw nothing, and of them the spec checks' planners, which
+    # `name_check_imports_test` and `name_planner_imports_test` hold.
+    checking = []
+    planners = []
     for pdk in processes:
         # The block places other blocks' modules only at its children's
         # parameters, which it names in its LedareBlockInfo; see
@@ -3757,12 +3911,16 @@ def _block_checks(
             reports.append(_spec_check(
                 name = name + "_" + pdk,
                 block = block,
+                schematic = schematic,
                 pdk = pdk,
                 shard_count = shard_count,
                 layout = drawn,
             ))
             signoff_reports[pdk + "|spec"] = reports[-1]
             programs.append(":%s_%s_simulations_plan" % (name, pdk))
+            programs.append(":%s_%s_report_tool" % (name, pdk))
+            planners.append(":%s_%s_simulations_plan" % (name, pdk))
+            checking.append(":%s_%s_report_tool" % (name, pdk))
         if not layout:
             continue
         programs.append(":%s_%s_symmetry_plan_tool" % (name, pdk))
@@ -3770,6 +3928,11 @@ def _block_checks(
             ":%s_%s_%s_%s" % (name, pdk, check, "plan_tool" if traits.plans else "tool")
             for check, traits in _POOL_CHECKS.items()
             if not traits.signoff
+        ]
+        checking.append(":%s_%s_symmetry_plan_tool" % (name, pdk))
+        checking += [
+            ":%s_%s_%s_%s" % (name, pdk, check, "plan_tool" if traits.plans else "tool")
+            for check, traits in _POOL_CHECKS.items()
         ]
         _layout_targets(
             name = name + "_" + pdk,
@@ -3782,6 +3945,7 @@ def _block_checks(
         _layout_checks(
             name = name + "_" + pdk,
             block = block,
+            schematic = schematic,
             pdk = pdk,
         )
         for check in _TABLE_CHECKS:
@@ -3793,6 +3957,7 @@ def _block_checks(
             reports.append(_spec_check(
                 name = name + "_" + pdk + "_postlayout",
                 block = block,
+                schematic = schematic,
                 pdk = pdk,
                 shard_count = shard_count,
                 layout = drawn,
@@ -3801,6 +3966,9 @@ def _block_checks(
             ))
             signoff_reports[pdk + "|postlayout"] = reports[-1]
             programs.append(":%s_%s_postlayout_simulations_plan" % (name, pdk))
+            programs.append(":%s_%s_postlayout_report_tool" % (name, pdk))
+            planners.append(":%s_%s_postlayout_simulations_plan" % (name, pdk))
+            checking.append(":%s_%s_postlayout_report_tool" % (name, pdk))
 
     # That none of them carries signoff.proto's generated code, so that a
     # new hazard or an edit of a sign-off answer's message reruns none of
@@ -3814,6 +3982,42 @@ def _block_checks(
             programs = programs,
             forbidden = ["ic/ledare/pdk/signoff_pb2.py"],
             why = "Its layout generator and the programs of its checks that don't load a sign-off file may not depend on //ic/ledare/pdk:signoff_py_pb2, so that a new hazard reruns none of them (decisions/pdks_and_tools.md, \"A sign-off answer is in a file that only its readers load, ...\")",
+        )
+
+    # That the programs of its checks, which draw nothing, carry no file of
+    # any PDK nor Ledare's copies of their models, which they don't read
+    # (decisions/pdks_and_tools.md, "DRC, LVS and extraction depend on the
+    # PDK's files that their tools read, ..."), and with `layout_srcs`, none
+    # of the block's layout's code, nor the routing or HiGHS, which only
+    # drawing uses (decisions/blocks.md, "A block's layout code is apart
+    # from its other code, ..."); and that its spec checks' planners carry
+    # neither scipy's quantiles, which only the reports bound statistics
+    # with, nor, with `layout_srcs`, scipy, so that a dependency that
+    # brought them back fails here, at analysis.
+    pdk_files = ["@%s//:%s" % (REPOSITORIES[pdk], pdk) for pdk in PDKS] + [
+        "//ic/ledare/pdk:%s_%s" % (pdk, copy)
+        for pdk in PDKS
+        for copy in ("models", "mismatch_models")
+    ]
+    drawing = ["//ic/ledare/layout/routing", "@pypi//highspy"] if layout_files else []
+    if checking:
+        no_dependency_test(
+            name = name + "_check_imports_test",
+            size = "small",
+            tags = ["ledare_check_check_imports"],
+            programs = checking + planners,
+            forbidden = layout_files,
+            forbidden_targets = pdk_files + drawing,
+            why = "The programs of its checks, which read what its layout's action drew and draw nothing, depend on its code without its layout's (name_schematic) and on its PDK's descriptor, no PDK file nor copy of the models (decisions/blocks.md, \"A block's layout code is apart from its other code, ...\"; decisions/pdks_and_tools.md, \"DRC, LVS and extraction depend on the PDK's files that their tools read, ...\")",
+        )
+    if planners:
+        no_dependency_test(
+            name = name + "_planner_imports_test",
+            size = "small",
+            tags = ["ledare_check_check_imports"],
+            programs = planners,
+            forbidden_targets = ["//ic/ledare/spec:quantiles"] + (["@pypi//scipy"] if layout_files else []),
+            why = "A spec check's planner runs none of the spec's tests, and carries none of scipy, which only its reports' program bounds a Monte Carlo statistic with (decisions/netlists_and_simulation.md, \"A spec check's simulations and reports are rules ...\")",
         )
 
     # Golden hashes of what the layout generator draws from the parameters
@@ -3962,6 +4166,7 @@ BLOCK_TEST_CHECKS = _TABLE_CHECKS + [
     "layout_golden",
     "purity",
     "signoff_imports",
+    "check_imports",
     "qualification_table",
     "signoff_table",
 ]

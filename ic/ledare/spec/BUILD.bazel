@@ -18,6 +18,14 @@ exports_files([
 
 gradient_cases_python(name = "_gradient_cases")
 
+# Specs, benches and conditions. scipy's quantiles, which bound a Monte
+# Carlo statistic, are a library of their own (quantiles.py), which
+# spec.py's `sigma` and `mean` import by name when called, and which this
+# library doesn't depend on: the programs that run a spec's tests depend on
+# it, and a spec check's planner, which runs none, doesn't
+# (decisions/netlists_and_simulation.md, "A spec check's simulations and
+# reports are rules ..."). Not a type-only dependency (`pyi_deps`), whose
+# sources rules_python's binaries carry all the same.
 py_library(
     name = "spec",
     srcs = [
@@ -43,8 +51,55 @@ py_library(
         "//ic/ledare/spec:measurement_py_pb2",
         "//tools/python:protobuf",
         "@pypi//numpy",
+    ],
+)
+
+# The quantiles that bound a Monte Carlo statistic (quantiles.py).
+py_library(
+    name = "quantiles",
+    srcs = ["quantiles.py"],
+    deps = ["@pypi//scipy"],
+)
+
+py_test(
+    name = "quantiles_test",
+    size = "small",
+    srcs = ["quantiles_test.py"],
+    deps = [
+        ":quantiles",
+        ":spec",
+    ],
+)
+
+# That the spec library and the runner carry neither scipy nor its
+# quantiles, which a spec's planner, of the runner and a block's code, would
+# otherwise load and hold in every planning action's sandbox; and that the
+# quantiles' library carries both, so that the test can tell
+# (decisions/netlists_and_simulation.md, "A spec check's simulations and
+# reports are rules ...").
+no_dependency_test(
+    name = "spec_scipy_imports_test",
+    size = "small",
+    forbidden_targets = [
+        ":quantiles",
         "@pypi//scipy",
     ],
+    programs = [
+        ":runner",
+        ":spec",
+    ],
+    why = "spec.py imports scipy's quantiles by name when `sigma` or `mean` is called, and doesn't depend on them, so that a spec check's planner carries no scipy; a program that runs a spec's tests depends on //ic/ledare/spec:quantiles itself",
+)
+
+no_dependency_test(
+    name = "spec_scipy_imports_found_test",
+    size = "small",
+    expected = True,
+    forbidden_targets = [
+        ":quantiles",
+        "@pypi//scipy",
+    ],
+    programs = [":quantiles"],
 )
 
 py_library(
@@ -112,6 +167,16 @@ py_library(
     ],
 )
 
+# The spec checks' tests' program, as `_spec_check` in ic/ledare/ledare.bzl
+# makes it, which //ic/ledare/layout:reading_measuring_imports_test holds.
+py_binary(
+    name = "reading_program",
+    testonly = True,
+    main_module = "ic.ledare.spec.reading",
+    tags = ["manual"],
+    deps = [":reading"],
+)
+
 # What a test holds a statistic of Monte Carlo samples to, from their
 # number (sampling_error.py); for tests alone.
 py_library(
@@ -130,6 +195,7 @@ py_test(
     size = "small",
     srcs = ["sampling_error_test.py"],
     deps = [
+        ":quantiles",
         ":sampling_error",
         ":spec",
     ],
@@ -142,6 +208,7 @@ py_test(
     size = "small",
     srcs = ["reports_test.py"],
     deps = [
+        ":quantiles",
         ":reading",
         ":reports",
         ":runner",
@@ -166,6 +233,7 @@ py_test(
         ":measurement_py_pb2",
         ":preparation",
         ":preparation_py_pb2",
+        ":quantiles",
         ":reading",
         ":reports",
         ":runner",
@@ -429,12 +497,6 @@ py_proto_library(
     deps = [":preparation_proto"],
 )
 
-py_library(
-    name = "combined",
-    srcs = ["combined.py"],
-    deps = ["//ic/ledare/sim:session_py_pb2"],
-)
-
 # Simulates a session of several requests and each alone, on no PDK and
 # on both: three sessions alone and one combined a PDK, about 1 s each on
 # sky130A.
@@ -443,7 +505,8 @@ py_test(
     size = "small",
     srcs = ["combined_test.py"],
     deps = [
-        ":combined",
+        ":preparation",
+        ":preparation_py_pb2",
         "//ic/ledare:parameters_py_pb2",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/pdk",
@@ -460,9 +523,10 @@ py_test(
 py_library(
     name = "preparation",
     srcs = ["preparation.py"],
+    # The merge tool, which merges `local`'s stages and `merge`'s batches.
+    data = ["//ic/ledare/spec/merge:preparation_merge"],
     deps = [
         ":bench",
-        ":combined",
         ":preparation_py_pb2",
         ":spec",
         "//ic/ledare:parallel",
@@ -478,12 +542,6 @@ py_library(
     ],
 )
 
-py_binary(
-    name = "preparation_merge",
-    srcs = ["preparation_merge.py"],
-    deps = [":preparation"],
-)
-
 py_test(
     name = "preparation_test",
     size = "small",
@@ -492,6 +550,7 @@ py_test(
         ":measurement_py_pb2",
         ":preparation",
         ":preparation_py_pb2",
+        ":quantiles",
         ":reading",
         ":runner",
         ":spec",

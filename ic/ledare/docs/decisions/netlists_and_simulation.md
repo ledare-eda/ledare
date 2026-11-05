@@ -495,11 +495,12 @@ whose length its plan records (`PreparedSession.shared`), written so by the
 simulator rather than found in the text. Merging simulates a stage's
 requests that share their lines in one session, those lines and then each
 request's own, which writes its outputs under names of its own
-(`simulator.combined_request`; ic/ledare/spec/combined.py says which
-requests share one); the plans name the session with its requests, each
-stage's with the earlier stages' (`Preparation.combined`), by which
-planning and readers read a request's result from its session's, and
-`preparation.local`, a sweep's, combines them alike. A request's results
+(`combined_request` in ic/ledare/spec/merge/lib.rs, whose `key` and
+`sessions` say which requests share one); the plans name the session with
+its requests, each stage's with the earlier stages' (`Preparation.combined`),
+by which planning and readers read a request's result from its session's,
+and `preparation.local`, a sweep's, merges with the same tool ("Merging is
+a Rust program, ..."). A request's results
 are those of its request simulated alone, to the bit, as ngspice carries
 nothing from one request's analyses to the next's that moves them
 (combined_test.py, on both PDKs). Transients and DC sweeps simulate alone:
@@ -540,6 +541,37 @@ which reads the circuit again (it moved the held devices' currents by up to
 into its requests', under their own digests (363 actions more for the
 blocks' pools, about 1 s each, which the plans' sessions spare); a session
 a request (the cost above).
+
+**Merging is a Rust program, the one implementation, which writes the
+bytes that the Python merging that it replaced wrote.** A stage's
+`LedareMerge` action (ic/ledare/spec/merge, `preparation_merge`) reads its
+batches' plans and requests and writes the merged plan and the stage's
+sessions. It is bookkeeping over protobufs, which the Python spent most
+of each action on, besides the sandbox's linking of its runfiles, most of
+them the hermetic interpreter's standard library, at some 600 actions of
+a sign-off rebuild; compiled, it takes milliseconds on most stages (the
+merge request that made the change measured both). `preparation.local`
+and the tests merge by running the same binary (`preparation.merge`,
+found in the runfiles, as
+ic/ledare/schematic/drawing.py runs the parser), so a sweep's sessions are
+the pool's. What it writes is in every solver action's key, so a change
+of a byte reruns every simulation of every block: its encoding is prost's,
+which is protobuf's deterministic one for these messages (no maps, no
+packed fields, fields declared in the order of their numbers), a deck's
+shared length counts characters, as Python's `str` did, and merge_test.py
+pins the digests of what it writes for batches that take every branch,
+which the Python wrote (and the pools of the voltage divider, the current
+DAC, the folded cascode and the OTA, before and after layout, merged again
+to the same bytes, when it replaced the Python). A change that means to
+write other bytes updates those digests, and reruns the simulations.
+*Rejected:* the Python, made faster (imports trimmed or a zipapp still
+start the interpreter and link its standard library in every action's
+sandbox); a persistent worker (a protocol and a process to keep for a tool
+that, compiled, takes milliseconds); the Rust tool for the pool and the
+Python for `local` (two implementations of one byte format to keep in
+step, whose drift would make a sweep's sessions and results differ from
+the pool's); merging in the planner's last batch (merging reads every
+batch, which plan in parallel).
 
 **A simulation pool's actions and a spec check's report actions have no
 deadline of their own.** Planning, merging, solver and report actions run
@@ -630,10 +662,29 @@ pool, which says how many stages it has, in its shards' actions, each
 given the files by their paths (`--input-paths`). The test, a py_test of
 ic/ledare/spec/reading.py, gets the reports' paths in the runfiles,
 `$(rlocationpaths)` of `<check>_report`, as their number, the shards', is
-chosen when BUILD files load. The planner, `<check>_simulations_plan`, is
-the runner (ic/ledare/spec/runner.py) as a binary that depends on the
-block's `name`, its PDK and the runner, which the macro makes beside the
-check, and the pool and the reports take as their `runner`. So what is
+chosen when BUILD files load. The planner, `<check>_simulations_plan`, and
+the reports' program, `<check>_report_tool`, are the runner
+(ic/ledare/spec/runner.py) as binaries that depend on the block's code
+without its layout's (`name_schematic`; blocks.md, "A block's layout code
+is apart from its other code, ..."), its PDK's descriptor and the runner,
+which the macro makes beside the check: the pool takes the planner as its
+`runner`, and the reports the reports' program, which adds scipy's
+quantiles (ic/ledare/spec/quantiles.py), as only a spec's tests evaluate
+a Monte Carlo statistic, and planning runs none of them, so that no
+planning action loads scipy or holds it; spec.py imports the quantiles
+by name when `sigma` or `mean` is called, typed by what it asks of them,
+and doesn't depend on them, and a program that runs a spec's tests in
+process, as a sweep, depends on them
+(`//ic/ledare/spec:spec_scipy_imports_test` holds that the spec library
+and the runner carry neither, and each block's
+`name_planner_imports_test` that its planners carry no quantiles, nor
+scipy where its layout's code is apart from the rest). Neither carries
+the PDK's files nor Ledare's copies of its models, each over 850 files on
+sky130A: a
+request names the copy that it simulates with by the kernel's
+placeholder, which the simulator writes in its deck
+(`_Simulator.lowered`), and which the kernel, or `session_cache` in a
+process that simulates, puts the copy in the place of. So what is
 chosen when BUILD files load stays there (each check's name, its shards
 and tags, the PDK's models), the number of stages is known only at
 analysis time, and a check made in another package depends on the block's
@@ -645,12 +696,19 @@ simulations and arguments are rules ...").
 *Rejected:* the planners in the provider (a cycle, testonly, and their
 PDKs in the closure of everything that depends on a block: blocks.md, "A
 block's name is a rule that forwards its code and returns
-LedareBlockInfo"); a planner that depends only on the PDK's descriptor, so
-that one per block could be there (planning lowers each request through
-the simulator, which finds the PDK's root (its `PDK_ROOT`, in the PDK's
-repository) to put the kernel's placeholder in its place, so every request
-would be made otherwise, to save a binary beside a check that the macro
-makes per process anyway, with its PDK); the reports written by the pool,
+LedareBlockInfo"); one planner per block there, as a planner needs only
+the PDK's descriptor (a cycle and testonly still, to save a binary beside
+a check that the macro makes per process anyway); the planner with the
+PDK and Ledare's copies of its models, as it was (both were in every
+planning and report action's runfiles, where planning looked the copy up
+only to replace its path by the placeholder); one program that plans and
+writes the reports, as it was (scipy, with which only the reports bound
+their statistics, was in every planning action's sandbox, and its import
+took about 0.5 s of each); the quantiles as a dependency for type checking
+alone (`pyi_deps`), and imported in `sigma` (rules_python's binaries carry
+the sources of every dependency's PyInfo, into which a library merges its
+`pyi_deps`, so that each planner carried scipy's Python files, as the
+blocks' `name_planner_imports_test` found); the reports written by the pool,
 three targets per check rather than four (the pools' rules share `_pool`
 with the symmetry test's, which has no report).
 
@@ -666,7 +724,8 @@ planning and report actions reserve `cpu: 1` with the same environment
 reports in layout.bzl and ledare.bzl); ty runs with `TY_MAX_PARALLELISM=1`,
 the Ruff launchers set `RAYON_NUM_THREADS=1`, rustc gets
 `codegen_units=1`, LLD `--threads=1` in the target and exec
-configurations, and the schematic parser's Rust test `--test-threads=1`.
+configurations, and the Rust tests, the schematic parser's and the merge
+tool's, `--test-threads=1`.
 A new action, test or tool is capped alike, and a test that needs more
 declares it with `parallel_py_test` (next entry). The sweep's program,
 which runs outside Bazel's scheduler with the environment that `bazel run`

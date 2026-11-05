@@ -1,7 +1,7 @@
 """Where a block's currents enter its cell's nets. What the check reads of
 them: each device's at a DC state (`Currents`) and over a period of an
 activity (`Waveforms`), and where it takes them, a state or an activity at
-a condition (`At`). Where each device, at every level of the cell's
+a condition (`At`, at.py). Where each device, at every level of the cell's
 hierarchy, lets its terminals' currents in, found once from the cell's
 shapes (`inlets`, `Inlets`): a MOSFET's by its fingers, at their sources
 and drains, at the poly over their channels and at the tap of its bulk's
@@ -18,7 +18,6 @@ from __future__ import annotations
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import NamedTuple
 
 import numpy as np
 import numpy.typing as npt
@@ -105,18 +104,6 @@ def period(
 
 # What the check reads of a DC state, or of a period of an activity.
 Measured = Currents | Waveforms
-
-
-class At(NamedTuple):
-    """A DC state or an activity, by the name of the spec's method that
-    builds it, at a condition, as `Condition.describe` says it: where the
-    check takes a block's currents."""
-
-    state: str
-    condition: str
-
-    def describe(self) -> str:
-        return f"{self.state} at {self.condition}" if self.condition else self.state
 
 
 _OPPOSITE: dict[fingers.Side, fingers.Side] = {

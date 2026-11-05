@@ -13,8 +13,8 @@ import numpy as np
 from ic.ledare import units, units_pb2
 from ic.ledare.layout import passives
 from ic.ledare.layout.cell import Cell, Shape
+from ic.ledare.layout.electromigration.at import At
 from ic.ledare.layout.electromigration.entering import (
-    At,
     Inlets,
     Waveforms,
     _draws,

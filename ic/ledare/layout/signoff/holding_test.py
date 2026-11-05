@@ -11,7 +11,7 @@ import numpy as np
 
 from ic.ledare.layout.signoff import holding
 from ic.ledare.layout.signoff.holding import MA_PER_UM, VOLTS, tolerance
-from ic.ledare.sim.simulator import STATIC_RELTOL, TRANSIENT_RELTOL, VNTOL
+from ic.ledare.sim.tolerances import STATIC_RELTOL, TRANSIENT_RELTOL, VNTOL
 
 
 class ToleranceTest(unittest.TestCase):

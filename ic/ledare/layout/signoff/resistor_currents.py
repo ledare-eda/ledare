@@ -44,7 +44,8 @@ from typing import Any
 
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import operating_point
-from ic.ledare.layout.electromigration.entering import At, Measured, Waveforms
+from ic.ledare.layout.electromigration.at import At
+from ic.ledare.layout.electromigration.entering import Measured, Waveforms
 from ic.ledare.layout.electromigration.simulation import conditions_of, described
 from ic.ledare.layout.signoff import (
     holding,
@@ -56,7 +57,7 @@ from ic.ledare.layout.signoff.holding import MA_PER_UM, tolerance
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import figures, signoff_pb2
 from ic.ledare.pdk.pdk import Pdk
-from ic.ledare.sim.simulator import STATIC_RELTOL
+from ic.ledare.sim.tolerances import STATIC_RELTOL
 from ic.ledare.spec.conditions import Condition
 from ic.ledare.spec.spec import Spec, activities, dc_states
 
@@ -113,7 +114,7 @@ def held(
 ) -> None:
     """Holds `found`'s worst current per um to `class_figure`, its class's
     figure: its limit, their ratio and whether it is over it by more than
-    its tolerance, the operating point's reltol of itself (simulator.py's
+    its tolerance, the operating point's reltol of itself (tolerances.py's
     `STATIC_RELTOL`), as the held devices' `Op` converges each current to it
     (`holding.held`), or why the source gives none."""
     if class_figure.WhichOneof("figure") == "unchecked":

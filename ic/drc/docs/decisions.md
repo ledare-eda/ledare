@@ -29,6 +29,17 @@ Calling these inputs unpatched would hide behavior needed to reproduce
 a check. A deck file's recorded hash is of the file as pinned, with
 the repository's patch applied where there is one.
 
+**The runner carries, of each PDK's files, only those its decks read.**
+
+`:resources` carries each PDK's root marker, its KLayout DRC decks and,
+for sky130A, whose configuration runs Magic, Magic's setup. The tests
+that run decks over a PDK's device libraries add their GDS through
+`:device_libraries`. Every DRC action and test links its runfiles, and a
+PDK's tree is thousands of files that no deck opens. A deck that reads
+another of a PDK's files adds that file's filegroup (tools/pdk/ciel.bzl).
+The whole tree would cost each action that linking; a host PDK path
+would leave the files unpinned.
+
 **The package's own decks use KLayout's DRC language.**
 
 The PDKs use that language, and its regions, edges, nets and devices

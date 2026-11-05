@@ -51,7 +51,7 @@ import numpy as np
 from ic.ledare.circuit import circuit_pb2, devices
 from ic.ledare.layout import operating_point
 from ic.ledare.layout.cell import Cell, Nets
-from ic.ledare.layout.electromigration.entering import At
+from ic.ledare.layout.electromigration.at import At
 from ic.ledare.layout.electromigration.simulation import (
     VoltageReadings,
     Voltages,
@@ -65,7 +65,7 @@ from ic.ledare.layout.signoff.holding import VOLTS, tolerance
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import figures, high_voltage_well_rule_pb2, signoff_pb2
 from ic.ledare.pdk.pdk import Pdk
-from ic.ledare.sim.simulator import STATIC_RELTOL, TRANSIENT_RELTOL
+from ic.ledare.sim.tolerances import STATIC_RELTOL, TRANSIENT_RELTOL
 from ic.ledare.spec.conditions import Condition
 from ic.ledare.spec.spec import Spec, activities, dc_states
 

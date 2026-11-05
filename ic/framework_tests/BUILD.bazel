@@ -1,8 +1,10 @@
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ic/ledare:dependency_test.bzl", "no_dependency_test")
 load("//ic/ledare:layout_check_test.bzl", "check_arguments_test")
 load("//ic/ledare:ledare.bzl", "layout_golden_test", "picture_explain_test", "rules_for_tests")
 load("//ic/ledare/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
+load("//ic/ledare/layout:heavy.bzl", "HEAVY", "MEASURING")
 
 # Tests of Ledare that use real blocks as specimens (README.md). Nothing
 # depends on them: not Ledare, which never depends on blocks, nor the blocks.
@@ -38,8 +40,8 @@ py_test(
     srcs = ["current_mirror_case_test.py"],
     deps = [
         ":current_mirror_case",
-        "//ic/ledare/pdk:gf180mcuD",
-        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
     ],
 )
 
@@ -62,8 +64,8 @@ py_test(
         "//ic/ledare/layout/routing:renaming",
         "//ic/ledare/layout/routing/pictures",
         "//ic/ledare/layout/routing/pictures:testing",
-        "//ic/ledare/pdk:gf180mcuD",
-        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
     ],
 )
 
@@ -88,8 +90,8 @@ py_test(
             "//ic/ledare/layout:drc_check",
             "//ic/ledare/layout:dummies",
             "//ic/ledare/layout:gds",
-            "//ic/ledare/pdk:" + pdk,
             "//ic/ledare/layout:lvs_check",
+            "//ic/ledare/pdk:" + pdk + "_verification",
             "@rules_python//python/runfiles",
         ],
     )
@@ -113,8 +115,8 @@ py_test(
     deps = [
         ":current_mirror_case",
         "//ic/ledare/layout:golden",
-        "//ic/ledare/pdk:gf180mcuD",
-        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
     ],
 )
 
@@ -131,8 +133,8 @@ py_test(
         "//ic/ledare/layout/routing:renaming",
         "//ic/ledare/layout/routing/pictures",
         "//ic/ledare/layout/routing/pictures:testing",
-        "//ic/ledare/pdk:gf180mcuD",
-        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
     ],
 )
 
@@ -151,8 +153,8 @@ py_test(
         "//ic/ledare/layout/routing/pictures",
         "//ic/ledare/layout/routing/pictures:testing",
         "//ic/ledare/pdk",
-        "//ic/ledare/pdk:gf180mcuD",
-        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
     ],
 )
 
@@ -174,8 +176,8 @@ py_test(
         "//ic/ledare/layout/routing:renaming",
         "//ic/ledare/layout/routing/pictures",
         "//ic/ledare/layout/routing/pictures:testing",
-        "//ic/ledare/pdk:gf180mcuD",
-        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
     ],
 )
 
@@ -201,8 +203,8 @@ py_test(
         "//ic/ledare/layout/routing/pictures",
         "//ic/ledare/layout/routing/pictures:testing",
         "//ic/ledare/pdk",
-        "//ic/ledare/pdk:gf180mcuD",
-        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
     ],
 )
 
@@ -237,8 +239,8 @@ py_test(
         "//ic/ledare/layout/routing/pictures",
         "//ic/ledare/layout/routing/pictures:testing",
         "//ic/ledare/pdk",
-        "//ic/ledare/pdk:gf180mcuD",
-        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
         "//tools/python:sharded_unittest",
     ],
 )
@@ -262,8 +264,8 @@ py_test(
         "//ic/ledare/layout/routing/pictures",
         "//ic/ledare/layout/routing/pictures:testing",
         "//ic/ledare/pdk",
-        "//ic/ledare/pdk:gf180mcuD",
-        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
     ],
 )
 
@@ -285,8 +287,8 @@ py_test(
         "//ic/ledare/layout/routing:renaming",
         "//ic/ledare/layout/routing/pictures",
         "//ic/ledare/layout/routing/pictures:testing",
-        "//ic/ledare/pdk:gf180mcuD",
-        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
     ],
 )
 
@@ -332,7 +334,7 @@ py_test(
         "//ic/ledare/layout/routing/pictures",
         "//ic/ledare/layout/routing/pictures:testing",
         "//ic/ledare/pdk",
-        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
     ],
 )
 
@@ -357,7 +359,7 @@ py_test(
         "//ic/ledare/layout/routing/pictures",
         "//ic/ledare/layout/routing/pictures:testing",
         "//ic/ledare/pdk",
-        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/pdk:sky130A_descriptor",
     ],
 )
 
@@ -381,8 +383,8 @@ py_test(
         "//ic/ledare/layout/routing/pictures",
         "//ic/ledare/layout/routing/pictures:testing",
         "//ic/ledare/pdk",
-        "//ic/ledare/pdk:gf180mcuD",
-        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
     ],
 )
 
@@ -427,7 +429,7 @@ py_test(
         "//ic/ledare/layout/routing/pictures",
         "//ic/ledare/layout/routing/pictures:testing",
         "//ic/ledare/pdk",
-        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
         "//tools/python:sharded_unittest",
     ],
 )
@@ -459,8 +461,8 @@ py_test(
         "//ic/ledare/layout/routing/pictures",
         "//ic/ledare/layout/routing/pictures:testing",
         "//ic/ledare/pdk",
-        "//ic/ledare/pdk:gf180mcuD",
-        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
         "//tools/python:sharded_unittest",
     ],
 )
@@ -482,8 +484,8 @@ py_test(
         "//ic/ledare/layout/routing:renaming",
         "//ic/ledare/layout/routing/pictures",
         "//ic/ledare/layout/routing/pictures:testing",
-        "//ic/ledare/pdk:gf180mcuD",
-        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
     ],
 )
 
@@ -504,8 +506,8 @@ py_test(
         "//ic/blocks/double_tail:double_tail_py_pb2",
         "//ic/ledare/layout",
         "//ic/ledare/layout/routing:renaming",
-        "//ic/ledare/pdk:gf180mcuD",
-        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
     ],
 )
 
@@ -547,7 +549,7 @@ py_test(
             "//ic/ledare/layout:lvs_check",
             "//ic/ledare/layout/routing",
             "//ic/ledare/pdk",
-            "//ic/ledare/pdk:" + pdk,
+            "//ic/ledare/pdk:" + pdk + "_verification",
             "@rules_python//python/runfiles",
         ],
     )
@@ -977,4 +979,44 @@ check_arguments_test(
         "--requirements-file",
     ],
     target_under_test = ":buffer_children_arguments",
+)
+
+# The inverter's tests that read reports, of its spec checks and its
+# layout's checks, and its tables' checks, carry none of what measures, nor
+# a PDK's files or Ledare's copies of the models (ic/ledare/layout/heavy.bzl,
+# whose items //ic/ledare/layout:reading_measuring_imports_found_test shows
+# exist): the programs as the block's macro makes them, which
+# //ic/ledare/layout:reading_measuring_imports_test holds in programs of
+# Ledare's own, so that a dependency that the macro adds to them fails here.
+_READING_TESTS = [
+    "",
+    "_drc",
+    "_electromigration",
+    "_high_voltage_wells",
+    "_lvs",
+    "_matching",
+    "_narrow_poly",
+    "_poly_currents",
+    "_postlayout",
+    "_preferred_resistor_currents",
+    "_resistor_currents",
+    "_signoff",
+    "_symmetry",
+    "_voltages",
+]
+
+no_dependency_test(
+    name = "reading_tests_imports_test",
+    size = "small",
+    forbidden = MEASURING,
+    forbidden_targets = HEAVY,
+    programs = [
+        "//ic/blocks/inverter:inverter_qualification_table_check",
+        "//ic/blocks/inverter:inverter_signoff_table_check",
+    ] + [
+        "//ic/blocks/inverter:inverter_%s%s" % (pdk, test)
+        for pdk in _PDKS
+        for test in _READING_TESTS
+    ],
+    why = "A block's tests that read its checks' reports, and its tables' checks, may not carry what measures, which brings numpy, scipy, gdstk and ngspice into each of their runfiles, nor a PDK's files (decisions/verification.md, \"No action's program contains a test's judging code\")",
 )

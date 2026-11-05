@@ -17,7 +17,8 @@ from ic.ledare.child import Child
 from ic.ledare.circuit import circuit_pb2, symmetry
 from ic.ledare.layout import electromigration_report_pb2, names
 from ic.ledare.layout.cell import Cell
-from ic.ledare.layout.electromigration.entering import FLOOR, At, Measured, Waveforms
+from ic.ledare.layout.electromigration.at import At
+from ic.ledare.layout.electromigration.entering import FLOOR, Measured, Waveforms
 from ic.ledare.layout.electromigration.measure import measure
 from ic.ledare.layout.electromigration.shapes import ElectromigrationError
 from ic.ledare.layout.electromigration.simulation import (

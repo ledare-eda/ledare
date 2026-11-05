@@ -19,7 +19,8 @@ from google.protobuf import text_format
 
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import operating_point
-from ic.ledare.layout.electromigration.entering import At, Measured, Waveforms
+from ic.ledare.layout.electromigration.at import At
+from ic.ledare.layout.electromigration.entering import Measured, Waveforms
 from ic.ledare.layout.electromigration.testing import inverter_spec
 from ic.ledare.layout.signoff import (
     items,

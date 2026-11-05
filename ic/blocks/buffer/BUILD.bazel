@@ -261,7 +261,6 @@ ledare_block(
     srcs = [
         "buffer.py",
         "buffer_bench.py",
-        "buffer_layout.py",
         "buffer_spec.py",
     ],
     # Its stages, whose parameters the build fills in from these targets,
@@ -296,6 +295,7 @@ ledare_block(
         for pdk, voltages in excursions(_BUFFER_EXCURSIONS, "gates").items()
     },
     layout = "buffer_layout:buffer_layout",
+    layout_srcs = ["buffer_layout.py"],
     # No values of its own: its stages' are all its parameters.
     parameters = {pdk: {} for pdk in _PDKS},
     # Its load, rate and lifetime, which its second stage shares, over its
@@ -336,8 +336,8 @@ py_test(
         ":buffer_py_pb2",
         "//ic/ledare/layout",
         "//ic/ledare/pdk",
-        "//ic/ledare/pdk:gf180mcuD",
-        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
     ],
 )
 

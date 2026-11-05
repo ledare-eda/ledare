@@ -32,7 +32,6 @@ ledare_block(
     srcs = [
         "current_mirror.py",
         "current_mirror_bench.py",
-        "current_mirror_layout.py",
         "current_mirror_spec.py",
     ],
     generator = "current_mirror:current_mirror",
@@ -45,7 +44,9 @@ ledare_block(
         for pdk in _PARAMETERS_FILES
     },
     layout = "current_mirror_layout:current_mirror_layout",
+    layout_deps = ["//ic/ledare/layout/routing/pictures"],
     layout_golden = "golden/current_mirror_layout_golden.txtpb",
+    layout_srcs = ["current_mirror_layout.py"],
     parameters_files = _PARAMETERS_FILES,
     requirements_files = {
         "gf180mcuD": "requirements/gf180mcuD.txtpb",
@@ -53,10 +54,7 @@ ledare_block(
     },
     signoff_table = "signoff/current_mirror.md",
     spec = "current_mirror_spec:CurrentMirrorSpec",
-    deps = [
-        ":current_mirror_py_pb2",
-        "//ic/ledare/layout/routing/pictures",
-    ],
+    deps = [":current_mirror_py_pb2"],
 )
 
 # Qualified variants run the same complete spec and physical checks as the base.

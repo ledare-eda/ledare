@@ -280,6 +280,7 @@ py_test(
     srcs = ["own_magic_cap2m_test.py"],
     deps = [
         ":fixtures_magic_cap2m",
+        "//ic/drc:device_libraries",
         "//ic/drc:resources",
         "//ic/drc:runner",
         "@pypi//klayout",
@@ -463,6 +464,7 @@ py_test(
     deps = [
         ":fixtures",
         ":fixtures_magic_dnwell",
+        "//ic/drc:device_libraries",
         "//ic/drc:resources",
         "//ic/drc:runner",
         "@pypi//gdstk",
@@ -487,6 +489,7 @@ py_test(
     deps = [
         ":fixtures",
         ":fixtures_magic_hvi",
+        "//ic/drc:device_libraries",
         "//ic/drc:resources",
         "//ic/drc:runner",
         "@pypi//gdstk",
@@ -511,6 +514,7 @@ py_test(
     deps = [
         ":fixtures",
         ":fixtures_magic_varac",
+        "//ic/drc:device_libraries",
         "//ic/drc:resources",
         "//ic/drc:runner",
         "@pypi//gdstk",
@@ -535,6 +539,7 @@ py_test(
     deps = [
         ":fixtures",
         ":fixtures_magic_hvtp",
+        "//ic/drc:device_libraries",
         "//ic/drc:resources",
         "//ic/drc:runner",
         "@pypi//gdstk",
@@ -559,6 +564,7 @@ py_test(
     deps = [
         ":fixtures",
         ":fixtures_magic_lvtn",
+        "//ic/drc:device_libraries",
         "//ic/drc:resources",
         "//ic/drc:runner",
         "@pypi//gdstk",
@@ -583,6 +589,7 @@ py_test(
     deps = [
         ":fixtures",
         ":fixtures_magic_hvpoly",
+        "//ic/drc:device_libraries",
         "//ic/drc:resources",
         "//ic/drc:runner",
         "@pypi//klayout",
@@ -606,6 +613,7 @@ py_test(
     deps = [
         ":fixtures",
         ":fixtures_magic_hvdifftap",
+        "//ic/drc:device_libraries",
         "//ic/drc:resources",
         "//ic/drc:runner",
         "@pypi//klayout",
@@ -629,6 +637,7 @@ py_test(
     deps = [
         ":fixtures",
         ":fixtures_magic_denmos",
+        "//ic/drc:device_libraries",
         "//ic/drc:resources",
         "//ic/drc:runner",
         "@pypi//klayout",
@@ -652,6 +661,7 @@ py_test(
     deps = [
         ":fixtures",
         ":fixtures_magic_depmos",
+        "//ic/drc:device_libraries",
         "//ic/drc:resources",
         "//ic/drc:runner",
         "@pypi//klayout",
@@ -695,6 +705,7 @@ py_test(
     deps = [
         ":fixtures",
         ":fixtures_magic_assumptions",
+        "//ic/drc:device_libraries",
         "//ic/drc:resources",
         "//ic/drc:runner",
         "@pypi//gdstk",
@@ -719,6 +730,7 @@ py_test(
     deps = [
         ":fixtures",
         ":fixtures_magic_pwres",
+        "//ic/drc:device_libraries",
         "//ic/drc:resources",
         "//ic/drc:runner",
         "@pypi//gdstk",
@@ -754,6 +766,7 @@ py_test(
     deps = [
         ":fixtures",
         ":fixtures_magic_capm",
+        "//ic/drc:device_libraries",
         "//ic/drc:resources",
         "//ic/drc:runner",
         "@pypi//gdstk",
@@ -779,6 +792,7 @@ py_test(
     deps = [
         ":fixtures",
         ":fixtures_magic_rpm",
+        "//ic/drc:device_libraries",
         "//ic/drc:resources",
         "//ic/drc:runner",
         "@pypi//gdstk",
@@ -804,6 +818,7 @@ py_test(
     deps = [
         ":fixtures",
         ":fixtures_magic_metal",
+        "//ic/drc:device_libraries",
         "//ic/drc:resources",
         "//ic/drc:runner",
         "@pypi//gdstk",
@@ -829,6 +844,7 @@ py_test(
     deps = [
         ":fixtures",
         ":fixtures_magic_licon",
+        "//ic/drc:device_libraries",
         "//ic/drc:resources",
         "//ic/drc:runner",
         "@pypi//gdstk",
@@ -879,6 +895,7 @@ py_test(
     deps = [
         ":fixtures",
         ":fixtures_magic_poly",
+        "//ic/drc:device_libraries",
         "//ic/drc:resources",
         "//ic/drc:runner",
         "@pypi//gdstk",
@@ -904,6 +921,7 @@ py_test(
     deps = [
         ":fixtures",
         ":fixtures_magic_res_high",
+        "//ic/drc:device_libraries",
         "//ic/drc:resources",
         "//ic/drc:runner",
         "@pypi//gdstk",
@@ -968,6 +986,7 @@ py_binary(
         main = "library_test.py",
         deps = [
             ":library_findings_py_pb2",
+            "//ic/drc:device_libraries",
             "//ic/drc:resources",
             "//ic/drc:runner",
             "//tools/python:protobuf",

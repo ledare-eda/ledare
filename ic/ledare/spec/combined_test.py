@@ -1,9 +1,10 @@
-"""Solver sessions of several requests (combined.py): which requests share
-one, and that each request's results are the same in it, to the bit, as
-alone."""
+"""Solver sessions of several requests, as merging makes them
+(ic/ledare/spec/merge): which requests share one, and that each request's
+results are the same in it, to the bit, as alone."""
 
 from __future__ import annotations
 
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -31,10 +32,9 @@ from ic.ledare.sim.simulator import (
     Tran,
     _ngspice,
     _Simulator,
-    combined_request,
     member_result,
 )
-from ic.ledare.spec import combined
+from ic.ledare.spec import preparation, preparation_pb2
 
 
 def _sources(drive: float, bias: float, load: float = 1e3) -> Block:
@@ -103,13 +103,32 @@ def _waveforms(result: session_pb2.SessionResult) -> dict[str, bytes]:
 
 def _sessions(
     requests: dict[str, tuple[session_pb2.SessionRequest, int]],
-) -> list[tuple[str, ...]]:
-    return combined.sessions(
-        {
-            digest: combined.key(request, shared)
-            for digest, (request, shared) in requests.items()
-        }
-    )
+) -> dict[tuple[str, ...], session_pb2.SessionRequest]:
+    """The solver sessions that merging makes of `requests`, by the
+    digests of theirs that each simulates."""
+    with tempfile.TemporaryDirectory() as temporary:
+        root = Path(temporary)
+        (root / "requests").mkdir()
+        plan = preparation_pb2.Preparation(identity="combined_test")
+        for digest, (request, shared) in requests.items():
+            (root / "requests" / f"{digest}.binpb").write_bytes(
+                request.SerializeToString(deterministic=True)
+            )
+            plan.invocations.add(id=digest).sessions.add(digest=digest, shared=shared)
+        (root / "plan.binpb").write_bytes(plan.SerializeToString(deterministic=True))
+        merged = preparation.merge(
+            [root / "plan.binpb"], [root / "requests"], root / "sessions"
+        )
+
+        def read(digest: str) -> session_pb2.SessionRequest:
+            return session_pb2.SessionRequest.FromString(
+                (root / "sessions" / f"{digest}.binpb").read_bytes()
+            )
+
+        found = {tuple(s.members): read(s.digest) for s in merged.combined}
+        together = {member for members in found for member in members}
+        found.update({(d,): read(d) for d in requests if d not in together})
+        return found
 
 
 class CombineTest(unittest.TestCase):
@@ -133,7 +152,7 @@ class CombineTest(unittest.TestCase):
             sorted(found), sorted([tuple(sorted(alike)), *((d,) for d in apart)])
         )
         members = tuple(sorted(alike))
-        session = combined_request([alike[digest] for digest in members])
+        session = found[members]
         self.assertEqual(
             [output.name for output in session.outputs],
             [
@@ -149,15 +168,15 @@ class CombineTest(unittest.TestCase):
 
     def test_a_request_alone_is_its_own_session(self) -> None:
         requests = _requests(_Simulator(None), [(_sources(1.0, 1e-3), [Op()])])
-        self.assertEqual(_sessions(requests), [tuple(requests)])
+        self.assertEqual(list(_sessions(requests)), [tuple(requests)])
 
-    def test_a_key_is_of_whole_lines(self) -> None:
-        ((request, shared),) = _requests(
+    def test_a_request_shares_whole_lines(self) -> None:
+        ((digest, (request, shared)),) = _requests(
             _Simulator(None), [(_sources(1.0, 1e-3), [Op()])]
-        ).values()
-        self.assertIsNone(combined.key(request, 0))
+        ).items()
+        self.assertEqual(list(_sessions({digest: (request, 0)})), [(digest,)])
         with self.assertRaisesRegex(ValueError, "can't share"):
-            combined.key(request, shared - 1)
+            _sessions({digest: (request, shared - 1)})
 
     def _check_alike(
         self,
@@ -168,10 +187,9 @@ class CombineTest(unittest.TestCase):
         """That a session of `uses` gives each of them, to the bit, what it
         gives alone; the digests of `uses`' requests, in their order there."""
         requests = _requests(simulator, uses)
-        (members,) = _sessions(requests)
+        ((members, session),) = _sessions(requests).items()
         self.assertEqual(len(members), len(uses))
         ngspice, environment = _ngspice()
-        session = combined_request([requests[digest] for digest in members])
         together = kernel.execute(session, root, ngspice, environment, timeout=600)
         for position, digest in enumerate(members):
             own = member_result(together, position, digest)

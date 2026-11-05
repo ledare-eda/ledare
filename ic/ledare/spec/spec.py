@@ -50,15 +50,15 @@ inputs declares its steered states, ...").
 from __future__ import annotations
 
 import contextvars
+import importlib
 import math
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
-from typing import Any, Generic, TypeVar, cast, get_args, get_origin, overload
+from typing import Any, Generic, Protocol, TypeVar, cast, get_args, get_origin, overload
 
 import numpy as np
 import numpy.typing as npt
 from google.protobuf.message import Message
-from scipy import special
 
 from ic.ledare import parameters as parameters_lib
 from ic.ledare.circuit import symmetry
@@ -1012,21 +1012,43 @@ def _samples(values: npt.ArrayLike) -> npt.NDArray[np.float64]:
     return array
 
 
+class _Quantiles(Protocol):
+    """The quantiles that bound a Monte Carlo statistic, scipy's
+    (quantiles.py)."""
+
+    def chi_square_exceeded(self, degrees: int, probability: float) -> float: ...
+
+    def student_t(self, degrees: int, probability: float) -> float: ...
+
+
+def _quantiles() -> _Quantiles:
+    """The quantiles, imported by name when a statistic is bounded: a spec
+    check's planner imports this module, with a block's spec, and runs none
+    of its tests, so that this library doesn't depend on them, and scipy is
+    in none of the planners' runfiles; a program that runs a spec's tests
+    depends on //ic/ledare/spec:quantiles (decisions/netlists_and_simulation.md,
+    "A spec check's simulations and reports are rules ...")."""
+    return cast(_Quantiles, importlib.import_module("ic.ledare.spec.quantiles"))
+
+
 def sigma(values: npt.ArrayLike) -> Estimate:
     """The standard deviation of the population that `values`, Monte Carlo
     samples, sample (ddof 1), with its bounds from the chi-square
     distribution of n - 1 degrees of freedom: exact for a normal
     population, as mismatch is to first order."""
+    quantiles = _quantiles()
     array = _samples(values)
     n = array.size
     s = float(np.std(array, ddof=1))
     tail = 1 - CONFIDENCE
-    # chdtri(k, p) is the chi-square value that k degrees exceed with
-    # probability p.
+    # The chi-square values that n - 1 degrees exceed with probability
+    # `tail` and 1 - `tail`.
+    high = quantiles.chi_square_exceeded(n - 1, tail)
+    low = quantiles.chi_square_exceeded(n - 1, 1 - tail)
     return Estimate(
         estimate=s,
-        lower=s * math.sqrt((n - 1) / float(special.chdtri(n - 1, tail))),
-        upper=s * math.sqrt((n - 1) / float(special.chdtri(n - 1, 1 - tail))),
+        lower=s * math.sqrt((n - 1) / high),
+        upper=s * math.sqrt((n - 1) / low),
         samples=n,
     )
 
@@ -1035,11 +1057,12 @@ def mean(values: npt.ArrayLike) -> Estimate:
     """The mean of the population that `values`, Monte Carlo samples,
     sample, with its bounds from Student's t distribution of n - 1 degrees
     of freedom, the mean plus or minus t s / sqrt(n)."""
+    quantiles = _quantiles()
     array = _samples(values)
     n = array.size
     m = float(np.mean(array))
     half = (
-        float(special.stdtrit(n - 1, CONFIDENCE))
+        quantiles.student_t(n - 1, CONFIDENCE)
         * float(np.std(array, ddof=1))
         / math.sqrt(n)
     )

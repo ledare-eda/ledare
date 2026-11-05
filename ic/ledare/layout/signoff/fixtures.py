@@ -35,7 +35,8 @@ from ic.ledare import units
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import mos, operating_point, primitives
 from ic.ledare.layout.cell import Cell
-from ic.ledare.layout.electromigration.entering import At, Currents, Entering
+from ic.ledare.layout.electromigration.at import At
+from ic.ledare.layout.electromigration.entering import Currents, Entering
 from ic.ledare.layout.electromigration.simulation import Voltages, VoltageWaveforms
 from ic.ledare.layout.electromigration.testing import inverter_layout, through_inverter
 from ic.ledare.layout.geometry import Rect

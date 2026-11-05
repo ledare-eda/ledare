@@ -128,9 +128,27 @@ register_toolchains("@rust_toolchains//:all")
 # The prost runtime that rules_rust_prost's default toolchain generates code
 # for. Rust code that decodes or encodes protos depends on @rrprd//:prost, so it
 # always matches the generated code. (rrprd is rules_rust_prost's crate
-# repository; there are no other crates here, so no crate_universe setup.)
+# repository, which has no other crate that Ledare uses.)
 rust_prost = use_extension("@rules_rust_prost//:extensions.bzl", "rust_ext")
 use_repo(rust_prost, "rrprd")
+
+# Other crates, from crates.io, each pinned with its checksum in
+# //third_party/rust's lockfiles (decisions/pdks_and_tools.md, "Rust crates
+# come from crates.io through crate_universe, ..."). After changing a spec,
+# repin: CARGO_BAZEL_REPIN=1 bazel query @crates//:all.
+crate = use_extension("@rules_rust//crate_universe:extensions.bzl", "crate")
+crate.spec(
+    default_features = False,
+    package = "sha2",
+    version = "0.11.1",
+)
+crate.from_specs(
+    name = "crates",
+    cargo_lockfile = "//third_party/rust:Cargo.lock",
+    lockfile = "//third_party/rust:Cargo.Bazel.lock",
+    supported_platform_triples = ["x86_64-unknown-linux-gnu"],
+)
+use_repo(crate, "crates")
 
 # ---------------------------------------------------------------------------
 # ngspice circuit simulator

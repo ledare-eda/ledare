@@ -337,8 +337,8 @@ py_test(
         ":strongarm_py_pb2",
         "//ic/ledare/layout:mirror",
         "//ic/ledare/pdk",
-        "//ic/ledare/pdk:gf180mcuD",
-        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
     ],
 )
 
@@ -499,7 +499,6 @@ ledare_block(
     srcs = [
         "strongarm.py",
         "strongarm_bench.py",
-        "strongarm_layout.py",
         "strongarm_spec.py",
     ],
     generator = "strongarm:strongarm",
@@ -519,7 +518,9 @@ ledare_block(
         for pdk in _MATCHING
     },
     layout = "strongarm_layout:strongarm_layout",
+    layout_deps = ["//ic/ledare/layout/routing/pictures"],
     layout_golden = "golden/strongarm_layout_golden.txtpb",
+    layout_srcs = ["strongarm_layout.py"],
     parameters_files = _PARAMETERS_FILES,
     # Its spec reports' worst cases (README.md, "Post-layout").
     qualification_table = "qualification.md",
@@ -555,7 +556,6 @@ ledare_block(
         ":measurements_py_pb2",
         ":strongarm_py_pb2",
         "//ic/blocks:process",
-        "//ic/ledare/layout/routing/pictures",
     ],
 )
 
@@ -804,8 +804,8 @@ py_test(
         "//ic/ledare/layout:cells",
         "//ic/ledare/layout/routing/pictures",
         "//ic/ledare/pdk",
-        "//ic/ledare/pdk:gf180mcuD",
-        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
         "//tools/python:sharded_unittest",
     ],
 )

@@ -118,15 +118,21 @@ ledare_block(
     name = "voltage_divider",
     srcs = [
         "voltage_divider.py",
-        "voltage_divider_authored_layout.py",
         "voltage_divider_bench.py",
-        "voltage_divider_layout.py",
         "voltage_divider_spec.py",
     ],
     generator = "voltage_divider:voltage_divider",
     guideline_declines = _DECLINES["voltage_divider"],
     known_violations = _MATCHING["voltage_divider"],
     layout = "voltage_divider_layout:voltage_divider_layout",
+    layout_deps = [
+        "//ic/ledare/layout/routing",
+        "//ic/ledare/layout/routing/pictures",
+    ],
+    layout_srcs = [
+        "voltage_divider_authored_layout.py",
+        "voltage_divider_layout.py",
+    ],
     parameters_files = _PARAMETERS_FILES,
     qualification_table = "qualification.md",
     requirements_files = {
@@ -135,11 +141,7 @@ ledare_block(
     },
     signoff_table = "signoff/voltage_divider.md",
     spec = "voltage_divider_spec:VoltageDividerSpec",
-    deps = [
-        ":voltage_divider_py_pb2",
-        "//ic/ledare/layout/routing",
-        "//ic/ledare/layout/routing/pictures",
-    ],
+    deps = [":voltage_divider_py_pb2"],
 )
 
 # An even chain, which turns the first unit over, where the parameter
@@ -211,8 +213,8 @@ py_test(
         "//ic/ledare/layout",
         "//ic/ledare/layout:cells",
         "//ic/ledare/pdk",
-        "//ic/ledare/pdk:gf180mcuD",
-        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
         "//ic/ledare/schematic",
     ],
 )
@@ -274,8 +276,8 @@ py_test(
         "//ic/ledare:parameters",
         "//ic/ledare/layout",
         "//ic/ledare/pdk",
-        "//ic/ledare/pdk:gf180mcuD",
-        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
         "//ic/ledare/schematic",
     ],
 )

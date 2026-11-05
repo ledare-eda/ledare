@@ -10,8 +10,8 @@ import unittest
 from ic.ledare import listing, units
 from ic.ledare.child import Child
 from ic.ledare.layout import verification_pb2
+from ic.ledare.layout.electromigration.at import At
 from ic.ledare.layout.electromigration.check import mark_children
-from ic.ledare.layout.electromigration.entering import At
 from ic.ledare.layout.electromigration.measure import measure
 from ic.ledare.layout.electromigration.report import (
     Known,

@@ -35,6 +35,39 @@ filegroup(
     visibility = ["//visibility:public"],
 )
 
+# The models of the PDK's other simulators, against which tests compare
+# what Ledare restores of its ngspice models' mismatch.
+filegroup(
+    name = "{variant}_xyce",
+    srcs = ["PDK_ROOT"] + glob(["{variant}/libs.tech/xyce/**"], allow_empty = True),
+    visibility = ["//visibility:public"],
+)
+
+# Magic's rc file, technology file and device generator, which extraction,
+# LVS and DRC's Magic decks read: its rc file adds the libraries' layouts
+# to Magic's search path too, which Magic never opens, as it reads every
+# cell of a layout from its GDS.
+filegroup(
+    name = "{variant}_magic",
+    srcs = ["PDK_ROOT"] + glob(["{variant}/libs.tech/magic/**"]),
+    visibility = ["//visibility:public"],
+)
+
+# The PDK's device libraries as GDS, which the DRC package's tests run its
+# decks over.
+filegroup(
+    name = "{variant}_gds",
+    srcs = ["PDK_ROOT"] + glob(["{variant}/libs.ref/*/gds/**"], allow_empty = True),
+    visibility = ["//visibility:public"],
+)
+
+# netgen's setup, which LVS reads.
+filegroup(
+    name = "{variant}_netgen",
+    srcs = ["PDK_ROOT"] + glob(["{variant}/libs.tech/netgen/**"]),
+    visibility = ["//visibility:public"],
+)
+
 # KLayout's DRC decks: gf180mcu's in tech/drc, sky130's in drc.
 filegroup(
     name = "{variant}_klayout_drc",

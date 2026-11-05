@@ -81,6 +81,7 @@ py_test(
     deps = [
         ":mismatch",
         "//ic/ledare/spec",
+        "//ic/ledare/spec:quantiles",
         "//ic/ledare/spec:sampling_error",
     ],
 )
@@ -128,6 +129,14 @@ py_test(
     ],
 )
 
+# The tolerances to which ngspice converges each analysis, which the
+# simulator's commands select and the checks that hold a simulated value to
+# a figure, and their tests, read (tolerances.py).
+py_library(
+    name = "tolerances",
+    srcs = ["tolerances.py"],
+)
+
 py_library(
     name = "simulator",
     srcs = ["simulator.py"],
@@ -140,6 +149,7 @@ py_library(
         ":rawfile",
         ":session_cache",
         ":session_py_pb2",
+        ":tolerances",
         "//ic/ledare/circuit",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/pdk",
@@ -180,8 +190,10 @@ py_test(
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:gf180mcuD_model_sources",
         "//ic/ledare/pdk:pdk_py_pb2",
         "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/pdk:sky130A_model_sources",
     ],
 )
 
@@ -193,6 +205,7 @@ py_test(
         ":gradient",
         ":kernel_lib",
         ":simulator",
+        ":tolerances",
         "//ic/ledare:parameters_py_pb2",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/pdk",

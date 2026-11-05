@@ -136,6 +136,19 @@ PY
     ],
 )
 
+# The PDKs' device libraries as GDS, which the tests that run the decks over
+# them read beside the resources, and the resources, which DRC's actions
+# carry, don't.
+py_library(
+    name = "device_libraries",
+    testonly = True,
+    data = [
+        "@gf180mcu//:gf180mcuD_gds",
+        "@sky130//:sky130A_gds",
+    ],
+    deps = [":resources"],
+)
+
 py_library(
     name = "resources",
     srcs = [
@@ -151,10 +164,14 @@ py_library(
         "//ic/drc/sky130A:rules.txtpb",
         "//tools/klayout:strmrun",
         "//tools/magic",
-        "@gf180mcu//:gf180mcuD",
+        # Of the PDKs' files, the roots and what the decks read: KLayout's
+        # decks and Magic's setup (`validate` in resources.py), which only
+        # sky130A's configuration runs.
+        "@gf180mcu//:PDK_ROOT",
         "@gf180mcu//:gf180mcuD_klayout_drc",
-        "@sky130//:sky130A",
+        "@sky130//:PDK_ROOT",
         "@sky130//:sky130A_klayout_drc",
+        "@sky130//:sky130A_magic",
     ],
     deps = [
         ":decks_py_pb2",

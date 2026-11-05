@@ -20,7 +20,7 @@ message PreparedSession {
   // The length of its request's deck's lines that the requests of
   // testbenches that differ from its own only in their own sources' DC
   // values share, after which each sets them; a solver session simulates
-  // every request of a stage that shares them (ic/ledare/spec/combined.py).
+  // every request of a stage that shares them (ic/ledare/spec/merge/lib.rs).
   // 0 for a request that simulates alone: one with a transient, a DC sweep
   // or Monte Carlo seeds. It is the request's, in every session that names
   // it.
@@ -40,7 +40,7 @@ message PreparedSession {
 
 // A solver session that simulates several requests: by its own request's
 // digest, its members' digests, in their order in it, whose results are its
-// result's (ic/ledare/spec/combined.py).
+// result's (ic/ledare/spec/merge/lib.rs).
 message CombinedSession {
   string digest = 1;
   repeated string members = 2;

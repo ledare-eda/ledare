@@ -16,6 +16,7 @@ from ic.ledare.child import Child
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import names, verification_pb2
 from ic.ledare.layout.cell import Cell
+from ic.ledare.layout.electromigration.at import At
 from ic.ledare.layout.electromigration.check import (
     declare,
     differential_inputs,
@@ -24,14 +25,8 @@ from ic.ledare.layout.electromigration.check import (
     steered_splits,
     steering_problem,
 )
-from ic.ledare.layout.electromigration.entering import At, Measured
-from ic.ledare.layout.electromigration.report import (
-    Known,
-    Placed,
-    check,
-    judge,
-    summary,
-)
+from ic.ledare.layout.electromigration.entering import Measured
+from ic.ledare.layout.electromigration.report import Known, judge, summary
 from ic.ledare.layout.electromigration.simulation import conditions_of, limits_of
 from ic.ledare.layout.electromigration.testing import (
     GF180,
@@ -40,8 +35,10 @@ from ic.ledare.layout.electromigration.testing import (
     BiasedSpec,
     IdleSpec,
     LogicSpec,
+    Placed,
     chain,
     chain_layout,
+    check,
     check_inverter,
     drawn_inverter,
     estimated_column,
