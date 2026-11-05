@@ -1835,8 +1835,8 @@ def buffer_layout(p: BufferParameters, layout: Layout) -> None:
   between their shapes allow. To place an instance yourself, use its `move`
   and `place` (by the edges of its `bbox`), in nanometers.
 * `layout.connect(net)` joins the pins of `net` on the placed blocks with a
-  horizontal "m4" wire and vias down to the pins, at the lowest height where
-  it keeps clear of other nets (or at `y`; `width` widens it). A block's
+  horizontal "m4" wire and vias down to the pins, as low as it can while
+  keeping clear of other nets (or at `y`; `width` widens it). A block's
   pins may be on any layer below "m4": the rows' "m3" columns, over the
   cell's height or reaching the edge where its schematic says that a parent
   joins them; a picture's runs to an edge, such as the inverter's "m3" input
@@ -1851,10 +1851,13 @@ def buffer_layout(p: BufferParameters, layout: Layout) -> None:
   such as one at a resistor's head, doesn't: connect names such a pin, with
   its height and the pad's. The wire of a port of the block
   spans the whole cell and is its pin, so connect ports after placing every
-  block. Each wire takes the lowest height it can, so the order of the
-  calls matters: connect first the nets with the fewest legal heights,
-  as the resistor preamplifier's and the voltage divider's parent tests
-  do with `ibias` and `out`, their blocks' shortest pins.
+  block. Calls made one after another, with nothing else drawn between
+  them, take their wires' heights together, each as low as it can, the
+  earlier calls' first, so they join their nets in any order where any
+  heights fit them: the voltage divider's parent test joins its three
+  nets in all six orders. Connect returns the wire, whose `y` is its
+  height; reading it, drawing anything else, or joining a net of the run
+  again, fixes the wires drawn so far where they stand.
 * Blocks can also meet edge to edge, their pins joined by abutment: a
   block whose layout states where it abuts its neighbours
   (`layout.abut(side, ...)`) keeps its shapes from its edges but for its pins and rails there, and

@@ -6,6 +6,7 @@ parent's connect joins; and the chains that it refuses. The tests of
 Ledare on the pictures are
 //ic/framework_tests:voltage_divider_picture_test."""
 
+import itertools
 import unittest
 
 from ic.blocks.voltage_divider import (
@@ -120,22 +121,21 @@ class DividerLayoutTest(unittest.TestCase):
     def test_a_parent_joins_every_pin(self) -> None:
         # A parent's connect lands a via stack on each pin, whose pad fits
         # the m3 pins: the straps anywhere along the cell, out's column
-        # within its reach of the edge. Each connect takes the lowest
-        # height it can, and a port's wire crosses the cell, so out, whose
-        # column is the shortest, goes first: on sky130A, at
-        # voltage_divider_units2_2, its wire can stand only within
-        # y = -2.82 to -2.015 um, where vin's would stand at -2.53 um,
-        # joined first, its via's pad meeting the strap's via2's.
+        # within its reach of the edge. Every order of the calls joins
+        # them: on sky130A, at voltage_divider_units2_2, vin's wire, joined
+        # before out's, stands where out's short column holds out's wire,
+        # until out's call moves it.
         for pdk_name in _PDKS:
             pdk = pdks.load(pdk_name)
             for target in _TARGETS:
-                with self.subTest(pdk=pdk_name, target=target):
-                    p = params(target, pdk_name)
-                    enclosing = Layout(parent(p, pdk), pdk)
-                    enclosing.instance("X", voltage_divider_layout)
-                    for net in ("out", "vin", "vss"):
-                        enclosing.connect(net)
-                    enclosing.finish()
+                for order in itertools.permutations(("vin", "out", "vss")):
+                    with self.subTest(pdk=pdk_name, target=target, order=order):
+                        p = params(target, pdk_name)
+                        enclosing = Layout(parent(p, pdk), pdk)
+                        enclosing.instance("X", voltage_divider_layout)
+                        for net in order:
+                            enclosing.connect(net)
+                        enclosing.finish()
 
     def test_other_chains_are_refused_by_name(self) -> None:
         # A picture names each unit, so it draws one chain; the error names

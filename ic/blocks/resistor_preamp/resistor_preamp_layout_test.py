@@ -108,12 +108,12 @@ class ResistorPreampLayoutTest(unittest.TestCase):
 
     def test_parent_joins_every_port(self) -> None:
         # A parent's connect finds a height that every pin of a net reaches:
-        # the outputs' near the top, ibias's, the shortest, at the bottom,
-        # and the inputs' above it.
+        # the outputs' near the top, the inputs' at the bottom, and ibias's,
+        # the shortest, above them.
         pdk = pdks.load(PDK)
         enclosing = Layout(parent(params(), pdk), pdk)
         enclosing.instance("X", resistor_preamp_layout)
-        for net in ("ibias", "inp", "inn", "outp", "outn", "vdd", "vss"):
+        for net in ("inp", "inn", "outp", "outn", "ibias", "vdd", "vss"):
             enclosing.connect(net)
         enclosing.finish()
 
