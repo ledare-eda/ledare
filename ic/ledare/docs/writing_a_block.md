@@ -583,7 +583,7 @@ def test_coupling(self, condition: Condition) -> None:
 It returns extracted wiring capacitance in farads by aggressor; for a mirrored
 victim it returns each aggressor's signed coupling difference to the two sides,
 or with `difference=False` its coupling to the victim alone, which moves both
-sides alike (the StrongARM bounds its clock's into each output so).
+sides alike, as a clock's into a latch's two outputs does.
 The victim and its image are excluded as aggressors. Before layout each value
 is zero; an unknown or unclassified victim is still an error. The Spec supplies
 swings, weights and limits; the classification alone adds no acceptance target
@@ -1673,9 +1673,6 @@ ledare_variant(
         pdk: {"output_crossing": "FOUR_TRACKS"}
         for pdk in _PARAMETERS_FILES
     },
-    # Its own ceiling on the clock's coupling, a regression limit of its
-    # picture.
-    requirements_files = {...},
     known_violations = {...},  # its own reasons
     unchecked = _UNCHECKED,
     # What the block's own tests measure of the rows that both place;
@@ -1713,8 +1710,8 @@ ledare_variant(
   stage (`planning_batches = 1`) plans in 5 planning actions, where the
   block's sixteen took 80, with the block's stages.
 * **Its own figures.** Its listings are its own, and so is a limit that
-  is its layout's regression limit rather than the use's, as the four
-  tracks' ceiling on the clock's coupling is.
+  is its layout's regression limit rather than the use's, in requirements
+  files of its own (`requirements_files`), merged over the block's.
 * **Its tables.** Its sign-off table stands beside the block's, each in
   `signoff/` (`signoff_table`).
 

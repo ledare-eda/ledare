@@ -1294,12 +1294,12 @@ where part of the proposal is built.
     and the lowering keeps on its orders and in its proof, rather than
     orders that the expansion writes, which would miss the pairs that no
     order names. `finish` checks the drawn cell. The StrongARM's picture
-    states `spacing("clk", ("outp", "outn"), times=2)`, which takes 4.8 and
+    stated `spacing("clk", ("outp", "outn"), times=2)`, which took 4.8 and
     14.5 % of the clock's coupling to each output in a cell 0.56 % larger
-    on gf180mcuD, under a ceiling on that coupling in its spec, which the
-    picture fails without it (its README, "The clock kept from the
-    outputs"); the
-    mirror bank's picture keeps its shield, as the block that exercises
+    on gf180mcuD, under a ceiling on that coupling in its spec, until its
+    dummy switches' `clkb` track between them left it 4.2 to 4.5 aF, and
+    both went (its README, "The clock and the outputs"); the mirror
+    bank's picture keeps its shield, as the block that exercises
     one, though a spacing of `outd` from `ibias`, whose column already
     stands three columns away there, bought as little on gf180mcuD and
     nothing on sky130A (its README, "The shield"). A spacing holds on
@@ -1507,10 +1507,10 @@ where part of the proposal is built.
     picture's point that is its own image is held on the axis
     (decisions/authored_routing.md, "A point that is its own image is held
     on the axis"), as at `auto` its clock's column drifted off it on
-    gf180mcuD: its gaps are `auto` but for the channel between its latch
-    and its pair on gf180mcuD, `at_least(1200)`, which the spec's ceiling
-    on the clock's coupling into the outputs sets (strongarm_layout.py,
-    `place_strongarm`). Requalified against its unchanged spec; the
+    gf180mcuD: its gaps are `auto`, since the ceiling on the clock's
+    coupling into the outputs that set one on gf180mcuD went
+    (strongarm_layout.py, `place_strongarm`). Requalified against its
+    unchanged spec; the
     measurements are in the MR's description.
 
 - **Gap 20: A collector of one side of a row's bundle.** A collector takes all of

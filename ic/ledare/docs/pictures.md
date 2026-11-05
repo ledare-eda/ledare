@@ -1176,7 +1176,8 @@ single_cuts(("inn", "inp"), why="...")     # inn's and inp's connections one cut
   the picture alone: it refuses a net whose metal from `m2` up is only in a
   block placed before the picture is drawn, which a spacing in the routing
   IR (`Design.spacing`) can keep apart instead. The StrongARM's picture
-  states `spacing("clk", ("outp", "outn"), times=2)`.
+  states `spacing("clk", "tail", times=3)` on gf180mcuD, which stands the
+  clock's columns over the input pair's drains rather than its gates.
 - **`single_cuts(nets, why=...)`.** A net or a tuple of nets whose
   connections keep one cut where the lowering and the rows' gate heads
   would draw two, and why, which the sign-off table names: the trade-off

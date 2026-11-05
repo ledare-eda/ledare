@@ -68,6 +68,17 @@ places it (see "Cells that abut their neighbours" in
   60 nm taller than the rail on each side. Via2 keeps its two cuts
   along the narrow ground column. This clears the four block-drawn
   `DMF.5_Via1_Metal1` findings without changing the cell's size.
+* The comparator's `clk`, `outp` and `outn` pins and its two `clkb`
+  pins, at its sides (its README, "Dummy switches"), are this cell's,
+  each a copy of the comparator's, metal and all, where a parent joins
+  it: a pin must be on metal of this cell, and the flat extraction names
+  each net where the pins stand. On gf180mcuD the `clkb` columns end in a
+  via of two cuts across them, whose landings the comparator's routes
+  draw and the copies cover: `guideline_declines` declines the four
+  DMF.5 findings, as copies that stopped above the vias moved where the
+  flat extraction finds the nets: `outn`'s, on sky130A, to its copy's new
+  bottom, 14.36 rather than 14.045 µm, which it then failed to name
+  ("net outn is not in the extraction with labels").
 * On gf180mcuD, NDMY over the arrays and the gap between them merges
   theirs, which must be 20 µm apart or merged (DE.4).
 * The arrays don't state that they abut their neighbours (`Layout.abut`):
@@ -76,8 +87,9 @@ places it (see "Cells that abut their neighbours" in
   the seam is clean because DRC passes on the composed cell, not because
   the rule guarantees it on both sides.
 
-The cell is 76.12 × 62.865 µm on sky130A and 115.84 × 88.68 µm on
-gf180mcuD, the StrongARM 0.44 and 0.54 µm taller for the tap row
+The cell is 76.12 × 63.43 µm on sky130A and 115.84 × 88.715 µm on
+gf180mcuD (76.12 × 62.865 and 115.84 × 88.68 µm before the StrongARM's
+dummy switches), the StrongARM 0.44 and 0.54 µm taller for the tap row
 between its latch and its pair (and on gf180mcuD 0.155 µm more since
 step 8c's metal around the matched contacts), which holds every
 transistor of the cell within sky130A's 6 µm of a tap (its README,
@@ -91,7 +103,7 @@ decision 4).
 |---|---|---|
 | DRC | passes | passes |
 | LVS | passes | passes |
-| Parasitics that differ from their mirror images' | 0 of 1189 | 0 of 1056 |
+| Parasitics that differ from their mirror images' | 0 of 1256 | 0 of 1109 |
 
 The symmetry check compares each net's capacitances with its mirror
 image's, which an array moved a little along the seam leaves alike (moved

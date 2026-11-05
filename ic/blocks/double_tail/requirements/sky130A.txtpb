@@ -24,7 +24,7 @@ max_kickback_per_smallest_input: 0.2
 # outputs, where the switches' gates have coupled the wrong sign: after
 # layout, a whole clock edge late (40 ps) loses decisions at the conditions
 # where fn and fp fall fastest against the latch (README.md).
-clkb_delay_per_clock_period: 0.01
+clkb_delay_period_fraction: 0.01
 
 # Without mismatch, the offset is the layout's asymmetry: the schematic is
 # symmetric, and reads zero to within the measurement's step, about 0.2 mV.

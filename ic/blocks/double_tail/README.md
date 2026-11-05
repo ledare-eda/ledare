@@ -269,25 +269,30 @@ wrongly, within the evaluation phase. On sky130A, 1.1 of the supply is
   double tail), on sky130A the StrongARM more (27 to 63 mV against 13 to
   40 mV), as its pair there has twice the double tail's area.
 * It takes more energy per decision: at the nominal supply and a common
-  mode of half of it, 1.67 pJ against 0.92 pJ from the supply on
-  gf180mcuD (1.8 times), and 0.50 pJ against 0.21 pJ on sky130A
-  (2.4 times). While `fn` and `fp` fall, the latch's tail already drives
-  current through the PMOS latch into the switches, which still hold the
-  outputs low; the latch's tail is twice as wide as the StrongARM's on
-  both PDKs. Its clocks' loads take more too: charging them from a
+  mode of half of it, 1.67 pJ against 0.98 pJ from the supply on gf180mcuD
+  (1.7 times), and 0.50 pJ against 0.22 pJ on sky130A (2.3 times); the
+  double tail's measured on its first layout, the StrongARM's after layout
+  of its picture with its dummy switches (!390; 0.92 and 0.21 pJ before
+  them). While `fn` and `fp` fall, the latch's tail already drives current
+  through the PMOS latch into the switches, which still hold the outputs
+  low; the latch's tail is twice as wide as the StrongARM's on both PDKs.
+  Its clocks' loads take about as much as the StrongARM's, since the
+  StrongARM's dummy switches put `clkb` on it too: charging them from a
   driver's supply takes 0.33 pJ per decision for `clk` and `clkb` together
-  against 0.18 pJ for the StrongARM's `clk` on gf180mcuD, and 0.12 against
-  0.07 pJ on sky130A, which the figures above leave out.
-* It needs two clock phases, whose timing it depends on (see above), and
-  more transistors (12 rather than 11, and 15 with the dummy switches).
-  As their pictures drew them before the dummy switches, its layout was
-  smaller, 14.41 × 14.85 µm against 14.86 × 18.93 µm on
-  gf180mcuD (24 % less area) and 9.16 × 15.135 µm against 11.16 ×
-  15.805 µm on sky130A (21 % less); with the gaps that it stated before
-  they were `auto`, before step 8c's metal around the matched contacts,
-  5 % more and 2 % less. Both comparators have
-  four rows of transistors, the double tail's between three tap rows
-  rather than two.
+  against 0.32 pJ for the StrongARM's on gf180mcuD (0.19 pJ its `clk`'s,
+  0.13 pJ its `clkb`'s; its `clk` alone took 0.18 pJ before its dummy
+  switches), and 0.12 against 0.11 pJ on sky130A (0.07 and 0.04 pJ), which
+  the figures above leave out.
+* It needs two clock phases, whose timing it depends on (see above), as
+  the StrongARM does since its dummy switches, and more transistors before
+  the dummy switches (12 rather than 11), 15 each with them. As their
+  pictures drew them before the dummy switches, its layout was smaller,
+  14.41 × 14.85 µm against 14.86 × 18.93 µm on gf180mcuD (24 % less area)
+  and 9.16 × 15.135 µm against 11.16 × 15.805 µm on sky130A (21 % less);
+  with the gaps that it stated before they were `auto`, before step 8c's
+  metal around the matched contacts, 5 % more and 2 % less. Both
+  comparators have four rows of transistors, the double tail's between
+  three tap rows rather than two.
 * Its offset is smaller than the StrongARM's on gf180mcuD, with an input
   pair of the same area (18.0 mV against 25.2 mV at 3 sigma, in the
   schematic), and about twice the StrongARM's on sky130A, whose pair there
@@ -298,7 +303,8 @@ wrongly, within the evaluation phase. On sky130A, 1.1 of the supply is
   where the StrongARM's spec measures it, the double tail has 14.3 mV on
   gf180mcuD and 25.0 mV on sky130A in the schematic (14.3 and 25.1 mV
   after layout; scratch code, the spec's 30 samples), and the StrongARM
-  18.5 and 10.6 mV.
+  17.4 and 12.5 mV with its dummy switches (its spec's 30 samples, in the
+  schematic; 18.5 and 10.6 mV before them, at earlier sizes).
 
 ## Layout
 
@@ -724,7 +730,7 @@ row keep one cut on both PDKs (7 and 11), with another net's `m1` in
 their lanes.
 
 `clkb` may fall up to 1 % of a period after `clk` rises
-(`clkb_delay_per_clock_period`), and a dummy switch then turns that much
+(`clkb_delay_period_fraction`), and a dummy switch then turns that much
 apart from its switch and takes back less of its charge: in the
 schematic, at the use's highest supply, with both of `clkb`'s edges 1 %
 late, the forward bias reaches 0.114 V on sky130A and 0.133 V on

@@ -3,8 +3,8 @@ whose outputs cross on three levels (`strongarm_layout`), or, where the
 parameters choose (`output_crossing: FOUR_TRACKS`, which the variant
 strongarm_four_tracks sets), on four tracks (FOUR_TRACKS, below). Both
 place the same rows (`place_strongarm`) and draw their pictures with the
-tail's column (TAIL), the declarations (SYMMETRY) and the techniques
-(TECHNIQUES), as `draw_from_picture` draws both.
+tail's column (TAIL) and the declarations (SYMMETRY), as
+`draw_from_picture` draws both.
 
 The PMOS row's drains collect above it and its gates escape below it, as
 the NMOS latch's gates escape above that row and its drains below it (drain), so
@@ -26,8 +26,12 @@ um. On two tracks, the upper output's longer route and the lower one's
 nearness to the clock's metal below gave the outputs unequal capacitances,
 which cancelled each other in the offset (README.md, "The picture's layout").
 
-The internal nodes' columns (A, B) rise from the pair's outermost drains
-to the reset switches' drains, and join the latch's sources on the way.
+The internal nodes' columns (A, B) rise from the pair's outermost drains,
+join the latch's sources on the way, and step in, in the gates' channel,
+to columns that land on the internal nodes' tracks in the PMOS row,
+between its contacts on that node: the row is longer than the pair's
+drains reach on gf180mcuD (5.45 against 5.10 um from the axis) and
+shorter on sky130A, so the picture states no order between them.
 The tail rises from the tail transistor on the axis to the pair's sources;
 the clock leaves the tail's gate on m2 (line clock) for two columns (C, D)
 that rise over the pair to the channel above it (jog), and from there on
@@ -63,14 +67,29 @@ The tail's gate is on the axis too, so the clock's via to it is under the
 tail's column, which TAIL draws over it (pictures.md, "A run over what it
 doesn't join").
 
-The picture states that the clock's metal stands twice each layer's least
-spacing from the outputs' (`TECHNIQUES`), which the lowering keeps and
-finish checks: in the gates' channel, the clock's gate track and the
-outputs' gate accesses, for which the lowering widens the channel
-(place_strongarm), and on the axis, the clock's column and the outputs'
-trunks (README.md, "The clock kept from the outputs"). The spec rewards
-it with a ceiling on the clock's coupling into each output, which the
-picture fails without it (strongarm_spec.py, test_coupling).
+Each reset switch's dummy switch stands beside it in the PMOS row, sharing
+its node's diffusion, stepped where their widths differ (`~`, layout.md,
+"Rows"): MD9 at M9's outer end, on the internal node, and MD7 between M7
+and M5, whose drains share the output's. On gf180mcuD M7 and M8 are two
+fingers, so that their dummies, half as wide, are one finger as wide as
+theirs, and no group of the row is narrower than both its neighbours, a
+U of diffusion (GF180MCU's SH.6), though M7's first finger and MD7, one
+width, make a run narrower than M9 and M5 either side, a notch 0.2 um
+deep, which the guideline deck leaves to visual review. M7's second
+finger shares M5's source at the axis, its drain facing the other
+output's (pmos_row; README.md, "Dummy switches"). The internal nodes' tracks in the row take the
+dummies' contacts with the switches' drains (M1.d.sd, M10.d.sd).
+clkb, the clock's
+complement, which gates the dummies, rises on two columns at the row's
+ends (K, L), mirror images, each over the vdd rail to the top edge as a
+pin of its own, and joins the dummies' gates on a track below the
+clock's in the gates' channel.
+
+The picture keeps the clock's metal no further from the outputs' than the
+rules ask: clkb's track, between the clock's and the outputs' in the
+gates' channel, takes most of the field that a spacing would, so twice
+the least spacing took only 4.2 to 4.5 aF of the clock's coupling into
+each output (README.md, "The clock and the outputs").
 """
 
 from __future__ import annotations
@@ -83,8 +102,6 @@ from ic.ledare.layout.layout import (
     Layout,
     LayoutError,
     NativeRows,
-    at_least,
-    auto,
     layout,
     row,
     tap,
@@ -103,39 +120,40 @@ from ic.ledare.layout.routing.pictures import (
 )
 
 ROUTING = """
-             A     I           C           G     N                E      T      F                P     H           D           J     B
-top                                              ↑                       ↑                       ↑
-                                                 ║@outn                  ║@clk              @outp║
-above       •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•
-upper       ║                                 ┏━━║━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━•                                    ║
-            ║                                 ┃  ║                       ║                       ║                                    ║
-mid         ║                              •━━┛  ║                       ║                       ║  ┏━━•                              ║
-            ║                              ║     ║                       ║                       ║  ┃  ║                              ║
-lower       ║                              ║     •━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━║━━┛  ║                              ║
-below       •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━━━║━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━║━━━━━║━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•
-            ║                              ║     ║                       ║                       ║     ║                              ║
-vdd    ←───[•──────────────────────────────║─────║───────────────────────║─────── @vdd ──────────║─────║──────────────────────────────•]───→
-pmos                     [  vdd.sd↑        ║     ║                       ║                       ║     ║                 ]  # M9 M7 M5 | M6 M8 M10
-             •━━━━━━━━━━━[━━━• M1.d.sd↑    ║     •━━━•━━━━ outn.sd↑      ║      outp.sd↑ ━━━━•━━━•     ║   M10.d.sd↑ •━━━]━━━━━━━━━━━•
-             ║                clk.g↓ •━━━━━║━━━━━║━━━━━━━━━━━━━━━━━━━━━━━•━━━━━━━━━━━━━━━━━━━━━━━║━━━━━║━━━━━• clk.g↓                ║
-             ║                             •━━━━━║━━━━━━• outp.g↓        ║        outn.g↓ •━━━━━━║━━━━━•                             ║
-             ║                             ║     ║                       ║                       ║     ║                             ║
-             ║                             •━━━━━║━━• outp.g↑            ║            outn.g↑ •━━║━━━━━•                             ║
-latch        ║                                [  ║                       ║                       ║  ]                                ║  # M3 | M4
-             •━━━━━━━━━━━━━━━━━━━━━• M1.d.sd↓    ║                       ║                       ║   M10.d.sd↓ •━━━━━━━━━━━━━━━━━━━━━•
-drain        ║                                   •━━━━━━━━━━• outn.sd↓   ║   outp.sd↓ •━━━━━━━━━━•                                   ║
-jog          ║                 •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•                 ║
-vss2     •─[─║─────────────────║─────────────────────────────────────── vss ───────────────────────────────────────║─────────────────║─]─•
-pair     ┃ [ •━━━━ M1.d.sd↑    ║                                                                                   ║   M10.d.sd↑ ━━━━• ] ┃  # M1 | M2
-         ┃ [ tail.sd↑ ━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━ tail.sd↑ ] ┃
-         ┃                     ║                                                                                   ║                     ┃
-clock    ┃                     •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•                     ┃
-         ┃  inp.g↓ •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•      │      •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━• inn.g↓  ┃
-tail     ┃                                           [            ║    clk.g    ║            ]                                           ┃  # M0 | M0
-         ┃                                           [ tail.sd↓ ━━║━━━━━━•━━━━━━║━━ tail.sd↓ ]                                           ┃
-         ┃                                           [ vss.sd↓    ║             ║            ]                                           ┃
-vss    ←─•─[──────────────────────────────────────────────────────║── @vss ─────║──────────────────────────────────────────────────────]─•─→
-                                                                  ↓@inp     @inn↓
+           K   A     I                      C           G     N                E      T      F                P     H           D                      J     B   L
+top        ↑                                                  ↑                       ↑                       ↑                                                  ↑
+           ║@clkb                                             ║@outn                  ║@clk              @outp║                                             @clkb║
+above      ║  •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•  ║
+upper      ║  ║                                            ┏━━║━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━•                                               ║  ║
+           ║  ║                                            ┃  ║                       ║                       ║                                               ║  ║
+mid        ║  ║                                         •━━┛  ║                       ║                       ║  ┏━━•                                         ║  ║
+           ║  ║                                         ║     ║                       ║                       ║  ┃  ║                                         ║  ║
+lower      ║  ║                                         ║     •━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━║━━┛  ║                                         ║  ║
+below      ║  •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━━━║━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━║━━━━━║━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•  ║
+           ║  ║                                         ║     ║                       ║                       ║     ║                                         ║  ║
+vdd    ←───║─[•─────────────────────────────────────────║─────║───────────────────────║─────── @vdd ──────────║─────║─────────────────────────────────────────•]─║───→
+pmos       ║               [             vdd.sd↑        ║     ║                       ║                       ║     ║                            ]               ║  # pmos_row: MD9 M9 M7 MD7 M5 (M7) | (M8) M6 MD8 M8 M10 MD10
+           ║               [ M1.d.sd↑━━◆━M1.d.sd↑       ║     •━━━•━━━━ outn.sd↑      ║      outp.sd↑ ━━━━•━━━•     ║      M10.d.sd↑━◆━M10.d.sd↑ ]               ║
+           ║                           ║   clk.g↓━━━━━━━║━━━━━║━━━━━━━━━━━━━━━━━━━━━━━•━━━━━━━━━━━━━━━━━━━━━━━║━━━━━║━━━━━━━clk.g↓   ║                           ║
+           •━━━━━•clkb.g↓━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━║━━━━━║━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━║━━━━━║━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━clkb.g↓•━━━━━•
+                                       ║                •━━━━━║━━━━━━• outp.g↓        ║        outn.g↓ •━━━━━━║━━━━━•                ║
+               •━━━━━━━━━━━━━━━━━━━━━━━•                ║     ║                       ║                       ║     ║                •━━━━━━━━━━━━━━━━━━━━━━━•
+               ║                                        •━━━━━║━━• outp.g↑            ║            outn.g↑ •━━║━━━━━•                                        ║
+latch          ║                                           [  ║                       ║                       ║  ]                                           ║  # M3 | M4
+               •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━• M1.d.sd↓    ║                       ║                       ║   M10.d.sd↓ •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•
+drain          ║                                              •━━━━━━━━━━• outn.sd↓   ║   outp.sd↓ •━━━━━━━━━━•                                              ║
+jog            ║                            •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•                            ║
+vss2     •───[─║────────────────────────────║─────────────────────────────────────── vss ───────────────────────────────────────║────────────────────────────║─]───•
+pair     ┃   [ •━━━━ M1.d.sd↑               ║                                                                                   ║              M10.d.sd↑ ━━━━• ]   ┃  # M1 | M2
+         ┃   [ tail.sd↑ ━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━ tail.sd↑ ]   ┃
+         ┃                                  ║                                                                                   ║                                  ┃
+clock    ┃                                  •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•                                  ┃
+         ┃    inp.g↓ •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•      │      •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━• inn.g↓    ┃
+tail     ┃                                                        [            ║    clk.g    ║            ]                                                        ┃  # M0 | M0
+         ┃                                                        [ tail.sd↓ ━━║━━━━━━•━━━━━━║━━ tail.sd↓ ]                                                        ┃
+         ┃                                                        [ vss.sd↓    ║             ║            ]                                                        ┃
+vss    ←─•───[─────────────────────────────────────────────────────────────────║── @vss ─────║─────────────────────────────────────────────────────────────────]───•─→
+                                                                               ↓@inp     @inn↓
 """
 
 # The tail's column, from the pair's sources to the tail's, over the clock's
@@ -148,14 +166,14 @@ vss    ←─•─[────────────────────
 # and lines from the vdd rail down are ROUTING's, so such an edit is made in
 # FOUR_TRACKS too.
 TAIL = """
-                                                                         T
+                                                                                      T
 pair
-                                                                         •
-                                                                         ║
-                                                                         ║
-                                                                         ║
-                                                                         ║
-                                                                         •
+                                                                                      •
+                                                                                      ║
+                                                                                      ║
+                                                                                      ║
+                                                                                      ║
+                                                                                      •
 """
 
 # The schematic doesn't name the internal nodes, so they are named after a
@@ -170,6 +188,7 @@ SYMMETRY = mirror_x(
     G="H",
     N="P",
     E="F",
+    K="L",
 )
 
 
@@ -208,41 +227,42 @@ def routing() -> Picture:
 # StrongARM's default layout is its picture"); README.md, "The picture's
 # layout", compares the two.
 FOUR_TRACKS = """
-             A     I           C           G     N                E      T      F                P     H           D           J     B
-                                                 ↑                       ↑                       ↑
-                                                 ║@outn                  ║@clk              @outp║
-            •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•
-high        ║                              •━━━━━║━━━━━━━━━━━━━━━━━━━━◦  ║  ┏━━━━━━━━━━━━━━━━━━━━║━━━━━•                              ║
-            ║                              ║     ║                       ║  ┃                    ║     ║                              ║
-            ║                              ║     •━━━━━━━━━━━━━━━━━━━━━━━║━━┛  ◦━━━━━━━━━━━━━━━━━•     ║                              ║
-            ║                              ║     ║                       ║                       ║     ║                              ║
-            ║                              ║     •━━━━━━━━━━━━━━━━━◦  ┏━━║━━━━━━━━━━━━━━━━━━━━━━━•     ║                              ║
-            ║                              ║     ║                    ┃  ║                       ║     ║                              ║
-low         ║                              •━━━━━║━━━━━━━━━━━━━━━━━━━━┛  ║  ◦━━━━━━━━━━━━━━━━━━━━║━━━━━•                              ║
-            •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━━━║━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━║━━━━━║━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•
-            ║                              ║     ║                       ║                       ║     ║                              ║
-vdd    ←───[•──────────────────────────────║─────║───────────────────────║─────── @vdd ──────────║─────║──────────────────────────────•]───→
-pmos                     [  vdd.sd↑        ║     ║                       ║                       ║     ║                 ]  # M9 M7 M5 | M6 M8 M10
-             •━━━━━━━━━━━[━━━• M1.d.sd↑    ║     •━━━•━━━━ outn.sd↑      ║      outp.sd↑ ━━━━•━━━•     ║   M10.d.sd↑ •━━━]━━━━━━━━━━━•
-             ║                clk.g↓ •━━━━━║━━━━━║━━━━━━━━━━━━━━━━━━━━━━━•━━━━━━━━━━━━━━━━━━━━━━━║━━━━━║━━━━━• clk.g↓                ║
-             ║                             •━━━━━║━━━━━━• outp.g↓        ║        outn.g↓ •━━━━━━║━━━━━•                             ║
-             ║                             ║     ║                       ║                       ║     ║                             ║
-             ║                             •━━━━━║━━• outp.g↑            ║            outn.g↑ •━━║━━━━━•                             ║
-latch        ║                                [  ║                       ║                       ║  ]                                ║  # M3 | M4
-             •━━━━━━━━━━━━━━━━━━━━━• M1.d.sd↓    ║                       ║                       ║   M10.d.sd↓ •━━━━━━━━━━━━━━━━━━━━━•
-drain        ║                                   •━━━━━━━━━━• outn.sd↓   ║   outp.sd↓ •━━━━━━━━━━•                                   ║
-jog          ║                 •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•                 ║
-vss2     •─[─║─────────────────║─────────────────────────────────────── vss ───────────────────────────────────────║─────────────────║─]─•
-pair     ┃ [ •━━━━ M1.d.sd↑    ║                                                                                   ║   M10.d.sd↑ ━━━━• ] ┃  # M1 | M2
-         ┃ [ tail.sd↑ ━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━ tail.sd↑ ] ┃
-         ┃                     ║                                                                                   ║                     ┃
-clock    ┃                     •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•                     ┃
-         ┃  inp.g↓ •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•      │      •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━• inn.g↓  ┃
-tail     ┃                                           [            ║    clk.g    ║            ]                                           ┃  # M0 | M0
-         ┃                                           [ tail.sd↓ ━━║━━━━━━•━━━━━━║━━ tail.sd↓ ]                                           ┃
-         ┃                                           [ vss.sd↓    ║             ║            ]                                           ┃
-vss    ←─•─[──────────────────────────────────────────────────────║── @vss ─────║──────────────────────────────────────────────────────]─•─→
-                                                                  ↓@inp     @inn↓
+           K   A     I                      C           G     N                E      T      F                P     H           D                      J     B   L
+           ↑                                                  ↑                       ↑                       ↑                                                  ↑
+           ║@clkb                                             ║@outn                  ║@clk              @outp║                                             @clkb║
+           ║  •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•  ║
+high       ║  ║                                         •━━━━━║━━━━━━━━━━━━━━━━━━━━◦  ║  ┏━━━━━━━━━━━━━━━━━━━━║━━━━━•                                         ║  ║
+           ║  ║                                         ║     ║                       ║  ┃                    ║     ║                                         ║  ║
+           ║  ║                                         ║     •━━━━━━━━━━━━━━━━━━━━━━━║━━┛  ◦━━━━━━━━━━━━━━━━━•     ║                                         ║  ║
+           ║  ║                                         ║     ║                       ║                       ║     ║                                         ║  ║
+           ║  ║                                         ║     •━━━━━━━━━━━━━━━━━◦  ┏━━║━━━━━━━━━━━━━━━━━━━━━━━•     ║                                         ║  ║
+           ║  ║                                         ║     ║                    ┃  ║                       ║     ║                                         ║  ║
+low        ║  ║                                         •━━━━━║━━━━━━━━━━━━━━━━━━━━┛  ║  ◦━━━━━━━━━━━━━━━━━━━━║━━━━━•                                         ║  ║
+           ║  •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━━━║━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━║━━━━━║━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•  ║
+           ║  ║                                         ║     ║                       ║                       ║     ║                                         ║  ║
+vdd    ←───║─[•─────────────────────────────────────────║─────║───────────────────────║─────── @vdd ──────────║─────║─────────────────────────────────────────•]─║───→
+pmos       ║               [             vdd.sd↑        ║     ║                       ║                       ║     ║                            ]               ║  # pmos_row: MD9 M9 M7 MD7 M5 (M7) | (M8) M6 MD8 M8 M10 MD10
+           ║               [ M1.d.sd↑━━◆━M1.d.sd↑       ║     •━━━•━━━━ outn.sd↑      ║      outp.sd↑ ━━━━•━━━•     ║      M10.d.sd↑━◆━M10.d.sd↑ ]               ║
+           ║                           ║   clk.g↓━━━━━━━║━━━━━║━━━━━━━━━━━━━━━━━━━━━━━•━━━━━━━━━━━━━━━━━━━━━━━║━━━━━║━━━━━━━clk.g↓   ║                           ║
+           •━━━━━•clkb.g↓━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━║━━━━━║━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━║━━━━━║━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━clkb.g↓•━━━━━•
+                                       ║                •━━━━━║━━━━━━• outp.g↓        ║        outn.g↓ •━━━━━━║━━━━━•                ║
+               •━━━━━━━━━━━━━━━━━━━━━━━•                ║     ║                       ║                       ║     ║                •━━━━━━━━━━━━━━━━━━━━━━━•
+               ║                                        •━━━━━║━━• outp.g↑            ║            outn.g↑ •━━║━━━━━•                                        ║
+latch          ║                                           [  ║                       ║                       ║  ]                                           ║  # M3 | M4
+               •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━• M1.d.sd↓    ║                       ║                       ║   M10.d.sd↓ •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•
+drain          ║                                              •━━━━━━━━━━• outn.sd↓   ║   outp.sd↓ •━━━━━━━━━━•                                              ║
+jog            ║                            •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•                            ║
+vss2     •───[─║────────────────────────────║─────────────────────────────────────── vss ───────────────────────────────────────║────────────────────────────║─]───•
+pair     ┃   [ •━━━━ M1.d.sd↑               ║                                                                                   ║              M10.d.sd↑ ━━━━• ]   ┃  # M1 | M2
+         ┃   [ tail.sd↑ ━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━ tail.sd↑ ]   ┃
+         ┃                                  ║                                                                                   ║                                  ┃
+clock    ┃                                  •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•                                  ┃
+         ┃    inp.g↓ •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•      │      •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━• inn.g↓    ┃
+tail     ┃                                                        [            ║    clk.g    ║            ]                                                        ┃  # M0 | M0
+         ┃                                                        [ tail.sd↓ ━━║━━━━━━•━━━━━━║━━ tail.sd↓ ]                                                        ┃
+         ┃                                                        [ vss.sd↓    ║             ║            ]                                                        ┃
+vss    ←─•───[─────────────────────────────────────────────────────────────────║── @vss ─────║─────────────────────────────────────────────────────────────────]───•─→
+                                                                               ↓@inp     @inn↓
 """
 
 # The block's mirror image, and the crossing's half turn about the middle
@@ -260,35 +280,6 @@ def four_tracks_routing() -> Picture:
     return overlay(parse(FOUR_TRACKS), parse(TAIL))
 
 
-# The clock's metal kept twice each layer's least spacing from the
-# outputs', which takes 4.8 and 14.5 % of the clock's coupling into each
-# output, alike on both sides, under the spec's ceiling on it, which the
-# picture fails without it (strongarm_spec.py, test_coupling; README.md,
-# "The clock kept from the outputs").
-TECHNIQUES = (spacing("clk", ("outp", "outn"), times=2),)
-
-# The gap between the latch and the tap row below it, vss2, on gf180mcuD,
-# stated rather than auto, as the spec's ceiling on the clock's coupling
-# into each output sets it, not the routing (strongarm_spec.py,
-# test_coupling; README.md, "The clock kept from the outputs"). It is the
-# channel of the internal nodes, the latch's drains and the clock's jog,
-# where the jog runs under the outputs' drain tracks at twice m2's least
-# spacing, the least that TECHNIQUES keeps. It is 1200 nm, the gap that it
-# had before, clear by 100 nm of the step below it, where a small change
-# near the jog may move the coupling by 10 aF, and leaving at least the
-# 1.8 aF within the ceiling that the block had before step 8c
-# (decisions/blocks.md, "The StrongARM's rows are as near as its routing
-# lets them, ..."). Since every first via1 on the metal of a matched
-# device's net is enclosed by 0.12 um of m1 and m2 on every side (Vn.3iii
-# and Vn.4iii, !317), the outputs' own among them, and the clock's columns
-# stand off the pair's gates (_CLOCK_COLUMNS), the ceiling is 570 aF,
-# re-derived at 1200 nm (requirements/gf180mcuD.txtpb), and the four tracks'
-# 600 aF (requirements/four_tracks/): the clock couples 562.8 aF into each
-# output, 7.2 aF (1.3 %) within it, and the four tracks 596.5 aF, 3.5 aF
-# (0.6 %) within theirs. A change near the jog measures it again. On
-# sky130A, auto keeps the coupling within its ceiling.
-_LATCH_TO_TAP = {"gf180mcuD": at_least(1200)}
-
 # The clock's metal kept three times each layer's least spacing from the
 # tail's, on gf180mcuD, so that the clock's columns C and D, which rise
 # from the tail's gate past the pair to the jog, stand 1.12 um either side
@@ -296,40 +287,55 @@ _LATCH_TO_TAP = {"gf180mcuD": at_least(1200)}
 # tail's column, over the pair's gates: there 9.33 % of each member's gate
 # area was under the clock's m3, past the matching test's 1 % of no
 # unrelated metal. Nothing but the orders fixes the columns' x (README.md,
-# "The clock kept from the outputs"); twice the spacing would leave them
+# "The clock and the outputs"); twice the spacing would leave them
 # over the gates' edges. On sky130A they run over the gates, a shortfall
 # that known_violations lists (BUILD.bazel).
 _CLOCK_COLUMNS = {"gf180mcuD": (spacing("clk", "tail", times=3),)}
 
 
-def place_strongarm(layout: Layout) -> NativeRows:
+# The PMOS row, by the output reset switches' fingers. In one finger, M7
+# shares vdd with M9 on one side and its drain with its dummy on the other,
+# MD7, which shares the output's diffusion with M5's drain. Two fingers have
+# both ends on one net, so M7's stand either side of MD7 and M5, one beside
+# M9 on vdd and one at the axis, beside M5's source, its drain facing the
+# other output's. The two-finger row draws no group narrower than both its
+# neighbours, a U of diffusion that GF180MCU's SH.6 advises against, which
+# gf180mcuD's parameters choose; sky130A's M7 and M8 are one finger, as in
+# two its layout's decisions follow the one before by over 1 mV at fs,
+# 125 C and a common mode of 0.8, which its schematic's don't (README.md,
+# "Dummy switches").
+_PMOS_ROWS = (
+    "MD9 ~ M9 ~ M7 ~ MD7 ~ M5 | M6 ~ MD8 ~ M8 ~ M10 ~ MD10",
+    "MD9 ~ M9 ~ M7 ~ MD7 ~ M5 ~ M7 | M8 ~ M6 ~ MD8 ~ M8 ~ M10 ~ MD10",
+)
+
+
+def pmos_row(p: StrongArmParameters) -> str:
+    """The PMOS row for the output reset switches' fingers: M7 in one place
+    for an odd number of them, and in two for an even one, which place_rows
+    refuses where each place's would have both ends on one net."""
+    return _PMOS_ROWS[(p.reset.fingers * p.reset.multiplier + 1) % 2]
+
+
+def place_strongarm(p: StrongArmParameters, layout: Layout) -> NativeRows:
     """The plain pair's rows, which both pictures route, as near as the
     rules let them, with a tap row between the latch and the pair (vss2),
     which holds both within sky130A's 6 um of a tap: their gaps are auto,
     which each lowering widens to the room that its routing needs, top to
     bottom none above the PMOS row, whose tracks are over it; the gates'
-    channel, as tall as the clock's spacing from the outputs (TECHNIQUES)
-    and the matched heads' first vias need; the internal nodes', the
-    latch's drains' and the clock's jog, at least _LATCH_TO_TAP; none
+    channel, as tall as its tracks and the matched heads' first vias need;
+    the internal nodes', the latch's drains' and the clock's jog; none
     between vss2 and the pair, whose tracks are over it; the tail's clock
     and, below it, the inputs' jogs; and none for the tail's straps
     (`Layout.native_rows` gives the rows as drawn)."""
     return layout.place_rows(
         tap("vdd", name="vdd"),
-        row("M9 M7 M5 | M6 M8 M10", name="pmos", sd="up"),
+        row(pmos_row(p), name="pmos", sd="up"),
         row("M3 | M4", name="latch", sd="down"),
         tap("vss", name="vss2"),
         row("M1 | M2", name="pair", sd="up"),
         row("M0 | M0", name="tail", sd="down"),
         tap("vss", name="vss"),
-        gaps=[
-            auto,
-            auto,
-            _LATCH_TO_TAP.get(layout.pdk.name, auto),
-            auto,
-            auto,
-            auto,
-        ],
     )
 
 
@@ -343,10 +349,9 @@ def draw_from_picture(
     ``picture``, with the declarations ``symmetry``, to abut its
     neighbours, its inputs' pins where the parameters state (`pins`), if
     they do. Both pictures, the three levels' and the four tracks', state
-    the clock kept from the outputs (TECHNIQUES), which the spec's ceiling
-    on its coupling asks (strongarm_spec.py), and on gf180mcuD its columns
-    off the pair's gates (_CLOCK_COLUMNS)."""
-    native = place_strongarm(layout)
+    on gf180mcuD the clock's columns off the pair's gates
+    (_CLOCK_COLUMNS)."""
+    native = place_strongarm(p, layout)
     layout.abut("top", "bottom", "left", "right")
     layout.pins_at(p.pins)
     expansion = expand(
@@ -354,7 +359,7 @@ def draw_from_picture(
         native,
         name="strongarm",
         symmetry=symmetry,
-        techniques=(*TECHNIQUES, *_CLOCK_COLUMNS.get(layout.pdk.name, ())),
+        techniques=_CLOCK_COLUMNS.get(layout.pdk.name, ()),
     )
     return draw(layout, expansion, native)
 

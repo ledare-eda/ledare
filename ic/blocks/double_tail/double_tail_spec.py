@@ -283,7 +283,7 @@ class DoubleTailSpec(
     def _late_clkb_bench(self, condition: Condition) -> BenchUse[DoubleTailBench]:
         required = self.requirements
         common_mode = condition["common_mode"] * condition.vdd
-        delay = required.clkb_delay_per_clock_period * required.clock_period.seconds
+        delay = required.clkb_delay_period_fraction * required.clock_period.seconds
         sequence = self._inputs(1, -1, 1, -1)
         return use(
             self._bench(condition, delay),

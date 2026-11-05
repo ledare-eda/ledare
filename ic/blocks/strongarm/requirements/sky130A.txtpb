@@ -26,20 +26,18 @@ max_energy { joules: 0.50375e-12 }
 # layout that makes the cell a little larger passes.
 max_area { square_meters: 193.75e-12 }
 
-# The clock's wiring coupling into each output, alike for both, so that it
-# moves no offset (the clock is its own image) but kicks both outputs at
-# every edge, as the clock swings the supply against them in reset and as
-# they regenerate: a charge of this capacitance times the supply. A ceiling
-# on it, a regression limit as the double tail's coupling ceilings are and
-# not an allocation of a decision's time or energy, states that the picture
-# keeps the clock from the outputs (strongarm_layout.TECHNIQUES): halfway
-# between the adopted layout's coupling and the picture's without the clock
-# kept from the outputs, rounded down to 10 aF: 621.7 and 726.7 aF when it
-# was set (README.md, "The clock kept from the outputs"), and 630.7 and
-# 717.7 aF on 2026-10-31 (a scratch probe that drew each with the layout's
-# code and extracted it), halfway 674.2 aF either way. The layout drawn
-# couples 630.7 aF, 39.3 aF (5.9 %) within it.
-max_clock_coupling { farads: 670e-18 }
+# How much later than clk clkb may be, at either edge: a quarter of a clock
+# edge, half a hundredth of the clock period, 10 ps of its 2 ns, which the
+# clock generator that makes both phases has to meet. clkb gates the dummy
+# switches (README.md, "Dummy switches"), which take back the charge that
+# the reset switches inject as clk turns them off: the later clkb, the less
+# of it they take as it comes. With clkb late at both edges, the internal
+# nodes' junctions are forward-biased on sky130A by 0.075 V at 0.5 % of a
+# period and 0.158 V at 1 %, against SKY130's 0.1 V; on gf180mcuD by 0.046 V
+# and 0.103 V, within the 7.4 mV to which the transient holds Ledare's
+# estimate of 0.1 V. The decisions stay correct with clkb a whole hundredth
+# late. An early clkb, ahead of clk, is neither allowed for nor tested.
+clkb_delay_period_fraction: 0.005
 
 # The decision threshold without mismatch or gradient, over process,
 # temperature and common mode: the whole resolved bracket within 1.5 mV of

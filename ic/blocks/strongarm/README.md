@@ -6,7 +6,9 @@ nodes while the clock is low. `outp` ends high when `inp` is above `inn`.
 
 * `strongarm.py`: the schematic. The latch's cross-coupled gates are drawn
   with net labels rather than crossing wires. Its matched groups say how
-  well each pair must match (see [Matching](#matching)).
+  well each pair must match (see [Matching](#matching)). Each reset switch
+  has a dummy switch on `clkb`, the clock's complement (see [Dummy
+  switches](#dummy-switches)).
 * `strongarm_bench.py`: runs sequences of clock cycles with given input
   differences in one transient simulation, and finds the input-referred
   offset by stepping the input difference, or, for what a gradient
@@ -25,8 +27,7 @@ nodes while the clock is low. `outp` ends high when `inp` is above `inn`.
   on the same rows and with the same tail's column, which the layout
   draws where the parameters choose it (`output_crossing: FOUR_TRACKS`),
   as the variant `strongarm_four_tracks` does, whose whole suite checks
-  it, but for its Monte Carlo and gradients, with its own ceiling on the
-  clock's coupling (`requirements/four_tracks/`); see [The picture's
+  it, but for its Monte Carlo and gradients; see [The picture's
   layout](#the-pictures-layout). `strongarm_layout_test.py` tests both
   pictures, and `ic/framework_tests/strongarm_picture_test.py` tests
   Ledare on them.
@@ -70,19 +71,22 @@ is low and deciding while it is high.
   the phase, 0.5 ns and 1 ns, is left for the SAR logic to latch the
   decision before the clock falls and resets the comparator.
 * Its outputs are back to 0.95 of the supply at the end of each reset.
+* Its decisions stay right with `clkb` as late as the requirements allow,
+  half a hundredth of a period (see [Dummy switches](#dummy-switches)).
 * A decision takes at most 0.504 pJ on sky130A and 1.89 pJ on gf180mcuD
-  from the supply and the clock's driver (the charge that the clock's
-  source drives into `clk`), a quarter more than the most that a
-  decision took when the limit was set, after layout at the decision
+  from the supply and the clocks' drivers (the charge that the clocks'
+  sources drive into `clk` and `clkb`), a quarter more than the most that
+  a decision took when the limit was set, after layout at the decision
   test's worst condition: the converter's READMEs give its clock, but no
   budget for its power. A variant that decides sooner, or with less
   offset, from larger devices pays for their charge. At the nominal
   condition and a common mode of half the supply a decision takes
-  0.275 pJ after layout on sky130A and 1.10 pJ on gf180mcuD, which the
-  double tail's README splits into the supply's and the clock's (see its
-  "Compared with the StrongARM"). And a decision takes more than the
-  C V² of the output's 5 fF load, which the reset recharges: a floor
-  that checks the measurement.
+  0.326 pJ after layout on sky130A and 1.30 pJ on gf180mcuD, with the
+  dummy switches and `clkb`'s driver (0.275 and 1.10 pJ before them),
+  which the double tail's README splits into the supply's and the
+  clocks' (see its "Compared with the StrongARM"). And a decision takes
+  more than the C V² of the output's 5 fF load, which the reset
+  recharges: a floor that checks the measurement.
 * The cell is no wider than the capacitor array's column, 37.575 µm on
   sky130A and 57.58 µm on gf180mcuD (its requirements' `max_width`, from
   `ic/blocks/cdac/requirements/sar_adc.bzl`, which the array's spec holds
@@ -111,10 +115,11 @@ from: what the SAR ADC states about its comparator, the column, the
 clock, the load, the 5 mV input, the time to decide it and the offset
 from mismatch, is `SAR_ADC`'s
 ([sar_adc.bzl](../cdac/requirements/sar_adc.bzl)), which the double tail
-takes too, and the energy, the area, the clock's coupling into the
-outputs (see "The clock kept from the outputs") and the guard on the
-offset without mismatch (see "Systematic offset and numerical
-refinement") are in `requirements/<pdk>.txtpb`. How the tests
+takes too, and the energy, the area and the guard on the offset without
+mismatch (see "Systematic offset and numerical refinement") are in
+`requirements/<pdk>.txtpb`. The spec bounded the clock's coupling into
+the outputs too, until the dummy switches' `clkb` left little for the
+picture to keep from them (see "The clock and the outputs"). How the tests
 measure stays in the spec: the conditions, the reset to 0.95 of the
 supply, the common mode of half the supply at which the offset is
 measured, the 30 samples, the bracket's half-width, and the gradients'
@@ -198,6 +203,9 @@ a PMOS latch narrower or wider than 1 µm is slower after. The reset
 switches stay 1 µm wide: at 0.7 µm they don't reset the nodes fully
 within the 1 ns reset phase after layout, and 4 of the 20 conditions
 decided wrongly (ss and fs, at -40 and 125 °C, with a common mode of 0.8).
+On gf180mcuD the internal nodes' reset switches, M9 and M10, are 0.7 µm
+wide, which reset them within its 2.5 ns reset phase (see "Dummy
+switches").
 The larger pair also halves the offset: its 3-sigma value at half the
 supply is 10.6 mV before layout, against 20.2 mV with two multipliers.
 The parameter files give the reasons for each size.
@@ -229,6 +237,219 @@ wider NMOS latch would help at a high common mode (see "Spec"): a 2 µm one
 rather than 1 µm has 26.3 rather than 45.2 mV at 0.8 of the supply and,
 before layout, decides in 480 rather than 526 ps at worst at ss and 125
 °C, which a later change should try through layout.
+
+## Dummy switches
+
+The reset switches inject their channels' charge into the nodes that they
+reset as the clock rises and turns them off, and the voltage check holds
+the activities' transients to the junctions' figures: 0.1 V of forward
+bias for a core PMOS, Ledare's rough estimate on gf180mcuD and SKY130's
+figure. Without dummy switches the internal nodes' junctions were
+forward-biased by 0.251 V on gf180mcuD and 0.363 V on sky130A before
+layout, and the outputs' by 0.170 and 0.119 V. Each reset switch now has a
+dummy switch: a PMOS with its drain and source on the switch's node, gated
+by `clkb`, the clock's complement, a port of its own, each port naming the
+other (`clock("clk", complement="clkb")`, `clock("clkb",
+complement="clk")`), which takes the charge back as it turns on. MD7 and
+MD8 are on the outputs, MD9 and MD10 on the internal nodes, each a
+`DummySwitch` statement of the schematic, sized by `dummy_switch_size`
+from its switch and the parameters' ratios (`output_dummy_switches`,
+`internal_dummy_switches`):
+
+* The outputs' dummies are half as wide as M7 and M8, the half of a
+  switch's channel that its node takes; at a quarter, the outputs reached
+  0.111 V on gf180mcuD.
+* The internal nodes' are wider than M9 and M10. As the tail falls, the
+  input pair's channel forms and kicks its drains up too, and while the
+  clock is low the internal nodes rise back to the supply, so that M3's
+  or M4's gate, the winning output, gives up its channel's charge into
+  that output. They are twice M9's and M10's width, two fingers as wide
+  as theirs, 0.7 µm on gf180mcuD and 1 µm on sky130A. On gf180mcuD they
+  were 3/2, one finger 1.05 µm wide, while the internal nodes' columns
+  stood beside the PMOS row, which two fingers made 0.135 µm too long for
+  them; since the columns step in to land within the row (see below),
+  two fingers draw, and after layout put the winning output at 0.0886 V
+  and the internal nodes at 0.015 V, against 0.0905 and 0.017 V at 3/2,
+  deciding as soon with 1.2 % more energy (1.72 against 1.70 pJ at
+  worst; the four tracks 1.75 against 1.73 pJ). With them, MD9's and
+  MD10's terminals, 0.7 µm wide, hold one contact each, as M9's do, so
+  `M1.d` and `M10.d` keep single cuts on both layouts, stated whole, as
+  the double tail's `fn` and `fp` do; two cuts on their vias would make
+  the cell 313.9 rather than 295.7 µm², and the four tracks' 322.8 µm²,
+  past the 321.25 µm² that the use allows.
+* M9 and M10 have a size of their own (`internal_reset`): 0.7 µm on
+  gf180mcuD, where at 1 µm the winning output reached 0.102 V and at
+  0.85 µm 0.100 V, and 1 µm on sky130A, as M7 and M8. At 0.7 µm they
+  still reset the internal nodes within the 2.5 ns reset phase: every
+  decision of the spec is right after layout, and the alternating inputs
+  catch a decision that depends on the one before.
+
+Both ratios are required rather than unset for none, as
+decisions/schematics.md allows where the block's own port is the
+complement ("A dummy switch is a device of the schematic ..."): `clkb` is
+a port of the drawn schematic, the same in every variant, which needs a
+gate to drive, and the pictures draw the dummies.
+
+After layout no junction is forward-biased past its figure: the worst is
+0.0886 V on gf180mcuD (`outn`, at MD7 and M5, at ss, 125 °C and 1.1 of
+the supply) and 0.0901 V on sky130A (`outn`, at fs, 90 °C and 1.949 V),
+in both layouts (before layout, with gf180mcuD's reset switches in one
+finger, 0.091 and 0.090 V). The voltage check's listing keeps the
+overshoots alone (BUILD.bazel, `_EXCURSIONS`).
+
+`clkb` has to come with the clock. The requirements give how late it may
+be at either edge, `clkb_delay_period_fraction`, half a hundredth of a
+period, a quarter of a clock edge (25 ps on gf180mcuD, 10 ps on
+sky130A), which the clock generator that makes both phases has to meet;
+the spec's `test_late_clkb` decides ±5 mV with `clkb` that late at both
+edges, over the corners, both temperatures and both common modes, and
+passes before and after layout. The voltage check runs `clkb` on time:
+with `clkb` late at both edges, the internal nodes' junctions are
+forward-biased before layout on sky130A by 0.075 V at 0.5 % of a period
+and 0.158 V at 1 %, and on gf180mcuD by 0.046 and 0.103 V; the decisions
+stay correct at 1 %.
+
+In the layout each dummy shares its switch's node's diffusion, stepped
+where their widths differ (`~`; layout.md, "Rows"). The PMOS row follows
+the output reset switches' fingers (`pmos_row` in strongarm_layout.py):
+on sky130A, in one finger each,
+
+```text
+MD9 ~ M9 ~ M7 ~ MD7 ~ M5 | M6 ~ MD8 ~ M8 ~ M10 ~ MD10
+```
+
+and on gf180mcuD, in two,
+
+```text
+MD9 ~ M9 ~ M7 ~ MD7 ~ M5 ~ M7 | M8 ~ M6 ~ MD8 ~ M8 ~ M10 ~ MD10
+```
+
+MD9 stands at M9's outer end, on the internal node, and MD7 between M7
+(its first finger, on gf180mcuD) and M5, whose drains share the output's
+diffusion through it. With M7 in one finger of 1 µm, MD7 is 0.5 µm wide
+between it and M5, narrower than both: a U of diffusion, which GF180MCU's
+SH.6 guideline advises against and the DRC package's gf180mcuD guideline
+deck finds. So on gf180mcuD M7 and M8 are two fingers of 0.5 µm, whose
+dummies, half as wide, are one finger as wide, and no group of the row is
+narrower than both its neighbours: the deck finds no SH.3, SH.6 or SH.7
+shape in either gf180mcuD layout (the sign-off tables, signoff/). A
+shallow notch remains: M7's first finger and MD7, one width, make a run
+of 0.5 µm diffusion 1.28 µm long, narrower than M9's 0.7 µm on one side
+and M5's 2 µm on the other, 0.2 µm deep on M9's side, which the deck's
+SH.6 leaves out, as it reads a U only where both walls are at least as
+long as its mouth; the DRC package leaves such shallow forms to visual
+review (proposals/pdk_rules.md, SH.6). Both
+ends of two fingers are on one net, so M7 can't stand between M9 on `vdd`
+and its dummy on the output, as one finger does: its second finger shares
+M5's source at the axis, its drain facing the other output's, and each
+output has three regions of diffusion rather than two. That row reaches
+5.45 µm from the axis, past the pair's outermost drains at 5.10 µm, so the
+internal nodes' columns A and B step in, in the gates' channel, to land on
+the row's tracks of those nodes, between their contacts. The other
+arrangements, one half from its outer end, and how far each reaches on
+gf180mcuD:
+
+| Row | Reaches | Not chosen, as |
+|---|---|---|
+| `MD9 ~ M9 ~ M7 ~ MD7 ~ M5` | | `place_rows` refuses it: two fingers' ends are on one net |
+| `MD9 ~ M9 ~ M7 ~ MD7 ~ M7 ~ M5` | 5.43 µm | M5's 2 µm drain stands at the axis, where the chosen row has M7's 0.5 µm |
+| `MD9 ~ M9 ~ M5 ~ M7 ~ MD7` | 5.43 µm | each output three regions too, M5 moved beside M9 where the chosen row keeps the one-finger row's order; with the internal dummies at 3/2, M9 stood narrower than both its neighbours |
+| `MD9 ~ M9 ~ M5 ~ MD7 ~ M7` | 5.43 µm | the same |
+| `MD9 ~ M9 / MD7 ~ M7 ~ M5` | 5.75 µm | it shares `vdd` at the axis, but has a `vdd` region of its own, and is the longest |
+| `MD9 ~ M9 / M7 ~ MD7 ~ M5 ~ M7` | | it would end the 0.5 µm run at a gap rather than beside M9, which leaves no notch, but with the internal dummies twice M9's width the row reaches past where the internal node's column steps in, and doesn't draw |
+
+sky130A's M7 and M8 stay in one finger, so its MD7 and MD8 draw two Us,
+which no sky130A deck checks. In two fingers, after layout, a decision
+followed the one before at fs, 125 °C and a common mode of 0.8 of the
+supply: after a positive decision every input from -1.0 to +0.5 mV
+decided positive, and after a negative one every input from -2.25 to
+-0.75 mV negative, though both outputs reset to 1.799 of 1.800 V, so the
+threshold scan found no transition and the spec after layout couldn't
+plan. The schematic decided cleanly there, in one finger or two (the
+threshold +0.025 mV), and so did the one-finger layout, under the picture
+before and the picture now (-0.175 mV). Every two-finger layout tried had
+the memory: the row above, M7's fingers side by side with MD7 at the
+axis, and a `/` with `vdd` shared at the axis, under the picture before,
+and the row above with the clock's spacing from the outputs put back
+(see The clock and the outputs). Their extracted PMOS junctions are
+mirror images. What gives the layout the memory isn't known; until it
+is, sky130A keeps one finger.
+
+The matching check counts the PMOS latch's fingers as at their
+diffusion's end, as the dummies beside them, and on gf180mcuD M7's second
+fingers, are narrower (BUILD.bazel, `_PMOS_LATCH_DUMMIES`).
+
+`clkb` rises on two columns at the PMOS row's ends (K and L), mirror
+images, each over the `vdd` rail to the top edge as a pin of its own,
+which a parent joins (the DAC comparator joins both), and joins the
+dummies' gates on a track below the clock's in the gates' channel, where
+it stands between the clock's track and the outputs' gate accesses.
+Neither clock is kept from the outputs beyond the rules' spacing (see The
+clock and the outputs): `clkb`'s edges are the clock's turned over, so
+that what it couples into each output takes back some of the clock's,
+and its track's spacing made the gates' channel 0.65 µm taller on
+gf180mcuD (0.3 µm on sky130A), the four tracks' cell 325.4 µm², past the
+321.25 µm² that the use allows. On gf180mcuD, MD7's
+and MD8's gate vias on its track keep one cut: they stand between the
+outputs' gate accesses on m1 and the outputs' tracks on m2, where two
+cuts about a gate don't fit either way (the parameters name the two
+vias).
+
+After layout:
+
+| | gf180mcuD | four tracks | sky130A | four tracks |
+|---|---|---|---|---|
+| Cell | 15.38 × 19.225 µm, 295.7 µm² | 15.38 × 19.785 µm, 304.3 µm² | 11.34 × 15.645 µm, 177.4 µm² | 11.34 × 15.465 µm, 175.4 µm² |
+| Without the dummies (main) | 295.1 µm² | 303.8 µm² | 170.4 µm² | 168.4 µm² |
+| Worst decision | 776.3 ps (691.6) | 800.8 ps | 425.2 ps (374.8) | 446.8 ps (384.3) |
+| Energy per decision, worst | 1.723 pJ (1.509) | 1.747 pJ | 0.457 pJ (0.405) | 0.459 pJ |
+| Clock to each output | 560.9 aF (562.8) | 595.6 aF (596.5) | 600.8 aF (654.6) | 613.5 aF (664.3) |
+| `clkb` to each output | 338.5 aF | 338.8 aF | 310.7 aF | 313.2 aF |
+| Threshold without mismatch | 0.10 to 0.55 mV | -0.05 to 0.025 mV | -0.40 to 0.075 mV | -0.15 to 0.35 mV |
+| Threshold's half-width, worst | 12.5 µV | 12.5 µV | 112.5 µV (75) | 137.5 µV (87.5) |
+| 3-sigma offset, its 95 % bound | 23.7 mV (22.6) | not simulated | 16.5 mV | not simulated |
+
+The dummies add their gates and diffusion to the nodes they reset, and
+during the evaluation, when `clkb` is low, their channels too, so each
+decision takes 12 to 16 % longer and 13 to 14 % more energy; every
+requirement holds. The cells are within 0.6 µm² of main's on gf180mcuD, as
+the gap stated for the clock's coupling went (see The rows' gaps), and
+7 µm² larger on sky130A. The clock couples about as much into each output
+on gf180mcuD as without the dummies, and 8 % less on sky130A: `clkb`'s
+track takes part of the field, as the spacing from the outputs and the
+stated gap went (see The clock and the outputs). Near metastability the
+slower latch leaves more of the threshold scan's cycles unresolved, which
+widens its bracket: on the four tracks to 137.5 µV at ss, -40 °C and half
+the supply, past the 125 µV that the spec's guard on the measurement's
+quality allowed, which the user raised to 150 µV (`strongarm_spec.py`);
+lighter internal dummies, 3/2 rather than twice M9's and M10's width on
+sky130A, widened it to 150 µV and decided no sooner (428 and 450 ps).
+
+The bench integrates its transients by the trapezoidal rule, as before.
+With the dummies, `clk` and `clkb` switch at once, ideally, on both sides
+of a node, and the rule rings there before layout, where nothing damps
+the edges; the clock sources' currents ring with it, and the energy that
+the bench integrates from them takes the ringing in:
+
+| Energy per decision, worst | gf180mcuD | sky130A |
+|---|---|---|
+| Before layout, trapezoidal | 1.407 pJ | 0.462 pJ |
+| Before layout, gear | 1.378 pJ | 0.376 pJ |
+| After layout, trapezoidal | 1.671 pJ | 0.458 pJ |
+| After layout, gear | 1.661 pJ | 0.458 pJ |
+
+After layout the wiring's resistance damps it, and the two agree within
+0.6 % (measured with gf180mcuD's reset switches in one finger, its clock
+kept from the outputs and its jog's channel stated, before those
+changed).
+
+Magic extracted a transistor whose drain and source are on one net
+differently in the layout's two halves, one side's node and diffusion for
+another's, which made the symmetry test fail and gave the extracted
+netlist a systematic offset of up to 7.1 mV on gf180mcuD that the layout
+doesn't have; !386 patches it (decisions/verification.md, "A transistor
+with its source and drain on one net keeps a node on each side, ..." and
+"... has each side's diffusion").
 
 ## Layout
 
@@ -625,7 +846,7 @@ Unequal output loads are accepted as a circuit trade-off: the extracted
 Spec measures their effect on decisions, delay, energy, random and gradient
 offset, and the deterministic threshold. No new capacitance tolerance is
 fitted to the measured differences. The existing ±1.5 mV threshold endpoint
-and 125 µV half-width guards remain provisional regression limits; the
+and 150 µV half-width guards remain provisional regression limits; the
 history and application limitations below still apply. The extracted
 netlists and the original capacitance measurements above retain the
 imbalances explicitly.
@@ -652,16 +873,18 @@ four-track reference cases.
 
 ### Systematic offset and numerical refinement
 
-The bench's `decision_threshold` retains the experiment's measurement
-as a resolved negative/positive bracket. `test_systematic_offset`
-checks it without mismatch or gradient at all five corners, -40, 27
-and 125 °C, and both common modes: 30 conditions on both the schematic
-and the extracted circuit. Both endpoints must lie within ±1.5 mV,
-and the half-width must not exceed 125 µV. An unresolved interval widens
-the bracket; a missing or nonmonotonic transition fails. These provisional
-guards cover the measured layouts with headroom and retain the separate
-Monte Carlo and gradient tests. An application budget still needs an
-ADC allocation and the preamplifier's gain at high common mode.
+The bench's `decision_threshold` retains the experiment's measurement as a
+resolved negative/positive bracket. `test_systematic_offset` checks it
+without mismatch or gradient at all five corners, -40, 27 and 125 °C, and
+both common modes: 30 conditions on both the schematic and the extracted
+circuit. Both endpoints must lie within ±1.5 mV, and the half-width must
+not exceed 150 µV, 125 µV until the dummy switches, which slow the latch
+near metastability, widened the four tracks' bracket to 137.5 µV (see
+"Dummy switches"). An unresolved interval widens the bracket; a missing or
+nonmonotonic transition fails. These provisional guards cover the measured
+layouts with headroom and retain the separate Monte Carlo and gradient
+tests. An application budget still needs an ADC allocation and the
+preamplifier's gain at high common mode.
 
 The same two sweep files, run with `--jobs=1 --workers=8`, exercised the
 expanded condition matrix for four and two tracks. On gf180mcuD
@@ -1032,9 +1255,10 @@ picture's kept form and its pins and rails); the tests of Ledare on it,
 its symmetry check's report, the orders that `draw()` completes and what
 each accepted edit does, are
 `//ic/framework_tests:strongarm_picture_test` and
-`//ic/framework_tests:strongarm_picture_explain_test`. It states the clock
-kept from the outputs, `spacing("clk", ("outp", "outn"), times=2)` (see
-The clock kept from the outputs, below). It can't state the pair
+`//ic/framework_tests:strongarm_picture_explain_test`. It stated the clock
+kept from the outputs, `spacing("clk", ("outp", "outn"), times=2)`, until
+the dummy switches left it little to keep (see The clock and the
+outputs, below). It can't state the pair
 kept clear, `clear("pair")` (pictures.md, "Techniques"): `expand` refuses
 it, naming the clock's columns C and D within the pair's brackets, which the
 test pins. The figures from here to Standing on the DAC are the picture's
@@ -1191,9 +1415,11 @@ The picture's limits, which the rows-engine layout didn't have:
   than drawing the same picture for each variant;
 - it draws fewer sizes: of the 62 size variants that the block's golden
   test pinned before it pinned the parameters only, it drew 54, where the
-  rows engine drew 60, and it draws 24 of the 30 that Ledare's tests pin
+  rows engine drew 60, and it draws 19 of the 36 that Ledare's tests pin
   (`//ic/framework_tests:strongarm_size_variants_golden`, one more
-  finger, twice the fingers, each half as wide, or twice the length).
+  finger, twice the fingers, each half as wide, or twice the length;
+  22 of 30 before the dummy switches, whose M9 and M10 have a size of
+  their own, `internal_reset`).
   Neither drew the tail with an odd number of fingers, as the native
   placement that both share splits a mirrored row's fingers evenly
   between its sides; nor does the picture draw the NMOS latch with more
@@ -1209,8 +1435,19 @@ The picture's limits, which the rows-engine layout didn't have:
   reach the pair's outermost gates. The reset switches with more fingers
   or a multiplier on sky130A, which failed as contradictory, were the
   solver's false infeasibility, and draw since the metric solve confirms
-  an infeasible verdict without presolve (!120). No layout of the
-  StrongARM draws the others now.
+  an infeasible verdict without presolve (!120). Since the dummy
+  switches and gf180mcuD's two-finger reset switches (see Dummy
+  switches), gf180mcuD's PMOS row draws neither the PMOS latch with more
+  fingers nor any PMOS with twice its length (the latch's, the reset
+  switches' and the internal reset switches'): the row then reaches past
+  the pair's outermost drains so far that the internal node's column A,
+  which steps in to land on the row's internal-node track, can't stand a
+  spacing left of where it lands. Its reset switches with one more
+  finger are too narrow for their contacts, and with twice the fingers
+  stand two in each place, whose ends are on one net, which the row
+  refuses; the internal reset switches with more fingers, on either PDK,
+  can't stand between their dummies on the internal node and M7 on `vdd`
+  either. No layout of the StrongARM draws the others now.
 
 The four-track variants above approximated the rows engine's crossing,
 whose stubs end at nothing. A picture now draws its own (pictures.md,
@@ -1246,22 +1483,22 @@ and 0.8 aF apart to `vdd`, against 5.8 and 3.3 aF), but cost each output
 larger (two more lines of tracks). The default still crosses on three
 levels. The four tracks' picture has the limits above, and is chosen by
 the parameters (`output_crossing`), as the variant `strongarm_four_tracks`
-chooses it. It draws the same sizes as the default, 24 of the 30 size
+chooses it. It draws the same sizes as the default, 19 of the 36 size
 variants that
 `//ic/framework_tests:strongarm_four_tracks_size_variants_golden` pins;
 the variant's whole suite checks it at the parameter files' sizes, but
 for its Monte Carlo and gradients, which it leaves unsimulated, as the
 block's own tests measure the rows that both place, and which mark it
-unfinished. It keeps the clock from the outputs as the default does (see
-The clock kept from the outputs), but on gf180mcuD couples 565.0 aF of
-it into each output after layout, over the block's ceiling of 540 aF,
-the three levels' regression limit, so the variant states its own by the
-same rule (`requirements/four_tracks/`; decisions/blocks.md, "The four
-tracks keep a ceiling on the clock's coupling into each output of their
-own, ..."): halfway between the four tracks after layout with the
-technique and without it, at the gaps that they draw with it, rounded
-down to 10 aF. With it and without it they couple 565.0 and 593.1 aF on
-gf180mcuD, so 570 aF, and 664.3 and 753.5 aF on sky130A, so 700 aF,
+unfinished. It kept the clock from the outputs as the default did, and
+had a ceiling on that coupling of its own, until both went with the
+dummy switches (see The clock and the outputs): on gf180mcuD it coupled
+565.0 aF of the clock into each output after layout, over the block's
+ceiling of 540 aF, the three levels' regression limit, so the variant
+stated its own by the same rule: halfway between the four tracks after
+layout with the technique and without it, at the gaps that they draw
+with it, rounded down to 10 aF. With it and without it they coupled
+565.0 and 593.1 aF on gf180mcuD, so 570 aF, and 664.3 and 753.5 aF on
+sky130A, so 700 aF,
 where the three levels couple 531.3 and 559.4 aF, and 630.7 and
 717.7 aF, by which the rule gives the block's 540 and 670 aF (a scratch
 probe of 2026-10-31, which drew each with the layout's code and
@@ -1327,12 +1564,39 @@ independent estimates of one spread from 30 samples each allow at 95 %
 confidence (the square root of F(29, 29)'s 97.5th percentile), and
 14.4 mV is within the spec's 30 mV.
 
-### The clock kept from the outputs
+### The clock and the outputs
 
-The picture states `spacing("clk", ("outp", "outn"), times=2)`
+Neither picture keeps the clock's metal from the outputs' beyond the
+rules' spacing, and the spec bounds no coupling of the clock into them,
+as the user chose on 2026-11-04 (decisions/blocks.md, "The StrongARM
+keeps its clock no further from its outputs than the rules ask, ...").
+With the dummy switches, `clkb`'s track runs in the gates' channel
+between the clock's track and the outputs' gate accesses, and takes most
+of the field that the spacing below kept off them. The ceilings'
+re-derivation, by their rule, on the layouts with one-finger reset
+switches, each drawn with the spacing and without it at the gaps that it
+drew, and extracted (a scratch probe):
+
+| Clock to each output | gf180mcuD | four tracks | sky130A | four tracks |
+|---|---|---|---|---|
+| With the spacing | 488.4 aF | 522.3 aF | 582.9 aF | 595.6 aF |
+| Without it | 492.6 aF | 526.5 aF | 587.3 aF | 600.1 aF |
+| What it took | 4.2 aF | 4.2 aF | 4.4 aF | 4.5 aF |
+| Before the dummies, what it took | 25.4 aF | 25.4 aF | 87.0 aF | 89.2 aF |
+| The rule's ceiling (halfway, down to 10 aF) | 490 aF | 520 aF | 580 aF | 590 aF |
+| The ceiling then | 570 aF | 600 aF | 670 aF | 700 aF |
+
+The rule put three of the four ceilings below the coupling as drawn, for
+want of 4 aF. So the technique went, and with it the ceilings, the four
+tracks' own requirements and the gap stated on gf180mcuD for the
+ceiling (see The rows' gaps). The coupling as drawn now is in Dummy
+switches. What follows is how the picture kept the clock from the
+outputs before the dummy switches, and what that bought.
+
+The picture stated `spacing("clk", ("outp", "outn"), times=2)`
 (pictures.md, "Techniques"): on each metal from `m2` up, the clock's metal
-stands at least twice the layer's least spacing from the outputs', which
-the lowering keeps and `finish` checks. They face in two places: in the
+stood at least twice the layer's least spacing from the outputs', which
+the lowering kept and `finish` checked. They face in two places: in the
 gates' channel, where the clock's gate track runs below the outputs' gate
 accesses on `m2`, and on the axis, where the clock's column runs between
 the outputs' trunks on `m3`. On gf180mcuD the trunks already stood 0.74 µm
@@ -1374,7 +1638,7 @@ whose picture shields `ibias`, keeps its shield as the block that
 exercises one, though a spacing would buy it as little (its README, "The
 shield").
 
-The spec rewards it (`test_coupling`): a ceiling on the clock's coupling
+The spec rewarded it (`test_coupling`): a ceiling on the clock's coupling
 into each output, 570 aF on gf180mcuD (540 aF before !317) and 670 aF on
 sky130A. The outputs are declared sensitive and are each other's images,
 and the clock is its own, so their difference is nothing; the spec bounds
@@ -1417,31 +1681,38 @@ least keeps.
 
 ### The rows' gaps
 
+Every gap is `auto`, on both PDKs, since the ceiling on the clock's
+coupling into the outputs went (see The clock and the outputs), and with
+it the one gap that gf180mcuD stated for it, the jog's channel at least
+1200 nm. Top to bottom, the gaps are 100, 1330, 830, 160, 1285 and 160 nm
+on gf180mcuD and 65, 1390, 555, 65, 370 and 65 nm on sky130A; the jog's
+channel at 1200 nm would make gf180mcuD's cell 301.4 rather than
+295.7 µm². What follows is how they came to be `auto`, and the stated gap.
+
 Both pictures place the rows with their gaps `auto` (`place_strongarm`;
 proposals/routing_pictures.md, gap 19): the lowering widens each to the
 room that the routing needs, where they were stated before, found by
-trial. They could be `auto` once Ledare held a picture's point that is
-its own image on its axis (decisions/authored_routing.md, "A point that is
-its own image is held on the axis"): until then the clock's column on the
-axis stood where the solve's tie-break put it, and at the gaps that `auto`
+trial. They could be `auto` once Ledare held a picture's point that is its
+own image on its axis (decisions/authored_routing.md, "A point that is its
+own image is held on the axis"): until then the clock's column on the axis
+stood where the solve's tie-break put it, and at the gaps that `auto`
 derives on gf180mcuD that was 0.605 µm left of the axis, where the clock
 coupled 0.663 fF into `outn` and 0.502 fF into `outp`, so that the
 symmetry test failed and the threshold scan found no transition. One gap
-stays stated on gf180mcuD, at least 1.2 µm (since step 8c beside the
-gates' channel's 1.1 µm, under the ceiling re-derived then: see The metal
-around the matched contacts), the channel of the latch's
-drains and the clock's jog below the latch, above the pair and, since the
-tap row between them (below), above the tap row, for the spec's ceiling
-on the clock's coupling into each output: at the 790 nm that `auto`
-derived there, and the 1000 nm that it derives with the tap row below the
-jog, the clock's jog runs under the outputs' drain tracks at twice `m2`'s
-least spacing, and the clock couples more than the ceiling allows, 535.8
-and 535.1 aF, before step 8c, against the ceiling of 520 aF then
-(decisions/blocks.md, "The StrongARM's rows are as near as its routing
-lets them, ..."). On gf180mcuD, before the tap row, each
-variant tried, `auto` but where stated, its cell, and
-the clock's coupling into each output after layout, with what it leaves
-of the ceiling of 520 aF:
+was stated on gf180mcuD until the ceiling went, at least 1.2 µm (since
+step 8c beside the gates' channel's 1.1 µm, under the ceiling re-derived
+then: see The metal around the matched contacts), the channel of the
+latch's drains and the clock's jog below the latch, above the pair and,
+since the tap row between them (below), above the tap row, for the spec's
+ceiling on the clock's coupling into each output: at the 790 nm that
+`auto` derived there, and the 1000 nm that it derives with the tap row
+below the jog, the clock's jog runs under the outputs' drain tracks at
+twice `m2`'s least spacing, and the clock couples more than the ceiling
+allows, 535.8 and 535.1 aF, before step 8c, against the ceiling of 520 aF
+then (decisions/blocks.md, "The StrongARM's rows are as near as its
+routing lets them, ..."). On gf180mcuD, before the tap row, each variant
+tried, `auto` but where stated, its cell, and the clock's coupling into
+each output after layout, with what it leaves of the ceiling of 520 aF:
 
 | Gaps stated | Cell | Clock to each output | Left of the ceiling |
 |---|---|---|---|
@@ -1510,7 +1781,7 @@ as its routing lets them, ..."):
 - the channel of the latch's drains and the clock's jog, between the latch
   and `vss2`, at least 1200 nm, as before: the outputs' wider drain straps
   couple more into the clock's jog, so the ceiling on that coupling was
-  re-derived, 540 aF (see The clock kept from the outputs), and 1200 nm
+  re-derived, 540 aF (see The clock and the outputs), and 1200 nm
   leaves 8.7 aF within it, at least the 1.8 aF that the block had before
   step 8c, 100 nm clear of the step below; since !317, 570 aF and 7.2 aF
   (see The metal around the matched first vias).
@@ -1533,10 +1804,10 @@ gates' channel at 1100 nm, against the ceiling of 540 aF, before !317:
 
 The coupling drops by 9.7 aF from 1095 to 1100 nm, a step that a small
 change near the jog may move, and falls smoothly above it. So the gap
-stays 1200 nm, 100 nm clear of the step, rather than 1100 nm, on it, where
-5 nm less fails by 4.5 aF, more fragile than the smooth 1.8 aF that the
-block had; 1150 nm is clear of it too, but 1200 nm leaves the gap as it
-was, so that step 8c changed the ceiling alone. A change near the jog
+stayed 1200 nm, 100 nm clear of the step, rather than 1100 nm, on it,
+where 5 nm less fails by 4.5 aF, more fragile than the smooth 1.8 aF that
+the block had; 1150 nm is clear of it too, but 1200 nm leaves the gap as
+it was, so that step 8c changed the ceiling alone. A change near the jog
 measures this gap again. Before step 8c, at 1200 nm, the clock coupled
 518.2 aF, 1.8 aF within the ceiling of then, 520 aF; under the matched
 rows, before the ceiling was re-derived, 1900 nm kept that margin,
@@ -1587,12 +1858,11 @@ difference, the latch's drains' 7.5 aF and the PMOS row's drains' 7.0 aF.
 So the ceiling was re-derived by its rule at the gaps drawn, 100, 1410,
 1200, 160, 875 and 160 nm, halfway between 562.8 and 588.2 aF without the
 spacing, 570 aF, and the four tracks' halfway between 596.5 and 621.9 aF,
-600 aF ([requirements/gf180mcuD.txtpb](requirements/gf180mcuD.txtpb),
-[requirements/four_tracks/gf180mcuD.txtpb](requirements/four_tracks/gf180mcuD.txtpb));
-the figures without the spacing are a scratch probe's, which drew the
-layout with `TECHNIQUES` left out and the gaps pinned. The jog's channel
-stays at least 1200 nm, the gap that it had before, which keeps the three
-levels 7.2 aF (1.3 %) within their ceiling, at least the 1.8 aF that the
+600 aF (in the requirement files then); the figures without the spacing
+are a scratch probe's, which drew the layout with the technique left out
+and the gaps pinned. The jog's channel stayed at least 1200 nm, the gap
+that it had before, which kept the three levels 7.2 aF (1.3 %) within
+their ceiling, at least the 1.8 aF that the
 block had before step 8c, and the four tracks 3.5 aF (0.6 %), the rule's
 rounding; the gates' channel, which the first vias' pads widen to 1410 nm,
 needs no bound:
@@ -1727,12 +1997,14 @@ where the outputs cross over to the other side's latch gates, above the
 rows, on three levels between two `vdd` tracks, `outn`'s route `outp`'s
 turned half a turn. The [electrical contract](#electrical-contract-and-crossing-choice)
 allows unequal output-to-supply capacitances and retains the other
-mirror comparisons; here they differ by at most 6.9 aF. Each output has one
+mirror comparisons; here the outputs' to `vdd` differ by at most 29.2 aF
+(sky130A's three levels) and to `vss` by 3.8 aF. Each output has one
 pin, its trunk from its crossing track up to the top edge, each input one
 from its jog beside the tail's column down to the bottom edge, where the
 parameters state, the clock one on the axis from the PMOS row's gates to
-the top edge, and each supply two, its rail's ends at the left and right
-edges.
+the top edge, `clkb` two, its columns at the PMOS row's ends from its
+track in the gates' channel to the top edge, and each supply two, its
+rail's ends at the left and right edges.
 
 The current worst cases over each test's conditions, before and after
 layout, are in the generated [qualification table](qualification.md).
@@ -1762,7 +2034,7 @@ Since a run meets its minimum area with the pads at its ends
 the contacts that they land on on sky130A, in the same cell, which decided
 in 375 ps before, its threshold without mismatch -75 to 200 µV; without the
 clock kept from the outputs, the cell decided in 666 and 373 ps (see The
-clock kept from the outputs).
+clock and the outputs).
 Before it stood on the DAC, the picture decided in 665 and 374 ps, in
 229.5 and 147 µm² (see Standing on the DAC). The rows-engine layout, at
 the same parameters, decided in 653 and 386 ps
@@ -1820,33 +2092,30 @@ on gf180mcuD. The test solves every time of the six activities' periods:
 39 s on gf180mcuD and 57 s on sky130A at a load of 7 to 14, 54 and 69 s at
 a suite's load near 40, so its size is medium (BUILD.bazel).
 
-Over the same activities, the voltage test finds 24 items beyond their
-figures on gf180mcuD. 18 are beyond them at 1.1 of the supply alone, the
-worst M3's and M4's gate to body, 3.80 V, 1.047 of 3.63 V. The other 6
-are PMOS junctions forward-biased past 0.1 V, Ledare's rough estimate of
-a core PMOS's forward bias, which GF180MCU gives no figure of (SKY130's
-range), at 3.3 V too: the reset switches M9's and M10's drains by
-0.25 V, 2.51 of it, and M5 to M8's by 0.17 V, 1.70, and at 3.3 V by
-0.224 V, 2.24, and 0.156 V (a probe of the check's code at the pool's
-conditions below 3.5 V, in !341's review). On sky130A it finds 42, the
-worst the reset switches M9's and M10's drain junctions forward-biased
-0.36 V, 3.63 of SKY130's 0.1 V, then M5 to M8's, 0.12 V, 1.19, and M1's
-and M2's drain to body 2.31 V, 1.186 of 1.95 V.
-`known_violations` lists the five nodes that put them there on each PDK,
-each with a bound for each cause of its items, a forward bias or an
-overshoot (`_EXCURSIONS` in BUILD.bazel), two pairs of mirror images and
-the tail: the outputs `outp` and `outn`, kicked to 3.80 V and to
-−0.03 V, 2.07 V and −0.03 V, which put 8 items each over their figures on
-gf180mcuD and 9 each on sky130A, and there 4 more, the latch's gates to
-their drains, between the two, as far in the mirror-image activities that
-kick one or the other, which either covers (decisions/verification.md, "A
-finding keeps every node that may put it where it is worst, ..."); the
-input pair's drains, `M1.d` and `M10.d`, 3 each, kicked to 3.88 V and to
-−0.03 V, and 9 each, to 2.31 V and −0.03 V; and `tail`, 2 on each, to
-−0.04 V. They depend on the activities' ideal clock edges, 2 %
-of a period, as no use states what drives the clock, and a gate's edge
-adds items: driven by the buffer, the clock gives 31 and 50 (a probe;
-proposals/done/signoff.md, step 7), so the listing is no bound.
+Over the same activities, the voltage test finds 26 items beyond their
+figures on gf180mcuD and 50 on sky130A, every one beyond them at 1.1 of
+the supply alone, where nodes overshoot the rails: the worst the outputs
+kicked to 3.719 V, 1.02 of 3.63 V, and to 2.040 V, 1.05 of 1.95 V. No PMOS
+junction is forward-biased past 0.1 V, Ledare's rough estimate of a core
+PMOS's forward bias, which GF180MCU gives no figure of (SKY130's range):
+the worst are 0.089 V on gf180mcuD and 0.090 V on sky130A, where without
+the dummy switches the reset switches' drains reached 0.25 and 0.36 V (see
+"Dummy switches"). `known_violations` lists the five nodes that put them
+there on each PDK, each with a bound on its overshoots (`_EXCURSIONS` in
+BUILD.bazel), two pairs of mirror images and the tail: the outputs `outp`
+and `outn`, 6 items each on gf180mcuD and 11 each on sky130A, and 4 more,
+the latch's gates to their drains, between the two, as far in the
+mirror-image activities that kick one or the other, which either covers
+(decisions/verification.md, "A finding keeps every node that may put it
+where it is worst, ..."); the input pair's drains, `M1.d` and `M10.d`, 2
+each and 10 each, and 4 and 2 more that one of them shares with an output,
+kicked to −0.015 and −0.029 V; and `tail`, 2 on each, to −0.026 and
+−0.039 V (each layout's report, with gf180mcuD's internal dummies at twice
+M9's width). They depend on the activities' ideal clock edges, 2 % of a
+period, as no use states what drives the clock, and a gate's edge adds
+items: driven by the buffer, the clock gave 31 and 50 before the dummy
+switches (a probe; proposals/done/signoff.md, step 7), so the listing is
+no bound.
 
 ## Matching
 
@@ -1928,10 +2197,10 @@ The latch has a single finger each side of the axis, which mirroring
 turns to face the other way from its twin (finding 8): their sources are
 on opposite sides, and a finger each can't be interdigitated. The NMOS
 latch's runs of diffusion end at the row's ends and at the axis, where
-M3's nets and M4's differ; on gf180mcuD the PMOS latch's 2 µm fingers
-share no diffusion with the reset switches' 1 µm ones beside them
-(finding 4), and on sky130A they share it with the switches and across
-the axis, with a gate beside them on both sides.
+M3's nets and M4's differ; the PMOS latch's fingers share their drains'
+diffusion with the outputs' dummy switches, half the reset switches'
+width, stepped (see "Dummy switches"), which the check counts as their
+diffusion's end, alike on both sides of the axis.
 
 The test tells the pictures above apart as the spec can't
 (proposals/done/matching.md, "Pictures compared"): the pair interdigitated in
@@ -2210,7 +2479,9 @@ Distances between columns and pins are from centre to centre.
    each output has two drain regions with a gap between them, 1.32 µm² of
    junction rather than about 0.78 µm² in one region; with the junctions
    of one region instead, the worst decision would take 686 rather than
-   715 ps (4 %). *Decision:* diffusion sharing, which `mos.mos_row`
+   715 ps (4 %). Since the dummy switches, a mark (`~`) shares them
+   through the output's dummy switch between them, stepped (see "Dummy
+   switches"). *Decision:* diffusion sharing, which `mos.mos_row`
    (`ic/ledare/layout/mos.py`, outside the rows package) does only
    between neighbours of the same width; `planning._flips`, which turns
    each group to share as often as it can, counts a share only between

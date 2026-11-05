@@ -26,34 +26,18 @@ max_energy { joules: 1.8875e-12 }
 # layout that makes the cell a little larger passes.
 max_area { square_meters: 321.25e-12 }
 
-# The clock's wiring coupling into each output, alike for both, so that it
-# moves no offset (the clock is its own image) but kicks both outputs at
-# every edge, as the clock swings the supply against them in reset and as
-# they regenerate: a charge of this capacitance times the supply. A ceiling
-# on it, a regression limit as the double tail's coupling ceilings are and
-# not an allocation of a decision's time or energy, states that the picture
-# keeps the clock from the outputs (strongarm_layout.TECHNIQUES): halfway
-# between the layout's coupling and the picture's without the clock kept
-# from the outputs, at the gaps that the layout draws, rounded down to
-# 10 aF. Re-derived when the drawing changes, as the user asked on
-# 2026-10-31 (!308): after step 8c, from 531.3 and 559.4 aF, 540 aF (it
-# was 520 aF before, from 508.8 and 534.5 aF); and since !317, as every
-# first via1 on the metal of a matched device's net is enclosed by 0.12 um
-# of m1 and m2 on every side (Vn.3iii and Vn.4iii), the outputs' own among
-# them, and the clock's columns stand off the pair's gates
-# (strongarm_layout._CLOCK_COLUMNS), from 562.8 and 588.2 aF at the gaps
-# that the layout draws (100, 1410, 1200, 160, 875 and 160 nm, in 279.1 um^2
-# each), halfway 575.5 aF, so 570 aF; the coupling without the clock kept
-# from the outputs measured by a scratch probe that drew the layout with
-# TECHNIQUES left out and the gaps pinned, and extracted it, which the
-# repository doesn't reproduce. The outputs' first vias' pads make the
-# difference: with them left as the layers' own the layout couples 526.7 aF
-# at the jog's 1350 nm, and their latch gates' vias add 16.1 aF, the latch's
-# drains' 7.5 aF and the PMOS row's drains' 7.0 aF (README.md, "The metal
-# around the matched first vias"). The layout drawn, its jog's channel at
-# least 1200 nm as before (strongarm_layout.py), couples 562.8 aF, 7.2 aF
-# (1.3 %) within it, at least the 1.8 aF that it had before step 8c.
-max_clock_coupling { farads: 570e-18 }
+# How much later than clk clkb may be, at either edge: a quarter of a clock
+# edge, half a hundredth of the clock period, 25 ps of its 5 ns, which the
+# clock generator that makes both phases has to meet. clkb gates the dummy
+# switches (README.md, "Dummy switches"), which take back the charge that
+# the reset switches inject as clk turns them off: the later clkb, the less
+# of it they take as it comes. With clkb late at both edges, the internal
+# nodes' junctions are forward-biased on sky130A by 0.075 V at 0.5 % of a
+# period and 0.158 V at 1 %, against SKY130's 0.1 V; on gf180mcuD by 0.046 V
+# and 0.103 V, within the 7.4 mV to which the transient holds Ledare's
+# estimate of 0.1 V. The decisions stay correct with clkb a whole hundredth
+# late. An early clkb, ahead of clk, is neither allowed for nor tested.
+clkb_delay_period_fraction: 0.005
 
 # The decision threshold without mismatch or gradient, over process,
 # temperature and common mode: the whole resolved bracket within 1.5 mV of

@@ -4,21 +4,20 @@
 
 | Test | Expectation | gf180mcuD | gf180mcuD post-layout | sky130A | sky130A post-layout |
 |---|---|---|---|---|---|
-| area | area | 295.1 µm^2 (≤ 321.2 µm^2; pass, 1 condition) | 295.1 µm^2 (≤ 321.2 µm^2; pass, 1 condition) | 170.4 µm^2 (≤ 193.8 µm^2; pass, 1 condition) | 170.4 µm^2 (≤ 193.8 µm^2; pass, 1 condition) |
-| area | width | 15.38 µm (≤ 57.58 µm; pass, 1 condition) | 15.38 µm (≤ 57.58 µm; pass, 1 condition) | 11.3 µm (≤ 37.58 µm; pass, 1 condition) | 11.3 µm (≤ 37.58 µm; pass, 1 condition) |
-| coupling | outn_clock_coupling | 0 F (≤ 570 aF; pass, 1 condition) | 562.8 aF (≤ 570 aF; pass, 1 condition) | 0 F (≤ 670 aF; pass, 1 condition) | 654.6 aF (≤ 670 aF; pass, 1 condition) |
-| coupling | outp_clock_coupling | 0 F (≤ 570 aF; pass, 1 condition) | 562.8 aF (≤ 570 aF; pass, 1 condition) | 0 F (≤ 670 aF; pass, 1 condition) | 652.5 aF (≤ 670 aF; pass, 1 condition) |
+| area | area | 295.7 µm^2 (≤ 321.2 µm^2; pass, 1 condition) | 295.7 µm^2 (≤ 321.2 µm^2; pass, 1 condition) | 177.4 µm^2 (≤ 193.8 µm^2; pass, 1 condition) | 177.4 µm^2 (≤ 193.8 µm^2; pass, 1 condition) |
+| area | width | 15.38 µm (≤ 57.58 µm; pass, 1 condition) | 15.38 µm (≤ 57.58 µm; pass, 1 condition) | 11.34 µm (≤ 37.58 µm; pass, 1 condition) | 11.34 µm (≤ 37.58 µm; pass, 1 condition) |
 | decisions | correct_decisions | 1 (≥ 1; pass, 20 conditions) | 1 (≥ 1; pass, 20 conditions) | 1 (≥ 1; pass, 20 conditions) | 1 (≥ 1; pass, 20 conditions) |
-| decisions | decision_time | 525.9 ps (≤ 1.5 ns; pass, 20 conditions) | 691.6 ps (≤ 1.5 ns; pass, 20 conditions) | 255.5 ps (≤ 500 ps; pass, 20 conditions) | 374.8 ps (≤ 500 ps; pass, 20 conditions) |
-| decisions | energy | 832.6 fJ (≥ 54.45 fJ; pass, 20 conditions) | 1.021 pJ (≥ 54.45 fJ; pass, 20 conditions) | 207.3 fJ (≥ 16.2 fJ; pass, 20 conditions) | 262.8 fJ (≥ 16.2 fJ; pass, 20 conditions) |
-| decisions | energy_budget | 1.27 pJ (≤ 1.888 pJ; pass, 20 conditions) | 1.509 pJ (≤ 1.888 pJ; pass, 20 conditions) | 355.5 fJ (≤ 503.8 fJ; pass, 20 conditions) | 405.4 fJ (≤ 503.8 fJ; pass, 20 conditions) |
-| decisions | reset_level | 3.3 V (≥ 3.135 V; pass, 20 conditions) | 3.3 V (≥ 3.135 V; pass, 20 conditions) | 1.8 V (≥ 1.71 V; pass, 20 conditions) | 1.8 V (≥ 1.71 V; pass, 20 conditions) |
-| gradient | offset_per_current_factor_gradient | 9.945 µV/(%/mm) (≤ 3 mV/(%/mm); pass, 1 condition) | 10.35 µV/(%/mm) (≤ 3 mV/(%/mm); pass, 1 condition) | 1.74 µV/(%/mm) (≤ 3 mV/(%/mm); pass, 1 condition) | 2.12 µV/(%/mm) (≤ 3 mV/(%/mm); pass, 1 condition) |
-| gradient | offset_per_threshold_gradient | 6.402 µm (≤ 300 µm; pass, 1 condition) | 6.372 µm (≤ 300 µm; pass, 1 condition) | 4.727 µm (≤ 300 µm; pass, 1 condition) | 4.702 µm (≤ 300 µm; pass, 1 condition) |
-| offset | offset_3sigma | 17.06 mV, 95% bound 21.84 mV of 30 samples (≤ 30 mV; pass, 1 condition) | 17.62 mV, 95% bound 22.55 mV of 30 samples (≤ 30 mV; pass, 1 condition) | 12.38 mV, 95% bound 15.85 mV of 30 samples (≤ 30 mV; pass, 1 condition) | 12.28 mV, 95% bound 15.71 mV of 30 samples (≤ 30 mV; pass, 1 condition) |
-| offset | offset_mean | 406.8 µV, 95% bound 2.171 mV of 30 samples (≤ 5 mV; pass, 1 condition) | 542.4 µV, 95% bound 2.365 mV of 30 samples (≤ 5 mV; pass, 1 condition) | 949.2 µV, 95% bound 2.23 mV of 30 samples (≤ 5 mV; pass, 1 condition) | 881.4 µV, 95% bound 2.151 mV of 30 samples (≤ 5 mV; pass, 1 condition) |
-| systematic_offset | threshold_half_width | 12.5 µV (≤ 125 µV; pass, 30 conditions) | 12.5 µV (≤ 125 µV; pass, 30 conditions) | 25 µV (≤ 125 µV; pass, 30 conditions) | 75 µV (≤ 125 µV; pass, 30 conditions) |
-| systematic_offset | threshold_lower | -25 µV (≥ -1.5 mV; pass, 30 conditions) | 50 µV (≥ -1.5 mV; pass, 30 conditions) | -25 µV (≥ -1.5 mV; pass, 30 conditions) | -250 µV (≥ -1.5 mV; pass, 30 conditions) |
-| systematic_offset | threshold_upper | 25 µV (≤ 1.5 mV; pass, 30 conditions) | 275 µV (≤ 1.5 mV; pass, 30 conditions) | 25 µV (≤ 1.5 mV; pass, 30 conditions) | 50 µV (≤ 1.5 mV; pass, 30 conditions) |
+| decisions | decision_time | 586.3 ps (≤ 1.5 ns; pass, 20 conditions) | 776.3 ps (≤ 1.5 ns; pass, 20 conditions) | 282.1 ps (≤ 500 ps; pass, 20 conditions) | 425.2 ps (≤ 500 ps; pass, 20 conditions) |
+| decisions | energy | 960 fJ (≥ 54.45 fJ; pass, 20 conditions) | 1.203 pJ (≥ 54.45 fJ; pass, 20 conditions) | 236.5 fJ (≥ 16.2 fJ; pass, 20 conditions) | 308.3 fJ (≥ 16.2 fJ; pass, 20 conditions) |
+| decisions | energy_budget | 1.417 pJ (≤ 1.888 pJ; pass, 20 conditions) | 1.723 pJ (≤ 1.888 pJ; pass, 20 conditions) | 462.4 fJ (≤ 503.8 fJ; pass, 20 conditions) | 456.9 fJ (≤ 503.8 fJ; pass, 20 conditions) |
+| decisions | reset_level | 3.3 V (≥ 3.135 V; pass, 20 conditions) | 3.3 V (≥ 3.135 V; pass, 20 conditions) | 1.8 V (≥ 1.71 V; pass, 20 conditions) | 1.799 V (≥ 1.71 V; pass, 20 conditions) |
+| gradient | offset_per_current_factor_gradient | 15.67 µV/(%/mm) (≤ 3 mV/(%/mm); pass, 1 condition) | 14.26 µV/(%/mm) (≤ 3 mV/(%/mm); pass, 1 condition) | 2.763 µV/(%/mm) (≤ 3 mV/(%/mm); pass, 1 condition) | 2.683 µV/(%/mm) (≤ 3 mV/(%/mm); pass, 1 condition) |
+| gradient | offset_per_threshold_gradient | 6.514 µm (≤ 300 µm; pass, 1 condition) | 6.545 µm (≤ 300 µm; pass, 1 condition) | 4.739 µm (≤ 300 µm; pass, 1 condition) | 4.715 µm (≤ 300 µm; pass, 1 condition) |
+| late_clkb | correct_decisions_late_clkb | 1 (≥ 1; pass, 20 conditions) | 1 (≥ 1; pass, 20 conditions) | 1 (≥ 1; pass, 20 conditions) | 1 (≥ 1; pass, 20 conditions) |
+| offset | offset_3sigma | 17.37 mV, 95% bound 22.23 mV of 30 samples (≤ 30 mV; pass, 1 condition) | 18.5 mV, 95% bound 23.68 mV of 30 samples (≤ 30 mV; pass, 1 condition) | 12.48 mV, 95% bound 15.97 mV of 30 samples (≤ 30 mV; pass, 1 condition) | 12.89 mV, 95% bound 16.5 mV of 30 samples (≤ 30 mV; pass, 1 condition) |
+| offset | offset_mean | 745.8 µV, 95% bound 2.542 mV of 30 samples (≤ 5 mV; pass, 1 condition) | 678 µV, 95% bound 2.591 mV of 30 samples (≤ 5 mV; pass, 1 condition) | 881.4 µV, 95% bound 2.172 mV of 30 samples (≤ 5 mV; pass, 1 condition) | 949.2 µV, 95% bound 2.282 mV of 30 samples (≤ 5 mV; pass, 1 condition) |
+| systematic_offset | threshold_half_width | 12.5 µV (≤ 150 µV; pass, 30 conditions) | 12.5 µV (≤ 150 µV; pass, 30 conditions) | 25 µV (≤ 150 µV; pass, 30 conditions) | 112.5 µV (≤ 150 µV; pass, 30 conditions) |
+| systematic_offset | threshold_lower | -25 µV (≥ -1.5 mV; pass, 30 conditions) | 100 µV (≥ -1.5 mV; pass, 30 conditions) | -25 µV (≥ -1.5 mV; pass, 30 conditions) | -400 µV (≥ -1.5 mV; pass, 30 conditions) |
+| systematic_offset | threshold_upper | 25 µV (≤ 1.5 mV; pass, 30 conditions) | 550 µV (≤ 1.5 mV; pass, 30 conditions) | 25 µV (≤ 1.5 mV; pass, 30 conditions) | 75 µV (≤ 1.5 mV; pass, 30 conditions) |
 
 Each value is the worst case over the test's conditions: the evaluation with the smallest margin to its limit. A statistic of Monte Carlo samples gives its estimate and its one-sided confidence bound, which the limit is checked against.

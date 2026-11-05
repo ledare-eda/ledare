@@ -132,10 +132,11 @@ def dac_comparator_layout(p: DacComparatorParameters, layout: Layout) -> None:
             # column stands too near for them across it.
             layout.via("vss", x, y, rail.layer, pin.layer, cuts=2, along="y")
 
-    # The other pins are the blocks', where a parent joins them.
-    for port in ("clk", "outp", "outn"):
-        pin = comparator.pin(port)
-        _pin(layout, port, pin.rect, pin.layer)
+    # The other pins are the blocks', where a parent joins them: clkb's
+    # two, at the comparator's sides, as its own.
+    for port in ("clk", "clkb", "outp", "outn"):
+        for pin in comparator.pins(port):
+            _pin(layout, port, pin.rect, pin.layer)
     for array, side in ((left, "p"), (right, "n")):
         for port in ("top", *bottom_plates(p.dac.bits)):
             pin = array.pin(port)
