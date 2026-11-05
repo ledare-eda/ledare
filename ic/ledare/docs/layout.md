@@ -457,6 +457,11 @@ def rc_lowpass_layout(p: RcLowpassParameters, layout: Layout) -> None:
   shapes are 20 µm apart or merged (DE.4): capacitors closer together in a
   block need NDMY over both, and `side_by_side` keeps blocks with it that
   far apart.
+* On GF180MCU, each top plate carries MIM_L_MK, which marks the
+  capacitor's length for the foundry's LVS (MIMTM.12), and without which
+  the PDK's KLayout LVS deck sees no capacitor: a strip 0.1 µm deep inside
+  the plate along its edge at y = 0, across its width
+  (`CapacitorLayout.length_marker`). It turns and mirrors with the plate.
 
 See `ic/blocks/rc_lowpass`. The authored construction that
 `ic/blocks/voltage_divider`'s layout draws where its parameters choose it

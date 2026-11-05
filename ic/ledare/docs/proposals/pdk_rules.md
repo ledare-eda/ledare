@@ -15,7 +15,7 @@ fails on one that names none. Sorting the unchecked rows raised them from
 | PDK | Waiting entries here | Named steps: entries |
 |---|---:|---|
 | sky130A | 31 | G4 1; G15 1; G22 1; G27 26 |
-| gf180mcuD | 104 | G3 7; G4 5; G6 11; G7 2; G9 4; G10 2; G11 1; G12 3; G13 18; G15 5; G16 5; G17 3; G18 3; G21 9; G26 2; G27 12; G28 6; G29 3 |
+| gf180mcuD | 101 | G3 7; G4 5; G6 11; G7 2; G9 4; G10 2; G11 1; G12 3; G13 18; G15 5; G16 5; G17 3; G21 9; G26 2; G27 12; G28 6; G29 3 |
 
 Three sky130A and eleven gf180mcuD outcomes still say "Not yet" without
 naming a model-building step; estimates.md's decision 10 calls for a
@@ -913,7 +913,7 @@ The sources, as read:
 | HRES.11 | "Maximum current density of Poly2 resistor (mA/um)": 1 (10.3) | All | Has: a resistor's width and number of strips are its parameters | Has: `resistor_currents`, at the DC states. A transient's: No, the manual doesn't say whether its figure is an average, an RMS or a peak (decisions/verification.md, "The resistor current check") | Has: the pool's DC currents |
 | PRES.8 | "Maximum current density of Poly2 resistor (mA/um)": 1 (10.1), of the P+ poly resistor, which `poly_p` draws (ppolyf_u, estimates.md's step 6, !335) | All | Has: as HRES.11 | Has: `resistor_currents`, at the DC states. A transient's: No, as HRES.11 | Has: the pool's DC currents |
 | G.MIMTM | "There cannot be any sensitive matching analog circuitry underneath MIM" (guideline, 10.4.2, option B, gf180mcuD's) | Has: groups from moderate up (`NoMimAbove`) | Has: the block's placement; no rule of placement keeps a MIM off a group's gates, and the check finds one there | Has: the matching test's "no MIM above", on transistor and resistor groups. A capacitor group's: doesn't apply, its members being the MIMs that the guideline keeps circuitry from under | Has in part: the extraction gives the plates' coupling to the nets below; the guideline gives no other cause |
-| MIMTM.12 | "For MIM need to identify its' length and width, use MIM_L_MK to mark MIM capacitor's length"; drm_16: "Commented (not coded by default). Caught by LVS" (10.4.2) | All | G18: the descriptor's layout has no MIM_L_MK | Has: LVS, which compares each capacitor's size as Magic extracts it from its plates | Has: the MIM's model at its drawn size |
+| MIMTM.12 | "For MIM need to identify its' length and width, use MIM_L_MK to mark MIM capacitor's length"; drm_16: "Commented (not coded by default). Caught by LVS" (10.4.2) | All | Has: MIM_L_MK on every top plate, 0.1 µm deep along its edge at the start of its length, across its width, as the PDK's MIM generators draw it (G18; `length_marker`, passives.py) | Has: the package's own MIMTM.12, a top plate without a whole edge on MIM_L_MK; LVS, which compares each capacitor's size as Magic extracts it from its plates; and a test that the PDK's KLayout LVS deck extracts Ledare's MIM at its drawn area and perimeter, and none without the marker (foundry_lvs_test.py) | Has: the MIM's model at its drawn size |
 | LU.7 | "Maximize the number of contacts in the substrate and well taps", more than 3 % of the channel area (guideline, 14.3.1) | All | Has: tap rows, whose strips hold as many cuts as fit (decisions/rows.md). "Maximize": G17 | Has: `tap_contacts`, per region (decision 14) | No: latch-up, as the legend's |
 | LU.8 | "Butted substrate contact to source is always the best for latch-up immunity wherever possible" (guideline, 14.3.1) | G3 | G3: tap rows aren't butted to sources | G3 | No: latch-up, as the legend's |
 | LU.9 | "All Nwell taps shall be connected to respective most highest Potential" (guideline, 14.3.1) | All | Has: a PMOS's body on its port's net, as the schematic draws it | Has: `well_bias` (decision 6) | No: latch-up, as the legend's; a body's bias is simulated, as the circuit draws it |
@@ -1274,7 +1274,7 @@ MP.10's check, counted as Has:
 | Part | All | Has | Not possible | Not yet |
 |---|---|---|---|---|
 | Intent | 64 | 31 | 0 | 10 |
-| Technique | | 85 | 1 | 19 |
+| Technique | | 86 | 1 | 18 |
 | Check | | 70 | 1 | 34 |
 | Outcome | | 48 | 46 | 11 |
 
@@ -1330,7 +1330,7 @@ its report and sign-off line call the figure Ledare's
 | G15 | Antenna diodes: a diode class and its drawing (layout_coverage.md, "Diodes"), and a check that each diode is reverse-biased at the DC states and in the activities, as ANT.16 asks of a diode added for a ratio | Technique, check | 5.4 item 2; 8.0 notes; ANT.16's reverse bias; docs/rules/antenna.rst:EGAR condition line 54 |
 | G16 | Fill exclusion where needed: a block's statement of its fill-sensitive and critical areas, PMNDMY in gf180mcuD's layout, and a check that NDMY and PMNDMY cover a MIM's bottom plate and the stated areas alone, Ledare's, as the check reads the statement; the package's check of NDMY over a MIM's bottom plate (!360) stays the package's | Intent, technique, check | 7.7 note 2; DE.1; 13, the exclusion of fill |
 | G17 | More tap contacts than LU.7's 3 %: `tap(..., contact_rows=n)` (framework_feedback.md, "A tap row draws one row of contacts") | Technique | LU.7 |
-| G18 | MIM_L_MK on a MIM's length, for a foundry's LVS | Technique | MIMTM.12; 4.4's truth table, the MIM's row |
+| G18 | MIM_L_MK on a MIM's length, for a foundry's LVS: built (!413), on every top plate, 0.1 µm deep along its edge at the start of its length, across its width, as the PDK's MIM generators draw it; the package's own deck checks that each top plate has a whole edge on the marker, and a test that the PDK's KLayout LVS deck extracts the MIM as drawn with it and none without it (decisions/layout_library.md, "A MIM capacitor's top plate carries the PDK's length marker, ...") | Technique built | MIMTM.12; 4.4's truth table, the MIM's row |
 | G19 | As [Decisions](#decisions), 8 decided of hot carriers: a check of a block's MOSFETs wired as capacitors, each with its drain and source on one net and its gate on another, their gate area together, the block's and its placed blocks', against Ledare's rough estimate on both PDKs, 10000 µm², from a gate oxide's defect density of 0.1 a cm² (Bearda's thesis, 2001) at a yield loss of 1e-5, Ledare's (`mos_capacitor_area`). The total, as devices in parallel cost the same yield; neither PDK bounds it: GF180MCU's MOS capacitors have a least size alone, DF.1c's 1 µm, its maximum COMP width (DF.2b) exempts capacitors that MOS_CAP_MK marks, which Ledare doesn't draw, and bounds a width alone, MIMTM.8b's single MIM and the MOSFETs' model bins (G27) bound one device, the antenna rules bound ratios that a larger gate eases, and 14.1.4.2 names TDDB lifetime without data that would scale it with area | Check built | 5.3 item 5 |
 | G20 | gf180mcuD's contact coverage, an estimate of Ledare's in estimates.md's form, on the loading of a check's estimates that its step 3 built (!337): the widest stretch of a source or drain along its gate that no contact reaches, at a figure from CO.2a's contact space, DMF.4's own form, measured first against the rows ([Decisions](#decisions), 7). Built at 0.305 µm, what a centred column at CO.2a's space leaves past its end, CO.4's 0.07 µm and half of CO.1's and CO.2a's 0.47 µm: every source and drain of the 29 gf180mcuD layouts within 0.29 µm. DFM.10 in part: comparing where matched devices' contacts stand is G9's | Check built | DMF.4; DFM.10 |
 | G21 | As [Decisions](#decisions), 8 decided: rough figures of Ledare's for 14.1.4.1's guidelines on hot carriers, held by the voltage check from its pool: a device at the least channel length that the activities give both a drain current and a \|V_DS\| above a fraction of its class's maximum (a); the same of the devices that a block states (b); and an NMOS at the least length whose drain current reverses (e) | Intent, check | 14.1.4.1 a, b and e |
@@ -1375,12 +1375,12 @@ Ledare's holds already, which now name it.
 
 Seven sky130A rows and 28 gf180mcuD rows are still answered
 `unchecked` in the index, with their reasons. The indices also have
-27 sky130A and 40 gf180mcuD `not_yet` answers. Two of the rows
+27 sky130A and 38 gf180mcuD `not_yet` answers. Two of the rows
 below add to the outcomes that say "Not yet" without a step,
 DMF.4's and DFM.10's, under the ledger's prose keys, as the
 inventory's rows of the same rules do.
 
-**A step here**, 28 sky130A rows and 46 gf180mcuD rows:
+**A step here**, 28 sky130A rows and 44 gf180mcuD rows:
 
 - **G27**, new, 28 and 6: sky130A's extraction rules,
   `docs/rules/rcx/resistance-rules.csv`'s records 2, 5 to 10, 12, 13, 17
@@ -1407,7 +1407,7 @@ inventory's rows of the same rules do.
   a limit, and which the sign-off's Guidelines part rates Unchecked where
   it states none. It is new because no step rates what a block's spec
   states of a guideline.
-- **Steps that the inventory had**, 36 gf180mcuD rows, most of them rules
+- **Steps that the inventory had**, 34 gf180mcuD rows, most of them rules
   that the inventory answers in four parts already, under another of the
   ledger's keys (drm_16's, or a prose line's), whose rows now say the
   same: G2, 5.3 item 4 (2); G3, LU.8 and 14.3.4 item 3 (5); G4, 5.4 item 3
@@ -1417,10 +1417,12 @@ inventory's rows of the same rules do.
   14.1.4.1 c (2); G13, 5.3 item 6's long parallel runs (2), with G13's
   spaces and a Guidelines check of its own; G15, 5.4 item 2 and ANT.16's
   reverse bias (3), which G15 now checks with its diodes; G16, DE.1 (2);
-  G18, MIMTM.12 and the truth table's MIM, which asks for MIM_L_MK (2);
-  G21, 14.1.4.1 a, b and e (3).
+  G21, 14.1.4.1 a, b and e (3). G18's two rows, MIMTM.12 and the truth
+  table's MIM, which asks for MIM_L_MK, moved when it was built: the
+  package's own deck holds MIMTM.12 in full, and the MIM's row is
+  `drc`'s, below.
 
-**Held already**, 10 sky130A rows and 44 gf180mcuD rows, each now naming
+**Held already**, 10 sky130A rows and 45 gf180mcuD rows, each now naming
 its check (`has_check`), or, for guidance, with its four parts:
 
 - `voltages`: sky130A's hv.rst failure points of high-voltage devices
@@ -1444,7 +1446,11 @@ its check (`has_check`), or, for guidance, with its four parts:
 - `matching`: 5.4 item 5 (`drm_05_4.rst:12`) and 10.6's consultation of
   the designer (`drm_10_6.rst:67`), which the matched groups state;
 - `drc`: 5.3 item 10's labels and 5.4 item 1's resistor rules
-  (`drm_05_3.rst:24`, `drm_05_4.rst:4`), the first's guidance too;
+  (`drm_05_3.rst:24`, `drm_05_4.rst:4`), the first's guidance too; and,
+  since G18, the truth table's MIM
+  (`08_Topological_Truth_Table15.csv:59`), whose FuseTop the PDK's
+  MIMTM.7 holds to CAP_MK and the package's own MIMTM.12 to MIM_L_MK,
+  the fuse marks that it bars being none that the descriptor draws;
 - `antenna`: 8.0's two repairs (`drm_08.rst:15`, `:17`), which serve the
   antenna rules;
 - `redundant_cuts`: 5.3 item 8 (`drm_05_3.rst:20`);

@@ -24,6 +24,7 @@ DUALGATE = 55
 SAB = 49
 FUSETOP = 75
 CAP_MK = (117, 5)
+MIM_L_MK = (117, 10)
 
 
 def geometry(path: Path, kind: str, bad: bool) -> None:
@@ -161,6 +162,13 @@ def _box(
     datatype: int = 0,
 ) -> None:
     cell.add(gdstk.rectangle((x0, y0), (x1, y1), layer=layer, datatype=datatype))
+
+
+def _plate(cell: gdstk.Cell, x0: float, y0: float, x1: float, y1: float) -> None:
+    """A MIM top plate with MIM_L_MK along its bottom edge, as the PDK's
+    generator draws it, so that MIMTM.12 holds."""
+    _box(cell, FUSETOP, x0, y0, x1, y1)
+    _box(cell, MIM_L_MK[0], x0, y0, x1, y0 + 0.1, MIM_L_MK[1])
 
 
 def _ncomp_context(cell: gdstk.Cell, rect: tuple[float, float, float, float]) -> None:
@@ -448,13 +456,13 @@ def mim(path: Path, kind: str, bad: bool) -> None:
     cell = library.new_cell("fixture")
     if kind == "space":
         gap = 0.595 if bad else 0.6
-        _box(cell, FUSETOP, 0, 0, 5, 5)
-        _box(cell, FUSETOP, 5 + gap, 0, 10 + gap, 5)
+        _plate(cell, 0, 0, 5, 5)
+        _plate(cell, 5 + gap, 0, 10 + gap, 5)
         _box(cell, CAP_MK[0], -0.5, -0.5, 10.5 + gap, 5.5, CAP_MK[1])
         _box(cell, METALS[4], -1, -1, 11 + gap, 6)
     elif kind == "via_space":
         gap = 0.495 if bad else 0.5
-        _box(cell, FUSETOP, 0, 0, 5, 5)
+        _plate(cell, 0, 0, 5, 5)
         _box(cell, CAP_MK[0], -0.5, -0.5, 5.5, 5.5, CAP_MK[1])
         _box(cell, METALS[4], -1, -1, 6, 6)
         _box(cell, TOP_METAL, -1, -1, 6, 6)
@@ -462,38 +470,38 @@ def mim(path: Path, kind: str, bad: bool) -> None:
         _box(cell, VIAS[4], 1.26 + gap, 1, 1.52 + gap, 1.26)
     elif kind == "top_to_bottom_via":
         gap = 0.395 if bad else 0.4
-        _box(cell, FUSETOP, 0, 0, 5, 5)
+        _plate(cell, 0, 0, 5, 5)
         _box(cell, CAP_MK[0], -0.5, -0.5, 5.5, 5.5, CAP_MK[1])
         _box(cell, METALS[4], -1, -1, 7, 6)
         _box(cell, TOP_METAL, 5, 1, 7, 3)
         _box(cell, VIAS[4], 5 + gap, 1.5, 5.26 + gap, 1.76)
     elif kind == "bottom_overlap":
         overlap = 0.595 if bad else 0.6
-        _box(cell, FUSETOP, 0, 0, 5, 5)
+        _plate(cell, 0, 0, 5, 5)
         _box(cell, CAP_MK[0], -0.5, -0.5, 5.5, 5.5, CAP_MK[1])
         _box(cell, METALS[4], -overlap, -1, 6, 6)
     elif kind == "top_via_overlap":
         overlap = 0.395 if bad else 0.4
-        _box(cell, FUSETOP, 0, 0, 5, 5)
+        _plate(cell, 0, 0, 5, 5)
         _box(cell, CAP_MK[0], -0.5, -0.5, 5.5, 5.5, CAP_MK[1])
         _box(cell, METALS[4], -1, -1, 6, 6)
         _box(cell, TOP_METAL, -1, -1, 6, 6)
         _box(cell, VIAS[4], overlap, 1, overlap + 0.26, 1.26)
     elif kind == "bottom_via_overlap":
         overlap = 0.395 if bad else 0.4
-        _box(cell, FUSETOP, 0, 0, 5, 5)
+        _plate(cell, 0, 0, 5, 5)
         _box(cell, CAP_MK[0], -0.5, -0.5, 5.5, 5.5, CAP_MK[1])
         _box(cell, METALS[4], -1, -1, 5.66 + overlap, 6)
         _box(cell, TOP_METAL, 5, 1, 7, 3)
         _box(cell, VIAS[4], 5.4, 1.5, 5.66, 1.76)
     elif kind == "bottom_to_routing":
         gap = 1.195 if bad else 1.2
-        _box(cell, FUSETOP, 0, 0, 5, 5)
+        _plate(cell, 0, 0, 5, 5)
         _box(cell, CAP_MK[0], -0.5, -0.5, 5.5, 5.5, CAP_MK[1])
         _box(cell, METALS[4], -1, -1, 6, 6)
         _box(cell, METALS[4], 6 + gap, 1, 7 + gap, 2)
     elif kind == "lower_via_under_top":
-        _box(cell, FUSETOP, 0, 0, 5, 5)
+        _plate(cell, 0, 0, 5, 5)
         _box(cell, CAP_MK[0], -0.5, -0.5, 5.5, 5.5, CAP_MK[1])
         _box(cell, METALS[4], -1, -1, 6, 6)
         if bad:
@@ -502,7 +510,7 @@ def mim(path: Path, kind: str, bad: bool) -> None:
     elif kind == "shared_bottom_area":
         height = 50.005 if bad else 50
         for x in (0, 101):
-            _box(cell, FUSETOP, x, 0, x + 100, height)
+            _plate(cell, x, 0, x + 100, height)
         _box(cell, CAP_MK[0], -0.5, -0.5, 201.5, height + 0.5, CAP_MK[1])
         _box(cell, METALS[4], -1, -1, 202, height + 1)
         _box(cell, 111, -2, -2, 203, height + 2, 5)
@@ -514,7 +522,7 @@ def mim(path: Path, kind: str, bad: bool) -> None:
             side = 100.005 if bad else 100
         elif kind != "mark":
             raise ValueError(kind)
-        _box(cell, FUSETOP, 0, 0, side, 5 if kind != "max_area" else 100)
+        _plate(cell, 0, 0, side, 5 if kind != "max_area" else 100)
         _box(cell, METALS[4], -1, -1, side + 1, 6 if kind != "max_area" else 101)
         margin = 0.005 if kind == "mark" and bad else -0.5
         _box(

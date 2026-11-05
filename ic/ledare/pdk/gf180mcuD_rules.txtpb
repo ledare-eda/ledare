@@ -293,11 +293,14 @@ rules {
   parts {
     intent { answer: "All" }
     technique {
-      answer: "G18: the descriptor\'s layout has no MIM_L_MK"
-      later_steps: "G18"
+      answer: "Has: MIM_L_MK on every top plate that Ledare draws, a multiplier\'s and a unit\'s, 0.1 um deep inside it along its edge at the start of its length (y = 0), across its width, as the PDK\'s MIM generators draw it (`CapacitorLayout.length_marker`, passives.py)"
+      refs { file: "ic/ledare/layout/passives.py" }
     }
     check {
-      answer: "Has: LVS, which compares each capacitor\'s size as Magic extracts it from its plates"
+      answer: "Has: the package\'s own deck\'s MIMTM.12, a top plate without a whole edge on MIM_L_MK (`drc`); LVS, which compares each capacitor\'s size as Magic extracts it from its plates, Magic reading no MIM_L_MK; and a test that the PDK\'s KLayout LVS deck extracts a capacitor that Ledare draws at its drawn area and perimeter, and none without the marker"
+      refs { ledger_key: "35_MIM2_88.csv:14:MIMTM.12" }
+      refs { check: "drc" }
+      refs { file: "ic/ledare/layout/foundry_lvs_test.py" }
     }
     outcome { answer: "Has: the MIM\'s model at its drawn size" }
   }
@@ -3217,15 +3220,6 @@ rules {
   }
 }
 
-rules {
-  id: "MIMTM.12"
-  source: "35_MIM2_88.csv:14:MIMTM.12"
-  ledger_case {
-    key: "35_MIM2_88.csv:14:MIMTM.12"
-    name: "connectivity"
-    not_yet: "G18"
-  }
-}
 rules {
   id: "Guideline"
   source: "35_MIM2_88.csv:15:G.MIMTM"
@@ -8488,7 +8482,7 @@ rules {
   ledger_case {
     key: "08_Topological_Truth_Table15.csv:59:prose"
     name: "unchecked_geometry"
-    not_yet: "G18"
+    has_check: "drc"
   }
 }
 rules {
@@ -10550,20 +10544,6 @@ rules {
       absent {
         reason: "The descriptor cannot draw every feature this case needs."
         classes: "gf180mcu_fd_pr__npolyf_u"
-      }
-    }
-  }
-}
-rules {
-  id: "MIMTM.12"
-  source: "70_not_coded_rules_187.csv:21:MIMTM.12"
-  ledger_case {
-    key: "70_not_coded_rules_187.csv:21:MIMTM.12"
-    name: "connectivity"
-    whole {
-      absent {
-        reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "MIM_L_MK" gds_layer: 117 gds_datatype: 10 }
       }
     }
   }

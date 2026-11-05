@@ -9,7 +9,8 @@
 * `capacitor`: a MIM capacitor's top plate over its bottom plate, both
   reached from the metal above the bottom plate, where its terminals are: a
   over the top plate, b over cuts to the bottom plate beside it. The PDK's
-  fill exclusion, if it has one, covers the bottom plate.
+  fill exclusion, if it has one, covers the bottom plate, and its length
+  marker, if it has one, each top plate's edge at the start of its length.
 * `capacitor_unit`: one of a capacitor's multipliers on a bottom plate of
   its own, for arrays that place their units one by one.
 
@@ -333,6 +334,7 @@ def _capacitor(
             shapes.append(
                 Shape(marker.layer, plate.grown(marker.sides_nm, marker.ends_nm))
             )
+        shapes += _length_marker(rules, plate)
     # One pad over all the top plates, which joins them.
     pad = Shape(top, Rect.bounding(pads), device.a)
     shapes.append(pad)
@@ -398,12 +400,28 @@ def capacitor_unit(tech: Tech, name: str, device: circuit_pb2.PdkCapacitor) -> D
     shapes = [Shape(rules.plate, plate, device.a), *cuts, pad, bottom]
     for marker in rules.markers:
         shapes.append(Shape(marker.layer, plate.grown(marker.sides_nm, marker.ends_nm)))
+    shapes += _length_marker(rules, plate)
     return Drawing(
         shapes,
         [Terminal(name, "a", pad), Terminal(name, "b", bottom)],
         turnable=device.width_nm == device.length_nm,
         clearance=rules.space_nm,
     )
+
+
+def _length_marker(rules: pdk_pb2.CapacitorLayout, plate: Rect) -> list[Shape]:
+    """The marker that names top plate `plate`'s length to a foundry's
+    LVS, if the PDK has one: a strip inside it along its edge at the start
+    of its length, across its width (`LengthMarker` in pdk.proto)."""
+    if not rules.HasField("length_marker"):
+        return []
+    marker = rules.length_marker
+    return [
+        Shape(
+            marker.layer,
+            Rect(plate.x0, plate.y0, plate.x1, plate.y0 + marker.depth_nm),
+        )
+    ]
 
 
 def matched_heads(tech: Tech, drawing: Drawing, *, least: bool = False) -> Drawing:

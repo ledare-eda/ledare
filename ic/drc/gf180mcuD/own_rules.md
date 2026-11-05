@@ -191,6 +191,29 @@ exclusions should be drawn only when necessary. The MIM section
 requires FuseTop and CAP_MK for the device, which the PDK already
 checks. No G16 MIM rule was added.
 
+## MIMTM.12: the length marker
+
+The manual asks for MIM_L_MK "to mark MIM capacitor's length" and gives
+no figure; drm_16 says that LVS catches it, and the PDK deck codes no
+MIMTM.12 (`mim_b.rb:151`: "Rule MIMTM.12 is not a DRC check"). The
+option-B figure (`images/MIM2.png`) draws the marker along one whole
+FuseTop edge, and both PDK MIM generators draw it 0.1 um deep inside
+FuseTop along its edge at y = 0 (`draw_cap_mim.py`). The PDK's LVS
+takes FuseTop for a capacitor only where it interacts with CAP_MK and
+MIM_L_MK, less the area that EFUSE_MK and PLFUSE cover
+(`mimcap_derivations.lvs:27-28`). The own deck takes that area out
+too, and reports each part of FuseTop that remains, a top plate, with
+no edge wholly on MIM_L_MK's edges. A fuse mark that touches a plate
+exempts none of it; one over part of it leaves the rest held, which is
+stricter than the LVS: it also takes a plate whose only marker is under
+the covered part. The deck holds no depth, as the manual gives none,
+and accepts a marker inside, outside, past the edge's ends or over the
+whole plate. Which side is the length needs the circuit.
+`test_mimtm12` meets the rule with those four and with the generators'
+strip turned and mirrored, and breaks it with no marker, one 5 nm short
+of the edge's end, one 5 nm off the edge and one across the middle; it
+puts each fuse mark over a plate, touching it and over half of it.
+
 ## Physical libraries
 
 The pinned `gf180mcu_fd_pr` archive has 11 GDS physical tops. The

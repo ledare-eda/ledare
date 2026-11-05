@@ -185,7 +185,12 @@ that its files are in each of their sandboxes and runfiles trees, and the
 checks' planning and reports the descriptor alone
 (netlists_and_simulation.md, "A spec check's simulations and reports are
 rules ..."); a test that reads the PDK's own models depends on
-`<pdk>_model_sources`. `//ic/ledare/layout:verification_pdk_files_test`
+`<pdk>_model_sources`, and one that runs the PDK's KLayout LVS deck on
+what Ledare draws, `<pdk>_klayout_lvs` (gf180mcuD's alone), with bash
+alone on its PATH: its logger is patched to take its memory figure from
+KLayout, as the DRC deck does, not from the host's `pmap`
+(tools/pdk/gf180mcu_klayout_lvs.patch).
+`//ic/ledare/layout:verification_pdk_files_test`
 holds that DRC's, LVS's and the extraction's programs carry nothing else
 of a PDK's tree, nor a copy of the models, and each block's
 `name_check_imports_test` that the programs of its checks carry no PDK

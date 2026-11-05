@@ -1834,6 +1834,35 @@ py_test(
     ]
 ]
 
+# GF180MCU's own LVS deck, KLayout's, on a MIM capacitor that Ledare draws,
+# with MIM_L_MK and without it (MIMTM.12). Small: its two runs of the deck
+# on one capacitor took 2 s.
+py_test(
+    name = "foundry_lvs_test",
+    size = "small",
+    srcs = ["foundry_lvs_test.py"],
+    args = [
+        "$(rlocationpath //tools/klayout:strmrun)",
+        "$(rlocationpath @gf180mcu//:PDK_ROOT)",
+    ],
+    data = [
+        "//tools/klayout:strmrun",
+        "@gf180mcu//:PDK_ROOT",
+    ],
+    deps = [
+        ":cells",
+        ":gds",
+        ":layout",
+        "//ic/ledare:units",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:gf180mcuD_klayout_lvs",
+        "//ic/ledare/schematic",
+        "@pypi//gdstk",
+        "@rules_python//python/runfiles",
+    ],
+)
+
 proto_library(
     name = "calibration_proto",
     srcs = ["calibration.proto"],

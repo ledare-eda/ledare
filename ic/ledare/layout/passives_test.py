@@ -268,6 +268,39 @@ class CapacitorTest(unittest.TestCase):
                 self.assertEqual(drawing.clearance, rules.space_nm)
                 self.assertEqual(connectivity.check(drawing.shapes, tech), [])
 
+    def test_each_top_plate_marks_its_length(self) -> None:
+        """Where the PDK has a length marker (GF180MCU's MIM_L_MK), each
+        top plate, a multiplier's and a unit's, carries one inside it,
+        along its edge at the start of its length (y = 0) and across its
+        width, the plates mirrored with their contacts on the left too."""
+        marked = set()
+        for name in _PDKS:
+            pdk = pdk_lib.load(name)
+            tech = Tech(pdk)
+            rules = tech.rules.capacitors[0]
+            if not rules.HasField("length_marker"):
+                continue
+            marker = rules.length_marker
+            device = _capacitor(pdk, 10, 8, multiplier=3)
+            for kind, drawing in (
+                ("right", passives.capacitor(tech, "C", device)),
+                ("left", passives.capacitor(tech, "C", device, "left")),
+                ("unit", passives.capacitor_unit(tech, "C", device)),
+            ):
+                with self.subTest(pdk=name, kind=kind):
+                    plates = sorted(_layers(drawing, rules.plate))
+                    self.assertEqual(len(plates), 1 if kind == "unit" else 3)
+                    self.assertEqual(
+                        sorted(_layers(drawing, marker.layer)),
+                        [
+                            Rect(p.x0, p.y0, p.x1, p.y0 + marker.depth_nm)
+                            for p in plates
+                        ],
+                    )
+                    self.assertEqual(connectivity.check(drawing.shapes, tech), [])
+            marked.add(name)
+        self.assertIn("gf180mcuD", marked)
+
 
 def _rc(pdk: pdk_lib.Pdk) -> Block:
     netlist = Netlist()
@@ -333,6 +366,52 @@ class LayoutTest(unittest.TestCase):
         c.orient(180, mirror=True)
         with self.assertRaisesRegex(LayoutError, "swap its width and length"):
             c.orient(90)
+
+    def test_a_turned_or_mirrored_capacitor_marks_its_length(self) -> None:
+        """The length marker turns with its top plate, onto the edge where
+        the turned plate's length starts: a half turn takes it from the
+        bottom edge to the top one, a mirror about the x axis with it back,
+        and a quarter turn of a square plate to its right edge."""
+        marker = self.layout.tech.rules.capacitors[0].length_marker
+        depth = marker.depth_nm
+        netlist = Netlist()
+        square = self.pdk.capacitor_class("mim").capacitor(w=units.um(6), l=units.um(6))
+        netlist.add("C", square, a="top", b="bottom")
+        block = netlist.build("square", [inout("top"), inout("bottom")])
+
+        def bottom(p: Rect) -> Rect:
+            return Rect(p.x0, p.y0, p.x1, p.y0 + depth)
+
+        def top(p: Rect) -> Rect:
+            return Rect(p.x0, p.y1 - depth, p.x1, p.y1)
+
+        def right(p: Rect) -> Rect:
+            return Rect(p.x1 - depth, p.y0, p.x1, p.y1)
+
+        def left(p: Rect) -> Rect:
+            return Rect(p.x0, p.y0, p.x0 + depth, p.y1)
+
+        for rotation, mirror, edge in (
+            (0, True, top),
+            (180, False, top),
+            (180, True, bottom),
+            (90, False, right),
+            (90, True, left),
+            (270, False, left),
+        ):
+            # Only a square plate turns by a quarter.
+            for kind in ("square",) if rotation % 180 else ("square", "rectangle"):
+                with self.subTest(rotation=rotation, mirror=mirror, kind=kind):
+                    layout = Layout(
+                        block if kind == "square" else _rc(self.pdk), self.pdk
+                    )
+                    c = layout.capacitor("C").move(3000, 7000)
+                    c.orient(rotation, mirror)
+                    (plate,) = [s.rect for s in c.shapes if s.layer == "capm"]
+                    self.assertEqual(
+                        [s.rect for s in c.shapes if s.layer == marker.layer],
+                        [edge(plate)],
+                    )
 
     def test_units_count_as_multipliers(self) -> None:
         netlist = Netlist()

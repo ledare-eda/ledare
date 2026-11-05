@@ -74,6 +74,8 @@ class UpstreamBugsTest(unittest.TestCase):
                     self.assertFalse(bug.upstream_url)
         workaround = next(b for b in bugs.bugs if b.id == "gf180-no-qt-version")
         self.assertEqual(workaround.workaround, "tools/pdk/gf180mcu_klayout_drc.patch")
+        logger = next(b for b in bugs.bugs if b.id == "gf180-lvs-host-pmap")
+        self.assertEqual(logger.workaround, "tools/pdk/gf180mcu_klayout_lvs.patch")
         self.assertNotIn("gf180-nplus-region", ids)
         by_id = {bug.id: bug for bug in bugs.bugs}
         for id, outputs in {

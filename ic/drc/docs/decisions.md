@@ -20,6 +20,9 @@ The repository's patches remain part of those pins:
 
 - `tools/pdk/gf180mcu_klayout_drc.patch` guards the version query
   without Qt and changes no rule.
+- `tools/pdk/gf180mcu_klayout_lvs.patch` takes the LVS deck's logged
+  memory figure from KLayout, not from the host's `pmap`, and changes
+  only a log line.
 - `tools/magic/mask_hints_of_the_top_cell.patch` preserves a top
   cell's mask hints when copying its paint for hierarchical checks.
 

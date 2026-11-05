@@ -308,6 +308,9 @@ ciel_pdk(
     },
     commit = "1e3554706ddbb2529193bdabbc7128296f3cb44a",
     family = "gf180mcu",
-    patches = ["//tools/pdk:gf180mcu_klayout_drc.patch"],
+    patches = [
+        "//tools/pdk:gf180mcu_klayout_drc.patch",
+        "//tools/pdk:gf180mcu_klayout_lvs.patch",
+    ],
     variants = ["gf180mcuD"],
 )
