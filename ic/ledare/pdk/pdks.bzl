@@ -18,3 +18,11 @@ PDKS = [
     "gf180mcuD",
     "sky130A",
 ]
+
+# The repository of each PDK's files (tools/pdk/ciel.bzl), whose `<pdk>`
+# filegroup is its tree but KLayout's technology files: for the tests that
+# hold that a program carries none of them.
+REPOSITORIES = {
+    "gf180mcuD": "gf180mcu",
+    "sky130A": "sky130",
+}

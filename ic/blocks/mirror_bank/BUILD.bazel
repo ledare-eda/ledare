@@ -51,7 +51,6 @@ ledare_block(
     srcs = [
         "mirror_bank.py",
         "mirror_bank_bench.py",
-        "mirror_bank_layout.py",
         "mirror_bank_spec.py",
     ],
     generator = "mirror_bank:mirror_bank",
@@ -71,6 +70,8 @@ ledare_block(
         for pdk in _PARAMETERS_FILES
     },
     layout = "mirror_bank_layout:mirror_bank_layout",
+    layout_deps = ["//ic/ledare/layout/routing/pictures"],
+    layout_srcs = ["mirror_bank_layout.py"],
     parameters_files = _PARAMETERS_FILES,
     requirements_files = {
         "gf180mcuD": "requirements/gf180mcuD.txtpb",
@@ -80,7 +81,6 @@ ledare_block(
     deps = [
         ":mirror_bank_py_pb2",
         "//ic/blocks:process",
-        "//ic/ledare/layout/routing/pictures",
     ],
 )
 
@@ -121,8 +121,8 @@ py_test(
         "//ic/ledare/layout",
         "//ic/ledare/layout:fingers",
         "//ic/ledare/layout/routing/pictures",
-        "//ic/ledare/pdk:gf180mcuD",
-        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
     ],
 )
 

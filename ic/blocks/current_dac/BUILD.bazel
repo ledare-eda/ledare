@@ -152,7 +152,6 @@ ledare_block(
     srcs = [
         "current_dac.py",
         "current_dac_bench.py",
-        "current_dac_layout.py",
         "current_dac_spec.py",
     ],
     generator = "current_dac:current_dac",
@@ -168,6 +167,8 @@ ledare_block(
         "sky130A": _SOURCE_MISMATCHES,
     },
     layout = "current_dac_layout:current_dac_layout",
+    layout_deps = ["//ic/ledare/layout/routing/pictures"],
+    layout_srcs = ["current_dac_layout.py"],
     parameters_files = _PARAMETERS_FILES,
     requirements_files = {
         "gf180mcuD": "requirements/gf180mcuD.txtpb",
@@ -177,7 +178,6 @@ ledare_block(
     deps = [
         ":current_dac_py_pb2",
         "//ic/blocks:process",
-        "//ic/ledare/layout/routing/pictures",
     ],
 )
 

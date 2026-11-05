@@ -14,8 +14,9 @@ visibility(["//ic/ledare/..."])
 # layout generator and the tools that build its parameters and
 # requirements, which import `name_code`, as `name` depends on them. The
 # binaries that plan the spec's and the symmetry test's simulations aren't
-# among them: each depends on the block's `name`, its target rather than
-# its sources, and is testonly, and the check's pool takes it as its runner
+# among them: each depends on the block's `name_schematic`, its code
+# without its layout's, a target rather than its sources, and is testonly,
+# and the check's pool takes it as its runner
 # (`spec_simulations` and `symmetry_simulations` in
 # ic/ledare/spec/simulation.bzl; decisions/blocks.md).
 #

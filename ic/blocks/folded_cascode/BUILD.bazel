@@ -115,7 +115,6 @@ ledare_block(
     srcs = [
         "folded_cascode.py",
         "folded_cascode_bench.py",
-        "folded_cascode_layout.py",
         "folded_cascode_spec.py",
     ],
     generator = "folded_cascode:folded_cascode",
@@ -150,6 +149,8 @@ ledare_block(
         },
     }},
     layout = "folded_cascode_layout:folded_cascode_layout",
+    layout_deps = ["//ic/ledare/layout/routing/pictures"],
+    layout_srcs = ["folded_cascode_layout.py"],
     parameters_files = _PARAMETERS_FILES,
     # What the SAR ADC states about the switched-capacitor stage in front
     # of it, whose amplifier this is (ic/blocks/cdac/requirements/sar_adc.bzl):
@@ -180,7 +181,6 @@ ledare_block(
         ":folded_cascode_py_pb2",
         "//ic/blocks:process",
         "//ic/blocks:switched_capacitor",
-        "//ic/ledare/layout/routing/pictures",
     ],
 )
 
@@ -207,6 +207,6 @@ py_test(
         "//ic/ledare/layout",
         "//ic/ledare/layout/routing/pictures",
         "//ic/ledare/pdk",
-        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
     ],
 )

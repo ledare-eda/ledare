@@ -29,8 +29,8 @@ import numpy.typing as npt
 
 from ic.ledare import requirements as requirements_lib
 from ic.ledare.layout import operating_point
+from ic.ledare.layout.electromigration.at import At
 from ic.ledare.layout.electromigration.entering import (
-    At,
     Currents,
     Measured,
     Waveforms,

@@ -17,7 +17,8 @@ from ic.ledare import units, units_pb2
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import names, verification_pb2
 from ic.ledare.layout.cell import Cell, Nets
-from ic.ledare.layout.electromigration.entering import At, Entering, Waveforms, inlets
+from ic.ledare.layout.electromigration.at import At
+from ic.ledare.layout.electromigration.entering import Entering, Waveforms, inlets
 from ic.ledare.layout.electromigration.figures import over_period
 from ic.ledare.layout.electromigration.measure import (
     Units,

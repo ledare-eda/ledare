@@ -8,11 +8,13 @@ as an item there, "vdd: m3" (`item`), and an entry that no longer falls
 short or names nothing (`known_problems`, `Known`, `known_wires`, by the
 check's key, `CHECK`; ic/ledare/listing.py); the wires in a child's cell
 whose child's own target lists them too, marked for a reader
-(`mark_inner`); the report for people (`summary`); and the check as its
-action measures it and its test judges it, in one process (`check`,
-`Placed`). Apart from the action's program, so that an edit of how the test
-judges reruns no action (decisions/verification.md, "No action's program
-contains a test's judging code").
+(`mark_inner`); and the report for people (`summary`). Apart from the
+action's program, so that an edit of how the test judges reruns no action,
+and from what measures, so that the tests of a layout's checks, which share
+its program (ic/ledare/layout/reading.py), load none of it, nor numpy
+(decisions/verification.md, "No action's program contains a test's judging
+code"); the package's tests measure and judge a check in one process with
+testing.py's `check`.
 
 The measured report keeps, for each net carrying at least 1 pA, its worst
 cross-section per metal layer, its worst cut per cut layer, and every
@@ -32,21 +34,14 @@ of the measurement (`check.measure_layout`), not an opt-out."""
 from __future__ import annotations
 
 import math
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any
 
 from ic.ledare import listing
-from ic.ledare.child import Child
-from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import electromigration_report_pb2
-from ic.ledare.layout.cell import Cell
-from ic.ledare.layout.electromigration.check import measure_target
-from ic.ledare.layout.electromigration.entering import At, Measured
+from ic.ledare.layout.electromigration.at import At
 from ic.ledare.layout.signoff import pool_reading
-from ic.ledare.layout.tech import NODE_LAYERS, Tech
-from ic.ledare.spec.conditions import Condition
-from ic.ledare.spec.spec import Spec
+from ic.ledare.layout.tech import NODE_LAYERS
 
 # The key that names the check in `known_violations` and `unchecked`
 # (ic/ledare/listing.bzl, `CHECKS`).
@@ -196,17 +191,6 @@ def known_children(arguments: Sequence[str]) -> dict[str, dict[tuple[str, str], 
         target: _wires(checks[CHECK])
         for target, checks in listing.known_children(arguments, (CHECK,)).items()
     }
-
-
-@dataclass(frozen=True)
-class Placed:
-    """A child that a parent places, as the parent's check reads it: the
-    child (ic/ledare/child.py), and what its own target's
-    `known_violations` lists for the check on the process, by the net as
-    the child names it and the layer."""
-
-    child: Child
-    known: Mapping[tuple[str, str], Known]
 
 
 def mark_inner(
@@ -459,30 +443,3 @@ def judge(
         return [report.error or f"the check measured nothing of {report.cell}"]
     mark_inner(report, children or {})
     return report.error.splitlines() + known_problems(report, known)
-
-
-def check(
-    cell: Cell,
-    package: circuit_pb2.Package,
-    tech: Tech,
-    spec: Spec[Any, Any] | None,
-    target: str,
-    no_check: str,
-    known: Mapping[tuple[str, str], Known],
-    simulate: Callable[[Spec[Any, Any], Sequence[Condition]], Mapping[At, Measured]],
-    children: Sequence[Placed] = (),
-) -> tuple[electromigration_report_pb2.ElectromigrationReport, list[str]]:
-    """The electromigration check of `cell`, the layout of `package`, by
-    `target`, whose block's spec is `spec` (None for a block without one),
-    on `tech`'s PDK, as its action measures it
-    (`measure_target`) and its test judges it (`judge`), in one process: its
-    report and what fails it. `simulate` gives each DC state's currents and
-    each activity's at each condition; `children` are the children with
-    what their own targets list."""
-    report = measure_target(
-        cell, package, tech, spec, target, simulate, [p.child for p in children]
-    )
-    problems = judge(
-        report, target, no_check, known, {p.child.target: p.known for p in children}
-    )
-    return report, problems

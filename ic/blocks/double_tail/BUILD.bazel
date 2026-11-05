@@ -418,9 +418,7 @@ ledare_block(
     name = "double_tail",
     srcs = [
         "double_tail.py",
-        "double_tail_authored_layout.py",
         "double_tail_bench.py",
-        "double_tail_layout.py",
         "double_tail_spec.py",
     ],
     generator = "double_tail:double_tail",
@@ -440,7 +438,15 @@ ledare_block(
         for pdk in _SHORTFALLS
     },
     layout = "double_tail_layout:double_tail_layout",
+    layout_deps = [
+        "//ic/ledare/layout/routing",
+        "//ic/ledare/layout/routing/pictures",
+    ],
     layout_golden = "golden/double_tail_layout_golden.txtpb",
+    layout_srcs = [
+        "double_tail_authored_layout.py",
+        "double_tail_layout.py",
+    ],
     parameters_files = _PARAMETERS_FILES,
     # What the SAR ADC states about its comparator
     # (ic/blocks/cdac/requirements/sar_adc.bzl), as for the StrongARM: the
@@ -476,8 +482,6 @@ ledare_block(
         ":double_tail_py_pb2",
         ":measurements_py_pb2",
         "//ic/blocks:process",
-        "//ic/ledare/layout/routing",
-        "//ic/ledare/layout/routing/pictures",
     ],
 )
 
@@ -506,8 +510,8 @@ py_test(
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/layout",
         "//ic/ledare/layout/routing/pictures",
-        "//ic/ledare/pdk:gf180mcuD",
-        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
     ],
 )
 
@@ -531,8 +535,8 @@ py_test(
         "//ic/ledare/layout",
         "//ic/ledare/layout/routing",
         "//ic/ledare/layout/routing:inspection",
-        "//ic/ledare/pdk:gf180mcuD",
-        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
     ],
 )
 
@@ -669,6 +673,7 @@ py_test(
         "//ic/ledare/layout:verification_py_pb2",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/spec:quantiles",
         "//ic/ledare/spec:runner",
         "//ic/ledare/spec:spec_report_py_pb2",
         "@rules_python//python/runfiles",
@@ -734,8 +739,8 @@ py_binary(
         "//ic/ledare/layout",
         "//ic/ledare/layout:gds",
         "//ic/ledare/layout/routing:inspection",
-        "//ic/ledare/pdk:gf180mcuD",
-        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
         "//tools/python:protobuf",
     ],
 )

@@ -28,6 +28,10 @@ are advice; whether one gates a particular sign-off is the user's choice.
 
 Tools, PDK files and configurations reach the program through Bazel's
 data and runfiles. No host installation or host PDK path is needed.
+Of a PDK's files, `//ic/drc:resources` carries its root, its KLayout DRC
+decks and, for sky130A, Magic's setup: what the configured decks read.
+Tests that run the decks over a PDK's device libraries depend on
+`//ic/drc:device_libraries`, which adds the libraries' GDS.
 
 ## What runs
 

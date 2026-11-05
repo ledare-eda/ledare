@@ -22,7 +22,6 @@ ledare_block(
     srcs = [
         "rc_lowpass.py",
         "rc_lowpass_bench.py",
-        "rc_lowpass_layout.py",
         "rc_lowpass_spec.py",
     ],
     generator = "rc_lowpass:rc_lowpass",
@@ -31,6 +30,7 @@ ledare_block(
         "why": _INTERIM_DFM2,
     }}},
     layout = "rc_lowpass_layout:rc_lowpass_layout",
+    layout_srcs = ["rc_lowpass_layout.py"],
     parameters_files = {
         "gf180mcuD": "parameters/gf180mcuD.txtpb",
         "sky130A": "parameters/sky130A.txtpb",

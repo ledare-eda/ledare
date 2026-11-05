@@ -158,6 +158,7 @@ py_test(
     data = ["library_findings.txtpb"],
     deps = [
         ":library_findings_py_pb2",
+        "//ic/drc:device_libraries",
         "//ic/drc:resources",
         "//ic/drc:runner",
         "//tools/python:protobuf",
@@ -175,6 +176,7 @@ py_test(
     tags = ["manual"],
     deps = [
         ":library_findings_py_pb2",
+        "//ic/drc:device_libraries",
         "//ic/drc:resources",
         "//ic/drc:runner",
         "//tools/python:protobuf",

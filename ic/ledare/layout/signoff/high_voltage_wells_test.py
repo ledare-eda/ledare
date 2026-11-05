@@ -21,7 +21,7 @@ from ic.ledare import units
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import operating_point
 from ic.ledare.layout.cell import Cell
-from ic.ledare.layout.electromigration.entering import At
+from ic.ledare.layout.electromigration.at import At
 from ic.ledare.layout.electromigration.simulation import (
     VoltageReadings,
     Voltages,

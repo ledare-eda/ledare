@@ -69,8 +69,8 @@ from ic.ledare import listing
 from ic.ledare.layout import (
     answers_reading,
     drc_check,
-    eda,
     gds,
+    klayout_report,
     matching,
     operating_point,
     verification_pb2,
@@ -517,7 +517,7 @@ class ConformanceTest(unittest.TestCase):
                 # KLayout's report lists every rule that its deck checked.
                 lyrdb = workdir / "klayout_drc" / "drc.lyrdb"
                 checked = (
-                    eda.read_klayout_categories(lyrdb)
+                    klayout_report.read_klayout_categories(lyrdb)
                     if answer.WhichOneof("answer") == "deck"
                     and answer.deck.deck == pdk_pb2.DeckRules.KLAYOUT_DRC
                     else None

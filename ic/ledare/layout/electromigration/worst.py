@@ -16,7 +16,7 @@ import numpy as np
 import numpy.typing as npt
 
 from ic.ledare.layout import electromigration_report_pb2
-from ic.ledare.layout.electromigration.entering import At
+from ic.ledare.layout.electromigration.at import At
 from ic.ledare.layout.electromigration.mesh import Axis
 from ic.ledare.layout.electromigration.network import Network
 from ic.ledare.layout.electromigration.shapes import Index, Sets

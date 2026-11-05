@@ -166,16 +166,38 @@ model files, in which each section of a library is a file of its own
 `gdsfactoryplus`; they would also be a second, separately versioned source of
 PDK data).
 
-**DRC, LVS and extraction depend on a PDK's files, not on Ledare's copies of
-its models.** DRC reads ic/drc's deck configuration and the PDK's files,
-while extraction and LVS read Ledare's descriptor and the PDK's setup;
-none reads Ledare's model copies. The DRC tests read the PDK's answers
+**DRC, LVS and extraction depend on the PDK's files that their tools
+read, not on the PDK's whole tree, nor on Ledare's copies of its models.**
+DRC reads ic/drc's deck configuration and, of the PDK's files, KLayout's
+decks and Magic's setup, which the DRC package names
+(`//ic/drc:resources`), while extraction and LVS read Ledare's descriptor
+and Magic's and netgen's setup, which `//ic/ledare/pdk:<pdk>_verification`
+holds (`<variant>_magic` and `<variant>_netgen` in tools/pdk/ciel.bzl);
+none reads Ledare's model copies. Magic's rc file adds the PDK's
+libraries' layouts to its search path, which Magic never opens, as it
+reads every cell of a layout from its GDS. What simulates in its process,
+as tests and sweeps do, carries `<pdk>_verification` through `:<pdk>`, so
+that its files are in each of their sandboxes and runfiles trees, and the
+checks' planning and reports the descriptor alone
+(netlists_and_simulation.md, "A spec check's simulations and reports are
+rules ..."); a test that reads the PDK's own models depends on
+`<pdk>_model_sources`. `//ic/ledare/layout:verification_pdk_files_test`
+holds that DRC's, LVS's and the extraction's programs carry nothing else
+of a PDK's tree, nor a copy of the models, and each block's
+`name_check_imports_test` that the programs of its checks carry no PDK
+file at all, both judged at analysis. The DRC tests read the PDK's answers
 from `//ic/ledare/pdk:<pdk>_signoff` ("A sign-off answer is in a file
 that only its readers load, ..."), and `:<pdk>` adds the copies for what
 simulates, so that a change to the copies reruns no block's DRC, LVS or
 extraction, as it reran every one on both PDKs while `:<pdk>` held them
 (!253). *Rejected:* one target with the copies (every change to them
-reruns every layout's checks).
+reruns every layout's checks); the PDK's tree but KLayout's technology
+files, as `<pdk>_verification` and the DRC package held it (sky130A's
+2,792 files, of which 45 are Magic's and netgen's setup: the rest, which
+none of them opens, xschem's symbols, the libraries' Magic layouts and
+LibreLane's files among them, and the models that Ledare's copies are
+made from, which their action reads from `<variant>_simulation`, were in
+every planning action's sandbox and every simulating test's runfiles).
 
 **A PDK's descriptor and sign-off file are compiled to binary protos,
 which programs load, so that an edit that changes no answer, as a
@@ -1436,6 +1458,25 @@ layout_library.md, "Golden hashes pin the blocks' layouts".
 txtpbfmt (a separate Go toolchain and dependency graph for a language the
 repository's pinned LLVM already formats); protobuf's parse-and-print
 (loses comments).
+
+**Rust crates come from crates.io through crate_universe, each pinned
+by its checksum in //third_party/rust's lockfiles.** MODULE.bazel names
+each crate that Ledare's Rust uses directly (`crate.spec`), with its
+default features off where it needs none, for Linux on x86-64 alone
+("Linux only (for now)"); `CARGO_BAZEL_REPIN=1` rewrites the lockfiles
+after a spec changes, and a build without it fetches what they pin. The
+first is `sha2`, for the merge tool's SHA-256 (netlists_and_simulation.md,
+"Merging is a Rust program, ..."), which uses the processor's SHA
+instructions where it has them, as Python's hashlib does: a stage's
+requests can be hundreds of megabytes. The protobuf runtime stays
+`@rrprd//:prost`, the version that rules_rust_prost generates code for.
+*Rejected:* a SHA-256 of Ledare's own (a few dozen lines, checkable
+against the standard's vectors, but cryptographic code to review and keep,
+and a portable one several times slower than the SHA instructions); the
+crates' sources vendored into the repository (`crates_vendor`: thousands of
+lines of others' code in review, for what a checksum pins as well);
+OpenSSL or BoringSSL built by Bazel (a large C library for one hash);
+rules_rust_prost's crate repository (it has no SHA-256).
 
 **ngspice built from source by Bazel.** Hermetic, relocatable, and usable with
 remote execution. Includes KLU and OSDI.

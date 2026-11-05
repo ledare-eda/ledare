@@ -52,7 +52,8 @@ from typing import Any
 
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout.cell import Cell
-from ic.ledare.layout.electromigration.entering import At, Measured, Waveforms
+from ic.ledare.layout.electromigration.at import At
+from ic.ledare.layout.electromigration.entering import Measured, Waveforms
 from ic.ledare.layout.electromigration.poly import POLY, Run, measure_poly
 from ic.ledare.layout.electromigration.shapes import Flat
 from ic.ledare.layout.electromigration.simulation import conditions_of, described
@@ -62,7 +63,7 @@ from ic.ledare.layout.signoff.holding import MA_PER_UM, tolerance
 from ic.ledare.layout.tech import Resistances, Tech
 from ic.ledare.pdk import check_estimates, figures, pdk_pb2, signoff_pb2
 from ic.ledare.pdk.pdk import Pdk
-from ic.ledare.sim.simulator import STATIC_RELTOL
+from ic.ledare.sim.tolerances import STATIC_RELTOL
 from ic.ledare.spec.conditions import Condition
 from ic.ledare.spec.spec import Spec, activities, dc_states
 
@@ -171,7 +172,7 @@ def held(
     """`runs`, by net, in their order, each net held to `figure`, the
     hazard's: `poly_currents`' current per um, each run's ratio to it and
     over it beyond its tolerance, the operating point's reltol of itself
-    (simulator.py's `STATIC_RELTOL`), as the resistor current check holds a
+    (tolerances.py's `STATIC_RELTOL`), as the resistor current check holds a
     resistor's; `narrow_poly`'s multiple of `least_um`, the poly layer's
     least width, each run's ratio that width over its narrowest, over it
     where it is narrower and its drop is critical, at `drop_mv` or above

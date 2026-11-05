@@ -30,7 +30,7 @@ from ic.ledare import listing
 from ic.ledare.layout.signoff import holding, pool_reading, voltages_report_pb2
 from ic.ledare.layout.signoff.holding import VOLTS, tolerance
 from ic.ledare.pdk import pdk_pb2
-from ic.ledare.sim.simulator import STATIC_RELTOL, TRANSIENT_RELTOL, VNTOL
+from ic.ledare.sim.tolerances import STATIC_RELTOL, TRANSIENT_RELTOL, VNTOL
 
 # The key that names the check in `known_violations` and `unchecked`
 # (ic/ledare/listing.bzl, `CHECKS`), the hazard's field of `Signoff`.

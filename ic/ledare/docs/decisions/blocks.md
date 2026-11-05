@@ -304,8 +304,9 @@ that build the parameters and requirements) import `name_code`, as
 `name` depends on them, and every block has them. The planners of the
 spec's and the symmetry test's simulations aren't among them: each is a
 `py_binary` that `ledare_block` (and `ledare_variant`) makes, depending on
-the block's `name`, its target rather than its sources, and the check's
-pool takes it as its own runner (`spec_simulations` for the spec checks,
+the block's `name_schematic`, its code without its layout's (next entry),
+a target rather than its sources, and the check's pool takes it as its own
+runner (`spec_simulations` for the spec checks,
 whose reports run it too, netlists_and_simulation.md, "A spec check's
 simulations and reports are rules that read the block's LedareBlockInfo,
 ...", and
@@ -329,6 +330,53 @@ be Ledare's to keep alike); the library under an attribute of another name
 code's PyInfo and runfiles as fields of the provider, for a variant to
 forward (it would drop the other providers, and the aspects would no
 longer reach the code).
+
+**A block's layout code is apart from its other code, and the programs
+that draw nothing depend on the rest: `layout_srcs` and `layout_deps` are
+its layout's, and `name_schematic` forwards the rest, with the block's
+LedareBlockInfo.** `ledare_block` makes `name_code` of `srcs` and
+`layout_srcs`, with `deps` and `layout_deps`, which `name` forwards, and
+`name_schematic_code` of `srcs` with `deps` alone and its children's
+`name_schematic` in place of their `name`, which `name_schematic` forwards
+(`_schematic` in ledare.bzl), with the provider, so that the
+`_depended_on` aspect still finds whose code a block that depends on it
+uses; a variant's forwards its block's. The programs that read the cells
+that the layout's action drew, and draw nothing, depend on it: a spec
+check's planner and its reports' program, the symmetry check's planner and
+the programs of the pool's checks. The layout generator, the matching
+check, which draws the children that it tests, the sweep and the tests
+depend on `name`. So the layout's code, the routing, and scipy and HiGHS,
+with which the routing's lowering solves (routing/metric.py), are in none
+of those programs' sandboxes, about 1,300 actions of a sign-off rebuild,
+scipy's 1,538 files alone in each, and an edit of a block's layout code
+that draws the same cells reruns none of them. The build holds the split:
+ty checks `name_schematic_code` with its own dependencies, so a module of
+`srcs` that imports one of `layout_srcs`, or a library of `layout_deps`
+alone, fails to build; and each block's `name_check_imports_test`, judged
+at analysis, holds that the programs of its checks carry none of its
+layout's code, nor the routing or HiGHS, nor any PDK's files or Ledare's
+copies of the models, and `name_planner_imports_test` that its planners
+carry no quantiles (netlists_and_simulation.md, "A spec check's
+simulations and reports are rules that read the block's ..."), nor, with
+`layout_srcs`, scipy, which a block's layout in its generator's module
+brings to its planners. An unfinished block's `name_schematic` fails to
+build, as its `name` does, and its checks depend on
+`name_library_schematic`. A block that uses another's code other than as a
+child depends on its `name_schematic` in `deps` and on its `name` in
+`layout_deps`, as the block's matching check draws the cells of each block
+whose code its own uses: the low-offset OTA's generator is the OTA's, and
+the resistor preamp's bench extends the preamp's. The `_depended_on`
+aspect counts the two as one, as `name_schematic` names the block's
+modules as its `name` does. A block whose layout is in its generator's
+module, as Ledare's fixtures', has no `layout_srcs`, and its
+`name_schematic` is all its code. *Rejected:* the layout's files found
+from `layout` (a module that only the layout imports, as the CDAC's
+placement, would be in neither); `name` without the layout, with
+`name_layout` beside it (every parent, test and binary that draws would
+name a second target, where the programs that draw nothing are a few of
+Ledare's); the planners on `name`, as they were (each carried the routing,
+scipy and HiGHS, and an edit of its block's layout code reran every
+planning action of the block).
 
 **`ledare_block` states a block's loading-time facts, and makes its checks
 from its target.** Every check of a block is a rule that builds its
@@ -392,7 +440,8 @@ files: `_block_parameters`, the parent's rule, given the block, which
 passes the block's children, so that their fields are filled in again
 after the variant's values, which may not set them; and
 `_variant_requirements`. `_block_checks` makes its checks from its
-`name`, as a block's. So a
+`name`, as a block's, and its `name_schematic`, which forwards the
+block's. So a
 variant has no code, binaries or purity test of its own, and in another
 package it depends on the block's targets, never on its sources. What
 BUILD files choose when they load is the variant's own, as they can't
@@ -647,7 +696,8 @@ layouts itself, and layouts are data"), still in Python. Writing some
 block parts in a second language would give every block two mental
 models. Python also brings numpy and scipy for benches. Tools that only
 work on Ledare's data (protos in and out) needn't be Python: the
-schematic parser is Rust.
+schematic parser and the merging of a stage's plans
+(netlists_and_simulation.md, "Merging is a Rust program, ...") are Rust.
 *Rejected:* Starlark with a Rust host (purity by construction, but we would have
 to build the numerics and the layout library ourselves); Rust for block code
 (strong typing, but no layout ecosystem and heavy for circuit authoring).

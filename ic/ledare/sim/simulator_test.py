@@ -36,9 +36,6 @@ from ic.ledare.schematic.schematic import (
 from ic.ledare.sim import kernel
 from ic.ledare.sim.gradient import Gradient, Place, Places
 from ic.ledare.sim.simulator import (
-    STATIC_RELTOL,
-    TRANSIENT_RELTOL,
-    VNTOL,
     Ac,
     Dc,
     IntegrationMethod,
@@ -46,11 +43,11 @@ from ic.ledare.sim.simulator import (
     SimulationError,
     Tran,
     _ngspice,
-    _reltol,
     _Simulator,
     pdk_passives,
     probe_vector,
 )
+from ic.ledare.sim.tolerances import STATIC_RELTOL, TRANSIENT_RELTOL, VNTOL, reltol
 
 _RC = """
      *-pVINn-*
@@ -299,7 +296,8 @@ class SourceUpdateTest(unittest.TestCase):
 class SharedLinesTest(unittest.TestCase):
     """The decks of testbenches that differ only in their own sources' DC
     values share every line up to what they save, after which each sets
-    them, so that a solver session may simulate several (combined.py)."""
+    them, so that a solver session may simulate several
+    (ic/ledare/spec/merge/lib.rs)."""
 
     def test_an_operating_points_deck_sets_its_sources_after_its_shared_lines(
         self,
@@ -368,7 +366,7 @@ class SolverTest(unittest.TestCase):
     def test_each_analysis_selects_its_tolerance(self) -> None:
         # ngspice keeps an option across analyses: 1e-6 for operating
         # points and DC sweeps, its default for AC and transients.
-        for analysis, reltol in (
+        for analysis, tolerance in (
             (Op(), "1e-6"),
             (Dc("VIN", 0, 1, 0.1), "1e-6"),
             (Ac(1e3, 1e6), "1e-3"),
@@ -376,7 +374,7 @@ class SolverTest(unittest.TestCase):
         ):
             with self.subTest(analysis=type(analysis).__name__):
                 first = analysis.command().splitlines()[0]
-                self.assertEqual(first, f"option reltol={reltol}")
+                self.assertEqual(first, f"option reltol={tolerance}")
 
     def test_the_static_and_transient_tolerances_as_numbers(self) -> None:
         """What a check reads of an `Op`'s tolerance, and of a transient's,
@@ -390,7 +388,7 @@ class SolverTest(unittest.TestCase):
         for option in ("option reltol=1e-6 abstol=1e-12", "option abstol=1e-12"):
             with self.subTest(option=option):
                 with self.assertRaisesRegex(ValueError, "sets reltol alone"):
-                    _reltol(option)
+                    reltol(option)
 
     def test_no_deck_sets_vntol(self) -> None:
         """`VNTOL` is ngspice's default, 1 uV, which holds only while no
@@ -721,6 +719,26 @@ class PdkCircuitTest(unittest.TestCase):
             'sm141064.ngspice.typical.section"\n',
             deck,
         )
+
+    def test_a_request_reads_no_copy_of_the_models(self) -> None:
+        """A request names the copy of the models that it simulates with by
+        the kernel's placeholder, which the kernel puts in the copy's place,
+        whether or not its samples deal mismatch, so that planning, which
+        lowers every request, needs only the PDK's descriptor in its
+        runfiles, and no copy."""
+        pdk = pdk_lib.load("gf180mcuD")
+        read = AssertionError("lowering looked for a copy of the models")
+        with (
+            patch.object(pdk_lib, "models_root", side_effect=read),
+            patch.object(pdk_lib, "mismatch_root", side_effect=read),
+        ):
+            for simulator in (
+                _Simulator(pdk, "tt"),
+                _Simulator(pdk, "tt", seed=1, mismatch=True),
+            ):
+                with self.subTest(mismatch_models=simulator.mismatch_models):
+                    deck = simulator.request(_rc_bench(), [Op()]).deck
+                    self.assertIn('.include "@LEDARE_MODELS@/gf180mcuD/', deck)
 
     def test_soacheck_is_refused(self) -> None:
         """With soacheck, ngspice adds a parameter after each `.lib` line,

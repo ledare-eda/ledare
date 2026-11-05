@@ -32,7 +32,6 @@ ledare_block(
     srcs = [
         "power_switch.py",
         "power_switch_bench.py",
-        "power_switch_layout.py",
         "power_switch_spec.py",
     ],
     generator = "power_switch:power_switch",
@@ -41,6 +40,8 @@ ledare_block(
         "why": _INTERIM_DFM2,
     }}},
     layout = "power_switch_layout:power_switch_layout",
+    layout_deps = ["//ic/ledare/layout/routing/pictures"],
+    layout_srcs = ["power_switch_layout.py"],
     parameters_files = _PARAMETERS_FILES,
     # The SAR ADC's analog domain, which the switch powers, draws what its
     # blocks may: the stage's amplifier and the preamplifier
@@ -62,10 +63,7 @@ ledare_block(
         "sky130A": "requirements/sky130A.txtpb",
     },
     spec = "power_switch_spec:PowerSwitchSpec",
-    deps = [
-        ":power_switch_py_pb2",
-        "//ic/ledare/layout/routing/pictures",
-    ],
+    deps = [":power_switch_py_pb2"],
 )
 
 # What each element of the routing picture expands to, for reading it:
@@ -87,6 +85,6 @@ py_test(
         "//ic/ledare:units_py_pb2",
         "//ic/ledare/layout",
         "//ic/ledare/pdk",
-        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
     ],
 )

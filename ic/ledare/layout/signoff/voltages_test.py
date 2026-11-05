@@ -20,7 +20,7 @@ from google.protobuf import text_format
 from ic.ledare import units_pb2
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.circuit import devices as circuit_devices
-from ic.ledare.layout.electromigration.entering import At
+from ic.ledare.layout.electromigration.at import At
 from ic.ledare.layout.electromigration.simulation import (
     VoltageReadings,
     Voltages,
@@ -49,7 +49,7 @@ from ic.ledare.pdk import (
 )
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.schematic import Block, Netlist, ground, inp, out
-from ic.ledare.sim.simulator import STATIC_RELTOL, TRANSIENT_RELTOL
+from ic.ledare.sim.tolerances import STATIC_RELTOL, TRANSIENT_RELTOL
 from ic.ledare.spec.conditions import SUPPLY_CLASS, Condition, supply_cap
 from ic.ledare.spec.spec import Spec
 

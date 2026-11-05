@@ -92,7 +92,6 @@ ledare_block(
     srcs = [
         "preamp.py",
         "preamp_bench.py",
-        "preamp_layout.py",
         "preamp_spec.py",
     ],
     generator = "preamp:preamp",
@@ -112,6 +111,8 @@ ledare_block(
         },
     }},
     layout = "preamp_layout:preamp_layout",
+    layout_deps = ["//ic/ledare/layout/routing/pictures"],
+    layout_srcs = ["preamp_layout.py"],
     parameters_files = _PARAMETERS_FILES,
     # What the SAR ADC states about the preamplifier in front of its
     # comparator (ic/blocks/cdac/requirements/sar_adc.bzl): the capacitor
@@ -143,7 +144,6 @@ ledare_block(
     deps = [
         ":preamp_py_pb2",
         "//ic/blocks:process",
-        "//ic/ledare/layout/routing/pictures",
     ],
 )
 
@@ -170,6 +170,6 @@ py_test(
         ":preamp_py_pb2",
         "//ic/ledare/layout/routing/pictures",
         "//ic/ledare/pdk",
-        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
     ],
 )

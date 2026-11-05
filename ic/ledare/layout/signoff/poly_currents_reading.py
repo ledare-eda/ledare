@@ -24,7 +24,7 @@ from collections.abc import Mapping
 from ic.ledare import listing
 from ic.ledare.layout.signoff import holding, poly_currents_report_pb2, pool_reading
 from ic.ledare.layout.signoff.holding import MA_PER_UM, tolerance
-from ic.ledare.sim.simulator import STATIC_RELTOL
+from ic.ledare.sim.tolerances import STATIC_RELTOL
 
 # The keys that name the checks in `known_violations` and `unchecked`
 # (ic/ledare/listing.bzl, `CHECKS`), the hazards' fields of `Signoff`: the

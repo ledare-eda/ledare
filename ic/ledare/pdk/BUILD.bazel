@@ -137,15 +137,21 @@ py_library(
     ],
 )
 
-# One target per PDK variant, with its descriptor and files and Ledare's
-# copies of its models, which simulations include. Blocks and tests depend
-# on the PDKs they use. Code that only needs the descriptor, such as layout
-# generation, depends on <variant>_descriptor instead, and DRC, LVS and the
-# extraction, which read the PDK's files but no models, on
-# <variant>_verification, so that a change to the copies doesn't rerun them.
-# The checks and tests that read its answers to what sign-off checks beyond
-# the descriptor's depend on <variant>_signoff too, which nothing else does.
-# The descriptor and the sign-off file reach them compiled (below).
+# One target per PDK variant, with its descriptor, the PDK's files that
+# extraction and LVS read and Ledare's copies of its models, which
+# simulations include: what simulates in its process, as tests and sweeps
+# do, depends on the PDKs it uses. Code that only needs the descriptor
+# depends on <variant>_descriptor instead: layout generation, and the
+# checks' planning and reports, which name the copies by the kernel's
+# placeholder. The extraction and LVS, which read the PDK's files but no
+# models, depend on <variant>_verification, so that a change to the copies
+# doesn't rerun them, which holds Magic's and netgen's setup alone of the
+# PDK's files. DRC's decks reach DRC from the DRC package
+# (//ic/drc:resources), and tests that read the PDK's own models depend on
+# <variant>_model_sources. The checks and tests that read its answers to
+# what sign-off checks beyond the descriptor's depend on <variant>_signoff
+# too, which nothing else does. The descriptor and the sign-off file reach
+# them compiled (below).
 py_library(
     name = "sky130A",
     data = [
@@ -159,8 +165,21 @@ py_library(
     name = "sky130A_verification",
     data = [
         "@sky130//:PDK_ROOT",
-        "@sky130//:sky130A",
-        "@sky130//:sky130A_klayout_drc",
+        "@sky130//:sky130A_magic",
+        "@sky130//:sky130A_netgen",
+    ],
+    deps = [":sky130A_descriptor"],
+)
+
+# The PDK's own models, which the tests that check the descriptor, Ledare's
+# copies and its estimates against them read: its ngspice models, its
+# libraries' SPICE files and its other simulators' models.
+py_library(
+    name = "sky130A_model_sources",
+    testonly = True,
+    data = [
+        "@sky130//:sky130A_simulation",
+        "@sky130//:sky130A_xyce",
     ],
     deps = [":sky130A_descriptor"],
 )
@@ -196,8 +215,18 @@ py_library(
     name = "gf180mcuD_verification",
     data = [
         "@gf180mcu//:PDK_ROOT",
-        "@gf180mcu//:gf180mcuD",
-        "@gf180mcu//:gf180mcuD_klayout_drc",
+        "@gf180mcu//:gf180mcuD_magic",
+        "@gf180mcu//:gf180mcuD_netgen",
+    ],
+    deps = [":gf180mcuD_descriptor"],
+)
+
+py_library(
+    name = "gf180mcuD_model_sources",
+    testonly = True,
+    data = [
+        "@gf180mcu//:gf180mcuD_simulation",
+        "@gf180mcu//:gf180mcuD_xyce",
     ],
     deps = [":gf180mcuD_descriptor"],
 )
@@ -240,6 +269,7 @@ py_test(
     srcs = ["pdk_test.py"],
     deps = [
         ":gf180mcuD",
+        ":gf180mcuD_model_sources",
         ":mismatch_models",
         ":pdk",
         ":pdk_py_pb2",
@@ -247,6 +277,7 @@ py_test(
         ":signoff",
         ":signoff_py_pb2",
         ":sky130A",
+        ":sky130A_model_sources",
         ":sky130A_signoff",
         "//ic/ledare:units",
         "//ic/ledare/spec",
@@ -319,7 +350,6 @@ no_dependency_test(
         "//ic/ledare/layout:extract",
         "//ic/ledare/layout:lvs",
         "//ic/ledare/sim:kernel",
-        "//ic/ledare/spec:preparation_merge",
     ],
     why = "Programs that draw, verify or simulate may not depend on :signoff_py_pb2 (decisions/pdks_and_tools.md, \"A sign-off answer is in a file that only its readers load, ...\")",
 )
@@ -724,7 +754,7 @@ py_test(
     ] + [":" + reader + "_estimates_listed" for reader in ESTIMATE_READERS] + [
         ":" + pdk + "_signoff"
         for pdk in PDKS
-    ] + [":" + pdk + "_verification" for pdk in PDKS] + [
+    ] + [":" + pdk + "_model_sources" for pdk in PDKS] + [
         ":" + pdk + "_" + name + suffix
         for name, estimate in ESTIMATES.items()
         for pdk in estimate.pdks
@@ -734,8 +764,8 @@ py_test(
 
 # That the libraries that block code imports, the spec's and the layout's,
 # which every block's layout generator and checks carry, and the programs
-# that every block's checks share, which verify, simulate, merge plans or
-# compile a descriptor, carry none of estimates.proto's generated code, so
+# that every block's checks share, which verify, simulate or compile a
+# descriptor, carry none of estimates.proto's generated code, so
 # that an edit of its messages redraws no layout and reruns none of them;
 # and, the test of the test, that a program that loads an estimate carries
 # it.
@@ -752,7 +782,6 @@ no_dependency_test(
         "//ic/ledare/layout:lvs",
         "//ic/ledare/sim:kernel",
         "//ic/ledare/spec",
-        "//ic/ledare/spec:preparation_merge",
     ],
     why = "Block code's libraries (//ic/ledare/spec, //ic/ledare/layout) and the programs that every block's checks share but a spec check's planner may not depend on :estimates_py_pb2, so that an edit of estimates.proto redraws no layout (decisions/pdks_and_tools.md, \"Estimates\")",
 )
@@ -815,6 +844,7 @@ no_dependency_test(
         deps = [
             ":" + pdk,
             ":" + pdk + "_model_bins",
+            ":" + pdk + "_model_sources",
             ":estimates",
             ":mismatch_estimates",
             ":model_bins",
@@ -831,6 +861,7 @@ no_dependency_test(
             "//ic/ledare/sim:session_py_pb2",
             "//ic/ledare/sim:simulator",
             "//ic/ledare/spec",
+            "//ic/ledare/spec:quantiles",
             "//ic/ledare/spec:sampling_error",
         ] + [":" + pdk + "_" + name for name in estimates_of(pdk, "mismatch")],
     )

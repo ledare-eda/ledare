@@ -34,7 +34,7 @@ from ic.ledare.layout.matching_rules import (
 CHECK = "matching"
 
 # The rules of matched groups that the symmetry test checks, by the check
-# that lists them (mirror.RULES).
+# that lists them (mirror_rules.RULES).
 _PARASITIC = {"same coupling": "symmetry", "same drops": "drops"}
 
 

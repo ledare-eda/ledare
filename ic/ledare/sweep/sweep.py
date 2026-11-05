@@ -74,7 +74,8 @@ from ic.ledare.layout import (
 from ic.ledare.layout import gds as gds_lib
 from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.electromigration import check as electromigration
-from ic.ledare.layout.electromigration.entering import At, Measured
+from ic.ledare.layout.electromigration.at import At
+from ic.ledare.layout.electromigration.entering import Measured
 from ic.ledare.layout.electromigration.simulation import (
     Limits,
     catalog,

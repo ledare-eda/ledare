@@ -16,17 +16,22 @@ cross-section's of those (`through`)."""
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from typing import Any
 
 import numpy as np
 import numpy.typing as npt
 
 from ic.ledare import units, units_pb2
+from ic.ledare.child import Child
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import electromigration_report_pb2, names
 from ic.ledare.layout.cell import Cell
-from ic.ledare.layout.electromigration.entering import At, Measured
+from ic.ledare.layout.electromigration.at import At
+from ic.ledare.layout.electromigration.check import measure_target
+from ic.ledare.layout.electromigration.entering import Measured
 from ic.ledare.layout.electromigration.network import Exit, Network
-from ic.ledare.layout.electromigration.report import Known, check
+from ic.ledare.layout.electromigration.report import Known, judge
 from ic.ledare.layout.electromigration.solving import components, factor
 from ic.ledare.layout.electromigration.testing_pb2 import Use
 from ic.ledare.layout.geometry import Rect
@@ -378,6 +383,44 @@ def _alike(
         At("midway", condition.describe()): through_inverter(0.1 * MA)
         for condition in conditions
     }
+
+
+@dataclass(frozen=True)
+class Placed:
+    """A child that a parent places, as the parent's check reads it: the
+    child (ic/ledare/child.py), and what its own target's
+    `known_violations` lists for the check on the process, by the net as
+    the child names it and the layer."""
+
+    child: Child
+    known: Mapping[tuple[str, str], Known]
+
+
+def check(
+    cell: Cell,
+    package: circuit_pb2.Package,
+    tech: Tech,
+    spec: Spec[Any, Any] | None,
+    target: str,
+    no_check: str,
+    known: Mapping[tuple[str, str], Known],
+    simulate: Callable[[Spec[Any, Any], Sequence[Condition]], Mapping[At, Measured]],
+    children: Sequence[Placed] = (),
+) -> tuple[electromigration_report_pb2.ElectromigrationReport, list[str]]:
+    """The electromigration check of `cell`, the layout of `package`, by
+    `target`, whose block's spec is `spec` (None for a block without one),
+    on `tech`'s PDK, as its action measures it
+    (`measure_target`) and its test judges it (`judge`), in one process: its
+    report and what fails it. `simulate` gives each DC state's currents and
+    each activity's at each condition; `children` are the children with
+    what their own targets list."""
+    report = measure_target(
+        cell, package, tech, spec, target, simulate, [p.child for p in children]
+    )
+    problems = judge(
+        report, target, no_check, known, {p.child.target: p.known for p in children}
+    )
+    return report, problems
 
 
 def check_inverter(

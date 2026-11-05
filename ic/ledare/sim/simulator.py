@@ -46,6 +46,7 @@ from ic.ledare.schematic.schematic import Block
 from ic.ledare.sim import kernel, netlister, rawfile, session_cache, session_pb2
 from ic.ledare.sim.gradient import Gradient, Place
 from ic.ledare.sim.mismatch import Dealer, Estimated, Unit
+from ic.ledare.sim.tolerances import DEFAULT_RELTOL_OPTION, STATIC_RELTOL_OPTION
 
 _NGSPICE = "_main/tools/ngspice/ngspice"
 _SOURCE_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
@@ -59,41 +60,6 @@ def _number(value: float) -> str:
 
 
 SimulationError = kernel.SimulationError
-
-
-# The relative tolerance of each analysis (ngspice's reltol), which ngspice
-# keeps across analyses, so that each selects its own: 1e-6 for `Op` and
-# `Dc`, whose figures may be differences of microvolts, where KLU at
-# ngspice's default stops short of SPARSE's accuracy; the default, 1e-3, for
-# AC and transient analyses, their own operating points included, at which
-# KLU gives SPARSE's results, and which also bounds a transient's error per
-# step (decisions/netlists_and_simulation.md).
-_STATIC_RELTOL = "option reltol=1e-6"
-_DEFAULT_RELTOL = "option reltol=1e-3"
-
-
-def _reltol(option: str) -> float:
-    """The relative tolerance that `option`, "option reltol=<value>", sets,
-    and nothing else. Raises ValueError for any other option."""
-    found = re.fullmatch(r"option reltol=(\S+)", option)
-    if found is None:
-        raise ValueError(f"{option!r} isn't an option that sets reltol alone")
-    return float(found.group(1))
-
-
-# The `Op`'s and `Dc`'s tolerance, as a number, read from the option that
-# their commands say, so that a change of it moves it: for a check that
-# holds a node's voltage at an operating point to a figure, which a node
-# that ngspice puts at the figure exactly may pass by as much
-# (ic/ledare/layout/signoff/voltages.py).
-STATIC_RELTOL = _reltol(_STATIC_RELTOL)
-# A transient's, alike, from the option that `Tran`'s command says: for the
-# same check's activities, whose every time point ngspice converges to it.
-TRANSIENT_RELTOL = _reltol(_DEFAULT_RELTOL)
-# ngspice's absolute tolerance of a node's voltage, `vntol`, in volts: its
-# default, as no deck and no PDK's `spiceinit` sets it, which a test of
-# this module checks of every deck and both PDKs' descriptors.
-VNTOL = 1e-6
 
 
 @dataclass(frozen=True)
@@ -146,7 +112,7 @@ class Op:
         return hash(tuple(self.sources.items()))
 
     def command(self) -> str:
-        return f"{_STATIC_RELTOL}\nop"
+        return f"{STATIC_RELTOL_OPTION}\nop"
 
     plot_prefix = "operating point"
 
@@ -163,7 +129,7 @@ class Dc:
 
     def command(self) -> str:
         return (
-            f"{_STATIC_RELTOL}\ndc V{self.source} {_number(self.start)} "
+            f"{STATIC_RELTOL_OPTION}\ndc V{self.source} {_number(self.start)} "
             f"{_number(self.stop)} {_number(self.step)}"
         )
 
@@ -180,7 +146,7 @@ class Ac:
 
     def command(self) -> str:
         return (
-            f"{_DEFAULT_RELTOL}\nac dec {int(self.points_per_decade)} "
+            f"{DEFAULT_RELTOL_OPTION}\nac dec {int(self.points_per_decade)} "
             f"{_number(self.start_hz)} {_number(self.stop_hz)}"
         )
 
@@ -210,7 +176,7 @@ class Tran:
         # ngspice's method option persists across analyses. Select it for
         # every transient, including defaults and after mc_source.
         method = "trap" if self.method == "trapezoidal" else "gear"
-        return f"{_DEFAULT_RELTOL}\noption method={method}\n{command}"
+        return f"{DEFAULT_RELTOL_OPTION}\noption method={method}\n{command}"
 
     plot_prefix = "transient analysis"
 
@@ -324,63 +290,17 @@ _END = ".endc\n.end\n"
 
 def _member(position: int) -> str:
     """The prefix of the names of the outputs of the request at `position`
-    of a session of several (`combined_request`)."""
+    of a session of several, as the merge tool writes them
+    (`combined_request` in ic/ledare/spec/merge/lib.rs)."""
     return f"m{position}_"
-
-
-def _own(request: session_pb2.SessionRequest, shared: int) -> str:
-    """The lines of `request`'s deck after its `shared` ones, which set its
-    sources and run its analyses, without the deck's end."""
-    deck = request.deck
-    if not 0 < shared <= len(deck) - len(_END) or not deck.endswith(_END):
-        raise SimulationError(f"a deck that shares {shared} characters isn't one")
-    if deck[shared - 1] != "\n":
-        raise SimulationError("a deck's shared lines end at the end of a line")
-    return deck[shared : len(deck) - len(_END)]
-
-
-def combined_request(
-    members: Sequence[tuple[session_pb2.SessionRequest, int]],
-) -> session_pb2.SessionRequest:
-    """One solver session of `members`, each a request and the length of
-    its deck's lines that they all share (`_Simulator.shared_request`):
-    those lines once, then each request's own, in their order, which set
-    its sources and run its analyses, the request at position k writing
-    its outputs as "m<k>_<name>" (`member_result`)."""
-    first, length = members[0]
-    shared = first.deck[:length]
-    deck = [shared]
-    outputs: list[session_pb2.Output] = []
-    for position, (request, length) in enumerate(members):
-        if request.deck[:length] != shared:
-            raise SimulationError("requests of a session share different lines")
-        own = _own(request, length)
-        written = own.count(kernel.OUTPUT + "/")
-        if written != len(request.outputs):
-            raise SimulationError(
-                f"a deck writes {written} outputs where its request names "
-                f"{len(request.outputs)}"
-            )
-        prefix = _member(position)
-        deck.append(own.replace(kernel.OUTPUT + "/", kernel.OUTPUT + "/" + prefix))
-        outputs += [
-            session_pb2.Output(
-                name=prefix + output.name, plot_prefix=output.plot_prefix
-            )
-            for output in request.outputs
-        ]
-    deck.append(_END)
-    return session_pb2.SessionRequest(
-        deck="".join(deck), spiceinit=first.spiceinit, outputs=outputs
-    )
 
 
 def member_result(
     result: session_pb2.SessionResult, position: int, digest: str
 ) -> session_pb2.SessionResult:
     """The result of `digest`, the request at `position` of a session of
-    several (`combined_request`), from `result`, the session's: its outputs
-    under their own names."""
+    several (`_member`), from `result`, the session's: its outputs under
+    their own names."""
     prefix = _member(position)
     return session_pb2.SessionResult(
         request_digest=digest,
@@ -534,7 +454,8 @@ class _Simulator:
         directory/<s>_<i>.raw (seed 0 without Monte Carlo). `probes` are
         nets inside instances to save, as "DUT.mid" or "X1.X2.net" (see
         `probe_vector`)."""
-        shared, own, _ = self._deck(bench, analyses, directory, probes)
+        root = self._root() if self.pdk is not None else Path(".")
+        shared, own, _ = self._deck(bench, analyses, directory, probes, root)
         return shared + own
 
     def _deck(
@@ -543,6 +464,7 @@ class _Simulator:
         analyses: Sequence[Analysis],
         directory: Path,
         probes: Sequence[str],
+        root: Path,
     ) -> tuple[str, str, Dealer | None]:
         """The deck in two parts: the lines that a deck which `shares` its
         session shares with the decks of testbenches that differ from
@@ -550,16 +472,17 @@ class _Simulator:
         (`_structure`), up to what it saves; and the rest, which sets those
         values by `alter` and runs the analyses. "" and the whole deck for
         one that doesn't share. Then, for a sample that deals mismatch, what
-        dealt it, which keeps what of Ledare's choosing it dealt."""
+        dealt it, which keeps what of Ledare's choosing it dealt. It includes
+        the models from `root`, the copy of the PDK's models that it
+        simulates with (`_root`), or the kernel's placeholder for it."""
         shares = self.shares(analyses)
         package = _structure(bench) if shares else bench.package
         lines = [f"* ledare testbench {package.top}"]
         # KLU, which ngspice has but doesn't select (SPARSE is its default):
         # about three times faster on an extracted netlist's sweeps and
-        # transients. Each analysis selects its tolerance (_STATIC_RELTOL).
+        # transients. Each analysis selects its tolerance (tolerances.py).
         lines.append(".options klu")
         if self.pdk is not None:
-            root = self._root()
             simulation = self.pdk.descriptor.simulation
             for include in simulation.includes:
                 lines.append(f'.include "{root / include}"')
@@ -695,7 +618,7 @@ class _Simulator:
         """The request, and the length of its deck's lines that the requests
         of testbenches that differ from `bench` only in their own sources'
         DC values share, after which it sets them (`shares`), and which a
-        solver session may simulate together (ic/ledare/spec/combined.py);
+        solver session may simulate together (ic/ledare/spec/merge/lib.rs);
         0 for a request that simulates alone."""
         lowered = self.lowered(bench, analyses, probes)
         return lowered.request, lowered.shared
@@ -709,12 +632,14 @@ class _Simulator:
             raise SimulationError(f"{bench.name} is not a testbench")
         if not analyses:
             raise SimulationError("a simulation needs at least one analysis")
-        shared, own, dealer = self._deck(bench, analyses, Path(kernel.OUTPUT), probes)
+        # The models' directory is the kernel's placeholder, which it puts
+        # in the copy's place, so that planning, which lowers every request,
+        # needs no copy of the models, only the descriptor.
+        shared, own, dealer = self._deck(
+            bench, analyses, Path(kernel.OUTPUT), probes, Path(kernel.MODELS)
+        )
         spiceinit = self.pdk.descriptor.simulation.spiceinit if self.pdk else ()
         if self.pdk is not None:
-            root = str(self._root())
-            shared = shared.replace(root, kernel.MODELS)
-            own = own.replace(root, kernel.MODELS)
             # With soacheck, ngspice adds `.param SWSOA=1` after each `.lib`
             # line, and so not where a deck includes a section's file.
             if any(re.search(r"soacheck", line, re.IGNORECASE) for line in spiceinit):

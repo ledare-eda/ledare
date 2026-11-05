@@ -10,7 +10,7 @@ import unittest
 import numpy as np
 
 from ic.ledare.layout.cell import Cell
-from ic.ledare.layout.electromigration.entering import At
+from ic.ledare.layout.electromigration.at import At
 from ic.ledare.layout.electromigration.network import networks
 from ic.ledare.layout.electromigration.shapes import Index
 from ic.ledare.layout.electromigration.testing import TECH, TT, contacted, wired

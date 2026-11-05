@@ -96,7 +96,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from ic.ledare import arguments, listing
-from ic.ledare.layout import matching_reading, mirror, verification_pb2
+from ic.ledare.layout import matching_reading, mirror_rules, verification_pb2
 from ic.ledare.layout.electromigration import report as electromigration
 from ic.ledare.layout.matching_rules import RULES as MATCHING_RULES
 from ic.ledare.layout.report_files import (
@@ -128,10 +128,10 @@ DROPS = "drops"
 
 def group_name(name: str) -> str:
     """The name of the group that `name` names, its members joined by "/"
-    in any order (see `mirror.group_name`), after the path of its instance
+    in any order (see `mirror_rules.group_name`), after the path of its instance
     and ":" for a group of a placed block: "X1:M2/M1" is "X1:M1/M2"."""
     path, colon, members = name.rpartition(":")
-    return path + colon + mirror.group_name(members.split("/"))
+    return path + colon + mirror_rules.group_name(members.split("/"))
 
 
 @dataclass(frozen=True)
@@ -260,7 +260,7 @@ def rule_problems(
             if found is not None
             else None
         )
-        if rule == mirror.DROPS:
+        if rule == mirror_rules.DROPS:
             problems.append(
                 f"{lists}, but the drops are a check of their own: list {group} "
                 f"under {DROPS}"
@@ -279,10 +279,10 @@ def rule_problems(
                 f"{lists}, but {rule} is a geometric rule, which the matching test "
                 f"measures: list it under matching"
             )
-        elif measured is None and rule not in mirror.RULES:
+        elif measured is None and rule not in mirror_rules.RULES:
             problems.append(
                 f"{lists}, but {rule!r} is no parasitic rule of a group's (see "
-                "mirror.RULES, and matching_rules.RULES for the matching test's)"
+                "mirror_rules.RULES, and matching_rules.RULES for the matching test's)"
             )
         elif measured is None:
             reason = found.not_checked or f"{group}'s intents don't ask for it"
@@ -295,7 +295,7 @@ def rule_problems(
                 )
     for group in report.groups:
         for rule in group.rules:
-            if rule.rule == mirror.DROPS or (group.group, rule.rule) in listed:
+            if rule.rule == mirror_rules.DROPS or (group.group, rule.rule) in listed:
                 continue
             unlisted = (
                 f"which known_violations doesn't list for {SYMMETRY} on {report.pdk}"
@@ -314,7 +314,7 @@ def _drops(
     group: verification_pb2.GroupParasitics,
 ) -> verification_pb2.ParasiticRule | None:
     """`group`'s drops, if its intents ask for them and it is compared."""
-    return next((rule for rule in group.rules if rule.rule == mirror.DROPS), None)
+    return next((rule for rule in group.rules if rule.rule == mirror_rules.DROPS), None)
 
 
 def drops_opt_out_problem(
@@ -471,7 +471,7 @@ def _describe(comparison: verification_pb2.MemberComparison) -> str:
 
 def _describe_rule(rule: verification_pb2.ParasiticRule, no_drops: str = "") -> str:
     known = f"; known: {rule.known}" if rule.known else ""
-    if rule.rule == mirror.DROPS and no_drops:
+    if rule.rule == mirror_rules.DROPS and no_drops:
         return f"{rule.rule}: unchecked: {no_drops}"
     if rule.not_checked:
         return f"{rule.rule}: not checked, {rule.not_checked}{known}"

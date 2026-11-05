@@ -4,9 +4,10 @@ the analysis that gave it (`tolerance`), in the unit of the check's figures
 every check that reads the electromigration check's pool and holds a value
 to a figure, the voltage check's, the resistor currents', the high-voltage
 wells' and the poly current check's. A library of its own, which judges
-nothing and depends on the simulator's tolerances alone, so that the tests'
-verdicts that hold a value within its tolerance, as the voltage test's,
-read the same rule without the checks' measuring
+nothing and depends on the simulator's tolerances alone
+(ic/ledare/sim/tolerances.py), so that the tests' verdicts that hold a
+value within its tolerance, as the voltage test's, read the same rule
+without the checks' measuring
 (decisions/verification.md, "No action's program contains a test's judging
 code")."""
 
@@ -14,15 +15,21 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import overload
+from typing import Any, Protocol, Self, TypeVar, overload
 
-import numpy as np
-import numpy.typing as npt
+from ic.ledare.sim.tolerances import VNTOL
 
-from ic.ledare.sim.simulator import VNTOL
 
-# A quantity at each time of a period, or of a DC state's one.
-Series = npt.NDArray[np.float64]
+class _Quantity(Protocol):
+    """What this module asks of a quantity at each time of a period, or of
+    a DC state's one, as the checks' measuring holds it, a numpy array, so
+    that it needn't import numpy, nor the tests' verdicts that load it and
+    hold single values."""
+
+    def __abs__(self) -> Self: ...
+
+
+_Series = TypeVar("_Series", bound=_Quantity)
 
 
 @dataclass(frozen=True)
@@ -34,7 +41,7 @@ class Unit:
     absolute: float
 
 
-# A node's voltage, which ngspice converges to its vntol (simulator.py's
+# A node's voltage, which ngspice converges to its vntol (tolerances.py's
 # `VNTOL`).
 VOLTS = Unit(VNTOL)
 
@@ -48,21 +55,21 @@ def tolerance(reltol: float, unit: Unit, *values: float) -> float: ...
 
 
 @overload
-def tolerance(reltol: float, unit: Unit, *values: Series) -> Series: ...
+def tolerance(reltol: float, unit: Unit, *values: _Series) -> _Series: ...
 
 
-def tolerance(reltol: float, unit: Unit, *values: float | Series) -> float | Series:
+def tolerance(reltol: float, unit: Unit, *values: Any) -> Any:
     """How far beyond its figure a quantity of `values` may be and still
     meet it, in `unit`, at a time or at each: each value's tolerance in the
     analysis that gave it, which converges a value to its `reltol` of itself
     and the unit's absolute tolerance, added. A node's voltage is one value;
     a difference of two nodes' voltages two, each with its own tolerance;
     a resistor's current per um one. At a DC state the reltol is the held
-    devices' `Op`'s (simulator.py's `STATIC_RELTOL`), at a time of an
+    devices' `Op`'s (tolerances.py's `STATIC_RELTOL`), at a time of an
     activity's period the transient's (`TRANSIENT_RELTOL`), each read from
     the option that its command says, so that a change of the analysis's
     tolerance moves it."""
-    total: float | Series = 0.0
+    total: Any = 0.0
     for value in values:
         total = total + abs(value)
     return reltol * total + len(values) * unit.absolute

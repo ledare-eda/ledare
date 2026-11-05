@@ -66,7 +66,6 @@ ledare_block(
     srcs = [
         "inverter.py",
         "inverter_bench.py",
-        "inverter_layout.py",
         "inverter_spec.py",
     ],
     generator = "inverter:inverter",
@@ -82,6 +81,8 @@ ledare_block(
         for pdk, voltages in excursions(_EXCURSIONS, "gates").items()
     },
     layout = "inverter_layout:inverter_layout",
+    layout_deps = ["//ic/ledare/layout/routing/pictures"],
+    layout_srcs = ["inverter_layout.py"],
     parameters_files = _PARAMETERS_FILES,
     # Its spec reports' worst cases (README.md, "Layout").
     qualification_table = "qualification.md",
@@ -96,7 +97,6 @@ ledare_block(
     deps = [
         ":inverter_py_pb2",
         "//ic/blocks:drivers",
-        "//ic/ledare/layout/routing/pictures",
     ],
 )
 
@@ -139,7 +139,7 @@ py_test(
         "//ic/ledare/layout",
         "//ic/ledare/layout/signoff",
         "//ic/ledare/pdk",
-        "//ic/ledare/pdk:gf180mcuD",
-        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
     ],
 )

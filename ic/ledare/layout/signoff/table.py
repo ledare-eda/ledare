@@ -96,10 +96,10 @@ from ic.ledare import arguments, listing
 from ic.ledare.layout import (
     answers_reading,
     cell_pb2,
-    eda,
     guidelines,
+    klayout_report,
     matching_reading,
-    mirror,
+    mirror_rules,
     reading,
     verification_pb2,
 )
@@ -1055,7 +1055,7 @@ def _matching_basis_lines(
 
 
 def _drops(group: verification_pb2.GroupParasitics) -> bool:
-    return any(rule.rule == mirror.DROPS for rule in group.rules)
+    return any(rule.rule == mirror_rules.DROPS for rule in group.rules)
 
 
 def symmetry_lines(
@@ -1084,7 +1084,7 @@ def _symmetry_line(
     rules: dict[str, list[str]] = {}
     for group in report.groups:
         for rule in group.rules:
-            if rule.rule != mirror.DROPS:
+            if rule.rule != mirror_rules.DROPS:
                 rules.setdefault(rule.rule, []).append(_code(group.group))
     compared = _and([f"the {rule} of {_and(groups)}" for rule, groups in rules.items()])
     if report.symmetric:
@@ -2637,7 +2637,7 @@ def read(process: Process) -> Reports:
             rule
             for lyrdb in lyrdbs
             if lyrdb.exists()
-            for rule in eda.read_klayout_categories(lyrdb)
+            for rule in klayout_report.read_klayout_categories(lyrdb)
         ],
         lvs=_binary(verification_pb2.LvsReport, paths.get("lvs")),
         signoff=_binary(report_pb2.SignoffReport, paths.get("signoff")),

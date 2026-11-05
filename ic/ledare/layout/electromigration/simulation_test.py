@@ -13,7 +13,8 @@ import unittest
 import numpy as np
 
 from ic.ledare.layout import operating_point
-from ic.ledare.layout.electromigration.entering import At, Waveforms
+from ic.ledare.layout.electromigration.at import At
+from ic.ledare.layout.electromigration.entering import Waveforms
 from ic.ledare.layout.electromigration.measure import measure
 from ic.ledare.layout.electromigration.report import summary
 from ic.ledare.layout.electromigration.shapes import ElectromigrationError

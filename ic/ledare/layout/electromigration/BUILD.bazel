@@ -30,6 +30,7 @@ py_library(
         "simulation.py",
     ],
     deps = [
+        ":at",
         ":simulation_py_pb2",
         "//ic/ledare:requirements",
         "//ic/ledare/circuit:circuit_py_pb2",
@@ -51,6 +52,14 @@ py_library(
     ],
 )
 
+# Where the check takes a block's currents, which its measuring and its
+# test's verdict (report.py) both name, apart from what measures, so that
+# the tests of a layout's checks load none of it (at.py).
+py_library(
+    name = "at",
+    srcs = ["at.py"],
+)
+
 # The current in a layout's wires and cuts at its block's DC states and
 # over its activities' periods, against the PDK's limits: the check's
 # parts, a module each (see __init__.py).
@@ -66,6 +75,7 @@ py_library(
         "worst.py",
     ],
     deps = [
+        ":at",
         ":simulation",
         "//ic/ledare:child",
         "//ic/ledare:requirements",
@@ -91,6 +101,7 @@ py_library(
     name = "poly",
     srcs = ["poly.py"],
     deps = [
+        ":at",
         ":electromigration",
         ":simulation",
         "//ic/ledare/circuit:circuit_py_pb2",
@@ -108,14 +119,11 @@ py_library(
     name = "report",
     srcs = ["report.py"],
     deps = [
-        ":electromigration",
-        "//ic/ledare:child",
+        ":at",
         "//ic/ledare:listing",
-        "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/layout:cells",
         "//ic/ledare/layout:electromigration_report_py_pb2",
         "//ic/ledare/layout/signoff:pool_reading",
-        "//ic/ledare/spec",
     ],
 )
 
@@ -126,6 +134,7 @@ py_library(
     name = "main",
     srcs = ["main.py"],
     deps = [
+        ":at",
         ":electromigration",
         "//ic/ledare:arguments",
         "//ic/ledare:child",
@@ -171,9 +180,11 @@ py_library(
     testonly = True,
     srcs = ["testing.py"],
     deps = [
+        ":at",
         ":electromigration",
         ":report",
         ":testing_py_pb2",
+        "//ic/ledare:child",
         "//ic/ledare:parameters_py_pb2",
         "//ic/ledare:units",
         "//ic/ledare:units_py_pb2",
@@ -244,6 +255,7 @@ py_test(
     size = "small",
     srcs = ["entering_test.py"],
     deps = [
+        ":at",
         ":electromigration",
         ":testing",
         "//ic/ledare:parameters_py_pb2",
@@ -277,6 +289,7 @@ py_test(
     size = "small",
     srcs = ["poly_test.py"],
     deps = [
+        ":at",
         ":electromigration",
         ":poly",
         ":testing",
@@ -310,6 +323,7 @@ py_test(
     size = "small",
     srcs = ["worst_test.py"],
     deps = [
+        ":at",
         ":electromigration",
         ":testing",
         "//ic/ledare/layout:cells",
@@ -325,6 +339,7 @@ py_test(
     size = "small",
     srcs = ["measure_test.py"],
     deps = [
+        ":at",
         ":electromigration",
         ":report",
         ":testing",
@@ -352,6 +367,7 @@ py_test(
     size = "small",
     srcs = ["simulation_test.py"],
     deps = [
+        ":at",
         ":electromigration",
         ":report",
         ":testing",
@@ -373,6 +389,7 @@ py_test(
     size = "small",
     srcs = ["report_test.py"],
     deps = [
+        ":at",
         ":electromigration",
         ":report",
         ":testing",
@@ -391,6 +408,7 @@ py_test(
     size = "small",
     srcs = ["check_test.py"],
     deps = [
+        ":at",
         ":electromigration",
         ":report",
         ":testing",

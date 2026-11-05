@@ -212,7 +212,6 @@ ledare_block(
     srcs = [
         "ota.py",
         "ota_bench.py",
-        "ota_layout.py",
         "ota_spec.py",
     ],
     generator = "ota:ota",
@@ -223,7 +222,9 @@ ledare_block(
         "sky130A": _OTA_MISMATCHES,
     },
     layout = "ota_layout:ota_layout",
+    layout_deps = ["//ic/ledare/layout/routing/pictures"],
     layout_golden = "golden/ota_layout_golden.txtpb",
+    layout_srcs = ["ota_layout.py"],
     parameters_files = _PARAMETERS_FILES,
     requirements_files = {
         "gf180mcuD": "requirements/gf180mcuD.txtpb",
@@ -231,10 +232,7 @@ ledare_block(
     },
     signoff_table = "signoff/ota.md",
     spec = "ota_spec:OtaSpec",
-    deps = [
-        ":ota_py_pb2",
-        "//ic/ledare/layout/routing/pictures",
-    ],
+    deps = [":ota_py_pb2"],
 )
 
 # The same OTA, sized for bandwidth into a smaller load: a variant, with
@@ -305,10 +303,7 @@ _ORIGINAL_GUIDELINES_OTA_LOW_OFFSET = {
 
 ledare_block(
     name = "ota_low_offset",
-    srcs = [
-        "ota_low_offset_layout.py",
-        "ota_low_offset_spec.py",
-    ],
+    srcs = ["ota_low_offset_spec.py"],
     generator = "ota:ota",
     guideline_declines = {
         pdk: _ORIGINAL_GUIDELINES_OTA_LOW_OFFSET.get(pdk, {}) | _SINGLE_CUT_DECLINES["ota_low_offset"].get(pdk, {})
@@ -334,7 +329,14 @@ ledare_block(
         },
     },
     layout = "ota_low_offset_layout:ota_low_offset_layout",
+    # The OTA's whole code too, as the low-offset OTA's matching check draws
+    # the cells of each block whose code its own uses.
+    layout_deps = [
+        ":ota",
+        "//ic/ledare/layout/routing/pictures",
+    ],
     layout_golden = "golden/ota_low_offset_layout_golden.txtpb",
+    layout_srcs = ["ota_low_offset_layout.py"],
     parameters_files = _LOW_OFFSET_PARAMETERS_FILES,
     requirements_files = {
         "gf180mcuD": "requirements/ota_low_offset/gf180mcuD.txtpb",
@@ -343,10 +345,9 @@ ledare_block(
     signoff_table = "signoff/ota_low_offset.md",
     spec = "ota_low_offset_spec:OtaLowOffsetSpec",
     deps = [
-        ":ota",
         ":ota_py_pb2",
+        ":ota_schematic",
         "//ic/blocks:process",
-        "//ic/ledare/layout/routing/pictures",
     ],
 )
 
@@ -371,6 +372,7 @@ parallel_py_test(
         "//ic/ledare/pdk:sky130A",
         "//ic/ledare/schematic",
         "//ic/ledare/sim:gradient",
+        "//ic/ledare/spec:quantiles",
         "//ic/ledare/spec:runner",
         "//ic/ledare/spec:spec_report_py_pb2",
     ],
@@ -394,8 +396,8 @@ py_test(
         "//ic/ledare/layout",
         "//ic/ledare/layout/routing/pictures",
         "//ic/ledare/pdk",
-        "//ic/ledare/pdk:gf180mcuD",
-        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
     ],
 )
 
@@ -423,8 +425,8 @@ py_test(
         ":ota_py_pb2",
         "//ic/ledare/layout",
         "//ic/ledare/layout/routing/pictures",
-        "//ic/ledare/pdk:gf180mcuD",
-        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
     ],
 )
 

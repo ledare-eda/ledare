@@ -7,7 +7,6 @@ import hashlib
 import os
 import re
 import subprocess
-import xml.etree.ElementTree as ElementTree
 from collections import defaultdict
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
@@ -169,26 +168,6 @@ def _cell(lines: list[str], gds: Path) -> str:
         if line.startswith("CELL "):
             return line[5:]
     raise ToolError(f"magic did not read {gds}")
-
-
-def _report_categories(
-    categories: ElementTree.Element | None, path: str = ""
-) -> dict[str, str]:
-    """The descriptions of a KLayout report's categories, by path ("a.b")."""
-    found: dict[str, str] = {}
-    for category in [] if categories is None else categories.findall("category"):
-        name = path + (category.findtext("name") or "")
-        found[name] = " ".join((category.findtext("description") or name).split())
-        found |= _report_categories(category.find("categories"), name + ".")
-    return found
-
-
-def read_klayout_categories(report: Path) -> list[str]:
-    """Every rule that the deck of a KLayout DRC report checked, violated or
-    not, by its category's name,
-    sorted: KLayout makes a category for each."""
-    root = ElementTree.parse(report).getroot()
-    return sorted(_report_categories(root.find("categories")))
 
 
 def extract(magic: Path, pdk: Pdk, gds: Path, workdir: Path) -> tuple[str, Path]:

@@ -47,8 +47,9 @@ from ic.ledare import requirements as requirements_lib
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import cell_pb2
 from ic.ledare.layout.cell import from_library
+from ic.ledare.layout.electromigration.at import At
 from ic.ledare.layout.electromigration.check import measure_target
-from ic.ledare.layout.electromigration.entering import At, Measured
+from ic.ledare.layout.electromigration.entering import Measured
 from ic.ledare.layout.electromigration.simulation import (
     Limits,
     catalog,

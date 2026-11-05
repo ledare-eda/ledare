@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import inspect
+import subprocess
+import tempfile
 import threading
 from collections import OrderedDict
 from collections.abc import Sequence
@@ -20,8 +23,7 @@ from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.sim import kernel, rawfile, session_cache, session_pb2
 from ic.ledare.sim.mismatch import Estimated
-from ic.ledare.sim.simulator import Result, _ngspice, combined_request, member_result
-from ic.ledare.spec import combined as combined_lib
+from ic.ledare.sim.simulator import Result, _ngspice, member_result
 from ic.ledare.spec import preparation_pb2
 from ic.ledare.spec import spec as spec_lib
 from ic.ledare.spec.bench import (
@@ -482,39 +484,16 @@ def _record_seen(plan: preparation_pb2.Preparation, seen: dict[bool, set[str]]) 
     plan.seen_mismatch_requests.extend(sorted(seen[True]))
 
 
-def _models(
-    invocations: Sequence[preparation_pb2.PreparedInvocation],
-) -> dict[str, set[bool]]:
-    """By its digest, the models that `invocations`' sessions simulate each
-    request with: the PDK's (False), the copy that deals mismatch (True), or
-    both, which one request may be simulated with."""
-    found: dict[str, set[bool]] = {}
-    for invocation in invocations:
-        for session in invocation.sessions:
-            found.setdefault(session.digest, set()).add(session.mismatch_models)
-    return found
+_MERGE = "_main/ic/ledare/spec/merge/preparation_merge"
 
 
-def _shared(
-    invocations: Sequence[preparation_pb2.PreparedInvocation],
-) -> dict[str, int]:
-    """By its digest, the length of each request's deck's lines that it
-    may share a solver session by (`PreparedSession.shared`), which every
-    session that names it gives alike."""
-    found: dict[str, int] = {}
-    for invocation in invocations:
-        for session in invocation.sessions:
-            if found.setdefault(session.digest, session.shared) != session.shared:
-                raise ValueError(f"sessions of {session.digest} share different lines")
-    return found
-
-
-def _write(directory: Path, digest: str, request: session_pb2.SessionRequest) -> None:
-    target = directory / f"{digest}.binpb"
-    payload = request.SerializeToString(deterministic=True)
-    if target.exists() and target.read_bytes() != payload:
-        raise ValueError("simulation request digest collision")
-    target.write_bytes(payload)
+@functools.cache
+def _merge_tool() -> str:
+    files = runfiles.Create()
+    path = files.Rlocation(_MERGE) if files is not None else None
+    if path is None:
+        raise RuntimeError(f"cannot find the merge tool ({_MERGE}) in runfiles")
+    return path
 
 
 def merge(
@@ -525,83 +504,50 @@ def merge(
 ) -> preparation_pb2.Preparation:
     """The batches' plans as one, and the solver sessions of their requests,
     each request once, in `output`, a session for several that share their
-    lines (combined.py), which the plan's `combined` records with those of
-    the earlier stages, but those of sessions that simulate with the models
-    that deal mismatch (`PreparedSession.mismatch_models`) in
-    `mismatch_output`, whose solvers take that copy of the models, each
-    alone; a request that sessions simulate with both is in both. It holds
-    one request at a time, and then one session's: a stage's requests can be
-    hundreds of megabytes."""
-    plans = [
-        preparation_pb2.Preparation.FromString(path.read_bytes()) for path in manifests
-    ]
-    if not plans or len({plan.identity for plan in plans}) != 1:
-        raise ValueError("inconsistent planning batch identities")
-    result = preparation_pb2.Preparation(identity=plans[0].identity)
-    invocations = [item for plan in plans for item in plan.invocations]
-    if len({item.id for item in invocations}) != len(invocations):
-        raise ValueError("duplicate planning invocation ownership")
-    result.invocations.extend(sorted(invocations, key=lambda item: item.id))
-    seen = _seen(plans)
-    named = _models(invocations)
-    shared = _shared(invocations)
-    outputs = {False: output, True: mismatch_output}
-    for directory in outputs.values():
-        if directory is not None:
-            directory.mkdir(parents=True, exist_ok=True)
-    fresh: dict[bool, set[str]] = {False: set(), True: set()}
-    # The requests that may share a session, by digest: what they share
-    # and where each is.
-    keys: dict[str, str | None] = {}
-    paths: dict[str, Path] = {}
-    for directory in directories:
-        for path in sorted(directory.iterdir()):
-            request = session_pb2.SessionRequest.FromString(path.read_bytes())
-            if path.stem != kernel.digest(request):
-                raise ValueError(f"invalid simulation request identity {path}")
-            if path.stem not in named:
-                raise ValueError(f"no planned session simulates {path}")
-            for dealt in sorted(named[path.stem]):
-                if path.stem in seen[dealt]:
-                    continue
-                into = outputs[dealt]
-                if into is None:
-                    raise ValueError(f"{path} needs the models that deal mismatch")
-                fresh[dealt].add(path.stem)
-                if dealt:
-                    _write(into, path.stem, request)
-                else:
-                    keys[path.stem] = combined_lib.key(request, shared[path.stem])
-                    paths[path.stem] = path
-    combined: list[preparation_pb2.CombinedSession] = []
-    for members in combined_lib.sessions(keys):
-        requests = [
-            session_pb2.SessionRequest.FromString(paths[digest].read_bytes())
-            for digest in members
-        ]
-        if len(members) == 1:
-            _write(output, members[0], requests[0])
-            continue
-        session = combined_request(
-            [(request, shared[digest]) for digest, request in zip(members, requests)]
+    lines, which the plan's `combined` records with those of the earlier
+    stages, but those of sessions that simulate with the models that deal
+    mismatch (`PreparedSession.mismatch_models`) in `mismatch_output`, whose
+    solvers take that copy of the models, each alone; a request that
+    sessions simulate with both is in both. The merge tool
+    (ic/ledare/spec/merge), which a pool's `LedareMerge` actions run, merges
+    them; a ValueError says why it can't."""
+    with tempfile.TemporaryDirectory(prefix="ledare-merge-") as temporary:
+        plan = Path(temporary) / "plan.binpb"
+        completed = subprocess.run(
+            [
+                _merge_tool(),
+                *(f"--manifest={path}" for path in manifests),
+                *(f"--requests={path}" for path in directories),
+                f"--output={plan}",
+                f"--requests-output={output}",
+                *(
+                    [f"--mismatch-requests-output={mismatch_output}"]
+                    if mismatch_output is not None
+                    else []
+                ),
+            ],
+            capture_output=True,
+            check=False,
         )
-        digest = kernel.digest(session)
-        _write(output, digest, session)
-        combined.append(preparation_pb2.CombinedSession(digest=digest, members=members))
-    for dealt, digests in fresh.items():
-        seen[dealt].update(digests)
-    earlier = {session.digest: session for plan in plans for session in plan.combined}
-    result.combined.extend([*earlier.values(), *combined])
-    _record_seen(result, seen)
-    return result
+        if completed.returncode != 0:
+            # The status too, as a tool that a signal stops says nothing.
+            raise ValueError(
+                f"the merge tool exited with {completed.returncode}: "
+                + completed.stderr.decode(errors="replace").strip()
+            )
+        return preparation_pb2.Preparation.FromString(plan.read_bytes())
 
 
 def local(
     catalog: Catalog, directory: Path, *, timeout: int = 3600
 ) -> tuple[preparation_pb2.Preparation, Results]:
     """The same protocol for sweeps and standalone tools, without Bazel,
-    which reads a request when it simulates it, and a session's of several
-    then, as several of a sweep's variants prepare at once."""
+    which merges each stage with the pool's merge tool, and reads a session
+    when it simulates it, as several of a sweep's variants prepare at
+    once. The merge copies each of a stage's requests, or the session that
+    it shares, into `sessions_<stage>` beside `requests_<stage>`, as a
+    pool's does, so that a stage's requests take twice their space in
+    `directory`, which counts for a large block's extracted stages."""
     if type(timeout) is not int or timeout < 1:
         raise ValueError("simulation timeout must be a positive integer")
     capacity = max(
@@ -622,50 +568,46 @@ def local(
         }
         for path in out.values():
             path.mkdir()
-        seen = _seen([plan])
-        models = _models(plan.invocations)
-        fresh = {
-            dealt: sorted(
-                digest
-                for digest, used in models.items()
-                if dealt in used and digest not in seen[dealt]
-            )
-            for dealt in (False, True)
+        # The stage's solver sessions, as a pool's merging makes them: each
+        # request once, and a session for those that share their lines.
+        manifest = directory / f"plan_{stage}.binpb"
+        manifest.write_bytes(plan.SerializeToString(deterministic=True))
+        sessions = {
+            False: directory / f"sessions_{stage}",
+            True: directory / f"mismatch_sessions_{stage}",
         }
-
-        def read(digest: str) -> session_pb2.SessionRequest:
-            return session_pb2.SessionRequest.FromString(
-                (requests / f"{digest}.binpb").read_bytes()
+        merged = merge([manifest], [requests], sessions[False], sessions[True])
+        seen = _seen([plan])
+        fresh = {
+            False: sorted(set(merged.seen_requests) - seen[False]),
+            True: sorted(set(merged.seen_mismatch_requests) - seen[True]),
+        }
+        earlier = {session.digest for session in plan.combined}
+        new = {
+            tuple(session.members): session.digest
+            for session in merged.combined
+            if session.digest not in earlier
+        }
+        together = {member for members in new for member in members}
+        work = [
+            (members, False)
+            for members in sorted(
+                [*((d,) for d in fresh[False] if d not in together), *new]
             )
-
-        # A session for the requests that share their lines, as a pool's
-        # merging makes them (combined.py).
-        shared = _shared(plan.invocations)
+        ] + [((digest,), True) for digest in fresh[True]]
         invoked: dict[str, list[str]] = {}
         for invocation in plan.invocations:
             for session in invocation.sessions:
                 invoked.setdefault(session.digest, []).append(invocation.id)
-        work = [
-            (members, False)
-            for members in combined_lib.sessions(
-                {
-                    digest: combined_lib.key(read(digest), shared[digest])
-                    for digest in fresh[False]
-                }
-            )
-        ] + [((digest,), True) for digest in fresh[True]]
 
         def simulate(
             item: tuple[tuple[str, ...], bool],
         ) -> preparation_pb2.CombinedSession | None:
             members, dealt = item
-            if len(members) == 1:
-                digest, request = members[0], read(members[0])
-            else:
-                request = combined_request(
-                    [(read(digest), shared[digest]) for digest in members]
-                )
-                digest = kernel.digest(request)
+            digest = new[members] if len(members) > 1 else members[0]
+            request = session_pb2.SessionRequest.FromString(
+                (sessions[dealt] / f"{digest}.binpb").read_bytes()
+            )
             # The catalog belongs to one PDK, including sampled conditions.
             pdk = catalog.entries[0].bench.condition.pdk
             root = pdk_lib.mismatch_root(pdk) if dealt else pdk_lib.models_root(pdk)

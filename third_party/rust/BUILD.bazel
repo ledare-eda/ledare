@@ -1,0 +1,6 @@
+# The lockfiles of the crates that MODULE.bazel's crate_universe specs
+# name, which `CARGO_BAZEL_REPIN=1 bazel query @crates//:all` writes.
+exports_files([
+    "Cargo.Bazel.lock",
+    "Cargo.lock",
+])
