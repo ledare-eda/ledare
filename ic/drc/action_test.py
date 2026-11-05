@@ -18,7 +18,7 @@ class ActionTest(unittest.TestCase):
         by_id = {d.configuration.id: d for d in report.decks}
         self.assertNotIn("magic_drc", by_id)
         self.assertGreater(by_id["klayout_drc"].violations, 0)
-        self.assertEqual(by_id["magic_antenna"].violations, 0)
+        self.assertEqual(by_id["own"].violations, 0)
 
 
 if __name__ == "__main__":

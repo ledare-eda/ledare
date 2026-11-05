@@ -560,10 +560,10 @@ message DeckRules {
     MAGIC_DRC = 1;
     // The package's `klayout_drc`.
     KLAYOUT_DRC = 2;
-    // The package's `magic_antenna`, a deck of the antenna alone, every
-    // violation of which is the hazard's.
+    // The optional package `magic_antenna` runner. No current PDK
+    // configuration selects it; retained for reading older reports.
     MAGIC_ANTENNA = 3;
-    // The package's `own` deck; no Ledare hazard names it.
+    // The package's `own` deck, including SKY130's antenna hazard.
     OWN = 4;
   }
   Deck deck = 1;

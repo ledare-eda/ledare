@@ -22,8 +22,6 @@ The repository's patches remain part of those pins:
   without Qt and changes no rule.
 - `tools/magic/mask_hints_of_the_top_cell.patch` preserves a top
   cell's mask hints when copying its paint for hierarchical checks.
-- `tools/magic/antenna_from_each_gate.patch` checks each connected
-  piece of a gate's node at each plane, including stacked contacts.
 
 Calling these inputs unpatched would hide behavior needed to reproduce
 a check. A deck file's recorded hash is of the file as pinned, with
@@ -252,17 +250,30 @@ figures to those pairs would reject permitted layouts; retaining the
 duplicate output would report one geometry twice. Treating a process
 criterion as a waiver of a stricter periphery rule would lose its check.
 
-**The sky130A configuration retires Magic's `drc(full)` and records
-every remaining loss of coverage in the ledger.**
+**The sky130A configuration retires both Magic's `drc(full)` and its
+separate antenna check, and records every remaining loss in the ledger.**
 
 The own deck takes over the drawn-layer cases it codes; the ledger
-marks cases still absent with `not_coded`. Magic's separate antenna
-deck remains configured, and the runner still accepts a Magic DRC
-deck for another configuration. The user chose this direction:
+marks cases still absent with `not_coded`. The own KLayout deck now
+checks Table Ig's antenna ratios and EGAR condition, including raw
+cuts, diode credit and pAntennaShort. Magic's separate antenna deck
+gave a false positive on a gate connected to a substrate tap; keeping
+it would reject legal layouts. The runner still accepts Magic decks
+for another configuration. The user chose this direction:
 "Moving away from Magic is a good thing imo". Continuing to run both
 DRC engines would retain the contact-model and device-typing defects
 of the old deck and make the same finding appear twice. Retiring the
 DRC style without making losses explicit would overstate coverage.
+Filtering Magic's antenna findings after it ran would make one deck's
+output depend on a second interpretation of its geometry. Table Ig's
+published figures determine the configured check. Magic's 0.36, 0.845
+and 1.26 µm metal thicknesses come from its `height` table, which
+describes the stack for extraction. They are not antenna rule figures.
+Its Via1 limit 3 and K=18 copy the mcon entry and occur in none of
+Tables Ia-Ig. The retirement record keeps these differences; the
+antenna ledger has no `.magic_proxy` outputs because they would enforce
+a model height or a tech-file error instead of a published antenna
+rule. D6's DRC `.magic_proxy` outputs retained stricter rule figures.
 
 **Huge-metal attached features follow the manual beyond the PDK halo.**
 

@@ -47,7 +47,6 @@ class DeckFeolTest(unittest.TestCase):
         wanted = {
             "klayout_drc": {expected} if expected else set(),
             "own": {own} if own else set(),
-            "magic_antenna": set(),
         }
         self.assertEqual(actual, wanted)
 

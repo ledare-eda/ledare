@@ -20,10 +20,29 @@
 # They are SkyWater's answers alone, as Ledare reads them: what SkyWater
 # doesn't publish, Ledare estimates apart, in sky130A_estimates.txtpb.
 
-# SkyWater's antenna rules (rules/antenna.html), which Magic's
-# antennacheck checks (`ic/drc/sky130A/decks.txtpb`), every violation of
-# which is the hazard's.
-antenna { deck { deck: MAGIC_ANTENNA } }
+# SkyWater's Table Ig and EGAR condition (rules/antenna.html), checked
+# by the package's own KLayout deck. The pAntennaShort exemption and
+# diode credit are applied within these outputs.
+antenna {
+  deck {
+    deck: OWN
+    rules: [
+      ".poly.1",
+      ".licon.1",
+      ".li.1",
+      ".mcon.1",
+      ".met1.1",
+      ".via.1",
+      ".met2.1",
+      ".via2.1",
+      ".met3.1",
+      "via3.1",
+      "met4.1",
+      "via4.1",
+      "met5.1"
+    ]
+  }
+}
 # With the n-well-to-substrate junction, which is no device of the
 # circuit, and for which no model's range gives a figure. Its check holds
 # Ledare's estimate of it, GF180MCU's LU.9 and LU.10, apart

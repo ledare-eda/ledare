@@ -2,9 +2,9 @@
 
 | Coverage | Entries |
 |---|---:|
-| full | 332 |
-| partial | 97 |
-| none | 763 |
+| full | 346 |
+| partial | 86 |
+| none | 760 |
 | not_applicable | 131 |
 | Not yet read | 0 |
 
@@ -124,12 +124,12 @@ The manuals' full inventory is not checked yet.
 | Reason | Partial | None |
 |---|---:|---:|
 | not_geometric | 15 | 41 |
-| needs_annotations | 2 | 70 |
+| needs_annotations | 3 | 70 |
 | whole_chip | 1 | 73 |
 | flagged | 0 | 12 |
-| other_check | 14 | 77 |
+| other_check | 14 | 76 |
 | no_figure | 5 | 29 |
-| not_coded | 71 | 467 |
+| not_coded | 59 | 465 |
 | published_layout_rule | 1 | 0 |
 | explicit_exemption | 4 | 0 |
 
@@ -281,9 +281,6 @@ Reading detail: sky130A_mr.drc:1506-1582: <layer>_OFFGRID ('x.1b : OFFGRID
 vertex on <layer>', ongrid(0.005)) for nwell, diff, tap, poly, rpm, npc,
 nsdm, psdm, licon, li, mcon, m1-m5, via-via4
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: full.
 
 - Output: x.1b. Source: sky130A/sections/geometry.drc:33.
@@ -389,9 +386,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1528.
 Reading detail: sky130A_mr.drc:1528: diff_angle ('x.2 : non 90 degree
 angle diff')
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: partial.
 
 - Output: x.2. Source: sky130A/sections/magic_x.drc:15.
@@ -438,9 +432,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1528.
 
 Reading detail: sky130A_mr.drc:1528: diff_angle ('x.2 : non 90 degree
 angle diff')
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: partial.
 
@@ -529,9 +520,6 @@ Reading detail: sky130A_mr.drc:1559: li_angle ('x.3a', with_angle(0..45))
 Reading detail: sky130A_mr.drc:745, 945, 1076, 1202: licon.1_c, ct.1,
 via.1a, via2.1a (non_rectangles)
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: partial.
 
 - Output: x.2. Source: sky130A/sections/magic_x.drc:15.
@@ -575,9 +563,6 @@ Fixture references: sky130A/own_test.py::test_x2a.
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: full.
 
@@ -765,9 +750,6 @@ Reading detail: sky130A_mr.drc:1507-1583: <layer>_angle ('x.3a : non 45
 degree angle <layer>', with_angle(0..45)) for nwell, rpm, npc, nsdm, psdm,
 m1-m5
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: partial.
 
 - Output: x.3a. Source: sky130A/sections/geometry.drc:59.
@@ -864,9 +846,6 @@ Fixture references: sky130A/own_test.py.
 Deck klayout_drc: none. Its limits: pin purposes are never read (layers
 are fetched as xx/20)
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: full.
 
 - Output: x.5. Source: sky130A/sections/geometry.drc:8.
@@ -912,9 +891,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:691.
 Reading detail: sky130A_mr.drc:320, 446, 550, 602, 691: nwell.2a,
 difftap.3, npc.2, nsdm.1, psdm.1, all space(), which measures notches too
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -947,9 +923,6 @@ licon
 Reading detail: sky130A_mr.drc:748: poly_rs used only to exempt precision
 resistors from licon checks
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: full.
 
 - Output: x.10. Source: sky130A/sections/contacts.drc:13.
@@ -978,9 +951,6 @@ Fixture references: sky130A/own_test.py::test_x11.
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: full.
 
@@ -1013,9 +983,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1457.
 
 Reading detail: sky130A_mr.drc:1458: moduleCut.1 (any areaid.mt)
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -1043,9 +1010,6 @@ Deck klayout_drc: full.
 - Output: dnwell.1. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:289.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -1069,9 +1033,6 @@ P+ diffusion.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: full.
 
@@ -1106,9 +1067,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:315.
 
 Reading detail: sky130A_mr.drc:316: nwell.1
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -1140,9 +1098,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:319.
 
 Reading detail: sky130A_mr.drc:320: nwell.2a
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -1169,9 +1124,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:319.
 
 Reading detail: sky130A_mr.drc:320: nwell.2a ('merged if less')
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -1196,9 +1148,6 @@ referenced below.
 Fixture references: sky130A/own_test.py.
 
 Deck klayout_drc: none. Its limits: no check
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: full.
 
@@ -1238,9 +1187,6 @@ Fixture references: sky130A/own_magic_nwell_test.py.
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: full.
 
@@ -1289,9 +1235,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:324.
 
 Reading detail: sky130A_mr.drc:325: nwell.6
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: partial.
 
 - Output: nwell.6. Source: sky130A/sections/magic_nwell.drc:16.
@@ -1334,9 +1277,6 @@ Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: full.
 
 - Output: nwell.7. Source: sky130A/sections/magic_nwell.drc:30.
@@ -1366,9 +1306,6 @@ Deck klayout_drc: full.
 - Output: hvtp.1. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:337.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -1394,9 +1331,6 @@ Deck klayout_drc: full.
 - Output: hvtp.2. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:341.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -1421,9 +1355,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: full.
 
@@ -1454,9 +1385,6 @@ Deck klayout_drc: full.
 - Output: hvtr.1. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:361.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -1485,9 +1413,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:365.
 - Output: hvtr.2_a. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:369.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -1512,9 +1437,6 @@ Deck klayout_drc: full.
 
 - Output: lvtn.1a. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:374.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -1541,9 +1463,6 @@ Deck klayout_drc: full.
 - Output: lvtn.2. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:378.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -1568,9 +1487,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: full.
 
@@ -1603,9 +1519,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: full.
 
 - Output: lvtn.3b. Source: sky130A/sections/magic_lvtn.drc:22.
@@ -1634,9 +1547,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: full.
 
@@ -1670,9 +1580,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: full.
 
 - Output: lvtn.9. Source: sky130A/sections/magic_lvtn.drc:31.
@@ -1700,9 +1607,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: full.
 
@@ -1732,9 +1636,6 @@ Deck klayout_drc: full.
 
 - Output: ncm.1. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:392.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -1759,9 +1660,6 @@ Deck klayout_drc: full.
 
 - Output: ncm.2a. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:393.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -1799,9 +1697,6 @@ Reading detail: sky130A_mr.drc:416: difftap.1_a (diff)
 
 Reading detail: sky130A_mr.drc:442: difftap.1_c (tap)
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -1832,9 +1727,6 @@ named difftap.2 is a core rule
 
 Reading detail: sky130A_mr.drc:423: difftap.2 is diff width 0.14 um inside
 areaid:ce
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: full.
 
@@ -1881,9 +1773,6 @@ Fixture references: sky130A/own_magic_difftap_test.py.
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: full.
 
@@ -1933,9 +1822,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:445.
 
 Reading detail: sky130A_mr.drc:446: difftap.3
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -1960,9 +1846,6 @@ Confidence: rests on how the reader types diff and tap by implant
 Fixture references: sky130A/own_magic_difftap_test.py.
 
 Deck klayout_drc: none. Its limits: no check
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: full.
 
@@ -1998,9 +1881,6 @@ Fixture references: sky130A/own_magic_difftap_test.py.
 
 Deck klayout_drc: none. Its limits: no check
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: full.
 
 - Output: difftap.5. Source: sky130A/sections/implants.drc:74.
@@ -2031,9 +1911,6 @@ types tested on the first-layer side), not run
 Fixture references: sky130A/own_magic_difftap_test.py.
 
 Deck klayout_drc: none. Its limits: no check
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: full.
 
@@ -2078,9 +1955,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:445.
 Reading detail: The stronger 0.270 um non-abutting DIFF/TAP spacing owns
 detached edges.
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: partial.
 
 - Output: difftap.6. Source: sky130A/sections/implants.drc:85.
@@ -2119,9 +1993,6 @@ Fixture references: sky130A/own_test.py,
 sky130A/own_magic_difftap_test.py.
 
 Deck klayout_drc: none. Its limits: no check
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: full.
 
@@ -2165,9 +2036,6 @@ referenced below.
 Fixture references: sky130A/own_test.py.
 
 Deck klayout_drc: none. Its limits: no check
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: full.
 
@@ -2213,9 +2081,6 @@ Fixture references: sky130A/own_test.py.
 
 Deck klayout_drc: none. Its limits: no check
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: full.
 
 - Output: difftap.10. Source: sky130A/sections/magic_takeover.drc:13.
@@ -2245,9 +2110,6 @@ Fixture references: sky130A/own_test.py,
 sky130A/criteria_test.py::test_xnwpts_implant_coverage.
 
 Deck klayout_drc: none. Its limits: no check
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: full.
 
@@ -2281,9 +2143,6 @@ Deck klayout_drc: full.
 - Output: tunm.1. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:452.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -2312,9 +2171,6 @@ Deck klayout_drc: full.
 
 - Output: tunm.2. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:456.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -2352,9 +2208,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:460.
 Reading detail: This PDK prohibition rejects every drawn violation; it
 also rejects legal use.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -2388,9 +2241,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:487.
 
 Reading detail: sky130A_mr.drc:488: poly.1a
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -2417,9 +2267,6 @@ referenced below.
 Fixture references: sky130A/own_magic_poly_test.py.
 
 Deck klayout_drc: none. Its limits: No poly.1b check
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: full.
 
@@ -2461,9 +2308,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:494.
 
 Reading detail: sky130A_mr.drc:494: poly.2
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -2490,9 +2334,6 @@ Fixture references: sky130A/own_test.py.
 Deck klayout_drc: none. Its limits: No poly-resistor width check; the
 output it names 'poly.3' (sky130A_mr.drc:499) is the core poly spacing
 poly.c2, 0.16 um inside areaid:ce
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: full.
 
@@ -2527,9 +2368,6 @@ Fixture references: sky130A/own_magic_poly_test.py.
 
 Deck klayout_drc: none. Its limits: No poly-to-tap spacing check
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: full.
 
 - Output: poly.5. Source: sky130A/sections/magic_poly.drc:6.
@@ -2556,9 +2394,6 @@ referenced below.
 Fixture references: sky130A/own_magic_poly_test.py.
 
 Deck klayout_drc: none. Its limits: No check
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: full.
 
@@ -2587,9 +2422,6 @@ Fixture references: sky130A/own_magic_poly_test.py.
 
 Deck klayout_drc: none. Its limits: No check
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: full.
 
 - Output: poly.7. Source: sky130A/sections/magic_poly.drc:22.
@@ -2616,9 +2448,6 @@ referenced below.
 Fixture references: sky130A/own_magic_poly_test.py.
 
 Deck klayout_drc: none. Its limits: No check
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: full.
 
@@ -2649,9 +2478,6 @@ strips.
 Fixture references: sky130A/own_test.py.
 
 Deck klayout_drc: none. Its limits: No poly-resistor checks
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: full.
 
@@ -2688,9 +2514,6 @@ Fixture references: sky130A/own_magic_poly_test.py.
 
 Deck klayout_drc: none. Its limits: No check
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: full.
 
 - Output: poly.10. Source: sky130A/sections/magic_poly.drc:35.
@@ -2717,9 +2540,6 @@ referenced below.
 Fixture references: sky130A/own_magic_poly_test.py.
 
 Deck klayout_drc: none. Its limits: No check
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: full.
 
@@ -2750,9 +2570,6 @@ Confidence: incidental errors not traced
 Fixture references: sky130A/own_test.py.
 
 Deck klayout_drc: none. Its limits: No check
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: full.
 
@@ -2786,9 +2603,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:517.
 
 Reading detail: sky130A_mr.drc:518: rpm.1a
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -2815,9 +2629,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: licons inside prec_resistor
 ((rpm|urpm) & psdm & poly interacting poly_rs) are exempted from licon.1
 and MR_licon.SP.1; nothing checks slots
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: full.
 
@@ -2852,9 +2663,6 @@ Deck klayout_drc: full.
 
 Reading detail: sky130A_mr.drc:522: rpm.2
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -2878,9 +2686,6 @@ Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No check
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: full.
 
@@ -2911,9 +2716,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No check
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: full.
 
 - Output: rpm.4. Source: sky130A/sections/resistors.drc:50.
@@ -2938,9 +2740,6 @@ Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
 Deck klayout_drc: none. Its limits: Only npc.1/npc.2 width and spacing
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: full.
 
@@ -2972,9 +2771,6 @@ active too, retaining independent pairs on the same RPM.
 Fixture references: sky130A/own_test.py.
 
 Deck klayout_drc: none. Its limits: No check
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: full.
 
@@ -3013,9 +2809,6 @@ Fixture references: sky130A/own_magic_rpm_test.py.
 
 Deck klayout_drc: none. Its limits: No check
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: full.
 
 - Output: rpm.7. Source: sky130A/sections/magic_rpm.drc:6.
@@ -3042,9 +2835,6 @@ rpm_poly_check flags under rpm.7's message
 Fixture references: sky130A/own_magic_rpm_test.py.
 
 Deck klayout_drc: none. Its limits: No check
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: full.
 
@@ -3073,9 +2863,6 @@ Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: full.
 
 - Output: rpm.9. Source: sky130A/sections/magic_rpm.drc:19.
@@ -3099,9 +2886,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: full.
 
@@ -3136,9 +2920,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: full.
 
 - Output: varac.2. Source: sky130A/sections/magic_varac.drc:14.
@@ -3172,9 +2953,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: full.
 
 - Output: varac.3. Source: sky130A/sections/magic_varac.drc:19.
@@ -3205,9 +2983,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: full.
 
 - Output: varac.4. Source: sky130A/sections/magic_varac.drc:22.
@@ -3237,9 +3012,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: full.
 
@@ -3279,9 +3051,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:445.
 Reading detail: The generic raw DIFF|TAP spacing includes a drawn varactor
 tap; the 265/270 nm fixture confirms exclusive PDK ownership.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: KLayout difftap.3 already checks this raw TAP
 spacing; no own duplicate is emitted.
 
@@ -3309,9 +3078,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: full.
 
@@ -3349,9 +3115,6 @@ Fixture references: sky130A/own_magic_photo_test.py.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: full.
 
 - Output: photo.2. Source: sky130A/sections/magic_photo.drc:5.
@@ -3388,9 +3151,6 @@ Fixture references: sky130A/own_magic_photo_test.py.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: full.
 
 - Output: photo.3. Source: sky130A/sections/magic_photo.drc:12.
@@ -3422,9 +3182,6 @@ Fixture references: sky130A/own_magic_photo_test.py.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: full.
 
@@ -3469,9 +3226,6 @@ Reading detail: sky130A_mr.drc:606: nsdm.2 (width in periphery)
 
 Reading detail: sky130A_mr.drc:695: psdm.2 (width in periphery)
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -3511,9 +3265,6 @@ Reading detail: sky130A_mr.drc:602: nsdm.1 (spacing in periphery)
 
 Reading detail: sky130A_mr.drc:691: psdm.1 (spacing in periphery)
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -3544,9 +3295,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:691.
 
 Reading detail: sky130A_mr.drc:602, 691: nsdm.1, psdm.1 (spacing)
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -3567,9 +3315,6 @@ Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
 Deck klayout_drc: none. Its limits: no implant enclosure check
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: partial.
 
@@ -3599,9 +3344,6 @@ Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
 Deck klayout_drc: none. Its limits: no implant enclosure check
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: partial.
 
@@ -3633,9 +3375,6 @@ its diff or tap up to the butting edge"
 Fixture references: sky130A/own_test.py::test_npsd6_subsumed.
 
 Deck klayout_drc: none. Its limits: no check
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: full.
 
@@ -3676,9 +3415,6 @@ through all configured decks. Drawn implant to opposite-implant active at
 Fixture references: sky130A/own_test.py.
 
 Deck klayout_drc: none. Its limits: no check
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: full.
 
@@ -3732,9 +3468,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:725.
 Reading detail: sky130A_mr.drc:726: nsdm_psdm_overlap ('nsdm overlaps psdm
 over active')
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: partial. Its limits: Only the gap is coded here; the PDK decks
 check the complementary cases named above.
 
@@ -3775,9 +3508,6 @@ Fixture references: sky130A/own_test.py.
 
 Deck klayout_drc: none. Its limits: no check
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: full.
 
 - Output: n/psd.10a. Source: sky130A/sections/implants.drc:103.
@@ -3803,9 +3533,6 @@ Fixture references: sky130A/own_test.py.
 
 Deck klayout_drc: none. Its limits: no check
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: full.
 
 - Output: n/psd.10b. Source: sky130A/sections/implants.drc:105.
@@ -3830,9 +3557,6 @@ referenced below.
 Fixture references: sky130A/own_test.py.
 
 Deck klayout_drc: none. Its limits: no check
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: full.
 
@@ -3863,9 +3587,6 @@ Deck klayout_drc: full.
 
 Reading detail: sky130A_mr.drc:548: npc.1
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -3893,9 +3614,6 @@ Deck klayout_drc: full.
 
 Reading detail: sky130A_mr.drc:550: npc.2
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -3922,9 +3640,6 @@ Deck klayout_drc: full.
 Reading detail: sky130A_mr.drc:550: npc.2 ('should be manually merged if
 less than')
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -3950,9 +3665,6 @@ Deck klayout_drc: none. Its limits: no check
 
 Reading detail: sky130A_mr.drc:762: licon.13 is licon-on-diff to npc, not
 npc to gate
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: full.
 
@@ -3986,9 +3698,6 @@ would be below 0.270 um.
 Fixture references: sky130A/own_test.py.
 
 Deck klayout_drc: none. Its limits: no check
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: full.
 
@@ -4038,9 +3747,6 @@ Reading detail: sky130A_mr.drc:745: licon.1_c
 
 Reading detail: sky130A_mr.drc:755: licon.1
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -4070,9 +3776,6 @@ Fixture references: sky130A/own_test.py.
 Deck klayout_drc: none. Its limits: licons inside prec_resistor
 ((rpm|urpm) & psdm & poly interacting poly_rs) are exempted from licon.1
 and MR_licon.SP.1; nothing checks slots
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: full.
 
@@ -4105,9 +3808,6 @@ Fixture references: sky130A/own_test.py.
 Deck klayout_drc: none. Its limits: licons inside prec_resistor
 ((rpm|urpm) & psdm & poly interacting poly_rs) are exempted from licon.1
 and MR_licon.SP.1; nothing checks slots
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: full.
 
@@ -4149,9 +3849,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:749.
 Reading detail: sky130A_mr.drc:750: MR_licon.SP.1 checks periphery cuts
 only.
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: partial.
 
 - Output: licon.c3. Source: sky130A/sections/magic_licon.drc:104.
@@ -4190,9 +3887,6 @@ Deck klayout_drc: none. Its limits: licons inside prec_resistor
 ((rpm|urpm) & psdm & poly interacting poly_rs) are exempted from licon.1
 and MR_licon.SP.1; nothing checks slots
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: full.
 
 - Output: licon.2b. Source: sky130A/sections/contacts.drc:86.
@@ -4229,9 +3923,6 @@ Deck klayout_drc: none. Its limits: licons inside prec_resistor
 ((rpm|urpm) & psdm & poly interacting poly_rs) are exempted from licon.1
 and MR_licon.SP.1; nothing checks slots
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: full.
 
 - Output: licon.2c. Source: sky130A/sections/contacts.drc:89.
@@ -4267,9 +3958,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: licons inside prec_resistor
 ((rpm|urpm) & psdm & poly interacting poly_rs) are exempted from licon.1
 and MR_licon.SP.1; nothing checks slots
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: full.
 
@@ -4313,9 +4001,6 @@ Reading detail: sky130A_mr.drc:755: licon.1
 
 Reading detail: sky130A_mr.drc:745: licon.1_c
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -4341,9 +4026,6 @@ Confidence: Magic's contact model; LVS may notice the missing connection
 Fixture references: sky130A/own_test.py.
 
 Deck klayout_drc: none. Its limits: No check
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: full.
 
@@ -4374,9 +4056,6 @@ Fixture references: sky130A/own_magic_licon_test.py.
 
 Deck klayout_drc: none. Its limits: No check
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: full.
 
 - Output: licon.5a. Source: sky130A/sections/magic_licon.drc:5.
@@ -4404,9 +4083,6 @@ Fixture references: sky130A/own_magic_licon_test.py.
 
 Deck klayout_drc: none. Its limits: No check
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: full.
 
 - Output: licon.5b. Source: sky130A/sections/magic_licon.drc:18.
@@ -4433,9 +4109,6 @@ referenced below.
 Fixture references: sky130A/own_magic_licon_test.py.
 
 Deck klayout_drc: none. Its limits: No check
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: full.
 
@@ -4480,9 +4153,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:749.
 Reading detail: The cut-size checks supply the square-licon premise used
 by the combined reading.
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: full.
 
 - Output: licon.6. Source: sky130A/sections/magic_licon.drc:24.
@@ -4511,9 +4181,6 @@ referenced below.
 Fixture references: sky130A/own_magic_licon_test.py.
 
 Deck klayout_drc: none. Its limits: No check
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: full.
 
@@ -4545,9 +4212,6 @@ Fixture references: sky130A/own_magic_licon_test.py.
 
 Deck klayout_drc: none. Its limits: No check
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: full.
 
 - Output: licon.8. Source: sky130A/sections/magic_licon.drc:34.
@@ -4574,9 +4238,6 @@ referenced below.
 Fixture references: sky130A/own_magic_licon_test.py.
 
 Deck klayout_drc: none. Its limits: No check
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: full.
 
@@ -4611,9 +4272,6 @@ contact.
 Fixture references: sky130A/own_test.py.
 
 Deck klayout_drc: none. Its limits: No check
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: full.
 
@@ -4655,9 +4313,6 @@ Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: full.
 
 - Output: licon.10. Source: sky130A/sections/magic_licon.drc:61.
@@ -4695,9 +4350,6 @@ referenced below.
 Fixture references: sky130A/own_magic_licon_test.py.
 
 Deck klayout_drc: none. Its limits: No check
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: full.
 
@@ -4739,9 +4391,6 @@ Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: full.
 
 - Output: licon.11c. Source: sky130A/sections/magic_licon.drc:89.
@@ -4778,9 +4427,6 @@ Fixture references: sky130A/own_magic_licon_test.py.
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: full.
 
@@ -4822,9 +4468,6 @@ Reading detail: sky130A_mr.drc:762: licon.13
 
 Reading detail: sky130A_mr.drc:769: licon.13_a
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -4851,9 +4494,6 @@ referenced below.
 Fixture references: sky130A/own_test.py.
 
 Deck klayout_drc: none. Its limits: No check
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: full.
 
@@ -4888,9 +4528,6 @@ Fixture references: sky130A/own_test.py.
 Deck klayout_drc: none. Its limits: Its 'licon.6' (sky130A_mr.drc:785,
 :789) checks npc around poly licons only inside areaid:ce, at 0.045
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: partial.
 
 - Output: licon.15. Source: sky130A/sections/contacts.drc:55.
@@ -4917,9 +4554,6 @@ confirm this verdict.
 Confidence: from Magic 8.3.685's source, not run
 
 Deck klayout_drc: none. Its limits: No check
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: full.
 
@@ -4960,9 +4594,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:775.
 
 Reading detail: sky130A_mr.drc:776: licon.17
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -4997,9 +4628,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:784.
 - Output: licon.6. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:788.
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: partial.
 
 - Output: licon.18. Source: sky130A/sections/contacts.drc:52.
@@ -5026,9 +4654,6 @@ Fixture references: sky130A/own_test.py::test_licon19.
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: full.
 
@@ -5077,9 +4702,6 @@ Reading detail: sky130A_mr.drc:950: ct.1_a
 
 Reading detail: sky130A_mr.drc:954: ct.1_b
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -5112,9 +4734,6 @@ Deck klayout_drc: full.
 - Output: ct.2. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:957.
 
 Reading detail: sky130A_mr.drc:958: ct.2
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: none.
 
@@ -5153,9 +4772,6 @@ Reading detail: sky130A_mr.drc:950: ct.1_a
 
 Reading detail: sky130A_mr.drc:954: ct.1_b
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -5189,9 +4805,6 @@ Deck klayout_drc: full.
 
 Reading detail: sky130A_mr.drc:975: ct.4
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -5220,9 +4833,6 @@ Deck klayout_drc: full.
 - Output: li.1. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:893.
 
 Reading detail: sky130A_mr.drc:894: li.1
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: none.
 
@@ -5258,9 +4868,6 @@ Deck klayout_drc: full.
 
 Reading detail: KLayout li.1 catches every sub-0.140 um VPP width, but
 rejects a legal 0.140 um periphery width.
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: none.
 
@@ -5299,9 +4906,6 @@ Deck klayout_drc: full.
 
 Reading detail: sky130A_mr.drc:898: li.3
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -5335,9 +4939,6 @@ Deck klayout_drc: full.
 
 Reading detail: KLayout li.3 catches every sub-0.140 um VPP spacing, but
 rejects a legal 0.140 um periphery spacing.
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: none.
 
@@ -5376,9 +4977,6 @@ Deck klayout_drc: full.
 
 Reading detail: sky130A_mr.drc:907: li.5
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -5411,9 +5009,6 @@ Deck klayout_drc: full.
 
 Reading detail: sky130A_mr.drc:912: li.6
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -5443,9 +5038,6 @@ Deck klayout_drc: full.
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:928.
 
 Reading detail: sky130A_mr.drc:929: MR_li.WID.4
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: none.
 
@@ -5486,9 +5078,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:802.
 
 Reading detail: sky130A_mr.drc:803: capm.1
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -5528,9 +5117,6 @@ Deck klayout_drc: full.
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:806.
 
 Reading detail: sky130A_mr.drc:807: capm.2a
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: none.
 
@@ -5575,9 +5161,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:820.
 Reading detail: sky130A_mr.drc:815: capm.2b
 
 Reading detail: sky130A_mr.drc:821: capm.2b_a
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: none.
 
@@ -5624,9 +5207,6 @@ capm.not(m3)
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:825.
 
 Reading detail: sky130A_mr.drc:826: capm.3
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: full.
 
@@ -5678,9 +5258,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:829.
 
 Reading detail: sky130A_mr.drc:830: capm.4
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: full.
 
 - Output: capm.4. Source: sky130A/sections/magic_capm.drc:8.
@@ -5725,9 +5302,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:833.
 
 Reading detail: sky130A_mr.drc:834: capm.5
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -5765,9 +5339,6 @@ output says whose figure it is; the published N/A remains in figure.
 Fixture references: sky130A/own_test.py.
 
 Deck klayout_drc: none. Its limits: No check
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: full.
 
@@ -5808,9 +5379,6 @@ referenced below.
 Fixture references: sky130A/own_test.py.
 
 Deck klayout_drc: none. Its limits: No check
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: full.
 
@@ -5856,9 +5424,6 @@ Fixture references: sky130A/own_magic_capm_test.py.
 
 Deck klayout_drc: none. Its limits: No check
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: full.
 
 - Output: capm.8. Source: sky130A/sections/magic_capm.drc:14.
@@ -5901,9 +5466,6 @@ inside a plate violates; full coverage of a plate does not.
 Fixture references: sky130A/own_test.py.
 
 Deck klayout_drc: none. Its limits: No check
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: full.
 
@@ -5959,9 +5521,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:837.
 
 Reading detail: sky130A_mr.drc:838: capm.11
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -5999,9 +5558,6 @@ of the pinned Magic generator's 30 um W and L bounds.
 Fixture references: sky130A/criteria_test.py::test_capm12_generator_area.
 
 Deck klayout_drc: none. Its limits: No check
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: full.
 
@@ -6047,9 +5603,6 @@ Deck klayout_drc: full.
 
 Reading detail: sky130A_mr.drc:980: m1.1
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -6078,9 +5631,6 @@ Deck klayout_drc: full.
 - Output: m1.2. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:985.
 
 Reading detail: sky130A_mr.drc:985: m1.2
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: none.
 
@@ -6124,9 +5674,6 @@ Deck klayout_drc: partial. Its limits: only huge edges to any edge
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:993.
 
 Reading detail: sky130A_mr.drc:990: m1.3ab
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: partial. Its limits: Only the gap is coded here; the PDK decks
 check the complementary cases named above.
@@ -6177,9 +5724,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:993.
 
 Reading detail: sky130A_mr.drc:990: m1.3ab
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: full.
 
 - Output: m1.3b. Source: sky130A/sections/magic_metal.drc:16.
@@ -6223,9 +5767,6 @@ Reading detail: sky130A_mr.drc:1006: 791_m1.4
 
 Reading detail: sky130A_mr.drc:1010: m1.4
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -6263,9 +5804,6 @@ Deck klayout_drc: full.
 
 Reading detail: sky130A_mr.drc:1048: m1.5
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -6299,9 +5837,6 @@ Deck klayout_drc: full.
 - Output: m1.6. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1035.
 
 Reading detail: sky130A_mr.drc:1035: m1.6
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: none.
 
@@ -6338,9 +5873,6 @@ Deck klayout_drc: full.
 Reading detail: Gross holes below 0.140 um2 trigger m1.7. A metal island
 leaving less empty area must either fail minimum island area or the 0.140
 um island-to-rim spacing; the transformed fixture checks this overlap.
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: none.
 
@@ -6390,9 +5922,6 @@ Reading detail: sky130A_mr.drc:1078: via.1a_a
 
 Reading detail: sky130A_mr.drc:1084: via.1a_b
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -6427,9 +5956,6 @@ Deck klayout_drc: full.
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1089.
 
 Reading detail: sky130A_mr.drc:1089: via.2
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: none.
 
@@ -6473,9 +5999,6 @@ Reading detail: sky130A_mr.drc:1078: via.1a_a
 
 Reading detail: sky130A_mr.drc:1084: via.1a_b
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -6508,9 +6031,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1117.
 Reading detail: sky130A_mr.drc:1109: via.4a
 
 Reading detail: sky130A_mr.drc:1113: via.4a_a
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: none.
 
@@ -6545,9 +6065,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1127.
 
 Reading detail: sky130A_mr.drc:1119: via.5a
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -6580,9 +6097,6 @@ Deck klayout_drc: full.
 
 Reading detail: sky130A_mr.drc:1137: m2.1
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -6609,9 +6123,6 @@ Deck klayout_drc: full.
 - Output: m2.2. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1144.
 
 Reading detail: sky130A_mr.drc:1144: m2.2
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: none.
 
@@ -6654,9 +6165,6 @@ to m2.2's 0.14 um
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1152.
 
 Reading detail: sky130A_mr.drc:1149: m2.3ab
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: partial. Its limits: Only the gap is coded here; the PDK decks
 check the complementary cases named above.
@@ -6707,9 +6215,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1152.
 
 Reading detail: sky130A_mr.drc:1149: m2.3ab
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: full.
 
 - Output: m2.3b. Source: sky130A/sections/magic_metal.drc:18.
@@ -6752,9 +6257,6 @@ Reading detail: sky130A_mr.drc:1166: m2.4
 
 Reading detail: sky130A_mr.drc:1170: m2.4_a
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -6787,9 +6289,6 @@ Deck klayout_drc: full.
 
 Reading detail: sky130A_mr.drc:1178: m2.5
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -6819,9 +6318,6 @@ Deck klayout_drc: full.
 - Output: m2.6. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1154.
 
 Reading detail: sky130A_mr.drc:1154: m2.6
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: none.
 
@@ -6858,9 +6354,6 @@ Deck klayout_drc: full.
 Reading detail: Gross holes below 0.140 um2 trigger m2.7. A metal island
 leaving less empty area must either fail minimum island area or the 0.140
 um island-to-rim spacing; the transformed fixture checks this overlap.
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: none.
 
@@ -6906,9 +6399,6 @@ Reading detail: sky130A_mr.drc:1205: via2.1a_a
 
 Reading detail: sky130A_mr.drc:1209: via2.1a_b
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -6941,9 +6431,6 @@ Deck klayout_drc: full.
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1213.
 
 Reading detail: sky130A_mr.drc:1213: via2.2
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: none.
 
@@ -6988,9 +6475,6 @@ Reading detail: sky130A_mr.drc:1205: via2.1a_a
 
 Reading detail: sky130A_mr.drc:1209: via2.1a_b
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -7029,9 +6513,6 @@ Reading detail: sky130A_mr.drc:1233: via2.4
 
 Reading detail: sky130A_mr.drc:1237: via2.4_a
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -7061,9 +6542,6 @@ Deck klayout_drc: full.
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1244.
 
 Reading detail: sky130A_mr.drc:1239: via2.5
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: none.
 
@@ -7099,9 +6577,6 @@ Deck klayout_drc: full.
 
 Reading detail: sky130A_mr.drc:1253: m3.1
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -7134,9 +6609,6 @@ Reading detail: sky130A_mr.drc:1259: m3.2 (edges not on huge met3)
 
 Reading detail: sky130A_mr.drc:1267: m3.3cd (pairs with a huge-met3 edge,
 at 0.4)
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: none.
 
@@ -7183,9 +6655,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1267.
 Reading detail: sky130A_mr.drc:1255: huge_m3 = met3 opened by 1.5 um
 
 Reading detail: sky130A_mr.drc:1267: m3.3cd
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: partial. Its limits: Only the gap is coded here; the PDK decks
 check the complementary cases named above.
@@ -7236,9 +6705,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1267.
 
 Reading detail: sky130A_mr.drc:1267: m3.3cd
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: full.
 
 - Output: m3.3d. Source: sky130A/sections/magic_metal.drc:20.
@@ -7281,9 +6747,6 @@ Reading detail: sky130A_mr.drc:1275: m3.4
 
 Reading detail: sky130A_mr.drc:1279: m3.4_a
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -7314,9 +6777,6 @@ Deck klayout_drc: full.
 - Output: m3.6. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1281.
 
 Reading detail: sky130A_mr.drc:1281: m3.6
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: none.
 
@@ -7361,9 +6821,6 @@ Reading detail: sky130A_mr.drc:1303: via3.1_a
 
 Reading detail: sky130A_mr.drc:1310: via3.1_b
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -7403,9 +6860,6 @@ Deck klayout_drc: full.
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1312.
 
 Reading detail: sky130A_mr.drc:1312: via3.2
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: none.
 
@@ -7447,9 +6901,6 @@ Reading detail: sky130A_mr.drc:1299: via3.1
 Reading detail: sky130A_mr.drc:1303: via3.1_a
 
 Reading detail: sky130A_mr.drc:1310: via3.1_b
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: none.
 
@@ -7494,9 +6945,6 @@ Reading detail: sky130A_mr.drc:1316: via3.4
 
 Reading detail: sky130A_mr.drc:1320: via3.4_a
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -7532,9 +6980,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1330.
 
 Reading detail: sky130A_mr.drc:1331: via3.5
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -7560,9 +7005,6 @@ confirm this verdict.
 Deck klayout_drc: full.
 
 - Output: nsm.2. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:797.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -7592,9 +7034,6 @@ confirm this verdict.
 Deck klayout_drc: full.
 
 - Output: nsm.1. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:796.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -7629,9 +7068,6 @@ Deck klayout_drc: full.
 
 Reading detail: sky130A_mr.drc:1339: m4.1
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -7664,9 +7100,6 @@ Reading detail: sky130A_mr.drc:1345: m4.2 (edges not on huge met4)
 
 Reading detail: sky130A_mr.drc:1355: m4.5ab (pairs with a huge-met4 edge,
 at 0.4)
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: none.
 
@@ -7705,9 +7138,6 @@ Reading detail: sky130A_mr.drc:1363: m4.3
 
 Reading detail: sky130A_mr.drc:1367: m4.3_a
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -7737,9 +7167,6 @@ Deck klayout_drc: full.
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1350.
 
 Reading detail: sky130A_mr.drc:1350: m4.4a
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: none.
 
@@ -7782,9 +7209,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1355.
 Reading detail: sky130A_mr.drc:1341: huge_m4 = met4 opened by 1.5 um
 
 Reading detail: sky130A_mr.drc:1355: m4.5ab
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: partial. Its limits: Only the gap is coded here; the PDK decks
 check the complementary cases named above.
@@ -7835,9 +7259,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1355.
 
 Reading detail: sky130A_mr.drc:1355: m4.5ab
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: full.
 
 - Output: m4.5b. Source: sky130A/sections/magic_metal.drc:22.
@@ -7871,9 +7292,6 @@ Deck klayout_drc: full.
 
 Reading detail: sky130A_mr.drc:1427: m5.1
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -7898,9 +7316,6 @@ Deck klayout_drc: full.
 - Output: m5.2. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1429.
 
 Reading detail: sky130A_mr.drc:1429: m5.2
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: none.
 
@@ -7932,9 +7347,6 @@ Reading detail: sky130A_mr.drc:1431: m5.3
 
 Reading detail: sky130A_mr.drc:1435: m5.3_a
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -7963,9 +7375,6 @@ Deck klayout_drc: full.
 - Output: m5.4. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1442.
 
 Reading detail: sky130A_mr.drc:1442: m5.4
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: none.
 
@@ -8010,9 +7419,6 @@ Reading detail: sky130A_mr.drc:1389: via4.1_a
 
 Reading detail: sky130A_mr.drc:1394: via4.1_b
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -8047,9 +7453,6 @@ Deck klayout_drc: full.
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1401.
 
 Reading detail: sky130A_mr.drc:1401: via4.2
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: none.
 
@@ -8087,9 +7490,6 @@ Reading detail: sky130A_mr.drc:1385: via4.1
 Reading detail: sky130A_mr.drc:1389: via4.1_a
 
 Reading detail: sky130A_mr.drc:1394: via4.1_b
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: none.
 
@@ -8129,9 +7529,6 @@ Reading detail: sky130A_mr.drc:1418: via4.4
 
 Reading detail: sky130A_mr.drc:1422: via4.4_a
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -8160,9 +7557,6 @@ Deck klayout_drc: full.
 - Output: pad.2. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1451.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -8186,9 +7580,6 @@ confirm this verdict.
 Deck klayout_drc: full.
 
 - Output: rdl.1. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:529.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -8216,9 +7607,6 @@ confirm this verdict.
 Deck klayout_drc: full.
 
 - Output: rdl.2. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:530.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -8255,9 +7643,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:531.
 Reading detail: This PDK prohibition rejects every drawn violation; it
 also rejects legal use.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -8293,9 +7678,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:531.
 Reading detail: This PDK prohibition rejects every drawn violation; it
 also rejects legal use.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -8326,9 +7708,6 @@ Deck klayout_drc: full.
 - Output: hvi.1. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1471.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -8356,9 +7735,6 @@ Deck klayout_drc: full.
 - Output: hvi.2a. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1475.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -8385,9 +7761,6 @@ constrains device tiles, not arbitrary HVI edges.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: full.
 
@@ -8422,9 +7795,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:412.
 
 Reading detail: The generic minimum and the added HV interval have
 disjoint violation ranges.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: partial.
 
@@ -8462,9 +7832,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:412.
 Reading detail: The raw HVI P-diff resistor width is already checked at
 0.150 um; a fixture confirms KLayout owns the failure.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: KLayout difftap.1_a already owns the exact
 0.150 um resistor width minimum; an own duplicate is omitted.
 
@@ -8494,9 +7861,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:445.
 
 Reading detail: The generic minimum and the added HV interval have
 disjoint violation ranges.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: partial.
 
@@ -8531,9 +7895,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:445.
 
 Reading detail: The generic minimum and the added HV interval have
 disjoint violation ranges.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: partial.
 
@@ -8570,9 +7931,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:439.
 Reading detail: The generic minimum and the added HV interval have
 disjoint violation ranges.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: partial.
 
 - Output: hvdifftap.16. Source: sky130A/sections/magic_hvdifftap.drc:17.
@@ -8604,9 +7962,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: full.
 
@@ -8643,9 +7998,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: full.
 
@@ -8684,9 +8036,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: full.
 
 - Output: hvdifftap.19. Source: sky130A/sections/magic_hvdifftap.drc:34.
@@ -8720,9 +8069,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: full.
 
 - Output: hvdifftap.20. Source: sky130A/sections/magic_hvdifftap.drc:37.
@@ -8755,9 +8101,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: full.
 
 - Output: hvdifftap.21. Source: sky130A/sections/magic_hvdifftap.drc:44.
@@ -8787,9 +8130,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: full.
 
@@ -8823,9 +8163,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: full.
 
 - Output: hvdifftap.23. Source: sky130A/sections/magic_hvdifftap.drc:50.
@@ -8855,9 +8192,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: full.
 
@@ -8895,9 +8229,6 @@ Deck klayout_drc: full.
 - Output: hvntm.1. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1484.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -8925,9 +8256,6 @@ Deck klayout_drc: full.
 - Output: hvntm.2. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1488.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -8952,9 +8280,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: full.
 
@@ -8984,9 +8309,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: full.
 
 - Output: hvpoly.14. Source: sky130A/sections/magic_hvpoly.drc:11.
@@ -9014,9 +8336,6 @@ interval below its 0.150 or 0.270 um figure.
 
 - Output: poly.1a. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:487.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: partial. Its limits: The generic KLayout predicate owns smaller
 widths or gaps; this output starts at that generic limit.
@@ -9053,9 +8372,6 @@ interval below its 0.150 or 0.270 um figure.
 - Output: difftap.1_a. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:412.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: partial. Its limits: The generic KLayout predicate owns smaller
 widths or gaps; this output starts at that generic limit.
 
@@ -9091,9 +8407,6 @@ interval below its 0.150 or 0.270 um figure.
 - Output: difftap.1_c. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:439.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: partial. Its limits: The generic KLayout predicate owns smaller
 widths or gaps; this output starts at that generic limit.
 
@@ -9125,9 +8438,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: full.
 
@@ -9162,9 +8472,6 @@ interval below its 0.150 or 0.270 um figure.
 
 - Output: poly.1a. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:487.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: partial. Its limits: The generic KLayout predicate owns smaller
 widths or gaps; this output starts at that generic limit.
@@ -9201,9 +8508,6 @@ interval below its 0.150 or 0.270 um figure.
 - Output: difftap.1_a. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:412.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: partial. Its limits: The generic KLayout predicate owns smaller
 widths or gaps; this output starts at that generic limit.
 
@@ -9239,9 +8543,6 @@ interval below its 0.150 or 0.270 um figure.
 - Output: difftap.1_c. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:439.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: partial. Its limits: The generic KLayout predicate owns smaller
 widths or gaps; this output starts at that generic limit.
 
@@ -9273,9 +8574,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: full.
 
@@ -9309,9 +8607,6 @@ topology is not.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: full.
 
@@ -9347,9 +8642,6 @@ Fixture references: sky130A/own_magic_difftap_test.py.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: full.
 
 - Output: difftap.5. Source: sky130A/sections/implants.drc:74.
@@ -9381,9 +8673,6 @@ Fixture references: sky130A/own_magic_difftap_test.py.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: full.
 
@@ -9417,9 +8706,6 @@ Fixture references: sky130A/own_magic_difftap_test.py.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: full.
 
 - Output: difftap.10. Source: sky130A/sections/magic_takeover.drc:13.
@@ -9450,9 +8736,6 @@ Fixture references: sky130A/own_magic_difftap_test.py.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: full.
 
@@ -9486,9 +8769,6 @@ Fixture references: sky130A/own_magic_difftap_test.py.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: full.
 
 - Output: difftap.9. Source: sky130A/sections/magic_takeover.drc:11.
@@ -9520,9 +8800,6 @@ Fixture references: sky130A/own_magic_difftap_test.py.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: full.
 
@@ -9567,9 +8844,6 @@ Reading detail: sky130A_mr.drc:606: nsdm.2 (width in periphery)
 
 Reading detail: sky130A_mr.drc:695: psdm.2 (width in periphery)
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -9600,9 +8874,6 @@ Deck klayout_drc: full.
 
 - Output: nsdm.5. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:585.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -9641,9 +8912,6 @@ Reading detail: sky130A_mr.drc:602: nsdm.1 (spacing in periphery)
 
 Reading detail: sky130A_mr.drc:691: psdm.1 (spacing in periphery)
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -9673,9 +8941,6 @@ referenced below.
 Fixture references: sky130A/own_test.py::test_npsd5a.
 
 Deck klayout_drc: none. Its limits: no implant enclosure check
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: full.
 
@@ -9714,9 +8979,6 @@ Fixture references: sky130A/own_test.py::test_npsd5b.
 
 Deck klayout_drc: none. Its limits: no implant enclosure check
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: full.
 
 - Output: n/psd.5b. Source: sky130A/sections/implants.drc:44.
@@ -9749,9 +9011,6 @@ Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
 Deck klayout_drc: none. Its limits: no check
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: full.
 
@@ -9793,9 +9052,6 @@ Fixture references: sky130A/own_test.py::test_npsd10a.
 
 Deck klayout_drc: none. Its limits: no check
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: full.
 
 - Output: n/psd.10a. Source: sky130A/sections/implants.drc:103.
@@ -9830,9 +9086,6 @@ Fixture references: sky130A/own_test.py::test_npsd11.
 
 Deck klayout_drc: none. Its limits: no check
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: full.
 
 - Output: n/psd.11. Source: sky130A/sections/implants.drc:108.
@@ -9865,9 +9118,6 @@ Deck klayout_drc: full.
 
 - Output: nsdm.6. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:589.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -9906,9 +9156,6 @@ Reading detail: sky130A_mr.drc:606: nsdm.2 (width in periphery)
 
 Reading detail: sky130A_mr.drc:695: psdm.2 (width in periphery)
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -9939,9 +9186,6 @@ Deck klayout_drc: full.
 
 - Output: psdm.5. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:667.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -9980,9 +9224,6 @@ Reading detail: sky130A_mr.drc:602: nsdm.1 (spacing in periphery)
 
 Reading detail: sky130A_mr.drc:691: psdm.1 (spacing in periphery)
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -10012,9 +9253,6 @@ referenced below.
 Fixture references: sky130A/own_test.py::test_npsd5a.
 
 Deck klayout_drc: none. Its limits: no implant enclosure check
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: full.
 
@@ -10053,9 +9291,6 @@ Fixture references: sky130A/own_test.py::test_npsd5b.
 
 Deck klayout_drc: none. Its limits: no implant enclosure check
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: full.
 
 - Output: n/psd.5b. Source: sky130A/sections/implants.drc:44.
@@ -10088,9 +9323,6 @@ Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
 Deck klayout_drc: none. Its limits: no check
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: full.
 
@@ -10132,9 +9364,6 @@ Fixture references: sky130A/own_test.py::test_npsd10b.
 
 Deck klayout_drc: none. Its limits: no check
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: full.
 
 - Output: n/psd.10b. Source: sky130A/sections/implants.drc:105.
@@ -10169,9 +9398,6 @@ Fixture references: sky130A/own_test.py::test_npsd11.
 
 Deck klayout_drc: none. Its limits: no check
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: full.
 
 - Output: n/psd.11. Source: sky130A/sections/implants.drc:108.
@@ -10205,9 +9431,6 @@ Deck klayout_drc: full.
 - Output: psdm.6. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:671.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -10236,9 +9459,6 @@ Fixture references: sky130A/own_magic_nwell_test.py.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: full.
 
@@ -10280,9 +9500,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:412.
 Reading detail: The generic minimum and the added HV interval have
 disjoint violation ranges.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: partial.
 
 - Output: hvdifftap.14. Source: sky130A/sections/magic_hvdifftap.drc:9.
@@ -10323,9 +9540,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:412.
 Reading detail: The raw HVI P-diff resistor width is already checked at
 0.150 um; a fixture confirms KLayout owns the failure.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: KLayout difftap.1_a already owns the exact
 0.150 um resistor width minimum; an own duplicate is omitted.
 
@@ -10361,9 +9575,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:445.
 
 Reading detail: The generic minimum and the added HV interval have
 disjoint violation ranges.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: partial.
 
@@ -10406,9 +9617,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:445.
 Reading detail: The generic minimum and the added HV interval have
 disjoint violation ranges.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: partial.
 
 - Output: hvdifftap.15b. Source: sky130A/sections/magic_hvdifftap.drc:15.
@@ -10448,9 +9656,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:439.
 Reading detail: The generic minimum and the added HV interval have
 disjoint violation ranges.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: partial.
 
 - Output: hvdifftap.16. Source: sky130A/sections/magic_hvdifftap.drc:17.
@@ -10485,9 +9690,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: full.
 
@@ -10527,9 +9729,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: full.
 
 - Output: difftap.9. Source: sky130A/sections/magic_takeover.drc:11.
@@ -10568,9 +9767,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: full.
 
 - Output: hvdifftap.19. Source: sky130A/sections/magic_hvdifftap.drc:34.
@@ -10605,9 +9801,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: full.
 
 - Output: hvdifftap.20. Source: sky130A/sections/magic_hvdifftap.drc:37.
@@ -10641,9 +9834,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: full.
 
@@ -10680,9 +9870,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: full.
 
@@ -10722,9 +9909,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: full.
 
 - Output: hvdifftap.23. Source: sky130A/sections/magic_hvdifftap.drc:50.
@@ -10760,9 +9944,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: full.
 
@@ -10806,9 +9987,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:419.
 
 Reading detail: Raw DIFF in COREID is checked below 0.140 um.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: partial.
 
 - Output: difftap.c11. Source: sky130A/sections/magic_difftap.drc:39.
@@ -10841,9 +10019,6 @@ Fixture references: sky130A/own_magic_poly_test.py.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: full.
 
@@ -10884,9 +10059,6 @@ Fixture references: sky130A/own_magic_poly_test.py.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: full.
 
 - Output: poly.14. Source: sky130A/sections/magic_poly.drc:41.
@@ -10922,9 +10094,6 @@ Fixture references: sky130A/own_magic_poly_test.py.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: full.
 
 - Output: poly.c3. Source: sky130A/sections/magic_poly.drc:49.
@@ -10952,9 +10121,6 @@ Deck klayout_drc: full.
 
 - Output: poly.3. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:499.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -10989,9 +10155,6 @@ cut-size checks.
 - Output: licon.1_c. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:744.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: full.
 
 - Output: licon.1b. Source: sky130A/sections/contacts.drc:74.
@@ -11023,9 +10186,6 @@ sky130A/own_magic_licon_test.py::test_liconc1_core_allowance.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: full.
 
 - Output: licon.c1. Source: sky130A/sections/magic_takeover.drc:44.
@@ -11056,9 +10216,6 @@ Fixture references: sky130A/own_magic_licon_test.py.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: full.
 
 - Output: licon.c3. Source: sky130A/sections/magic_licon.drc:104.
@@ -11086,9 +10243,6 @@ Fixture references: sky130A/own_magic_licon_test.py.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: full.
 
@@ -11132,9 +10286,6 @@ Deck klayout_drc: full.
 
 Reading detail: sky130A_mr.drc:894: li.1
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -11165,9 +10316,6 @@ confirm this verdict.
 Deck klayout_drc: full.
 
 - Output: li.8. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:920.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -11201,9 +10349,6 @@ Deck klayout_drc: full.
 
 Reading detail: KLayout li.1 catches every sub-0.140 um VPP width, but
 rejects a legal 0.140 um periphery width.
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: none. Its limits: KLayout already catches every breaking
 geometry; no duplicate is emitted.
@@ -11248,9 +10393,6 @@ Deck klayout_drc: full.
 
 Reading detail: sky130A_mr.drc:898: li.3
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -11290,9 +10432,6 @@ Deck klayout_drc: full.
 Reading detail: KLayout li.3 catches every sub-0.140 um VPP spacing, but
 rejects a legal 0.140 um periphery spacing.
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: none. Its limits: KLayout already catches every breaking
 geometry; no duplicate is emitted.
 
@@ -11327,9 +10466,6 @@ Fixture references: sky130A/own_test.py::test_li4.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: full.
 
@@ -11371,9 +10507,6 @@ Deck klayout_drc: full.
 
 Reading detail: sky130A_mr.drc:907: li.5
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -11413,9 +10546,6 @@ Deck klayout_drc: full.
 
 Reading detail: sky130A_mr.drc:912: li.6
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -11449,9 +10579,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:928.
 
 Reading detail: sky130A_mr.drc:929: MR_li.WID.4
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -11484,9 +10611,6 @@ Deck klayout_drc: full.
 
 - Output: li.7. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:916.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -11508,9 +10632,6 @@ confirm this verdict.
 Deck klayout_drc: full.
 
 - Output: ct.2. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:957.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -11535,9 +10656,6 @@ topology is not.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: full.
 
@@ -11575,9 +10693,6 @@ Deck klayout_drc: full.
 - Output: ldntm.1. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:505.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -11601,9 +10716,6 @@ Deck klayout_drc: full.
 - Output: ldntm.2. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:509.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -11626,9 +10738,6 @@ Deck klayout_drc: full.
 
 - Output: urpm.1a. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:536.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -11655,9 +10764,6 @@ Deck klayout_drc: full.
 
 - Output: urpm.2. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:540.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -11689,9 +10795,6 @@ Deck klayout_drc: full.
 
 - Output: m3.1. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1253.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -11719,9 +10822,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: full.
 
@@ -11756,9 +10856,6 @@ Deck klayout_drc: full.
 - Output: MR_li.WID.4. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:928.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -11787,8 +10884,6 @@ Fixture references:
 sky130A/own_magic_photo_test.py::test_photo_deep_well_spacing.
 
 Deck klayout_drc: none. Its limits: No check
-
-Deck magic_antenna: none. Its limits: No check
 
 Deck own: full.
 
@@ -11820,8 +10915,6 @@ sky130A/own_magic_photo_test.py::test_photo_other_deep_well_spacing.
 
 Deck klayout_drc: none. Its limits: No check
 
-Deck magic_antenna: none. Its limits: No check
-
 Deck own: full.
 
 - Output: PDDnwSpc1. Source: sky130A/sections/magic_photo.drc:27.
@@ -11851,8 +10944,6 @@ Fixture references:
 sky130A/own_magic_photo_test.py::test_photo_nwell_width.
 
 Deck klayout_drc: none. Its limits: No check
-
-Deck magic_antenna: none. Its limits: No check
 
 Deck own: full.
 
@@ -11886,9 +10977,6 @@ sky130A/own_magic_assumptions_test.py::test_attached_field_poly_spacing.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: full.
 
@@ -11928,9 +11016,6 @@ sky130A/own_magic_assumptions_test.py::test_attached_field_poly_spacing.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: full.
 
@@ -11975,8 +11060,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:412.
 Reading detail: The explicit HV P-diffusion resistor exception uses 0.150
 um.
 
-Deck magic_antenna: none. Its limits: No check
-
 Deck own: partial.
 
 - Output: hvdifftap.14. Source: sky130A/sections/magic_hvdifftap.drc:9.
@@ -12013,9 +11096,6 @@ Deck klayout_drc: partial.
 - Output: difftap.3. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:445.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: full.
 
 - Output: hvdifftap.15a. Source: sky130A/sections/magic_hvdifftap.drc:11.
@@ -12047,9 +11127,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: full.
 
@@ -12083,9 +11160,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: full.
 
@@ -12128,8 +11202,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:412.
 Reading detail: The explicit HV P-diffusion resistor exception uses 0.150
 um.
 
-Deck magic_antenna: none. Its limits: No check
-
 Deck own: partial.
 
 - Output: hvdifftap.14. Source: sky130A/sections/magic_hvdifftap.drc:9.
@@ -12163,9 +11235,6 @@ raw POLY AND DIFF inside HVI.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: full.
 
@@ -12204,9 +11273,6 @@ stricter than this 0.55 um dimensional criterion.
 - Output: nwell.1. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:315.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -12243,9 +11309,6 @@ Reading detail: The published nwell.2a layout rule holds an implicit
 P-well between or inside N-well polygons to 1.270 um. The Table 3a process
 criterion is 0.330 um.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -12277,9 +11340,6 @@ sky130A/own_magic_difftap_test.py::test_butt_width.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: full.
 
@@ -12318,9 +11378,6 @@ covers only gate widths below 0.150 um.
 - Output: poly.1a. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:487.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: partial. Its limits: The generic KLayout output owns the
 interval below 0.150 um.
 
@@ -12351,9 +11408,6 @@ covers only gate widths below 0.150 um.
 - Output: poly.1a. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:487.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: partial. Its limits: The generic KLayout output owns the
 interval below 0.150 um.
 
@@ -12365,6 +11419,440 @@ same geometry as this extended-drain device rule.
 Deck guidelines: none.
 
 All required device classes: sky130_fd_pr__pfet_g5v0d16v0.
+
+### CSV record 5
+
+Entry: docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 5.
+
+> .poly.1 | Poly (poly perimeter area/gate area) | Vertical | 0.180 | 50 |
+> n/a | n/a
+
+Source: table-Ig-antenna-rules-s8p12.csv, CSV record 5.
+
+Published figure: MAX_EGAR=50; K=n/a; diode bonus=n/a; FLT=0.180 .
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/antenna_test.py::test_poly_sidewall.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck own: full.
+
+- Output: .poly.1. Source: sky130A/sections/antenna.drc:52.
+
+Deck guidelines: none.
+
+All required layers: poly (66/20).
+
+Upstream findings: sky-magic-poly-antenna-plane.
+
+### CSV record 6
+
+Entry: docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 6.
+
+> .licon.1 | Licon (licon1 area/gate area) | Horizontal | 3 | n/a | n/a
+
+Source: table-Ig-antenna-rules-s8p12.csv, CSV record 6.
+
+Published figure: MAX_EGAR=3; K=n/a; diode bonus=n/a .
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/antenna_test.py::test_licon_raw_area.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck own: full.
+
+- Output: .licon.1. Source: sky130A/sections/antenna.drc:61.
+
+Deck guidelines: none.
+
+All required layers: licon1 (66/44).
+
+Upstream findings: sky-magic-antenna-home-plane.
+
+### CSV record 7
+
+Entry: docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 7.
+
+> .li.1 | LI (LI perimeter area/gate area) | Vertical | 0.100 | 75 | 450 |
+> n/a
+
+Source: table-Ig-antenna-rules-s8p12.csv, CSV record 7.
+
+Published figure: MAX_EGAR=75; K=450; diode bonus=n/a; FLT=0.100 .
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references:
+sky130A/antenna_test.py::test_other_conductor_sidewalls.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck own: full.
+
+- Output: .li.1. Source: sky130A/sections/antenna.drc:64.
+
+Deck guidelines: none.
+
+All required layers: li1 (67/20).
+
+### CSV record 8
+
+Entry: docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 8.
+
+> .mcon.1 | Mcon (mcon area/gate area) | Horizontal | 3 | 18 | n/a
+
+Source: table-Ig-antenna-rules-s8p12.csv, CSV record 8.
+
+Published figure: MAX_EGAR=3; K=18; diode bonus=n/a .
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/antenna_test.py::test_mcon_raw_area,
+sky130A/antenna_test.py::test_diode_k_on_mcon.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck own: full.
+
+- Output: .mcon.1. Source: sky130A/sections/antenna.drc:67.
+
+Deck guidelines: none.
+
+All required layers: mcon (67/44).
+
+Upstream findings: sky-magic-antenna-contact-tiles.
+
+### CSV record 9
+
+Entry: docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 9.
+
+> .met1.1 | Met1 (met1 perimeter area/gate area) | Vertical | 0.350 | 400
+> | 400 | 2200
+
+Source: table-Ig-antenna-rules-s8p12.csv, CSV record 9.
+
+Published figure: MAX_EGAR=400; K=400; diode bonus=2200; FLT=0.350 .
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references:
+sky130A/antenna_test.py::test_metal1_and_substrate_short,
+sky130A/antenna_test.py::test_gate_in_subcell_metal_in_top,
+sky130A/antenna_test.py::test_one_marker_for_one_gate_at_risk,
+sky130A/antenna_test.py::test_two_markers_for_two_gates_on_one_net,
+sky130A/antenna_test.py::test_diode_k_on_metal.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck own: full.
+
+- Output: .met1.1. Source: sky130A/sections/antenna.drc:70.
+
+Deck guidelines: none.
+
+All required layers: met1 (68/20).
+
+### CSV record 10
+
+Entry: docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 10.
+
+> .via.1 | Via (via area/gate area) | Horizontal | 6 | 36 | n/a
+
+Source: table-Ig-antenna-rules-s8p12.csv, CSV record 10.
+
+Published figure: MAX_EGAR=6; K=36; diode bonus=n/a .
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/antenna_test.py::test_upper_cut_raw_areas,
+sky130A/antenna_test.py::test_short_exempts_cut_and_upper_metal,
+sky130A/antenna_test.py::test_diode_k_on_via.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck own: full.
+
+- Output: .via.1. Source: sky130A/sections/antenna.drc:73.
+
+Deck guidelines: none.
+
+All required layers: via (68/44).
+
+Upstream findings: sky-magic-antenna-contact-tiles.
+
+### CSV record 11
+
+Entry: docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 11.
+
+> .met2.1 | Met2 (met2 perimeter area/gate area) | Vertical | 0.350 | 400
+> | 400 | 2200
+
+Source: table-Ig-antenna-rules-s8p12.csv, CSV record 11.
+
+Published figure: MAX_EGAR=400; K=400; diode bonus=2200; FLT=0.350 .
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references:
+sky130A/antenna_test.py::test_other_conductor_sidewalls,
+sky130A/antenna_test.py::test_m2_joined_piece.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck own: full.
+
+- Output: .met2.1. Source: sky130A/sections/antenna.drc:76.
+
+Deck guidelines: none.
+
+All required layers: met2 (69/20).
+
+### CSV record 12
+
+Entry: docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 12.
+
+> .via2.1 | Via2 (via2 area/gate area) | Horizontal | 6 | 36 | n/a
+
+Source: table-Ig-antenna-rules-s8p12.csv, CSV record 12.
+
+Published figure: MAX_EGAR=6; K=36; diode bonus=n/a .
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/antenna_test.py::test_upper_cut_raw_areas.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck own: full.
+
+- Output: .via2.1. Source: sky130A/sections/antenna.drc:79.
+
+Deck guidelines: none.
+
+All required layers: via2 (69/44).
+
+Upstream findings: sky-magic-antenna-contact-tiles.
+
+### CSV record 13
+
+Entry: docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 13.
+
+> .met3.1 | Met3 (met3 perimeter area/gate area) | Vertical | 0.800 | 400
+> | 400 | 2200
+
+Source: table-Ig-antenna-rules-s8p12.csv, CSV record 13.
+
+Published figure: MAX_EGAR=400; K=400; diode bonus=2200; FLT=0.800 .
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references:
+sky130A/antenna_test.py::test_other_conductor_sidewalls.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck own: full.
+
+- Output: .met3.1. Source: sky130A/sections/antenna.drc:82.
+
+Deck guidelines: none.
+
+All required layers: met3 (70/20).
+
+### CSV record 14
+
+Entry: docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 14.
+
+> via3.1 | Via3 (via3 area/gate area) | Horizontal | 6 | 36 | n/a
+
+Source: table-Ig-antenna-rules-s8p12.csv, CSV record 14.
+
+Published figure: MAX_EGAR=6; K=36; diode bonus=n/a .
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/antenna_test.py::test_upper_cut_raw_areas.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck own: full.
+
+- Output: via3.1. Source: sky130A/sections/antenna.drc:86.
+
+Deck guidelines: none.
+
+All required layers: via3 (70/44).
+
+Upstream findings: sky-magic-antenna-contact-tiles.
+
+### CSV record 15
+
+Entry: docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 15.
+
+> met4.1 | Met4 (met4 perimeter area/gate area) | Vertical | 0.800 | 400 |
+> 400 | 2200
+
+Source: table-Ig-antenna-rules-s8p12.csv, CSV record 15.
+
+Published figure: MAX_EGAR=400; K=400; diode bonus=2200; FLT=0.800 .
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references:
+sky130A/antenna_test.py::test_other_conductor_sidewalls,
+sky130A/antenna_test.py::test_capm_bottom_plate_does_not_short_gate,
+sky130A/antenna_test.py::test_capm_bottom_plate_does_not_credit_gate_diode.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck own: full.
+
+- Output: met4.1. Source: sky130A/sections/antenna.drc:89.
+
+Deck guidelines: none.
+
+All required layers: met4 (71/20).
+
+### CSV record 16
+
+Entry: docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 16.
+
+> via4.1 | Via3 (via3 area/gate area) | Horizontal | 6 | 36 | n/a
+
+Source: table-Ig-antenna-rules-s8p12.csv, CSV record 16.
+
+Published figure: MAX_EGAR=6; K=36; diode bonus=n/a .
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Confidence: The CSV repeats Via3 in the Via4 row; the via4.1 name and
+Table Ig layer order identify Via4.
+
+Fixture references: sky130A/antenna_test.py::test_upper_cut_raw_areas,
+sky130A/antenna_test.py::test_via4_near_limit.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck own: full.
+
+- Output: via4.1. Source: sky130A/sections/antenna.drc:93.
+
+Deck guidelines: none.
+
+All required layers: via4 (71/44).
+
+Upstream findings: sky-magic-antenna-contact-tiles.
+
+### CSV record 17
+
+Entry: docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 17.
+
+> met5.1 | Met4 (met4 perimeter area/gate area) | Vertical | 1.200 | 400 |
+> 400 | 2200
+
+Source: table-Ig-antenna-rules-s8p12.csv, CSV record 17.
+
+Published figure: MAX_EGAR=400; K=400; diode bonus=2200; FLT=1.200 .
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Confidence: The CSV repeats Met4 in the met5.1 row; the rule name and
+Table Ig layer order identify Metal5.
+
+Fixture references:
+sky130A/antenna_test.py::test_other_conductor_sidewalls,
+sky130A/antenna_test.py::test_cap2m_bottom_plate_does_not_short_gate.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck own: full.
+
+- Output: met5.1. Source: sky130A/sections/antenna.drc:96.
+
+Deck guidelines: none.
+
+All required layers: met5 (72/20).
+
+### CSV record 18
+
+Entry: docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 18.
+
+> .ar.1 | Antenna rules not checked for features connected to a
+> pAntennaShort
+
+Source: table-Ig-antenna-rules-s8p12.csv, CSV record 18.
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references:
+sky130A/antenna_test.py::test_metal1_and_substrate_short,
+sky130A/antenna_test.py::test_short_exempts_cut_and_upper_metal.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck own: full.
+
+- Output: .licon.1. Source: sky130A/sections/antenna.drc:61.
+
+- Output: .li.1. Source: sky130A/sections/antenna.drc:64.
+
+- Output: .mcon.1. Source: sky130A/sections/antenna.drc:67.
+
+- Output: .met1.1. Source: sky130A/sections/antenna.drc:70.
+
+- Output: .via.1. Source: sky130A/sections/antenna.drc:73.
+
+- Output: .met2.1. Source: sky130A/sections/antenna.drc:76.
+
+- Output: .via2.1. Source: sky130A/sections/antenna.drc:79.
+
+- Output: .met3.1. Source: sky130A/sections/antenna.drc:82.
+
+- Output: via3.1. Source: sky130A/sections/antenna.drc:86.
+
+- Output: met4.1. Source: sky130A/sections/antenna.drc:89.
+
+- Output: via4.1. Source: sky130A/sections/antenna.drc:93.
+
+- Output: met5.1. Source: sky130A/sections/antenna.drc:96.
+
+Deck guidelines: none.
+
+All required layers: nwell (64/20), poly (66/20), tap (65/44).
+
+Upstream findings: sky-magic-antenna-pshort.
 
 ### CSV record 10
 
@@ -12384,9 +11872,6 @@ confirm this verdict.
 Deck klayout_drc: full.
 
 - Output: rdl.1. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:529.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -12418,9 +11903,6 @@ confirm this verdict.
 Deck klayout_drc: full.
 
 - Output: rdl.2. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:530.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -12454,9 +11936,6 @@ Deck klayout_drc: full.
 - Output: nwell.2a. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:319.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -12483,9 +11962,6 @@ Deck klayout_drc: full.
 - Output: difftap.3. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:445.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -12507,9 +11983,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: full.
 
@@ -12550,9 +12023,6 @@ sky130A/own_magic_latchup_test.py::test_butted_contact_still_counts.
 Deck klayout_drc: none. Its limits: This tech-only predicate has no output
 in this configured deck.
 
-Deck magic_antenna: none. Its limits: This tech-only predicate has no
-output in this configured deck.
-
 Deck own: full.
 
 - Output: LU.2. Source: sky130A/sections/magic_latchup.drc:25.
@@ -12588,9 +12058,6 @@ sky130A/own_magic_latchup_test.py::test_opposite_dopant_is_outside_rule.
 Deck klayout_drc: none. Its limits: This tech-only predicate has no output
 in this configured deck.
 
-Deck magic_antenna: none. Its limits: This tech-only predicate has no
-output in this configured deck.
-
 Deck own: full.
 
 - Output: LU.2.1. Source: sky130A/sections/magic_latchup.drc:27.
@@ -12623,9 +12090,6 @@ sky130A/own_magic_latchup_test.py::test_opposite_dopant_is_outside_rule.
 Deck klayout_drc: none. Its limits: This tech-only predicate has no output
 in this configured deck.
 
-Deck magic_antenna: none. Its limits: This tech-only predicate has no
-output in this configured deck.
-
 Deck own: full.
 
 - Output: LU.3. Source: sky130A/sections/magic_latchup.drc:29.
@@ -12655,9 +12119,6 @@ sky130A/own_magic_latchup_test.py::test_tap_minimum_area.
 
 Deck klayout_drc: none. Its limits: This tech-only predicate has no output
 in this configured deck.
-
-Deck magic_antenna: none. Its limits: This tech-only predicate has no
-output in this configured deck.
 
 Deck own: full.
 
@@ -12689,9 +12150,6 @@ sky130A/own_magic_latchup_test.py::test_tap_minimum_area.
 Deck klayout_drc: none. Its limits: This tech-only predicate has no output
 in this configured deck.
 
-Deck magic_antenna: none. Its limits: This tech-only predicate has no
-output in this configured deck.
-
 Deck own: full.
 
 - Output: psd.10b. Source: sky130A/sections/magic_latchup.drc:36.
@@ -12719,9 +12177,6 @@ sky130A/own_magic_cap2m_test.py::test_shape_and_both_contact_arms.
 
 Deck klayout_drc: none. Its limits: This tech-only predicate has no output
 in this configured deck.
-
-Deck magic_antenna: none. Its limits: This tech-only predicate has no
-output in this configured deck.
 
 Deck own: full.
 
@@ -12754,9 +12209,6 @@ sky130A/own_magic_cap2m_test.py::test_shape_and_both_contact_arms.
 Deck klayout_drc: none. Its limits: This tech-only predicate has no output
 in this configured deck.
 
-Deck magic_antenna: none. Its limits: This tech-only predicate has no
-output in this configured deck.
-
 Deck own: full.
 
 - Output: cap2m.8. Source: sky130A/sections/magic_cap2m.drc:9.
@@ -12787,9 +12239,6 @@ sky130A/own_magic_extra_test.py::test_low_voltage_diffusion_in_hv_well.
 
 Deck klayout_drc: none. Its limits: This tech-only predicate has no output
 in this configured deck.
-
-Deck magic_antenna: none. Its limits: This tech-only predicate has no
-output in this configured deck.
 
 Deck own: full.
 
@@ -12825,9 +12274,6 @@ sky130A/own_magic_extra_test.py::test_magic_only_intervals.
 Deck klayout_drc: none. Its limits: This tech-only predicate has no output
 in this configured deck.
 
-Deck magic_antenna: none. Its limits: This tech-only predicate has no
-output in this configured deck.
-
 Deck own: full.
 
 - Output: difftap.22_23.magic_proxy. Source:
@@ -12861,9 +12307,6 @@ sky130A/own_magic_extra_test.py::test_magic_only_intervals.
 
 Deck klayout_drc: none. Its limits: This tech-only predicate has no output
 in this configured deck.
-
-Deck magic_antenna: none. Its limits: This tech-only predicate has no
-output in this configured deck.
 
 Deck own: full.
 
@@ -12905,9 +12348,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:289.
 
 - Output: dnwell.2. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:296.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -12951,9 +12391,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:315.
 - Output: nwell.2a. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:319.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -12992,9 +12429,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:337.
 
 - Output: hvtp.2. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:341.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -13035,9 +12469,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:374.
 - Output: lvtn.2. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:378.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -13077,9 +12508,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:361.
 - Output: hvtr.2. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:365.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -13117,9 +12545,6 @@ by the criterion are not established by input-GDS DRC.
 
 - Output: ncm.2a. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:393.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -13159,9 +12584,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:452.
 
 - Output: tunm.2. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:456.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -13204,9 +12626,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:517.
 
 - Output: rpm.2. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:521.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -13245,9 +12664,6 @@ process-specific figures are not inferred from the global raw checks.
 
 - Output: poly.2. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:494.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -13291,9 +12707,6 @@ by the criterion are not established by input-GDS DRC.
 
 - Output: m1.2. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:985.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -13333,9 +12746,6 @@ by the criterion are not established by input-GDS DRC.
 - Output: m2.1. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1137.
 
 - Output: m2.2. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1144.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -13377,9 +12787,6 @@ by the criterion are not established by input-GDS DRC.
 
 - Output: m3.2. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1259.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -13420,9 +12827,6 @@ by the criterion are not established by input-GDS DRC.
 
 - Output: m4.2. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1345.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -13460,9 +12864,6 @@ by the criterion are not established by input-GDS DRC.
 
 - Output: nsm.1. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:796.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -13495,9 +12896,6 @@ raw POLY AND DIFF inside HVI.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: partial. Its limits: The final processed channel length cannot
 be measured from GDS.
@@ -13537,9 +12935,6 @@ Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No resistor width check
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: partial.
 
@@ -13582,9 +12977,6 @@ sky130A/own_magic_assumptions_test.py::test_vhv_magic_well_proxy.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: partial. Its limits: Drawn HVI is a geometric proxy;
 different-net voltage scope needs annotations.
 
@@ -13608,6 +13000,65 @@ Interpretation: Magic sky130A.tech:1670-1675 and 4202-4205 derived MV
 N-well from HVI-selected MV diffusion and checked 2.000 um to LV or MV
 N-well, without net identity. The own outputs hold that drawn-marker
 proxy; the rule's net scope remains open.
+
+#### EGAR condition line 54
+
+Entry: docs/rules/antenna.rst:EGAR condition line 54.
+
+> The layout should satisfy the condition: ``EGAR`` <= ``MAX_EGAR``. The
+> ``diode_bonus`` applies only when at least one diode is used, regardless
+> from it's size.
+
+Source: antenna.rst, EGAR condition line 54.
+
+Evidence: source reading, high confidence; followed up. Rule fixtures are
+referenced below.
+
+Fixture references: sky130A/antenna_test.py::test_diode_credit_and_bonus,
+sky130A/antenna_test.py::test_diode_k_on_mcon,
+sky130A/antenna_test.py::test_diode_k_on_via,
+sky130A/antenna_test.py::test_diode_k_on_metal,
+sky130A/antenna_test.py::test_capm_bottom_plate_does_not_credit_gate_diode,
+sky130A/antenna_test.py::test_metal1_and_substrate_short.
+
+Deck klayout_drc: none. Its limits: No implementation of this requirement
+was identified in the configured klayout_drc code.
+
+Deck own: full.
+
+- Output: .poly.1. Source: sky130A/sections/antenna.drc:52.
+
+- Output: .licon.1. Source: sky130A/sections/antenna.drc:61.
+
+- Output: .li.1. Source: sky130A/sections/antenna.drc:64.
+
+- Output: .mcon.1. Source: sky130A/sections/antenna.drc:67.
+
+- Output: .met1.1. Source: sky130A/sections/antenna.drc:70.
+
+- Output: .via.1. Source: sky130A/sections/antenna.drc:73.
+
+- Output: .met2.1. Source: sky130A/sections/antenna.drc:76.
+
+- Output: .via2.1. Source: sky130A/sections/antenna.drc:79.
+
+- Output: .met3.1. Source: sky130A/sections/antenna.drc:82.
+
+- Output: via3.1. Source: sky130A/sections/antenna.drc:86.
+
+- Output: met4.1. Source: sky130A/sections/antenna.drc:89.
+
+- Output: via4.1. Source: sky130A/sections/antenna.drc:93.
+
+- Output: met5.1. Source: sky130A/sections/antenna.drc:96.
+
+Deck guidelines: none.
+
+Case diode_reverse_bias (needs_annotations): GDS gives drawn diffusion and
+tap geometry and connectivity, but no operating voltages or states from
+which to prove a diode is reverse-biased during normal operation.
+
+All required layers: diff (65/20), poly (66/20), tap (65/44).
 
 ### whole_chip
 
@@ -13633,9 +13084,6 @@ Confidence: follows from the cifinput recipes, not run
 Fixture references: sky130A/own_test.py::test_npsd9.
 
 Deck klayout_drc: none. Its limits: no implant-coverage check
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: partial.
 
@@ -13685,9 +13133,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:289.
 - Output: dnwell.2. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:296.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -13731,9 +13176,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:315.
 - Output: nwell.2a. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:319.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -13773,9 +13215,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:337.
 
 - Output: hvtp.2. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:341.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -13817,9 +13256,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:374.
 - Output: lvtn.2. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:378.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -13860,9 +13296,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:361.
 - Output: hvtr.2. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:365.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -13901,9 +13334,6 @@ by the criterion are not established by input-GDS DRC.
 
 - Output: ncm.2a. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:393.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -13944,9 +13374,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:452.
 
 - Output: tunm.2. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:456.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -13990,9 +13417,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:517.
 
 - Output: rpm.2. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:521.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -14032,9 +13456,6 @@ process-specific figures are not inferred from the global raw checks.
 
 - Output: poly.2. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:494.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -14079,9 +13500,6 @@ by the criterion are not established by input-GDS DRC.
 
 - Output: m1.2. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:985.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -14122,9 +13540,6 @@ by the criterion are not established by input-GDS DRC.
 - Output: m2.1. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1137.
 
 - Output: m2.2. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1144.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -14167,9 +13582,6 @@ by the criterion are not established by input-GDS DRC.
 
 - Output: m3.2. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1259.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -14211,9 +13623,6 @@ by the criterion are not established by input-GDS DRC.
 
 - Output: m4.2. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1345.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -14251,9 +13660,6 @@ by the criterion are not established by input-GDS DRC.
 - Output: nsm.2. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:797.
 
 - Output: nsm.1. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:796.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -14443,9 +13849,6 @@ Reading detail: sky130A_mr.drc:1507-1583: <layer>_angle ('x.3a : non 45
 degree angle <layer>', with_angle(0..45)) for nwell, rpm, npc, nsdm, psdm,
 m1-m5
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: partial.
 
 - Output: x.3. Source: sky130A/sections/geometry.drc:55.
@@ -14559,9 +13962,6 @@ POLY width is checked, not the MRGA W/L combinations.
 - Output: poly.1a. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:487.
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: partial. Its limits: Only seven common rectangular model classes
 and their exclusive 100 um upper W/L bounds are checked. PDK decks own the
 corresponding minimum bounds.
@@ -14655,9 +14055,6 @@ interval below its 0.150 or 0.270 um figure.
 - Output: difftap.3. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:445.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: partial. Its limits: The 16 V source/drain maximum and device
 pairing across multiple areaid.en regions are not checked.
 
@@ -14702,9 +14099,6 @@ interval below its 0.150 or 0.270 um figure.
 
 - Output: difftap.3. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:445.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: partial. Its limits: The 16 V source/drain maximum and device
 pairing across multiple areaid.en regions are not checked.
@@ -14882,9 +14276,6 @@ POLY width is checked, not the MRGA W/L combinations.
 - Output: poly.1a. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:487.
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: partial. Its limits: Only the seven pinned TT model-bin classes
 and their exclusive 100 um upper limits are checked; the MRGA
 RF/native/ESD/SRAM W/L sets are not published.
@@ -14974,9 +14365,6 @@ Reading detail: sky130A_mr.drc:1386: via4.1 (non_rectangles)
 Reading detail: sky130A_mr.drc:1575, 1581: via3_angle, via4_angle
 (corner-based)
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -15027,9 +14415,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1540.
 Reading detail: sky130A_mr.drc:1532, 1540: diff_angle, tap_angle ('x.2c',
 with_angle(0..45))
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -15072,9 +14457,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:445.
 - Output: poly.2. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:494.
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -15116,9 +14498,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:408.
 - Output: difftap.1_b. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:435.
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -15148,9 +14527,6 @@ missed.
 
 - Output: dnwell.2. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:296.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: partial.
 
@@ -15200,9 +14576,6 @@ POLY width is checked, not the MRGA W/L combinations.
 
 - Output: poly.1a. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:487.
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: partial. Its limits: Only seven common rectangular model classes
 and their exclusive 100 um upper W/L bounds are checked. PDK decks own the
@@ -15294,9 +14667,6 @@ Fixture references: sky130A/own_magic_poly_test.py.
 
 Deck klayout_drc: none. Its limits: No poly-to-diff spacing check
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: partial. Its limits: field_poly drops every poly polygon that
 touches active, so a gate's own field poly, its end cap, is held to
 diffusion only by assumptions.PFDSE's 0.065 um, not by poly.4's 0.075 um:
@@ -15338,9 +14708,6 @@ Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: partial. Its limits: Tap contacts are held farther from the gate
 by poly.6; overlapping gate cuts are outside this separation predicate.
 
@@ -15378,9 +14745,6 @@ Fixture references: sky130A/own_magic_licon_test.py.
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: partial. Its limits: Tap contacts are held farther from the gate
 by poly.6; overlapping gate cuts are outside this separation predicate.
@@ -15430,9 +14794,6 @@ Reading detail: sky130A_mr.drc:1025: m1.4a
 
 Reading detail: sky130A_mr.drc:1030: m1.4a_a
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -15470,9 +14831,6 @@ VHVI: another marker can hide missing HVI.
 - Output: nwell.9. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:332.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -15504,9 +14862,6 @@ width.
 
 - Output: difftap.2. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:422.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -15548,9 +14903,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:725.
 
 Reading detail: sky130A_mr.drc:726: nsdm_psdm_overlap ('nsdm overlaps psdm
 over active')
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: partial.
 
@@ -15607,9 +14959,6 @@ Fixture references: sky130A/own_magic_nsd_test.py.
 
 Deck klayout_drc: none. Its limits: no implant-coverage check
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: partial. Its limits: The extendedDrain FET source exemption is
 not selected by this geometric output.
 
@@ -15664,9 +15013,6 @@ Deck klayout_drc: partial. Its limits: Core width is only 0.29 um; the
 - Output: nsdm.5. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:585.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -15694,9 +15040,6 @@ Deck klayout_drc: partial. Its limits: Core width is only 0.29 um; the
 
 - Output: nsdm.6a. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:594.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -15735,9 +15078,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:725.
 
 Reading detail: sky130A_mr.drc:726: nsdm_psdm_overlap ('nsdm overlaps psdm
 over active')
-
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
 
 Deck own: none. Its limits: The own n/psd.8 output concerns NSDM over P+
 tap and does not contribute to this PSDM-only split. The PDK outputs cover
@@ -15793,9 +15133,6 @@ Fixture references: sky130A/own_magic_psd_test.py.
 
 Deck klayout_drc: none. Its limits: no implant-coverage check
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: partial. Its limits: The extendedDrain FET source exemption is
 not selected by this geometric output.
 
@@ -15848,9 +15185,6 @@ Deck klayout_drc: partial. Its limits: Core width is only 0.29 um; the
 - Output: psdm.5. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:667.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -15879,9 +15213,6 @@ Deck klayout_drc: partial. Its limits: Core width is only 0.29 um; the
 - Output: psdm.6a. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:676.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -15909,9 +15240,6 @@ VHVI: another marker can hide missing HVI.
 
 - Output: nwell.9. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:332.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -15949,9 +15277,6 @@ Fixture references: sky130A/own_magic_poly_test.py.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: partial. Its limits: The field-poly outputs are stricter than
 the 0.030 um core allowance; the attached-gate residual uses the published
@@ -15994,9 +15319,6 @@ from overlaps.
 - Output: licon.6. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:784.
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -16032,9 +15354,6 @@ stricter than 0.04 um, but enclosing() alone misses entirely absent metal.
 
 - Output: m2.4_b. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1174.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -16073,9 +15392,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:415.
 
 - Output: difftap.3. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:445.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -16117,9 +15433,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:349.
 
 - Output: pwde.2. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:356.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -16165,9 +15478,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:487.
 - Output: poly.2. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:494.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -16208,9 +15518,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1484.
 
 - Output: hvntm.2. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1488.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -16253,9 +15560,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:505.
 - Output: ldntm.2. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:509.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -16297,9 +15601,6 @@ process-specific figures are not inferred from the global raw checks.
 - Output: npc.1. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:548.
 
 - Output: npc.2. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:549.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -16345,9 +15646,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:643.
 - Output: psdm.2. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:647.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -16391,9 +15689,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:561.
 
 - Output: nsdm.2. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:565.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -16439,9 +15734,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:754.
 - Output: MR_licon.SP.1. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:749.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -16482,9 +15774,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:754.
 - Output: MR_licon.SP.1. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:749.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -16522,9 +15811,6 @@ process-specific figures are not inferred from the global raw checks.
 - Output: li.8. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:920.
 
 - Output: li.7. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:916.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -16568,9 +15854,6 @@ process-specific figures are not inferred from the global raw checks.
 
 - Output: li.3. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:897.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -16613,9 +15896,6 @@ process-specific figures are not inferred from the global raw checks.
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:949.
 
 - Output: ct.2. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:957.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -16661,9 +15941,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1079.
 - Output: via.2. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1089.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -16703,9 +15980,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:802.
 
 - Output: capm.2a. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:806.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -16749,9 +16023,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1205.
 - Output: via2.2. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1213.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -16793,9 +16064,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1205.
 
 - Output: via2.2. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1213.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -16840,9 +16108,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1205.
 - Output: via2.2. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1213.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -16883,9 +16148,6 @@ is 0.3 um, below the 0.36/0.8 um process-option values.
 
 - Output: m3.2. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1259.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -16923,9 +16185,6 @@ is 0.3 um, below the 0.36/0.8 um process-option values.
 - Output: m3.1. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1253.
 
 - Output: m3.2. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1259.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -16969,9 +16228,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1303.
 - Output: via3.2. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1312.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -17013,9 +16269,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1389.
 - Output: via4.2. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1401.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -17054,9 +16307,6 @@ process-specific figures are not inferred from the global raw checks.
 - Output: m5.1. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1427.
 
 - Output: m5.2. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1429.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -17097,9 +16347,6 @@ process-specific figures are not inferred from the global raw checks.
 
 - Output: m5.2. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1429.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -17137,9 +16384,6 @@ checked.
 - Output: pad.2. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:1451.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -17176,9 +16420,6 @@ process-specific figures are not inferred from the global raw checks.
 - Output: rdl.1. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:529.
 
 - Output: rdl.2. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:530.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -17221,9 +16462,6 @@ the criterion's exact overlap convention are not established.
 
 - Output: ct.4. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:975.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -17258,9 +16496,6 @@ Fixture references: sky130A/own_magic_nwell_test.py::test_nwell7.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: partial. Its limits: The stated 6.000 um separate-net criterion
 exceeds Magic's 4.500 um raw proxy.
@@ -17303,9 +16538,6 @@ MiM plate identifiers; the own check only reads capm.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: partial. Its limits: The own aspect-ratio check reads capm
 (89/44), not cap2m (97/44).
@@ -17354,9 +16586,6 @@ Deck klayout_drc: partial.
 
 - Output: nwell.2a. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:319.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: partial.
 
@@ -17425,9 +16654,6 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:435.
 - Output: difftap.1_c. Source:
 sky130A/libs.tech/klayout/drc/sky130A_mr.drc:442.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -17475,9 +16701,6 @@ Fixture references: sky130A/own_magic_res_high_test.py.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: partial. Its limits: The selected subcircuit model and its fixed
 width cannot be inferred from drawn GDS masks; the slot geometry is
 checked separately.
@@ -17514,9 +16737,6 @@ sky130A/own_magic_res_high_test.py::test_xhigh_slot_and_pdk_conflict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: partial. Its limits: GDS cannot establish the chosen subcircuit
 model or all fixed-width options.
 
@@ -17538,567 +16758,6 @@ annotations.
 
 Upstream findings: sky-klayout-xhigh-slot-exemption.
 
-#### CSV record 6
-
-Entry: docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 6.
-
-> .licon.1 | Licon (licon1 area/gate area) | Horizontal | 3 | n/a | n/a
-
-Source: table-Ig-antenna-rules-s8p12.csv, CSV record 6.
-
-Published figure: MAX_EGAR=3; K=n/a; diode bonus=n/a .
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The parameter and lower contact plane resolve; all input-cut
-and EGAR cases need focused fixtures.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: partial. Its limits: The contact type is represented
-as reconstructed contact area rather than the individual input cuts.
-
-- Output: Antenna violation detected at plane locali contact. Source:
-sky130A/libs.tech/magic/sky130A.tech:5078.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case unchecked_scope (not_coded): The raw cut size, count and internal
-array boundaries can change on GDS import. Diode-dependent and
-substrate-short cases are not fully established.
-
-All required layers: licon1 (66/44).
-
-#### CSV record 7
-
-Entry: docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 7.
-
-> .li.1 | LI (LI perimeter area/gate area) | Vertical | 0.100 | 75 | 450 |
-> n/a
-
-Source: table-Ig-antenna-rules-s8p12.csv, CSV record 7.
-
-Published figure: MAX_EGAR=75; K=450; diode bonus=n/a; FLT=0.100 .
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The extraction model and traversal were read; the complete
-EGAR equation, contact reconstruction and all technology options need
-focused fixtures.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: partial. Its limits: Cut conversion, tiedown
-recognition and diode-dependent EGAR are not confirmed to match every
-manual case.
-
-- Output: Antenna violation detected at plane locali. Source:
-sky130A/libs.tech/magic/sky130A.tech:5079.
-
-Reading detail: ngspice() uses model partial; sidewall thicknesses are in
-height declarations at 5046-5069; antenna parameters at 5077-5085; tiedown
-alldiffnonfet at 5087.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case unchecked_scope (not_coded): Magic implements a connected-gate
-antenna ratio for this plane, but all raw cut geometry, pAntennaShort and
-diode-dependent area/bonus cases are not established. Process tables with
-different layer thicknesses are not silently treated as the configured
-stack.
-
-All required layers: li1 (67/20).
-
-Interpretation: The configured VIA ratio is 3 (stricter than the tables'
-6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
-and M5=1.26 um. A 2 um top-metal table therefore has a looser effective
-check; 0.8/1.2 um tables are stricter for those planes.
-
-#### CSV record 8
-
-Entry: docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 8.
-
-> .mcon.1 | Mcon (mcon area/gate area) | Horizontal | 3 | 18 | n/a
-
-Source: table-Ig-antenna-rules-s8p12.csv, CSV record 8.
-
-Published figure: MAX_EGAR=3; K=18; diode bonus=n/a .
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The parameter and lower contact plane resolve; all input-cut
-and EGAR cases need focused fixtures.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: partial. Its limits: The contact type is represented
-as reconstructed contact area rather than the individual input cuts.
-
-- Output: Antenna violation detected at plane locali contact. Source:
-sky130A/libs.tech/magic/sky130A.tech:5080.
-
-Reading detail: ngspice() uses model partial; sidewall thicknesses are in
-height declarations at 5046-5069; antenna parameters at 5077-5085; tiedown
-alldiffnonfet at 5087.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case unchecked_scope (not_coded): The raw cut size, count and internal
-array boundaries can change on GDS import. Diode-dependent and
-substrate-short cases are not fully established.
-
-All required layers: mcon (67/44).
-
-Interpretation: The configured VIA ratio is 3 (stricter than the tables'
-6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
-and M5=1.26 um. A 2 um top-metal table therefore has a looser effective
-check; 0.8/1.2 um tables are stricter for those planes.
-
-#### CSV record 9
-
-Entry: docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 9.
-
-> .met1.1 | Met1 (met1 perimeter area/gate area) | Vertical | 0.350 | 400
-> | 400 | 2200
-
-Source: table-Ig-antenna-rules-s8p12.csv, CSV record 9.
-
-Published figure: MAX_EGAR=400; K=400; diode bonus=2200; FLT=0.350 .
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The extraction model and traversal were read; the complete
-EGAR equation, contact reconstruction and all technology options need
-focused fixtures.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: partial. Its limits: Cut conversion, tiedown
-recognition and diode-dependent EGAR are not confirmed to match every
-manual case.
-
-- Output: Antenna violation detected at plane metal1. Source:
-sky130A/libs.tech/magic/sky130A.tech:5081.
-
-Reading detail: ngspice() uses model partial; sidewall thicknesses are in
-height declarations at 5046-5069; antenna parameters at 5077-5085; tiedown
-alldiffnonfet at 5087.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case unchecked_scope (not_coded): Magic implements a connected-gate
-antenna ratio for this plane, but all raw cut geometry, pAntennaShort and
-diode-dependent area/bonus cases are not established. Process tables with
-different layer thicknesses are not silently treated as the configured
-stack.
-
-All required layers: met1 (68/20).
-
-Interpretation: The configured VIA ratio is 3 (stricter than the tables'
-6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
-and M5=1.26 um. A 2 um top-metal table therefore has a looser effective
-check; 0.8/1.2 um tables are stricter for those planes.
-
-#### CSV record 10
-
-Entry: docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 10.
-
-> .via.1 | Via (via area/gate area) | Horizontal | 6 | 36 | n/a
-
-Source: table-Ig-antenna-rules-s8p12.csv, CSV record 10.
-
-Published figure: MAX_EGAR=6; K=36; diode bonus=n/a .
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The parameter and lower contact plane resolve; all input-cut
-and EGAR cases need focused fixtures.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: partial. Its limits: The contact type is represented
-as reconstructed contact area rather than the individual input cuts.
-
-- Output: Antenna violation detected at plane metal1 contact. Source:
-sky130A/libs.tech/magic/sky130A.tech:5082.
-
-Reading detail: ngspice() uses model partial; sidewall thicknesses are in
-height declarations at 5046-5069; antenna parameters at 5077-5085; tiedown
-alldiffnonfet at 5087.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case unchecked_scope (not_coded): The raw cut size, count and internal
-array boundaries can change on GDS import. Diode-dependent and
-substrate-short cases are not fully established.
-
-All required layers: via (68/44).
-
-Interpretation: The configured VIA ratio is 3 (stricter than the tables'
-6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
-and M5=1.26 um. A 2 um top-metal table therefore has a looser effective
-check; 0.8/1.2 um tables are stricter for those planes.
-
-#### CSV record 11
-
-Entry: docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 11.
-
-> .met2.1 | Met2 (met2 perimeter area/gate area) | Vertical | 0.350 | 400
-> | 400 | 2200
-
-Source: table-Ig-antenna-rules-s8p12.csv, CSV record 11.
-
-Published figure: MAX_EGAR=400; K=400; diode bonus=2200; FLT=0.350 .
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The extraction model and traversal were read; the complete
-EGAR equation, contact reconstruction and all technology options need
-focused fixtures.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: partial. Its limits: Cut conversion, tiedown
-recognition and diode-dependent EGAR are not confirmed to match every
-manual case.
-
-- Output: Antenna violation detected at plane metal2. Source:
-sky130A/libs.tech/magic/sky130A.tech:5081.
-
-Reading detail: ngspice() uses model partial; sidewall thicknesses are in
-height declarations at 5046-5069; antenna parameters at 5077-5085; tiedown
-alldiffnonfet at 5087.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case unchecked_scope (not_coded): Magic implements a connected-gate
-antenna ratio for this plane, but all raw cut geometry, pAntennaShort and
-diode-dependent area/bonus cases are not established. Process tables with
-different layer thicknesses are not silently treated as the configured
-stack.
-
-All required layers: met2 (69/20).
-
-Interpretation: The configured VIA ratio is 3 (stricter than the tables'
-6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
-and M5=1.26 um. A 2 um top-metal table therefore has a looser effective
-check; 0.8/1.2 um tables are stricter for those planes.
-
-#### CSV record 12
-
-Entry: docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 12.
-
-> .via2.1 | Via2 (via2 area/gate area) | Horizontal | 6 | 36 | n/a
-
-Source: table-Ig-antenna-rules-s8p12.csv, CSV record 12.
-
-Published figure: MAX_EGAR=6; K=36; diode bonus=n/a .
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The parameter and lower contact plane resolve; all input-cut
-and EGAR cases need focused fixtures.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: partial. Its limits: The contact type is represented
-as reconstructed contact area rather than the individual input cuts.
-
-- Output: Antenna violation detected at plane metal2 contact. Source:
-sky130A/libs.tech/magic/sky130A.tech:5083.
-
-Reading detail: ngspice() uses model partial; sidewall thicknesses are in
-height declarations at 5046-5069; antenna parameters at 5077-5085; tiedown
-alldiffnonfet at 5087.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case unchecked_scope (not_coded): The raw cut size, count and internal
-array boundaries can change on GDS import. Diode-dependent and
-substrate-short cases are not fully established.
-
-All required layers: via2 (69/44).
-
-Interpretation: The configured VIA ratio is 3 (stricter than the tables'
-6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
-and M5=1.26 um. A 2 um top-metal table therefore has a looser effective
-check; 0.8/1.2 um tables are stricter for those planes.
-
-#### CSV record 13
-
-Entry: docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 13.
-
-> .met3.1 | Met3 (met3 perimeter area/gate area) | Vertical | 0.800 | 400
-> | 400 | 2200
-
-Source: table-Ig-antenna-rules-s8p12.csv, CSV record 13.
-
-Published figure: MAX_EGAR=400; K=400; diode bonus=2200; FLT=0.800 .
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The extraction model and traversal were read; the complete
-EGAR equation, contact reconstruction and all technology options need
-focused fixtures.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: partial. Its limits: Cut conversion, tiedown
-recognition and diode-dependent EGAR are not confirmed to match every
-manual case.
-
-- Output: Antenna violation detected at plane metal3. Source:
-sky130A/libs.tech/magic/sky130A.tech:5081.
-
-Reading detail: ngspice() uses model partial; sidewall thicknesses are in
-height declarations at 5046-5069; antenna parameters at 5077-5085; tiedown
-alldiffnonfet at 5087.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case unchecked_scope (not_coded): Magic implements a connected-gate
-antenna ratio for this plane, but all raw cut geometry, pAntennaShort and
-diode-dependent area/bonus cases are not established. Process tables with
-different layer thicknesses are not silently treated as the configured
-stack.
-
-All required layers: met3 (70/20).
-
-Interpretation: The configured VIA ratio is 3 (stricter than the tables'
-6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
-and M5=1.26 um. A 2 um top-metal table therefore has a looser effective
-check; 0.8/1.2 um tables are stricter for those planes.
-
-#### CSV record 14
-
-Entry: docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 14.
-
-> via3.1 | Via3 (via3 area/gate area) | Horizontal | 6 | 36 | n/a
-
-Source: table-Ig-antenna-rules-s8p12.csv, CSV record 14.
-
-Published figure: MAX_EGAR=6; K=36; diode bonus=n/a .
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The parameter and lower contact plane resolve; all input-cut
-and EGAR cases need focused fixtures.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: partial. Its limits: The contact type is represented
-as reconstructed contact area rather than the individual input cuts.
-
-- Output: Antenna violation detected at plane metal3 contact. Source:
-sky130A/libs.tech/magic/sky130A.tech:5085.
-
-Reading detail: ngspice() uses model partial; sidewall thicknesses are in
-height declarations at 5046-5069; antenna parameters at 5077-5085; tiedown
-alldiffnonfet at 5087.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case unchecked_scope (not_coded): The raw cut size, count and internal
-array boundaries can change on GDS import. Diode-dependent and
-substrate-short cases are not fully established.
-
-All required layers: via3 (70/44).
-
-Interpretation: The configured VIA ratio is 3 (stricter than the tables'
-6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
-and M5=1.26 um. A 2 um top-metal table therefore has a looser effective
-check; 0.8/1.2 um tables are stricter for those planes.
-
-#### CSV record 15
-
-Entry: docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 15.
-
-> met4.1 | Met4 (met4 perimeter area/gate area) | Vertical | 0.800 | 400 |
-> 400 | 2200
-
-Source: table-Ig-antenna-rules-s8p12.csv, CSV record 15.
-
-Published figure: MAX_EGAR=400; K=400; diode bonus=2200; FLT=0.800 .
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The extraction model and traversal were read; the complete
-EGAR equation, contact reconstruction and all technology options need
-focused fixtures.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: partial. Its limits: Cut conversion, tiedown
-recognition and diode-dependent EGAR are not confirmed to match every
-manual case.
-
-- Output: Antenna violation detected at plane metal4. Source:
-sky130A/libs.tech/magic/sky130A.tech:5084.
-
-Reading detail: ngspice() uses model partial; sidewall thicknesses are in
-height declarations at 5046-5069; antenna parameters at 5077-5085; tiedown
-alldiffnonfet at 5087.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case unchecked_scope (not_coded): Magic implements a connected-gate
-antenna ratio for this plane, but all raw cut geometry, pAntennaShort and
-diode-dependent area/bonus cases are not established. Process tables with
-different layer thicknesses are not silently treated as the configured
-stack.
-
-All required layers: met4 (71/20).
-
-Interpretation: The configured VIA ratio is 3 (stricter than the tables'
-6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
-and M5=1.26 um. A 2 um top-metal table therefore has a looser effective
-check; 0.8/1.2 um tables are stricter for those planes.
-
-#### CSV record 16
-
-Entry: docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 16.
-
-> via4.1 | Via3 (via3 area/gate area) | Horizontal | 6 | 36 | n/a
-
-Source: table-Ig-antenna-rules-s8p12.csv, CSV record 16.
-
-Published figure: MAX_EGAR=6; K=36; diode bonus=n/a .
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The parameter and lower contact plane resolve; all input-cut
-and EGAR cases need focused fixtures.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: partial. Its limits: The contact type is represented
-as reconstructed contact area rather than the individual input cuts.
-
-- Output: Antenna violation detected at plane metal4 contact. Source:
-sky130A/libs.tech/magic/sky130A.tech:5085.
-
-Reading detail: ngspice() uses model partial; sidewall thicknesses are in
-height declarations at 5046-5069; antenna parameters at 5077-5085; tiedown
-alldiffnonfet at 5087.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case unchecked_scope (not_coded): The raw cut size, count and internal
-array boundaries can change on GDS import. Diode-dependent and
-substrate-short cases are not fully established.
-
-All required layers: via3 (70/44).
-
-Interpretation: The configured VIA ratio is 3 (stricter than the tables'
-6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
-and M5=1.26 um. A 2 um top-metal table therefore has a looser effective
-check; 0.8/1.2 um tables are stricter for those planes.
-
-#### CSV record 17
-
-Entry: docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 17.
-
-> met5.1 | Met4 (met4 perimeter area/gate area) | Vertical | 1.200 | 400 |
-> 400 | 2200
-
-Source: table-Ig-antenna-rules-s8p12.csv, CSV record 17.
-
-Published figure: MAX_EGAR=400; K=400; diode bonus=2200; FLT=1.200 .
-
-Evidence: source reading, medium confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Confidence: The extraction model and traversal were read; the complete
-EGAR equation, contact reconstruction and all technology options need
-focused fixtures.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: partial. Its limits: Cut conversion, tiedown
-recognition and diode-dependent EGAR are not confirmed to match every
-manual case.
-
-- Output: Antenna violation detected at plane metal5. Source:
-sky130A/libs.tech/magic/sky130A.tech:5084.
-
-Reading detail: ngspice() uses model partial; sidewall thicknesses are in
-height declarations at 5046-5069; antenna parameters at 5077-5085; tiedown
-alldiffnonfet at 5087.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case unchecked_scope (not_coded): Magic implements a connected-gate
-antenna ratio for this plane, but all raw cut geometry, pAntennaShort and
-diode-dependent area/bonus cases are not established. Process tables with
-different layer thicknesses are not silently treated as the configured
-stack.
-
-All required layers: met4 (71/20).
-
-Interpretation: The configured VIA ratio is 3 (stricter than the tables'
-6). Configured conductor thicknesses are LI=0.10, M1/M2=0.36, M3/M4=0.845
-and M5=1.26 um. A 2 um top-metal table therefore has a looser effective
-check; 0.8/1.2 um tables are stricter for those planes.
-
 #### CSV record 12
 
 Entry: docs/rules/wlcsp/deca.csv:CSV record 12.
@@ -18118,9 +16777,6 @@ Deck klayout_drc: partial. Its limits: Only the generic 10 um spacing is
 checked, below this 15 um wide/long RDL requirement.
 
 - Output: rdl.2. Source: sky130A/libs.tech/klayout/drc/sky130A_mr.drc:530.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -18279,9 +16935,6 @@ Reading detail: sky130A_mr.drc:1506-1582: <layer>_OFFGRID ('x.1b : OFFGRID
 vertex on <layer>', ongrid(0.005)) for nwell, diff, tap, poly, rpm, npc,
 nsdm, psdm, licon, li, mcon, m1-m5, via-via4
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -18380,9 +17033,6 @@ sky130A/criteria_test.py::test_npnwlu_uhvi_exemptions.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: partial.
 
 - Output: difftap.8. Source: sky130A/sections/magic_difftap.drc:32.
@@ -18443,9 +17093,6 @@ sky130A/criteria_test.py::test_npnwlu_uhvi_exemptions.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: partial.
 
@@ -18512,9 +17159,6 @@ sky130A/criteria_test.py::test_xnwesd_uhvi_boundary.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: partial.
 
 - Output: difftap.10. Source: sky130A/sections/magic_takeover.drc:13.
@@ -18563,9 +17207,6 @@ sky130A/criteria_test.py::test_xnwpts_implant_coverage.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: partial.
 
@@ -18625,9 +17266,6 @@ sky130A/own_magic_criteria_test.py::test_ppts_uhvi_exemption.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: partial.
 
 - Output: difftap.8. Source: sky130A/sections/magic_difftap.drc:32.
@@ -18683,9 +17321,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -18716,9 +17351,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -18747,9 +17379,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -18782,9 +17411,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -18816,9 +17442,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -18849,9 +17472,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -18886,9 +17506,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -18919,9 +17536,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -18955,9 +17569,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -18984,9 +17595,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -19012,9 +17620,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -19043,9 +17648,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -19072,9 +17674,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -19103,9 +17702,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -19137,9 +17733,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -19164,9 +17757,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -19195,9 +17785,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -19224,9 +17811,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -19256,9 +17840,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -19284,9 +17865,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -19317,9 +17895,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -19352,9 +17927,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -19386,9 +17958,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -19416,9 +17985,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -19445,9 +18011,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -19479,9 +18042,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -19512,9 +18072,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -19541,9 +18098,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -19572,9 +18126,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -19602,9 +18153,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -19638,9 +18186,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -19671,9 +18216,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -19711,9 +18253,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -19750,9 +18289,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -19788,9 +18324,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -19829,9 +18362,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -19866,9 +18396,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -19897,9 +18424,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -19927,9 +18451,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -19961,9 +18482,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -19994,9 +18512,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -20031,9 +18546,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -20075,9 +18587,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -20107,9 +18616,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -20137,9 +18643,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -20169,9 +18672,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -20198,9 +18698,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -20242,9 +18739,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -20274,9 +18768,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -20309,9 +18800,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -20341,9 +18829,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -20372,9 +18857,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -20402,9 +18884,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -20434,9 +18913,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -20464,9 +18940,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -20496,9 +18969,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -20526,9 +18996,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -20558,9 +19025,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -20588,9 +19052,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -20620,9 +19081,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -20650,9 +19108,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -20682,9 +19137,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -20712,9 +19164,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -20744,9 +19193,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -20775,9 +19221,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -20806,9 +19249,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -20836,9 +19276,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -20868,9 +19305,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -20899,9 +19333,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -20930,9 +19361,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -20960,9 +19388,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -20992,9 +19417,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -21023,9 +19445,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -21053,9 +19472,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -21084,9 +19500,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -21116,9 +19529,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -21146,9 +19556,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -21178,9 +19585,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -21208,9 +19612,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -21240,9 +19641,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -21270,9 +19668,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -21302,9 +19697,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -21332,9 +19724,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -21364,9 +19753,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -21395,9 +19781,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -21426,9 +19809,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -21456,9 +19836,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -21488,9 +19865,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -21519,9 +19893,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -21549,9 +19920,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -21581,9 +19949,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -21611,9 +19976,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -21643,9 +20005,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -21673,9 +20032,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -21705,9 +20061,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -21738,9 +20091,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -21770,9 +20120,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -21800,9 +20147,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -21832,9 +20176,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -21862,9 +20203,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -21894,9 +20232,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -21925,9 +20260,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -21955,9 +20287,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -21988,9 +20317,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -22020,9 +20346,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -22050,9 +20373,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -22084,9 +20404,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -22114,9 +20431,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -22146,9 +20460,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -22176,9 +20487,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No configured DRC predicate checks
 operating voltage, the lv_net tag, or its placement on Li.
-
-Deck magic_antenna: none. Its limits: The antenna check does not classify
-LV nwell nets or validate the lv_net tag.
 
 Deck own: none. Its limits: The own deck implements geometric gap
 predicates, not net-voltage tagging.
@@ -22211,9 +20519,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: The DRC reads shapes but no operating
 or switching voltages to apply this scope and exemption.
-
-Deck magic_antenna: none. Its limits: The antenna check does not classify
-nodes by operating voltage.
 
 Deck own: none. Its limits: The own deck has no operating-voltage
 annotations.
@@ -22254,9 +20559,6 @@ Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -22284,9 +20586,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: none.
 
@@ -22317,9 +20616,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: none.
 
@@ -22353,9 +20649,6 @@ Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -22384,9 +20677,6 @@ Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -22412,9 +20702,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: none.
 
@@ -22442,9 +20729,6 @@ Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -22469,9 +20753,6 @@ Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -22495,9 +20776,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: none.
 
@@ -22528,9 +20806,6 @@ Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -22559,9 +20834,6 @@ Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -22589,9 +20861,6 @@ Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -22617,9 +20886,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: none.
 
@@ -22651,9 +20917,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -22694,9 +20957,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -22735,9 +20995,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -22767,9 +21024,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -22841,9 +21095,6 @@ Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -22912,9 +21163,6 @@ Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -22945,9 +21193,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -22981,9 +21226,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -23015,9 +21257,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -23051,9 +21290,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -23085,9 +21321,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -23121,9 +21354,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -23155,9 +21385,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -23191,9 +21418,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -23225,9 +21449,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -23261,9 +21482,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -23295,9 +21513,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -23331,9 +21546,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -23365,9 +21577,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -23401,9 +21610,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -23435,9 +21641,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -23471,9 +21674,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -23503,9 +21703,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -23539,9 +21736,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -23573,9 +21767,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -23609,9 +21800,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -23643,9 +21831,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -23679,9 +21864,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -23713,9 +21895,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -23749,9 +21928,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -23783,9 +21959,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -23819,9 +21992,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -23854,9 +22024,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -23888,9 +22055,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -23955,9 +22119,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -23990,9 +22151,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -24020,9 +22178,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -24047,9 +22202,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -24123,9 +22275,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -24160,9 +22309,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -24189,9 +22335,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -24222,9 +22365,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -24254,9 +22394,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -24283,9 +22420,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -24321,9 +22455,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -24356,9 +22487,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -24385,9 +22513,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -24416,9 +22541,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -24445,9 +22567,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -24478,9 +22597,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -24508,9 +22624,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -24536,9 +22649,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -24568,9 +22678,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -24599,9 +22706,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -24634,9 +22738,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -24672,9 +22773,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -24708,9 +22806,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -24746,9 +22841,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -24783,9 +22875,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -24819,9 +22908,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -24859,9 +22945,6 @@ Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -24889,9 +22972,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: not coded
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -24916,9 +22996,6 @@ Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
 Deck klayout_drc: none. Its limits: not coded
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: none.
 
@@ -24946,9 +23023,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: not coded
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -24973,9 +23047,6 @@ Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
 Deck klayout_drc: none. Its limits: not coded
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: none.
 
@@ -25003,9 +23074,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: no density check
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -25030,9 +23098,6 @@ Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
 Deck klayout_drc: none. Its limits: no density check
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: none.
 
@@ -25060,9 +23125,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: no density check
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -25087,9 +23149,6 @@ Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
 Deck klayout_drc: none. Its limits: no density check
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: none.
 
@@ -25116,9 +23175,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -25150,9 +23206,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -25187,9 +23240,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -25219,9 +23269,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No LVS connectivity comparison is run
 by this deck.
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -25250,9 +23297,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -25279,9 +23323,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -25310,9 +23351,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -25339,9 +23377,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -25370,9 +23405,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -25396,9 +23428,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -25430,9 +23459,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -25463,9 +23489,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -25500,9 +23523,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -25532,9 +23552,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -25566,9 +23583,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -25599,9 +23613,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -25631,9 +23642,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -25666,9 +23674,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -25699,9 +23704,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -25734,9 +23736,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -25767,9 +23766,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -25799,9 +23795,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -25834,9 +23827,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -25868,9 +23858,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -25900,9 +23887,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -25934,9 +23918,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -25971,9 +23952,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -26003,9 +23981,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -26038,9 +24013,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -26070,9 +24042,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -26101,9 +24070,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -26128,9 +24094,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -26158,9 +24121,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -26185,9 +24145,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -26214,9 +24171,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -26247,9 +24201,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -26275,9 +24226,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -26308,9 +24256,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -26337,9 +24282,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -26368,9 +24310,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -26395,9 +24334,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -26425,9 +24361,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -26453,9 +24386,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -26486,9 +24416,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -26515,9 +24442,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -26547,9 +24471,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -26578,9 +24499,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -26607,9 +24525,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -26641,9 +24556,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -26669,9 +24581,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -26700,9 +24609,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -26728,9 +24634,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -26758,9 +24661,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -26786,9 +24686,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -26817,9 +24714,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -26845,9 +24739,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -26876,9 +24767,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -26904,9 +24792,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -26935,9 +24820,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -26963,9 +24845,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -26994,9 +24873,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -27024,9 +24900,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -27061,9 +24934,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -27092,9 +24962,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -27125,9 +24992,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -27154,9 +25018,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -27192,9 +25053,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -27220,9 +25078,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -27268,9 +25123,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -27297,9 +25149,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -27310,37 +25159,6 @@ included in RC modeling; geometric DRC and the antenna extraction are not
 this capacitance check.
 
 All required layers: poly (66/20).
-
-#### CSV record 18
-
-Entry: docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 18.
-
-> .ar.1 | Antenna rules not checked for features connected to a
-> pAntennaShort
-
-Source: table-Ig-antenna-rules-s8p12.csv, CSV record 18.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case unchecked_scope (other_check): A connectivity-aware antenna check
-must recognize pAntennaShort and apply the specified exemption. No
-matching full predicate is established in the configured Magic antenna
-extraction model for these process-specific pad/inductor or
-substrate-short cases.
-
-All required layers: nwell (64/20), poly (66/20), tap (65/44).
 
 #### antenna device LVS convention lines 32-34
 
@@ -27356,9 +25174,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -27384,9 +25199,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -27414,9 +25226,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -27450,9 +25259,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -27479,9 +25285,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -27513,9 +25316,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -27543,9 +25343,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -27575,9 +25372,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -27605,9 +25399,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -27641,9 +25432,6 @@ Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -27670,9 +25458,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -27701,9 +25486,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -27731,9 +25513,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -27760,9 +25539,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -27794,9 +25570,6 @@ inferred RF class list was substituted.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -27825,9 +25598,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: none.
 
@@ -27860,9 +25630,6 @@ process.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -27894,9 +25661,6 @@ process.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -27931,9 +25695,6 @@ process.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -27965,9 +25726,6 @@ process.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -28001,9 +25759,6 @@ process.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -28035,9 +25790,6 @@ process.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -28073,9 +25825,6 @@ Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -28107,9 +25856,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -28135,9 +25881,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -28166,9 +25909,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -28196,9 +25936,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -28224,9 +25961,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -28261,9 +25995,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -28292,9 +26023,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -28325,9 +26053,6 @@ process.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -28360,9 +26085,6 @@ process.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -28393,9 +26115,6 @@ process.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -28419,9 +26138,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -28448,9 +26164,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -28482,9 +26195,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -28512,9 +26222,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -28544,9 +26251,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -28581,9 +26285,6 @@ Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -28614,9 +26315,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: none.
 
@@ -28653,9 +26351,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: none.
 
@@ -28694,9 +26389,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: none.
 
@@ -28745,9 +26437,6 @@ Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -28772,9 +26461,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: none.
 
@@ -28825,9 +26511,6 @@ has no corresponding poly, li1 or capm check.
 Reading detail: sky130A_mr.drc:1041, 1159, 1268, 1356, 1436: m1.x-m5.x
 ("floating met..."), inside if FLOATING_MET
 
-Deck magic_antenna: none. Its limits: This periphery-table reading
-identifies no antenna output for this rule.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -28858,9 +26541,6 @@ Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -28885,9 +26565,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: none.
 
@@ -28917,9 +26594,6 @@ Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -28942,9 +26616,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -28969,9 +26640,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -29001,9 +26669,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: none.
 
@@ -29035,9 +26700,6 @@ process.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -29066,9 +26728,6 @@ preserves both and does not infer a process variant for the numeric split.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -29102,9 +26761,6 @@ process.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -29135,9 +26791,6 @@ process.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -29166,9 +26819,6 @@ preserves both and does not infer a process variant for the numeric split.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -29200,9 +26850,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -29233,9 +26880,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -29265,9 +26909,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -29301,9 +26942,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -29333,9 +26971,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -29367,9 +27002,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -29400,9 +27032,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -29430,9 +27059,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -29464,9 +27090,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -29494,9 +27117,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -29530,9 +27150,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -29564,9 +27181,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -29603,9 +27217,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -29637,9 +27248,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -29673,9 +27281,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -29706,9 +27311,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -29738,9 +27340,6 @@ Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -29768,9 +27367,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -29802,9 +27398,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -29834,9 +27427,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -29868,9 +27458,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -29899,9 +27486,6 @@ Deck klayout_drc: none. Its limits: FEOL emits every TUNM polygon under
 MR_tunm.CON.1 (lines 460-463), prohibiting all use. It does not compute
 containment in areaid.ce; the blanket prohibition is not credited as a
 containment check.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -29936,9 +27520,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: none.
 
@@ -29981,9 +27562,6 @@ Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -30007,9 +27585,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: none.
 
@@ -30040,9 +27615,6 @@ Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -30067,9 +27639,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: none.
 
@@ -30096,9 +27665,6 @@ Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -30124,9 +27690,6 @@ Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -30149,9 +27712,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: licons inside prec_resistor
 ((rpm|urpm) & psdm & poly interacting poly_rs) are exempted from licon.1
 and MR_licon.SP.1; nothing checks slots
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: none.
 
@@ -30178,9 +27738,6 @@ Deck klayout_drc: none. Its limits: licons inside prec_resistor
 ((rpm|urpm) & psdm & poly interacting poly_rs) are exempted from licon.1
 and MR_licon.SP.1; nothing checks slots
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -30206,9 +27763,6 @@ Deck klayout_drc: none. Its limits: licons inside prec_resistor
 ((rpm|urpm) & psdm & poly interacting poly_rs) are exempted from licon.1
 and MR_licon.SP.1; nothing checks slots
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -30233,9 +27787,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: licons inside prec_resistor
 ((rpm|urpm) & psdm & poly interacting poly_rs) are exempted from licon.1
 and MR_licon.SP.1; nothing checks slots
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: none.
 
@@ -30266,9 +27817,6 @@ preserves both and does not infer a process variant for the numeric split.
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: none.
 
@@ -30302,9 +27850,6 @@ Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -30331,9 +27876,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -30362,9 +27904,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -30388,9 +27927,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -30416,9 +27952,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -30442,9 +27975,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -30472,9 +28002,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -30500,9 +28027,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -30530,9 +28054,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -30559,9 +28080,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -30587,9 +28105,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -30623,9 +28138,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -30657,9 +28169,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -30690,9 +28199,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -30726,9 +28232,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -30765,9 +28268,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -30807,9 +28307,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -30842,9 +28339,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -30880,9 +28374,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -30916,9 +28407,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -30950,9 +28438,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -30981,9 +28466,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -31017,9 +28499,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -31051,9 +28530,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -31089,9 +28565,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -31125,9 +28598,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -31170,9 +28640,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: no density rule
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -31206,9 +28673,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: not coded; sky130A_mr.drc:1457:
 moduleCut.1 flags any areaid.mt, so the case can't arise
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -31237,9 +28701,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: not coded; sky130A_mr.drc:1457:
 moduleCut.1 flags any areaid.mt, so the case can't arise
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: none.
 
@@ -31270,9 +28731,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: not coded; sky130A_mr.drc:1457:
 moduleCut.1 flags any areaid.mt, so the case can't arise
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -31302,9 +28760,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: not coded; sky130A_mr.drc:1457:
 moduleCut.1 flags any areaid.mt, so the case can't arise
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -31333,9 +28788,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: not coded; sky130A_mr.drc:1457:
 moduleCut.1 flags any areaid.mt, so the case can't arise
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: none.
 
@@ -31372,9 +28824,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: no density rule
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -31408,9 +28857,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: not coded; sky130A_mr.drc:1457:
 moduleCut.1 flags any areaid.mt, so the case can't arise
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -31439,9 +28885,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: not coded; sky130A_mr.drc:1457:
 moduleCut.1 flags any areaid.mt, so the case can't arise
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: none.
 
@@ -31482,9 +28925,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: no density check in sky130A_mr.drc
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -31516,9 +28956,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: not coded; via3 in areaid.mt is left
 out of via3.1, and areaid.mt itself is flagged as moduleCut.1
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -31549,9 +28986,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -31602,9 +29036,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: no density check in sky130A_mr.drc
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -31635,9 +29066,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -31663,9 +29091,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -31700,9 +29125,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -31735,9 +29157,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -31773,9 +29192,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -31808,9 +29224,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -31845,9 +29258,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -31880,9 +29290,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -31917,9 +29324,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -31952,9 +29356,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -31989,9 +29390,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -32024,9 +29422,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -32061,9 +29456,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -32096,9 +29488,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -32133,9 +29522,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -32167,9 +29553,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -32206,9 +29589,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -32244,9 +29624,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -32281,9 +29658,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -32314,9 +29688,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -32351,9 +29722,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -32387,9 +29755,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -32422,9 +29787,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -32460,9 +29822,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -32494,9 +29853,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -32520,9 +29876,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -32552,9 +29905,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -32587,9 +29937,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -32619,9 +29966,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -32654,9 +29998,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -32687,9 +30028,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -32719,9 +30057,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -32749,9 +30084,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -32781,9 +30113,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -32808,9 +30137,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -32834,9 +30160,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -32864,9 +30187,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -32893,9 +30213,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -32919,9 +30236,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -32949,9 +30263,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -32977,9 +30288,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -33009,9 +30317,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -33037,9 +30342,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -33067,9 +30369,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -33095,9 +30394,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -33125,9 +30421,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -33152,9 +30445,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -33182,9 +30472,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -33210,9 +30497,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -33242,9 +30526,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -33272,9 +30553,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -33298,9 +30576,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -33327,9 +30602,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -33354,9 +30626,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -33380,9 +30649,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -33419,9 +30685,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -33448,9 +30711,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -33479,9 +30739,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -33512,9 +30769,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -33543,9 +30797,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -33573,9 +30824,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -33606,9 +30854,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -33634,9 +30879,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -33665,9 +30907,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -33694,9 +30933,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -33728,9 +30964,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -33758,9 +30991,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -33791,9 +31021,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -33823,9 +31050,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -33854,9 +31078,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -33881,9 +31102,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -33910,9 +31128,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -33944,9 +31159,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -33974,9 +31186,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -34008,9 +31217,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -34038,9 +31244,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -34072,9 +31275,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -34102,9 +31302,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -34134,9 +31331,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: No check selects the texted UHV dnw-psub diode
 and compares its DNWELL against areaid.lvt.
@@ -34171,9 +31365,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -34203,9 +31394,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -34238,9 +31426,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -34271,9 +31456,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -34298,9 +31480,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -34324,9 +31503,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -34353,9 +31529,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -34381,9 +31554,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -34408,9 +31578,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -34434,9 +31601,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -34465,9 +31629,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -34498,9 +31659,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -34526,9 +31684,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -34556,9 +31711,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -34584,9 +31736,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -34614,9 +31763,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -34640,9 +31786,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -34668,9 +31811,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -34694,9 +31834,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -34724,9 +31861,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -34751,9 +31885,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -34780,9 +31911,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -34807,9 +31935,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -34836,9 +31961,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -34868,9 +31990,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -34895,9 +32014,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -34924,9 +32040,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -34962,9 +32075,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -34989,9 +32099,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -35019,9 +32126,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -35059,9 +32163,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -35179,9 +32280,6 @@ Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: none. Its limits: RF FET device identity and the per-cell
 diffusion dimensions are not checked; the pinned sky130_fd_pr library
 contains RF FET cells.
@@ -35216,9 +32314,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -35243,9 +32338,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -35278,9 +32370,6 @@ process.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -35312,9 +32401,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -35350,9 +32436,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -35386,9 +32469,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -35429,9 +32509,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -35468,9 +32545,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -35504,9 +32578,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -35536,9 +32607,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -35570,9 +32638,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -35602,9 +32667,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -35636,9 +32698,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -35668,9 +32727,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -35703,9 +32759,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -35735,9 +32788,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -35769,9 +32819,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -35802,9 +32849,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -35841,9 +32885,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -35876,9 +32917,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -35905,9 +32943,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -35932,9 +32967,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -35961,9 +32993,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -35989,9 +33018,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -36016,9 +33042,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -36046,9 +33069,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -36078,9 +33098,6 @@ disagree.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -36108,9 +33125,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -36145,9 +33159,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -36178,9 +33189,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -36210,9 +33218,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -36245,9 +33250,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -36279,9 +33281,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -36312,9 +33311,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -36344,9 +33340,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -36380,9 +33373,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -36414,9 +33404,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -36458,9 +33445,6 @@ Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
 Deck klayout_drc: none. Its limits: no density rule
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -36513,9 +33497,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: no density rule
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -36566,9 +33547,6 @@ Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
 Deck klayout_drc: none. Its limits: no density check in sky130A_mr.drc
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -36621,9 +33599,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: no density check in sky130A_mr.drc
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -36667,9 +33642,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -36711,9 +33683,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -36754,9 +33723,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -36787,9 +33753,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -36824,9 +33787,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -36863,9 +33823,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -36898,9 +33855,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -36926,9 +33880,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -36953,9 +33904,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -36983,9 +33931,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -37011,9 +33956,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -37043,9 +33985,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -37073,9 +34012,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -37100,9 +34036,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -37129,9 +34062,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -37156,9 +34086,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -37185,9 +34112,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -37212,9 +34136,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -37243,9 +34164,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -37279,9 +34197,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -37320,9 +34235,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -37360,9 +34272,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -37387,9 +34296,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -37416,9 +34322,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -37443,9 +34346,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -37475,9 +34375,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -37510,9 +34407,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -37539,9 +34433,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -37571,9 +34462,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -37598,9 +34486,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -37627,9 +34512,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -37654,9 +34536,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -37684,9 +34563,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -37713,9 +34589,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -37745,9 +34618,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -37775,9 +34645,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -37802,9 +34669,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -37831,9 +34695,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -37858,9 +34719,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -37888,9 +34746,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -37916,9 +34771,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -37943,9 +34795,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -37973,9 +34822,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -38001,9 +34847,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -38028,9 +34871,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -38058,9 +34898,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -38085,9 +34922,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -38114,9 +34948,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -38141,9 +34972,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -38170,9 +34998,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -38198,9 +35023,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -38225,9 +35047,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -38255,9 +35074,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -38283,9 +35099,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -38310,9 +35123,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -38340,9 +35150,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -38367,9 +35174,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -38397,9 +35201,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -38425,9 +35226,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -38455,9 +35253,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -38483,9 +35278,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -38510,9 +35302,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -38541,9 +35330,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -38577,9 +35363,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -38611,9 +35394,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -38647,9 +35427,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -38681,9 +35458,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -38717,9 +35491,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -38751,9 +35522,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -38791,9 +35559,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -38830,9 +35595,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -38868,9 +35630,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -38904,9 +35663,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -38936,9 +35692,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -38972,9 +35725,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -39006,9 +35756,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -39042,9 +35789,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -39076,9 +35820,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -39109,9 +35850,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -39145,9 +35883,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -39178,9 +35913,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -39214,9 +35946,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -39248,9 +35977,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -39280,9 +36006,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -39315,9 +36038,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -39352,9 +36072,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -39386,9 +36103,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -39418,9 +36132,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -39453,9 +36164,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -39485,9 +36193,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -39519,9 +36224,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -39552,9 +36254,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -39584,9 +36283,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -39619,9 +36315,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -39651,9 +36344,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -39689,9 +36379,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -39724,9 +36411,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -39761,9 +36445,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -39793,9 +36474,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -39829,9 +36507,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -39863,9 +36538,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -39900,9 +36572,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -39933,9 +36602,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -39975,9 +36641,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -40010,9 +36673,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -40043,9 +36703,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -40078,9 +36735,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -40110,9 +36764,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -40144,9 +36795,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -40176,9 +36824,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -40216,9 +36861,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -40253,9 +36895,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -40287,9 +36926,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -40320,9 +36956,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -40352,9 +36985,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -40387,9 +37017,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -40419,9 +37046,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -40456,9 +37080,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -40488,9 +37109,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -40522,9 +37140,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -40555,9 +37170,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -40591,9 +37203,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -40625,9 +37234,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -40657,9 +37263,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -40687,9 +37290,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -40716,9 +37316,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -40749,9 +37346,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -40780,9 +37374,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -40813,9 +37404,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -40845,9 +37433,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -40875,9 +37460,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -40908,9 +37490,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -40939,9 +37518,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -40972,9 +37548,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -41003,9 +37576,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -41036,9 +37606,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -41067,9 +37634,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -41100,9 +37664,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -41131,9 +37692,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -41164,9 +37722,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -41195,9 +37750,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -41228,9 +37780,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -41259,9 +37808,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -41292,9 +37838,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -41324,9 +37867,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -41355,9 +37895,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -41390,9 +37927,6 @@ need dedicated fixtures.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -41422,9 +37956,6 @@ need dedicated fixtures.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -41452,9 +37983,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -41480,9 +38008,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -41507,9 +38032,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -41538,9 +38060,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -41566,9 +38085,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -41592,9 +38108,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -41621,9 +38134,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -41648,9 +38158,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -41677,9 +38184,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -41704,9 +38208,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -41736,9 +38237,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -41762,9 +38260,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -41791,9 +38286,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -41818,9 +38310,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -41847,9 +38336,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -41874,9 +38360,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -41905,9 +38388,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -41939,9 +38419,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -41975,9 +38452,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -42001,9 +38475,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -42031,9 +38502,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -42070,9 +38538,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -42111,9 +38576,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -42150,9 +38612,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -42191,9 +38650,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -42235,9 +38691,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -42273,9 +38726,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -42313,9 +38763,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -42351,9 +38798,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -42387,9 +38831,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -42425,9 +38866,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -42459,9 +38897,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -42485,69 +38920,6 @@ says a VHV gate must overlap hvi, and Magic's sky130A.tech builds mvnfet
 and mvpfet only where HVI is drawn, while a device left untagged can still
 break the rule.
 
-#### CSV record 5
-
-Entry: docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:CSV record 5.
-
-> .poly.1 | Poly (poly perimeter area/gate area) | Vertical | 0.180 | 50 |
-> n/a | n/a
-
-Source: table-Ig-antenna-rules-s8p12.csv, CSV record 5.
-
-Published figure: MAX_EGAR=50; K=n/a; diode bonus=n/a; FLT=0.180 .
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case unchecked_scope (not_coded): Magic declares antenna poly at 50, but
-transistor gates and poly share the active plane. Its traversal starts
-above that plane, so the poly sidewall check has no runtime output.
-
-All required layers: poly (66/20).
-
-Upstream findings: sky-magic-poly-antenna-plane.
-
-#### EGAR condition line 54
-
-Entry: docs/rules/antenna.rst:EGAR condition line 54.
-
-> The layout should satisfy the condition: ``EGAR`` <= ``MAX_EGAR``. The
-> ``diode_bonus`` applies only when at least one diode is used, regardless
-> from it's size.
-
-Source: antenna.rst, EGAR condition line 54.
-
-Evidence: source reading, high confidence; followed up. No rule fixtures
-confirm this verdict.
-
-Deck klayout_drc: none. Its limits: No implementation of this requirement
-was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
-Deck own: none. Its limits: The own deck implements thirteen geometric gap
-predicates; none implements this requirement.
-
-Deck guidelines: none.
-
-Case requirement (not_coded): The configured per-plane checks are recorded
-under the antenna table rows. No full equivalence of every EGAR, diode,
-poly and process-stack case is established.
-
-All required layers: diff (65/20), poly (66/20), tap (65/44).
-
 #### CSV record 3
 
 Entry: docs/rules/wlcsp/deca.csv:CSV record 3.
@@ -42565,9 +38937,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -42602,9 +38971,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -42636,9 +39002,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -42676,9 +39039,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -42715,9 +39075,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -42750,9 +39107,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -42788,9 +39142,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -42823,9 +39174,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -42861,9 +39209,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -42895,9 +39240,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -42932,9 +39274,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -42966,9 +39305,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -43002,9 +39338,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -43040,9 +39373,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -43074,9 +39404,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -43110,9 +39437,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -43145,9 +39469,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -43184,9 +39505,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -43221,9 +39539,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -43255,9 +39570,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -43291,9 +39603,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -43325,9 +39634,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -43362,9 +39668,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -43397,9 +39700,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -43434,9 +39734,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -43469,9 +39766,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -43506,9 +39800,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -43541,9 +39832,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -43578,9 +39866,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -43614,9 +39899,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -43648,9 +39930,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -43676,9 +39955,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -43707,9 +39983,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -43735,9 +40008,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -43765,9 +40035,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -43797,9 +40064,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -43828,9 +40092,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -43863,9 +40124,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -43895,9 +40153,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -43930,9 +40185,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -43960,9 +40212,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No configured DRC predicate verifies
 the fuse-metal selection.
-
-Deck magic_antenna: none. Its limits: The antenna check does not verify
-fuse-metal selection.
 
 Deck own: none. Its limits: The own deck implements geometric gap
 predicates, not fuse-metal selection.
@@ -43998,9 +40247,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No configured DRC predicate checks
 operating voltage, the lv_net tag, or its placement on Li.
-
-Deck magic_antenna: none. Its limits: The antenna check does not classify
-LV nwell nets or validate the lv_net tag.
 
 Deck own: none. Its limits: The own deck implements geometric gap
 predicates, not net-voltage tagging.
@@ -44040,9 +40286,6 @@ Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: not_applicable.
 
 Deck guidelines: none.
@@ -44071,9 +40314,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: not_applicable.
 
@@ -44105,9 +40345,6 @@ Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: not_applicable.
 
 Deck guidelines: none.
@@ -44135,9 +40372,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: not_applicable.
 
@@ -44167,9 +40401,6 @@ Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: not_applicable.
 
 Deck guidelines: none.
@@ -44195,9 +40426,6 @@ confirm this verdict.
 
 Deck klayout_drc: not_applicable. Its limits: This is a copper-only rule;
 sky130A uses the aluminium back end.
-
-Deck magic_antenna: not_applicable. Its limits: This is a copper-only
-rule; sky130A uses the aluminium back end.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -44226,9 +40454,6 @@ confirm this verdict.
 Deck klayout_drc: not_applicable. Its limits: This is a copper-only rule;
 sky130A uses the aluminium back end.
 
-Deck magic_antenna: not_applicable. Its limits: This is a copper-only
-rule; sky130A uses the aluminium back end.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -44256,9 +40481,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: no CU code in the deck (CU = false,
 backend_flow = AL)
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: not_applicable.
 
 Deck guidelines: none.
@@ -44284,9 +40506,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: no CU code in the deck (CU = false,
 backend_flow = AL)
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: not_applicable.
 
@@ -44314,9 +40533,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: no CU code in the deck (CU = false,
 backend_flow = AL)
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: not_applicable.
 
 Deck guidelines: none.
@@ -44342,9 +40558,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: no CU code in the deck (CU = false,
 backend_flow = AL)
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: not_applicable.
 
@@ -44372,9 +40585,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: no CU code in the deck (CU = false,
 backend_flow = AL)
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: not_applicable.
 
 Deck guidelines: none.
@@ -44400,9 +40610,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: no CU code in the deck (CU = false,
 backend_flow = AL)
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: not_applicable.
 
@@ -44432,9 +40639,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: no CU code in the deck (CU = false,
 backend_flow = AL)
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: not_applicable.
 
 Deck guidelines: none.
@@ -44461,9 +40665,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: no CU code in the deck (CU = false,
 backend_flow = AL)
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: not_applicable.
 
 Deck guidelines: none.
@@ -44489,9 +40690,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: no CU code in the deck (CU = false,
 backend_flow = AL)
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: not_applicable.
 
@@ -44520,9 +40718,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: no CU code in the deck (CU = false,
 backend_flow = AL)
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: not_applicable.
 
 Deck guidelines: none.
@@ -44549,9 +40744,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: no CU code in the deck (CU = false,
 backend_flow = AL)
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: not_applicable.
 
@@ -44580,9 +40772,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: no CU code in the deck (CU = false,
 backend_flow = AL)
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: not_applicable.
 
 Deck guidelines: none.
@@ -44610,9 +40799,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: no CU code in the deck (CU = false,
 backend_flow = AL)
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: not_applicable.
 
 Deck guidelines: none.
@@ -44638,9 +40824,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: no CU code in the deck (CU = false,
 backend_flow = AL)
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: not_applicable.
 
@@ -44668,9 +40851,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: no CU code in the deck (CU = false,
 backend_flow = AL)
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: not_applicable.
 
 Deck guidelines: none.
@@ -44696,9 +40876,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: no CU code in the deck (CU = false,
 backend_flow = AL)
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: not_applicable.
 
@@ -44726,9 +40903,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: no CU code in the deck (CU = false,
 backend_flow = AL)
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: not_applicable.
 
 Deck guidelines: none.
@@ -44754,9 +40928,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: no CU code in the deck (CU = false,
 backend_flow = AL)
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: not_applicable.
 
@@ -44784,9 +40955,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: no CU code in the deck (CU = false,
 backend_flow = AL)
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: not_applicable.
 
 Deck guidelines: none.
@@ -44812,9 +40980,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: no CU code in the deck (CU = false,
 backend_flow = AL)
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: not_applicable.
 
@@ -44842,9 +41007,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: not coded
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: not_applicable.
 
 Deck guidelines: none.
@@ -44869,9 +41031,6 @@ Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
 Deck klayout_drc: none. Its limits: not coded
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: not_applicable.
 
@@ -44899,9 +41058,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: not coded
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: not_applicable.
 
 Deck guidelines: none.
@@ -44926,9 +41082,6 @@ Evidence: source reading, medium confidence; followed up. No rule fixtures
 confirm this verdict.
 
 Deck klayout_drc: none. Its limits: not coded
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: not_applicable.
 
@@ -44963,9 +41116,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: no CU code in the deck (CU = false,
 backend_flow = AL)
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: not_applicable.
 
 Deck guidelines: none.
@@ -44991,9 +41141,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: no CU code in the deck (CU = false,
 backend_flow = AL)
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: not_applicable.
 
@@ -45021,9 +41168,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: no CU code in the deck (CU = false,
 backend_flow = AL)
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: not_applicable.
 
 Deck guidelines: none.
@@ -45049,9 +41193,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: no CU code in the deck (CU = false,
 backend_flow = AL)
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: not_applicable.
 
@@ -45080,9 +41221,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: no CU code in the deck (CU = false,
 backend_flow = AL)
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: not_applicable.
 
 Deck guidelines: none.
@@ -45109,9 +41247,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: no CU code in the deck (CU = false,
 backend_flow = AL)
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: not_applicable.
 
@@ -45140,9 +41275,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: no CU code in the deck (CU = false,
 backend_flow = AL)
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: not_applicable.
 
 Deck guidelines: none.
@@ -45170,9 +41302,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: no CU code in the deck (CU = false,
 backend_flow = AL)
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: not_applicable.
 
 Deck guidelines: none.
@@ -45197,9 +41326,6 @@ Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
 Deck klayout_drc: none. Its limits: not coded as such; m3.3c is (m3.3cd)
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: not_applicable.
 
@@ -45227,9 +41353,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: not coded as such; m3.3d is (m3.3cd)
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: not_applicable.
 
 Deck guidelines: none.
@@ -45256,9 +41379,6 @@ Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
 Deck klayout_drc: none. Its limits: not coded
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: not_applicable.
 
@@ -45289,9 +41409,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: not coded
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: not_applicable.
 
 Deck guidelines: none.
@@ -45321,9 +41438,6 @@ Deck klayout_drc: full.
 
 Reading detail: sky130A_mr.drc:1285: m3.7
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: not_applicable.
 
 Deck guidelines: none.
@@ -45352,9 +41466,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: not coded
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: not_applicable.
 
 Deck guidelines: none.
@@ -45379,9 +41490,6 @@ Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
 Deck klayout_drc: none. Its limits: not coded
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: not_applicable.
 
@@ -45408,9 +41516,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: not coded
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: not_applicable.
 
 Deck guidelines: none.
@@ -45435,9 +41540,6 @@ Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
 Deck klayout_drc: none. Its limits: not coded
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: not_applicable.
 
@@ -45464,9 +41566,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: not coded
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: not_applicable.
 
 Deck guidelines: none.
@@ -45491,9 +41590,6 @@ Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
 Deck klayout_drc: none. Its limits: not coded
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: not_applicable.
 
@@ -45522,9 +41618,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: not coded
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: not_applicable.
 
 Deck guidelines: none.
@@ -45549,9 +41642,6 @@ Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
 Deck klayout_drc: none. Its limits: not coded
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: not_applicable.
 
@@ -45580,9 +41670,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: not coded
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: not_applicable.
 
 Deck guidelines: none.
@@ -45607,9 +41694,6 @@ Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
 Deck klayout_drc: none. Its limits: not coded
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: not_applicable.
 
@@ -45637,9 +41721,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: not coded
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: not_applicable.
 
 Deck guidelines: none.
@@ -45665,9 +41746,6 @@ Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
 Deck klayout_drc: none. Its limits: not coded
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: not_applicable.
 
@@ -45695,9 +41773,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: not coded
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: not_applicable.
 
 Deck guidelines: none.
@@ -45724,9 +41799,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: not coded
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: not_applicable.
 
 Deck guidelines: none.
@@ -45750,9 +41822,6 @@ Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
 Deck klayout_drc: none. Its limits: not coded as such; m4.4a is
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: not_applicable.
 
@@ -45786,9 +41855,6 @@ Deck klayout_drc: full.
 
 Reading detail: sky130A_mr.drc:1372: m4.7
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: not_applicable.
 
 Deck guidelines: none.
@@ -45817,9 +41883,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: not coded
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: not_applicable.
 
 Deck guidelines: none.
@@ -45844,9 +41907,6 @@ Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
 Deck klayout_drc: none. Its limits: not coded
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: not_applicable.
 
@@ -45874,9 +41934,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: not coded
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: not_applicable.
 
 Deck guidelines: none.
@@ -45901,9 +41958,6 @@ Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
 Deck klayout_drc: none. Its limits: not coded
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: not_applicable.
 
@@ -45930,9 +41984,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: not coded
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: not_applicable.
 
 Deck guidelines: none.
@@ -45957,9 +42008,6 @@ Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
 Deck klayout_drc: none. Its limits: not coded
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: not_applicable.
 
@@ -45988,9 +42036,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: not coded
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: not_applicable.
 
 Deck guidelines: none.
@@ -46016,9 +42061,6 @@ Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
 Deck klayout_drc: none. Its limits: not coded
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: not_applicable.
 
@@ -46046,9 +42088,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: not coded
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: not_applicable.
 
 Deck guidelines: none.
@@ -46074,9 +42113,6 @@ Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
 Deck klayout_drc: none. Its limits: not coded
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: not_applicable.
 
@@ -46104,9 +42140,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: not coded
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: not_applicable.
 
 Deck guidelines: none.
@@ -46131,8 +42164,6 @@ Confidence: errors.csv names no flow for ViaTop; the claim rests on the
 variant's pinned layer maps, none of which defines it.
 
 Deck klayout_drc: not_applicable.
-
-Deck magic_antenna: not_applicable.
 
 Deck own: not_applicable.
 
@@ -46163,8 +42194,6 @@ variant's pinned layer maps, none of which defines it.
 
 Deck klayout_drc: not_applicable.
 
-Deck magic_antenna: not_applicable.
-
 Deck own: not_applicable.
 
 Deck guidelines: none.
@@ -46193,8 +42222,6 @@ Confidence: errors.csv names no flow for ViaTop; the claim rests on the
 variant's pinned layer maps, none of which defines it.
 
 Deck klayout_drc: not_applicable.
-
-Deck magic_antenna: not_applicable.
 
 Deck own: not_applicable.
 
@@ -46225,8 +42252,6 @@ Confidence: errors.csv names no flow for ViaTop; the claim rests on the
 variant's pinned layer maps, none of which defines it.
 
 Deck klayout_drc: not_applicable.
-
-Deck magic_antenna: not_applicable.
 
 Deck own: not_applicable.
 
@@ -46259,8 +42284,6 @@ variant's pinned layer maps, none of which defines it.
 
 Deck klayout_drc: not_applicable.
 
-Deck magic_antenna: not_applicable.
-
 Deck own: not_applicable.
 
 Deck guidelines: none.
@@ -46291,8 +42314,6 @@ Confidence: errors.csv names no flow for ViaTop; the claim rests on the
 variant's pinned layer maps, none of which defines it.
 
 Deck klayout_drc: not_applicable.
-
-Deck magic_antenna: not_applicable.
 
 Deck own: not_applicable.
 
@@ -46325,8 +42346,6 @@ variant's pinned layer maps, none of which defines it.
 
 Deck klayout_drc: not_applicable.
 
-Deck magic_antenna: not_applicable.
-
 Deck own: not_applicable.
 
 Deck guidelines: none.
@@ -46355,9 +42374,6 @@ Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
 Deck klayout_drc: not_applicable. Its limits: This criterion is for the
-copper back end, while sky130A uses aluminium.
-
-Deck magic_antenna: not_applicable. Its limits: This criterion is for the
 copper back end, while sky130A uses aluminium.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
@@ -46391,9 +42407,6 @@ confirm this verdict.
 Deck klayout_drc: not_applicable. Its limits: This criterion is for the
 copper back end, while sky130A uses aluminium.
 
-Deck magic_antenna: not_applicable. Its limits: This criterion is for the
-copper back end, while sky130A uses aluminium.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -46423,9 +42436,6 @@ Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
 Deck klayout_drc: not_applicable. Its limits: This criterion is for the
-copper back end, while sky130A uses aluminium.
-
-Deck magic_antenna: not_applicable. Its limits: This criterion is for the
 copper back end, while sky130A uses aluminium.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
@@ -46459,9 +42469,6 @@ confirm this verdict.
 Deck klayout_drc: not_applicable. Its limits: This criterion is for the
 copper back end, while sky130A uses aluminium.
 
-Deck magic_antenna: not_applicable. Its limits: This criterion is for the
-copper back end, while sky130A uses aluminium.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -46491,9 +42498,6 @@ Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
 Deck klayout_drc: not_applicable. Its limits: This criterion is for the
-copper back end, while sky130A uses aluminium.
-
-Deck magic_antenna: not_applicable. Its limits: This criterion is for the
 copper back end, while sky130A uses aluminium.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
@@ -46527,9 +42531,6 @@ confirm this verdict.
 Deck klayout_drc: not_applicable. Its limits: This criterion is for the
 copper back end, while sky130A uses aluminium.
 
-Deck magic_antenna: not_applicable. Its limits: This criterion is for the
-copper back end, while sky130A uses aluminium.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -46559,9 +42560,6 @@ Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
 Deck klayout_drc: not_applicable. Its limits: This criterion is for the
-copper back end, while sky130A uses aluminium.
-
-Deck magic_antenna: not_applicable. Its limits: This criterion is for the
 copper back end, while sky130A uses aluminium.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
@@ -46594,8 +42592,6 @@ confirm this verdict.
 
 Deck klayout_drc: not_applicable.
 
-Deck magic_antenna: not_applicable.
-
 Deck own: not_applicable.
 
 Deck guidelines: none.
@@ -46626,8 +42622,6 @@ confirm this verdict.
 
 Deck klayout_drc: not_applicable.
 
-Deck magic_antenna: not_applicable.
-
 Deck own: not_applicable.
 
 Deck guidelines: none.
@@ -46656,8 +42650,6 @@ Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
 Deck klayout_drc: not_applicable.
-
-Deck magic_antenna: not_applicable.
 
 Deck own: not_applicable.
 
@@ -46691,8 +42683,6 @@ Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
 Deck klayout_drc: not_applicable.
-
-Deck magic_antenna: not_applicable.
 
 Deck own: not_applicable.
 
@@ -46728,8 +42718,6 @@ confirm this verdict.
 
 Deck klayout_drc: not_applicable.
 
-Deck magic_antenna: not_applicable.
-
 Deck own: not_applicable.
 
 Deck guidelines: none.
@@ -46762,8 +42750,6 @@ Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
 Deck klayout_drc: not_applicable.
-
-Deck magic_antenna: not_applicable.
 
 Deck own: not_applicable.
 
@@ -46799,8 +42785,6 @@ confirm this verdict.
 
 Deck klayout_drc: not_applicable.
 
-Deck magic_antenna: not_applicable.
-
 Deck own: not_applicable.
 
 Deck guidelines: none.
@@ -46834,8 +42818,6 @@ confirm this verdict.
 
 Deck klayout_drc: not_applicable.
 
-Deck magic_antenna: not_applicable.
-
 Deck own: not_applicable.
 
 Deck guidelines: none.
@@ -46865,8 +42847,6 @@ confirm this verdict.
 
 Deck klayout_drc: not_applicable.
 
-Deck magic_antenna: not_applicable.
-
 Deck own: not_applicable.
 
 Deck guidelines: none.
@@ -46893,8 +42873,6 @@ Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
 Deck klayout_drc: not_applicable.
-
-Deck magic_antenna: not_applicable.
 
 Deck own: not_applicable.
 
@@ -46925,8 +42903,6 @@ Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
 Deck klayout_drc: not_applicable.
-
-Deck magic_antenna: not_applicable.
 
 Deck own: not_applicable.
 
@@ -46959,8 +42935,6 @@ confirm this verdict.
 
 Deck klayout_drc: not_applicable.
 
-Deck magic_antenna: not_applicable.
-
 Deck own: not_applicable.
 
 Deck guidelines: none.
@@ -46990,8 +42964,6 @@ Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
 Deck klayout_drc: not_applicable.
-
-Deck magic_antenna: not_applicable.
 
 Deck own: not_applicable.
 
@@ -47026,8 +42998,6 @@ Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
 Deck klayout_drc: not_applicable.
-
-Deck magic_antenna: not_applicable.
 
 Deck own: not_applicable.
 
@@ -47064,8 +43034,6 @@ confirm this verdict.
 
 Deck klayout_drc: not_applicable.
 
-Deck magic_antenna: not_applicable.
-
 Deck own: not_applicable.
 
 Deck guidelines: none.
@@ -47099,8 +43067,6 @@ Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
 Deck klayout_drc: not_applicable.
-
-Deck magic_antenna: not_applicable.
 
 Deck own: not_applicable.
 
@@ -47137,8 +43103,6 @@ confirm this verdict.
 
 Deck klayout_drc: not_applicable.
 
-Deck magic_antenna: not_applicable.
-
 Deck own: not_applicable.
 
 Deck guidelines: none.
@@ -47172,8 +43136,6 @@ Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
 Deck klayout_drc: not_applicable.
-
-Deck magic_antenna: not_applicable.
 
 Deck own: not_applicable.
 
@@ -47210,8 +43172,6 @@ confirm this verdict.
 
 Deck klayout_drc: not_applicable.
 
-Deck magic_antenna: not_applicable.
-
 Deck own: not_applicable.
 
 Deck guidelines: none.
@@ -47245,8 +43205,6 @@ confirm this verdict.
 
 Deck klayout_drc: not_applicable.
 
-Deck magic_antenna: not_applicable.
-
 Deck own: not_applicable.
 
 Deck guidelines: none.
@@ -47275,8 +43233,6 @@ Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
 Deck klayout_drc: not_applicable.
-
-Deck magic_antenna: not_applicable.
 
 Deck own: not_applicable.
 
@@ -47309,8 +43265,6 @@ confirm this verdict.
 
 Deck klayout_drc: not_applicable.
 
-Deck magic_antenna: not_applicable.
-
 Deck own: not_applicable.
 
 Deck guidelines: none.
@@ -47340,8 +43294,6 @@ Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
 Deck klayout_drc: not_applicable.
-
-Deck magic_antenna: not_applicable.
 
 Deck own: not_applicable.
 
@@ -47376,8 +43328,6 @@ Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
 Deck klayout_drc: not_applicable.
-
-Deck magic_antenna: not_applicable.
 
 Deck own: not_applicable.
 
@@ -47414,8 +43364,6 @@ confirm this verdict.
 
 Deck klayout_drc: not_applicable.
 
-Deck magic_antenna: not_applicable.
-
 Deck own: not_applicable.
 
 Deck guidelines: none.
@@ -47449,8 +43397,6 @@ Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
 Deck klayout_drc: not_applicable.
-
-Deck magic_antenna: not_applicable.
 
 Deck own: not_applicable.
 
@@ -47487,8 +43433,6 @@ confirm this verdict.
 
 Deck klayout_drc: not_applicable.
 
-Deck magic_antenna: not_applicable.
-
 Deck own: not_applicable.
 
 Deck guidelines: none.
@@ -47522,8 +43466,6 @@ Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
 Deck klayout_drc: not_applicable.
-
-Deck magic_antenna: not_applicable.
 
 Deck own: not_applicable.
 
@@ -47560,8 +43502,6 @@ confirm this verdict.
 
 Deck klayout_drc: not_applicable.
 
-Deck magic_antenna: not_applicable.
-
 Deck own: not_applicable.
 
 Deck guidelines: none.
@@ -47595,8 +43535,6 @@ confirm this verdict.
 
 Deck klayout_drc: not_applicable.
 
-Deck magic_antenna: not_applicable.
-
 Deck own: not_applicable.
 
 Deck guidelines: none.
@@ -47626,8 +43564,6 @@ Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
 Deck klayout_drc: not_applicable.
-
-Deck magic_antenna: not_applicable.
 
 Deck own: not_applicable.
 
@@ -47660,8 +43596,6 @@ confirm this verdict.
 
 Deck klayout_drc: not_applicable.
 
-Deck magic_antenna: not_applicable.
-
 Deck own: not_applicable.
 
 Deck guidelines: none.
@@ -47691,8 +43625,6 @@ Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
 Deck klayout_drc: not_applicable.
-
-Deck magic_antenna: not_applicable.
 
 Deck own: not_applicable.
 
@@ -47727,8 +43659,6 @@ Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
 Deck klayout_drc: not_applicable.
-
-Deck magic_antenna: not_applicable.
 
 Deck own: not_applicable.
 
@@ -47765,8 +43695,6 @@ confirm this verdict.
 
 Deck klayout_drc: not_applicable.
 
-Deck magic_antenna: not_applicable.
-
 Deck own: not_applicable.
 
 Deck guidelines: none.
@@ -47800,8 +43728,6 @@ Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
 Deck klayout_drc: not_applicable.
-
-Deck magic_antenna: not_applicable.
 
 Deck own: not_applicable.
 
@@ -47838,8 +43764,6 @@ confirm this verdict.
 
 Deck klayout_drc: not_applicable.
 
-Deck magic_antenna: not_applicable.
-
 Deck own: not_applicable.
 
 Deck guidelines: none.
@@ -47873,8 +43797,6 @@ Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
 Deck klayout_drc: not_applicable.
-
-Deck magic_antenna: not_applicable.
 
 Deck own: not_applicable.
 
@@ -47911,8 +43833,6 @@ confirm this verdict.
 
 Deck klayout_drc: not_applicable.
 
-Deck magic_antenna: not_applicable.
-
 Deck own: not_applicable.
 
 Deck guidelines: none.
@@ -47946,8 +43866,6 @@ Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
 Deck klayout_drc: not_applicable.
-
-Deck magic_antenna: not_applicable.
 
 Deck own: not_applicable.
 
@@ -47984,8 +43902,6 @@ confirm this verdict.
 
 Deck klayout_drc: not_applicable.
 
-Deck magic_antenna: not_applicable.
-
 Deck own: not_applicable.
 
 Deck guidelines: none.
@@ -48019,8 +43935,6 @@ Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
 Deck klayout_drc: not_applicable.
-
-Deck magic_antenna: not_applicable.
 
 Deck own: not_applicable.
 
@@ -48057,8 +43971,6 @@ confirm this verdict.
 
 Deck klayout_drc: not_applicable.
 
-Deck magic_antenna: not_applicable.
-
 Deck own: not_applicable.
 
 Deck guidelines: none.
@@ -48086,8 +43998,6 @@ Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
 Deck klayout_drc: not_applicable.
-
-Deck magic_antenna: not_applicable.
 
 Deck own: not_applicable.
 
@@ -48120,9 +44030,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: This deck reads one GDS; it does not
 compare Al and slotted Cu databases.
 
-Deck magic_antenna: none. Its limits: The antenna check does not compare
-Al and slotted Cu databases.
-
 Deck own: not_applicable.
 
 Deck guidelines: none.
@@ -48146,9 +44053,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No configured DRC predicate verifies
 the named CAD-flow selection.
-
-Deck magic_antenna: none. Its limits: The antenna check does not verify
-fuse-metal selection.
 
 Deck own: not_applicable.
 
@@ -48195,9 +44099,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: none.
 
@@ -48247,9 +44148,6 @@ Fixture references: sky130A/guideline_test.py::test_x18_redundant_cuts.
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: none.
 
@@ -48303,9 +44201,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: not coded
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -48340,9 +44235,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: no CU code in the deck (CU = false,
 backend_flow = AL)
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: not_applicable.
 
 Deck guidelines: none.
@@ -48374,9 +44266,6 @@ Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
 Deck klayout_drc: none. Its limits: not coded
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: none.
 
@@ -48412,9 +44301,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: no density check
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -48448,9 +44334,6 @@ Evidence: source reading, high confidence; followed up. No rule fixtures
 confirm this verdict.
 
 Deck klayout_drc: none. Its limits: no density check
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: none.
 
@@ -48486,9 +44369,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -48534,9 +44414,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -48587,9 +44464,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -48636,9 +44510,6 @@ Fixture references: sky130A/own_test.py::test_magic_poly3.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: full.
 
 - Output: poly.3. Source: sky130A/sections/magic_takeover.drc:22.
@@ -48675,9 +44546,6 @@ Fixture references: sky130A/own_test.py::test_poly9.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: full.
 
 - Output: poly.9. Source: sky130A/sections/resistors.drc:23.
@@ -48713,9 +44581,6 @@ Fixture references: sky130A/guideline_test.py::test_precision_routing.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -48774,9 +44639,6 @@ Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -48811,9 +44673,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: none.
 
@@ -48851,9 +44710,6 @@ Confidence: Table C3 leaves met2NotConnVia undefined.
 
 Deck klayout_drc: none. Its limits: not coded; FLOATING_MET's m2.x (1159)
 is a different check and is off
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: none.
 
@@ -48896,9 +44752,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -48930,9 +44783,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -48968,9 +44818,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -49009,9 +44856,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -49049,9 +44893,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -49095,9 +44936,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -49138,9 +44976,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: none.
 
@@ -49186,9 +45021,6 @@ Fixture references: sky130A/guideline_test.py::test_x18_redundant_cuts.
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: none.
 
@@ -49245,9 +45077,6 @@ Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: none.
 
 Deck guidelines: full, titled "Substrate taps at substrate-cut
@@ -49284,9 +45113,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -49321,9 +45147,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -49360,9 +45183,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -49397,9 +45217,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -49436,9 +45253,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -49471,9 +45285,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -49510,9 +45321,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -49547,9 +45355,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -49587,9 +45392,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -49624,9 +45426,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -49659,9 +45458,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -49700,9 +45496,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -49740,9 +45533,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -49785,9 +45575,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -49835,9 +45622,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -49880,9 +45664,6 @@ Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -49922,9 +45703,6 @@ Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -49958,9 +45736,6 @@ Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
 
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
-
 Deck own: none.
 
 Deck guidelines: none.
@@ -49993,9 +45768,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of the quoted
 predicate was found in the configured FEOL, BEOL and OFFGRID branches;
 SEAL and FLOATING_MET are off.
-
-Deck magic_antenna: none. Its limits: The extraction-style antenna ratios
-do not implement this requirement.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
@@ -50038,9 +45810,6 @@ confirm this verdict.
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
 
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
-
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.
 
@@ -50073,9 +45842,6 @@ confirm this verdict.
 
 Deck klayout_drc: none. Its limits: No implementation of this requirement
 was identified in the configured klayout_drc code.
-
-Deck magic_antenna: none. Its limits: No implementation of this
-requirement was identified in the configured magic_antenna code.
 
 Deck own: none. Its limits: The own deck implements thirteen geometric gap
 predicates; none implements this requirement.

@@ -2900,3 +2900,87 @@ checks {
     }
   }
 }
+antenna_checks {
+  line: 5077
+  declaration: "antenna poly sidewall 50 none"
+  held_by {
+    own { name: ".poly.1" file: "sky130A/sections/antenna.drc" line: 52 }
+  }
+  difference: "Magic declared poly 50 but emitted no poly-plane finding; the own deck adds it."
+}
+antenna_checks {
+  line: 5078
+  declaration: "antenna allcont surface 3 none"
+  held_by {
+    own { name: ".licon.1" file: "sky130A/sections/antenna.drc" line: 61 }
+  }
+  difference: "Magic's partial walk began above the gate's active plane, where SKY130 homes licon, so it never evaluated licon. The own deck checks the drawn cuts."
+}
+antenna_checks {
+  line: 5079
+  declaration: "antenna li sidewall 75 0 450"
+  held_by {
+    own { name: ".li.1" file: "sky130A/sections/antenna.drc" line: 64 }
+  }
+  difference: "Both use 0.10 um LI thickness; the own deck uses Table Ig and original GDS connectivity."
+}
+antenna_checks {
+  line: 5080
+  declaration: "antenna mcon surface 3 0 18"
+  held_by {
+    own { name: ".mcon.1" file: "sky130A/sections/antenna.drc" line: 67 }
+  }
+  difference: "Magic's contact-tile area can differ from drawn mcon area; the own deck checks the drawn cuts. This particular loss is inferred from source, not reproduced."
+}
+antenna_checks {
+  line: 5081
+  declaration: "antenna m1,m2,m3 sidewall 400 2200 400"
+  held_by {
+    own { name: ".met1.1" file: "sky130A/sections/antenna.drc" line: 70 }
+  }
+  held_by {
+    own { name: ".met2.1" file: "sky130A/sections/antenna.drc" line: 76 }
+  }
+  held_by {
+    own { name: ".met3.1" file: "sky130A/sections/antenna.drc" line: 82 }
+  }
+  difference: "Magic used 0.36/0.36/0.845 um from sky130A.tech:5053-5061 height, the extraction stack model; Table Ig's design limits give 0.35/0.35/0.8 um. These are not additional antenna rules. Magic also failed pAntennaShort."
+}
+antenna_checks {
+  line: 5082
+  declaration: "antenna v1 surface 3 0 18"
+  held_by {
+    own { name: ".via.1" file: "sky130A/sections/antenna.drc" line: 73 }
+  }
+  difference: "Magic used Via1 limit 3 and K=18, copied from its mcon line. None of Tables Ia-Ig gives Via1 3/18; Table Ig gives 6/36. This is a tech-file error, not an additional antenna rule."
+}
+antenna_checks {
+  line: 5083
+  declaration: "antenna v2 surface 6 0 36"
+  held_by {
+    own { name: ".via2.1" file: "sky130A/sections/antenna.drc" line: 79 }
+  }
+  difference: "Magic's contact-tile area can differ from drawn Via2 area; the own deck checks the drawn cuts. This particular loss is inferred from source, not reproduced."
+}
+antenna_checks {
+  line: 5084
+  declaration: "antenna m4,m5 sidewall 400 2200 400"
+  held_by {
+    own { name: "met4.1" file: "sky130A/sections/antenna.drc" line: 89 }
+  }
+  held_by {
+    own { name: "met5.1" file: "sky130A/sections/antenna.drc" line: 96 }
+  }
+  difference: "Magic used 0.845/1.26 um from sky130A.tech:5061-5069 height, the extraction stack model; Table Ig's design limits give 0.8/1.2 um. These are not additional antenna rules. Magic separated MiM electrodes; the own deck likewise excludes capm/cap2m from the bottom-metal conductors and connects top-plate vias to the cap layers."
+}
+antenna_checks {
+  line: 5085
+  declaration: "antenna v3,v4 surface 6 0 36"
+  held_by {
+    own { name: "via3.1" file: "sky130A/sections/antenna.drc" line: 86 }
+  }
+  held_by {
+    own { name: "via4.1" file: "sky130A/sections/antenna.drc" line: 93 }
+  }
+  difference: "Magic's contact-tile area can differ from drawn Via3/Via4 area; the own deck checks the drawn cuts. This particular loss is inferred from source, not reproduced."
+}

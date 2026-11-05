@@ -68,7 +68,6 @@ class MagicAssumptionsTest(unittest.TestCase):
         wanted.discard("")
         self.assertEqual(actual["own"], wanted, actual)
         self.assertFalse(actual["klayout_drc"], actual)
-        self.assertFalse(actual["magic_antenna"], actual)
 
     def test_hv_well_gap(self) -> None:
         """Both HVI and areaid.hl mark HV wells; both well-pair classes meet at 2 um."""

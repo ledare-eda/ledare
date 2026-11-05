@@ -1840,6 +1840,70 @@ bugs {
   finding: "The extraction style declares a poly antenna ratio of 50, but poly and transistor gates occupy the active plane. The checker starts above the transistor plane, so no poly-plane ratio is evaluated or reported. The published Poly perimeter-area requirement is not implemented."
   code_location: "5077: antenna poly; checker plane order above active"
   confidence: confirmed_by_source
+  reproducer: "//ic/drc/sky130A:magic_retirement_test --test_arg=MagicRetirementTest.test_retired_antenna_shortfalls"
+  status: not_reported
+}
+
+bugs {
+  id: "sky-magic-antenna-home-plane"
+  pdk: "sky130A"
+  deck: "sky130A.tech"
+  files {
+    path: "sky130A/libs.tech/magic/sky130A.tech"
+    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+  }
+  rule: "Table Ig licon area ratio"
+  rule_text: "Licon area divided by connected gate area has limit 3."
+  finding: "The retired partial-model walk starts above the gate's active plane and evaluates a contact only on its home plane. SKY130 homes licon on active, so the 16-licon fixture exceeds Table Ig's limit 3 without a Magic antenna finding."
+  code_location: "sky130A.tech:185-203,5078; Magic extflat/EFantenna.c:439-441,583-586"
+  confidence: reproduced
+  reproducer: "//ic/drc/sky130A:magic_retirement_test --test_arg=MagicRetirementTest.test_retired_antenna_shortfalls"
+  status: not_reported
+}
+bugs {
+  id: "sky-magic-antenna-contact-tiles"
+  pdk: "sky130A"
+  deck: "sky130A.tech"
+  files {
+    path: "sky130A/libs.tech/magic/sky130A.tech"
+    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+  }
+  rule: "Table Ig mcon and via area ratios"
+  rule_text: "Each cut layer's area is divided by connected gate area."
+  finding: "Magic rebuilds mcon and via contact area from contact tiles. The resulting area and count can differ from the drawn cuts; that effect is inferred from source and has no pinned reproducer."
+  code_location: "sky130A.tech:5080,5082-5085; Magic extflat/EFantenna.c:970-984"
+  confidence: interpretation
+  status: not_reported
+}
+bugs {
+  id: "sky-magic-antenna-via1-parameters"
+  pdk: "sky130A"
+  deck: "sky130A.tech"
+  files {
+    path: "sky130A/libs.tech/magic/sky130A.tech"
+    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+  }
+  rule: "Table Ig Via1 MAX_EGAR=6, K=36"
+  rule_text: "Via1 area divided by connected gate area has limit 6 and diode coefficient 36."
+  finding: "Magic's `antenna v1 surface 3 0 18` copies its mcon line's limit and K. None of Tables Ia-Ig gives Via1 3 and 18. Table Ig gives 6 and 36; the Magic pair is a tech-file error, not an additional antenna rule."
+  code_location: "sky130A.tech:5080,5082; docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv:record 10"
+  confidence: confirmed_by_source
+  status: not_reported
+}
+bugs {
+  id: "sky-magic-antenna-pshort"
+  pdk: "sky130A"
+  deck: "sky130A.tech"
+  files {
+    path: "sky130A/libs.tech/magic/sky130A.tech"
+    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+  }
+  rule: "Table Ig .ar.1"
+  rule_text: "Antenna rules are not checked for features connected to pAntennaShort."
+  finding: "A gate on a 700 um Metal1 wire joined to a substrate tap is exempt by Table Ig, but the retired Magic antenna check reports a Metal1 violation. Its tiedown alldiffnonfet does not implement the table's pAntennaShort predicate."
+  code_location: "sky130A.tech:5087; antenna.rst:28; Table Ig record 18"
+  confidence: reproduced
+  reproducer: "//ic/drc/sky130A:magic_retirement_test --test_arg=MagicRetirementTest.test_retired_antenna_shortfalls"
   status: not_reported
 }
 

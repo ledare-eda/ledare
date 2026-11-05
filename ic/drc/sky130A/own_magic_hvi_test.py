@@ -75,7 +75,6 @@ class MagicHviTest(unittest.TestCase):
             }
             self.assertEqual(actual["own"], {"hvi.5"} if expected else set(), actual)
             self.assertFalse(actual["klayout_drc"], actual)
-            self.assertFalse(actual["magic_antenna"], actual)
 
     def test_pinned_device_library(self) -> None:
         """All device tops exercise HVI and well edge contexts in PDK cells."""

@@ -157,7 +157,7 @@ def antenna(pdk: Pdk) -> Cell:
     alone, or the node whole, or that lets stacked vias join a plane to
     those above it, as Magic's `antennacheck` did, starting from the second
     gate, which it visits first as it visits a cell's subcells' devices
-    before its own, until tools/magic/antenna_from_each_gate.patch. The node
+    before its own, until the former Magic antenna patch, retired in D10. The node
     reaches no diffusion, which a deck could credit as a diode."""
     return _antenna(pdk).cell
 

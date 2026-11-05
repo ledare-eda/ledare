@@ -350,8 +350,8 @@ def _net(item):
 #   is a trade-off that a finished block accepts.
 CHECKS = {
     # A hazard that a deck answers on every PDK (proposals/done/signoff.md, "A
-    # catalogue of hazards"): Magic's antenna check on sky130A, every
-    # violation of which is the antenna's, and the `ANT` rules of
+    # catalogue of hazards"): the own Table Ig outputs on sky130A and
+    # the `ANT` rules of
     # gf180mcuD's KLayout deck.
     "antenna": struct(
         figure = False,

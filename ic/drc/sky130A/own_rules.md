@@ -1,16 +1,32 @@
 # SKY130 gap checks
 
 `own.drc` reads drawing masks, with a section per rule family. The PDK's
-KLayout DRC deck and Magic's separate antenna check still run. No PDK
-deck is copied,
+KLayout DRC deck also runs. No PDK deck is copied,
 loaded by this deck, or changed. `sky130A.lydrc` was read as a reference;
 it is not an input of a check.
 
 The sources below are SkyWater's periphery tables and errors.csv,
 and the pinned `sky130A.tech` and `sky130A_mr.drc`. Rule fixtures in
 `own_test.py` draw their own GDS. Each breaking fixture has only its
-expected own-rule outputs; each meeting fixture passes all three decks.
+expected own-rule outputs; each meeting fixture passes the rule decks.
 Additional covered-case fixtures require PDK errors and no own errors.
+
+## Table Ig antennas
+
+`sections/antenna.drc` reads the original GDS masks and joins each
+etch stage only to layers available by then. It reports one marker per
+gate at risk when EGAR exceeds Table Ig's maximum, after K times connected
+diode area and the conditional metal diode bonus. A connected
+pAntennaShort suppresses the ratio. The 13 outputs use Table Ig IDs:
+poly 0.180 um/50; licon 3; LI 0.100 um/75, K=450; mcon 3, K=18;
+Metal1 and Metal2 0.350 um/400; Metal3 and Metal4 0.800 um/400;
+Metal5 1.200 um/400; each metal K=400 and bonus=2200; Via1 through
+Via4 6, K=36. `antenna_test.py` gives each output a breaking and a
+meeting fixture, including a count edge for every raw cut, diode
+credit and bonus, and pAntennaShort. The retirement test reproduces
+Magic's missing poly and raw-licon results and its substrate-short
+false positive. Magic's different figures are extraction-stack heights
+or a Via1 tech-file error; the own deck uses Table Ig's figures.
 
 - `x.2a`: the joined DIFF OR TAP shape touching areaid.analog must be
   rectangular. errors.csv r123 calls that union `difftap`, as does

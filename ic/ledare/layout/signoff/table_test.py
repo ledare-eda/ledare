@@ -62,8 +62,7 @@ _DENSITY = (
 
 
 def _drc(*rules: verification_pb2.DrcRule) -> verification_pb2.DrcReport:
-    """sky130A's decks, Magic's DRC finding `rules` and its antenna check
-    nothing."""
+    """SKY130's PDK and own decks, with no antenna finding."""
     return verification_pb2.DrcReport(
         cell="toy",
         pdk="sky130A",
@@ -77,9 +76,26 @@ def _drc(*rules: verification_pb2.DrcRule) -> verification_pb2.DrcReport:
                 rules=rules,
             ),
             verification_pb2.DrcDeck(
-                kind=pdk_pb2.DeckRules.MAGIC_ANTENNA,
-                deck="antennacheck",
-                options=["style=ngspice()"],
+                kind=pdk_pb2.DeckRules.OWN,
+                deck="own.drc",
+                rules=[
+                    verification_pb2.DrcRule(name=name)
+                    for name in (
+                        ".poly.1",
+                        ".licon.1",
+                        ".li.1",
+                        ".mcon.1",
+                        ".met1.1",
+                        ".via.1",
+                        ".met2.1",
+                        ".via2.1",
+                        ".met3.1",
+                        "via3.1",
+                        "met4.1",
+                        "via4.1",
+                        "met5.1",
+                    )
+                ],
             ),
         ],
     )
@@ -457,18 +473,20 @@ class LinesTest(unittest.TestCase):
                 # introduction names.
             ],
         )
-        # The decks, but the antenna's alone, with their options.
+        # DRC lists both configured rule decks; antenna names own's outputs.
         self.assertEqual(
             found["DRC"],
             table.Line(
                 "DRC",
-                "KLayout's `sky130A_mr.drc` with `feol=true` and `beol=true`",
+                "KLayout's `sky130A_mr.drc` with `feol=true` and `beol=true`; "
+                "the DRC package's `own.drc`",
                 f"No violations. {_DENSITY}",
                 table.OK,
             ),
         )
         self.assertEqual(
-            found["Antenna"].by, "Magic's `antennacheck` with `style=ngspice()`"
+            found["Antenna"].by,
+            "the DRC package's `own.drc`, by the 13 of its rules that report the hazard",
         )
         self.assertEqual(
             found["Matching"].result,
@@ -953,7 +971,8 @@ class LinesTest(unittest.TestCase):
             found["DRC"].result.startswith(
                 "Fails: M1.1 fails, 1 violation(s) of klayout_drc sky130A_mr.drc, "
                 "which known_violations doesn't list for drc on sky130A; "
-                "known_violations lists M2.1 for drc, which no deck reports"
+                "known_violations lists M2.1 for drc, which names no rule "
+                "of the decks that ran on sky130A"
             ),
             found["DRC"].result,
         )

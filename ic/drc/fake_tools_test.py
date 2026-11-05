@@ -55,13 +55,18 @@ env > environment.log
 
     def _config(self, kind: str, pdk: str = "sky130A") -> decks_pb2.Decks:
         full = configuration(pdk)
-        if kind == "magic_drc":
-            antenna = next(d for d in full.decks if d.HasField("magic_antenna"))
-            deck = decks_pb2.Deck(id="magic_drc")
-            deck.magic_drc.setup.CopyFrom(antenna.magic_antenna.setup)
-            deck.magic_drc.style = "drc(full)"
-            deck.magic_drc.mask_hints.append("RPM")
-            deck.magic_drc.euclidean = True
+        if kind in ("magic_drc", "magic_antenna"):
+            deck = decks_pb2.Deck(id=kind)
+            if kind == "magic_drc":
+                setup = deck.magic_drc.setup
+                deck.magic_drc.style = "drc(full)"
+                deck.magic_drc.mask_hints.append("RPM")
+                deck.magic_drc.euclidean = True
+            else:
+                setup = deck.magic_antenna.setup
+                deck.magic_antenna.style = "ngspice()"
+            setup.magicrc = "sky130A/libs.tech/magic/sky130A.magicrc"
+            setup.tech = "sky130A/libs.tech/magic/sky130A.tech"
             return decks_pb2.Decks(pdk=pdk, decks=[deck])
         return decks_pb2.Decks(
             pdk=pdk,

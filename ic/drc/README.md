@@ -36,10 +36,10 @@ Tests that run the decks over a PDK's device libraries depend on
 ## What runs
 
 `sky130A/decks.txtpb` selects `sky130A_mr.drc` with `feol`, `beol` and
-`offgrid` true, `seal` false and `thr=1`; Magic's separate antenna
-check with extraction style `ngspice()`; `sky130A/own.drc`, the
-package's KLayout rule checks; and `sky130A/guidelines.drc`, its separate
-guideline checks. Magic's `drc(full)` is no longer configured.
+`offgrid` true, `seal` false and `thr=1`; `sky130A/own.drc`, the
+package's KLayout rule checks including Table Ig antennas; and
+`sky130A/guidelines.drc`, its separate guideline checks. Magic's
+`drc(full)` and antenna check are no longer configured.
 The runner still supports a Magic DRC deck when a configuration wants
 one, and its protocol and real-tool tests remain.
 
@@ -59,8 +59,6 @@ the repository pins them, including these existing patches:
   query for KLayout without Qt. It changes no rule.
 - `tools/magic/mask_hints_of_the_top_cell.patch` preserves the top
   cell's mask hints when its paint is copied for hierarchical checks.
-- `tools/magic/antenna_from_each_gate.patch` checks each connected
-  piece of a gate's node at each plane, including stacked contacts.
 
 The deck-file hashes in `upstream_bugs.txtpb` identify files as pinned,
 with the repository's patch applied where there is one. Manual defects
@@ -222,10 +220,9 @@ each edge pair or polygon's precision and shape. A violation in a
 subcell counts once, as a KLayout item does,
 rather than once per instance. Magic counts its listed error areas.
 
-Magic antenna violations also give the instance or cell, plane,
-effective ratio, limit, ratio divided by limit, and gate and antenna
-rectangles in top-cell coordinates. The rectangles mark one gate and
-one conductor of the connected piece, rather than its entire area.
+The optional Magic antenna runner still parses its instance, plane,
+ratio and geometry when another configuration selects it. SKY130's
+configured antenna findings are KLayout categories under Table Ig IDs.
 
 Use `//ic/drc:runner` for `runner.check(config, gds, cell, work,
 resources)`. Load a configuration with `resources.configuration(pdk)`

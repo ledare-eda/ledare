@@ -66,7 +66,6 @@ class MagicLvtnTest(unittest.TestCase):
         }
         self.assertEqual(actual["own"], {expected} if expected else set(), actual)
         self.assertFalse(actual["klayout_drc"], actual)
-        self.assertFalse(actual["magic_antenna"], actual)
 
     def test_numeric_boundaries(self) -> None:
         """Each rule breaks one grid step below its published boundary.

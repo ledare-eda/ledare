@@ -27,7 +27,6 @@ from ic.ledare import units, units_pb2
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import (
     answers_reading,
-    cell_pb2,
     check,
     connectivity,
     drc_check,
@@ -720,67 +719,27 @@ class CheckTest(unittest.TestCase):
             self.assertTrue(all(bool(rule.name) == named for rule in deck.rules))
 
     def test_drc_checks_the_antennas(self) -> None:
-        """Magic's antenna check, where the descriptor names it, finds a
-        least gate on a long m1 wire, with the node's figure against its
-        limit, a rectangle of the gate and one of the antenna, in nm, and
-        the DRC test fails on it, printing it under its plane's rule, in
-        um, the antenna's, as the PDK's answer claims every violation of
-        the deck: it passes with the rule listed under `antenna`, and fails
-        with it under `drc`, naming the key."""
-        if "magic_antenna" not in {
-            deck.id for deck in configuration(self.pdk.name).decks
-        }:
-            self.skipTest(f"{PDK}'s KLayout deck checks its antennas")
+        """SKY130's own Table Ig output belongs to the antenna hazard."""
+        if self.pdk.name != "sky130A":
+            self.skipTest("this fixture checks SKY130's Table Ig answer")
         cell = fixtures.antenna(self.pdk)
         report, files = self._drc_action(self._write(cell, "antenna.gds"), "antenna")
         written = verification_pb2.DrcReport.FromString(report.read_bytes())
-        (deck,) = [
-            deck
-            for deck in written.decks
-            if deck.kind == pdk_pb2.DeckRules.MAGIC_ANTENNA
-        ]
-        self.assertEqual(
-            (deck.deck, list(deck.options)), ("antennacheck", ["style=ngspice()"])
-        )
-        (violation,) = deck.antennas
-        self.assertEqual((violation.cell, violation.plane), (cell.name, "metal1"))
-        self.assertGreater(violation.figure, 1)
-        self.assertAlmostEqual(violation.figure, violation.ratio / violation.limit)
-
-        def drawn(layer: str, net: str, rect: cell_pb2.Rect) -> bool:
-            nm = Rect(rect.x0, rect.y0, rect.x1, rect.y1)
-            return any(
-                s.layer == layer and s.net == net and s.rect.contains(nm)
-                for s in cell.shapes
-            )
-
-        # A channel is diffusion without a net.
-        self.assertTrue(drawn("diff", "", violation.gate), violation)
-        self.assertTrue(drawn("m1", "g", violation.antenna), violation)
+        (deck,) = [deck for deck in written.decks if deck.kind == pdk_pb2.DeckRules.OWN]
+        rule = ".met1.1"
+        self.assertTrue(any(r.name == rule and r.violations for r in deck.rules))
         code, printed = self._drc_test(report, files)
         self.assertEqual(code, 1, printed)
-        rule = "Antenna violation detected at plane metal1"
-        self.assertIn(
-            f"1  {rule} (antenna)\n"
-            + " " * 12
-            + answers_reading.describe_antenna(violation),
-            printed,
-        )
-        self.assertIn(
-            f"{rule} fails, 1 violation(s) of magic_antenna antennacheck, which "
-            f"known_violations doesn't list for antenna on {PDK}",
-            printed,
-        )
+        self.assertIn(".met1.1: Table Ig Metal1 EGAR > 400 (antenna)", printed)
         code, printed = self._drc_test(report, files, f"antenna|{rule}||a test")
         self.assertEqual(code, 0, printed)
-        self.assertIn(f"1  {rule} (antenna); known: a test", printed)
-        code, printed = self._drc_test(report, files, f"drc|{rule}||a test")
-        self.assertEqual(code, 1, printed)
         self.assertIn(
-            f"known_violations lists {rule} for drc, but it is antenna's, as {PDK}'s "
-            "answer to antenna claims it: list it under antenna",
+            ".met1.1: Table Ig Metal1 EGAR > 400 (antenna); known: a test",
             printed,
         )
+        code, printed = self._drc_test(report, files, f"drc|{rule}||a test")
+        self.assertEqual(code, 1, printed)
+        self.assertIn("list it under antenna", printed)
 
     def test_a_drc_action_that_cant_check_writes_no_report(self) -> None:
         """A layout that the decks can't check, a GDS of two top cells,

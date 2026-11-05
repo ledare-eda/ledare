@@ -68,7 +68,6 @@ class MagicPwresTest(unittest.TestCase):
         wanted.discard("")
         self.assertEqual(actual["own"], wanted, actual)
         self.assertFalse(actual["klayout_drc"], actual)
-        self.assertFalse(actual["magic_antenna"], actual)
 
     def test_ring_and_strap(self) -> None:
         """Closed rings pass; broken well, tap or M1 rings and absent MCON report once.

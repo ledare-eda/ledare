@@ -689,11 +689,10 @@ class RulesTest(unittest.TestCase):
                     self.assertEqual(rule.coverage, pb.not_applicable)
                     self.assertFalse(rule.cases)
                     continue
-                # A declared antenna parameter does not prove the EGAR equation
-                # or a check of poly on the gate's own plane.
-                self.assertNotEqual(rule.coverage, pb.full)
-                if "Poly (poly perimeter" in rule.words:
-                    self.assertEqual(rule.coverage, pb.none)
+                # Magic's different heights and Via1 parameters are not
+                # additional antenna rules; Table Ig has full coverage.
+                self.assertEqual(rule.coverage, pb.full)
+                self.assertFalse(rule.cases)
 
     def test_deck_hashes_configuration_and_outputs(self) -> None:
         data, config = coverage.ledger(PDK), configuration(PDK)

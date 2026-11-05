@@ -966,14 +966,12 @@ Once it is drawn, `bazel test` the block's `_drc` and `_lvs` targets. The
 DRC test prints the violations by deck and rule, and its outputs
 (`bazel-testlogs/ic/blocks/<block>/<block>_<pdk>_drc/test.outputs/`) have
 the report and KLayout's `drc/drc.lyrdb`, which has where each violation
-is. On sky130A, Magic's antenna check is a deck too, whose rule is a plane
-("Antenna violation detected at plane metal1"); the test prints each
-violation, a piece of a gate's node at the plane, under it, with where a
-gate of the piece is, Magic's ratio and limit and the piece's figure,
-their ratio, and a rectangle of a gate and one of the antenna (the
-conductor that Magic reached last, which needn't be its long wire), in
-um. GF180MCU's KLayout deck reports antennas among its rules (`ANT.1`,
-`ANT.8`, `ANT.16_i_ANT.2`, ...). The test prints a rule
+is. On sky130A, the package's own KLayout deck reports Table Ig
+antenna ratios under the published rule IDs (`.poly.1`, `.met1.1`,
+`via4.1`, and the others). Its marker includes the etched and gate
+areas, diode area, and EGAR. GF180MCU's KLayout deck reports antennas
+among its rules (`ANT.1`, `ANT.8`, `ANT.16_i_ANT.2`, ...). The test
+prints a rule
 that is the antenna's, as the PDK's answer to the hazard claims it, with
 `(antenna)`: its key in `known_violations`, where a rule of DRC's own has
 `drc`. A violation that the block can't fix yet is listed there, by its
@@ -1152,8 +1150,8 @@ diff -r scratch/before scratch/after
    (`LayoutRules`, with the `resistors` and `capacitors` layouts of its
    resistor and capacitor classes) and `source_drain`; and its answers to
    every hazard that sign-off checks (`Signoff`): by one of its decks and
-   the rules of it that report the hazard (none of a deck of the hazard
-   alone, Magic's antenna check), by the figures that Ledare's check
+   the rules of it that report the hazard (SKY130's own Table Ig outputs
+   are named individually), by the figures that Ledare's check
    reads, with their `source`, or as unchecked with the reason
    (decisions/pdks_and_tools.md, "Every PDK answers every hazard of
    `Signoff`: ..."). The descriptor's `signoff` section, a

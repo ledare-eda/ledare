@@ -86,7 +86,6 @@ class MagicHvtpTest(unittest.TestCase):
             }
             self.assertEqual(actual["own"], {"hvtp.4"} if expected else set(), actual)
             self.assertFalse(actual["klayout_drc"], actual)
-            self.assertFalse(actual["magic_antenna"], actual)
 
     def test_pinned_device_library(self) -> None:
         """Every device top checks ordinary and high-Vt P-FET contexts."""

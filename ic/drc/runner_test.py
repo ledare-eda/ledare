@@ -21,13 +21,21 @@ CHECK = sys.argv.pop(1)
 
 def magic_drc_config() -> decks_pb2.Decks:
     """Keep exercising the supported runner after this PDK retires it."""
-    full = configuration("sky130A")
-    antenna = next(deck for deck in full.decks if deck.HasField("magic_antenna"))
     deck = decks_pb2.Deck(id="magic_drc")
-    deck.magic_drc.setup.CopyFrom(antenna.magic_antenna.setup)
+    deck.magic_drc.setup.magicrc = "sky130A/libs.tech/magic/sky130A.magicrc"
+    deck.magic_drc.setup.tech = "sky130A/libs.tech/magic/sky130A.tech"
     deck.magic_drc.style = "drc(full)"
     deck.magic_drc.mask_hints.append("RPM")
     deck.magic_drc.euclidean = True
+    return decks_pb2.Decks(pdk="sky130A", decks=[deck])
+
+
+def magic_antenna_config() -> decks_pb2.Decks:
+    """Exercise the runner protocol after the SKY130 configuration retires it."""
+    deck = decks_pb2.Deck(id="magic_antenna")
+    deck.magic_antenna.setup.magicrc = "sky130A/libs.tech/magic/sky130A.magicrc"
+    deck.magic_antenna.setup.tech = "sky130A/libs.tech/magic/sky130A.tech"
+    deck.magic_antenna.style = "ngspice()"
     return decks_pb2.Decks(pdk="sky130A", decks=[deck])
 
 
@@ -151,8 +159,7 @@ class RunnerTest(unittest.TestCase):
 
     @unittest.skipUnless(PDK == "sky130A", "this fixture uses SKY130 layers")
     def test_antenna_without_conductors(self) -> None:
-        full = configuration(PDK)
-        config = decks_pb2.Decks(pdk=PDK, decks=[full.decks[1]])
+        config = magic_antenna_config()
         library = gdstk.Library()
         library.new_cell("implant").add(
             gdstk.rectangle((0, 0), (1, 1), layer=93, datatype=44)
@@ -172,10 +179,9 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual(len(deck.rules), 11)
         self.assertTrue(all(not rule.violations for rule in deck.rules))
 
-    @unittest.skipUnless(PDK == "sky130A", "this PDK uses KLayout's antenna checks")
+    @unittest.skipUnless(PDK == "sky130A", "this fixture uses SKY130 layers")
     def test_short_and_long_gate_wire(self) -> None:
-        full = configuration(PDK)
-        config = decks_pb2.Decks(pdk=PDK, decks=[full.decks[1]])
+        config = magic_antenna_config()
         for label, length in (("short", 1), ("long", 300)):
             gds = self.directory / (label + ".gds")
             antenna_fixture(gds, length)
@@ -382,12 +388,9 @@ class RunnerTest(unittest.TestCase):
     def test_unknown_magic_styles_fail(self) -> None:
         gds = self.directory / "fixture.gds"
         metal_fixture(gds, 2)
-        full = configuration(PDK)
         for kind in ("magic_drc", "magic_antenna"):
             config = (
-                magic_drc_config()
-                if kind == "magic_drc"
-                else decks_pb2.Decks(pdk=PDK, decks=[full.decks[1]])
+                magic_drc_config() if kind == "magic_drc" else magic_antenna_config()
             )
             if kind == "magic_drc":
                 config.decks[0].magic_drc.style = "drc(unknown)"
