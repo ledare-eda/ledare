@@ -204,17 +204,30 @@ Additional covered-case fixtures require PDK errors and no own errors.
   The c5, c8, c10, c12, c13 and c14 core error splits inherit the
   stronger periphery checks. For c11, KLayout owns core Hdiff below
   140 nm and the own deck owns 140 to under 150 nm.
-- `poly.X.1`: seven pinned TT transistor models each have a full
-  Cartesian grid of contiguous L and W bins, ending at 100 um in
-  both dimensions. The own deck reads that upper bound on
-  rectangular drawn gates, using poly edges for W and diffusion
-  edges for L. The own deck also checks the 350 nm low-Vt pFET L
-  (`poly.1b`) and 500 nm 5 V FET L (`poly.13`). Tests cover their
-  breaking and meeting boundaries, and 100/100.005 um in both
-  dimensions, rotated and reflected cells,
-  pruned and core exemptions, and a named decap cell. This is the
-  package's reading of model applicability, not the unpublished
-  MRGA list. Other device classes and nonrectangular gates remain.
+- `poly.X.1`: Seven pinned TT transistor models each have a full
+  Cartesian grid of contiguous L and W bins ending at 100 um in
+  both dimensions. The own deck excludes that top edge on
+  rectangular gates, using poly edges for W and diffusion edges
+  for L. The exclusive edge is ngspice's binning of the PDK's cards.
+  The PDK sets `ngbehavior=hsa` in `libs.tech/ngspice/spinit:2`;
+  FET subcircuits hold their own model cards. Pinned ngspice 47
+  `src/frontend/subckt.c:702-706` retains each card only when
+  float32 L and per-finger W (`w/nf`) satisfy `min <= value < max`.
+  The deck measures each drawn gate rectangle's W. This equals
+  `w/nf` when the netlist keeps one instance per finger at its
+  drawn W, or sets `nf` with the total W of grouped fingers.
+  Later, `src/spicelib/parser/inpgmod.c:239-249` accepts values
+  within 1 nm of either edge but cannot restore a pruned card. Without
+  HSA or SPE, no cards are pruned; `INPgetModBin` accepts 100 um,
+  so this deck reading is conservative in those modes. A value on
+  a shared edge keeps one of the two adjacent cards, whose float32
+  edges are identical. The own deck also checks the 350 nm low-Vt
+  pFET L (`poly.1b`) and 500 nm 5 V FET L (`poly.13`). Tests
+  cover 99.995/100.000 um in both dimensions, 20 um L and 7 um W
+  shared edges, rotated and reflected cells, pruned and core
+  exemptions, and a named decap cell. This is a reading of model
+  applicability, not the unpublished MRGA list. Other device
+  classes and nonrectangular gates remain.
 - `difftap.9`, `difftap.10` and `difftap.11`: drawn N+ diffusion
   to N-well at 340 nm, N-well enclosure of drawn N+ tap at 180 nm,
   and drawn P+ tap to N-well at 130 nm, outside UHVI. Each has a

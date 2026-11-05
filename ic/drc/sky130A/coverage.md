@@ -14397,7 +14397,9 @@ beyond the minimums is unknown
 
 Fixture references:
 sky130A/own_magic_difftap_test.py::test_poly_length_proxy,
-sky130A/own_magic_difftap_test.py::test_channel_width.
+sky130A/own_magic_difftap_test.py::test_channel_width,
+sky130A/own_test.py::test_polyx1_length_top_edge,
+sky130A/own_test.py::test_polyx1_width_top_edge.
 
 Deck klayout_drc: partial. Its limits: Only the generic 0.150 um drawn
 POLY width is checked, not the MRGA W/L combinations.
@@ -14409,7 +14411,7 @@ Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
 Deck own: partial. Its limits: Only seven common rectangular model classes
-and their 100 um upper W/L bounds are checked. PDK decks own the
+and their exclusive 100 um upper W/L bounds are checked. PDK decks own the
 corresponding minimum bounds.
 
 - Output: poly.X.1. Source: sky130A/sections/fet_bins.drc:49.
@@ -14420,7 +14422,8 @@ corresponding minimum bounds.
 
 - Output: poly.1b. Source: sky130A/sections/magic_poly.drc:65.
 
-Reading detail: Fixtures OwnTest.test_polyx1_model_maxima,
+Reading detail: Fixtures OwnTest.test_polyx1_length_top_edge,
+test_polyx1_width_top_edge, test_polyx1_shared_bin_edges,
 test_polyx1_pdk_minima and test_polyx1_hv_minima. All 266 device-library
 tops have no new output.
 
@@ -14456,16 +14459,27 @@ Interpretation: The package reads the pinned sky130_fd_pr TT Spice model
 bins, not unpublished MRGA spec 001-02735, as continuous per-class W/L
 domains. For nfet_01v8, nfet_01v8_lvt, pfet_01v8, pfet_01v8_hvt,
 pfet_01v8_lvt, nfet_g5v0d10v5 and pfet_g5v0d10v5, each bin table is a
-complete Cartesian product of contiguous L and W intervals ending at 100
-um in each dimension. The own deck measures rectangular drawn gate edges
-inherited from diffusion (L) and poly (W), and checks the upper limits;
-The former Magic lower-bound cases are held by the configured geometric
-minima. These model ranges are simulation applicability, not a claim about
-the MRGA's allowed list. Magic sky130A.tech:4333 and 4771-4778 checked
-only drawn gate L >= 0.150 um and W >= 0.420 um (standard), 0.360 um
-(standard cell), 0.210/0.140 um (SRAM); KLayout poly.1a and own
-difftap.2/.2b meet or exceed those minima. Magic did not check the
-unpublished MRGA list.
+complete Cartesian product of contiguous L and W intervals with exclusive
+100 um top edges in each dimension. The PDK's libs.tech/ngspice/spinit:2
+sets ngbehavior=hsa and its FET subcircuits contain their own model cards.
+Pinned ngspice 47 src/frontend/subckt.c:702-706 keeps a card only when
+float32 L and per-finger W (w/nf) satisfy min <= value < max. The own deck
+measures each drawn gate rectangle's W; this equals w/nf when each finger
+is netlisted as its own instance at its drawn W or a grouped instance sets
+nf with total W. The later src/spicelib/parser/inpgmod.c:239-249 code
+admits values within 1 nm of either edge but cannot restore a discarded
+card. Without HSA or SPE, subckt.c prunes no cards and INPgetModBin
+accepts 100 um, so this geometric reading is conservative in those modes.
+A value on a shared edge keeps one of the two adjacent cards, whose
+float32 edges are identical. The own deck measures rectangular drawn gate
+edges inherited from diffusion (L) and poly (W), and checks the exclusive
+upper limits; the former Magic lower-bound cases are held by the
+configured geometric minima. These model ranges are simulation
+applicability, not a claim about the MRGA's allowed list. Magic
+sky130A.tech:4333 and 4771-4778 checked only drawn gate L >= 0.150 um and
+W >= 0.420 um (standard), 0.360 um (standard cell), 0.210/0.140 um (SRAM);
+KLayout poly.1a and own difftap.2/.2b meet or exceed those minima. Magic
+did not check the unpublished MRGA list.
 
 #### denmos.6
 
@@ -14720,8 +14734,8 @@ Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
 Deck own: partial. Its limits: Only the seven pinned TT model-bin classes
-and their 100 um upper limits are checked; the MRGA RF/native/ESD/SRAM W/L
-sets are not published.
+and their exclusive 100 um upper limits are checked; the MRGA
+RF/native/ESD/SRAM W/L sets are not published.
 
 - Output: poly.X.1. Source: sky130A/sections/fet_bins.drc:49.
 
@@ -15025,7 +15039,9 @@ beyond the minimums is unknown
 
 Fixture references:
 sky130A/own_magic_difftap_test.py::test_poly_length_proxy,
-sky130A/own_magic_difftap_test.py::test_channel_width.
+sky130A/own_magic_difftap_test.py::test_channel_width,
+sky130A/own_test.py::test_polyx1_length_top_edge,
+sky130A/own_test.py::test_polyx1_width_top_edge.
 
 Deck klayout_drc: partial. Its limits: Only the generic 0.150 um drawn
 POLY width is checked, not the MRGA W/L combinations.
@@ -15037,7 +15053,7 @@ Deck magic_antenna: none. Its limits: This periphery-table reading
 identifies no antenna output for this rule.
 
 Deck own: partial. Its limits: Only seven common rectangular model classes
-and their 100 um upper W/L bounds are checked. PDK decks own the
+and their exclusive 100 um upper W/L bounds are checked. PDK decks own the
 corresponding minimum bounds.
 
 - Output: poly.X.1. Source: sky130A/sections/fet_bins.drc:49.
@@ -15048,7 +15064,8 @@ corresponding minimum bounds.
 
 - Output: poly.1b. Source: sky130A/sections/magic_poly.drc:65.
 
-Reading detail: Fixtures OwnTest.test_polyx1_model_maxima,
+Reading detail: Fixtures OwnTest.test_polyx1_length_top_edge,
+test_polyx1_width_top_edge, test_polyx1_shared_bin_edges,
 test_polyx1_pdk_minima and test_polyx1_hv_minima. All 266 device-library
 tops have no new output.
 
@@ -15084,16 +15101,27 @@ Interpretation: The package reads the pinned sky130_fd_pr TT Spice model
 bins, not unpublished MRGA spec 001-02735, as continuous per-class W/L
 domains. For nfet_01v8, nfet_01v8_lvt, pfet_01v8, pfet_01v8_hvt,
 pfet_01v8_lvt, nfet_g5v0d10v5 and pfet_g5v0d10v5, each bin table is a
-complete Cartesian product of contiguous L and W intervals ending at 100
-um in each dimension. The own deck measures rectangular drawn gate edges
-inherited from diffusion (L) and poly (W), and checks the upper limits;
-The former Magic lower-bound cases are held by the configured geometric
-minima. These model ranges are simulation applicability, not a claim about
-the MRGA's allowed list. Magic sky130A.tech:4333 and 4771-4778 checked
-only drawn gate L >= 0.150 um and W >= 0.420 um (standard), 0.360 um
-(standard cell), 0.210/0.140 um (SRAM); KLayout poly.1a and own
-difftap.2/.2b meet or exceed those minima. Magic did not check the
-unpublished MRGA list.
+complete Cartesian product of contiguous L and W intervals with exclusive
+100 um top edges in each dimension. The PDK's libs.tech/ngspice/spinit:2
+sets ngbehavior=hsa and its FET subcircuits contain their own model cards.
+Pinned ngspice 47 src/frontend/subckt.c:702-706 keeps a card only when
+float32 L and per-finger W (w/nf) satisfy min <= value < max. The own deck
+measures each drawn gate rectangle's W; this equals w/nf when each finger
+is netlisted as its own instance at its drawn W or a grouped instance sets
+nf with total W. The later src/spicelib/parser/inpgmod.c:239-249 code
+admits values within 1 nm of either edge but cannot restore a discarded
+card. Without HSA or SPE, subckt.c prunes no cards and INPgetModBin
+accepts 100 um, so this geometric reading is conservative in those modes.
+A value on a shared edge keeps one of the two adjacent cards, whose
+float32 edges are identical. The own deck measures rectangular drawn gate
+edges inherited from diffusion (L) and poly (W), and checks the exclusive
+upper limits; the former Magic lower-bound cases are held by the
+configured geometric minima. These model ranges are simulation
+applicability, not a claim about the MRGA's allowed list. Magic
+sky130A.tech:4333 and 4771-4778 checked only drawn gate L >= 0.150 um and
+W >= 0.420 um (standard), 0.360 um (standard cell), 0.210/0.140 um (SRAM);
+KLayout poly.1a and own difftap.2/.2b meet or exceed those minima. Magic
+did not check the unpublished MRGA list.
 
 #### poly.4
 
