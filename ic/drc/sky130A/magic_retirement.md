@@ -7,6 +7,12 @@ then resolves each named holder in the running configuration. It has
 275 declarations: 173 have at least one own-deck holder and 102 use
 KLayout alone. No declaration relies on an unmapped reason.
 
+The difftap.1 width declaration has a KLayout holder for rectangular
+shapes. Its record also names KLayout's missed L-shaped crossing DIFF,
+nonrectangular crossing TAP core segment and wholly core TAP; these
+remain ledger gaps for general GDS. Difftap.11's own holder covers both
+separation and the interacting arm of Magic's `touching_illegal` rule.
+
 The tech-file reading added LU.2, LU.2.1, LU.3, cap2m.7, both arms
 of cap2m.8, and N/P tap minimum area. It also found Magic-only core
 licon spacing from 0.165 to 0.170 um, an LV active/HV well test,

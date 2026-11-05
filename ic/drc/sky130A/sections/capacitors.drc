@@ -14,6 +14,12 @@ end
 capm.without_bbox_aspect_ratio(1.0..20.0).output(
   "capm.6", "capm.6, the package's coding: aspect ratio > 20; criteria page MiM_AR, not a published periphery figure (N/A)")
 
+# capm.12: the periphery table gives N/A. Magic's pinned MiM generator
+# bounds both W and L to 30 um (sky130A.tcl:1980-1991, 2795-2804).
+# The package reads their product as the greatest supported plate area.
+capm.with_area(900.000001, nil).output(
+  "capm.12", "capm.12, the package's coding: MiM area > 900 um2; package reading of Magic MiM generator's 30 um W/L bounds")
+
 # capm.3: the running KLayout deck checks enclosure where a top plate
 # interacts with met3. A plate with no met3 is absent from that check.
 # Leave partial overlaps to its capm.3 output.

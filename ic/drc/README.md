@@ -169,8 +169,9 @@ phrase, such as "OTP cell", is not checked.
 Only a rule no GDS of this PDK variant can break is `not_applicable`;
 a rule needing another device or area is still read on its own terms.
 Unchecked cases each have one reason: `not_geometric`,
-`needs_annotations`, `whole_chip`, `flagged`, `other_check`, `no_figure`
-or `not_coded`. A rule with cases of several reasons appears under each
+`needs_annotations`, `whole_chip`, `flagged`, `other_check`, `no_figure`,
+`not_coded`, `published_layout_rule` or `explicit_exemption`. A rule
+with cases of several reasons appears under each
 reason in the coverage document. Users record exceptions by rule in
 their own data and decide whether their checks complete their coverage.
 The package presents evidence and supplies no completeness policy.

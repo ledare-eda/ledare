@@ -48,6 +48,12 @@ def _feature_names(needs: pb.Needs) -> list[str]:
     ]
 
 
+def _cites_name(words: str, name: str) -> bool:
+    return bool(
+        re.search(rf"(?<![\w.]){re.escape(name)}(?![\w.])", words, re.IGNORECASE)
+    )
+
+
 def _all_of_names(needs: pb.Needs) -> list[str]:
     return [
         *(layer.name for layer in needs.layers),
@@ -424,10 +430,36 @@ def validate_entries(
             names.add(case.name)
             _require(
                 case.reason
-                in range(pb.UncheckedCase.not_geometric, pb.UncheckedCase.not_coded + 1)
+                in range(
+                    pb.UncheckedCase.not_geometric,
+                    pb.UncheckedCase.explicit_exemption + 1,
+                )
                 and case.words,
                 f"{label}/{case.name}: missing reason or words",
             )
+            if case.reason == pb.UncheckedCase.published_layout_rule:
+                _require(
+                    any(
+                        output.name in case.words
+                        for deck in rule.decks
+                        for output in deck.outputs
+                    ),
+                    f"{label}/{case.name}: published layout rule needs a cited output",
+                )
+            if case.reason == pb.UncheckedCase.explicit_exemption:
+                _require(
+                    bool(re.search(r"\bexempt(?:s|ed|ion)?\b", case.words, re.I))
+                    and any(
+                        _cites_name(case.words, output.name)
+                        for deck in rule.decks
+                        for output in deck.outputs
+                    )
+                    and any(
+                        _cites_name(case.words, name)
+                        for name in _feature_names(case.needs)
+                    ),
+                    f"{label}/{case.name}: exemption needs a cited output and scope",
+                )
             if case.HasField("needs"):
                 needed = case.needs
                 _require(

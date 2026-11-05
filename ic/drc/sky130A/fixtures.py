@@ -10,6 +10,7 @@ import gdstk
 
 LAYERS = {
     "well": (64, 20),
+    "dnwell": (64, 18),
     "diff": (65, 20),
     "tap": (65, 44),
     "poly": (66, 20),

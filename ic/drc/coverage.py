@@ -15,7 +15,9 @@ from ic.drc.resources import locate
 
 PDKS = ("sky130A", "gf180mcuD")
 COVERAGES = (pb.full, pb.partial, pb.none, pb.not_applicable)
-REASONS = tuple(range(pb.UncheckedCase.not_geometric, pb.UncheckedCase.not_coded + 1))
+REASONS = tuple(
+    range(pb.UncheckedCase.not_geometric, pb.UncheckedCase.explicit_exemption + 1)
+)
 
 
 def ledger(pdk: str) -> pb.RuleLedger:
