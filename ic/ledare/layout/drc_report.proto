@@ -32,7 +32,9 @@ message DrcReport {
   // places. They are separate from mandatory-rule violations and `rules`.
   repeated drc.Rule guidelines = 7;
   int64 guideline_findings = 8;
-  // In the order of `guidelines` and of each output's violations. UNKNOWN
+  // In the order of `guidelines` and of each output's violations: the
+  // source of the conductor under each landing's marker, of an output that
+  // names a cut and its conductor, and UNKNOWN for another output's. UNKNOWN
   // forbids assigning a framework reason from an untraceable landing.
   repeated GuidelineOrigin guideline_origins = 9;
 }

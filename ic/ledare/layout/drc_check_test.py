@@ -105,6 +105,21 @@ class OriginTest(unittest.TestCase):
             cell_pb2.Shape.GENERATED,
         )
 
+    def test_every_landing_output_has_its_provenance_whatever_its_id(self) -> None:
+        """Provenance is the deck's output's, a cut's landing on a
+        conductor, whatever guideline names it: the readers judge by it the
+        PDK's end pads' guideline. An output of a line, which names no cut,
+        has none."""
+        shapes = {"top": [_shape("m1", cell_pb2.Shape.GENERATED)]}
+        self.assertEqual(
+            drc_check._origin("XP.5_Via1_Metal1", _landing(), shapes),
+            cell_pb2.Shape.GENERATED,
+        )
+        self.assertEqual(
+            drc_check._origin("DFM.2_Metal1", _landing(), shapes),
+            cell_pb2.Shape.UNKNOWN,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
