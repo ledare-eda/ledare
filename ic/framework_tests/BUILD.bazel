@@ -388,6 +388,69 @@ py_test(
     ],
 )
 
+# Rows with derived gaps draw the cells that they draw stated
+# (decisions/authored_routing.md, "A gap between native rows is pinned, or
+# at least a value, ..."): each block's and variant's layout whose rows'
+# gaps derive (derived_gaps_test.py's LAYOUTS, which says why the folded
+# cascode's isn't among them) drawn, then again with the gaps that it
+# derived pinned. It complements
+# //ic/ledare/layout/routing/pictures:derived_gaps_test, on Ledare's
+# fixtures, and //ic/ledare/... doesn't run it. Medium, in four shards, a
+# group of layouts each, balanced by the draws' times: they took 33 to 45 s
+# by unittest, the longest 47 s by Bazel, at a load average of 20 to 23
+# (2026-11-05); in three shards dealt by name, the first took 55 to 80 s
+# at loads of 17 to 37, which four times wouldn't fit medium's 300 s. See
+# decisions/netlists_and_simulation.md, "A test's size is the least whose
+# timeout ...".
+py_test(
+    name = "derived_gaps_test",
+    size = "medium",
+    srcs = ["derived_gaps_test.py"],
+    shard_count = 4,
+    deps = [
+        "//ic/blocks/buffer:inverter_x3_parameters",
+        "//ic/blocks/current_dac",
+        "//ic/blocks/current_dac:current_dac_parameters",
+        "//ic/blocks/current_mirror",
+        "//ic/blocks/current_mirror:current_mirror_length0p9_parameters",
+        "//ic/blocks/current_mirror:current_mirror_length1p1_parameters",
+        "//ic/blocks/current_mirror:current_mirror_parameters",
+        "//ic/blocks/current_mirror:current_mirror_ratio1_parameters",
+        "//ic/blocks/current_mirror:current_mirror_width3p6_parameters",
+        "//ic/blocks/current_mirror:current_mirror_width4p4_parameters",
+        "//ic/blocks/double_tail",
+        "//ic/blocks/double_tail:double_tail_authored_parameters",
+        "//ic/blocks/double_tail:double_tail_parameters",
+        "//ic/blocks/inverter",
+        "//ic/blocks/inverter:inverter_parameters",
+        "//ic/blocks/miller_ota",
+        "//ic/blocks/miller_ota:miller_ota_parameters",
+        "//ic/blocks/mirror_bank",
+        "//ic/blocks/mirror_bank:mirror_bank_parameters",
+        "//ic/blocks/ota",
+        "//ic/blocks/ota:ota_fast_parameters",
+        "//ic/blocks/ota:ota_low_offset",
+        "//ic/blocks/ota:ota_low_offset_parameters",
+        "//ic/blocks/ota:ota_parameters",
+        "//ic/blocks/power_switch",
+        "//ic/blocks/power_switch:power_switch_parameters",
+        "//ic/blocks/preamp",
+        "//ic/blocks/preamp:preamp_parameters",
+        "//ic/blocks/resistor_preamp",
+        "//ic/blocks/resistor_preamp:resistor_preamp_parameters",
+        "//ic/blocks/strongarm",
+        "//ic/blocks/strongarm:strongarm_four_tracks_parameters",
+        "//ic/blocks/strongarm:strongarm_parameters",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout/routing/pictures:derived_gaps",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+        "//tools/python:protobuf",
+        "//tools/python:sharded_unittest",
+    ],
+)
+
 # The folded cascode's picture (ic/blocks/folded_cascode), in five shards,
 # a test class each: the expansion's (the symmetry report, and every edit
 # of a line or a column that the edit tools accept, of 783 tries), the

@@ -57,6 +57,16 @@ class Fixture:
     at_fixture_tap_distance: bool = False
 
     def entry(self, pdk_name: str) -> golden.Entry:
+        layout = self.drawn(pdk_name)
+        return golden.drawn(
+            f"{pdk_name} {self.name}",
+            golden.cell_drawing(
+                layout.cell, layout.drawn, layout.describe(), layout.completed
+            ),
+        )
+
+    def drawn(self, pdk_name: str) -> Layout:
+        """The construction drawn on ``pdk_name`` and finished."""
         pdk = (
             fixture_pdk(pdk_name)
             if self.at_fixture_tap_distance
@@ -74,13 +84,8 @@ class Fixture:
         draw(layout, expansion, native)
         # These fixtures have passing DRC/LVS tests: losing a finished
         # drawing must fail, rather than adding an error to their baseline.
-        cell = layout.finish()
-        return golden.drawn(
-            f"{pdk_name} {self.name}",
-            golden.cell_drawing(
-                cell, layout.drawn, layout.describe(), layout.completed
-            ),
-        )
+        layout.finish()
+        return layout
 
 
 def _any_pdk(routing: Callable[[], Picture], pdk: str) -> Picture:

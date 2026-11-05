@@ -1227,6 +1227,24 @@ history.
   tree, as the sign-off table was, would conflict between merge requests
   as the tables did: decisions/verification.md, "Ledare renders every
   block's and variant's sign-off table, ...".)
+- **The resistor preamplifier on sky130A draws other cells at its derived
+  gaps stated** (!405). Its layout's rows are all `auto`, and drawn again
+  with the gaps that they derived pinned, two of tail1's collector's vias
+  stand along the other axis, which `derived_gaps_test` in
+  ic/framework_tests holds to differing (`UNLIKE`, which pins the
+  difference): on the derived gaps, the second cuts' recovery forces the
+  turns of the groups that conflicts found with the free gaps freed can
+  shrink along alone (`_forced_turn`: the landings at A's bias and mid
+  lines, then E's, F's, G's and H's vias), and stated, no gap is free, so
+  `_second_cut_room` gives no conflict and every group that the placed
+  conflicts name turns, tail1's collector's vias with the landings. Every
+  other block's layout whose rows' gaps derive, the folded cascode's among
+  them (drawn so once, at 1f3f4d28, which the test leaves out for its
+  time), and every picture fixture with such gaps, draws the same cells
+  stated. *Proposal:* where no gap is free, the recovery forces the sole
+  group that can shrink along a placed conflict's one axis, as it does
+  along a freed one, so that stated gaps turn the vias that derived ones
+  do; which layouts it changes, a draw of every block shows.
 
 ## Usability and ergonomics
 
@@ -1527,7 +1545,10 @@ history.
   again, as the second cuts' first tries contradict the rows' gaps, which
   widen once more. On each placement but the first, draw lowers again from
   scratch and first finds again the order that it added on the nearer
-  rows, 4 of the 17. A lowering costs about what it did, so the draw takes
+  rows, 4 of the 17: kept, the draw would lower 14 times and take 25 %
+  less, but the layout would then depend on the gaps tried (!405;
+  decisions/authored_routing.md, "A gap between native rows is pinned,
+  ..."). A lowering costs about what it did, so the draw takes
   5.8 to 6.2 s against 3.5 to 3.9 s (where scipy's HiGHS 1.8.0 took more
   than one thread, 5.0 s of CPU). HiGHS's own time is 21 % of it, the rest
   Python: the separation proof 18 %, and the frames' placement 13 %, of
@@ -1563,12 +1584,23 @@ history.
   that the first solve finds making a connection by one cut takes two; of
   its 13 tries with second cuts, 5 turn vias for contradictions and 7 are
   a chain of two collect tracks' vias that the proof lacks apart, `pcas`'s
-  `x` and `p1`, each turn bringing the next pair. *Proposal:* the lowering
-  keeps one cut at once where the first solve shows that a second can't
-  fit, between native pins that the rows fix as well as in a pin's window,
-  which `_axes` finds already, and draws the block in fewer solves: it
-  changes which failure widens the rows, so whether it draws the same
-  cells only a draw of every block shows.
+  `x` and `p1`, each turn bringing the next pair. Built and dropped (!405;
+  decisions/authored_routing.md, "The lowering makes room for a second cut
+  ..."): a way that the first solve's relations leave no place clear of
+  the native metal of the via's row, never tried, changed none of the
+  folded cascode's 221 solves, as the 13 vias that its nearer rows keep
+  "between native pins that the rows fix" (in a traced draw at 1f3f4d28,
+  on its fifth to seventh placements of nine) stand in chains of 10 to 24
+  relations from one pin's window to another's, through wires, vias and
+  orders, which no test against native metal alone sees; it drew five
+  other blocks' cells smaller, but kept a via1 and a via2 of the
+  StrongARM's `tail` at one cut on a size variant that draws two, and
+  tried after the other way rather than never, it drew every layout as
+  before. *Proposal:* a via's two cuts tried against the first solve's
+  differences with the rows' offsets freed, each of its pads' edges grown
+  by the second cut, for a cycle that the growth closes, which would see
+  those chains and no failure that rows placed wider mend, before the
+  solve with second cuts.
 - **A cut's edges multiply the electromigration mesh's cells, by up to
   13.6 times** (!330). A cut's edges are grid lines across its whole
   piece, and `MESH_ASPECT` splits the slivers between them and the metal's

@@ -407,20 +407,25 @@ needs"), the rows' span the least before any other objective, the layout
 placing the rows again there, every row's order and x kept, and it solves
 again on them. `draw` widens only once its turns fail, and draws again
 from scratch, so that a layout with derived gaps draws what they draw
-stated; it widens by the room of the picture's own orders and those that
-it added that the failing constraints name, rather than the error's, which
-counts the orders that it added on the nearer rows, some of which wider
-rows don't need (the StrongARM's pair's channel then 100 nm wider than it
-draws in on GF180MCU, 25 nm on SKY130). Where the conflict's narrowing
-stopped short of its budget, every order that it added counts, so that no
-machine's speed decides the gaps; where that room doesn't widen the rows,
-the error's does. Gaps that the picture's declarations keep each other's
-images (a `mirror_y` or `half_turn` that pairs points, `_gaps_together`)
-are held equal in the room that `draw` widens by, in its lowerings'
-errors' rooms and in the room by which a lowering judges whether wider
-rows mend a second cut's failure (`lowering.room`'s and `lower`'s
-`alike`), so that the room is the least at which the constraints hold
-with the rows standing as their images do. Without them it holds the
+stated, but where the second cuts' recovery turns other vias at the gaps
+stated, which free none ("Recovery first turns the sole turnable via group
+..."); `derived_gaps_test` holds Ledare's picture fixtures and, in
+ic/framework_tests, the blocks' layouts to it, each drawn again with the
+gaps that it derived pinned. `draw` widens by the room of the picture's
+own orders and those that it added that the failing constraints name,
+rather than the error's, which counts the orders that it added on the
+nearer rows, some of which wider rows don't need (the StrongARM's pair's
+channel then 100 nm wider than it draws in on GF180MCU, 25 nm on SKY130).
+Where the conflict's narrowing stopped short of its budget, every order
+that it added counts, so that no machine's speed decides the gaps; where
+that room doesn't widen the rows, the error's does. Gaps that the
+picture's declarations keep each other's images (a `mirror_y` or
+`half_turn` that pairs points, `_gaps_together`) are held equal in the
+room that `draw` widens by, in its lowerings' errors' rooms and in the
+room by which a lowering judges whether wider rows mend a second cut's
+failure (`lowering.room`'s and `lower`'s `alike`), so that the room is the
+least at which the constraints hold with the rows standing as their images
+do. Without them it holds the
 points that the correspondences pair, but a row that no pair's place fixes
 stands where its tie-break puts it, each row as low as it can be, so its
 gaps can be one side's: the current DAC's array on GF180MCU, with ground's
@@ -474,7 +479,8 @@ may stand further apart, and where the routing first fits needn't be the
 least at which it would, as between rows. So too a pinned gap between
 frames is what the rules ask at the frames' heights where that is more
 than stated, and may narrow when they are placed again, a frame beyond it
-moving nearer, as a stated gap draws what the same gap derived draws.
+moving nearer, as a stated gap draws what the same gap derived draws (but
+where the second cuts' recovery turns other vias, above).
 Every gap that the layout lets widen only grows, each at least as placed,
 and each placement widens one, so the placements can't cycle, and they are
 bounded (the lowering's 8, `draw`'s attempts). The current mirror and its
@@ -490,7 +496,12 @@ every gap above the bound rather than at the one drawn; a weighted sum of
 height and wire length (a unit to choose, and a gap that fits could grow);
 widening before turning (taller where a turn costs nothing); keeping
 `draw`'s orders across a new placement (the layout would depend on the gaps
-tried); the error's room for widening (above); trying gaps by trial (a
+tried: kept as added, they would take 17 % off the folded cascode's draw
+and 25 % off the Miller OTA's on GF180MCU, but on `frame_cases.py`'s
+BOTTOM at 2000 and 2500 nm between its frames, on GF180MCU, two orders
+kept from nearer rows move vss's m3 column and its vias 100 nm from where
+its gaps stated draw them, which the user dropped it for, 2026-11-05);
+the error's room for widening (above); trying gaps by trial (a
 lowering a try, and no least); narrowing once after a draw that widened
 the rows (a second draw isn't worth up to 1080 nm on 8 of the 57 layouts,
 which no block's area needs); choosing orientations by topology search;
@@ -1158,11 +1169,12 @@ in the picture; one that names none keeps one cut on every via that a
 failure named, then on all of them. Each lowering decides afresh, as
 `draw` draws again from scratch on rows placed wider, so that rows with
 derived gaps draw what they draw stated ("A gap between native rows is
-pinned, or at least a value, ..."). The vias that a failure names don't
-depend on what its objects are called ("The metric solve breaks its ties
-in the graph's order"): a contradiction's are those of the relations that
-can't all hold, found with the coordinates and the relations taken by
-where the first solve placed their objects
+pinned, or at least a value, ..."), but where the next entry's recovery
+turns other vias at the gaps stated, which free none. The vias that a
+failure names don't depend on what its objects are called ("The metric
+solve breaks its ties in the graph's order"): a contradiction's are those
+of the relations that can't all hold, found with the coordinates and the
+relations taken by where the first solve placed their objects
 (`Constraints.ordered_conflict`), not in the order that they were added,
 which follows names in places, and named by the vias among them, else
 through the segments, accesses and pins that hold them; another's, the
@@ -1184,11 +1196,22 @@ conflict may prevent widening while the placed rows report a vertical
 conflict that more room would fix; discarding the latter's cuts would
 leave the obstruction. Where several groups could shrink, the placed
 conflict keeps choosing which to turn. Freed conflicts are ordered by
-placed coordinates too, so names don't change the choice.
-*Rejected:* choosing only from the placed conflict (a fixed horizontal
-obstruction can then leave connections at one cut while a vertical
-conflict asks for more room); forcing a choice where several groups can
-shrink, or the conflict mixes axes (neither identifies a forced turn).
+placed coordinates too, so names don't change the choice. Where no gap is
+free, as at a layout's derived gaps stated, nothing is freed and nothing
+forced, and every group that a placed conflict names turns, so stated gaps
+may turn other vias than derived ones: the resistor preamplifier's on
+SKY130, whose derived gaps force its landings at A's bias and mid lines
+and then E's, F's, G's and H's vias, and stated turn tail1's collector's
+vias with the landings, which `derived_gaps_test` in ic/framework_tests
+holds to differing. *Untried:* forcing, where no gap is free, the sole
+group that can shrink along a placed conflict's one axis, as along a freed
+one, so that stated gaps turn the vias that derived ones do
+(framework_feedback.md, "The resistor preamplifier on sky130A draws other
+cells at its derived gaps stated"). *Rejected:* choosing only from the
+placed conflict (a fixed horizontal obstruction can then leave connections
+at one cut while a vertical conflict asks for more room); forcing a choice
+where several groups can shrink, or the conflict mixes axes (neither
+identifies a forced turn).
 
 **A crossing's second cuts and the lifts it overlaps at both ends of
 mirrored segments take their axes and recovery choices together.** Vias
@@ -1241,7 +1264,19 @@ layout, not per via, and mirror images that no correspondence pairs went
 unlike, six layouts' symmetry tests failing); the axis from the wires
 alone (on the inverter it reached past the cell, a third larger); widening
 the rows before turning a via (it grew cells that a turned via fits); one
-cut where the first try fails (most fit the other way); a cap, two cuts,
+cut where the first try fails (most fit the other way); a way that the
+first solve's relations as given leave its two cuts' pads no place clear
+of another net's native metal in the via's row, on the rows as placed, so
+that a try of it would fail there, never tried, the via standing the
+other way, or keeping one cut at once where both ways are so (it drew five
+cells smaller, the Miller OTA's, the current DAC's, the low-offset OTA's,
+the power switch's and the double tail's authored construction's on
+GF180MCU, but kept a via1 and a via2 of `tail` at one cut on the
+StrongARM's GF180MCU size variant of twice the input pair's fingers, where
+the blocked way's failure widens the rows to hold two, which the user
+dropped it for, 2026-11-05); that way only tried after the other, the via
+still turning to it (every layout drew as without it, in as many solves,
+the folded cascode's 221); a cap, two cuts,
 or no fill past two (SKY130's x.18 and GF180MCU's notes ask for redundant
 cuts, and more need no area); filling a via's first cut only where it is
 its connection's only cut (it would leave single cuts where a connection
