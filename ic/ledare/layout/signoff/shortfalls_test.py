@@ -9,6 +9,7 @@ import unittest
 from ic.ledare import listing
 from ic.ledare.layout.signoff import (
     high_voltage_wells_report_pb2,
+    poly_currents_report_pb2,
     resistor_currents_report_pb2,
     shortfalls,
     voltages_report_pb2,
@@ -154,6 +155,15 @@ class HighVoltageWellsTest(unittest.TestCase):
             ]
         )
         self.assertEqual(shortfalls.high_voltage_wells(report, {}), ["vdd"])
+
+    def test_each_net_whose_poly_is_over_its_figure(self) -> None:
+        report = poly_currents_report_pb2.PolyCurrentsReport(
+            nets=[
+                poly_currents_report_pb2.PolyNet(item="vdd", over=True),
+                poly_currents_report_pb2.PolyNet(item="vss", over=False),
+            ]
+        )
+        self.assertEqual(shortfalls.poly_currents(report, {}), ["vdd"])
 
 
 if __name__ == "__main__":

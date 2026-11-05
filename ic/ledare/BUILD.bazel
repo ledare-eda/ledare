@@ -362,6 +362,7 @@ _PROTO_MODULES = {
     "ic.ledare.layout.routing.metric_cases_pb2": "//ic/ledare/layout/routing:metric_cases_py_pb2",
     "ic.ledare.layout.routing.pictures.supplies_test_pb2": "//ic/ledare/layout/routing/pictures:supplies_test_py_pb2",
     "ic.ledare.layout.signoff.high_voltage_wells_report_pb2": "//ic/ledare/layout/signoff:high_voltage_wells_report_py_pb2",
+    "ic.ledare.layout.signoff.poly_currents_report_pb2": "//ic/ledare/layout/signoff:poly_currents_report_py_pb2",
     "ic.ledare.layout.signoff.report_pb2": "//ic/ledare/layout/signoff:report_py_pb2",
     "ic.ledare.layout.signoff.resistor_currents_report_pb2": "//ic/ledare/layout/signoff:resistor_currents_report_py_pb2",
     "ic.ledare.layout.signoff.voltages_report_pb2": "//ic/ledare/layout/signoff:voltages_report_py_pb2",

@@ -68,6 +68,14 @@ message Signoff {
   // that `resistor_currents` holds, which the resistor current check's
   // code holds in a check of its own.
   ResistorCurrents preferred_resistor_currents = 18;
+  // Beside them, the current in a layout's poly, which a resistor's body
+  // isn't: per um of a run's width (GF180MCU's PL.10), which the poly
+  // current check holds (ic/ledare/layout/signoff/poly_currents.py); and a
+  // guideline, a run of poly narrower than a width whose DC drop is at a
+  // figure or above (GF180MCU's 5.3 item 4), which the same code holds in
+  // a check of its own.
+  PolyCurrents poly_currents = 22;
+  PolyCurrents narrow_poly = 23;
   HighVoltageWells high_voltage_wells = 6;
   Electromigration electromigration = 7;
 
@@ -110,8 +118,9 @@ message Signoff {
   // No hazard, but what the checks that sign-off checks leave out of the
   // source's rules, and why, which the sign-off table says on their lines
   // (ic/ledare/layout/signoff/table.py): every field of `Signoff` but this
-  // one, `matching` and `package_guidelines` is a hazard, a message with an
-  // `answer`, which the hazards' readers find by it
+  // one, `matching`, `package_guidelines` and `poly_resistance` is a
+  // hazard, a message with an `answer`, which the hazards' readers find by
+  // it
   // (ic/ledare/layout/signoff/hazards.py).
   LeftOut left_out = 16;
 
@@ -124,6 +133,14 @@ message Signoff {
   // deck that a check of Ledare's judges in the deck's place, which the DRC
   // test and the sign-off table leave to it (ic/ledare/layout/guidelines.py).
   PackageGuidelines package_guidelines = 21;
+
+  // No hazard either, but poly's resistance per square, typical and at the
+  // extraction's high and low corners (its `layer` "poly"), at which the
+  // poly checks mesh poly in each net's network, as the descriptor's
+  // electromigration resistances are its metals' and cuts'
+  // (ic/ledare/layout/electromigration/poly.py). Here, not in the
+  // descriptor, as no program that draws or simulates reads it.
+  LayerResistance poly_resistance = 24;
 }
 
 // The DRC package's guideline IDs that Ledare's checks judge, as its report
@@ -455,6 +472,48 @@ message ResistorCurrentFigure {
     // times their number (`multiplier`), in mA.
     double at_most_ma_per_um = 2;
     Unchecked unchecked = 3;
+  }
+}
+
+// What the poly checks hold a layout's poly to, at the DC states that its
+// spec declares (ic/ledare/layout/signoff/poly_currents.py), with poly
+// meshed in the electromigration check's network of each net
+// (ic/ledare/layout/electromigration/poly.py): the answer of two hazards,
+// `poly_currents`, the most current per um of a run of poly's width, and
+// `narrow_poly`, a guideline, the least width of a run of poly whose DC
+// drop is critical, each of which the check holds in an action of its own.
+// Only that check and the tests read it, in the PDK's sign-off file.
+message PolyCurrents {
+  oneof answer {
+    PolyFigures limits = 1;
+    DeckRules deck = 2;
+    Unchecked unchecked = 3;
+  }
+  bool guideline = 4;
+  // Where `limits` come from ("GF180MCU design manual, 7.7 (PL.10)");
+  // required with them.
+  string source = 5;
+}
+
+message PolyFigures {
+  // The hazard's figure, or why the source gives none.
+  PolyFigure figure = 1;
+  // `narrow_poly`'s second figure, the DC drop at or above which a run's
+  // is critical, or why the source gives none; unset for `poly_currents`.
+  PolyFigure drop = 2;
+}
+
+message PolyFigure {
+  oneof figure {
+    // `poly_currents`': the most current per um of a run's width, in mA.
+    double at_most_ma_per_um = 1;
+    // `narrow_poly`'s: the least width of a run whose DC drop is critical,
+    // as a multiple of the poly layer's least width (`Layer.min_width_nm`).
+    double least_width_multiple = 2;
+    Unchecked unchecked = 3;
+    // `narrow_poly`'s `drop`: the DC drop along a run, between its ends, at
+    // or above which it is critical, in mV.
+    double drop_mv = 4;
   }
 }
 

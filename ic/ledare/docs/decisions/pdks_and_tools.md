@@ -191,11 +191,12 @@ that reads them runs again: in a build of every sign-off table, one in
 gf180mcuD.txtpb reran 1,054 actions, 0.98 h of action time, every
 layout, planning, DRC, LVS, extraction and check of the PDK, and one in
 gf180mcuD_signoff.txtpb 149, every sign-off, matching, resistor
-current and high-voltage wells' report, where each now reruns its compile
-alone (!313). A file that doesn't parse fails at its compile, naming the
-textproto, the line and the column, as does a hazard answered in the wrong
-file, with where to answer it, and an error that names a PDK's file names
-its textproto, which a human edits. The descriptors' compiler depends on
+current and high-voltage wells' report (the poly checks' have read it
+since), where each now reruns its compile alone (!313). A file that
+doesn't parse fails at its compile, naming the textproto, the line and
+the column, as does a hazard answered in the wrong file, with where to
+answer it, and an error that names a PDK's file names its textproto,
+which a human edits. The descriptors' compiler depends on
 pdk.proto alone, so that an edit of signoff.proto reruns no descriptor's
 compile. The textprotos are private to ic/ledare/pdk (`exports_files(...,
 visibility = ["//visibility:private"])`), as Bazel 9 exports to every
@@ -347,10 +348,11 @@ own, `//ic/ledare/pdk:<pdk>_signoff`, on which only the programs of the
 checks that read it depend (the sign-off checks' of the cell and the
 circuit, `//ic/ledare/layout/signoff:report`, which reads the well bias
 and lists the unchecked hazards, on both PDKs' files, the resistor
-currents' and the high-voltage wells', each block's matching check's,
-which reads its PDK's `matching`, and the sweeps', which carry both
-files), the tests that judge their reports or print their sources, the DRC
-test, by which it tells a hazard's rules, and Ledare's tests.
+currents', the high-voltage wells' and the poly checks', each block's
+matching check's, which reads its PDK's `matching`, and the sweeps', which
+carry both files), the tests that judge their reports or print their
+sources, the DRC test, by which it tells a hazard's rules, and Ledare's
+tests.
 `signoff.load` (ic/ledare/pdk/signoff.py) loads both files into the whole
 catalogue, fails, naming that library, where the file isn't in the
 runfiles, and refuses a hazard of the descriptor's answered in the
@@ -688,6 +690,72 @@ which SkyWater says); the preferred figure beside the other in
 `ResistorCurrentFigure` (the catalogue marks a guideline by its answer,
 `guideline`, so each figure would need a mark of its own).
 
+**A PDK's poly figures are a most current per µm of a run's width and a
+least width of a run whose DC drop is critical, as a multiple of the poly
+layer's least width, with the drop at which it is, each a hazard of its
+own, its figures each one that the source states or unchecked with why,
+and poly's resistance per square a field of the catalogue beside them:
+GF180MCU's PL.10, 1 mA per µm, and 5.3 item 4, a guideline whose width and
+drop Ledare estimates; SKY130's unchecked, which Ledare's rough estimates
+fill from GF180MCU's.** `PolyCurrents.limits` (`PolyFigures`,
+signoff.proto) gives the hazard's figure (`PolyFigure`), `poly_currents`'
+`at_most_ma_per_um` or `narrow_poly`'s `least_width_multiple`, and
+`narrow_poly`'s drop, `drop_mv`, or a reason each.
+`Signoff.poly_resistance` gives poly's resistance per square, typical and
+at the extraction's high and low corners, by which the poly checks split a
+net's current over its poly and its metal and find a run's drop
+(verification.md, "The current in a layout's poly is held to the PDK's
+figure per µm of a run's width, ..."). gf180mcuD gives PL.10 (7.7),
+"Maximum Poly2 current density", 1 mA/µm for its 3.3, 5 and 6 V devices
+alike, which its deck doesn't code (drm_16), in the form of HRES.11's and
+PRES.8's beside it; and 5.3 item 4, which names no width and no drop, by
+its figures with both unchecked, `guideline` set, which Ledare's rough
+estimates fill. The width, `estimated_narrow_poly`, is twice the least,
+after MP.9's "2 or 3X", the same manual's figure for matched devices'
+least L and W, at its lower end, as the matching test reads it, 0.36 µm of
+PL.1's 0.18 µm; one figure serves the 5 and 6 V devices too, as twice
+PL.1's 0.20 µm in their areas, 0.40 µm, is within MP.9's 2 to 3 times of
+0.18 µm, and the guideline is of a salicided line, the same layer in
+either area. No source found gives a width at which a salicided line's
+local increase in sheet resistance sets in, which would be a better basis,
+and nothing that Ledare simulates models the increase, so none was
+measured. The drop, `estimated_narrow_poly_drop`, is 1 mV, a rule of
+thumb, a tenth of a small matched pair's random offset (verification.md,
+"A run of poly narrower than a width whose DC drop is at a figure or above
+is a guideline of its own, ..."). Poly's resistance is the Magic tech
+file's, `allpolynonres`, 7.3 Ω a square, 15 at its high corner and 1.0 at
+its low, the models' p+ salicided poly's (sm141064.ngspice,
+`rsh_ppolyf_s`, 7.3, 15 and 1 at res_typical, res_ss and res_ff); n+
+salicided poly's, `rsh_npolyf_s`, is 6.8, 15 and 1, so that at the typical
+a run of n+ poly is held at a drop some 7 % above its own. It is in the
+sign-off file, not in the descriptor, as only the poly checks read it, as
+the descriptor's electromigration resistances are its metals'. sky130A
+answers both hazards unchecked: SkyWater publishes no current limit for
+poly (its one rule of electromigration, x.4, leaves it to electrical rules
+that it doesn't publish, and its standard cells' tech LEF, which its
+metals' limits are, has no poly layer), nor a guideline on narrow poly.
+Ledare's rough estimates fill them from GF180MCU's, as its tap contacts,
+well bias and matched sizes take GF180MCU's LU.7, LU.9, LU.10 and MP.9
+("Estimates", below): `estimated_poly_currents`, PL.10's 1 mA per µm, as
+licon's limit takes GF180MCU's contact's, though SKY130's poly, at 48.2 Ω
+a square, is 6.6 times as resistive as GF180MCU's;
+`estimated_narrow_poly`, 5.3 item 4 whole, at MP.9's 2 of poly.1a's 0.15
+µm, 0.30 µm; and `estimated_narrow_poly_drop`, 1 mV, as on gf180mcuD. Its
+poly's resistance is Magic's `allpolynonres` too, 48.2 Ω a square, 55.8
+high and 42.2 low. `DescriptorTest` requires each answer's own figures or
+a reason each, `narrow_poly`'s marked a guideline, and poly's resistance
+of every PDK. *Rejected:* PL.10 in the descriptor's electromigration
+limits, a figure in each column (it states no temperature, and its form is
+HRES.11's, not the electromigration tables'); one hazard of both figures
+(the catalogue marks a guideline by its answer); poly's resistance in each
+answer, as it was (two copies of one figure, which could disagree, and an
+answer that a PDK leaves unchecked whole, as sky130A's, has none to give);
+a width of each class of devices, 3.3 V and 5 and 6 V (the guideline is of
+the layer, and twice the 5 and 6 V least is within MP.9's range of the 3.3
+V one's); SKY130's poly left unchecked, as SkyWater's own (each latch-up
+guideline that SkyWater doesn't publish is estimated from GF180MCU's, and
+a check that holds no figure on a PDK finds nothing there).
+
 **A PDK's tap contacts figure is a least fraction of the channels' area,
 which each region's taps' contacts must exceed: GF180MCU's LU.7, 3 %, a
 guideline; SKY130's unchecked.** `TapContacts.limits`
@@ -824,11 +892,11 @@ met_min_ca_density.lydrc and Magic's `density` style, which do, aren't
 run). The sign-off file is a dependency of every program that reads a
 sign-off answer, so an edit of a reason reruns what an edit of any answer
 there does: every layout's sign-off report action on both PDKs (the
-action's program carries both files), the resistor current and
-high-voltage wells' report actions of the PDK's targets, the matching
-report actions, since step 8b-4, as the matching test's program reads the
-file's `matching`, the DRC and sign-off tests and the table checks, and no
-layout, DRC, LVS, extraction, planning or simulation.
+action's program carries both files), the resistor current,
+high-voltage wells' and poly report actions of the PDK's targets, the
+matching report actions, since step 8b-4, as the matching test's program
+reads the file's `matching`, the DRC and sign-off tests and the table
+checks, and no layout, DRC, LVS, extraction, planning or simulation.
 *Rejected:* the reasons in the descriptor's comments, as the density's
 was (no reader of the table could find them); a reason beside each deck's
 option in `Verification` (the descriptor, which every program loads, and

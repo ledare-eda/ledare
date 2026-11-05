@@ -248,3 +248,75 @@ estimates {
     }
   }
 }
+
+# The width below which a run of poly is narrow, where its DC drop is
+# critical, which GF180MCU's 5.3 item 4 asks to avoid "in applications where
+# DC voltage drops are critical" without giving one: twice poly's least
+# width, after MP.9's "2 or 3X", the same manual's figure for matched
+# devices' least L and W, at its lower end, as the matching test reads it
+# (gf180mcuD_signoff.txtpb, `matching.sizes`). The least is the
+# descriptor's, PL.1's 0.18 um for 3.3 V devices; PL.1 gives 0.20 um in
+# 5 and 6 V areas, whose twice, 0.40 um, is within MP.9's 2 to 3 times of
+# 0.18 um, 0.36 to 0.54 um, so that one figure serves both, as the guideline
+# is of a salicided line, the same layer in either area. No source found
+# gives a width at which a salicided line's local increase in sheet
+# resistance sets in, which would be a better basis, and nothing that Ledare
+# simulates models that increase, so none was measured.
+estimates {
+  name: "estimated_narrow_poly"
+  phrase: "narrow poly"
+  missing: "GF180MCU's design manual, 5.3 item 4, gives no width below which "
+           "poly is narrow"
+  basis: SAME_PDK_FIGURE
+  firmness: ROUGH
+  source: "GF180MCU's MP.9"
+  citations: "GF180MCU design manual, 10.6.2 (MP.9, tables_clear/"
+             "37_Matched_pair_layout_guidelines_97.csv): \"Minimum device "
+             "dimensions (L and W) used for matched pair shall be 2 or 3X to the "
+             "minimum design rules in that technology for those devices\""
+  citations: "GF180MCU design manual, 5.3 item 4 (drm_05_3.rst): \"In "
+             "applications where DC voltage drops are critical, avoid using "
+             "narrow poly2 or diffusion lines\""
+  citations: "GF180MCU design manual, 7.7 (PL.1, tables_clear/16_Poly2_42.csv): "
+             "interconnect width 0.18 um for 3.3 V, 0.2 um for 5 V and 6 V"
+  derivation: "MP.9's least multiple, 2, of the poly layer's least width, "
+              "PL.1's 0.18 um (the descriptor's): a run of poly narrower than "
+              "0.36 um whose DC drop is critical is narrow"
+  spread: "MP.9 gives 2 or 3 times, for matched devices' least L and W, not "
+          "for a line's DC drop: 0.36 to 0.54 um, and twice PL.1's 0.20 um of "
+          "5 and 6 V areas, 0.40 um, within it; no source gives a width for 5.3 "
+          "item 4"
+  signoff { narrow_poly { limits { figure { least_width_multiple: 2 } } } }
+}
+
+# The DC drop between a run's ends at or above which it is critical, which
+# 5.3 item 4 names no figure of: 1 mV, a tenth of a small matched pair's
+# random offset, about 10 mV, the share of a pair's random spread by which
+# the symmetry test lets its members' drops differ (DROPS_FRACTION in
+# ic/ledare/layout/mirror.py, 0.1). A gate strap beside metal of its net
+# carries a share of the metal's current, whose drop is the metal's,
+# microvolts, and a run that carries leakage alone drops less, so neither is
+# critical; a resistor's head 1 um wide drops at most 0.8 mV at 0.25 mA over
+# the 0.43 um to its contacts at 7.3 ohms a square, 1.6 mV at 15, less as
+# its contacts take the current along their row.
+estimates {
+  name: "estimated_narrow_poly_drop"
+  phrase: "critical DC drop"
+  missing: "GF180MCU's design manual, 5.3 item 4, gives no DC drop at which one "
+           "is critical"
+  basis: RULE_OF_THUMB
+  firmness: ROUGH
+  source: "a tenth of a small matched pair's random offset"
+  citations: "GF180MCU design manual, 5.3 item 4 (drm_05_3.rst): \"In "
+             "applications where DC voltage drops are critical, avoid using "
+             "narrow poly2 or diffusion lines\""
+  citations: "ic/ledare/layout/mirror.py, DROPS_FRACTION: two matched members' "
+             "drops may differ by a tenth of the random spread of their gate "
+             "voltages' difference"
+  derivation: "a small pair's random offset, about 10 mV, a tenth of it: a run "
+              "whose DC drop between its ends is 1 mV or more is critical"
+  spread: "a rule of thumb, of no measurement: a pair's offset spans about 1 to "
+          "10 mV by its size, which would put the figure at 0.1 to 1 mV; 1 mV, "
+          "its upper end, flags the fewest runs"
+  signoff { narrow_poly { limits { drop { drop_mv: 1 } } } }
+}

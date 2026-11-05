@@ -9,6 +9,7 @@ syntax = "proto3";
 package ledare;
 
 import "ic/ledare/layout/signoff/high_voltage_wells_report.proto";
+import "ic/ledare/layout/signoff/poly_currents_report.proto";
 import "ic/ledare/layout/signoff/report.proto";
 import "ic/ledare/layout/signoff/resistor_currents_report.proto";
 import "ic/ledare/layout/signoff/voltages_report.proto";
@@ -145,6 +146,11 @@ message VariantReport {
   // The current that the PDK prefers in a resistor, a guideline beside
   // `resistor_currents`' figure, whose program and count are that check's.
   ResistorCurrentsReport preferred_resistor_currents = 19;
+  // The current in a layout's poly, and the guideline beside it, narrow
+  // poly whose DC drop is critical, whose program and count are that
+  // check's.
+  PolyCurrentsReport poly_currents = 20;
+  PolyCurrentsReport narrow_poly = 21;
 
   // The cells that no target declares that the variant places, in its
   // schematic and in the benches of its spec's tests, all of them, which

@@ -32,7 +32,9 @@ from ic.ledare.pdk import (
     estimates_pb2,
     matching_estimates_listing,
     mismatch_estimates,
+    narrow_poly_estimates_listing,
     pdk_pb2,
+    poly_currents_estimates_listing,
     pool_estimates_listing,
     signoff_estimates_listing,
     signoff_pb2,
@@ -58,6 +60,8 @@ _UNITS = {"mismatch": "% um"}
 _READERS = {
     "electromigration": electromigration_estimates_listing.ESTIMATES,
     "matching": matching_estimates_listing.ESTIMATES,
+    "narrow_poly": narrow_poly_estimates_listing.ESTIMATES,
+    "poly_currents": poly_currents_estimates_listing.ESTIMATES,
     "signoff": signoff_estimates_listing.ESTIMATES,
     "voltages": voltages_estimates_listing.ESTIMATES,
 }

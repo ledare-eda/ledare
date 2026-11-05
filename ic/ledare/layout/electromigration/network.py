@@ -23,7 +23,11 @@ wide, is one resistor of its cut's resistance divided by its cuts,
 whose current they share; other cuts, as a finger's row of contacts,
 are separate resistors. Diffusion, taps and poly (`NODE_LAYERS`) join
 nothing: a contact on one is a node of its own, where its share of the
-current entering that region enters, by its cuts.
+current entering that region enters, by its cuts. Given poly's resistance
+per square, as the poly checks give it (ic/ledare/layout/signoff/
+poly_currents.py), poly is meshed as metal is instead, its contacts cuts
+between it and the metal above, and a device's current enters it where
+its `entries` say (`inlets_of`'s `poly`).
 
 A cross-section is a maximal span of the metal's union along a grid line,
 from edge to edge (`Section`). Its current divided by its length is what
@@ -37,7 +41,7 @@ from __future__ import annotations
 
 import math
 from collections import defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -174,11 +178,22 @@ class Network:
     # Which instance one level down holds each of `shapes`, with its net as
     # that instance's cell names it, as `Flat.held`.
     held: dict[str, list[tuple[str, str]]] = field(default_factory=dict)
+    # The resistance per square, in ohms, at each set of resistances, of a
+    # layer that the network meshes and the descriptor gives none of:
+    # poly's, where the poly checks mesh it (`networks`' `poly`).
+    sheets: dict[str, Mapping[Resistances, float]] = field(default_factory=dict)
 
     def conductances(self, tech: Tech, corner: Resistances) -> npt.NDArray[np.float64]:
         """Each edge's conductance at `corner`'s resistances, in siemens."""
         cuts = [1 / cut.ohms(tech, corner) for cut in self.cuts]
-        sheets = np.array([tech.resistance(layer, corner) for layer in self.layers])
+        sheets = np.array(
+            [
+                self.sheets[layer][corner]
+                if layer in self.sheets
+                else tech.resistance(layer, corner)
+                for layer in self.layers
+            ]
+        )
         faces = (
             self.face_factor / sheets[self.face_layer]
             if len(self.layers)
@@ -207,13 +222,20 @@ def networks(
     size: float = MESH_SIZE,
     aspect: float = MESH_ASPECT,
     held: Sequence[tuple[str, str]] = (),
+    poly: Mapping[Resistances, float] | None = None,
+    entries: Sequence[Face] = (),
+    nets: Collection[str] | None = None,
 ) -> dict[str, Network]:
     """Each net's resistor network, by net, built from `cell`'s shapes and
     pins, a cell that places none (a placed cell's are measured in it flat:
     `Flat`), its metal on each layer meshed within the bounds `size` and
     `aspect` (`MESH_SIZE`, `MESH_ASPECT`), and where a capacitor's current
     enters each of its plates (`plates`); `held` says which instance one
-    level down holds each shape, as `Flat.held`, none if empty. Raises
+    level down holds each shape, as `Flat.held`, none if empty. Given
+    `poly`, poly's resistance per square at each set of resistances, poly is
+    meshed as metal is, rather than joining nothing, and the current of each
+    of `entries` enters its cells (`inlets_of`'s `poly`); given `nets`, only
+    theirs are built. Raises
     ElectromigrationError for a cell that places others, for two shapes of
     a net's metal that overlap only at a corner, narrowly (`narrow_corners`), and
     for a pin whose middle or ends, where the current leaves it, aren't
@@ -225,11 +247,11 @@ def networks(
         )
     shapes = list(cell.shapes)
     region_of = regions(shapes)
-    faces = [face for pair in plates(shapes, tech) for face in pair]
+    faces = [face for pair in plates(shapes, tech) for face in pair] + list(entries)
     owners = list(held) or [("", "")] * len(shapes)
     by_net: dict[str, list[int]] = defaultdict(list)
     for k, shape in enumerate(shapes):
-        if shape.net:
+        if shape.net and (nets is None or shape.net in nets):
             by_net[shape.net].append(k)
     implants = Index()
     implant_shapes = [
@@ -253,6 +275,7 @@ def networks(
             aspect,
             [face for face in faces if shapes[face.plate].net == net],
             owners,
+            poly,
         ).build()
         for net, members in sorted(by_net.items())
     }
@@ -293,6 +316,7 @@ class _Builder:
         aspect: float,
         faces: Sequence[Face],
         owners: Sequence[tuple[str, str]],
+        poly: Mapping[Resistances, float] | None = None,
     ) -> None:
         self.net = net
         self.shapes = shapes
@@ -306,7 +330,11 @@ class _Builder:
         self.index: dict[str, Index] = defaultdict(Index)
         for k in members:
             self.index[shapes[k].layer].add(k, shapes[k].rect)
-        wires = set(tech.wires)
+        wires = set(tech.wires) | ({"poly"} if poly is not None else set())
+        # The conductors on which a contact is a node of its own, where its
+        # share of what enters the region enters.
+        self.node_layers = tuple(layer for layer in NODE_LAYERS if layer not in wires)
+        self.sheets = {"poly": poly} if poly is not None else {}
         self.rects: dict[str, list[Rect]] = defaultdict(list)
         self.held: dict[str, list[tuple[str, str]]] = defaultdict(list)
         for k in members:
@@ -467,6 +495,7 @@ class _Builder:
             pins,
             contacts,
             dict(self.held),
+            dict(self.sheets),
         )
 
     def _faces(self) -> None:
@@ -521,7 +550,7 @@ class _Builder:
             above = self._over(k, [cut.above])
             if not below or not above:
                 continue
-            low = [j for j in below if self.shapes[j].layer in NODE_LAYERS]
+            low = [j for j in below if self.shapes[j].layer in self.node_layers]
             if low:
                 lows[k] = self.region_of[low[0]]
                 key = f"region {lows[k]}"
@@ -588,7 +617,7 @@ class _Builder:
             low = [
                 j
                 for j in self._over(first, cut.below)
-                if self.shapes[j].layer in NODE_LAYERS
+                if self.shapes[j].layer in self.node_layers
             ]
             below_layer = self.shapes[low[0]].layer
             below = self.nodes.new()

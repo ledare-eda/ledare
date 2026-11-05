@@ -1154,7 +1154,7 @@ estimate holds, beside what to list
 "A block may hold its devices' transients to a figure of its own,
 ...").
 
-Three more tests read the same simulations, each a report of its own. The
+Five more tests read the same simulations, each a report of its own. The
 resistor current test holds each resistor's current per µm of its width,
 each strip's width times their number, at the DC states to the PDK's
 figure (`resistor_currents` in its sign-off file,
@@ -1173,9 +1173,21 @@ voltage, at the DC states and over the activities' periods at the supply
 that the PDK's rule states (SKY130's nominal), to the PDK's marker over
 it (SKY130's hvi over an n-well above 1.8 V; GF180MCU answers
 it unchecked); a net that falls short is listed by name, `vdd`, without
+`at_most`. The poly current test holds each run of poly's current per µm
+of its width at the DC states, poly meshed in each net's network, to the
+PDK's figure (`poly_currents`): GF180MCU's PL.10, 1 mA per µm, and on
+SKY130, which gives none, Ledare's rough estimate of it from PL.10. The
+narrow poly test holds each run of poly whose DC drop along it is 1 mV or
+more to a width below which it is narrow, twice the least, 0.36 µm on
+GF180MCU and 0.30 µm on SKY130, a guideline (`narrow_poly`): GF180MCU's
+5.3 item 4, at Ledare's rough estimates of the width and the drop, and
+on SKY130, which states none, the same rule by Ledare's rough estimate.
+A block declines or overrides each estimate as it does another. A net
+whose poly falls short of either is listed by name, `vdd`, with
 `at_most`. A target that opts out of the voltage test opts out of the
-three, `"resistor_currents"`, `"preferred_resistor_currents"` and
-`"high_voltage_wells"` in `unchecked`.
+five, `"resistor_currents"`, `"preferred_resistor_currents"`,
+`"high_voltage_wells"`, `"poly_currents"` and `"narrow_poly"` in
+`unchecked`.
 
 `known_violations` and `unchecked` are the form in which a block lists,
 for any check that takes them, what the check finds that it accepts and
@@ -1238,12 +1250,13 @@ and `voltages`, the node that puts a shortfall over its figure and its
 cause, `fn: overshoot`, `X1:mid: PMOS forward bias`, or, where no node
 does, a device and a quantity, `M3: V_GS`, or a class and its supply,
 `core: supply`, `resistor_currents` and `preferred_resistor_currents`, a
-resistor, `R1`, and `matched_cuts`, a matched device and a cut's layer
+resistor, `R1`, `poly_currents` and `narrow_poly`, a net whose poly
+falls short, `vdd`, and `matched_cuts`, a matched device and a cut's layer
 whose metal falls short of the PDK's figure on some side, `M1: contact`,
 which the sign-off test reads, which hold a figure; of which
 `electromigration`, `voltages`, `resistor_currents`,
-`preferred_resistor_currents`, `high_voltage_wells` and `drops` can be
-unchecked.
+`preferred_resistor_currents`, `poly_currents`, `narrow_poly`,
+`high_voltage_wells` and `drops` can be unchecked.
 The BUILD file fails to load, saying why, on a check that isn't there, a
 process or a check that lists nothing, an item not in its form, an entry
 without why, `at_most` where the check holds no figure or its absence

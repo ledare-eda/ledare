@@ -12,8 +12,11 @@ answers its hazard `unchecked`, the whole hazard, or where it answers the
 hazard by its figures (`limits`) and the figure's own answer is
 `unchecked`, as each of the voltage figures' may be
 (`gate_body { unchecked { ... } }`), or a figure of the PDK's sign-off file
-beside its hazards is, as `matching.sizes`. A repeated field merges by its
-key, a device class or a layer. Of the electromigration limits, a column
+beside its hazards is, as `matching.sizes`, or where an earlier estimate
+that filled the whole answer left a figure `unchecked`, as one that takes
+another PDK's rule whole may leave a figure that the rule names none of
+to an estimate of its own. A repeated field merges by its key, a device
+class or a layer. Of the electromigration limits, a column
 above the PDK's hottest, which gives every wire and cut that the hottest
 gives, and the figures of a layer that the PDK names `unlimited`, which it
 then limits in every column (`_fill_electromigration`). Anything else that
@@ -423,17 +426,25 @@ def _place(figure: str, field: str) -> tuple[str, ...]:
 
 
 def _earlier(
-    fills: Sequence[Fill], hazard: str, place: tuple[str, ...], whole: bool
+    fills: Sequence[Fill],
+    hazard: str,
+    place: tuple[str, ...],
+    whole: bool,
+    covering: bool = True,
 ) -> Fill | None:
-    """The earlier fill of `hazard` within which `place` lies, or, where
-    `place` is filled `whole`, one that lies within it."""
-    for fill in fills:
-        theirs = fill.place
-        if fill.hazard == hazard and (
-            place[: len(theirs)] == theirs or (whole and theirs[: len(place)] == place)
-        ):
-            return fill
-    return None
+    """The earlier fill of `hazard` within which `place` lies, the innermost
+    where several do, unless not `covering`, or, where `place` is filled
+    `whole`, one that lies within it."""
+    found = [
+        fill
+        for fill in fills
+        if fill.hazard == hazard
+        and (
+            (covering and place[: len(fill.place)] == fill.place)
+            or (whole and fill.place[: len(place)] == place)
+        )
+    ]
+    return max(found, key=lambda fill: len(fill.place)) if found else None
 
 
 def _refuse_earlier(
@@ -443,12 +454,13 @@ def _refuse_earlier(
     field: str,
     estimate: Message,
     whole: bool = False,
+    covering: bool = True,
 ) -> None:
     """Raises FillError where an earlier estimate filled `hazard`'s figure
-    at `figure` and `field`, or the answer that it lies within, or, where
-    it is filled `whole`, a figure within it: that figure is the earlier
-    estimate's, not the PDK's."""
-    earlier = _earlier(fills, hazard, _place(figure, field), whole)
+    at `figure` and `field`, or the answer that it lies within, unless not
+    `covering`, or, where it is filled `whole`, a figure within it: that
+    figure is the earlier estimate's, not the PDK's."""
+    earlier = _earlier(fills, hazard, _place(figure, field), whole, covering)
     if earlier is not None:
         raise FillError(
             f"{getattr(estimate, 'name')} gives {_where(hazard, figure, field)}, "
@@ -478,6 +490,17 @@ def _oneof(message: Message) -> str | None:
     return next((name for name in _ONEOFS if name in descriptor.oneofs_by_name), None)
 
 
+def _whose(into: Message, field: FieldDescriptor) -> str | None:
+    """Of `into`'s `field`, an answer or a figure, what its oneof holds now:
+    "unchecked", "limits", a figure's field, or None for a field that is
+    no answer or figure, or that holds nothing."""
+    if field.is_repeated or field.message_type is None:
+        return None
+    mine = getattr(into, field.name)
+    oneof = _oneof(mine)
+    return mine.WhichOneof(oneof) if oneof is not None else None
+
+
 def _fill(
     into: Message,
     field: FieldDescriptor,
@@ -493,7 +516,11 @@ def _fill(
     figure = ": ".join(path)
     at = "" if field.name == hazard else field.name
     where = _where(hazard, figure, at)
-    _refuse_earlier(fills, hazard, figure, at, estimate)
+    if _whose(into, field) not in ("unchecked", "limits"):
+        # An answer or a figure unchecked, or answered by its figures, is
+        # held to whose it is below: an earlier fill whole may have left a
+        # figure within it unchecked, which a later estimate may fill.
+        _refuse_earlier(fills, hazard, figure, at, estimate)
     if field.is_repeated and field.message_type is None:
         raise FillError(
             f"{name} gives {where} {list(given)!r}, a list that the PDK answers: "
@@ -533,14 +560,20 @@ def _fill(
     if which == "unchecked":
         # An answer that is unchecked whole holds no earlier estimate's
         # figure today, as one that an estimate filled within is answered
-        # by its figures; this keeps it so.
-        _refuse_earlier(fills, hazard, figure, at, estimate, whole=True)
+        # by its figures; this keeps it so. A figure that an earlier fill of
+        # the whole answer left unchecked is no earlier estimate's, which a
+        # later one may fill, as `narrow_poly`'s drop on a PDK whose
+        # estimate gives the whole guideline.
+        _refuse_earlier(fills, hazard, figure, at, estimate, whole=True, covering=False)
         mine.CopyFrom(given)
         fills.append(Fill(hazard, figure, at, estimate))
         return
     if which == "limits":
         stray = [f.name for f, _ in given.ListFields() if f.name != "limits"]
         if stray:
+            # What an earlier fill of the whole answer gave is that
+            # estimate's, as its words say, before it is the PDK's.
+            _refuse_earlier(fills, hazard, figure, at, estimate)
             raise FillError(
                 f"{name} gives {where}'s {', '.join(stray)}, which the PDK answers "
                 "by its figures: an estimate fills only figures that it leaves out"

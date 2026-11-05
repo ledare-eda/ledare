@@ -4,7 +4,7 @@
 
 What a foundry's sign-off asks of the block, on each of its processes, in separate Rules and Guidelines parts, a line per check: what came of it and what checked it, from the checks' reports and the PDK's answers to what sign-off checks, with what the block accepts, and why. A check is OK where it identified no issue; Not OK where it identified one, also one that the block accepts in its BUILD.bazel, including cuts its parameters state remain single; a declined guideline is Not OK in Guidelines, with its reason and exact finding pin in BUILD.bazel; Unchecked where the block leaves it unchecked, as its BUILD.bazel lists, or as it has no layout or no spec; and Unsupported where Ledare can't check it yet in what the block has, as ic/ledare/docs/layout_coverage.md lists. The checks that the PDK can't support in what the block has aren't listed, nor what is the chip's: pads, ESD, I/O latch-up, the seal ring, fill and density, and die corners, which no block's check settles. A check of part of what its line names is rated on that part, but Unchecked where the block's BUILD.bazel leaves the rest out, as the spec's tests that it doesn't simulate. Each part's heading counts the block's three ratings, then, after a semicolon, the Unsupported lines, each where a line is of it. A ratio is the worst value's to the figure that holds it, to two significant figures, and names every item at it: the most that the value may be, or, where it says at least, the least, below 1 where it falls short. A line against Ledare's estimate, or Ledare's rough estimate, is held to a figure that the PDK doesn't publish, which Ledare chose (ic/ledare/pdk/<pdk>_estimates.txtpb), and is not the foundry's sign-off; one against the block's own figure is held to the figure that its BUILD.bazel gives in the estimate's place; and a process's heading counts the lines against Ledare's estimates within OK and Not OK.
 
-## gf180mcuD rules: 9 OK, 3 Unchecked
+## gf180mcuD rules: 9 OK, 4 Unchecked
 
 | Check | Result | What checked it |
 |---|---|---|
@@ -17,16 +17,18 @@ What a foundry's sign-off asks of the block, on each of its processes, in separa
 | Tap distance: OK | None falls short | GF180MCU design manual, 7.5 (DF.13 and DF.14) and 14.3.1 (LU.3 and LU.4) |
 | Voltages: Unchecked | Unchecked, as its BUILD.bazel lists: no DC state, and no block places it, so nothing states the supplies of the signal that drives it |  |
 | Resistor currents: Unchecked | Unchecked, as its BUILD.bazel lists: no DC current, and no block places it, so its charging current is unchecked |  |
+| Poly currents: Unchecked | Unchecked, as its BUILD.bazel lists: no DC state, and no block places it, so nothing states the DC current in its poly |  |
 | Electromigration: Unchecked | Unchecked, as its BUILD.bazel lists: no DC current, and no block places it, so its charging current is unchecked |  |
 | Device sizes: OK | None falls short | GF180MCU's models' bins; its design manual, PRES.1, HRES.2, MIMTM.8a and MIMTM.8b; Magic's generators (gf180mcuD.tcl) |
 | Spec: OK | All 5 expectations met, before and after layout | Its requirements, before and after layout, at their conditions |
 
-## gf180mcuD guidelines: 23 OK, 2 Not OK
+## gf180mcuD guidelines: 23 OK, 1 Unchecked, 2 Not OK
 
 | Check | Result | What checked it |
 |---|---|---|
 | Matching guidance: OK | No matched group. Intent scope: devices in matched groups; other devices are outside this guideline check | The matched groups' intents; GF180MCU design manual, 10.6.2 (MP.9) and GF180MCU design manual, G.MIM and G.MIMTM; for matching variation |
 | Well bias: OK | None falls short | GF180MCU design manual, 14.3.1 (LU.9 and LU.10), a guideline; for reliability |
+| Narrow poly: Unchecked | Unchecked, as its BUILD.bazel lists: no DC state, and no block places it, so nothing states the DC current in its poly | For electrical performance |
 | Tap contacts: OK | None falls short | GF180MCU design manual, 14.3.1 (LU.7), a guideline; for reliability |
 | Contact coverage: OK | None falls short | Ledare's rough estimate, from the same PDK's figure, GF180MCU's CO.4, CO.1 and CO.2a, a centred column of contacts at CO.2a's space, as GF180MCU's DMF.4 ranks a column of contacts across a source or drain best and a contact at its corner worst, and its DFM.10 warns that a corner contact raises a drain's resistance, guidelines without a figure that its deck doesn't code; its contact rules, CO.1 to CO.11, bound no diffusion that a contact doesn't cover; for manufacturing yield (the DRC package's reading) and matching variation |
 | Redundant cuts: OK | None falls short | GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3), a guideline; for manufacturing yield and reliability |
@@ -51,7 +53,7 @@ What a foundry's sign-off asks of the block, on each of its processes, in separa
 | Contacts on diffusion appendices: OK | No findings | The DRC package's guideline deck (SH.8); for manufacturing yield |
 | Resistor body corners: OK | No findings | The DRC package's guideline deck (SH.9); for manufacturing yield and matching variation |
 
-## sky130A rules: 9 OK, 4 Unchecked
+## sky130A rules: 9 OK, 5 Unchecked
 
 | Check | Result | What checked it |
 |---|---|---|
@@ -64,18 +66,20 @@ What a foundry's sign-off asks of the block, on each of its processes, in separa
 | Tap distance: OK | None falls short | SkyWater's layer table, areaid.ld (81:14): 6 um outside it |
 | Voltages: Unchecked | Unchecked, as its BUILD.bazel lists: no DC state, and no block places it, so nothing states the supplies of the signal that drives it |  |
 | Resistor currents: Unchecked | Unchecked, as its BUILD.bazel lists: no DC current, and no block places it, so its charging current is unchecked |  |
+| Poly currents: Unchecked | Unchecked, as its BUILD.bazel lists: no DC state, and no block places it, so nothing states the DC current in its poly |  |
 | High-voltage wells: Unchecked | Unchecked, as its BUILD.bazel lists: no DC state, and no block places it, so nothing states the supplies at which its wells' nets would be read |  |
 | Electromigration: Unchecked | Unchecked, as its BUILD.bazel lists: no DC current, and no block places it, so its charging current is unchecked |  |
 | Device sizes: OK | None falls short | SkyWater's models' bins; its device details, res_high_po; Magic's generators (sky130A.tcl) |
 | Spec: OK | All 5 expectations met, before and after layout | Its requirements, before and after layout, at their conditions |
 
-## sky130A guidelines: 8 OK (1 against Ledare's estimate), 1 Unchecked
+## sky130A guidelines: 8 OK (1 against Ledare's estimate), 2 Unchecked
 
 | Check | Result | What checked it |
 |---|---|---|
 | Matched pair size: OK | No matched group. Intent scope: devices in matched groups; other devices are outside this guideline check | The matched groups' intents; GF180MCU design manual, 10.6.2 (MP.9); for matching variation |
 | Well bias: OK, against Ledare's rough estimate | None falls short | Ledare's rough estimate, from another PDK's rule, GF180MCU's LU.9 and LU.10, as SkyWater's latch-up rules are under NDA (known_issues, "Latchup and soft design rules"); for reliability |
 | Preferred resistor currents: Unchecked | Unchecked, as its BUILD.bazel lists: no DC current, and no block places it, so its charging current is unchecked | For reliability and electrical performance |
+| Narrow poly: Unchecked | Unchecked, as its BUILD.bazel lists: no DC state, and no block places it, so nothing states the DC current in its poly | For electrical performance |
 | Tap contacts: OK | None falls short | Ledare's rough estimate, from another PDK's rule, GF180MCU's LU.7, as SkyWater publishes no guideline on a tap's contacts: its latch-up rules beyond the tap distance are under NDA (known_issues, "Latchup and soft design rules"); for reliability |
 | Contact coverage: OK | Worst 0.11 of 10 squares, `vss: li` | SkyWater's periphery rules, licon.12 and li.2, a guideline; for electrical performance (the DRC package's reading) |
 | Redundant cuts: OK | None falls short | SkyWater's periphery rules, x.18, a guideline; for manufacturing yield and reliability |

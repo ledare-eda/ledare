@@ -32,6 +32,18 @@ contain, so that a new hazard reruns none of these tests.
     reading high_voltage_wells --report=<rlocation> --block=<label>
         [--unchecked=high_voltage_wells|<why>]
         [--known=high_voltage_wells|<net>||<why> ...]
+    reading poly_currents --report=<rlocation> --block=<label>
+        [--unchecked=poly_currents|<why>]
+        [--known=poly_currents|<net>|<at_most>|<why> ...]
+        [--declined-estimate=<estimate>|<why> ...]
+        [--estimate-override=<pdk>|<estimate>|<why> ...]
+        [--estimate-figure=<pdk>|<estimate>|<figure>|<value> ...]
+    reading narrow_poly --report=<rlocation> --block=<label>
+        [--unchecked=narrow_poly|<why>]
+        [--known=narrow_poly|<net>|<at_most>|<why> ...]
+        [--declined-estimate=<estimate>|<why> ...]
+        [--estimate-override=<pdk>|<estimate>|<why> ...]
+        [--estimate-figure=<pdk>|<estimate>|<figure>|<value> ...]
 
 `lvs` reads the report of LVS (ic/ledare/layout/lvs.py). Each other test
 judges its report by what the target lists, `known_violations` and
@@ -57,6 +69,11 @@ target lists for it, a resistor, "R1", and `preferred_resistor_currents`
 its guideline's, the current that the PDK prefers, alike, and
 `high_voltage_wells` the high-voltage wells' check's
 (ic/ledare/layout/signoff/high_voltage_wells_reading.py), a net, "vdd".
+`poly_currents` judges the poly current check's report
+(ic/ledare/layout/signoff/poly_currents_reading.py) by what the target
+lists for it, a net, "vdd", and `narrow_poly` its guideline's, a run of
+poly narrower than a width whose DC drop is critical, alike, each by what
+the target takes of Ledare's estimates of the check's figures.
 Each prints what its report says, and writes it as textproto to Bazel's
 undeclared outputs, with netgen's LVS report, and fails if the layout
 doesn't pass.
@@ -91,6 +108,8 @@ from ic.ledare.layout.report_files import (
 from ic.ledare.layout.signoff import (
     high_voltage_wells_reading,
     high_voltage_wells_report_pb2,
+    poly_currents_reading,
+    poly_currents_report_pb2,
     pool_reading,
     resistor_currents_reading,
     resistor_currents_report_pb2,
@@ -715,6 +734,31 @@ def check_high_voltage_wells(args: argparse.Namespace, outputs: Path) -> bool:
     return not problems
 
 
+def check_poly_currents(args: argparse.Namespace, outputs: Path) -> bool:
+    """The poly current test, or its guideline's, narrow poly, by the
+    command's name, the check's key: the report that its action wrote, by
+    the target's opt-out, what it takes of Ledare's estimates of the
+    check's figures, and the shortfalls that it lists."""
+    check = args.command
+    report = read_report(poly_currents_report_pb2.PolyCurrentsReport, args.report)
+    taken = _taken(args, report.pdk)
+    problems = poly_currents_reading.judge(
+        report,
+        args.block,
+        pool_reading.opted_out(args.unchecked, check),
+        pool_reading.known(args.known, check),
+        check,
+        taken,
+    )
+    write_report(report, outputs / f"{check}_report.txtpb")
+    print(poly_currents_reading.summary(report, check))
+    if problems:
+        print(f"\nThe {poly_currents_reading.NAMES[check]} check fails:")
+        for problem in problems:
+            print(f"  {problem}")
+    return not problems
+
+
 def main(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser(
         description="Judges a check of a block's layout by its report."
@@ -728,6 +772,8 @@ def main(argv: Sequence[str]) -> int:
     resistor_currents = commands.add_parser("resistor_currents")
     preferred_resistor_currents = commands.add_parser("preferred_resistor_currents")
     high_voltage_wells = commands.add_parser("high_voltage_wells")
+    poly_currents = commands.add_parser("poly_currents")
+    narrow_poly = commands.add_parser("narrow_poly")
     for command in (
         lvs,
         symmetry,
@@ -737,6 +783,8 @@ def main(argv: Sequence[str]) -> int:
         resistor_currents,
         preferred_resistor_currents,
         high_voltage_wells,
+        poly_currents,
+        narrow_poly,
     ):
         command.add_argument("--report", required=True)
     lvs.add_argument("--netgen_report", required=True)
@@ -754,7 +802,7 @@ def main(argv: Sequence[str]) -> int:
         "--known", action="append", default=[], help="matching|<group>: <rule>||<why>"
     )
     # What the target takes of Ledare's estimates of the check's figures.
-    for taking in (matching, voltages, electromigration_):
+    for taking in (matching, voltages, electromigration_, poly_currents, narrow_poly):
         taking.add_argument(
             "--declined-estimate", action="append", default=[], help="<estimate>|<why>"
         )
@@ -813,6 +861,8 @@ def main(argv: Sequence[str]) -> int:
             "<resistor>|<at_most>",
         ),
         (high_voltage_wells, "high_voltage_wells", "<net>|"),
+        (poly_currents, "poly_currents", "<net>|<at_most>"),
+        (narrow_poly, "narrow_poly", "<net>|<at_most>"),
     ):
         command.add_argument("--block", required=True)
         command.add_argument(
@@ -832,6 +882,8 @@ def main(argv: Sequence[str]) -> int:
         "resistor_currents": check_resistor_currents,
         "preferred_resistor_currents": check_resistor_currents,
         "high_voltage_wells": check_high_voltage_wells,
+        "poly_currents": check_poly_currents,
+        "narrow_poly": check_poly_currents,
     }
     return 0 if check[args.command](args, undeclared_outputs()) else 1
 

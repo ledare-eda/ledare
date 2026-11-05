@@ -283,6 +283,8 @@ ledare_block(
     unchecked = {
         "electromigration": _NOTHING_TO_READ,
         "high_voltage_wells": _NOTHING_TO_READ,
+        "narrow_poly": _NOTHING_TO_READ,
+        "poly_currents": _NOTHING_TO_READ,
         "preferred_resistor_currents": _NOTHING_TO_READ,
         "resistor_currents": _NOTHING_TO_READ,
         "voltages": _NOTHING_TO_READ,

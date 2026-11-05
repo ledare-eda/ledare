@@ -132,7 +132,7 @@ def layers(
     network: Network, worst: Worst
 ) -> dict[str, electromigration_report_pb2.LayerCurrent]:
     """Each layer's worst cross-section or cut, and every wire or cut over
-    its limit, a wire at its worst cross-section (`_wires`)."""
+    its limit, a wire at its worst cross-section (`wires`)."""
     found: dict[str, electromigration_report_pb2.LayerCurrent] = {}
     by_layer: dict[str, list[int]] = defaultdict(list)
     for k, section in enumerate(network.sections):
@@ -145,13 +145,13 @@ def layers(
         over = [
             k for k in ks if worst.section_limit[k] > 0 and worst.section_key[k] > 1
         ]
-        wires = [
+        worsts = [
             _first_worst(wire, worst.section_key, worst.section_limit)
-            for wire in _wires(network, over)
+            for wire in wires(network, over)
         ]
         measured.over.extend(
             _section(network, worst, k)
-            for k in sorted(wires, key=lambda k: (-worst.section_key[k], k))
+            for k in sorted(worsts, key=lambda k: (-worst.section_key[k], k))
         )
         found[layer] = measured
     cuts_by_layer: dict[str, list[int]] = defaultdict(list)
@@ -190,7 +190,7 @@ def _first_worst(
     )
 
 
-def _wires(network: Network, ks: Sequence[int]) -> list[list[int]]:
+def wires(network: Network, ks: Sequence[int]) -> list[list[int]]:
     """The cross-sections `ks` of a layer of `network` by wire: a straight
     run of metal, the cross-sections on one axis whose spans overlap with
     unbroken metal between them over their overlap, so that a rail is one

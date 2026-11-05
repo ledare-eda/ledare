@@ -13,7 +13,11 @@ steps {
   id: "G2"
   work: "Poly in the electromigration check's network, at PL.10's 1 mA/µm, or a check of its own beside the resistor currents; with it, the runs of poly that carry a DC current below a width of Ledare's, twice the least, after MP.9's \"2 or 3X\" (another rule's figure of the same PDK), unless the step measures a better one"
   owner: "ic/ledare"
-  check_built: false
+  check_built: true
+  built_parts {
+    work: "poly's current density and narrow poly, `poly_currents` and `narrow_poly`"
+    mr: "!406"
+  }
 }
 steps {
   id: "G3"

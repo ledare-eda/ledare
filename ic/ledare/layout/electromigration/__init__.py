@@ -19,6 +19,10 @@ Its parts are this package's modules, each importing only those before it:
                    period
     worst.py       the worst of each cross-section and cut, by wire
     measure.py     a cell's currents measured, its report
+    poly.py        the current in a cell's poly, meshed as metal, which
+                   the poly checks hold (ic/ledare/layout/signoff): a
+                   library of its own (`:poly`), which the check's program
+                   doesn't contain
     simulation.py  what the check simulates, and at which conditions,
                    which the voltage check reads too: with entering.py
                    and shapes.py, a library of its own (`:simulation`)

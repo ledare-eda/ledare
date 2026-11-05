@@ -19,6 +19,7 @@ from ic.ledare import listing, units_pb2
 from ic.ledare.layout import cell_pb2, verification_pb2
 from ic.ledare.layout.signoff import (
     high_voltage_wells_report_pb2,
+    poly_currents_report_pb2,
     report_pb2,
     resistor_currents_report_pb2,
     table,
@@ -102,6 +103,19 @@ def _spec(
                 limit=measurement_pb2.Limit(at_most=2.0),
             )
         ],
+    )
+
+
+def _poly_unchecked(hazard: str) -> poly_currents_report_pb2.PolyCurrentsReport:
+    """The report of a poly check of `hazard` on sky130A, which answers it
+    unchecked, as its action would write it without Ledare's estimates,
+    which fill it (`_results` reads sky130A's catalogue unfilled)."""
+    answer = getattr(signoff_lib.load(pdk_lib.load("sky130A")), hazard)
+    return poly_currents_report_pb2.PolyCurrentsReport(
+        cell="toy",
+        pdk="sky130A",
+        declared=_DECLARED,
+        unchecked=f"sky130A answers it unchecked: {answer.unchecked.reason}",
     )
 
 
@@ -271,6 +285,9 @@ def _reports() -> table.Reports:
             ),
             source="SkyWater's note on hvnwell",
         ),
+        # sky130A answers the poly checks' hazards unchecked, unfilled.
+        poly_currents=_poly_unchecked("poly_currents"),
+        narrow_poly=_poly_unchecked("narrow_poly"),
         spec=[_spec(spec_report_pb2.SpecReport.SCHEMATIC)],
         postlayout=[_spec(spec_report_pb2.SpecReport.EXTRACTED)],
     )
@@ -2229,6 +2246,8 @@ class MainTest(unittest.TestCase):
             "resistor_currents",
             "preferred_resistor_currents",
             "high_voltage_wells",
+            "poly_currents",
+            "narrow_poly",
         ):
             path = self.root / f"{check}.binpb"
             path.write_bytes(getattr(reports, check).SerializeToString())
@@ -2447,6 +2466,175 @@ class PackageGuidelineTextTest(unittest.TestCase):
         self.assertIn("(DFM.2)", line.by)
         self.assertIn("declined by the block: Keep the compact routing", line.result)
         self.assertEqual(line.status, table.NOT_OK)
+
+
+def _poly_report(
+    hazard: str,
+    ratio: float,
+    over: bool,
+    limit: float,
+    estimated: bool = False,
+    drop_mv: float = 2.0,
+) -> poly_currents_report_pb2.PolyCurrentsReport:
+    """A poly check's report on gf180mcuD of one net, vdd, whose worst run
+    is at `ratio` of `limit`, by Ledare's estimates where `estimated`, of
+    narrow poly's width and drop, 1 mV, along which its run drops
+    `drop_mv`."""
+    narrow = hazard == "narrow_poly"
+    run = poly_currents_report_pb2.PolyRun(
+        ma=0.1, ma_per_um=0.5, width_um=0.2, narrowest_um=0.2, ratio=ratio, over=over
+    )
+    if narrow:
+        run.drop_mv = drop_mv
+        run.critical = drop_mv >= 1.0
+    report = poly_currents_report_pb2.PolyCurrentsReport(
+        cell="toy",
+        pdk="gf180mcuD",
+        declared=_DECLARED,
+        source="GF180MCU design manual",
+        guideline=estimated,
+        conditions=_CONDITIONS,
+        states=["midway"],
+        least_um=0.18 if narrow else 0.0,
+        drop_limit_mv=1.0 if narrow else 0.0,
+        nets=[
+            poly_currents_report_pb2.PolyNet(
+                item="vdd",
+                runs=[run],
+                limit=limit,
+                ratio=ratio if run.critical or not narrow else 0.0,
+                over=over,
+            )
+        ],
+    )
+    if estimated:
+        report.estimated.extend(
+            [
+                estimated_figure_pb2.EstimatedFigure(
+                    hazard=hazard,
+                    field="figure",
+                    estimate="estimated_narrow_poly",
+                    firmness="Ledare's rough estimate",
+                    basis="the same PDK's figure",
+                    source="GF180MCU's MP.9",
+                    missing="it gives no width",
+                    held=1,
+                ),
+                estimated_figure_pb2.EstimatedFigure(
+                    hazard=hazard,
+                    field="drop",
+                    estimate="estimated_narrow_poly_drop",
+                    firmness="Ledare's rough estimate",
+                    basis="a rule of thumb",
+                    source="a tenth of a small matched pair's offset",
+                    missing="it gives no drop",
+                    held=1,
+                ),
+            ]
+        )
+    return report
+
+
+class PolyLinesTest(unittest.TestCase):
+    """The poly checks' lines: the current per um against the PDK's figure,
+    and the narrowest width of a run whose drop is critical against
+    Ledare's estimates, a least."""
+
+    def test_the_current_against_the_pdk_s_figure(self) -> None:
+        line = table.poly_currents_line(
+            _poly_report("poly_currents", 0.3, False, 1.0), "//t", table.Listed()
+        )
+        self.assertEqual((line.check, line.status), ("Poly currents", table.OK))
+        self.assertIn("Worst 0.30 of 1 mA per µm, `vdd`", line.result)
+        self.assertIn("each run of poly's current per µm of its width", line.by)
+        self.assertEqual(line.resting, "")
+
+    def test_a_run_over_the_figure_unlisted_fails(self) -> None:
+        line = table.poly_currents_line(
+            _poly_report("poly_currents", 1.5, True, 1.0), "//t", table.Listed()
+        )
+        self.assertEqual(line.status, table.NOT_OK)
+        self.assertIn("vdd's poly is over its figure", line.result)
+
+    def test_the_narrowest_width_against_ledare_s_estimates(self) -> None:
+        """A least, its ratio the width's to the figure, below 1 where it
+        falls short, against Ledare's estimates of the width and of the
+        drop, each named for what it holds."""
+        listed = table.Listed(known=["narrow_poly|vdd|2|w"])
+        line = table.poly_currents_line(
+            _poly_report("narrow_poly", 1.8, True, 0.36, estimated=True),
+            "//t",
+            listed,
+            "narrow_poly",
+        )
+        self.assertEqual((line.check, line.status), ("Narrow poly", table.NOT_OK))
+        self.assertIn("Worst 0.56 of at least 0.36 µm, `vdd`", line.result)
+        self.assertIn("Accepts `vdd`", line.result)
+        self.assertEqual(
+            line.resting,
+            "the width against Ledare's rough estimate; "
+            "the drop against Ledare's rough estimate",
+        )
+        self.assertIn(
+            "Ledare's rough estimate, from the same PDK's figure, GF180MCU's "
+            "MP.9, as it gives no width; Ledare's rough estimate, from a rule "
+            "of thumb",
+            line.by,
+        )
+        self.assertIn(
+            "by its narrowest width where its DC drop is 1 mV or more", line.by
+        )
+
+    def test_no_run_whose_drop_is_critical(self) -> None:
+        """A narrow run whose drop is below the figure is no shortfall."""
+        line = table.poly_currents_line(
+            _poly_report("narrow_poly", 1.8, False, 0.36, True, drop_mv=0.5),
+            "//t",
+            table.Listed(),
+            "narrow_poly",
+        )
+        self.assertEqual(line.status, table.OK)
+        self.assertIn("No run of poly whose DC drop is 1 mV or more", line.result)
+
+    def test_the_block_s_own_drop(self) -> None:
+        """The block's own drop, 3 mV, in place of the estimate's, leaves the
+        run that drops 2 mV uncritical, and the line says what it gives."""
+        listed = table.Listed(
+            taken=listing.Taken(
+                {},
+                {"estimated_narrow_poly_drop": "why"},
+                {"estimated_narrow_poly_drop": {"": 3.0}},
+            )
+        )
+        line = table.poly_currents_line(
+            _poly_report("narrow_poly", 1.8, True, 0.36, estimated=True),
+            "//t",
+            listed,
+            "narrow_poly",
+        )
+        self.assertEqual(line.status, table.OK)
+        self.assertIn("No run of poly whose DC drop is 3 mV or more", line.result)
+        self.assertIn(
+            "Its BUILD.bazel gives 3 mV in place of Ledare's rough estimate, 1 mV: why",
+            line.result,
+        )
+        self.assertIn(
+            "the drop against the block's own figure, in place of Ledare's estimate",
+            line.resting,
+        )
+
+    def test_a_declined_estimate_leaves_the_line_unchecked(self) -> None:
+        for estimate in ("estimated_narrow_poly", "estimated_narrow_poly_drop"):
+            with self.subTest(estimate=estimate):
+                listed = table.Listed(taken=listing.Taken({estimate: "why"}, {}, {}))
+                line = table.poly_currents_line(
+                    _poly_report("narrow_poly", 0.5, False, 0.36, estimated=True),
+                    "//t",
+                    listed,
+                    "narrow_poly",
+                )
+                self.assertEqual(line.status, table.UNCHECKED)
+                self.assertIn("declined, as its BUILD.bazel lists: why", line.result)
 
 
 if __name__ == "__main__":

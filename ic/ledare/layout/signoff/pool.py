@@ -1,21 +1,22 @@
 """What the programs of the checks that read the electromigration check's
-pool beside it share, the voltage check's, the resistor currents' and the
-high-voltage wells' (their `*_main.py`): what a check measures from, the
-objects (`Given`): the block's target, the circuit that the layout action
-drew, the cells that it drew, where the check reads them, the block's spec
-and the pool (`Simulations`); what the check reads of the pool (`reader`),
-the pool's benches bound to its results, which must be its plan's, or,
-given no pool, as tests and scratch code run a check, simulated in process,
-so that no check simulates anything of its own; and one command line
-(`main`), which loads those objects from the files that the action names,
-the spec built from its generator, parameters and requirements, and calls
-the check's function of them, its program's `measure`, which a sweep calls
-too, with the objects that its variant has. It holds no check's code, so
-that each program holds its own check's alone (decisions/verification.md,
-"A report is in a file that only its readers load"). The electromigration
-check's program, which plans the pool, isn't one of them
-(decisions/verification.md, "The checks that read the electromigration
-check's pool, that check among them, share one pair of rules, ...")."""
+pool beside it share, the voltage check's, the resistor currents', the
+high-voltage wells' and the poly checks' (their `*_main.py`): what a check
+measures from, the objects (`Given`): the block's target, the circuit that
+the layout action drew, the cells that it drew, where the check reads them,
+the block's spec and the pool (`Simulations`); what the check reads of the
+pool (`reader`), the pool's benches bound to its results, which must be its
+plan's, or, given no pool, as tests and scratch code run a check, simulated
+in process, so that no check simulates anything of its own; and one command
+line (`main`), which loads those objects from the files that the action
+names, the spec built from its generator, parameters and requirements, and
+calls the check's function of them, its program's `measure`, which a sweep
+calls too, with the objects that its variant has. It holds no check's code,
+so that each program holds its own check's alone
+(decisions/verification.md, "A report is in a file that only its readers
+load"). The electromigration check's program, which plans the pool, isn't
+one of them (decisions/verification.md, "The checks that read the
+electromigration check's pool, that check among them, share one pair of
+rules, ...")."""
 
 from __future__ import annotations
 

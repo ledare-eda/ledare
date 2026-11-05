@@ -331,6 +331,71 @@ class FilledTest(unittest.TestCase):
                 answers, signoff, later.signoff.voltages, "voltages", (), later, keyed
             )
 
+    def test_a_figure_that_a_whole_fill_left_unchecked(self) -> None:
+        """A later estimate fills a figure that an earlier one, which filled
+        the whole answer, left unchecked, as a poly guideline's drop; one
+        that the earlier estimate gave is still refused as its."""
+        answers = signoff_pb2.Signoff(
+            narrow_poly=signoff_pb2.PolyCurrents(unchecked=_UNCHECKED)
+        )
+        whole = _estimate(
+            "estimated_a",
+            signoff_pb2.Signoff(
+                narrow_poly=signoff_pb2.PolyCurrents(
+                    source="s",
+                    guideline=True,
+                    limits=signoff_pb2.PolyFigures(
+                        figure=signoff_pb2.PolyFigure(least_width_multiple=2),
+                        drop=signoff_pb2.PolyFigure(unchecked=_UNCHECKED),
+                    ),
+                )
+            ),
+        )
+
+        def drop(name: str, mv: float) -> estimates_pb2.PdkEstimate:
+            return _estimate(
+                name,
+                signoff_pb2.Signoff(
+                    narrow_poly=signoff_pb2.PolyCurrents(
+                        limits=signoff_pb2.PolyFigures(
+                            drop=signoff_pb2.PolyFigure(drop_mv=mv)
+                        )
+                    )
+                ),
+            )
+
+        filled = check_estimates.filled(answers, [whole, drop("estimated_b", 1)])
+        limits = filled.answers.narrow_poly.limits
+        self.assertEqual(
+            (limits.figure.least_width_multiple, limits.drop.drop_mv), (2, 1)
+        )
+        self.assertEqual(
+            [(f.name, f.place) for f in filled.fills],
+            [("estimated_a", ()), ("estimated_b", ("drop",))],
+        )
+        with self.assertRaisesRegex(
+            check_estimates.FillError,
+            "estimated_c gives narrow_poly: drop, which estimated_b fills already",
+        ):
+            check_estimates.filled(
+                answers, [whole, drop("estimated_b", 1), drop("estimated_c", 2)]
+            )
+        figure = _estimate(
+            "estimated_d",
+            signoff_pb2.Signoff(
+                narrow_poly=signoff_pb2.PolyCurrents(
+                    limits=signoff_pb2.PolyFigures(
+                        figure=signoff_pb2.PolyFigure(least_width_multiple=3)
+                    )
+                )
+            ),
+        )
+        with self.assertRaisesRegex(
+            check_estimates.FillError,
+            "estimated_d gives narrow_poly: figure, which estimated_a fills already",
+        ):
+            check_estimates.filled(answers, [whole, figure])
+
     def test_the_descriptors_answers_fill_as_the_catalogue_does(self) -> None:
         """The voltage check fills the descriptor's answers from its
         estimates read as `EstimatePart`s, whose `signoff` is the

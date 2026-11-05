@@ -1357,6 +1357,24 @@ def ledare_block(
       HighVoltageWellsReport of `name_<pdk>_high_voltage_wells_report`, which
       its own program writes (`name_<pdk>_high_voltage_wells_tool`), from the
       layout's cells too.
+    * `name_<pdk>_poly_currents`: a test that each run of poly's current per
+      um of its width is within the PDK's figure (`Signoff.poly_currents`,
+      from the PDK's sign-off file), at each DC state that the spec
+      declares, at every condition of the electromigration check's pool,
+      poly meshed in each net's network of the layout's cells; but for the
+      nets that `known_violations` lists for `poly_currents`, or, where its
+      target's `unchecked` names it, that it is unchecked (see
+      ic/ledare/layout/signoff/poly_currents.py). It reads the
+      PolyCurrentsReport of `name_<pdk>_poly_currents_report`, which its
+      own program writes (`name_<pdk>_poly_currents_tool`).
+    * `name_<pdk>_narrow_poly`: the same test of each run of poly whose DC
+      drop is critical against a width below which it is narrow, a
+      guideline (`Signoff.narrow_poly`, GF180MCU's 5.3 item 4, at Ledare's
+      estimates of the width and the drop), for the nets that
+      `known_violations` lists for `narrow_poly`, with what the block takes
+      of the estimates. It reads
+      the PolyCurrentsReport of `name_<pdk>_narrow_poly_report`, which its
+      own program writes (`name_<pdk>_narrow_poly_tool`).
     * `name_<pdk>_postlayout`: the spec test, with the extracted netlist as the
       block under test. If the layout doesn't pass LVS, it fails to build,
       without simulating: its planning and reports fail, naming the LVS
@@ -2713,6 +2731,33 @@ _POOL_CHECKS = {
         progress_message = "Measuring the voltages of the wells of %{label}",
         shortfalls = ("//ic/ledare/layout/signoff:shortfalls", "high_voltage_wells"),
     ),
+    # A run of poly narrower than a width whose DC drop is critical, a
+    # guideline beside `poly_currents`' figure, which the same code holds.
+    "narrow_poly": struct(
+        program = "//ic/ledare/layout/signoff:narrow_poly_main",
+        plans = False,
+        signoff = True,
+        cells = True,
+        children = False,
+        memory = 1024,
+        mnemonic = "LedareNarrowPolyReport",
+        progress_message = "Measuring the width and the DC drop of the poly of %{label}",
+        shortfalls = ("//ic/ledare/layout/signoff:shortfalls", "poly_currents"),
+    ),
+    # Each run of poly's current per um of its width, poly meshed in each
+    # net's network by the electromigration check's code, whose peak
+    # memory it reserves.
+    "poly_currents": struct(
+        program = "//ic/ledare/layout/signoff:poly_currents_main",
+        plans = False,
+        signoff = True,
+        cells = True,
+        children = False,
+        memory = 1024,
+        mnemonic = "LedarePolyCurrentsReport",
+        progress_message = "Measuring the current in the poly of %{label}",
+        shortfalls = ("//ic/ledare/layout/signoff:shortfalls", "poly_currents"),
+    ),
     # The current that the PDK prefers in a resistor, a guideline beside
     # `resistor_currents`' figure, which the same code holds.
     "preferred_resistor_currents": struct(
@@ -3140,8 +3185,10 @@ def _layout_checks(name, block, pdk):
     # the voltages across each device's terminals against the PDK's figures
     # (ic/ledare/layout/signoff/voltages.py), each resistor's current per um
     # of its width (resistor_currents.py), against the PDK's figure and the
-    # current that it prefers, and every well on a net above a
-    # voltage under its marker (high_voltage_wells.py). Of the block's
+    # current that it prefers, each run of poly's current per um of its
+    # width and its width where its DC drop is critical (poly_currents.py),
+    # and every well on a net above a voltage under its marker
+    # (high_voltage_wells.py). Of the block's
     # programs, those that read the PDK's answers in its sign-off file alone
     # load it (decisions/pdks_and_tools.md, "A sign-off answer is in a file
     # that only its readers load, ...").
@@ -3902,6 +3949,8 @@ _TABLE_CHECKS = [
     "resistor_currents",
     "preferred_resistor_currents",
     "high_voltage_wells",
+    "poly_currents",
+    "narrow_poly",
 ]
 
 # All generated check families. Aggregate suites use the same names as the

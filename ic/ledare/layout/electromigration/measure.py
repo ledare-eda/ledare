@@ -53,7 +53,7 @@ from ic.ledare.layout.tech import RESISTANCES, Tech
 KCL_TOLERANCE = 1e-3
 
 
-def _rested(
+def rested(
     states: Sequence[Mapping[int, Amperes]], regions: Sequence[int]
 ) -> npt.NDArray[np.float64]:
     """What enters each of `regions` at each DC state of `states`, by
@@ -182,8 +182,8 @@ def measure_entering(
         feeds = Feeds.of(network)
         regions = feeds.regions
         dc_ats = list(dc)
-        into = feeds.shares @ _rested([dc[at].amperes for at in dc_ats], regions)
-        sizes = feeds.shares @ _rested([dc[at].gross for at in dc_ats], regions)
+        into = feeds.shares @ rested([dc[at].amperes for at in dc_ats], regions)
+        sizes = feeds.shares @ rested([dc[at].gross for at in dc_ats], regions)
         # What enters each of the net's regions at each time of an
         # activity's period, a row each.
         waves = {
@@ -214,7 +214,7 @@ def measure_entering(
             [limit(c.layer, c.below) for c in network.cuts], dtype=float
         ).reshape(len(network.cuts), len(FIGURES))
         worst = Worst.of(network)
-        units = _Units.of(network)
+        units = Units.of(network)
         for component in components(network):
             # The nodes where current enters, of those on the piece; the DC
             # states that let current into it, and its regions, by their
@@ -327,7 +327,7 @@ def measure_entering(
 
 
 @dataclass(frozen=True)
-class _Units:
+class Units:
     """What turns the currents through a net's cross-sections and cuts into
     what they are held to their limits by: mA per um of a cross-section's
     length, and mA per cut."""
@@ -336,10 +336,10 @@ class _Units:
     per_cut: npt.NDArray[np.float64]
 
     @staticmethod
-    def of(network: Network) -> _Units:
+    def of(network: Network) -> Units:
         lengths = np.array([s.length_nm for s in network.sections], dtype=float)
         cuts = np.array([cut.cuts for cut in network.cuts], dtype=float)
-        return _Units(1e6 / lengths, 1e3 / np.maximum(cuts, 1))
+        return Units(1e6 / lengths, 1e3 / np.maximum(cuts, 1))
 
     def scaled(
         self, sections: npt.NDArray[np.float64], cuts: npt.NDArray[np.float64]

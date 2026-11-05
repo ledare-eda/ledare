@@ -132,13 +132,13 @@ rules {
   parts {
     intent { answer: "All" }
     technique {
-      answer: "Has: poly carries a gate\'s charging current alone, in the rows\' heads; the poly resistor\'s current is HRES.11\'s (`resistor_currents`)"
+      answer: "Has: poly is the rows\' heads, which carry a gate\'s current, and, where a head is contacted at two places, a share of its net\'s DC current beside the metal, 0.13 µA at most in the blocks; the poly resistor\'s current is HRES.11\'s (`resistor_currents`), and its heads\' is this rule\'s"
     }
-    check { answer: "G2" later_steps: "G2" }
-    outcome {
-      answer: "Has: the electromigration check\'s pool simulates each device\'s currents, which G2 would read"
-      later_steps: "G2"
+    check {
+      answer: "Has: `poly_currents`, each run of poly\'s current per um of its width at the DC states, poly meshed in each net\'s network. A transient\'s: No, the manual doesn\'t say whether its figure is an average, an RMS or a peak (decisions/verification.md, \"The poly checks\")"
+      refs { check: "poly_currents" }
     }
+    outcome { answer: "Has: the pool\'s DC currents" }
   }
   source_quote: "Maximum Poly2 current density"
 }
@@ -1229,15 +1229,14 @@ rules {
   words: "\"In applications where DC voltage drops are critical, avoid using narrow poly2 or diffusion lines\""
   parts {
     intent {
-      answer: "Has in part: the symmetry test\'s drops, where a group asks for them. Elsewhere: G2, whose check holds every run of poly that carries a DC current, with no statement"
-      later_steps: "G2"
+      answer: "All: `narrow_poly` holds every run of poly whose DC drop is 1 mV or more, Ledare\'s rough estimate of a critical one, with no statement; the symmetry test\'s drops besides, where a group asks for them"
     }
     technique {
-      answer: "Has: a device\'s diffusion is its fingers\'; poly carries no wiring but a gate\'s head"
+      answer: "Has: a device\'s diffusion is its fingers\'; poly carries no wiring but a gate\'s head, which carries a share of its net\'s DC current beside the metal where it is contacted at two places, and a poly resistor\'s heads"
     }
     check {
-      answer: "G2: each poly run\'s current, from G2\'s network, where its width is below a figure of Ledare\'s; diffusion carries its finger\'s current alone"
-      later_steps: "G2"
+      answer: "Has: `narrow_poly`, each run of poly whose DC drop between its ends is 1 mV or more (`estimated_narrow_poly_drop`), poly meshed in each net\'s network, by its narrowest width against Ledare\'s rough estimate, twice PL.1\'s least, after MP.9\'s \"2 or 3X\" (`estimated_narrow_poly`); diffusion carries its finger\'s current alone"
+      refs { check: "narrow_poly" }
     }
     outcome {
       answer: "Has in part: the extraction\'s resistances at the nominal sheet resistance. The local increase that it warns of: No, nothing read gives a model of it"
@@ -2835,7 +2834,7 @@ rules {
   ledger_case {
     key: "16_Poly2_42.csv:15:PL.10"
     name: "operating_data"
-    not_yet: "G2"
+    has_check: "poly_currents"
   }
 }
 rules {
@@ -10493,7 +10492,7 @@ rules {
   ledger_case {
     key: "70_not_coded_rules_187.csv:9:PL.10"
     name: "operating_data"
-    not_yet: "G2"
+    has_check: "poly_currents"
   }
 }
 rules {
@@ -11187,7 +11186,7 @@ rules {
   ledger_case {
     key: "drm_05_3.rst:12:prose"
     name: "unchecked_geometry"
-    not_yet: "G2"
+    has_check: "narrow_poly"
   }
 }
 rules {
@@ -14269,15 +14268,14 @@ rules {
   words: "(4) Narrow polysilicon and diffusion lines are particularly susceptible to localized increases in sheet resistance in a salicide process. In applications where DC voltage drops are critical, avoid using narrow poly2 or diffusion lines."
   parts {
     intent {
-      answer: "Has in part: the symmetry test\'s drops, where a group asks for them. Elsewhere: G2, whose check holds every run of poly that carries a DC current, with no statement"
-      later_steps: "G2"
+      answer: "All: `narrow_poly` holds every run of poly whose DC drop is 1 mV or more, Ledare\'s rough estimate of a critical one, with no statement; the symmetry test\'s drops besides, where a group asks for them"
     }
     technique {
-      answer: "Has: a device\'s diffusion is its fingers\'; poly carries no wiring but a gate\'s head"
+      answer: "Has: a device\'s diffusion is its fingers\'; poly carries no wiring but a gate\'s head, which carries a share of its net\'s DC current beside the metal where it is contacted at two places, and a poly resistor\'s heads"
     }
     check {
-      answer: "G2: each poly run\'s current, from G2\'s network, where its width is below a figure of Ledare\'s; diffusion carries its finger\'s current alone"
-      later_steps: "G2"
+      answer: "Has: `narrow_poly`, each run of poly whose DC drop between its ends is 1 mV or more (`estimated_narrow_poly_drop`), poly meshed in each net\'s network, by its narrowest width against Ledare\'s rough estimate, twice PL.1\'s least, after MP.9\'s \"2 or 3X\" (`estimated_narrow_poly`); diffusion carries its finger\'s current alone"
+      refs { check: "narrow_poly" }
     }
     outcome {
       answer: "Has in part: the extraction\'s resistances at the nominal sheet resistance. The local increase that it warns of: No, nothing read gives a model of it"

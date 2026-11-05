@@ -715,7 +715,12 @@ class DescriptorTest(unittest.TestCase):
                     sorted(field.name for field, _ in answers.ListFields()),
                     sorted(
                         [hazard for hazard, _ in catalogue.hazards(answers)]
-                        + ["left_out", "matching", "package_guidelines"]
+                        + [
+                            "left_out",
+                            "matching",
+                            "package_guidelines",
+                            "poly_resistance",
+                        ]
                     ),
                 )
 
@@ -793,9 +798,10 @@ class DescriptorTest(unittest.TestCase):
 
     def test_every_hazard_is_answered_alike(self) -> None:
         """Each field of `Signoff` but `left_out`, what the checks leave out,
-        `matching`, the matching test's figures, and `package_guidelines`,
-        the package's guideline IDs that Ledare's checks judge, is a
-        hazard's message,
+        `matching`, the matching test's figures, `package_guidelines`, the
+        package's guideline IDs that Ledare's checks judge, and
+        `poly_resistance`, the poly checks' resistance, is a hazard's
+        message,
         so that a new hazard is answered as the others are, by the same
         field numbers: a oneof `answer` of the hazard's figures, if any, as
         `limits` (1), a deck's rules (2) and unchecked (3); and `guideline`
@@ -806,7 +812,7 @@ class DescriptorTest(unittest.TestCase):
         hazards = {name for name, _ in catalogue.hazards(signoff_pb2.Signoff())}
         self.assertEqual(
             {field.name for field in signoff.fields} - hazards,
-            {"left_out", "matching", "package_guidelines"},
+            {"left_out", "matching", "package_guidelines", "poly_resistance"},
         )
         for field in signoff.fields:
             if field.name not in hazards:
@@ -1001,6 +1007,42 @@ class DescriptorTest(unittest.TestCase):
                         self.assertLess(
                             figure.at_most_ma_per_um, most[figure.device_class]
                         )
+
+    def test_poly_figures(self) -> None:
+        """Every PDK gives each poly check its own figure, `poly_currents`'
+        most current per um and `narrow_poly`'s least width as a multiple of
+        poly's least and its drop figure, or a reason; or answers the
+        hazard unchecked. `narrow_poly`'s figures are a guideline's. Every
+        PDK gives poly's resistance per square, each corner's above 0 and
+        the typical between the others."""
+        own = {
+            "poly_currents": ("at_most_ma_per_um",),
+            "narrow_poly": ("least_width_multiple", "drop_mv"),
+        }
+        for name in _PDKS:
+            answers = signoff_lib.load(pdk_lib.load(name))
+            with self.subTest(pdk=name, figure="poly_resistance"):
+                resistance = answers.poly_resistance
+                self.assertEqual(resistance.layer, "poly")
+                self.assertGreater(resistance.low_ohms, 0)
+                self.assertLessEqual(resistance.low_ohms, resistance.typical_ohms)
+                self.assertLessEqual(resistance.typical_ohms, resistance.high_ohms)
+            for hazard, fields in own.items():
+                answer = getattr(answers, hazard)
+                with self.subTest(pdk=name, hazard=hazard):
+                    self.assertIn(answer.WhichOneof("answer"), ("limits", "unchecked"))
+                    if answer.WhichOneof("answer") != "limits":
+                        continue
+                    held = [answer.limits.figure, answer.limits.drop][: len(fields)]
+                    for figure, field in zip(held, fields):
+                        self.assertIn(figure.WhichOneof("figure"), (field, "unchecked"))
+                        if figure.WhichOneof("figure") == "unchecked":
+                            self.assertTrue(figure.unchecked.reason)
+                        else:
+                            self.assertGreater(getattr(figure, field), 0)
+                    if len(fields) == 1:
+                        self.assertFalse(answer.limits.HasField("drop"))
+                    self.assertEqual(answer.guideline, hazard == "narrow_poly")
 
     def _resistor_current_figures(
         self, pdk: pdk_lib.Pdk, answer: signoff_pb2.ResistorCurrents

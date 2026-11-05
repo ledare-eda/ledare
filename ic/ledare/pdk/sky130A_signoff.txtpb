@@ -69,6 +69,40 @@ preferred_resistor_currents {
     resistors { device_class: "poly_high" at_most_ma_per_um: 0.1 }
   }
 }
+# SkyWater publishes no current limit for poly: its rules' one line on
+# electromigration, periphery rule x.4, "Electrical DR cover layout
+# guidelines for electromigration", is one that DRC doesn't check (NC),
+# with no value (docs/rules/periphery/p018-x_dotdash.csv), and its standard
+# cells' tech LEF, which the descriptor's metals' and cuts' limits are, has
+# no poly layer (sky130_fd_sc_hd__nom.tlef). Nor do its rules state a
+# guideline on narrow poly whose DC drop is critical, as GF180MCU's 5.3
+# item 4 does. Ledare estimates both (sky130A_estimates.txtpb).
+poly_currents {
+  unchecked {
+    reason: "SkyWater publishes no current limit for poly: periphery rule x.4 "
+            "leaves electromigration to electrical design rules that it doesn't "
+            "publish, and its standard cells' tech LEF, the source of its metals' "
+            "limits, has no poly layer"
+  }
+}
+narrow_poly {
+  unchecked {
+    reason: "SkyWater's published rules state no guideline on narrow poly whose "
+            "DC drop is critical"
+  }
+}
+# Poly's resistance per square, at which the poly checks mesh poly (no
+# hazard): the Magic tech file's (sky130A/libs.tech/magic/sky130A.tech,
+# extract style ngspice, `allpolynonres`, all poly but the resistors'), as
+# the descriptor's electromigration resistances are, 48.2 ohms in its
+# default variant, 55.8 in (hrhc) and (hrlc), and 42.2 in (lrhc) and
+# (lrlc).
+poly_resistance {
+  layer: "poly"
+  typical_ohms: 48.2
+  high_ohms: 55.8
+  low_ohms: 42.2
+}
 # The periphery rules' note on the high-voltage n-wells (table 66,
 # hvnwell; periphery.csv, lines 1240 to 1246), which no deck codes: "All
 # nwell connected to voltages greater than 1.8V must be enclosed by hvi".

@@ -103,8 +103,9 @@ rules {
     intent { answer: "All" }
     technique { answer: "Has: `width` and via arrays" }
     check {
-      answer: "Has: `electromigration`, the standard cells\' tech LEF\'s limits at 90 °C, SkyWater giving none (sky130A.txtpb), and Ledare\'s estimates above 90 °C and of licon (estimates.md\'s step 5, !345)"
+      answer: "Has: `electromigration`, the standard cells\' tech LEF\'s limits at 90 °C, SkyWater giving none (sky130A.txtpb), and Ledare\'s estimates above 90 °C and of licon (estimates.md\'s step 5, !345); poly\'s: `poly_currents`, against Ledare\'s rough estimate from GF180MCU\'s PL.10, 1 mA per µm (`estimated_poly_currents`)"
       refs { check: "electromigration" }
+      refs { check: "poly_currents" }
     }
     outcome { answer: "Has: the pool\'s currents" }
   }
