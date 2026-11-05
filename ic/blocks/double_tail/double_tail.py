@@ -163,7 +163,7 @@ _DUMMY_SWITCHES = """
     ports=[
         inp("inp"),
         inp("inn"),
-        clock("clk"),
+        clock("clk", complement="clkb"),
         clock("clkb", complement="clk"),
         out("outp"),
         out("outn"),

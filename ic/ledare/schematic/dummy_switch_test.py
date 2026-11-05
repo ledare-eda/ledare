@@ -32,13 +32,14 @@ from ic.ledare.schematic.schematic import (
 HALF = Fraction(1, 2)
 
 
-def _ports(clkb: str = "clk") -> list[PortSpec]:
-    """The switch's ports: clkb states `clkb` as its complement."""
+def _ports(clk: str = "clkb", clkb: str = "clk") -> list[PortSpec]:
+    """The switch's ports: clk states `clk` as its complement, and clkb
+    `clkb`, by default each the other."""
     return [
         inout("a"),
         inout("y"),
         inout("g"),
-        clock("clk"),
+        clock("clk", complement=clk),
         clock("clkb", complement=clkb),
         ground("vss"),
     ]
@@ -105,20 +106,48 @@ class DummySwitchTest(unittest.TestCase):
         self.assertNotEqual(netlist.build("switch", _ports()).name, block.name)
 
     def test_a_clock_states_its_complement_on_its_port(self) -> None:
-        # Either port may state it, or both, each naming the other.
-        for clk, clkb in (("", "clk"), ("clkb", ""), ("clkb", "clk")):
-            stated = [
-                inout("a"),
-                inout("y"),
-                inout("g"),
-                clock("clk", complement=clk),
-                clock("clkb", complement=clkb),
-                ground("vss"),
-            ]
-            with self.subTest(clk=clk, clkb=clkb):
-                ports = {p.name: p for p in self.build(ports=stated).module.ports}
-                self.assertEqual(ports["clk"].complement, clk)
-                self.assertEqual(ports["clkb"].complement, clkb)
+        # Both ports state it, each naming the other.
+        ports = {p.name: p for p in self.build().module.ports}
+        self.assertEqual(ports["clk"].complement, "clkb")
+        self.assertEqual(ports["clkb"].complement, "clk")
+
+    def test_a_complement_stated_on_one_port_fails_to_build(self) -> None:
+        # clkb's alone, as `clock("clk"), clock("clkb", complement="clk")`
+        # stated it, or clk's alone.
+        for clk, clkb, problem in (
+            (
+                "",
+                "clk",
+                "port clkb states clk as its complement, but clk states none: "
+                'state it on both ports, each naming the other (clock("clk", '
+                'complement="clkb"))',
+            ),
+            (
+                "clkb",
+                "",
+                "port clk states clkb as its complement, but clkb states none: "
+                'state it on both ports, each naming the other (clock("clkb", '
+                'complement="clk"))',
+            ),
+        ):
+            with (
+                self.subTest(clk=clk, clkb=clkb),
+                self.assertRaisesRegex(CircuitError, re.escape(problem)),
+            ):
+                self.build(ports=_ports(clk=clk, clkb=clkb))
+
+    def test_a_complement_that_names_another_port_fails_to_build(self) -> None:
+        # g, a third clock port, names clk, which names clkb.
+        ports = [clock("g", complement="clk") if p.name == "g" else p for p in _ports()]
+        with self.assertRaisesRegex(
+            CircuitError,
+            re.escape(
+                "port g states clk as its complement, but clk states clkb as its "
+                "own; a clock has one complement, stated on both ports, each "
+                "naming the other"
+            ),
+        ):
+            self.build(ports=ports)
 
     def test_a_dummy_switch_wider_than_its_switch(self) -> None:
         # Twice as wide, as a dummy that takes other devices' charge too.
@@ -142,7 +171,7 @@ class DummySwitchTest(unittest.TestCase):
                 "clkb, the complement of the switch's clock, clk",
             ),
             (
-                lambda: self.build(ports=_ports("nope")),
+                lambda: self.build(ports=_ports(clkb="nope")),
                 "port clkb states nope as its complement, which is no port of the "
                 "module",
             ),

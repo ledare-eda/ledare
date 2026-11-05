@@ -50,16 +50,11 @@ def classified_nets(
 
 
 def complements(module: circuit_pb2.Module) -> dict[str, str]:
-    """Each clock port of `module` whose complement its ports state, either
-    port or both (`Port.complement`), with that complement: both ways, so
-    that clk's is clkb where clkb names clk. Validation refuses ports that
-    state more (circuit/validate.py)."""
-    found: dict[str, str] = {}
-    for port in module.ports:
-        if port.complement:
-            found[port.name] = port.complement
-            found.setdefault(port.complement, port.name)
-    return found
+    """Each clock port of `module` that states its complement
+    (`Port.complement`), with that complement. Both ports of a pair state
+    it, each naming the other, which validation holds
+    (circuit/validate.py), so that clk's is clkb and clkb's clk."""
+    return {port.name: port.complement for port in module.ports if port.complement}
 
 
 def ratio(value: circuit_pb2.DummySwitch) -> str:

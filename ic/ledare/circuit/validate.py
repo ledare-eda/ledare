@@ -281,8 +281,9 @@ def _check_dummy_switch(
         )
     elif switch.g not in complements:
         problems.append(
-            f"{where}: the switch's clock, {switch.g}, has no complement: a clock "
-            "port states it (clock(..., complement=...))"
+            f"{where}: the switch's clock, {switch.g}, states no complement: "
+            "state it on both ports, each naming the other "
+            f'(clock("{switch.g}", complement=...))'
         )
     elif dummy.g != complements[switch.g]:
         problems.append(
@@ -303,20 +304,16 @@ def _check_dummy_switch(
 def _check_complements(module: circuit_pb2.Module, problems: list[str]) -> None:
     """The problems of the complements that `module`'s ports state
     (`Port.complement`): of a port that isn't a clock port, a port of its
-    own, another that isn't a clock port or no port of the module, one
-    that states another complement, and one that two ports state, so that
-    each clock has one complement, whichever port states it."""
+    own, another that isn't a clock port or no port of the module, and one
+    that doesn't name the port back, stating none or another. So a
+    complement is stated on both ports, each naming the other, which gives
+    a circuit one spelling, and a clock has one complement. A port that
+    several name and that names none has one message, naming them all; a
+    port whose complement states one that is itself refused has none, so
+    that each message points at a statement to fix."""
     ports = {p.name: p for p in module.ports}
-    naming: dict[str, list[str]] = {}
-    for port in module.ports:
-        if port.complement:
-            naming.setdefault(port.complement, []).append(port.name)
-    for name, by in sorted(naming.items()):
-        if len(by) > 1:
-            problems.append(
-                f"{module.name}: ports {' and '.join(sorted(by))} both state "
-                f"{name} as their complement; a clock has one complement"
-            )
+    # The ports that name each port that states no complement, by its name.
+    unanswered: dict[str, list[str]] = {}
     for port in module.ports:
         if not port.complement:
             continue
@@ -333,9 +330,29 @@ def _check_complements(module: circuit_pb2.Module, problems: list[str]) -> None:
             problems.append(f"{where}, which is no port of the module")
         elif other.role != circuit_pb2.Port.CLOCK:
             problems.append(f"{where}, which is no clock port")
-        elif other.complement and other.complement != port.name:
+        elif not other.complement:
+            unanswered.setdefault(other.name, []).append(port.name)
+        elif other.complement != port.name:
+            named = ports.get(other.complement)
+            if named is None or named is other or named.role != circuit_pb2.Port.CLOCK:
+                continue  # other's own statement is refused
             problems.append(
-                f"{where}, but {other.name} states {other.complement} as its own"
+                f"{where}, but {other.name} states {other.complement} as its own; "
+                "a clock has one complement, stated on both ports, each naming the "
+                "other"
+            )
+    for name, by in unanswered.items():
+        if len(by) == 1:
+            problems.append(
+                f"{module.name}: port {by[0]} states {name} as its complement, but "
+                f"{name} states none: state it on both ports, each naming the other "
+                f'(clock("{name}", complement="{by[0]}"))'
+            )
+        else:
+            problems.append(
+                f"{module.name}: ports {', '.join(by[:-1])} and {by[-1]} state "
+                f"{name} as their complement, but {name} states none; a clock has "
+                "one complement, stated on both ports, each naming the other"
             )
 
 

@@ -214,7 +214,12 @@ from ic.ledare import units
 from ic.ledare.schematic.intents import DummySwitch, dummy_switch_size
 from ic.ledare.schematic.schematic import clock
 
-ports = [..., clock("clk"), clock("clkb", complement="clk"), ...]
+ports = [
+    ...,
+    clock("clk", complement="clkb"),
+    clock("clkb", complement="clk"),
+    ...,
+]
 
 def intents(p: Params) -> list[Intent]:
     found = [...]
@@ -249,8 +254,10 @@ def block(p: Params, pdk: Pdk) -> dict[str, Part]:
   which the drawing (a function of the parameters, as `drawing=` takes
   one), the intents and the layout's rows read, so that a sweep compares
   the block with and without it, and at other ratios.
-- **The clock** of the switch is a clock port that states its complement,
-  or whose complement states it: `clock("clkb", complement="clk")`.
+- **The clock** of the switch is a clock port whose complement both
+  ports state, each naming the other, as above. Validation refuses a
+  complement that one port states alone, and one that names a third port
+  as its own.
 
 Validation refuses a dummy of another polarity, cell, length or bulk
 than its switch, a node that isn't the switch's drain or source, a dummy
