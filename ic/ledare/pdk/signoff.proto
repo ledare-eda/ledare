@@ -103,6 +103,10 @@ message Signoff {
   // random defects cost yield (GF180MCU's 5.3 item 5: "avoid using large
   // gate oxide areas as decoupling capacitors").
   MosCapacitorArea mos_capacitor_area = 25;
+  // The gates that a net which the block states speed-critical drives
+  // (GF180MCU's 14.1.4.1 c: "In the event of high fanout (>10),
+  // speed-critical circuits should preferably be partitioned").
+  SpeedCriticalFanout speed_critical_fanout = 27;
 
   // What the PDKs don't publish enough to check (proposals/done/signoff.md,
   // "What the PDKs don't publish enough to check") and no other check covers,
@@ -468,6 +472,30 @@ message MosCapacitorArea {
 message MosCapacitorAreaLimit {
   // Above 0: 10000.
   double at_most_um2 = 1;
+}
+
+// How many devices' gates a net that a block states speed-critical may
+// drive, each device once, however many its fingers or its multiplier, as
+// a logic gate's input counts once, its own and its placed blocks', which
+// Ledare's check reads from the circuit
+// (ic/ledare/layout/signoff/speed_critical_fanout.py). Only that check and
+// the tests read it, in the PDK's sign-off file or an estimate.
+message SpeedCriticalFanout {
+  oneof answer {
+    FanoutLimit limits = 1;
+    DeckRules deck = 2;
+    Unchecked unchecked = 3;
+  }
+  // As `TapDistance`'s: GF180MCU's 14.1.4.1 c is a guideline.
+  bool guideline = 4;
+  // Where `limits` come from; required with them.
+  string source = 5;
+}
+
+// The most devices whose gates a speed-critical net drives.
+message FanoutLimit {
+  // Above 0: GF180MCU's 10, its "high fanout (>10)".
+  int32 at_most = 1;
 }
 
 // What the resistor current check holds a resistor's current per um of its

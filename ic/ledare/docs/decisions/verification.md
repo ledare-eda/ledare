@@ -6,7 +6,7 @@ guideline), poly (with its guideline) and high-voltage wells' checks,
 floating conductors, the report of the checks of what sign-off checks,
 the sign-off table, the tap distance, the well bias, the device sizes,
 the tap contacts, the contact coverage, the redundant cuts, the matched
-cuts and the MOS capacitors' gate area.
+cuts, the MOS capacitors' gate area and the speed-critical fanout.
 
 Its sections are by topic: a change reads the one for it, and any entry
 elsewhere whose title governs it (AGENTS.md, "Before changing Ledare").
@@ -4756,6 +4756,83 @@ bias's rules, a rail's decoupling capacitor alone: a capacitor between
 two other nets would pass); the schematic's devices alone (a row's
 dummies on a signal net are capacitors that no netlist has); thin oxide
 alone (no source gives a thick gate a lower defect density).
+
+## The speed-critical fanout
+
+**Each net that a block states speed-critical (`SpeedCritical`) is held
+to the PDK's figure of the devices whose gates it may drive, each device
+once, its placed blocks' through their ports: GF180MCU's 14.1.4.1 c's 10
+on gf180mcuD, and Ledare's estimate of it on sky130A; a guideline, whose
+shortfall a block declines, or whose estimate it declines or replaces,
+with why, and where it states no net, a line rated OK.** GF180MCU's
+14.1.4.1 c reads: "In the event of high fanout (>10), speed-critical
+circuits should preferably be partitioned so that each driver has
+smaller number of fanouts", among its guidelines on hot carriers
+(proposals/pdk_rules.md, G12). ic/ledare/layout/signoff/
+speed_critical_fanout.py, in the sign-off checks' action:
+- The nets are the block's statement (schematics.md, "A block states
+  its speed-critical nets, ..."): which edges its use needs fast is the
+  block's to say, as which of its devices match is, and no rule of
+  Ledare's could tell it from the circuit.
+- A net's fanout is the devices whose gates are on it, a MOSFET of
+  several fingers, or a multiplier, counting once, as a logic gate's
+  input counts once however its transistors are drawn: the guideline's
+  "fanouts" are the inputs that a driver drives. A device whose source or
+  drain alone is on the net, a resistor or a capacitor, is none.
+- It counts through the hierarchy: a placed block whose port is on the
+  net adds the devices whose gates are on the port's net within it, at
+  every level, so that a net that drives its children's inputs counts
+  them, as the driver sees them. A placed block's own statement is held
+  within it, named by its path, `X1/clk`, as its own check holds it: a
+  child's intents stay its own (schematics.md, "Coupling
+  classifications use the typed intents API ..."), so a parent that
+  drives the same net harder states its own net. It reads the circuit,
+  as the well bias and the MOS capacitors do, and takes a module of
+  SPICE text for its error.
+- Its figure is the PDK's, read from its sign-off file
+  (`SpeedCriticalFanout.limits.at_most`), 10, GF180MCU's "(>10)": 10
+  meets it and 11 falls short. SkyWater gives no guideline on fanout nor
+  on hot carriers, so sky130A answers it unchecked and Ledare's rough
+  estimate holds it there, GF180MCU's figure, another PDK's rule
+  (`estimated_speed_critical_fanout`), as sky130A's tap contacts are held
+  by LU.7 and its narrow poly by GF180MCU's 5.3 item 4.
+- An item is a stated net, with `at_most`, the worst ratio to the figure
+  that the block accepts, in `guideline_declines`, as the check's basis
+  is a guideline, which no foundry rejects: a trade-off of a finished
+  block. Every stated net is a finding, within the figure or not, so
+  that the table's line gives the worst ratio.
+- A block that states no net has no stated net to check: no finding,
+  its line OK, "No net stated speed-critical", as a block without a
+  matched group has the matching test's, and nothing for a decline of
+  the estimate to rest on; it takes no opt-out. An undeclared clock that
+  drives twelve gates reads OK so: the check holds what the block
+  states, as the matching test holds the groups that it states, and the
+  line's words say that nothing was stated, so a reader sees the
+  difference from a net within the figure.
+- It counts the gates on the stated net itself, not through a resistor
+  or a conducting channel: a net that a resistor or a pass device
+  carries on to other gates is another net, which needs a statement of
+  its own.
+
+*Rejected:* every clock port speed-critical by its role, as clock ports
+are aggressors (a block's clock may be slow, and a rule would decide for
+a block what only its use knows); each finger, or each copy, a fanout
+(the guideline counts a driver's fanouts, and a logic gate's input is
+one however wide); a parent's net counting its child's statement (a
+child's intents stay its own, and the child's own check holds it);
+"not possible", as the guideline asks for a judgement (the block's
+statement is that judgement: proposals/pdk_rules.md, "Where a PDK gives
+no figure"); sky130A unchecked, Unlisted, with no estimate (a block that
+states a net would go unheld on one PDK, where GF180MCU's figure gives a
+basis, as estimates.md's "Every gap with any basis gets an estimate"
+has it); a block without a statement Unchecked (it would rate every
+block that states no net as missing coverage, which changes the
+contract that the matching test and the other checks of a block's
+statements follow, each holding what is stated and rating a block that
+states nothing OK); Not OK (the user ruled it out for what isn't checked:
+"unchecked should not result in a 'Not OK' rating"); counting through
+resistors and channels (where a net ends would be a judgement of the
+check's, where the statement names the net whose driver is loaded).
 
 ## Deferred
 

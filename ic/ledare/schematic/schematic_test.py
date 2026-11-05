@@ -24,6 +24,7 @@ from ic.ledare.schematic.intents import (
     Proximity,
     SameWell,
     Sensitive,
+    SpeedCritical,
     Symmetric,
     UnitDevices,
     WiringDropMatch,
@@ -1098,6 +1099,44 @@ class IntentsTest(unittest.TestCase):
                 netlist.add_intents(kind("vdd"))
                 netlist.net("vdd")
                 netlist.build("parent", [*_PAIR_PORTS, supply("vdd")])
+
+    def test_speed_critical_nets_are_circuit_content(self) -> None:
+        """A statement of a speed-critical net names the module, as other
+        intents do, whatever its order or repeats, survives a proto round
+        trip, and is inspectable; no port's role implies one."""
+        a = self.build(SpeedCritical("i1"), SpeedCritical("o1"))
+        b = self.build(SpeedCritical("o1"), SpeedCritical("i1"), SpeedCritical("i1"))
+        self.assertEqual(a.package, b.package)
+        self.assertNotEqual(a.name, self.build().name)
+        self.assertEqual(a.speed_critical, {"i1", "o1"})
+        self.assertIn(
+            "speed: i1: speed-critical (from SpeedCritical)", a.describe_intents()
+        )
+        restored = Block(circuit_pb2.Package.FromString(a.package.SerializeToString()))
+        self.assertEqual(restored.speed_critical, a.speed_critical)
+        netlist = Netlist()
+        netlist.net("clk")
+        self.assertEqual(netlist.build("roles", [clock("clk")]).speed_critical, set())
+
+    def test_a_speed_critical_net_is_a_signal_net_of_the_module(self) -> None:
+        """A stated net that the module doesn't have is an error, as is a
+        supply or a ground, whose edges no use needs fast."""
+        for intent, message in (
+            (SpeedCritical("typo"), "speed_critical refers to unknown net 'typo'"),
+            (SpeedCritical("vss"), "speed_critical net 'vss' is a supply or ground"),
+        ):
+            with (
+                self.subTest(intent=intent),
+                self.assertRaisesRegex(CircuitError, message),
+            ):
+                self.build(intent)
+        netlist = _diff_pair(self.pdk)
+        netlist.net("vdd")
+        netlist.add_intents(SpeedCritical("vdd"))
+        with self.assertRaisesRegex(
+            CircuitError, "speed_critical net 'vdd' is a supply or ground"
+        ):
+            netlist.build("pair", [*_PAIR_PORTS, supply("vdd")])
 
     def test_override_preserves_geometry_and_replaces_electrical(self) -> None:
         full = self.build(*precise_match(("M1", "M2")))

@@ -180,6 +180,7 @@ def _reports() -> table.Reports:
                 "matched_cuts",
                 "device_sizes",
                 "mos_capacitor_area",
+                "speed_critical_fanout",
             ],
         ),
         matching=verification_pb2.MatchingReport(
@@ -365,12 +366,14 @@ def _estimated_reports() -> table.Reports:
             "matched_cuts",
             "device_sizes",
             "mos_capacitor_area",
+            "speed_critical_fanout",
         ]
     )
     signoff.estimated.extend(
         _words("estimated_well_bias", 4)
         + _words("estimated_tap_contacts", 2)
         + _words("estimated_mos_capacitor_area", 0)
+        + _words("estimated_speed_critical_fanout", 0)
     )
     voltages = reports.voltages
     assert voltages is not None
@@ -627,6 +630,61 @@ class LinesTest(unittest.TestCase):
         )
         self.assertEqual(short.status, table.NOT_OK)
         self.assertIn("Worst 1.1 of 10000 µm², `MOS capacitors`", short.result)
+
+    def test_the_speed_critical_fanout_line_names_each_stated_net(self) -> None:
+        """The speed-critical fanout's line, by its title: where the block
+        states no net speed-critical, it has no stated net to check, OK,
+        which it says, as a block without a matched group leaves the
+        matching test nothing; a stated net within the figure is OK too, by its ratio; and
+        one over it is Not OK, failing where the block doesn't decline it
+        and, declined (`guideline_declines`, which reaches the table as its
+        `--known` lines), with the block's reason, in the Guidelines part."""
+        answer = table.answers_of(pdk_lib.load("gf180mcuD")).speed_critical_fanout
+        found = report_pb2.SignoffReport(
+            cell="toy", pdk="gf180mcuD", checked=["speed_critical_fanout"]
+        )
+        listed = table.Listed((), (), _UNFINISHING)
+        none = table.signoff_line("speed_critical_fanout", answer, found, listed)
+        self.assertEqual(
+            (none.check, none.result, none.status),
+            ("Speed-critical fanout", "No net stated speed-critical", table.OK),
+        )
+        self.assertIn("GF180MCU design manual, 14.1.4.1 c", none.by)
+
+        def stated(count: int) -> report_pb2.SignoffReport:
+            report = report_pb2.SignoffReport()
+            report.CopyFrom(found)
+            report.findings.add(
+                hazard="speed_critical_fanout",
+                item="clk",
+                value=count,
+                limit=10,
+                ratio=count / 10,
+                unit="devices",
+                guideline=True,
+            )
+            return report
+
+        within = table.signoff_line("speed_critical_fanout", answer, stated(5), listed)
+        self.assertEqual(
+            (within.result, within.status),
+            ("Worst 0.50 of 10 devices, `clk`", table.OK),
+        )
+        unlisted = table.signoff_line(
+            "speed_critical_fanout", answer, stated(11), listed
+        )
+        self.assertEqual(unlisted.status, table.NOT_OK)
+        self.assertIn("clk: 11.000 devices, 1.10 of 10 devices", unlisted.result)
+        known = ("speed_critical_fanout|clk|1.1|a test's decline",)
+        declined = table.signoff_line(
+            "speed_critical_fanout",
+            answer,
+            stated(11),
+            table.Listed(known, (), _UNFINISHING),
+        )
+        self.assertEqual(declined.status, table.NOT_OK)
+        self.assertIn("Worst 1.1 of 10 devices, `clk`", declined.result)
+        self.assertIn("a test's decline", declined.result)
 
     def test_stated_single_cuts_are_accepted_shortfalls(self) -> None:
         """A single cut on a net that the block states keeps single cuts is
@@ -1987,7 +2045,7 @@ class EstimatesTest(unittest.TestCase):
         )
         self.assertEqual(
             table.heading("sky130A", list(found.values())),
-            "## sky130A: 20 OK (4 against Ledare's estimates)",
+            "## sky130A: 21 OK (4 against Ledare's estimates)",
         )
 
     def test_a_declined_estimate_leaves_its_line_unchecked(self) -> None:
@@ -2013,6 +2071,55 @@ class EstimatesTest(unittest.TestCase):
             "`V_GB` unchecked: Ledare's rough estimate declined, as its BUILD.bazel "
             "lists: a test's",
             found["Voltages"].result,
+        )
+
+    def test_the_speed_critical_fanout_against_ledare_s_estimate(self) -> None:
+        """sky130A's speed-critical fanout, a guideline of GF180MCU's that
+        SkyWater has none of, against Ledare's estimate: a block that states
+        no net has nothing at risk, OK, its line no line against the
+        estimate; one that states a net is rated against it, and, declining
+        it, Unchecked, with the block's reason."""
+        found = self._lines()
+        line = found["Speed-critical fanout"]
+        self.assertEqual(
+            (line.result, line.status, line.resting, line.basis),
+            ("No net stated speed-critical", table.OK, "", "guideline"),
+        )
+        self.assertTrue(line.by.startswith("Ledare's rough estimate, from"), line.by)
+        self.assertTrue(line.by.endswith("; for reliability"), line.by)
+        reports = _estimated_reports()
+        signoff = reports.signoff
+        assert signoff is not None
+        signoff.findings.add(
+            hazard="speed_critical_fanout",
+            item="clk",
+            value=5,
+            limit=10,
+            ratio=0.5,
+            unit="devices",
+            guideline=True,
+            estimate="estimated_speed_critical_fanout",
+        )
+        (words,) = [e for e in signoff.estimated if e.hazard == "speed_critical_fanout"]
+        words.held = 1
+        line = self._lines(reports=reports)["Speed-critical fanout"]
+        self.assertEqual(
+            (line.result, line.status, line.resting),
+            (
+                "Worst 0.50 of 10 devices, `clk`",
+                table.OK,
+                "against Ledare's rough estimate",
+            ),
+        )
+        line = self._lines(
+            declined=("estimated_speed_critical_fanout|a test's",), reports=reports
+        )["Speed-critical fanout"]
+        self.assertEqual(
+            (line.result, line.status),
+            (
+                "Ledare's rough estimate declined, as its BUILD.bazel lists: a test's",
+                table.UNCHECKED,
+            ),
         )
 
     def test_an_overridden_estimate_is_the_blocks_own_figure(self) -> None:

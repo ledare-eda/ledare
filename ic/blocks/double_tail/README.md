@@ -1006,3 +1006,12 @@ with what checked it and what came of it, is in its sign-off table, which
 the authored construction's by `double_tail_authored_signoff_table`
 ([Rendering the
 tables](../../ledare/docs/writing_a_block.md#rendering-the-tables)).
+
+Its clocks are speed-critical (`SpeedCritical` in `double_tail.py`): the
+spec times its decisions from `clk`'s rising edge, and it "needs two
+clock phases, whose timing it depends on" (above). The speed-critical
+fanout's line holds the devices whose gates each drives to GF180MCU's
+14.1.4.1 c, at most 10, and on sky130A to Ledare's estimate of it, the
+same figure: `clk` drives 4, M0, the precharge switches M3 and M4 and
+the dummy switch MD11, and `clkb` 3, M11 and the dummy switches MD3 and
+MD4, on both PDKs and in both constructions.

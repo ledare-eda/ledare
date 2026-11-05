@@ -182,11 +182,17 @@ class ReportTest(unittest.TestCase):
         self.assertNotIn("tap_distance", [f.hazard for f in found.findings])
         # The tap contacts' estimate, which held nothing, as the check
         # couldn't measure the cell, so that what checked it names it; the
-        # well bias's held the three bodies, MX's too; and the MOS
-        # capacitors', which held none, as the inverter has none.
+        # well bias's held the three bodies, MX's too; the MOS capacitors',
+        # which held none, as the inverter has none; and the speed-critical
+        # fanout's, which held none, as the inverter states no net.
         self.assertEqual(
             [(e.hazard, e.held) for e in found.estimated],
-            [("well_bias", 3), ("tap_contacts", 0), ("mos_capacitor_area", 0)],
+            [
+                ("well_bias", 3),
+                ("tap_contacts", 0),
+                ("mos_capacitor_area", 0),
+                ("speed_critical_fanout", 0),
+            ],
         )
 
 

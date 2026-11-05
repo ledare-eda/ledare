@@ -1349,11 +1349,12 @@ def ledare_block(
       (`Pdk.signoff`) that Ledare's checks answer from the cells and the
       circuit that `name_<pdk>_layout` drew, the tap distance, the well
       bias, the tap contacts, the contact coverage, the redundant cuts, the
-      matched cuts and the MOS capacitors' gate area (see
-      ic/ledare/layout/signoff), but for the items that `known_violations`
-      lists for `tap_distance`, `well_bias`, `tap_contacts`,
-      `contact_coverage`, `redundant_cuts`, `matched_cuts` and
-      `mos_capacitor_area`. It reads
+      matched cuts, the MOS capacitors' gate area and the speed-critical
+      fanout (see ic/ledare/layout/signoff), but for the items that
+      `known_violations` and `guideline_declines` list for
+      `tap_distance`, `well_bias`, `tap_contacts`, `contact_coverage`,
+      `redundant_cuts`, `matched_cuts`, `mos_capacitor_area` and
+      `speed_critical_fanout`. It reads
       the SignoffReport of `name_<pdk>_signoff_report`, which Ledare's
       program (`//ic/ledare/layout/signoff:report`) writes, the same for
       every block, says which of those checks found nothing, and lists the
@@ -1580,12 +1581,16 @@ def ledare_block(
         the figure to the least enclosure; and `mos_capacitor_area`'s one
         item, "MOS capacitors", the block's MOSFETs wired as capacitors,
         whose gate area together exceeds the figure, with the worst ratio
-        to it. The
+        to it; and `speed_critical_fanout`'s a net that the block states
+        speed-critical, "clk", a placed block's by its path, "X1/clk",
+        that drives the gates of more devices than the figure, with the
+        worst ratio to it. The
         `name_<pdk>_symmetry` test reads `symmetry` and `drops`,
         `name_<pdk>_matching` `matching`, `name_<pdk>_drc` `drc` and
         `antenna`, `name_<pdk>_signoff` `tap_distance`, `well_bias`,
         `tap_contacts`, `contact_coverage`, `redundant_cuts`,
-        `matched_cuts` and `mos_capacitor_area`, and `name_<pdk>_postlayout`
+        `matched_cuts`, `mos_capacitor_area` and `speed_critical_fanout`,
+        and `name_<pdk>_postlayout`
         `postlayout`. A listed shortfall of
         `drc`, of a hazard that a deck answers, of `tap_distance` or of
         `postlayout`, which a foundry or the block's use rejects, marks the
@@ -3101,6 +3106,7 @@ _SIGNOFF_CHECKS = [
     "matched_cuts",
     "device_sizes",
     "mos_capacitor_area",
+    "speed_critical_fanout",
 ]
 
 def _estimates_taken(info, pdk, reader):

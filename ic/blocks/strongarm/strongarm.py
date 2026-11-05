@@ -33,6 +33,7 @@ from ic.ledare.schematic.intents import (
     Intent,
     ParasiticSymmetry,
     Sensitive,
+    SpeedCritical,
     Symmetric,
     dummy_switch_size,
     minimal_match,
@@ -81,6 +82,14 @@ _INTENTS = (
     # (README.md, "The clock and the outputs").
     Sensitive("outp"),
     Sensitive("outn"),
+    # The clocks, whose edges its use times: "It decides, from the clock's
+    # edge until its outputs are half the supply apart, ... within 500 ps
+    # on sky130A and 1.5 ns on gf180mcuD", and "Its decisions stay right
+    # with `clkb` as late as the requirements allow, half a hundredth of a
+    # period" (README.md, "Spec"). The sign-off checks hold the devices
+    # that each drives to GF180MCU's 14.1.4.1 c.
+    SpeedCritical("clk"),
+    SpeedCritical("clkb"),
 )
 
 # Each dummy switch, its switch and the node that both are on.

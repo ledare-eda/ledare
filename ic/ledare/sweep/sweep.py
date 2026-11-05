@@ -573,10 +573,10 @@ def _check_variant(
     if layout is None:
         return
     if sweep.schematic_only:
-        # What needs no layout: of the sign-off checks, the well bias and the
-        # device sizes and the MOS capacitors', and of those that read the
-        # pool, all but those that read the cells, which alone have the pool
-        # simulated.
+        # What needs no layout: of the sign-off checks, the well bias, the
+        # device sizes, the MOS capacitors' and the speed-critical fanout, and
+        # of those that read the pool, all but those that read the cells,
+        # which alone have the pool simulated.
         report.signoff.CopyFrom(circuit_signoff(schematic.package, pdk))
         if reading_pool(block, cells=False):
             with pool() as simulations:
@@ -815,9 +815,10 @@ def circuit_signoff(
 ) -> report_pb2.SignoffReport:
     """The sign-off report of the checks that read a variant's circuit,
     `package`, alone, the well bias (ic/ledare/layout/signoff/well_bias.py),
-    the device sizes (device_sizes.py there) and the MOS capacitors' gate
-    area (mos_capacitors.py there), as the sign-off checks' action measures
-    them, for a schematic_only sweep, which draws no layout; with every
+    the device sizes (device_sizes.py there), the MOS capacitors' gate area
+    (mos_capacitors.py there) and the speed-critical fanout
+    (speed_critical_fanout.py there), as the sign-off checks' action
+    measures them, for a schematic_only sweep, which draws no layout; with every
     hazard that the PDK answers as unchecked. What keeps it from measuring at all is an error of its own,
     not the variant's, as `signoff`'s is."""
     try:
@@ -837,6 +838,7 @@ def circuit_signoff(
         signoff_main.check_mos_capacitors(
             found, package, answers.mos_capacitor_area, held
         )
+        signoff_main.check_fanout(found, package, answers.speed_critical_fanout, held)
         signoff_main.record_estimated(found, filled, held)
     except Exception:  # noqa: BLE001 - reported, and the variant checked.
         return report_pb2.SignoffReport(

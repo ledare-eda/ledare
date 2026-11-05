@@ -677,6 +677,7 @@ _TITLES = {
     "high_voltage_wells": "High-voltage wells",
     "mos_capacitor_area": "MOS capacitors' gate area",
     "self_heating": "Self-heating",
+    "speed_critical_fanout": "Speed-critical fanout",
 }
 
 
@@ -1449,11 +1450,15 @@ def _given(
 
 
 # matched cuts' check finds the nearest item where none falls short, so it
-# has none where the cell has no matched device, and the MOS capacitors'
-# where the circuit has no MOSFET wired as a capacitor.
+# has none where the cell has no matched device, the MOS capacitors' where
+# the circuit has no MOSFET wired as a capacitor, and the speed-critical
+# fanout's where the block states no net speed-critical, which leaves it
+# no stated net to check, as a block without a matched group leaves the
+# matching test nothing, rated OK.
 _NONE_HELD = {
     "matched_cuts": "No matched devices",
     "mos_capacitor_area": "No MOSFET wired as a capacitor",
+    "speed_critical_fanout": "No net stated speed-critical",
 }
 
 
@@ -2311,6 +2316,7 @@ def lines(
         "redundant_cuts": "manufacturing yield and reliability",
         "matched_cuts": "matching variation and electrical performance",
         "mos_capacitor_area": "manufacturing yield",
+        "speed_critical_fanout": "reliability",
     }
     for hazard, answer in catalogue.hazards(answers):
         how = answer.WhichOneof("answer") if answer is not None else None

@@ -68,6 +68,7 @@ py_library(
         "mos_capacitors.py",
         "redundant_cuts.py",
         "report.py",
+        "speed_critical_fanout.py",
         "tap_contacts.py",
         "tap_distance.py",
         "well_bias.py",
@@ -796,6 +797,31 @@ py_test(
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/layout:answers_reading",
         "//ic/ledare/layout:cell_py_pb2",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_signoff",
+        "//ic/ledare/pdk:pdk_py_pb2",
+        "//ic/ledare/pdk:signoff_py_pb2",
+        "//ic/ledare/pdk:sky130A_signoff",
+        "//ic/ledare/schematic",
+    ],
+)
+
+# The speed-critical fanout's check of circuits made up for it, the devices
+# whose gates each stated net drives, through the blocks that it places, its
+# report against gf180mcuD's figure and Ledare's estimate of it on sky130A,
+# as the action writes it, and the sign-off test's verdict on it, a block's
+# decline of a finding and of the estimate among them.
+py_test(
+    name = "speed_critical_fanout_test",
+    size = "small",
+    srcs = ["speed_critical_fanout_test.py"],
+    deps = [
+        ":estimated",
+        ":main",
+        ":report_py_pb2",
+        ":signoff",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout:answers_reading",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD_signoff",
         "//ic/ledare/pdk:pdk_py_pb2",

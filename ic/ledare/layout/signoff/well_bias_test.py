@@ -221,6 +221,7 @@ class ReportTest(unittest.TestCase):
                 "matched_cuts",
                 "device_sizes",
                 "mos_capacitor_area",
+                "speed_critical_fanout",
             ],
         )
 
@@ -228,7 +229,9 @@ class ReportTest(unittest.TestCase):
         """The inverter's bodies are on its supply and ground: no finding
         of the well bias, but the check ran, on gf180mcuD; by sky130A's
         answer, unchecked, without Ledare's estimate of it, it didn't, nor,
-        without Ledare's estimates, did the MOS capacitors' check."""
+        without Ledare's estimates, did the MOS capacitors' check; the
+        speed-critical fanout's, which gf180mcuD answers by its own figure,
+        did."""
         found = main.measure(self.cells, self.block.package, GF180)
         self.assertNotIn("well_bias", [f.hazard for f in found.findings])
         self.assertEqual(
@@ -242,6 +245,7 @@ class ReportTest(unittest.TestCase):
                 "matched_cuts",
                 "device_sizes",
                 "mos_capacitor_area",
+                "speed_critical_fanout",
             ],
         )
         answers = signoff_pb2.Signoff()
@@ -256,6 +260,7 @@ class ReportTest(unittest.TestCase):
                 "redundant_cuts",
                 "matched_cuts",
                 "device_sizes",
+                "speed_critical_fanout",
             ],
         )
 

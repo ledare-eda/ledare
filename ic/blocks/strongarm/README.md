@@ -2681,3 +2681,13 @@ with what checked it and what came of it, is in its sign-off table, which
 `bazel run //ic/blocks/strongarm:strongarm_signoff_table` prints, and the
 four tracks' by `strongarm_four_tracks_signoff_table` ([Rendering the
 tables](../../ledare/docs/writing_a_block.md#rendering-the-tables)).
+
+Its clocks are speed-critical (`SpeedCritical` in `strongarm.py`): the
+spec times its decisions from the clock's edge, and holds them right with
+`clkb` late (see [Spec](#spec)). The speed-critical fanout's line holds
+the devices whose gates each drives to GF180MCU's 14.1.4.1 c, at most 10,
+and on sky130A to Ledare's estimate of it, the same figure: `clk` drives
+5, the tail M0 and the reset switches M7 to M10, and `clkb` 4, the dummy
+switches MD7 to MD10, on both PDKs and with either crossing. The
+[dac_comparator](../dac_comparator)'s line holds them where it places
+the comparator, as `XC/clk` and `XC/clkb`.

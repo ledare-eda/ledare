@@ -71,7 +71,7 @@ _well_formed_test = unittest.make(_well_formed_impl)
 def _checks_impl(ctx):
     """A check that blocks don't list fails, naming those that they do."""
     env = unittest.begin(ctx)
-    _one(env, _problems(known_violations = {"sky130A": {"mismatches": {"M1/M2: dummies": {"why": _WHY}}}}), "known_violations: t on sky130A: mismatches is no check", "those are antenna, contact_coverage, device_sizes, drc, drops, electromigration, high_voltage_wells, matched_cuts, matching, mos_capacitor_area, narrow_poly, poly_currents, postlayout, preferred_resistor_currents, redundant_cuts, resistor_currents, symmetry, tap_contacts, tap_distance, voltages, well_bias")
+    _one(env, _problems(known_violations = {"sky130A": {"mismatches": {"M1/M2: dummies": {"why": _WHY}}}}), "known_violations: t on sky130A: mismatches is no check", "those are antenna, contact_coverage, device_sizes, drc, drops, electromigration, high_voltage_wells, matched_cuts, matching, mos_capacitor_area, narrow_poly, poly_currents, postlayout, preferred_resistor_currents, redundant_cuts, resistor_currents, speed_critical_fanout, symmetry, tap_contacts, tap_distance, voltages, well_bias")
     _one(env, _problems(unchecked = {"lvs": _WHY}), "unchecked: t's lvs is no check")
     _one(env, _problems(unchecked = {"sky130A": {"electromigration": _WHY}}), "unchecked: t's sky130A is no check")
 
@@ -97,6 +97,13 @@ def _checks_impl(ctx):
     _one(env, _problems(known_violations = {"gf180mcuD": {"mos_capacitor_area": {"M1": {"at_most": 1.2, "why": _WHY}}}}), "the mos_capacitor_area item \"M1\" isn't the item as the check names it")
     _one(env, _problems(known_violations = {"gf180mcuD": {"mos_capacitor_area": {"MOS capacitors": {"why": _WHY}}}}), "has no at_most")
     asserts.equals(env, [], _problems(known_violations = {"gf180mcuD": {"mos_capacitor_area": {"MOS capacitors": {"at_most": 1.2, "why": _WHY}}}}))
+
+    # The speed-critical fanout's item is a stated net, a placed block's by
+    # its path, with the worst ratio to the figure that it accepts.
+    _one(env, _problems(known_violations = {"gf180mcuD": {"speed_critical_fanout": {"X1:clk": {"at_most": 1.2, "why": _WHY}}}}), "the speed_critical_fanout item \"X1:clk\" isn't a net as the check names it")
+    _one(env, _problems(known_violations = {"gf180mcuD": {"speed_critical_fanout": {"clk": {"why": _WHY}}}}), "has no at_most")
+    for item in ("clk", "X1/clk"):
+        asserts.equals(env, [], _problems(known_violations = {"gf180mcuD": {"speed_critical_fanout": {item: {"at_most": 1.2, "why": _WHY}}}}))
 
     # The redundant cuts' item is a net and a cut layer, pinned by count.
     _one(env, _problems(known_violations = {"sky130A": {"redundant_cuts": {"vdd": {"why": _WHY}}}}), "isn't a net and a layer")

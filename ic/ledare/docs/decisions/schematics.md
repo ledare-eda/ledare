@@ -272,6 +272,38 @@ complement (the StrongARM's `clkb` would have nothing to drive in the
 schematic without its dummies, a port of no use that every variant still
 has).
 
+**A block states its speed-critical nets as intents, `SpeedCritical(net)`,
+module content that names the module, and only where its README, spec or
+requirements say that its use needs the net's edges fast.** GF180MCU's
+14.1.4.1 c asks that speed-critical circuits of high fanout be
+partitioned (verification.md, "Each net that a block states
+speed-critical ..."), and only the block's use knows which of its nets
+are. The statement is a property of the circuit that a check reads from
+the circuit, as `Sensitive` and `Aggressor` are, so it is an intent
+(`circuit_pb2.SpeedCritical`), expanded into the module's netlist,
+deduplicated and ordered by canonicalization, in `intents=` or
+`Netlist.add_intents`, a function of the parameters where a variant's
+nets differ. Validation refuses a net that the module doesn't have, and
+a supply or a ground, whose edges no use needs fast. No port's role
+implies it: a clock port is an aggressor by default, which selects a
+coupling measurement and renames nothing, but a clock is speed-critical
+only where the block's use says so. As content, a statement renames the
+module that makes it and every module that places it, so their
+simulations rerun once. `describe_intents` lists it in a category of its
+own, `speed`, and `Block.speed_critical` gives the stated nets. A block
+states one where its own documents say so, quoting them in a comment
+beside it.
+
+*Rejected:* a key of the block's BUILD.bazel, as `single_cuts` is a
+parameter (the fanout is the circuit's, which every variant of the
+circuit has, and a check of the circuit reads it from the circuit, as a
+parent's check reads its child's); a hook of the spec (the sign-off
+action reads the circuit, not the spec, and a block without a spec has
+nets too); provenance, outside the hash (a statement would change what
+the block's checks hold without changing its name, as no other intent
+does); a default for clock ports (a rule would decide what only the use
+knows).
+
 ## Symmetry and matching
 
 **Symmetry is declared in the schematic, as pairs of mirror images.** A

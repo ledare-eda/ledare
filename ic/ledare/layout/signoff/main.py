@@ -9,9 +9,10 @@ cell and the circuit alone, on those that the block's layout action wrote,
 the tap distance (tap_distance.py), the tap contacts (tap_contacts.py), the
 contact coverage (contact_coverage.py), the redundant cuts
 (redundant_cuts.py) and the matched cuts (matched_cuts.py), of the cell, and
-the well bias (well_bias.py), the device sizes (device_sizes.py) and the
-MOS capacitors' gate area (mos_capacitors.py), of the circuit, the device
-sizes by the bins of the PDK's models (ic/ledare/pdk/model_bins.py), and
+the well bias (well_bias.py), the device sizes (device_sizes.py), the
+MOS capacitors' gate area (mos_capacitors.py) and the speed-critical
+fanout (speed_critical_fanout.py), of the circuit, the device sizes by the
+bins of the PDK's models (ic/ledare/pdk/model_bins.py), and
 writes their SignoffReport, binary, whether or not the layout passes, with the hazards
 that the PDK answers as unchecked, in its descriptor or its sign-off file
 (`signoff.load`), but where Ledare estimates what the PDK leaves out, which
@@ -46,6 +47,7 @@ from ic.ledare.layout.signoff import (
     redundant_cuts,
     report,
     report_pb2,
+    speed_critical_fanout,
     tap_contacts,
     tap_distance,
     taps,
@@ -315,6 +317,7 @@ def measure(
     check_mos_capacitors(
         found, package, signoff.mos_capacitor_area, held, dummies(library)
     )
+    check_fanout(found, package, signoff.speed_critical_fanout, held)
     record_estimated(found, filled, held)
     return found
 
@@ -391,6 +394,25 @@ def check_mos_capacitors(
         _checked(found, mos_capacitors.HAZARD, answer)
 
 
+def check_fanout(
+    found: report_pb2.SignoffReport,
+    package: circuit_pb2.Package,
+    answer: signoff_pb2.SpeedCriticalFanout,
+    held: dict[str, int],
+) -> None:
+    """Adds to `found` the speed-critical fanout's findings of the circuit
+    `package` by `answer` (speed_critical_fanout.py), or its error, and to
+    `held` the stated nets that it held, which a sweep's report of the
+    circuit alone records too."""
+    try:
+        found.findings.extend(speed_critical_fanout.findings(package, answer))
+        held[speed_critical_fanout.HAZARD] = speed_critical_fanout.held(package)
+    except speed_critical_fanout.FanoutError as error:
+        found.errors.add(hazard=speed_critical_fanout.HAZARD, reason=str(error))
+    else:
+        _checked(found, speed_critical_fanout.HAZARD, answer)
+
+
 def checked_answers(
     pdk: pdk_lib.Pdk, estimated: Sequence[estimates_pb2.PdkEstimate] | None = None
 ) -> check_estimates.Filled[signoff_pb2.Signoff]:
@@ -441,6 +463,7 @@ _Answer = (
     | pdk_pb2.MatchedCuts
     | signoff_pb2.WellBias
     | signoff_pb2.MosCapacitorArea
+    | signoff_pb2.SpeedCriticalFanout
 )
 
 

@@ -241,6 +241,12 @@ class Block(Part):
             (self.schematic or self).module, "aggressor"
         )
 
+    @property
+    def speed_critical(self) -> frozenset[str]:
+        """Local nets that the block states speed-critical, from the source
+        schematic."""
+        return circuit_intents.speed_critical((self.schematic or self).module)
+
     def describe_intents(self) -> str:
         """A readable inventory generated from the effective intents."""
         return "\n".join(

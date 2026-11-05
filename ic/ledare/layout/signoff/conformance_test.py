@@ -18,8 +18,8 @@ layout tests run:
   that falls short; and so where Ledare estimates what the PDK leaves out,
   as sky130A's well bias, tap contacts, |V_GB| and matched sizes,
   gf180mcuD's forward bias, poly resistors' voltage and contact coverage,
-  and both PDKs' MOS capacitors' gate area, a hazard or a figure that an
-  estimate answers being Ledare's check's on that PDK, its fixture
+  both PDKs' MOS capacitors' gate area and sky130A's speed-critical
+  fanout, a hazard or a figure that an estimate answers being Ledare's check's on that PDK, its fixture
   falling short against the estimate, as the checks' programs fill the
   catalogue from it (ic/ledare/pdk/check_estimates.py);
 - as unchecked: the sign-off report must list it as unchecked, with the
@@ -37,8 +37,9 @@ action writes (main.py): the findings of Ledare's checks, the tap
 distance's since step 5a, the well bias's since 8a, the tap contacts'
 and the contact coverage's since 8b-1, the redundant cuts' since 8b-2,
 the matched cuts' since 8c, the device sizes' since G27 of
-proposals/pdk_rules.md and the MOS capacitors' since its G19, and the
-unchecked hazards from the PDK's answers alone, so that the unchecked branch holds by
+proposals/pdk_rules.md, the MOS capacitors' since its G19 and the
+speed-critical fanout's since its G12, and the unchecked hazards from
+the PDK's answers alone, so that the unchecked branch holds by
 construction. A step that builds a check of Ledare's adds it to that
 action, and its hazard's fixture here. The voltage check, which reads no
 layout, holds its own fixture's devices and DC states, each beyond a
@@ -532,6 +533,31 @@ class ConformanceTest(unittest.TestCase):
         self.assertEqual(finding.limit, answer.limits.at_most_um2)
         self.assertGreater(finding.ratio, 1)
         self.assertEqual(finding.estimate, "estimated_mos_capacitor_area")
+
+    def test_the_speed_critical_fanout_is_the_stated_net_s(self) -> None:
+        """The speed-critical fanout's fixture falls short by its stated
+        net, one device over the figure, where Ledare's check answers the
+        hazard: gf180mcuD's by GF180MCU's 14.1.4.1 c, sky130A's by Ledare's
+        estimate of it, which the finding names."""
+        _, signoff, _ = self._reports("speed_critical_fanout")
+        found = [f for f in signoff.findings if f.hazard == "speed_critical_fanout"]
+        answer = self.answers.speed_critical_fanout
+        if answer.WhichOneof("answer") != "limits":
+            self.assertEqual(found, [])
+            self.assertIn(
+                "speed_critical_fanout", [u.hazard for u in signoff.unchecked]
+            )
+            return
+        (finding,) = found
+        self.assertEqual(finding.item, "g")
+        self.assertEqual(finding.value, fixtures.FANOUT_DEVICES)
+        self.assertEqual(finding.limit, answer.limits.at_most)
+        self.assertGreater(finding.ratio, 1)
+        filled = signoff_lib.load(self.pdk).speed_critical_fanout
+        self.assertEqual(
+            finding.estimate,
+            "" if filled.HasField("limits") else "estimated_speed_critical_fanout",
+        )
 
     def test_each_fixture_is_caught_as_its_hazard_is_answered(self) -> None:
         for hazard in fixtures.FIXTURES:

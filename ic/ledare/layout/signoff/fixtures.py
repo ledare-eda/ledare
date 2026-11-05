@@ -46,7 +46,7 @@ from ic.ledare.layout.signoff.tap_distance_testing import fixture_pdk
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import high_voltage_well_rule_pb2, model_bins, pdk_pb2, signoff_pb2
 from ic.ledare.pdk.pdk import Pdk
-from ic.ledare.schematic.intents import moderate_match
+from ic.ledare.schematic.intents import SpeedCritical, moderate_match
 from ic.ledare.schematic.parts import Mosfet, Part
 from ic.ledare.schematic.schematic import Block, Netlist, ground, inp, out, supply
 
@@ -388,6 +388,50 @@ def mos_capacitors(pdk: Pdk) -> Fixture:
     return _over_tap(pdk, nmos, "mos_capacitors")
 
 
+# The speed-critical fanout's devices, one more than GF180MCU's 10.
+FANOUT_DEVICES = 11
+
+
+def speed_critical_fanout(pdk: Pdk) -> Fixture:
+    """A speed-critical net that drives one device's gate more than the
+    figure: FANOUT_DEVICES of the least NMOS (`_least`) in series in one
+    row over their substrate tap, as a NAND gate's are, so that no two are
+    in parallel, whose fingers the checks couldn't tell apart, the stack's
+    ends and the bodies on one net, strapped down to the tap's rail, and
+    their gates on the port `g`, which the module states speed-critical,
+    joined on m1 across the gate heads, the port's pin. gf180mcuD gives
+    the figure, 10; sky130A gives none, and Ledare's estimate of it,
+    GF180MCU's, holds it there. Drawn at `fixture_pdk`'s tap distance, as
+    the tap distance isn't its subject."""
+    pdk = fixture_pdk(pdk.name)
+    names = [f"M{k}" for k in range(1, FANOUT_DEVICES + 1)]
+    nets = ["b", *(f"n{k}" for k in range(1, FANOUT_DEVICES)), "b"]
+    netlist = Netlist()
+    for k, name in enumerate(names):
+        netlist.add(name, _least(pdk), d=nets[k + 1], g="g", s=nets[k], b="b")
+    netlist.add_intents(SpeedCritical("g"))
+    block = netlist.build("speed_critical_fanout", [inp("g")])
+    layout = Layout(block, pdk)
+    native = layout.place_rows(
+        row(" ".join(names), name="nmos", sd="down"), tap("b", name="ground")
+    )
+    width = Tech(pdk).width("m1")
+    rail = native.pins["ground.rail"].rect
+    for key, region in native.pins.items():
+        if key.startswith("nmos.b.sd."):
+            x = region.rect.cx
+            layout.wire("b", "m1", (x, region.rect.y1 - width // 2), (x, rail.cy))
+    gates = sorted(
+        (s.rect for k, s in native.pins.items() if k.startswith("nmos.g.")),
+        key=lambda rect: rect.cx,
+    )
+    if len(gates) > 1:
+        y = gates[0].cy
+        layout.wire("g", "m1", (gates[0].cx, y), (gates[-1].cx, y))
+    layout.pin("g", "m1", gates[0])
+    return Fixture(layout.finish(), block.package)
+
+
 # How far the contact coverage's fixture runs a source on beyond its
 # contacts, and a stub of the lowest conductor beyond its tap's cuts: well
 # beyond SKY130's 5.7 um of licon.12, and, in the conductor's least widths,
@@ -586,6 +630,7 @@ FIXTURES: Mapping[str, Callable[[Pdk], Fixture]] = {
     "matched_cuts": matched_cuts,
     "device_sizes": device_sizes,
     "mos_capacitor_area": mos_capacitors,
+    "speed_critical_fanout": speed_critical_fanout,
 }
 
 

@@ -110,9 +110,10 @@ width shows what each width buys.
 as there are two kinds of test. `signoff` is the checks of the variant's
 cell and circuit, as `:<block>_<pdk>_signoff` holds them: the tap
 distance, the well bias, the device sizes, the tap contacts, the contact
-coverage, the redundant cuts, the matched cuts and the MOS capacitors'
-gate area. `volts` is the checks that read the electromigration check's
-simulations beside it, as `:<block>_<pdk>_voltages`, `_resistor_currents`,
+coverage, the redundant cuts, the matched cuts, the MOS capacitors'
+gate area and the speed-critical fanout. `volts` is the checks that
+read the electromigration check's simulations beside it, as
+`:<block>_<pdk>_voltages`, `_resistor_currents`,
 `_preferred_resistor_currents`, `_poly_currents`, `_narrow_poly` and
 `_high_voltage_wells` hold them, at every condition that `em` simulates:
 each device's terminals against the PDK's voltage figures, and each well
@@ -209,12 +210,14 @@ A sweep file is a textproto of `ledare.Sweep`
   no GDS, DRC, LVS, extraction or post-layout spec tests. A spec that
   measures the layout (`Spec.layout_size`) still draws it, so its area
   limit is checked. Of the sign-off checks, it runs those that need no
-  layout: in `signoff` the well bias, the device sizes and the MOS
-  capacitors' gate area, which read the circuit (on sky130A, which answers
-  the well bias unchecked, `signoff` counts its shortfalls against
-  Ledare's rough estimate of it, which the legend names; the MOS
-  capacitors' gate area against Ledare's rough estimate on both PDKs,
-  without the dummies that only a layout draws), and in `volts` all but
+  layout: in `signoff` the well bias, the device sizes, the MOS
+  capacitors' gate area and the speed-critical fanout, which read the
+  circuit (on sky130A, which answers the well bias unchecked, `signoff`
+  counts its shortfalls against Ledare's rough estimate of it, which the
+  legend names; the MOS capacitors' gate area against Ledare's rough
+  estimate on both PDKs, without the dummies that only a layout draws;
+  the speed-critical fanout against Ledare's rough estimate on sky130A),
+  and in `volts` all but
   the high-voltage wells and the poly checks, which read the drawn cell.
   So a screening sweep of sizes and bias meets the voltage figures before
   any layout, but it simulates for them what `em` would, the DC states and

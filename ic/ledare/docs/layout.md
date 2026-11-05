@@ -821,6 +821,27 @@ with the worst ratio that it accepts, or declines the estimate, or gives
 its own figure in its place, each with why; a MIM capacitor is another
 dielectric, which the check doesn't hold.
 
+The speed-critical fanout reads the circuit too: each net that a module
+states speed-critical (`SpeedCritical`, see
+[intents.md](intents.md#speed-critical-nets)), the devices whose gates
+it drives, each device once whatever its fingers or multiplier, its
+placed blocks' through their ports, against GF180MCU's 14.1.4.1 c, "high
+fanout (>10)", on gf180mcuD, and Ledare's rough estimate of it, the same
+figure, on sky130A, which gives none. An item is a stated net, a placed
+block's by its path:
+
+```text
+  speed_critical_fanout: clk: 11.000 devices, 1.10 of 10 devices;
+    M1, M2, M3 and 8 more
+    (GF180MCU design manual, 14.1.4.1 c, a guideline)
+```
+
+A block whose net needs to drive more lists it in `guideline_declines`
+with the worst ratio that it accepts and why, or, on sky130A, declines
+the estimate or gives its own figure. A block that states no net shows
+the line OK, "No net stated speed-critical", as one without a matched
+group shows the matching test's.
+
 `ic/ledare/layout/fingers.py` recognises every transistor finger of a
 finished cell from its shapes, the blocks placed in it included: a `diff`
 shape without a net is a channel, the `poly` across it its gate, and the

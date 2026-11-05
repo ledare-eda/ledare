@@ -1113,31 +1113,49 @@ class PoolChecksTest(unittest.TestCase):
 class SignoffTest(unittest.TestCase):
     """The sign-off checks of a variant's cell and circuit, as the block's
     sign-off checks' action measures them, or, in a schematic_only sweep,
-    those of the circuit alone, the well bias, the device sizes and the MOS
-    capacitors'."""
+    those of the circuit alone, the well bias, the device sizes, the MOS
+    capacitors' and the speed-critical fanout."""
 
     def test_a_schematic_only_sweep_checks_the_well_bias(self) -> None:
         drawn = inverter_layout.draw(units.um(2), pdk_lib.load("gf180mcuD"))
         package = drawn.schematic.package
         found = sweep.circuit_signoff(package, pdk_lib.load("gf180mcuD"))
         self.assertEqual(
-            list(found.checked), ["well_bias", "device_sizes", "mos_capacitor_area"]
+            list(found.checked),
+            [
+                "well_bias",
+                "device_sizes",
+                "mos_capacitor_area",
+                "speed_critical_fanout",
+            ],
         )
         self.assertEqual(sweep._signoff(found), "ok")
         # SKY130's latch-up rules are under NDA: checked against Ledare's
         # estimate, GF180MCU's LU.9 and LU.10, which the report names, with
-        # the bodies that it held; and the inverter's MOS capacitors, of
-        # which it has none, against Ledare's estimate of their gate area.
+        # the bodies that it held; the inverter's MOS capacitors, of which it
+        # has none, against Ledare's estimate of their gate area; and its
+        # speed-critical nets, of which it states none, against Ledare's
+        # estimate of their fanout.
         drawn = inverter_layout.draw(units.um(2), pdk_lib.load("sky130A"))
         package = drawn.schematic.package
         sky130 = sweep.circuit_signoff(package, pdk_lib.load("sky130A"))
         self.assertEqual(
-            list(sky130.checked), ["well_bias", "device_sizes", "mos_capacitor_area"]
+            list(sky130.checked),
+            [
+                "well_bias",
+                "device_sizes",
+                "mos_capacitor_area",
+                "speed_critical_fanout",
+            ],
         )
         self.assertNotIn("well_bias", [u.hazard for u in sky130.unchecked])
         self.assertEqual(
             [(e.estimate, e.held) for e in sky130.estimated],
-            [("estimated_well_bias", 2), ("estimated_mos_capacitor_area", 0)],
+            [
+                ("estimated_well_bias", 2),
+                ("estimated_mos_capacitor_area", 0),
+                ("estimated_speed_critical_fanout", 0),
+            ],
         )
         self.assertEqual(sweep._signoff(sky130), "ok")
 
