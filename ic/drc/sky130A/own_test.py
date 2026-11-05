@@ -688,23 +688,33 @@ class OwnTest(unittest.TestCase):
         self.check(f.fet_model_bin(0.495, kind="pfet_hv"), "poly.13")
         self.check(f.fet_model_bin(0.500, kind="pfet_hv"))
 
-    def test_polyx1_model_maxima(self) -> None:
-        """Max W/L at 100/100.005 um, both orientations and core.
+    def test_polyx1_length_top_edge(self) -> None:
+        """100 um L is excluded; 99.995 um L is inside the bin.
 
         Long taps keep latchup checks satisfied on the wide device;
         this isolates the binned-model reading from PDK minima.
         """
         self.check(f.fet_model_bin(100.005, kind="nfet"), "poly.X.1", 90, True)
-        self.check(f.fet_model_bin(100.000, kind="nfet"))
-        self.check(
-            f.fet_model_bin(0.5, width=100.005, kind="nfet"), "poly.X.1", 90, True
-        )
-        self.check(f.fet_model_bin(0.5, width=100.000, kind="nfet"))
+        self.check(f.fet_model_bin(100.000, kind="nfet"), "poly.X.1")
+        self.check(f.fet_model_bin(99.995, kind="nfet"))
         self.check(f.fet_model_bin(100.005, kind="nfet", core=True))
         self.check(f.fet_model_bin(100.005, kind="nfet", pruned=True))
         self.check(
             f.fet_model_bin(100.005, kind="nfet", cell_name="scs8probe_decap_only")
         )
+
+    def test_polyx1_width_top_edge(self) -> None:
+        """100 um W is excluded; 99.995 um W is inside the bin."""
+        self.check(
+            f.fet_model_bin(0.5, width=100.005, kind="nfet"), "poly.X.1", 90, True
+        )
+        self.check(f.fet_model_bin(0.5, width=100.000, kind="nfet"), "poly.X.1")
+        self.check(f.fet_model_bin(0.5, width=99.995, kind="nfet"))
+
+    def test_polyx1_shared_bin_edges(self) -> None:
+        """At 20 um L and 7 um W, the adjacent upper bins exist."""
+        self.check(f.fet_model_bin(19.995, width=6.995, kind="nfet"))
+        self.check(f.fet_model_bin(20.000, width=7.000, kind="nfet"))
 
     def test_npsd8(self) -> None:
         """Check both tap dopings, with the wrong implant inside the tap.
