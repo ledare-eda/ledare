@@ -2,10 +2,11 @@
 
 DRC, LVS, extraction, post-layout specs, the symmetry, matching and
 electromigration tests, the voltage, resistor current (with its
-guideline) and high-voltage wells' checks, floating conductors, the report
-of the checks of what sign-off checks, the sign-off table, the tap
-distance, the well bias, the device sizes, the tap contacts, the contact
-coverage, the redundant cuts and the matched cuts.
+guideline), poly (with its guideline) and high-voltage wells' checks,
+floating conductors, the report of the checks of what sign-off checks,
+the sign-off table, the tap distance, the well bias, the device sizes,
+the tap contacts, the contact coverage, the redundant cuts and the
+matched cuts.
 
 Its sections are by topic: a change reads the one for it, and any entry
 elsewhere whose title governs it (AGENTS.md, "Before changing Ledare").
@@ -25,8 +26,10 @@ the circuit (`_signoff_report`), the symmetry check
 electromigration check (`_electromigration_report`), the voltage check
 (`_voltages_report`), the resistor current check
 (`_resistor_currents_report`) and its guideline's
-(`_preferred_resistor_currents_report`) and the high-voltage wells'
-(`_high_voltage_wells_report`) are each an action, as LVS (`_lvs_report`)
+(`_preferred_resistor_currents_report`), the poly current check
+(`_poly_currents_report`) and its guideline's (`_narrow_poly_report`) and
+the high-voltage wells' (`_high_voltage_wells_report`) are each an
+action, as LVS (`_lvs_report`)
 and the spec checks are (netlists_and_simulation.md, "A spec check is a build
 action per shard, ..."), which writes its report, binary,
 `<target>.binpb` in `bazel-bin`. Its test, `name_<pdk>_<check>`, small,
@@ -283,8 +286,9 @@ imports, for the spec checks after layout), symmetry_report.proto,
 matching_report.proto and electromigration_report.proto; the sign-off
 report is ic/ledare/layout/signoff/report.proto's, and the voltage check's
 its voltages_report.proto, the resistor current check's
-resistor_currents_report.proto, its guideline's too, and the high-voltage
-wells' high_voltage_wells_report.proto, which reading.py imports beside
+resistor_currents_report.proto, its guideline's too, the high-voltage
+wells' high_voltage_wells_report.proto, and the poly checks'
+poly_currents_report.proto, which reading.py imports beside
 verification.proto. verification.proto imports them all publicly, so that
 code that reads every check's report, the tests' programs (reading.py and
 answers_reading.py) and the sweep, finds each as before,
@@ -299,10 +303,12 @@ code: DRC's action runs drc_check.py, LVS's lvs.py, through lvs_check.py,
 the symmetry check's check.py, the matching check's matching.py, the
 electromigration check's its package's main.py, the voltage check's
 voltages_main.py, the resistor current check's resistor_currents_main.py,
-which its guideline's runs, and the high-voltage wells'
-high_voltage_wells_main.py, and each imports its own report's module; the
-last three share pool.py, which holds their command line, what they
-measure from and the pool's binding, and no check's code. The voltage
+which its guideline's runs, the high-voltage wells'
+high_voltage_wells_main.py, and the poly current check's
+poly_currents_main.py, which narrow poly's runs, and each imports its own
+report's module; the last four share pool.py, which holds their command
+line, what they measure from and the pool's binding, and no check's
+code. The voltage
 check reads the electromigration check's pool, through the pool's library
 alone, the electromigration package's `:simulation` (simulation.py, with
 the modules that it imports, entering.py and shapes.py), apart from the
@@ -334,19 +340,21 @@ them anyway).
 **The checks that read the electromigration check's pool, that check among
 them, share one pair of rules and their tests one verdict on an opt-out,
 and those that read it beside it one program's shape; what each reads,
-measures and judges is its own.** The five are the electromigration check,
-the voltage check, the resistor currents', their guideline's (since 8b-3:
-"The current that a PDK prefers in a resistor is a hazard of its own,
-...") and the high-voltage wells'. Their actions and tests are one pair of
-rules, `_pool_report` and `_pool_arguments`, by the check's key, and
-`_POOL_CHECKS` (ledare.bzl) holds what differs: each one's program,
-whether it plans the pool, and what it reads beside the circuit, the
-block's spec and the pool. The four that read the pool beside the
-electromigration check each define `measure`, their function of what they
-measure from (pool.py's `Given`), which their command line, pool.py's
+measures and judges is its own.** The seven are the electromigration
+check, the voltage check, the resistor currents', their guideline's (since
+8b-3: "The current that a PDK prefers in a resistor is a hazard of its
+own, ..."), the high-voltage wells', and the poly currents' and their
+guideline's, narrow poly's (G2: "The current in a layout's poly is held to
+the PDK's figure per µm of a run's width ..."). Their actions and tests
+are one pair of rules, `_pool_report` and `_pool_arguments`, by the
+check's key, and `_POOL_CHECKS` (ledare.bzl) holds what differs: each
+one's program, whether it plans the pool, and what it reads beside the
+circuit, the block's spec and the pool. The six that read the pool beside
+the electromigration check each define `measure`, their function of what
+they measure from (pool.py's `Given`), which their command line, pool.py's
 `main`, calls with what it loads from the action's files and a sweep with
 its variant's, and share pool_measuring.py's steps of measuring and
-holding.py's rule of tolerance; the five tests share pool_reading.py's
+holding.py's rule of tolerance; the seven tests share pool_reading.py's
 verdict on an opt-out, which names the check by its key. So another check
 that reads the pool adds its key to `CHECKS` and `_POOL_CHECKS` and writes
 its report, its measuring and its `measure`, its verdict with a command of
@@ -2406,7 +2414,9 @@ cut, as a finger's row of contacts, its own; cuts are held to their limit
 per cut. Diffusion, taps and poly join nothing, as no DC current flows
 through a gate: a contact on one is a node of its own, where its share of
 what enters the shape's region (touching shapes of its net, diffusion and
-taps together) enters, by its cuts. Current enters at each MOSFET
+taps together) enters, by its cuts; the poly checks alone mesh poly, in
+networks of their own ("The current in a layout's poly is held to the
+PDK's figure per µm of a run's width, ..."). Current enters at each MOSFET
 finger's source and drain, the device's shared equally by its fingers
 (fingers.py), and at each resistor strip's heads; a resistor that draws
 current where the cell has none of its strips fails, as a strip that no
@@ -3189,15 +3199,15 @@ A block without a resistor reports none and passes; its opt-out is the
 voltage check's, required where nothing declares a DC state or an
 activity and refused elsewhere, so a target that opts out of that check
 opts out of this one. *Rejected:* the electromigration check's
-network (it makes poly a node where current enters, not a wire, and its
-limits are metals' and cuts'); holding a transient to the DC figure, as
-the voltages are (decision 7 holds a model's range at every time point,
-but a current density's figure is an average, an RMS or a peak, and its
-source doesn't say which); simulations of its own, or the check in the
-voltage check's action (one program for two checks, an edit of either
-rerunning both, and a report with another check's items: "A check that
-reads the electromigration check's simulations writes a report of its
-own, ...").
+network (a resistor's current is its own, which no network splits, and
+the network's limits are metals' and cuts'); holding a transient to the
+DC figure, as the voltages are (decision 7 holds a model's range at every
+time point, but a current density's figure is an average, an RMS or a
+peak, and its source doesn't say which); simulations of its own, or the
+check in the voltage check's action (one program for two checks, an edit
+of either rerunning both, and a report with another check's items: "A
+check that reads the electromigration check's simulations writes a
+report of its own, ...").
 
 **The current that a PDK prefers in a resistor is a hazard of its own,
 `preferred_resistor_currents`, a guideline beside `resistor_currents`'
@@ -3241,6 +3251,133 @@ two keys of one action, as the symmetry test's drops (that report would
 hold two answers' sources, kinds and findings, where every other check of
 the pool reports one hazard's, to save an action of seconds per layout);
 a message of its own (the same quantity in the same form).
+
+## The poly checks
+
+**The current in a layout's poly is held to the PDK's figure per µm of a
+run's width by a check of its own beside the resistor current check, with
+poly meshed as metal is in each net's network of the electromigration
+check's code, at the DC states of that check's pool, at every condition of
+it; the activities are reported unchecked.** Its action,
+`:<block>_<pdk>_poly_currents_report`
+(ic/ledare/layout/signoff/poly_currents.py; its program
+poly_currents_main.py), with its test, `:<block>_<pdk>_poly_currents`,
+reads the cells and the circuit that the layout action drew, the PDK's
+answer to the hazard and its poly's resistance (pdks_and_tools.md, "A
+PDK's poly figures are a most current per µm of a run's width and a least
+width of a run whose DC drop is critical, ...") and the pool's results,
+simulating nothing (ic/ledare/layout/electromigration/poly.py, a library
+apart from the electromigration package's, which the electromigration
+check's program doesn't contain, so that an edit of it reruns the poly
+checks alone):
+- poly is a wire of the network, meshed at the layer's least width, at the
+  catalogue's resistance per square of poly, typical, high and low
+  (`Signoff.poly_resistance`), its contacts cuts between it and the metal
+  above, so that a run of poly carries what flows through it however it is
+  drawn: a resistor's head its strip's current, a run that is the one link
+  between two pieces of a net's metal what one leads out through the
+  other, and one beside metal its share of the metal's current by their
+  resistances, the most at the low ones;
+- a gate's current enters the poly over its finger's channel, and a
+  resistor's each head of poly at the edge where its body meets it, a face
+  of its own each, as a capacitor's enters its plates;
+- each cross-section of poly's worst current over the DC states, the
+  conditions, the sets of resistances and the exits, as the
+  electromigration check takes a wire's; a run is a straight run of its
+  cross-sections (`worst.wires`), which carries a DC current where 1 pA or
+  more crosses it, as that check reads "carries current"; a head's
+  cross-sections along it carry the current that runs sideways to its
+  contacts, a run of their own, as wide as the head is long;
+- each net's worst run against the figure, within the operating point's
+  reltol of itself (holding.py's `tolerance`), an item a net, `vdd`,
+  `X1/mid`, with `at_most`, as the resistor current check holds a
+  resistor.
+
+GF180MCU's PL.10 states its figure in HRES.11's form, without a
+temperature, and doesn't say whether it is an average, an RMS or a peak,
+so the check reads the DC states alone, as the resistor current check
+holds those, and a gate's current over an activity is its charge, which
+reverses. SkyWater publishes no figure of poly, so sky130A is held to
+PL.10's by Ledare's rough estimate (`estimated_poly_currents`). Its
+opt-out is the resistor current check's, required where nothing declares a
+DC state or an activity. The electromigration check's own network still
+joins nothing through poly: none of its limits holds poly, and meshing
+every gate would add to every block's networks and move its figures where
+poly joins metal at two places, for no figure of its own. *Rejected:* poly
+a wire of the electromigration check's network, held by its limits (PL.10
+is no figure of GF180MCU's electromigration tables, 14.2, and states no
+temperature, so that a figure in each column of the descriptor's limits
+would claim one; and the descriptor's answer is the pool's planner's,
+which may not load the sign-off file, "A sign-off answer is in a file that
+only its readers load, ..."); a check of the circuit alone, as the
+resistor current check is (a run of poly's current isn't a device's: a
+jumper's is the metal's that it joins); poly's resistance in the
+descriptor's electromigration resistances (no program that draws or
+simulates reads it, and an edit of the descriptor reruns every layout);
+holding an activity's time average to the figure (the source doesn't say
+that its figure is one); poly.py in the electromigration package's
+library, as it was (an edit of the poly checks' network reran every
+block's electromigration check).
+
+**A run of poly narrower than a width whose DC drop is at a figure or
+above is a guideline of its own, `narrow_poly`, beside `poly_currents`'
+figure, which the same code holds in an action and a test of their own;
+where the PDK names neither figure, Ledare's rough estimates give them:
+twice the poly layer's least width, after MP.9's "2 or 3X", and 1 mV, a
+tenth of a small matched pair's random offset.** GF180MCU's 5.3 item 4:
+"Narrow polysilicon and diffusion lines are particularly susceptible to
+localized increases in sheet resistance in a salicide process. In
+applications where DC voltage drops are critical, avoid using narrow poly2
+or diffusion lines." It names no width and no drop, so gf180mcuD answers
+the hazard by its figures with both unchecked, and Ledare's rough
+estimates fill them (`estimated_narrow_poly` and
+`estimated_narrow_poly_drop`, pdks_and_tools.md, "A PDK's poly figures are
+..."). A run's DC drop is the spread along it of the mean potentials on
+either side of its cross-sections, from the network's solved potentials,
+its worst over the DC states, the conditions, the sets of resistances and
+the exits (poly.py's `Run`). A run whose drop is at the figure or above is
+critical, and each net's narrowest critical run is held against the width,
+a least, whose ratio the sign-off table gives as the width's to the
+figure, below 1 where it falls short. So a resistor's head that carries a
+fraction of a mA to contacts some tenths of a µm away, or a jumper that
+carries a supply's current, is held, and a gate strap beside metal of its
+net, whose share of the metal's current drops what the metal drops,
+microvolts, is not. 1 mV is a tenth of a small matched pair's random
+offset, about 10 mV, the share of a pair's random spread by which the
+symmetry test lets its members' drops differ (DROPS_FRACTION, "The
+symmetry test compares the members of matched groups, by their wiring
+..."); a rule of thumb, as no block states which of its drops are
+critical: a larger pair's offset, down to about 1 mV, would give 0.1 mV,
+and 1 mV, the upper end, flags the fewest runs. A transistor's diffusion
+carries its finger's current alone in the rows, so the check holds poly.
+Its reasons are the preferred resistor current's ("The current that a PDK
+prefers in a resistor is a hazard of its own, ..."): the catalogue marks a
+guideline by its answer, and the table rates each on a line of its own.
+Its action, `:<block>_<pdk>_narrow_poly_report`, runs
+poly_currents_main.py given its hazard and Ledare's estimates of its
+figures (narrow_poly_main.py), and writes a `PolyCurrentsReport` marked a
+guideline, with the estimates (`estimated`); its test,
+`:<block>_<pdk>_narrow_poly`, judges it by poly_currents_reading.py's
+verdict under its own key, with what the block declines or overrides of
+either estimate, the width a multiple of the least width and the drop in
+mV, as the estimates'. A run narrower whose drop is critical fails as over
+a rule unless the block lists its net, a trade-off. sky130A answers it
+unchecked, as SkyWater's published rules state no such guideline, and
+Ledare's rough estimates fill it from GF180MCU's, as they fill LU.7's,
+LU.9's and LU.10's. *Rejected:* every run that carries a DC current, 1 pA
+or more, as the check first held (a gate's leakage carries that, so a gate
+strap at the least width beside metal fell short for no drop, and on a PDK
+whose gates leak more every finger narrower than the width would); a run's
+share of the current between its ends (a share is no drop: a long strap
+with a small share of a large current drops more than a short one with all
+of a small one, and the guideline is of drops); the width as a second
+figure of `poly_currents` (a guideline mark of its own, and a second item
+form); the drops that matter to the circuit, as the symmetry test compares
+matched devices' (no block states which of its drops are critical, and the
+guideline's hazard, a narrow line's local increase in resistance, is
+nothing that Ledare simulates models: the check holds a run's own drop, at
+the catalogue's resistance, as its exposure to that increase); MP.9's 3
+(its upper end, where the matching test reads its lower).
 
 ## The high-voltage wells' check
 
@@ -3389,7 +3526,8 @@ figure gives).
 
 **A check that reads the electromigration check's simulations writes a
 report of its own, with every item that it measured: the voltage check's,
-the resistor currents', their guideline's and the high-voltage wells'.**
+the resistor currents', their guideline's, the high-voltage wells' and
+the poly checks'.**
 `VoltagesReport` (ic/ledare/layout/signoff/voltages_report.proto) holds
 its findings, `VoltageFinding`, of
 `SignoffFinding`'s shape for its quantities (the item as a block lists
@@ -3411,7 +3549,11 @@ opt-out. `ResistorCurrentsReport` and `HighVoltageWellsReport`
 (resistor_currents_report.proto, high_voltage_wells_report.proto) are of
 its form, each with every resistor or every net that a well is on, within
 its figure or rule too, the first the guideline's report too, which says
-that it is one (`guideline`). *Rejected:* its findings in `SignoffReport` (an
+that it is one (`guideline`). `PolyCurrentsReport`
+(poly_currents_report.proto) is of the same form too, both poly checks'
+report, with every net whose poly carries a DC current, each by its worst
+run, and the poly resistances at which the check meshed it.
+*Rejected:* its findings in `SignoffReport` (an
 edit of that report by a step that builds another check, 5a's or 8's, would rerun
 every voltage action, and what the voltage test reads beside its
 findings is this check's alone: "A report is in a file that only its
@@ -3501,8 +3643,8 @@ layout and a spec, its `unchecked` and, on each process, its
 marks a block unfinished) and from every report that its checks' actions
 wrote: DRC's, with the KLayout report among its files, LVS's, the sign-off
 checks', the matching, symmetry and electromigration checks', the voltage,
-resistor current and high-voltage wells' checks', and the spec's before
-and after layout. The program loads each process's whole catalogue
+resistor current, high-voltage wells' and poly checks', and the spec's
+before and after layout. The program loads each process's whole catalogue
 (`signoff.load`), for the source of the figures that a check holds where
 its report doesn't carry it (the electromigration limits'), and which
 hazards nothing checks, with why. It judges each report with its test's
@@ -3589,7 +3731,7 @@ say whose reason it is: the first hazard so answered needs a mark of
 whose reason it is (framework_feedback.md, "A report's `unchecked`
 doesn't say whose reason it is"). The sign-off files' convention doesn't
 say so, as an edit of either file, a comment too, reruns every layout's
-sign-off, matching, resistor current and high-voltage wells' report
+sign-off, matching, resistor current, high-voltage wells' and poly report
 actions on its PDK. What is the chip's (proposals/done/signoff.md, "What
 is the chip's") has no line: the table's introduction names it, "pads,
 ESD, I/O latch-up, the seal ring, fill and density, and die corners, which

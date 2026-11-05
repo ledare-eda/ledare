@@ -2,12 +2,13 @@
 the analysis that gave it (`tolerance`), in the unit of the check's figures
 (`Unit`), at the analysis's reltol, and what it finds (`held`): the rule of
 every check that reads the electromigration check's pool and holds a value
-to a figure, the voltage check's, the resistor currents' and the
-high-voltage wells'. A library of its own, which judges nothing and depends
-on the simulator's tolerances alone, so that the tests' verdicts that hold
-a value within its tolerance, as the voltage test's, read the same rule
-without the checks' measuring (decisions/verification.md, "No action's
-program contains a test's judging code")."""
+to a figure, the voltage check's, the resistor currents', the high-voltage
+wells' and the poly current check's. A library of its own, which judges
+nothing and depends on the simulator's tolerances alone, so that the tests'
+verdicts that hold a value within its tolerance, as the voltage test's,
+read the same rule without the checks' measuring
+(decisions/verification.md, "No action's program contains a test's judging
+code")."""
 
 from __future__ import annotations
 

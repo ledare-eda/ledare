@@ -314,10 +314,10 @@ def _region_item(item):
     return None
 
 def _net(item):
-    """What is wrong with `item` as a net that a well is on, or None.
+    """What is wrong with `item` as a net, or None.
 
-    An item is a net that a well is on, as the cell names it, "vdd", a
-    placed block's other nets by its path, "X1/mid".
+    An item is a net that a well is on, or that a run of poly is of, as the
+    cell names it, "vdd", a placed block's other nets by its path, "X1/mid".
     """
     if not item or " " in item or ":" in item or "" in item.split("/"):
         return "isn't a net as the check names it, \"vdd\", a placed block's other nets by its path, \"X1/mid\""
@@ -471,6 +471,38 @@ CHECKS = {
         item = _matching_item,
         layout = True,
         opt_out = False,
+        deck = False,
+        spec = False,
+        unfinished = False,
+    ),
+    # A run of poly narrower than a width whose DC drop is critical, a
+    # guideline beside `poly_currents`' figure (GF180MCU's 5.3 item 4),
+    # which the same code holds in an action and a test of their own: a
+    # hazard of the catalogue, an item a net, as `_net` names it, by the
+    # worst ratio of the width to its narrowest such run, which a target
+    # opts out of as of `poly_currents`. A guideline, so a listed shortfall
+    # is a trade-off.
+    "narrow_poly": struct(
+        figure = True,
+        item = _net,
+        layout = True,
+        opt_out = True,
+        deck = False,
+        spec = False,
+        unfinished = False,
+    ),
+    # Each run of poly's current per um of its width against the PDK's
+    # figure, at the DC states that the electromigration check's pool
+    # simulates, poly meshed in each net's network
+    # (ic/ledare/layout/signoff/poly_currents.py, GF180MCU's PL.10): a
+    # hazard of the catalogue that Ledare's check answers, an item a net, as
+    # `_net` names it, by its worst run's ratio, which a target opts out of
+    # as of `resistor_currents`.
+    "poly_currents": struct(
+        figure = True,
+        item = _net,
+        layout = True,
+        opt_out = True,
         deck = False,
         spec = False,
         unfinished = False,
@@ -823,6 +855,39 @@ ESTIMATES = {
         unit = "times the least",
         plans = False,
     ),
+    # GF180MCU's narrow poly, which its 5.3 item 4 gives no width of: twice
+    # poly's least width, after its MP.9's "2 or 3X"; and SKY130's, which
+    # states no such guideline, the same, of its own least, by GF180MCU's
+    # rule, whose source and mark of a guideline it gives with the figure.
+    "estimated_narrow_poly": struct(
+        pdks = ["gf180mcuD", "sky130A"],
+        fills = "signoff",
+        answers = "narrow_poly",
+        figures = [],
+        unit = "times the least",
+        plans = False,
+    ),
+    # The DC drop between a run's ends at or above which narrow poly's is
+    # critical, which 5.3 item 4 names no figure of: 1 mV, a rule of thumb,
+    # on both PDKs.
+    "estimated_narrow_poly_drop": struct(
+        pdks = ["gf180mcuD", "sky130A"],
+        fills = "signoff",
+        answers = "narrow_poly",
+        figures = [],
+        unit = "mV",
+        plans = False,
+    ),
+    # SKY130's poly current limit, which SkyWater publishes none of:
+    # GF180MCU's PL.10, 1 mA per um, as licon's takes GF180MCU's contact's.
+    "estimated_poly_currents": struct(
+        pdks = ["sky130A"],
+        fills = "signoff",
+        answers = "poly_currents",
+        figures = [],
+        unit = "mA per um",
+        plans = False,
+    ),
     # GF180MCU's poly resistors' voltage, which its electrical
     # specifications don't give: SKY130's res_high_po's, 5.0 V across its
     # terminals, for both of its poly resistor classes.
@@ -867,12 +932,14 @@ ESTIMATES = {
 # catalogue (`Signoff`) whose answers it reads, of which an estimate that
 # answers one reaches it, and its test and the sign-off table: the sign-off
 # checks' action (ic/ledare/layout/signoff/main.py), the voltage check's,
-# the matching check's and the electromigration check's, which holds a
-# layout's wires and cuts to the electromigration limits, those that the
-# pool's planning reads among them (`plans`).
+# the matching check's, the poly checks' and the electromigration
+# check's, which holds a layout's wires and cuts to the electromigration
+# limits, those that the pool's planning reads among them (`plans`).
 ESTIMATE_READERS = {
     "electromigration": ["electromigration"],
     "matching": ["matching"],
+    "narrow_poly": ["narrow_poly"],
+    "poly_currents": ["poly_currents"],
     "signoff": ["well_bias", "tap_contacts", "contact_coverage", "redundant_cuts"],
     "voltages": ["voltages"],
 }

@@ -17,7 +17,11 @@ that the sweep names no check:
 - a resistor over its figure at a DC state (`resistor_currents`), which
   counts the guideline beside it too, the current that the PDK prefers
   (`preferred_resistor_currents`), whose report is that check's;
-- a net whose wells the marker doesn't cover (`high_voltage_wells`).
+- a net whose wells the marker doesn't cover (`high_voltage_wells`);
+- a net whose poly is over its figure at a DC state (`poly_currents`),
+  which counts the guideline beside it too, a run of poly narrower than a
+  width whose DC drop is critical (`narrow_poly`), whose report is that
+  check's.
 
 A library of the sweep's alone, apart from the checks' programs and their
 tests, so that an edit of it reruns neither."""
@@ -29,6 +33,7 @@ from collections.abc import Mapping
 from ic.ledare import listing
 from ic.ledare.layout.signoff import (
     high_voltage_wells_report_pb2,
+    poly_currents_report_pb2,
     resistor_currents_report_pb2,
     voltages_reading,
     voltages_report_pb2,
@@ -75,3 +80,13 @@ def high_voltage_wells(
     the marker over them, "vdd". No figure of `figures` holds a well."""
     del figures
     return [finding.item for finding in report.wells if finding.falls_short]
+
+
+def poly_currents(
+    report: poly_currents_report_pb2.PolyCurrentsReport, figures: Figures
+) -> list[str]:
+    """Each net in `report` whose poly is over its figure at a DC state,
+    "vdd", as the poly tests hold them, against Ledare's estimate where it
+    gives the figure. No figure of `figures` holds poly."""
+    del figures
+    return [net.item for net in report.nets if net.over]

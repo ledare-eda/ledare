@@ -71,7 +71,7 @@ _well_formed_test = unittest.make(_well_formed_impl)
 def _checks_impl(ctx):
     """A check that blocks don't list fails, naming those that they do."""
     env = unittest.begin(ctx)
-    _one(env, _problems(known_violations = {"sky130A": {"mismatches": {"M1/M2: dummies": {"why": _WHY}}}}), "known_violations: t on sky130A: mismatches is no check", "those are antenna, contact_coverage, device_sizes, drc, drops, electromigration, high_voltage_wells, matched_cuts, matching, postlayout, preferred_resistor_currents, redundant_cuts, resistor_currents, symmetry, tap_contacts, tap_distance, voltages, well_bias")
+    _one(env, _problems(known_violations = {"sky130A": {"mismatches": {"M1/M2: dummies": {"why": _WHY}}}}), "known_violations: t on sky130A: mismatches is no check", "those are antenna, contact_coverage, device_sizes, drc, drops, electromigration, high_voltage_wells, matched_cuts, matching, narrow_poly, poly_currents, postlayout, preferred_resistor_currents, redundant_cuts, resistor_currents, symmetry, tap_contacts, tap_distance, voltages, well_bias")
     _one(env, _problems(unchecked = {"lvs": _WHY}), "unchecked: t's lvs is no check")
     _one(env, _problems(unchecked = {"sky130A": {"electromigration": _WHY}}), "unchecked: t's sky130A is no check")
 
@@ -227,6 +227,24 @@ def _resistor_currents_impl(ctx):
     return unittest.end(env)
 
 _resistor_currents_test = unittest.make(_resistor_currents_impl)
+
+def _poly_currents_impl(ctx):
+    """The poly current check's items, nets with at_most; its opt-out.
+
+    Its guideline's beside it, narrow poly, alike.
+    """
+    env = unittest.begin(ctx)
+    for check in ("poly_currents", "narrow_poly"):
+        for item in ("vdd", "X1/mid", "X1/X3/mid"):
+            asserts.equals(env, [], _problems(known_violations = {"gf180mcuD": {check: {item: {"at_most": 1.2, "why": _WHY}}}}))
+        for item in ("vdd: poly", "X1:mid", "v dd", "/vdd"):
+            _one(env, _problems(known_violations = {"gf180mcuD": {check: {item: {"at_most": 1.2, "why": _WHY}}}}), "isn't a net as the check names it", "\"X1/mid\"")
+        _one(env, _problems(known_violations = {"gf180mcuD": {check: {"vdd": {"why": _WHY}}}}), "has no at_most", "which %s holds" % check)
+        asserts.equals(env, [], _problems(unchecked = {check: _WHY}))
+        _one(env, _problems(unchecked = {check: _WHY}, layout = False), "unchecked: t's %s can't be unchecked: t has no layout" % check)
+    return unittest.end(env)
+
+_poly_currents_test = unittest.make(_poly_currents_impl)
 
 def _high_voltage_wells_impl(ctx):
     """The high-voltage wells' check's items, nets without at_most; its opt-out."""
@@ -716,6 +734,7 @@ def listing_bzl_test_suite(name):
         "high_voltage_wells": _high_voltage_wells_test,
         "items": _items_test,
         "lines": _lines_test,
+        "poly_currents": _poly_currents_test,
         "reasons": _reasons_test,
         "resistor_currents": _resistor_currents_test,
         "transient_figures": _transient_figures_test,

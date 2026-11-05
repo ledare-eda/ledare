@@ -1854,6 +1854,21 @@ history.
   *Proposal:* a sample's dealing in a module that the simulator imports
   and the netlister takes as an argument, so that a change to it reruns
   planning and the reports alone.
+- **Each check that reads the pool is a tool of its own in every block's
+  package, each with a runfiles tree** (G2). `_POOL_CHECKS` gives every
+  block a `py_binary` per check and PDK (ledare.bzl,
+  `<block>_<pdk>_<check>_tool`), whose runfiles hold the block's code, the
+  check's program and the PDK's files, a tree of links each; G2's two poly
+  checks add two per block and PDK. During G2, a build of every block's
+  checks, beside other builds, ran the filesystem out of inodes; a fresh
+  output base and `--noreuse_sandbox_directories` let it finish.
+  *Proposal, a later step:* one tool for the checks that read the pool
+  beside the electromigration check, which runs a check's program by its
+  key, so that a block's pool checks share one tree. It goes against
+  decisions/verification.md's "A report is in a file that only its readers
+  load", by which each check's program holds its own check's code alone,
+  so that an edit of one check reruns no other's actions: the user's to
+  weigh.
 - **A check's action can be rerun only from its command line** (!237).
   To time a spec check's report action, or to step through a check in
   it, its arguments come from `bazel aquery --output=jsonproto

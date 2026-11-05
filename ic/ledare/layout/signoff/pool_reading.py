@@ -1,12 +1,12 @@
 """What the tests of the checks that read the electromigration check's pool
 share of their verdicts, the electromigration check's own, the voltage
-check's, the resistor currents' and the high-voltage wells': what the
-target lists for a check, from the test's arguments (`known`,
-`opted_out`); the verdict on a target's opt-out, by the check's key and
-what it reads (`opt_out_problem`); and the verdict where the opt-out
-decides it (`opt_out_verdict`). Apart from the actions' programs, as each
-test's verdict is (decisions/verification.md, "No action's program contains
-a test's judging code")."""
+check's, the resistor currents', the high-voltage wells' and the poly
+checks': what the target lists for a check, from the test's arguments
+(`known`, `opted_out`); the verdict on a target's opt-out, by the check's
+key and what it reads (`opt_out_problem`); and the verdict where the
+opt-out decides it (`opt_out_verdict`). Apart from the actions' programs,
+as each test's verdict is (decisions/verification.md, "No action's program
+contains a test's judging code")."""
 
 from __future__ import annotations
 

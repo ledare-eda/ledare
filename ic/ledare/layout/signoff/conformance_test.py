@@ -76,6 +76,7 @@ from ic.ledare.layout import (
     verification_pb2,
 )
 from ic.ledare.layout.electromigration.measure import measure
+from ic.ledare.layout.electromigration.poly import measure_poly_entering
 from ic.ledare.layout.electromigration.simulation import limits_of
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.signoff import (
@@ -83,6 +84,7 @@ from ic.ledare.layout.signoff import (
     fixtures,
     high_voltage_wells,
     main,
+    poly_currents,
     report,
     report_pb2,
     resistor_currents,
@@ -97,7 +99,9 @@ from ic.ledare.pdk import (
     estimate_part_pb2,
     estimates_pb2,
     matching_estimates_listing,
+    narrow_poly_estimates_listing,
     pdk_pb2,
+    poly_currents_estimates_listing,
     pool_estimates_listing,
     signoff_estimates_listing,
     signoff_pb2,
@@ -291,6 +295,8 @@ class ConformanceTest(unittest.TestCase):
             self.pdk,
             {
                 **matching_estimates_listing.ESTIMATES,
+                **narrow_poly_estimates_listing.ESTIMATES,
+                **poly_currents_estimates_listing.ESTIMATES,
                 **signoff_estimates_listing.ESTIMATES,
                 **voltages_estimates_listing.ESTIMATES,
             },
@@ -851,6 +857,59 @@ class ConformanceTest(unittest.TestCase):
             ),
             [],
         )
+
+    def _poly(self, hazard: str) -> None:
+        """A poly check, as the PDK answers its hazard, with Ledare's
+        estimates of what it leaves out: by its figures, which the
+        fixture's run of poly, at its least width, the one link between two
+        pieces of its net's metal, falls short of at its DC state, its drop
+        far above any critical one, with poly meshed at the sign-off file's
+        resistance; or as unchecked."""
+        answer = getattr(self.answers, hazard)
+        signoff = report.report(hazard, self.pdk.name, self.answers)
+        if answer.WhichOneof("answer") == "limits":
+            tech = Tech(self.pdk)
+            fixture = fixtures.poly_fixture(self.pdk)
+            runs, errors = measure_poly_entering(
+                fixture.cell,
+                tech,
+                fixture.states,
+                poly_currents.resistances(self.answers.poly_resistance, self.pdk.name),
+            )
+            self.assertEqual(errors, [])
+            figure = getattr(answer.limits.figure, poly_currents.FIGURES[hazard])
+            drop = answer.limits.drop.drop_mv
+            least = tech.layer("poly").min_width_nm / 1000
+            nets = poly_currents.held(runs, hazard, figure, least, drop)
+            self.assertEqual([net.item for net in nets], ["a"])
+            signoff.findings.extend(
+                report_pb2.SignoffFinding(
+                    hazard=hazard,
+                    item=net.item,
+                    value=net.runs[0].ma_per_um,
+                    limit=net.limit,
+                    ratio=net.ratio,
+                    unit="mA/um",
+                    state=net.runs[0].state,
+                    condition=net.runs[0].condition,
+                    source=answer.source,
+                    guideline=answer.guideline,
+                )
+                for net in nets
+                if net.over
+            )
+        self.assertEqual(
+            problems(hazard, answer, verification_pb2.DrcReport(), signoff), []
+        )
+
+    def test_the_poly_current_check_finds_its_fixture(self) -> None:
+        self._poly(poly_currents.CURRENTS)
+
+    def test_the_narrow_poly_check_finds_its_fixture(self) -> None:
+        """Its figures are Ledare's estimates on every PDK, which the
+        fixture's run, at the least width, is narrower than and drops far
+        more than."""
+        self._poly(poly_currents.NARROW)
 
 
 if __name__ == "__main__":

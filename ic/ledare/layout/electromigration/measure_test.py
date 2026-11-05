@@ -20,10 +20,10 @@ from ic.ledare.layout.cell import Cell, Nets
 from ic.ledare.layout.electromigration.entering import At, Entering, Waveforms, inlets
 from ic.ledare.layout.electromigration.figures import over_period
 from ic.ledare.layout.electromigration.measure import (
+    Units,
     _by_region,
     _contactless,
     _unbalanced,
-    _Units,
     measure,
     measure_entering,
 )
@@ -680,7 +680,7 @@ class PartsTest(unittest.TestCase):
             {},
             [],
         )
-        units_ = _Units.of(network)
+        units_ = Units.of(network)
         np.testing.assert_allclose(units_.per_section, [2500, 5000])
         np.testing.assert_allclose(units_.per_cut, [1000, 250])
         sections, cuts = units_.scaled(

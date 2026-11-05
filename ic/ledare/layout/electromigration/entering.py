@@ -7,8 +7,11 @@ shapes (`inlets`, `Inlets`): a MOSFET's by its fingers, at their sources
 and drains, at the poly over their channels and at the tap of its bulk's
 net nearest each; a resistor's by its strips, at their heads, and its
 body's at the tap nearest each; a capacitor's by its plates, where they
-face each other. And what enters each region at a state, or at each time
-of an activity's period (`Entering`)."""
+face each other. Where poly is meshed, as the poly checks mesh it, a
+gate's current enters the poly over its channel, and a resistor's each
+head where its body meets it, each a face of its own (`Face`). And what
+enters each region at a state, or at each time of an activity's period
+(`Entering`)."""
 
 from __future__ import annotations
 
@@ -189,6 +192,10 @@ class Inlets:
     kinds: Mapping[str, str | None]
     passives: Mapping[str, str]
     drawn: frozenset[str]
+    # Where poly is meshed (`inlets_of`'s `poly`), the faces of the poly
+    # where gates' and resistors' currents enter it, whose keys `inlets`
+    # name; none where it isn't.
+    faces: tuple[Face, ...] = ()
 
     def entering(self, measured: Measured) -> Entering:
         """The current that enters each region at a DC state whose devices
@@ -289,10 +296,41 @@ def inlets(cell: Cell, package: circuit_pb2.Package, tech: Tech) -> Inlets:
     return inlets_of(Flat.of(cell, package), package, tech)
 
 
-def inlets_of(flat: Flat, package: circuit_pb2.Package, tech: Tech) -> Inlets:
-    """`inlets` of `flat`'s cell."""
+def _overlap(a: Rect, b: Rect) -> Rect:
+    """Where overlapping `a` and `b` overlap."""
+    return Rect(max(a.x0, b.x0), max(a.y0, b.y0), min(a.x1, b.x1), min(a.y1, b.y1))
+
+
+def _edge(body: Rect, head: Rect) -> Rect:
+    """Where a resistor's current enters `head` from `body`, which touches
+    it at an end: the head's first nanometre from the edge that they share,
+    along it."""
+    if head.x0 == body.x1 or head.x1 == body.x0:
+        x = head.x0 if head.x0 == body.x1 else head.x1 - 1
+        return Rect(x, max(head.y0, body.y0), x + 1, min(head.y1, body.y1))
+    y = head.y0 if head.y0 == body.y1 else head.y1 - 1
+    return Rect(max(head.x0, body.x0), y, min(head.x1, body.x1), y + 1)
+
+
+def inlets_of(
+    flat: Flat, package: circuit_pb2.Package, tech: Tech, poly: bool = False
+) -> Inlets:
+    """`inlets` of `flat`'s cell; with `poly`, where poly is meshed, as the
+    poly checks mesh it (`networks`' `poly`), a gate's current entering the
+    poly over its finger's channel, and a resistor's on a head of poly at
+    the edge where its body meets it, each a face of its own (`Inlets.faces`),
+    rather than at the region's contacts."""
     shapes = list(flat.cell.shapes)
     region_of = regions(shapes)
+    faces: list[Face] = []
+
+    def face(plate: int, rect: Rect) -> int:
+        """The key of a new face of poly shape `plate` over `rect`: past
+        those of regions and of capacitors' plates (`plates`)."""
+        key = 2 * len(shapes) + len(faces)
+        faces.append(Face(key, plate, "poly", rect))
+        return key
+
     modules = {m.name: m for m in package.modules}
     taps: dict[str, list[int]] = defaultdict(list)
     polys = Index()
@@ -352,7 +390,12 @@ def inlets_of(flat: Flat, package: circuit_pb2.Package, tech: Tech) -> Inlets:
                 f"{finger.name}'s finger at {finger.channel} has no poly with a "
                 "net over it, its gate"
             )
-        found.append((name, "g", region_of[gate], 1.0, parts))
+        entry = (
+            face(gate, _overlap(shapes[gate].rect, finger.channel))
+            if poly
+            else region_of[gate]
+        )
+        found.append((name, "g", entry, 1.0, parts))
         bulk = flat.nets.net(finger.path, bulks.get((finger.path, finger.device), ""))
         tap = _nearest_tap(finger.channel, taps.get(bulk, []), shapes)
         if tap is not None:
@@ -411,6 +454,16 @@ def inlets_of(flat: Flat, package: circuit_pb2.Package, tech: Tech) -> Inlets:
             )
         for first, second, body in found_strips:
             heads = (first, second)
+            # Where each head's current enters it: its region's contacts,
+            # or, on poly that is meshed, the edge where the body meets it.
+            entry = {
+                h: (
+                    face(h, _edge(shapes[body].rect, shapes[h].rect))
+                    if poly and shapes[h].layer == "poly"
+                    else region_of[h]
+                )
+                for h in heads
+            }
             for name, device in names_:
                 for terminal in ("a", "b"):
                     net = flat.nets.net(path, getattr(device, terminal))
@@ -418,9 +471,7 @@ def inlets_of(flat: Flat, package: circuit_pb2.Package, tech: Tech) -> Inlets:
                     # A resistor whose ends the cell joins: one end a head.
                     if len(nets) == 1 and terminal == "b":
                         head = heads[1]
-                    found.append(
-                        (name, terminal, region_of[head], 1.0, len(found_strips))
-                    )
+                    found.append((name, terminal, entry[head], 1.0, len(found_strips)))
                 tap = _nearest_tap(
                     shapes[body].rect,
                     taps.get(flat.nets.net(path, device.body), []),
@@ -457,7 +508,7 @@ def inlets_of(flat: Flat, package: circuit_pb2.Package, tech: Tech) -> Inlets:
             for top, bottom in pairs:
                 found.append((name, "a", top.key, top.rect.area, area))
                 found.append((name, "b", bottom.key, top.rect.area, area))
-    return Inlets(found, kinds, passives, frozenset(drawn))
+    return Inlets(found, kinds, passives, frozenset(drawn), tuple(faces))
 
 
 def _in(path: str) -> str:

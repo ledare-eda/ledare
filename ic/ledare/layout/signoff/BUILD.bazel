@@ -342,6 +342,98 @@ py_library(
     ],
 )
 
+# The poly checks' report, in a file of its own, which only the checks'
+# programs and the readers of reports load.
+proto_library(
+    name = "poly_currents_report_proto",
+    srcs = ["poly_currents_report.proto"],
+    deps = ["//ic/ledare/pdk:estimated_figure_proto"],
+)
+
+py_proto_library(
+    name = "poly_currents_report_py_pb2",
+    deps = [":poly_currents_report_proto"],
+)
+
+# Each net's runs of poly that carry a DC current against the PDK's figure,
+# at the DC states that the electromigration check's pool simulates, poly
+# meshed in each net's network by that check's code: the current per um of
+# a run's width, and the guideline beside it, the width of a run that
+# carries a DC current. A library of its own, as the resistor current check
+# is.
+py_library(
+    name = "poly_currents",
+    srcs = ["poly_currents.py"],
+    deps = [
+        ":holding",
+        ":poly_currents_report_py_pb2",
+        ":pool_measuring",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/layout:fingers",
+        "//ic/ledare/layout/electromigration:poly",
+        "//ic/ledare/layout/electromigration:simulation",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:check_estimates",
+        "//ic/ledare/pdk:figures",
+        "//ic/ledare/pdk:pdk_py_pb2",
+        "//ic/ledare/pdk:signoff_py_pb2",
+        "//ic/ledare/sim:simulator",
+        "//ic/ledare/spec",
+    ],
+)
+
+# The poly current check's command line, the main module of blocks'
+# `<block>_<pdk>_poly_currents_report` actions (see `_layout_checks` in
+# ic/ledare/ledare.bzl).
+py_library(
+    name = "poly_currents_main",
+    srcs = ["poly_currents_main.py"],
+    deps = [
+        ":poly_currents",
+        ":poly_currents_report_py_pb2",
+        ":pool",
+        "//ic/ledare/layout/electromigration:simulation",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:check_estimates",
+        "//ic/ledare/pdk:estimates_py_pb2",
+        "//ic/ledare/pdk:poly_currents_estimates_listed",
+        "//ic/ledare/pdk:signoff",
+    ],
+)
+
+# The command line of the check of narrow runs of poly whose DC drop is
+# critical, a guideline, the main module of blocks'
+# `<block>_<pdk>_narrow_poly_report` actions: the poly current check's,
+# given its hazard and Ledare's estimates of its figures.
+py_library(
+    name = "narrow_poly_main",
+    srcs = ["narrow_poly_main.py"],
+    deps = [
+        ":poly_currents",
+        ":poly_currents_main",
+        ":pool",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:check_estimates",
+        "//ic/ledare/pdk:estimates_py_pb2",
+        "//ic/ledare/pdk:narrow_poly_estimates_listed",
+    ],
+)
+
+# The poly checks' tests' verdict on their reports, apart from the actions'
+# programs; the tests' command line is ic/ledare/layout/reading.py's.
+py_library(
+    name = "poly_currents_reading",
+    srcs = ["poly_currents_reading.py"],
+    deps = [
+        ":holding",
+        ":poly_currents_report_py_pb2",
+        ":pool_reading",
+        "//ic/ledare:listing",
+        "//ic/ledare/sim:simulator",
+    ],
+)
+
 # The high-voltage wells' check's report, in a file of its own, which only
 # the check's program and the readers of reports load.
 proto_library(
@@ -418,6 +510,7 @@ py_library(
     srcs = ["shortfalls.py"],
     deps = [
         ":high_voltage_wells_report_py_pb2",
+        ":poly_currents_report_py_pb2",
         ":resistor_currents_report_py_pb2",
         ":voltages_reading",
         ":voltages_report_py_pb2",
@@ -431,6 +524,7 @@ py_test(
     srcs = ["shortfalls_test.py"],
     deps = [
         ":high_voltage_wells_report_py_pb2",
+        ":poly_currents_report_py_pb2",
         ":resistor_currents_report_py_pb2",
         ":shortfalls",
         ":voltages_report_py_pb2",
@@ -901,6 +995,63 @@ py_test(
     ],
 )
 
+# The checks' parts against gf180mcuD's figures, on a resistor with
+# currents made up for it, and the actions' programs on the inverter of
+# Ledare's electromigration tests, simulated in process. Small: a few
+# seconds.
+py_test(
+    name = "poly_currents_test",
+    size = "small",
+    srcs = ["poly_currents_test.py"],
+    deps = [
+        ":narrow_poly_main",
+        ":poly_currents",
+        ":poly_currents_main",
+        ":poly_currents_report_py_pb2",
+        "//ic/ledare:units",
+        "//ic/ledare:units_py_pb2",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/layout/electromigration:poly",
+        "//ic/ledare/layout/electromigration:simulation",
+        "//ic/ledare/layout/electromigration:testing",
+        "//ic/ledare/layout/electromigration:testing_py_pb2",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:check_estimates",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:gf180mcuD_estimated_narrow_poly",
+        "//ic/ledare/pdk:gf180mcuD_estimated_narrow_poly_drop",
+        "//ic/ledare/pdk:gf180mcuD_signoff",
+        "//ic/ledare/pdk:pdk_py_pb2",
+        "//ic/ledare/pdk:signoff",
+        "//ic/ledare/pdk:signoff_py_pb2",
+        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/pdk:sky130A_estimated_narrow_poly",
+        "//ic/ledare/pdk:sky130A_estimated_narrow_poly_drop",
+        "//ic/ledare/pdk:sky130A_estimated_poly_currents",
+        "//ic/ledare/pdk:sky130A_signoff",
+        "//ic/ledare/schematic",
+        "//ic/ledare/schematic:parts",
+        "//ic/ledare/spec",
+        "//tools/python:protobuf",
+        "@pypi//numpy",
+    ],
+)
+
+# The poly tests' verdict on reports made up for them.
+py_test(
+    name = "poly_currents_reading_test",
+    size = "small",
+    srcs = ["poly_currents_reading_test.py"],
+    deps = [
+        ":poly_currents_reading",
+        ":poly_currents_report_py_pb2",
+        "//ic/ledare:listing",
+        "//ic/ledare/pdk:estimated_figure_py_pb2",
+    ],
+)
+
 # The test's verdict on reports made up for it.
 py_test(
     name = "resistor_currents_reading_test",
@@ -1015,6 +1166,7 @@ py_library(
             ":fixtures",
             ":high_voltage_wells",
             ":main",
+            ":poly_currents",
             ":report_py_pb2",
             ":resistor_currents",
             ":signoff",
@@ -1032,7 +1184,10 @@ py_library(
             "//ic/ledare/layout:operating_point",
             "//ic/ledare/layout:verification_py_pb2",
             "//ic/ledare/layout/electromigration",
+            "//ic/ledare/layout/electromigration:poly",
             "//ic/ledare/pdk",
+            "//ic/ledare/pdk:narrow_poly_estimates_listed",
+            "//ic/ledare/pdk:poly_currents_estimates_listed",
             "//ic/ledare/pdk:" + pdk + "_signoff",
             "//ic/ledare/pdk:" + pdk + "_verification",
             "//ic/ledare/pdk:check_estimates",
@@ -1088,6 +1243,8 @@ py_library(
         ":catalogue",
         ":high_voltage_wells_reading",
         ":high_voltage_wells_report_py_pb2",
+        ":poly_currents_reading",
+        ":poly_currents_report_py_pb2",
         ":pool_reading",
         ":report_py_pb2",
         ":resistor_currents_reading",
@@ -1113,7 +1270,9 @@ py_library(
         "//ic/ledare/pdk:estimates",
         "//ic/ledare/pdk:estimates_py_pb2",
         "//ic/ledare/pdk:matching_estimates_listed",
+        "//ic/ledare/pdk:narrow_poly_estimates_listed",
         "//ic/ledare/pdk:pdk_py_pb2",
+        "//ic/ledare/pdk:poly_currents_estimates_listed",
         "//ic/ledare/pdk:signoff",
         "//ic/ledare/pdk:signoff_estimates_listed",
         "//ic/ledare/pdk:signoff_py_pb2",
@@ -1134,6 +1293,7 @@ py_test(
     srcs = ["table_test.py"],
     deps = [
         ":estimated",
+        ":poly_currents_report_py_pb2",
         ":report_py_pb2",
         ":table",
         ":voltages_report_py_pb2",

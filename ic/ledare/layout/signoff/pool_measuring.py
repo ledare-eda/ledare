@@ -1,10 +1,10 @@
 """What the checks that read the electromigration check's pool beside it
-share of how they measure, the voltage check's, the resistor currents' and
-the high-voltage wells' (each `measure_target`): what the block's spec
-declares and refuses, which each report records for its test to hold the
-target's opt-out to (`declare`); why a check has nothing to measure
-(`unchecked`); and what the block's use, its circuit or the PDK gives a
-check that it can't take, which a report records as its `error`
+share of how they measure, the voltage check's, the resistor currents', the
+high-voltage wells' and the poly checks' (each `measure_target`): what the
+block's spec declares and refuses, which each report records for its test
+to hold the target's opt-out to (`declare`); why a check has nothing to
+measure (`unchecked`); and what the block's use, its circuit or the PDK
+gives a check that it can't take, which a report records as its `error`
 (`ERRORS`). How each holds a value to a figure is holding.py's. The steps
 where the checks differ, what each reads of the pool and of the PDK's
 answer, are each check's own. A library that judges nothing, in the

@@ -83,6 +83,23 @@ py_library(
     ],
 )
 
+# The current in a cell's poly, meshed, which the poly checks hold
+# (ic/ledare/layout/signoff/poly_currents.py): a library apart from the
+# check's, whose program, which plans the pool too, doesn't contain it, so
+# that an edit of it reruns the poly checks alone.
+py_library(
+    name = "poly",
+    srcs = ["poly.py"],
+    deps = [
+        ":electromigration",
+        ":simulation",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout:cells",
+        "@pypi//numpy",
+        "@pypi//scipy",
+    ],
+)
+
 # The test's verdict on the check's report, apart from the action's
 # program, so that an edit of how the test judges reruns no action
 # (decisions/verification.md, "No action's program contains a test's
@@ -250,6 +267,23 @@ py_test(
         "//ic/ledare/layout:cells",
         "@pypi//numpy",
         "@pypi//scipy",
+    ],
+)
+
+# The current in a cell's poly, meshed, which the poly checks hold.
+py_test(
+    name = "poly_test",
+    # Small: about 2 s on a quiet machine.
+    size = "small",
+    srcs = ["poly_test.py"],
+    deps = [
+        ":electromigration",
+        ":poly",
+        ":testing",
+        "//ic/ledare:units",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/schematic",
     ],
 )
 

@@ -51,6 +51,8 @@ ledare_variant(
     unchecked = {
         "electromigration": NOTHING_TO_READ,
         "high_voltage_wells": NOTHING_TO_READ,
+        "narrow_poly": NOTHING_TO_READ,
+        "poly_currents": NOTHING_TO_READ,
         "preferred_resistor_currents": NOTHING_TO_READ,
         "resistor_currents": NOTHING_TO_READ,
         "voltages": NOTHING_TO_READ,
@@ -137,6 +139,8 @@ block_info_test(
     unchecked = {
         "electromigration": NOTHING_TO_READ,
         "high_voltage_wells": NOTHING_TO_READ,
+        "narrow_poly": NOTHING_TO_READ,
+        "poly_currents": NOTHING_TO_READ,
         "preferred_resistor_currents": NOTHING_TO_READ,
         "resistor_currents": NOTHING_TO_READ,
         "voltages": NOTHING_TO_READ,
@@ -173,6 +177,8 @@ ledare_variant(
     unchecked = {
         "electromigration": NOTHING_TO_READ,
         "high_voltage_wells": NOTHING_TO_READ,
+        "narrow_poly": NOTHING_TO_READ,
+        "poly_currents": NOTHING_TO_READ,
         "preferred_resistor_currents": NOTHING_TO_READ,
         "resistor_currents": NOTHING_TO_READ,
         "voltages": NOTHING_TO_READ,

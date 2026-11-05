@@ -40,6 +40,8 @@ pool_actions_test = analysistest.make(
 _CHECKS = {
     "electromigration": ("electromigration_plan_tool", "LedareElectromigrationReport"),
     "high_voltage_wells": ("high_voltage_wells_tool", "LedareHighVoltageWellsReport"),
+    "narrow_poly": ("narrow_poly_tool", "LedareNarrowPolyReport"),
+    "poly_currents": ("poly_currents_tool", "LedarePolyCurrentsReport"),
     "preferred_resistor_currents": ("preferred_resistor_currents_tool", "LedarePreferredResistorCurrentsReport"),
     "resistor_currents": ("resistor_currents_tool", "LedareResistorCurrentsReport"),
     "voltages": ("voltages_tool", "LedareVoltagesReport"),

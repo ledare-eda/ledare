@@ -33,6 +33,7 @@ from ic.ledare.layout.signoff import (
     fixtures,
     high_voltage_wells_main,
     high_voltage_wells_report_pb2,
+    poly_currents_main,
     report_pb2,
     resistor_currents_main,
     resistor_currents_report_pb2,
@@ -741,6 +742,10 @@ _POOL_CHECKS = tuple(
     for argument in (
         "high_voltage_wells|ic.ledare.layout.signoff.high_voltage_wells_main|"
         "ic.ledare.layout.signoff.shortfalls:high_voltage_wells|cells",
+        "narrow_poly|ic.ledare.layout.signoff.narrow_poly_main|"
+        "ic.ledare.layout.signoff.shortfalls:poly_currents|cells",
+        "poly_currents|ic.ledare.layout.signoff.poly_currents_main|"
+        "ic.ledare.layout.signoff.shortfalls:poly_currents|cells",
         "preferred_resistor_currents|"
         "ic.ledare.layout.signoff.preferred_resistor_currents_main|"
         "ic.ledare.layout.signoff.shortfalls:resistor_currents|",
@@ -814,6 +819,7 @@ class PoolChecksTest(unittest.TestCase):
             patch.object(kernel, "execute", side_effect=_counted),
             patch.object(voltages_main, "simulated_voltages", side_effect=_not_again),
             patch.object(resistor_currents_main, "simulated", side_effect=_not_again),
+            patch.object(poly_currents_main, "simulated", side_effect=_not_again),
             patch.object(
                 high_voltage_wells_main, "simulated_voltages", side_effect=_not_again
             ),
@@ -918,6 +924,9 @@ class PoolChecksTest(unittest.TestCase):
             "gf180mcuD answers it unchecked",
             report.preferred_resistor_currents.unchecked,
         )
+        # The inverter's gates draw nothing at its DC state.
+        for poly in (report.poly_currents, report.narrow_poly):
+            self.assertEqual((poly.error, len(poly.nets)), ("", 0))
         self.assertEqual(sweep._volts(report, _POOL_CHECKS, {}), "ok")
 
     def test_the_cells_reach_a_check_as_its_action_reads_them(self) -> None:
@@ -951,6 +960,7 @@ class PoolChecksTest(unittest.TestCase):
         self.assertTrue(report.HasField("resistor_currents"))
         self.assertTrue(report.HasField("preferred_resistor_currents"))
         self.assertFalse(report.HasField("high_voltage_wells"))
+        self.assertFalse(report.HasField("poly_currents"))
         self.assertEqual(sweep._volts(report, _POOL_CHECKS, {}), "ok")
 
     def test_what_keeps_the_pool_from_simulating_is_each_checks_error(self) -> None:

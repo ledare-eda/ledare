@@ -17,9 +17,9 @@ from ic.ledare.layout.electromigration.testing import TECH, TT, contacted, wired
 from ic.ledare.layout.electromigration.worst import (
     Worst,
     _covered,
-    _wires,
     layers,
     record,
+    wires,
 )
 from ic.ledare.layout.geometry import Rect
 
@@ -204,7 +204,7 @@ class LayersTest(unittest.TestCase):
         cell.add("m1", Rect(0, 1000, 10000, 1400), "a")
         network = networks(cell, TECH)["a"]
         across = [k for k, s in enumerate(network.sections) if s.axis == "x"]
-        found = _wires(network, across)
+        found = wires(network, across)
         self.assertEqual(len(found), 2)
         spans = sorted(
             sorted({(network.sections[k].low, network.sections[k].high) for k in wire})

@@ -144,6 +144,100 @@ estimates {
   }
 }
 
+# The most current per um of a run of poly's width, which SkyWater
+# publishes none of: GF180MCU's PL.10, 1 mA/um, held as on gf180mcuD
+# (ic/ledare/layout/signoff/poly_currents.py), as licon's limit takes
+# GF180MCU's COMP contact's (`estimated_licon_electromigration`, below).
+estimates {
+  name: "estimated_poly_currents"
+  phrase: "poly current limit"
+  missing: "SkyWater publishes no current limit for poly: periphery rule x.4 "
+           "leaves electromigration to electrical design rules that it doesn't "
+           "publish, and its standard cells' tech LEF, the source of its metals' "
+           "limits, has no poly layer"
+  basis: OTHER_PDK_FIGURE
+  firmness: ROUGH
+  source: "GF180MCU's PL.10"
+  citations: "GF180MCU design manual, 7.7 (PL.10, tables_clear/16_Poly2_42.csv): "
+             "\"Maximum Poly2 current density\", 1 mA/um, as "
+             "gf180mcuD_signoff.txtpb quotes it"
+  derivation: "PL.10's 1 mA per um of a run's width, at the DC states, for "
+              "SKY130's poly, whose sheet resistance, 48.2 ohms, is 6.6 times "
+              "GF180MCU's salicided poly's"
+  spread: "the one basis found: SkyWater gives no figure of poly, and its tech "
+          "LEF none of a layer below li"
+  signoff {
+    poly_currents {
+      source: "GF180MCU design manual, 7.7 (PL.10)"
+      limits { figure { at_most_ma_per_um: 1 } }
+    }
+  }
+}
+
+# A run of poly narrower than twice the poly layer's least width whose DC
+# drop is critical, which SkyWater states no guideline of: GF180MCU's 5.3
+# item 4, at the width of Ledare's estimate there, MP.9's 2, of SKY130's
+# least, as the tap contacts, the well bias and the matched sizes take
+# GF180MCU's LU.7, LU.9 and LU.10 and MP.9 (above). Its drop is
+# `estimated_narrow_poly_drop`, below, as on gf180mcuD.
+estimates {
+  name: "estimated_narrow_poly"
+  phrase: "narrow poly"
+  missing: "SkyWater's published rules state no guideline on narrow poly whose "
+           "DC drop is critical"
+  basis: OTHER_PDK_RULE
+  firmness: ROUGH
+  source: "GF180MCU's 5.3 item 4 and MP.9"
+  citations: "GF180MCU design manual, 5.3 item 4 (drm_05_3.rst): \"In "
+             "applications where DC voltage drops are critical, avoid using "
+             "narrow poly2 or diffusion lines\", as gf180mcuD_signoff.txtpb "
+             "quotes it"
+  citations: "GF180MCU design manual, 10.6.2 (MP.9): \"2 or 3X to the minimum "
+             "design rules\", as gf180mcuD_estimates.txtpb's "
+             "`estimated_narrow_poly` reads it"
+  derivation: "MP.9's least multiple, 2, of the poly layer's least width, "
+              "poly.1a's 0.15 um (the descriptor's): a run of poly narrower than "
+              "0.30 um whose DC drop is critical is narrow"
+  spread: "the one basis found: SkyWater states no such guideline; 5.3 item 4 "
+          "is of GF180MCU's salicided poly, and no pinned source says whether "
+          "SKY130's poly is salicided"
+  signoff {
+    narrow_poly {
+      source: "GF180MCU design manual, 5.3 item 4"
+      guideline: true
+      limits {
+        figure { least_width_multiple: 2 }
+        drop {
+          unchecked {
+            reason: "GF180MCU's design manual, 5.3 item 4, gives no DC drop at "
+                    "which one is critical"
+          }
+        }
+      }
+    }
+  }
+}
+
+# The DC drop between a run's ends at or above which it is critical, as on
+# gf180mcuD (gf180mcuD_estimates.txtpb, `estimated_narrow_poly_drop`): 1 mV.
+estimates {
+  name: "estimated_narrow_poly_drop"
+  phrase: "critical DC drop"
+  missing: "SkyWater's published rules state no guideline on narrow poly, nor a "
+           "DC drop at which one is critical"
+  basis: RULE_OF_THUMB
+  firmness: ROUGH
+  source: "a tenth of a small matched pair's random offset"
+  citations: "ic/ledare/layout/mirror.py, DROPS_FRACTION: two matched members' "
+             "drops may differ by a tenth of the random spread of their gate "
+             "voltages' difference"
+  derivation: "a small pair's random offset, about 10 mV, a tenth of it: a run "
+              "whose DC drop between its ends is 1 mV or more is critical"
+  spread: "a rule of thumb, of no measurement, as on gf180mcuD: 0.1 to 1 mV by "
+          "a pair's size; 1 mV, its upper end, flags the fewest runs"
+  signoff { narrow_poly { limits { drop { drop_mv: 1 } } } }
+}
+
 # The electromigration limits at 125 C, which the pool's planning reads
 # (`plans` in ESTIMATES), so that a use at 125 C is held where its spec
 # checks that it works: each figure of the descriptor's 90 C column, 0.374

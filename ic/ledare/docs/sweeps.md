@@ -113,14 +113,16 @@ well bias, the device sizes, the tap contacts, the contact coverage, the
 redundant cuts and the matched cuts. `volts` is the checks that read the
 electromigration check's simulations beside it, as
 `:<block>_<pdk>_voltages`, `_resistor_currents`,
-`_preferred_resistor_currents` and
+`_preferred_resistor_currents`, `_poly_currents`, `_narrow_poly` and
 `_high_voltage_wells` hold them, at every condition that `em` simulates:
 each device's terminals against the PDK's voltage figures, and each well
 on a net above the PDK's voltage under its marker, at every DC state and
-over every activity's period, and each resistor's current per µm of its
+over every activity's period, each resistor's current per µm of its
 width at the DC states, against the PDK's figure and against the current
 that it prefers, a guideline (its peak over an activity's period is
-reported, unchecked, and not counted). Each is `ok`, or how many
+reported, unchecked, and not counted), and each run of poly's current per
+µm of its width at the DC states, against the PDK's figure, and its width
+where its DC drop is critical, against a guideline's. Each is `ok`, or how many
 shortfalls its checks find, as the block's `known_violations` keys them,
 with those that it lists (a sweep doesn't read them), as `em` counts its
 own: a hazard's item, `tap_distance: M3`; a node and the cause that put
@@ -211,8 +213,8 @@ A sweep file is a textproto of `ledare.Sweep`
   layout: in `signoff` the well bias and the device sizes, which read the
   circuit (on sky130A, which answers the well bias unchecked, `signoff`
   counts its shortfalls against Ledare's rough estimate of it, which the
-  legend names), and in `volts` all but
-  the high-voltage wells, which read the drawn marker. So a screening
+  legend names), and in `volts` all but the high-voltage wells and the
+  poly checks, which read the drawn cell. So a screening
   sweep of sizes and bias meets the voltage figures before any layout, but
   it simulates for them what `em` would, the DC states and activities at
   every MOSFET corner with every passive corner and each supply of the
@@ -365,7 +367,8 @@ In the output directory:
 
 * `report.txtpb`: a `ledare.SweepReport`. For each variant, its complete
   parameters, layout size, matching, electromigration, sign-off, voltages,
-  resistor currents, high-voltage wells, DRC, LVS and symmetry reports
+  resistor currents, poly currents, high-voltage wells, DRC, LVS and
+  symmetry reports
   (each check that `volts` counts in its field named by its key) and two
   `SpecReport`s (schematic and extracted) with
   **every measurement at every condition**, not only the worst, and the

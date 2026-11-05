@@ -14,7 +14,8 @@ what the block lists and why:
   judges it, by the tests' own verdicts (reading.py, answers_reading.py,
   matching_reading.py, the electromigration package's report.py,
   voltages_reading.py, resistor_currents_reading.py,
-  high_voltage_wells_reading.py and the spec's reading.py), so that a line
+  high_voltage_wells_reading.py, poly_currents_reading.py and the spec's
+  reading.py), so that a line
   says what the test decides;
 - the PDK's answers to its catalogue, its descriptor's and its sign-off
   file's (`signoff.load`): the sources of the figures that a check holds,
@@ -65,8 +66,9 @@ which the table's first line names. The file of arguments, which
                                    electromigration, voltages,
                                    resistor_currents,
                                    preferred_resistor_currents,
-                                   high_voltage_wells, spec (a line a
-                                   shard) and postlayout
+                                   high_voltage_wells, poly_currents,
+                                   narrow_poly, spec (a line a shard) and
+                                   postlayout
     --known=<check>|<item>|<at_most>|<why> ...
                                    its `known_violations` on the process
     --guideline-decline=<ID>|<output=count,...>|<why> ...
@@ -106,6 +108,8 @@ from ic.ledare.layout.signoff import (
     catalogue,
     high_voltage_wells_reading,
     high_voltage_wells_report_pb2,
+    poly_currents_reading,
+    poly_currents_report_pb2,
     pool_reading,
     report_pb2,
     resistor_currents_reading,
@@ -120,7 +124,9 @@ from ic.ledare.pdk import (
     estimates,
     estimates_pb2,
     matching_estimates_listing,
+    narrow_poly_estimates_listing,
     pdk_pb2,
+    poly_currents_estimates_listing,
     signoff_estimates_listing,
     signoff_pb2,
     voltages_estimates_listing,
@@ -336,6 +342,8 @@ class Reports:
     high_voltage_wells: high_voltage_wells_report_pb2.HighVoltageWellsReport | None = (
         None
     )
+    poly_currents: poly_currents_report_pb2.PolyCurrentsReport | None = None
+    narrow_poly: poly_currents_report_pb2.PolyCurrentsReport | None = None
     spec: list[spec_report_pb2.SpecReport] = field(default_factory=list)
     postlayout: list[spec_report_pb2.SpecReport] = field(default_factory=list)
 
@@ -1833,6 +1841,147 @@ def resistor_currents_line(
     return Line(name, by, _join(parts), status)
 
 
+def poly_currents_line(
+    report: poly_currents_report_pb2.PolyCurrentsReport,
+    block: str,
+    listed: Listed,
+    check: str = poly_currents_reading.CHECK,
+) -> Line:
+    """The poly current check, or its guideline's beside it, narrow poly
+    (`check`, its key): each net's runs of poly that carry a DC current at
+    the DC states, against the PDK's figures, the most current per µm of a
+    run's width, or the least width of a run whose DC drop is critical, as
+    a least's ratios are, below 1 where it falls short; and a guideline
+    where the PDK states it so. Where a figure is Ledare's estimate, which
+    the report names, the rating is against it, what checked the block is
+    the estimate, and the block's decline or its own figure is as its test
+    takes it (`poly_currents_reading.as_taken`): declined, the line is
+    Unchecked."""
+    name = _title(check)
+    narrow = check == poly_currents_reading.NARROW
+    listing_of = (
+        narrow_poly_estimates_listing if narrow else poly_currents_estimates_listing
+    )
+    taken = _taken(listed, listing_of.ESTIMATES, report.pdk)
+    estimated = list(report.estimated)
+    # Each estimate's own figure, in the unit in which a block gives its
+    # own, before the test holds the nets to the block's.
+    limit = report.nets[0].limit if report.nets else 0.0
+    own = {
+        e.estimate: (
+            (report.drop_limit_mv, "mV")
+            if e.field == poly_currents_reading.DROP_FIELD
+            else (limit / (report.least_um or 1), "times the least")
+            if narrow
+            else (limit, "mA per µm")
+        )
+        for e in estimated
+    }
+    problems = poly_currents_reading.judge(
+        report,
+        block,
+        listed.why_unchecked(check),
+        pool_reading.known(listed.known_of(check), check),
+        check,
+        taken,
+    )
+    by = ""
+    given: list[str] = []
+    if report.source and not report.unchecked and not report.error:
+        by = _qualified(report.source, report.guideline)
+        if estimated:
+            words = []
+            for found in estimated:
+                said = _estimate(found)
+                if found.estimate in taken.overridden and found.held:
+                    said = f"the block's own figure, in place of {said}"
+                    figure, unit = own[found.estimate]
+                    given.append(_given(found, taken, {"": figure}, unit))
+                words.append(said)
+            by = "; ".join(words)
+            by = by[0].upper() + by[1:]
+        if report.states and report.conditions:
+            what = (
+                "each run of poly that carries a DC current, by its narrowest "
+                f"width where its DC drop is {report.drop_limit_mv:g} mV or more"
+                if narrow
+                else "each run of poly's current per µm of its width"
+            )
+            by += f": {what}, at {_hooks(report.states, [])}, at {report.conditions}"
+    # Narrow poly's two estimates, of the width and of the drop, each by
+    # what it holds.
+    drop = poly_currents_reading.DROP_FIELD
+    held = [
+        (
+            ("the drop" if found.field == drop else "the width") if narrow else "",
+            found,
+        )
+        for found in estimated
+    ]
+    # Every estimate holds every net, so each rests on what falls short.
+    short = (
+        {e.estimate for e in estimated} if any(n.over for n in report.nets) else set()
+    )
+    if problems:
+        return Line(
+            name, by, _fails(problems), NOT_OK, _rests_on(held, taken, NOT_OK, short)
+        )
+    if report.unchecked:
+        return _opted_out(name, check, listed, report.unchecked)
+    declined = [e for e in estimated if e.estimate in taken.declined]
+    if declined:
+        return Line(name, by, _declined(declined[0], taken), UNCHECKED)
+    parts = []
+    critical = [n for n in report.nets if n.ratio > 0] if narrow else report.nets
+    if critical:
+        if narrow:
+            top = ratio(min(1 / n.ratio for n in critical))
+            at = sorted(
+                (n.item for n in critical if ratio(1 / n.ratio) == top),
+                key=_natural,
+            )
+            limits_at = {n.limit for n in critical if n.item in at}
+            of = (
+                f"at least {next(iter(limits_at)):.3g} µm"
+                if len(limits_at) == 1
+                else "their figures"
+            )
+            parts.append(_at_worst(Worst(top, at), of))
+        else:
+            worst = _worst((n.item, n.ratio, n.over) for n in report.nets)
+            if worst:
+                limits_at = {n.limit for n in report.nets if n.item in worst.items}
+                of = (
+                    f"{next(iter(limits_at)):g} mA per µm"
+                    if len(limits_at) == 1
+                    else "their figures"
+                )
+                parts.append(_at_worst(worst, of))
+    elif report.nets:
+        parts.append(
+            f"No run of poly whose DC drop is {report.drop_limit_mv:g} mV or more"
+        )
+    elif report.states:
+        parts.append("No run of poly carries a DC current")
+    parts += _listing(check, listed, least=narrow)
+    parts += given
+    if report.activities:
+        parts.append(
+            f"Over {_hooks([], report.activities)}, unchecked: "
+            f"{report.activities_unchecked}"
+        )
+    parts += _refusals(report.no_operating_point, "")
+    # Rated on what the figures hold, at the DC states; where no DC state
+    # was read, as the spec refuses them, unchecked, as the block could
+    # declare one.
+    status = UNCHECKED
+    if any(n.over for n in report.nets):
+        status = NOT_OK
+    elif report.states:
+        status = OK
+    return Line(name, by, _join(parts), status, _rests_on(held, taken, status, short))
+
+
 def high_voltage_wells_line(
     report: high_voltage_wells_report_pb2.HighVoltageWellsReport,
     block: str,
@@ -2139,11 +2288,21 @@ def lines(
         "high_voltage_wells": lambda: high_voltage_wells_line(
             need(reports.high_voltage_wells, "high_voltage_wells"), block, listed
         ),
+        "poly_currents": lambda: poly_currents_line(
+            need(reports.poly_currents, "poly_currents"), block, listed
+        ),
+        "narrow_poly": lambda: poly_currents_line(
+            need(reports.narrow_poly, "narrow_poly"),
+            block,
+            listed,
+            poly_currents_reading.NARROW,
+        ),
     }
     purposes = {
         "well_bias": "reliability",
         "tap_contacts": "reliability",
         "preferred_resistor_currents": "reliability and electrical performance",
+        "narrow_poly": "electrical performance",
         "redundant_cuts": "manufacturing yield and reliability",
         "matched_cuts": "matching variation and electrical performance",
     }
@@ -2496,6 +2655,12 @@ def read(process: Process) -> Reports:
             resistor_currents_report_pb2.ResistorCurrentsReport,
             paths.get("preferred_resistor_currents"),
         ),
+        poly_currents=_binary(
+            poly_currents_report_pb2.PolyCurrentsReport, paths.get("poly_currents")
+        ),
+        narrow_poly=_binary(
+            poly_currents_report_pb2.PolyCurrentsReport, paths.get("narrow_poly")
+        ),
         high_voltage_wells=_binary(
             high_voltage_wells_report_pb2.HighVoltageWellsReport,
             paths.get("high_voltage_wells"),
@@ -2510,6 +2675,8 @@ def read(process: Process) -> Reports:
 _ESTIMATED = {
     **electromigration_estimates_listing.ESTIMATES,
     **matching_estimates_listing.ESTIMATES,
+    **narrow_poly_estimates_listing.ESTIMATES,
+    **poly_currents_estimates_listing.ESTIMATES,
     **signoff_estimates_listing.ESTIMATES,
     **voltages_estimates_listing.ESTIMATES,
 }

@@ -546,8 +546,8 @@ take milliseconds; DRC and LVS (`:<block>_<pdk>_drc`, `_lvs`) are what
 decides.
 
 Each check below `finish`, DRC and LVS, sign-off, matching, symmetry,
-electromigration, the voltages, the resistors' currents and the
-high-voltage wells, is a build action that writes its
+electromigration, the voltages, the resistors' currents, the poly's
+currents and the high-voltage wells, is a build action that writes its
 report, whether or not
 the layout passes, `<block>_<pdk>_<check>_report.binpb` in `bazel-bin`
 (`:<block>_<pdk>_drc_report`, ...), and a small test that reads it and
@@ -880,7 +880,14 @@ So does the resistor current check, `:<block>_<pdk>_resistor_currents_report`
 (`ic/ledare/layout/signoff/resistor_currents.py`): each resistor's current
 per µm of its width at the DC states; and its guideline's,
 `:<block>_<pdk>_preferred_resistor_currents_report`, the same currents
-against the current that the PDK prefers. The high-voltage wells' check,
+against the current that the PDK prefers. The poly current check,
+`:<block>_<pdk>_poly_currents_report`
+(`ic/ledare/layout/signoff/poly_currents.py`), reads the cells too: each
+run of poly's current per µm of its width at the DC states, poly meshed
+in each net's network as the electromigration check meshes metal; and its
+guideline's, `:<block>_<pdk>_narrow_poly_report`, each run of poly whose
+DC drop is critical against a width below which it is narrow. The
+high-voltage wells' check,
 `:<block>_<pdk>_high_voltage_wells_report`
 (`ic/ledare/layout/signoff/high_voltage_wells.py`), reads the cells too:
 each well's net, from the taps in it, its voltage at the DC states and
