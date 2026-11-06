@@ -76,6 +76,14 @@ class UpstreamBugsTest(unittest.TestCase):
         self.assertEqual(workaround.workaround, "tools/pdk/gf180mcu_klayout_drc.patch")
         logger = next(b for b in bugs.bugs if b.id == "gf180-lvs-host-pmap")
         self.assertEqual(logger.workaround, "tools/pdk/gf180mcu_klayout_lvs.patch")
+        # The LVS comparison bugs that the repository's patches fix.
+        for id, patch in {
+            "gf180-lvs-resistor-m": "gf180mcu_klayout_lvs_resistor_m.patch",
+            "sky130-lvs-top-pins": "sky130_klayout_lvs_top_pins.patch",
+        }.items():
+            fixed = next(b for b in bugs.bugs if b.id == id)
+            self.assertEqual(fixed.workaround, f"tools/pdk/{patch}")
+            self.assertEqual(fixed.confidence, upstream_bugs_pb2.UpstreamBug.reproduced)
         self.assertNotIn("gf180-nplus-region", ids)
         by_id = {bug.id: bug for bug in bugs.bugs}
         for id, outputs in {

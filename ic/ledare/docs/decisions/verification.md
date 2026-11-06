@@ -715,13 +715,18 @@ deck's run names the HRS's sheet resistance, 1k for the descriptor's
 `poly_high`. The deck reads the circuit as CDL that the test writes from
 its devices, as it reads no subcircuit call of Ledare's netlist, and runs
 with bash alone on its PATH. Ledare's LVS stays the one that blocks
-pass. Its upstream findings are the DRC package's records: the GF deck
-takes no M of a resistor (`gf180-lvs-resistor-m`), so a fixture gives it
-a multiplier's strips as devices, and the SKY130 deck compares no top
-cell's pins (`sky130-lvs-top-pins`), which a fixture's variant shows.
+pass. The two bugs of the decks' comparison that the fixtures found
+are the DRC package's findings, which the repository's patches of the
+decks fix (its decisions.md, "The package adds no patch ..."). The GF
+deck took no M of a resistor (`gf180-lvs-resistor-m`): the CDL writes a
+resistor's strips with M, as the PDK's xschem symbols do, and a fixture
+of two strips matches with the deck's `combine` and without. The SKY130
+deck compared no top cell's pins (`sky130-lvs-top-pins`): a fixture's
+variant, a resistor cut off from its pins, now fails in both LVS.
 *Rejected:* the PDK's deck on every block beside Ledare's LVS (a second
-authority, whose gaps would fail a resistor of two strips on GF180MCU and
-pass an open to a pin on SKY130); a check of the truth table's layers in
+authority, and so a second set of gaps for each block to meet: before
+the patches, the GF deck failed a resistor of two strips, and the SKY130
+deck passed an open to a pin); a check of the truth table's layers in
 Python (the decks read the layers, and a check of Ledare's would hold its
 own reading); the fixtures by PDK in the test's code (a PDK's facts are
 in its files, decisions.md, "Ledare's Python names no PDK"); a class read

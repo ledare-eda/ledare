@@ -207,17 +207,10 @@ class FoundryLvsTest(unittest.TestCase):
                 )
             elif kind == "pdk_resistor":
                 r = device.pdk_resistor
-                sizes = f"W={_um(r.width_nm)} L={_um(r.length_nm)}"
-                if self.fixtures.deck.resistor_units:
-                    lines += [
-                        f"R{device.name}_{k} {r.a} {r.b} {r.body} {r.cell} {sizes}"
-                        for k in range(r.multiplier)
-                    ]
-                else:
-                    lines.append(
-                        f"R{device.name} {r.a} {r.b} {r.body} {r.cell} {sizes} "
-                        f"M={r.multiplier}"
-                    )
+                lines.append(
+                    f"R{device.name} {r.a} {r.b} {r.body} {r.cell} "
+                    f"W={_um(r.width_nm)} L={_um(r.length_nm)} M={r.multiplier}"
+                )
             elif kind == "pdk_diode":
                 d = device.pdk_diode
                 area = d.width_nm * d.length_nm / 1e6
@@ -472,9 +465,10 @@ class FoundryLvsTest(unittest.TestCase):
                     self.assertEqual(matched, variant.deck_matches)
                     self.assertEqual(ledare, variant.ledare_matches)
                     if variant.WhichOneof("change") == "option":
-                        # What the deck extracts by another option is a
-                        # class that no layout of Ledare's draws, so that
-                        # no circuit of Ledare's can name it.
+                        # A class that the deck extracts by another option,
+                        # and the circuit doesn't name, is one that no
+                        # layout of Ledare's draws, so that no circuit of
+                        # Ledare's can name it.
                         circuit = {key[1] for key in expected}
                         self.assertFalse((set(cells) - circuit) & drawn, cells)
 

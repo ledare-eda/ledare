@@ -24,11 +24,6 @@ deck {
   options { key: "run_mode" value: "flat" }
   mismatch_exit_code: 0
   si_units: true
-  # The deck's reader of the schematic takes a resistor's multiplier from
-  # PAR alone, which only `combine` merges with the strips, and no M,
-  # which the PDK's xschem symbols write (custom_classes.lvs; the DRC
-  # package's upstream finding gf180-lvs-resistor-m).
-  resistor_units: true
 }
 
 # The truth table's 3.3 V NMOS and PMOS outside DNWELL
@@ -99,10 +94,21 @@ fixtures {
 
 # SH.9's separate heads and their nets (drm_05_1.rst:62): two resistors
 # side by side, each of two strips, each strip a device with heads of its
-# own on its resistor's nets.
+# own on its resistor's nets. The CDL writes each resistor's strips as
+# the PDK's xschem symbols do, with M, which the deck takes as that many
+# devices (tools/pdk/gf180mcu_klayout_lvs_resistor_m.patch; the DRC
+# package's upstream finding gf180-lvs-resistor-m): they match the
+# strips, and with `combine` both netlists merge them alike.
 fixtures {
   name: "poly_p_strips"
   resistors { resistor_class: "poly_p" length_nm: 5000 count: 2 multiplier: 2 }
+  variants {
+    name: "combine"
+    option { key: "combine" value: "true" }
+    extracted: [ "ppolyf_u", "ppolyf_u" ]
+    deck_matches: true
+    ledare_matches: true
+  }
 }
 fixtures {
   name: "poly_high_strips"

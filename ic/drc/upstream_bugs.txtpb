@@ -841,7 +841,7 @@ bugs {
   deck: "gf180mcu.lvs"
   files {
     path: "gf180mcuD/libs.tech/klayout/tech/lvs/rule_decks/custom_classes.lvs"
-    sha256: "d377c4098dab2b2c7fc66d8ca8f3cafadddf4882bae8763beac38cd9854423de"
+    sha256: "feea67dddfddc164b4d599387d3a6960815b2c5a84e5cf84363f818a3ed3637d"
   }
   files {
     path: "gf180mcuD/libs.tech/klayout/tech/lvs/gf180_xschem_klayout_spice_convert.py"
@@ -849,11 +849,11 @@ bugs {
   }
   rule: "device comparison (no rule)"
   rule_text: "Compare the schematic's resistors with the layout's by their width and length."
-  finding: "The schematic reader takes a resistor's width as W times PAR and reads no M, where it multiplies a capacitor's area by M. The PDK's xschem symbols write a resistor's multiplier as m=@m, which the deck's schematic translation keeps (it renames r_width and r_length alone). So a resistor of m strips is one device of one strip's width against the layout's m devices, and the netlists don't match: PAR=m matches only with the combine option, which merges the layout's strips; M=m matches with it or without it in no case. Reproduced on a ppolyf_u of two strips."
+  finding: "The schematic reader takes a resistor's width as W times PAR and reads no M, where it multiplies a capacitor's area by M. The PDK's xschem symbols write a resistor's multiplier as m=@m, which the deck's schematic translation keeps (it renames r_width and r_length alone). So a resistor of m strips is one device of one strip's width against the layout's m devices, and the netlists don't match: PAR=m matches only with the combine option, which merges the layout's strips; M=m, m greater than 1, matches with it or without it in no case. Reproduced on a ppolyf_u of two strips. The repository's patch makes the reader take M as that many parallel devices, each of W times PAR, as the deck extracts the layout's strips: without combine they match the strips, and with it both netlists merge them alike. The devices after the first are unnamed, and an M that is not a positive integer, such as an expression that evaluates to false or leaves a parameter unresolved, is refused rather than taken as 1. With the patch the same resistor written with M=2 matches with combine and without. The hash of custom_classes.lvs here identifies the pinned file with that patch applied; the translation is unchanged."
   code_location: "custom_classes.lvs, SubcircuitModelsReader#apply_resistor_params; gf180_xschem_klayout_spice_convert.py, the R rename rule"
   confidence: reproduced
   status: not_reported
-  workaround: "In the CDL that the deck compares, a resistor of several strips is written as one device a strip, each of one strip's width, so that it matches the layout's strips without the combine option."
+  workaround: "tools/pdk/gf180mcu_klayout_lvs_resistor_m.patch"
 }
 bugs {
   id: "gf180-magic-ext2spice-diode-perimeter"
@@ -901,14 +901,15 @@ bugs {
   deck: "sky130.lvs"
   files {
     path: "sky130A/libs.tech/klayout/lvs/sky130.lvs"
-    sha256: "5b4ede4bdb4744b60e42c9b29baa93f40bb24430fb8f3a48a276a712a492ac38"
+    sha256: "465557fc38aec429045887d2b68d47e555f58a820e8fee750931d44c14fd94fa"
   }
   rule: "via2.X.1"
   rule_text: "Via2 connects met2 to met3 in the SKY130T*/SKY130P*/SP8Q/SP8P* flow and met2/capm to met3 in the SKY130DI* flow."
-  finding: "The deck compares the netlists' devices and nets but not the top cell's pins: it has no counterpart of GF180MCU's check_ports (flag_missing_ports). A device whose terminals lose their connection to the pins' labels still matches, its terminals' nets matched to the schematic's port nets by topology alone. Reproduced on a res_high_po_0p35 whose terminals reach their labelled metal through via2, with every via2 dropped: the deck reports that the netlists match."
+  finding: "The deck compares the netlists' devices and nets but not the top cell's pins: it has no counterpart of GF180MCU's check_ports (flag_missing_ports). A device whose terminals lose their connection to the pins' labels still matches, its terminals' nets matched to the schematic's port nets by topology alone. Reproduced on a res_high_po_0p35 whose terminals reach their labelled metal through via2, with every via2 dropped: the deck reports that the netlists match. The repository's patch compares the pins after the netlists with KLayout's flag_missing_ports, as GF180MCU's deck does by default, and decides on that one comparison; with it the same resistor fails, each port's net paired with an unlabelled one. The hash here identifies the pinned file with that patch applied."
   code_location: "sky130.lvs, the comparison section after align"
   confidence: reproduced
   status: not_reported
+  workaround: "tools/pdk/sky130_klayout_lvs_top_pins.patch"
 }
 bugs {
   id: "gf180-butted-implant-scope"
