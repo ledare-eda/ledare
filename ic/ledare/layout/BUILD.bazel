@@ -1959,6 +1959,7 @@ py_test(
         deps = [
             ":cells",
             ":drc_check",
+            ":eda",
             ":extracted_marks",
             ":extraction",
             ":gds",

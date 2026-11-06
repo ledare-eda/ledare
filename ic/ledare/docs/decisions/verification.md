@@ -1333,30 +1333,31 @@ next to its schematic in one testbench and checks that they conduct the same
 current, which fails with Magic's default.
 
 **A diode that Magic extracts is taken at the area and perimeter that the
-schematic's netlists write, by the PDK's factors and the correction of
-ext2spice's perimeter without its scale, in Python, so that LVS compares
-them and post-layout simulation simulates the junction.** eda.py's
+schematic's netlists write, by the PDK's factors and a patch of
+ext2spice's flat perimeter without its scale, so that LVS compares them
+and post-layout simulation simulates the junction.** eda.py's
 `in_netlist_units` divides out what Magic multiplies a diode's area and
 perimeter by beyond the netlists' units (`DiodeSpice`, SKY130's 1e12 and
-1e6), in LVS's netlist and the extraction's; and, in the extraction's,
-written with `ext2spice scale off`, multiplies by 1e6 a perimeter that
-the tech file gives no factor, as ext2spice writes it at 1e-12 of its
-length in metres rather than 1e-6 (ext2spice.c, spcWriteParams, its case
-'p': GF180MCU's diodes' "pj=4p" for 4 µm), where LVS's, with the scale,
-is right. It corrects only a perimeter below half that of a square of the
-diode's area, the least of any rectangle's, which no drawn diode's is, so
-that a Magic that writes it right isn't corrected again (eda_test.py).
-The DRC package records the defect as an upstream finding,
+1e6), in LVS's netlist and the extraction's. ext2spice's flat writer,
+which the extraction with parasitics uses with `ext2spice scale off`,
+wrote a perimeter that the tech file gives no factor, GF180MCU's diodes'
+`p=pj`, at 1e-12 of its length in microns rather than 1e-6 (ext2spice.c,
+spcWriteParams, its case 'p': "pj=4p" for 4 µm). LVS's netlist, also
+without the scale, is hierarchical, which ext2hier.c's
+spcHierWriteParams writes, at 1e-6, so it was right;
+tools/magic/ext2spice_diode_perimeter.patch gives the flat writer 1e-6
+too. The DRC package records the defect as an upstream finding,
 gf180-magic-ext2spice-diode-perimeter, unreported while its upstream
-reports wait. Names' check reads D devices beside X and M.
-passives_check_test holds two diodes in blocks of their own to the
-schematic's sizes, flat. *Rejected:* a patch of Magic's ext2spice.c (a
-one-line fix, as tools/magic patches other extraction defects, but it
-reruns every extraction and LVS: the user's decision, 2026-11-06); the
-correction of every such perimeter (it would correct a fixed Magic's
-again); the extraction with the scale (it rescales every other device,
-above); the schematic at Magic's units (ngspice would simulate them, "A
-PDK's junction diodes are device classes ...", pdks_and_tools.md).
+reports wait, with the patch as its workaround. Names' check reads D
+devices beside X and M. passives_check_test holds each class's diodes to
+the schematic's sizes, flat and hierarchical, with the scale and without
+it, and two in blocks of their own, flat, in the extraction's.
+*Rejected:* correcting the perimeter in Python, by 1e6 where it is below
+half that of a square of the diode's area (a reader that guesses from
+plausibility, where the tool can be fixed); the extraction with the scale
+(it rescales every other device, above); the schematic at Magic's units
+(ngspice would simulate them, "A PDK's junction diodes are device
+classes ...", pdks_and_tools.md).
 
 **The extracted subcircuit is renamed `<module>_extracted`.** Magic names it
 after the top cell, which is the schematic module's name, so a netlist with

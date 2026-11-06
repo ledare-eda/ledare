@@ -1,0 +1,32 @@
+ext2spice's flat writer writes a device's perimeter in metres without its
+scale.
+
+spcWriteParams, the flat writer, writes a device's perimeter (parameter
+type "p" or "p0") that the technology gives no factor, with `ext2spice
+scale off`, through esSIvalue at 1.0E-12 times its length in microns, the
+factor of the area case above it, where a length takes 1.0E-6, as the
+branch beside it, with a factor, and the length and width cases take.  So
+gf180mcuD's diodes, whose device lines give `p=pj` without a factor, were
+written with their perimeters 1e6 times too small: a diode of 1 by 1 um
+as `pj=4p`, 4e-12 m where it is 4e-6.  The hierarchical writer,
+ext2hier.c's spcHierWriteParams, which `ext2spice lvs` selects, takes
+1.0E-6 and was right, and with the scale on both write the perimeter in
+Magic's units under `.option scale`.  A perimeter with a factor, as
+sky130A's diodes' `p=perim*1E6`, and a terminal's perimeter (p1, p2, ...)
+take other branches, which are unchanged.
+
+Now the flat writer writes the perimeter at 1.0E-6 times its length, in
+metres.  Upstream Magic 8.3.690 and its master branch have the old code
+(2026-11-06).
+
+--- a/ext2spice/ext2spice.c
++++ b/ext2spice/ext2spice.c
+@@ -2295,7 +2295,7 @@
+ 			fprintf(esSpiceF, "%g", (double)parmval * scale
+ 				* esScale * plist->parm_scale * 1E-6);
+ 		    else
+-			esSIvalue(esSpiceF, 1.0E-12 * (parmval + plist->parm_offset)
++			esSIvalue(esSpiceF, 1.0E-6 * (parmval + plist->parm_offset)
+ 				* scale * esScale);
+ 		}
+ 		else

@@ -20,6 +20,7 @@ from python.runfiles import runfiles
 from ic.ledare import units, units_pb2
 from ic.ledare.layout import (
     drc_check,
+    eda,
     extracted_marks,
     extraction,
     gds,
@@ -208,8 +209,8 @@ _OTHER_DEVICES_OF_THE_BODY = {"sky130A": "sky130_fd_pr__res_high_po_0p69"}
 
 def _sizes(line: str) -> dict[str, float]:
     """The numbers of a netlist's line's parameters, by name, each with its
-    SI prefix ("4p", "9u") or none."""
-    prefixes = {"f": 1e-15, "p": 1e-12, "n": 1e-9, "u": 1e-6}
+    SI prefix ("4p", "9u", "5m") or none."""
+    prefixes = {"f": 1e-15, "p": 1e-12, "n": 1e-9, "u": 1e-6, "m": 1e-3}
     found: dict[str, float] = {}
     for name, value in re.findall(r"(\w+)=(\S+)", line):
         scale = prefixes.get(value[-1], 1.0)
@@ -435,32 +436,105 @@ class PassivesCheckTest(unittest.TestCase):
         netlist.add("D", diode, a="a", c="c")
         return netlist.build("diode", [inout("a"), inout("c")])
 
+    def _written_diode_sizes(self, block: Block, cell: str) -> dict[str, float]:
+        """The parameters of the diode of `cell` that the schematic's
+        netlist of `block` writes, in its units."""
+        (written,) = [
+            _sizes(line)
+            for line in netlister.subcircuits(block.package, self.pdk.descriptor)
+            .lower()
+            .splitlines()
+            if cell in line
+        ]
+        return written
+
+    def _assert_diode_sizes(
+        self, block: Block, cell: str, spice: str, count: int
+    ) -> None:
+        """Checks that `spice`, a netlist that Magic extracted of `block`,
+        has `count` diodes of `cell`, each at the area and perimeter that
+        the schematic's netlist writes, in its units."""
+        written = self._written_diode_sizes(block, cell)
+        extracted = [
+            _sizes(line) for line in spice.lower().splitlines() if cell in line
+        ]
+        self.assertEqual(len(extracted), count)
+        for sizes in extracted:
+            self.assertEqual(sizes.keys(), written.keys())
+            for key, value in written.items():
+                self.assertAlmostEqual(sizes[key] / value, 1, delta=1e-6)
+
+    def _extract_scaled(self, gds: Path, workdir: Path) -> list[str]:
+        """The netlists that Magic extracts of `gds` with ext2spice's scale,
+        flat and hierarchical, as no extraction of Ledare's writes them."""
+        workdir.mkdir(parents=True)
+        netlists = [workdir / "flat.spice", workdir / "hierarchical.spice"]
+        script = eda.load_top_cell(gds) + "extract all\next2spice format ngspice\n"
+        script += "ext2spice scale on\n"
+        for hierarchy, netlist in zip(("off", "on"), netlists):
+            script += f"ext2spice hierarchy {hierarchy}\n"
+            script += f"ext2spice -o {eda.tcl_string(str(netlist))}\n"
+        eda.loaded_cell(eda.run_magic(self.magic, self.pdk, script, workdir), gds)
+        return [netlist.read_text() for netlist in netlists]
+
+    def _assert_scaled_diode_sizes(
+        self, block: Block, diode_class: pdk_pb2.DiodeClass, spice: str
+    ) -> None:
+        """Checks that `spice`, a netlist that Magic wrote of `block` with
+        ext2spice's scale, has one diode of `diode_class`, whose area and
+        perimeter, in Magic's units, times its `.option scale`, a unit of
+        the netlists' (5 nm, in metres or in microns), are the schematic's.
+        With the scale, Magic writes them without the class's factors."""
+        (option,) = re.findall(r"^\.option scale=(\S+)$", spice, re.MULTILINE)
+        unit = _sizes(f"scale={option}")["scale"]
+        cell = diode_class.cell.lower()
+        written = self._written_diode_sizes(block, cell)
+        (sizes,) = [_sizes(line) for line in spice.lower().splitlines() if cell in line]
+        for name, power in (
+            (diode_class.spice.area, 2),
+            (diode_class.spice.perimeter, 1),
+        ):
+            key = name.lower()
+            self.assertAlmostEqual(
+                sizes[key] * unit**power / written[key], 1, delta=1e-6
+            )
+
     def test_diodes(self) -> None:
         """Diodes of each class pass DRC and LVS, which extracts each as its
         class's cell at its width and length: the least, an oblong one and
-        one turned by a quarter."""
+        one turned by a quarter. Magic extracts each at the area and
+        perimeter that the schematic's netlist writes: without ext2spice's
+        scale, as LVS's hierarchical netlist and the flat one with
+        parasitics, and with it, flat and hierarchical, in the units of
+        its `.option scale`. The flat netlist without the scale had a
+        perimeter without a factor at 1e-12 of its length in microns until
+        tools/magic/ext2spice_diode_perimeter.patch."""
         for c in self.pdk.descriptor.diode_classes:
             least_w, least_l = c.min_width_nm / 1000, c.min_length_nm / 1000
-            variants: list[tuple[str, Block, Callable[[Layout], list[Devices]]]] = [
-                (
-                    "least",
-                    self._diode(c.name, least_w, least_l),
-                    lambda layout: [layout.diode("D")],
-                ),
-                (
-                    "oblong",
-                    self._diode(c.name, 3, 1.5),
-                    lambda layout: [layout.diode("D")],
-                ),
-                (
-                    "turned",
-                    self._diode(c.name, 2, 1),
-                    lambda layout: [layout.diode("D").orient(90)],
-                ),
+            variants = [
+                ("least", least_w, least_l, False),
+                ("oblong", 3, 1.5, False),
+                ("turned", 2, 1, True),
             ]
-            for name, block, draw in variants:
+            for name, w, l, turned in variants:
                 with self.subTest(diode_class=c.name, variant=name):
-                    self._check(f"{c.name}_{name}", block, draw)
+                    block = self._diode(c.name, w, l)
+
+                    def draw(layout: Layout, turned: bool = turned) -> list[Devices]:
+                        d = layout.diode("D")
+                        return [d.orient(90) if turned else d]
+
+                    path = self._check(f"{c.name}_{name}", block, draw)
+                    lvs = path.parent / "lvs" / "extracted.spice"
+                    rc = extraction.extract_parasitics(
+                        self.magic, self.pdk, path, path.parent / "rc", block.package
+                    )
+                    for netlist in (lvs, rc):
+                        self._assert_diode_sizes(
+                            block, c.cell.lower(), netlist.read_text(), 1
+                        )
+                    for spice in self._extract_scaled(path, path.parent / "scaled"):
+                        self._assert_scaled_diode_sizes(block, c, spice)
 
     def test_diodes_in_children(self) -> None:
         """Two blocks of a diode each, which a parent places and connects,
@@ -475,24 +549,8 @@ class PassivesCheckTest(unittest.TestCase):
         )
         spice = netlist.read_text()
         self.assertIsNone(extracted_marks.naming_error(spice))
-        # Each diode at the area and perimeter that the schematic's
-        # netlist writes, in its units.
-        d = self.pdk.diode_class("ndiode").descriptor
-        (written,) = [
-            _sizes(line)
-            for line in netlister.subcircuits(block.package, self.pdk.descriptor)
-            .lower()
-            .splitlines()
-            if d.cell in line
-        ]
-        extracted = [
-            _sizes(line) for line in spice.lower().splitlines() if d.cell in line
-        ]
-        self.assertEqual(len(extracted), 2)
-        for sizes in extracted:
-            self.assertEqual(sizes.keys(), written.keys())
-            for key, value in written.items():
-                self.assertAlmostEqual(sizes[key] / value, 1, delta=1e-6)
+        cell = self.pdk.diode_class("ndiode").descriptor.cell.lower()
+        self._assert_diode_sizes(block, cell, spice, 2)
 
     def test_wires_across_a_capacitor(self) -> None:
         """A parent's wires across blocks with capacitors keep the space
