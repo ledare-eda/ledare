@@ -91,6 +91,8 @@ diode_classes {
   description: "N+ diffusion to the p substrate"
   cell: "sky130_fd_pr__diode_pw2nd_05v5"
   junction: N_IN_SUBSTRATE
+  # A core MOSFET's junction: the 1.8 V devices' diff, not mvdiff.
+  junction_class: "core"
   min_width_nm: 450
   min_length_nm: 450
   spice {
@@ -106,6 +108,8 @@ diode_classes {
   description: "P+ diffusion to an n-well"
   cell: "sky130_fd_pr__diode_pd2nw_05v5"
   junction: P_IN_NWELL
+  # A core MOSFET's junction: the 1.8 V devices' diff, not mvdiff.
+  junction_class: "core"
   min_width_nm: 450
   min_length_nm: 450
   spice {

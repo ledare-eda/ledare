@@ -24,7 +24,8 @@ that the sweep names no check:
   check's;
 - a MOSFET at its least length that conducts at a high V_DS, or an NMOS
   at it whose current reverses (`hot_carriers`), each a device and a
-  finding.
+  finding;
+- a diode forward-biased beyond its junction's figure (`diode_bias`).
 
 A library of the sweep's alone, apart from the checks' programs and their
 tests, so that an edit of it reruns neither."""
@@ -35,6 +36,7 @@ from collections.abc import Mapping
 
 from ic.ledare import listing
 from ic.ledare.layout.signoff import (
+    diode_bias_report_pb2,
     high_voltage_wells_report_pb2,
     hot_carriers_report_pb2,
     poly_currents_report_pb2,
@@ -110,3 +112,13 @@ def hot_carriers(
         for finding in (device.drain, device.bidirectional)
         if finding.over
     ]
+
+
+def diode_bias(
+    report: diode_bias_report_pb2.DiodeBiasReport, figures: Figures
+) -> list[str]:
+    """Each diode over its junction's figure in `report`, "X1:D1", as the
+    diode bias test holds them, against Ledare's estimate where it gives
+    the figure. No figure of `figures` holds a diode."""
+    del figures
+    return [finding.item for finding in report.findings if finding.over]

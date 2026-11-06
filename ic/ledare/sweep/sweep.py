@@ -1410,6 +1410,7 @@ _ESTIMATED_COLUMNS = (
     ("signoff", "signoff"),
     ("voltages", "volts"),
     ("hot_carriers", "volts"),
+    ("diode_bias", "volts"),
 )
 
 

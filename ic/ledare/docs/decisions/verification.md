@@ -3,11 +3,11 @@
 DRC, LVS, extraction, post-layout specs, the symmetry, matching and
 electromigration tests, the voltage, resistor current (with its
 guideline), poly (with its guideline) and high-voltage wells' checks, the
-hot carrier check, floating conductors, the report of the checks of what
-sign-off checks, the sign-off table, the tap distance, the well bias, the
-device sizes, the tap contacts, the contact coverage, the redundant cuts,
-the matched cuts, the butted taps, the MOS capacitors' gate area and the
-speed-critical fanout.
+hot carrier and diode bias checks, floating conductors, the report of the
+checks of what sign-off checks, the sign-off table, the tap distance, the
+well bias, the device sizes, the tap contacts, the contact coverage, the
+redundant cuts, the matched cuts, the butted taps, the MOS capacitors'
+gate area and the speed-critical fanout.
 
 Its sections are by topic: a change reads the one for it, and any entry
 elsewhere whose title governs it (AGENTS.md, "Before changing Ledare").
@@ -29,8 +29,9 @@ electromigration check (`_electromigration_report`), the voltage check
 (`_resistor_currents_report`) and its guideline's
 (`_preferred_resistor_currents_report`), the poly current check
 (`_poly_currents_report`) and its guideline's (`_narrow_poly_report`) and
-the high-voltage wells' (`_high_voltage_wells_report`) and the hot
-carrier check (`_hot_carriers_report`) are each an
+the high-voltage wells' (`_high_voltage_wells_report`), the hot
+carrier check (`_hot_carriers_report`) and the diode bias check
+(`_diode_bias_report`) are each an
 action, as LVS (`_lvs_report`)
 and the spec checks are (netlists_and_simulation.md, "A spec check is a build
 action per shard, ..."), which writes its report, binary,
@@ -3642,6 +3643,76 @@ as drawn, not yet weighed (ic/blocks/hot_carriers.bzl). *Rejected:*
   readings);
 - the check in the voltage check's action ("A check that reads the
   electromigration check's simulations writes a report of its own, ...").
+
+## The diode bias check
+
+**Each diode of a block, at every level, is reverse-biased at the DC
+states and over the activities' periods: its anode at most the forward
+bias that the voltage check allows its junction above its cathode, a
+rule on both PDKs, `diode_bias`, whose shortfall no block lists and
+whose estimated figure a block may override but not decline.** GF180MCU's
+ANT.16 asks that an antenna diode be "connected in a reverse bias mode",
+and 5.4 item 2, a guideline, repeats it, "so that diode does not get
+forward biased in normal operation"; SkyWater's EGAR condition credits an
+AntennaDiode, "a reverse biased diode whose leakage current will
+discharge the interconnect area" (proposals/pdk_rules.md, G15). The bias
+is the condition of the credit that the antenna decks give a diode's
+area, so a forward-biased diode credited against a ratio is a shortfall
+of the antenna rule, not a trade-off (the independent review of G15's
+check, 2026-11-06). Its action, `:<block>_<pdk>_diode_bias_report`
+(ic/ledare/layout/signoff/diode_bias.py; its program diode_bias_main.py),
+with its test, `:<block>_<pdk>_diode_bias` (diode_bias_reading.py):
+- It reads each diode's anode and cathode, flat, as the voltage check
+  holds a device ("The voltage check reads the electromigration check's
+  simulations, ..."), at each DC state and at every time of each
+  activity's period, at every condition of that pool, whose benches keep
+  every device's terminals' voltages: it adds no simulation and changes
+  no request (a test simulates the protected inverter in process).
+- Its forward bias is its anode's voltage less its cathode's, 0 where
+  reverse-biased, held within the tolerance of the analysis that gave it,
+  as the voltage check holds a body's junction; its worst, with the state
+  or the activity, the condition and the time into the period, names it,
+  `D1`, `X1:D1`, and a failure the rule, `ANT.16` or `AntennaDiode`.
+- Its figure is the voltage check's, filled from Ledare's estimates as
+  that check fills it: a diode is the junction of a MOSFET's source or
+  drain with its body, N+ in the substrate an NMOS's, P+ in an n-well a
+  PMOS's, of the class that the descriptor names (pdks_and_tools.md, "A
+  diode class names the MOSFET class whose junction its own is, ..."):
+  SkyWater's own on sky130A, its models' V_BS ranges, 0.3 V and 0.1 V;
+  Ledare's rough estimate on gf180mcuD, `estimated_forward_bias`, the
+  same figures.
+- A rule: a diode over its figure fails the test, and an entry for the
+  check is refused, at the BUILD file and by the test. The margin is an
+  estimate, the requirement isn't: a block gives its own figure in place
+  of the estimate's, with why, in `estimate_overrides`, which holds its
+  diodes as its MOSFETs of that junction; a decline of the estimate,
+  where it holds a diode, fails the diode bias test, which tells the
+  block to override instead. Whether an override or a decline holds
+  nothing in the block is the voltage test's to say, which counts the
+  block's diodes of each junction beside its MOSFETs
+  (`VoltagesReport.junction_diodes`), so that a block whose diodes alone
+  rest on a figure may give its own.
+- It opts out, as of the voltage check, where its spec declares nothing.
+  A block without a diode has nothing at risk: it reads nothing and
+  passes, without an opt-out, which is refused.
+
+*Rejected:* a guideline, which a block declines in `guideline_declines`
+(a diode credited against an antenna ratio could stay forward-biased by
+0.5 V, accepted, while the deck credits its area: ANT.16's bias is part
+of its rule, and the EGAR credit is an AntennaDiode's, reverse-biased by
+the rules' definition); a rule on gf180mcuD alone, a guideline on
+sky130A (SkyWater's rules state the diode's bias in the definition of the
+diode that they credit, so its credit rests on it as ANT.16's does); an
+entry in `known_violations` that marks the block unfinished (an accepted
+shortfall would still credit the diode); a figure of the check's own, as
+a diode's turn-on voltage (the voltage check holds the same junction at
+its figures, and the user asked for those on 2026-11-06); the diodes in
+the voltage check's action, beside their |V_AC| ("A check that reads the
+electromigration check's simulations writes a report of its own, ...");
+the stale decline or override left to the MOSFETs' count (a block whose
+diodes alone rest on a figure couldn't give its own); an opt-out of
+every block without a diode (it would say nothing that its circuit
+doesn't).
 
 ## Floating conductors
 

@@ -109,6 +109,7 @@ check_arguments_test(
         "--magic=+http_archive+magic/magic",
         "--netgen=+conda+eda/netgen",
         "--klayout=_main/tools/klayout/strmrun",
+        "--pool-check=diode_bias|ic.ledare.layout.signoff.diode_bias_main|ic.ledare.layout.signoff.shortfalls:diode_bias|",
         "--pool-check=high_voltage_wells|ic.ledare.layout.signoff.high_voltage_wells_main|ic.ledare.layout.signoff.shortfalls:high_voltage_wells|cells",
         "--pool-check=hot_carriers|ic.ledare.layout.signoff.hot_carriers_main|ic.ledare.layout.signoff.shortfalls:hot_carriers|",
         "--pool-check=narrow_poly|ic.ledare.layout.signoff.narrow_poly_main|ic.ledare.layout.signoff.shortfalls:poly_currents|cells",
@@ -158,7 +159,7 @@ py_test(
 rendered_table_test(
     name = "kicked_signoff_table_test",
     lines = [
-        "## sky130A rules: 13 OK (2 against Ledare's estimates, 1 with transients against the block's own figure), 1 Unchecked",
+        "## sky130A rules: 14 OK (2 against Ledare's estimates, 1 with transients against the block's own figure), 1 Unchecked",
     ],
     parts = [
         "| Voltages: OK, V_GB against Ledare's rough estimate; transients against the block's own figure | ",

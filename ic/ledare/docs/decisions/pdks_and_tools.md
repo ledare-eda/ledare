@@ -531,11 +531,12 @@ same shape, with the same field numbers (`limits` 1, `deck` 2,
 `unchecked` 3, `guideline` 4, `source` 5, which `DescriptorTest`
 checks), its figures as `limits`, or, for a rule that states no figure, a
 message that names the rule: so the field's type changes and its wire and
-text formats don't. Fourteen have their own, `TapDistance`, `WellBias`,
+text formats don't. Sixteen have their own, `TapDistance`, `WellBias`,
 `Voltages`, `ResistorCurrents`, `HighVoltageWells`, `Electromigration`,
 `TapContacts`, `ContactCoverage`, `RedundantCuts`, `MatchedCuts`,
-`DeviceSizes`, `MosCapacitorArea`, `HotCarriers` and
-`SpeedCriticalFanout`, the last four hazards added with their checks.
+`DeviceSizes`, `MosCapacitorArea`, `HotCarriers`,
+`SpeedCriticalFanout`, `ButtedTaps` and `DiodeBias`, the last six hazards
+added with their checks.
 *Rejected:* a message per hazard now (15
 near-identical messages); a message of figures for every hazard now (each
 check's figures decided before the check that reads them).
@@ -1004,6 +1005,34 @@ difftap.4 (0.29 um). A descriptor without them has the rows refuse a
 butted row. *Rejected:* the figures in the sign-off file (the rows draw by
 them, and only a descriptor's answers reach a drawing program); sky130A
 held to GF180MCU's rule as an estimate (above).
+
+**A diode class names the MOSFET class whose junction its own is, in the
+descriptor; a PDK's diode bias answer names the rule that holds its
+bias, a rule on both PDKs, and states no figure, as the voltage check's
+forward bias of the junction holds it.** `DiodeClass.junction_class`, a
+device class, with `junction`, the polarity: N+ in the substrate an
+NMOS's, P+ in an n-well a PMOS's. Both descriptors name `core` for
+`ndiode` and `pdiode`, whose diffusions are the 1.8 V and 3.3 V
+devices'. It is in the descriptor, beside the junction, as the voltage
+check, whose program loads no sign-off file, counts a block's diodes by
+it against a decline or an override of the forward bias's estimate
+(verification.md, "Each diode of a block, at every level, is
+reverse-biased ..."). `DiodeBias.limits` (`DiodeBiasRules.rule`), in the
+PDK's sign-off file, names the rule that a finding cites: gf180mcuD's
+"ANT.16", whose connection "in a reverse bias mode" the deck's credit of
+a diode rests on, and sky130A's "AntennaDiode", the EGAR condition's
+credited diode, "a reverse biased diode"; its source names them, so that
+the guideline basis test holds each cited entry, a rule, to the answer's
+kind. The figure is the descriptor's `forward_bias`, SkyWater's own on
+sky130A, filled on gf180mcuD by Ledare's estimate of it
+(`estimated_forward_bias`), which the diode bias check's program reads as
+the voltage check's does (`ESTIMATE_READERS`). *Rejected:* a figure in
+the answer (it would differ from the voltage check's of the same
+junction, or repeat it); the junction's class in the sign-off answer (the
+voltage check, which counts the diodes, would load the sign-off file,
+and every edit of it would rerun its reports); an estimate of the diodes'
+own (no new estimate was asked for, and the junction's holds them); a
+guideline, 5.4 item 2's (verification.md, as above).
 
 **What a check leaves out of a PDK's sources is the PDK's answer, in its
 sign-off file, beside the hazards: `Signoff.left_out`, an omission each,

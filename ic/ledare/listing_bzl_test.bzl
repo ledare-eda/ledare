@@ -2,7 +2,7 @@
 block lists, and the lines that a check's test reads."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts", "unittest")
-load(":listing.bzl", "CHECKS", "ESTIMATES", "estimate_arguments", "estimate_figure_arguments", "estimate_problems", "estimate_reason_arguments", "known_arguments", "known_child_arguments", "listing_problems", "planned_estimate_arguments", "sweep_estimate_arguments", "transient_figure_arguments", "transient_figure_problems", "unchecked_arguments", "unfinished", "unsimulated_arguments", "unsimulated_problems")
+load(":listing.bzl", "CHECKS", "ESTIMATES", "estimate_arguments", "estimate_figure_arguments", "estimate_problems", "estimate_reason_arguments", "is_guideline_item", "known_arguments", "known_child_arguments", "listing_problems", "planned_estimate_arguments", "sweep_estimate_arguments", "transient_figure_arguments", "transient_figure_problems", "unchecked_arguments", "unfinished", "unsimulated_arguments", "unsimulated_problems")
 load(":users.bzl", "USERS")
 
 visibility(USERS)
@@ -71,7 +71,7 @@ _well_formed_test = unittest.make(_well_formed_impl)
 def _checks_impl(ctx):
     """A check that blocks don't list fails, naming those that they do."""
     env = unittest.begin(ctx)
-    _one(env, _problems(known_violations = {"sky130A": {"mismatches": {"M1/M2: dummies": {"why": _WHY}}}}), "known_violations: t on sky130A: mismatches is no check", "those are antenna, butted_taps, contact_coverage, device_sizes, drc, drops, electromigration, high_voltage_wells, hot_carriers, matched_cuts, matching, mos_capacitor_area, narrow_poly, poly_currents, postlayout, preferred_resistor_currents, redundant_cuts, resistor_currents, speed_critical_fanout, symmetry, tap_contacts, tap_distance, voltages, well_bias")
+    _one(env, _problems(known_violations = {"sky130A": {"mismatches": {"M1/M2: dummies": {"why": _WHY}}}}), "known_violations: t on sky130A: mismatches is no check", "those are antenna, butted_taps, contact_coverage, device_sizes, diode_bias, drc, drops, electromigration, high_voltage_wells, hot_carriers, matched_cuts, matching, mos_capacitor_area, narrow_poly, poly_currents, postlayout, preferred_resistor_currents, redundant_cuts, resistor_currents, speed_critical_fanout, symmetry, tap_contacts, tap_distance, voltages, well_bias")
     _one(env, _problems(unchecked = {"lvs": _WHY}), "unchecked: t's lvs is no check")
     _one(env, _problems(unchecked = {"sky130A": {"electromigration": _WHY}}), "unchecked: t's sky130A is no check")
 
@@ -287,6 +287,19 @@ def _hot_carriers_impl(ctx):
     return unittest.end(env)
 
 _hot_carriers_test = unittest.make(_hot_carriers_impl)
+
+def _diode_bias_impl(ctx):
+    """The diode bias check, a rule: no diode may be listed; its opt-out."""
+    env = unittest.begin(ctx)
+    for item in ("D1", "X1:D1"):
+        _one(env, _problems(known_violations = {"gf180mcuD": {"diode_bias": {item: {"why": _WHY}}}}), "is a diode that its rule", "which no block accepts", "estimate_overrides")
+    asserts.false(env, is_guideline_item("gf180mcuD", "diode_bias", "D1"))
+    asserts.false(env, is_guideline_item("sky130A", "diode_bias", "D1"))
+    asserts.equals(env, [], _problems(unchecked = {"diode_bias": _WHY}))
+    _one(env, _problems(unchecked = {"diode_bias": _WHY}, layout = False), "unchecked: t's diode_bias can't be unchecked: t has no layout")
+    return unittest.end(env)
+
+_diode_bias_test = unittest.make(_diode_bias_impl)
 
 def _listed(check, item):
     """The problems of `item` of `check`, which holds no figure."""
@@ -755,6 +768,7 @@ def listing_bzl_test_suite(name):
     tests = {
         "checks": _checks_test,
         "devices": _devices_test,
+        "diode_bias": _diode_bias_test,
         "entries": _entries_test,
         "estimates": _estimates_test,
         "figures": _figures_test,

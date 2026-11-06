@@ -845,6 +845,7 @@ _TABLE_REPORTS = [
     ("poly_currents", "poly_currents_report.binpb"),
     ("narrow_poly", "narrow_poly_report.binpb"),
     ("hot_carriers", "hot_carriers_report.binpb"),
+    ("diode_bias", "diode_bias_report.binpb"),
     ("postlayout", "postlayout_report_0.txtpb"),
 ]
 
@@ -1726,6 +1727,7 @@ check_arguments_test(
         # shortfalls as known_violations keys them, and whether it reads the
         # cells. A check that joins `_POOL_CHECKS` adds its line here, and
         # in mismatched_parent_sweep_arguments_test.
+        "--pool-check=diode_bias|ic.ledare.layout.signoff.diode_bias_main|ic.ledare.layout.signoff.shortfalls:diode_bias|",
         "--pool-check=high_voltage_wells|ic.ledare.layout.signoff.high_voltage_wells_main|ic.ledare.layout.signoff.shortfalls:high_voltage_wells|cells",
         "--pool-check=hot_carriers|ic.ledare.layout.signoff.hot_carriers_main|ic.ledare.layout.signoff.shortfalls:hot_carriers|",
         "--pool-check=narrow_poly|ic.ledare.layout.signoff.narrow_poly_main|ic.ledare.layout.signoff.shortfalls:poly_currents|cells",
@@ -1946,6 +1948,7 @@ check_arguments_test(
         "--klayout=_main/tools/klayout/strmrun",
         # The checks that read the electromigration check's pool beside it, as
         # every block with a layout has them (unfinished_sweep_arguments_test).
+        "--pool-check=diode_bias|ic.ledare.layout.signoff.diode_bias_main|ic.ledare.layout.signoff.shortfalls:diode_bias|",
         "--pool-check=high_voltage_wells|ic.ledare.layout.signoff.high_voltage_wells_main|ic.ledare.layout.signoff.shortfalls:high_voltage_wells|cells",
         "--pool-check=hot_carriers|ic.ledare.layout.signoff.hot_carriers_main|ic.ledare.layout.signoff.shortfalls:hot_carriers|",
         "--pool-check=narrow_poly|ic.ledare.layout.signoff.narrow_poly_main|ic.ledare.layout.signoff.shortfalls:poly_currents|cells",
@@ -2173,11 +2176,11 @@ layout_action_test(
 rendered_table_test(
     name = "unfinished_signoff_table_test",
     lines = [
-        "## gf180mcuD rules: 5 OK, 4 Unchecked, 4 Not OK",
+        "## gf180mcuD rules: 6 OK, 4 Unchecked, 4 Not OK",
         "| DRC: Not OK | Accepts `M1.1` (1 violation): a test of a listed DRC violation: a stub narrower than m1's least. Listing it marks the block unfinished: no other block can use it. Density isn't checked: its rules are a die's, which fill brings up to their coverage; a block alone can't be held to them | KLayout's `gf180mcu.drc` with `variant=D` and `decks=all,-density`; the DRC package's `own.drc` |",
         "| Antenna: Not OK | Accepts `ANT.16_i_ANT.2` (2 violations): a test of a listed antenna: the gate on 300 um of m1. Listing it marks the block unfinished: no other block can use it | KLayout's `gf180mcu.drc`, by the 24 of its rules that report the hazard |",
         "| Spec: Not OK | All 2 expectations met before layout, and after it all but those that it accepts. Accepts `schematic_only: unextracted`: a test of a listed post-layout shortfall, with $ and \\| and ' in its reason. Listing it marks the block unfinished: no other block can use it | Its requirements, before and after layout, at their conditions |",
-        "## sky130A rules: 9 OK, 5 Unchecked",
+        "## sky130A rules: 10 OK, 5 Unchecked",
     ],
     parts = [
         "Accepts `M1` (at most 1.3): a test of a listed tap distance: an n-well between the transistor and its tap. Listing it marks the block unfinished: no other block can use it",
@@ -2191,7 +2194,7 @@ rendered_table_test(
 rendered_table_test(
     name = "mismatched_signoff_table_test",
     lines = [
-        "## gf180mcuD rules: 6 OK, 5 Unchecked, 2 Not OK",
+        "## gf180mcuD rules: 7 OK, 5 Unchecked, 2 Not OK",
         "| Matching: Not OK | Every other rule met. Accepts `M2/M1: common centroid`: a test of known mismatches: the pair's halves side by side. Accepts `M2/M1: current direction`: the pair shares its source, between its halves. Accepts `M2/M1: dummies`: nothing beside the row's ends. Accepts `M2/M1: interdigitation`: the same as common centroid, with $ and \\| and ' in its reason | The geometric intents of `M1/M2` (precise) |",
         "| Symmetry: Not OK | Every other rule met. Accepts `M2/M1: same coupling`: side by side, the halves' drains couple unalike to the source they share | The same coupling of `M1/M2` |",
         "| Drops: Unchecked | Unchecked, as its BUILD.bazel lists: a test block, whose spec refuses DC states, with $ and \\| and ' in its reason too |  |",

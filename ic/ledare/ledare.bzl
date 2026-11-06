@@ -1495,6 +1495,18 @@ def ledare_block(
       that it is unchecked (see ic/ledare/layout/signoff/hot_carriers.py).
       It reads the HotCarriersReport of `name_<pdk>_hot_carriers_report`,
       which its own program writes (`name_<pdk>_hot_carriers_tool`).
+    * `name_<pdk>_diode_bias`: a test that each diode, at every level of the
+      block's hierarchy, is reverse-biased, a rule that no block declines
+      (`Signoff.diode_bias`, SkyWater's AntennaDiode, GF180MCU's ANT.16):
+      its anode at most the forward bias that the voltage check allows its
+      junction above its cathode, the PDK's figure or Ledare's estimate,
+      which the block may override with its own, at the DC states and over
+      the activities' periods, from the electromigration check's pool; or,
+      where its target's `unchecked` names it, that it is unchecked (see
+      ic/ledare/layout/signoff/diode_bias.py). A block without a diode
+      passes it. It reads the DiodeBiasReport of
+      `name_<pdk>_diode_bias_report`, which its own program writes
+      (`name_<pdk>_diode_bias_tool`).
     * `name_<pdk>_postlayout`: the spec test, with the extracted netlist as the
       block under test. If the layout doesn't pass LVS, it fails to build,
       without simulating: its planning and reports fail, naming the LVS
@@ -2853,6 +2865,19 @@ def _matching_check(name, block, pdk, deps, drawn):
 #   check's key (VariantReport in ic/ledare/sweep/sweep.proto); None for
 #   that one.
 _POOL_CHECKS = {
+    # Each diode's forward bias against the voltage check's figure of its
+    # junction, a guideline that reads each terminal's voltage.
+    "diode_bias": struct(
+        program = "//ic/ledare/layout/signoff:diode_bias_main",
+        plans = False,
+        signoff = True,
+        cells = False,
+        children = False,
+        memory = 512,
+        mnemonic = "LedareDiodeBiasReport",
+        progress_message = "Holding the diodes of %{label} reverse-biased",
+        shortfalls = ("//ic/ledare/layout/signoff:shortfalls", "diode_bias"),
+    ),
     "electromigration": struct(
         program = "//ic/ledare/layout/electromigration:main",
         plans = True,
@@ -3370,8 +3395,9 @@ def _layout_checks(name, block, schematic, pdk):
     # current that it prefers, each run of poly's current per um of its
     # width and its width where its DC drop is critical (poly_currents.py),
     # every well on a net above a voltage under its marker
-    # (high_voltage_wells.py), and each MOSFET at its least length against
-    # hot carriers' figures (hot_carriers.py). Of the block's
+    # (high_voltage_wells.py), each MOSFET at its least length against
+    # hot carriers' figures (hot_carriers.py), and each diode's forward
+    # bias against its junction's figure (diode_bias.py). Of the block's
     # programs, those that read the PDK's answers in its sign-off file alone
     # load it (decisions/pdks_and_tools.md, "A sign-off answer is in a file
     # that only its readers load, ...").
@@ -4204,6 +4230,7 @@ _TABLE_CHECKS = [
     "poly_currents",
     "narrow_poly",
     "hot_carriers",
+    "diode_bias",
 ]
 
 # All generated check families. Aggregate suites use the same names as the

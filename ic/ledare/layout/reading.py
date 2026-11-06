@@ -50,6 +50,12 @@ contain, so that a new hazard reruns none of these tests.
         [--declined-estimate=<estimate>|<why> ...]
         [--estimate-override=<pdk>|<estimate>|<why> ...]
         [--estimate-figure=<pdk>|<estimate>|<figure>|<value> ...]
+    reading diode_bias --report=<rlocation> --block=<label>
+        [--unchecked=diode_bias|<why>]
+        [--known=diode_bias|<diode>|<at_most>|<why> ...]
+        [--declined-estimate=<estimate>|<why> ...]
+        [--estimate-override=<pdk>|<estimate>|<why> ...]
+        [--estimate-figure=<pdk>|<estimate>|<figure>|<value> ...]
 
 `lvs` reads the report of LVS (ic/ledare/layout/lvs.py). Each other test
 judges its report by what the target lists, `known_violations` and
@@ -83,7 +89,10 @@ the target takes of Ledare's estimates of the check's figures.
 `hot_carriers` judges the hot carrier check's report
 (ic/ledare/layout/signoff/hot_carriers_reading.py) by what the target
 lists for it, a device and a finding, "M3: V_DS", and by what it takes of
-Ledare's estimates of the check's figures.
+Ledare's estimates of the check's figures. `diode_bias` judges the diode
+bias check's report (ic/ledare/layout/signoff/diode_bias_reading.py) by
+what the target lists for it, a diode, "X1:D1", and by what it takes of
+Ledare's estimate of the voltage check's figure that holds it.
 Each prints what its report says, and writes it as textproto to Bazel's
 undeclared outputs, with netgen's LVS report, and fails if the layout
 doesn't pass.
@@ -116,6 +125,8 @@ from ic.ledare.layout.report_files import (
     write_report,
 )
 from ic.ledare.layout.signoff import (
+    diode_bias_reading,
+    diode_bias_report_pb2,
     high_voltage_wells_reading,
     high_voltage_wells_report_pb2,
     hot_carriers_reading,
@@ -797,6 +808,28 @@ def check_hot_carriers(args: argparse.Namespace, outputs: Path) -> bool:
     return not problems
 
 
+def check_diode_bias(args: argparse.Namespace, outputs: Path) -> bool:
+    """The diode bias test: the report that its action wrote, by the
+    target's opt-out, what it takes of Ledare's estimate of the figure, and
+    the forward-biased diodes that it lists."""
+    check = diode_bias_reading.CHECK
+    report = read_report(diode_bias_report_pb2.DiodeBiasReport, args.report)
+    problems = diode_bias_reading.judge(
+        report,
+        args.block,
+        pool_reading.opted_out(args.unchecked, check),
+        pool_reading.known(args.known, check),
+        _taken(args, report.pdk),
+    )
+    write_report(report, outputs / f"{check}_report.txtpb")
+    print(diode_bias_reading.summary(report))
+    if problems:
+        print("\nThe diode bias check fails:")
+        for problem in problems:
+            print(f"  {problem}")
+    return not problems
+
+
 def main(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser(
         description="Judges a check of a block's layout by its report."
@@ -813,6 +846,7 @@ def main(argv: Sequence[str]) -> int:
     poly_currents = commands.add_parser("poly_currents")
     narrow_poly = commands.add_parser("narrow_poly")
     hot_carriers = commands.add_parser("hot_carriers")
+    diode_bias = commands.add_parser("diode_bias")
     for command in (
         lvs,
         symmetry,
@@ -825,6 +859,7 @@ def main(argv: Sequence[str]) -> int:
         poly_currents,
         narrow_poly,
         hot_carriers,
+        diode_bias,
     ):
         command.add_argument("--report", required=True)
     lvs.add_argument("--netgen_report", required=True)
@@ -849,6 +884,7 @@ def main(argv: Sequence[str]) -> int:
         poly_currents,
         narrow_poly,
         hot_carriers,
+        diode_bias,
     ):
         taking.add_argument(
             "--declined-estimate", action="append", default=[], help="<estimate>|<why>"
@@ -911,6 +947,7 @@ def main(argv: Sequence[str]) -> int:
         (poly_currents, "poly_currents", "<net>|<at_most>"),
         (narrow_poly, "narrow_poly", "<net>|<at_most>"),
         (hot_carriers, "hot_carriers", "<device>: <finding>|<at_most>"),
+        (diode_bias, "diode_bias", "<diode>|<at_most>"),
     ):
         command.add_argument("--block", required=True)
         command.add_argument(
@@ -933,6 +970,7 @@ def main(argv: Sequence[str]) -> int:
         "poly_currents": check_poly_currents,
         "narrow_poly": check_poly_currents,
         "hot_carriers": check_hot_carriers,
+        "diode_bias": check_diode_bias,
     }
     return 0 if check[args.command](args, undeclared_outputs()) else 1
 

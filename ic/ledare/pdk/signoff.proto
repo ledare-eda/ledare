@@ -117,6 +117,13 @@ message Signoff {
   // tap butted there (GF180MCU's LU.8: "Butted substrate contact to source
   // is always the best for latch-up immunity wherever possible").
   ButtedTaps butted_taps = 29;
+  // A diode whose anode is above its cathode, forward-biased, at a DC
+  // state or in an activity, where the PDK's rules have it reverse-biased
+  // (SkyWater's AntennaDiode, "a reverse biased diode", which its EGAR
+  // condition credits; GF180MCU's ANT.16, "connected in a reverse bias
+  // mode", which 5.4 item 2 repeats as a guideline, "so that diode does
+  // not get forward biased in normal operation").
+  DiodeBias diode_bias = 30;
 
   // What the PDKs don't publish enough to check (proposals/done/signoff.md,
   // "What the PDKs don't publish enough to check") and no other check covers,
@@ -652,6 +659,33 @@ message PolyFigure {
     // or above which it is critical, in mV.
     double drop_mv = 4;
   }
+}
+
+// What the diode bias check holds a block's diodes to: each reverse-biased
+// at the DC states and over the activities' periods, its anode at most the
+// voltage check's forward bias of its junction above its cathode
+// (ic/ledare/layout/signoff/diode_bias.py), the figure of the MOSFET class
+// and polarity whose junction the diode's is (`DiodeClass.junction_class`
+// and `junction` in pdk.proto), so that the answer states none of its own.
+// Only that check and the tests read it, in the PDK's sign-off file.
+message DiodeBias {
+  oneof answer {
+    DiodeBiasRules limits = 1;
+    DeckRules deck = 2;
+    Unchecked unchecked = 3;
+  }
+  // A rule on both PDKs: ANT.16's connection "in a reverse bias mode", and
+  // SkyWater's AntennaDiode, "a reverse biased diode", which the antenna
+  // rules credit, so that a forward-biased diode is no block's to accept.
+  bool guideline = 4;
+  // Where the rule comes from ("GF180MCU design manual, ANT.16"); required
+  // with it.
+  string source = 5;
+}
+
+// The rule that a finding cites, as the source names it: "ANT.16".
+message DiodeBiasRules {
+  string rule = 1;
 }
 
 // What the high-voltage wells' check holds a layout's wells to: a well on a
