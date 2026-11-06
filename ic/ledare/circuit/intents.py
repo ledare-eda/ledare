@@ -63,6 +63,17 @@ def speed_critical(module: circuit_pb2.Module) -> frozenset[str]:
     )
 
 
+def forward_biased(module: circuit_pb2.Module) -> dict[tuple[str, str], str]:
+    """The junctions that `module` states its circuit may forward-bias
+    (`ForwardBiased` in ic/ledare/schematic/intents.py), each a MOSFET and
+    its terminal, "d" or "s", with why."""
+    return {
+        (c.forward_biased.device, c.forward_biased.terminal): c.forward_biased.why
+        for c in module.netlist.intents
+        if c.HasField("forward_biased")
+    }
+
+
 def complements(module: circuit_pb2.Module) -> dict[str, str]:
     """Each clock port of `module` that states its complement
     (`Port.complement`), with that complement. Both ports of a pair state

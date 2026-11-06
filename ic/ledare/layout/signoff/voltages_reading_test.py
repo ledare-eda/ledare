@@ -180,6 +180,156 @@ class JudgeTest(unittest.TestCase):
         self.assertEqual(voltages_reading.judge(report, TARGET, "", {}), [report.error])
 
 
+def _forward(volts: float, stated: bool = True) -> voltages_report_pb2.VoltagesReport:
+    """`_report`'s block on a PDK that marks a forward-biased diffusion, its
+    one finding M1's drain junction's forward bias, `volts`, against Ledare's
+    estimate of 0.3 V, which holds it; where `stated`, the block states the
+    junction forward-biased."""
+    report = _report()
+    del report.terminals[:]
+    report.latchup_marked = True
+    over = volts > 0.3
+    report.terminals.add(
+        item="M1: forward V_DB",
+        device="M1",
+        device_class="core",
+        kind="nmos",
+        quantity="forward V_DB",
+        volts=volts,
+        state="typical",
+        condition="tt",
+        limit_v=0.3,
+        ratio=volts / 0.3,
+        over=over,
+        beyond_v=volts,
+        estimate="estimated_forward_bias",
+    )
+    report.estimated.add(
+        hazard="voltages",
+        figure="core: nmos",
+        field="forward_bias",
+        estimate="estimated_forward_bias",
+        firmness="Ledare's estimate",
+        held=1,
+    )
+    if stated:
+        report.forward_biased.add(item="M1: forward V_DB", why="a pad's")
+    return report
+
+
+def _held(report: voltages_report_pb2.VoltagesReport, *taken: str) -> list[str]:
+    """`report` as the voltage test holds it, by what the target takes of the
+    estimates, `taken` (`_taken`'s), its own figures and its statements."""
+    problems = voltages_reading.as_taken(report, _taken(*taken))
+    problems += voltages_reading.own_figures(report, {}, _taken(*taken))
+    return problems
+
+
+class ForwardBiasTest(unittest.TestCase):
+    """A junction that the block states forward-biased is held to the
+    findings as the test holds them, after the target's own figures: past
+    its figure, the block's; past none, a statement for which the bench
+    gives no evidence, a shortfall unless listed. On a PDK that marks such a
+    diffusion, an unstated junction past its figure fails whatever
+    known_violations lists, and the forward-bias estimate can't be
+    declined."""
+
+    def test_a_stated_junction_past_its_figure_is_the_block_s(self) -> None:
+        report = _forward(0.4)
+        self.assertEqual(_held(report), [])
+        (finding,) = report.terminals
+        self.assertEqual((finding.over, finding.stated), (False, "a pad's"))
+        self.assertEqual(voltages_reading.judge(report, TARGET, "", {}), [])
+        self.assertIn(
+            "Stated forward-biased, marked and ringed", voltages_reading.summary(report)
+        )
+
+    def test_an_override_keeps_the_statement_held(self) -> None:
+        """A block's own figure reholds the finding, and the statement holds
+        it as reheld: 0.4 V past 0.35 V is the block's; 0.25 V, within the
+        estimate, past a stricter 0.2 V is the block's too, not stale."""
+        for volts, figure in ((0.4, "0.35"), (0.25, "0.2")):
+            with self.subTest(volts=volts, figure=figure):
+                report = _forward(volts)
+                problems = _held(
+                    report,
+                    "why=sky130A|estimated_forward_bias|a test's",
+                    f"figure=sky130A|estimated_forward_bias|core: nmos|{figure}",
+                )
+                self.assertEqual(problems, [])
+                (finding,) = report.terminals
+                self.assertEqual((finding.over, finding.stated), (False, "a pad's"))
+                self.assertEqual(list(report.stale_forward_bias), [])
+                self.assertEqual(voltages_reading.judge(report, TARGET, "", {}), [])
+
+    def test_a_stale_statement_fails_unless_listed(self) -> None:
+        report = _forward(0.2)
+        self.assertEqual(_held(report), [])
+        self.assertEqual(
+            [s.item for s in report.stale_forward_bias], ["M1: forward V_DB"]
+        )
+        (problem,) = voltages_reading.judge(report, TARGET, "", {})
+        self.assertIn(
+            "M1: forward V_DB is stated forward-biased (a pad's), but no "
+            "condition of the bench forward-biases it past its figure",
+            problem,
+        )
+        self.assertIn("the evidence that the bench lacks", problem)
+        self.assertEqual(
+            [e.key for e in voltages_reading.entries(report)], ["M1: forward V_DB"]
+        )
+        known = {
+            "M1: forward V_DB": _entry(None, "the pad's use, which no bench drives")
+        }
+        self.assertEqual(voltages_reading.judge(report, TARGET, "", known), [])
+        self.assertEqual(
+            report.stale_forward_bias[0].known, "the pad's use, which no bench drives"
+        )
+        self.assertIn(
+            "for which the bench gives no evidence", voltages_reading.summary(report)
+        )
+
+    def test_an_unstated_junction_past_its_figure_needs_the_statement(self) -> None:
+        """Whatever known_violations lists of it."""
+        report = _forward(0.4, stated=False)
+        self.assertEqual(_held(report), [])
+        for known in ({}, {"M1: forward V_DB": _entry(1.5, "a test's")}):
+            with self.subTest(known=sorted(known)):
+                problems = voltages_reading.judge(report, TARGET, "", known)
+                self.assertTrue(
+                    any(
+                        "M1: forward V_DB is forward-biased past its figure, which "
+                        "GF180MCU's 14.3 asks a block to state (ForwardBiased)"
+                        in p
+                        and "no entry of known_violations waives" in p
+                        for p in problems
+                    ),
+                    problems,
+                )
+
+    def test_the_forward_bias_estimate_can_t_be_declined(self) -> None:
+        report = _forward(0.4, stated=False)
+        problems = voltages_reading.as_taken(
+            report, _taken("declined=estimated_forward_bias|a test's")
+        )
+        self.assertTrue(
+            any("declines estimated_forward_bias" in p for p in problems), problems
+        )
+
+    def test_elsewhere_the_figure_s_concessions_hold(self) -> None:
+        """On a PDK that marks no such diffusion, a listed forward bias is
+        accepted as any finding, and no statement is read."""
+        report = _forward(0.4, stated=False)
+        report.latchup_marked = False
+        self.assertEqual(_held(report), [])
+        self.assertEqual(
+            voltages_reading.judge(
+                report, TARGET, "", {"M1: forward V_DB": _entry(1.5, "a test's")}
+            ),
+            [],
+        )
+
+
 class TransientsTest(unittest.TestCase):
     """The activities' items, judged as the DC states' are: an item by its
     worst at either."""

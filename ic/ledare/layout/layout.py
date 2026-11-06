@@ -97,6 +97,7 @@ from ic.ledare.layout import (
     connectivity,
     fill_exclusion,
     geometry,
+    latchup,
     mos,
     passives,
     pinning,
@@ -2958,6 +2959,19 @@ class Layout:
             ):
                 if layer:
                     self.cell.add(layer, area, "", cell_pb2.Shape.GENERATED)
+        # The junctions that the block states forward-biased: the PDK's
+        # marker over their diffusion, and a guard ring around their rows.
+        stated = {d for d, _ in circuit_intents.forward_biased(self.schematic.module)}
+        if stated:
+            problems += latchup.unringed(self._native_rows, stated)
+            if self.tech.rules.latchup_mark:
+                for mark in latchup.marks(
+                    self.cell.shapes,
+                    self._mosfets(),
+                    stated,
+                    self.tech.rules.latchup_mark,
+                ):
+                    self.cell.add(mark.layer, mark.rect, "", cell_pb2.Shape.GENERATED)
         if self.tech.rules.HasField("relaxed_line_width_percent"):
             self._relax()
         pinned = {pin.net for pin in self.cell.pins}

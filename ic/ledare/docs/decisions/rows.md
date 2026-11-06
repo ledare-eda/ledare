@@ -507,6 +507,35 @@ rings are two rings); columns unowned by any row (a lowering that spread
 the rows held them where they were placed, and found the low-offset
 OTA's input length*2 variant, which drew before, contradictory).
 
+**A stated forward-biased junction's diffusion is marked by the PDK's
+layer for it, over each run of diffusion that holds the device's
+fingers at zero overlap, and the device's row must stand in a guard ring
+of its region's taps: `Layout.finish` draws the marker and refuses a
+stated device outside a ring (G7 of proposals/pdk_rules.md).** GF180MCU's
+14.3 and its IO.0 (b) mark a forward-biased diffusion by Latchup_MK at
+zero overlap of its COMP, and IO.1 (a1) and IO.3 (a1) surround it by its
+region's own taps (schematics.md, "A block states the junctions that its
+circuit may forward-bias, ..."). ic/ledare/layout/latchup.py marks every
+diffusion shape that joins a run holding a stated device's channels, so
+that the markers' union is the COMP polygon, which a mirrored row's
+shared run makes its image's too, and holds the device's row to a ring
+(`ring`). The descriptor names the layer (`LayoutRules.latchup_mark`,
+gf180mcuD's 137/5); sky130A has none, and the ring still goes around a
+stated row. The I/O rules' second ring, of the other region's taps
+around the first, with an n-well annulus around NMOS rows (IO.1 a2,
+IO.3 a2), its width and contacts (IO.2, IO.4), and the tap distances
+near a marked diffusion (IO.1 b, IO.3 b) are G7's second part, not yet
+built: G6 refuses a ring in a ring, and 14.3 asks them of a diffusion in
+the core as of a pad's. ring_cases' marked NMOS and PMOS pass DRC and
+LVS on both PDKs, the marker on gf180mcuD exactly their runs;
+latchup_test holds a mirrored row's run whole, and refuses a stated
+device without a ring on gf180mcuD (on sky130A, the picture's columns
+need the ring's width).
+*Rejected:* a marker over the junction's own region alone (the marker
+is to coincide with the COMP polygon, IO.0 b's zero overlap); marking by
+the simulations (rows draw by statements); a ring drawn by the marker
+(a ring is the block's statement, around the rows that it chooses).
+
 **A gate's head holds two cuts at least, a second row of contacts below
 the first where its gates' span holds one, its straps' pads reaching down
 for two cuts between them, but on the nets that the block states keep

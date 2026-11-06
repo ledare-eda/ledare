@@ -72,6 +72,7 @@ import numpy.typing as npt
 from ic.ledare import units_pb2
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.circuit import devices as circuit_devices
+from ic.ledare.circuit import intents as circuit_intents
 from ic.ledare.layout import operating_point
 from ic.ledare.layout.electromigration.at import At
 from ic.ledare.layout.electromigration.simulation import (
@@ -225,6 +226,30 @@ def placed(dut: Block) -> list[Placed]:
         Placed(flat, instances, device, nets[instances, device.name])
         for flat, instances, device in operating_point.flat_devices(dut)
     ]
+
+
+# The quantity of a body junction's forward bias at each terminal that a
+# statement may name (`ForwardBiased`).
+_JUNCTIONS = {"d": "forward V_DB", "s": "forward V_SB"}
+
+
+def forward_biased(dut: Block) -> dict[str, str]:
+    """The junctions that `dut`'s modules state their circuits may
+    forward-bias (`ForwardBiased`), at every level of its hierarchy, each by
+    its item, "M3: forward V_DB", "X1:M3: forward V_SB", with why: a placed
+    block's statement is its own, about its own devices, wherever it is
+    placed."""
+    modules = {module.name: module for module in dut.package.modules}
+    found: dict[str, str] = {}
+
+    def walk(module: circuit_pb2.Module, instances: tuple[str, ...]) -> None:
+        for (device, terminal), why in circuit_intents.forward_biased(module).items():
+            found[item(items.device(instances, device), _JUNCTIONS[terminal])] = why
+        for inner in module.netlist.instances:
+            walk(modules[inner.module], (*instances, inner.name))
+
+    walk(modules[dut.name], ())
+    return found
 
 
 # Each quantity as the difference of two terminals' voltages, the first's
@@ -841,6 +866,16 @@ def measure_target(
                 transient_findings(limits, devices, found.periods, supplies)
             )
         measured = [*report.terminals, *report.transients]
+        # On a PDK that marks a diffusion that its circuit may forward-bias
+        # (GF180MCU's Latchup_MK, 14.3), the block's statements of its
+        # junctions; elsewhere the figure is no latch-up rule's, which a
+        # statement doesn't answer.
+        if pdk.descriptor.layout.latchup_mark:
+            report.latchup_marked = True
+            report.forward_biased.extend(
+                voltages_report_pb2.ForwardBiasStatement(item=name, why=why)
+                for name, why in sorted(forward_biased(spec.dut).items())
+            )
         diodes = junction_diodes(pdk, devices)
         for fill in filled.of(HAZARD) if filled is not None else []:
             words = fill.words(held_by(fill, measured))
@@ -870,5 +905,6 @@ def measure_target(
         del report.transients[:]
         del report.estimated[:]
         del report.junction_diodes[:]
+        del report.forward_biased[:]
         report.error = str(error)
     return report

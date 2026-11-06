@@ -80,6 +80,22 @@ message VoltagesReport {
   // override of the estimate by what either check holds, not by the
   // MOSFETs alone.
   repeated JunctionDiodes junction_diodes = 19;
+  // The junctions that the block's modules state their circuits may
+  // forward-bias (`ForwardBiased`), a placed block's by its instance's
+  // path, on a PDK that marks such a diffusion (`latchup_marked`), which
+  // the test holds the findings to once it holds them to the target's own
+  // figures (voltages_reading.py's `held_statements`).
+  repeated ForwardBiasStatement forward_biased = 20;
+  // Of `forward_biased`, those that no condition puts past their figure as
+  // the test holds them: each a statement for which the simulations give no
+  // evidence, which the test holds as a shortfall that the target may list
+  // with what its bench lacks. The test fills it in.
+  repeated ForwardBiasStatement stale_forward_bias = 21;
+  // Whether the PDK marks a diffusion that its circuit may forward-bias
+  // (`LayoutRules.latchup_mark`, GF180MCU's Latchup_MK): then a junction past
+  // its forward-bias figure must be stated (14.3), which no entry of
+  // known_violations waives.
+  bool latchup_marked = 22;
 }
 
 // The diodes whose junction a figure of an estimate holds.
@@ -160,6 +176,22 @@ message VoltageFinding {
   // The target's own figure for the transients of the finding's class, as
   // its test marks it, where it gives one that holds the finding.
   OwnTransientFigure transient_figure = 23;
+  // Of a body junction's forward bias over its figure, the reason of the
+  // block's statement that its circuit may forward-bias it (`ForwardBiased`),
+  // on a PDK that marks such a diffusion: then `over` is unset, as the
+  // layout marks it and rings it, which is what GF180MCU's 14.3 asks of it.
+  string stated = 24;
+}
+
+// A junction that the block states its circuit may forward-bias.
+message ForwardBiasStatement {
+  // As a finding's: "M3: forward V_DB", "X1:M3: forward V_SB".
+  string item = 1;
+  // The statement's reason.
+  string why = 2;
+  // Of a stale statement, the reason of the entry of known_violations that
+  // accepts it, as its test marks it.
+  string known = 3;
 }
 
 // How long a finding over its figure over an activity's period stays past

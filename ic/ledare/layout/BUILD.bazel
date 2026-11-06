@@ -21,6 +21,7 @@ py_library(
         ":cells",
         ":fill_exclusion",
         ":fingers",
+        ":latchup",
         ":pinning",
         ":relaxed_rules",
         ":techniques",
@@ -1344,6 +1345,36 @@ py_library(
     deps = [
         ":cells",
         "//ic/ledare/pdk:pdk_py_pb2",
+    ],
+)
+
+# The junctions that a block states forward-biased, as its layout draws
+# them: their marker, and the guard ring that they ask for.
+py_library(
+    name = "latchup",
+    srcs = ["latchup.py"],
+    deps = [
+        ":cells",
+        ":fingers",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout/rows:placement",
+    ],
+)
+
+py_test(
+    name = "latchup_test",
+    size = "small",
+    srcs = ["latchup_test.py"],
+    deps = [
+        ":latchup",
+        ":layout",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout/routing/pictures",
+        "//ic/ledare/layout/routing/pictures:ring_cases",
+        "//ic/ledare/layout/rows:placement",
+        "//ic/ledare/layout/rows:testing",
+        "//ic/ledare/pdk",
+        "//ic/ledare/schematic",
     ],
 )
 

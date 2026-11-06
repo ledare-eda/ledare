@@ -1443,6 +1443,52 @@ class LinesTest(unittest.TestCase):
             ),
         )
 
+    def test_the_voltages_line_names_the_block_s_forward_biased_junctions(
+        self,
+    ) -> None:
+        """On a PDK that marks a forward-biased diffusion: a stated junction
+        past its figure is said marked and ringed, the line OK; a statement
+        of which the bench gives no evidence fails, Not OK, and where listed
+        is said so, with the entry's reason, Not OK still."""
+        reports = _reports()
+        voltages = reports.voltages
+        assert voltages is not None
+        voltages.latchup_marked = True
+        voltages.terminals.add(
+            item="M2: forward V_SB",
+            device="M2",
+            kind="nmos",
+            quantity="forward V_SB",
+            volts=0.5,
+            limit_v=0.35,
+            ratio=0.5 / 0.35,
+            over=True,
+            beyond_v=0.5,
+        )
+        voltages.forward_biased.add(item="M2: forward V_SB", why="a pad's")
+        stated = table.voltages_line(voltages, _BLOCK, table.Listed())
+        self.assertEqual(stated.status, table.OK, stated.result)
+        self.assertIn(
+            "`M2: forward V_SB` stated forward-biased, marked and ringed",
+            stated.result,
+        )
+        voltages.forward_biased.add(item="M1: forward V_DB", why="a pad's")
+        stale = table.voltages_line(voltages, _BLOCK, table.Listed())
+        self.assertEqual(stale.status, table.NOT_OK)
+        self.assertTrue(
+            stale.result.startswith("Fails: M1: forward V_DB is "), stale.result
+        )
+        self.assertIn("no condition of the bench forward-biases it", stale.result)
+        known = ("voltages|M1: forward V_DB|1|no bench drives the pad",)
+        listed = table.voltages_line(
+            voltages, _BLOCK, table.Listed(known, (), _UNFINISHING)
+        )
+        self.assertEqual(listed.status, table.NOT_OK)
+        self.assertIn(
+            "for which the bench gives no evidence, accepted: no bench drives the pad",
+            listed.result,
+        )
+
     def test_a_line_unchecked_through_the_block_and_the_pdk(self) -> None:
         """Rated by whether the block could change it: the resistor currents
         of a spec that refuses DC states, whose activities no figure holds,

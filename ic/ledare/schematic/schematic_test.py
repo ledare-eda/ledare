@@ -18,6 +18,7 @@ from ic.ledare.schematic.intents import (
     CommonCentroid,
     EndDummies,
     EqualCouplingPerUnit,
+    ForwardBiased,
     GateDirection,
     Intent,
     Mirrored,
@@ -1141,6 +1142,37 @@ class IntentsTest(unittest.TestCase):
         netlist = Netlist()
         netlist.net("clk")
         self.assertEqual(netlist.build("roles", [clock("clk")]).speed_critical, set())
+
+    def test_forward_biased_junctions_are_circuit_content(self) -> None:
+        """A statement of a forward-biased junction names the module, as
+        other intents do, and is inspectable; a junction is a MOSFET's of
+        the module, at its drain or its source, with a reason."""
+        a = self.build(ForwardBiased("M1", "d", "a pad's"))
+        self.assertNotEqual(a.name, self.build().name)
+        self.assertIn(
+            "latch-up: M1: forward-biased at d (from ForwardBiased)",
+            a.describe_intents(),
+        )
+        for intent, message in (
+            (ForwardBiased("MX", "d", "a pad's"), "'MX', which isn't a MOSFET"),
+            (ForwardBiased("M1", "g", "a pad's"), "a junction with the body is at"),
+            (ForwardBiased("M1", "s", " "), "gives no reason"),
+        ):
+            with (
+                self.subTest(intent=intent),
+                self.assertRaisesRegex(CircuitError, message),
+            ):
+                self.build(intent)
+
+    def test_a_forward_biased_junction_isn_t_a_placed_block_s(self) -> None:
+        """A statement naming a placed block, not a MOSFET of the module, is
+        refused: the placed block states its own."""
+        child = self.build()
+        netlist = Netlist()
+        netlist.add("X1", child, **{pin: pin for pin in child.pins})
+        netlist.add_intents(ForwardBiased("X1", "d", "a pad's"))
+        with self.assertRaisesRegex(CircuitError, "'X1', which isn't a MOSFET"):
+            netlist.build("parent", _PAIR_PORTS)
 
     def test_a_speed_critical_net_is_a_signal_net_of_the_module(self) -> None:
         """A stated net that the module doesn't have is an error, as is a

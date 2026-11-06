@@ -66,6 +66,34 @@ class SpeedCritical(Intent):
 
 
 @dataclass(frozen=True)
+class ForwardBiased(Intent):
+    """A MOSFET's junction with its body, at its drain ("d") or its source
+    ("s"), that the circuit may forward-bias, with why, as the block's
+    sources say: a node that the circuit drives beyond its supplies, as a
+    pad's or a charge pump's. The layout marks the junction's diffusion by
+    the PDK's layer for it (GF180MCU's Latchup_MK) and requires a guard ring
+    around its row (`ring`), as GF180MCU's 14.3 asks of a diffusion
+    "expected to be forward biased", and the voltage check holds the
+    statement to the simulations: a junction past its forward-bias figure
+    that isn't stated falls short, and so does a stated one that none puts
+    past it (ic/ledare/layout/latchup.py, ic/ledare/layout/signoff/
+    voltages.py)."""
+
+    device: str
+    terminal: str
+    why: str
+
+    def expand(self) -> tuple[circuit_pb2.Intent, ...]:
+        return (
+            circuit_pb2.Intent(
+                forward_biased=circuit_pb2.ForwardBiased(
+                    device=self.device, terminal=self.terminal, why=self.why
+                )
+            ),
+        )
+
+
+@dataclass(frozen=True)
 class Symmetric(Intent):
     """Two parts related by a symmetry of the circuit; no implied RC equality."""
 
@@ -489,6 +517,13 @@ def describe(intent: circuit_pb2.Intent) -> tuple[EffectiveIntent, ...]:
     if kind == "speed_critical":
         return (
             EffectiveIntent("speed", (intent.speed_critical.net,), "speed-critical"),
+        )
+    if kind == "forward_biased":
+        value = intent.forward_biased
+        return (
+            EffectiveIntent(
+                "latch-up", (value.device,), f"forward-biased at {value.terminal}"
+            ),
         )
     if kind in ("symmetry", "mirrored"):
         pair = getattr(intent, kind)

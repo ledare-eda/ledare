@@ -343,6 +343,11 @@ native = layout.place_rows(
   one line each, their rails; its columns are placement's.
 * `NativeRows.rings` gives each ring as placed: its net, its taps, the
   rows that it surrounds and its columns.
+* A junction that the block states forward-biased (`ForwardBiased`, see
+  [intents.md](intents.md#forward-biased-junctions)) has its run of
+  diffusion marked by the PDK's layer for it (GF180MCU's Latchup_MK), at
+  zero overlap, and `finish` refuses its device unless its row stands in
+  a ring.
 * `Layout.finish` checks the drawn cell (`techniques.unringed`): each
   ring's tap on its net is closed around its rows' diffusion, and of
   their region's type.

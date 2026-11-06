@@ -611,6 +611,15 @@ layout {
     gds { layer: 62 datatype: 0 }
     min_space_nm: 400
   }
+  # Latchup_MK, "Marking layer for I/O latch-up rule check" (the design
+  # manual's drawn layers, 06_Drawn_layer10.csv), over a diffusion that the
+  # circuit may forward-bias at zero overlap (14.3; IO.0 b), which the
+  # layout draws by the block's statement (`LayoutRules.latchup_mark`).
+  # Neither the pinned deck nor Magic's extraction reads it but its grid.
+  layers {
+    name: "latchup_mk"
+    gds { layer: 137 datatype: 5 }
+  }
   # LVPWELL, the p-well, which GF's KLayout LVS takes an N+ diode's anode
   # from (diode_extraction.lvs, lvpwell_con; 4.4's truth table, N+/LVPWELL,
   # LVPWELL = 1): LPW.1, LPW.2b (on one potential).
@@ -916,6 +925,7 @@ layout {
   # 6 um from a MIM's FuseTop, and DPF.11 dummy poly2 29.7 um from NDMY,
   # so a MIM needs no PMNDMY, which DE.1 asks "only if necessary".
   fill_exclusion: "ndmy"
+  latchup_mark: "latchup_mk"
   poly_metal_fill_exclusion: "pmndmy"
 
   # The HRES rules, as the PDK's Magic generator (ppolyf_u_1k_draw) draws
