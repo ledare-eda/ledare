@@ -165,15 +165,22 @@ class Taps(_Statement):
     placement keeps the via enclosures and the grid that the rail needs.
     `contact_rows` is how many rows of contacts the tap holds along it, 1
     by default, the tap as tall as holds them (`mos.tap_row`); `repr`
-    gives it only where it isn't 1. `ring` names the guard ring of which
+    gives it only where it isn't 1. `width` is the tap's least width
+    across its length in nm, its height in a row and its width in a ring's
+    column, None for what its rows of contacts need; a tap of a width holds
+    as many rows of contacts as fit in it. `ring` names the guard ring of which
     the tap is the top or the bottom (`ring`), "" for none, which `repr`
-    leaves out."""
+    leaves out; `around`, the ring that that ring surrounds, a ring of the
+    other region's taps, "" for none: its taps are the other region's
+    (`planning`), whatever transistors' bulk its net is."""
 
     net: str
     name: str = field(default="", kw_only=True)
     rail_width: int | None = field(default=None, kw_only=True)
     contact_rows: int = field(default=1, kw_only=True)
+    width: int | None = field(default=None, kw_only=True)
     ring: str = field(default="", kw_only=True)
+    around: str = field(default="", kw_only=True)
 
     def __post_init__(self) -> None:
         super().__post_init__()
@@ -193,6 +200,20 @@ class Taps(_Statement):
                 f"contact_rows is {_code(self.contact_rows)}; a tap's contact "
                 "rows are a whole number from 1",
             )
+        if self.width is not None and (not _whole(self.width) or self.width == 0):
+            raise _failed(
+                self.source,
+                repr(self),
+                f"width is {_code(self.width)}; a tap's width is a positive "
+                "whole number of nanometres, or None for what its contacts need",
+            )
+        if self.width is not None and self.contact_rows != 1:
+            raise _failed(
+                self.source,
+                repr(self),
+                "a tap of a width holds as many rows of contacts as fit in it: "
+                "state its width or its contact_rows, not both",
+            )
 
     def __repr__(self) -> str:
         return _call(
@@ -201,7 +222,9 @@ class Taps(_Statement):
             name=self.name or None,
             rail_width=self.rail_width,
             contact_rows=None if self.contact_rows == 1 else self.contact_rows,
+            width=self.width,
             ring=self.ring or None,
+            around=self.around or None,
         )
 
 
@@ -276,7 +299,12 @@ CellRow = Taps | Transistors
 
 
 def tap(
-    net: str, *, name: str = "", rail_width: int | None = None, contact_rows: int = 1
+    net: str,
+    *,
+    name: str = "",
+    rail_width: int | None = None,
+    contact_rows: int = 1,
+    width: int | None = None,
 ) -> Taps:
     """A row of taps on `net`: tap("vdd", name="top", rail_width=nm).
     Omit `rail_width` for the PDK's least rail height; an explicit height
@@ -284,8 +312,13 @@ def tap(
     grid; matched via enclosures may require a taller rail.
     `contact_rows=n` draws n rows of contacts along the tap, for a region
     whose channels need more contacts than one row holds (GF180MCU's
-    LU.7), the tap as tall as holds them; omit it for one."""
-    return Taps(net, name=name, rail_width=rail_width, contact_rows=contact_rows)
+    LU.7), the tap as tall as holds them; omit it for one. `width=nm`
+    draws the tap at least that wide across its length, as many rows of
+    contacts in it as fit, for a guard ring of a width (GF180MCU's IO.2
+    and IO.4); a ring's columns take its top tap's."""
+    return Taps(
+        net, name=name, rail_width=rail_width, contact_rows=contact_rows, width=width
+    )
 
 
 def row(
@@ -353,8 +386,16 @@ def ring(*rows: CellRow, name: str) -> tuple[CellRow, ...]:
     the ring's (`Taps.ring`), and placement joins their ends with columns
     of taps, so that the ring's tap is closed around the rows between them
     (`native.place`), which must be the ring's net's: transistors whose
-    bulk it is, or its taps. Rows that aren't so are a DeclarationError,
-    after this call's line; what the rows place checks (`checking`)."""
+    bulk it is, or its taps. Or the rows between them are one ring, of
+    the other region's taps on another net, which this ring surrounds,
+    as GF180MCU's I/O latch-up rules ask a second ring around the first
+    (IO.1 a2, IO.3 a2): *ring(tap("vdd", name="outer_top"),
+    *ring(tap("vss", name="top"), row("M1", name="m1"), tap("vss",
+    name="bottom"), name="guard"), tap("vdd", name="outer_bottom"),
+    name="outer"), its taps n-wells' taps around a ring of the
+    substrate's, or the substrate's around a well's (`Taps.around`). Rows
+    that aren't so are a DeclarationError, after this call's line; what the
+    rows place checks (`checking`)."""
     source = _caller()
     call = _call("ring", *rows, name=name)
     if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_]+", name):
@@ -391,10 +432,42 @@ def ring(*rows: CellRow, name: str) -> tuple[CellRow, ...]:
         )
     if not any(isinstance(r, Transistors) for r in rows[1:-1]):
         raise _failed(source, call, "a ring surrounds one row of transistors or more")
+    inner = [r for r in rows[1:-1] if isinstance(r, Taps) and r.ring]
+    around = ""
+    if inner:
+        first, last = rows[1], rows[-2]
+        if isinstance(first, Taps) and first.around:
+            raise _failed(
+                source,
+                call,
+                f"ring {first.ring!r} surrounds a ring already; a ring around a "
+                "ring is the outer of two",
+            )
+        if (
+            not isinstance(first, Taps)
+            or not isinstance(last, Taps)
+            or first.ring != last.ring
+            or not first.ring
+            or len(inner) != 2
+        ):
+            raise _failed(
+                source,
+                call,
+                "a ring surrounds rows, or one ring and nothing else beside it: "
+                "*ring(tap(...), *ring(...), tap(...), name=...)",
+            )
+        if first.net == top.net:
+            raise _failed(
+                source,
+                call,
+                f"it surrounds ring {first.ring!r} on {top.net}, its own net; a "
+                "ring around a ring is of the other region's taps, on another net",
+            )
+        around = first.ring
     return (
-        replace(top, ring=name),
+        replace(top, ring=name, around=around),
         *rows[1:-1],
-        replace(bottom, ring=name),
+        replace(bottom, ring=name, around=around),
     )
 
 

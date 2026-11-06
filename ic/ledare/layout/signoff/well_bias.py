@@ -13,6 +13,15 @@ so is a diode's, by its class's junction (`DiodeClass.junction`): the
 n-well of P+ diffusion in one, its cathode, and the substrate of N+
 diffusion in it, its anode.
 
+It holds each second ring so too (`ring_findings`), a ring of the other
+region's taps around a stated forward-biased junction's ring (cell.proto's
+`GuardRing.around`), whose taps tie an n-well or the substrate that no
+device's body names: a well's taps' second ring on a net of a `SUPPLY`
+port, GF180MCU's IO.1 (a2) "connected to the most positive supply", and a
+substrate's on a net of a `GROUND` port, IO.3 (a2)'s "lowest potential",
+read as LU.9 and LU.10 are, from the cells that the layout draws, each
+ring's net as the block's module connects it.
+
 It reads the circuit alone, flat: the block's own module and the modules
 that it places, at every level, each body's net as the block's module
 connects it, so that a child's body on its own port is held where its
@@ -31,6 +40,7 @@ from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 
 from ic.ledare.circuit import circuit_pb2
+from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.signoff import items, report_pb2
 from ic.ledare.pdk import pdk_pb2, signoff_pb2
 
@@ -94,6 +104,117 @@ def findings(
         if role != wanted:
             found.append(_finding(body, role, wanted, hazard))
     return found
+
+
+@dataclass(frozen=True)
+class Ring:
+    """A second ring, as the block's own module connects its net."""
+
+    # The ring, as an item names it: its name, by the path of the instances
+    # that place its cell ("second", "X1:second").
+    item: str
+    # Whether its taps are a well's, in an n-well, rather than the
+    # substrate's.
+    n_well: bool
+    # The ring that it surrounds.
+    around: str
+    net: str
+    path: tuple[str, ...]
+
+
+def ring_findings(
+    cell: Cell, package: circuit_pb2.Package, hazard: signoff_pb2.WellBias
+) -> list[report_pb2.SignoffFinding]:
+    """The well bias's findings of the second rings of `cell` and the cells
+    that it places (`second_rings`), whose circuit is `package`: each whose
+    net isn't a net of a port of the role that its taps' region asks for,
+    as a body's (`findings`); none where the PDK doesn't answer the hazard
+    by its rules."""
+    if hazard.WhichOneof("answer") != "limits":
+        return []
+    modules = {m.name: m for m in package.modules}
+    top = modules[package.top]
+    roles = {p.name: circuit_pb2.Port.Role.Name(p.role) for p in top.ports}
+    found: list[report_pb2.SignoffFinding] = []
+    for ring in second_rings(cell, modules):
+        wanted = _N_WELL if ring.n_well else _SUBSTRATE
+        role = roles.get(ring.net) if not ring.path else None
+        if role != wanted:
+            kind, rule = (
+                ("an n-well's", hazard.limits.n_well)
+                if ring.n_well
+                else ("the substrate's", hazard.limits.substrate)
+            )
+            found.append(
+                report_pb2.SignoffFinding(
+                    hazard=HAZARD,
+                    item=ring.item,
+                    source=hazard.source,
+                    # The I/O rules' second ring is a rule's, whatever
+                    # LU.9's answer says.
+                    guideline=False,
+                    context=(
+                        f"its taps, {kind}, a second ring around ring "
+                        f"{ring.around!r}, on {_where(ring.net, ring.path, role)}; "
+                        f"{rule} asks for a {wanted} port's net, as the I/O "
+                        "latch-up rules ask a second ring's"
+                    ),
+                )
+            )
+    return found
+
+
+def second_rings(
+    cell: Cell, modules: Mapping[str, circuit_pb2.Module]
+) -> Iterator[Ring]:
+    """The second rings of `cell` and of the cells that it places, at every
+    level, of the modules `modules` by their names, each on its net as the
+    top cell's module connects it."""
+
+    def walk(
+        part: Cell,
+        path: tuple[str, ...],
+        outer: Mapping[str, tuple[tuple[str, ...], str]],
+    ) -> Iterator[Ring]:
+        def net(name: str) -> tuple[tuple[str, ...], str]:
+            return outer.get(name, (path, name))
+
+        for ring in part.guard_rings:
+            if ring.around:
+                where = net(ring.net)
+                yield Ring(
+                    items.device(path, ring.name),
+                    ring.well,
+                    ring.around,
+                    where[1],
+                    where[0],
+                )
+        module = modules.get(part.name)
+        placed = (
+            {i.name: i for i in module.netlist.instances}
+            if module is not None and module.WhichOneof("body") == "netlist"
+            else {}
+        )
+        for instance in part.instances:
+            connections = placed.get(instance.name)
+            yield from walk(
+                instance.cell,
+                (*path, instance.name),
+                {c.port: net(c.net) for c in connections.connections}
+                if connections is not None
+                else {},
+            )
+
+    return walk(cell, (), {})
+
+
+def _where(net: str, path: tuple[str, ...], role: str | None) -> str:
+    """Where a net is, as a finding says it."""
+    if path:
+        return f"{net} of {'/'.join(path)}, no port of the block"
+    if role is None:
+        return f"{net}, no port"
+    return f"{net}, a {role} port"
 
 
 def held(package: circuit_pb2.Package, diodes: Junctions) -> int:
@@ -178,12 +299,7 @@ def _finding(
         if body.n_well
         else ("the substrate", rules.substrate)
     )
-    if body.path:
-        where = f"{body.net} of {'/'.join(body.path)}, no port of the block"
-    elif role is None:
-        where = f"{body.net}, no port"
-    else:
-        where = f"{body.net}, a {role} port"
+    where = _where(body.net, body.path, role)
     return report_pb2.SignoffFinding(
         hazard=HAZARD,
         item=body.device,

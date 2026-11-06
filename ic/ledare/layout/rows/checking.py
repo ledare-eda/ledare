@@ -339,6 +339,27 @@ def _taps(
         if not isinstance(row, Taps):
             continue
         on = polarities.get(row.net, set())
+        if row.around:
+            # A second ring's taps are the other region's of the ring that it
+            # surrounds, whatever transistors' bulk its net is, but not the
+            # bulk of transistors of that region.
+            inner = next(
+                r for r in rows if isinstance(r, Taps) and r.ring == row.around
+            )
+            inside = polarities.get(inner.net, set())
+            if on & inside:
+                problems.append(
+                    Problem(
+                        f"rows[{k}]",
+                        f"ring {row.ring!r} on {row.net} surrounds ring "
+                        f"{row.around!r} on {inner.net}, but {row.net} is the bulk "
+                        f"of {_polarity_name(min(on & inside))} transistors too, "
+                        "as its ring's are",
+                        "a second ring is of the other region's taps: put it on "
+                        "a net of the other region, or on none's bulk",
+                    )
+                )
+            continue
         if not on:
             problems.append(
                 Problem(
@@ -361,9 +382,17 @@ def _taps(
         return problems
     # Each row's kind, as `mos.Row.kind`, and whether it is in a well.
     kinds = [_kind(row, devices, polarities) for row in rows]
+    for k, row in enumerate(rows):
+        if isinstance(row, Taps) and row.around:
+            inner = next(
+                j
+                for j, r in enumerate(rows)
+                if isinstance(r, Taps) and r.ring == row.around
+            )
+            kinds[k] = "ntap" if kinds[inner] == "ptap" else "ptap"
     wells = [in_well(kind) for kind in kinds]
     for k, row in enumerate(rows):
-        if not isinstance(row, Taps) or kinds[k] != "ntap":
+        if not isinstance(row, Taps) or kinds[k] != "ntap" or row.around:
             continue
         low, high = k, k
         while low > 0 and wells[low - 1] and low not in breaks:
@@ -420,9 +449,10 @@ def _rings(
     """The problems of the rows' guard rings (`declarations.ring`): each
     ring's two taps, its top and its bottom, and between them, with no
     passive row (`breaks`), the rows that it surrounds, each on its net, in
-    no other ring. So a ring of substrate taps surrounds NMOS rows and one
-    of well taps PMOS rows, as their bulk is the net of the one or the
-    other's, never both (`_taps`)."""
+    no other ring; or, for a ring around a ring (`Taps.around`), that ring
+    alone. So a ring of substrate taps surrounds NMOS rows and one of well
+    taps PMOS rows, as their bulk is the net of the one or the other's,
+    never both (`_taps`), and a second ring the other region's ring."""
     problems: list[Problem] = []
     at: dict[str, list[int]] = defaultdict(list)
     for k, row in enumerate(rows):
@@ -441,6 +471,25 @@ def _rings(
             )
             continue
         top, bottom = taps
+        outer = rows[top]
+        assert isinstance(outer, Taps)
+        if outer.around:
+            first, last = rows[top + 1], rows[bottom - 1]
+            if not (
+                isinstance(first, Taps)
+                and isinstance(last, Taps)
+                and first.ring == last.ring == outer.around
+            ):
+                problems.append(
+                    Problem(
+                        f"rows[{top}]",
+                        f"ring {name!r} surrounds ring {outer.around!r}, but "
+                        "other rows stand between them",
+                        "a ring around a ring surrounds it alone: state it "
+                        "with ring(tap(...), *ring(...), tap(...), name=...)",
+                    )
+                )
+            continue
         for k in range(top + 1, bottom + 1):
             if k in breaks:
                 problems.append(

@@ -1,8 +1,9 @@
 """Guard rings around a row (ring_cases.py), NMOS and PMOS, butted or
 not, drawn from pictures whose pins' columns cross the ring's top tap, or
 whose drain's feed leaves it at its side across a column, each ring at the
-cell's left edge, nothing of another net beyond it, pass DRC and LVS on a PDK, and `finish` holds each ring
-closed.
+cell's left edge, nothing of another net beyond it, pass DRC and LVS on a
+PDK, and `finish` holds each ring closed; and a marked row's ring in a
+second ring of the other region's taps, on the PDKs that draw it.
 Usage: rings_check_test.py <pdk> <magic rlocation> <netgen rlocation>
 """
 
@@ -48,6 +49,8 @@ class RingsCheckTest(unittest.TestCase):
         tech = Tech(pdk)
         root = Path(os.environ.get("TEST_UNDECLARED_OUTPUTS_DIR") or tempfile.mkdtemp())
         for name, case in CASES.items():
+            if case.pdks and PDK not in case.pdks:
+                continue
             with self.subTest(case=name):
                 block = case.block(pdk)
                 layout = Layout(block, pdk)
@@ -56,17 +59,24 @@ class RingsCheckTest(unittest.TestCase):
                 cell = layout.finish()
                 placed = layout.native_rows
                 assert placed is not None
-                (guard,) = placed.rings
-                self.assertEqual(guard.rows, ("row",))
-                # The ring at the cell's left edge: nothing of another net,
-                # nor diffusion or poly, beyond its column, only the pads of
-                # its net's landing on its rail.
-                outer = min(s.rect.x0 for s in guard.shapes)
+                rings = {r.name: r for r in placed.rings}
+                self.assertEqual(rings["guard"].rows, ("row",))
+                last = rings["guard"]
+                if case.outer:
+                    last = rings["second"]
+                    self.assertEqual(
+                        (last.around, last.net, last.rows),
+                        ("guard", case.outer, ("ringtop", "row", "bottom")),
+                    )
+                # The outermost ring at the cell's left edge: nothing of
+                # another net, nor diffusion or poly, beyond its column, only
+                # the pads of its net's landing on its rail.
+                outer = min(s.rect.x0 for s in last.shapes)
                 beyond = [
                     s
                     for s in cell.shapes
                     if s.layer not in ("nplus", "pplus", "nwell")
-                    and (s.net != case.bulk or s.layer in ("diff", "tap", "poly"))
+                    and (s.net != last.net or s.layer in ("diff", "tap", "poly"))
                     and s.rect.x0 < outer
                 ]
                 self.assertEqual(beyond, [])
@@ -76,7 +86,7 @@ class RingsCheckTest(unittest.TestCase):
                 marked = sorted(
                     s.rect for s in cell.shapes if layer and s.layer == layer
                 )
-                if name.endswith("_marked") and layer:
+                if (name.endswith("_marked") or case.outer) and layer:
                     runs = sorted(
                         s.rect
                         for s in cell.shapes
@@ -88,7 +98,7 @@ class RingsCheckTest(unittest.TestCase):
                     self.assertEqual(marked, [])
                 if case.side:
                     # a's feed crosses the ring's right column above m1.
-                    right = guard.columns[1]
+                    right = rings["guard"].columns[1]
                     self.assertTrue(
                         any(
                             s.net == "a"

@@ -1991,7 +1991,8 @@ def unringed(shapes: Collection[Shape], native: NativeRows) -> list[str]:
     each ring's tap on its net is closed around the diffusion of every row
     of transistors that it surrounds, no gap in it even at a corner; is of
     their region's type, a substrate's p+ tap outside n-wells around NMOS
-    rows, a well's n+ tap in their n-well around PMOS rows; and its metal,
+    rows, a well's n+ tap in their n-well around PMOS rows, or, for a ring
+    around a ring, the other region's (`NativeRing.kind`); and its metal,
     `m1` on its net, is closed around them too, on its own, as a ring whose
     metal is broken where its tap isn't may still be connected around the
     rest of it. Read from the drawn tap and metal, so that a ring that

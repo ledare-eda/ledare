@@ -59,10 +59,14 @@ steps {
   id: "G7"
   work: "Forward-biased diffusions: a block's statement of the diffusions that its circuit may forward-bias; Latchup_MK, which the layout draws on them, with G6's rings around them; and a check that compares the statement with the junctions that the voltage check's simulations forward-bias, at estimates.md's forward-bias estimate on gf180mcuD, which the voltage check holds since its step 4 (!341). The layout draws by the statement, never by a simulation. Part 2, after part 1's statement, marker, inner ring and voltage check: the I/O rules' second ring, of the other region's taps around the first, with an n-well annulus around NMOS rows (IO.1 a2, IO.3 a2), its width and contacts (IO.2, IO.4), and the tap distances near a marked diffusion (IO.1 b, IO.3 b)"
   owner: "ic/ledare"
-  check_built: false
+  check_built: true
   built_parts {
     work: "part 1: `ForwardBiased(device, terminal, why)`, a block's statement of a junction that its circuit may forward-bias; Latchup_MK over the stated junction's run of diffusion at zero overlap, and `Layout.finish`'s refusal of a stated device outside a guard ring of its region's taps; and the voltage check's holding of the statements, a junction past its figure on gf180mcuD unstated or a statement of which the bench gives no evidence falling short"
     mr: "!430"
+  }
+  built_parts {
+    work: "part 2: a ring around a ring, `ring(tap(...), *ring(...), tap(...), name=...)`, the I/O rules' second ring of the other region's taps, an n-well annulus around a substrate ring, drawn at least the descriptor's width, `tap(..., width=...)`, refused where the deck allows no hole in an n-well; `Layout.finish` requiring it around a stated junction's ring, each row's, and holding its width, contacts and space, and, on the assembled cell, the tap distance near a marked diffusion; and `well_bias` its net, a supply port's or a ground port's"
+    mr: "!434"
   }
 }
 steps {

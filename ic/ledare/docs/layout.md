@@ -343,11 +343,51 @@ native = layout.place_rows(
   one line each, their rails; its columns are placement's.
 * `NativeRows.rings` gives each ring as placed: its net, its taps, the
   rows that it surrounds and its columns.
+* A ring may surround one ring of the other region's taps, and nothing
+  else, a second ring: an n-well's taps around a ring of the
+  substrate's, in an annulus of n-well, or the substrate's outside the
+  n-well around a well's ring. Its taps are the other region's whatever
+  their net is the bulk of:
+
+  ```python
+  native = layout.place_rows(
+      *ring(
+          tap("vdd", name="outer_top"),
+          *ring(
+              tap("vss", name="top"),
+              row("MN", name="n", sd="up"),
+              tap("vss", name="bottom"),
+              name="guard",
+          ),
+          tap("vdd", name="outer_bottom"),
+          name="second",
+      ),
+  )
+  ```
+
+  Its columns stand beside the first ring's, the n-well's edge between
+  them. Where the PDK gives a second ring's width (2 um on gf180mcuD,
+  IO.2 and IO.4), its taps are drawn at least that wide, with as many
+  rows of contacts as fit; `tap(..., width=nm)` draws any tap so. On a
+  PDK whose deck allows no hole in an n-well but over a deep n-well
+  (sky130A's nwell.6), an n-well's ring around the substrate's is
+  refused.
 * A junction that the block states forward-biased (`ForwardBiased`, see
   [intents.md](intents.md#forward-biased-junctions)) has its run of
   diffusion marked by the PDK's layer for it (GF180MCU's Latchup_MK), at
   zero overlap, and `finish` refuses its device unless its row stands in
-  a ring.
+  a ring. Where the PDK gives a second ring's figures (gf180mcuD; sky130A
+  gives none), that ring must stand in a second ring, and `finish` holds
+  the finished cell to them: each side of the second ring 2 um wide, its
+  contacts more than 5 % of its tap's area, the marked diffusion at most
+  15 um from it, and, within 15 um of a marked NMOS, every point of PMOS
+  diffusion at most 2 um from an n-well tap's contacts (within 10 um of a
+  marked PMOS, NMOS diffusion 5 um from a substrate tap's), on the
+  assembled cell, so a child's diffusion beside a parent's marked row
+  counts too, and each row that holds a stated device's fingers is held
+  so. A PMOS row of wide fingers beside a marked NMOS needs a tap row on
+  each side. The well bias holds an n-well's second ring on a supply
+  port's net, and the substrate's on a ground port's.
 * `Layout.finish` checks the drawn cell (`techniques.unringed`): each
   ring's tap on its net is closed around its rows' diffusion, and of
   their region's type.

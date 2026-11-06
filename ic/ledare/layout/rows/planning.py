@@ -103,6 +103,10 @@ class TapRow:
     source: Source
     net: str
     kind: str  # "ptap" or "ntap"
+    # The guard ring of which the row is a tap, and the ring that that ring
+    # surrounds, if any (`Taps.ring`, `Taps.around`).
+    ring: str = ""
+    around: str = ""
 
 
 # A row as planned; `mos.Row` is a row as drawn.
@@ -497,7 +501,9 @@ def plan(
     ways: dict[int, list[tuple[list[mos.Group], list[mos.Group]]]] = {}
     for row in reversed(rows):
         if isinstance(row, Taps):
-            planned.append(TapRow(row.source, row.net, kind=""))
+            planned.append(
+                TapRow(row.source, row.net, kind="", ring=row.ring, around=row.around)
+            )
             continue
         dummies: object = row.dummies
         if not isinstance(dummies, int) or isinstance(dummies, bool) or dummies < 0:
@@ -579,9 +585,10 @@ def plan(
             )
         )
     _parallel(planned, ways, current)
-    # Tap kinds from the bulk nets of the transistor rows.
+    # Tap kinds from the bulk nets of the transistor rows; a ring's around a
+    # ring, after, the other of that ring's.
     for row in planned:
-        if isinstance(row, TapRow):
+        if isinstance(row, TapRow) and not row.around:
             kinds = {
                 "ptap" if g.mosfet.polarity == circuit_pb2.NMOS else "ntap"
                 for other in planned
@@ -598,10 +605,17 @@ def plan(
                     )
                 )
             row.kind = kinds.pop()
-    # A well's taps are for the PMOS rows in it.
+    for row in planned:
+        if isinstance(row, TapRow) and row.around:
+            inner = next(
+                r for r in planned if isinstance(r, TapRow) and r.ring == row.around
+            )
+            row.kind = "ntap" if inner.kind == "ptap" else "ptap"
+    # A well's taps are for the PMOS rows in it; a second ring's are the
+    # ring's own.
     kinds = [row.kind if isinstance(row, TapRow) else _kind(row) for row in planned]
     for i, row in enumerate(planned):
-        if isinstance(row, TapRow) and row.kind == "ntap":
+        if isinstance(row, TapRow) and row.kind == "ntap" and not row.around:
             j, k = i, i
             while j > 0 and in_well(kinds[j - 1]):
                 j -= 1

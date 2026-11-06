@@ -643,6 +643,11 @@ layout {
     }
   }
   metals: [ "m1", "m2", "m3", "m4", "m5" ]
+  # nwell.6, "min enclosure of nwellHole by dnwell", as the deck reads it:
+  # a hole in an n-well only over a deep n-well, so no n-well annulus
+  # around a ring of substrate taps. SKY130's latch-up rules are under
+  # NDA, so no second ring is asked (no `second_ring`).
+  nwell_hole_rule: "nwell.6"
 
   # As the PDK's Magic generator (sky130_fd_pr__res_high_po_0p35_draw) draws
   # it, with RPM 1.27 um wide. Magic makes the body of poly under poly.res,

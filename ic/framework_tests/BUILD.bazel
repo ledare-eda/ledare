@@ -497,23 +497,29 @@ py_test(
     ],
 )
 
-# The StrongARM's two pictures (ic/blocks/strongarm), in three shards, a
-# test class each (the default's, the four tracks' and the edits'): they
-# draw the pictures on both PDKs, lowering them again for each order that
-# draw() completes and each step that widens the rows' gaps (22 lowerings a
+# The StrongARM's two pictures (ic/blocks/strongarm), in seven shards, a
+# test class each: the default's, the four tracks', the edits', and for
+# each picture its drawing with its objects' names reversed and its
+# drawing relabelled, which draw it twice on both PDKs. They draw the
+# pictures on both PDKs, lowering them again for each order that draw()
+# completes and each step that widens the rows' gaps (22 lowerings a
 # drawing on gf180mcuD and 11 on sky130A), and expand each picture again
-# for each edit, on both PDKs. Large: the longest shard took 417 s, of
-# large's 900 s, in a run of the framework tests and the StrongARM's at a
-# load near 40 (2026-11-04); before gf180mcuD's 22 lowerings, 124 to 153 s
-# at a low load, and two timed out at medium's 300 s in a `bazel test
-# //...` that started at a load average of 30 (2026-11-01). See
+# for each edit, on both PDKs. Large: unsharded, at a load near 6, they
+# took 495 s, the edits' 70 s, the four tracks' 181 s, of which 104 s
+# relabelled and 70 s reversed, and the default's 244 s, of which 167 s
+# relabelled and 51 s reversed (2026-11-06); in three shards, at a load
+# near 46, the four tracks' and the default's took 867 s and timed out at
+# large's 900 s, where in a run at a load near 30 they took 266 and 379 s
+# (2026-11-06), and the longest 417 s at a load near 40 (2026-11-04); in
+# seven shards, the longest took 232 s in a `bazel test //...`
+# (2026-11-06). See
 # decisions/netlists_and_simulation.md, "A test's size is the least whose
 # timeout ...".
 py_test(
     name = "strongarm_picture_test",
     size = "large",
     srcs = ["strongarm_picture_test.py"],
-    shard_count = 3,
+    shard_count = 7,
     deps = [
         "//ic/blocks/strongarm",
         "//ic/blocks/strongarm:strongarm_four_tracks_parameters",

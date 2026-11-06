@@ -14,6 +14,8 @@ from unittest import mock
 
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import answers_reading, inverter_case
+from ic.ledare.layout.cell import Cell, GuardRingStatement
+from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout
 from ic.ledare.layout.signoff import main, report_pb2, well_bias
 from ic.ledare.pdk import pdk as pdk_lib
@@ -215,6 +217,81 @@ class FindingsTest(unittest.TestCase):
         top.external_spice.subckt = top.name
         with self.assertRaisesRegex(well_bias.WellBiasError, "SPICE text"):
             well_bias.findings(package, RULES, DIODES)
+
+
+def _ringed(net: str, outer: str = "vdd") -> tuple[Block, Cell]:
+    """An NMOS from `outer` to vss, gated by g, and its cell, which records
+    a second ring of an n-well's taps on `net` around its ring, as a
+    layout's cell records one (cell.proto's `GuardRing.around`)."""
+    netlist = Netlist()
+    netlist.add(
+        "M1", CORE.nmos(w=1000, l=CORE.min_length_nm), d=outer, g="g", s="vss", b="vss"
+    )
+    block = netlist.build("ringed", [supply(outer), inp("g"), ground("vss")])
+    cell = Cell(block.module.name)
+    side = Rect(0, 0, 2000, 2000)
+    cell.guard_rings = [
+        GuardRingStatement(
+            "second", net, True, ("M1",), side, side, side, side, 4, "guard"
+        )
+    ]
+    cell.freeze()
+    return block, cell
+
+
+class SecondRingTest(unittest.TestCase):
+    """A second ring's net, as the cells record its ring, held to a port's
+    role as a body's is: an n-well's ring on a SUPPLY port's net."""
+
+    def test_a_second_ring_on_a_supply_port_passes(self) -> None:
+        block, cell = _ringed("vdd")
+        self.assertEqual(well_bias.ring_findings(cell, block.package, RULES), [])
+        modules = {m.name: m for m in block.package.modules}
+        self.assertEqual(len(list(well_bias.second_rings(cell, modules))), 1)
+
+    def test_a_second_ring_on_another_net_falls_short(self) -> None:
+        for net, where in (
+            ("g", "on g, a SIGNAL port"),
+            ("vss", "on vss, a GROUND port"),
+            ("mid", "on mid, no port"),
+        ):
+            with self.subTest(net):
+                block, cell = _ringed(net)
+                (found,) = well_bias.ring_findings(cell, block.package, RULES)
+                self.assertEqual(found.item, "second")
+                self.assertIn(where, found.context)
+                self.assertIn("asks for a SUPPLY port's net", found.context)
+                self.assertIn("around ring 'guard'", found.context)
+
+    def test_a_child_s_second_ring_is_held_where_its_parent_joins_it(self) -> None:
+        """The child's ring on its own supply port, which its parent joins
+        to a signal, falls short as the parent's; joined to the parent's
+        supply, it passes."""
+        child, child_cell = _ringed("vdd")
+        for joined, short in (("vdd", False), ("a", True)):
+            with self.subTest(joined):
+                netlist = Netlist()
+                netlist.add("X1", child, vdd=joined, g="a", vss="vss")
+                netlist.add(
+                    "MP",
+                    CORE.pmos(w=1000, l=CORE.min_length_nm),
+                    d="a",
+                    g="a",
+                    s="vdd",
+                    b="vdd",
+                )
+                parent = netlist.build(
+                    "parent", [inp("a"), supply("vdd"), ground("vss")]
+                )
+                cell = Cell(parent.module.name)
+                cell.place("X1", child_cell)
+                found = well_bias.ring_findings(cell, parent.package, RULES)
+                if short:
+                    (finding,) = found
+                    self.assertEqual(finding.item, "X1:second")
+                    self.assertIn("on a, a SIGNAL port", finding.context)
+                else:
+                    self.assertEqual(found, [])
 
 
 class ReportTest(unittest.TestCase):
