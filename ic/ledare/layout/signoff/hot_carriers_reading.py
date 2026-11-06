@@ -33,6 +33,11 @@ NAME = "hot carrier"
 # declares, as its opt-out's problem says.
 READS = "its MOSFETs' currents and voltages"
 
+# What the check holds, as its failures name it: a block without one has
+# nothing at risk, and its test refuses an opt-out (pool_reading.py's
+# `opt_out_problem`).
+SUBJECT = "MOSFET"
+
 # The fields of the answer that its figures are, as an estimate's fill
 # names them (`EstimatedFigure.field`): the current's; any other, as an
 # estimate that fills the whole answer, the fraction's.
@@ -247,22 +252,33 @@ def judge(
 ) -> list[str]:
     """What fails `report`, which `target`'s action wrote, from the report
     alone: its target's opt-out (`no_check`, why its `unchecked` names the
-    check) must say what the spec declares, failing it whatever was
-    measured, and a listed finding is stale where the check measures
-    nothing (`pool_reading.opt_out_verdict`); what kept the check from
-    measuring (`error`); what the target takes of Ledare's estimates of the
-    figures (`as_taken`); and a shortfall must be what `known` lists, the
-    target's entries of `known_violations` for the check
-    (`known_problems`). It marks `report` as the target sees it: unchecked
-    for the opt-out's reason, and each listed finding with its entry."""
+    check), refused where the block has no MOSFET (`SUBJECT`), must else
+    say what the spec declares, failing it whatever was measured, and a
+    listed finding is stale where the check measures nothing
+    (`pool_reading.opt_out_verdict`); what kept the check from measuring
+    (`error`); what the target takes of Ledare's estimates of the figures
+    (`as_taken`), where nothing rests on them without a MOSFET; and a
+    shortfall must be what `known` lists, the target's entries of
+    `known_violations` for the check (`known_problems`). It marks `report`
+    as the target sees it: unchecked for the opt-out's reason, and each
+    listed finding with its entry."""
     verdict = pool_reading.opt_out_verdict(
-        report, CHECK, READS, target=target, no_check=no_check, listed=sorted(known)
+        report,
+        CHECK,
+        READS,
+        target=target,
+        no_check=no_check,
+        listed=sorted(known),
+        absent="" if report.mosfets else SUBJECT,
+        unanswered=report.unanswered,
     )
+    taken = taken or listing.Taken({}, {}, {})
     if verdict is not None:
-        return verdict
+        # Without a MOSFET, nothing rests on an estimate either.
+        return verdict + ([] if report.mosfets else as_taken(report, taken))
     if report.error:
         return [report.error]
-    problems = as_taken(report, taken or listing.Taken({}, {}, {}))
+    problems = as_taken(report, taken)
     return problems + known_problems(report, known)
 
 
@@ -323,6 +339,9 @@ def summary(report: _Report) -> str:
         return f"{head}: not measured: {report.error}"
     source = report.source + (", a guideline" if report.guideline else "")
     lines = [f"{head}, held to {source}"]
+    if not report.mosfets:
+        lines.append("  No MOSFET")
+        return "\n".join(lines)
     own = {figure.estimate: figure for figure in report.own_figures}
     fraction, per_square = applied(report)
     if fraction:

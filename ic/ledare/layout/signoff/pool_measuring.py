@@ -1,9 +1,12 @@
 """What the checks that read the electromigration check's pool beside it
 share of how they measure, the voltage check's, the resistor currents', the
-high-voltage wells' and the poly checks' (each `measure_target`): what the
-block's spec declares and refuses, which each report records for its test
-to hold the target's opt-out to (`declare`); why a check has nothing to
-measure (`unchecked`); and what the block's use, its circuit or the PDK
+high-voltage wells', the poly checks', the hot carrier check's and the
+diode bias check's (each `measure_target`): what the block's spec declares
+and refuses, which each report records for its test to hold the target's
+opt-out to (`declare`); how many of the devices of a kind the block's
+circuit has, at every level, by which a check whose subject is a device
+finds the block without it (`count`); why a check has nothing to measure
+(`unchecked`); and what the block's use, its circuit or the PDK
 gives a check that it can't take, which a report records as its `error`
 (`ERRORS`). How each holds a value to a figure is holding.py's. The steps
 where the checks differ, what each reads of the pool and of the PDK's
@@ -12,9 +15,10 @@ actions' programs alone."""
 
 from __future__ import annotations
 
-from collections.abc import MutableSequence
+from collections.abc import Collection, MutableSequence
 from typing import Any, Protocol
 
+from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout.electromigration.shapes import ElectromigrationError
 from ic.ledare.layout.electromigration.simulation import declared
 from ic.ledare.layout.tech import TechError
@@ -43,6 +47,7 @@ class Declares(Protocol):
 
     no_operating_point: str
     no_activity: str
+    unanswered: bool
 
 
 class _Why(Protocol):
@@ -73,24 +78,45 @@ def declare(report: Declares, spec_class: type[Spec[Any, Any]] | None) -> None:
     report.no_activity = no_activity_reason(spec_class) or ""
 
 
+def count(package: circuit_pb2.Package, kinds: Collection[str]) -> int:
+    """How many devices of `kinds`, their fields of `Device.kind`
+    ("mosfet", "pdk_resistor"), `package`'s top module has, at every level
+    of its hierarchy."""
+    modules = {module.name: module for module in package.modules}
+
+    def of(name: str) -> int:
+        netlist = modules[name].netlist
+        own = sum(d.WhichOneof("kind") in kinds for d in netlist.devices)
+        return own + sum(of(inner.module) for inner in netlist.instances)
+
+    return of(package.top)
+
+
 def unchecked(
     report: Declares,
     spec: Spec[Any, Any] | None,
     pdk: str,
     answer: Answer,
     target: str,
+    held: int,
 ) -> str:
-    """Why `target`'s check has nothing to measure, or "": a block without a
-    spec (`spec` None), a spec that declares no DC state and no activity, as
-    `report` records it (`declare`), or `pdk`, whose answer to the hazard is
-    `answer`, answering it unchecked."""
-    if spec is None:
+    """Why `target`'s check has nothing to measure, or "": of a block that
+    has what the check holds (`held`, how many of it the report counts), a
+    block without a spec (`spec` None) or a spec that declares no DC state
+    and no activity, as `report` records it (`declare`); and `pdk`, whose
+    answer to the hazard is `answer`, answering it unchecked, which it
+    records in `report` (`unanswered`), by which the test waives the
+    target's opt-out. A block without what the check holds has nothing at
+    risk, whatever its spec declares: the check measures nothing, and its
+    test refuses an opt-out (pool_reading.py's `opt_out_problem`)."""
+    report.unanswered = answer.WhichOneof("answer") == "unchecked"
+    if held and spec is None:
         return f"{target} has no spec"
-    if not report.declared:
+    if held and not report.declared:
         return (
             "its spec declares no DC state and no activity: "
             f"{report.no_operating_point}; {report.no_activity}"
         )
-    if answer.WhichOneof("answer") == "unchecked":
+    if report.unanswered:
         return f"{pdk} answers it unchecked: {answer.unchecked.reason}"
     return ""

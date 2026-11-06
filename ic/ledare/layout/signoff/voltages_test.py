@@ -751,7 +751,7 @@ class MeasureTargetTest(unittest.TestCase):
         junctions' unchecked."""
         spec = inverter_spec()
         report = voltages.measure_target(
-            "inverter", GF180, spec, "//t:inverter", _midway
+            spec.dut.package, GF180, spec, "//t:inverter", _midway
         )
         self.assertEqual((report.error, report.unchecked), ("", ""))
         self.assertEqual(list(report.declared), ["the DC state midway"])
@@ -775,7 +775,7 @@ class MeasureTargetTest(unittest.TestCase):
         reach; the gate to body is unchecked."""
         spec = inverter_spec(celsius=90, pdk=SKY130)
         report = voltages.measure_target(
-            "inverter", SKY130, spec, "//t:inverter", _midway
+            spec.dut.package, SKY130, spec, "//t:inverter", _midway
         )
         (core,) = report.supplies
         self.assertTrue(core.over)
@@ -807,7 +807,7 @@ class MeasureTargetTest(unittest.TestCase):
         filled = check_estimates.filled(SKY130.descriptor.signoff, [part])
         spec = inverter_spec(celsius=90, pdk=SKY130)
         report = voltages.measure_target(
-            "inverter", SKY130, spec, "//t:inverter", _midway, filled
+            spec.dut.package, SKY130, spec, "//t:inverter", _midway, filled
         )
         self.assertEqual(report.error, "")
         (supply,) = report.supplies
@@ -872,7 +872,7 @@ class MeasureTargetTest(unittest.TestCase):
 
         spec = inverter_spec()
         report = voltages.measure_target(
-            "inverter", GF180, spec, "//t:inverter", kicked, filled
+            spec.dut.package, GF180, spec, "//t:inverter", kicked, filled
         )
         self.assertEqual(report.error, "")
         found = {f.item: f for f in report.terminals}
@@ -940,8 +940,9 @@ class MeasureTargetTest(unittest.TestCase):
                 )
             return VoltageReadings({}, found)
 
+        logic = inverter_spec(cls=LogicSpec)
         report = voltages.measure_target(
-            "inverter", GF180, inverter_spec(cls=LogicSpec), "//t:inverter", kicked
+            logic.dut.package, GF180, logic, "//t:inverter", kicked
         )
         self.assertEqual(report.error, "")
         self.assertEqual(list(report.activities), ["cycling"])
@@ -978,6 +979,32 @@ class MeasureTargetTest(unittest.TestCase):
         self.assertFalse(within.HasField("past"))
         self.assertEqual(within.beyond_v, 0.0)
 
+    def test_a_block_without_a_device_reads_nothing(self) -> None:
+        """Nothing is at risk, whatever the spec declares, a block without
+        one too: the check reads nothing, and reports no reason that it has
+        nothing to read; a descriptor that gives no figures is its error
+        all the same."""
+
+        def nothing(
+            spec: Spec[Any, Any], conditions: Sequence[Condition]
+        ) -> VoltageReadings:
+            raise AssertionError("read")
+
+        bare = circuit_pb2.Package(
+            top="t", modules=[circuit_pb2.Module(name="t", netlist={})]
+        )
+        for spec in (None, inverter_spec()):
+            report = voltages.measure_target(bare, GF180, spec, "//t", nothing)
+            self.assertEqual(
+                (report.device_count, report.unchecked, report.error), (0, "", "")
+            )
+            self.assertEqual((list(report.supplies), list(report.terminals)), ([], []))
+        unset = pdk_pb2.Pdk()
+        unset.CopyFrom(GF180.descriptor)
+        unset.signoff.voltages.Clear()
+        report = voltages.measure_target(bare, pdk_lib.Pdk(unset), None, "//t", nothing)
+        self.assertIn("signoff.voltages) is unanswered", report.error)
+
     def test_unchecked_and_what_keeps_it_from_measuring(self) -> None:
         """Unchecked as pool_measuring_test.py holds it, by the voltages'
         answer; what keeps the check from measuring is its error."""
@@ -985,22 +1012,23 @@ class MeasureTargetTest(unittest.TestCase):
             inverter_spec().dut, GF180, inverter_spec().parameters, requirements=Use()
         )
         report = voltages.measure_target(
-            "inverter", GF180, lifeless, "//t:inverter", _midway
+            lifeless.dut.package, GF180, lifeless, "//t:inverter", _midway
         )
         self.assertIn("lifetime", report.error)
         self.assertEqual((list(report.supplies), list(report.terminals)), ([], []))
         bare = pdk_pb2.Pdk()
         bare.CopyFrom(GF180.descriptor)
         bare.signoff.voltages.unchecked.reason = "no figures"
+        spec = inverter_spec()
         unanswered = voltages.measure_target(
-            "inverter", pdk_lib.Pdk(bare), inverter_spec(), "//t:inverter", _midway
+            spec.dut.package, pdk_lib.Pdk(bare), spec, "//t:inverter", _midway
         )
         self.assertEqual(
             unanswered.unchecked, "gf180mcuD answers it unchecked: no figures"
         )
         bare.signoff.voltages.Clear()
         unset = voltages.measure_target(
-            "inverter", pdk_lib.Pdk(bare), inverter_spec(), "//t:inverter", _midway
+            spec.dut.package, pdk_lib.Pdk(bare), spec, "//t:inverter", _midway
         )
         self.assertIn("signoff.voltages) is unanswered", unset.error)
         self.assertEqual(list(unset.supplies), [])
@@ -1015,7 +1043,9 @@ class MeasureTargetTest(unittest.TestCase):
         def two(spec: Spec[Any, Any], _: Sequence[Condition]) -> VoltageReadings:
             return simulated_voltages(spec, conditions)
 
-        report = voltages.measure_target("inverter", GF180, spec, "//t:inverter", two)
+        report = voltages.measure_target(
+            spec.dut.package, GF180, spec, "//t:inverter", two
+        )
         self.assertEqual(report.error, "")
         found = {f.item: f for f in report.transients}
         self.assertEqual(len(found), 2 * len(voltages.MOSFET))
@@ -1034,7 +1064,9 @@ class MeasureTargetTest(unittest.TestCase):
         def two(spec: Spec[Any, Any], _: Sequence[Condition]) -> VoltageReadings:
             return simulated_voltages(spec, conditions)
 
-        report = voltages.measure_target("inverter", GF180, spec, "//t:inverter", two)
+        report = voltages.measure_target(
+            spec.dut.package, GF180, spec, "//t:inverter", two
+        )
         found = {f.item: f for f in report.terminals}
         self.assertAlmostEqual(found["MN: V_GS"].volts, 3.3 / 2, delta=1e-6)
         self.assertAlmostEqual(found["MP: reverse V_SB"].volts, 0, delta=1e-6)

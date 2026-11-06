@@ -1657,7 +1657,11 @@ def ledare_block(
         asks for the drops and the spec declares no DC state, or the block has
         no spec, as a clocked comparator's. The check's test requires it there
         and refuses it where it has something to read, so that it can't go
-        stale, and reports the check as unchecked, with the reason. Only of a
+        stale, and reports the check as unchecked, with the reason. A check
+        of what a block may not have, as the hot carrier check of MOSFETs or
+        the resistor current check of resistors, refuses it, too, where the
+        block has none, whatever its spec declares, and doesn't require it
+        on a PDK that answers its hazard unchecked. Only of a
         check that a target may opt out of (`CHECKS`), of a layout's only for a
         block with one, and not of a check that `known_violations` lists; a
         reason with a line break fails to load, as each is a line of its test's

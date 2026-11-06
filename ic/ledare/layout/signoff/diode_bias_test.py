@@ -318,7 +318,6 @@ class ChildTest(unittest.TestCase):
             [(f.item, f.over) for f in report.findings],
             [("X1:D1", False), ("X1:D2", False), ("X2:D1", False), ("X2:D2", True)],
         )
-        self.assertEqual(diode_bias.count(spec.dut.package), 4)
         (problem,) = _judge(report)
         self.assertTrue(problem.startswith("X2:D2 is forward-biased"), problem)
 
@@ -416,7 +415,7 @@ class DeclineTest(unittest.TestCase):
         self.assertEqual(_judge(report), [])
         self.assertIn("  No diode", diode_bias_reading.summary(report))
         (opted,) = _judge(report, no_check="no diode")
-        self.assertIn("but its circuit has no diode", opted)
+        self.assertIn("has no diode, which the check would hold", opted)
         (listed,) = _judge(report, {"D1": listing.Entry("why", 1.0)})
         self.assertIn("has no diode on gf180mcuD: remove it", listed)
 
@@ -439,7 +438,7 @@ class OverrideTest(unittest.TestCase):
         without the diodes counted, as it was, unless `diodes_counted`."""
         read = _readings(_midway)
         found = voltages.measure_target(
-            spec.dut.package.top, GF180, spec, TARGET, read, _filled(GF180)
+            spec.dut.package, GF180, spec, TARGET, read, _filled(GF180)
         )
         self.assertEqual(found.error, "")
         if not diodes_counted:

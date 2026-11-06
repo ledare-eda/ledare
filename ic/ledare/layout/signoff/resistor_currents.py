@@ -28,7 +28,8 @@ of the three, as no figure holds it.
 
 The report (`ResistorCurrentsReport`, resistor_currents_report.proto) says
 what ran: the figures' kind and source, the conditions, the DC states read
-and the activities, and every resistor measured, by its name in
+and the activities, how many resistors the block has, at every level, and
+every resistor measured, by its name in
 `known_violations` (`items.device`): "R1", a placed block's by its
 instances' path, "X1:R1"; and what the spec declares and refuses, which the
 test holds the target's opt-out to, as the voltage check's. The test's
@@ -68,6 +69,10 @@ TRANSIENTS_UNCHECKED = (
     "an average, an RMS or a peak, so each resistor's peak is given, the "
     "highest of the three"
 )
+
+# What the check holds, its field of `Device.kind`: a block without one has
+# nothing at risk.
+RESISTOR = "pdk_resistor"
 
 # A resistor's two ends, as its device names them (`PdkResistor`).
 _ENDS = ("a", "b")
@@ -137,7 +142,7 @@ def resistors(
     return [
         (flat, items.device(instances, placed.name), placed)
         for flat, instances, placed in dut_devices
-        if placed.WhichOneof("kind") == "pdk_resistor"
+        if placed.WhichOneof("kind") == RESISTOR
     ]
 
 
@@ -218,7 +223,7 @@ def transient_findings(
 
 
 def measure_target(
-    cell: str,
+    package: circuit_pb2.Package,
     pdk: Pdk,
     hazard: str,
     answer: signoff_pb2.ResistorCurrents,
@@ -226,43 +231,49 @@ def measure_target(
     target: str,
     read: Callable[[Spec[Any, Any], Sequence[Condition]], Mapping[At, Measured]],
 ) -> resistor_currents_report_pb2.ResistorCurrentsReport:
-    """The report that `target`'s action writes of `cell`, its block's top
-    module, whose spec is `spec` (None for a block without one), on `pdk`,
-    which answers `hazard`, the field of `Signoff` that the action holds,
+    """The report that `target`'s action writes of the circuit `package`,
+    whose spec is `spec` (None for a block without one), on `pdk`, which
+    answers `hazard`, the field of `Signoff` that the action holds,
     `resistor_currents` or `preferred_resistor_currents`, by `answer`
-    (`signoff.load`), and whether it is a guideline: each resistor's
-    worst current per um at the DC states that the spec declares, and its
-    peak over the activities' periods, which `read` gives at each condition
-    (`conditions_of`); without what the target lists, which its test reads.
-    Reported as unchecked: a block without a spec, a spec that declares no
-    DC state and no activity, a PDK that answers the hazard unchecked. What
-    kept it from measuring (a use without a lifetime, or that the
+    (`signoff.load`), and whether it is a guideline: how many resistors it
+    has, at every level, and each one's worst current per um at the DC
+    states that the spec declares, and its peak over the activities'
+    periods, which `read` gives at each condition (`conditions_of`);
+    without what the target lists, which its test reads. Reported as
+    unchecked: a PDK that answers the hazard unchecked, and, of a block
+    with a resistor, a block without a spec or a spec that declares no DC
+    state and no activity. A block without a resistor measures nothing.
+    What kept it from measuring (a use without a lifetime, or that the
     electromigration check's limits don't cover, which then simulates
     nothing; a descriptor without a class's figure) is the report's
     `error`."""
     report = resistor_currents_report_pb2.ResistorCurrentsReport(
-        cell=cell, pdk=pdk.name
+        cell=package.top, pdk=pdk.name
     )
     spec_class = type(spec) if spec is not None else None
     pool_measuring.declare(report, spec_class)
-    report.unchecked = pool_measuring.unchecked(report, spec, pdk.name, answer, target)
+    report.resistor_count = pool_measuring.count(package, (RESISTOR,))
+    report.unchecked = pool_measuring.unchecked(
+        report, spec, pdk.name, answer, target, report.resistor_count
+    )
     if report.unchecked:
         return report
-    assert spec is not None and spec_class is not None
     limits = answer.limits
     report.kind = limits.kind
     report.source = answer.source
     report.guideline = answer.guideline
-    report.states.extend(state.name for state in dc_states(spec_class))
-    report.activities.extend(found.name for found in activities(spec_class))
-    if report.activities:
-        report.transients_unchecked = TRANSIENTS_UNCHECKED
     try:
         figures.required(answer, hazard, pdk=pdk.name, error=ResistorCurrentsError)
-        devices = operating_point.flat_devices(spec.dut)
-        if not resistors(devices):
-            # Nothing to measure, and so nothing to simulate.
+        if not report.resistor_count:
+            # Nothing at risk, and so nothing to read or simulate, once the
+            # answer is one that the check can hold.
             return report
+        assert spec is not None and spec_class is not None
+        report.states.extend(state.name for state in dc_states(spec_class))
+        report.activities.extend(found.name for found in activities(spec_class))
+        if report.activities:
+            report.transients_unchecked = TRANSIENTS_UNCHECKED
+        devices = operating_point.flat_devices(spec.dut)
         conditions = conditions_of(spec, Tech(pdk), target)
         report.conditions = described(conditions)
         measured = read(spec, conditions)

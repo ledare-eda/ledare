@@ -31,6 +31,7 @@ def _report(*nets: PolyNet, estimated: bool = False) -> PolyCurrentsReport:
     return PolyCurrentsReport(
         cell="t",
         pdk="gf180mcuD",
+        poly_shapes=4,
         declared=["the DC state biased"],
         source="s",
         states=["biased"],

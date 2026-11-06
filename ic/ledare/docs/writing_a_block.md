@@ -1224,12 +1224,21 @@ Ledare's rough estimate of the same. A diode over it, `D1` or `X1:D1`,
 fails the test, and no block lists it: the block keeps the diode
 reverse-biased, or gives the estimate a figure of its own in
 `estimate_overrides`, with why, which holds its MOSFETs of that junction
-too. A decline of that estimate fails where it holds a diode. A block
-without a diode passes it, and lists nothing for it. A target that opts
-out of the voltage test opts out of the seven, `"resistor_currents"`,
+too. A decline of that estimate fails where it holds a diode. A target
+that opts out of the voltage test opts out of the seven too, each by its
+key in `unchecked`, `"resistor_currents"`,
 `"preferred_resistor_currents"`, `"high_voltage_wells"`,
-`"poly_currents"`, `"narrow_poly"`, `"hot_carriers"` and, where it has a
-diode, `"diode_bias"` in `unchecked`.
+`"poly_currents"`, `"narrow_poly"`, `"hot_carriers"` and `"diode_bias"`,
+but not of a test whose subject the block doesn't have: the resistor
+current tests where it has no resistor, the high-voltage wells' where its
+cells have no n-well, the poly tests where they have no poly, the hot
+carrier test where it has no MOSFET, the diode bias test where it has no
+diode, and the voltage test itself where it has no device. Such a test has
+nothing at risk, whatever the spec declares: it passes, its line OK ("No
+MOSFET"), and fails where `unchecked` or `known_violations` names it. Nor
+need it opt out of a test whose hazard the PDK answers unchecked, as
+GF180MCU answers the high-voltage wells', whose line is the PDK's whatever
+the target lists; it may, so that one `unchecked` serves every PDK.
 
 `known_violations` and `unchecked` are the form in which a block lists,
 for any check that takes them, what the check finds that it accepts and

@@ -243,12 +243,13 @@ class MeasureTargetTest(unittest.TestCase):
         unanswered = signoff_pb2.ResistorCurrents(
             unchecked=pdk_pb2.Unchecked(reason="r")
         )
+        spec = loaded_spec(GF180)
         report = resistor_currents.measure_target(
-            "t",
+            spec.dut.package,
             GF180,
             "resistor_currents",
             unanswered,
-            loaded_spec(GF180),
+            spec,
             "//t",
             nothing,
         )
@@ -260,28 +261,41 @@ class MeasureTargetTest(unittest.TestCase):
         ) -> Mapping[At, Measured]:
             raise AssertionError("read")
 
+        spec = inverter_spec()
         report = resistor_currents.measure_target(
-            "t",
+            spec.dut.package,
             GF180,
             "resistor_currents",
             _answer(GF180),
-            inverter_spec(),
+            spec,
             "//t",
             nothing,
         )
         self.assertEqual((report.unchecked, report.error), ("", ""))
-        self.assertEqual(list(report.resistors), [])
-        self.assertEqual(list(report.states), ["midway"])
+        self.assertEqual((report.resistor_count, list(report.resistors)), (0, []))
+        self.assertEqual(list(report.states), [])
+        # Nothing is at risk without a spec either.
+        bare = resistor_currents.measure_target(
+            spec.dut.package,
+            GF180,
+            "resistor_currents",
+            _answer(GF180),
+            None,
+            "//t",
+            nothing,
+        )
+        self.assertEqual((bare.resistor_count, bare.unchecked), (0, ""))
 
     def test_each_resistor_at_every_condition(self) -> None:
         """The loaded inverter's load, 0.3 mA in its 1 um on gf180mcuD, 0.3 of
         HRES.11's 1 mA per um, at the pool's conditions."""
+        spec = loaded_spec(GF180)
         report = resistor_currents.measure_target(
-            "t",
+            spec.dut.package,
             GF180,
             "resistor_currents",
             _answer(GF180),
-            loaded_spec(GF180),
+            spec,
             "//t",
             _made_up,
         )
@@ -312,12 +326,13 @@ class MeasureTargetTest(unittest.TestCase):
                 ],
             ),
         )
+        spec = loaded_spec(GF180)
         report = resistor_currents.measure_target(
-            "t",
+            spec.dut.package,
             GF180,
             "preferred_resistor_currents",
             guideline,
-            loaded_spec(GF180),
+            spec,
             "//t",
             _made_up,
         )
@@ -329,12 +344,13 @@ class MeasureTargetTest(unittest.TestCase):
 
     def test_an_answer_by_a_deck_names_its_hazard(self) -> None:
         decked = signoff_pb2.ResistorCurrents(deck=pdk_pb2.DeckRules())
+        spec = loaded_spec(GF180)
         report = resistor_currents.measure_target(
-            "t",
+            spec.dut.package,
             GF180,
             "preferred_resistor_currents",
             decked,
-            loaded_spec(GF180),
+            spec,
             "//t",
             _made_up,
         )
@@ -346,7 +362,13 @@ class MeasureTargetTest(unittest.TestCase):
         spec = loaded_spec(GF180)
         spec.requirements.ClearField("lifetime")
         report = resistor_currents.measure_target(
-            "t", GF180, "resistor_currents", _answer(GF180), spec, "//t", _made_up
+            spec.dut.package,
+            GF180,
+            "resistor_currents",
+            _answer(GF180),
+            spec,
+            "//t",
+            _made_up,
         )
         self.assertIn("lifetime", report.error)
         self.assertEqual(list(report.resistors), [])

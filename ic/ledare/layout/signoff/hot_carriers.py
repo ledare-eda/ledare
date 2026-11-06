@@ -36,8 +36,9 @@ verification.md, "The voltage check").
 
 The report (`HotCarriersReport`, hot_carriers_report.proto) says what
 ran: the source, the figures, the conditions, the DC states and the
-activities, and each MOSFET at its least length, by its name in
-`known_violations` (`items.device`), with each finding and, for a block
+activities, how many MOSFETs the block has, at every level, and each
+MOSFET at its least length, by its name in `known_violations`
+(`items.device`), with each finding and, for a block
 that gives its own figures, the most |V_DS| at each current that it
 conducts each way (`frontier`); each figure that is Ledare's estimate
 (`estimated`); and what the spec declares and refuses, which the test
@@ -82,6 +83,10 @@ from ic.ledare.spec.spec import Spec, activities, dc_states
 # The hazard, its field of `Signoff`, which names the check in
 # `known_violations` and `unchecked` too.
 HAZARD = "hot_carriers"
+
+# What the check holds, its field of `Device.kind`: a block without one has
+# nothing at risk.
+MOSFET = "mosfet"
 
 # The findings, as an item names each after its device, "M3: V_DS".
 DRAIN = "V_DS"
@@ -441,49 +446,54 @@ def held_by(device: _Device) -> list[_Finding]:
 
 
 def measure_target(
-    cell: str,
+    package: circuit_pb2.Package,
     pdk: Pdk,
     filled: check_estimates.Filled[signoff_pb2.Signoff],
     spec: Spec[Any, Any] | None,
     target: str,
     read: Read,
 ) -> hot_carriers_report_pb2.HotCarriersReport:
-    """The report that `target`'s action writes of `cell`, its block's top
-    module, whose spec is `spec` (None for a block without one), on `pdk`,
-    whose answers, filled from Ledare's estimates, are `filled`: each
-    MOSFET at its class's least length, at the DC states and over the
-    activities' periods that the spec declares, which `read` gives at each
-    condition (`conditions_of`); without what the target lists, which its
-    test reads. Reported as unchecked: a block without a spec, a spec that
-    declares no DC state and no activity, a PDK that answers the hazard
-    unchecked. What kept it from measuring (a use without a lifetime, or
-    that the electromigration check's limits don't cover, which then
-    simulates nothing; a descriptor without a class's least length or
-    most V_DS) is the report's `error`."""
-    report = hot_carriers_report_pb2.HotCarriersReport(cell=cell, pdk=pdk.name)
+    """The report that `target`'s action writes of the circuit `package`,
+    whose spec is `spec` (None for a block without one), on `pdk`, whose
+    answers, filled from Ledare's estimates, are `filled`: how many MOSFETs
+    it has, at every level, and each at its class's least length, at the
+    DC states and over the activities' periods that the spec declares,
+    which `read` gives at each condition (`conditions_of`); without what
+    the target lists, which its test reads. Reported as unchecked: a PDK
+    that answers the hazard unchecked, and, of a block with a MOSFET, a
+    block without a spec or a spec that declares no DC state and no
+    activity. A block without a MOSFET measures nothing. What kept it from
+    measuring (a use without a lifetime, or that the electromigration
+    check's limits don't cover, which then simulates nothing; a descriptor
+    without a class's least length or most V_DS) is the report's
+    `error`."""
+    report = hot_carriers_report_pb2.HotCarriersReport(cell=package.top, pdk=pdk.name)
     spec_class = type(spec) if spec is not None else None
     pool_measuring.declare(report, spec_class)
     answer = filled.answers.hot_carriers
-    report.unchecked = pool_measuring.unchecked(report, spec, pdk.name, answer, target)
+    report.mosfets = pool_measuring.count(package, (MOSFET,))
+    report.unchecked = pool_measuring.unchecked(
+        report, spec, pdk.name, answer, target, report.mosfets
+    )
     if report.unchecked:
         return report
-    assert spec is not None and spec_class is not None
     limits = answer.limits
     report.source = answer.source
     report.guideline = answer.guideline
-    report.states.extend(state.name for state in dc_states(spec_class))
-    report.activities.extend(found.name for found in activities(spec_class))
     try:
         figures.required(answer, HAZARD, pdk=pdk.name, error=HotCarriersError)
         for field, kept in ((FRACTION, "fraction"), (CURRENT, "na_per_square")):
             figure = _figure(limits, field)
             if isinstance(figure, float):
                 setattr(report, kept, figure)
-        devices = operating_point.flat_devices(spec.dut)
-        report.mosfets = len(mosfets(devices))
         if not report.mosfets:
-            # Nothing to measure, and so nothing to simulate.
+            # Nothing at risk, and so nothing to read or simulate, once the
+            # answer is one that the check can hold.
             return report
+        assert spec is not None and spec_class is not None
+        report.states.extend(state.name for state in dc_states(spec_class))
+        report.activities.extend(found.name for found in activities(spec_class))
+        devices = operating_point.flat_devices(spec.dut)
         conditions = conditions_of(spec, Tech(pdk), target)
         report.conditions = described(conditions)
         found, report.longer = device_findings(

@@ -31,7 +31,8 @@ voltages, not the layout's, as the voltage check's.
 
 The report (`HighVoltageWellsReport`, high_voltage_wells_report.proto)
 says what ran: the rule and its source, the conditions, the DC states and
-activities read, and every net that a well is on, by its name in
+activities read, how many n-wells the cell has, and every net that a
+well is on, by its name in
 `known_violations`: the net as the cell names it, "vdd", "X1/mid"; and
 what the spec declares and refuses, which the test holds the target's
 opt-out to. The test's verdict is high_voltage_wells_reading.py's, a
@@ -72,6 +73,11 @@ from ic.ledare.spec.spec import Spec, activities, dc_states
 # The layer of the taps that tie a well to their net, as connectivity.py
 # names it on every PDK.
 TAP = "tap"
+
+# Ledare's layer of wells, the same on every PDK (`Layer` in
+# ic/ledare/pdk/pdk.proto), whose wells the check counts, whatever the PDK
+# answers: a cell without one has nothing at risk.
+WELL = "nwell"
 
 
 class HighVoltageWellsError(ValueError):
@@ -297,6 +303,13 @@ def at_scale(conditions: Sequence[Condition], scale: float) -> list[Condition]:
     ]
 
 
+def well_count(cell: Cell) -> int:
+    """How many n-wells `cell` has, flat: the touching shapes of `WELL`,
+    tied by a tap or not, so that a well that no tap ties is the check's to
+    find (`wells`), not a cell without a well."""
+    return len(regions([shape.rect for _, shape in cell.flat() if shape.layer == WELL]))
+
+
 def measure_target(
     cell: Cell,
     package: circuit_pb2.Package,
@@ -309,30 +322,33 @@ def measure_target(
     """The report that `target`'s action writes of `cell`, the layout of
     `package`'s top module, whose spec is `spec` (None for a block without
     one), on `pdk`, which answers the hazard by `answer` (`signoff.load`):
-    each net that a well is on, its highest voltage at the DC states and
-    over the activities' periods that the spec declares, which `read`
-    gives at each condition of the pool (`conditions_of`), at those of the
-    supply that the rule states, against the rule, and whether the marker
-    covers its wells; without what the target lists, which its test reads.
-    Reported as unchecked: a block without a spec, a spec that declares no
-    DC state and no activity, a PDK that answers the hazard unchecked.
-    What kept it from measuring (a use without a lifetime or the rule's
-    supply, or that the electromigration check's limits don't cover, which
-    then simulates nothing; a rule without a supply; a well that no tap
-    ties) is the report's `error`."""
+    how many n-wells the cell has (`well_count`), and each net
+    that a well is on, its highest voltage at the DC states and over the
+    activities' periods that the spec declares, which `read` gives at each
+    condition of the pool (`conditions_of`), at those of the supply that
+    the rule states, against the rule, and whether the marker covers its
+    wells;
+    without what the target lists, which its test reads. Reported as
+    unchecked: a PDK that answers the hazard unchecked, and, of a cell with
+    an n-well, a block without a spec or a spec that declares no DC state
+    and no activity. A cell without one measures nothing. What kept
+    it from measuring (a use without a lifetime or the rule's supply, or
+    that the electromigration check's limits don't cover, which then
+    simulates nothing; a rule without a supply; a well that no tap ties)
+    is the report's `error`."""
     report = high_voltage_wells_report_pb2.HighVoltageWellsReport(
         cell=package.top, pdk=pdk.name
     )
     spec_class = type(spec) if spec is not None else None
     pool_measuring.declare(report, spec_class)
-    report.unchecked = pool_measuring.unchecked(report, spec, pdk.name, answer, target)
+    report.well_count = well_count(cell)
+    report.unchecked = pool_measuring.unchecked(
+        report, spec, pdk.name, answer, target, report.well_count
+    )
     if report.unchecked:
         return report
-    assert spec is not None and spec_class is not None
     report.rule.CopyFrom(answer.limits)
     report.source = answer.source
-    report.states.extend(state.name for state in dc_states(spec_class))
-    report.activities.extend(found.name for found in activities(spec_class))
     try:
         figures.required(
             answer, "high_voltage_wells", pdk=pdk.name, error=HighVoltageWellsError
@@ -343,6 +359,13 @@ def measure_target(
                 f"{pdk.name}'s high-voltage wells' rule states no supply at "
                 "which to read a well's net (HighVoltageWellRule.supply_scale)"
             )
+        if not report.well_count:
+            # Nothing at risk, and so nothing to read or simulate, once the
+            # rule is one that the check can hold.
+            return report
+        assert spec is not None and spec_class is not None
+        report.states.extend(state.name for state in dc_states(spec_class))
+        report.activities.extend(found.name for found in activities(spec_class))
         found_wells = wells(cell, package, rule.well)
         markers = [s.rect for _, s in cell.flat() if s.layer == rule.marker]
         states: dict[At, dict[str, float]] = {}

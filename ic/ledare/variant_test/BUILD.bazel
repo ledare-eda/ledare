@@ -90,12 +90,9 @@ ledare_block(
     spec = "sized_spec:SizedSpec",
     unchecked = {
         "electromigration": NOTHING_TO_READ,
-        "high_voltage_wells": NOTHING_TO_READ,
         "hot_carriers": NOTHING_TO_READ,
         "narrow_poly": NOTHING_TO_READ,
         "poly_currents": NOTHING_TO_READ,
-        "preferred_resistor_currents": NOTHING_TO_READ,
-        "resistor_currents": NOTHING_TO_READ,
         "voltages": NOTHING_TO_READ,
     },
     visibility = ["//ic/ledare/variant_test:__subpackages__"],
@@ -116,12 +113,9 @@ ledare_variant(
     simulations = simulation_schedule(stages = 2),
     unchecked = {
         "electromigration": NOTHING_TO_READ,
-        "high_voltage_wells": NOTHING_TO_READ,
         "hot_carriers": NOTHING_TO_READ,
         "narrow_poly": NOTHING_TO_READ,
         "poly_currents": NOTHING_TO_READ,
-        "preferred_resistor_currents": NOTHING_TO_READ,
-        "resistor_currents": NOTHING_TO_READ,
         "voltages": NOTHING_TO_READ,
     },
     visibility = ["//ic/ledare/variant_test:__subpackages__"],
@@ -152,12 +146,9 @@ block_info_test(
     target_under_test = ":sized_long",
     unchecked = {
         "electromigration": NOTHING_TO_READ,
-        "high_voltage_wells": NOTHING_TO_READ,
         "hot_carriers": NOTHING_TO_READ,
         "narrow_poly": NOTHING_TO_READ,
         "poly_currents": NOTHING_TO_READ,
-        "preferred_resistor_currents": NOTHING_TO_READ,
-        "resistor_currents": NOTHING_TO_READ,
         "voltages": NOTHING_TO_READ,
     },
 )

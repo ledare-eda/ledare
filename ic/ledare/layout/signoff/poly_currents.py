@@ -34,8 +34,9 @@ the resistor current check reads one, a drop that is critical is a DC
 one, and a gate's current over an activity is its charge, which reverses.
 
 The report (`PolyCurrentsReport`, poly_currents_report.proto) says what ran:
-the source, the conditions, the DC states and the activities, poly's
-resistance, each net's worst run against the figures and every run that
+the source, the conditions, the DC states and the activities, how many
+shapes of poly the cell has, poly's resistance, each net's worst run
+against the figures and every run that
 carries a DC current, by its name in `known_violations` (the net, as the
 cell names it, "vdd", a placed block's other nets by their path,
 "X1/mid"); each figure that is Ledare's estimate (`estimated`); and what
@@ -214,6 +215,12 @@ def held(
     return found
 
 
+def poly_shapes(cell: Cell) -> int:
+    """How many shapes of poly `cell` has, flat, the layer that the checks
+    mesh (`POLY`): its gates and its resistors' heads among them."""
+    return sum(shape.layer == POLY for _, shape in cell.flat())
+
+
 def measure_target(
     cell: Cell,
     package: circuit_pb2.Package,
@@ -229,13 +236,15 @@ def measure_target(
     block without one), on `pdk`, which answers `hazard`, the field of
     `Signoff` that the action holds, `poly_currents` or `narrow_poly`, in
     `answers`, its catalogue filled from Ledare's estimates of the check's
-    figures (`check_estimates.filled`): each net's runs of poly that carry a
-    DC current at the DC states that the spec declares, which `read` gives
-    at each condition (`conditions_of`), against the hazard's figures;
+    figures (`check_estimates.filled`): how many shapes of poly the cell
+    has (`poly_shapes`), and each net's runs of poly that carry a DC
+    current at the DC states that the spec declares, which `read` gives at
+    each condition (`conditions_of`), against the hazard's figures;
     without what the target lists, which its test reads. Reported as
-    unchecked: a block without a spec, a spec that declares no DC state and
-    no activity, a PDK that answers the hazard unchecked, or a figure of
-    it that it reads.
+    unchecked: a PDK that answers the hazard unchecked; of a cell with
+    poly, a block without a spec or a spec that declares no DC state and no
+    activity, and a figure of the hazard that the PDK answers unchecked. A
+    cell without poly measures nothing.
     What kept it from measuring (a use without a lifetime, or that the
     electromigration check's limits don't cover, which then simulates
     nothing; an answer without what the check reads; current that the
@@ -244,16 +253,14 @@ def measure_target(
     answer = getattr(answers.answers, hazard)
     spec_class = type(spec) if spec is not None else None
     pool_measuring.declare(report, spec_class)
-    report.unchecked = pool_measuring.unchecked(report, spec, pdk.name, answer, target)
+    report.poly_shapes = poly_shapes(cell)
+    report.unchecked = pool_measuring.unchecked(
+        report, spec, pdk.name, answer, target, report.poly_shapes
+    )
     if report.unchecked:
         return report
-    assert spec is not None and spec_class is not None
     report.source = answer.source
     report.guideline = answer.guideline
-    report.states.extend(state.name for state in dc_states(spec_class))
-    report.activities.extend(found.name for found in activities(spec_class))
-    if report.activities:
-        report.activities_unchecked = ACTIVITIES_UNCHECKED
     try:
         figures.required(answer, hazard, pdk=pdk.name, error=PolyCurrentsError)
         limits = answer.limits
@@ -269,6 +276,15 @@ def measure_target(
         report.poly_typical_ohms = poly["typical"]
         report.poly_high_ohms = poly["high"]
         report.poly_low_ohms = poly["low"]
+        if not report.poly_shapes:
+            # Nothing at risk, and so nothing to read or simulate, once the
+            # answer is one that the check can hold.
+            return report
+        assert spec is not None and spec_class is not None
+        report.states.extend(state.name for state in dc_states(spec_class))
+        report.activities.extend(found.name for found in activities(spec_class))
+        if report.activities:
+            report.activities_unchecked = ACTIVITIES_UNCHECKED
         if not report.states:
             # Nothing that the check reads, and so nothing to simulate.
             return report

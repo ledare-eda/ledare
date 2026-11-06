@@ -28,6 +28,11 @@ CHECK = "high_voltage_wells"
 # declares, as its opt-out's problem says.
 READS = "its wells' nets"
 
+# What the check holds, as its failures name it: a block without one has
+# nothing at risk, and its test refuses an opt-out (pool_reading.py's
+# `opt_out_problem`).
+SUBJECT = "n-well"
+
 _Finding = high_voltage_wells_report_pb2.WellFinding
 
 
@@ -93,15 +98,23 @@ def judge(
 ) -> list[str]:
     """What fails `report`, which `target`'s action wrote, from the report
     alone: its target's opt-out (`no_check`, why its `unchecked` names the
-    check) must say what the spec declares, failing it whatever was
+    check), refused where the cell has no n-well (`SUBJECT`),
+    must else say what the spec declares, failing it whatever was
     measured, and a listed net is stale where the check measures nothing
     (`pool_reading.opt_out_verdict`); what kept the check from measuring
     (`error`); and a shortfall must be what `known` lists, the target's
-    entries of `known_violations` for the check (`known_problems`). It marks
-    `report` as the target sees it: unchecked for the opt-out's reason, and
-    each listed net with its entry."""
+    entries of `known_violations` for the check (`known_problems`). It
+    marks `report` as the target sees it: unchecked for the opt-out's
+    reason, and each listed net with its entry."""
     verdict = pool_reading.opt_out_verdict(
-        report, CHECK, READS, target=target, no_check=no_check, listed=sorted(known)
+        report,
+        CHECK,
+        READS,
+        target=target,
+        no_check=no_check,
+        listed=sorted(known),
+        absent="" if report.well_count else SUBJECT,
+        unanswered=report.unanswered,
     )
     if verdict is not None:
         return verdict

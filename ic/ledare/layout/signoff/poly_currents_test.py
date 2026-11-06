@@ -320,6 +320,37 @@ class MeasureTargetTest(unittest.TestCase):
                     report.unchecked.startswith("sky130A answers it unchecked:")
                 )
 
+    def test_a_cell_without_poly_reads_nothing(self) -> None:
+        """Nothing is at risk, whatever the spec declares, a block without
+        one too: the check reads nothing, and reports no reason that it has
+        nothing to read; a cell with poly counts each shape."""
+
+        def nothing(
+            spec: Spec[Any, Any], conditions: Sequence[Condition]
+        ) -> Mapping[At, Measured]:
+            raise AssertionError("read")
+
+        spec = _spec()
+        self.assertGreater(poly_currents.poly_shapes(_cell(spec.dut, GF180)), 0)
+        for hazard in (CURRENTS, NARROW):
+            for given in (None, spec):
+                with self.subTest(hazard=hazard, spec=given is not None):
+                    report = poly_currents.measure_target(
+                        Cell("t"),
+                        circuit_pb2.Package(top="t"),
+                        GF180,
+                        hazard,
+                        _answers(GF180),
+                        given,
+                        "//t",
+                        nothing,
+                    )
+                    self.assertEqual(
+                        (report.poly_shapes, report.unchecked, report.error),
+                        (0, "", ""),
+                    )
+                    self.assertEqual(list(report.nets), [])
+
     def test_a_figure_that_nothing_gives(self) -> None:
         """gf180mcuD's own answer of the width and the drop, without Ledare's
         estimates."""

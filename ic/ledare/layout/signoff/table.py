@@ -644,6 +644,20 @@ def _opted_out(name: str, check: str, listed: Listed, unchecked: str) -> Line:
     return Line(name, "", unchecked, UNLISTED)
 
 
+# Ledare's layer of wells, the same on every PDK, which the high-voltage
+# wells' check counts (high_voltage_wells.py's `WELL`).
+_WELL = "nwell"
+
+
+def _absent(name: str, inventory: str, result: str) -> Line:
+    """The line of a check of the electromigration check's pool where the
+    block has none of what it holds, as its report counts it: OK, as
+    nothing is at risk, checked by that count, `inventory`, which names
+    where it counted and what, not by the hazard's source, whose figure
+    held nothing."""
+    return Line(name, inventory, result, OK)
+
+
 def _unfinished(
     check: str, entries: Mapping[str, listing.Entry], listed: Listed
 ) -> list[str]:
@@ -1703,11 +1717,17 @@ def voltages_line(
     by = ""
     if report.source and not report.unchecked and not report.error:
         hooks = _hooks(report.states, report.activities)
-        by = (
-            f"{report.source} ({voltages_reading.KINDS.get(report.kind, 'figures')}): "
-            f"the use's highest supply, {report.supply_v:.4g} V, against each class"
-            + (f", and each device at {hooks}, at {report.conditions}" if hooks else "")
-        )
+        by = f"{report.source} ({voltages_reading.KINDS.get(report.kind, 'figures')})"
+        if report.device_count:
+            by += (
+                f": the use's highest supply, {report.supply_v:.4g} V, against "
+                "each class"
+                + (
+                    f", and each device at {hooks}, at {report.conditions}"
+                    if hooks
+                    else ""
+                )
+            )
     found = [*report.terminals, *report.transients]
     held_estimates: list[tuple[str, estimated_figure_pb2.EstimatedFigure]] = []
     coded: dict[str, str] = {}
@@ -1767,6 +1787,8 @@ def voltages_line(
         return Line(name, by, _fails(problems), NOT_OK, resting(NOT_OK))
     if report.unchecked:
         return _opted_out(name, check, listed, report.unchecked)
+    if not report.device_count:
+        return _absent(name, "Circuit inventory: no device", "No device")
     judged = voltages_reading.judged(report)
     met = [
         f for f in judged if f.HasField("transient_figure") and f.transient_figure.met
@@ -1875,6 +1897,8 @@ def resistor_currents_line(
         return _failing(name, by, problems)
     if report.unchecked:
         return _opted_out(name, check, listed, report.unchecked)
+    if not report.resistor_count:
+        return _absent(name, "Circuit inventory: no resistor", "No resistors")
     if not report.resistors and not report.transients:
         return Line(name, by, "No resistors", OK)
     held = [f for f in report.resistors if not f.unchecked and f.limit_ma_per_um]
@@ -2000,6 +2024,8 @@ def poly_currents_line(
         )
     if report.unchecked:
         return _opted_out(name, check, listed, report.unchecked)
+    if not report.poly_shapes:
+        return _absent(name, "Flattened layout: no poly", "No poly")
     declined = [e for e in estimated if e.estimate in taken.declined]
     if declined:
         return Line(name, by, _declined(declined[0], taken), UNCHECKED)
@@ -2122,6 +2148,8 @@ def hot_carriers_line(
         )
     if report.unchecked:
         return _opted_out(name, check, listed, report.unchecked)
+    if not report.mosfets:
+        return _absent(name, "Circuit inventory: no MOSFET", "No MOSFET")
     declined = [e for e in estimated if e.estimate in taken.declined]
     if declined:
         return Line(name, by, _declined(declined[0], taken), UNCHECKED)
@@ -2214,7 +2242,7 @@ def diode_bias_line(
     if report.unchecked:
         return _opted_out(name, check, listed, report.unchecked)
     if not report.diodes:
-        return Line(name, by, "No diode", OK)
+        return _absent(name, "Circuit inventory: no diode", "No diode")
     measured = [f for f in report.findings if not f.unchecked]
     parts = []
     worst = _worst((f.item, f.ratio, f.over) for f in measured)
@@ -2261,6 +2289,10 @@ def high_voltage_wells_line(
         return _failing(name, by, problems)
     if report.unchecked:
         return _opted_out(name, check, listed, report.unchecked)
+    if not report.well_count:
+        return _absent(
+            name, f"Flattened layout: no {_code(_WELL)}", f"No {_code(_WELL)}"
+        )
     if not report.wells:
         return Line(name, by, f"No {_code(rule.well)}", OK)
     high = [f.item for f in report.wells if f.high]

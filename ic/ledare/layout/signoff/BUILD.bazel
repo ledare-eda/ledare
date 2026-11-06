@@ -123,6 +123,7 @@ py_library(
     srcs = ["pool_measuring.py"],
     deps = [
         "//ic/ledare:requirements",
+        "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/layout:cells",
         "//ic/ledare/layout/electromigration:simulation",
         "//ic/ledare/spec",
@@ -792,19 +793,32 @@ py_test(
     deps = [
         ":pool_measuring",
         ":voltages_report_py_pb2",
+        "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/layout/electromigration:testing",
         "//ic/ledare/pdk:pdk_py_pb2",
         "//ic/ledare/pdk:signoff_py_pb2",
     ],
 )
 
-# The shared verdicts of their tests, on reports made up for them.
+# The shared verdicts of their tests, on reports made up for them, and,
+# by each check's verdict, the opt-out of a block without its subject.
 py_test(
     name = "pool_reading_test",
     size = "small",
     srcs = ["pool_reading_test.py"],
     deps = [
+        ":diode_bias_reading",
+        ":diode_bias_report_py_pb2",
+        ":high_voltage_wells_reading",
+        ":high_voltage_wells_report_py_pb2",
+        ":hot_carriers_reading",
+        ":hot_carriers_report_py_pb2",
+        ":poly_currents_reading",
+        ":poly_currents_report_py_pb2",
         ":pool_reading",
+        ":resistor_currents_reading",
+        ":resistor_currents_report_py_pb2",
+        ":voltages_reading",
         ":voltages_report_py_pb2",
         "//ic/ledare:listing",
     ],

@@ -28,9 +28,11 @@ message ResistorCurrentsReport {
   repeated string declared = 3;
   string no_operating_point = 4;
   string no_activity = 5;
-  // Why the check has nothing to read: a block without a spec, a spec that
-  // declares no DC state and no activity, a PDK that answers the hazard
-  // unchecked; and, as its test marks it, the target's opt-out.
+  // Why the check has nothing to read: of a block with a resistor, a block
+  // without a spec or a spec that declares no DC state and no activity; a
+  // PDK that answers the hazard unchecked; and, as its test marks it, the
+  // target's opt-out. A block without a resistor has nothing at risk, and
+  // measures nothing (`resistor_count` 0).
   string unchecked = 6;
   // What kept the check from measuring: a use that states no lifetime, a
   // descriptor without a class's figure, the electromigration check's pool
@@ -52,6 +54,13 @@ message ResistorCurrentsReport {
   repeated string activities = 12;
   // Why no figure holds the activities' currents.
   string transients_unchecked = 13;
+  // How many resistors the block has, at every level of its hierarchy,
+  // whatever else the report holds.
+  int32 resistor_count = 17;
+  // Whether the PDK answers the hazard unchecked, by which the test waives
+  // the target's opt-out: the line is then the PDK's, whatever the target
+  // lists.
+  bool unanswered = 18;
   // Each resistor's worst current at the DC states, in the order of the
   // block's flat netlist.
   repeated ResistorCurrentFinding resistors = 14;

@@ -1,14 +1,31 @@
 """Tests of what the tests of the checks that read the electromigration
 check's pool share of their verdicts (pool_reading.py), on reports made up
-for them, of one check: what a target lists for a check, and the verdict on
-its opt-out. Each check's own test holds its key and what it reads."""
+for them: what a target lists for a check, and the verdict on its opt-out,
+of one check, and, of each check whose subject a block may lack, by the
+check's own verdict, the opt-out of a block without it. Each check's own
+test holds its key and what it reads."""
 
 from __future__ import annotations
 
 import unittest
+from collections.abc import Callable
 
 from ic.ledare import listing
-from ic.ledare.layout.signoff import pool_reading, voltages_report_pb2
+from ic.ledare.layout.signoff import (
+    diode_bias_reading,
+    diode_bias_report_pb2,
+    high_voltage_wells_reading,
+    high_voltage_wells_report_pb2,
+    hot_carriers_reading,
+    hot_carriers_report_pb2,
+    poly_currents_reading,
+    poly_currents_report_pb2,
+    pool_reading,
+    resistor_currents_reading,
+    resistor_currents_report_pb2,
+    voltages_reading,
+    voltages_report_pb2,
+)
 
 TARGET = "//t:block"
 
@@ -72,6 +89,30 @@ class OptOutTest(unittest.TestCase):
         self.assertTrue(problem.startswith("//t:block has no spec, so the voltages"))
         self.assertIsNone(_problem(_report(), "why"))
 
+    def test_waived_where_the_pdk_answers_the_hazard_unchecked(self) -> None:
+        """Not required, as the line is the PDK's, whatever the target lists,
+        though allowed; still refused where the spec declares a hook, and
+        where the block has none of what the check holds."""
+
+        def problem(
+            report: voltages_report_pb2.VoltagesReport, no_check: str, absent: str = ""
+        ) -> str | None:
+            return pool_reading.opt_out_problem(
+                report,
+                "voltages",
+                "its nets",
+                target=TARGET,
+                no_check=no_check,
+                absent=absent,
+                unanswered=True,
+            )
+
+        self.assertIsNone(problem(_report(no_activity="idle"), ""))
+        self.assertIsNone(problem(_report(), ""))
+        self.assertIsNone(problem(_report(), "why"))
+        self.assertIsNotNone(problem(_report(["the DC state typical"]), "why"))
+        self.assertIsNotNone(problem(_report(), "why", absent="device"))
+
     def test_the_verdict_where_the_opt_out_decides_it(self) -> None:
         """A wrong opt-out fails whatever was measured; a right one marks the
         report unchecked for its reason, and every entry is stale; with
@@ -103,6 +144,157 @@ class OptOutTest(unittest.TestCase):
         )
         self.assertEqual(bare.unchecked, "a test block")
         self.assertEqual(verdict(bare, "a test block", []), [])
+
+    def test_refused_where_the_block_has_none_of_what_the_check_holds(
+        self,
+    ) -> None:
+        """Whatever the spec declares, or without one: no opt-out is needed,
+        one is refused, and so is every entry, as nothing is at risk."""
+        for declared in ([], ["the DC state typical"]):
+            report = _report(declared)
+            self.assertIsNone(
+                pool_reading.opt_out_problem(
+                    report,
+                    "voltages",
+                    "its nets",
+                    target=TARGET,
+                    no_check="",
+                    absent="device",
+                )
+            )
+            self.assertEqual(
+                pool_reading.opt_out_verdict(
+                    report,
+                    "voltages",
+                    "its nets",
+                    target=TARGET,
+                    no_check="a test block",
+                    listed=["M1: V_GS"],
+                    absent="device",
+                ),
+                [
+                    "the target lists M1: V_GS for voltages, but block has no "
+                    "device on sky130A: remove it",
+                    "//t:block's unchecked names voltages ('a test block'), but "
+                    "block has no device, which the check would hold: remove it "
+                    "from its BUILD.bazel",
+                ],
+            )
+            self.assertEqual(report.unchecked, "")
+        # A PDK that answers the hazard unchecked leaves its reason.
+        unanswered = _report()
+        unanswered.unchecked = "sky130A answers it unchecked: none"
+        self.assertEqual(
+            pool_reading.opt_out_verdict(
+                unanswered,
+                "voltages",
+                "its nets",
+                target=TARGET,
+                no_check="",
+                listed=[],
+                absent="device",
+            ),
+            [],
+        )
+        self.assertEqual(unanswered.unchecked, "sky130A answers it unchecked: none")
+
+
+# A check's verdict on a report of a block on sky130A with `held` of what
+# the check holds, whose spec declares `declared`, where the target's
+# `unchecked` names the check for `no_check`.
+_Verdict = Callable[[int, list[str], str], list[str]]
+
+_TAKEN = listing.Taken({}, {}, {})
+
+
+class SubjectTest(unittest.TestCase):
+    """Of each check whose subject a block may lack, by the check's own
+    verdict: a block without it, whatever its spec declares or without
+    one, passes without an opt-out and refuses one; a block with it whose
+    spec declares nothing needs one, as before."""
+
+    def _holds(self, check: str, subject: str, verdict: _Verdict) -> None:
+        for declared in ([], ["the DC state typical"]):
+            self.assertEqual(verdict(0, declared, ""), [])
+            (refused,) = verdict(0, declared, "a test block")
+            self.assertEqual(
+                refused,
+                f"//t:block's unchecked names {check} ('a test block'), but "
+                f"block has no {subject}, which the check would hold: remove it "
+                "from its BUILD.bazel",
+            )
+        (needed,) = verdict(1, [], "")
+        self.assertIn(f'unchecked = {{"{check}": "why"}}', needed)
+        self.assertEqual(verdict(1, [], "a test block"), [])
+
+    def test_mosfets(self) -> None:
+        def verdict(held: int, declared: list[str], no_check: str) -> list[str]:
+            report = hot_carriers_report_pb2.HotCarriersReport(
+                cell="block", pdk="sky130A", mosfets=held, declared=declared
+            )
+            return hot_carriers_reading.judge(report, TARGET, no_check, {}, _TAKEN)
+
+        self._holds("hot_carriers", "MOSFET", verdict)
+
+    def test_resistors(self) -> None:
+        for check in (
+            resistor_currents_reading.CHECK,
+            resistor_currents_reading.PREFERRED,
+        ):
+
+            def verdict(
+                held: int, declared: list[str], no_check: str, check: str = check
+            ) -> list[str]:
+                report = resistor_currents_report_pb2.ResistorCurrentsReport(
+                    cell="block", pdk="sky130A", resistor_count=held, declared=declared
+                )
+                return resistor_currents_reading.judge(
+                    report, TARGET, no_check, {}, check
+                )
+
+            self._holds(check, "resistor", verdict)
+
+    def test_n_wells(self) -> None:
+        def verdict(held: int, declared: list[str], no_check: str) -> list[str]:
+            report = high_voltage_wells_report_pb2.HighVoltageWellsReport(
+                cell="block", pdk="sky130A", well_count=held, declared=declared
+            )
+            return high_voltage_wells_reading.judge(report, TARGET, no_check, {})
+
+        self._holds("high_voltage_wells", "n-well", verdict)
+
+    def test_poly(self) -> None:
+        for check in (poly_currents_reading.CHECK, poly_currents_reading.NARROW):
+
+            def verdict(
+                held: int, declared: list[str], no_check: str, check: str = check
+            ) -> list[str]:
+                report = poly_currents_report_pb2.PolyCurrentsReport(
+                    cell="block", pdk="sky130A", poly_shapes=held, declared=declared
+                )
+                return poly_currents_reading.judge(
+                    report, TARGET, no_check, {}, check, _TAKEN
+                )
+
+            self._holds(check, "poly", verdict)
+
+    def test_devices(self) -> None:
+        def verdict(held: int, declared: list[str], no_check: str) -> list[str]:
+            report = voltages_report_pb2.VoltagesReport(
+                cell="block", pdk="sky130A", device_count=held, declared=declared
+            )
+            return voltages_reading.judge(report, TARGET, no_check, {})
+
+        self._holds("voltages", "device", verdict)
+
+    def test_diodes(self) -> None:
+        def verdict(held: int, declared: list[str], no_check: str) -> list[str]:
+            report = diode_bias_report_pb2.DiodeBiasReport(
+                cell="block", pdk="sky130A", diodes=held, declared=declared
+            )
+            return diode_bias_reading.judge(report, TARGET, no_check, {}, _TAKEN)
+
+        self._holds("diode_bias", "diode", verdict)
 
 
 if __name__ == "__main__":

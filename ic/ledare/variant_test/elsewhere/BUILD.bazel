@@ -61,12 +61,9 @@ ledare_variant(
     requirements_files = {"gf180mcuD": "wide_requirements.txtpb"},
     unchecked = {
         "electromigration": NOTHING_TO_READ,
-        "high_voltage_wells": NOTHING_TO_READ,
         "hot_carriers": NOTHING_TO_READ,
         "narrow_poly": NOTHING_TO_READ,
         "poly_currents": NOTHING_TO_READ,
-        "preferred_resistor_currents": NOTHING_TO_READ,
-        "resistor_currents": NOTHING_TO_READ,
         "voltages": NOTHING_TO_READ,
     },
 )
@@ -150,12 +147,9 @@ block_info_test(
     target_under_test = ":sized_wide",
     unchecked = {
         "electromigration": NOTHING_TO_READ,
-        "high_voltage_wells": NOTHING_TO_READ,
         "hot_carriers": NOTHING_TO_READ,
         "narrow_poly": NOTHING_TO_READ,
         "poly_currents": NOTHING_TO_READ,
-        "preferred_resistor_currents": NOTHING_TO_READ,
-        "resistor_currents": NOTHING_TO_READ,
         "voltages": NOTHING_TO_READ,
     },
 )
@@ -176,12 +170,9 @@ ledare_variant(
     requirements = {"gf180mcuD": {"schematic_only": True}},
     unchecked = {
         "electromigration": NOTHING_TO_READ,
-        "high_voltage_wells": NOTHING_TO_READ,
         "hot_carriers": NOTHING_TO_READ,
         "narrow_poly": NOTHING_TO_READ,
         "poly_currents": NOTHING_TO_READ,
-        "preferred_resistor_currents": NOTHING_TO_READ,
-        "resistor_currents": NOTHING_TO_READ,
         "voltages": NOTHING_TO_READ,
     },
 )

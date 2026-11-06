@@ -30,6 +30,11 @@ CHECK = "diode_bias"
 # declares, as its opt-out's problem says.
 READS = "its diodes' terminals"
 
+# What the check holds, as its failures name it: a block without one has
+# nothing at risk, and its test refuses an opt-out (pool_reading.py's
+# `opt_out_problem`).
+SUBJECT = "diode"
+
 _Finding = diode_bias_report_pb2.DiodeFinding
 _Report = diode_bias_report_pb2.DiodeBiasReport
 
@@ -147,32 +152,26 @@ def judge(
     taken: listing.Taken,
 ) -> list[str]:
     """What fails `report`, which `target`'s action wrote, from the report
-    alone: of a block without a diode, an opt-out (`no_check`, why its
-    `unchecked` names the check) or an entry of `known`, the target's
-    listed shortfalls of the check, each refused as nothing is at risk;
-    else its opt-out must say what the spec declares, failing it whatever
-    was measured (`pool_reading.opt_out_verdict`); what kept the check from
-    measuring (`error`); what is wrong with what the target takes of
-    Ledare's estimate (`as_taken`); and, as it takes it, each diode over
-    its figure and each listed shortfall, which its rule accepts none of
-    (`rule_problems`). It marks `report` as the target sees it: unchecked
-    for the opt-out's reason, and each diode held to the block's own
-    figure."""
-    if not report.diodes and not report.unchecked and not report.error:
-        problems = [
-            f"the target lists {item} for {CHECK}, but {report.cell} has no "
-            f"diode on {report.pdk}: remove it"
-            for item in sorted(known)
-        ]
-        if no_check:
-            problems.append(
-                f"{target}'s unchecked names {CHECK} ({no_check!r}), but its "
-                "circuit has no diode, which the check would hold: remove it "
-                "from its BUILD.bazel"
-            )
-        return problems
+    alone: of a block without a diode (`SUBJECT`), an opt-out (`no_check`,
+    why its `unchecked` names the check) or an entry of `known`, the
+    target's listed shortfalls of the check, each refused as nothing is at
+    risk; else its opt-out must say what the spec declares, failing it
+    whatever was measured (`pool_reading.opt_out_verdict`); what kept the
+    check from measuring (`error`); what is wrong with what the target
+    takes of Ledare's estimate (`as_taken`); and, as it takes it, each
+    diode over its figure and each listed shortfall, which its rule accepts
+    none of (`rule_problems`). It marks `report` as the target sees it:
+    unchecked for the opt-out's reason, and each diode held to the block's
+    own figure."""
     verdict = pool_reading.opt_out_verdict(
-        report, CHECK, READS, target=target, no_check=no_check, listed=sorted(known)
+        report,
+        CHECK,
+        READS,
+        target=target,
+        no_check=no_check,
+        listed=sorted(known),
+        absent="" if report.diodes else SUBJECT,
+        unanswered=report.unanswered,
     )
     if verdict is not None:
         return verdict

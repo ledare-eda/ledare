@@ -455,8 +455,9 @@ class MeasureTargetTest(unittest.TestCase):
         """The inverter's MN and MP, each over half of 3.63 V, MN's one way
         alone; each finding held by both of Ledare's estimates, which the
         report names with how many they held."""
+        spec = inverter_spec(cls=LogicSpec)
         report = hot_carriers.measure_target(
-            "t", GF180, _filled(GF180), inverter_spec(cls=LogicSpec), "//t", _made_up
+            spec.dut.package, GF180, _filled(GF180), spec, "//t", _made_up
         )
         self.assertEqual(report.error, "")
         self.assertTrue(report.guideline)
@@ -484,24 +485,52 @@ class MeasureTargetTest(unittest.TestCase):
         answers.hot_carriers.CopyFrom(
             signoff_pb2.HotCarriers(unchecked=pdk_pb2.Unchecked(reason="r"))
         )
+        spec = inverter_spec(cls=LogicSpec)
         report = hot_carriers.measure_target(
-            "t",
+            spec.dut.package,
             GF180,
             check_estimates.Filled(answers, ()),
-            inverter_spec(cls=LogicSpec),
+            spec,
             "//t",
             nothing,
         )
         self.assertEqual(report.unchecked, "gf180mcuD answers it unchecked: r")
 
+    def test_a_block_without_a_mosfet_reads_nothing(self) -> None:
+        """Nothing is at risk, whatever the spec declares, a block without
+        one too: the check reads nothing, and reports no reason that it
+        has nothing to read, but the PDK's."""
+
+        def nothing(spec: Spec[Any, Any], conditions: Sequence[Condition]) -> Readings:
+            raise AssertionError("read")
+
+        bare = circuit_pb2.Package(
+            top="t", modules=[circuit_pb2.Module(name="t", netlist={})]
+        )
+        report = hot_carriers.measure_target(
+            bare, GF180, _filled(GF180), None, "//t", nothing
+        )
+        self.assertEqual((report.mosfets, report.unchecked, report.error), (0, "", ""))
+        self.assertTrue(report.source)
+        self.assertEqual(list(report.states), [])
+        answers = signoff_lib.load(GF180)
+        answers.hot_carriers.CopyFrom(
+            signoff_pb2.HotCarriers(unchecked=pdk_pb2.Unchecked(reason="r"))
+        )
+        unanswered = hot_carriers.measure_target(
+            bare, GF180, check_estimates.Filled(answers, ()), None, "//t", nothing
+        )
+        self.assertEqual(unanswered.unchecked, "gf180mcuD answers it unchecked: r")
+
     def test_a_figure_that_the_answer_leaves_unchecked_holds_nothing(self) -> None:
         """gf180mcuD's own answer, unfilled: each finding unchecked, with the
         reasons."""
+        spec = inverter_spec(cls=LogicSpec)
         report = hot_carriers.measure_target(
-            "t",
+            spec.dut.package,
             GF180,
             check_estimates.Filled(signoff_lib.load(GF180), ()),
-            inverter_spec(cls=LogicSpec),
+            spec,
             "//t",
             _made_up,
         )
