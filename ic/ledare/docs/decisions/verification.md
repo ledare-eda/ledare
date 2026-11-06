@@ -1849,9 +1849,11 @@ member's gate's; and two members that are each other's mirror image are
 left to the pairs where a `ParasiticSymmetry` intent has them compare
 the capacitances between their drains' nets and the net, within the same
 tolerance, unless the mirrored pairs give one of those nets no image
-(`x` and `out` of an OTA). Groups of resistors, capacitors and instances
-are reported as not compared, as is a group whose members are in
-parallel, which the extracted netlist can't tell apart. The drops aren't
+(`x` and `out` of an OTA). Groups of resistors and capacitors are
+compared by rules of their own (below, "The symmetry test compares a
+group of resistors or capacitors ..."); groups of instances are reported
+as not compared, as is a group whose members are in parallel, which the
+extracted netlist can't tell apart. The drops aren't
 computed without an operating point, or with the members off at it,
 below 1 nA a finger, where no current sets them: the test then fails
 unless the target's `unchecked` names the drops, where its spec declares
@@ -1918,11 +1920,84 @@ are held against is the schematic's); a test of their own for the
 groups' parasitics (the symmetry test has the extracted netlist, the
 networks and their factorization).
 
+**The symmetry test compares a group of resistors or capacitors by the
+share of each member's voltage that its wiring takes, and a capacitor's
+coupling per unit, each to a tenth of two units' spread, which a Monte
+Carlo of two units gives, dealing Ledare's estimates of a mismatch.** It
+answers GF180MCU's MP.6, "Metal connection width and lengths to each
+identical node of the matched pair shall be similar", and MP.12,
+"Identical DC bias at all identical device nodes", for passives (G29 of
+proposals/pdk_rules.md), by the group's intents, as a transistor group's
+(`WIRING_DROP_MATCH`, `EQUAL_COUPLING_PER_UNIT`). The same drops: of
+each member, (p_a - p_b) / (V_a - V_b) at the typical DC state, V its
+ends' nets' voltages and p its ends' mean potentials over its units in
+the extracted netlist, with every device's current flowing as for a
+transistor group; on a net with a pin, from the pin; on one without,
+from the mean of what else connects to it, as a pin stands in for what a
+parent connects, so that a gate that a divider's junction biases is
+where its bias is measured; and only on a net of nothing but the group's
+ends, from the mean of those, so that the wire between two units in
+series is half each's. Two consumers on a net without a pin, on opposite
+sides of the wire between the units, can still hide each one's bias
+error in their mean, as two connections to a pin can. Members of n_a and
+n_b units may differ by sigma * sqrt((1 / n_a + 1 / n_b) / 2) / 10,
+sigma the lower 95 % bound of two units' relative difference over 100
+samples: a divider's legs are then off by a tenth of their random error,
+which widens it by half a percent, as a transistor group's offset. A
+member whose ends are less than 1 mV apart is off, as a transistor group
+below 1 nA a finger. The same coupling: per unit, each member's end that
+the members don't share, to the net that they share; capacitors within a
+tenth of two units' spread in farads, as that capacitance is in parallel
+with them and adds to a bit's weight; resistors within the capacitances'
+0.01 fF plus 1 %, as a transistor's drain's, since their mismatch is of
+resistance. The units: of the members' cell and size, of multiplier 1, a
+resistor's value by its current at 1 V, a capacitor's by a 1 V AC
+source's current at 1 MHz (operating_point.py), planned by the
+comparison as a transistor unit is (below) and simulated in the
+calibration's pool, without a DC state where a capacitor's coupling
+alone asks; their samples deal Ledare's estimates as the spec checks'
+do, by what the block takes of them (`estimate_arguments`, "mismatch"),
+and the report names what the spread rests on, "with Ledare's estimated
+resistor mismatch" (GF180MCU's poly_high) or "with the `mim` mismatch
+that Ledare reads from the PDK's documented matching"; units whose
+samples don't spread, as where a block declines the estimate, leave the
+rule unchecked, saying so. Two members that are each other's mirror
+image are left to the pairs only where the pairs' tolerance, of their
+whole capacitances, holds them as close per unit as the coupling's
+limit, which is stricter for capacitors of many units: else a
+`ParasiticSymmetry` intent could make a group pass that falls short. A
+group with no net that every member is on, as capacitors in series, has
+no coupling to compare, and asks for no units. The blocks' READMEs give
+what it measures of them: the voltage dividers and the resistor-load
+preamplifier meet it, and the CDAC falls short of the coupling on both
+PDKs, which its BUILD file lists, its drops unchecked, as its spec
+declares no DC state. *Rejected:* a transistor group's comparison as it
+is, the members' potentials on the nets that they share (a divider's
+three units share no net, so it would compare nothing); comparing the
+nodes' potentials (a chain's are apart by design; MP.12's identical
+nodes are a pair's, and what a passive's value sees is its voltage); a
+net without a pin taken from its first node, as a transistor group's
+(one unit of two in series would take the whole wire between them); a
+net without a pin taken from the mean of the group's ends wherever it
+has no pin (a divider whose junction biases a gate, with 100 ohms from
+one unit to the gate and 1 from there to the other, would pass with the
+gate's bias 2.5 mV off, as each unit took half the wire); a coefficient
+read from the descriptor (SKY130's models alone hold theirs, and
+res_high_po's draws its heads' too); a limit in ohms or volts (a
+member's error is its wiring's share, whatever its voltage); a
+capacitor's coupling within the capacitances' tolerance (a ratioed
+array's bits can't be wired alike unit for unit, and the tolerance says
+nothing of what the coupling does to a weight); the units without
+Ledare's estimates (GF180MCU's poly_high would have no spread, and no
+limit); a check of their own for passives (the symmetry test has the
+networks, the calibration and the listing).
+
 **The symmetry calibration is planned by the group comparison itself,
 and reduced only from complete populations.** Which units and currents
-per finger need a sigma (above) is found by running
-`mirror.compare_groups` at the operating point's currents with a
-callback that records each request and returns a placeholder
+per finger need a sigma (above), and which units of resistors and
+capacitors a spread, is found by running
+`mirror.compare_groups` at the operating point's currents with
+callbacks that record each request and return a placeholder
 (calibration.py's `plan`): the requests depend on the devices, the
 currents and the extracted connectivity, never on sigma, so the
 comparison's own rules for members that are off or in parallel choose

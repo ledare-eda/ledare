@@ -362,7 +362,11 @@ steps {
 }
 steps {
   id: "G29"
-  work: "The symmetry test's same drops and same coupling for groups of resistors and of capacitors, which it names not compared today: each member's terminals' drops at the typical DC state, held to a fraction of the members' own mismatch, as a transistor group's are to its unit's"
+  work: "The symmetry test's same drops and same coupling for groups of resistors and of capacitors, which it named not compared: each member's terminals' drops at the typical DC state, held to a fraction of the members' own mismatch, as a transistor group's are to its unit's"
   owner: "ic/ledare"
-  check_built: false
+  check_built: true
+  built_parts {
+    work: "the same drops and same coupling of groups of resistors and capacitors: each member's share of its voltage that its wiring takes, and a capacitor's other plate's coupling per unit, to a tenth of two units' spread from a Monte Carlo of them, with Ledare's estimates of a mismatch"
+    mr: "!446"
+  }
 }

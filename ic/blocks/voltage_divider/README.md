@@ -325,9 +325,15 @@ The unit resistors R0 to R2 are a matched group at the moderate level
 holds the ratio within 0.1 %. The matching test
 (`:voltage_divider_<pdk>_matching`) measures the group by its strips (see
 "Checks" in [layout.md](../../ledare/docs/layout.md#checks)), and the
-symmetry test reports it as not compared, as its parasitic rules are for
-MOSFETs. By moderate's techniques, both layouts draw units of one size,
-side by side in one row, but in the chain's order: the top leg's two
+symmetry test compares its units' drops at the typical DC state, across
+the supply: the share of each unit's voltage that its wiring takes, held
+within a tenth of two units' spread at one sigma, 0.17 % on gf180mcuD,
+with Ledare's estimated resistor mismatch, and 0.16 to 0.19 % on
+sky130A. Every target meets it, its units at most 0.039 % apart on
+gf180mcuD, where in the pictures' layout the wiring of the chain's end
+units takes 0.11 % and the middle one's 0.07 %, and 0.030 % on sky130A.
+By moderate's techniques, both layouts draw units of one size, side by
+side in one row, but in the chain's order: the top leg's two
 units at the row's left and the bottom leg's one at its right, so a
 gradient along the row moves the ratio, which the bottom leg's unit
 between the top leg's two would cancel; and nothing beside the row's end

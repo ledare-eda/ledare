@@ -127,6 +127,17 @@ _MATCHING = {
     )
 }
 
+# The same coupling of the units' group that the array falls short of, as
+# the symmetry test measures it: each bit's bottom plates' wiring to the
+# top plate, per unit, against a tenth of two units' spread, which that
+# capacitance, in parallel with the bit, adds to its weight
+# (decisions/verification.md, "The symmetry test compares a group of
+# resistors or capacitors ..."), by PDK, as measured.
+_COUPLING = {
+    "gf180mcuD": "the wiring between each bit's bottom plates and the top plate adds 0.29 to 0.53 fF a unit: C0's one unit, at the grid's centre, 0.53 fF, CD's, at a corner, 0.29 fF, and the other bits' 0.35 to 0.36 fF, against a limit of 0.081 fF between two bits of one unit, a tenth of two 54.5 fF units' 1.5 % spread, and less between larger bits; a unit's share of the array differs from bit to bit by at most 0.3 % (README.md), and the spec holds the steps after layout, a DNL of 0.005 LSB against its 0.05 LSB",
+    "sky130A": "the wiring between each bit's bottom plates and the top plate adds 0.90 to 0.97 fF a unit: CD's one unit, at a corner, 0.90 fF, C0's and C1's 0.97 fF, and the larger bits' 0.94 to 0.95 fF, against a limit of 0.024 fF between two bits of one unit, a tenth of two 20 fF units' 1.2 % spread, and less between larger bits; a unit's share of the array differs from bit to bit by at most 0.3 % (README.md), and the spec holds the steps after layout, a DNL of 0.005 LSB against its 0.05 LSB",
+}
+
 # The units' size against GF180MCU's MP.9, twice the least, a guideline,
 # and Ledare's rough estimate of it on sky130A.
 _SIZES = {
@@ -160,7 +171,13 @@ ledare_block(
         }
         for pdk, items in _REDUNDANT_CUT_DECLINES.items()
     },
-    known_violations = {pdk: {"matching": items} for pdk, items in _MATCHING.items()},
+    known_violations = {
+        pdk: {
+            "matching": items,
+            "symmetry": {_GROUP + ": same coupling": {"why": _COUPLING[pdk]}},
+        }
+        for pdk, items in _MATCHING.items()
+    },
     layout = "cdac_layout:cdac_layout",
     layout_srcs = [
         "cdac_layout.py",
@@ -185,6 +202,7 @@ ledare_block(
     # Its spec declares no DC state, and no activity of its own: its plates
     # switch when its parent drives them, so its use states no lifetime.
     unchecked = {
+        "drops": "capacitors only, which carry no DC current: its spec declares no DC state, at which their plates' wiring would drop anything",
         "electromigration": "capacitors only; the DAC comparator, its only parent, has no spec yet, so its switching current is unchecked",
         "voltages": "capacitors only, with no DC state and no activity of its own; the DAC comparator, its only parent, has no spec yet, so nothing states the supplies that drive its plates",
     },

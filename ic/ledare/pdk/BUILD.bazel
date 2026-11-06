@@ -736,8 +736,9 @@ py_test(
 ]
 
 # A PDK's estimates of a mismatch that its models don't draw, which a spec
-# check's planning and reports, the sweeps and the conformance tests deal,
-# each from its library (`<pdk>_<name>`), on which they depend.
+# check's planning and reports, the symmetry check's units of resistors and
+# capacitors, the sweeps and the conformance tests deal, each from its
+# library (`<pdk>_<name>`), on which they depend.
 py_library(
     name = "mismatch_estimates",
     srcs = [

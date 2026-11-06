@@ -73,7 +73,39 @@ member's gate, and one of every member's source and drain.
   tolerance, unless the mirrored pairs give one of those nets no mirror
   image (an OTA load's gates' net).
 
-Groups of resistors, capacitors and instances aren't compared yet.
+Groups of resistors and of capacitors are compared by the same rules, each
+member by its own ends, as a passive's value is set by the voltage across
+it, and each to a tenth of the random spread of two units' relative
+difference, from a Monte Carlo of two units of the members' cell and size
+(see operating_point.py), with Ledare's estimates of a mismatch that the
+models don't draw:
+
+* The same drops: the share of each member's voltage that its wiring
+  takes at the operating point, (p_a - p_b) / (V_a - V_b), where V is its
+  ends' nets' voltage and p its ends' mean potential over its units in
+  the extracted netlist, from the net's pin; on a net without one, from
+  the mean of what else connects to it, as a pin stands in for what a
+  parent connects (a gate that a divider's junction biases), and only on
+  a net of nothing but the group's ends from the mean of those, as the
+  wire between two units in series is then both's. Two members of n_a
+  and n_b units may differ by sigma * sqrt((1 / n_a + 1 / n_b) / 2) / 10:
+  a divider's legs are then off by a tenth of their random error, a
+  resistor whose wiring carries other devices' currents too, as a load on
+  a supply's strap, by as much. A member whose ends are less than 1 mV
+  apart is off: the share is of nothing.
+* The same coupling: the capacitance per unit of each member's end that
+  isn't on a net that the members share to the net, which is in parallel
+  with a capacitor: two capacitors may differ by a tenth of the random
+  spread of two units, in farads (the unit's capacitance times it), so
+  that a DAC's bits' weights are off by a tenth of their random error;
+  two resistors by the capacitances' tolerance, as a resistor's mismatch
+  is of its resistance. Two members that are each other's mirror image
+  are left to the pairs only where the pairs' tolerance, of their whole
+  capacitances, holds them as close per unit: a capacitor's limit may be
+  stricter. A group whose members share no net, as capacitors in series,
+  has nothing to compare, and asks for no units' spread.
+
+Groups of instances aren't compared yet.
 """
 
 from __future__ import annotations
@@ -83,7 +115,7 @@ import math
 from collections import Counter, defaultdict
 from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, field
-from typing import assert_never
+from typing import Literal, assert_never
 
 import numpy as np
 from scipy import sparse
@@ -572,14 +604,21 @@ def compare(
 
 
 # Two members' drops may differ by this fraction of the random spread of
-# their gate voltages' difference.
-DROPS_FRACTION = 0.1
+# their gate voltages' difference, or, of resistors and capacitors, of
+# their values' relative difference; and two capacitors' coupling per unit
+# by this fraction of their values' spread.
+MISMATCH_FRACTION = 0.1
 
 # Below this current per unit finger, in amperes, a group's members are off
 # at the operating point, and their drops aren't compared: they are then
 # differences of potentials that no current sets. The symmetry test fails
 # unless the block lists the drops as known (see check.py).
 _OFF_AMPERES = 1e-9
+
+# Below this voltage across a resistor or a capacitor of a group, in volts,
+# the share of it that the wiring takes isn't compared: it is a share of
+# nothing that a bias sets.
+_OFF_VOLTS = 1e-3
 
 # Why a group's drops aren't checked without an operating point: the block
 # has no spec, its spec refuses DC states (`refused`), or it declares them
@@ -612,6 +651,28 @@ class OperatingPoint:
     # (`spec.sigma`), 0.90 times it of 100 samples, so that a high draw
     # doesn't loosen the drops' limit.
     unit_sigma: Callable[[circuit_pb2.Mosfet, float], float]
+    # The voltage of each terminal of each device, in volts, as `currents`
+    # gives their currents, which the drops of resistors and capacitors are
+    # a share of; empty where no group of them asks for the drops.
+    voltages: Mapping[str, Mapping[str, float]] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class PassiveUnit:
+    """What a group of resistors or capacitors is compared with: the random
+    spread of two of its units (see ic/ledare/layout/operating_point.py)."""
+
+    # The standard deviation of the relative difference of two units'
+    # values, each of the members' cell and size, of multiplier 1, over 100
+    # Monte Carlo samples of mismatch at the nominal condition: the lower
+    # 95 % bound of its estimate, as `OperatingPoint.unit_sigma`'s.
+    spread: float
+    # A unit's value, the samples' mean: ohms or farads.
+    value: float
+    # Where the spread rests on a mismatch of Ledare's choosing, in its
+    # words, "with Ledare's estimated resistor mismatch"; empty where it
+    # rests on the PDK's models alone.
+    resting: str = ""
 
 
 @dataclass(frozen=True)
@@ -662,6 +723,13 @@ class RuleComparison:
     # (`OperatingPoint.unit_sigma`).
     finger_current: float = 0.0
     unit_sigma: float = 0.0
+    # For a group of resistors or capacitors: the spread of two units'
+    # relative difference that its limits are a fraction of, and what it
+    # rests on (`PassiveUnit`).
+    unit_spread: float = 0.0
+    resting: str = ""
+    # Whether the group's members are resistors or capacitors.
+    passive: bool = False
 
     @property
     def shortfalls(self) -> list[MemberComparison]:
@@ -699,26 +767,28 @@ def groups(package: circuit_pb2.Package) -> list[circuit_pb2.MatchGroup]:
     ]
 
 
-def _mosfets(
+# The kinds of device whose groups the symmetry test compares.
+_Compared = Literal["mosfet", "pdk_resistor", "pdk_capacitor"]
+
+
+def _members(
     group: circuit_pb2.MatchGroup, devices: Mapping[str, circuit_pb2.Device]
-) -> list[circuit_pb2.Device] | None:
-    """The members of `group`, if they are MOSFETs."""
+) -> tuple[_Compared, list[circuit_pb2.Device]] | None:
+    """The kind of `group`'s members and the members, if they are devices
+    of a kind that the symmetry test compares: MOSFETs, resistors or
+    capacitors (validation gives a group members of one kind)."""
     members = [devices.get(member) for member in group.members]
-    found = [m for m in members if m is not None and m.WhichOneof("kind") == "mosfet"]
-    return found if len(found) == len(members) else None
-
-
-def _uncompared(kind: circuit_devices.Kind | None) -> str:
-    """What a group whose first member is of `kind`, and whose members
-    aren't all MOSFETs, is a group of, which isn't compared yet."""
+    found = [m for m in members if m is not None]
+    if len(found) != len(members) or not found:
+        return None
+    kind = circuit_devices.which(found[0])
     match kind:
-        case "pdk_resistor":
-            return "resistors"
-        case "pdk_capacitor":
-            return "capacitors"
+        case "mosfet" | "pdk_resistor" | "pdk_capacitor":
+            if all(circuit_devices.which(m) == kind for m in found):
+                return kind, found
+            return None
         case (
-            "mosfet"
-            | "pdk_diode"
+            "pdk_diode"
             | "ideal_resistor"
             | "ideal_capacitor"
             | "ideal_inductor"
@@ -728,7 +798,7 @@ def _uncompared(kind: circuit_devices.Kind | None) -> str:
             | "vccs"
             | None
         ):
-            return "parts"
+            return None
         case _:
             assert_never(kind)
 
@@ -736,12 +806,76 @@ def _uncompared(kind: circuit_devices.Kind | None) -> str:
 def needs_operating_point(package: circuit_pb2.Package) -> bool:
     """Whether a matched group of `package`'s top module asks for the same
     drops, which are computed at the block's operating point: a group of
-    MOSFETs with an explicit WiringDropMatch intent."""
+    MOSFETs, resistors or capacitors with an explicit WiringDropMatch
+    intent."""
     devices = {d.name: d for d in _top(package).netlist.devices}
     return any(
-        RULES[DROPS] in group.electrical and _mosfets(group, devices) is not None
+        RULES[DROPS] in group.electrical and _members(group, devices) is not None
         for group in groups(package)
     )
+
+
+def needs_units(package: circuit_pb2.Package) -> bool:
+    """Whether a matched group of `package`'s top module may need the
+    spread of two of its units (`PassiveUnit`): a group of resistors or
+    capacitors that asks for the same drops, or of capacitors for the same
+    coupling. Which units it needs, the comparison finds
+    (calibration.py's `plan`)."""
+    devices = {d.name: d for d in _top(package).netlist.devices}
+    for group in groups(package):
+        found = _members(group, devices)
+        if found is None:
+            continue
+        kind, _ = found
+        match kind:
+            case "pdk_resistor":
+                if RULES[DROPS] in group.electrical:
+                    return True
+            case "pdk_capacitor":
+                if group.electrical:
+                    return True
+            case (
+                "mosfet"
+                | "pdk_diode"
+                | "ideal_resistor"
+                | "ideal_capacitor"
+                | "ideal_inductor"
+                | "voltage_source"
+                | "current_source"
+                | "vcvs"
+                | "vccs"
+            ):
+                pass
+            case _:
+                assert_never(kind)
+    return False
+
+
+def unit_of(member: circuit_pb2.Device) -> circuit_pb2.Device:
+    """A unit of `member`, a resistor or a capacitor: the same cell and
+    size, of multiplier 1, by the name "unit"."""
+    unit = circuit_pb2.Device()
+    unit.CopyFrom(member)
+    unit.name = "unit"
+    passive = getattr(unit, circuit_devices.kind(unit))
+    passive.multiplier = 1
+    for terminal in circuit_devices.KINDS[circuit_devices.kind(unit)].terminals:
+        setattr(passive, terminal, "")
+    return unit
+
+
+def _units(member: circuit_pb2.Device) -> int:
+    """How many units a resistor or a capacitor is, its multiplier."""
+    return getattr(member, circuit_devices.kind(member)).multiplier
+
+
+def _ends(member: circuit_pb2.Device) -> tuple[str, str]:
+    """The nets of a resistor's or a capacitor's two ends, `a`'s first."""
+    kind = circuit_devices.kind(member)
+    ends = circuit_devices.KINDS[kind].ends
+    assert ends is not None, f"{kind} has two ends"
+    passive = getattr(member, kind)
+    return getattr(passive, ends[0]), getattr(passive, ends[1])
 
 
 def _shared(members: list[circuit_pb2.Device]) -> list[tuple[str, dict[str, str]]]:
@@ -781,6 +915,7 @@ def compare_groups(
     operating: OperatingPoint | None = None,
     *,
     without: str,
+    units: Callable[[circuit_pb2.Device], PassiveUnit] | None = None,
 ) -> list[GroupComparison]:
     """Compares the members of each matched group of `package`'s top
     module by the explicit electrical intents, in the
@@ -788,7 +923,10 @@ def compare_groups(
     only where the symmetry of the pairs doesn't compare them (see the
     module's docstring). The drops are computed at `operating`, and aren't
     without it, for the reason `without`, which
-    `operating_point.unchecked_drops` gives.
+    `operating_point.unchecked_drops` gives. A group of resistors or
+    capacitors is held to the spread of two of its units, which `units`
+    gives of a unit (`unit_of`), as calibration.py's `collect` or
+    operating_point.py's `passive_units` measure it.
     `cells` are as for `compare`."""
     found = groups(package)
     if not found:
@@ -819,6 +957,50 @@ def compare_groups(
             and _required(package, "capacitance", pair, image)
         )
 
+    def potentials(
+        net: str, at: OperatingPoint
+    ) -> tuple[list[tuple[str, str, str]], dict[str, float]]:
+        """The terminals on `net` in the extracted netlist, and each one's
+        node's potential, in volts, with every device's current at `at`
+        flowing into the net at its terminals and out at its pin, or, on a
+        net without a pin, which draws what it is fed, at its first node."""
+        on_net = terminals.get(net, [])
+        if not on_net:
+            raise MirrorError(f"{net} has no terminals in the extracted netlist")
+        # The current into the net at each node: what the devices'
+        # terminals there draw from it, each copy of a device (a finger,
+        # or a multiplier) its share.
+        injected: dict[str, float] = defaultdict(float)
+        for name, label, node in on_net:
+            amperes = sum(
+                at.currents.get(device, {}).get(label, 0.0)
+                for device in name.split("+")
+            )
+            injected[node] -= amperes / copies[name]
+        # What the terminals don't exchange flows out of the net at its
+        # pin, which stands in for where a parent connects it. A net
+        # without a pin draws what it is fed, so any node will do.
+        reference = net if net in ports else on_net[0][2]
+        return on_net, _potentials(net, networks.get(net, []), reference, injected)
+
+    def mean(
+        on_net: list[tuple[str, str, str]],
+        at: Mapping[str, float],
+        net: str,
+        member: str,
+        label: str,
+    ) -> float:
+        """The mean potential of `member`'s terminal `label` on `net`, over
+        its copies."""
+        nodes = [
+            node for name, found, node in on_net if (name, found) == (member, label)
+        ]
+        if not nodes:
+            raise MirrorError(
+                f"{member} has no terminal on {net} in the extracted netlist"
+            )
+        return float(np.mean([at[n] for n in nodes]))
+
     def drops(members: list[circuit_pb2.Device]) -> RuleComparison:
         if operating is None:
             return RuleComparison(DROPS, not_checked=without)
@@ -847,37 +1029,11 @@ def compare_groups(
         sigma = operating.unit_sigma(unit, current)
         comparisons: list[MemberComparison] = []
         for net, labels in _shared(members):
-            on_net = terminals.get(net, [])
-            if not on_net:
-                raise MirrorError(f"{net} has no terminals in the extracted netlist")
-            # The current into the net at each node: what the devices'
-            # terminals there draw from it, each copy of a device (a finger,
-            # or a multiplier) its share.
-            injected: dict[str, float] = defaultdict(float)
-            for name, label, node in on_net:
-                amperes = sum(
-                    operating.currents.get(device, {}).get(label, 0.0)
-                    for device in name.split("+")
-                )
-                injected[node] -= amperes / copies[name]
-            # What the terminals don't exchange flows out of the net at its
-            # pin, which stands in for where a parent connects it. A net
-            # without a pin draws what it is fed, so any node will do.
-            reference = net if net in ports else on_net[0][2]
-            potentials = _potentials(net, networks.get(net, []), reference, injected)
-            means: dict[str, float] = {}
-            for member in members:
-                nodes = [
-                    node
-                    for name, label, node in on_net
-                    if name == member.name and label == labels[member.name]
-                ]
-                if not nodes:
-                    raise MirrorError(
-                        f"{member.name} has no terminal on {net} in the extracted "
-                        "netlist"
-                    )
-                means[member.name] = float(np.mean([potentials[n] for n in nodes]))
+            on_net, at = potentials(net, operating)
+            means = {
+                member.name: mean(on_net, at, net, member.name, labels[member.name])
+                for member in members
+            }
             # Also members that are each other's mirror image: the net is
             # then its own, and the pairs leave its pin out.
             for a, b in itertools.combinations([m.name for m in members], 2):
@@ -889,7 +1045,7 @@ def compare_groups(
                         means[a],
                         b,
                         means[b],
-                        DROPS_FRACTION * sigma * spread,
+                        MISMATCH_FRACTION * sigma * spread,
                         "V",
                     )
                 )
@@ -934,7 +1090,173 @@ def compare_groups(
                 )
         return RuleComparison(COUPLING, comparisons, covered=covered_by_pairs)
 
-    measure = {DROPS: drops, COUPLING: coupling}
+    def passive_drops(members: list[circuit_pb2.Device]) -> RuleComparison:
+        if operating is None:
+            return RuleComparison(DROPS, not_checked=without)
+        across: dict[str, float] = {}
+        for member in members:
+            voltages = operating.voltages.get(member.name, {})
+            a, b = circuit_devices.KINDS[circuit_devices.kind(member)].ends or ("", "")
+            if a not in voltages or b not in voltages:
+                raise MirrorError(
+                    f"the operating point gives no voltage of {member.name}'s ends"
+                )
+            across[member.name] = voltages[a] - voltages[b]
+        off = [m.name for m in members if abs(across[m.name]) < _OFF_VOLTS]
+        if off:
+            return RuleComparison(
+                DROPS,
+                not_checked=(
+                    f"{off[0]}'s ends are {abs(across[off[0]]):.3g} V apart at the "
+                    "operating point, less than 1 mV: the share of it that its "
+                    "wiring takes is of nothing"
+                ),
+            )
+        if units is None:
+            return RuleComparison(DROPS, not_checked=_NO_UNITS)
+        unit = units(unit_of(members[0]))
+        if not unit.spread:
+            return RuleComparison(DROPS, not_checked=_unspread(unit))
+        names_of = {m.name for m in members}
+        ends = {m.name: _ends(m) for m in members}
+        labels = circuit_devices.KINDS[circuit_devices.kind(members[0])].ends
+        assert labels is not None, "a passive has two ends"
+        # Each end's potential, from its net's pin; on a net without one,
+        # from what else connects to it, as a pin stands in for what a
+        # parent connects: the mean of the other devices' terminals on it,
+        # a gate that the junction of a divider biases; and only on a net
+        # of nothing but the group's ends, from the mean of those, as the
+        # wire between two units in series is then both's.
+        nets = sorted({net for pair in ends.values() for net in pair})
+        at: dict[str, dict[str, float]] = {}
+        on: dict[str, list[tuple[str, str, str]]] = {}
+        for net in nets:
+            on[net], found = potentials(net, operating)
+            if net not in ports:
+                others = [
+                    found[node]
+                    for name, label, node in on[net]
+                    if name not in names_of or label not in labels
+                ]
+                group = [found[node] for name, _, node in on[net] if name in names_of]
+                middle = float(np.mean(others or group))
+                found = {node: value - middle for node, value in found.items()}
+            at[net] = found
+
+        def potential(member: str, end: int) -> float:
+            """The mean potential of `member`'s end `end`, 0 or 1."""
+            net = ends[member][end]
+            return mean(on[net], at[net], net, member, labels[end])
+
+        shares = {
+            m.name: (potential(m.name, 0) - potential(m.name, 1)) / across[m.name]
+            for m in members
+        }
+        comparisons = [
+            MemberComparison(
+                "",
+                a.name,
+                shares[a.name],
+                b.name,
+                shares[b.name],
+                MISMATCH_FRACTION
+                * unit.spread
+                * math.sqrt((1 / _units(a) + 1 / _units(b)) / 2),
+                "",
+            )
+            for a, b in itertools.combinations(members, 2)
+        ]
+        return RuleComparison(
+            DROPS,
+            comparisons,
+            unit_spread=unit.spread,
+            resting=unit.resting,
+            passive=True,
+        )
+
+    def passive_coupling(members: list[circuit_pb2.Device]) -> RuleComparison:
+        ends = {m.name: _ends(m) for m in members}
+        shared = set.intersection(*(set(pair) for pair in ends.values()))
+        # The pairs of members to compare on each net that they all share,
+        # each member by its other end, unless that is on such a net too,
+        # where it would be every member's; found before the units' spread
+        # is asked for, which a group with none to compare needs none of.
+        pairs: list[tuple[str, str, str, dict[str, str]]] = []
+        for net in sorted(shared):
+            others = {
+                m.name: next((end for end in ends[m.name] if end != net), net)
+                for m in members
+            }
+            others = {name: end for name, end in others.items() if end not in shared}
+            pairs += [(net, a, b, others) for a, b in itertools.combinations(others, 2)]
+        kind = circuit_devices.kind(members[0])
+        unit: PassiveUnit | None = None
+        match kind:
+            case "pdk_capacitor":
+                if pairs and units is None:
+                    return RuleComparison(COUPLING, not_checked=_NO_UNITS)
+                if pairs and units is not None:
+                    unit = units(unit_of(members[0]))
+                    if not unit.spread:
+                        return RuleComparison(COUPLING, not_checked=_unspread(unit))
+            case (
+                "pdk_resistor"
+                | "mosfet"
+                | "pdk_diode"
+                | "ideal_resistor"
+                | "ideal_capacitor"
+                | "ideal_inductor"
+                | "voltage_source"
+                | "current_source"
+                | "vcvs"
+                | "vccs"
+            ):
+                pass
+            case _:
+                assert_never(kind)
+        absolute, relative = CAPACITANCE_TOLERANCE
+        comparisons: list[MemberComparison] = []
+        covered_by_pairs = 0
+        for net, a, b, others in pairs:
+            totals = [
+                capacitances.get(frozenset((others[name], net)), 0.0) for name in (a, b)
+            ]
+            n_a, n_b = _units(devices[a]), _units(devices[b])
+            values = (totals[0] / n_a, totals[1] / n_b)
+            if unit is None:
+                limit = absolute + relative * max(values)
+            else:
+                # In parallel with the capacitors: their values' spread in
+                # fF.
+                limit = (
+                    MISMATCH_FRACTION
+                    * unit.spread
+                    * unit.value
+                    / 1e-15
+                    * math.sqrt((1 / n_a + 1 / n_b) / 2)
+                )
+            # Left to the pairs only where their tolerance, of the members'
+            # whole capacitances, holds the values per unit within this
+            # limit too, per unit of the member of fewer: a capacitor's
+            # limit may be stricter.
+            if (
+                covered(a, b, (net, others[a]), (net, others[b]))
+                and (absolute + relative * max(totals)) / min(n_a, n_b) <= limit
+            ):
+                covered_by_pairs += 1
+                continue
+            comparisons.append(
+                MemberComparison(net, a, values[0], b, values[1], limit, "fF")
+            )
+        return RuleComparison(
+            COUPLING,
+            comparisons,
+            covered=covered_by_pairs,
+            unit_spread=unit.spread if unit is not None else 0.0,
+            resting=unit.resting if unit is not None else "",
+            passive=True,
+        )
+
     results: list[GroupComparison] = []
     for group in found:
         label = group_name(group.members)
@@ -942,20 +1264,17 @@ def compare_groups(
         if not group.electrical:
             results.append(GroupComparison(label, level, []))
             continue
-        members = _mosfets(group, devices)
-        if members is None:
+        compared = _members(group, devices)
+        if compared is None:
             first = group.members[0]
-            what = (
-                "instances"
-                if first in instances
-                else _uncompared(circuit_devices.which(devices[first]))
-            )
+            what = "instances" if first in instances else "parts"
             results.append(
                 GroupComparison(
                     label, level, [], f"groups of {what} aren't compared yet"
                 )
             )
             continue
+        kind, members = compared
         parallel = sorted(
             name
             for name in copies
@@ -972,6 +1291,14 @@ def compare_groups(
                 )
             )
             continue
+        measure: dict[str, Callable[[list[circuit_pb2.Device]], RuleComparison]]
+        match kind:
+            case "mosfet":
+                measure = {DROPS: drops, COUPLING: coupling}
+            case "pdk_resistor" | "pdk_capacitor":
+                measure = {DROPS: passive_drops, COUPLING: passive_coupling}
+            case _:
+                assert_never(kind)
         results.append(
             GroupComparison(
                 label,
@@ -984,6 +1311,22 @@ def compare_groups(
             )
         )
     return results
+
+
+# Why a group of resistors or capacitors isn't compared where no units'
+# spread was measured, which the symmetry test and the sweep never leave so.
+_NO_UNITS = "no spread of two of its units was measured"
+
+
+def _unspread(unit: PassiveUnit) -> str:
+    """Why a group of resistors or capacitors isn't compared where two of
+    its units' samples don't spread, as where the block declines Ledare's
+    estimate of their mismatch."""
+    dealt = f" ({unit.resting})" if unit.resting else ""
+    return (
+        f"two of its units' Monte Carlo samples don't spread{dealt}: nothing "
+        "to hold its wiring to a fraction of"
+    )
 
 
 def _end(terminal: tuple[str, str]) -> tuple[str, str]:

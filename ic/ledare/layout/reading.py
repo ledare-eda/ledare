@@ -268,7 +268,7 @@ def rule_problems(
     by group, its members in any order, and rule: a rule that a group falls
     short of, or that isn't checked, and that `listed` doesn't list; and a
     listed one that the group meets, that its intents don't ask for, of a
-    group that isn't compared (of resistors), that the block doesn't have,
+    group that isn't compared (of instances), that the block doesn't have,
     or of a placed block's group, which its own block's test compares, or
     that is no parasitic rule (the matching test's, or misspelt). Marks
     each listed rule in `report` with why."""
@@ -475,19 +475,32 @@ def measured_rules(
     return [rule for rule in group.rules if not rule.not_checked]
 
 
-def _describe(comparison: verification_pb2.MemberComparison) -> str:
-    """Two members compared, for people."""
+def _describe(
+    comparison: verification_pb2.MemberComparison, passive: bool = False
+) -> str:
+    """Two members compared, for people: MOSFETs, or resistors or
+    capacitors (`passive`)."""
     c = comparison
     apart = abs(c.value - c.other_value)
+    if not c.unit:
+        # A resistor's or a capacitor's drops: the share of the voltage
+        # across it that its wiring takes, negative where it takes some.
+        return (
+            f"{c.member}'s wiring moves its voltage by {c.value * 100:.4g} % and "
+            f"{c.other}'s by {c.other_value * 100:.4g} %, {apart * 100:.3g} % "
+            f"apart (limit {c.limit * 100:.3g} %)"
+        )
     if c.unit == "V":
         return (
             f"{c.member} at {c.value * 1e6:.4g} uV and {c.other} at "
             f"{c.other_value * 1e6:.4g} uV on {c.net}, {apart * 1e6:.3g} uV apart "
             f"(limit {c.limit * 1e6:.3g} uV)"
         )
+    end, per = ("other end", "unit") if passive else ("drain", "finger")
     return (
-        f"{c.member}'s drain {c.value:.4g} {c.unit} and {c.other}'s "
-        f"{c.other_value:.4g} {c.unit} per finger to {c.net}, {apart:.3g} {c.unit} "
+        f"{c.member}'s {end} {c.value:.4g} {c.unit} and {c.other}'s "
+        f"{c.other_value:.4g} {c.unit} per {per} "
+        f"to {c.net}, {apart:.3g} {c.unit} "
         f"apart (limit {c.limit:.3g} {c.unit})"
     )
 
@@ -517,13 +530,18 @@ def _describe_rule(rule: verification_pb2.ParasiticRule, no_drops: str = "") -> 
         )
     else:
         text += f"met in {rule.compared} comparisons; the nearest its limit, "
-    text += _describe(rule.worst)
+    text += _describe(rule.worst, rule.passive)
     if rule.covered:
         text += f"; {rule.covered} more left to the pairs"
     if rule.unit_sigma:
         text += (
             f"; at {rule.finger_current * 1e6:.4g} uA per finger, two units "
             f"at least {rule.unit_sigma * 1e3:.3g} mV apart at one sigma (95 %)"
+        )
+    if rule.unit_spread:
+        text += (
+            f"; two units at least {rule.unit_spread * 100:.3g} % apart at one "
+            "sigma (95 %)" + (f", {rule.resting}" if rule.resting else "")
         )
     return text + known
 

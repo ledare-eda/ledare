@@ -6,6 +6,7 @@ import unittest
 from unittest import mock
 
 from ic.ledare import units
+from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import (
     calibration,
     calibration_pb2,
@@ -15,7 +16,7 @@ from ic.ledare.layout import (
 )
 from ic.ledare.parameters_pb2 import NoParameters, NoRequirements
 from ic.ledare.pdk import pdk as pdk_lib
-from ic.ledare.schematic.intents import moderate_match
+from ic.ledare.schematic.intents import moderate_match, precise_match
 from ic.ledare.schematic.schematic import Block, Netlist, ground, inp, out
 from ic.ledare.spec import spec as spec_lib
 from ic.ledare.spec.conditions import Condition
@@ -93,7 +94,7 @@ class CalibrationTest(unittest.TestCase):
     def _plan(self, samples: int = 19) -> calibration_pb2.CalibrationPlan:
         names.check(self.spice, self.dut.package)
         with mock.patch.object(
-            operating_point, "device_currents", return_value=self.currents
+            operating_point, "device_state", return_value=(self.currents, {})
         ):
             return calibration.plan(
                 self.pdk, self.dut.package, self.spice, self.instance, samples
@@ -139,8 +140,9 @@ class CalibrationTest(unittest.TestCase):
                     mirror.compare_groups(
                         self.spice,
                         self.dut.package,
-                        operating=measured,
+                        operating=measured.operating,
                         without=mirror.NO_SPEC,
+                        units=measured.units,
                     ),
                     expected,
                 )
@@ -176,7 +178,7 @@ class CalibrationTest(unittest.TestCase):
                     self.pdk,
                     self.dut.package,
                     self.spice,
-                )
+                ).operating
             )
         for terminals in self.currents.values():
             terminals["d"] = terminals["s"] = 0
@@ -190,7 +192,7 @@ class CalibrationTest(unittest.TestCase):
                 self.pdk,
                 self.dut.package,
                 self.spice,
-            )
+            ).operating
         )
 
     def test_incomplete_stale_and_misassigned_samples_fail(self) -> None:
@@ -232,6 +234,76 @@ class CalibrationTest(unittest.TestCase):
                 self.dut.package,
                 self.spice + "\n",
             )
+
+    def test_capacitors_units_without_an_operating_point(self) -> None:
+        """A group of capacitors asks for its units' spread for its coupling
+        without a DC state: once for its one unit, whose samples deal the
+        estimates, reduced as a MOSFET's are."""
+        netlist = Netlist()
+        mim = self.pdk.capacitor_class("mim")
+        lines = []
+        for name, count in (("C1", 1), ("C2", 2)):
+            part = mim.capacitor(w=units.um(5), l=units.um(5), multiplier=count)
+            netlist.add(name, part, a="top", b=f"b{count}")
+            lines += [f"X{name}{k} top b{count} {part.cell}" for k in range(count)]
+        netlist.add_intents(*precise_match(("C1", "C2")))
+        dut = netlist.build("array", [out("top"), inp("b1"), inp("b2")])
+        spice = "\n".join([".subckt array top b1 b2", *lines, ".ends", ""])
+        instance = UnbiasedSpec(dut, self.pdk, NoParameters())
+        planned = calibration.plan(self.pdk, dut.package, spice, instance, 19)
+        self.assertFalse(planned.has_operating_point)
+        (requested,) = planned.calibrations
+        self.assertEqual(requested.passive.pdk_capacitor.multiplier, 1)
+        self.assertEqual(
+            requested.resting,
+            "with the `mim` mismatch that Ledare reads from the PDK's documented "
+            "matching",
+        )
+
+        def difference(
+            condition: Condition, unit: circuit_pb2.Device
+        ) -> tuple[float, float]:
+            return float(condition.sample) * 1e-3, 50e-15
+
+        with mock.patch.object(
+            operating_point, "passive_difference", side_effect=difference
+        ) as measured:
+            batches = [calibration.batch(planned, self.pdk, k, 3) for k in range(3)]
+        self.assertEqual(measured.call_count, 19)
+        calibrated = calibration.collect(planned, batches, self.pdk, dut.package, spice)
+        self.assertIsNone(calibrated.operating)
+        found = calibrated.units(requested.passive)
+        self.assertAlmostEqual(
+            found.spread, sigma([k * 1e-3 for k in range(1, 20)]).lower
+        )
+        self.assertAlmostEqual(found.value, 50e-15)
+        (group,) = mirror.compare_groups(
+            spice,
+            dut.package,
+            without=mirror.NO_SPEC,
+            units=calibrated.units,
+        )
+        self.assertEqual(group.rules[1].shortfalls, [])
+
+    def test_capacitors_in_series_plan_no_units(self) -> None:
+        """Three capacitors in series share no net that every member is on,
+        so their coupling compares nothing: without a DC state, the plan
+        asks for no units and the pool has nothing to simulate."""
+        netlist = Netlist()
+        part = self.pdk.capacitor_class("mim").capacitor(w=units.um(5), l=units.um(5))
+        chain = (("C1", "a", "n1"), ("C2", "n1", "n2"), ("C3", "n2", "b"))
+        for name, a, b in chain:
+            netlist.add(name, part, a=a, b=b)
+        netlist.add_intents(*precise_match(("C1", "C2", "C3")))
+        dut = netlist.build("chain", [inp("a"), out("b")])
+        lines = [f"X{name} {a} {b} {part.cell}" for name, a, b in chain]
+        spice = "\n".join([".subckt chain a b", *lines, ".ends", ""])
+        instance = UnbiasedSpec(dut, self.pdk, NoParameters())
+        planned = calibration.plan(self.pdk, dut.package, spice, instance, 19)
+        self.assertEqual(list(planned.calibrations), [])
+        self.assertEqual(
+            calibration.catalog(self.pdk, dut.package, spice, instance).entries, []
+        )
 
     def test_simulator_errors_fail_the_action(self) -> None:
         with mock.patch.object(

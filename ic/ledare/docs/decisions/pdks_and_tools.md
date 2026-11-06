@@ -1368,7 +1368,8 @@ one that it doesn't give the PDK loads nothing. The listings are
 generated from `ESTIMATES` (`estimates_listing_python`, estimates.bzl),
 as the gradients' cases reach spec.py: one of every estimate, the
 estimates' test's, one of the mismatches, which the spec checks'
-planning and reports, the sweeps and the conformance tests carry, and one
+planning and reports, the symmetry check, the sweeps and the conformance
+tests carry, and one
 of each reader of a check's figures (`ESTIMATE_READERS` in listing.bzl:
 the sign-off checks' program, the voltage check's and the matching
 check's), by the fields of the catalogue that it reads. Neither
