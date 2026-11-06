@@ -13,19 +13,21 @@ across Ledare. See "Recording decisions" in AGENTS.md before adding one.
 
 **Schematic intents compose through `intents=`.** Structural symmetry
 (`Symmetric`, `Mirrored`), geometric matching and electrical matching are
-independent requirements. `minimal_match`, `moderate_match` and `precise_match`
-are ordinary immutable helpers that emit the usual analog-design bundles.
-Their `electrical=` argument replaces only that helper's electrical contribution:
-omitted means the preset, an empty tuple means none. It cannot subtract a
-requirement contributed elsewhere. Expand before hashing into explicit geometric
-and electrical properties in the circuit proto; checkers consume those fields,
-never infer requirements from a grade. Reports may derive a geometric preset
-label for readability, including "custom" for other combinations. Identical
-requirements deduplicate, requirements on the same members combine by union,
-and declaration order is immaterial. `Block.intents` and
-`describe_intents()` expose the effective contract and every contributing
-helper/declaration. Provenance stays outside the circuit hash, so equivalent
-handwritten and helper declarations have the same identity.
+independent requirements. `minimal_match`, `moderate_match` and
+`precise_match` are ordinary immutable helpers that emit the usual
+analog-design bundles. Their `electrical=` argument replaces only that
+helper's electrical contribution: omitted means the preset, an empty tuple
+means none. It cannot subtract a requirement contributed elsewhere. Expand
+before hashing into explicit geometric and electrical properties in the
+circuit proto; checkers consume those fields, never infer requirements
+from a grade. Reports may derive a geometric preset label for readability,
+a preset less some of its intents too, and "custom" for other combinations
+(below, "A matching helper leaves out ..."). Identical requirements
+deduplicate, requirements on the same members combine by union, and
+declaration order is immaterial. `Block.intents` and `describe_intents()`
+expose the effective contract and every contributing helper/declaration.
+Provenance stays outside the circuit hash, so equivalent handwritten and
+helper declarations have the same identity.
 
 Code generators call `Netlist.add_intents`; the verb makes its mutation explicit.
 The decorator's `intents=` remains a declarative argument. *Rejected:*
@@ -76,6 +78,36 @@ circuits). Fitted capacitance acceptance budgets, behavior decorators,
 sensitivity models and causal diagnostics are not part of this change. The
 ordinary Spec continues to judge circuit behavior; characterizations and
 layout techniques can proceed independently.
+
+**A matching helper leaves out some of its preset's geometric intents with
+`without=`, by their classes, and a report labels a group by its set of
+intents, "minimal without same well" where the set is the preset nearest
+it less some of its intents, "custom" where it adds to its nearest
+(decided by the user, 2026-11-05).** `without=` is `electrical=`'s
+geometric counterpart: `minimal_match(("M8", "M5", "M7"),
+without=(SameWell,))` is minimal but the same well, as the Miller OTA's
+bias mirror asks. A class that isn't one of the preset's geometric intents
+is an error, and so is leaving out every one of them, as a group needs a
+property that a check acts on ("A matched group is two or more parts of
+one kind and one unit", below). The label is circuit/intents.py's
+`geometric_grade`, from the set alone, as the set alone is the module's
+content: the preset nearest the set, counting the intents that it leaves
+out and adds together, ties to the smaller; "P without X" where that
+preset holds the set, X what the set leaves of it in the intents' order;
+"custom" where the set adds to it, so that a preset with a higher preset's
+intent beside it reads custom, not the higher preset less many. The
+presets nest, so of those that hold a set the smallest leaves out the
+fewest. The matching test holds such a group to each level up to its
+preset less what it leaves out and says that it meets one named so
+(matching_rules.py's `meets`). An empty set, a group of electrical intents
+alone, is "custom". *Rejected:* listing the intents by hand (what the
+Miller OTA did: three declarations for one preset less one, which read
+"custom" and hid that the group is minimal but the same well); a label
+from the call site (the helper's call is provenance, outside the module's
+content, so two declarations of one set would read differently); the
+preset with the fewest left out alone (every geometric set lies within
+precise, so nothing would read custom, and a minimal group with a common
+centroid would read "precise without" eleven intents).
 
 **Parasitic symmetry supports named capacitance exceptions, local to each
 requirement.** `ParasiticSymmetry(exclude_capacitances=(("outp", "vdd"),))`

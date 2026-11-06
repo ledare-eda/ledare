@@ -65,6 +65,24 @@ usual electrical requirements. An override with explicit members must name the
 same group. `WiringDropMatch()` without members is a template for an override;
 a standalone declaration must supply members.
 
+A geometric override leaves some of the preset's geometric intents out,
+by their classes:
+
+```python
+*minimal_match(("M8", "M5", "M7"), without=(SameWell,))
+```
+
+This emits minimal's unit devices, gate direction and distance, but not
+the same well: the Miller OTA's bias mirror, whose M7 needs its
+mirror's units, drawn one way and near them, but not its n-well. A class
+that isn't one of the preset's geometric intents, or one that leaves out
+all of them, is an error. Reports and the sign-off table label such a
+group by its set of intents, however the block wrote it: "minimal
+without same well", the preset nearest the set, counting what it leaves
+out and what it adds, less what it leaves out. A set that adds to its
+nearest preset, as `minimal_match` with `CommonCentroid` beside it,
+reads "custom"; ties go to the smaller preset.
+
 Every other declaration still applies. For example, `ParasiticSymmetry()` still
 requires capacitance equality under the mirror mapping even when a helper omits
 `EqualCouplingPerUnit`. Likewise, removing mirror equality does not remove an

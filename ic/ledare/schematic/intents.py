@@ -396,11 +396,35 @@ def _match(
     count: int,
     electrical: Sequence[WiringDropMatch | EqualCouplingPerUnit],
     source: str,
+    without: tuple[type[GroupIntent], ...] = (),
 ) -> tuple[Intent, ...]:
+    """The preset's first `count` geometric intents, but those of
+    `without`, and `electrical`, on `members`. Raises ValueError for a
+    `without` that isn't a tuple, an entry of it that isn't one of the
+    preset's geometric intents, by its class, and one that leaves out all
+    of them."""
     if isinstance(members, str):
         raise ValueError("matching members must be a sequence of part names")
     names = tuple(members)
-    result: list[Intent] = [kind(names, source=source) for kind in _GEOMETRY[:count]]
+    preset = _GEOMETRY[:count]
+    if not isinstance(without, tuple):
+        raise ValueError(
+            f"{source}: without= takes a tuple of intents' classes, not {without!r}"
+        )
+    for kind in without:
+        if kind not in preset:
+            what = getattr(kind, "__name__", repr(kind))
+            raise ValueError(
+                f"{source}: without= names {what}, which isn't one of its "
+                f"geometric intents ({', '.join(k.__name__ for k in preset)})"
+            )
+    kept = [kind for kind in preset if kind not in without]
+    if not kept:
+        raise ValueError(
+            f"{source}: without= leaves out every geometric intent; a group "
+            "of electrical intents alone states them directly"
+        )
+    result: list[Intent] = [kind(names, source=source) for kind in kept]
     for item in electrical:
         if not isinstance(item, (WiringDropMatch, EqualCouplingPerUnit)):
             raise ValueError(f"{source}: electrical= needs electrical matching intents")
@@ -414,19 +438,22 @@ def minimal_match(
     members: Iterable[str],
     *,
     electrical: Sequence[WiringDropMatch | EqualCouplingPerUnit] = (),
+    without: tuple[type[GroupIntent], ...] = (),
 ) -> tuple[Intent, ...]:
-    """Unit devices, gate direction, proximity and the same well; no
-    electrical checks by default."""
-    return _match(members, 4, electrical, "minimal_match")
+    """Unit devices, gate direction, proximity and the same well, but those
+    of `without`; no electrical checks by default."""
+    return _match(members, 4, electrical, "minimal_match", without)
 
 
 def moderate_match(
     members: Iterable[str],
     *,
     electrical: Sequence[WiringDropMatch | EqualCouplingPerUnit] = (WiringDropMatch(),),
+    without: tuple[type[GroupIntent], ...] = (),
 ) -> tuple[Intent, ...]:
-    """Moderate geometric matching and wiring drops, or the electrical override."""
-    return _match(members, 11, electrical, "moderate_match")
+    """Moderate geometric matching, but the intents of `without`, and
+    wiring drops, or the electrical override."""
+    return _match(members, 11, electrical, "moderate_match", without)
 
 
 def precise_match(
@@ -436,9 +463,11 @@ def precise_match(
         WiringDropMatch(),
         EqualCouplingPerUnit(),
     ),
+    without: tuple[type[GroupIntent], ...] = (),
 ) -> tuple[Intent, ...]:
-    """Precise geometry, wiring drops and per-unit coupling, unless overridden."""
-    return _match(members, 16, electrical, "precise_match")
+    """Precise geometry, but the intents of `without`, wiring drops and
+    per-unit coupling, unless overridden."""
+    return _match(members, 16, electrical, "precise_match", without)
 
 
 @dataclass(frozen=True)

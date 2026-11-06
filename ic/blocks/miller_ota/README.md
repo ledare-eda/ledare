@@ -1917,8 +1917,9 @@ and "Blocks declare their groups at the levels their targets ask for" in
   2026-11-05), as M7's ratio against M5's moves the offset without
   mismatch only through the first stage's gain, and on gf180mcuD M7
   stands in the second stage's own well, which `stage_gap` keeps from the
-  input pair (Layout). The three are a custom group, which asks for no
-  same well, so GF180MCU's MP.13 isn't held between M7 and the others.
+  input pair (Layout). The three are minimal without the same well
+  (`minimal_match(..., without=(SameWell,))`), so GF180MCU's MP.13
+  isn't held between M7 and the others.
 
 M6 isn't in a group with the mirror, though its density against the
 mirror's sets the offset without mismatch (Design): on gf180mcuD it is
@@ -1933,7 +1934,7 @@ lists):
 | M1, M2 | precise | minimal | dummies, common centroid (centroids 3.12 µm apart along x on sky130A, 4.32 µm on gf180mcuD) |
 | M3, M4 | precise | minimal | dummies, common centroid (2.56 and 3.04 µm) |
 | M8, M5 | minimal | minimal | |
-| M8, M5, M7 | custom: unit devices, gate direction, distance | custom | |
+| M8, M5, M7 | minimal without same well | minimal without same well | |
 
 The pair and the mirror meet every rule of moderate but dummies, on both
 PDKs: two places per member in one mirrored row (`M1 M2 | M1 M2`), whose

@@ -880,6 +880,30 @@ class LinesTest(unittest.TestCase):
             ).result,
         )
 
+    def test_a_group_without_some_intents_is_named_so(self) -> None:
+        """The matching line names a group that is a preset less some of
+        its intents as the report labels it, "minimal without same well",
+        not "custom"."""
+        report = verification_pb2.MatchingReport(
+            cell="toy",
+            pdk="sky130A",
+            groups=[
+                verification_pb2.MatchingGroup(
+                    name="M5/M7/M8",
+                    level="minimal without same well",
+                    meets="minimal without same well",
+                    rules=[
+                        verification_pb2.MatchingRule(rule="unit devices", passed=True)
+                    ],
+                )
+            ],
+        )
+        found = table.matching_line(report, table.Listed((), (), _UNFINISHING))
+        self.assertEqual(
+            found.by, "The geometric intents of `M5/M7/M8` (minimal without same well)"
+        )
+        self.assertEqual(found.status, table.OK)
+
     def test_a_same_well_shortfall_goes_to_its_pdks_line(self) -> None:
         """The same well is a guideline of gf180mcuD's, MP.13, which its
         sign-off file names: a group that falls short of it fails the

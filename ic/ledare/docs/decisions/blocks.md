@@ -2230,24 +2230,24 @@ too, which needn't lengthen: 2233 µm², for a unity-gain frequency before
 layout of 95.3 MHz rather than 91.3).
 
 **The Miller OTA's bias mirror asks for the same well of M8 and M5 alone:
-M7 is held with them to unit devices, gate direction and distance, a
-custom group, but not to one n-well (decided by the user, 2026-11-05).**
-That is the level that M7's role asks for, as "Blocks declare their groups
-at the levels their targets ask for, ..." requires: M7's ratio against
-M5's moves the offset without mismatch only through the first stage's
-gain, so M7 needs M8's units, drawn one way and near them, not M8's well.
-The layout's two wells on gf180mcuD, M7 in the second stage's own well,
-which `stage_gap` keeps from the core's so that the input pair's well-edge
-sums match ("The Miller OTA's layout is a picture per PDK, ..."), were the
-occasion for asking, not the reason: the user asked whether the intent was
-wrong rather than the layout. The same well is one connected n-well
-(verification.md, "Every matched group asks for the same well, ..."). The
-intents are the circuit's, so sky130A, whose M7 stands in the core's well,
-asks the same. *Rejected:* the three at minimal, with the layout's wells
-joined by a band of n-well across the gap, made taller, or the gap closed,
-or M7's rows moved into the core's well (the README's Layout gives what
-each measured); listing the shortfall at minimal (the level would ask for
-what M7's role doesn't need).
+M7 is held with them to minimal without the same well, unit devices, gate
+direction and distance, but not one n-well (decided by the user,
+2026-11-05).** That is the level that M7's role asks for, as "Blocks
+declare their groups at the levels their targets ask for, ..." requires:
+M7's ratio against M5's moves the offset without mismatch only through the
+first stage's gain, so M7 needs M8's units, drawn one way and near them,
+not M8's well. The layout's two wells on gf180mcuD, M7 in the second
+stage's own well, which `stage_gap` keeps from the core's so that the
+input pair's well-edge sums match ("The Miller OTA's layout is a picture
+per PDK, ..."), were the occasion for asking, not the reason: the user
+asked whether the intent was wrong rather than the layout. The same well
+is one connected n-well (verification.md, "Every matched group asks for
+the same well, ..."). The intents are the circuit's, so sky130A, whose M7
+stands in the core's well, asks the same. *Rejected:* the three at
+minimal, with the layout's wells joined by a band of n-well across the
+gap, made taller, or the gap closed, or M7's rows moved into the core's
+well (the README's Layout gives what each measured); listing the shortfall
+at minimal (the level would ask for what M7's role doesn't need).
 
 ## Folded cascode
 

@@ -858,6 +858,57 @@ class ShapesTest(unittest.TestCase):
             "(1 of MA and 1 of MB); in no n-well: 1 of MB",
         )
 
+    def test_a_level_left_without_any_rule_isnt_met(self) -> None:
+        """A moderate group without minimal's four rules asks nothing of
+        minimal: it meets no level until moderate's seven that it keeps
+        pass, and then "moderate without" those four."""
+        level = "moderate without unit devices, gate direction, distance and same well"
+        kept = [
+            rule
+            for rule in matching_rules.level_rules("moderate")
+            if matching_rules.RULES[rule] == "moderate"
+        ]
+        self.assertEqual(len(kept), 7)
+        self.assertEqual(
+            matching_rules.meets(dict.fromkeys(kept, False), level), "none"
+        )
+        self.assertEqual(matching_rules.meets(dict.fromkeys(kept, True), level), level)
+        # A level whose rules the PDK leaves every one of unmeasured is met
+        # where the group keeps them: a minimal group, its four rules all
+        # unmeasured, still meets minimal.
+        minimal = matching_rules.level_rules("minimal")
+        self.assertEqual(matching_rules.meets({}, "minimal", minimal), "minimal")
+        self.assertEqual(
+            matching_rules.meets({}, "minimal without same well", minimal), "minimal"
+        )
+
+    def test_a_group_without_the_same_well(self) -> None:
+        """A minimal group without the same well, its fingers in wells
+        apart, asks for none: the report labels it "minimal without same
+        well" and says that it meets that, as the matching test's summary
+        does; with the same well too, it meets none."""
+        block = _shapes_pair(self.pdk, level="minimal", pmos=True)
+        group = next(
+            c.match for c in block.module.netlist.intents if c.HasField("match")
+        )
+        group.geometry.remove(circuit_pb2.MatchGroup.SAME_WELL)
+        cell = _two(block)
+        cell.add("nwell", Rect(-2000, -3000, 1900, 4000), "vdd")
+        cell.add("nwell", Rect(2500, -3000, 6400, 4000), "vdd")
+        cell.freeze()
+        report = _report(cell, block.package, self.pdk.name)
+        (found,) = report.groups
+        self.assertEqual(found.level, "minimal without same well")
+        self.assertEqual(found.meets, "minimal without same well")
+        self.assertNotIn("same well", [r.rule for r in found.rules])
+        self.assertIn(
+            "MA/MB (minimal without same well): meets its level",
+            matching_reading.summary(report),
+        )
+        group.geometry.append(circuit_pb2.MatchGroup.SAME_WELL)
+        (found,) = _report(cell, block.package, self.pdk.name).groups
+        self.assertEqual((found.level, found.meets), ("minimal", "none"))
+
     def test_every_preset_asks_for_the_same_well(self) -> None:
         """The same well is minimal's, so every preset's, and a group meets
         minimal only with it."""
