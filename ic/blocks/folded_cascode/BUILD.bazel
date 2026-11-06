@@ -1,6 +1,7 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ic/blocks:butted_taps.bzl", "unbutted")
 load("//ic/blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
 load("//ic/ledare:ledare.bzl", "ledare_block", "picture_explain")
 
@@ -110,6 +111,22 @@ _QUAD_METAL = "the ports' straps over the cell's height stand near the axis, ove
 # The input pair's well, on its source.
 _SOURCE_TIED = "the input pair's bulk is its source, tail, so that its n-well is on tail, below vdd by M0's source-drain voltage, not on the highest potential that LU.9 asks for: it removes the body effect from the pair's threshold and the mismatch of its body-effect coefficient, for the well's capacitance on tail (README.md, Design; layout_coverage.md, Separate wells)"
 
+# The devices at its rows' outer ends whose sources are on their bodies,
+# which the butted taps' check finds on gf180mcuD (GF180MCU's LU.8), and
+# why the block doesn't butt them there (ic/blocks/butted_taps.bzl).
+_UNBUTTED = {
+    "M1": {"why": "its input quad's rows, quad1 and quad2, stand side by side, PMOS beside PMOS, and a butted row stands beside no row of its implant, whose band the taps' implant would cut (proposals/pdk_rules.md, G3)"},
+    "M10": {"why": "its mirror's row stands beside the PMOS cascodes', pcas, PMOS beside PMOS, and a butted row stands beside no row of its implant, whose band the taps' implant would cut (proposals/pdk_rules.md, G3)"},
+    "M2": {"why": "its input quad's rows, quad1 and quad2, stand side by side, PMOS beside PMOS, and a butted row stands beside no row of its implant, whose band the taps' implant would cut (proposals/pdk_rules.md, G3)"},
+    "M3": {"why": "its sink1 row stands beside the NMOS cascodes', ncas, NMOS beside NMOS, and a butted row stands beside no row of its implant, whose band the taps' implant would cut (proposals/pdk_rules.md, G3)"},
+    "M4": {"why": "its sink1 row stands beside the NMOS cascodes', ncas, NMOS beside NMOS, and a butted row stands beside no row of its implant, whose band the taps' implant would cut (proposals/pdk_rules.md, G3)"},
+    "M9": {"why": "its mirror's row stands beside the PMOS cascodes', pcas, PMOS beside PMOS, and a butted row stands beside no row of its implant, whose band the taps' implant would cut (proposals/pdk_rules.md, G3)"},
+    "MB1": {"why": "its sink2 row, butted, gives ibias three gate contacts where its picture labels one, which the picture would need redrawn for (proposals/pdk_rules.md, G3)"},
+    "MB4": {"why": "its tail row, of PMOS, stands beside the substrate's tap row vss_tail, p+ beside p+, and a butted row stands beside no row of its implant, whose band the taps' implant would cut (proposals/pdk_rules.md, G3)"},
+    "MB6": {"why": "its NMOS cascodes' row, ncas, stands beside sink1's, NMOS beside NMOS, and a butted row stands beside no row of its implant, whose band the taps' implant would cut (proposals/pdk_rules.md, G3)"},
+    "MB9": {"why": "its PMOS cascodes' row, pcas, stands beside the mirror's, PMOS beside PMOS, and a butted row stands beside no row of its implant, whose band the taps' implant would cut (proposals/pdk_rules.md, G3)"},
+}
+
 ledare_block(
     name = "folded_cascode",
     srcs = [
@@ -118,13 +135,16 @@ ledare_block(
         "folded_cascode_spec.py",
     ],
     generator = "folded_cascode:folded_cascode",
-    guideline_declines = {"gf180mcuD": {
-        "redundant_cuts": _REDUNDANT_CUT_DECLINES["gf180mcuD"],
-        "well_bias": {
-            "M1": {"why": _SOURCE_TIED},
-            "M2": {"why": _SOURCE_TIED},
-        },
-    }},
+    guideline_declines = unbutted(
+        {"gf180mcuD": {
+            "redundant_cuts": _REDUNDANT_CUT_DECLINES["gf180mcuD"],
+            "well_bias": {
+                "M1": {"why": _SOURCE_TIED},
+                "M2": {"why": _SOURCE_TIED},
+            },
+        }},
+        _UNBUTTED,
+    ),
     # See README.md, "Matching" and "Design".
     known_violations = {"gf180mcuD": {
         "matching": {

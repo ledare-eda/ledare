@@ -1863,6 +1863,28 @@ beside CC, where the wanted layout puts it: at the top, `out`'s pins end
 2 µm from the inputs' (±2.67 against ±4.68 µm on sky130A), where the
 parent's wire to the feedback capacitor starts.
 
+### Butted taps
+
+On gf180mcuD the load's row, M3 and M4, and the driver's, M6, butt a tap
+of p+ against each of their outer ends, their sources on vss
+(`row(..., butted=True)`), as GF180MCU's LU.8 asks of a source tied to
+its body wherever possible: each stands between tap rows of the
+substrate. At the block's sizes the taps stand within the frames' width,
+the cell as large as it was, 65.13 × 33.81 µm. Where a butted row is
+its frame's widest, its taps widen the frame: the size variants of
+twice the driver's fingers and twice its length are 1.00 and 0.83 µm
+wider than unbutted (ic/framework_tests' golden of them). Those of
+twice the load's fingers and twice its length draw neither way: the
+load is then the core's widest row, its rails end at its ends, and the
+picture's landings on the well's rail, which stand beyond the load's
+ends, find no room. Unbutted the picture refuses them; butted, the
+load's taps set the rails' width, and the solver finds the right-hand
+landing 0.565 µm past the rail's end. The tail's row, M5, stands beside
+the input pair's, PMOS beside PMOS, which a butted row may not, and the
+second stage's source rows, M7, butted, made the cell 1.5 % larger
+(2234 against 2202 µm²), which the block declines (BUILD.bazel). sky130A
+answers LU.8 unchecked.
+
 ## Matching
 
 The measurements in this section are from the original SKY130 sizing.

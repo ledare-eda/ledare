@@ -2,6 +2,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ic/blocks:butted_taps.bzl", "unbutted")
 load("//ic/blocks:hot_carriers.bzl", "with_least_lengths")
 load("//ic/blocks:voltages.bzl", "excursions")
 load("//ic/blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
@@ -470,6 +471,14 @@ _HOT_CARRIER_REASONS = {"sky130A": {
     for item in items
 }}
 
+# The devices at its rows' outer ends whose sources are on their bodies,
+# which the butted taps' check finds on gf180mcuD (GF180MCU's LU.8), and
+# why the block doesn't butt them there (ic/blocks/butted_taps.bzl).
+_UNBUTTED = {
+    "M7": {"why": "its NMOS latch's row, M7 and M8 at its outer ends, butted, costs the cell no area, but leaves M5 and M6, the switches between them in that row, a finger each at a diffusion's end, which their matched group's dummies rule refuses, and turns the authored construction's routes, which at latch_p fingers*2 then take no axis-side feedback (proposals/pdk_rules.md, G3)"},
+    "M8": {"why": "its NMOS latch's row, M7 and M8 at its outer ends, butted, costs the cell no area, but leaves M5 and M6, the switches between them in that row, a finger each at a diffusion's end, which their matched group's dummies rule refuses, and turns the authored construction's routes, which at latch_p fingers*2 then take no axis-side feedback (proposals/pdk_rules.md, G3)"},
+}
+
 ledare_block(
     name = "double_tail",
     srcs = [
@@ -478,17 +487,20 @@ ledare_block(
         "double_tail_spec.py",
     ],
     generator = "double_tail:double_tail",
-    guideline_declines = with_least_lengths(
-        {
-            pdk: _ORIGINAL_GUIDELINES_DOUBLE_TAIL.get(pdk, {}) | _SINGLE_CUT_DECLINES["double_tail"].get(pdk, {})
-            for pdk in [
-                "gf180mcuD",
-                "sky130A",
-            ]
-            if pdk in _ORIGINAL_GUIDELINES_DOUBLE_TAIL or pdk in _SINGLE_CUT_DECLINES["double_tail"]
-        },
-        _HOT_CARRIERS,
-        _HOT_CARRIER_REASONS,
+    guideline_declines = unbutted(
+        with_least_lengths(
+            {
+                pdk: _ORIGINAL_GUIDELINES_DOUBLE_TAIL.get(pdk, {}) | _SINGLE_CUT_DECLINES["double_tail"].get(pdk, {})
+                for pdk in [
+                    "gf180mcuD",
+                    "sky130A",
+                ]
+                if pdk in _ORIGINAL_GUIDELINES_DOUBLE_TAIL or pdk in _SINGLE_CUT_DECLINES["double_tail"]
+            },
+            _HOT_CARRIERS,
+            _HOT_CARRIER_REASONS,
+        ),
+        _UNBUTTED,
     ),
     known_violations = {
         pdk: {
@@ -671,17 +683,20 @@ _ORIGINAL_GUIDELINES_DOUBLE_TAIL_AUTHORED = {
 ledare_variant(
     name = "double_tail_authored",
     block = ":double_tail",
-    guideline_declines = with_least_lengths(
-        {
-            pdk: _ORIGINAL_GUIDELINES_DOUBLE_TAIL_AUTHORED.get(pdk, {}) | _SINGLE_CUT_DECLINES["double_tail_authored"].get(pdk, {})
-            for pdk in [
-                "gf180mcuD",
-                "sky130A",
-            ]
-            if pdk in _ORIGINAL_GUIDELINES_DOUBLE_TAIL_AUTHORED or pdk in _SINGLE_CUT_DECLINES["double_tail_authored"]
-        },
-        _HOT_CARRIERS,
-        _HOT_CARRIER_REASONS,
+    guideline_declines = unbutted(
+        with_least_lengths(
+            {
+                pdk: _ORIGINAL_GUIDELINES_DOUBLE_TAIL_AUTHORED.get(pdk, {}) | _SINGLE_CUT_DECLINES["double_tail_authored"].get(pdk, {})
+                for pdk in [
+                    "gf180mcuD",
+                    "sky130A",
+                ]
+                if pdk in _ORIGINAL_GUIDELINES_DOUBLE_TAIL_AUTHORED or pdk in _SINGLE_CUT_DECLINES["double_tail_authored"]
+            },
+            _HOT_CARRIERS,
+            _HOT_CARRIER_REASONS,
+        ),
+        _UNBUTTED,
     ),
     known_violations = {
         pdk: {

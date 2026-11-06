@@ -818,6 +818,19 @@ layout {
     poly_contact_to_diff_nm: 170
     # NP.12, PP.12.
     implant_gate_poly_nm: 320
+    # Butted COMP: DF.3b, NCOMP to PCOMP 0 for butted COMP, the implants
+    # meeting at the butting edge (NP.3d, PP.3d, NP.3e, PP.3e).
+    butted {
+      # NP.4a, PP.4a: an implant at a butting edge parallel to the other
+      # channel's gate 0.32 from it.
+      gate_space_nm: 320
+      # CO.5a, CO.5b: an implant's overlap of a contact on butted COMP.
+      contact_space_nm: 100
+      # NP.6, PP.6: an implant's overlap of COMP butted to the other COMP.
+      tap_length_nm: 220
+      # DF.11.
+      edge_length_nm: 300
+    }
   }
   metals: [ "m1", "m2", "m3", "m4", "m5" ]
   # NDMY over every MIM's bottom plate and the areas that a block states

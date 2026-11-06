@@ -333,12 +333,16 @@ rules {
   source: "55_Latch-up_152.csv:23:LU.8"
   words: "\"Butted substrate contact to source is always the best for latch-up immunity wherever possible\" (guideline, 14.3.1)"
   parts {
-    intent { answer: "G3" later_steps: "G3" }
-    technique {
-      answer: "G3: tap rows aren\'t butted to sources"
-      later_steps: "G3"
+    intent {
+      answer: "Has: the rows that a block states butted, `row(..., butted=True)`, and the devices whose butted taps it declines, with why (`guideline_declines`)"
     }
-    check { answer: "G3" later_steps: "G3" }
+    technique {
+      answer: "Has: a tap of the other implant butted against each outer end of a row\'s diffusion that is a source on its bulk, `row(..., butted=True)` (decisions/rows.md)"
+    }
+    check {
+      answer: "Has: `butted_taps`, each of a block\'s devices at a row\'s outer end, its source on its body, where the rows can butt a tap, against a tap butted there; `Layout.finish`, the rows\' butted taps against their statements"
+      refs { check: "butted_taps" }
+    }
     outcome { answer: "No: latch-up, as the legend\'s" }
   }
   source_quote: "Butted substrate contact to source is always the best for latch-up immunity wherever possible"
@@ -2126,9 +2130,17 @@ rules {
   source: "ic/ledare/docs/proposals/pdk_rules.md:1075"
   words: "\"Use butted source and substrate contacts as much as possible\", else the least distance between source and tap"
   parts {
-    intent { answer: "G3" later_steps: "G3" }
-    technique { answer: "G3" later_steps: "G3" }
-    check { answer: "G3" later_steps: "G3" }
+    intent {
+      answer: "Has: the rows that a block states butted, `row(..., butted=True)`, and the devices whose butted taps it declines, with why (`guideline_declines`)"
+    }
+    technique {
+      answer: "Has: a tap of the other implant butted against each outer end of a row\'s diffusion that is a source on its bulk, `row(..., butted=True)` (decisions/rows.md)"
+    }
+    check {
+      answer: "Has in part: `butted_taps`, each of a block\'s devices at a row\'s outer end, its source on its body, where the rows can butt a tap, against a tap butted there; `Layout.finish`, the rows\' butted taps against their statements. The rest, a source off its body as near its tap as it can be: No, as the guideline states no figure, and the tap distance holds how far it is at most (`tap_distance`)"
+      refs { check: "butted_taps" }
+      refs { check: "tap_distance" }
+    }
     outcome { answer: "No: latch-up, as the legend\'s" }
   }
   source_quote: "\"Use butted source and substrate contacts as much as possible\", else the least distance between source and tap"
@@ -6423,7 +6435,7 @@ rules {
   ledger_case {
     key: "55_Latch-up_152.csv:23:LU.8"
     name: "unchecked_geometry"
-    not_yet: "G3"
+    has_check: "butted_taps"
   }
 }
 rules {
@@ -10676,7 +10688,7 @@ rules {
   ledger_case {
     key: "70_not_coded_rules_187.csv:32:LU.8"
     name: "unchecked_geometry"
-    not_yet: "G3"
+    has_check: "butted_taps"
   }
 }
 rules {
@@ -12151,7 +12163,7 @@ rules {
   ledger_case {
     key: "drm_14_3_4.rst:10:prose"
     name: "unchecked_geometry"
-    not_yet: "G3"
+    has_check: "butted_taps"
   }
 }
 rules {
@@ -13608,12 +13620,16 @@ rules {
   source: "70_not_coded_rules_187.csv:32:LU.8"
   words: "- Guideline and not codeable"
   parts {
-    intent { answer: "G3" later_steps: "G3" }
-    technique {
-      answer: "G3: tap rows aren\'t butted to sources"
-      later_steps: "G3"
+    intent {
+      answer: "Has: the rows that a block states butted, `row(..., butted=True)`, and the devices whose butted taps it declines, with why (`guideline_declines`)"
     }
-    check { answer: "G3" later_steps: "G3" }
+    technique {
+      answer: "Has: a tap of the other implant butted against each outer end of a row\'s diffusion that is a source on its bulk, `row(..., butted=True)` (decisions/rows.md)"
+    }
+    check {
+      answer: "Has: `butted_taps`, each of a block\'s devices at a row\'s outer end, its source on its body, where the rows can butt a tap, against a tap butted there; `Layout.finish`, the rows\' butted taps against their statements"
+      refs { check: "butted_taps" }
+    }
     outcome { answer: "No: latch-up, as the legend\'s" }
   }
   source_quote: "- Guideline and not codeable"
@@ -14954,9 +14970,17 @@ rules {
   source: "drm_14_3_4.rst:10:prose"
   words: "3. Use butted source and substrate contacts as much as possible. If because of required body bias reason they cannot be butted then keep minimum distance between source active region and the substrate-tap active regions."
   parts {
-    intent { answer: "G3" later_steps: "G3" }
-    technique { answer: "G3" later_steps: "G3" }
-    check { answer: "G3" later_steps: "G3" }
+    intent {
+      answer: "Has: the rows that a block states butted, `row(..., butted=True)`, and the devices whose butted taps it declines, with why (`guideline_declines`)"
+    }
+    technique {
+      answer: "Has: a tap of the other implant butted against each outer end of a row\'s diffusion that is a source on its bulk, `row(..., butted=True)` (decisions/rows.md)"
+    }
+    check {
+      answer: "Has in part: `butted_taps`, each of a block\'s devices at a row\'s outer end, its source on its body, where the rows can butt a tap, against a tap butted there; `Layout.finish`, the rows\' butted taps against their statements. The rest, a source off its body as near its tap as it can be: No, as the guideline states no figure, and the tap distance holds how far it is at most (`tap_distance`)"
+      refs { check: "butted_taps" }
+      refs { check: "tap_distance" }
+    }
     outcome { answer: "No: latch-up, as the legend\'s" }
   }
   source_quote: "3. Use butted source and substrate contacts as much as possible. If because of required body bias reason they cannot be butted then keep minimum distance between source active region and the substrate-tap active regions."

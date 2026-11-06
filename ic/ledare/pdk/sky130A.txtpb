@@ -578,6 +578,17 @@ layout {
     poly_contact_to_diff_nm: 235
     # licon.9: spacing, no overlap, between poly_licon outside RPM and PSDM.
     poly_contact_to_pplus_nm: 110
+    # Butted diff and tap: difftap.3 and difftap.6, abutting diff and tap
+    # that don't extend beyond their abutting edge, and nsd/psd.6, the
+    # implants enclosing the butting edge by 0.
+    butted {
+      # poly.6: poly on diff to abutting tap, the least source.
+      gate_space_nm: 300
+      # licon.5b: a tap's licon to its diff-abutting edge.
+      contact_space_nm: 60
+      # difftap.4: a tap bound by one diffusion.
+      tap_length_nm: 290
+    }
   }
   metals: [ "m1", "m2", "m3", "m4", "m5" ]
 

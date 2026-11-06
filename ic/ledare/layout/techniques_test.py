@@ -30,6 +30,7 @@ from ic.ledare.layout.layout import (
 from ic.ledare.layout.routing.pictures import dummy_switch_cases
 from ic.ledare.layout.rows import testing
 from ic.ledare.layout.rows.declarations import CellRow, Taps, Transistors
+from ic.ledare.layout.rows.native import place as native_rows_place
 from ic.ledare.layout.signoff.tap_distance_testing import fixture_pdk
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk.pdk import Pdk
@@ -717,6 +718,254 @@ class MarksTest(unittest.TestCase):
             LayoutError, 'between MD1 and M1, where no "~" marks it'
         ):
             layout.finish()
+
+
+def _butted_block(pdk: Pdk) -> Block:
+    """NMOS devices of two fingers 1 um wide: MS, from y to vss, its
+    sources on its body, and MD, from vss to z with its source on s, which
+    no tap may butt; and a mirrored pair, MA and MB, of one finger each,
+    their sources on vss."""
+    core = pdk.device_class("core")
+    netlist = Netlist()
+    two = core.nmos(w=2000, l=core.min_length_nm, fingers=2)
+    one = core.nmos(w=1000, l=core.min_length_nm)
+    netlist.add("MS", two, d="y", g="g", s="vss", b="vss")
+    netlist.add("MD", two, d="z", g="h", s="s", b="vss")
+    netlist.add("MA", one, d="a", g="ga", s="vss", b="vss")
+    netlist.add("MB", one, d="b", g="gb", s="vss", b="vss")
+    netlist.add_intents(Symmetric(("MA", "MB")), ParasiticSymmetry())
+    nets = ("y", "g", "z", "h", "s", "a", "ga", "b", "gb")
+    return netlist.build("butted", [*(inout(n) for n in nets), ground("vss")])
+
+
+def _butted_devices(pdk: Pdk) -> dict[str, circuit_pb2.Mosfet]:
+    return {
+        d.name: d.mosfet
+        for d in _butted_block(pdk).module.netlist.devices
+        if d.WhichOneof("kind") == "mosfet"
+    }
+
+
+def _inside_rect(inner: Rect, outer: Rect) -> bool:
+    return (
+        outer.x0 <= inner.x0
+        and inner.x1 <= outer.x1
+        and outer.y0 <= inner.y0
+        and inner.y1 <= outer.y1
+    )
+
+
+class ButtedTest(unittest.TestCase):
+    """A butted row's outer ends, its sources on its bulk, butt taps of the
+    other implant, turned up or down and mirrored; a row that doesn't state
+    it draws none, as before; and the check finds a stated end left
+    unbutted and a tap butting a region on another net."""
+
+    @staticmethod
+    def _placed(pdk: str, butted: bool, up: bool = True) -> NativeRows:
+        tech = testing.tech(pdk)
+        rows = (
+            tap("vss", name="top"),
+            row("MS", name="single", sd="up" if up else "down", butted=butted),
+            tap("vss", name="middle"),
+            row("MA | MB", name="pair", sd="down" if up else "up", butted=butted),
+            tap("vss", name="bottom"),
+        )
+        devices = _butted_devices(tech.pdk)
+        return native_rows_place(tech, rows, devices)
+
+    def test_each_outer_end_is_butted_on_the_bulk(self) -> None:
+        for name in testing.PDKS:
+            for up in (True, False):
+                with self.subTest(name, up=up):
+                    placed = self._placed(name, True, up)
+                    devices = _butted_devices(testing.tech(name).pdk)
+                    cells = _cells(placed)
+                    self.assertEqual(
+                        techniques.unbutted(placed.shapes, placed.bbox, cells, devices),
+                        [],
+                    )
+                    taps = [
+                        s
+                        for s in placed.shapes
+                        if s.layer == "tap"
+                        and s.rect.height < 2000
+                        and not any(
+                            r.rail is not None and r.active.contains(s.rect)
+                            for r in placed.rows
+                        )
+                    ]
+                    # Two butted taps a row, at its outer ends, on vss, each
+                    # as tall as the row's diffusion and abutting it.
+                    self.assertEqual(len(taps), 4)
+                    self.assertEqual({t.net for t in taps}, {"vss"})
+                    for r in placed.rows:
+                        if isinstance(r.declaration, Transistors):
+                            mine = [t.rect for t in taps if r.active.y0 == t.rect.y0]
+                            self.assertEqual(len(mine), 2)
+                            self.assertEqual(
+                                sorted((m.x1, m.x0) for m in mine)[0][0], r.active.x0
+                            )
+                            self.assertEqual(max(m.x0 for m in mine), r.active.x1)
+                            for m in mine:
+                                self.assertEqual(
+                                    (m.y0, m.y1), (r.active.y0, r.active.y1)
+                                )
+                    # The mirrored row's taps are mirror images.
+                    pair = placed.rows[3]
+                    xs = sorted(
+                        (t.rect.x0, t.rect.x1)
+                        for t in taps
+                        if t.rect.y0 == pair.active.y0
+                    )
+                    self.assertEqual(xs[0], (-xs[1][1], -xs[1][0]))
+
+    def test_the_default_draws_no_butted_tap(self) -> None:
+        """butted=False draws what rows drew before it, no tap but the tap
+        rows'; and the same rows stated butted draw more."""
+        for name in testing.PDKS:
+            with self.subTest(name):
+                plain = self._placed(name, False)
+                rails = [r.active for r in plain.rows if r.rail is not None]
+                for s in plain.shapes:
+                    if s.layer == "tap":
+                        self.assertTrue(any(a.contains(s.rect) for a in rails), s)
+                self.assertNotEqual(plain.shapes, self._placed(name, True).shapes)
+
+    def test_a_source_off_its_body_is_refused(self) -> None:
+        """MD's end regions are on s and z, not its bulk vss: refused."""
+        for name in testing.PDKS:
+            with self.subTest(name):
+                tech = testing.tech(name)
+                devices = _butted_devices(tech.pdk)
+                with self.assertRaisesRegex(
+                    Exception, "a butted tap butts a source on its body's net, vss, at"
+                ):
+                    native_rows_place(
+                        tech,
+                        (
+                            row("MD", name="off", sd="up", butted=True),
+                            tap("vss", name="ground"),
+                        ),
+                        devices,
+                    )
+
+    def test_a_neighbour_of_its_implant_is_refused(self) -> None:
+        tech = testing.tech("gf180mcuD")
+        devices = _butted_devices(tech.pdk)
+        with self.assertRaisesRegex(Exception, "a butted row's neighbours are rows"):
+            native_rows_place(
+                tech,
+                (
+                    row("MS", name="a", sd="up", butted=True),
+                    row("MA | MB", name="b", sd="down"),
+                    tap("vss", name="ground"),
+                ),
+                devices,
+            )
+
+    def test_two_butted_rows_side_by_side_are_refused(self) -> None:
+        """An NMOS and a PMOS row, of implants of their own, each butted:
+        each one's taps' implant would meet the other's beside them."""
+        tech = testing.tech("sky130A")
+        core = tech.pdk.device_class("core")
+        netlist = Netlist()
+        netlist.add(
+            "MP",
+            core.pmos(w=1000, l=core.min_length_nm),
+            d="y",
+            g="a",
+            s="vdd",
+            b="vdd",
+        )
+        netlist.add(
+            "MN",
+            core.nmos(w=1000, l=core.min_length_nm),
+            d="y",
+            g="a",
+            s="vss",
+            b="vss",
+        )
+        block = netlist.build(
+            "pair", [inout("a"), inout("y"), supply("vdd"), ground("vss")]
+        )
+        devices = {d.name: d.mosfet for d in block.module.netlist.devices}
+        rows = (
+            tap("vdd", name="vdd"),
+            row("MP", name="pmos", sd="up", butted=True),
+            row("MN", name="nmos", sd="down", butted=True),
+            tap("vss", name="vss"),
+        )
+        with self.assertRaisesRegex(Exception, "and so is rows"):
+            native_rows_place(tech, rows, devices)
+        native_rows_place(
+            tech,
+            (*rows[:2], dataclasses.replace(rows[2], butted=False), rows[3]),
+            devices,
+        )
+
+    def test_the_check_finds_a_stated_end_unbutted(self) -> None:
+        """The butted rows' shapes without their butted taps, against their
+        declarations; and the rows' declarations without `butted`, against
+        the shapes with them; and a butted tap moved to another net."""
+        name = "gf180mcuD"
+        placed = self._placed(name, True)
+        devices = _butted_devices(testing.tech(name).pdk)
+        cells = _cells(placed)
+        rails = [r.active for r in placed.rows if r.rail is not None]
+        butted = [
+            s
+            for s in placed.shapes
+            if s.layer == "tap" and not any(a.contains(s.rect) for a in rails)
+        ]
+        without = [s for s in placed.shapes if s not in butted]
+        found = techniques.unbutted(without, placed.bbox, cells, devices)
+        self.assertEqual(len(found), 4, found)
+        self.assertTrue(all("no tap butts its source" in f for f in found), found)
+        unstated = [
+            dataclasses.replace(c, butted=False) if isinstance(c, Transistors) else c
+            for c in cells
+        ]
+        found = techniques.unbutted(placed.shapes, placed.bbox, unstated, devices)
+        self.assertEqual(len(found), 2, found)
+        self.assertTrue(all("doesn't state butted" in f for f in found), found)
+        # A butted tap moved from outside the left end region's outer edge to
+        # its inner edge, the outer one left without one.
+        row_ = next(r for r in placed.rows if isinstance(r.declaration, Transistors))
+        left = min(
+            (
+                s
+                for s in placed.shapes
+                if s.layer == "diff" and s.net and _inside_rect(s.rect, row_.active)
+            ),
+            key=lambda s: s.rect.x0,
+        )
+        tap_ = next(
+            t for t in butted if t.rect.x1 == left.rect.x0 and t.rect.y0 == left.rect.y0
+        )
+        inward = [
+            Shape(
+                "tap",
+                Rect(
+                    left.rect.x1,
+                    tap_.rect.y0,
+                    left.rect.x1 + tap_.rect.width,
+                    tap_.rect.y1,
+                ),
+                tap_.net,
+            )
+            if s is tap_
+            else s
+            for s in placed.shapes
+        ]
+        found = techniques.unbutted(inward, placed.bbox, cells, devices)
+        self.assertTrue(any("at its left end, no tap butts" in f for f in found), found)
+        self.assertTrue(any("where the rows butt none" in f for f in found), found)
+        moved = [
+            Shape(s.layer, s.rect, "s") if s is butted[0] else s for s in placed.shapes
+        ]
+        found = techniques.unbutted(moved, placed.bbox, cells, devices)
+        self.assertTrue(any("a tap on s butts" in f for f in found), found)
 
 
 class ColumnsTest(unittest.TestCase):

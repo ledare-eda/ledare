@@ -15,7 +15,11 @@ transistors, and a well's taps in a well with a PMOS row; a row's
 transistors on one bulk net, a well's rows on one (with its taps), and
 the rows outside wells on one, the substrate's; a tap row of each
 transistor row's bulk that reaches it, outside wells for NMOS and in its
-well for PMOS.
+well for PMOS; and a butted row (`Transistors.butted`) next to no row of
+its implant, of transistors or taps, nor to another butted row, so that
+its implant is a run of its own, which the butted taps' implant can meet
+at its butting edges and beside them, where the neighbours' implant is
+whole (`stacking`).
 
 Native placement's passive rows, of resistors or of a capacitor, which
 aren't among the rows here, are outside wells, as NMOS rows are, and so
@@ -402,7 +406,56 @@ def _taps(
         bulks.append(first)
     if problems:
         return problems
-    return _bodies(rows, bulks, wells, breaks) or _reach(rows, bulks, wells, breaks)
+    return (
+        _bodies(rows, bulks, wells, breaks)
+        or _reach(rows, bulks, wells, breaks)
+        or _butted(rows, kinds, breaks)
+    )
+
+
+def _butted(
+    rows: Sequence[CellRow], kinds: Sequence[str], breaks: Collection[int]
+) -> list[Problem]:
+    """A butted row next to a row of its implant, of transistors or taps,
+    or to another butted row, above or below it with no passive row between
+    them (`breaks`): its butted taps' implant, the other, stands beside its
+    diffusion across the band of its own implant, which would be a
+    neighbour's too, or would meet the neighbour's butted taps' implant,
+    its own, beside them in pieces narrower than an implant."""
+    implant = {"nmos": "n+", "ntap": "n+", "pmos": "p+", "ptap": "p+"}
+    problems: list[Problem] = []
+    for k, row in enumerate(rows):
+        if not isinstance(row, Transistors) or not row.butted:
+            continue
+        near = [j for j in (k - 1, k + 1) if 0 <= j < len(rows)]
+        near = [j for j in near if max(j, k) not in breaks]
+        same = [j for j in near if implant[kinds[j]] == implant[kinds[k]]]
+        butted = [
+            j
+            for j in near
+            if isinstance(rows[j], Transistors) and getattr(rows[j], "butted", False)
+        ]
+        if butted and not same:
+            problems.append(
+                Problem(
+                    f"rows[{k}]",
+                    f"the row is butted, and so is rows[{butted[0]}] next to it, "
+                    "whose taps' implant would meet its own beside its taps",
+                    "put a tap row between two butted rows, or butt one of them",
+                )
+            )
+        if same:
+            problems.append(
+                Problem(
+                    f"rows[{k}]",
+                    f"the row is butted, and rows[{same[0]}] next to it is a "
+                    f"{kinds[same[0]]} row, of its {implant[kinds[k]]} implant",
+                    "a butted row's neighbours are rows of the other implant, as "
+                    "its taps' are, or a passive row: put a tap row of its bulk "
+                    "or a row of the other polarity between them",
+                )
+            )
+    return problems
 
 
 def _kind(

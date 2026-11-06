@@ -289,12 +289,78 @@ space, 0.28 um (the decks still found the case's head among the tap's
 contacts); the least clearance that the decks don't group, 0.325 um, as a
 figure of Ledare's or of the descriptor (the deck's 0.32 um is a selector
 of its coding, not the PDK's rule; a field of pdk.proto would rerun every
-action that loads its Python, every block's simulations among them, where
-the pitch is the descriptor's already, for 0.175 um beside a tap that no
-block draws on gf180mcuD); the pitch beside every tap of more than one row
-(a short tap's neighbours stood 0.25 um further away for nothing); a tap's
-rows of contacts in its picture's line (the line is the rail, and nothing
-that the routing reads changes).
+action that loads its Python, every block's layouts, plans and checks,
+where the pitch is the descriptor's already, for 0.175 um beside a tap
+that no block draws on gf180mcuD); the pitch beside every tap of more than
+one row (a short tap's neighbours stood 0.25 um further away for nothing);
+a tap's rows of contacts in its picture's line (the line is the rail, and
+nothing that the routing reads changes).
+
+**A row states its butted taps, `row(..., butted=True)`: a tap of the
+other implant, on its bulk, butted against each outer end of its diffusion
+that is a source on the bulk, by the descriptor's butting figures, the row
+next to no row of its implant nor another butted row; `Layout.finish`
+holds the drawn taps to the statements (G3 of proposals/pdk_rules.md).**
+GF180MCU's LU.8 and 14.3.4 item 3 ask for a source's substrate contact
+butted to it wherever possible, guidelines that the sign-off check holds
+(verification.md, "A source on its body at a diffusion's end is held to a
+tap butted there, ..."). The technique is a statement of the row's, as its
+dummies are, which the layout's author or a search chooses: a tap can butt
+a source only at an end of a run of diffusion, since a source between
+gates has a gate on each side, and the rows butt the row's outer ends,
+those that its regions on the bulk reach, a mirrored row's two, never the
+axis. `mos.mos_row` draws the tap as tall as the end region, which the
+descriptor's `MosRules.butted` sizes: the region from the end gate to the
+butting edge at least `gate_space_nm` (GF180MCU's NP.4a and PP.4a, 0.32
+um; SKY130's poly.6, 0.30 um), the tap at least `tap_length_nm` (NP.6,
+PP.6; difftap.4), each column of contacts at least `contact_space_nm` from
+the edge (CO.5a, CO.5b; licon.5b) and the two columns as far apart as the
+contacts' and the strap cuts' spaces need, their straps joined; every
+contact on a run of diffusion that a tap butts within it by
+`contact_space_nm` on every side, as GF180MCU's deck holds CO.5a and CO.5b
+of every contact on COMP that touches the other implant's
+(`mos.butted_dimensions`), the row's runs that no tap butts as they were,
+so that a narrow device apart from the butted runs, behind a `/`, keeps
+its least width; and the butting edge at least `edge_length_nm` (DF.11). A
+PDK whose descriptor gives no `butted` has the rows refuse them. A row
+none of whose outer ends is on its bulk is refused, naming the ends' nets,
+and planning turns a butted row to end on its bulk at as many outer ends
+as it can before sharing diffusion as often as it can. A butted row's
+implant is a band of its own, as no neighbour shares its implant
+(`checking._butted`): `stacking._implants` stops it at the butting edges,
+and runs the taps' implant from each to the rows' edge across the band,
+where it meets the neighbours' band, theirs too, cut around gate contacts
+where the PDK keeps p+ off them (SKY130's licon.9). Two butted rows side
+by side, of the two implants, put each one's taps' implant beside the
+other's, in pieces that both PDKs' decks found too narrow (NP.1, NP.2,
+PP.1, PP.2; nsdm.1, nsdm.2) on the inverter; a tap row between them leaves
+each band whole. The rows report the taps (`mos.Row.butts`) apart from
+their diffusion, and the wells, the implants and the tap rows span them
+(`mos.Row.extent`). `techniques.unbutted` holds the drawn cell to the
+statements in `Layout.finish`, as `undummied` holds the dummies: a tap at
+each outer end on the bulk of a row stated butted, none touching a row
+that isn't, and none touching a region on another net, which a butted tap
+on a source off its body would be, each tap outside its end region's outer
+edge, none on an inner one. A row that doesn't state it draws what it drew
+before: no golden moved. rows_check_test's butted cases pass both PDKs'
+DRC, turned both ways, mirrored, with dummies, at the narrowest fingers,
+at one end alone, and beside a row of the other implant, and dummy_cases'
+butted row passes DRC and LVS on both.
+*Rejected:* a butted tap between the sources of a row (a source between
+gates has a gate on each side; splitting it would move every finger after
+it); a statement of devices in the schematic (the circuit is the same
+butted or not, and a technique of the layout is the row's, as its dummies
+are); butted taps that placement chooses wherever a source is on its body
+(it would change every block's layout, for a guideline that no result of a
+spec reads, which G3 measured: the current mirror's row butted at both
+ends 8.7 % larger on gf180mcuD and 9.3 % on sky130A, its results after
+layout within 0.06 %); the figure on every contact of a butted row, as it
+first was (it refused a narrow device between `/` marks whose own run no
+tap butts, which the deck doesn't hold); a butted row beside rows of its
+implant, its implant cut around its taps (the run's band would cover a
+neighbour's diffusion beside the taps, or leave slivers narrower than an
+implant); the neighbours' contacts kept out of the tap's array as G17's
+are (a butted tap is one column of contacts, no array).
 
 **A gate's head holds two cuts at least, a second row of contacts below
 the first where its gates' span holds one, its straps' pads reaching down
@@ -752,11 +818,11 @@ parent's LVS needs its children's dummies).
 
 **A matrix of rows is checked with each PDK's signoff DRC, unrouted, and
 dummies with LVS on rows of their own.** `rows_check_test_<pdk>` places
-45 cases as `place_rows` does, over the range of devices that blocks use
+52 cases as `place_rows` does, over the range of devices that blocks use
 (finger counts, widths and lengths from the least up, multipliers split
 across rows, mirrored and interdigitated rows, both polarities with
-their taps, taps of two to four rows of contacts, dummies), turned up and
-down. Unrouted, a case can pass
+their taps, taps of two to four rows of contacts, butted taps, dummies),
+turned up and down. Unrouted, a case can pass
 neither LVS nor `finish`'s connectivity check, so it gets the PDK's DRC
 decks but for `m1`'s least area (SKY130's met1.6, GF180MCU's M1.3),
 which only routing meets, the test checking instead that every smaller

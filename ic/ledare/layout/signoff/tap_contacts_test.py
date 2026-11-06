@@ -257,7 +257,7 @@ class ReportTest(unittest.TestCase):
         found = main.measure(cell.library(GF180.name), package, GF180)
         self.assertEqual(
             [e.hazard for e in found.errors],
-            ["tap_distance", "tap_contacts", "matched_cuts"],
+            ["tap_distance", "tap_contacts", "butted_taps", "matched_cuts"],
         )
         # The contact coverage, which reads no fingers, ran, against Ledare's
         # estimate, and the MOS capacitors', whose check reads the circuit,
@@ -282,6 +282,9 @@ class SignoffTestTest(unittest.TestCase):
         answers = signoff_pb2.Signoff()
         answers.CopyFrom(signoff_lib.load(GF180))
         answers.tap_contacts.CopyFrom(_answer(0.99))
+        # The inverter's sources, at its rows' ends, are no butted taps': a
+        # hazard of their own, not this test's.
+        answers.butted_taps.unchecked.reason = "a test's"
         found = main.measure(cell.library(GF180.name), block.package, GF180, answers)
         self.ratios = {
             f.item: f.ratio for f in found.findings if f.hazard == "tap_contacts"

@@ -1,6 +1,7 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ic/blocks:butted_taps.bzl", "unbutted")
 load("//ic/ledare:ledare.bzl", "ledare_block", "ledare_variant", "picture_explain")
 load("//ic/ledare:parallel.bzl", "parallel_py_test")
 
@@ -205,6 +206,15 @@ _OTA_FAST_GF180_GUIDELINES = {"matching": {
 # off both (README.md, "Matching").
 _PAIR_DUMMIES = _ROWS_DUMMIES + ": with a dummy at each end of every row the pair's quad would meet this rule, but its rows end on the tail, so the dummies' gates, on vss, would need routing that the picture doesn't draw; a parameter and a sweep after layout would have to show that worth its area"
 
+# The devices at its rows' outer ends whose sources are on their bodies,
+# which the butted taps' check finds on gf180mcuD (GF180MCU's LU.8), and
+# why the block doesn't butt them there (ic/blocks/butted_taps.bzl).
+_UNBUTTED = {
+    "M3": {"why": "its load's row, M3 and M4 at its outer ends, butted, costs the cell nothing at its sizes, but at one more finger a place butting turns the load's groups so that its picture's x.g label meets two gate contacts, and the picture stops drawing there (the size variants' golden, ic/framework_tests; proposals/pdk_rules.md, G3)"},
+    "M4": {"why": "its load's row, M3 and M4 at its outer ends, butted, costs the cell nothing at its sizes, but at one more finger a place butting turns the load's groups so that its picture's x.g label meets two gate contacts, and the picture stops drawing there (the size variants' golden, ic/framework_tests; proposals/pdk_rules.md, G3)"},
+    "M5": {"why": "its bias row stands beside the pair's, NMOS beside NMOS, and a butted row stands beside no row of its implant, whose band the taps' implant would cut (proposals/pdk_rules.md, G3)"},
+}
+
 ledare_block(
     name = "ota",
     srcs = [
@@ -213,7 +223,10 @@ ledare_block(
         "ota_spec.py",
     ],
     generator = "ota:ota",
-    guideline_declines = _SINGLE_CUT_DECLINES["ota"],
+    guideline_declines = unbutted(
+        _SINGLE_CUT_DECLINES["ota"],
+        _UNBUTTED,
+    ),
     # See README.md, "Matching".
     known_violations = {
         "gf180mcuD": _OTA_MISMATCHES,
@@ -240,14 +253,17 @@ _ORIGINAL_GUIDELINES_OTA_FAST = {"gf180mcuD": _OTA_FAST_GF180_GUIDELINES}
 ledare_variant(
     name = "ota_fast",
     block = ":ota",
-    guideline_declines = {
-        pdk: _ORIGINAL_GUIDELINES_OTA_FAST.get(pdk, {}) | _SINGLE_CUT_DECLINES["ota_fast"].get(pdk, {})
-        for pdk in [
-            "gf180mcuD",
-            "sky130A",
-        ]
-        if pdk in _ORIGINAL_GUIDELINES_OTA_FAST or pdk in _SINGLE_CUT_DECLINES["ota_fast"]
-    },
+    guideline_declines = unbutted(
+        {
+            pdk: _ORIGINAL_GUIDELINES_OTA_FAST.get(pdk, {}) | _SINGLE_CUT_DECLINES["ota_fast"].get(pdk, {})
+            for pdk in [
+                "gf180mcuD",
+                "sky130A",
+            ]
+            if pdk in _ORIGINAL_GUIDELINES_OTA_FAST or pdk in _SINGLE_CUT_DECLINES["ota_fast"]
+        },
+        _UNBUTTED,
+    ),
     # See README.md, "Matching".
     known_violations = {
         "gf180mcuD": _OTA_FAST_MISMATCHES,
@@ -269,6 +285,15 @@ _LOW_OFFSET_PARAMETERS_FILES = {
     "sky130A": "parameters/ota_low_offset/sky130A.txtpb",
 }
 
+# The devices at its rows' outer ends whose sources are on their bodies,
+# which the butted taps' check finds on gf180mcuD (GF180MCU's LU.8), and
+# why the block doesn't butt them there (ic/blocks/butted_taps.bzl).
+_UNBUTTED_LOW_OFFSET = {
+    "M3": {"why": "its loads' rows, load1 and load2, butted, made the cell 7.2 % larger on gf180mcuD, 1101 against 1027 um^2, for a guideline that states no figure; their tap rows hold their tap distance and LU.7 (proposals/pdk_rules.md, G3)"},
+    "M4": {"why": "its loads' rows, load1 and load2, butted, made the cell 7.2 % larger on gf180mcuD, 1101 against 1027 um^2, for a guideline that states no figure; their tap rows hold their tap distance and LU.7 (proposals/pdk_rules.md, G3)"},
+    "M5": {"why": "its bias row stands beside the lower pair's, pair2, NMOS beside NMOS, and a butted row stands beside no row of its implant, whose band the taps' implant would cut (proposals/pdk_rules.md, G3)"},
+}
+
 # The same OTA, sized for a low offset from mismatch: its own spec,
 # parameters, requirements and layout (the input pair and the load as
 # cross-coupled quads), with the base's schematic and bench.
@@ -276,7 +301,10 @@ ledare_block(
     name = "ota_low_offset",
     srcs = ["ota_low_offset_spec.py"],
     generator = "ota:ota",
-    guideline_declines = _SINGLE_CUT_DECLINES["ota_low_offset"],
+    guideline_declines = unbutted(
+        _SINGLE_CUT_DECLINES["ota_low_offset"],
+        _UNBUTTED_LOW_OFFSET,
+    ),
     # See README.md, "Matching".
     known_violations = {
         "gf180mcuD": {

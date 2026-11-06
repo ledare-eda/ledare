@@ -319,6 +319,18 @@ speed_critical_fanout {
     at_most: 10
   }
 }
+# LU.8, a guideline that the deck doesn't code (drm_16): "Butted substrate
+# contact to source is always the best for latch-up immunity wherever
+# possible"; and 14.3.4 item 3, "Use butted source and substrate contacts as
+# much as possible". Ledare's check holds each of a block's devices at an
+# outer end of a row whose source is on its body's net, where the rows can
+# butt a tap (`row(..., butted=True)`), turning it to put its source there,
+# to a tap butted there (ic/ledare/layout/signoff/butted_taps.py).
+butted_taps {
+  source: "GF180MCU design manual, 14.3.1 (LU.8) and 14.3.4 item 3"
+  guideline: true
+  limits { rule: "LU.8" }
+}
 aging {
   unchecked {
     reason: "GF180MCU gives qualitative advice on hot carriers, BTI and TDDB, "

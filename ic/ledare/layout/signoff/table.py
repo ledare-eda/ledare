@@ -2418,6 +2418,7 @@ def lines(
         "matched_cuts": "matching variation and electrical performance",
         "mos_capacitor_area": "manufacturing yield",
         "speed_critical_fanout": "reliability",
+        "butted_taps": "reliability",
     }
     for hazard, answer in catalogue.hazards(answers):
         how = answer.WhichOneof("answer") if answer is not None else None

@@ -12,26 +12,38 @@ load("//ic/ledare/tables:tables.bzl", "rendered_table_test")
 load(":known_failure_test.bzl", "fails_to_build_test", "violations")
 
 # What holds a Ledare action to one CPU (ic/ledare/single_cpu.bzl).
+# The mismatched block's M1 and M2, of one finger, mirror images, their
+# sources on their bodies at their row's outer ends, which no tap butts: a
+# fixture whose subject isn't the butted taps (gf180mcuD's LU.8,
+# ic/ledare/layout/signoff/butted_taps.py).
+_UNBUTTED = {
+    "M1": {"why": "a fixture whose subject isn't the butted taps"},
+    "M2": {"why": "a fixture whose subject isn't the butted taps"},
+}
+
 _SINGLE_CUT_DECLINES = {
     "mismatched": {
-        "gf180mcuD": {"redundant_cuts": {
-            "a: via1": {
-                "at_most": 1,
-                "why": "the lowering finds no room for a second cut at their vias",
+        "gf180mcuD": {
+            "butted_taps": _UNBUTTED,
+            "redundant_cuts": {
+                "a: via1": {
+                    "at_most": 1,
+                    "why": "the lowering finds no room for a second cut at their vias",
+                },
+                "a: via2": {
+                    "at_most": 1,
+                    "why": "the lowering finds no room for a second cut at their vias",
+                },
+                "b: via1": {
+                    "at_most": 1,
+                    "why": "the lowering finds no room for a second cut at their vias",
+                },
+                "b: via2": {
+                    "at_most": 1,
+                    "why": "the lowering finds no room for a second cut at their vias",
+                },
             },
-            "a: via2": {
-                "at_most": 1,
-                "why": "the lowering finds no room for a second cut at their vias",
-            },
-            "b: via1": {
-                "at_most": 1,
-                "why": "the lowering finds no room for a second cut at their vias",
-            },
-            "b: via2": {
-                "at_most": 1,
-                "why": "the lowering finds no room for a second cut at their vias",
-            },
-        }},
+        },
     },
     "mismatched_parent": {
         "gf180mcuD": {"redundant_cuts": {

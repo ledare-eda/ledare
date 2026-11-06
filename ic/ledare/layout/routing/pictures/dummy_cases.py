@@ -8,6 +8,9 @@ so that its dummies are tied where they are, nothing routed to them:
   their drain, their sources at the row's ends, with a dummy at each end:
   on sky130A the dummy stands 390 nm from its end finger, whose head
   reaches 90 nm past its gate, against the row's 280 nm.
+- BUTTED: TWO's NMOS without dummies, a tap of p+ butted against each of
+  its sources at the row's ends (`row(..., butted=True)`), which LVS
+  takes for the substrate's, as the tap row's.
 
 Each row's gates have a via above the row and a column to the top edge,
 its drain's contact a feed below it, between the row and the rail of its
@@ -81,17 +84,24 @@ vss       [─────────•──── vss ───────�
 
 @dataclass(frozen=True)
 class Case:
-    """A block, its row of transistors and the dummies at the row's ends,
-    and its picture."""
+    """A block, its row of transistors, the dummies at the row's ends and
+    whether taps butt them, and its picture."""
 
     block: Callable[[pdk_lib.Pdk], Block]
     names: str
     dummies: int
     picture: str
+    butted: bool = False
 
     def place(self, layout: Layout) -> NativeRows:
         return layout.place_rows(
-            row(self.names, name="row", sd="down", dummies=self.dummies),
+            row(
+                self.names,
+                name="row",
+                sd="down",
+                dummies=self.dummies,
+                butted=self.butted,
+            ),
             tap("vss", name="vss"),
         )
 
@@ -102,4 +112,5 @@ class Case:
 CASES: dict[str, Case] = {
     "two": Case(two, "M1", 2, TWO),
     "one_finger": Case(one_finger, "M2 M3", 1, ONE_FINGER),
+    "butted": Case(two, "M1", 0, TWO, butted=True),
 }

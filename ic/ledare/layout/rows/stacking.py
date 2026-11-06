@@ -217,8 +217,9 @@ def _passive_gap(tech: Tech, a: Stacked, b: Stacked) -> int:
 def _reaching(tech: Tech, row: mos.Row) -> list[Shape]:
     """A row's shapes, with its implant and, in a well, its well as far as
     they reach past its diffusion, as `implants_and_wells` draws them
-    where a passive row ends their runs."""
-    active = row.active
+    where a passive row ends their runs, across its butted taps too, whose
+    implant meets it there."""
+    active = row.extent
     below, above = _implant_reach(tech, row)
     shapes = [
         *row.shapes,
@@ -349,8 +350,8 @@ def implants_and_wells(tech: Tech, placed: Sequence[Stacked]) -> list[Shape]:
     rows = [r for r in placed if isinstance(r, mos.Row)]
     if not rows:
         return []
-    left = min(r.active.x0 for r in rows)
-    right = max(r.active.x1 for r in rows)
+    left = min(r.extent.x0 for r in rows)
+    right = max(r.extent.x1 for r in rows)
     # The runs of rows between passive rows, bottom up.
     segments: list[list[mos.Row]] = [[]]
     for r in placed:
@@ -407,21 +408,55 @@ def _implants(
         spans = [(bottom, top)]
         if layer == "pplus" and tech.rules.mos.poly_contact_to_pplus_nm:
             spans = _pplus_spans(tech, placed, run, bottom, top)
-        shapes.extend(
-            Shape(layer, Rect(left - enclosure, lo, right + enclosure, hi))
-            for lo, hi in spans
-        )
+        x0, x1 = left - enclosure, right + enclosure
+        # A butted row is a run of its own (`checking`): its implant stops at
+        # its butting edges, and its taps' implant, the other, runs from each
+        # to the run's edge across the whole band, which meets its
+        # neighbours', of the taps' implant.
+        butts = [b for i in run for b in placed[i].butts]
+        if butts:
+            other = "pplus" if layer == "nplus" else "nplus"
+            reach = tech.enclosure(other, "tap").sides
+            diffusion = placed[run[0]].active
+            beside = [(bottom, top)]
+            if other == "pplus" and tech.rules.mos.poly_contact_to_pplus_nm:
+                # Cut where the runs' p+ is, around every row's gate
+                # contacts, so that it meets theirs or keeps their space.
+                beside = [
+                    (lo, hi)
+                    for lo, hi in _pplus_cuts(tech, placed, bottom, top)
+                    if any(lo < b.y1 and b.y0 < hi for b in butts)
+                ]
+            for butt in butts:
+                if not any(
+                    lo <= butt.y0 - reach and butt.y1 + reach <= hi for lo, hi in beside
+                ):
+                    raise TechError(
+                        f"{other} implant can't enclose a butted tap {butt} by "
+                        f"{reach} nm between the rows' gate contacts"
+                    )
+                if butt.x1 <= diffusion.x0:
+                    x0 = butt.x1
+                    shapes.extend(
+                        Shape(other, Rect(left - reach, lo, x0, hi))
+                        for lo, hi in beside
+                    )
+                else:
+                    x1 = butt.x0
+                    shapes.extend(
+                        Shape(other, Rect(x1, lo, right + reach, hi))
+                        for lo, hi in beside
+                    )
+        shapes.extend(Shape(layer, Rect(x0, lo, x1, hi)) for lo, hi in spans)
     return shapes
 
 
-def _pplus_spans(
-    tech: Tech, placed: Sequence[mos.Row], run: Sequence[int], bottom: int, top: int
+def _pplus_cuts(
+    tech: Tech, placed: Sequence[mos.Row], bottom: int, top: int
 ) -> list[tuple[int, int]]:
-    """Split a p+ run across its full width around all rows' gate contacts.
-    Each cut is a contact and two clearances tall (on SKY130,
-    0.39 um, wider than psdm.2's 0.38 um). Keep only bands with diffusion:
-    isolated scraps at a run's ends need no implant and may be too narrow.
-    """
+    """The spans of p+ from `bottom` to `top` cut across its full width
+    around all rows' gate contacts, each cut a contact and two clearances
+    tall."""
     clearance = tech.rules.mos.poly_contact_to_pplus_nm
     cut = tech.cut("contact").size_nm + 2 * clearance
     space = tech.space("pplus")
@@ -444,6 +479,18 @@ def _pplus_spans(
         bottom = max(bottom, hi)
     if bottom < top:
         spans.append((bottom, top))
+    return spans
+
+
+def _pplus_spans(
+    tech: Tech, placed: Sequence[mos.Row], run: Sequence[int], bottom: int, top: int
+) -> list[tuple[int, int]]:
+    """Split a p+ run across its full width around all rows' gate contacts.
+    Each cut is a contact and two clearances tall (on SKY130,
+    0.39 um, wider than psdm.2's 0.38 um). Keep only bands with diffusion:
+    isolated scraps at a run's ends need no implant and may be too narrow.
+    """
+    spans = _pplus_cuts(tech, placed, bottom, top)
     kept = [
         (lo, hi)
         for lo, hi in spans

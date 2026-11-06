@@ -183,6 +183,15 @@ class Row:
     # Where the row ends on the right: for the left half of a symmetric
     # row, the axis.
     end: int = 0
+    # The taps butted against its outer ends (`mos_row`'s `butted`), outside
+    # `active`, which is its transistors' diffusion.
+    butts: list[Rect] = field(default_factory=list)
+
+    @property
+    def extent(self) -> Rect:
+        """Its diffusion and its butted taps, across which its implant and
+        well reach and its tap rows span."""
+        return Rect.bounding([self.active, *self.butts])
 
 
 @dataclass(frozen=True)
@@ -415,6 +424,131 @@ def _at_least_cut(tech: Tech, cut: str, rect: Rect) -> Rect:
     return rect.grown(grow_x, grow_y)
 
 
+def butted_dimensions(tech: Tech, d: Dimensions) -> Dimensions:
+    """`d`, of a butted row (`mos_row`'s `butted`): every contact on its
+    diffusion, which its taps butt, within it by the PDK's figure for a
+    butted tap's contacts on every side, as GF180MCU's deck holds CO.5a and
+    CO.5b of every contact on butted COMP, and so a diffusion's end as long
+    as holds its column so. A MosError where the PDK gives no rules for
+    butted taps."""
+    if not tech.rules.mos.HasField("butted"):
+        raise MosError(f"{tech.name} gives no rules for butted taps")
+    figure = tech.rules.mos.butted.contact_space_nm
+    sides = max(d.diff_sides, figure)
+    return dataclasses.replace(
+        d,
+        diff_sides=sides,
+        diff_ends=max(d.diff_ends, figure),
+        end=max(d.end, tech.snap_up(d.contact_to_gate + d.contact + sides)),
+    )
+
+
+def butted_region(tech: Tech, d: Dimensions) -> int:
+    """How long a butted row's outer region is, from its end gate to the
+    butting edge, the row's dimensions `d` (`butted_dimensions`)."""
+    return _butt(tech, d).region
+
+
+@dataclass(frozen=True)
+class _Butt:
+    """How a row's outer end butts a tap (`mos_row`'s `butted`): the tap's
+    length from the butting edge, the source region's from it to the end
+    gate, and each column of contacts' space to it."""
+
+    tap: int
+    region: int
+    space: int
+
+
+def _butt(tech: Tech, d: Dimensions) -> _Butt:
+    """The PDK's butted taps (`MosRules.butted`) for rows of dimensions `d`:
+    each column of contacts, the tap's and the source region's, at least
+    the PDK's space from the butting edge, and the two far enough apart for
+    the space of the contacts and of each cut between the straps over them,
+    which stand centred on them; the tap as long as the PDK asks and holds
+    its column within it by its enclosure and the PDK's figure; and the
+    source region as long as the PDK's space from the gate to the butting
+    edge and as its column and its space to the gate ask. A MosError where
+    the PDK gives no rules for butted taps."""
+    if not tech.rules.mos.HasField("butted"):
+        raise MosError(f"{tech.name} gives no rules for butted taps")
+    rules = tech.rules.mos.butted
+    space = max(rules.contact_space_nm, d.diff_sides)
+    for layer, above in zip(("contact", *d.straps), d.straps):
+        cut = (
+            tech.cut("contact")
+            if layer == "contact"
+            else tech.cut_between(layer, above)
+        )
+        space = max(space, -(-(cut.size_nm + cut.space_nm - d.contact) // 2))
+    space = tech.snap_up(space)
+    far = max(tech.enclosure("tap", "contact").sides, rules.contact_space_nm)
+    return _Butt(
+        tap=tech.snap_up(max(rules.tap_length_nm, space + d.contact + far)),
+        region=tech.snap_up(
+            max(rules.gate_space_nm, space + d.contact + d.contact_to_gate)
+        ),
+        space=space,
+    )
+
+
+def _butted_tap(
+    tech: Tech,
+    shapes: list[Shape],
+    d: Dimensions,
+    butt: _Butt,
+    edge: int,
+    left: bool,
+    width: int,
+    net: str,
+    region: list[Shape],
+) -> Rect:
+    """A tap on `net`, `width` tall, butted against a source region's
+    diffusion at x = `edge`, to its left if `left`, with a column of
+    contacts `butt.space` from the edge and the straps over them up to
+    "m1", each joined to the source region's strap on its layer, which
+    `region`, the region's shapes, holds. Returns the tap."""
+    rules = tech.rules.mos.butted
+    if width < rules.edge_length_nm:
+        raise MosError(
+            f"fingers {width} nm wide are too narrow to butt a tap on {tech.name} "
+            f"(a butting edge is at least {rules.edge_length_nm} nm)"
+        )
+    enclosure = max(tech.enclosure("tap", "contact").ends, rules.contact_space_nm)
+    if width < d.contact + 2 * enclosure:
+        raise MosError(
+            f"fingers {width} nm wide are too narrow for a butted tap's contacts "
+            f"on {tech.name} (at least {d.contact + 2 * enclosure} nm)"
+        )
+    x0 = edge - butt.space - d.contact if left else edge + butt.space
+    contacts = primitives.cuts(
+        tech, "contact", Rect(x0, enclosure, x0 + d.contact, width - enclosure), net
+    )
+    stack, _ = _strap_stack(tech, contacts, d, net, vertical=True)
+    shapes.extend([*contacts, *stack])
+    for layer in d.straps:
+        pads = [s.rect for s in (*stack, *region) if s.layer == layer]
+        shapes.append(
+            Shape(
+                layer,
+                Rect(
+                    min(r.x0 for r in pads),
+                    max(r.y0 for r in pads),
+                    max(r.x1 for r in pads),
+                    min(r.y1 for r in pads),
+                ),
+                net,
+            )
+        )
+    tap = (
+        Rect(edge - butt.tap, 0, edge, width)
+        if left
+        else Rect(edge, 0, edge + butt.tap, width)
+    )
+    shapes.append(Shape("tap", tap, net))
+    return tap
+
+
 def mos_row(
     tech: Tech,
     groups: list[Group],
@@ -424,6 +558,7 @@ def mos_row(
     dummies: int = 0,
     single: Collection[str] = (),
     marks: Sequence[str] = (),
+    butted: bool = False,
 ) -> Row:
     """A row of `groups`, left to right, starting at x = 0, `marks` the
     marks between them (`MARKS`, as `shares` reads them), one fewer than
@@ -453,6 +588,18 @@ def mos_row(
     diffusion. Otherwise its gate is a terminal on the bulk, which routing
     joins to the bulk's rail or track as any gate. The row reports each
     end's dummies (`Row.dummies`), and not among its `fingers`.
+
+    If `butted`, a tap of the other implant on the row's bulk butts each
+    outer end of its diffusion whose region is on the bulk, a source tied
+    to its body, of the left end, and the right end unless it is half a
+    symmetric row: as tall as the end region and abutting it, its column of
+    contacts and the region's each the PDK's space from the butting edge,
+    the region as long as the PDK's space from its gate to the edge, and
+    their straps joined (`_butt`, `MosRules.butted`); and every contact on
+    a run of diffusion that a tap butts within it by the PDK's figure
+    (`butted_dimensions`), the row's other runs as they were. A row none of
+    whose outer ends is on the bulk is a MosError. The row
+    reports the taps (`Row.butts`) apart from its diffusion (`Row.active`).
     """
     if not groups:
         raise MosError("a row needs transistors")
@@ -493,8 +640,67 @@ def mos_row(
         else d
     )
 
-    def dims(matched: bool) -> Dimensions:
+    bulk = groups[0].mosfet.b
+    # Each group's run of diffusion, the groups that share it, by index, and
+    # whether a tap butts it: the first run where the left end is on the
+    # bulk, the last where the right end is, but at an axis.
+    runs = [0]
+    for k in range(1, len(groups)):
+        sharing = shares(groups[k - 1], groups[k], between[k - 1])
+        runs.append(runs[-1] + (0 if sharing else 1))
+    butted_runs: set[int] = set()
+    if butted:
+        if groups[0].regions[0] == bulk:
+            butted_runs.add(0)
+        if axis is None and groups[-1].regions[-1] == bulk:
+            butted_runs.add(runs[-1])
+    bd = butted_dimensions(tech, d) if butted else d
+    bm = butted_dimensions(tech, m) if butted else m
+
+    def dims(matched: bool, index: int | None = None) -> Dimensions:
+        """The dimensions of a group's regions, `index`'s among `groups`: a
+        matched group's straps where `matched`, and in a run of diffusion
+        that a tap butts every contact within it by the PDK's figure
+        (`butted_dimensions`), as GF180MCU's deck holds CO.5a and CO.5b of
+        every contact on COMP that touches the other implant's, which a
+        separate run doesn't."""
+        if index is not None and runs[index] in butted_runs:
+            return bm if matched else bd
         return m if matched else d
+
+    def ends_of(index: int) -> Dimensions:
+        """The diffusion's dimensions at the ends of `index`'s run."""
+        return bd if runs[index] in butted_runs else d
+
+    butt = None
+    if butted:
+        butt = _butt(tech, bd)
+        least = bd.contact + 2 * bd.diff_ends
+        narrow = [
+            g
+            for k, g in enumerate(groups)
+            if runs[k] in butted_runs and g.width < least
+        ]
+        if narrow:
+            raise MosError(
+                f"fingers {narrow[0].width} nm wide are too narrow for the contacts "
+                f"of a butted run of diffusion on {tech.name}, each within it by "
+                f"{bd.diff_ends} nm (at least {least} nm)"
+            )
+    if butt is not None:
+        ends = [(groups[0], groups[0].regions[0])]
+        if axis is None:
+            ends.append((groups[-1], groups[-1].regions[-1]))
+        if all(net != bulk for _, net in ends):
+            named = " and ".join(
+                f"{g.device}'s on {net}" if g.device else f"the dummies' on {net}"
+                for g, net in ends
+            )
+            raise MosError(
+                f"a butted row's outer ends are {named}; a butted tap butts a "
+                f"source on its body's net, {bulk}, at an outer end"
+            )
+    butts: list[Rect] = []
 
     shapes: list[Shape] = []
     terminals: list[Terminal] = []
@@ -531,24 +737,52 @@ def mos_row(
         if not sharing:
             if previous is not None:
                 active.append(Rect(diff_start, 0, x, previous.width))
-                x += _apart(tech, d, dims(previous.matched), dims(group.matched))
+                x += _apart(
+                    tech,
+                    d,
+                    dims(previous.matched, index - 1),
+                    dims(group.matched, index),
+                )
+            outer = butt is not None and index == 0 and regions[0] == bulk
+            if outer:
+                assert butt is not None
+                x += butt.tap
             diff_start = x
             # The left end region.
-            column = x + d.diff_sides + d.contact // 2
+            column = x + ends_of(index).diff_sides + d.contact // 2
+            if outer:
+                assert butt is not None
+                column = x + butt.space + d.contact // 2
+            first = len(shapes)
             _sd(
                 tech,
                 shapes,
                 terminals,
-                dims(group.matched),
+                dims(group.matched, index),
                 column,
                 group.width,
                 regions[0],
                 group.matched,
             )
+            if outer:
+                assert butt is not None
+                butts.append(
+                    _butted_tap(
+                        tech,
+                        shapes,
+                        d,
+                        butt,
+                        x,
+                        True,
+                        group.width,
+                        bulk,
+                        shapes[first:],
+                    )
+                )
             if group.dummy:
                 own[end_of(index)].append(terminals[-1].strap)
                 dropped.add(len(terminals) - 1)
-            x += d.end
+            x += butt.region if outer and butt is not None else ends_of(index).end
         group_x0 = x
         for finger in range(group.fingers):
             gx = x
@@ -579,7 +813,12 @@ def mos_row(
                     column = x + spacing // 2
                     if following.width != group.width:
                         spacing, column, pieces = _stepped(
-                            tech, d, x, spacing, group.width, following.width
+                            tech,
+                            ends_of(index),
+                            x,
+                            spacing,
+                            group.width,
+                            following.width,
                         )
                         height = max(group.width, following.width)
                         # The run so far ends at this gate; the region is
@@ -591,7 +830,7 @@ def mos_row(
                     tech,
                     shapes,
                     terminals,
-                    dims(region_matched),
+                    dims(region_matched, index),
                     column,
                     height,
                     net,
@@ -618,7 +857,7 @@ def mos_row(
                     tech,
                     shapes,
                     terminals,
-                    dims(group.matched),
+                    dims(group.matched, index),
                     column,
                     group.width,
                     net,
@@ -626,12 +865,23 @@ def mos_row(
                 )
                 x += axis_region // 2
             else:
-                column = x + d.end - d.diff_sides - d.contact // 2
+                outer = (
+                    butt is not None
+                    and following is None
+                    and axis is None
+                    and net == bulk
+                )
+                end_dims = ends_of(index)
+                column = x + end_dims.end - end_dims.diff_sides - d.contact // 2
+                if outer:
+                    assert butt is not None
+                    column = x + butt.region - butt.space - d.contact // 2
+                first = len(shapes)
                 _sd(
                     tech,
                     shapes,
                     terminals,
-                    dims(group.matched),
+                    dims(group.matched, index),
                     column,
                     group.width,
                     net,
@@ -640,7 +890,24 @@ def mos_row(
                 if group.dummy:
                     own[end_of(index)].append(terminals[-1].strap)
                     dropped.add(len(terminals) - 1)
-                x += d.end
+                if outer:
+                    assert butt is not None
+                    x += butt.region
+                    butts.append(
+                        _butted_tap(
+                            tech,
+                            shapes,
+                            d,
+                            butt,
+                            x,
+                            False,
+                            group.width,
+                            bulk,
+                            shapes[first:],
+                        )
+                    )
+                else:
+                    x += end_dims.end
         end = end_of(index) if group.dummy else None
         heads.append(
             (
@@ -662,11 +929,11 @@ def mos_row(
     else:
         active.append(Rect(diff_start, 0, x, width_last))
         if axis == "gap":
-            strap = d.diff_sides + d.contact // 2
+            strap = ends_of(len(groups) - 1).diff_sides + d.contact // 2
             half = max(d.gap // 2, tech.snap_up(clearance - strap))
             # The last region's straps keep half their layers' space from
             # the axis, as their mirror images do.
-            last = dims(groups[-1].matched)
+            last = dims(groups[-1].matched, len(groups) - 1)
             for layer in d.straps:
                 half = max(
                     half, tech.snap_up(-(-tech.space(layer) // 2) + _past(last, layer))
@@ -767,8 +1034,9 @@ def mos_row(
         active=Rect.bounding(active),
         kind="nmos" if polarity == circuit_pb2.NMOS else "pmos",
         fingers=fingers,
-        end=x,
+        end=butts[-1].x1 if butts and butts[-1].x0 == x else x,
         dummies=row_dummies,
+        butts=butts,
     )
 
 

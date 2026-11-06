@@ -957,6 +957,23 @@ with no estimate (a block that states a net would go unheld there, where
 another PDK's rule of the same stress gives a basis); the figure in
 Python (decisions.md, "Ledare's Python names no PDK").
 
+**A PDK's butted taps are its rule that a source on its body be butted to
+a tap, a guideline, which gf180mcuD answers by LU.8 and sky130A unchecked;
+the figures by which the rows butt one are the descriptor's
+(`MosRules.butted`), on both PDKs.** `ButtedTaps.limits`
+(`ButtedTapRules.rule`, "LU.8"), in gf180mcuD's sign-off file, names the
+rule that a finding cites, with 14.3.4 item 3 in its source; no figure, as
+the rule states none. sky130A answers it unchecked: SkyWater's latch-up
+rules beyond the tap distance are under NDA, and no estimate stands in, as
+there is no figure to estimate. The drawing's figures are in the
+descriptor, as a program that draws reads them: GF180MCU's NP.4a and PP.4a
+(0.32 um from the gate), CO.5a and CO.5b (0.1 um), NP.6 and PP.6 (0.22 um)
+and DF.11 (0.3 um); SKY130's poly.6 (0.30 um), licon.5b (0.06 um) and
+difftap.4 (0.29 um). A descriptor without them has the rows refuse a
+butted row. *Rejected:* the figures in the sign-off file (the rows draw by
+them, and only a descriptor's answers reach a drawing program); sky130A
+held to GF180MCU's rule as an estimate (above).
+
 **What a check leaves out of a PDK's sources is the PDK's answer, in its
 sign-off file, beside the hazards: `Signoff.left_out`, an omission each,
 what and why, of DRC's decks as their options run them and of the

@@ -1,6 +1,7 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ic/blocks:butted_taps.bzl", "unbutted")
 load("//ic/blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
 load("//ic/ledare:ledare.bzl", "ledare_block", "picture_explain")
 
@@ -87,6 +88,15 @@ _DUMMIES = "the layout doesn't put the rows' dummies at its rows' ends (row(...,
 # step 8b-4).
 _MP9 = "bandwidth, common mode and recovery: the quad 0.4 um long and the loads 0.28 um, the least, against MP.9's 0.56 um; at 0.56 um with W kept the picture can't draw the cell, as the quad's and a load's gate contacts land at one x, and before layout the bandwidth fell short at 3 conditions, the outputs' common mode at 15 and the recovery at 11; with W/L kept the rows exceed the tap distance and the recovery fell short at 3 (proposals/done/signoff.md, step 8b-4)"
 
+# The devices at its rows' outer ends whose sources are on their bodies,
+# which the butted taps' check finds on gf180mcuD (GF180MCU's LU.8), and
+# why the block doesn't butt them there (ic/blocks/butted_taps.bzl).
+_UNBUTTED = {
+    "M3": {"why": "its load's row, M3 and M4 at its outer ends, butted, costs the cell no area, but moves the outputs' m3 over 2.19 % of M1's and M2's gate areas, the quad's, where their matched group allows 1 % of unrelated metal (proposals/pdk_rules.md, G3)"},
+    "M4": {"why": "its load's row, M3 and M4 at its outer ends, butted, costs the cell no area, but moves the outputs' m3 over 2.19 % of M1's and M2's gate areas, the quad's, where their matched group allows 1 % of unrelated metal (proposals/pdk_rules.md, G3)"},
+    "M5": {"why": "its tail row stands beside the lower quad's, quad2, NMOS beside NMOS, and a butted row stands beside no row of its implant, whose band the taps' implant would cut (proposals/pdk_rules.md, G3)"},
+}
+
 ledare_block(
     name = "preamp",
     srcs = [
@@ -95,13 +105,16 @@ ledare_block(
         "preamp_spec.py",
     ],
     generator = "preamp:preamp",
-    guideline_declines = {"gf180mcuD": {
-        "matching": {
-            "M1/M2: non-minimum size": {"why": _MP9},
-            "M3/M4: non-minimum size": {"why": _MP9},
-        },
-        "redundant_cuts": _REDUNDANT_CUT_DECLINES["gf180mcuD"],
-    }},
+    guideline_declines = unbutted(
+        {"gf180mcuD": {
+            "matching": {
+                "M1/M2: non-minimum size": {"why": _MP9},
+                "M3/M4: non-minimum size": {"why": _MP9},
+            },
+            "redundant_cuts": _REDUNDANT_CUT_DECLINES["gf180mcuD"],
+        }},
+        _UNBUTTED,
+    ),
     # See README.md, "Matching".
     known_violations = {"gf180mcuD": {
         "matching": {

@@ -1,5 +1,6 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("//ic/blocks:butted_taps.bzl", "unbutted")
 load("//ic/ledare:ledare.bzl", "ledare_block", "ledare_variant", "picture_explain")
 
 package(default_visibility = ["//ic/blocks:users"])
@@ -27,6 +28,13 @@ _PARAMETERS_FILES = {
     "sky130A": "parameters/sky130A.txtpb",
 }
 
+# The devices at its rows' outer ends whose sources are on their bodies,
+# which the butted taps' check finds on gf180mcuD (GF180MCU's LU.8), and
+# why the block doesn't butt them there (ic/blocks/butted_taps.bzl).
+_UNBUTTED = {
+    "M2": {"why": "its row, M2 at both ends, butted, made its cell 8.7 % larger on gf180mcuD, 45.6 against 42.0 um^2, for a guideline that states no figure; its tap row below holds its tap distance and LU.7 (proposals/pdk_rules.md, G3)"},
+}
+
 ledare_block(
     name = "current_mirror",
     srcs = [
@@ -35,6 +43,10 @@ ledare_block(
         "current_mirror_spec.py",
     ],
     generator = "current_mirror:current_mirror",
+    guideline_declines = unbutted(
+        {},
+        _UNBUTTED,
+    ),
     # See README.md, "Matching".
     known_violations = {
         pdk: {"matching": {
@@ -76,6 +88,8 @@ _VARIANT_REQUIREMENTS = ["ratio1"]
     ledare_variant(
         name = "current_mirror_" + variant,
         block = ":current_mirror",
+        # The base's row at other sizes: M2 at both ends, as the base's.
+        guideline_declines = unbutted({}, _UNBUTTED),
         known_violations = {
             pdk: {"matching": {
                 "M1/M2: dummies": {"why": "keeps the base mirror's M2 M1 M2 construction without end dummies"},

@@ -64,6 +64,9 @@ class MosRow:
     up: bool = True
     # Dummy fingers at each outer end (see `mos.mos_row`).
     dummies: int = 0
+    # A tap butted against each outer end, whose region is on the bulk
+    # (see `mos.mos_row`).
+    butted: bool = False
     # The marks between the groups (`mos.MARKS`), one fewer than the
     # groups, or none, which is no mark anywhere; a mirrored row's right
     # half's are the same, between its images.
@@ -116,6 +119,7 @@ def _flips(
     bulk: str | None = None,
     own: Collection[str] = (),
     marks: Sequence[str] = (),
+    ends_first: bool = False,
 ) -> list[mos.Group]:
     """`groups`, each turned to share diffusion with its neighbours as
     often as possible, as the marks between them say (`mos.shares`): those
@@ -134,8 +138,15 @@ def _flips(
     Without dummies, the axis counts as shared only where the net is
     `axis_net`, as it always has: so a source and a drain that are both
     their own images tie only with dummies, where the bulk at the row's
-    end decides between them."""
+    end decides between them. With `ends_first`, as a butted row's taps
+    need its outer ends on the bulk, the most of those ends on it come
+    first, then the most shares."""
     options = [[g, g.flip()] for g in groups]
+
+    def rank(state: tuple[tuple[int, int, int], list[int]]) -> tuple[int, int, int]:
+        shares, ends, unflipped = state[0]
+        return (ends, shares, unflipped) if ends_first else (shares, ends, unflipped)
+
     between = list(marks) or [""] * (len(groups) - 1)
 
     def on_bulk(group: mos.Group, region: int) -> int:
@@ -165,7 +176,7 @@ def _flips(
                 if mos.shares(previous, current, between[i - 1]):
                     shares += 1
                 candidates.append(((shares, ends, unflipped + 1 - k), choices + [k]))
-            row.append(max(candidates, key=lambda c: c[0]) if candidates else None)
+            row.append(max(candidates, key=rank) if candidates else None)
         if row == [None, None]:
             facing = sorted(
                 {options[i - 1][j].regions[-1] for j in (0, 1) if best[i - 1][j]}
@@ -186,7 +197,7 @@ def _flips(
         shared = int(axis_net is not None and last in own)
         right = on_bulk(options[-1][k], -1) if axis_net is None else 0
         final.append(((shares + shared, ends + right, unflipped), choices))
-    _, choices = max(final, key=lambda c: c[0])
+    _, choices = max(final, key=rank)
     return [options[i][k] for i, k in enumerate(choices)]
 
 
@@ -263,10 +274,12 @@ def plan(
                 )
             )
         try:
-            if row.dummies:
+            if row.dummies or row.butted:
                 own = {net for net, other in net_image.items() if net == other}
                 bulk = groups[0].mosfet.b
-                groups = _flips(groups, axis_net, bulk, own, marks)
+                groups = _flips(
+                    groups, axis_net, bulk, own, marks, ends_first=row.butted
+                )
             else:
                 groups = _flips(groups, axis_net, marks=marks)
         except _Unshared as unshared:
@@ -321,6 +334,7 @@ def plan(
                 up=up,
                 dummies=row.dummies,
                 marks=marks,
+                butted=row.butted,
             )
         )
     # Tap kinds from the bulk nets of the transistor rows.

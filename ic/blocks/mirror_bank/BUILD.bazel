@@ -1,6 +1,7 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ic/blocks:butted_taps.bzl", "unbutted")
 load("//ic/ledare:ledare.bzl", "ledare_block", "picture_explain")
 
 package(default_visibility = ["//ic/blocks:users"])
@@ -37,6 +38,16 @@ _COUPLING = "each output's drains are collected and fed to its column on wiring 
 
 _COLLECTOR_METAL = "the middle pair has mirrored bias and ground collectors to balance the unit outputs' surroundings; these add more m2 over M0, M1 and M2 than over M3 and M4 (README.md, Matching); equal coverage across the whole ratioed bank remains a geometric shortfall"
 
+# The devices at its rows' outer ends whose sources are on their bodies,
+# which the butted taps' check finds on gf180mcuD (GF180MCU's LU.8), and
+# why the block doesn't butt them there (ic/blocks/butted_taps.bzl).
+_UNBUTTED = {
+    "M1": {"why": "its units' row stands beside its facing row, as the array's rows stand in pairs (r5 and r4, r3 and r2, r1 and r0), NMOS beside NMOS, and a butted row stands beside no row of its implant, whose band the taps' implant would cut (proposals/pdk_rules.md, G3)"},
+    "M2": {"why": "its units' row stands beside its facing row, as the array's rows stand in pairs (r5 and r4, r3 and r2, r1 and r0), NMOS beside NMOS, and a butted row stands beside no row of its implant, whose band the taps' implant would cut (proposals/pdk_rules.md, G3)"},
+    "M3": {"why": "its units' row stands beside its facing row, as the array's rows stand in pairs (r5 and r4, r3 and r2, r1 and r0), NMOS beside NMOS, and a butted row stands beside no row of its implant, whose band the taps' implant would cut (proposals/pdk_rules.md, G3)"},
+    "M4": {"why": "its units' row stands beside its facing row, as the array's rows stand in pairs (r5 and r4, r3 and r2, r1 and r0), NMOS beside NMOS, and a butted row stands beside no row of its implant, whose band the taps' implant would cut (proposals/pdk_rules.md, G3)"},
+}
+
 ledare_block(
     name = "mirror_bank",
     srcs = [
@@ -45,6 +56,7 @@ ledare_block(
         "mirror_bank_spec.py",
     ],
     generator = "mirror_bank:mirror_bank",
+    guideline_declines = unbutted({}, _UNBUTTED),
     # See README.md, "Matching".
     known_violations = {
         pdk: {

@@ -390,6 +390,22 @@ CHECKS = {
         spec = False,
         unfinished = True,
     ),
+    # A device at a row's outer end, its source on its body's net, which no
+    # tap butts there, a hazard of the catalogue that Ledare's check
+    # answers by the PDK's rule, which states no figure (ic/ledare/layout/
+    # signoff/butted_taps.py, GF180MCU's LU.8): an item is a device of the
+    # block's own cell, "M3". A cell without such a device has nothing to
+    # butt, which no opt-out needs to say. A guideline, so a listed
+    # shortfall is a trade-off.
+    "butted_taps": struct(
+        figure = False,
+        item = _device_item,
+        layout = True,
+        opt_out = False,
+        deck = False,
+        spec = False,
+        unfinished = False,
+    ),
     # How far a source or drain, and a conductor that the PDK names, run
     # without a contact, a hazard of the catalogue that Ledare's check
     # answers with the PDK's figures (ic/ledare/layout/signoff/
@@ -732,7 +748,7 @@ CHECKS = {
 # estimate files are the authority; the PDK conformance test checks this
 # small BUILD-time map against their flags. Matching has both kinds of item.
 GUIDELINE_CHECKS = {
-    "gf180mcuD": ["well_bias", "tap_contacts", "contact_coverage", "redundant_cuts", "matched_cuts", "mos_capacitor_area", "speed_critical_fanout", "hot_carriers"],
+    "gf180mcuD": ["well_bias", "tap_contacts", "contact_coverage", "redundant_cuts", "matched_cuts", "mos_capacitor_area", "speed_critical_fanout", "hot_carriers", "butted_taps"],
     "sky130A": ["well_bias", "tap_contacts", "preferred_resistor_currents", "contact_coverage", "redundant_cuts", "mos_capacitor_area", "speed_critical_fanout", "hot_carriers"],
 }
 

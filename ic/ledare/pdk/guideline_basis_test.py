@@ -76,6 +76,7 @@ class GuidelineBasisTest(unittest.TestCase):
                         "mos_capacitor_area",
                         "speed_critical_fanout",
                         "hot_carriers",
+                        "butted_taps",
                     )
                     if getattr(answers, name).guideline
                 }

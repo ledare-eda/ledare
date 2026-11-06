@@ -1,6 +1,7 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ic/blocks:butted_taps.bzl", "unbutted")
 load("//ic/blocks:hot_carriers.bzl", "with_least_lengths")
 load("//ic/blocks:voltages.bzl", "LOGIC_TRANSIENT_FIGURES", "excursions")
 load("//ic/ledare:layout_check_test.bzl", "check_arguments_test")
@@ -79,6 +80,14 @@ _HOT_CARRIERS = {
     },
 }
 
+# The devices at its rows' outer ends whose sources are on their bodies,
+# which the butted taps' check finds on gf180mcuD (GF180MCU's LU.8), and
+# why the block doesn't butt them there (ic/blocks/butted_taps.bzl).
+_UNBUTTED = {
+    "MN": {"why": "its NMOS and PMOS rows stand side by side: both butted, each one's taps' implant would meet the other's beside them, which the rows refuse; the NMOS row butted alone moves its drain's contact 15 nm off the column that its picture draws through both rows' drains, y's, and the PMOS row alone its gate's off a's (proposals/pdk_rules.md, G3)"},
+    "MP": {"why": "its NMOS and PMOS rows stand side by side: both butted, each one's taps' implant would meet the other's beside them, which the rows refuse; the NMOS row butted alone moves its drain's contact 15 nm off the column that its picture draws through both rows' drains, y's, and the PMOS row alone its gate's off a's (proposals/pdk_rules.md, G3)"},
+}
+
 ledare_block(
     name = "inverter",
     srcs = [
@@ -87,11 +96,14 @@ ledare_block(
         "inverter_spec.py",
     ],
     generator = "inverter:inverter",
-    guideline_declines = with_least_lengths(
-        {"gf180mcuD": {
-            "redundant_cuts": _REDUNDANT_CUT_DECLINES["gf180mcuD"],
-        }},
-        _HOT_CARRIERS,
+    guideline_declines = unbutted(
+        with_least_lengths(
+            {"gf180mcuD": {
+                "redundant_cuts": _REDUNDANT_CUT_DECLINES["gf180mcuD"],
+            }},
+            _HOT_CARRIERS,
+        ),
+        _UNBUTTED,
     ),
     known_violations = {
         pdk: {"voltages": voltages}

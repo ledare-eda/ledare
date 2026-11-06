@@ -291,7 +291,12 @@ def place_miller_ota(p: MillerOtaParameters, layout: Layout) -> NativeRows:
             row("M1 M2 | M1 M2", name="input", sd="down"),
             tap("vdd", name="well", rail_width=rail),
             tap("vss", name="substrate", rail_width=rail),
-            row("M3 M4 | M3 M4", name="load", sd="up"),
+            # The load's and the driver's rows butt a tap at each end,
+            # their sources on vss (GF180MCU's LU.8), which at the block's
+            # sizes costs the cell nothing, the taps standing within the
+            # frames' width; a frame whose widest row is butted widens by
+            # its taps (README.md, "Butted taps").
+            row("M3 M4 | M3 M4", name="load", sd="up", butted=True),
             tap("vss", name="ground", rail_width=rail),
         )
         second = frame(
@@ -302,7 +307,7 @@ def place_miller_ota(p: MillerOtaParameters, layout: Layout) -> NativeRows:
             row("M7", name="source_1", sd="down"),
             tap("vdd", name="well_bottom", rail_width=rail),
             tap("vss", name="substrate2", rail_width=rail),
-            row("M6", name="driver_0", sd="up"),
+            row("M6", name="driver_0", sd="up", butted=True),
             tap("vss", name="ground2", rail_width=rail),
         )
         stage: Gap = (

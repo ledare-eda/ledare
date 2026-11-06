@@ -467,6 +467,29 @@ message MosRules {
   // no such rule. SKY130 exempts contacts inside RPM. Rows draw no RPM,
   // so the rule applies to all their poly contacts.
   int64 poly_contact_to_pplus_nm = 4;
+  // How a source region butts a tap of the other implant at a row's end,
+  // where the rows draw butted taps (`row(..., butted=True)`); unset where
+  // the PDK's rules give none, and the rows refuse them.
+  ButtedTapLayout butted = 5;
+}
+
+// A butted tap: a tap of the other implant than a row's diffusion, as tall
+// as the diffusion at the butting edge and abutting it there, its implant
+// meeting the row's at that edge, at the outer end of a row whose end
+// region is a source on its body's net.
+message ButtedTapLayout {
+  // From the end gate to the butting edge, the source region's least
+  // length (GF180MCU's NP.4a and PP.4a, SKY130's poly.6).
+  int64 gate_space_nm = 1;
+  // From a contact, on either side, to the butting edge (GF180MCU's CO.5a
+  // and CO.5b, SKY130's licon.5b).
+  int64 contact_space_nm = 2;
+  // The tap's least length from the butting edge (GF180MCU's NP.6 and
+  // PP.6, SKY130's difftap.4).
+  int64 tap_length_nm = 3;
+  // The butting edge's least length, the diffusion's width there (GF180MCU's
+  // DF.11); 0 where the PDK has no such rule.
+  int64 edge_length_nm = 4;
 }
 
 // How a resistor cell (a ResistorClass's) is drawn. A resistor is a strip of

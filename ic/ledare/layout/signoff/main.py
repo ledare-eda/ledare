@@ -7,8 +7,9 @@
 It runs the checks of the hazards of the PDK's catalogue that read the drawn
 cell and the circuit alone, on those that the block's layout action wrote,
 the tap distance (tap_distance.py), the tap contacts (tap_contacts.py), the
-contact coverage (contact_coverage.py), the redundant cuts
-(redundant_cuts.py) and the matched cuts (matched_cuts.py), of the cell, and
+butted taps (butted_taps.py), the contact coverage (contact_coverage.py),
+the redundant cuts (redundant_cuts.py) and the matched cuts
+(matched_cuts.py), of the cell, and
 the well bias (well_bias.py), the device sizes (device_sizes.py), the
 MOS capacitors' gate area (mos_capacitors.py) and the speed-critical
 fanout (speed_critical_fanout.py), of the circuit, the device sizes by the
@@ -40,6 +41,7 @@ from ic.ledare.layout.cell import Cell, from_library
 from ic.ledare.layout.fingers import Finger, FingerError
 from ic.ledare.layout.geometry import Transform
 from ic.ledare.layout.signoff import (
+    butted_taps,
     contact_coverage,
     device_sizes,
     matched_cuts,
@@ -261,6 +263,14 @@ def measure(
             )
         )
         _checked(found, tap_contacts.HAZARD, signoff.tap_contacts)
+    if finger_error is not None and _runs(signoff.butted_taps):
+        found.errors.add(hazard=butted_taps.HAZARD, reason=str(finger_error))
+    elif finger_error is None:
+        found.findings.extend(
+            butted_taps.findings(cell, package, signoff.butted_taps, fingers=fingers)
+        )
+        held[butted_taps.HAZARD] = butted_taps.held(cell, package, fingers)
+        _checked(found, butted_taps.HAZARD, signoff.butted_taps)
     found.findings.extend(
         contact_coverage.findings(
             cell,
@@ -464,6 +474,7 @@ _Answer = (
     | signoff_pb2.WellBias
     | signoff_pb2.MosCapacitorArea
     | signoff_pb2.SpeedCriticalFanout
+    | signoff_pb2.ButtedTaps
 )
 
 

@@ -15,7 +15,7 @@ fails on one that names none. Sorting the unchecked rows raised them from
 | PDK | Waiting entries here | Named steps: entries |
 |---|---:|---|
 | sky130A | 29 | G4 1; G15 1; G22 1; G27 24 |
-| gf180mcuD | 72 | G3 7; G4 5; G6 11; G7 2; G9 4; G10 2; G11 1; G13 18; G15 5; G21 3; G26 2; G28 6; G29 3 |
+| gf180mcuD | 65 | G4 5; G6 11; G7 2; G9 4; G10 2; G11 1; G13 18; G15 5; G21 3; G26 2; G28 6; G29 3 |
 
 Three sky130A and eleven gf180mcuD outcomes still say "Not yet" without
 naming a model-building step; estimates.md's decision 10 calls for a
@@ -915,7 +915,7 @@ The sources, as read:
 | G.MIMTM | "There cannot be any sensitive matching analog circuitry underneath MIM" (guideline, 10.4.2, option B, gf180mcuD's) | Has: groups from moderate up (`NoMimAbove`) | Has: the block's placement; no rule of placement keeps a MIM off a group's gates, and the check finds one there | Has: the matching test's "no MIM above", on transistor and resistor groups. A capacitor group's: doesn't apply, its members being the MIMs that the guideline keeps circuitry from under | Has in part: the extraction gives the plates' coupling to the nets below; the guideline gives no other cause |
 | MIMTM.12 | "For MIM need to identify its' length and width, use MIM_L_MK to mark MIM capacitor's length"; drm_16: "Commented (not coded by default). Caught by LVS" (10.4.2) | All | Has: MIM_L_MK on every top plate, 0.1 µm deep along its edge at the start of its length, across its width, as the PDK's MIM generators draw it (G18; `length_marker`, passives.py) | Has: the package's own MIMTM.12, a top plate without a whole edge on MIM_L_MK; LVS, which compares each capacitor's size as Magic extracts it from its plates; and a test that the PDK's KLayout LVS deck extracts Ledare's MIM at its drawn area and perimeter, and none without the marker (foundry_lvs_test.py) | Has: the MIM's model at its drawn size |
 | LU.7 | "Maximize the number of contacts in the substrate and well taps", more than 3 % of the channel area (guideline, 14.3.1) | All | Has: tap rows, whose strips hold as many cuts as fit, and as many rows of contacts as a block states, `tap(..., contact_rows=n)`, for a region that one row leaves short (decisions/rows.md; G17) | Has: `tap_contacts`, per region (decision 14) | No: latch-up, as the legend's |
-| LU.8 | "Butted substrate contact to source is always the best for latch-up immunity wherever possible" (guideline, 14.3.1) | G3 | G3: tap rows aren't butted to sources | G3 | No: latch-up, as the legend's |
+| LU.8 | "Butted substrate contact to source is always the best for latch-up immunity wherever possible" (guideline, 14.3.1) | Has: the rows that a block states butted, and the devices whose butted taps it declines, with why (G3) | Has: a tap butted against each outer end of a row's diffusion that is a source on its bulk, `row(..., butted=True)` (decisions/rows.md) | Has: `butted_taps`, each of a block's devices at a row's outer end, its source on its body, where the rows can butt a tap; `Layout.finish`, the rows' butted taps against their statements | No: latch-up, as the legend's |
 | LU.9 | "All Nwell taps shall be connected to respective most highest Potential" (guideline, 14.3.1) | All | Has: a PMOS's body on its port's net, as the schematic draws it | Has: `well_bias` (decision 6) | No: latch-up, as the legend's; a body's bias is simulated, as the circuit draws it |
 | LU.10 | "All Psub shall be connected to their respective lowest potential" (guideline, 14.3.1) | All | As LU.9, the substrate | Has: `well_bias` | As LU.9 |
 | DE.1 | NDMY and PMNDMY "shall be drawn only if necessary (for example for certain critical RF circuit area where RF coupling is critical)", as dummy COMP around devices "maintains the better Ioff performance"; 10.8's opening: "There shall be intended minimal use of NDMY layer in active transistor areas so as to provide better STI process margins and active transistor performance" | Has: the block's statement of its fill-sensitive areas, `Layout.exclude_fill(*members, why=...)`, its reason the necessity that the rule asks for; none by default, as the rule asks for none but where needed (G16) | Has: NDMY over every MIM's bottom plate, a unit's too, for DCF.1a (passives.py), and NDMY and PMNDMY over each stated area, its members' bounding box as drawn (layout.py) | Has: `Layout.finish` (fill_exclusion.py): NDMY covers every MIM's bottom plate and each stated area, PMNDMY each stated area, and neither anything else | No: the chip's fill, as the legend's; and nothing gives a device's Ioff by the dummy COMP around it |
@@ -1072,7 +1072,7 @@ comment above `left_out` lists too until step 1 makes it a pointer here
 | LU.3 | Psub tap to NCOMP outside n-wells: 15, 30 or 50 µm by the space y to an n-well | All | Has: tap rows, which the rows keep within it (`Tech.tap_distance`) | Has: `tap_distance` | No: latch-up, as the legend's |
 | LU.4 | N-well tap to PCOMP in the n-well, by y as LU.3 | All | Has: as LU.3 | Has: `tap_distance` | No: as LU.3 |
 | 14.3.3 | "Diode under dc forward bias should be avoided as a circuit component"; if used, marked by Latchup_MK and "surrounded by N+/Nwell guard rings and optionally by P+ guard rings. Such rules need to be followed if significant over voltage and under voltage conditions exist in any diffusion in the core" | G7: as 14.3; a diode as a circuit component is the schematic's | G6 and G7: the rings G6's, the mark G7's; no diode class (layout_coverage.md, "Diodes") | At DC and in the activities: Has, as 14.3. The statement: G7, as 14.3 | Has: as 14.3 |
-| 14.3.4 item 3 | "Use butted source and substrate contacts as much as possible", else the least distance between source and tap | G3 | G3 | G3 | No: latch-up, as the legend's |
+| 14.3.4 item 3 | "Use butted source and substrate contacts as much as possible", else the least distance between source and tap | Has: as LU.8 | Has: as LU.8 | Has in part: as LU.8. The rest, a source off its body as near its tap as it can be: No, as the guideline states no figure, and `tap_distance` holds how far it is at most | No: latch-up, as the legend's |
 | 14.3.4 item 4 | "Maximize the number of contacts and metal width in all guard rings" | All | G6. Tap rows' contacts: Has, as LU.7 | G6 | No: as item 3 |
 | 14.3.4 item 5 | "Widen the widths of guard rings if found emptier space after the complete block layout" | All | G6 | G6 | No: as item 3 |
 
@@ -1273,12 +1273,12 @@ MP.10's check, counted as Has:
 
 | Part | All | Has | Not possible | Not yet |
 |---|---|---|---|---|
-| Intent | 64 | 35 | 0 | 6 |
-| Technique | | 88 | 1 | 16 |
-| Check | | 74 | 1 | 30 |
+| Intent | 64 | 37 | 0 | 4 |
+| Technique | | 90 | 1 | 14 |
+| Check | | 76 | 1 | 28 |
 | Outcome | | 48 | 46 | 11 |
 
-Of the intents, 64 are All: no block states anything, and 35 rest on a
+Of the intents, 64 are All: no block states anything, and 37 rest on a
 block's statement, matched groups' above all.
 
 The outcome's 46 "not possible" are what Ledare has no model of, and
@@ -1316,7 +1316,7 @@ its report and sign-off line call the figure Ledare's
 |---|---|---|---|
 | G1 | A check of the space between gates on one diffusion, PL.3b's 0.26 µm for 3.3 V devices, on by default in the Guidelines part (decision 5). The package's guideline deck checks straight and compound COMP polygons where the gate gap crosses COMP. The rows draw 0.52 µm today | Check built | PL.3b |
 | G2 | Poly in the electromigration check's network, at PL.10's 1 mA/µm, or a check of its own beside the resistor currents; with it, the runs of poly that carry a DC current below a width of Ledare's, twice the least, after MP.9's "2 or 3X" (another rule's figure of the same PDK), unless the step measures a better one. Built as checks of their own, `poly_currents` and the guideline `narrow_poly`, with poly meshed in the electromigration check's network code (decisions/verification.md, "The poly checks"); a run is held where its DC drop is 1 mV or more, a rule of thumb of Ledare's, and SKY130 by Ledare's rough estimates from GF180MCU's rules; no better width was found to measure | Check built | PL.10; 5.3 item 4 |
-| G3 | Butted taps: a technique of the rows, a source region butted to its body's tap, with a statement that a block makes and a check of it, Ledare's, as the check reads the statement (drc_package.md's decision 4, as revised on 2026-11-04) | Intent, technique, check | LU.8; 14.3.4 item 3 |
+| G3 | Butted taps: a technique of the rows, a source region butted to its body's tap, with a statement that a block makes and a check of it, Ledare's, as the check reads the statement (drc_package.md's decision 4, as revised on 2026-11-04). Built (!420): `row(..., butted=True)`, a tap of the other implant butted against each outer end of a row's diffusion that is a source on its bulk, by the descriptor's butting figures (GF180MCU's NP.4a, CO.5a, NP.6 and DF.11; SKY130's poly.6, licon.5b and difftap.4), its row next to no row of its implant or butted row; `Layout.finish` holding the rows' butted taps to their statements; and `butted_taps`, a guideline on gf180mcuD, unchecked on sky130A, each of a block's own devices at a row's outer end whose source is on its body, wherever the rows can butt a tap, turning it to put its source there, against a tap butted there. Measured first, block by block on gf180mcuD: the Miller OTA's load and driver now butt their taps, at no area at the block's sizes (its size variants of twice the driver's fingers and length 1.00 and 0.83 µm wider); 21 layouts decline the rest, each device with its block's reason, what butting cost where it drew, the area (the current mirror's 8.7 %, the low-offset OTA's loads' 7.2 %, the power switch's 2.1 %, the Miller OTA's second stage's 1.5 %) or a matched group's rule (the double tail's latch left its switches a finger each at a diffusion's end, and the preamplifier's load put the outputs' m3 over 2.19 % of the quad's gates, against 1 %), or what stands in the way (a neighbouring row of the same implant, a picture's shared columns, or, for the OTA's load, its picture at one more finger) | Intent, technique, check built | LU.8; 14.3.4 item 3 |
 | G4 | Unrelated conductors over and under matched devices, beyond the other nets' metal over a group's gates, strips and plates that the matching test's no unrelated metal holds (G5): poly and salicided diffusion over or under any group's units; every conductor under them, such as other nets' metal below a capacitor's bottom plates; and every other net's conductor over or under a res_high_po body, matched or not, which rcx.rst asks and neither extraction models | Check (the matching test's, by its intents; rcx.rst's, on every res_high_po) | MP.10; 5.4 item 3; rcx.rst |
 | G5 | The matching test's rules for resistor and capacitor groups, which it named "not checked": built, measuring them by their strips and plates, but for MP.6's and MP.12's drops and coupling, the symmetry test's, which G29 takes | Check built | MP.1 to MP.13 for passives; G.MIMTM for passives; 10.6's notes and 10.6.1's capacitor and resistor pairs |
 | G6 | Guard rings: a block's statement of the devices that a ring surrounds, a primitive of the rows that draws rings of taps around them, and a check of them | Intent, technique, check | DFM.9; 14.3; 14.3.3; 14.3.4 items 4 and 5 |
@@ -1433,7 +1433,8 @@ inventory's rows of the same rules do.
   areas alone, with three prose rows that PMNDMY in the descriptor made
   apply, 10.8's opening and section 13's NDMY and PMNDMY lines
   (`drm_10_08.rst:4`, `drm_13.rst:8`, `:14`); DPF.18, DPF.19 and DM.8
-  stay absent by their dummy layers.
+  stay absent by their dummy layers. G3's seven rows, LU.8 and 14.3.4
+  item 3, moved when it was built: `butted_taps` holds them.
 
 **Held already**, 10 sky130A rows and 49 gf180mcuD rows, each now naming
 its check (`has_check`), or, for guidance, with its four parts:
