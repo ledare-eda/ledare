@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import math
 import tempfile
 import unittest
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import gdstk
@@ -171,6 +173,270 @@ class DevicePointsTest(unittest.TestCase):
             extraction._points(_RES_SPICE, _RES_EXT, 0.005),
             [("X0", -8980, 8590), ("X1", 150, 100), ("X2", 250, 100)],
         )
+
+
+def _column(
+    x0: int, contacts: int, pitch: int = 340
+) -> list[tuple[int, int, int, int]]:
+    """A column of 170 nm contact cuts from x0, `contacts` of them, the
+    first 40 nm above the diffusion's bottom edge."""
+    return [(x0, 40 + k * pitch, x0 + 170, 210 + k * pitch) for k in range(contacts)]
+
+
+# A shape of a fixture: a rectangle, (x0, y0, x1, y1), or a polygon's points.
+_Shape = tuple[int, int, int, int] | list[tuple[int, int]]
+
+# How `_placed` places a fixture's point: as drawn, reflected across the
+# diagonal, x for y, so that the gates run along x and what was the left
+# side is the bottom, and turned a quarter, so that the left side is the
+# bottom too.
+_PLACINGS = {
+    "drawn": lambda x, y: (x, y),
+    "reflected": lambda x, y: (y, x),
+    "turned": lambda x, y: (-y, x),
+}
+
+# A gate whose poly is one polygon with its head above the diffusion, a
+# contact's pad wider than the gate, as Ledare's GDS merges them.
+_HEADED_GATE = [
+    (0, -130),
+    (150, -130),
+    (150, 1130),
+    (250, 1130),
+    (250, 1400),
+    (-100, 1400),
+    (-100, 1130),
+    (0, 1130),
+]
+
+
+def _placed(
+    shapes: Mapping[str, Sequence[_Shape]], placing: str
+) -> dict[str, list[gdstk.Polygon]]:
+    """`shapes` as polygons, each point placed as `_PLACINGS[placing]`."""
+    move = _PLACINGS[placing]
+    placed: dict[str, list[gdstk.Polygon]] = {}
+    for layer, found in shapes.items():
+        placed[layer] = []
+        for shape in found:
+            if isinstance(shape, tuple):
+                x0, y0, x1, y1 = shape
+                shape = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+            placed[layer].append(gdstk.Polygon([move(x, y) for x, y in shape]))
+    return placed
+
+
+class SourceDrainSquaresTest(unittest.TestCase):
+    """Each transistor's nrd and nrs, from its gate's edge to the nearest
+    contact cut on each side, over its width (1000 nm here), or half way to
+    the next gate where none comes first."""
+
+    def _squares(
+        self,
+        shapes: Mapping[str, Sequence[_Shape]],
+        corners: list[tuple[str, int, int, int, int]],
+        placing: str = "drawn",
+    ) -> dict[str, tuple[float, float]]:
+        """The squares of the transistors whose channels are `corners`, by
+        their names: their rectangles (x0, y0, x1, y1), whose lower left
+        corner, once placed, Magic gives."""
+        move = _PLACINGS[placing]
+        points = []
+        for name, x0, y0, x1, y1 in corners:
+            xs, ys = zip(move(x0, y0), move(x1, y1), strict=True)
+            points.append((name, min(xs), min(ys)))
+        return extraction._source_drain_squares(_placed(shapes, placing), points)
+
+    def test_both_sides_at_the_least_space_with_odd_and_even_contacts(self) -> None:
+        for contacts in (3, 2):
+            shapes: dict[str, Sequence[_Shape]] = {
+                "diff": [(-285, 0, 435, 1000)],
+                "poly": [(0, -130, 150, 1130)],
+                "contact": [*_column(-225, contacts), *_column(205, contacts)],
+            }
+            for placing in _PLACINGS:
+                with self.subTest(contacts=contacts, placing=placing):
+                    squares = self._squares(shapes, [("X0", 0, 0, 150, 1000)], placing)
+                    (nrd, nrs) = squares["X0"]
+                    self.assertAlmostEqual(nrd, 0.055)
+                    self.assertAlmostEqual(nrs, 0.055)
+
+    def test_a_drain_further_from_its_gate(self) -> None:
+        shapes: dict[str, Sequence[_Shape]] = {
+            "diff": [(-285, 0, 1435, 1000)],
+            "poly": [(0, -130, 150, 1130)],
+            "contact": [*_column(-225, 3), *_column(1205, 3)],
+        }
+        # Turned a quarter, the drain, on the right, is on the top.
+        for placing in _PLACINGS:
+            with self.subTest(placing=placing):
+                squares = self._squares(shapes, [("X0", 0, 0, 150, 1000)], placing)
+                (nrd, nrs) = squares["X0"]
+                self.assertAlmostEqual(nrd, 1.055)
+                self.assertAlmostEqual(nrs, 0.055)
+
+    def test_a_gate_merged_with_its_head(self) -> None:
+        """A gate drawn as one polygon with its head, which reaches past
+        the channel on both sides, along the channel's length: the squares
+        are those of the gate drawn alone, however it is placed."""
+        alone: dict[str, Sequence[_Shape]] = {
+            "diff": [(-285, 0, 1435, 1000)],
+            "poly": [(0, -130, 150, 1130), (-100, 1130, 250, 1400)],
+            "contact": [*_column(-225, 3), *_column(1205, 3)],
+        }
+        merged = {**alone, "poly": [_HEADED_GATE]}
+        for placing in _PLACINGS:
+            with self.subTest(placing=placing):
+                squares = self._squares(merged, [("X0", 0, 0, 150, 1000)], placing)
+                self.assertEqual(
+                    squares,
+                    self._squares(alone, [("X0", 0, 0, 150, 1000)], placing),
+                )
+                self.assertAlmostEqual(squares["X0"][0], 1.055)
+                self.assertAlmostEqual(squares["X0"][1], 0.055)
+
+    def test_a_shared_region_with_contacts(self) -> None:
+        """Two fingers on one diffusion, a column of contacts between them:
+        each has its own side's space to them."""
+        shapes: dict[str, Sequence[_Shape]] = {
+            "diff": [(-285, 0, 865, 1000)],
+            "poly": [(0, -130, 150, 1130), (430, -130, 580, 1130)],
+            "contact": [*_column(-225, 3), *_column(205, 3), *_column(635, 3)],
+        }
+        corners = [("X0", 0, 0, 150, 1000), ("X1", 430, 0, 580, 1000)]
+        for placing in _PLACINGS:
+            with self.subTest(placing=placing):
+                squares = self._squares(shapes, corners, placing)
+                self.assertAlmostEqual(squares["X0"][0], 0.055)
+                self.assertAlmostEqual(squares["X1"][1], 0.055)
+
+    def test_a_series_stack_without_contacts_between(self) -> None:
+        """Two gates on one diffusion with no contact between them, as in a
+        series stack: the diffusion between them is half each one's."""
+        shapes: dict[str, Sequence[_Shape]] = {
+            "diff": [(-285, 0, 865, 1000)],
+            "poly": [(0, -130, 150, 1130), (430, -130, 580, 1130)],
+            "contact": [*_column(-225, 3), *_column(635, 3)],
+        }
+        corners = [("X0", 0, 0, 150, 1000), ("X1", 430, 0, 580, 1000)]
+        for placing in _PLACINGS:
+            with self.subTest(placing=placing):
+                squares = self._squares(shapes, corners, placing)
+                self.assertAlmostEqual(squares["X0"][0], 0.14)
+                self.assertAlmostEqual(squares["X0"][1], 0.055)
+                self.assertAlmostEqual(squares["X1"][0], 0.055)
+                self.assertAlmostEqual(squares["X1"][1], 0.14)
+
+    def test_contacts_beyond_the_channels_width_are_not_its(self) -> None:
+        """A cut on the drain's diffusion beside the channel, past its
+        width, is no contact of its: the drain contacted only there has the
+        squares of one with no contact, and contacted across from the gate
+        too, those of that contact alone."""
+        spur: dict[str, Sequence[_Shape]] = {
+            "diff": [(-285, 0, 1435, 1000), (150, 1000, 400, 1600)],
+            "poly": [(0, -130, 150, 1130)],
+            "contact": _column(-225, 3),
+        }
+        beyond = {**spur, "contact": [*spur["contact"], (205, 1300, 375, 1470)]}
+        across = {**beyond, "contact": [*beyond["contact"], *_column(1205, 3)]}
+        corners = [("X0", 0, 0, 150, 1000)]
+        for placing in _PLACINGS:
+            with self.subTest(placing=placing):
+                self.assertEqual(
+                    self._squares(beyond, corners, placing),
+                    self._squares(spur, corners, placing),
+                )
+                self.assertEqual(self._squares(spur, corners, placing)["X0"][0], 0)
+                self.assertAlmostEqual(
+                    self._squares(across, corners, placing)["X0"][0], 1.055
+                )
+
+    def test_another_diffusions_contacts_and_gates_are_not_its(self) -> None:
+        """A drain without contacts has no squares, beside an island of
+        diffusion of its own, apart from it, with contacts and a gate across
+        from the drain."""
+        alone: dict[str, Sequence[_Shape]] = {
+            "diff": [(-285, 0, 435, 1000)],
+            "poly": [(0, -130, 150, 1130)],
+            "contact": _column(-225, 3),
+        }
+        island = {
+            "diff": [*alone["diff"], (705, 0, 1735, 1000)],
+            "poly": [*alone["poly"], (1300, -130, 1450, 1130)],
+            "contact": [*alone["contact"], *_column(1100, 3)],
+        }
+        corners = [("X0", 0, 0, 150, 1000)]
+        for placing in _PLACINGS:
+            with self.subTest(placing=placing):
+                squares = self._squares(island, corners, placing)
+                self.assertEqual(squares, self._squares(alone, corners, placing))
+                self.assertEqual(squares["X0"][0], 0)
+                self.assertAlmostEqual(squares["X0"][1], 0.055)
+
+    def test_a_gate_that_bends_has_none(self) -> None:
+        """A gate that bends round a corner of its diffusion, which is beside
+        its channel on sides of both directions, has no one length and
+        width, and no squares."""
+        shapes: dict[str, Sequence[_Shape]] = {
+            "diff": [(-285, -285, 1000, 1000)],
+            "poly": [
+                [
+                    (0, -415),
+                    (150, -415),
+                    (150, 1000 - 150),
+                    (1130, 850),
+                    (1130, 1000),
+                    (0, 1000),
+                ]
+            ],
+            "contact": [*_column(-225, 3), (400, 300, 570, 470)],
+        }
+        squares = self._squares(shapes, [("X0", 0, -285, 1000, 1000)])
+        self.assertEqual(squares, {"X0": (0.0, 0.0)})
+
+    def test_a_transistor_in_no_channel_fails(self) -> None:
+        shapes: dict[str, Sequence[_Shape]] = {
+            "diff": [(-285, 0, 435, 1000)],
+            "poly": [],
+            "contact": [],
+        }
+        with self.assertRaisesRegex(Exception, "X0 .* is in no channel"):
+            self._squares(shapes, [("X0", 0, 0, 150, 1000)])
+
+
+class ShapesTest(unittest.TestCase):
+    """The shapes that the squares are read from, of the layout as the
+    extraction flattens it."""
+
+    def test_a_turned_child_cells_gate_merged_with_its_head(self) -> None:
+        """A child cell's transistor, its gate one polygon with its head,
+        placed turned a quarter: its squares are those of the transistor
+        drawn so."""
+        layers = {(1, 0): "diff", (2, 0): "poly", (3, 0): "contact"}
+        child = gdstk.Cell("child")
+        child.add(gdstk.rectangle((-0.285, 0), (1.435, 1), layer=1))
+        child.add(
+            gdstk.Polygon([(x / 1000, y / 1000) for x, y in _HEADED_GATE], layer=2)
+        )
+        for x0, y0, x1, y1 in [*_column(-225, 3), *_column(1205, 3)]:
+            child.add(
+                gdstk.rectangle((x0 / 1000, y0 / 1000), (x1 / 1000, y1 / 1000), layer=3)
+            )
+        top = gdstk.Cell("top")
+        top.add(gdstk.Reference(child, origin=(5, 7), rotation=math.pi / 2))
+        library = gdstk.Library()
+        library.add(top, child)
+        with tempfile.TemporaryDirectory() as directory:
+            gds = Path(directory) / "layout.gds"
+            library.write_gds(str(gds))
+            flat = extraction._flat(gds, Path(directory) / "flat", nets=False)
+            shapes = extraction._shapes(flat, layers)
+        self.assertEqual(sorted(len(found) for found in shapes.values()), [1, 1, 6])
+        # Turned about (5, 7) um, the channel is 4000 to 5000 nm along x
+        # and 7000 to 7150 along y, its drain at the top.
+        squares = extraction._source_drain_squares(shapes, [("X0", 4000, 7000)])
+        self.assertAlmostEqual(squares["X0"][0], 1.055)
+        self.assertAlmostEqual(squares["X0"][1], 0.055)
 
 
 if __name__ == "__main__":

@@ -924,8 +924,10 @@ no_dependency_test(
 # rest, so that the test can tell.
 _VERIFICATION_ALLOWED = [
     "@gf180mcu//:gf180mcuD_magic",
+    "@gf180mcu//:gf180mcuD_magic_extraction",
     "@gf180mcu//:gf180mcuD_netgen",
     "@sky130//:sky130A_magic",
+    "@sky130//:sky130A_magic_extraction",
     "@sky130//:sky130A_netgen",
 ]
 
@@ -2045,6 +2047,39 @@ py_proto_library(
     ]
 ]
 
+# The parasitic extraction's devices, which read a copy of the PDK's tech
+# file, against LVS's, which read the pinned file, of every device class.
+# Small: each PDK's took 1.9 to 2.1 s run alone (2026-11-06).
+[
+    py_test(
+        name = "extraction_devices_test_" + pdk,
+        size = "small",
+        srcs = ["extraction_devices_test.py"],
+        args = [
+            pdk,
+            "$(rlocationpath //tools/magic)",
+        ],
+        data = ["//tools/magic"],
+        main = "extraction_devices_test.py",
+        deps = [
+            ":cells",
+            ":eda",
+            ":extraction",
+            ":gds",
+            ":layout",
+            ":names",
+            "//ic/ledare/pdk",
+            "//ic/ledare/pdk:" + pdk + "_verification",
+            "//ic/ledare/schematic",
+            "@rules_python//python/runfiles",
+        ],
+    )
+    for pdk in [
+        "gf180mcuD",
+        "sky130A",
+    ]
+]
+
 proto_library(
     name = "extraction_rules_proto",
     srcs = ["extraction_rules.proto"],
@@ -2058,6 +2093,10 @@ py_proto_library(
 # The sources of the figures in each PDK's extraction rules
 # (extraction_rules/<pdk>.txtpb) beyond its own files: its documentation's.
 _EXTRACTION_RULE_SOURCES = {
+    "gf180mcuD": [
+        "@gf180mcu_rules//:docs/analog/spice/elec_specs/tables_clear/5_General_Specification1.csv",
+        "@gf180mcu_rules//:docs/analog/spice/elec_specs/tables_clear/5_General_Specification2.csv",
+    ],
     "sky130A": [
         "@skywater_rules//:docs/rules/rcx/capacitance-fringe-downward.tsv",
         "@skywater_rules//:docs/rules/rcx/resistance-values.tsv",

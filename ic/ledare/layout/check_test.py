@@ -852,7 +852,8 @@ class CheckTest(unittest.TestCase):
         Magic's extraction for resistance fills the substrate with p-well,
         which on SKY130 gives "li" over a diffusion contact 1.3 aF to the
         substrate that extraction without resistance leaves out; this
-        extraction does the same, so that only the networks differ.
+        extraction does the same, so that only the networks differ. It
+        reads the parasitic extraction's copy of the tech file too.
         """
         netlist = workdir / "extracted.spice"
         script = (
@@ -870,7 +871,7 @@ ext2spice cthresh 0
 ext2spice -o {netlist}
 """
         )
-        eda.run_magic(self.magic, self.pdk, script, workdir)
+        eda.run_magic(self.magic, self.pdk, script, workdir, parasitics=True)
         return netlist.read_text()
 
     def _strap(self) -> Block:

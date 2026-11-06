@@ -422,7 +422,9 @@ class PdkTest(unittest.TestCase):
     def test_resistances(self) -> None:
         """The Magic tech files' resistances, per square and per cut: typical,
         high and low; GF180MCU's cuts at their typical value at the low
-        corner, where the tech file gives 0 ohms."""
+        corner, where the tech file gives 0 ohms; and the contacts on poly
+        and SKY130's on diffusion at the figures that the parasitic
+        extraction's copies of the tech files have, GF's and the models'."""
         gf180, sky130 = self.gf180, self.sky130
         self.assertEqual(
             [gf180.resistance("m1", corner) for corner in RESISTANCES],
@@ -438,15 +440,15 @@ class PdkTest(unittest.TestCase):
         )
         self.assertEqual(gf180.resistance("contact", "typical", "diff", "nplus"), 6.3)
         self.assertEqual(gf180.resistance("contact", "typical", "tap", "pplus"), 5.2)
-        self.assertEqual(gf180.resistance("contact", "typical", "poly"), 8.0)
-        self.assertEqual(gf180.resistance("contact", "low", "poly"), 8.0)
+        self.assertEqual(gf180.resistance("contact", "typical", "poly"), 5.9)
+        self.assertEqual(gf180.resistance("contact", "low", "poly"), 5.9)
         self.assertEqual(
             [sky130.resistance("via1", corner) for corner in RESISTANCES],
             [4.5, 15, 2.0],
         )
         self.assertEqual(sky130.resistance("li", "typical"), 12.8)
-        self.assertEqual(sky130.resistance("contact", "typical", "diff", "pplus"), 585)
-        self.assertEqual(sky130.resistance("contact", "high", "poly"), 252)
+        self.assertEqual(sky130.resistance("contact", "typical", "diff", "pplus"), 600)
+        self.assertEqual(sky130.resistance("contact", "high", "poly"), 213.88)
         self.assertEqual(sky130.resistance("capm", "typical"), 5.8)
         self.assertEqual(gf180.wires, ("m1", "m2", "m3", "m4", "m5", "capm"))
         self.assertEqual(sky130.wires, ("li", "m1", "m2", "m3", "m4", "m5", "capm"))

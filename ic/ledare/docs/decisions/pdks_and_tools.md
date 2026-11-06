@@ -207,8 +207,11 @@ DRC reads ic/drc's deck configuration and, of the PDK's files, KLayout's
 decks and Magic's setup, which the DRC package names
 (`//ic/drc:resources`), while extraction and LVS read Ledare's descriptor
 and Magic's and netgen's setup, which `//ic/ledare/pdk:<pdk>_verification`
-holds (`<variant>_magic` and `<variant>_netgen` in tools/pdk/ciel.bzl);
-none reads Ledare's model copies. Magic's rc file adds the PDK's
+holds (`<variant>_magic` and `<variant>_netgen` in tools/pdk/ciel.bzl),
+with the parasitic extraction's patched copy of the tech file
+(`<variant>_magic_extraction`; verification.md, "The parasitic
+extraction reads a copy of a PDK's Magic tech file, ..."); none reads
+Ledare's model copies. Magic's rc file adds the PDK's
 libraries' layouts to its search path, which Magic never opens, as it
 reads every cell of a layout from its GDS. What simulates in its process,
 as tests and sweeps do, carries `<pdk>_verification` through `:<pdk>`, so

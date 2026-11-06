@@ -99,7 +99,7 @@ class NetworkTest(unittest.TestCase):
         cell.pin("g", "m1", Rect(4000, 0, 5000, 1000))
         (contact,) = networks(cell, TECH)["g"].cuts
         self.assertEqual((contact.below, contact.implant), ("poly", ""))
-        self.assertEqual(contact.ohms(TECH, "typical"), 8.0)
+        self.assertEqual(contact.ohms(TECH, "typical"), 5.9)
 
     def test_what_it_refuses(self) -> None:
         cell = Cell("parent")

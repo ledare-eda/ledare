@@ -302,6 +302,7 @@ py_test(
         "@gf180mcu//:gf180mcuD_klayout_lvs",
         "@gf180mcu//:gf180mcuD_klayout_lvs_derivations",
         "@gf180mcu//:gf180mcuD_magic",
+        "@gf180mcu//:gf180mcuD_simulation",
         "@sky130//:sky130A_klayout_lvs",
     ],
     deps = [

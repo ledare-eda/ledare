@@ -21,6 +21,11 @@ message ExtractionRules {
 message ExtractionRule {
   string key = 1;
   repeated Measure measures = 2;
+  // A figure that the PDK publishes beside its rules, which no case of the
+  // ledger asks and no row of the index answers, by its source's place as
+  // its key: GF180MCU's electrical specification, say. One that the
+  // extraction doesn't hold is an upstream finding of the DRC package's.
+  bool published = 3;
 }
 
 // A figure of the PDK's sources, `value` in the unit that its fixture
@@ -57,6 +62,7 @@ message Measure {
     ResistorHeadCapacitance resistor_head_capacitance = 15;
     ResistorRegion resistor_region = 16;
     ContactColumn contact_column = 17;
+    ModelDiffusion model_diffusion = 18;
   }
   bool held = 20;
   // The PDK's other figures of what the fixture measures, which disagree
@@ -114,6 +120,15 @@ message ContactColumn {
 // The extracted transistors give the squares of their sources' and
 // drains' diffusion (nrs and nrd).
 message SourceDrainSquares {}
+
+// A transistor's drain has, through its squares (nrd), what its model
+// gives it, BSIM4's sheet resistance (rsh), `model_sheet`, which every
+// card of the core class's NMOS gives, times its squares: `sheet` a
+// square.
+message ModelDiffusion {
+  Figure sheet = 1;
+  Figure model_sheet = 2;
+}
 
 // A resistor of `resistor_class` has no resistance of its net beside its
 // body's, which its model has: the extracted device is the drawn body's

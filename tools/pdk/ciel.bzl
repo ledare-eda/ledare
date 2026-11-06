@@ -12,6 +12,25 @@ def _ciel_pdk_impl(rctx):
     for patch in rctx.attr.patches:
         rctx.patch(patch, strip = 1)
 
+    # A copy of each variant's Magic tech file, and a magicrc that loads it,
+    # for the parasitic extraction alone, which `extraction_patches` patch;
+    # DRC and LVS read the pinned file.
+    if rctx.attr.extraction_patches:
+        for variant in rctx.attr.variants:
+            magic = "%s/libs.tech/magic" % variant
+            copy = "%s/libs.tech/magic_extraction" % variant
+            rctx.file("%s/%s.tech" % (copy, variant), rctx.read("%s/%s.tech" % (magic, variant)))
+            rc = rctx.read("%s/%s.magicrc" % (magic, variant))
+            loads = "tech load $PDK_ROOT/%s/%s.tech" % (magic, variant)
+            if loads not in rc:
+                fail("%s.magicrc doesn't %s" % (variant, loads))
+            rctx.file(
+                "%s/%s.magicrc" % (copy, variant),
+                rc.replace(loads, "tech load $PDK_ROOT/%s/%s.tech" % (copy, variant)),
+            )
+    for patch in rctx.attr.extraction_patches:
+        rctx.patch(patch, strip = 1)
+
     # Marker file in the root of the PDK, so that users can find PDK_ROOT from
     # a runfiles path.
     rctx.file("PDK_ROOT", "")
@@ -43,13 +62,22 @@ filegroup(
     visibility = ["//visibility:public"],
 )
 
-# Magic's rc file, technology file and device generator, which extraction,
-# LVS and DRC's Magic decks read: its rc file adds the libraries' layouts
+# Magic's rc file, technology file and device generator, which LVS and
+# DRC's Magic decks read, and the parasitic extraction, which loads its
+# technology file from the copy below where there is one: its rc file adds the libraries' layouts
 # to Magic's search path too, which Magic never opens, as it reads every
 # cell of a layout from its GDS.
 filegroup(
     name = "{variant}_magic",
     srcs = ["PDK_ROOT"] + glob(["{variant}/libs.tech/magic/**"]),
+    visibility = ["//visibility:public"],
+)
+
+# The copy of the Magic tech file that the parasitic extraction reads, with
+# its magicrc, where the PDK has extraction patches.
+filegroup(
+    name = "{variant}_magic_extraction",
+    srcs = ["PDK_ROOT"] + glob(["{variant}/libs.tech/magic_extraction/**"], allow_empty = True),
     visibility = ["//visibility:public"],
 )
 
@@ -126,6 +154,7 @@ ciel_pdk = repository_rule(
     attrs = {
         "archives": attr.string_dict(mandatory = True, doc = "Archive name (without .tar.zst) to sha256."),
         "commit": attr.string(mandatory = True, doc = "open_pdks commit of the ciel build."),
+        "extraction_patches": attr.label_list(doc = "Patches to the copy of each variant's Magic tech file that the parasitic extraction reads, <variant>/libs.tech/magic_extraction/<variant>.tech, relative to the PDK's root, with one leading path component stripped."),
         "family": attr.string(mandatory = True, doc = "PDK family, e.g. sky130."),
         "patches": attr.label_list(doc = "Patches to apply to the PDK, relative to its root, with one leading path component stripped."),
         "variants": attr.string_list(mandatory = True, doc = "PDK variants to expose as filegroups, e.g. sky130A."),
