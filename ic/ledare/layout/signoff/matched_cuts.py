@@ -65,8 +65,10 @@ import re
 from collections import defaultdict
 from collections.abc import Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass
+from typing import assert_never
 
 from ic.ledare.circuit import circuit_pb2
+from ic.ledare.circuit import devices as circuit_devices
 from ic.ledare.circuit import intents as circuit_intents
 from ic.ledare.layout import fingers as fingers_lib
 from ic.ledare.layout.cell import Cell, Nets
@@ -562,7 +564,7 @@ def declined(cell: Cell, package: circuit_pb2.Package) -> list[Declined]:
                 (
                     d.name
                     for d in module.netlist.devices
-                    if d.WhichOneof("kind") in ("mosfet", "pdk_resistor")
+                    if _transistor_or_resistor(circuit_devices.which(d))
                     and d.name in members
                 ),
                 key=_natural,
@@ -772,3 +774,26 @@ def _finding(
         guideline=hazard.guideline,
         context=context,
     )
+
+
+def _transistor_or_resistor(kind: circuit_devices.Kind | None) -> bool:
+    """Whether a device of `kind` is a transistor or a resistor, whose cuts
+    a matched device's enclosures hold."""
+    match kind:
+        case "mosfet" | "pdk_resistor":
+            return True
+        case (
+            "pdk_capacitor"
+            | "pdk_diode"
+            | "ideal_resistor"
+            | "ideal_capacitor"
+            | "ideal_inductor"
+            | "voltage_source"
+            | "current_source"
+            | "vcvs"
+            | "vccs"
+            | None
+        ):
+            return False
+        case _:
+            assert_never(kind)

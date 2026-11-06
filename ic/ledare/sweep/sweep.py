@@ -85,8 +85,7 @@ from ic.ledare.layout.electromigration.simulation import (
     simulated,
 )
 from ic.ledare.layout.signoff import main as signoff_main
-from ic.ledare.layout.signoff import pool_measuring, report_pb2, well_bias
-from ic.ledare.layout.signoff import report as signoff_report
+from ic.ledare.layout.signoff import pool_measuring, report_pb2
 from ic.ledare.layout.signoff.pool import Given, Simulations
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import (
@@ -818,38 +817,18 @@ def circuit_signoff(
     the device sizes (device_sizes.py there), the MOS capacitors' gate area
     (mos_capacitors.py there) and the speed-critical fanout
     (speed_critical_fanout.py there), as the sign-off checks' action
-    measures them, for a schematic_only sweep, which draws no layout; with every
-    hazard that the PDK answers as unchecked. What keeps it from measuring at all is an error of its own,
-    not the variant's, as `signoff`'s is."""
+    measures them (`measure_circuit` in ic/ledare/layout/signoff/main.py),
+    for a schematic_only sweep, which draws no layout; with every hazard
+    that the PDK answers as unchecked. What keeps it from measuring at all
+    is an error of its own, not the variant's, as `signoff`'s is."""
     try:
-        filled = signoff_main.checked_answers(pdk)
-        answers = filled.answers
-        found = signoff_report.report(package.top, pdk.name, answers)
-        held: dict[str, int] = {}
-        try:
-            diodes = well_bias.junctions(pdk.descriptor)
-            found.findings.extend(
-                well_bias.findings(package, answers.well_bias, diodes)
-            )
-        except well_bias.WellBiasError as error:
-            found.errors.add(hazard=well_bias.HAZARD, reason=str(error))
-        else:
-            if answers.well_bias.WhichOneof("answer") == "limits":
-                found.checked.append(well_bias.HAZARD)
-                held[well_bias.HAZARD] = well_bias.held(package, diodes)
-        signoff_main.sizes(found, package, pdk, answers)
-        signoff_main.check_mos_capacitors(
-            found, package, answers.mos_capacitor_area, held
-        )
-        signoff_main.check_fanout(found, package, answers.speed_critical_fanout, held)
-        signoff_main.record_estimated(found, filled, held)
+        return signoff_main.measure_circuit(package, pdk)
     except Exception:  # noqa: BLE001 - reported, and the variant checked.
         return report_pb2.SignoffReport(
             cell=package.top,
             pdk=pdk.name,
             errors=[report_pb2.SignoffError(reason=traceback.format_exc())],
         )
-    return found
 
 
 @dataclass(frozen=True)

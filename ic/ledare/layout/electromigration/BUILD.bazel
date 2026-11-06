@@ -33,6 +33,7 @@ py_library(
         ":at",
         ":simulation_py_pb2",
         "//ic/ledare:requirements",
+        "//ic/ledare/circuit",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/layout:cells",
         "//ic/ledare/layout:fingers",

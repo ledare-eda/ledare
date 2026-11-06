@@ -33,14 +33,9 @@ from __future__ import annotations
 from collections import defaultdict
 from collections.abc import Mapping
 from dataclasses import dataclass
+from typing import assert_never
 
-from ic.ledare.circuit import circuit_pb2
-
-# The terminals of each kind of device that a DC current flows between.
-_PATHS: dict[str, tuple[str, str]] = {
-    "mosfet": ("d", "s"),
-    "pdk_resistor": ("a", "b"),
-}
+from ic.ledare.circuit import circuit_pb2, devices
 
 
 @dataclass(frozen=True)
@@ -95,15 +90,30 @@ def _reach(
         sets.find(net)
     gates: dict[str, list[str]] = defaultdict(list)
     for device in module.netlist.devices:
-        kind = device.WhichOneof("kind")
-        if kind is None:
+        if device.WhichOneof("kind") is None:
             continue
-        terminals = getattr(device, kind)
-        if kind in _PATHS:
-            a, b = _PATHS[kind]
-            sets.union(getattr(terminals, a), getattr(terminals, b))
-        if kind == "mosfet":
-            gates[terminals.g].append(device.name)
+        # The terminals that a DC current flows between, and a MOSFET's gate.
+        kind = devices.kind(device)
+        match kind:
+            case "mosfet":
+                sets.union(device.mosfet.d, device.mosfet.s)
+                gates[device.mosfet.g].append(device.name)
+            case "pdk_resistor":
+                sets.union(device.pdk_resistor.a, device.pdk_resistor.b)
+            case (
+                "pdk_capacitor"
+                | "pdk_diode"
+                | "ideal_resistor"
+                | "ideal_capacitor"
+                | "ideal_inductor"
+                | "voltage_source"
+                | "current_source"
+                | "vcvs"
+                | "vccs"
+            ):
+                pass
+            case _:
+                assert_never(kind)
     for instance in module.netlist.instances:
         nets = {c.port: c.net for c in instance.connections}
         child = _reach(modules[instance.module], modules, found)

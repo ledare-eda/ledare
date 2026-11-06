@@ -918,6 +918,7 @@ py_library(
     deps = [
         ":estimate_part_py_pb2",
         ":pdk_py_pb2",
+        "//ic/ledare/circuit",
     ],
 )
 

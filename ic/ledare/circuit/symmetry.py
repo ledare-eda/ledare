@@ -45,16 +45,6 @@ from dataclasses import dataclass
 
 from ic.ledare.circuit import circuit_pb2, devices
 
-# The terminals of each kind of device that are the same either way round.
-_ENDS: dict[str, tuple[str, str]] = {
-    "mosfet": ("d", "s"),
-    "pdk_resistor": ("a", "b"),
-    "pdk_capacitor": ("a", "b"),
-    "ideal_resistor": ("a", "b"),
-    "ideal_capacitor": ("a", "b"),
-    "ideal_inductor": ("a", "b"),
-}
-
 
 class SymmetryError(ValueError):
     """A module's symmetric pairs are not a symmetry of its circuit, or its
@@ -125,7 +115,9 @@ def _parts(module: circuit_pb2.Module) -> dict[str, _Part]:
         for terminal, _ in terminals:
             setattr(body, terminal, "")
         parts[device.name] = _Part(
-            bare.SerializeToString(deterministic=True), terminals, _ENDS.get(kind)
+            bare.SerializeToString(deterministic=True),
+            terminals,
+            devices.KINDS[kind].ends,
         )
     for instance in module.netlist.instances:
         parts[instance.name] = _Part(

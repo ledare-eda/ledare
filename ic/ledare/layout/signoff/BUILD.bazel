@@ -1535,6 +1535,7 @@ py_library(
         ":tap_distance_testing",
         ":voltages",
         "//ic/ledare:units",
+        "//ic/ledare/circuit",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/layout",
         "//ic/ledare/layout:cells",

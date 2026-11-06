@@ -28,6 +28,7 @@ without a finding."""
 from __future__ import annotations
 
 from collections.abc import Iterator, Mapping, Sequence
+from typing import assert_never
 
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.circuit import devices as circuit_devices
@@ -57,38 +58,50 @@ def findings(
         return []
     limits = hazard.limits
     classes = {
-        kind: {c.device_class: c for c in getattr(limits, kind)}
-        for kind in ("mosfets", "resistors", "capacitors", "diodes")
+        kind: {c.device_class: c for c in getattr(limits, facts.limits)}
+        for kind, facts in circuit_devices.KINDS.items()
+        if facts.limits is not None
     }
     cells = {c.cell: c for c in bins.cells}
     modules = {m.name: m for m in package.modules}
     found: list[report_pb2.SignoffFinding] = []
     for item, device in sorted(_devices(modules, modules[package.top])):
-        kind = device.WhichOneof("kind")
-        if kind == "mosfet":
-            m = device.mosfet
-            sizes = _class(classes["mosfets"], m.device_class, item)
-            context = _mosfet(sizes, cells, m, item)
-        elif kind == "pdk_resistor":
-            r = device.pdk_resistor
-            sizes = _class(classes["resistors"], r.device_class, item)
-            context = _passive(sizes, r.width_nm, r.length_nm)
-        elif kind == "pdk_capacitor":
-            c = device.pdk_capacitor
-            sizes = _class(classes["capacitors"], c.device_class, item)
-            context = _passive(sizes, c.width_nm, c.length_nm)
-        elif kind == "pdk_diode":
-            d = device.pdk_diode
-            sizes = _class(classes["diodes"], d.device_class, item)
-            context = _passive(sizes, d.width_nm, d.length_nm)
-        elif kind in circuit_devices.IDEAL_KINDS:
-            # An ideal element, which only a testbench module holds, of no
-            # class of the PDK's.
-            continue
-        else:
-            raise DeviceSizesError(
-                f"{item} is a device of kind {kind}, whose sizes the check doesn't know"
-            )
+        kind = circuit_devices.which(device)
+        match kind:
+            case "mosfet":
+                m = device.mosfet
+                sizes = _class(classes["mosfet"], m.device_class, item)
+                context = _mosfet(sizes, cells, m, item)
+            case "pdk_resistor":
+                r = device.pdk_resistor
+                sizes = _class(classes["pdk_resistor"], r.device_class, item)
+                context = _passive(sizes, r.width_nm, r.length_nm)
+            case "pdk_capacitor":
+                c = device.pdk_capacitor
+                sizes = _class(classes["pdk_capacitor"], c.device_class, item)
+                context = _passive(sizes, c.width_nm, c.length_nm)
+            case "pdk_diode":
+                d = device.pdk_diode
+                sizes = _class(classes["pdk_diode"], d.device_class, item)
+                context = _passive(sizes, d.width_nm, d.length_nm)
+            case (
+                "ideal_resistor"
+                | "ideal_capacitor"
+                | "ideal_inductor"
+                | "voltage_source"
+                | "current_source"
+                | "vcvs"
+                | "vccs"
+            ):
+                # An ideal element, which only a testbench module holds, of
+                # no class of the PDK's.
+                continue
+            case None:
+                raise DeviceSizesError(
+                    f"{item} is a device of kind {kind}, whose sizes the check doesn't know"
+                )
+            case _:
+                assert_never(kind)
         if context:
             found.append(
                 report_pb2.SignoffFinding(

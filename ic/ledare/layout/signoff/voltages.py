@@ -65,7 +65,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable, Mapping, Sequence
-from typing import Any, NamedTuple
+from typing import Any, NamedTuple, assert_never
 
 import numpy as np
 import numpy.typing as npt
@@ -125,18 +125,9 @@ SUPPLY = "supply"
 
 QUANTITIES = (*MOSFET, *PASSIVE, *DIODE, SUPPLY)
 
-# The kinds of PDK device, by the field of `Device.kind`, as the report
-# names them.
-_PASSIVES = {
-    "pdk_resistor": "resistor",
-    "pdk_capacitor": "capacitor",
-    "pdk_diode": "diode",
-}
-
-
 # What the check holds, the PDK's devices, by their fields of `Device.kind`:
 # a block without one has nothing at risk.
-DEVICES = ("mosfet", *_PASSIVES)
+DEVICES = tuple(k for k, facts in circuit_devices.KINDS.items() if not facts.ideal)
 
 
 class VoltagesError(ValueError):
@@ -152,26 +143,60 @@ def item(name: str, quantity: str) -> str:
 
 def kind(device: circuit_pb2.Device) -> str:
     """ "nmos", "pmos", "resistor", "capacitor" or "diode"."""
-    which = device.WhichOneof("kind")
-    if which == "mosfet":
-        return "nmos" if device.mosfet.polarity == circuit_pb2.NMOS else "pmos"
-    if which in _PASSIVES:
-        return _PASSIVES[which]
-    raise VoltagesError(f"{device.name} is no PDK device, which the check holds")
+    which = circuit_devices.which(device)
+    match which:
+        case "mosfet":
+            return "nmos" if device.mosfet.polarity == circuit_pb2.NMOS else "pmos"
+        case "pdk_resistor":
+            return "resistor"
+        case "pdk_capacitor":
+            return "capacitor"
+        case "pdk_diode":
+            return "diode"
+        case (
+            "ideal_resistor"
+            | "ideal_capacitor"
+            | "ideal_inductor"
+            | "voltage_source"
+            | "current_source"
+            | "vcvs"
+            | "vccs"
+            | None
+        ):
+            raise VoltagesError(
+                f"{device.name} is no PDK device, which the check holds"
+            )
+        case _:
+            assert_never(which)
 
 
 def device_class(device: circuit_pb2.Device) -> str:
     """The class that the PDK resolved `device`'s cell from."""
-    which = device.WhichOneof("kind")
-    if which == "mosfet":
-        return device.mosfet.device_class
-    if which == "pdk_resistor":
-        return device.pdk_resistor.device_class
-    if which == "pdk_capacitor":
-        return device.pdk_capacitor.device_class
-    if which == "pdk_diode":
-        return device.pdk_diode.device_class
-    raise VoltagesError(f"{device.name} is no PDK device, which the check holds")
+    which = circuit_devices.which(device)
+    match which:
+        case "mosfet":
+            return device.mosfet.device_class
+        case "pdk_resistor":
+            return device.pdk_resistor.device_class
+        case "pdk_capacitor":
+            return device.pdk_capacitor.device_class
+        case "pdk_diode":
+            return device.pdk_diode.device_class
+        case (
+            "ideal_resistor"
+            | "ideal_capacitor"
+            | "ideal_inductor"
+            | "voltage_source"
+            | "current_source"
+            | "vcvs"
+            | "vccs"
+            | None
+        ):
+            raise VoltagesError(
+                f"{device.name} is no PDK device, which the check holds"
+            )
+        case _:
+            assert_never(which)
 
 
 class Placed(NamedTuple):
@@ -280,12 +305,58 @@ _TERMINALS = {
 _MAGNITUDES = frozenset({"V_GS", "V_GD", "V_GB", "V_DS", "V_AB", "V_AC"})
 
 
-def _quantities(of: str) -> dict[str, str]:
-    """The quantities of a device of kind `of` (`kind`), each with the field
-    of its class's figures that holds it."""
-    if of in ("nmos", "pmos"):
-        return MOSFET
-    return DIODE if of == "diode" else PASSIVE
+def _quantities(of: circuit_devices.Kind, name: str) -> dict[str, str]:
+    """The quantities of device `name`, of kind `of`, each with the field of
+    its class's figures that holds it."""
+    match of:
+        case "mosfet":
+            return MOSFET
+        case "pdk_resistor" | "pdk_capacitor":
+            return PASSIVE
+        case "pdk_diode":
+            return DIODE
+        case (
+            "ideal_resistor"
+            | "ideal_capacitor"
+            | "ideal_inductor"
+            | "voltage_source"
+            | "current_source"
+            | "vcvs"
+            | "vccs"
+        ):
+            raise VoltagesError(f"{name} is no PDK device, which the check holds")
+        case _:
+            assert_never(of)
+
+
+def _figures_field(of: circuit_devices.Kind) -> str | None:
+    """The field of `VoltageFigures` (pdk.proto) of the figures of the
+    classes of a device of kind `of`; None for a kind that the check doesn't
+    hold."""
+    return circuit_devices.KINDS[of].voltage_figures
+
+
+def _supply_bounds(of: circuit_devices.Kind, field: str) -> bool:
+    """Whether the use's highest supply bounds the figure `field` of the
+    class of a device of kind `of`: of a MOSFET's, those of
+    `SUPPLY_BOUNDED`, and every figure of a passive's or a diode's."""
+    match of:
+        case "mosfet":
+            return field in SUPPLY_BOUNDED
+        case "pdk_resistor" | "pdk_capacitor" | "pdk_diode":
+            return True
+        case (
+            "ideal_resistor"
+            | "ideal_capacitor"
+            | "ideal_inductor"
+            | "voltage_source"
+            | "current_source"
+            | "vcvs"
+            | "vccs"
+        ):
+            return False
+        case _:
+            assert_never(of)
 
 
 # A terminal's voltage at each time of a period, in volts; at a DC state, a
@@ -299,7 +370,7 @@ def series_quantities(
     """`device`'s quantities at each time, given its terminals' voltages
     there, `volts`, by terminal: each a magnitude, in volts, a junction's
     bias 0 where it is biased the other way; in `QUANTITIES`' order."""
-    names = _quantities(kind(device))
+    names = _quantities(circuit_devices.kind(device), device.name)
     nmos = (
         device.WhichOneof("kind") != "mosfet"
         or device.mosfet.polarity == circuit_pb2.NMOS
@@ -338,7 +409,7 @@ def tolerances(
     `volts`, converged to `reltol`, by quantity, as `series_quantities`
     gives them: each the difference of two nodes' voltages, within both's
     tolerances (`holding.tolerance`)."""
-    names = _quantities(kind(device))
+    names = _quantities(circuit_devices.kind(device), device.name)
     return {
         quantity: tolerance(
             reltol,
@@ -461,19 +532,36 @@ def time_past(times: Series, excess: Series) -> float:
 
 
 def _class_figures(
-    limits: pdk_pb2.VoltageFigures, of: str, name: str
+    limits: pdk_pb2.VoltageFigures, which: circuit_devices.Kind, of: str, name: str
 ) -> pdk_pb2.TerminalVoltages | pdk_pb2.PassiveVoltages:
-    """The figures of class `name` for a device of kind `of`."""
-    if of in ("nmos", "pmos"):
-        for mosfets in limits.mosfets:
-            if mosfets.device_class == name:
-                if not mosfets.HasField(of):
-                    break
-                return getattr(mosfets, of)
-    else:
-        for passive in getattr(limits, of + "s"):
-            if passive.device_class == name:
-                return passive
+    """The figures of class `name` for a device of the circuit's kind
+    `which`, of kind `of` as the report names it (`kind`): a MOSFET's of
+    its polarity."""
+    field = _figures_field(which)
+    match which:
+        case "mosfet":
+            for mosfets in limits.mosfets:
+                if mosfets.device_class == name:
+                    if not mosfets.HasField(of):
+                        break
+                    return getattr(mosfets, of)
+        case "pdk_resistor" | "pdk_capacitor" | "pdk_diode":
+            assert field is not None
+            for passive in getattr(limits, field):
+                if passive.device_class == name:
+                    return passive
+        case (
+            "ideal_resistor"
+            | "ideal_capacitor"
+            | "ideal_inductor"
+            | "voltage_source"
+            | "current_source"
+            | "vcvs"
+            | "vccs"
+        ):
+            pass
+        case _:
+            assert_never(which)
     raise VoltagesError(
         f"the descriptor gives no voltage figures of class {name}'s {of} "
         "(signoff.voltages)"
@@ -485,9 +573,11 @@ def figures(
 ) -> dict[str, pdk_pb2.VoltageFigure]:
     """The figure that holds each of `device`'s quantities, by quantity."""
     of = kind(device)
-    found = _class_figures(limits, of, device_class(device))
+    which = circuit_devices.kind(device)
+    found = _class_figures(limits, which, of, device_class(device))
     return {
-        quantity: getattr(found, field) for quantity, field in _quantities(of).items()
+        quantity: getattr(found, field)
+        for quantity, field in _quantities(which, device.name).items()
     }
 
 
@@ -526,13 +616,16 @@ def supply_findings(
     of the class that `devices` hold, and the quantities whose figure that
     is (`bound`); unchecked, with the reasons, where the descriptor gives
     none of them."""
-    used: dict[tuple[str, str], set[str]] = {}
+    # The kinds of device of each class, as the report names them, with the
+    # circuit's, by the field of the class's figures and the class.
+    used: dict[tuple[str | None, str], dict[str, circuit_devices.Kind]] = {}
     for device in devices:
         of = kind(device)
-        group = "mosfets" if of in ("nmos", "pmos") else of + "s"
-        used.setdefault((group, device_class(device)), set()).add(of)
+        which = circuit_devices.kind(device)
+        used.setdefault((_figures_field(which), device_class(device)), {})[of] = which
     found: list[voltages_report_pb2.VoltageFinding] = []
-    for group in ("mosfets", "resistors", "capacitors", "diodes"):
+    groups = [_figures_field(k) for k in DEVICES]
+    for group in dict.fromkeys(g for g in groups if g is not None):
         named = [entry.device_class for entry in getattr(limits, group)]
         stray = sorted(name for g, name in used if g == group and name not in named)
         if stray:
@@ -545,13 +638,13 @@ def supply_findings(
             if kinds is None:
                 continue
             bounded: list[tuple[str, pdk_pb2.VoltageFigure]] = []
-            for of in sorted(kinds):
-                figures_of = _class_figures(limits, of, name)
-                fields = _quantities(of)
+            for of, which in sorted(kinds.items()):
+                figures_of = _class_figures(limits, which, of, name)
+                fields = _quantities(which, name)
                 bounded += [
                     (quantity, getattr(figures_of, field))
                     for quantity, field in fields.items()
-                    if field in SUPPLY_BOUNDED or group != "mosfets"
+                    if _supply_bounds(which, field)
                 ]
             finding = voltages_report_pb2.VoltageFinding(
                 item=item(name, SUPPLY),

@@ -15,6 +15,7 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
+from ic.ledare.circuit import devices
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk import pdk_pb2
 from ic.ledare.pdk.pdk import Pdk
@@ -172,7 +173,11 @@ def in_netlist_units(spice: str, pdk: Pdk) -> str:
     for line in spice.splitlines(keepends=True):
         words = line.split()
         cell = next((w for w in reversed(words) if "=" not in w), "").lower()
-        if words and words[0][0].upper() in "XD" and cell in classes:
+        if (
+            words
+            and words[0][0].upper() in devices.KINDS["pdk_diode"].extracted_prefixes
+            and cell in classes
+        ):
             line = _diode_line(line, classes[cell])
         lines.append(line)
     return "".join(lines)

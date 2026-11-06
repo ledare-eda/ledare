@@ -76,7 +76,9 @@ from __future__ import annotations
 import re
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
+from typing import assert_never
 
+from ic.ledare.circuit import devices
 from ic.ledare.pdk import estimate_part_pb2, pdk_pb2
 
 _AGAUSS = re.compile(r"agauss\s*\(", re.IGNORECASE)
@@ -505,14 +507,35 @@ def class_cells(descriptor: pdk_pb2.Pdk) -> list[str]:
     resistors', capacitors' and diodes', and the cells that Magic extracts
     capacitors as."""
     found: list[str] = []
-    for device_class in descriptor.device_classes:
-        for mosfet in (device_class.nmos, device_class.pmos):
-            if mosfet.cell:
-                found.append(mosfet.cell)
-    found += [c.cell for c in descriptor.resistor_classes]
-    for capacitor in descriptor.capacitor_classes:
-        found += [c for c in (capacitor.cell, capacitor.extracted_cell) if c]
-    found += [c.cell for c in descriptor.diode_classes]
+    for kind, facts in devices.KINDS.items():
+        if facts.classes is None:
+            continue
+        for device_class in getattr(descriptor, facts.classes):
+            match kind:
+                case "mosfet":
+                    found += [
+                        mosfet.cell
+                        for mosfet in (device_class.nmos, device_class.pmos)
+                        if mosfet.cell
+                    ]
+                case "pdk_resistor" | "pdk_diode":
+                    found.append(device_class.cell)
+                case "pdk_capacitor":
+                    found += [
+                        c for c in (device_class.cell, device_class.extracted_cell) if c
+                    ]
+                case (
+                    "ideal_resistor"
+                    | "ideal_capacitor"
+                    | "ideal_inductor"
+                    | "voltage_source"
+                    | "current_source"
+                    | "vcvs"
+                    | "vccs"
+                ):
+                    pass
+                case _:
+                    assert_never(kind)
     return found
 
 

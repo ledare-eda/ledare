@@ -38,8 +38,10 @@ from __future__ import annotations
 
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
+from typing import assert_never
 
 from ic.ledare.circuit import circuit_pb2
+from ic.ledare.circuit import devices as circuit_devices
 from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.signoff import items, report_pb2
 from ic.ledare.pdk import pdk_pb2, signoff_pb2
@@ -253,30 +255,43 @@ def bodies(
             return outer.get(name, (path, name))
 
         for device in module.netlist.devices:
-            kind = device.WhichOneof("kind")
+            kind = circuit_devices.which(device)
             name = items.device(path, device.name)
-            if kind == "mosfet":
-                polarity = device.mosfet.polarity
-                if polarity not in (circuit_pb2.NMOS, circuit_pb2.PMOS):
-                    raise WellBiasError(f"{name} has no polarity")
-                n_well = polarity == circuit_pb2.PMOS
-                where = net(device.mosfet.b)
-            elif kind == "pdk_resistor":
-                n_well = False
-                where = net(device.pdk_resistor.body)
-            elif kind == "pdk_diode":
-                diode = device.pdk_diode
-                junction = diodes.get(diode.cell)
-                if junction == pdk_pb2.DiodeClass.P_IN_NWELL:
-                    n_well, where = True, net(diode.c)
-                elif junction == pdk_pb2.DiodeClass.N_IN_SUBSTRATE:
-                    n_well, where = False, net(diode.a)
-                else:
-                    raise WellBiasError(
-                        f"{name}'s cell, {diode.cell}, is of no diode class of the PDK"
-                    )
-            else:
-                continue
+            match kind:
+                case "mosfet":
+                    polarity = device.mosfet.polarity
+                    if polarity not in (circuit_pb2.NMOS, circuit_pb2.PMOS):
+                        raise WellBiasError(f"{name} has no polarity")
+                    n_well = polarity == circuit_pb2.PMOS
+                    where = net(device.mosfet.b)
+                case "pdk_resistor":
+                    n_well = False
+                    where = net(device.pdk_resistor.body)
+                case "pdk_diode":
+                    diode = device.pdk_diode
+                    junction = diodes.get(diode.cell)
+                    if junction == pdk_pb2.DiodeClass.P_IN_NWELL:
+                        n_well, where = True, net(diode.c)
+                    elif junction == pdk_pb2.DiodeClass.N_IN_SUBSTRATE:
+                        n_well, where = False, net(diode.a)
+                    else:
+                        raise WellBiasError(
+                            f"{name}'s cell, {diode.cell}, is of no diode class of the PDK"
+                        )
+                case (
+                    "pdk_capacitor"
+                    | "ideal_resistor"
+                    | "ideal_capacitor"
+                    | "ideal_inductor"
+                    | "voltage_source"
+                    | "current_source"
+                    | "vcvs"
+                    | "vccs"
+                    | None
+                ):
+                    continue
+                case _:
+                    assert_never(kind)
             yield Body(name, n_well, where[1], where[0])
         for instance in module.netlist.instances:
             yield from walk(

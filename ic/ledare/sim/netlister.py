@@ -20,6 +20,7 @@ from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import replace
 from fractions import Fraction
+from typing import assert_never
 
 from ic.ledare.circuit import circuit_pb2, devices
 from ic.ledare.pdk import pdk_pb2
@@ -154,9 +155,9 @@ class _Mismatch:
                 continue
             placed += [instance.module for instance in module.netlist.instances]
             for device in module.netlist.devices:
-                kind = devices.kind(device)
-                if kind in ("mosfet", "pdk_resistor", "pdk_capacitor"):
-                    self.declined_unit(getattr(device, kind).cell)
+                units = _units(device)
+                if units is not None:
+                    self.declined_unit(units[0])
 
     def declined_unit(self, cell: str) -> bool:
         """Whether `cell` is of an estimate that the block declines, which
@@ -298,35 +299,37 @@ def _source_value(value: circuit_pb2.SourceValue) -> str:
     return " ".join(parts)
 
 
-_PREFIXES = {
-    "pdk_resistor": "X",
-    "pdk_capacitor": "X",
-    "ideal_resistor": "R",
-    "ideal_capacitor": "C",
-    "ideal_inductor": "L",
-    "voltage_source": "V",
-    "current_source": "I",
-    "vcvs": "E",
-    "vccs": "G",
-}
-
-
 def spice_name(device: circuit_pb2.Device, pdk: pdk_pb2.Pdk | None) -> str:
     """The SPICE name of a device, e.g. "XMP" for MOSFET MP in SKY130.
 
     This is also how its branch currents and parameters are named in results.
     """
     kind = devices.kind(device)
-    if kind == "mosfet":
-        if pdk is None:
-            raise NetlistError(f"device {device.name} needs a PDK")
-        subcircuit = pdk.simulation.mosfet_form == pdk_pb2.Simulation.SUBCIRCUIT
-        return ("X" if subcircuit else "M") + device.name
-    if kind == "pdk_diode":
-        return ("X" if _diode_spice(device.pdk_diode, pdk).subcircuit else "D") + (
-            device.name
-        )
-    return _PREFIXES[kind] + device.name
+    match kind:
+        case "mosfet":
+            if pdk is None:
+                raise NetlistError(f"device {device.name} needs a PDK")
+            subcircuit = pdk.simulation.mosfet_form == pdk_pb2.Simulation.SUBCIRCUIT
+            prefix = "X" if subcircuit else devices.KINDS[kind].spice_prefix
+            return prefix + device.name
+        case "pdk_diode":
+            subcircuit = _diode_spice(device.pdk_diode, pdk).subcircuit
+            prefix = "X" if subcircuit else devices.KINDS[kind].spice_prefix
+            return prefix + device.name
+        case (
+            "pdk_resistor"
+            | "pdk_capacitor"
+            | "ideal_resistor"
+            | "ideal_capacitor"
+            | "ideal_inductor"
+            | "voltage_source"
+            | "current_source"
+            | "vcvs"
+            | "vccs"
+        ):
+            return devices.KINDS[kind].spice_prefix + device.name
+        case _:
+            assert_never(kind)
 
 
 def _diode_spice(
@@ -440,54 +443,87 @@ def _device_line(
     kind = devices.kind(device)
     name = spice_name(device, pdk)
     nets = " ".join(net[terminal_net] for _, terminal_net in devices.terminals(device))
-    if kind in ("mosfet", "pdk_resistor", "pdk_capacitor"):
-        if pdk is None:
-            raise NetlistError(f"device {device.name} needs a PDK")
-        simulation = pdk.simulation
-        if kind == "mosfet":
+    match kind:
+        case "mosfet":
+            if pdk is None:
+                raise NetlistError(f"device {device.name} needs a PDK")
             return _mosfet_line(name, nets, device.mosfet, pdk, one_finger=False)
-        message = getattr(device, kind)
-        classes = (
-            pdk.resistor_classes if kind == "pdk_resistor" else pdk.capacitor_classes
-        )
-        spice = next((c.spice for c in classes if c.cell == message.cell), None)
-        if spice is None:
-            raise NetlistError(f"{pdk.name} has no {kind} cell {message.cell}")
-        line = f"{name} {nets} {message.cell}"
-        if spice.width:
-            line += f" {spice.width}={_length(message.width_nm, simulation)}"
-        line += f" {spice.length}={_length(message.length_nm, simulation)}"
-        # Only m puts devices in parallel (see SpiceGeometry in pdk.proto).
-        line += f" m={message.multiplier}"
-        if spice.parallel:
-            line += f" {spice.parallel}={message.multiplier}"
-        return line
-    if kind == "pdk_diode":
-        diode = device.pdk_diode
-        spice = _diode_spice(diode, pdk)
-        assert pdk is not None
-        area = Fraction(diode.width_nm * diode.length_nm)
-        perimeter = 2 * (diode.width_nm + diode.length_nm)
-        return (
-            f"{name} {nets} {diode.cell}"
-            f" {spice.area}={_area(area, pdk.simulation)}"
-            f" {spice.perimeter}={_length(perimeter, pdk.simulation)}"
-        )
-    if kind == "ideal_resistor":
-        return f"{name} {nets} {_number(device.ideal_resistor.ohms)}"
-    if kind == "ideal_capacitor":
-        return f"{name} {nets} {_number(device.ideal_capacitor.farads)}"
-    if kind == "ideal_inductor":
-        return f"{name} {nets} {_number(device.ideal_inductor.henries)}"
-    if kind == "voltage_source":
-        return f"{name} {nets} {_source_value(device.voltage_source.value)}"
-    if kind == "current_source":
-        return f"{name} {nets} {_source_value(device.current_source.value)}"
-    if kind == "vcvs":
-        return f"{name} {nets} {_number(device.vcvs.gain)}"
-    if kind == "vccs":
-        return f"{name} {nets} {_number(device.vccs.siemens)}"
-    raise NetlistError(f"unsupported device kind {kind}")
+        case "pdk_resistor" | "pdk_capacitor":
+            if pdk is None:
+                raise NetlistError(f"device {device.name} needs a PDK")
+            simulation = pdk.simulation
+            message = getattr(device, kind)
+            classes = devices.KINDS[kind].classes
+            assert classes is not None
+            spice: pdk_pb2.SpiceGeometry | None = next(
+                (c.spice for c in getattr(pdk, classes) if c.cell == message.cell),
+                None,
+            )
+            if spice is None:
+                raise NetlistError(f"{pdk.name} has no {kind} cell {message.cell}")
+            line = f"{name} {nets} {message.cell}"
+            if spice.width:
+                line += f" {spice.width}={_length(message.width_nm, simulation)}"
+            line += f" {spice.length}={_length(message.length_nm, simulation)}"
+            # Only m puts devices in parallel (see SpiceGeometry in pdk.proto).
+            line += f" m={message.multiplier}"
+            if spice.parallel:
+                line += f" {spice.parallel}={message.multiplier}"
+            return line
+        case "pdk_diode":
+            diode = device.pdk_diode
+            spice = _diode_spice(diode, pdk)
+            assert pdk is not None
+            area = Fraction(diode.width_nm * diode.length_nm)
+            perimeter = 2 * (diode.width_nm + diode.length_nm)
+            return (
+                f"{name} {nets} {diode.cell}"
+                f" {spice.area}={_area(area, pdk.simulation)}"
+                f" {spice.perimeter}={_length(perimeter, pdk.simulation)}"
+            )
+        case "ideal_resistor":
+            return f"{name} {nets} {_number(device.ideal_resistor.ohms)}"
+        case "ideal_capacitor":
+            return f"{name} {nets} {_number(device.ideal_capacitor.farads)}"
+        case "ideal_inductor":
+            return f"{name} {nets} {_number(device.ideal_inductor.henries)}"
+        case "voltage_source":
+            return f"{name} {nets} {_source_value(device.voltage_source.value)}"
+        case "current_source":
+            return f"{name} {nets} {_source_value(device.current_source.value)}"
+        case "vcvs":
+            return f"{name} {nets} {_number(device.vcvs.gain)}"
+        case "vccs":
+            return f"{name} {nets} {_number(device.vccs.siemens)}"
+        case _:
+            assert_never(kind)
+
+
+def _units(device: circuit_pb2.Device) -> tuple[str, int] | None:
+    """The cell of `device` and its number of units, which a Monte Carlo
+    sample deals random values to where its cell varies: a MOSFET's fingers
+    times its multiplier, a PDK resistor's or capacitor's multiplier; None
+    for a device of another kind."""
+    kind = devices.kind(device)
+    match kind:
+        case "mosfet":
+            return device.mosfet.cell, device.mosfet.fingers * device.mosfet.multiplier
+        case "pdk_resistor" | "pdk_capacitor":
+            part = getattr(device, kind)
+            return part.cell, part.multiplier
+        case (
+            "pdk_diode"
+            | "ideal_resistor"
+            | "ideal_capacitor"
+            | "ideal_inductor"
+            | "voltage_source"
+            | "current_source"
+            | "vcvs"
+            | "vccs"
+        ):
+            return None
+        case _:
+            assert_never(kind)
 
 
 def _check_case_insensitive(where: str, names: list[str]) -> None:
@@ -604,13 +640,10 @@ def _module_lines(
             )
             continue
         line = _device_line(device, net, pdk)
-        kind = devices.kind(device)
-        if mismatch is not None and kind in ("mosfet", "pdk_resistor", "pdk_capacitor"):
-            part = getattr(device, kind)
-            count = (
-                part.fingers * part.multiplier if kind == "mosfet" else part.multiplier
-            )
-            line += mismatch.params(part.cell, identity, range(count))
+        units = _units(device)
+        if mismatch is not None and units is not None:
+            cell, count = units
+            line += mismatch.params(cell, identity, range(count))
         lines.append(line)
     if by_device:
         raise NetlistError(
@@ -724,10 +757,8 @@ def _varies(
     if module.WhichOneof("body") != "netlist":
         return True
     for device in module.netlist.devices:
-        kind = devices.kind(device)
-        if kind in ("mosfet", "pdk_resistor", "pdk_capacitor") and mismatch.varies(
-            getattr(device, kind).cell
-        ):
+        units = _units(device)
+        if units is not None and mismatch.varies(units[0]):
             return True
     return any(
         _varies(modules[i.module], modules, mismatch) for i in module.netlist.instances

@@ -198,6 +198,24 @@ class SupplyTest(unittest.TestCase):
     """Part 1: the use's highest supply against each class of the block's
     devices."""
 
+    def test_every_kind_that_the_check_holds_has_its_classes_held(self) -> None:
+        """Each kind of device that the check holds (`DEVICES`) names a field
+        of the voltage figures, by which part 1 holds its classes, and each
+        field of classes' figures is a kind's, so that a new kind of the
+        PDK's devices can't go unheld; a device of each reaches part 1."""
+        descriptor = pdk_pb2.VoltageFigures.DESCRIPTOR
+        assert descriptor is not None
+        classes = {f.name for f in descriptor.fields if f.message_type is not None}
+        fields = [circuit_devices.KINDS[k].voltage_figures for k in voltages.DEVICES]
+        self.assertNotIn(None, fields)
+        self.assertEqual(set(fields), classes)
+        found = voltages.supply_findings(
+            _limits(SKY130), [NMOS, RESISTOR, CAPACITOR, DIODE], 1.8
+        )
+        self.assertEqual(
+            [f.device_class for f in found], ["core", "poly_high", "mim", "ndiode"]
+        )
+
     def test_sky130A_at_1_1_and_at_1_083_of_its_supply(self) -> None:
         """1.98 V is beyond the 1.95 V of the core devices' models, by the
         figures that the supply bounds, not their forward bias; 1.083 of

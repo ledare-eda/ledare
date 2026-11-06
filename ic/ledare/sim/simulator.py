@@ -33,13 +33,14 @@ from dataclasses import dataclass, field
 from numbers import Real
 from pathlib import Path
 from types import MappingProxyType
-from typing import Literal, Protocol
+from typing import Literal, Protocol, assert_never
 
 import numpy as np
 import numpy.typing as npt
 from python.runfiles import runfiles
 
 from ic.ledare.circuit import canonical, circuit_pb2
+from ic.ledare.circuit import devices as circuit_devices
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk import pdk_pb2, sections
 from ic.ledare.schematic.schematic import Block
@@ -279,9 +280,34 @@ def pdk_passives(package: circuit_pb2.Package) -> bool:
         if module.HasField("external_spice"):
             return True
         for device in module.netlist.devices:
-            if device.WhichOneof("kind") in ("pdk_resistor", "pdk_capacitor"):
+            if _cornered_passive(device):
                 return True
     return False
+
+
+def _cornered_passive(device: circuit_pb2.Device) -> bool:
+    """Whether `device` is a PDK resistor or capacitor, whose models a
+    passive corner's sections set."""
+    if device.WhichOneof("kind") is None:
+        return False
+    kind = circuit_devices.kind(device)
+    match kind:
+        case "pdk_resistor" | "pdk_capacitor":
+            return True
+        case (
+            "mosfet"
+            | "pdk_diode"
+            | "ideal_resistor"
+            | "ideal_capacitor"
+            | "ideal_inductor"
+            | "voltage_source"
+            | "current_source"
+            | "vcvs"
+            | "vccs"
+        ):
+            return False
+        case _:
+            assert_never(kind)
 
 
 def pdk_diodes(package: circuit_pb2.Package, pdk: pdk_pb2.Pdk) -> bool:
@@ -333,11 +359,36 @@ def member_result(
 def _sources(bench: Block) -> dict[str, float]:
     """The DC values of the testbench's own independent sources, by name."""
     found = {
-        device.name: getattr(device, kind).value.dc
+        device.name: value.dc
         for device in bench.module.netlist.devices
-        if (kind := device.WhichOneof("kind")) in ("voltage_source", "current_source")
+        if (value := _independent_source(device)) is not None
     }
     return dict(sorted(found.items()))
+
+
+def _independent_source(device: circuit_pb2.Device) -> circuit_pb2.SourceValue | None:
+    """The value of `device` if it is an independent voltage or current
+    source; None if it is another device, or has no kind."""
+    if device.WhichOneof("kind") is None:
+        return None
+    kind = circuit_devices.kind(device)
+    match kind:
+        case "voltage_source" | "current_source":
+            return getattr(device, kind).value
+        case (
+            "mosfet"
+            | "pdk_resistor"
+            | "pdk_capacitor"
+            | "pdk_diode"
+            | "ideal_resistor"
+            | "ideal_capacitor"
+            | "ideal_inductor"
+            | "vcvs"
+            | "vccs"
+        ):
+            return None
+        case _:
+            assert_never(kind)
 
 
 def _structure(bench: Block) -> circuit_pb2.Package:
@@ -350,9 +401,9 @@ def _structure(bench: Block) -> circuit_pb2.Package:
     package.CopyFrom(bench.package)
     top = next(m for m in package.modules if m.name == package.top)
     for device in top.netlist.devices:
-        kind = device.WhichOneof("kind")
-        if kind in ("voltage_source", "current_source"):
-            getattr(device, kind).value.dc = 0.0
+        value = _independent_source(device)
+        if value is not None:
+            value.dc = 0.0
     base = top.name.rsplit("_", 1)[0]
     top.name = f"{base}_{canonical.module_hash(package, top.name)[:12]}"
     package.top = top.name
@@ -776,11 +827,10 @@ def _source_commands(bench: Block, sources: Mapping[str, float]) -> list[str]:
                 f"source {name!r} is not a top-level device of {bench.name}; "
                 "use the exact schematic source name"
             )
-        kind = device.WhichOneof("kind")
-        if kind not in ("voltage_source", "current_source"):
+        if _independent_source(device) is None:
             raise SimulationError(
-                f"source {name!r} of {bench.name} is {kind}, not an independent "
-                "voltage or current source"
+                f"source {name!r} of {bench.name} is {device.WhichOneof('kind')}, "
+                "not an independent voltage or current source"
             )
         commands.append(
             f"alter {netlister.spice_name(device, None)} dc = {_number(value)}"

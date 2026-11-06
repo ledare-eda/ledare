@@ -104,6 +104,12 @@ reject both unlisted shortfalls and obsolete exceptions.
 the levels their targets ask for, ...") and
 [checks](decisions/verification.md).
 
+**Code that branches on a device's kind matches every kind, ending in
+`assert_never`, and what is a kind's alone is in `devices.KINDS`,** so
+that ty names each site in layout, simulation and sign-off that a new
+kind must reach, and a new kind states each of its facts.
+[Details](decisions/schematics.md#circuits-and-drawings).
+
 ## Specs and simulation
 
 **Specs record values, limits and margins at declared conditions.**
