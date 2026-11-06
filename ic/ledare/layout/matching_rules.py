@@ -20,6 +20,10 @@ LEVELS: tuple[Level, ...] = ("minimal", "moderate", "precise")
 
 # The rules, in the order they are reported, each with the lowest level
 # that asks for it.
+# How a level names the rules that a group is without: "minimal without
+# same well" (circuit/intents.py's `geometric_grade`).
+WITHOUT = " without "
+
 RULES: dict[str, Level] = {
     "unit devices": "minimal",
     "gate direction": "minimal",
@@ -54,19 +58,43 @@ def meets(
     """The highest level up to `level` whose rules all pass, `passed` by
     rule, or "none"; a rule of `unmeasured`, which the PDK states no figure
     of and Ledare estimates none of, or which the target declines Ledare's
-    estimate of, isn't asked of any level."""
-    found = "none"
-    if level == "custom":
+    estimate of, isn't asked of any level. A group that is a preset less
+    some of its rules ("minimal without same well", circuit/intents.py's
+    `geometric_grade`) is held to each level up to its preset less those,
+    and meets one named so ("minimal without same well"), or the level
+    alone where it asks for every rule of it, a level that it leaves every
+    rule of meeting nothing; a custom group meets
+    "custom" where all its rules pass."""
+    base, without, _ = level.partition(WITHOUT)
+    if base not in LEVELS:
         return "custom" if all(passed.values()) else "none"
-    for candidate in LEVELS:
-        if all(
-            passed.get(rule, False)
-            for rule in level_rules(candidate)
-            if rule not in unmeasured
-        ):
-            found = candidate
-        else:
+    preset: Level = LEVELS[LEVELS.index(base)]
+    # The rules that the group leaves out of its preset, which its report
+    # doesn't measure; of a preset's own group, none: a rule of it that the
+    # report lacks falls short.
+    left = (
+        [
+            rule
+            for rule in level_rules(preset)
+            if rule not in passed and rule not in unmeasured
+        ]
+        if without
+        else []
+    )
+    found = "none"
+    for candidate in LEVELS[: LEVELS.index(preset) + 1]:
+        rules = [r for r in level_rules(candidate) if r not in unmeasured]
+        if rules and all(rule in left for rule in rules):
+            # A level whose every measured rule the group leaves out asks
+            # for nothing of it, so meeting it says nothing: a moderate
+            # group without minimal's rules meets no level until moderate's
+            # pass. A level whose rules are all unmeasured is met, as
+            # before, as nothing of it was left out.
+            continue
+        if not all(passed.get(rule, False) for rule in rules if rule not in left):
             break
+        lacks = [rule for rule in rules if rule in left]
+        found = f"{candidate}{WITHOUT}{in_words(lacks)}" if lacks else candidate
     return found
 
 

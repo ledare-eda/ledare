@@ -16,6 +16,7 @@ from ic.ledare.schematic import parts
 from ic.ledare.schematic.intents import (
     Aggressor,
     CommonCentroid,
+    EndDummies,
     EqualCouplingPerUnit,
     GateDirection,
     Intent,
@@ -1216,7 +1217,102 @@ class IntentsTest(unittest.TestCase):
         without = self.build(
             UnitDevices(members), GateDirection(members), Proximity(members)
         )
-        self.assertEqual(_groups(without), {members: "CUSTOM"})
+        self.assertEqual(_groups(without), {members: "MINIMAL WITHOUT SAME WELL"})
+
+    def test_a_helper_without_some_of_its_intents(self) -> None:
+        """`without=` leaves the named geometric intents out of the preset,
+        its electrical ones kept; the set, as the hand-listed one, labels
+        the group and names its module, whoever wrote it."""
+        members = ("M1", "M2")
+        block = self.build(*moderate_match(members, without=(SameWell, EndDummies)))
+        geometric = {r.property for r in block.intents if r.category == "geometric"}
+        self.assertNotIn("same well", geometric)
+        self.assertNotIn("dummies", geometric)
+        self.assertEqual(len(geometric), 9)
+        self.assertEqual(
+            {r.property for r in block.intents if r.category == "electrical"},
+            {"same drops"},
+        )
+        self.assertEqual(
+            _groups(block), {members: "MODERATE WITHOUT DUMMIES AND SAME WELL"}
+        )
+        helper = self.build(*minimal_match(members, without=(SameWell,)))
+        by_hand = self.build(
+            UnitDevices(members), GateDirection(members), Proximity(members)
+        )
+        self.assertEqual(helper.name, by_hand.name)
+        self.assertEqual(helper.package, by_hand.package)
+
+    def test_without_refuses_what_the_preset_hasnt_and_leaving_out_all(
+        self,
+    ) -> None:
+        members = ("M1", "M2")
+        with self.assertRaisesRegex(ValueError, "CommonCentroid, which isn't one"):
+            minimal_match(members, without=(CommonCentroid,))
+        with self.assertRaisesRegex(ValueError, "leaves out every geometric intent"):
+            minimal_match(
+                members, without=(UnitDevices, GateDirection, Proximity, SameWell)
+            )
+        # A tuple alone, before anything is read of it: an iterator read
+        # by the check would be spent before the intents are left out.
+        for given in (SameWell, [SameWell], iter((SameWell,)), None):
+            with self.subTest(given=given):
+                with self.assertRaisesRegex(ValueError, "takes a tuple"):
+                    minimal_match(members, without=given)  # ty: ignore[invalid-argument-type]
+
+    def test_labels_from_the_set(self) -> None:
+        """A preset less some intents is named so, by the preset nearest the
+        set; one that adds to its nearest preset is custom, as a minimal
+        group with a common centroid; an empty set, electrical intents alone,
+        is custom."""
+        G = circuit_pb2.MatchGroup
+        grade = circuit_intents.geometric_grade
+        self.assertEqual(grade(circuit_intents.MINIMAL), "minimal")
+        self.assertEqual(
+            grade(
+                set(circuit_intents.PRECISE) - {G.COMMON_CENTROID, G.COMPACT_PLACEMENT}
+            ),
+            "precise without common centroid and compactness",
+        )
+        self.assertEqual(grade({*circuit_intents.MINIMAL, G.COMMON_CENTROID}), "custom")
+        self.assertEqual(grade({G.COMMON_CENTROID}), "custom")
+        self.assertEqual(grade(()), "custom")
+        minimal, moderate = set(circuit_intents.MINIMAL), set(circuit_intents.MODERATE)
+        precise = set(circuit_intents.PRECISE)
+        # Precise less its own five and one of moderate's: moderate less it.
+        self.assertEqual(
+            grade(moderate - {G.NO_MIM_ABOVE}), "moderate without no MIM above"
+        )
+        self.assertEqual(grade(precise - (precise - moderate)), "moderate")
+        self.assertEqual(
+            grade(precise - {G.EQUAL_SECOND_MOMENTS}), "precise without dispersion"
+        )
+        # Moderate, or precise, less every rule above minimal and one of
+        # minimal's: minimal less it.
+        self.assertEqual(
+            grade(moderate - (moderate - minimal) - {G.GATE_DIRECTION}),
+            "minimal without gate direction",
+        )
+        self.assertEqual(
+            grade(precise - (precise - minimal) - {G.PROXIMITY}),
+            "minimal without distance",
+        )
+        # Minimal with three of moderate's own and three of precise's own:
+        # 6 from minimal, 7 from moderate, 6 from precise; the tie goes to
+        # minimal, which the set adds to, so it is custom.
+        tie = {
+            *minimal,
+            G.CURRENT_DIRECTION,
+            G.INTERDIGITATION,
+            G.END_DUMMIES,
+            G.COMMON_CENTROID,
+            G.EQUAL_SECOND_MOMENTS,
+            G.COMPACT_PLACEMENT,
+        }
+        self.assertEqual(
+            [len(tie ^ set(p)) for _, p in circuit_intents.PRESETS], [6, 7, 6]
+        )
+        self.assertEqual(grade(tie), "custom")
 
     def test_identical_intents_keep_all_origins(self) -> None:
         block = self.build(*precise_match(("M1", "M2")), CommonCentroid(("M2", "M1")))

@@ -93,13 +93,35 @@ def matched_members(module: circuit_pb2.Module) -> frozenset[str]:
     )
 
 
+# The presets by name, smallest first, each holding the one before it.
+PRESETS = (("minimal", MINIMAL), ("moderate", MODERATE), ("precise", PRECISE))
+
+# How a label names the intents that a preset is without
+# (`geometric_grade`).
+WITHOUT = " without "
+
+
 def geometric_grade(properties: Collection[int]) -> str:
-    """A display label only; custom sets remain custom, including supersets."""
-    for label, preset in (
-        ("minimal", MINIMAL),
-        ("moderate", MODERATE),
-        ("precise", PRECISE),
-    ):
-        if set(properties) == set(preset):
-            return label
-    return "custom"
+    """A display label of a group's geometric intents, from the set alone,
+    however a block declared them, as the set alone enters the module: the
+    preset that it is ("minimal"), or that preset less some of its intents
+    ("minimal without same well", the rules' names in the intents' order),
+    where the preset nearest the set, by the intents that it leaves out and
+    adds together, holds the set; "custom" where the nearest adds to it, as
+    a preset with an intent of a higher one does. Ties go to the smaller
+    preset; of the presets that hold a set, which nest, the smallest leaves
+    out the fewest. A group of no geometric intent, which asks for
+    electrical ones alone, is "custom". Display only: the checks read the
+    intents."""
+    found = set(properties)
+    if not found:
+        return "custom"
+    nearest = min(PRESETS, key=lambda named: len(found.symmetric_difference(named[1])))
+    label, preset = nearest
+    if not found <= set(preset):
+        return "custom"
+    left = [GEOMETRY[p] for p in sorted(set(preset) - found)]
+    if not left:
+        return label
+    words = left[0] if len(left) == 1 else ", ".join(left[:-1]) + " and " + left[-1]
+    return f"{label}{WITHOUT}{words}"

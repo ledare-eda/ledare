@@ -73,7 +73,8 @@ message GroupParasitics {
   // letters and numbers, as the target's `known_violations` names it for
   // the drops, and before its rule, "M1/M2: same coupling", for symmetry.
   string group = 1;
-  // Geometric preset label: "minimal", "moderate", "precise", or "custom".
+  // Geometric preset label: "minimal", "moderate", "precise", a preset
+  // less some of its intents ("minimal without same well"), or "custom".
   // Display only; electrical intents are listed in rules.
   string level = 2;
   // Why its rules weren't measured, e.g. "groups of resistors aren't

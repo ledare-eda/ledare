@@ -33,11 +33,9 @@ from ic.blocks.miller_ota.miller_ota_pb2 import MillerOtaParameters
 from ic.ledare.parameters_pb2 import MosfetSize
 from ic.ledare.pdk.pdk import DeviceClass, Pdk
 from ic.ledare.schematic.intents import (
-    GateDirection,
     Mirrored,
     ParasiticSymmetry,
-    Proximity,
-    UnitDevices,
+    SameWell,
     minimal_match,
     precise_match,
 )
@@ -117,9 +115,7 @@ def _copies(core: DeviceClass, size: MosfetSize, ratio: int) -> Mosfet:
         *precise_match(("M1", "M2")),
         *precise_match(("M3", "M4")),
         *minimal_match(("M8", "M5")),
-        UnitDevices(("M8", "M5", "M7")),
-        GateDirection(("M8", "M5", "M7")),
-        Proximity(("M8", "M5", "M7")),
+        *minimal_match(("M8", "M5", "M7"), without=(SameWell,)),
     ],
 )
 def miller_ota(p: MillerOtaParameters, pdk: Pdk) -> dict[str, Part]:

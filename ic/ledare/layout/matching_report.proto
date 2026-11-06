@@ -59,8 +59,10 @@ message MatchingGroup {
   string name = 1;
   // The module that declares the group.
   string module = 2;
-  // Geometric preset label: "minimal", "moderate", "precise", or "custom".
-  // Display only; geometric intents are listed in rules.
+  // Geometric preset label: "minimal", "moderate", "precise", a preset
+  // less some of its intents ("minimal without same well"), or "custom"
+  // (circuit/intents.py's `geometric_grade`). Display only; geometric
+  // intents are listed in rules.
   string level = 3;
   // Why the group's rules weren't measured, e.g. that its members are
   // instances, which have no rules yet; empty if they were.
@@ -68,7 +70,9 @@ message MatchingGroup {
   // Every explicitly requested geometric rule, in declaration enum order.
   repeated MatchingRule rules = 5;
   // The highest level, up to the group's own, whose rules all pass
-  // ("minimal", "moderate" or "precise"), or "none"; a rule that is a
+  // ("minimal", "moderate" or "precise", less the rules that a group
+  // without some of its preset's leaves out: "minimal without same
+  // well"), "custom" for a custom group whose rules all pass, or "none"; a rule that is a
   // placed block's cell's (`inner`) doesn't pass. Empty if the group isn't
   // checked.
   string meets = 6;
