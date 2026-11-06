@@ -1311,8 +1311,8 @@ class LinesTest(unittest.TestCase):
     def test_what_nothing_could_check_in_the_block(self) -> None:
         """Unsupported, listed, where Ledare can't check it yet in what the
         block has: a matched group of instances, which the matching test
-        doesn't check; one of resistors, which the symmetry test doesn't
-        compare, nor the drops; and a hazard that the PDK's descriptor,
+        doesn't check, nor the symmetry test compare, nor its drops; and a
+        hazard that the PDK's descriptor,
         Ledare's, doesn't answer. Unlisted where the PDK
         doesn't support checking it: a hazard that the PDK answers
         unchecked; a line checked in part, where no source gives a figure
@@ -1333,9 +1333,9 @@ class LinesTest(unittest.TestCase):
             typical_state="the DC state midway",
             groups=[
                 verification_pb2.GroupParasitics(
-                    group="R1/R2",
+                    group="X1/X2",
                     level="moderate",
-                    not_checked="groups of resistors aren't compared yet",
+                    not_checked="groups of instances aren't compared yet",
                 )
             ],
         )
@@ -1411,22 +1411,21 @@ class LinesTest(unittest.TestCase):
         self.assertEqual(
             found["Symmetry"].result,
             "No mirrored pairs, and no group compared by a parasitic rule but "
-            "the drops. `R1/R2` not compared: groups of resistors aren't "
+            "the drops. `X1/X2` not compared: groups of instances aren't "
             "compared yet",
         )
         # The group that isn't compared may ask for the drops too.
         self.assertEqual(
             found["Drops"].result,
-            "No compared group asks for the same drops. `R1/R2` not compared: "
-            "groups of resistors aren't compared yet",
+            "No compared group asks for the same drops. `X1/X2` not compared: "
+            "groups of instances aren't compared yet",
         )
         for check in ("Matching", "Symmetry", "Drops", "Aging"):
             self.assertEqual(found[check].status, table.UNSUPPORTED, check)
 
     def test_a_group_that_the_symmetry_check_doesn_t_compare(self) -> None:
         """Named on the symmetry line and the drops' with why, whatever else
-        they compared: a group of resistors, and one whose members are in
-        parallel, on the same nets, which the extracted netlist can't tell
+        they compared: a group whose members are in parallel, on the same nets, which the extracted netlist can't tell
         apart. Rated on what they compared, Unsupported where that is
         nothing."""
         parallel = verification_pb2.GroupParasitics(
@@ -1466,6 +1465,61 @@ class LinesTest(unittest.TestCase):
         )
         for check in ("Symmetry", "Drops"):
             self.assertEqual(alone[check].status, table.UNSUPPORTED, check)
+
+    def test_what_a_passive_groups_units_rest_on(self) -> None:
+        """A group of resistors' drops held to two units' spread that rests
+        on Ledare's estimate say so after the drops line's rating, and a
+        group of capacitors' coupling after the symmetry line's."""
+        reports = _reports()
+        assert reports.symmetry is not None
+        estimated = "with Ledare's estimated resistor mismatch"
+        read = "with the `mim` mismatch that Ledare reads from the PDK's documented matching"
+        comparison = verification_pb2.MemberComparison(
+            member="R1", value=-0.001, other="R2", other_value=-0.0011, limit=0.002
+        )
+        reports.symmetry.groups.extend(
+            [
+                verification_pb2.GroupParasitics(
+                    group="R1/R2",
+                    level="moderate",
+                    rules=[
+                        verification_pb2.ParasiticRule(
+                            rule="same drops",
+                            compared=1,
+                            worst=comparison,
+                            unit_spread=0.02,
+                            resting=estimated,
+                            passive=True,
+                        )
+                    ],
+                ),
+                verification_pb2.GroupParasitics(
+                    group="C1/C2",
+                    level="precise",
+                    rules=[
+                        verification_pb2.ParasiticRule(
+                            rule="same coupling",
+                            compared=1,
+                            worst=verification_pb2.MemberComparison(
+                                net="top",
+                                member="C1",
+                                value=0.1,
+                                other="C2",
+                                other_value=0.1,
+                                limit=0.05,
+                                unit="fF",
+                            ),
+                            unit_spread=0.015,
+                            resting=read,
+                            passive=True,
+                        )
+                    ],
+                ),
+            ]
+        )
+        found = _results(reports)
+        self.assertEqual(found["Drops"].resting, estimated)
+        self.assertEqual(found["Symmetry"].resting, read)
 
     def test_a_report_s_own_reason_is_the_pdk_s(self) -> None:
         """A check's report that says why it had nothing to read, which the

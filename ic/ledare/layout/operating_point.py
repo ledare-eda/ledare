@@ -20,6 +20,21 @@ Carlo samples of mismatch at the nominal condition: the random offset that
 the drops are held against. It depends on the bias as well as on the
 device, so a coefficient per device cell wouldn't do.
 
+A group of resistors or capacitors is held to the spread of two of its
+units' relative difference, each of the members' cell and size, of
+multiplier 1, over 100 Monte Carlo samples of mismatch at the nominal
+condition (`passive_spread`): a resistor's by the current that it draws
+at 1 V, a capacitor's by the current of a 1 V AC source at 1 MHz. Its
+models' mismatch, the PDK's (SKY130's res_high_po draws its body's and
+its heads'), Ledare's reading of the PDK's documented matching
+(GF180MCU's MIM capacitor, `MismatchCell.added`) or Ledare's estimate
+(`PdkEstimate.mismatch`), which the samples deal unless the block
+declines it, as the spec checks' do; so a coefficient read from the
+descriptor wouldn't do on SKY130, whose models alone hold theirs. The
+drops of such a group are a share of the voltage across each member, so
+the voltages of the devices' terminals at the typical state come with
+their currents (`device_state`).
+
 The electromigration check reads each device's currents too, at every DC
 state that the spec declares (`device_currents`, in two stages:
 `current_probes`, `held_devices`, `read_currents`), and the voltage check
@@ -39,8 +54,9 @@ source's net on the device's side, which the transient saves too
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from collections.abc import Callable, Collection, Mapping, Sequence
+from dataclasses import dataclass, replace
+from typing import assert_never
 
 import numpy as np
 import numpy.typing as npt
@@ -48,6 +64,9 @@ import numpy.typing as npt
 from ic.ledare.circuit import circuit_pb2, devices
 from ic.ledare.layout import mirror, names
 from ic.ledare.parallel import map_conditions
+from ic.ledare.pdk import estimate_part_pb2
+from ic.ledare.pdk import estimates as estimates_lib
+from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic import parts
 from ic.ledare.schematic.schematic import (
     GROUND,
@@ -58,7 +77,8 @@ from ic.ledare.schematic.schematic import (
     ground,
 )
 from ic.ledare.sim import session_cache
-from ic.ledare.sim.simulator import Result
+from ic.ledare.sim.mismatch import Estimated
+from ic.ledare.sim.simulator import Ac, Analysis, Op, Result
 from ic.ledare.spec.conditions import Condition, _monte_carlo_conditions, nominal
 from ic.ledare.spec.spec import (
     Estimate,
@@ -198,19 +218,21 @@ def device_currents(
     at the operating point of testbench `bench`, which places `dut` once,
     at `condition`: by the device's name in `dut`'s flat netlist (see
     `names.inside`) and terminal ("d", "g", "s", "b"; "a", "b", "body")."""
-    found = _flat_devices(bench, dut)
-    probes = sorted(
-        {
-            ".".join(where)
-            for _, _, nets in found
-            for where in nets.values()
-            if len(where) > 1
-        }
-    )
-    point = condition._simulator.op(bench, probes)
+    currents, _ = device_state(bench, dut, condition)
+    return currents
+
+
+def device_state(
+    bench: Block, dut: Block, condition: Condition
+) -> tuple[dict[str, dict[str, float]], dict[str, dict[str, float]]]:
+    """The current into each terminal of each device of `dut`, in amperes,
+    and its voltage, in volts, at the operating point of `bench`, as
+    `device_currents` gives the currents and `read_voltages` the
+    voltages."""
+    point = condition._simulator.op(bench, current_probes(bench, dut))
     held = held_devices(bench, dut, point)
     result = condition._simulator.op(held)
-    return read_currents(bench, dut, result)
+    return read_currents(bench, dut, result), read_voltages(bench, dut, result)
 
 
 def current_probes(bench: Block, dut: Block) -> list[str]:
@@ -410,6 +432,213 @@ def unit_difference(condition: Condition, bench: Block) -> float:
     return point.scalar_v("g1") - point.scalar_v("g2")
 
 
+# The frequency at which a capacitor's unit is measured: far below where
+# its plates' series resistance matters, as the CDAC's bench measures its
+# bits.
+_FREQUENCY_HZ = 1e6
+
+
+def passive_bench(unit: circuit_pb2.Device) -> Block:
+    """Two units of `unit`, a resistor or a capacitor of multiplier 1
+    (`mirror.unit_of`), each from its own net, `n1` and `n2`, to ground, with
+    its body on ground, each driven by a source of 1 V, `V1` and `V2`: at
+    DC for a resistor, AC for a capacitor."""
+    kind = devices.kind(unit)
+    netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+    ends = devices.KINDS[kind].ends
+    assert ends is not None, f"{kind} has two ends"
+    for k in (1, 2):
+        top = netlist.net(f"n{k}")
+        nets = dict.fromkeys(devices.KINDS[kind].terminals, GROUND)
+        nets[ends[0]] = top
+        match kind:
+            case "pdk_resistor":
+                source = parts.vsource(1.0)
+            case "pdk_capacitor":
+                source = parts.vsource(0, ac=1)
+            case (
+                "mosfet"
+                | "pdk_diode"
+                | "ideal_resistor"
+                | "ideal_capacitor"
+                | "ideal_inductor"
+                | "voltage_source"
+                | "current_source"
+                | "vcvs"
+                | "vccs"
+            ):
+                raise ValueError(f"{kind} has no units to compare")
+            case _:
+                assert_never(kind)
+        netlist.add(f"V{k}", source, p=top, n=GROUND)
+        netlist.place(f"U{k}", _Copy(unit), nets)
+    return netlist.build("passive_units", [ground(GROUND)])
+
+
+def passive_analyses(unit: circuit_pb2.Device) -> tuple[Analysis, ...]:
+    """The analysis of `passive_bench(unit)`: an operating point of
+    resistors, an AC analysis at one frequency of capacitors."""
+    kind = devices.kind(unit)
+    match kind:
+        case "pdk_resistor":
+            return (Op(),)
+        case "pdk_capacitor":
+            return (Ac(_FREQUENCY_HZ, _FREQUENCY_HZ, 1),)
+        case (
+            "mosfet"
+            | "pdk_diode"
+            | "ideal_resistor"
+            | "ideal_capacitor"
+            | "ideal_inductor"
+            | "voltage_source"
+            | "current_source"
+            | "vcvs"
+            | "vccs"
+        ):
+            raise ValueError(f"{kind} has no units to compare")
+        case _:
+            assert_never(kind)
+
+
+def passive_values(unit: circuit_pb2.Device, result: Result) -> tuple[float, float]:
+    """The two units' values in `result`, of `passive_bench(unit)` at
+    `passive_analyses(unit)`: ohms of resistors, farads of capacitors."""
+    kind = devices.kind(unit)
+    values = []
+    for source in ("V1", "V2"):
+        current = complex(np.asarray(result.i(source))[0])
+        match kind:
+            case "pdk_resistor":
+                values.append(1.0 / abs(current.real))
+            case "pdk_capacitor":
+                values.append(abs(current.imag) / (2 * np.pi * _FREQUENCY_HZ))
+            case (
+                "mosfet"
+                | "pdk_diode"
+                | "ideal_resistor"
+                | "ideal_capacitor"
+                | "ideal_inductor"
+                | "voltage_source"
+                | "current_source"
+                | "vcvs"
+                | "vccs"
+            ):
+                raise ValueError(f"{kind} has no units to compare")
+            case _:
+                assert_never(kind)
+    first, second = values
+    return first, second
+
+
+def passive_difference(
+    condition: Condition, unit: circuit_pb2.Device
+) -> tuple[float, float]:
+    """One mismatch sample's relative difference of two units of `unit`,
+    the first's value over the second's less 1, and their mean value."""
+    result = condition._simulator.run(
+        passive_bench(unit), list(passive_analyses(unit))
+    )[0]
+    first, second = passive_values(unit, result)
+    return first / second - 1, (first + second) / 2
+
+
+def resting(
+    pdk: pdk_lib.Pdk,
+    cell: str,
+    estimated: Sequence[estimate_part_pb2.EstimatePart],
+    declined: Collection[str] = (),
+    overrides: Mapping[str, float] = {},
+) -> str:
+    """Where a unit of `cell`'s spread rests on a mismatch of Ledare's
+    choosing, in the words that the spec checks' results give it
+    (ic/ledare/spec/reading.py's `resting`): "with Ledare's estimated
+    resistor mismatch", "without ..." where the block declines it, "with the
+    block's own resistor mismatch, in place of Ledare's estimate" where it
+    gives its own figure, or "with the `mim` mismatch that Ledare reads from
+    the PDK's documented matching"; empty where the PDK's models alone deal
+    it."""
+    for estimate in estimated:
+        if estimate.mismatch.cell.lower() != cell.lower():
+            continue
+        phrase = estimate.phrase
+        if estimate.name in declined:
+            return f"without {estimates_lib.ESTIMATED[estimate.firmness]} {phrase}"
+        if estimate.name in overrides:
+            return (
+                f"with the block's own {phrase}, in place of "
+                f"{estimates_lib.FIRMNESS[estimate.firmness]}"
+            )
+        return f"with {estimates_lib.ESTIMATED[estimate.firmness]} {phrase}"
+    for found in pdk.descriptor.simulation.mismatch_cells:
+        if found.cell.lower() == cell.lower() and found.HasField("added"):
+            classes = [
+                c.name
+                for c in pdk.descriptor.capacitor_classes
+                if c.cell.lower() == cell.lower()
+            ]
+            return (
+                f"with the `{classes[0] if classes else cell}` mismatch that Ledare "
+                "reads from the PDK's documented matching"
+            )
+    return ""
+
+
+def passive_spread(
+    condition: Condition,
+    unit: circuit_pb2.Device,
+    estimated: Sequence[Estimated] = (),
+    samples: int = SAMPLES,
+) -> tuple[Estimate, float]:
+    """The standard deviation of the relative difference of two units of
+    `unit`, over `samples` Monte Carlo samples of mismatch at `condition`
+    that deal `estimated`, with its confidence bounds (`spec.sigma`), and a
+    unit's mean value."""
+    conditions = [
+        replace(at, estimated=tuple(estimated))
+        for at in _monte_carlo_conditions(condition, samples)
+    ]
+    order = session_cache.spread(range(len(conditions)))
+    found = dict(
+        zip(
+            order,
+            map_conditions(lambda k: passive_difference(conditions[k], unit), order),
+        )
+    )
+    differences = [found[k][0] for k in range(len(conditions))]
+    values = [found[k][1] for k in range(len(conditions))]
+    return sigma(differences), float(np.mean(values))
+
+
+def passive_units(
+    pdk: pdk_lib.Pdk,
+    estimated: Sequence[estimate_part_pb2.EstimatePart],
+    declined: Collection[str] = (),
+    overrides: Mapping[str, float] = {},
+    samples: int = SAMPLES,
+) -> Callable[[circuit_pb2.Device], mirror.PassiveUnit]:
+    """The spread of two units of a group of resistors or capacitors, as
+    `mirror.compare_groups` takes it, simulated when asked for, once for
+    each unit, at the nominal condition, dealing `estimated` but those that
+    the block declines, by its own figures where it gives them."""
+    condition = next(iter(nominal.resolve(pdk)))
+    dealing = estimates_lib.dealt(pdk, estimated, declined, overrides)
+    found: dict[bytes, mirror.PassiveUnit] = {}
+
+    def unit_spread(unit: circuit_pb2.Device) -> mirror.PassiveUnit:
+        key = unit.SerializeToString(deterministic=True)
+        if key not in found:
+            spread, value = passive_spread(condition, unit, dealing, samples)
+            cell = getattr(unit, devices.kind(unit)).cell
+            found[key] = mirror.PassiveUnit(
+                spread.lower,
+                value,
+                resting(pdk, cell, estimated, declined, overrides),
+            )
+        return found[key]
+
+    return unit_spread
+
+
 def unchecked_drops(spec_class: type[Spec] | None) -> str:
     """Why the drops of a block's matched groups go unchecked where no
     operating point was measured, `without` of `mirror.compare_groups`:
@@ -433,7 +662,7 @@ def measure(spec: Spec, samples: int = SAMPLES) -> mirror.OperatingPoint | None:
     if state is None:
         return None
     bench = state.testbench(spec, condition)
-    currents = device_currents(bench, spec.dut, condition)
+    currents, voltages = device_state(bench, spec.dut, condition)
     spreads: dict[tuple[bytes, float], float] = {}
 
     def lower(unit: circuit_pb2.Mosfet, amperes: float) -> float:
@@ -442,4 +671,4 @@ def measure(spec: Spec, samples: int = SAMPLES) -> mirror.OperatingPoint | None:
             spreads[key] = unit_sigma(condition, unit, amperes, samples).lower
         return spreads[key]
 
-    return mirror.OperatingPoint(currents, lower)
+    return mirror.OperatingPoint(currents, lower, voltages)

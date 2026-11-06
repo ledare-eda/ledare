@@ -2609,7 +2609,7 @@ whole suites check it (their spec has no gradients, and its Monte Carlo
 test takes eight sessions of an operating point on each PDK before
 layout and eight after), and a sweep's variants may. Its matching test
 measures the units' group, which falls short as the block's does, and
-its symmetry test reports it as not compared, as the block's does. On
+its symmetry test compares the units' drops, as the block's does. On
 GF180MCU it runs the chain as the pictures do, each head left by
 two landings and the chain on `m2` ("On GF180MCU, each head that the
 divider's chain leaves is left by two landings, ..."), as its `m1` at

@@ -13,7 +13,7 @@ load("//ic/ledare/spec:simulation.bzl", "SimulationsInfo", "channel_simulations"
 load("//ic/ledare/tables:tables.bzl", "ledare_table")
 load(":block_info.bzl", "LedareBlockInfo", "check_layout", "check_process")
 load(":dependency_test.bzl", "no_dependency_test")
-load(":listing.bzl", "CHECKS", "ESTIMATE_READERS", "LINE_BREAKS", "check_estimates", "check_guideline_listings", "check_listing", "check_transient_figures", "check_unsimulated", "estimate_figure_arguments", "estimate_reason_arguments", "estimates_of", "estimates_planned", "estimates_read_by", "known_arguments", "known_child_arguments", "planned_estimate_arguments", "sweep_estimate_arguments", "transient_figure_arguments", "unchecked_arguments", "unfinished", "unsimulated_arguments", "unsimulated_words", _VOLTAGE_CAUSES = "VOLTAGE_CAUSES")
+load(":listing.bzl", "CHECKS", "ESTIMATE_READERS", "LINE_BREAKS", "check_estimates", "check_guideline_listings", "check_listing", "check_transient_figures", "check_unsimulated", "estimate_arguments", "estimate_figure_arguments", "estimate_reason_arguments", "estimates_of", "estimates_planned", "estimates_read_by", "known_arguments", "known_child_arguments", "planned_estimate_arguments", "sweep_estimate_arguments", "transient_figure_arguments", "unchecked_arguments", "unfinished", "unsimulated_arguments", "unsimulated_words", _VOLTAGE_CAUSES = "VOLTAGE_CAUSES")
 load(":single_cpu.bzl", "single_cpu_action")
 load(":users.bzl", "USERS")
 
@@ -2598,14 +2598,18 @@ def _symmetry_report_impl(ctx):
         ctx,
         runner = ctx.attr.runner[DefaultInfo].files_to_run,
         args = [
-            "symmetry-report",
-            "--extracted=" + files[0].path,
-            "--circuit=" + files[1].path,
-            "--pdk=" + pdk,
-            "--generator=" + info.generator,
-        ] + (["--spec=" + info.spec] if info.spec else []) + [
-            "--parameters-file=" + files[2].path,
-        ] + (["--requirements-file=" + files[3].path] if info.spec else []) + [
+                   "symmetry-report",
+                   "--extracted=" + files[0].path,
+                   "--circuit=" + files[1].path,
+                   "--pdk=" + pdk,
+                   "--generator=" + info.generator,
+               ] + (["--spec=" + info.spec] if info.spec else []) + [
+                   "--parameters-file=" + files[2].path,
+               ] + (["--requirements-file=" + files[3].path] if info.spec else []) +
+               # What the block takes of Ledare's estimates of a mismatch, which
+               # its groups of resistors and capacitors' units deal, as the pool's
+               # planning takes it.
+               estimate_arguments(info.declined_estimates, info.estimate_overrides, pdk, "mismatch") + [
             "--simulation-manifest=" + simulations.manifest.path,
         ] + [
             "--simulation-results=" + result.path
@@ -3327,7 +3331,13 @@ def _layout_checks(name, block, schematic, pdk):
         name = planner,
         testonly = True,
         main_module = "ic.ledare.layout.check",
-        deps = deps,
+        # With Ledare's estimates of a mismatch on the process, which the
+        # units of a group of resistors or capacitors deal, each its
+        # library, as a spec check's planner has them.
+        deps = deps + [
+            "//ic/ledare/pdk:%s_%s" % (pdk, estimate)
+            for estimate in estimates_of(pdk, "mismatch")
+        ],
         tags = ["manual"],
         visibility = private,
     )

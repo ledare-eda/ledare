@@ -115,9 +115,21 @@ message ParasiticRule {
   // Monte Carlo samples' estimate, which the drops' limit is a fraction of.
   double finger_current = 7;
   double unit_sigma = 8;
+  // For a group of resistors or capacitors: the standard deviation of the
+  // relative difference of two units' values, the lower 95 % bound of its
+  // Monte Carlo samples' estimate, which the drops' limit and a
+  // capacitor's coupling's are a fraction of; and where it rests on a
+  // mismatch of Ledare's choosing, in its words, "with Ledare's estimated
+  // resistor mismatch", empty where it rests on the PDK's models alone.
+  double unit_spread = 10;
+  string resting = 11;
+  // Whether the group's members are resistors or capacitors, whose
+  // coupling is of each one's end that the members don't share.
+  bool passive = 12;
 }
 
-// Two members of a matched group compared on a net that they share.
+// Two members of a matched group compared on a net that they share, or,
+// of resistors and capacitors, by the drops across each.
 message MemberComparison {
   string net = 1;
   string member = 2;
@@ -128,7 +140,9 @@ message MemberComparison {
   double limit = 6;
   // "V" for the drops (each member's mean potential on the net), "fF" for
   // the coupling (each member's drain's capacitance to the net, per unit
-  // finger).
+  // finger, or a resistor's or a capacitor's other end's, per unit); empty
+  // for a resistor's or a capacitor's drops, each the share of the voltage
+  // across it that its wiring takes, of which `net` is empty too.
   string unit = 7;
 }
 

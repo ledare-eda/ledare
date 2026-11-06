@@ -90,9 +90,10 @@ class Condition:
     # which a Monte Carlo sample with mismatch deals too: those that a spec
     # check's planning loads (ic/ledare/pdk/mismatch_estimates.py), which
     # `preparation.Catalog` gives the conditions of its benches, as every
-    # caller of a catalog gives them (`estimated`, which each must state).
-    # Empty elsewhere: no other sample deals one, as the symmetry test's
-    # calibration, which deals MOSFET units alone.
+    # caller of a catalog gives them (`estimated`, which each must state),
+    # and the samples of the symmetry test's units of resistors and
+    # capacitors (ic/ledare/layout/operating_point.py). Empty elsewhere: no
+    # other sample deals one, as those of its MOSFET units.
     estimated: tuple[Estimated, ...] = ()
 
     @property

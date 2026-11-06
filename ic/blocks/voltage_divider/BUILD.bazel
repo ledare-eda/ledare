@@ -221,8 +221,7 @@ py_test(
 # the spread's Monte Carlo test too, eight sessions of an operating point
 # on each PDK, before layout and after, of a few seconds each. Their
 # matching tests measure the units' group, as the block's do, and their
-# symmetry tests report it as not compared, as the symmetry test's rules
-# are for transistors so far.
+# symmetry tests compare its drops, as the block's do.
 ledare_variant(
     name = "voltage_divider_authored",
     block = ":voltage_divider",

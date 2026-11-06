@@ -309,11 +309,18 @@ def _symmetry_simulations_impl(ctx):
         runner = ctx.attr.runner[DefaultInfo].files_to_run,
         # A block without a spec declares no DC state and has no
         # requirements.
+        # And what the block takes of Ledare's estimates of a mismatch,
+        # which its groups of resistors and capacitors' units deal.
         args = [
             "symmetry-plan",
             "--pdk=" + pdk,
             "--generator=" + info.generator,
-        ] + (["--spec=" + info.spec] if info.spec else []),
+        ] + (["--spec=" + info.spec] if info.spec else []) + estimate_arguments(
+            info.declined_estimates,
+            info.estimate_overrides,
+            pdk,
+            "mismatch",
+        ),
         parameters_file = info.parameters_files[pdk],
         requirements_file = info.requirements_files[pdk] if info.spec else None,
         files = [

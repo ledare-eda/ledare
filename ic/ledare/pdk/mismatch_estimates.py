@@ -1,6 +1,6 @@
 """Ledare's estimates of a mismatch that a PDK's models don't draw, which a
-spec check's planning and reports, the sweeps and the conformance tests
-deal (`PdkEstimate.mismatch` in estimates.proto): those of `ESTIMATES` in
+spec check's planning and reports, the symmetry check's units of resistors
+and capacitors, the sweeps and the conformance tests deal (`PdkEstimate.mismatch` in estimates.proto): those of `ESTIMATES` in
 ic/ledare/listing.bzl that fill `mismatch`, through a listing of their own
 (`mismatch_estimates_listing`, estimates.bzl), so that an estimate of
 another kind, which none of these programs reads, reruns none of them

@@ -163,8 +163,9 @@ The capacitors are a matched group at the precise level (`cdac.py`), as
 a DAC's are. The matching test (`:cdac_<pdk>_matching`) measures the
 group by its plates, as it measures a group of transistors by its fingers
 (see "Checks" in [layout.md](../../ledare/docs/layout.md#checks)), and the
-symmetry test reports it as not compared, as its parasitic rules are for
-MOSFETs; `cdac_placement_test.py` checks the grid of names above. Of
+symmetry test by its bottom plates' wiring to the top plate, per unit,
+which adds to each bit's weight; `cdac_placement_test.py` checks the grid
+of names above. Of
 precise's techniques, the layout draws units of one size, and a common
 centroid for every bit, C0 to C4, at the array's centre. The dummy LSB,
 CD, is a member of the group too, and its one unit is in a corner, so the
@@ -186,7 +187,16 @@ tolerance; and of the non-minimum size, a guideline, its 5 µm and 3 µm
 units against twice the least MIM, 10 µm and, by Ledare's estimate, 4 µm,
 which
 would take the array's capacitance past the stage load that the SAR ADC
-gives it. `BUILD.bazel` lists each, with why. It meets the unit devices,
+gives it. Of the symmetry test's rules, the group falls short of the
+same coupling on both PDKs: the wiring between each bit's bottom plates
+and the top plate adds 0.29 to 0.53 fF a unit on gf180mcuD, C0's at the
+centre the most and CD's at a corner the least, and 0.90 to 0.97 fF on
+sky130A, CD's the least, against a tenth of two units' spread at one
+sigma, 0.081 fF and 0.024 fF between bits of one unit and less between
+larger ones; the spec holds what it does to the steps, a DNL of 0.005
+LSB after layout. Its drops have nothing to read: no DC current flows in
+it, and its spec declares no DC state. `BUILD.bazel` lists each, with
+why. It meets the unit devices,
 the distance, the same metal and no unrelated metal; its gate and current
 directions, diffusion lengths, well edges and a MIM above it don't apply
 to plates, and pass, saying so.

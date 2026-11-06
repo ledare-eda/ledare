@@ -669,6 +669,13 @@ def _check_variant(
         if mirror.needs_operating_point(schematic.package)
         else None
     )
+    # A group of resistors or capacitors is held to the spread of two of
+    # its units, which deal the estimates as the variant's spec checks do.
+    units = (
+        operating_point.passive_units(pdk, estimated, declined, overrides)
+        if mirror.needs_units(schematic.package)
+        else None
+    )
     report.symmetry.CopyFrom(
         check.symmetry_report(
             pdk,
@@ -676,6 +683,7 @@ def _check_variant(
             schematic.package,
             operating,
             spec_class=spec_class,
+            units=units,
         )
     )
 
@@ -1129,7 +1137,7 @@ def _symmetry(report: verification_pb2.SymmetryReport) -> str:
     and how many rules the block leaves unchecked ("1 unchecked", the drops
     without an operating point); "-" if nothing was compared: no symmetric
     or mirrored pairs, and no rule of a group compared two members (groups
-    of resistors and capacitors aren't compared yet)."""
+    of instances aren't compared yet)."""
     measured = [
         rule for group in report.groups for rule in reading.measured_rules(group)
     ]

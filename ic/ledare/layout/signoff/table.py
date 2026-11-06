@@ -1091,6 +1091,21 @@ def _drops(group: verification_pb2.GroupParasitics) -> bool:
     return any(rule.rule == mirror_rules.DROPS for rule in group.rules)
 
 
+def _units_rest(report: verification_pb2.SymmetryReport, drops: bool) -> str:
+    """What the drops' rules (`drops`), or the other rules, of `report`'s
+    groups of resistors and capacitors rest on of Ledare's choosing, the
+    spread of two units that their limits are a fraction of, as a line's
+    `resting` says it: "with Ledare's estimated resistor mismatch", each
+    once, joined by semicolons; "" for none."""
+    found = dict.fromkeys(
+        rule.resting
+        for group in report.groups
+        for rule in group.rules
+        if rule.resting and (rule.rule == mirror_rules.DROPS) == drops
+    )
+    return "; ".join(found)
+
+
 def symmetry_lines(
     report: verification_pb2.SymmetryReport, listed: Listed
 ) -> tuple[Line, Line]:
@@ -1106,8 +1121,11 @@ def symmetry_lines(
         report, known.parasitics
     ) + reading.rule_problems(report, known.rules)
     drops_problems = reading.drops_problems(report, known.drops, known.no_drops)
-    return _symmetry_line(report, listed, problems), _drops_line(
-        report, listed, drops_problems, known.no_drops
+    symmetry = _symmetry_line(report, listed, problems)
+    drops = _drops_line(report, listed, drops_problems, known.no_drops)
+    return (
+        replace(symmetry, resting=_units_rest(report, drops=False)),
+        replace(drops, resting=_units_rest(report, drops=True)),
     )
 
 
@@ -1133,8 +1151,8 @@ def _symmetry_line(
     ]
     if not compared:
         # Nothing at risk is OK; a group that Ledare can't compare, which
-        # asks for a rule, leaves it unsupported: one of capacitors,
-        # resistors or instances, which it doesn't compare yet, or one whose
+        # asks for a rule, leaves it unsupported: one of instances, which
+        # it doesn't compare yet, or one whose
         # members are in parallel, on the same nets, which the extracted
         # netlist can't tell apart (`mirror.compare_groups`).
         if uncompared:

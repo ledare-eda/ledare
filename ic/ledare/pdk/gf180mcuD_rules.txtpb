@@ -1636,9 +1636,8 @@ rules {
     intent { answer: "Has: groups; `ParasiticSymmetry` and a group\'s drops" }
     technique { answer: "Has: pictures reflect wiring" }
     check {
-      answer: "Has in part: the symmetry test\'s mirrored parasitics, drops and coupling, where declared, to tolerances of Ledare\'s own (`left_out`); of resistors and capacitors, the mirrored parasitics alone. Widths and lengths: G10. A group of resistors\' or capacitors\' drops and coupling: G29"
+      answer: "Has in part: the symmetry test\'s mirrored parasitics, drops and coupling, where declared, of transistors, resistors and capacitors, to tolerances of Ledare\'s own (`left_out`). Widths and lengths: G10"
       later_steps: "G10"
-      later_steps: "G29"
     }
     outcome {
       answer: "Has: the extraction. Its variation: Not yet, estimates.md\'s wire mismatch (its decision 10)"
@@ -1771,9 +1770,8 @@ rules {
     intent { answer: "Has: groups that ask for drops" }
     technique { answer: "Has: the schematic" }
     check {
-      answer: "Has in part: the symmetry test\'s same drops, at the typical DC state, of transistor groups. Of groups of resistors and capacitors, which it compares none of: G29"
+      answer: "Has: the symmetry test\'s same drops, at the typical DC state, of groups of transistors, resistors and capacitors, to a tenth of their units\' random spread, a tolerance of Ledare\'s own (`left_out`)"
       refs { check: "drops" }
-      later_steps: "G29"
     }
     outcome { answer: "Has: the spec\'s DC states" }
   }
@@ -4293,7 +4291,7 @@ rules {
   ledger_case {
     key: "37_Matched_pair_layout_guidelines_97.csv:14:MP.12"
     name: "unchecked_geometry"
-    not_yet: "G29"
+    has_check: "drops"
   }
 }
 rules {

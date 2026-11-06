@@ -3,6 +3,7 @@ from __future__ import annotations
 import math
 import unittest
 from typing import Literal
+from unittest import mock
 
 import numpy as np
 
@@ -618,6 +619,13 @@ class _Extracted:
 
     def capacitor(self, a: str, b: str, femtofarads: float) -> None:
         self._add("C", f"{a} {b} {femtofarads!r}f")
+
+    def passive(self, name: str, *nodes: str) -> None:
+        """A unit of schematic resistor or capacitor `name`, on `nodes`, its
+        ends' and a resistor's body's."""
+        device = next(x for x in self.block.module.netlist.devices if x.name == name)
+        cell = getattr(device, device.WhichOneof("kind")).cell
+        self._add("X", f"{' '.join(nodes)} {cell}")
 
     def text(self) -> str:
         return "\n".join(
@@ -1253,8 +1261,9 @@ class GroupsTest(unittest.TestCase):
         self.assertFalse(mirror.needs_operating_point(minimal.package))
 
     def test_groups_that_arent_compared(self) -> None:
-        """Groups of resistors aren't compared yet, nor members in
-        parallel, which the extracted netlist can't tell apart."""
+        """Members in parallel aren't compared, which the extracted netlist
+        can't tell apart; a group of resistors is, its drops not without an
+        operating point."""
         netlist = Netlist()
         resistor = self.pdk.resistor_class("poly_high").resistor(l=units.um(5))
         netlist.add("R1", resistor, a="a", b="m", body="vss")
@@ -1285,11 +1294,400 @@ class GroupsTest(unittest.TestCase):
         found = _groups(spice.text(), block)
         transistors, resistors = found["M1/M2"], found["R1/R2"]
         self.assertEqual(resistors.group, "R1/R2")
-        self.assertEqual(
-            resistors.not_checked, "groups of resistors aren't compared yet"
-        )
+        self.assertEqual(resistors.not_checked, "")
+        self.assertEqual(_rule(resistors, mirror.DROPS).not_checked, mirror.NO_SPEC)
         self.assertEqual(transistors.group, "M1/M2")
         self.assertIn("M1 and M2 are in parallel", transistors.not_checked)
+
+
+def _divider(pdk: pdk_lib.Pdk, mid_pin: bool = True, gate: bool = False) -> Block:
+    """Two units of poly in series, R1 from vin to mid and R2 from mid to
+    vss, a moderate group, with mid a pin, or, without `mid_pin`, not; with
+    `gate`, mid biases M1's gate, its other terminals on vss."""
+    netlist = Netlist()
+    unit = pdk.resistor_class("poly_high").resistor(l=units.um(5))
+    netlist.add("R1", unit, a="vin", b="mid", body="vss")
+    netlist.add("R2", unit, a="mid", b="vss", body="vss")
+    netlist.add_intents(*moderate_match(("R1", "R2")))
+    if gate:
+        nmos = pdk.device_class("core").nmos(w=units.um(1), l=units.um(1))
+        netlist.add("M1", nmos, d="vss", g="mid", s="vss", b="vss")
+    ports = [inp("vin"), ground("vss")] + ([out("mid")] if mid_pin else [])
+    return netlist.build("divider", ports)
+
+
+def _divider_netlist(
+    block: Block, vin_ohms: float, vss_ohms: float, mid_ohms: tuple[float, float]
+) -> str:
+    """`_divider`'s extracted netlist: `vin_ohms` from vin's pin to R1's end,
+    `vss_ohms` from R2's end to vss's, and `mid_ohms` from each unit's end on
+    mid to mid's pin, or, where mid has none, to a node between them."""
+    spice = _Extracted(block)
+    spice.passive("R1", "vin.t0", "mid.t0", "vss")
+    spice.passive("R2", "mid.t1", "vss.t0", "vss")
+    spice.resistor("vin", "vin.t0", vin_ohms)
+    spice.resistor("vss.t0", "vss", vss_ohms)
+    spice.resistor("mid.t0", "mid", mid_ohms[0])
+    spice.resistor("mid", "mid.t1", mid_ohms[1])
+    if any(d.name == "M1" for d in block.module.netlist.devices):
+        # A gate at the node between the units' ends.
+        spice.device("M1", "vss", "mid", "vss", "vss")
+    return spice.text()
+
+
+def _divided(amperes: float = 50e-6, volts: float = 1.0) -> mirror.OperatingPoint:
+    """`_divider` across `volts`, carrying `amperes`: each unit half of it."""
+    flow = {"a": amperes, "b": -amperes, "body": 0.0}
+    return mirror.OperatingPoint(
+        {"R1": flow, "R2": flow},
+        lambda unit, amperes: 5e-3,
+        {
+            "R1": {"a": volts, "b": volts / 2, "body": 0.0},
+            "R2": {"a": volts / 2, "b": 0.0, "body": 0.0},
+        },
+    )
+
+
+def _spread(spread: float = 0.02, value: float = 10e3) -> mirror.PassiveUnit:
+    return mirror.PassiveUnit(spread, value, "with Ledare's estimated mismatch")
+
+
+def _array(pdk: pdk_lib.Pdk) -> Block:
+    """A precise group of MIM capacitors on one top plate: C1 of one unit
+    on b1, and C2 of two on b2."""
+    netlist = Netlist()
+    mim = pdk.capacitor_class("mim")
+    for name, count in (("C1", 1), ("C2", 2)):
+        part = mim.capacitor(w=units.um(5), l=units.um(5), multiplier=count)
+        netlist.add(name, part, a="top", b=f"b{count}")
+    netlist.add_intents(*precise_match(("C1", "C2")))
+    return netlist.build("array", [out("top"), inp("b1"), inp("b2")])
+
+
+def _array_netlist(block: Block, coupling: tuple[float, float]) -> str:
+    """`_array`'s extracted netlist, each unit's plates on its nets, and its
+    bottom plates' wiring `coupling` fF to the top plate, b1's and b2's."""
+    spice = _Extracted(block)
+    spice.passive("C1", "top", "b1")
+    spice.passive("C2", "top", "b2")
+    spice.passive("C2", "top", "b2")
+    spice.capacitor("b1", "top", coupling[0])
+    spice.capacitor("b2", "top", coupling[1])
+    return spice.text()
+
+
+class PassiveGroupsTest(unittest.TestCase):
+    """Groups of resistors and of capacitors, wired alike and unalike."""
+
+    def setUp(self) -> None:
+        self.pdk = pdk_lib.load("gf180mcuD")
+
+    def _drops(
+        self,
+        block: Block,
+        spice: str,
+        operating: mirror.OperatingPoint | None = None,
+        units: mirror.PassiveUnit | None = _spread(),
+    ) -> mirror.RuleComparison:
+        (group,) = mirror.compare_groups(
+            spice,
+            block.package,
+            operating=operating if operating is not None else _divided(),
+            without=mirror.NO_SPEC,
+            units=(lambda unit: units) if units is not None else None,
+        )
+        return _rule(group, mirror.DROPS)
+
+    def test_a_divider_wired_alike(self) -> None:
+        """Each unit's wiring takes the same share of its 0.5 V: 6 ohms of
+        it at 50 uA, 0.06 %, within a tenth of the units' 2 % spread."""
+        block = _divider(self.pdk)
+        drops = self._drops(block, _divider_netlist(block, 5, 5, (1, 1)))
+        (comparison,) = drops.comparisons
+        self.assertEqual((comparison.member, comparison.other), ("R1", "R2"))
+        self.assertAlmostEqual(comparison.value, -6 * 50e-6 / 0.5)
+        self.assertAlmostEqual(comparison.other_value, -6 * 50e-6 / 0.5)
+        self.assertAlmostEqual(comparison.limit, 0.1 * 0.02)
+        self.assertEqual(drops.shortfalls, [])
+        self.assertAlmostEqual(drops.unit_spread, 0.02)
+        self.assertEqual(drops.resting, "with Ledare's estimated mismatch")
+        self.assertTrue(drops.passive)
+
+    def test_a_divider_wired_unalike(self) -> None:
+        """50 ohms to vin's pin take 0.5 % of R1's voltage, 0.45 % more than
+        R2's wiring takes of its own, past the 0.2 % limit."""
+        block = _divider(self.pdk)
+        drops = self._drops(block, _divider_netlist(block, 50, 5, (1, 1)))
+        (shortfall,) = drops.shortfalls
+        self.assertAlmostEqual(shortfall.value, -51 * 50e-6 / 0.5)
+        self.assertAlmostEqual(shortfall.other_value, -6 * 50e-6 / 0.5)
+
+    def test_a_wire_between_units_without_a_pin_is_both_units(self) -> None:
+        """On a net without a pin, the potentials are from the mean of the
+        group's terminals there, so that the wire between two units in
+        series is half each's, however it divides: 20 ohms, 10 of it each
+        with vin's and vss's 5, or 101."""
+        block = _divider(self.pdk, mid_pin=False)
+        drops = self._drops(block, _divider_netlist(block, 5, 5, (10, 10)))
+        (comparison,) = drops.comparisons
+        self.assertAlmostEqual(comparison.value, -15 * 50e-6 / 0.5)
+        self.assertAlmostEqual(comparison.other_value, -15 * 50e-6 / 0.5)
+        self.assertEqual(drops.shortfalls, [])
+        unalike = self._drops(block, _divider_netlist(block, 5, 5, (100, 1)))
+        self.assertEqual(len(unalike.shortfalls), 0)
+        self.assertAlmostEqual(
+            unalike.comparisons[0].value, unalike.comparisons[0].other_value
+        )
+
+    def test_a_gate_on_a_net_without_a_pin_is_where_its_bias_is(self) -> None:
+        """Where a net without a pin connects anything but the group's ends,
+        its potentials are from there, as from a pin: 100 ohms from R1's end
+        to a gate on mid and 1 ohm from there to R2's move the gate's bias
+        by 2.5 mV, R1's wiring taking 1 % more of its voltage than R2's,
+        which the mean of the units' ends would split evenly between them.
+        Wired alike, 1 ohm each side, they meet it."""
+        block = _divider(self.pdk, mid_pin=False, gate=True)
+        drops = self._drops(block, _divider_netlist(block, 5, 5, (100, 1)))
+        (shortfall,) = drops.shortfalls
+        self.assertAlmostEqual(shortfall.value, -105 * 50e-6 / 0.5)
+        self.assertAlmostEqual(shortfall.other_value, -6 * 50e-6 / 0.5)
+        alike = self._drops(block, _divider_netlist(block, 5, 5, (1, 1)))
+        self.assertEqual(alike.shortfalls, [])
+        self.assertAlmostEqual(alike.comparisons[0].value, -6 * 50e-6 / 0.5)
+
+    def test_drops_that_arent_compared(self) -> None:
+        """Without an operating point, without units' spread, and with a
+        member's ends less than 1 mV apart."""
+        block = _divider(self.pdk)
+        spice = _divider_netlist(block, 5, 5, (1, 1))
+        (group,) = mirror.compare_groups(spice, block.package, without=mirror.NO_SPEC)
+        self.assertEqual(_rule(group, mirror.DROPS).not_checked, mirror.NO_SPEC)
+        self.assertEqual(
+            self._drops(block, spice, units=None).not_checked,
+            "no spread of two of its units was measured",
+        )
+        off = self._drops(block, spice, _divided(amperes=1e-9, volts=1e-3))
+        self.assertIn("R1's ends are 0.0005 V apart", off.not_checked)
+        self.assertTrue(mirror.needs_operating_point(block.package))
+        self.assertTrue(mirror.needs_units(block.package))
+
+    def _coupling(
+        self, coupling: tuple[float, float], spread: float = 0.01
+    ) -> mirror.RuleComparison:
+        block = _array(self.pdk)
+        (group,) = mirror.compare_groups(
+            _array_netlist(block, coupling),
+            block.package,
+            without=mirror.NO_SPEC,
+            units=lambda unit: _spread(spread, 50e-15),
+        )
+        return _rule(group, mirror.COUPLING)
+
+    def test_capacitors_coupled_alike(self) -> None:
+        """Each bottom plate's wiring couples 0.1 fF a unit to the top
+        plate, within a tenth of the units' 1 % of 50 fF, as members of 1
+        and 2 units: 0.05 fF times sqrt(3/4)."""
+        coupling = self._coupling((0.1, 0.2))
+        (comparison,) = coupling.comparisons
+        self.assertEqual(comparison.net, "top")
+        self.assertAlmostEqual(comparison.value, 0.1)
+        self.assertAlmostEqual(comparison.other_value, 0.1)
+        self.assertAlmostEqual(comparison.limit, 0.1 * 0.01 * 50 * math.sqrt(0.75))
+        self.assertEqual(coupling.shortfalls, [])
+        self.assertAlmostEqual(coupling.unit_spread, 0.01)
+
+    def test_capacitors_coupled_unalike(self) -> None:
+        """b1's wiring couples 0.3 fF to the top plate, 0.2 fF more than
+        b2's per unit, past the 0.043 fF limit."""
+        coupling = self._coupling((0.3, 0.2))
+        (shortfall,) = coupling.shortfalls
+        self.assertAlmostEqual(shortfall.value - shortfall.other_value, 0.2)
+        self.assertEqual(
+            reading._describe(check._member_comparison(shortfall), passive=True),
+            "C1's other end 0.3 fF and C2's 0.1 fF per unit to top, 0.2 fF apart "
+            "(limit 0.0433 fF)",
+        )
+
+    def test_capacitors_drops(self) -> None:
+        """A capacitor carries no DC current: its drops are its nets'
+        other currents'; with its plates at one voltage, it is off."""
+        block = _array(self.pdk)
+        spice = _array_netlist(block, (0.1, 0.2))
+        self.assertTrue(mirror.needs_units(block.package))
+        operating = mirror.OperatingPoint(
+            {},
+            lambda unit, amperes: 5e-3,
+            {
+                "C1": {"a": 1.0, "b": 0.0},
+                "C2": {"a": 1.0, "b": 0.0},
+            },
+        )
+        drops = self._drops(block, spice, operating, _spread(0.01, 50e-15))
+        self.assertEqual(drops.shortfalls, [])
+        self.assertEqual([c.value for c in drops.comparisons], [0.0])
+        level = mirror.OperatingPoint(
+            {},
+            lambda unit, amperes: 5e-3,
+            {
+                "C1": {"a": 0.0, "b": 0.0},
+                "C2": {"a": 0.0, "b": 0.0},
+            },
+        )
+        self.assertIn("less than 1 mV", self._drops(block, spice, level).not_checked)
+
+    def test_the_report_and_its_summary(self) -> None:
+        """The report keeps the units' spread and what it rests on, and its
+        summary says them."""
+        block = _array(self.pdk)
+        report = check.symmetry_report(
+            self.pdk,
+            _array_netlist(block, (0.3, 0.2)),
+            block.package,
+            spec_class=None,
+            units=lambda unit: _spread(0.01, 50e-15),
+        )
+        (group,) = report.groups
+        drops, coupling = group.rules
+        self.assertEqual(drops.not_checked, mirror.NO_SPEC)
+        self.assertAlmostEqual(coupling.unit_spread, 0.01)
+        self.assertTrue(coupling.passive)
+        self.assertEqual(
+            reading.symmetry_summary(report).splitlines()[-1],
+            "    same coupling: falls short in 1 of 1 comparisons; the worst, C1's "
+            "other end 0.3 fF and C2's 0.1 fF per unit to top, 0.2 fF apart (limit "
+            "0.0433 fF); two units at least 1 % apart at one sigma (95 %), with "
+            "Ledare's estimated mismatch",
+        )
+
+    def _mirrored_array(
+        self, coupling: tuple[float, float], c2_units: int = 16
+    ) -> mirror.RuleComparison:
+        """Two capacitors of 16 units, C1 on b1 and C2 on b2, each other's
+        mirror image, whose pairs compare their nets' capacitances, of
+        units of 20 fF two of which are 1.2 % apart at one sigma; or C2 of
+        `c2_units`, set in the circuit past its validation, and the mirror
+        images given as they would be, as validation and `flat_mirror`
+        hold mirror images alike: the rule doesn't rest on that."""
+        netlist = Netlist()
+        mim = self.pdk.capacitor_class("mim")
+        part = mim.capacitor(w=units.um(5), l=units.um(5), multiplier=16)
+        netlist.add("C1", part, a="top", b="b1")
+        netlist.add("C2", part, a="top", b="b2")
+        netlist.add_intents(
+            Symmetric(("C1", "C2")), ParasiticSymmetry(), *precise_match(("C1", "C2"))
+        )
+        block = netlist.build("pair", [out("top"), inp("b1"), inp("b2")])
+        (c2,) = (d for d in block.module.netlist.devices if d.name == "C2")
+        c2.pdk_capacitor.multiplier = c2_units
+        spice = _Extracted(block)
+        for name, bottom, count in (("C1", "b1", 16), ("C2", "b2", c2_units)):
+            for _ in range(count):
+                spice.passive(name, "top", bottom)
+        spice.capacitor("b1", "top", coupling[0])
+        spice.capacitor("b2", "top", coupling[1])
+        images = mirror.FlatMirror(
+            {"top": "top", "b1": "b2", "b2": "b1"},
+            {"C1": "C2", "C2": "C1"},
+            frozenset(),
+        )
+        with mock.patch.object(mirror, "flat_mirror", return_value=images):
+            (group,) = mirror.compare_groups(
+                spice.text(),
+                block.package,
+                without=mirror.NO_SPEC,
+                units=lambda unit: _spread(0.012, 20e-15),
+            )
+        return _rule(group, mirror.COUPLING)
+
+    def test_the_pairs_leave_capacitors_to_a_stricter_limit(self) -> None:
+        """Mirror images whose pairs' tolerance, 0.01 fF plus 1 % of 16.12
+        fF, passes 16 and 16.12 fF, are still held to a tenth of their
+        units' spread, 0.006 fF a unit for 16 units, which their 0.0075 fF
+        a unit apart falls short of; 0.003 fF a unit apart meets it."""
+        coupling = self._mirrored_array((16.0, 16.12))
+        self.assertEqual(coupling.covered, 0)
+        (shortfall,) = coupling.shortfalls
+        self.assertAlmostEqual(shortfall.limit, 0.006)
+        self.assertAlmostEqual(shortfall.other_value - shortfall.value, 0.0075)
+        self.assertEqual(self._mirrored_array((16.0, 16.05)).shortfalls, [])
+
+    def test_the_pairs_cover_per_unit_of_the_smaller_member(self) -> None:
+        """Of members of 16 and 4 units, the pairs' tolerance, 0.09 fF of
+        8 fF, is 0.0225 fF a unit of the smaller, past the coupling's limit,
+        0.0095 fF, though 0.0056 fF a unit of the larger: they are compared,
+        and 0.5 and 0.525 fF a unit fall short; 0.5 and 0.5 meet it."""
+        coupling = self._mirrored_array((8.0, 2.1), c2_units=4)
+        self.assertEqual(coupling.covered, 0)
+        (shortfall,) = coupling.shortfalls
+        self.assertAlmostEqual(shortfall.limit, 0.0024 * 10 * math.sqrt(5 / 32))
+        alike = self._mirrored_array((8.0, 2.0), c2_units=4)
+        self.assertEqual((alike.covered, alike.shortfalls), (0, []))
+
+    def test_capacitors_in_series_ask_for_no_units(self) -> None:
+        """Three capacitors in series share no net that every member is on:
+        their coupling has nothing to compare, so the units' spread isn't
+        asked for; a group on one top plate asks for it."""
+        netlist = Netlist()
+        part = self.pdk.capacitor_class("mim").capacitor(w=units.um(5), l=units.um(5))
+        for name, (a, b) in (
+            ("C1", ("a", "n1")),
+            ("C2", ("n1", "n2")),
+            ("C3", ("n2", "b")),
+        ):
+            netlist.add(name, part, a=a, b=b)
+        netlist.add_intents(*precise_match(("C1", "C2", "C3")))
+        block = netlist.build("chain", [inp("a"), out("b")])
+        spice = _Extracted(block)
+        for name, nodes in (
+            ("C1", ("a", "n1")),
+            ("C2", ("n1", "n2")),
+            ("C3", ("n2", "b")),
+        ):
+            spice.passive(name, *nodes)
+        asked: list[str] = []
+
+        def units_of(unit: circuit_pb2.Device) -> mirror.PassiveUnit:
+            asked.append(unit.name)
+            return _spread(0.01, 50e-15)
+
+        (group,) = mirror.compare_groups(
+            spice.text(), block.package, without=mirror.NO_SPEC, units=units_of
+        )
+        coupling = _rule(group, mirror.COUPLING)
+        self.assertEqual((coupling.comparisons, coupling.not_checked), ([], ""))
+        self.assertEqual(asked, [])
+        array = _array(self.pdk)
+        mirror.compare_groups(
+            _array_netlist(array, (0.1, 0.2)),
+            array.package,
+            without=mirror.NO_SPEC,
+            units=units_of,
+        )
+        self.assertEqual(asked, ["unit"])
+
+    def test_resistors_coupling_is_held_to_the_capacitances_tolerance(self) -> None:
+        """A resistor's mismatch is of its resistance: its ends' coupling is
+        held as a transistor's drain's, without units."""
+        netlist = Netlist()
+        unit = self.pdk.resistor_class("poly_high").resistor(l=units.um(5))
+        netlist.add("R1", unit, a="vdd", b="o1", body="vss")
+        netlist.add("R2", unit, a="vdd", b="o2", body="vss")
+        netlist.add_intents(*precise_match(("R1", "R2")))
+        block = netlist.build(
+            "loads", [supply("vdd"), out("o1"), out("o2"), ground("vss")]
+        )
+        spice = _Extracted(block)
+        spice.passive("R1", "vdd", "o1", "vss")
+        spice.passive("R2", "vdd", "o2", "vss")
+        spice.capacitor("o1", "vdd", 1.0)
+        spice.capacitor("o2", "vdd", 1.5)
+        (group,) = mirror.compare_groups(
+            spice.text(), block.package, without=mirror.NO_SPEC
+        )
+        coupling = _rule(group, mirror.COUPLING)
+        (shortfall,) = coupling.shortfalls
+        self.assertAlmostEqual(shortfall.limit, 0.01 + 0.01 * 1.5)
+        self.assertEqual(coupling.unit_spread, 0.0)
 
 
 class PotentialsTest(unittest.TestCase):

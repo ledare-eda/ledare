@@ -134,7 +134,10 @@ plus 2 %), the largest the outputs' capacitance to `vss`, 3.619 against
 images. In
 the rows engine's layout the largest was the outputs' resistance to
 their pins, 0.14 of the tolerance (43.97 against 44.24 ohms). The input
-pair's drops on `tail` are alike to well within their limit (298 µV).
+pair's drops on `tail` are alike to well within their limit (298 µV),
+and so are the loads': each one's wiring moves its voltage by 0.639 %,
+the two less than 0.0001 % apart, within a tenth of two strips' 3.0 %
+spread at one sigma, 0.174 % for loads of three strips.
 
 Each output's capacitance to the other nets, extracted (`outp`'s are
 `outn`'s images), with two strips a load, before step 6c widened them:

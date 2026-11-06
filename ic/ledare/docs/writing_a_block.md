@@ -1078,10 +1078,15 @@ The symmetry test checks the electrical requirements in `intents`.
 For `ParasiticSymmetry`, it checks mirror-related parasitics: it lists each capacitance or resistance that differs from
 its mirror image's, and the nets that the mirrored pairs give no mirror
 image. The test also compares the members of each matched group
-of MOSFETs by their explicit electrical requirements: `WiringDropMatch`
+of MOSFETs, resistors or capacitors by their explicit electrical
+requirements: `WiringDropMatch`
 checks drops at the typical DC state that the spec declares (see
 [Spec](#spec));
-`EqualCouplingPerUnit` checks drain coupling to the nets they share.
+`EqualCouplingPerUnit` checks drain coupling to the nets they share, or
+a passive's other end's. A group of resistors or capacitors is held to a
+tenth of two of its units' spread, from a Monte Carlo of them in the
+test's pool, with Ledare's estimates of a mismatch as the block takes
+them.
 The moderate and precise helpers emit those requirements by default. It
 reads two checks of `known_violations` (below): `symmetry`, a parasitic
 that differs from its mirror image's, as the report names it,

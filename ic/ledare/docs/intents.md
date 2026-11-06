@@ -169,7 +169,12 @@ errors even alongside a broader valid declaration.
 `WiringDropMatch` compares wiring drops on a group's shared nets, at the
 typical DC state that the spec declares, with unit mismatch calibration.
 `EqualCouplingPerUnit` compares drain wiring capacitance per finger to those
-shared nets. The tolerances and comparisons are unchanged. A geometric preset
+shared nets. The tolerances and comparisons are unchanged. A group of
+resistors or capacitors is compared by each member's own ends: the share
+of its voltage that its wiring takes, and per unit the coupling of its end
+that the members don't share to the net that they share, each to a tenth
+of two units' random spread, a resistor's coupling to the capacitances'
+tolerance. A geometric preset
 label in a report describes geometry only; the listed electrical rules state
 what was actually requested. Where the spec declares no DC state, the drops
 have nothing to read, and the block's target says so once, in its BUILD.bazel:

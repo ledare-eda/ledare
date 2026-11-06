@@ -11,12 +11,26 @@ message CalibrationPlan {
   bool has_operating_point = 3;
   map<string, TerminalCurrents> currents = 4;
   repeated Calibration calibrations = 5;
+  // Each terminal's voltage at the operating point, as `currents` gives
+  // their currents, which the drops of resistors and capacitors are a
+  // share of.
+  map<string, TerminalVoltages> voltages = 6;
   message TerminalCurrents {
     map<string, double> amperes = 1;
   }
+  message TerminalVoltages {
+    map<string, double> volts = 1;
+  }
+  // Two units of a MOSFET at a current (`unit`, `amperes`), or of a
+  // resistor or a capacitor (`passive`, mirror.py's `unit_of`), whose
+  // samples deal Ledare's estimates of a mismatch, as the block takes them,
+  // and where the spread rests on a mismatch of Ledare's choosing, in its
+  // words (`resting`; operating_point.py's `resting`).
   message Calibration {
     Mosfet unit = 1;
     double amperes = 2;
+    Device passive = 3;
+    string resting = 4;
   }
 }
 
@@ -25,10 +39,15 @@ message CalibrationBatch {
   uint32 batch_index = 2;
   uint32 batch_count = 3;
   repeated Difference differences = 4;
+  // A MOSFET's units' gate voltages' difference (`volts`), or a resistor's
+  // or a capacitor's units' relative difference, the first's value over the
+  // second's less 1 (`relative`), with their mean value (`value`).
   message Difference {
     uint32 calibration_index = 1;
     uint32 sample = 2;
     double volts = 3;
+    double relative = 4;
+    double value = 5;
   }
 }
 

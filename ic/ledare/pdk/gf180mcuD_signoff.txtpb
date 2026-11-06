@@ -432,8 +432,8 @@ left_out {
     what: "MP.6"
     guideline: true
     reason: "is held in part: by the symmetry test's mirrored parasitics, drops and "
-            "coupling, where declared, of resistors and capacitors its mirrored "
-            "parasitics alone; no rule compares the wires' widths and lengths"
+            "coupling, where declared, of transistors, resistors and capacitors; no "
+            "rule compares the wires' widths and lengths"
   }
   matching {
     what: "MP.10"
@@ -445,9 +445,9 @@ left_out {
   matching {
     what: "MP.12"
     guideline: true
-    reason: "is held in part: by the symmetry test's same drops, where a group of "
-            "transistors asks for them; it compares no group of resistors or "
-            "capacitors"
+    reason: "states no threshold: the symmetry test's same drops hold it, where a "
+            "group asks for them, to a tenth of its units' random spread, a "
+            "tolerance of Ledare's own"
   }
 }
 # The design manual's 10.6.2, MP.9: "Do not use smallest design rule lines

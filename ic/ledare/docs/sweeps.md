@@ -56,8 +56,8 @@ levels' parasitic rules ask for (`ok`, or how many parasitics differ,
 the block leaves unchecked, `1 unchecked`, such as the drops when its
 spec declares no DC state; `-` if nothing was compared or left
 unchecked: the schematic has no symmetric or mirrored pairs, and its
-groups' rules compared no members, as for groups of capacitors or
-resistors, which aren't compared yet). A sweep doesn't read the block's
+groups' rules compared no members, as for groups of instances, which
+aren't compared yet). A sweep doesn't read the block's
 `known_violations` or `unchecked`, so `short` counts the shortfalls that
 the block lists too, which its symmetry test accepts. Here the 3 are the
 drops of the StrongARM's input pair and latches, which a clocked

@@ -1,13 +1,15 @@
 from __future__ import annotations
 
+import math
 import unittest
 
 import numpy as np
 
 from ic.ledare import units
 from ic.ledare.circuit import circuit_pb2
-from ic.ledare.layout import operating_point
+from ic.ledare.layout import mirror, operating_point
 from ic.ledare.parameters_pb2 import NoParameters, NoRequirements
+from ic.ledare.pdk import estimates, mismatch_estimates
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic import parts
 from ic.ledare.schematic.intents import moderate_match
@@ -255,6 +257,102 @@ class UnitSigmaTest(unittest.TestCase):
             ).estimate
             self.assertGreater(spread, 1e-3, name)
             self.assertLess(spread, 20e-3, name)
+
+
+class PassiveUnitsTest(unittest.TestCase):
+    def test_gf180mcuDs_poly_with_ledares_estimate(self) -> None:
+        """Two units of the voltage divider's 1 x 6 um poly_high on
+        GF180MCU, over 100 samples that deal Ledare's estimated resistor
+        mismatch, 3.47 % um of the body, are sqrt(2) x 3.47 % / sqrt(6) apart
+        at one sigma, less the heads' share, which don't vary: 170 of the
+        unit's 6345 ohms, 1.95 %. Declined, they don't vary."""
+        pdk = pdk_lib.load("gf180mcuD")
+        estimated = mismatch_estimates.load(pdk)
+        unit = mirror.unit_of(
+            _passive(pdk.resistor_class("poly_high").resistor(l=units.um(6)))
+        )
+        spread, value = operating_point.passive_spread(
+            Condition(pdk), unit, estimates.dealt(pdk, estimated)
+        )
+        self.assertAlmostEqual(value, 6345, delta=5)
+        assert_sigma(spread, math.sqrt(2) * 0.0347 / math.sqrt(6) * 6175 / 6345)
+        found = operating_point.passive_units(pdk, estimated, samples=8)(unit)
+        self.assertEqual(found.resting, "with Ledare's estimated resistor mismatch")
+        declined = operating_point.passive_units(
+            pdk, estimated, {"estimated_resistor_mismatch"}, samples=8
+        )(unit)
+        self.assertEqual(declined.spread, 0)
+        self.assertEqual(
+            declined.resting, "without Ledare's estimated resistor mismatch"
+        )
+
+    def test_gf180mcuDs_mim(self) -> None:
+        """GF180MCU's MIM capacitor of 5 x 5 um, by the mismatch that Ledare
+        reads from GF's documented matching, 5.27 % um, sqrt(2) x 1.05 %
+        apart."""
+        pdk = pdk_lib.load("gf180mcuD")
+        mim = mirror.unit_of(
+            _passive(
+                pdk.capacitor_class("mim").capacitor(
+                    w=units.um(5), l=units.um(5), multiplier=4
+                )
+            )
+        )
+        spread, value = operating_point.passive_spread(Condition(pdk), mim)
+        self.assertAlmostEqual(value, 54.5e-15, delta=1e-15)
+        assert_sigma(spread, math.sqrt(2) * 0.0527 / 5)
+        self.assertIn(
+            "mismatch that Ledare reads",
+            operating_point.passive_units(pdk, [], samples=8)(mim).resting,
+        )
+
+    def test_sky130s_poly_by_its_models(self) -> None:
+        """SKY130's 0.35 x 19 um res_high_po, as its models draw it
+        (sky130_fd_pr__res_high_po_0p35.model.spice): its head, rcon =
+        589.99 ohms at the typical corner, varies by rend_mm = 8.5 %, its
+        body, 19 x 1112.41 ohms, by body_pelgrom = 3.47 % um over the root
+        of its area, so that a unit varies by the root of their squares'
+        sum over the whole, 1.329 %, and two units' difference by sqrt(2)
+        times it, 1.880 %, which 100 samples hold within their sampling
+        error."""
+        pdk = pdk_lib.load("sky130A")
+        unit = mirror.unit_of(
+            _passive(pdk.resistor_class("poly_high").resistor(l=units.um(19)))
+        )
+        spread, value = operating_point.passive_spread(Condition(pdk), unit)
+        self.assertAlmostEqual(value, 21726, delta=200)
+        head, body = 589.99, 19 * 1112.41
+        relative = math.hypot(head * 0.085, body * 0.0347 / math.sqrt(0.35 * 19)) / (
+            head + body
+        )
+        assert_sigma(spread, math.sqrt(2) * relative)
+        self.assertEqual(
+            operating_point.passive_units(pdk, [], samples=8)(unit).resting, ""
+        )
+
+    def test_sky130s_mim_by_its_models(self) -> None:
+        """SKY130's 3 x 3 um MIM capacitor, as its models draw it
+        (sky130_fd_pr__cap_mim_m3_1.model.spice): its value varies by 2.8 %
+        um over the root of its area, each side 3 um less m3_dw's 0.025 um
+        (sky130_fd_pr__model__r+c.model.spice), 0.941 %, and two units'
+        difference by sqrt(2) times it, 1.331 %, which 100 samples hold
+        within their sampling error; its value, 2 fF/um^2 of the area and
+        0.19 fF/um of the perimeter, 19.96 fF."""
+        pdk = pdk_lib.load("sky130A")
+        unit = mirror.unit_of(
+            _passive(pdk.capacitor_class("mim").capacitor(w=units.um(3), l=units.um(3)))
+        )
+        spread, value = operating_point.passive_spread(Condition(pdk), unit)
+        side = 3 - 0.025
+        self.assertAlmostEqual(
+            value, (2.0 * side**2 + 0.19 * 4 * side) * 1e-15, delta=0.1e-15
+        )
+        assert_sigma(spread, math.sqrt(2) * 0.028 / side)
+
+
+def _passive(part: parts.DevicePart) -> circuit_pb2.Device:
+    """A device of `part`, a resistor or a capacitor, on nets of its own."""
+    return part.device("X", {pin: f"n_{pin}" for pin in part.pins})
 
 
 class MeasureTest(unittest.TestCase):

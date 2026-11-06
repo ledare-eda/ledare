@@ -4,6 +4,8 @@ action and of its pool's planner.
     check symmetry-report --extracted=<path> --circuit=<path> --pdk=gf180mcuD
                           [--generator=module:function --spec=module:Class
                           --parameters-file=<path> [--requirements-file=<path>]]
+                          [--declined-estimate=<estimate> ...]
+                          [--estimate-override=<estimate>|<value> ...]
                           [--simulation-manifest=<path> ...] --report=<path>
     check symmetry-plan ...
 
@@ -20,7 +22,12 @@ drops at the typical DC state that the block's spec declares, from its
 pool of simulations (`symmetry-plan`; see operating_point.py and
 calibration.py), or, given no pool, as tests and scratch code run it, that
 it simulates itself, writing a binary SymmetryReport, with what the spec
-declares of that state, without what the block lists. The actions name
+declares of that state, without what the block lists. A group of
+resistors or capacitors is held to the spread of two of its units, whose
+samples deal Ledare's estimates of a mismatch, which the program loads
+where such a group needs them (ic/ledare/pdk/mismatch_estimates.py),
+but those that the block declines, by its own figures where it gives
+them, as the spec checks' do. The actions name
 their files by their paths, as Bazel's actions do. The function that
 measures, `symmetry_report`, is a sweep's too.
 """
@@ -47,6 +54,8 @@ from ic.ledare.layout import (
     operating_point,
     symmetry_report_pb2,
 )
+from ic.ledare.pdk import estimate_part_pb2, mismatch_estimates
+from ic.ledare.pdk import estimates as estimates_lib
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.schematic import Generator
 from ic.ledare.spec import preparation, preparation_pb2
@@ -68,6 +77,7 @@ def symmetry_report(
     operating: mirror.OperatingPoint | None = None,
     *,
     spec_class: type[Spec] | None,
+    units: Callable[[circuit_pb2.Device], mirror.PassiveUnit] | None = None,
 ) -> symmetry_report_pb2.SymmetryReport:
     """Compares the parasitics of the nets of the extracted netlist of
     `schematic`'s top module with those of their mirror images, and the
@@ -112,7 +122,7 @@ def symmetry_report(
             )
     without = operating_point.unchecked_drops(spec_class)
     for group in mirror.compare_groups(
-        spice, schematic, cells, operating, without=without
+        spice, schematic, cells, operating, without=without, units=units
     ):
         entry = report.groups.add(
             group=group.group, level=group.level, not_checked=group.not_checked
@@ -125,6 +135,9 @@ def symmetry_report(
                 covered=rule.covered,
                 finger_current=rule.finger_current,
                 unit_sigma=rule.unit_sigma,
+                unit_spread=rule.unit_spread,
+                resting=rule.resting,
+                passive=rule.passive,
             )
             if rule.worst is not None:
                 measured.worst.CopyFrom(_member_comparison(rule.worst))
@@ -211,13 +224,23 @@ def measure_symmetry(args: argparse.Namespace) -> symmetry_report_pb2.SymmetryRe
         )
     package = circuit_pb2.Package.FromString(Path(args.circuit).read_bytes())
     operating = None
+    units = None
     instance = (
         _spec(args, pdk, package, Path)
         if args.spec and mirror.needs_operating_point(package)
         else None
     )
+    estimated, declined, overrides = _estimates(args, pdk, package)
     if args.simulation_manifest:
-        catalog = calibration.catalog(pdk, package, spice, instance)
+        catalog = calibration.catalog(
+            pdk,
+            package,
+            spice,
+            instance,
+            estimated=estimated,
+            declined=declined,
+            overrides=overrides,
+        )
         planned = preparation_pb2.Preparation.FromString(
             Path(args.simulation_manifest).read_bytes()
         )
@@ -230,16 +253,44 @@ def measure_symmetry(args: argparse.Namespace) -> symmetry_report_pb2.SymmetryRe
         arguments = catalog.bind(("bench", 0), planned, results)
         if arguments:
             assert isinstance(arguments[0], calibration._CalibrationBench)
-            operating = arguments[0].operating_point()
-    elif instance is not None:
-        operating = operating_point.measure(instance)
+            calibrated = arguments[0].calibrated()
+            operating, units = calibrated.operating, calibrated.units
+    else:
+        if instance is not None:
+            operating = operating_point.measure(instance)
+        if mirror.needs_units(package):
+            units = operating_point.passive_units(pdk, estimated, declined, overrides)
     return symmetry_report(
         pdk,
         spice,
         package,
         operating,
         spec_class=_spec_class(args) if args.spec else None,
+        units=units,
     )
+
+
+def _estimates(
+    args: argparse.Namespace, pdk: pdk_lib.Pdk, package: circuit_pb2.Package
+) -> tuple[list[estimate_part_pb2.EstimatePart], frozenset[str], dict[str, float]]:
+    """Ledare's estimates of a mismatch that the units of a group of
+    resistors or capacitors deal, loaded where `package` has such a group,
+    and what the block takes of them: those that it declines
+    (`--declined-estimate`) and its own figures (`--estimate-override`)."""
+    declined = frozenset(args.declined_estimate)
+    overrides: dict[str, float] = {}
+    for argument in args.estimate_override:
+        name, separator, value = argument.partition("|")
+        if not separator or name in overrides:
+            raise ValueError(
+                f"--estimate-override={argument} isn't <estimate>|<value>, once"
+            )
+        overrides[name] = float(value)
+    if not mirror.needs_units(package):
+        return [], declined, overrides
+    estimated = mismatch_estimates.load(pdk)
+    estimates_lib.taken(estimated, declined, overrides)
+    return estimated, declined, overrides
 
 
 def report_symmetry(args: argparse.Namespace) -> bool:
@@ -265,8 +316,17 @@ def plan_symmetry(args: argparse.Namespace) -> bool:
         if args.spec and mirror.needs_operating_point(package)
         else None
     )
+    estimated, declined, overrides = _estimates(args, pdk, package)
     if getattr(args, "simulation_plan_out", None):
-        catalog = calibration.catalog(pdk, package, spice, instance)
+        catalog = calibration.catalog(
+            pdk,
+            package,
+            spice,
+            instance,
+            estimated=estimated,
+            declined=declined,
+            overrides=overrides,
+        )
         previous = (
             preparation_pb2.Preparation.FromString(
                 Path(args.simulation_previous).read_bytes()
@@ -294,7 +354,15 @@ def plan_symmetry(args: argparse.Namespace) -> bool:
             planned.SerializeToString(deterministic=True)
         )
     else:
-        planned = calibration.plan(pdk, package, spice, instance)
+        planned = calibration.plan(
+            pdk,
+            package,
+            spice,
+            instance,
+            estimated=estimated,
+            declined=declined,
+            overrides=overrides,
+        )
         Path(args.out).write_bytes(planned.SerializeToString(deterministic=True))
     return True
 
@@ -318,6 +386,10 @@ def main(argv: Sequence[str]) -> int:
         command.add_argument(
             "--simulation-mismatch-results", action="append", default=[]
         )
+        # What the block takes of Ledare's estimates of a mismatch, which
+        # the units of its groups of resistors and capacitors deal.
+        command.add_argument("--declined-estimate", action="append", default=[])
+        command.add_argument("--estimate-override", action="append", default=[])
     measuring.add_argument("--simulation-manifest")
     measuring.add_argument("--report", required=True)
     planning.add_argument("--out")
