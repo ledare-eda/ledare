@@ -37,6 +37,7 @@ from ic.ledare.layout.techniques import (
     LeastEndCaps,
     LeastWidths,
     NoEndPads,
+    NoMatchedEnclosures,
     NoNotchFill,
     SameMetal,
     Shielded,
@@ -305,6 +306,12 @@ def check(traced: Traced, statement: Stated) -> Verdict:
         statement, (LeastWidths, NoEndPads, NoNotchFill, LeastEndCaps, LeastEnclosures)
     ):
         return _relaxation(statement)
+    if isinstance(statement, NoMatchedEnclosures):
+        raise PictureError(
+            f"{statement}: a block states its matched devices' least enclosures "
+            "in its parameters, before the rows that draw by them, not in a "
+            "picture, which the rows stand under"
+        )
     return _clear(traced, statement)
 
 

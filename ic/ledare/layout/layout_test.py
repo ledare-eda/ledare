@@ -33,13 +33,20 @@ from ic.ledare.layout.layout import (
     least_end_caps,
     least_widths,
     no_end_pads,
+    no_matched_enclosures,
     no_notch_fill,
+    parameters_no_matched_enclosures,
     parameters_single_cuts,
     row,
     single_cuts,
     tap,
 )
-from ic.ledare.layout.layout_test_pb2 import Stated, TwiceStated
+from ic.ledare.layout.layout_test_pb2 import (
+    Declined,
+    Stated,
+    TwiceDeclined,
+    TwiceStated,
+)
 from ic.ledare.layout.routing.pictures import draw, expand, parse
 from ic.ledare.layout.rows import testing
 from ic.ledare.layout.rows.declarations import RowsError
@@ -1228,6 +1235,32 @@ class SingleCutsTest(unittest.TestCase):
             r"vias: state both whole or both by their vias",
         ):
             layout.state(single_cuts("y", why="w"))
+
+    def test_parameters_state_their_no_matched_enclosures(self) -> None:
+        """A block's parameters' one repeated `ledare.NoMatchedEnclosures` field
+        gives its statements, its devices sorted; none where it has no such
+        field; two such fields are refused; and a statement without a reason
+        is refused as written."""
+        p = Declined()
+        p.no_matched_enclosures.add(devices=["M2", "M1"], why="the test's subject")
+        p.no_matched_enclosures.add(why="every matched device")
+        self.assertEqual(
+            parameters_no_matched_enclosures(p),
+            (
+                no_matched_enclosures(("M1", "M2"), why="the test's subject"),
+                no_matched_enclosures(why="every matched device"),
+            ),
+        )
+        self.assertEqual(parameters_no_matched_enclosures(Declined()), ())
+        self.assertEqual(parameters_no_matched_enclosures(NoParameters()), ())
+        with self.assertRaisesRegex(
+            LayoutError,
+            r"the parameters have 2 fields of matched devices' least enclosures "
+            r"\(first, second\)",
+        ):
+            parameters_no_matched_enclosures(TwiceDeclined())
+        with self.assertRaisesRegex(LayoutError, "say why the devices keep"):
+            no_matched_enclosures("M1", why=" ")
 
     def test_parameters_state_their_single_cuts(self) -> None:
         p = Stated(w=units.um(1))

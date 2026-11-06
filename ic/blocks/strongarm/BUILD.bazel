@@ -637,7 +637,14 @@ _FOUR_TRACKS_SINGLE_CUTS = {
             "nets": ["vdd"],
             "why": "with two cuts on the supply's vias the clock couples 0.702 fF into each output, past the 0.70 fF that the spec allows (0.664 fF with one)",
         },
-    ]},
+    ]} | {
+        # TCONOVLP, SkyWater's 0.12 um of li around a matched device's mcons
+        # (proposals/pdk_rules.md, G22), declined, its cuts at li's own
+        # enclosure, as main drew them (README.md, "Matched cuts").
+        "no_matched_enclosures": [{
+            "why": "with li 0.12 um around its matched mcons (TCONOVLP), the extracted comparator remembers its last decision: the threshold scan's fine stage, after a cycle at +1 mV, decides +1 at every input from -0.5 to +1 mV, below the coarse stage's threshold, so that no threshold can be found; at li's own enclosure its threshold's half-width is 137.5 uV against the 150 uV half-width that its spec allows",
+        }],
+    },
 }
 
 # The picture with its outputs crossing on four tracks (FOUR_TRACKS, in

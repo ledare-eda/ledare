@@ -174,13 +174,15 @@ DRAWS = {
 # 2395 nm from its well tap (685, 730 and 2135 nm while every via was one
 # cut), and the second stage's rows 1025 to 1130 nm apart (510 to 965 nm);
 # on sky130A, with y's and the inputs' stated, six of its gaps 200 to
-# 680 nm wider than while every via was one cut.
+# 680 nm wider than while every via was one cut, and since G22
+# (proposals/pdk_rules.md) four of them 70 nm narrower, as its matched
+# straps stand their mcons and m1 inside their ends.
 GAPS = {
     "gf180mcuD": (
         (5860, 1580),
         (1205, 835, 2395, 340, 1285, 230, 1025, 1130, 1030, 1025, 460, 915, 345, 1200),
     ),
-    "sky130A": ((5000,), (540, 1655, 670, 310, 2320, 870, 1535, 370, 860, 1200)),
+    "sky130A": ((5000,), (540, 1585, 600, 240, 2320, 870, 1535, 300, 860, 1200)),
 }
 
 TECHNIQUES_STATED = {

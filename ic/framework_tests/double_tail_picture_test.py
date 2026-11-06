@@ -29,7 +29,12 @@ from ic.blocks.double_tail.double_tail_layout import (
     routing,
 )
 from ic.blocks.double_tail.double_tail_pb2 import DoubleTailParameters
-from ic.ledare.layout.layout import Layout, NativeRows, parameters_single_cuts
+from ic.ledare.layout.layout import (
+    Layout,
+    NativeRows,
+    parameters_no_matched_enclosures,
+    parameters_single_cuts,
+)
 from ic.ledare.layout.routing.pictures import (
     Expansion,
     Picture,
@@ -303,8 +308,12 @@ class DoubleTailPictureTest(unittest.TestCase):
                 pdk = pdks.load(pdk_name)
                 layout = Layout(double_tail(params(pdk_name), pdk), pdk)
                 # As the block's layout draws it, with the nets that keep
-                # single cuts stated.
-                layout.state(*parameters_single_cuts(params(pdk_name)))
+                # single cuts and the matched devices that keep their cuts'
+                # least enclosures stated.
+                layout.state(
+                    *parameters_single_cuts(params(pdk_name)),
+                    *parameters_no_matched_enclosures(params(pdk_name)),
+                )
                 result = draw_double_tail(params(pdk_name), layout)
                 self.assertEqual(
                     [(o.direction, o.items) for o in result.completed], orders

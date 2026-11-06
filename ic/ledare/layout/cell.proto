@@ -90,6 +90,12 @@ message Geometry {
   // (`Layout.place_rows`'s `ring`), each as drawn: the guard rings' check
   // reads the cell, not the rows (ic/ledare/layout/signoff/guard_rings.py).
   repeated GuardRing guard_rings = 12;
+  // The matched devices whose cuts the block states keep their layers' own
+  // least enclosures, each statement with its reason
+  // (`Layout.no_matched_enclosures`): the matched cuts' check takes their
+  // shortfalls, in this cell, as the block's stated answer, which the
+  // sign-off table names.
+  repeated NoMatchedEnclosures no_matched_enclosures = 13;
 }
 
 // A guard ring as a cell records it: its taps' net, around the devices of

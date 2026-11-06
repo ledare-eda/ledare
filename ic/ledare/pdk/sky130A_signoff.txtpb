@@ -374,5 +374,10 @@ matching {
 }
 # The DRC package's guideline IDs that Ledare's checks judge in its
 # guideline deck's place, which the DRC test and the sign-off table leave
-# to them: x.18's single cuts by what a block states of its nets.
+# to them: x.18's single cuts by what a block states of its nets. None
+# for the matched cuts: no deck of the package codes TCONOVLP
+# (ic/drc/sky130A/rules.txtpb: its own deck implements none of it, and
+# KLayout's ct.4 holds li over mcon at the periphery rules' 0), so the
+# matched cuts' check alone holds it, and no deck's findings are compared
+# with its own.
 package_guidelines { redundant_cuts: "x.18" }

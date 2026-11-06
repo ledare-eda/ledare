@@ -153,3 +153,18 @@ single_cuts {
   why: "vdd's native m1 stands in the lanes of the PMOS row's tail2 "
        "vias"
 }
+
+# The double tail declines TCONOVLP, SkyWater's 0.12 um of li around a
+# matched device's mcons (proposals/pdk_rules.md, G22), and keeps its
+# cuts at li's own enclosure, as main drew them. Drawn by the figure, its
+# matched gates, 0.15 um long, stand regions 0.43 um long where they stand
+# 0.28 um, the cell 193.29 um^2 rather than 171.70 um^2, and after layout
+# its slowest decision falls short (README.md, "Matched cuts").
+no_matched_enclosures {
+  why: "with li 0.12 um around its matched mcons (TCONOVLP), the regions "
+       "between its matched gates, 0.15 um long, are 0.43 um long rather "
+       "than 0.28 um, whose diffusion slows it: after layout its worst "
+       "decision took 521 ps against the 500 ps that its use allows, at "
+       "three of 60 conditions, and 1.366 pJ against 1.33 pJ, at one (the "
+       "authored construction 522 ps and 1.372 pJ)"
+}

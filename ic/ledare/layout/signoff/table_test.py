@@ -507,13 +507,14 @@ class LinesTest(unittest.TestCase):
                 "Electromigration",
                 "Contact coverage",
                 "Redundant cuts",
+                "Matched cuts",
                 "Device sizes",
                 "Diode bias",
                 "Spec",
-                # Not the well bias, the tap contacts, the matched cuts, the
-                # aging, the stress migration, the density gradients, the
-                # self-heating or the substrate injection, which sky130A
-                # answers unchecked: Unlisted. Nor the chip's, which the
+                # Not the well bias, the tap contacts, the aging, the
+                # stress migration, the density gradients, the self-heating
+                # or the substrate injection, which sky130A answers
+                # unchecked: Unlisted. Nor the chip's, which the
                 # introduction names.
             ],
         )
@@ -592,10 +593,11 @@ class LinesTest(unittest.TestCase):
             "Voltages",
             "Tap distance",
             "Redundant cuts",
+            "Matched cuts",
             "Spec",
         ):
             self.assertEqual(statuses[check], table.OK, check)
-        for check in ("Well bias", "Aging", "Matched cuts", "The chip's"):
+        for check in ("Well bias", "Aging", "The chip's"):
             self.assertNotIn(check, statuses)
         reports = _reports()
         reports.drc = _drc(
@@ -632,6 +634,41 @@ class LinesTest(unittest.TestCase):
         self.assertEqual((none.result, none.status), ("No matched devices", table.OK))
         cuts = line("redundant_cuts", answers.redundant_cuts)
         self.assertEqual(cuts.result, "None falls short")
+
+    def test_matched_cuts_that_a_block_declines_read_accepted(self) -> None:
+        """A block that states its matched devices' least enclosures declines
+        the matched cuts' guideline there: its line is Not OK, and accepts
+        each statement's cuts that fall short, how many of how many devices,
+        with its reason, a placed block's with its path; beside a finding of
+        the others' cuts, after it."""
+        answer = signoff_lib.load(pdk_lib.load("sky130A")).matched_cuts
+        found = report_pb2.SignoffReport(
+            cell="toy", pdk="sky130A", checked=["matched_cuts"]
+        )
+        found.stated_matched_cuts.add(devices=["M1", "M2"], cuts=12, why="a test's")
+        found.stated_matched_cuts.add(
+            path="X1", devices=["X1:M1", "X1:M2"], cuts=4, why="a child's"
+        )
+        accepts = (
+            "Accepts no_matched_enclosures (12 cuts of 2 devices): a test's. "
+            "Accepts no_matched_enclosures of X1 (4 cuts of 2 devices): a child's"
+        )
+        listed = table.Listed((), (), _UNFINISHING)
+        alone = table.signoff_line("matched_cuts", answer, found, listed)
+        self.assertEqual((alone.result, alone.status), (accepts, table.NOT_OK))
+        found.findings.add(
+            hazard="matched_cuts",
+            item="M3: mcon",
+            value=0.12,
+            limit=0.12,
+            ratio=1,
+            unit="um",
+            at_least=True,
+            may_equal=True,
+        )
+        beside = table.signoff_line("matched_cuts", answer, found, listed)
+        self.assertEqual(beside.status, table.NOT_OK)
+        self.assertTrue(beside.result.endswith(accepts), beside.result)
 
     def test_the_mos_capacitors_line_names_their_area(self) -> None:
         """The MOS capacitors' line, by its title: where the circuit has no
@@ -1350,6 +1387,7 @@ class LinesTest(unittest.TestCase):
                 "High-voltage wells",
                 "Contact coverage",
                 "Redundant cuts",
+                "Matched cuts",
                 "Device sizes",
                 "Diode bias",
                 "Aging",
@@ -2184,7 +2222,7 @@ class EstimatesTest(unittest.TestCase):
         )
         self.assertEqual(
             table.heading("sky130A", list(found.values())),
-            "## sky130A: 22 OK (4 against Ledare's estimates)",
+            "## sky130A: 23 OK (4 against Ledare's estimates)",
         )
 
     def test_a_declined_estimate_leaves_its_line_unchecked(self) -> None:

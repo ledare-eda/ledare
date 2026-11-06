@@ -411,6 +411,20 @@ def signoff_problems(
     for found in report.stated:
         key = ("redundant_cuts", found.item)
         stated[key] = stated.get(key, 0) + found.cuts
+    # A statement of a cell's matched devices' least enclosures that waives
+    # no cut, each statement on its own, is stale, as an entry that names
+    # nothing that falls short is (`matched_cuts.stated`).
+    for found in report.stated_matched_cuts:
+        if found.cuts:
+            continue
+        where = f" of {found.path}" if found.path else ""
+        devices = ", ".join(found.devices) or "no matched device"
+        problems.append(
+            f"matched_cuts: no_matched_enclosures{where} ({devices}) waives no "
+            "cut, as its devices' cuts meet the figure without it, or are "
+            "also a device's that keeps the guideline, or it names none: "
+            f"remove it ({found.why})"
+        )
     for (_, item), count in stated.items():
         entry = known.get("redundant_cuts", {}).get(item)
         if entry is None:

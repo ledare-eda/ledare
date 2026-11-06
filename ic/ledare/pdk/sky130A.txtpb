@@ -759,19 +759,31 @@ signoff {
       }
     }
   }
-  # SkyWater's periphery rules give no enclosure of a contact or a via for
-  # its resistance's variation: their enclosures of licon, mcon and via to
-  # via4 by li1 and the metals (li.5, ct.4, m1.4 and m1.5, via.4a and
-  # via.5a, m2.4 and m2.5, via2.4 and via2.5, m3.4, via3.4 and via3.5, m4.3,
-  # via4.4, m5.3) are rules that the decks check, none of them recommended
-  # (RR) or stated beyond what DRC checks, and their only recommendation on
-  # cuts is x.18's redundant ones (`redundant_cuts`). In the descriptor, as
-  # the rows read it.
+  # SkyWater's criteria page (docs/rules/assumptions.rst, Table 4, "Physical
+  # Criteria", assumptions/04-physical.csv, line 45) asks for li over mcon
+  # "for reproducible contact resistance": "Minimum mcon overlap onto LI for
+  # reproducible contact resistance", 0.12 um (TCONOVLP), read as li's
+  # enclosure of an mcon on every side, as GF180MCU's CO.6iii is read; the
+  # periphery rules' ct.4 asks 0, which the decks check, and no deck codes
+  # TCONOVLP (ic/drc/sky130A/rules.txtpb). The periphery rules give no other
+  # enclosure of a contact or a via beyond what DRC checks. Ledare holds it
+  # on the cuts of matched devices alone, as it holds CO.6iii (decided by the
+  # user, 2026-10-30, and for TCONOVLP by proposals/pdk_rules.md's decision
+  # 10, G22): the mcons between the li straps and heads that the rows and the
+  # resistors draw over a matched device's contacts and their m1, at 0.12 um
+  # (ic/ledare/layout/signoff/matched_cuts.py). The licons below and the vias
+  # above have no figure here, as the page and the periphery rules give none
+  # for their resistance. A guideline (decided by the user, 2026-11-06): a
+  # criterion for reproducible contact resistance, where ct.4 asks 0 and no
+  # deck codes it, as GF180MCU's CO.6iii is one, though the DRC package's
+  # ledger reads its kind as a rule's. So a block may decline it with its
+  # reason (`no_matched_enclosures`). In the descriptor, as the rows read it.
   matched_cuts {
-    unchecked {
-      reason: "SkyWater's periphery rules recommend no enclosure of a contact or a "
-              "via beyond the rules that DRC checks"
-    }
+    source: "SkyWater's criteria page, Table 4, \"Physical Criteria\" "
+            "(assumptions/04-physical.csv, line 45): TCONOVLP, of the mcons "
+            "between a matched device's li and its m1"
+    guideline: true
+    limits { enclosures { cut: "mcon" layer: "li" enclosure_nm: 120 } }
   }
   # SkyWater's device details (google/skywater-pdk, docs/rules/
   # device-details/<device>/index.rst) give each device's "Operating

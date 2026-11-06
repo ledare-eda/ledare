@@ -516,6 +516,7 @@ py_test(
     shard_count = 3,
     deps = [
         "//ic/blocks/strongarm",
+        "//ic/blocks/strongarm:strongarm_four_tracks_parameters",
         "//ic/blocks/strongarm:strongarm_parameters",
         "//ic/blocks/strongarm:strongarm_py_pb2",
         "//ic/ledare/layout",

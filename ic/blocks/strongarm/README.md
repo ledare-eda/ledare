@@ -1895,6 +1895,27 @@ worst decision takes 691.2 ps, against 679.9 ps before, and its energy at
 most 1.505 pJ, against 1.49 pJ (its qualification table).
 On sky130A nothing changes.
 
+### Matched cuts
+
+On sky130A the three levels draw TCONOVLP, SkyWater's 0.12 µm of li
+around a matched device's mcons
+([proposals/pdk_rules.md](../../ledare/docs/proposals/pdk_rules.md),
+G22): the cell is 176.90 µm² rather than 177.41 µm², as a matched strap's
+mcons stand 0.12 µm inside its ends and its `m1` with them, and after
+layout its threshold's half-width is 112.5 µV against the spec's 150 µV.
+The four tracks decline it: `BUILD.bazel` states `no_matched_enclosures`
+for the variant on sky130A, so its matched devices' cuts keep li's own
+enclosure, as before G22, and the sign-off table's matched cuts' line
+reads Not OK, accepting them. Drawn by the figure, its cell was
+174.86 µm² rather than 175.37 µm², but the extracted comparator
+remembered its last decision: the threshold scan's fine stage, after a
+cycle at +1 mV, decided +1 at every input from -0.5 to +1 mV, below where
+the coarse stage had found the threshold, so that none could be found and
+its post-layout simulations couldn't be planned. Keeping the li off the
+gates, which cost the three levels' cell 18 %, didn't help. At li's own
+enclosure its threshold's half-width is 137.5 µV, 12.5 µV from the spec's
+150 µV guard (see Systematic offset and numerical refinement).
+
 ### The tap row between the latch and the pair
 
 sky130A holds its blocks to 6 µm from a diffusion's furthest point to its

@@ -64,6 +64,11 @@ message StrongArmParameters {
   // two, with why, which the layout generator states before it draws
   // (ledare.SingleCuts): each variant states what it needs.
   repeated ledare.SingleCuts single_cuts = 15 [(ledare.variant) = true];
+
+  // The matched devices whose cuts keep their layers' own least
+  // enclosures, with why, which the layout generator states before it
+  // draws (ledare.NoMatchedEnclosures): each variant states what it needs.
+  repeated ledare.NoMatchedEnclosures no_matched_enclosures = 19 [(ledare.variant) = true];
 }
 
 // What a use requires of the StrongARM: what the SAR ADC states about its

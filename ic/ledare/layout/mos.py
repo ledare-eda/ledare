@@ -33,14 +33,16 @@ are a terminal on the bulk (see `mos_row`); the row reports them
 A matched group (`Group.matched`), a device in a matched group of the
 schematic, has the conductors over its contacts, and the cuts between them,
 enclosed on every side as the PDK asks for a matched transistor's cuts
-(`Tech.matched_enclosure`, GF180MCU's CO.6iii): its sources' and drains'
-straps and its head's pad, and so those of a region or a head that it
-shares with another group. No other group's cuts are drawn otherwise, but a
-row with a matched group keeps the heads and the groups that don't share
-diffusion as far apart as the matched straps need, its own unmatched ones
-too, and a matched group's top strap as far from its neighbours as the pad
-of the first via that the routing lands on it needs, which the lowering
-draws by the same figure (`Dimensions.room`).
+(`Tech.matched_enclosure`, GF180MCU's CO.6iii, SKY130's TCONOVLP): its
+sources' and drains' straps and its head's pad, and so those of a region or
+a head that it shares with another group; its regions between gates, and
+its end regions' contacts from their gates, as long as those straps need.
+No other group's cuts are drawn otherwise, nor its regions, but a row with
+a matched group keeps the heads and the groups that don't share diffusion
+as far apart as the matched straps need, and a matched group's top strap
+as far from its neighbours as the pad of the first via that the routing
+lands on it needs, which the lowering draws by the same figure
+(`Dimensions.room`).
 
 Implants and wells are drawn over the rows by `rows` (see
 ic/ledare/layout/rows/stacking.py).
@@ -238,7 +240,11 @@ def _matched_dimensions(tech: Tech, d: Dimensions, length: int) -> Dimensions:
     keeping room for the pad of the first via that the routing lands on it,
     which the lowering draws by the same figure (`Dimensions.room`); and the
     regions between gates long enough for those straps and that room
-    (`_apart` keeps the groups that don't share diffusion apart by them)."""
+    (`_apart` keeps the groups that don't share diffusion apart by them),
+    and its end regions' contacts as far from their gates as theirs, so
+    that an end region's strap keeps its space from the next region's
+    across a short gate, as sky130A's li at TCONOVLP's figure needs. A
+    strap wider than its region reaches over the gates beside it."""
     widths = dict(d.strap_widths)
     for index, layer in enumerate(d.straps):
         cuts = [
@@ -264,8 +270,10 @@ def _matched_dimensions(tech: Tech, d: Dimensions, length: int) -> Dimensions:
         wide = room.get(layer, widths[layer])
         shared = max(shared, wide + tech.space(layer) - length)
     even = 2 * tech.grid
+    shared = -(-shared // even) * even
+    end = max(d.end, tech.snap_up((shared + d.contact) // 2 + d.diff_sides))
     return dataclasses.replace(
-        d, strap_widths=widths, shared=-(-shared // even) * even, room=room
+        d, strap_widths=widths, shared=shared, end=end, room=room
     )
 
 
@@ -669,8 +677,9 @@ def mos_row(
         return m if matched else d
 
     def ends_of(index: int) -> Dimensions:
-        """The diffusion's dimensions at the ends of `index`'s run."""
-        return bd if runs[index] in butted_runs else d
+        """The diffusion's dimensions at the ends of `index`'s run, a
+        matched group's (`dims`)."""
+        return dims(groups[index].matched, index)
 
     butt = None
     if butted:
@@ -804,17 +813,21 @@ def mos_row(
                 and shares(group, following, between[index])
             )
             if not last or shared_next:
-                spacing = m.shared
-                region_matched = group.matched
+                # A region between gates is as long as a matched strap
+                # needs where it is a matched group's, and as an unmatched
+                # one's elsewhere, an unmatched group's in the row too.
+                region_matched = group.matched or (
+                    shared_next and following is not None and following.matched
+                )
+                spacing = (m if region_matched else d).shared
                 column, height = x + spacing // 2, group.width
                 if shared_next and following is not None:
                     spacing = _head_spacing(tech, d, m, group, following, spacing)
-                    region_matched = region_matched or following.matched
                     column = x + spacing // 2
                     if following.width != group.width:
                         spacing, column, pieces = _stepped(
                             tech,
-                            ends_of(index),
+                            dims(region_matched, index),
                             x,
                             spacing,
                             group.width,
@@ -849,9 +862,9 @@ def mos_row(
             elif axis == "shared" and following is None:
                 # Continues across the axis: the region is centred on the
                 # row's right end, and drawn whole.
-                axis_region = m.shared
+                axis_region = (m if group.matched else d).shared
                 if not join:
-                    axis_region = _head_spacing(tech, d, m, group, None, m.shared)
+                    axis_region = _head_spacing(tech, d, m, group, None, axis_region)
                 column = x + axis_region // 2
                 _sd(
                     tech,
@@ -913,7 +926,7 @@ def mos_row(
             (
                 group.mosfet.g,
                 group_x0,
-                group_x0 + _span(group, m),
+                group_x0 + _span(group, m if group.matched else d),
                 sharing,
                 end,
                 group.matched,
@@ -1132,7 +1145,11 @@ def _head_spacing(
     if b is not None and a.mosfet.g == b.mosfet.g:
         return spacing
     other = a if b is None else b
-    need = tech.space("poly") + _overhang(tech, m, a) + _overhang(tech, m, other)
+    need = (
+        tech.space("poly")
+        + _overhang(tech, m if a.matched else d, a)
+        + _overhang(tech, m if other.matched else d, other)
+    )
     if a.matched or other.matched:
         for layer in d.straps:
             need = max(
@@ -1158,8 +1175,9 @@ def _strap_overhang(
     """How far a group's head's strap on `layer` reaches past its outer
     gates, its straps `m` if it is matched, else `d`, as `_head` draws them,
     a grid step more for where the head's middle snaps to."""
-    span = _span(group, m)
-    shapes, _ = _head(tech, m if group.matched else d, "", 0, span, 0, group.matched)
+    own = m if group.matched else d
+    span = _span(group, own)
+    shapes, _ = _head(tech, own, "", 0, span, 0, group.matched)
     rects = [s.rect for s in shapes if s.layer == layer]
     reach = max(max(-r.x0 for r in rects), max(r.x1 - span for r in rects))
     return max(0, reach + tech.grid)

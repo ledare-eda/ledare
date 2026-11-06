@@ -49,6 +49,11 @@ message DoubleTailParameters {
   // switch's length, as wide as its ratio of its switch's width. Unset for
   // none.
   DummySwitches dummy_switches = 10;
+
+  // The matched devices whose cuts keep their layers' own least
+  // enclosures, with why, which the layout generator states before it
+  // draws (ledare.NoMatchedEnclosures): each variant states what it needs.
+  repeated ledare.NoMatchedEnclosures no_matched_enclosures = 11 [(ledare.variant) = true];
 }
 
 // The ratios of the dummy switches' widths to their switches'.

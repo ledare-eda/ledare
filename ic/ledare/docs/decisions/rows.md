@@ -619,14 +619,21 @@ room to measure before the routing that it serves).
 **A matched device's contacts are enclosed by the PDK's figure on every
 side: the rows draw a matched transistor's sources' and drains' straps and
 its heads' pads around their contacts by it, and the resistors a matched
-resistor's heads'; a row with a matched transistor keeps its heads and its
-groups that don't share diffusion as far apart as those need, and as the
+resistor's heads'; a matched group's regions are as long as its straps
+need, an unmatched group's in its row as an unmatched row's, and a matched
+strap wider than its region reaches over the gate edges beside it, its own
+device's metal; a device whose block states its least enclosures
+(`no_matched_enclosures`) is drawn as an unmatched one; a row with a
+matched transistor keeps its heads and its groups that don't share
+diffusion as far apart as those need, and as the
 pads of the first vias on its straps need, which the lowering draws by the
 figure, at a mirrored row's axis too; a matched resistor's head holds two
 such vias side by side; a tap row's rail on a matched group's net is as
 tall as such a via's pad; no other device's cuts are drawn otherwise
 (decided by the user, 2026-10-30, proposals/done/signoff.md's decision 15
-and its step 8c; the first vias' room since !317).** GF180MCU's CO.6iii
+and its step 8c; the first vias' room since !317; the regions' lengths
+since proposals/pdk_rules.md's G22; the gate edges and the statement by
+the user, 2026-11-06).** GF180MCU's CO.6iii
 asks for 0.12 um of metal around a contact "for minimum contact resistance
 variation", and its Vn.3iii and Vn.4iii the same of a via, guidelines that
 the sign-off check holds on matched devices' cuts, their contacts and
@@ -676,16 +683,47 @@ groups (`intents.matched_members`), which `Layout` gives `place_rows`,
   didn't fit, and seven layouts didn't draw; at 0.9 um the Miller OTA's
   rail vias held one row of cuts where they had two, 0.206 mA a cut
   against the electromigration limit's 0.18 mA;
-- a PDK that answers the hazard unchecked, as sky130A, draws a matched
-  group as any other (`Tech.holds_matched_cuts`), and one that doesn't
-  answer it, or answers it by a deck, is an error, as the rows draw by the
-  figure.
+- a PDK that answers the hazard unchecked draws a matched group as any
+  other (`Tech.holds_matched_cuts`), and one that doesn't answer it, or
+  answers it by a deck, is an error, as the rows draw by the figure;
+- a matched group's regions between gates are as long as its straps and
+  their space need (`_matched_dimensions`), and its end regions' contacts
+  stand as far from their gates as a shared region's do
+  (`Dimensions.end`), so that an end region's strap keeps its space from
+  the next region's across a short gate; an unmatched group's regions in
+  the same row keep the length of an unmatched one's.
+
+On sky130A, whose figure is li's over an mcon (TCONOVLP, since
+proposals/pdk_rules.md's G22; pdks_and_tools.md), a matched region's li
+strap is 0.41 um wide, an mcon and the figure each side, where it was
+0.17 um, and its mcons stand 0.12 um inside the strap's ends, so that a
+column holds fewer of them; its m1 is as before. The regions between a
+matched group's gates are then 0.43 um at the least length, 0.15 um, where
+they were 0.28 um, and as before from a gate 0.3 um long; a strap wider
+than its region reaches over the gates beside it, its own device's li,
+by up to 65 nm each side, from a gate 0.18 um long, which the matching
+test's no unrelated metal passes, as the nets are the device's own, but
+which `same_metal(..., coverage="none")` refuses, so that a sky130A
+block states it of such a group only where it declines the figure there
+(`no_matched_enclosures`; none does). Its end regions
+were the first to collide: at 0.15 um, the StrongARM's latch switches'
+end strap stood 0.095 um from the next region's, under li's 0.17 um space,
+which `Layout.finish` found. Before G22 every region of a row with a
+matched group took the matched length, the unmatched groups' too: on
+sky130A the double tail's tail, eight fingers at the least length in its
+input pair's row, would have made that cell 26.9 % larger rather than
+12.6 %. On gf180mcuD neither change moves a layout: a shared region there,
+a contact and its space to the gate each side, 0.52 um, is longer than a
+matched strap needs at the least length, so the matched and the unmatched
+lengths are one, as are the end regions'.
 
 The resistors (passives.py) enclose a matched resistor's head contacts
-likewise, which costs the voltage divider no area, and a row of resistors,
-or `Layout.resistors`, draws a matched resistor's terminal's Metal1 as
-wide as two first vias side by side, each within it by the figure,
-1.02 um on gf180mcuD, wider than the 1 um strip (native.py,
+likewise, which costs the voltage divider no area, and widen a cut's
+pad to hold one at the figure where it is narrower, as sky130A's li over
+a 0.19 um licon slot is, which held its mcons 10 nm inside; and a row of
+resistors, or `Layout.resistors`, draws a matched resistor's terminal's
+Metal1 as wide as two first vias side by side, each within it by the
+figure, 1.02 um on gf180mcuD, wider than the 1 um strip (native.py,
 `_resistor_row`; passives.py, `matched_heads`), as the divider leaves
 each head by two vias for its electromigration limits, which 0.93 um held
 only at Metal1's own enclosure; at no area. What the rows' change
@@ -694,23 +732,34 @@ it, are proposals/done/signoff.md's step 8c and blocks.md's entries of the
 preamplifier and the StrongARM. *Rejected:* every cut by the descriptor's
 own enclosures (decision 15: 8 of 25 layouts needed a picture edit, for
 every device's cuts, where only matched ones' resistance varying is
-mismatch); a matched strap drawn as wide as its first via's pad (more
-Metal1 along every strap, where the room is needed beside the via alone,
-and the pad encloses a via past the strap's ends, which a wider strap
-doesn't); one via per matched resistor's head (its electromigration limits
-need two) and wider strips (another resistance, which the divider's sweep
-chose); a rail as tall only where a via that the routing joins to a
-matched device lands on it (the rows don't know where the routing lands,
-and the rails that a matched net's routing doesn't land on cost a grid
-step or two of height, which a tap's `rail_width` can't lower past
-the pad); sources and drains alone, sparing the heads (cheaper, but
-CO.6iii holds every contact; verification.md's entry gives its figures);
-the gate terminal's strap as wide as a matched head's pad (tried for the
-StrongARM's notch: the notch was another pad's); each head at a height of
-its own (heads of one row stand on one line, which the row's routing and
-its neighbours' heads read); the head's contacts inset so that its pad
-stays over the poly (fewer contacts for nothing that the spacing check
-doesn't keep).
+mismatch); on sky130A, a matched strap's mcons on a pad past the
+diffusion's end, where its li could be wide, the strap narrow over the
+diffusion (a new drawing, whose pads would meet their neighbours' as the
+straps do, and which moves the mcons from the contacts that they serve);
+every region of a matched row at the matched length (above: the double
+tail's 26.9 %, for regions whose straps are unmatched); on sky130A, each
+matched region at least as long as its strap, which keeps the li off the
+gates (measured: the current mirror's layouts 10.1 % to 13.2 % larger
+than on main, the fast OTA's 14.5 % and the StrongARM's 18.0 %, 209.4 um²,
+over its 193.75 um² ceiling, where letting the li reach over them cost
+those 2.6 % at most, and the four tracks' threshold scan, which the li
+over its gates was suspected of, failed so too); a matched strap drawn as
+wide as its first via's pad (more Metal1 along every strap, where the room
+is needed beside the via alone, and the pad encloses a via past the
+strap's ends, which a wider strap doesn't); one via per matched resistor's
+head (its electromigration limits need two) and wider strips (another
+resistance, which the divider's sweep chose); a rail as tall only where a
+via that the routing joins to a matched device lands on it (the rows don't
+know where the routing lands, and the rails that a matched net's routing
+doesn't land on cost a grid step or two of height, which a tap's
+`rail_width` can't lower past the pad); sources and drains alone, sparing
+the heads (cheaper, but CO.6iii holds every contact; verification.md's
+entry gives its figures); the gate terminal's strap as wide as a matched
+head's pad (tried for the StrongARM's notch: the notch was another pad's);
+each head at a height of its own (heads of one row stand on one line,
+which the row's routing and its neighbours' heads read); the head's
+contacts inset so that its pad stays over the poly (fewer contacts for
+nothing that the spacing check doesn't keep).
 
 **A row's taps hold it within its devices' tap distance by the module
 that the sign-off check holds a finished cell to: each point of its

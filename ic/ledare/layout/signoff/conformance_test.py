@@ -59,6 +59,7 @@ Run for each PDK: conformance_test.py <pdk>.
 
 from __future__ import annotations
 
+import math
 import sys
 import tempfile
 import unittest
@@ -492,10 +493,11 @@ class ConformanceTest(unittest.TestCase):
 
     def test_the_matched_cuts_are_the_matched_pair_s(self) -> None:
         """The matched cuts' fixture's pair, drawn with the descriptor's
-        own metal over its contacts, falls short where Ledare's check answers
-        the hazard, gf180mcuD's CO.6iii: each device's worst contact 5 nm,
-        CO.6's least, against 0.12 um; the same pair unmatched isn't held;
-        sky130A answers it unchecked."""
+        own metal over its cuts, falls short where Ledare's check answers
+        the hazard: on gf180mcuD, CO.6iii, each device's worst contact 5 nm,
+        CO.6's least, against 0.12 um; on sky130A, TCONOVLP, each device's
+        mcons flush with its li, ct.4's 0, against 0.12 um, a ratio without
+        end; the same pair unmatched isn't held."""
         _, signoff, _ = self._reports("matched_cuts")
         found = [f for f in signoff.findings if f.hazard == "matched_cuts"]
         answer = self.answers.matched_cuts
@@ -503,12 +505,17 @@ class ConformanceTest(unittest.TestCase):
             self.assertEqual(found, [])
             self.assertIn("matched_cuts", [u.hazard for u in signoff.unchecked])
             return
-        self.assertEqual(sorted(f.item for f in found), ["M1: contact", "M2: contact"])
+        cut, value, ratio = {
+            "gf180mcuD": ("contact", 0.005, 24),
+            "sky130A": ("mcon", 0, math.inf),
+        }[self.pdk.name]
+        self.assertEqual(sorted(f.item for f in found), [f"M1: {cut}", f"M2: {cut}"])
         for finding in found:
-            self.assertAlmostEqual(finding.value, 0.005)
+            self.assertAlmostEqual(finding.value, value)
             self.assertAlmostEqual(finding.limit, 0.12)
-            self.assertAlmostEqual(finding.ratio, 24)
+            self.assertAlmostEqual(finding.ratio, ratio)
             self.assertTrue(finding.at_least and finding.may_equal)
+            self.assertEqual(finding.guideline, answer.guideline)
         unmatched = fixtures.matched_cuts(self.pdk, matched=False)
         report = main.measure(
             unmatched.cell.library(self.pdk.name), unmatched.circuit, self.pdk

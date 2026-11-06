@@ -902,9 +902,11 @@ asks); sky130A's licon (x.18 names mcon and the vias, not licon).
 **A PDK's matched cuts are each cut of a matched device's, its conductors
 and the least metal around it on every side: GF180MCU's 0.12 um, CO.6iii
 for a contact's Metal1 and Vn.3iii and Vn.4iii for a Via1's Metal1 and
-Metal2, guidelines; SKY130 unchecked, as it recommends no enclosure beyond
-the rules that DRC checks; in the descriptor, as the rows and the lowering
-draw by it (decided by the user, 2026-10-30; the Via1's since !317).**
+Metal2, guidelines; SKY130's 0.12 um, TCONOVLP for an mcon's li, a
+guideline too; in the descriptor, as the rows and the lowering draw by it
+(decided by the user, 2026-10-30; the Via1's since !317; SKY130's by
+proposals/pdk_rules.md's decision 10, G22, a guideline as the user
+decided on 2026-11-06).**
 `MatchedCuts.limits` (`MatchedCutRules.enclosures`), each a
 `CutEnclosure`: a cut of the descriptor's layout, a conductor that it
 joins and the figure, in nm, at least the descriptor's own enclosure of
@@ -920,24 +922,48 @@ cuts are its contacts and its first Via1s, every Via1 on the Metal1 that
 joins its contacts, as the user decided (verification.md, "The matched
 cuts hold each matched device's contacts ..."). Via2 to Via4 have no
 figure, as no cut that the check holds is one, which the source says.
-sky130A answers it unchecked: SkyWater's periphery rules' enclosures of
-licon, mcon and via to via4 (li.5, ct.4, m1.4 and m1.5, via.4a and via.5a,
-m2.4 and m2.5, via2.4 and via2.5, m3.4, via3.4 and via3.5, m4.3, via4.4,
-m5.3) are rules that its decks check, none recommended beyond them, and
-its only recommendation on cuts is x.18's redundant ones. The answer is in
-the descriptor, with the tap distance's (`IN_DESCRIPTOR`), as the rows and
-the lowering read it (`Tech.matched_enclosure`, `Tech.holds_matched_cuts`;
-rows.md, "A matched device's contacts are enclosed by the PDK's figure on
-every side, ..."; authored_routing.md, "A matched device's first vias,
-..."), so that its edit reruns every layout; a descriptor that leaves it
-unanswered or answers it by a deck can't be drawn by, which the rows
-refuse. *Rejected:* the figure in `LayoutRules`' enclosures (it would hold
-every cut, where the user held matched devices' alone, decision 15); in
-the sign-off file (the rows and the lowering read it); a hazard of
-`redundant_cuts`' message, as the proposal first filed it (another
-guideline of another quantity); Via2 to Via4's figures beside Via1's (the
-table would cite them as held, where no cut that the check holds is one,
-as !308's review found of every via's before the first vias were held).
+sky130A's is the mcon by li, 120 nm, from the criteria page's Table 4,
+"Physical Criteria" (assumptions/04-physical.csv, line 45), "Minimum mcon
+overlap onto LI for reproducible contact resistance" (TCONOVLP), read as
+li's enclosure of an mcon on every side, as CO.6iii is read; the periphery
+rules' ct.4 asks 0, and no deck codes TCONOVLP. A matched device's straps
+are li and m1 there, so its held cuts with a figure are the mcons between
+them. The licon and the vias have none: the periphery rules' other
+enclosures of licon, mcon and via to via4 (li.5, m1.4 and m1.5, via.4a
+and via.5a, m2.4 and m2.5, via2.4 and via2.5, m3.4, via3.4 and via3.5,
+m4.3, via4.4, m5.3) are rules that its decks check, none recommended
+beyond them, and its only recommendation on cuts is x.18's redundant
+ones. It is a guideline: a criterion for reproducible contact resistance,
+where ct.4 asks 0 and no deck codes it, as CO.6iii is one, though the DRC
+package's ledger reads its kind as a rule's; so a block may decline it
+with its reason (verification.md, "The matched cuts hold each matched
+device's contacts ..."). Its sign-off file names no guideline of the
+package's deck for it (`PackageGuidelines.matched_cuts`), as none codes
+it, so no deck's findings are compared with the check's; a coded guideline
+left unnamed doesn't pass unseen, as its deck's findings, unjudged, fail
+the DRC test. The answer is in the descriptor, with the tap distance's
+(`IN_DESCRIPTOR`), as the rows and the lowering read it
+(`Tech.matched_enclosure`, `Tech.holds_matched_cuts`; rows.md, "A matched
+device's contacts are enclosed by the PDK's figure on every side, ...";
+authored_routing.md, "A matched device's first vias, ..."), so that its
+edit reruns every layout; a descriptor that leaves it unanswered or
+answers it by a deck can't be drawn by, which the rows refuse. *Rejected:*
+the figure in `LayoutRules`' enclosures (it would hold every cut, where
+the user held matched devices' alone, decision 15); in the sign-off file
+(the rows and the lowering read it); a hazard of `redundant_cuts`'
+message, as the proposal first filed it (another guideline of another
+quantity); Via2 to Via4's figures beside Via1's (the table would cite them
+as held, where no cut that the check holds is one, as !308's review found
+of every via's before the first vias were held); sky130A unchecked, as it
+was until G22 (its reason, "SkyWater's periphery rules recommend no
+enclosure of a contact or a via beyond the rules that DRC checks", is true
+of the periphery rules, and TCONOVLP's criterion asks 0.12 um, which every
+sky130A layout drew at 0); TCONOVLP as a rule, the ledger's kind (the page
+calls it a criterion, which no deck codes, so that no block could decline
+it where its spec stands in the way); a field of the sign-off file saying
+why no deck codes a figure (what the ledger and the file's comment already
+say, and a missing coded guideline already fails the DRC test); li over
+every mcon, matched or not (decision 15 holds matched devices' alone).
 
 **A PDK's MOS capacitors' figure is the most gate area, in µm², of a
 block's MOSFETs wired as capacitors together, a guideline; both PDKs

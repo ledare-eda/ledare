@@ -103,6 +103,25 @@ message SingleCuts {
   repeated string at = 3;
 }
 
+// Matched devices of a block whose cuts keep their layers' own least
+// enclosures, where the PDK asks for more around a matched device's cuts,
+// and why, as a block's parameters state them for its variant on a PDK
+// (decisions/verification.md, "The matched cuts hold each matched device's
+// contacts ..."): the guideline declined in the open where the block's
+// spec or its picture forbids what the figure costs, which the sign-off
+// table names. A block's parameters hold them in one top-level repeated
+// field, which the layout generator finds by its type and states before it
+// draws (`Layout.state`, `no_matched_enclosures`): the rows and the resistors
+// draw those devices' cuts as any other device's, and the matched cuts'
+// check takes their shortfalls as the block's answer.
+message NoMatchedEnclosures {
+  // The matched devices, a matched group whole; empty, every matched
+  // device of the block.
+  repeated string devices = 1;
+  // Why they keep their layers' least enclosures.
+  string why = 2;
+}
+
 // Where a port's pin stands along the edge where a parent joins the port
 // (the schematic's `edge` on it): part of the block's layout, stated before
 // any parent exists, so that a parent can place the block for its pins to

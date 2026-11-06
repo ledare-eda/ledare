@@ -6,32 +6,45 @@ that holds no figure draws them, which falls short; the first via1 that
 stands on a matched device's strap, with the least metal, which falls
 short of Vn.3iii and Vn.4iii, and one at the end of a wire that leaves
 the device's metal, but not one on m1 that joins it through m2 alone; an
-unmatched device's cuts aren't held, and sky130A
-answers the hazard unchecked."""
+unmatched device's cuts aren't held; and on sky130A, the mcons between a
+matched device's li and its m1, which the rows draw at TCONOVLP's figure,
+in a turned row and a mirrored one too, and drawn flush, which falls
+short, an unmatched device's beside them as before."""
 
 from __future__ import annotations
 
 import dataclasses
+import math
 import unittest
+from collections.abc import Sequence
 
 from ic.ledare import units_pb2
+from ic.ledare.layout import answers_reading, relaxed_rules
 from ic.ledare.layout import fingers as fingers_lib
-from ic.ledare.layout import relaxed_rules
 from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.layout import Layout, layout, resistors, row, tap
-from ic.ledare.layout.signoff import fixtures, main, matched_cuts
+from ic.ledare.layout.layout import (
+    Layout,
+    LayoutError,
+    layout,
+    no_matched_enclosures,
+    resistors,
+    row,
+    tap,
+)
+from ic.ledare.layout.signoff import fixtures, main, matched_cuts, report_pb2
 from ic.ledare.layout.signoff.tap_distance_testing import fixture_pdk
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk import signoff as signoff_lib
 from ic.ledare.pdk.pdk import Pdk
-from ic.ledare.schematic.intents import minimal_match, moderate_match
+from ic.ledare.schematic.intents import Symmetric, minimal_match, moderate_match
 from ic.ledare.schematic.schematic import Block, Netlist, generator, ground, inp, out
 
 GF180 = pdk_lib.load("gf180mcuD")
 SKY130 = pdk_lib.load("sky130A")
 ANSWER = signoff_lib.load(GF180).matched_cuts
+SKY130_ANSWER = signoff_lib.load(SKY130).matched_cuts
 
 
 class EnclosureTest(unittest.TestCase):
@@ -74,10 +87,39 @@ def _pair(pdk: Pdk, matched: bool, minimal: bool = False) -> Block:
     return netlist.build("pair" if matched else "unmatched", ports)
 
 
-def _drawn(pdk: Pdk, block: Block, via: str = "") -> Cell:
-    """`block`'s row over its tap, its sources strapped to the rail and its
-    other terminals pins. With `via` "strap", a via1 to m2 stands on M1's
-    drain strap, at its window's middle, its pads the layers' own
+def _quad(pdk: Pdk) -> Block:
+    """Two moderately matched pairs of NMOS, M1 and M2 and M3 and M4, their
+    sources on one net, b."""
+    core = pdk.device_class("core")
+    netlist = Netlist()
+    for i in range(1, 5):
+        netlist.add(
+            f"M{i}",
+            core.nmos(w=1000, l=2 * core.min_length_nm),
+            d=f"d{i}",
+            g=f"g{i}",
+            s="b",
+            b="b",
+        )
+    netlist.add_intents(*moderate_match(("M1", "M2")), *moderate_match(("M3", "M4")))
+    ports = [inp(f"g{i}") for i in range(1, 5)] + [out(f"d{i}") for i in range(1, 5)]
+    return netlist.build("quad", ports)
+
+
+def _drawn(
+    pdk: Pdk,
+    block: Block,
+    via: str = "",
+    rows: str = "M1 M2 M3",
+    declined: Sequence[str] | None = None,
+    declined_too: Sequence[str] = (),
+) -> Cell:
+    """`block`'s row, `rows`, over its tap, its sources strapped to the rail
+    and its other terminals pins; with `declined`, the matched devices that
+    it names stated to keep their cuts' least enclosures first, every one
+    where it names none (`no_matched_enclosures`), and those of
+    `declined_too` in a second statement. With `via` "strap", a via1 to m2
+    stands on M1's drain strap, at its window's middle, its pads the layers' own
     (`Layout.via`): the least metal, 0.1 um of m1 on its narrowest side and
     10 nm of m2. With "past", one at the end of an m1 wire that leaves M1's
     head 1 um beyond the row. With "apart", one on M1's head and one 1 um
@@ -85,8 +127,12 @@ def _drawn(pdk: Pdk, block: Block, via: str = "") -> Cell:
     tap rail, which the sources' m1 joins. With "chain", one at the end of
     two m1 wires that leave M1's head, up and then left."""
     layout = Layout(block, pdk)
+    if declined is not None:
+        layout.state(no_matched_enclosures(declined, why="a test's"))
+    if declined_too:
+        layout.state(no_matched_enclosures(declined_too, why="another test's"))
     native = layout.place_rows(
-        row("M1 M2 M3", name="nmos", sd="down"), tap("b", name="ground")
+        row(rows, name="nmos", sd="down"), tap("b", name="ground")
     )
     width = Tech(pdk).width("m1")
     rail = native.pins["ground.rail"].rect
@@ -143,6 +189,19 @@ def pair_block(p: units_pb2.Length, pdk: Pdk, netlist: Netlist) -> None:
 def pair_block_layout(p: units_pb2.Length, layout: Layout) -> None:
     """The pair's row over its tap, its sources strapped to the rail and
     its other terminals pins."""
+    _draw_pair(layout)
+
+
+@layout(schematic=pair_block)
+def declined_pair_layout(p: units_pb2.Length, layout: Layout) -> None:
+    """`pair_block_layout`'s, its pair stated to keep its cuts' least
+    enclosures."""
+    layout.state(no_matched_enclosures(why="a child's"))
+    _draw_pair(layout)
+
+
+def _draw_pair(layout: Layout) -> None:
+    """`pair_block_layout`'s drawing."""
     native = layout.place_rows(
         row("M1 M2", name="nmos", sd="down"), tap("b", name="ground")
     )
@@ -156,6 +215,51 @@ def pair_block_layout(p: units_pb2.Length, layout: Layout) -> None:
         elif net != "b" and not key.startswith("ground."):
             layout.pin(net, "m1", shape.rect)
     layout.pin("b", "m1", rail)
+
+
+_TWO_PAIRS_PORTS = [
+    *(inp(f"g{i}") for i in range(1, 5)),
+    *(out(f"d{i}") for i in range(1, 5)),
+    ground("b"),
+]
+
+# Each child's nets in the parent that places two (`two_pairs_block`).
+_TWO_PAIRS = {
+    "X1": {"g1": "g1", "g2": "g2", "d1": "d1", "d2": "d2", "b": "b"},
+    "X2": {"g1": "g3", "g2": "g4", "d1": "d3", "d2": "d4", "b": "b"},
+}
+
+
+@generator(parameters=units_pb2.Length, ports=_TWO_PAIRS_PORTS)
+def two_pairs_block(p: units_pb2.Length, pdk: Pdk, netlist: Netlist) -> None:
+    """The pair placed twice, as X1 and X2."""
+    for name, nets in _TWO_PAIRS.items():
+        netlist.add(name, pair_block(p, pdk), **nets)
+
+
+@layout(schematic=two_pairs_block)
+def two_pairs_block_layout(p: units_pb2.Length, layout: Layout) -> None:
+    """X1 and X2 side by side, 2 um apart, each stating its pair's least
+    enclosures, their pins the parent's, and their rails joined on m1."""
+    rails = []
+    x = 0
+    for name, nets in _TWO_PAIRS.items():
+        placed = layout.instance(name, declined_pair_layout)
+        placed.move(x - placed.cell.bbox.x0, 0)
+        x += placed.cell.bbox.width + 2000
+        for pin in placed.cell.pins:
+            rect = placed.transform.rect(pin.rect)
+            net = nets[pin.net]
+            if net == "b":
+                rails.append(rect)
+                continue
+            layout.add(pin.layer, rect, net)
+            layout.pin(net, pin.layer, rect)
+    width = Tech(layout.pdk).width("m1")
+    y = rails[0].y0 + width // 2
+    layout.wire("b", "m1", (rails[0].x1 - width // 2, y), (rails[1].x0 + width // 2, y))
+    layout.add("m1", rails[0], "b")
+    layout.pin("b", "m1", rails[0])
 
 
 @generator(parameters=units_pb2.Length, ports=_PAIR_PORTS)
@@ -339,26 +443,301 @@ class TransistorsTest(unittest.TestCase):
         (via,) = [c for c in held if c.layer == "via1"]
         self.assertEqual((via.device, via.net), ("X1:M1", "d1"))
 
-    def test_sky130a_draws_and_holds_them_as_any_other_s(self) -> None:
-        """sky130A answers the hazard unchecked: the rows draw a matched
-        pair's contacts as they draw an unmatched one's, and the check finds
-        nothing. The pair is matched minimally, as the rows turn a
-        moderate one's M1 to have its source on the side of M2's, which
-        moves the source that it shares from between M1 and M2 to between
-        M2 and M3 (rows/planning.py, `_parallel`)."""
+    def test_sky130a_draws_li_over_a_matched_pair_s_mcons_by_the_figure(
+        self,
+    ) -> None:
+        """On sky130A, whose answer holds the mcons between a matched
+        device's li and its m1 to TCONOVLP's 0.12 um, the rows draw li that
+        far past every mcon of the matched pair, on its sources and drains
+        and on its heads, and the check holds them, none short, its nearest
+        at the figure; the licons and the via1s have no figure there. The
+        pair is matched minimally, as the rows turn a moderate one's M1
+        (rows/planning.py, `_parallel`), which the next test draws."""
         pdk = fixture_pdk("sky130A")
-        matched = _drawn(pdk, _pair(pdk, matched=True, minimal=True))
-        plain = _drawn(pdk, _pair(pdk, matched=False))
-        self.assertEqual(
-            sorted((s.layer, s.rect, s.net) for _, s in matched.flat()),
-            sorted((s.layer, s.rect, s.net) for _, s in plain.flat()),
-        )
-        answer = signoff_lib.load(SKY130).matched_cuts
-        self.assertEqual(answer.WhichOneof("answer"), "unchecked")
         block = _pair(pdk, matched=True, minimal=True)
-        self.assertEqual(
-            matched_cuts.findings(matched, block.package, Tech(SKY130), answer), []
+        cell = _drawn(pdk, block)
+        fingers = fingers_lib.fingers(cell, block.package)
+        held = matched_cuts.cuts(cell, block.package, Tech(SKY130), fingers)
+        mcons = [c for c in held if c.layer == "mcon"]
+        self.assertEqual({c.device for c in mcons}, {"M1", "M2"})
+        self.assertTrue({"g1", "g2", "d1", "d2", "b"} <= {c.net for c in mcons})
+        (nearest,) = matched_cuts.findings(
+            cell, block.package, Tech(SKY130), SKY130_ANSWER
         )
+        self.assertRegex(nearest.item, r"^M[12]: mcon$")
+        self.assertAlmostEqual(nearest.value, 0.12)
+        self.assertAlmostEqual(nearest.ratio, 1)
+        self.assertEqual(nearest.guideline, SKY130_ANSWER.guideline)
+
+    def test_sky130a_mirrored_and_turned_rows_draw_the_figure(self) -> None:
+        """A moderately matched pair, whose M1 the rows turn, and a
+        symmetric pair in a mirrored row, at the least length, where a
+        matched region's li, 0.41 um wide, needs a longer region between
+        gates and an end region's contact further from its gate: each
+        draws, its connections whole, and none of its mcons falls short."""
+        pdk = fixture_pdk("sky130A")
+        core = pdk.device_class("core")
+        turned = _pair(pdk, matched=True)
+        netlist = Netlist()
+        for name, d in (("M1", "d1"), ("M2", "d2")):
+            netlist.add(
+                name,
+                core.nmos(w=1000, l=core.min_length_nm, fingers=2),
+                d=d,
+                g="g" + d[1],
+                s="b",
+                b="b",
+            )
+        netlist.add_intents(Symmetric(("M1", "M2")), *moderate_match(("M1", "M2")))
+        mirrored = netlist.build(
+            "mirrored", [inp("g1"), inp("g2"), out("d1"), out("d2")]
+        )
+        for block, rows in ((turned, "M1 M2 M3"), (mirrored, "M1 | M2")):
+            with self.subTest(rows=rows):
+                cell = _drawn(pdk, block, rows=rows)
+                findings = matched_cuts.findings(
+                    cell, block.package, Tech(SKY130), SKY130_ANSWER
+                )
+                self.assertEqual([f.ratio for f in findings if f.ratio > 1], [])
+                self.assertEqual(len(findings), 1)
+
+    def test_sky130a_draws_an_unmatched_device_s_mcons_as_before(self) -> None:
+        """Beside the matched pair, the unmatched M3's drain keeps its strap
+        and its mcons as the pair drawn unmatched has them, along the row
+        alone, flush with its li, as ct.4 allows; the check doesn't hold
+        them."""
+        pdk = fixture_pdk("sky130A")
+        matched = _pair(pdk, matched=True, minimal=True)
+        drawn = _drawn(pdk, matched)
+        plain = _drawn(pdk, _pair(pdk, matched=False))
+
+        def drain(cell: Cell) -> list[tuple[str, Rect]]:
+            shapes = [(s.layer, s.rect) for _, s in cell.flat() if s.net == "d3"]
+            x = min(rect.x0 for _, rect in shapes)
+            return sorted((layer, rect.moved(-x, 0)) for layer, rect in shapes)
+
+        self.assertEqual(drain(drawn), drain(plain))
+        fingers = fingers_lib.fingers(drawn, matched.package)
+        held = matched_cuts.cuts(drawn, matched.package, Tech(SKY130), fingers)
+        self.assertFalse({"d3", "g3"} & {c.net for c in held})
+
+    def test_sky130a_mcons_flush_with_their_li_fall_short(self) -> None:
+        """Drawn as a PDK that holds no figure draws them, the matched
+        pair's mcons are flush with their li, ct.4's 0, which the check
+        finds short of TCONOVLP, each device's mcons an item; unmatched,
+        nothing is held."""
+        unheld = fixtures._unheld(fixture_pdk("sky130A"))
+        block = _pair(unheld, matched=True, minimal=True)
+        cell = _drawn(unheld, block)
+        findings = matched_cuts.findings(
+            cell, block.package, Tech(SKY130), SKY130_ANSWER
+        )
+        self.assertEqual([f.item for f in findings], ["M1: mcon", "M2: mcon"])
+        for finding in findings:
+            self.assertEqual(finding.value, 0)
+            self.assertEqual(finding.ratio, math.inf)
+            self.assertIn("li reaches 0 um past a mcon", finding.context)
+        plain = _pair(unheld, matched=False)
+        cell = _drawn(unheld, plain)
+        self.assertEqual(
+            matched_cuts.findings(cell, plain.package, Tech(SKY130), SKY130_ANSWER),
+            [],
+        )
+
+
+class DeclinedTest(unittest.TestCase):
+    """A block that states its matched devices' least enclosures
+    (`no_matched_enclosures`) declines the matched cuts' guideline there."""
+
+    def _shapes(self, cell: Cell) -> list[tuple[str, Rect, str]]:
+        return sorted((s.layer, s.rect, s.net) for _, s in cell.flat())
+
+    def test_a_declined_pair_is_drawn_as_any_other_and_stated(self) -> None:
+        """On sky130A, the matched pair that the block states keeps its
+        least enclosures, named or as every matched device, is drawn as the
+        same pair unmatched is, and the check finds none of its cuts but
+        states them, each device's mcons, flush with their li, with the
+        statement's reason, which the sign-off test takes as the block's
+        answer."""
+        pdk = fixture_pdk("sky130A")
+        plain = self._shapes(_drawn(pdk, _pair(pdk, matched=False)))
+        block = _pair(pdk, matched=True, minimal=True)
+        for declined in (("M1", "M2"), ()):
+            with self.subTest(declined=declined):
+                cell = _drawn(pdk, block, declined=declined)
+                self.assertEqual(self._shapes(cell), plain)
+                self.assertEqual(
+                    matched_cuts.findings(
+                        cell, block.package, Tech(SKY130), SKY130_ANSWER
+                    ),
+                    [],
+                )
+                stated = matched_cuts.stated(
+                    cell, block.package, Tech(SKY130), SKY130_ANSWER
+                )
+                (record,) = stated
+                self.assertEqual(
+                    (record.path, list(record.devices), record.why),
+                    ("", ["M1", "M2"], "a test's"),
+                )
+                self.assertGreater(record.cuts, 0)
+                report = main.measure(cell.library(pdk.name), block.package, pdk)
+                self.assertEqual(list(report.stated_matched_cuts), stated)
+                problems = answers_reading.signoff_problems(report, {})
+                self.assertEqual([p for p in problems if "matched_cuts" in p], [])
+
+    def test_a_statement_that_declines_nothing_fails(self) -> None:
+        """The sign-off test refuses each statement on its own that waives
+        no cut, as a listing that names nothing that falls short: of two
+        with the same reason, in two placed blocks, the one that waives none
+        though the other waives three; and one that names no device."""
+        report = report_pb2.SignoffReport(cell="toy", pdk="sky130A")
+        for path, cuts in (("X1", 0), ("X2", 3)):
+            report.stated_matched_cuts.add(
+                path=path,
+                devices=[f"{path}:M1", f"{path}:M2"],
+                cuts=cuts,
+                why="a test's",
+            )
+        report.stated_matched_cuts.add(why="nothing named")
+        stale, empty = answers_reading.signoff_problems(report, {})
+        self.assertIn("no_matched_enclosures of X1 (X1:M1, X1:M2) waives no", stale)
+        self.assertIn("(no matched device) waives no cut", empty)
+
+    def test_each_placed_block_s_statement_is_its_own(self) -> None:
+        """Two placed blocks that each state their pair's least enclosures
+        are two statements, each with its instance path, its devices and the
+        cuts that it waives, which the parent's check finds none of."""
+        pdk = fixture_pdk("sky130A")
+        params = units_pb2.Length(um=1)
+        block = two_pairs_block(params, pdk)
+        cell = two_pairs_block_layout(params, pdk)
+        stated = matched_cuts.stated(cell, block.package, Tech(SKY130), SKY130_ANSWER)
+        self.assertEqual(
+            [(s.path, list(s.devices), s.why) for s in stated],
+            [
+                ("X1", ["X1:M1", "X1:M2"], "a child's"),
+                ("X2", ["X2:M1", "X2:M2"], "a child's"),
+            ],
+        )
+        self.assertEqual(stated[0].cuts, stated[1].cuts)
+        self.assertGreater(stated[0].cuts, 0)
+        self.assertEqual(
+            matched_cuts.findings(cell, block.package, Tech(SKY130), SKY130_ANSWER),
+            [],
+        )
+
+    def test_a_cut_that_another_group_shares_stays_its_own(self) -> None:
+        """On gf180mcuD, two matched groups whose sources' metal one rail
+        joins, M1 and M2 and M3 and M4: where the block declines M1 and M2, a
+        via1 on the rail with the layers' own pads, which serves both groups,
+        stays M3's, the first of its devices that keep the guideline, and
+        falls short; where it declines both groups, the via is waived with
+        their own cuts, each cut counted once."""
+        pdk = fixture_pdk("gf180mcuD")
+        block = _quad(pdk)
+        cell = _drawn(pdk, block, via="rail", rows="M1 M2 M3 M4", declined=("M1", "M2"))
+        fingers = fingers_lib.fingers(cell, block.package)
+        held = matched_cuts.cuts(cell, block.package, Tech(GF180), fingers)
+        (via,) = [c for c in held if c.layer == "via1"]
+        self.assertEqual(via.owners, ("M1", "M2", "M3", "M4"))
+        findings = matched_cuts.findings(cell, block.package, Tech(GF180), ANSWER)
+        self.assertIn("M3: via1", [f.item for f in findings])
+        self.assertFalse([f for f in findings if f.item.startswith(("M1:", "M2:"))])
+        (record,) = matched_cuts.stated(cell, block.package, Tech(GF180), ANSWER)
+        self.assertEqual(list(record.devices), ["M1", "M2"])
+        whole = _drawn(pdk, block, via="rail", rows="M1 M2 M3 M4", declined=())
+        self.assertEqual(
+            matched_cuts.findings(whole, block.package, Tech(GF180), ANSWER), []
+        )
+        (both,) = matched_cuts.stated(whole, block.package, Tech(GF180), ANSWER)
+        short = {
+            (c.layer, c.rect)
+            for c, _, figure, value in matched_cuts._measured(
+                whole, block.package, Tech(GF180), ANSWER, None, None
+            )
+            if value < figure
+        }
+        self.assertEqual(both.cuts, len(short))
+
+    def test_a_cut_that_two_statements_waive_counts_for_both(self) -> None:
+        """On gf180mcuD, the two groups whose sources the rail joins,
+        declined in two statements, M1 and M2 and M3 and M4: the via1 on
+        the rail, waived only as both stand, counts for each, so that the
+        sign-off test refuses neither where it is the only cut that falls
+        short, and is the one cut that the two count twice."""
+        pdk = fixture_pdk("gf180mcuD")
+        block = _quad(pdk)
+        cell = _drawn(
+            pdk,
+            block,
+            via="rail",
+            rows="M1 M2 M3 M4",
+            declined=("M1", "M2"),
+            declined_too=("M3", "M4"),
+        )
+        fingers = fingers_lib.fingers(cell, block.package)
+        held = matched_cuts.cuts(cell, block.package, Tech(GF180), fingers)
+        (via,) = [c for c in held if c.layer == "via1"]
+        stated = matched_cuts.stated(
+            cell, block.package, Tech(GF180), ANSWER, fingers=fingers, held=[via]
+        )
+        self.assertEqual(
+            [(list(s.devices), s.cuts) for s in stated],
+            [(["M1", "M2"], 1), (["M3", "M4"], 1)],
+        )
+        report = report_pb2.SignoffReport(cell="quad", pdk="gf180mcuD")
+        report.stated_matched_cuts.extend(stated)
+        self.assertEqual(
+            [
+                p
+                for p in answers_reading.signoff_problems(report, {})
+                if "matched_cuts" in p
+            ],
+            [],
+        )
+        self.assertEqual(
+            matched_cuts.findings(cell, block.package, Tech(GF180), ANSWER), []
+        )
+        whole = matched_cuts.stated(cell, block.package, Tech(GF180), ANSWER)
+        short = {
+            (c.layer, c.rect)
+            for c, _, figure, value in matched_cuts._measured(
+                cell, block.package, Tech(GF180), ANSWER, None, None
+            )
+            if value < figure
+        }
+        self.assertEqual(sum(s.cuts for s in whole), len(short) + 1)
+
+    def test_what_it_can_t_state_is_refused(self) -> None:
+        """A matched group named in part, as a group's members' cuts are
+        drawn alike; a device that is no matched one; a statement after the
+        rows, which draw by it; and on a PDK that holds no figure for a
+        matched device's cuts, as it declines nothing there."""
+        pdk = fixture_pdk("sky130A")
+        block = _pair(pdk, matched=True, minimal=True)
+        for declined, wrong in (
+            (("M1",), "names M1 of the matched group M1, M2 but not M2"),
+            (("M3",), "M3 is no matched transistor or resistor"),
+        ):
+            with (
+                self.subTest(declined=declined),
+                self.assertRaisesRegex(LayoutError, wrong),
+            ):
+                _drawn(pdk, block, declined=declined)
+        late = Layout(block, pdk)
+        late.place_rows(
+            row("M1 M2 M3", name="nmos", sd="down"), tap("b", name="ground")
+        )
+        with self.assertRaisesRegex(LayoutError, "before anything is drawn"):
+            late.state(no_matched_enclosures(why="a test's"))
+        unheld = fixtures._unheld(pdk)
+        with self.assertRaisesRegex(LayoutError, "nothing to decline"):
+            _drawn(unheld, _pair(unheld, matched=True, minimal=True), declined=())
+        with self.assertRaisesRegex(
+            LayoutError, "has no matched transistor or resistor"
+        ):
+            _drawn(pdk, _pair(pdk, matched=False), declined=())
 
 
 def _resistors(pdk: Pdk, matched: bool, via: bool = False) -> tuple[Block, Cell]:
@@ -412,6 +791,27 @@ class ResistorsTest(unittest.TestCase):
         self.assertEqual(
             matched_cuts.findings(cell, block.package, Tech(GF180), ANSWER), []
         )
+
+    def test_sky130a_draws_li_over_a_matched_resistor_s_mcons(self) -> None:
+        """On sky130A, a matched resistor's head draws its li 0.12 um past
+        each mcon, wider than the licon slot under it, which held none at
+        the figure, and the check holds them; drawn as a PDK that holds no
+        figure draws them, li reaches 10 nm past them, short."""
+        block, cell = _resistors(SKY130, matched=True)
+        held = matched_cuts.cuts(cell, block.package, Tech(SKY130), [])
+        mcons = [c for c in held if c.layer == "mcon"]
+        self.assertEqual({c.device for c in mcons}, {"R1", "R2"})
+        (nearest,) = matched_cuts.findings(
+            cell, block.package, Tech(SKY130), SKY130_ANSWER
+        )
+        self.assertAlmostEqual(nearest.value, 0.12)
+        block, cell = _resistors(fixtures._unheld(SKY130), matched=True)
+        findings = matched_cuts.findings(
+            cell, block.package, Tech(SKY130), SKY130_ANSWER
+        )
+        self.assertEqual([f.item for f in findings], ["R1: mcon", "R2: mcon"])
+        for finding in findings:
+            self.assertAlmostEqual(finding.value, 0.01)
 
     def test_a_matched_resistor_s_head_s_first_via1_is_held(self) -> None:
         """A via1 on R1's head a is held as R1's first via, short of the

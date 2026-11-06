@@ -1,6 +1,7 @@
 // Parameters for layout_test's blocks whose parameters state single cuts,
 // as a block's do: an inverter's width and its statements, and a message
-// that holds statements in two fields, which the layout refuses.
+// that holds statements in two fields, which the layout refuses; and the
+// same of least enclosures.
 
 edition = "2023";
 
@@ -17,4 +18,15 @@ message Stated {
 message TwiceStated {
   repeated ledare.SingleCuts first = 1;
   repeated ledare.SingleCuts second = 2;
+}
+
+// A block's parameters that state its matched devices' least enclosures,
+// and a message that holds them in two fields, which the layout refuses.
+message Declined {
+  repeated ledare.NoMatchedEnclosures no_matched_enclosures = 1;
+}
+
+message TwiceDeclined {
+  repeated ledare.NoMatchedEnclosures first = 1;
+  repeated ledare.NoMatchedEnclosures second = 2;
 }

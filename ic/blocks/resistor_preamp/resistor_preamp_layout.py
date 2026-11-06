@@ -60,8 +60,11 @@ the bottom edge.
 The picture labels each drain of the quad on its own, as no collector
 takes one side of a row's bundle (gap 20 of
 ic/ledare/docs/proposals/routing_pictures.md), and stands the tail's
-columns beside the replica, landing on the tail rows' tracks, and the
-reference's drain on the middle one of the replica's sources: so it draws
+columns within the replica's row, as within the quad's, landing on the
+tail rows' tracks, so that the replica, which its matched straps widen
+on sky130A (TCONOVLP), may reach past them, where the narrower tail rows
+hold them; and the reference's drain on the middle one of the replica's
+sources: so it draws
 the parameter file's tail ratio, eight, and finger counts, sixteen of
 each input transistor, four a place, two of the reference's and of each
 replica transistor and sixteen of the tail, and two strips a load or
@@ -141,7 +144,7 @@ quad2           ║           ║           ║   [  ║         outp.sd   outp.
                 ║           •━━━━━━━━━━━║━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━• inp.g↓                     inn.g↓ •━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━║━━━━━━━━━━━•           ║
 lower           ║           ║           ║   [──•──────────────────────────────║───────────────────────────────────────── vss ─────────────────║──────────────────────────────•──]   ║           ║           ║
                 ║           •━━━━━━━━━━━║━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━• inp.g↑     inn.g↑ •━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━║━━━━━━━━━━━•           ║
-replica         ║                       ║      ║                              ║     [   vss.g↑                                          ]     ║                              ║      ║                       ║
+replica         ║                       ║      ║                           [  ║         vss.g↑                                                ║  ]                           ║      ║                       ║
 drains          ║                       ║      ║                              ║          ibias.sd↓ ━━━━━━━━━━━•━━━━━━━━━━━ ibias.sd↓          ║                              ║      ║                       ║
                 ║                       ║      ║                              ║                                                               ║                              ║      ║                       ║
                 ║                       ║      ║                              ║    ref.sd↓ ━━━━━━━━━━━━━━━━━━━•━━━━━━━━━━━━━━━━━━━ ref.sd↓    ║                              ║      ║                       ║

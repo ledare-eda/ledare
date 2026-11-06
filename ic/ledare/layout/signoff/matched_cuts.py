@@ -13,8 +13,13 @@ matters, and to have the rows draw them there, and asked on 2026-10-31 for
 the first via too. On gf180mcuD a matched device's cuts are its contacts,
 under Metal1 straps, and every Via1 on the Metal1 that joins them, so its
 descriptor's answer holds CO.6iii and Vn.3iii and Vn.4iii at Via1
-(gf180mcuD.txtpb). The check reads the cell flat, its children's shapes with
-its own, as the matching test reads a placed block's groups in its parent:
+(gf180mcuD.txtpb). SKY130's criteria page asks for li over mcon by 0.12 um
+"for reproducible contact resistance" (TCONOVLP), which no deck codes; on
+sky130A a matched device's straps are li and m1, so its answer holds the
+mcons between them, and the licons and via1s have no figure
+(sky130A.txtpb; proposals/pdk_rules.md, G22). The check reads the cell flat,
+its children's shapes with its own, as the matching test reads a placed
+block's groups in its parent:
 
 - a matched device is a MOSFET or a PDK resistor in a matched group of its
   module, of any level (`intents.matched_members`): a transistor by its
@@ -29,8 +34,9 @@ its own, as the matching test reads a placed block's groups in its parent:
   poly over its channels, its head), or on a resistor's heads; the cuts
   between the straps that the rows and the resistors draw over those up to
   "m1" (ic/ledare/layout/mos.py, passives.py), none on gf180mcuD, whose
-  straps are Metal1 alone; and its first vias, the cuts on every "m1"
-  shape of its net that the "m1" over those joins, touching, transitively:
+  straps are Metal1 alone, and on sky130A the mcons over its li; and its
+  first vias, the cuts on every "m1" shape of its net that the "m1" over
+  those joins, touching, transitively:
   its strap or head, the routing's "m1" that leaves it, and a tap's rail
   that the routing joins it to; not one on "m1" that joins it through a
   higher metal alone, nor those above the first;
@@ -57,7 +63,7 @@ from __future__ import annotations
 import math
 import re
 from collections import defaultdict
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 
 from ic.ledare.circuit import circuit_pb2
@@ -91,13 +97,16 @@ _ByLayer = dict[str, list[tuple[Rect, str]]]
 @dataclass(frozen=True)
 class Cut:
     """A cut of a matched device, a transistor or a resistor: the device as
-    an item names it, the cut's layer and place, and its net as the cell
-    names it."""
+    an item names it, the cut's layer and place, its net as the cell names
+    it, and every matched device whose metal the cut serves, `device` the
+    first, in the order that `cuts` takes them, so that a block's decline of
+    some of them (`declined`) waives the cut only where it declines all."""
 
     device: str
     layer: str
     rect: Rect
     net: str
+    owners: tuple[str, ...] = ()
 
 
 class StripError(ValueError):
@@ -142,7 +151,11 @@ def judgements(
 ) -> list[report_pb2.MatchedCutJudgement]:
     """Every matched cut's measured enclosure for deck comparison, under the
     guideline of the package's deck that holds its cut's layer and
-    conductor, `guidelines` (`PackageGuidelines.matched_cuts`)."""
+    conductor, `guidelines` (`PackageGuidelines.matched_cuts`): none of a
+    figure that no guideline of the deck holds, as no deck codes sky130A's
+    TCONOVLP, whose cuts the check alone holds. A coded guideline that the
+    PDK left unnamed doesn't pass unseen: its deck's findings, unjudged,
+    fail the DRC test's guideline gate."""
     by_layer = _flat(cell, package)
     limits = figures(hazard)
     judged: list[report_pb2.MatchedCutJudgement] = []
@@ -152,10 +165,7 @@ def judgements(
                 continue
             output = guidelines.get((cut_layer, conductor))
             if output is None:
-                raise ValueError(
-                    f"no guideline of the package's deck holds {conductor} "
-                    f"over {cut_layer} (Signoff.package_guidelines.matched_cuts)"
-                )
+                continue
             shapes = [
                 rect
                 for rect, net in by_layer.get(conductor, [])
@@ -182,7 +192,8 @@ def cuts(
     """The cuts of the matched transistors and resistors of `cell`, whose
     modules `package` has and whose `fingers` are these, on the PDK of
     `tech`: each once, by the first of the matched devices that it serves
-    in the order of their names, transistors first. Raises a StripError
+    in the order of their names, transistors first, with every one of them
+    (`Cut.owners`). Raises a StripError
     where a matched resistor's strip isn't found (`_resistor_heads`)."""
     return _cuts(cell, _flat(cell, package), package, tech, fingers)
 
@@ -251,12 +262,17 @@ def _cuts(
             near[key] = _Near([r for r, n in by_layer.get(name, []) if n == net])
         return [r for r in near[key].near(rect) if r.overlaps(rect)]
 
-    found: dict[tuple[str, Rect], Cut] = {}
+    # Each cut, by its layer and place, with its net and every matched device
+    # whose metal it serves, in the order of `lands`.
+    found: dict[tuple[str, Rect], tuple[str, list[str]]] = {}
     for device, start in lands:
         # The shapes that the device's cuts land on, each with whether the
         # cuts on it are its first vias above its straps, the last that it
-        # holds.
+        # holds; and the cuts and the "m1" conductors that it has reached,
+        # each once a device, as another device's may be its too.
         landing = [(layer, rect, net, False) for layer, rect, net in start]
+        seen: set[tuple[str, Rect]] = set()
+        taken: set[tuple[str, int]] = set()
         while landing:
             climbing: list[tuple[str, Rect, str, bool]] = []
             for layer, rect, net, last in landing:
@@ -265,9 +281,12 @@ def _cuts(
                         continue
                     for cut in on(name, net, rect):
                         key = (name, cut)
-                        if key in found:
+                        if key in seen:
                             continue
-                        found[key] = Cut(device, name, cut, net)
+                        seen.add(key)
+                        owners = found.setdefault(key, (net, []))[1]
+                        if device not in owners:
+                            owners.append(device)
                         if last:
                             continue
                         # The conductor over it, where it is one of the
@@ -286,10 +305,14 @@ def _cuts(
                             ]
                         elif above == STRAPS_TOP:
                             climbing += [
-                                (above, r, net, True) for r in tops.joining(cut, net)
+                                (above, r, net, True)
+                                for r in tops.joining(cut, net, taken)
                             ]
             landing = climbing
-    return list(found.values())
+    return [
+        Cut(owners[0], name, rect, net, tuple(owners))
+        for (name, rect), (net, owners) in found.items()
+    ]
 
 
 def _resistor_heads(
@@ -471,11 +494,11 @@ class _Joined:
         self._groups = {
             net: _groups(rects, self._near[net]) for net, rects in by_net.items()
         }
-        self._taken: set[tuple[str, int]] = set()
 
-    def joining(self, rect: Rect, net: str) -> list[Rect]:
+    def joining(self, rect: Rect, net: str, taken: set[tuple[str, int]]) -> list[Rect]:
         """The shapes of `net` that make one conductor with those that
-        `rect` overlaps, but for those that an earlier call gave."""
+        `rect` overlaps, but for the conductors in `taken`, which it adds
+        them to: those that a caller's earlier call gave."""
         near = self._near.get(net)
         if near is None:
             return []
@@ -484,9 +507,9 @@ class _Joined:
         new = {
             groups[i]
             for i in near.touching(rect)
-            if rects[i].overlaps(rect) and (net, groups[i]) not in self._taken
+            if rects[i].overlaps(rect) and (net, groups[i]) not in taken
         }
-        self._taken |= {(net, g) for g in new}
+        taken |= {(net, g) for g in new}
         return [r for i, r in enumerate(rects) if groups[i] in new]
 
 
@@ -507,29 +530,88 @@ def _groups(rects: Sequence[Rect], near: _Near) -> list[int]:
     return [root(i) for i in range(len(rects))]
 
 
-def findings(
+@dataclass(frozen=True)
+class Declined:
+    """A statement of a cell that its matched devices' cuts keep their
+    layers' own least enclosures (`Layout.no_matched_enclosures`), as the
+    check reads it: the path of the instances that place the cell, "" for
+    the block's own, its devices as items name them (`items.device`), each
+    that it names or every matched transistor and resistor of the cell's
+    module where it names none, and its reason."""
+
+    path: str
+    devices: tuple[str, ...]
+    why: str
+
+
+def declined(cell: Cell, package: circuit_pb2.Package) -> list[Declined]:
+    """The statements of finished `cell`, whose modules `package` has, and
+    of the cells that it places, that their matched devices' cuts keep
+    their layers' own least enclosures, each with its scope (`Declined`),
+    in the order of the cells and of their statements; a statement whose
+    scope is empty has no devices, which the sign-off test refuses."""
+    modules = {module.name: module for module in package.modules}
+    found: list[Declined] = []
+
+    def visit(c: Cell, path: str) -> None:
+        module = modules.get(c.name)
+        devices: list[str] = []
+        if module is not None and module.HasField("netlist"):
+            members = circuit_intents.matched_members(module)
+            devices = sorted(
+                (
+                    d.name
+                    for d in module.netlist.devices
+                    if d.WhichOneof("kind") in ("mosfet", "pdk_resistor")
+                    and d.name in members
+                ),
+                key=_natural,
+            )
+        instances = path.split("/") if path else ()
+        for statement in c.no_matched_enclosures:
+            names = statement.devices or devices
+            found.append(
+                Declined(
+                    path,
+                    tuple(items.device(instances, name) for name in names),
+                    statement.why,
+                )
+            )
+        for instance in c.instances:
+            visit(instance.cell, f"{path}/{instance.name}" if path else instance.name)
+
+    visit(cell, "")
+    return found
+
+
+def _waived(cut: Cut, excluded: Collection[str]) -> bool:
+    """Whether a block's statements waive `cut`: where they decline every
+    matched device whose metal it serves, as a cut that a matched device of
+    a group that keeps the guideline shares stays that device's."""
+    return all(owner in excluded for owner in cut.owners or (cut.device,))
+
+
+def _held_by(cut: Cut, excluded: Collection[str]) -> str:
+    """The device that holds `cut`, which no statement waives: the first of
+    its owners that no statement declines."""
+    return next(
+        (owner for owner in cut.owners or (cut.device,) if owner not in excluded),
+        cut.device,
+    )
+
+
+def _measured(
     cell: Cell,
     package: circuit_pb2.Package,
     tech: Tech,
     hazard: pdk_pb2.MatchedCuts,
-    *,
-    fingers: Sequence[fingers_lib.Finger] | None = None,
-    held: Sequence[Cut] | None = None,
-) -> list[report_pb2.SignoffFinding]:
-    """The matched cuts' findings of finished `cell`, whose modules
-    `package` has, on the PDK of `tech`: each matched device's cut layer
-    whose cuts the conductors that the PDK names enclose by less than its
-    figure on some side, worst first, or, where none does, the one that
-    comes nearest; none where the PDK doesn't answer the hazard by its
-    figures, or the cell has no matched transistor or resistor. The cell's
-    `fingers` are found where they aren't given, as the sign-off checks'
-    action gives those that the tap distance reads too, and its matched
-    devices' cuts where `held` doesn't give them (`cuts`), as the action
-    gives those that the redundant cuts read too. Raises a FingerError
-    where they can't be recognised, and a StripError where a matched
-    resistor's strip isn't found (`_resistor_heads`)."""
-    if hazard.WhichOneof("answer") != "limits":
-        return []
+    fingers: Sequence[fingers_lib.Finger] | None,
+    held: Sequence[Cut] | None,
+) -> list[tuple[Cut, str, int, int]]:
+    """Each of `cell`'s matched cuts' enclosures by each conductor that the
+    PDK's answer names for its layer: the cut, the conductor, the figure
+    and the value, in nm, up to REACH_NM, -1 where it doesn't cover the
+    cut (`findings`, which says what `fingers` and `held` are)."""
     by_layer = _flat(cell, package)
     if held is None:
         found = fingers_lib.fingers(cell, package) if fingers is None else fingers
@@ -545,30 +627,117 @@ def findings(
             near[key] = _Near([r for r, n in by_layer.get(layer, []) if n == net])
         return near[key].near(cut.grown(REACH_NM))
 
+    return [
+        (
+            cut,
+            layer,
+            figure,
+            min(enclosure(cut.rect, shapes(layer, cut.net, cut.rect)), REACH_NM),
+        )
+        for cut in held
+        for layer, figure in rules.get(cut.layer, [])
+    ]
+
+
+def findings(
+    cell: Cell,
+    package: circuit_pb2.Package,
+    tech: Tech,
+    hazard: pdk_pb2.MatchedCuts,
+    *,
+    fingers: Sequence[fingers_lib.Finger] | None = None,
+    held: Sequence[Cut] | None = None,
+) -> list[report_pb2.SignoffFinding]:
+    """The matched cuts' findings of finished `cell`, whose modules
+    `package` has, on the PDK of `tech`: each matched device's cut layer
+    whose cuts the conductors that the PDK names enclose by less than its
+    figure on some side, worst first, or, where none does, the one that
+    comes nearest; none where the PDK doesn't answer the hazard by its
+    figures, or the cell has no matched transistor or resistor, nor of the
+    devices whose cuts the cell states keep their least enclosures, which
+    `stated` gives (`declined`). The cell's `fingers` are found where they
+    aren't given, as the sign-off checks' action gives those that the tap
+    distance reads too, and its matched devices' cuts where `held` doesn't
+    give them (`cuts`), as the action gives those that the redundant cuts
+    read too. Raises a FingerError where they can't be recognised, and a
+    StripError where a matched resistor's strip isn't found
+    (`_resistor_heads`)."""
+    if hazard.WhichOneof("answer") != "limits":
+        return []
+    excluded = {device for d in declined(cell, package) for device in d.devices}
     # By item: the worst ratio, the value, the figure, the conductor and the
     # cut.
     worst: dict[str, tuple[float, int, int, str, Cut]] = {}
-    for cut in held:
-        for layer, figure in rules.get(cut.layer, []):
-            value = min(enclosure(cut.rect, shapes(layer, cut.net, cut.rect)), REACH_NM)
-            ratio = figure / value if value > 0 else math.inf
-            item = f"{cut.device}: {cut.layer}"
-            before = worst.get(item)
-            # The worst, the first from the bottom left among the equally bad.
-            if (
-                before is None
-                or ratio > before[0]
-                or (
-                    ratio == before[0]
-                    and (cut.rect.y0, cut.rect.x0)
-                    < (before[4].rect.y0, before[4].rect.x0)
-                )
-            ):
-                worst[item] = (ratio, value, figure, layer, cut)
+    for cut, layer, figure, value in _measured(
+        cell, package, tech, hazard, fingers, held
+    ):
+        if _waived(cut, excluded):
+            continue
+        ratio = figure / value if value > 0 else math.inf
+        item = f"{_held_by(cut, excluded)}: {cut.layer}"
+        before = worst.get(item)
+        # The worst, the first from the bottom left among the equally bad.
+        if (
+            before is None
+            or ratio > before[0]
+            or (
+                ratio == before[0]
+                and (cut.rect.y0, cut.rect.x0) < (before[4].rect.y0, before[4].rect.x0)
+            )
+        ):
+            worst[item] = (ratio, value, figure, layer, cut)
     measured = [_finding(item, *values, hazard) for item, values in worst.items()]
     measured.sort(key=lambda f: (-f.ratio, _natural(f.item)))
     falling = [f for f in measured if f.ratio > 1]
     return falling or measured[:1]
+
+
+def stated(
+    cell: Cell,
+    package: circuit_pb2.Package,
+    tech: Tech,
+    hazard: pdk_pb2.MatchedCuts,
+    *,
+    fingers: Sequence[fingers_lib.Finger] | None = None,
+    held: Sequence[Cut] | None = None,
+) -> list[report_pb2.StatedMatchedCuts]:
+    """The block's stated answers of finished `cell`: each statement of its
+    cells that their matched devices' cuts keep their layers' own least
+    enclosures (`declined`), with its path, its devices and its reason, and
+    how many cuts it waives that fall short of the PDK's figure, each cut
+    once: those that every matched device whose metal they serve declines,
+    and that one of its devices serves, so that a cut that two statements
+    waive together counts for both, as removing either would leave it
+    short; none where the PDK doesn't answer the hazard by its figures. A
+    statement that waives none has 0, which the sign-off test refuses, each
+    statement on its own. `fingers` and `held` as `findings` takes them."""
+    if hazard.WhichOneof("answer") != "limits":
+        return []
+    statements = declined(cell, package)
+    if not statements:
+        return []
+    covered = [set(statement.devices) for statement in statements]
+    excluded = set().union(*covered)
+    # By statement: its cuts, once a cut, whichever of its conductors falls
+    # short.
+    waived: list[set[tuple[str, Rect]]] = [set() for _ in statements]
+    for cut, _, figure, value in _measured(cell, package, tech, hazard, fingers, held):
+        if not _waived(cut, excluded) or value >= figure:
+            continue
+        owners = set(cut.owners or (cut.device,))
+        for devices, cuts in zip(covered, waived, strict=True):
+            if owners & devices:
+                cuts.add((cut.layer, cut.rect))
+    counts = [len(cuts) for cuts in waived]
+    return [
+        report_pb2.StatedMatchedCuts(
+            path=statement.path,
+            devices=statement.devices,
+            cuts=count,
+            why=statement.why,
+        )
+        for statement, count in zip(statements, counts, strict=True)
+    ]
 
 
 def _finding(
