@@ -688,6 +688,55 @@ py_library(
     ]
 ]
 
+# Guard rings around a row, drawn from pictures.
+py_library(
+    name = "ring_cases",
+    testonly = True,
+    srcs = ["ring_cases.py"],
+    deps = [
+        ":pictures",
+        "//ic/ledare:units",
+        "//ic/ledare/layout",
+        "//ic/ledare/pdk",
+        "//ic/ledare/schematic",
+    ],
+)
+
+# DRC and LVS of ring_cases, on each PDK.
+[
+    py_test(
+        name = "rings_check_test_" + pdk,
+        size = "small",
+        srcs = ["rings_check_test.py"],
+        args = [
+            pdk,
+            "$(rlocationpath //tools/magic)",
+            "$(rlocationpath @eda//:netgen)",
+        ],
+        data = [
+            "//tools/magic",
+            "@eda//:netgen",
+        ],
+        main = "rings_check_test.py",
+        deps = [
+            ":pictures",
+            ":ring_cases",
+            "//ic/ledare/layout",
+            "//ic/ledare/layout:drc_check",
+            "//ic/ledare/layout:dummies",
+            "//ic/ledare/layout:gds",
+            "//ic/ledare/layout:lvs_check",
+            "//ic/ledare/pdk",
+            "//ic/ledare/pdk:" + pdk + "_verification",
+            "@rules_python//python/runfiles",
+        ],
+    )
+    for pdk in [
+        "gf180mcuD",
+        "sky130A",
+    ]
+]
+
 # A switch and its dummy switch beside it, drawn from a picture.
 py_library(
     name = "dummy_switch_cases",

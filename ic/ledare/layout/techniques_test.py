@@ -24,6 +24,7 @@ from ic.ledare.layout.layout import (
     NativeRows,
     frame,
     resistors,
+    ring,
     row,
     tap,
 )
@@ -1017,6 +1018,214 @@ class ArrayPadTest(unittest.TestCase):
         box = Rect(0, 0, 780, 260)
         self.assertTrue(techniques._array_pad(tech, "m2", box.grown(120), cuts))
         self.assertFalse(techniques._array_pad(tech, "m2", box.grown(130), cuts))
+
+
+def _ringed_devices(pdk: Pdk) -> dict[str, circuit_pb2.Mosfet]:
+    """An NMOS, MN, from y to vss, and a PMOS, MP, from y to vdd, each of
+    two fingers 1 um wide, gated by a."""
+    core = pdk.device_class("core")
+    netlist = Netlist()
+    netlist.add(
+        "MN",
+        core.nmos(w=2000, l=core.min_length_nm, fingers=2),
+        d="y",
+        g="a",
+        s="vss",
+        b="vss",
+    )
+    netlist.add(
+        "MP",
+        core.pmos(w=2000, l=core.min_length_nm, fingers=2),
+        d="y",
+        g="a",
+        s="vdd",
+        b="vdd",
+    )
+    block = netlist.build(
+        "ringed", [inout("y"), inout("a"), supply("vdd"), ground("vss")]
+    )
+    return {
+        d.name: d.mosfet
+        for d in block.module.netlist.devices
+        if d.WhichOneof("kind") == "mosfet"
+    }
+
+
+class RingsTest(unittest.TestCase):
+    """A guard ring's tap is closed around the rows that it surrounds, of
+    their region's type: a ring of the substrate's p+ taps around an NMOS
+    row and one of a well's n+ taps around a PMOS row, turned up or down,
+    on both PDKs; and the check finds a ring opened, at a column or at a
+    corner, and one drawn over with the other implant or a well. Rows that
+    state no ring draw none."""
+
+    @staticmethod
+    def _placed(pdk: str, up: bool = True) -> NativeRows:
+        tech = testing.tech(pdk)
+        rows = (
+            *ring(
+                tap("vdd", name="top"),
+                row("MP", name="p", sd="up" if up else "down"),
+                tap("vdd", name="well"),
+                name="pring",
+            ),
+            *ring(
+                tap("vss", name="substrate"),
+                row("MN", name="n", sd="down" if up else "up"),
+                tap("vss", name="bottom"),
+                name="nring",
+            ),
+        )
+        return native_rows_place(tech, rows, _ringed_devices(tech.pdk))
+
+    @staticmethod
+    def _column(placed: NativeRows, name: str) -> Shape:
+        """The left column's tap of ring `name`."""
+        (found,) = [r for r in placed.rings if r.name == name]
+        left = found.columns[0]
+        (tap_shape,) = [s for s in found.shapes if s.layer == "tap" and s.rect == left]
+        return tap_shape
+
+    def test_each_ring_is_closed_around_its_rows(self) -> None:
+        for name in testing.PDKS:
+            for up in (True, False):
+                with self.subTest(name, up=up):
+                    placed = self._placed(name, up)
+                    self.assertEqual(
+                        [(r.name, r.net, r.kind, r.taps, r.rows) for r in placed.rings],
+                        [
+                            ("pring", "vdd", "ntap", ("top", "well"), ("p",)),
+                            ("nring", "vss", "ptap", ("substrate", "bottom"), ("n",)),
+                        ],
+                    )
+                    self.assertEqual(techniques.unringed(placed.shapes, placed), [])
+                    for ring_placed in placed.rings:
+                        by_name = {r.declaration.name: r for r in placed.rows}
+                        left, right = ring_placed.columns
+                        for name_ in ring_placed.rows:
+                            active = by_name[name_].active
+                            self.assertLess(left.x1, active.x0)
+                            self.assertLess(active.x1, right.x0)
+                        top, bottom = (by_name[n].active for n in ring_placed.taps)
+                        self.assertEqual((left.y0, left.y1), (bottom.y0, top.y1))
+                        self.assertEqual((top.x0, top.x1), (bottom.x0, bottom.x1))
+                        self.assertLessEqual(top.x0, left.x0)
+                        self.assertLessEqual(right.x1, top.x1)
+
+    def test_a_ring_opened_falls_short(self) -> None:
+        """A column taken out, or stopped short of a tap row, a corner's
+        gap, opens the ring around its row."""
+        for name in testing.PDKS:
+            with self.subTest(name):
+                placed = self._placed(name)
+                column = self._column(placed, "nring")
+                taken = [s for s in placed.shapes if s != column]
+                problems = techniques.unringed(taken, placed)
+                self.assertEqual(len(problems), 1, problems)
+                self.assertIn("guard ring 'nring' on vss", problems[0])
+                self.assertIn("isn't closed around row 'n'", problems[0])
+                top = next(
+                    r.active for r in placed.rows if r.declaration.name == "substrate"
+                )
+                short = dataclasses.replace(
+                    column,
+                    rect=Rect(
+                        column.rect.x0, column.rect.y0, column.rect.x1, top.y0 - 5
+                    ),
+                )
+                cornered = [short if s == column else s for s in placed.shapes]
+                problems = techniques.unringed(cornered, placed)
+                self.assertEqual(len(problems), 1, problems)
+                self.assertIn("isn't closed around row 'n'", problems[0])
+
+    def test_a_ring_whose_metal_is_broken_falls_short(self) -> None:
+        """The left column's m1 beside the row taken out, or a gap cut in it
+        below the ring's top tap, with the cuts under what is taken: its
+        tap closed and its metal still connected around the rest of the
+        ring, its m1 alone falls short."""
+        for name in testing.PDKS:
+            with self.subTest(name):
+                tech = testing.tech(name)
+                placed = self._placed(name)
+                (nring,) = [r for r in placed.rings if r.name == "nring"]
+                left = nring.columns[0]
+                (beside,) = [
+                    s
+                    for s in nring.shapes
+                    if s.layer == "m1"
+                    and s.rect.x1 <= left.x1 + 1000
+                    and placed.owners.get(s) == "n"
+                ]
+                below_top = next(
+                    r.active for r in placed.rows if r.declaration.name == "substrate"
+                ).y0
+                gap = Rect(
+                    beside.rect.x0, below_top - 300, beside.rect.x1, below_top - 100
+                )
+                for gone in (beside.rect, gap):
+                    broken: list[Shape] = []
+                    for shape in placed.shapes:
+                        if shape.layer == "m1" and shape is beside:
+                            r = shape.rect
+                            if gone == r:
+                                continue
+                            broken += [
+                                dataclasses.replace(
+                                    shape, rect=Rect(r.x0, r.y0, r.x1, gone.y0)
+                                ),
+                                dataclasses.replace(
+                                    shape, rect=Rect(r.x0, gone.y1, r.x1, r.y1)
+                                ),
+                            ]
+                        elif tech.is_cut(shape.layer) and shape.rect.overlaps(gone):
+                            continue
+                        else:
+                            broken.append(shape)
+                    problems = techniques.unringed(broken, placed)
+                    self.assertEqual(len(problems), 1, (gone, problems))
+                    self.assertIn("its m1 isn't closed around row 'n'", problems[0])
+
+    def test_a_ring_of_the_wrong_type_falls_short(self) -> None:
+        """The other implant over a column, or an n-well over a substrate
+        ring's column, makes its tap of another type, which leaves the
+        ring open of the right one."""
+        for name in testing.PDKS:
+            with self.subTest(name):
+                placed = self._placed(name)
+                for ring_name, layer in (
+                    ("nring", "nplus"),
+                    ("pring", "pplus"),
+                    ("nring", "nwell"),
+                ):
+                    column = self._column(placed, ring_name)
+                    # Over the column alone, between the tap rows that it
+                    # joins at its corners.
+                    middle = column.rect.cy
+                    strip = Rect(
+                        column.rect.x0 - 100,
+                        middle - 100,
+                        column.rect.x1 + 100,
+                        middle + 100,
+                    )
+                    over = [*placed.shapes, Shape(layer, strip)]
+                    problems = techniques.unringed(over, placed)
+                    self.assertEqual(len(problems), 2, (layer, problems))
+                    self.assertIn("1 of its", problems[0])
+                    self.assertIn("isn't closed around row", problems[1])
+
+    def test_rows_without_a_ring_draw_none(self) -> None:
+        for name in testing.PDKS:
+            with self.subTest(name):
+                tech = testing.tech(name)
+                rows = (
+                    tap("vss", name="substrate"),
+                    row("MN", name="n", sd="down"),
+                    tap("vss", name="bottom"),
+                )
+                placed = native_rows_place(tech, rows, _ringed_devices(tech.pdk))
+                self.assertEqual(placed.rings, ())
+                self.assertEqual(techniques.unringed(placed.shapes, placed), [])
+                self.assertEqual(len([s for s in placed.shapes if s.layer == "tap"]), 2)
 
 
 if __name__ == "__main__":

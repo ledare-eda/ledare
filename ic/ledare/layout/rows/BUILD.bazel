@@ -18,6 +18,7 @@ py_library(
         "mirroring.py",
         "native.py",
         "planning.py",
+        "rings.py",
         "stacking.py",
         "taps.py",
     ],
@@ -52,6 +53,18 @@ py_test(
     size = "small",
     srcs = ["declarations_test.py"],
     deps = [":placement"],
+)
+
+py_test(
+    name = "rings_test",
+    size = "small",
+    srcs = ["rings_test.py"],
+    deps = [
+        ":placement",
+        ":testing",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/schematic",
+    ],
 )
 
 py_test(

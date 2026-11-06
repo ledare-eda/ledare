@@ -1117,18 +1117,16 @@ rules {
   words: "Substrate taps: a ring around a device is the most effective, a single tap is to be avoided"
   parts {
     intent {
-      answer: "G6: a block\'s statement of the devices that a ring surrounds, as a ring is the block\'s choice"
-      later_steps: "G6"
+      answer: "Has: the block\'s statement of the rows that a ring surrounds, `ring(...)`, as a ring is the block\'s choice (G6)"
     }
     technique {
-      answer: "Has in part: tap rows beside the device rows (layout b). A ring: G6"
-      later_steps: "G6"
+      answer: "Has: tap rows beside the device rows (layout b), and a ring of taps around the rows that a block states, closed in diffusion and metal (layout d; decisions/rows.md, \"A block states a guard ring around rows, ...\")"
     }
     check {
-      answer: "Has in part: `tap_distance` and `tap_contacts` hold what the taps serve. A ring: G6"
+      answer: "Has: `tap_distance` and `tap_contacts` hold what the taps serve; `Layout.finish` a stated ring closed, of its rows\' region\'s type; `guard_rings` its contacts and room. A row without a ring is no finding: the guideline ranks a ring best and avoids only a single tap, which the rows\' tap rows never draw"
+      refs { check: "guard_rings" }
       refs { check: "tap_contacts" }
       refs { check: "tap_distance" }
-      later_steps: "G6"
     }
     outcome { answer: "No: latch-up, as the legend\'s" }
   }
@@ -2053,8 +2051,7 @@ rules {
       later_steps: "G7"
     }
     technique {
-      answer: "G6 and G7: the mark G7\'s, on the stated diffusions, and the I/O rules\' guard rings G6\'s (IO.1); the descriptor\'s layout has no Latchup_MK"
-      later_steps: "G6"
+      answer: "Has in part: guard rings around rows, `ring(...)` (G6). The mark on the stated diffusions, and the I/O rules\' rings around them (IO.1): G7; the descriptor\'s layout has no Latchup_MK"
       later_steps: "G7"
     }
     check {
@@ -2111,8 +2108,7 @@ rules {
       later_steps: "G7"
     }
     technique {
-      answer: "G6 and G7: the rings G6\'s, the mark G7\'s; no diode class (layout_coverage.md, \"Diodes\")"
-      later_steps: "G6"
+      answer: "Has in part: N+/Nwell and P+ guard rings around rows, `ring(...)` (G6). Around a diode, with the mark: G7 (layout_coverage.md, \"Diodes\")"
       later_steps: "G7"
     }
     check {
@@ -2150,10 +2146,12 @@ rules {
   parts {
     intent { answer: "All" }
     technique {
-      answer: "G6. Tap rows\' contacts: Has, as LU.7"
-      later_steps: "G6"
+      answer: "Has: a guard ring\'s sides hold as many contacts as fit, its metal closed around its rows (`ring(...)`, G6); tap rows\' contacts, as LU.7"
     }
-    check { answer: "G6" later_steps: "G6" }
+    check {
+      answer: "Has in part: `guard_rings`, each side\'s contacts against as many as fit in it, and the ring\'s metal closed around its rows. Its metal\'s width: No: a ring\'s metal is its tap rows\' rails and its columns\', whose heights the routing sets and a block states (`rail_width`), so that a check of the room beside them would find every ring"
+      refs { check: "guard_rings" }
+    }
     outcome { answer: "No: as item 3" }
   }
   source_quote: "\"Maximize the number of contacts and metal width in all guard rings\""
@@ -2164,8 +2162,13 @@ rules {
   words: "\"Widen the widths of guard rings if found emptier space after the complete block layout\""
   parts {
     intent { answer: "All" }
-    technique { answer: "G6" later_steps: "G6" }
-    check { answer: "G6" later_steps: "G6" }
+    technique {
+      answer: "Has: a guard ring\'s rows of contacts, which a block states on its taps (`tap(..., contact_rows=n)`), widening it"
+    }
+    check {
+      answer: "Has: `guard_rings`, a side beside which the finished cell leaves room for another row of contacts, which the block widens or declines"
+      refs { check: "guard_rings" }
+    }
     outcome { answer: "No: as item 3" }
   }
   source_quote: "\"Widen the widths of guard rings if found emptier space after the complete block layout\""
@@ -11123,7 +11126,7 @@ rules {
   ledger_case {
     key: "drm_05_2.rst:67:prose"
     name: "unchecked_geometry"
-    not_yet: "G6"
+    has_check: "guard_rings"
   }
 }
 rules {
@@ -12155,7 +12158,7 @@ rules {
   ledger_case {
     key: "drm_14_3_4.rst:12:prose"
     name: "unchecked_geometry"
-    not_yet: "G6"
+    has_check: "guard_rings"
   }
 }
 rules {
@@ -12164,7 +12167,7 @@ rules {
   ledger_case {
     key: "drm_14_3_4.rst:14:prose"
     name: "unchecked_geometry"
-    not_yet: "G6"
+    has_check: "guard_rings"
   }
 }
 rules {
@@ -14066,18 +14069,16 @@ rules {
   words: "**DFM.9**: For substrate tap effectiveness: Layout-b is better than layout-a, layout-c is more effective than layout-b and layout-d is the best. Layout-a shall be avoided."
   parts {
     intent {
-      answer: "G6: a block\'s statement of the devices that a ring surrounds, as a ring is the block\'s choice"
-      later_steps: "G6"
+      answer: "Has: the block\'s statement of the rows that a ring surrounds, `ring(...)`, as a ring is the block\'s choice (G6)"
     }
     technique {
-      answer: "Has in part: tap rows beside the device rows (layout b). A ring: G6"
-      later_steps: "G6"
+      answer: "Has: tap rows beside the device rows (layout b), and a ring of taps around the rows that a block states, closed in diffusion and metal (layout d; decisions/rows.md, \"A block states a guard ring around rows, ...\")"
     }
     check {
-      answer: "Has in part: `tap_distance` and `tap_contacts` hold what the taps serve. A ring: G6"
+      answer: "Has: `tap_distance` and `tap_contacts` hold what the taps serve; `Layout.finish` a stated ring closed, of its rows\' region\'s type; `guard_rings` its contacts and room. A row without a ring is no finding: the guideline ranks a ring best and avoids only a single tap, which the rows\' tap rows never draw"
+      refs { check: "guard_rings" }
       refs { check: "tap_contacts" }
       refs { check: "tap_distance" }
-      later_steps: "G6"
     }
     outcome { answer: "No: latch-up, as the legend\'s" }
   }
@@ -14930,10 +14931,12 @@ rules {
   parts {
     intent { answer: "All" }
     technique {
-      answer: "G6. Tap rows\' contacts: Has, as LU.7"
-      later_steps: "G6"
+      answer: "Has: a guard ring\'s sides hold as many contacts as fit, its metal closed around its rows (`ring(...)`, G6); tap rows\' contacts, as LU.7"
     }
-    check { answer: "G6" later_steps: "G6" }
+    check {
+      answer: "Has in part: `guard_rings`, each side\'s contacts against as many as fit in it, and the ring\'s metal closed around its rows. Its metal\'s width: No: a ring\'s metal is its tap rows\' rails and its columns\', whose heights the routing sets and a block states (`rail_width`), so that a check of the room beside them would find every ring"
+      refs { check: "guard_rings" }
+    }
     outcome { answer: "No: as item 3" }
   }
   source_quote: "4. Maximize the number of contacts and metal width in all guard rings."
@@ -14949,8 +14952,13 @@ rules {
   words: "5. Widen the widths of guard rings if found emptier space after the complete block layout."
   parts {
     intent { answer: "All" }
-    technique { answer: "G6" later_steps: "G6" }
-    check { answer: "G6" later_steps: "G6" }
+    technique {
+      answer: "Has: a guard ring\'s rows of contacts, which a block states on its taps (`tap(..., contact_rows=n)`), widening it"
+    }
+    check {
+      answer: "Has: `guard_rings`, a side beside which the finished cell leaves room for another row of contacts, which the block widens or declines"
+      refs { check: "guard_rings" }
+    }
     outcome { answer: "No: as item 3" }
   }
   source_quote: "5. Widen the widths of guard rings if found emptier space after the complete block layout."

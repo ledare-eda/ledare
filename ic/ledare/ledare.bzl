@@ -1348,12 +1348,12 @@ def ledare_block(
     * `name_<pdk>_signoff`: a test of the hazards of the PDK's catalogue
       (`Pdk.signoff`) that Ledare's checks answer from the cells and the
       circuit that `name_<pdk>_layout` drew, the tap distance, the well
-      bias, the tap contacts, the butted taps, the contact coverage, the
-      redundant cuts, the matched cuts, the MOS capacitors' gate area and
-      the speed-critical fanout (see ic/ledare/layout/signoff), but for the
-      items that `known_violations` and `guideline_declines` list for
-      `tap_distance`, `well_bias`, `tap_contacts`, `butted_taps`,
-      `contact_coverage`, `redundant_cuts`, `matched_cuts`,
+      bias, the tap contacts, the butted taps, the guard rings, the contact
+      coverage, the redundant cuts, the matched cuts, the MOS capacitors'
+      gate area and the speed-critical fanout (see ic/ledare/layout/
+      signoff), but for the items that `known_violations` and
+      `guideline_declines` list for `tap_distance`, `well_bias`,
+      `tap_contacts`, `butted_taps`, `guard_rings`, `contact_coverage`, `redundant_cuts`, `matched_cuts`,
       `mos_capacitor_area` and `speed_critical_fanout`. It reads
       the SignoffReport of `name_<pdk>_signoff_report`, which Ledare's
       program (`//ic/ledare/layout/signoff:report`) writes, the same for
@@ -1611,15 +1611,17 @@ def ledare_block(
         to it; and `speed_critical_fanout`'s a net that the block states
         speed-critical, "clk", a placed block's by its path, "X1/clk",
         that drives the gates of more devices than the figure, with the
-        worst ratio to it; and `butted_taps`'s a device of the block's own
+        worst ratio to it; `butted_taps`'s a device of the block's own
         cell, "M3", at a row's outer end, its source on its body, which no
-        tap butts there. The
+        tap butts there; and `guard_rings`'s a guard ring that the block
+        states and what of it falls short, its metal, "pair_ring: metal",
+        or a side's contacts or room, "pair_ring: left contacts". The
         `name_<pdk>_symmetry` test reads `symmetry` and `drops`,
         `name_<pdk>_matching` `matching`, `name_<pdk>_drc` `drc` and
         `antenna`, `name_<pdk>_signoff` `tap_distance`, `well_bias`,
         `tap_contacts`, `contact_coverage`, `redundant_cuts`,
-        `matched_cuts`, `mos_capacitor_area`, `speed_critical_fanout` and
-        `butted_taps`,
+        `matched_cuts`, `mos_capacitor_area`, `speed_critical_fanout`,
+        `butted_taps` and `guard_rings`,
         and `name_<pdk>_postlayout`
         `postlayout`. A listed shortfall of
         `drc`, of a hazard that a deck answers, of `tap_distance` or of
@@ -3184,6 +3186,7 @@ _SIGNOFF_CHECKS = [
     "mos_capacitor_area",
     "speed_critical_fanout",
     "butted_taps",
+    "guard_rings",
 ]
 
 def _estimates_taken(info, pdk, reader):

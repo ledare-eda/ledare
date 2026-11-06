@@ -55,7 +55,8 @@ Block code may import this module and the public `ic.ledare.layout.routing`
 package. This module re-exports what a block needs to declare its rows:
 `row` and `tap`, rows of transistors and of taps (`Transistors`, `Taps`,
 either a `CellRow`, turned as `Sd` says), `DeclarationError`, which `row`
-raises for a row that isn't one; `resistors`, a row of resistors for
+raises for a row that isn't one; `ring`, a guard ring of taps around rows,
+which joins two tap rows' ends (`NativeRing`, as placed); `resistors`, a row of resistors for
 `place_rows` (`Resistors`), and `capacitors`, a row of a capacitor
 (`Capacitors`), any of them a `Native` row; `frame`, rows that
 `place_frames` places side by side with others (`Frame`), aligned as
@@ -109,6 +110,7 @@ from ic.ledare.layout.cell import (
     CellError,
     EndPadOutcome,
     G13Outcome,
+    GuardRingStatement,
     Instance,
     NamedCut,
     Pin,
@@ -129,6 +131,7 @@ from ic.ledare.layout.rows.declarations import (
     Taps,
     Transistors,
     located,
+    ring,
     row,
     tap,
 )
@@ -141,6 +144,7 @@ from ic.ledare.layout.rows.native import (
     Native,
     NativeContact,
     NativeFrame,
+    NativeRing,
     NativeRow,
     NativeRows,
     PassiveRow,
@@ -185,6 +189,7 @@ __all__ = [
     "Native",
     "NativeContact",
     "NativeFrame",
+    "NativeRing",
     "NativeRow",
     "NativeRows",
     "Resistors",
@@ -225,11 +230,44 @@ __all__ = [
     "Transistors",
     "Trunk",
     "layout",
+    "ring",
     "row",
     "tap",
 ]
 
 P = TypeVar("P", bound=Message)
+
+
+def _guard_rings(native: NativeRows) -> list[GuardRingStatement]:
+    """`native`'s guard rings as a cell records them: each ring's devices,
+    those of the rows of transistors that it surrounds, and its sides'
+    taps, its tap rows' and its columns' between them."""
+    by_name = {r.declaration.name: r for r in native.rows}
+    out: list[GuardRingStatement] = []
+    for placed in native.rings:
+        top_row = by_name[placed.taps[0]]
+        top, bottom = top_row.active, by_name[placed.taps[1]].active
+        assert isinstance(top_row.declaration, Taps)
+        devices: list[str] = []
+        for name in placed.rows:
+            declaration = by_name[name].declaration
+            if isinstance(declaration, Transistors):
+                devices += [*declaration.left, *(declaration.right or ())]
+        left, right = placed.columns
+        out.append(
+            GuardRingStatement(
+                placed.name,
+                placed.net,
+                placed.kind == "ntap",
+                tuple(sorted(set(devices))),
+                top,
+                bottom,
+                Rect(left.x0, bottom.y1, left.x1, top.y0),
+                Rect(right.x0, bottom.y1, right.x1, top.y0),
+                top_row.declaration.contact_rows,
+            )
+        )
+    return out
 
 
 class LayoutError(ValueError):
@@ -938,12 +976,16 @@ class Layout:
         except RowsError as error:
             raise LayoutError(f"{name}: {error}") from error
         start, end, description = self._native_at
-        if len(moved.shapes) != end - start:
+        # A guard ring's columns hold as many contacts as fit between its
+        # tap rows, which the rows placed further apart make more.
+        if len(moved.shapes) != end - start and not moved.rings:
             raise LayoutError(f"{name}: the rows placed again draw other shapes")
         self.cell.shapes[start:end] = [
             Shape(s.layer, s.rect, s.net, cell_pb2.Shape.GENERATED)
             for s in moved.shapes
         ]
+        self._native_at = (start, start + len(moved.shapes), description)
+        self._after_rows = self._drawn_counts()
         self._descriptions[description] = moved.description
         self._native_rows = moved
         return moved
@@ -1010,14 +1052,20 @@ class Layout:
         stated stays: a draw's techniques (``state``), which a draw again
         of the same picture states alike."""
         native = self._native_rows
-        start, end, description = self._native_at
+        at = self._native_at
+        after = self._after_rows
+        start, end, description = at
         shapes = self.cell.shapes[start:end]
         described = self._descriptions[description] if native is not None else ""
         try:
             yield
         except BaseException:
             if native is not None and self._native_rows is not native:
-                self.cell.shapes[start:end] = shapes
+                # Where the rows placed again drew as many shapes as a ring's
+                # columns hold contacts, which they may have drawn more of.
+                self.cell.shapes[start : self._native_at[1]] = shapes
+                self._native_at = at
+                self._after_rows = after
                 self._descriptions[description] = described
                 self._native_rows = native
             raise
@@ -2951,7 +2999,12 @@ class Layout:
                 if isinstance(r.declaration, PassiveRow)
             }
             passive = {s for s, owner in native.owners.items() if owner in passive_rows}
-            shapes = [s for s in self.cell.shapes if s not in passive]
+            problems += techniques.unringed(
+                [s for s in self.cell.shapes if s not in passive], native
+            )
+            shapes = techniques.without_columns(
+                (s for s in self.cell.shapes if s not in passive), native
+            )
             stacks: list[
                 tuple[list[CellRow], list[Shape], Rect, list[int], int | None]
             ] = []
@@ -3100,6 +3153,11 @@ class Layout:
         self.cell.single_cuts = [
             SingleCutsStatement(s.nets, s.why, s.at) for s in self.single_cuts()
         ]
+        # The guard rings, as the rows finally stand, which the guard rings'
+        # check reads in the cell.
+        self.cell.guard_rings = (
+            _guard_rings(self._native_rows) if self._native_rows is not None else []
+        )
         self.cell.least_widths = [
             RelaxationStatement(s.nets, s.layers, s.why)
             for s in self._stated

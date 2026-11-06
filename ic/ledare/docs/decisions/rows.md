@@ -251,10 +251,11 @@ run of rows in one, and joins their bulks, so the rows in a well must
 share a bulk net, as must the rows outside wells, which share the
 substrate; a passive row, outside wells, ends a well's run
 (authored_routing.md, "A passive row is outside wells, ..."). *Rejected:*
-a tie ring per device or row (glayout's; area, and the rings' wires were
-most of the StrongARM's wiring); starting a new well where the bulk net
-changes (wells on different nets need their space between them, as a row
-outside wells gives them).
+a tie ring per device or row by default (glayout's; area, and the rings'
+wires were most of the StrongARM's wiring), where a block states the ring
+that it wants ("A block states a guard ring around rows, ...", below);
+starting a new well where the bulk net changes (wells on different nets
+need their space between them, as a row outside wells gives them).
 
 **A tap row's strips carry as many cuts between them as fit, from end to
 end of the tap, at no area (decided by the user, 2026-10-30).** `tap_row`
@@ -409,6 +410,102 @@ implant, its implant cut around its taps (the run's band would cover a
 neighbour's diffusion beside the taps, or leave slivers narrower than an
 implant); the neighbours' contacts kept out of the tap's array as G17's
 are (a butted tap is one column of contacts, no array).
+
+**A block states a guard ring around rows, `ring(tap(...), *rows,
+tap(...), name=...)`: its top and bottom tap rows, on one net, joined at
+their ends by columns of taps from the one to the other, closed in
+diffusion and metal around the rows between them, the ring's net's;
+routes cross it on a layer above its metal, never through it (G6 of
+proposals/pdk_rules.md).** GF180MCU's DFM.9 ranks taps by their reach
+around a device: a single tap is to be avoided, taps along one side
+(layout b) are better, along two (c) better still, and a ring (d) best.
+The rows' tap rows above and below a row are layout c; a ring closes
+them. The ring is the block's choice, as DFM.9's row in the index says,
+so it is a statement of the block's, a technique function that returns
+rows for the block to put among its own with `*` ("Blocks write their rows
+in Python."), which states its two taps the ring's (`Taps.ring`); the rows
+between them are the rows that it surrounds, which `NativeRows.rings`
+gives with the columns as placed, for a check or a later step to read
+(G7, the forward-biased diffusions that rings surround).
+- **Where the columns stand.** `rings.Columns.of` places each column, a
+  tap row turned upright (`mos.tap_column`), of its top tap's rows of
+  contacts and rail height, beside the rows that the ring surrounds, as
+  near as the rules between their shapes and the column's let it, and
+  far enough that the two implants meet halfway between the rows' edge
+  and the column's tap, each reaching past its own diffusion, as stacking
+  meets two rows' (`stacking._boundary`), with the column's p+ the PDK's
+  clearance from the rows' gate contacts where it has one (SKY130's
+  licon.9). The ring's net's tap rows from its top to its bottom span to
+  the columns' outer edges.
+- **What placement draws.** Once the rows are stacked, each column runs
+  from the bottom tap's diffusion to the top tap's, its conductors on into
+  the tap rows' at the corners, its contacts as many as fit in each span
+  between the ring's net's tap rows (`rings.Columns.drawn`), at the
+  largest of their cuts' spaces from theirs. A column is one geometry
+  across along all its spans, which placement measured: where the PDK
+  keeps contacts at a larger space in an array (GF180MCU's CO.2b) and the
+  column's rows are as many as an array counts, at the array's space
+  across in every span, short or long (`mos.tap_row`'s `array_across`),
+  and a span drawn otherwise is an error. A column that took each span's
+  own spacing, as a tap row does, was 1.86 um wide beside a long span of
+  four rows and 1.77 um where placement measured it, its implant 0.14 um
+  past its tap rather than 0.16 um, and a longer span after a short one
+  stood its contacts outside the tap and its metal. Within the ring the
+  columns' implant stands from their taps to where it meets the rows',
+  which stops there (`stacking._columned`). The columns' conductors are in
+  a piece beside each of the ring's rows, which moves with it as a
+  lowering spreads them (`NativeRows.owners`), and placed again further
+  apart, a ring holds more contacts, so `place_again` takes a different
+  number of shapes where rows have rings.
+- **What a ring surrounds.** Rows on its net, transistors whose bulk it is
+  and its taps, so that a ring of the substrate's taps surrounds NMOS rows
+  and a ring of a well's taps PMOS rows, in its well; no passive row; in
+  no other ring (`checking._rings`). A butted row in it faces its
+  columns with its taps, of their implant and net, at the taps' space.
+- **By PDK.** A ring is a statement of the rows' placement, as a tap's
+  rows of contacts are (G17), so a block may state it by PDK: one picture
+  that serves both draws the ring's tap rows as before, one line each,
+  and its columns are placement's, outside the picture, so the ring
+  leaves the picture's tap rows as they are ("Where one picture draws a
+  block on both PDKs, its tap rows go on both; ...", blocks.md). The
+  low-offset OTA rings its quads on sky130A alone.
+- **How a ring meets routing.** Its diffusion and its metal are closed,
+  so a picture's column crosses its tap rows as it crosses any rail, on a
+  layer above, and a route out at its side crosses a column so too.
+  GF180MCU calls a guard ring a "Non broken NCOMP ring" (IO.1(a2)); a ring
+  broken for a route would be no ring of DFM.9's.
+- **Checked.** `Layout.finish` holds each ring's drawn tap closed around
+  its rows' diffusion, of their region's type, and its metal closed
+  around them too, on its own (`techniques.unringed`;
+  verification.md, "A guard ring's tap is closed around the rows that it
+  surrounds, ...").
+
+A layout that states no ring draws what it drew before: no golden moved
+but the low-offset OTA's on sky130A, which states its rings there.
+rows_check_test's ring cases pass both PDKs' DRC: a ring around a row,
+around a mirrored pair with two rows of contacts in its taps and a row
+below it outside it, around two rows turned both ways with a tap row of
+its net between them, around a butted row, around a row with dummies, of
+taps of four rows of contacts around a short row and a long one with a tap
+row between them, an NMOS and a PMOS ring stacked, and rings in frames
+side by side; ring_cases' rings, NMOS and PMOS, butted or not, at the
+cell's edge, whose pictures' columns cross the ring's top tap to pins at
+the edge, or whose drain leaves it across a column, pass DRC and LVS on
+both. Each
+column widened the low-offset OTA by 0.89 um on gf180mcuD and 0.78 um on
+sky130A.
+*Rejected:* a ring by default around every row or group (area; the
+blocks' measurements are G6's in proposals/pdk_rules.md); a ring as an
+option of a frame (`place_rows` has none, and a frame's rows above and
+below the ring would stand in it); a ring broken where a route crosses
+it, in its diffusion or its metal (no ring, above); a ring of its own
+tap rows (two more rows, and two more lines in each picture, where the
+block's tap rows above and below its rows are there already); a ring
+around rows of both polarities (a ring is of one region's taps: NMOS
+rows and PMOS rows each need their own, as GF180MCU's double guard
+rings are two rings); columns unowned by any row (a lowering that spread
+the rows held them where they were placed, and found the low-offset
+OTA's input length*2 variant, which drew before, contradictory).
 
 **A gate's head holds two cuts at least, a second row of contacts below
 the first where its gates' span holds one, its straps' pads reaching down

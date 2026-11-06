@@ -50,7 +50,7 @@ from __future__ import annotations
 
 import dataclasses
 from collections import defaultdict
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 
 from ic.ledare.circuit import circuit_pb2
@@ -1260,6 +1260,7 @@ def tap_row(
     x1: int,
     rail_width: int = 0,
     contact_rows: int = 1,
+    array_across: bool = False,
 ) -> Row:
     """A tap from x0 to x1, from y = 0, with `contact_rows` rows of
     contacts along it and a rail on the conductors up to "m1": `rail_width`
@@ -1272,7 +1273,13 @@ def tap_row(
     as many as it counts; where the rows are that many and the columns are
     only at the contacts' space, the columns are one fewer, at that space,
     no array. The tap is as tall as holds the rows so spaced and its
-    enclosure of them, or its least width where that is more."""
+    enclosure of them, or its least width where that is more. With
+    `array_across`, where the rows are as many as an array counts, the
+    contacts keep the array's space both ways, however long the tap: a
+    guard ring's column (`tap_column`) keeps one geometry across along all
+    its spans, short or long, so that it is as wide in each as where it
+    stands, and its contacts, which may join its tap rows' in one array as
+    the PDK's deck reads one, keep the array's space along it too."""
     if contact_rows < 1:
         raise MosError(
             f"tap {net}: {contact_rows} rows of contacts; a tap has one or more"
@@ -1281,15 +1288,18 @@ def tap_row(
     contact = cut.size_nm
     enclosure = tech.enclosure("tap", "contact")
     space = cut.space_nm
+    arrayed = bool(cut.array_space_nm) and contact_rows >= cut.array_cuts
+    forced = arrayed and array_across
+    across = cut.array_space_nm if forced else space
     inner_x0, inner_x1 = x0 + enclosure.ends, x1 - enclosure.ends
     if (
-        cut.array_space_nm
-        and contact_rows >= cut.array_cuts
+        arrayed
+        and not forced
         and primitives.cut_count(tech, "contact", inner_x1 - inner_x0) >= cut.array_cuts
     ):
         pitch = contact + cut.array_space_nm
         if (inner_x1 - inner_x0 + cut.array_space_nm) // pitch >= cut.array_cuts:
-            space = cut.array_space_nm
+            space = across = cut.array_space_nm
         else:
             # Room for an array's columns at the contacts' space alone: as
             # many as stay short of one, as many contacts as the array's
@@ -1298,7 +1308,7 @@ def tap_row(
             wide = columns * contact + (columns - 1) * space
             inner_x0 = tech.snap_down((inner_x0 + inner_x1 - wide) // 2)
             inner_x1 = inner_x0 + wide
-    span = contact_rows * contact + (contact_rows - 1) * space
+    span = contact_rows * contact + (contact_rows - 1) * across
     height = tech.snap_up(max(tech.width("tap"), span + 2 * enclosure.sides))
     tap = Rect(x0, 0, x1, height)
     region = Rect(
@@ -1307,7 +1317,13 @@ def tap_row(
         tech.snap_down(inner_x1),
         tech.snap_down((height - span) // 2) + span,
     )
-    contacts = primitives.cuts(tech, "contact", region, net)
+    contacts = primitives.cuts(
+        tech,
+        "contact",
+        region,
+        net,
+        primitives.ring_space(tech, contact_rows) if forced else None,
+    )
     d = dimensions(tech, tech.width("poly"))
     stack, rail = _strap_stack(tech, contacts, d, net, vertical=False)
     shapes = [Shape("tap", tap, net), *contacts, *stack]
@@ -1356,6 +1372,76 @@ def tap_row(
         rail=rail,
         contact_rows=contact_rows,
     )
+
+
+def tap_column(
+    tech: Tech,
+    kind: str,
+    net: str,
+    x0: int,
+    reach: Mapping[str, tuple[int, int]],
+    spans: Sequence[tuple[int, int]],
+    rail_width: int = 0,
+    contact_rows: int = 1,
+) -> list[Shape]:
+    """A guard ring's column of taps: a tap row (`tap_row`) turned upright,
+    its tap from x0 as wide as a tap row of `contact_rows` is tall, with
+    its contacts and the strap stack over them in each of `spans` (bottom
+    and top, from which a tap row's contacts keep its enclosure), none
+    where a span is too short for one, and its tap and each conductor over
+    it, by layer, from the bottom to the top that `reach` gives, so that
+    they join the ring's tap rows at its corners. `rail_width` is the
+    column's rail's, across it, as a tap row's height. Every span is drawn
+    at one geometry across, the array's space where its rows are as many as
+    an array counts (`tap_row`'s `array_across`), and a span that isn't is
+    an error."""
+    least = _least_tap(tech)
+    cut = tech.cut("contact")
+    arrayed = bool(cut.array_space_nm) and contact_rows >= cut.array_cuts
+    pieces = [
+        tap_row(tech, kind, net, lo, hi, rail_width, contact_rows, arrayed)
+        for lo, hi in spans
+        if hi - lo >= least
+    ]
+    template = tap_row(tech, kind, net, 0, least, rail_width, contact_rows, arrayed)
+
+    def upright(r: Rect) -> Rect:
+        return Rect(x0 + r.y0, r.x0, x0 + r.y1, r.x1)
+
+    def extents(row: Row) -> dict[str, tuple[int, int]]:
+        out: dict[str, tuple[int, int]] = {}
+        for shape in row.shapes:
+            if not tech.is_cut(shape.layer):
+                rect = upright(shape.rect)
+                lo, hi = out.get(shape.layer, (rect.x0, rect.x1))
+                out[shape.layer] = (min(lo, rect.x0), max(hi, rect.x1))
+        return out
+
+    # One geometry across for every span, which placement measured.
+    across = extents(template)
+    for piece in pieces:
+        if extents(piece) != across:
+            raise MosError(
+                f"tap {net}: a guard ring's column of {contact_rows} rows of "
+                f"contacts is {extents(piece)} across in one span and "
+                f"{across} where it stands"
+            )
+    shapes = [
+        Shape(shape.layer, upright(shape.rect), net)
+        for piece in pieces
+        for shape in piece.shapes
+        if tech.is_cut(shape.layer)
+    ]
+    for layer, (lo, hi) in across.items():
+        if layer in reach:
+            bottom, top = reach[layer]
+            shapes.append(Shape(layer, Rect(lo, bottom, hi, top), net))
+    return shapes
+
+
+def _least_tap(tech: Tech) -> int:
+    """The least length of a tap that holds a contact, by its enclosure."""
+    return tech.cut("contact").size_nm + 2 * tech.enclosure("tap", "contact").ends
 
 
 def _strip_cuts(

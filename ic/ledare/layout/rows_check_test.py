@@ -53,7 +53,16 @@ from ic.ledare.layout import (
 )
 from ic.ledare.layout.cell import Cell, Shape
 from ic.ledare.layout.geometry import Rect, union_area
-from ic.ledare.layout.layout import Layout, LayoutError, NativeRows, layout
+from ic.ledare.layout.layout import (
+    Layout,
+    LayoutError,
+    NativeRows,
+    frame,
+    layout,
+    ring,
+    row,
+    tap,
+)
 from ic.ledare.layout.rows import testing
 from ic.ledare.layout.rows.declarations import CellRow, Transistors
 from ic.ledare.layout.signoff.tap_distance_testing import fixture_pdk
@@ -161,14 +170,16 @@ class _Rows:
     `dummies` at the ends of some rows, each the index of a row of the
     picture and its dummies (`Transistors.dummies`), `contact_rows` in
     some taps, each the index of a tap row and its rows of contacts
-    (`Taps.contact_rows`), and the rows of transistors that are `butted`
-    (`Transistors.butted`), by their indices."""
+    (`Taps.contact_rows`), the rows of transistors that are `butted`
+    (`Transistors.butted`), by their indices, and the guard `rings`, each
+    the indices of its top and bottom tap rows (`declarations.ring`)."""
 
     block: Block
     picture: str
     dummies: tuple[tuple[int, int], ...] = ()
     contact_rows: tuple[tuple[int, int], ...] = ()
     butted: tuple[int, ...] = ()
+    rings: tuple[tuple[int, int], ...] = ()
 
 
 def _declared(rows: _Rows) -> list[CellRow]:
@@ -182,15 +193,17 @@ def _declared(rows: _Rows) -> list[CellRow]:
     dummies = dict(rows.dummies)
     contact_rows = dict(rows.contact_rows)
     turned = 0
-    for k, row in enumerate(found):
-        if isinstance(row, Transistors):
+    for k, declared in enumerate(found):
+        if isinstance(declared, Transistors):
             sd = "up" if turned % 2 == 0 else "down"
             found[k] = dataclasses.replace(
-                row, sd=sd, dummies=dummies.get(k, 0), butted=k in rows.butted
+                declared, sd=sd, dummies=dummies.get(k, 0), butted=k in rows.butted
             )
             turned += 1
         elif k in contact_rows:
-            found[k] = dataclasses.replace(row, contact_rows=contact_rows[k])
+            found[k] = dataclasses.replace(declared, contact_rows=contact_rows[k])
+    for i, (top, bottom) in enumerate(rows.rings):
+        found[top : bottom + 1] = ring(*found[top : bottom + 1], name=f"ring{i}")
     return found
 
 
@@ -230,12 +243,32 @@ def _unfinished(
         for d in rows.block.module.netlist.devices
         if d.WhichOneof("kind") == "mosfet"
     }
-    cells = [r.declaration for r in native.rows if isinstance(r.declaration, CellRow)]
-    problems += techniques.undummied(cell.shapes, native.bbox, cells, mosfets)
-    problems += techniques.unbutted(cell.shapes, native.bbox, cells, mosfets)
-    problems += techniques.unmarked_sharing(
-        tech, cell.shapes, native.bbox, cells, mosfets
-    )
+    rows_only = techniques.without_columns(cell.shapes, native)
+    # Each frame's rows among its own shapes, where frames stand side by
+    # side, as `finish` reads them.
+    stacks = [
+        (
+            [
+                r.declaration
+                for r in native.rows
+                if isinstance(r.declaration, CellRow) and r.frame == placed.name
+            ],
+            [s for s in rows_only if s in set(placed.shapes)],
+            placed.envelope,
+        )
+        for placed in native.frames
+    ] or [
+        (
+            [r.declaration for r in native.rows if isinstance(r.declaration, CellRow)],
+            rows_only,
+            native.bbox,
+        )
+    ]
+    for cells, own, box in stacks:
+        problems += techniques.undummied(own, box, cells, mosfets)
+        problems += techniques.unbutted(own, box, cells, mosfets)
+        problems += techniques.unmarked_sharing(tech, own, box, cells, mosfets)
+    problems += techniques.unringed(cell.shapes, native)
     problems += [
         p.message for p in connectivity.check(cell.shapes, tech) if p.kind == "short"
     ]
@@ -632,7 +665,164 @@ def _butted_runs(t: _Kind) -> _Rows:
     return _Rows(block, f"tap {b}\nMA / MX / MB\ntap {b}", butted=(1,))
 
 
+def _ringed(t: _Kind) -> _Rows:
+    """A guard ring around a row of two fingers, its tap rows above and
+    below it joined by columns of taps at its ends."""
+    b = t.bulk
+    devices = {"M1": (t(1000, fingers=2), "d", "g", b, b)}
+    block = _block(f"ringed_{t.name}", devices)
+    return _Rows(block, f"tap {b}\nM1\ntap {b}", rings=((0, 2),))
+
+
+def _ringed_pair(t: _Kind) -> _Rows:
+    """A guard ring around a mirrored pair of two fingers each, two rows of
+    contacts in its taps, and a row outside it, below its bottom tap."""
+    b = t.bulk
+    devices = {
+        "M1": (t(1000, fingers=2), "d1", "g1", "s", b),
+        "M2": (t(1000, fingers=2), "d2", "g2", "s", b),
+        "M3": (t(2000, fingers=2), "s", "g3", b, b),
+    }
+    block = _block(
+        f"ringed_pair_{t.name}", devices, internal=("s",), pairs=(("M1", "M2"),)
+    )
+    return _Rows(
+        block,
+        f"tap {b}\nM1 | M2\ntap {b}\nM3\ntap {b}",
+        contact_rows=((0, 2), (2, 2)),
+        rings=((0, 2),),
+    )
+
+
+def _ringed_turned(t: _Kind) -> _Rows:
+    """A guard ring around two rows turned the other way from each other,
+    a tap row of its net between them, which its columns' contacts keep
+    their space from."""
+    b = t.bulk
+    devices = {
+        "M1": (t(1000, fingers=2), "d1", "g1", b, b),
+        "M2": (t(2000, fingers=3), "d2", "g2", b, b),
+    }
+    block = _block(f"ringed_turned_{t.name}", devices)
+    return _Rows(block, f"tap {b}\nM1\ntap {b}\nM2\ntap {b}", rings=((0, 4),))
+
+
+def _ringed_arrays(t: _Kind) -> _Rows:
+    """A guard ring of taps of four rows of contacts around a short row and
+    a long one, a tap row of its net between them: on gf180mcuD, whose
+    contacts keep CO.2b's larger space in an array of 4 x 4 or more, its
+    columns' span beside the short row too short for an array and the span
+    beside the long one long enough, both at one width (`mos.tap_column`)."""
+    b = t.bulk
+    devices = {
+        "M1": (t(1000, fingers=2), "d1", "g1", b, b),
+        "M2": (t(8000, fingers=2), "d2", "g2", b, b),
+    }
+    block = _block(f"ringed_arrays_{t.name}", devices)
+    return _Rows(
+        block,
+        f"tap {b}\nM1\ntap {b}\nM2\ntap {b}",
+        contact_rows=((0, 4), (2, 4), (4, 4)),
+        rings=((0, 4),),
+    )
+
+
+def _ringed_spans(t: _Kind) -> _Rows:
+    """A guard ring of taps of four rows of contacts around five rows of
+    fingers 0.5 to 2.5 um wide, a tap row of its net between each two, so
+    that its columns' spans, of as many lengths, meet the tap rows'
+    contacts at as many alignments, some long enough for four contacts
+    along at the contacts' space and not at the array's (GF180MCU's
+    CO.2b)."""
+    b = t.bulk
+    widths = (1000, 2000, 3000, 4000, 5000)
+    devices = {
+        f"M{k}": (t(w, fingers=2), f"d{k}", f"g{k}", b, b)
+        for k, w in enumerate(widths, start=1)
+    }
+    block = _block(f"ringed_spans_{t.name}", devices)
+    picture = f"tap {b}\n" + "".join(f"M{k}\ntap {b}\n" for k in range(1, 6))
+    return _Rows(
+        block,
+        picture.rstrip("\n"),
+        contact_rows=tuple((2 * k, 4) for k in range(6)),
+        rings=((0, 10),),
+    )
+
+
+def _ringed_butted(t: _Kind) -> _Rows:
+    """A guard ring around a butted row, whose taps face its columns."""
+    b = t.bulk
+    devices = {"M1": (t(1000, fingers=2), "d", "g", b, b)}
+    block = _block(f"ringed_butted_{t.name}", devices)
+    return _Rows(block, f"tap {b}\nM1\ntap {b}", butted=(1,), rings=((0, 2),))
+
+
+def _ringed_dummies(t: _Kind) -> _Rows:
+    """A guard ring around a row with a dummy at each end, which faces its
+    columns."""
+    b = t.bulk
+    devices = {"M1": (t(1000, fingers=2), "d", "g", b, b)}
+    block = _block(f"ringed_dummies_{t.name}", devices)
+    return _Rows(block, f"tap {b}\nM1\ntap {b}", dummies=((1, 1),), rings=((0, 2),))
+
+
 # --- Cases of both polarities ----------------------------------------------
+
+
+def _framed(n: _Kind, p: _Kind) -> _Rows:
+    """Rings in frames side by side, a ring of the substrate's taps around
+    an NMOS row in the left frame and one of a well's around a PMOS row in
+    the right, their columns facing across the gap between the frames
+    (`_framed_layout` places them)."""
+    devices = {
+        "MN": (n(1000, fingers=2), "y", "a", "vss", "vss"),
+        "MP": (p(2000, fingers=2), "y", "a", "vdd", "vdd"),
+    }
+    return _Rows(_block("rings_in_frames", devices), "")
+
+
+def _framed_layout(rows: _Rows, pdk: pdk_lib.Pdk) -> tuple[Cell, NativeRows]:
+    """`_framed`'s rows in two frames side by side, each a ring, aligned at
+    their bottoms, nothing routed."""
+    layout = Layout(rows.block, pdk)
+    native = layout.place_frames(
+        frame(
+            "left",
+            *ring(
+                tap("vss", name="lt"),
+                row("MN", name="n", sd="up"),
+                tap("vss", name="lb"),
+                name="nring",
+            ),
+        ),
+        frame(
+            "right",
+            *ring(
+                tap("vdd", name="rt"),
+                row("MP", name="p", sd="up"),
+                tap("vdd", name="rb"),
+                name="pring",
+            ),
+        ),
+        align="bottom",
+    )
+    layout.cell.freeze()
+    return layout.cell, native
+
+
+def _rings_beside(n: _Kind, p: _Kind) -> _Rows:
+    """A guard ring around an NMOS row, a PMOS row in its well above it,
+    beyond its top tap, wider than it, and a ring around the PMOS row."""
+    devices = {
+        "MP": (p(3000, fingers=4), "y", "a", "vdd", "vdd"),
+        "MN": (n(1000, fingers=2), "y", "a", "vss", "vss"),
+    }
+    return _Rows(
+        _block("rings_beside", devices),
+        "tap vdd\nMP\ntap vdd\ntap vss\nMN\ntap vss",
+        rings=((0, 2), (3, 5)),
+    )
 
 
 def _stack(n: _Kind, p: _Kind) -> _Rows:
@@ -987,11 +1177,29 @@ _ONE: dict[str, Callable[[_Kind], _Rows]] = {
     "narrow_array_contact_rows": _narrow_array_contact_rows,
     "butted": _butted,
     "butted_runs": _butted_runs,
+    "ringed": _ringed,
+    "ringed_pair": _ringed_pair,
+    "ringed_turned": _ringed_turned,
+    "ringed_butted": _ringed_butted,
+    "ringed_arrays": _ringed_arrays,
+    "ringed_dummies": _ringed_dummies,
+    "ringed_spans": _ringed_spans,
 }
+# The guard rings' cases of one polarity.
+_RINGS = (
+    "ringed",
+    "ringed_pair",
+    "ringed_turned",
+    "ringed_butted",
+    "ringed_arrays",
+    "ringed_dummies",
+    "ringed_spans",
+)
 _BOTH: dict[str, Callable[[_Kind, _Kind], _Rows]] = {
     "stack": _stack,
     "taps_between": _taps_between,
     "butted_beside": _butted_beside,
+    "rings_beside": _rings_beside,
     "latch": _latch,
     "latch_below_resets": _latch_below_resets,
     "latch_in_a_row": _latch_in_a_row,
@@ -1035,6 +1243,17 @@ def _cases(pdk: pdk_lib.Pdk) -> dict[str, Callable[[], _Case]]:
             cases[f"{name}_{t.name}"] = rows(functools.partial(one, t))
     for name, both in _BOTH.items():
         cases[name] = rows(functools.partial(both, n, p))
+
+    def framed() -> _Case:
+        case = _framed(n, p)
+        cell, native = _framed_layout(case, pdk)
+        problems = _unfinished(case, pdk, cell, native)
+        self_rings = [r.name for r in native.rings]
+        if self_rings != ["nring", "pring"]:
+            problems.append(f"the frames' rings are {self_rings}")
+        return _Case(case.block, cell, problems=tuple(problems))
+
+    cases["rings_in_frames"] = framed
     cases["vias"] = stacked
     cases["chain"] = chained
     cases["stages"] = staged
@@ -1178,6 +1397,13 @@ class RowsCheckTest(unittest.TestCase):
                         lvs.netlists_match and lvs.properties_match,
                         f"{name} fails LVS on {PDK}: {lvs.result}",
                     )
+
+    def test_rings(self) -> None:
+        self._passes(
+            *(f"{case}_{t}" for case in _RINGS for t in ("n", "p")),
+            "rings_beside",
+            "rings_in_frames",
+        )
 
     def test_fingers(self) -> None:
         self._passes("fingers_n", "fingers_p")

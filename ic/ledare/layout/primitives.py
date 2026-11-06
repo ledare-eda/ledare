@@ -19,20 +19,56 @@ def cut_count(tech: Tech, cut: str, length: int) -> int:
     return max(1, (length + c.space_nm) // (c.size_nm + c.space_nm))
 
 
-def cuts(tech: Tech, cut: str, region: Rect, net: str) -> list[Shape]:
+def ring_space(tech: Tech, contact_rows: int) -> int | None:
+    """The space that a guard ring's column of `contact_rows` rows of
+    contacts keeps between its contacts and from its tap rows', both ways:
+    the array's, where the PDK has an array rule (GF180MCU's CO.2b) and the
+    rows are as many as an array counts, as the column's contacts and its
+    tap rows' may form one array as the PDK's deck reads one; else None,
+    the contacts' own space."""
+    c = tech.cut("contact")
+    if c.array_space_nm and contact_rows >= c.array_cuts:
+        return c.array_space_nm
+    return None
+
+
+def cuts(
+    tech: Tech, cut: str, region: Rect, net: str, space: int | None = None
+) -> list[Shape]:
     """The largest array of cuts that fits in `region`, centred in it. At
     least one cut, centred, even if `region` is smaller than a cut. An
     array as long both ways as the cut's `array_cuts` keeps its cuts its
     `array_space_nm` apart, where the PDK has that rule (GF180MCU's V*.2b),
-    which may fit fewer."""
+    which may fit fewer. Given `space`, the cuts keep it both ways, however
+    many fit: a guard ring's column keeps an array's space where its cuts
+    may join its tap rows' in one (`mos.tap_row`'s `array_across`)."""
     c = tech.cut(cut)
-    size, space = c.size_nm, c.space_nm
+    size = c.size_nm
+    if space is not None:
+        columns = max(1, (region.width + space) // (size + space))
+        rows = max(1, (region.height + space) // (size + space))
+        return _grid(cut, region, net, size, space, columns, rows, tech)
+    space = c.space_nm
     columns = cut_count(tech, cut, region.width)
     rows = cut_count(tech, cut, region.height)
     if c.array_space_nm and min(columns, rows) >= c.array_cuts:
         space = c.array_space_nm
         columns = max(1, (region.width + space) // (size + space))
         rows = max(1, (region.height + space) // (size + space))
+    return _grid(cut, region, net, size, space, columns, rows, tech)
+
+
+def _grid(
+    cut: str,
+    region: Rect,
+    net: str,
+    size: int,
+    space: int,
+    columns: int,
+    rows: int,
+    tech: Tech,
+) -> list[Shape]:
+    """`columns` by `rows` cuts `space` apart, centred in `region`."""
     pitch = size + space
     span_x = columns * size + (columns - 1) * space
     span_y = rows * size + (rows - 1) * space

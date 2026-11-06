@@ -6,8 +6,8 @@ guideline), poly (with its guideline) and high-voltage wells' checks, the
 hot carrier and diode bias checks, floating conductors, the report of the
 checks of what sign-off checks, the sign-off table, the tap distance, the
 well bias, the device sizes, the tap contacts, the contact coverage, the
-redundant cuts, the matched cuts, the butted taps, the MOS capacitors'
-gate area and the speed-critical fanout.
+redundant cuts, the matched cuts, the butted taps, the guard rings, the
+MOS capacitors' gate area and the speed-critical fanout.
 
 Its sections are by topic: a change reads the one for it, and any entry
 elsewhere whose title governs it (AGENTS.md, "Before changing Ledare").
@@ -5052,6 +5052,108 @@ declines (each block's constraint and cost are its own, and unchanged
 results of a spec say nothing of latch-up, which no simulation models);
 sky130A held to GF180MCU's rule as an estimate (no figure to estimate, and
 SkyWater's practice is unknown).
+
+## The guard rings
+
+**A guard ring's tap and its metal are each closed around the rows that
+it surrounds, its tap of their region's type: `Layout.finish` reads the
+ring's taps and `m1` on its net from the drawn cell, and holds each of
+its rows of transistors' diffusion within the taps, no gap even at a
+corner's point, and within the metal, each of its taps under its region's
+implant, outside n-wells or in one as its rows are.**
+GF180MCU's DFM.9 ranks a ring of taps best around a device, a guideline
+that its deck doesn't code (drm_16), and its IO.1(a2) asks for a "Non
+broken" guard ring, which a block states (rows.md, "A block states a guard
+ring around rows, ..."). `techniques.unringed` holds the drawn cell to the
+statement, as `unbutted` holds the rows' butted taps: of the taps on the
+ring's net within its bound, whoever drew them, those of its region's
+type, under p+ and outside every n-well for the substrate's and under n+
+in an n-well for a well's, none touching the other implant; then that no
+path from beyond them all reaches a row's diffusion without crossing them,
+a path between two that meet only at a corner's point being one; and the
+same of its `m1` on its net, on its own, as a ring whose metal is broken
+where its tap isn't stays connected around the rest of it, which
+connectivity alone would pass. A tap of another type is counted, and
+leaves the ring open of the right one. The checks that find the rows by
+their bands of diffusion and taps read the cell without the ring's
+columns, which span its rows (`techniques.without_columns`).
+techniques_test's rings, NMOS and PMOS, pass, and fall short with a column
+taken out, stopped short of a tap row, or drawn over with the other
+implant or an n-well, and with a column's metal beside the row taken out
+or cut below the ring's top tap, the cuts under it too, its tap closed.
+That a block rings its rows is its choice: DFM.9 orders layouts and
+avoids only a single tap, which the rows' tap rows, spanning the rows,
+never draw, so no check holds a row without a ring.
+*Rejected:* reading the ring from its declaration alone (a ring that
+routing or a shape drawn by hand broke would pass); paths between cells
+side by side only (they pass a ring whose pieces meet at a corner's
+point, which is no ring of diffusion); holding every device to a ring
+(DFM.9 asks for none, and a ring costs area that no spec rewards, as the
+blocks' measurements in proposals/pdk_rules.md, G6, show).
+
+**A stated guard ring holds as many contacts as fit in each of its sides
+and its metal closed, not its metal's width, and leaves no room beside it
+in the finished cell for another row of contacts: the guard rings' check
+reads the rings that the cell records, a guideline of gf180mcuD's (14.3.4
+items 4 and 5), unchecked on sky130A, and holds no row without a ring.**
+GF180MCU's 14.3.4 item 4, "Maximize the number of contacts and metal width
+in all guard rings", and item 5, "Widen the widths of guard rings if found
+emptier space after the complete block layout", are guidelines without a
+figure, which its deck doesn't code (drm_16).
+ic/ledare/layout/signoff/guard_rings.py, in the sign-off checks' action,
+reads them from the rings that `finish` records in the cell (cell.proto's
+`GuardRing`), as the action reads the cell, not the rows, as the
+redundant cuts' check reads the single cuts that a block states:
+- item 4: each side holds as many contacts as the descriptor's largest
+  array fits in it (`primitives.cuts`), a tap row's within its tap's
+  enclosure, a column's within it across and along it from a contact's
+  space beyond one of the ring's net's tap rows' contacts to a contact's
+  space short of the next's, which the rows' columns fill
+  (`rings.Columns.drawn`); where the PDK keeps a larger space in an array
+  (GF180MCU's CO.2b) and the column's rows are as many as an array counts,
+  at the array's space both ways and from the tap rows' contacts, with
+  which its own may form one array as the deck reads one
+  (`primitives.ring_space`); and the ring's `m1` on its net is closed
+  around its rows, which `finish` holds too ("A guard ring's tap and its
+  metal are each closed ...", above). It doesn't hold the metal's width,
+  item 4's other half: a ring's metal is its tap rows' rails and its
+  columns', whose heights the routing sets and a block states
+  (`rail_width`), so that a ring drawn as the rows draw it could widen its
+  metal into the room beside its rails wherever that is, and a check of
+  that room would find every ring; the index answers the width as not
+  checked (14.3.4 item 4's row, "Has in part");
+- item 5: no side has room beside it, outwards or inwards, for another row
+  of contacts: a strip a contact and its space wide along it, within the
+  cell's extent, whose tap would keep the PDK's spaces from the cell's
+  other shapes, its implant's reach from any diffusion, an n-well's space,
+  or, of a well's ring, its n-well's enclosure, and whose `m1` its space
+  from other nets'. A ring that a lowering spread from its rows, or that
+  a cell's edge doesn't bound, falls short; the block widens it
+  (`contact_rows`) or declines it.
+An item is the ring and what falls short, "pair_ring: left contacts",
+"pair_ring: metal", "pair_ring: top room", declined in
+`guideline_declines` with the block's reason. A side's contacts' finding
+has its contacts as its value and those that fit as its least
+(`at_least`); the metal's and a room's, whose rules state no figure,
+value, limit and ratio 0, their context saying what. That a block rings
+its rows is its choice, so the check holds only the rings that it states:
+DFM.9 ranks a ring best of a device's taps and avoids only a single tap,
+which the rows' tap rows, spanning the rows, never draw, and a row without
+a ring is no finding, G6's reading of it, which the user kept
+(2026-11-06).
+sky130A answers it unchecked: SkyWater's rules name guard rings only for
+its BJTs, which the descriptor doesn't have, and its latch-up rules are
+under NDA. guard_rings_test's rings, as the rows draw them on both PDKs,
+fall short of nothing, and fall short with a column's contact taken out,
+a piece of its metal taken out, and a gap within a ring 2 um wide.
+*Rejected:* holding every device to a ring (every block would decline it,
+as G3's butted taps, for a ring that no spec rewards); widening a ring
+where the check finds room, by the lowering (a ring's rows of contacts
+are the block's statement, which a search explores, and the room is known
+only once the routing is drawn); the metal at the tap's width (the
+rails' heights are the routing's, as a block states them, and a wider
+rail moves the picture's landings); reading the rings from the rows in
+the sign-off action (it reads the cell and the circuit alone).
 
 ## The MOS capacitors' gate area
 

@@ -410,7 +410,80 @@ def _taps(
         _bodies(rows, bulks, wells, breaks)
         or _reach(rows, bulks, wells, breaks)
         or _butted(rows, kinds, breaks)
+        or _rings(rows, bulks, breaks)
     )
+
+
+def _rings(
+    rows: Sequence[CellRow], bulks: Sequence[str], breaks: Collection[int]
+) -> list[Problem]:
+    """The problems of the rows' guard rings (`declarations.ring`): each
+    ring's two taps, its top and its bottom, and between them, with no
+    passive row (`breaks`), the rows that it surrounds, each on its net, in
+    no other ring. So a ring of substrate taps surrounds NMOS rows and one
+    of well taps PMOS rows, as their bulk is the net of the one or the
+    other's, never both (`_taps`)."""
+    problems: list[Problem] = []
+    at: dict[str, list[int]] = defaultdict(list)
+    for k, row in enumerate(rows):
+        if isinstance(row, Taps) and row.ring:
+            at[row.ring].append(k)
+    held: dict[int, str] = {}
+    for name, taps in at.items():
+        if len(taps) != 2:
+            problems.append(
+                Problem(
+                    f"rows[{taps[0]}]",
+                    f"ring {name!r} has {_count(len(taps), 'tap row')}",
+                    "a ring has two, its top and its bottom: state it with "
+                    "ring(...), which states both",
+                )
+            )
+            continue
+        top, bottom = taps
+        for k in range(top + 1, bottom + 1):
+            if k in breaks:
+                problems.append(
+                    Problem(
+                        f"rows[{k}]",
+                        f"a passive row stands in ring {name!r}",
+                        "a ring surrounds rows of transistors and taps: put the "
+                        "passive row outside it",
+                    )
+                )
+                break
+        for k in range(top + 1, bottom):
+            if k in held:
+                problems.append(
+                    Problem(
+                        f"rows[{k}]",
+                        f"the row is in rings {held[k]!r} and {name!r}",
+                        "rings stand apart: end one before the other begins",
+                    )
+                )
+            held[k] = name
+            row = rows[k]
+            if bulks[k] != bulks[top]:
+                what = "taps are" if isinstance(row, Taps) else "bulk is"
+                problems.append(
+                    Problem(
+                        f"rows[{k}]",
+                        f"the row is in ring {name!r} on {bulks[top]}, but its "
+                        f"{what} {bulks[k]}",
+                        "a ring surrounds rows on its net, of the transistors "
+                        "whose bulk it is and their taps: put the row outside it",
+                    )
+                )
+        for k in (top, bottom):
+            if k in held:
+                problems.append(
+                    Problem(
+                        f"rows[{k}]",
+                        f"ring {name!r}'s tap is in ring {held[k]!r}",
+                        "rings stand apart: end one before the other begins",
+                    )
+                )
+    return problems
 
 
 def _butted(

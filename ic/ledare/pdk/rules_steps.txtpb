@@ -49,7 +49,11 @@ steps {
   id: "G6"
   work: "Guard rings: a block's statement of the devices that a ring surrounds, a primitive of the rows that draws rings of taps around them, and a check of them"
   owner: "ic/ledare"
-  check_built: false
+  check_built: true
+  built_parts {
+    work: "guard rings: the rows' primitive, a block's statement `ring(...)`, `Layout.finish`'s check that a ring is closed, and `guard_rings` for 14.3.4 items 4 and 5"
+    mr: "!427"
+  }
 }
 steps {
   id: "G7"

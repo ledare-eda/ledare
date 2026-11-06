@@ -35,6 +35,7 @@ __all__ = [
     "Transistors",
     "located",
     "parse_row",
+    "ring",
     "row",
     "tap",
     "tap_item",
@@ -164,12 +165,15 @@ class Taps(_Statement):
     placement keeps the via enclosures and the grid that the rail needs.
     `contact_rows` is how many rows of contacts the tap holds along it, 1
     by default, the tap as tall as holds them (`mos.tap_row`); `repr`
-    gives it only where it isn't 1."""
+    gives it only where it isn't 1. `ring` names the guard ring of which
+    the tap is the top or the bottom (`ring`), "" for none, which `repr`
+    leaves out."""
 
     net: str
     name: str = field(default="", kw_only=True)
     rail_width: int | None = field(default=None, kw_only=True)
     contact_rows: int = field(default=1, kw_only=True)
+    ring: str = field(default="", kw_only=True)
 
     def __post_init__(self) -> None:
         super().__post_init__()
@@ -197,6 +201,7 @@ class Taps(_Statement):
             name=self.name or None,
             rail_width=self.rail_width,
             contact_rows=None if self.contact_rows == 1 else self.contact_rows,
+            ring=self.ring or None,
         )
 
 
@@ -336,6 +341,60 @@ def row(
         name=name,
         marks=marks,
         source=source,
+    )
+
+
+def ring(*rows: CellRow, name: str) -> tuple[CellRow, ...]:
+    """A guard ring around rows: `rows`, from the ring's top tap to its
+    bottom tap, both `tap(...)` on one net, the rows between them the rows
+    that the ring surrounds, which a block puts among its own with `*`:
+    *ring(tap("vss", name="top"), row("M1 | M2", sd="up", name="pair"),
+    tap("vss", name="bottom"), name="guard"). The two taps are stated as
+    the ring's (`Taps.ring`), and placement joins their ends with columns
+    of taps, so that the ring's tap is closed around the rows between them
+    (`native.place`), which must be the ring's net's: transistors whose
+    bulk it is, or its taps. Rows that aren't so are a DeclarationError,
+    after this call's line; what the rows place checks (`checking`)."""
+    source = _caller()
+    call = _call("ring", *rows, name=name)
+    if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_]+", name):
+        raise _failed(
+            source,
+            call,
+            f"name is {_code(name)}; a ring's name is letters, digits or '_'",
+        )
+    if len(rows) < 3 or not all(isinstance(r, (Taps, Transistors)) for r in rows):
+        raise _failed(
+            source,
+            call,
+            "a ring is its top tap, the rows that it surrounds and its bottom "
+            "tap: tap(...), one row(...) or more, tap(...)",
+        )
+    top, bottom = rows[0], rows[-1]
+    if not isinstance(top, Taps) or not isinstance(bottom, Taps):
+        raise _failed(
+            source,
+            call,
+            "a ring's first and last rows are its taps, tap(...), at its top "
+            "and its bottom",
+        )
+    if top.net != bottom.net:
+        raise _failed(
+            source,
+            call,
+            f"its top tap is on {top.net} and its bottom tap on {bottom.net}; "
+            "a ring's taps are on one net",
+        )
+    if top.ring or bottom.ring:
+        raise _failed(
+            source, call, "its taps are another ring's already; rings don't share taps"
+        )
+    if not any(isinstance(r, Transistors) for r in rows[1:-1]):
+        raise _failed(source, call, "a ring surrounds one row of transistors or more")
+    return (
+        replace(top, ring=name),
+        *rows[1:-1],
+        replace(bottom, ring=name),
     )
 
 

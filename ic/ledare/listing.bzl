@@ -295,6 +295,29 @@ def _undeclinable(_item):
     """
     return "is a diode that its rule, the PDK's antenna diode's reverse bias, has forward-biased, which no block accepts: keep it reverse-biased, or give Ledare's estimate of the junction's forward bias a figure of the block's own in estimate_overrides, with why"
 
+# What the guard rings' check finds short of a ring's side, as its items
+# name them after the ring and the side: GF180MCU's 14.3.4 items 4 and 5.
+_RING_SIDES = ("top", "bottom", "left", "right")
+_RING_FINDINGS = ("contacts", "room")
+
+def _ring_item(item):
+    """What is wrong with `item` as the guard rings' check's shortfall, or None.
+
+    An item is a ring, by its name, and what of it falls short: its metal,
+    "pair_ring: metal", or a side's contacts or room, "pair_ring: left
+    contacts", "pair_ring: top room".
+    """
+    ring, separator, what = item.partition(": ")
+    wrong = "isn't a ring and what falls short, as the check names them, \"pair_ring: metal\", \"pair_ring: left contacts\" or \"pair_ring: top room\""
+    if not separator or not ring or " " in ring or ":" in ring:
+        return wrong
+    if what == "metal":
+        return None
+    side, space, finding = what.partition(" ")
+    if not space or side not in _RING_SIDES or finding not in _RING_FINDINGS:
+        return wrong
+    return None
+
 # The hot carrier check's findings of a device, as its items name them
 # after it: GF180MCU's 14.1.4.1 a's and e's.
 _HOT_CARRIER_FINDINGS = ("V_DS", "bidirectional")
@@ -501,6 +524,24 @@ CHECKS = {
         item = _net_and_layer,
         layout = True,
         opt_out = True,
+        deck = False,
+        spec = False,
+        unfinished = False,
+    ),
+    # A guard ring that the block states whose side holds fewer contacts
+    # than fit, whose metal isn't closed, or beside whose side the finished
+    # cell leaves room for another row of contacts, a hazard of the
+    # catalogue that Ledare's check answers by the PDK's rules, which state
+    # no figure (ic/ledare/layout/signoff/guard_rings.py, GF180MCU's 14.3.4
+    # items 4 and 5): an item is a ring and what of it falls short,
+    # "pair_ring: left contacts". A cell without a ring has nothing to hold,
+    # which no opt-out needs to say. A guideline, so a listed shortfall is a
+    # trade-off.
+    "guard_rings": struct(
+        figure = False,
+        item = _ring_item,
+        layout = True,
+        opt_out = False,
         deck = False,
         spec = False,
         unfinished = False,
@@ -775,7 +816,7 @@ CHECKS = {
 # estimate files are the authority; the PDK conformance test checks this
 # small BUILD-time map against their flags. Matching has both kinds of item.
 GUIDELINE_CHECKS = {
-    "gf180mcuD": ["well_bias", "tap_contacts", "contact_coverage", "redundant_cuts", "matched_cuts", "mos_capacitor_area", "speed_critical_fanout", "hot_carriers", "butted_taps"],
+    "gf180mcuD": ["well_bias", "tap_contacts", "contact_coverage", "redundant_cuts", "matched_cuts", "mos_capacitor_area", "speed_critical_fanout", "hot_carriers", "butted_taps", "guard_rings"],
     "sky130A": ["well_bias", "tap_contacts", "preferred_resistor_currents", "contact_coverage", "redundant_cuts", "mos_capacitor_area", "speed_critical_fanout", "hot_carriers"],
 }
 

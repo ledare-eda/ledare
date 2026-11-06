@@ -76,6 +76,7 @@ from ic.ledare.layout.layout import (
     Layout,
     NativeRows,
     layout,
+    ring,
     row,
     tap,
 )
@@ -178,26 +179,43 @@ TECHNIQUES = (
 # (README.md, "ota_low_offset", "Layout").
 _OUTER_CONTACT_ROWS = {"sky130A": 2}
 
+# Whether a guard ring surrounds each quad, by PDK, as the layout wanted
+# (README.md, "ota_low_offset"): on sky130A, the cell 1.8 % larger, every
+# check and the spec after layout passing; not on gf180mcuD, where the
+# rings, the cell 6.9 % larger, put the picture's vdd landings at the
+# load's ends on the rings' corners, single cuts there, and left the load's
+# diode and the bias a via short of its matched enclosure, which the
+# picture would need redrawn for (G6 of proposals/pdk_rules.md).
+_RINGED = {"sky130A": True}
+
 
 def place_ota_low_offset(layout: Layout, gaps: Sequence[Gap] = ()) -> NativeRows:
     """Place the rows that ROUTING routes, `gaps` apart: normally none
     given, which means `auto`, as near as the rules let them until the
     lowering places them again where the routing needs room."""
     outer = _OUTER_CONTACT_ROWS.get(layout.pdk.name, 1)
-    return layout.place_rows(
+    load = (
         tap("vdd", name="vdd", contact_rows=outer),
         row("M3 M4 | M3 M4", name="load1", sd="up"),
         tap("vdd", name="vdd_load"),
         row("M4 M3 | M4 M3", name="load2", sd="down"),
         tap("vdd", name="vdd2", contact_rows=outer),
+    )
+    pair = (
         tap("vss", name="vss2", contact_rows=outer),
         row("M1 M2 | M1 M2", name="pair1", sd="down"),
         tap("vss", name="vss_pair"),
         row("M2 M1 | M2 M1", name="pair2", sd="down"),
         row("M5 M6 | M6 M5", name="bias", sd="down"),
         tap("vss", name="vss", contact_rows=outer),
-        gaps=gaps,
     )
+    if _RINGED.get(layout.pdk.name, False):
+        # The well's taps around the load's quad and the substrate's around
+        # the pair's, with the bias below it, the outer tap rows joined at
+        # their ends.
+        load = ring(*load, name="load_ring")
+        pair = ring(*pair, name="pair_ring")
+    return layout.place_rows(*load, *pair, gaps=gaps)
 
 
 def routing() -> Picture:

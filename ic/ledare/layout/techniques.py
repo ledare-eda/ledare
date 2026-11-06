@@ -34,9 +34,15 @@ from dataclasses import dataclass
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import fingers, mos, primitives
 from ic.ledare.layout.cell import Pin, Shape
-from ic.ledare.layout.geometry import Rect, union_area
+from ic.ledare.layout.geometry import Rect, encloses, union_area
 from ic.ledare.layout.rows.declarations import CellRow, Transistors
-from ic.ledare.layout.rows.native import Capacitors, Native, Resistors, own_nets
+from ic.ledare.layout.rows.native import (
+    Capacitors,
+    Native,
+    NativeRows,
+    Resistors,
+    own_nets,
+)
 from ic.ledare.layout.tech import Tech, TechError
 
 # The rows' active layers, whose bands are the rows.
@@ -1882,6 +1888,85 @@ def _end_finger(
         f"on {device.g} and diffusion of {' and '.join(terminals)} beside it: the "
         f"row has other than {dummies} at that end"
     )
+
+
+def without_columns(shapes: Iterable[Shape], native: NativeRows) -> list[Shape]:
+    """`shapes` but for `native`'s guard rings' columns, which span the rows
+    that they surround, so that the checks that find the rows by their
+    bands of diffusion and taps (`bands`) find them; `unringed` reads
+    the columns."""
+    columns = {(s.layer, s.rect) for r in native.rings for s in r.shapes}
+    return [s for s in shapes if (s.layer, s.rect) not in columns]
+
+
+def unringed(shapes: Collection[Shape], native: NativeRows) -> list[str]:
+    """How the guard rings of `native` (`NativeRows.rings`) differ, in the
+    cell's `shapes`, from what their statements state (`declarations.ring`):
+    each ring's tap on its net is closed around the diffusion of every row
+    of transistors that it surrounds, no gap in it even at a corner; is of
+    their region's type, a substrate's p+ tap outside n-wells around NMOS
+    rows, a well's n+ tap in their n-well around PMOS rows; and its metal,
+    `m1` on its net, is closed around them too, on its own, as a ring whose
+    metal is broken where its tap isn't may still be connected around the
+    rest of it. Read from the drawn tap and metal, so that a ring that
+    something broke, or drew over with the other implant or a well, falls
+    short."""
+    if not native.rings:
+        return []
+    by_name = {r.declaration.name: r for r in native.rows}
+    problems: list[str] = []
+    for ring in native.rings:
+        bound = Rect.bounding([*ring.columns, *(by_name[n].active for n in ring.taps)])
+        taps = [
+            s.rect
+            for s in shapes
+            if s.layer == "tap" and s.net == ring.net and s.rect.overlaps(bound)
+        ]
+        implant, other = (
+            ("pplus", "nplus") if ring.kind == "ptap" else ("nplus", "pplus")
+        )
+        wells = [s.rect for s in shapes if s.layer == "nwell"]
+        metal = [
+            s.rect
+            for s in shapes
+            if s.layer == "m1" and s.net == ring.net and s.rect.overlaps(bound)
+        ]
+        right = [
+            t
+            for t in taps
+            if _covered(t, [s.rect for s in shapes if s.layer == implant])
+            and not any(t.overlaps(s.rect) for s in shapes if s.layer == other)
+            and (
+                _covered(t, wells)
+                if ring.kind == "ntap"
+                else not any(t.overlaps(w) for w in wells)
+            )
+        ]
+        wrong = len(taps) - len(right)
+        if wrong:
+            region = (
+                "a well's n+ tap in their n-well"
+                if ring.kind == "ntap"
+                else "a substrate's p+ tap outside n-wells"
+            )
+            problems.append(
+                f"guard ring {ring.name!r} on {ring.net}: {wrong} of its "
+                f"{len(taps)} taps aren't {region}, the type of its rows' region"
+            )
+        for name in ring.rows:
+            row = by_name[name]
+            if not isinstance(row.declaration, Transistors):
+                continue
+            for what, found in (("tap", right), ("m1", metal)):
+                if not encloses(found, row.active):
+                    problems.append(
+                        f"guard ring {ring.name!r} on {ring.net}: its {what} "
+                        f"isn't closed around row {name!r}, whose diffusion "
+                        f"from ({_um(row.active.x0)}, {_um(row.active.y0)}) to "
+                        f"({_um(row.active.x1)}, {_um(row.active.y1)}) um "
+                        "reaches outside it"
+                    )
+    return problems
 
 
 def _inside(rect: Rect, extent: Rect) -> bool:
