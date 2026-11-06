@@ -865,11 +865,11 @@ bugs {
   }
   rule: "device extraction (no rule)"
   rule_text: "Extract a junction diode with its area and perimeter (device ndiode diode_nd2ps_03v3 ... a=area p=pj)."
-  finding: "Magic 8.3.685's ext2spice, with `ext2spice scale off`, writes a device's perimeter parameter that the technology gives no factor as 1e-12 times its length in microns, where a length takes 1e-6, so a diode of 1 by 1 um is written `area=1p pj=4p`: its perimeter 1e6 times too small, 4e-12 m. With the scale on, as for LVS, it is written right (`pj=4u`). A perimeter with a factor in the device line, as sky130A's `p=perim*1E6`, takes another branch, which is right. So a simulation of gf180mcuD's extracted diodes loses their sidewall junctions. Reproduced on diode_nd2ps_03v3 of 1 by 1 um, extracted with and without the scale."
-  code_location: "Magic 8.3.685, ext2spice/ext2spice.c, spcWriteParams, case 'p': esSIvalue(..., 1.0E-12 * (parmval + plist->parm_offset) * scale * esScale); gf180mcuD.tech, lines 4174 and 4175, the diodes' `p=pj` without a factor"
+  finding: "Magic 8.3.685's ext2spice, writing a flat netlist with `ext2spice scale off`, writes a device's perimeter parameter that the technology gives no factor as 1e-12 times its length in microns, where a length takes 1e-6, so a diode of 1 by 1 um is written `area=1p pj=4p`: its perimeter 1e6 times too small, 4e-12 m. Hierarchical output, which `ext2spice lvs` selects, with the scale off, goes through ext2hier.c's spcHierWriteParams, which takes 1e-6 and writes `pj=4u`, and with the scale on both writers write the perimeter in Magic's units under `.option scale`. A perimeter with a factor in the device line, as sky130A's `p=perim*1E6`, takes another branch, which is right. So a simulation of gf180mcuD's extracted diodes loses their sidewall junctions. Reproduced on diode_nd2ps_03v3 of 1 by 1 um, extracted flat and hierarchical, with and without the scale."
+  code_location: "Magic 8.3.685, ext2spice/ext2spice.c, spcWriteParams (the flat writer), case 'p': esSIvalue(..., 1.0E-12 * (parmval + plist->parm_offset) * scale * esScale); gf180mcuD.tech, lines 4174 to 4179, the diodes' `p=pj` without a factor"
   confidence: reproduced
   status: not_reported
-  workaround: "A reader of the unscaled netlist multiplies by 1e6 a diode's perimeter that the technology gives no factor, where it is implausibly small for the diode's area, below half the perimeter of a square of that area, so that a corrected Magic is not corrected again."
+  workaround: "tools/magic/ext2spice_diode_perimeter.patch"
 }
 bugs {
   id: "gf180-nd2ps-pcell-without-lvpwell"

@@ -221,6 +221,28 @@ both on the dummy switch cases, as drawn, mirrored, turned and both, and
 on a U of diffusion and a bent gate. Upstream Magic's master branch has
 the old code in both places (2026-11-04).
 
+[`ext2spice_diode_perimeter.patch`](ext2spice_diode_perimeter.patch)
+makes `ext2spice`'s flat writer, with `ext2spice scale off`, write a
+device's perimeter that the tech file gives no factor in metres.
+`spcWriteParams` wrote it at 1e-12 of its length in microns, the area's
+factor, where a length takes 1e-6, so a GF180MCU diode of 1 by 1 µm,
+whose device line gives `p=pj`, had `pj=4p`: its sidewall junction 1e6
+times too short. The hierarchical writer, `spcHierWriteParams` in
+`ext2hier.c`, which `ext2spice lvs` selects, takes 1e-6 and was right;
+with the scale on, both write the perimeter in Magic's units under
+`.option scale`; and SKY130's diodes, whose perimeters have a factor,
+take another branch. With the patch, the flat writer takes 1e-6 too, as
+it does for lengths and widths. See "A diode that Magic extracts is
+taken at the area and perimeter ..." in
+[decisions/verification.md][verification]; the DRC package records it
+as the upstream finding gf180-magic-ext2spice-diode-perimeter.
+`//ic/ledare/layout:passives_check_test_*` checks each diode class's
+area and perimeter, flat and hierarchical, with the scale and without
+it. Upstream Magic 8.3.690 and its master branch have the old code
+(2026-11-06).
+
+[verification]: ../../ic/ledare/docs/decisions/verification.md
+
 ## Runtime files
 
 Magic finds its Tcl scripts in `$CAD_ROOT/magic/tcl` and its runtime files in

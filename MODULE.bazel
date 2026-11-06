@@ -231,6 +231,7 @@ http_archive(
         "//tools/magic:ext2spice_small_values.patch",
         "//tools/magic:extresist_tied_terminals.patch",
         "//tools/magic:extract_tied_terminal_areas.patch",
+        "//tools/magic:ext2spice_diode_perimeter.patch",
     ],
     sha256 = "9c25516265babfee641cea785e79e1c0083aabd57b06d511c0d07e2de76f1112",
     strip_prefix = "magic-8.3.685",

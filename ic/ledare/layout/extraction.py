@@ -383,7 +383,7 @@ puts "{eda.MARK} SCALE [cif scale out]"
     named_ext = named / f"{cell}.ext"
     if not named_ext.exists():
         raise eda.ToolError(f"magic did not extract {gds}; see {named / 'magic.log'}")
-    spice = eda.in_netlist_units(netlist.read_text(), pdk, unscaled=True)
+    spice = eda.in_netlist_units(netlist.read_text(), pdk)
     problem = ""
     try:
         spice = _named_nets(

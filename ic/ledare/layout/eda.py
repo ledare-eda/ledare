@@ -7,7 +7,6 @@ names, so that LVS's program (lvs.py) carries none of them."""
 from __future__ import annotations
 
 import hashlib
-import math
 import os
 import re
 import subprocess
@@ -149,27 +148,16 @@ ext2spice -o {tcl_string(str(netlist))}
     return cell, netlist
 
 
-def in_netlist_units(spice: str, pdk: Pdk, unscaled: bool = False) -> str:
+def in_netlist_units(spice: str, pdk: Pdk) -> str:
     """`spice`, a netlist that Magic extracted, with each diode's area and
     perimeter divided by what Magic multiplies them by beyond the netlists'
     units (`DiodeSpice.extracted_area_factor` and
     `extracted_perimeter_factor` in pdk.proto), as the schematic's
-    netlists write them and ngspice takes them. Of a netlist that Magic
-    wrote `unscaled` (`ext2spice scale off`, as the extraction with
-    parasitics writes it), a perimeter that the tech file gives no factor
-    is multiplied by 1e6 too, as Magic writes it at 1e-12 of its length
-    in metres rather than 1e-6 (ext2spice.c, spcWriteParams, its case 'p':
-    GF180MCU's diodes' "pj=4p" for 4 um; the DRC package's upstream
-    finding gf180-magic-ext2spice-diode-perimeter), where it is below half
-    the perimeter of a square of the diode's area, the least of any
-    rectangle's, as no drawn diode's is: so a Magic that writes it right is
-    taken as it writes it."""
+    netlists write them and ngspice takes them."""
     classes = {
         c.cell.lower(): c.spice
         for c in pdk.descriptor.diode_classes
-        if c.spice.extracted_area_factor > 1
-        or c.spice.extracted_perimeter_factor > 1
-        or unscaled
+        if c.spice.extracted_area_factor > 1 or c.spice.extracted_perimeter_factor > 1
     }
     if not classes:
         return spice
@@ -178,12 +166,12 @@ def in_netlist_units(spice: str, pdk: Pdk, unscaled: bool = False) -> str:
         words = line.split()
         cell = next((w for w in reversed(words) if "=" not in w), "").lower()
         if words and words[0][0].upper() in "XD" and cell in classes:
-            line = _diode_line(line, classes[cell], unscaled)
+            line = _diode_line(line, classes[cell])
         lines.append(line)
     return "".join(lines)
 
 
-def _diode_line(line: str, spice: pdk_pb2.DiodeSpice, unscaled: bool) -> str:
+def _diode_line(line: str, spice: pdk_pb2.DiodeSpice) -> str:
     """A diode's `line` of an extracted netlist, with its area and its
     perimeter in the netlists' units (`in_netlist_units`), each written as
     a number, the others as they are."""
@@ -196,12 +184,6 @@ def _diode_line(line: str, spice: pdk_pb2.DiodeSpice, unscaled: bool) -> str:
         return line
     area /= spice.extracted_area_factor
     perimeter /= spice.extracted_perimeter_factor
-    if (
-        unscaled
-        and spice.extracted_perimeter_factor == 1
-        and perimeter < 2 * math.sqrt(area)
-    ):
-        perimeter *= 1e6
     found = {spice.area.lower(): area, spice.perimeter.lower(): perimeter}
 
     def written(match: re.Match[str]) -> str:
