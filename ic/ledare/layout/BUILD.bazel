@@ -21,6 +21,7 @@ py_library(
         ":cells",
         ":fill_exclusion",
         ":fingers",
+        ":intervening_rows",
         ":latchup",
         ":pinning",
         ":relaxed_rules",
@@ -1387,6 +1388,40 @@ py_library(
         ":cells",
         ":passive_shapes",
         "//ic/ledare/pdk:pdk_py_pb2",
+    ],
+)
+
+# The substrate tie that a PDK asks for between a large fill-excluding
+# marker and a channel near it, as the DRC package's deck reads it.
+py_library(
+    name = "intervening_rows",
+    srcs = ["intervening_rows.py"],
+    deps = [
+        ":cells",
+        "//ic/ledare/pdk:pdk_py_pb2",
+    ],
+)
+
+# Its reading on shapes made up for it, against gf180mcuD's figures, and
+# `Layout.finish`, which holds rows of its own to it. Medium: each finish
+# of a cell with an 85 um MIM takes about 16 s, G13's relaxed enclosures
+# (`Layout._relax`) 15 s of it over the plate's 37491 cut candidates, and
+# the test finishes a dozen cells with MIMs of 77 to 85 um: 109.8 s
+# (2026-11-06).
+py_test(
+    name = "intervening_rows_test",
+    size = "medium",
+    srcs = ["intervening_rows_test.py"],
+    deps = [
+        ":cells",
+        ":intervening_rows",
+        ":layout",
+        "//ic/ledare:units",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:pdk_py_pb2",
+        "//ic/ledare/pdk:sky130A_descriptor",
+        "//ic/ledare/schematic",
     ],
 )
 

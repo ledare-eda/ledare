@@ -246,13 +246,17 @@ steps {
 }
 steps {
   id: "G26"
-  work: "The package's nearest-side checks for DCF.8b and DCF.11b landed in !360. D7 checks channels within the DCF.1a 20 um fill gap and row coverage that permits DCF.2a's 3 um dummy-COMP pitch. The rows' drawing of a missing row remains Ledare technique work."
+  work: "The package's nearest-side checks for DCF.8b and DCF.11b landed in !360. D7 checks channels within the DCF.1a 20 um fill gap and row coverage that permits DCF.2a's 3 um dummy-COMP pitch. The rows' drawing of a missing row is Ledare technique work."
   owner: "ic/ledare"
   check_built: true
   built_parts { work: "DCF.8b and DCF.11b nearest-side checks" mr: "!360" }
   built_parts {
     work: "DCF.8b and DCF.11b farther channels and row continuity"
     mr: "!385"
+  }
+  built_parts {
+    work: "The technique: a tap row of the substrate's net between a large RES_MK or NDMY marker and a channel near it, which a block states, and `Layout.finish` holding every channel to it as the package's deck reads DCF.8b and DCF.11b"
+    mr: "!431"
   }
 }
 steps {

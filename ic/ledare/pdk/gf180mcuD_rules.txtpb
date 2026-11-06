@@ -1827,8 +1827,8 @@ rules {
   parts {
     intent { answer: "All" }
     technique {
-      answer: "G26: a row of COMP or a tie where a mark exceeds 80 µm both ways; the resistors draw RES_MK over their bodies and the MIMs NDMY (gf180mcuD.txtpb, passives.py)"
-      later_steps: "G26"
+      answer: "Has: a tap row of the substrate\'s net between the marker and the channel, which a block states, `tap(\"vss\")`, and `Layout.finish` holds every channel within DCF.1a\'s 20 µm of a marker larger than 80 µm both ways to, as the package reads the rule, naming the tap row to state where none crosses between them; the resistors draw RES_MK over their bodies and the MIMs NDMY (G26; intervening_rows.py, gf180mcuD.txtpb)"
+      refs { file: "ic/ledare/layout/intervening_rows.py" }
     }
     check {
       answer: "Has: the package checks every marker/channel pair and requires one continuous dummy COMP or contacted tie row across the channel."
@@ -1845,8 +1845,8 @@ rules {
   parts {
     intent { answer: "All" }
     technique {
-      answer: "G26: a row of COMP or a tie where a mark exceeds 80 µm both ways; the resistors draw RES_MK over their bodies and the MIMs NDMY (gf180mcuD.txtpb, passives.py)"
-      later_steps: "G26"
+      answer: "Has: a tap row of the substrate\'s net between the marker and the channel, which a block states, `tap(\"vss\")`, and `Layout.finish` holds every channel within DCF.1a\'s 20 µm of a marker larger than 80 µm both ways to, as the package reads the rule, naming the tap row to state where none crosses between them; the resistors draw RES_MK over their bodies and the MIMs NDMY (G26; intervening_rows.py, gf180mcuD.txtpb)"
+      refs { file: "ic/ledare/layout/intervening_rows.py" }
     }
     check {
       answer: "Has: the package checks every marker/channel pair and requires one continuous dummy COMP or contacted tie row across the channel."

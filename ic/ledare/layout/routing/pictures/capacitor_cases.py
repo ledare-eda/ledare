@@ -14,6 +14,13 @@ terminals' labels (pictures.md, "Passive terminals"):
   with its tap, from the drains, out, to the input's gate, inp. Out's
   column joins both drains' tracks and the capacitor's terminal a beside
   the rows; inp's column joins its terminal b to the gate's track.
+- GUARDED: an NMOS input below a capacitor 85 um square, from out to its
+  gate, inp, whose fill exclusion over its bottom plate is larger than
+  80 um both ways, so that on GF180MCU a substrate tie must stand between
+  it and each channel within 20 um of it (DCF.11b;
+  ic/ledare/layout/intervening_rows.py): the input's tap row, between
+  them, its sources strapped up to it, which `UNGUARDED_ROWS` puts below
+  the input instead.
 
 A capacitor's terminals are on the metal above its bottom plate, m5 on
 GF180MCU and m4 on SKY130, so each case has a picture per PDK, which draw
@@ -27,20 +34,22 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
-from ic.ledare import units
+from ic.ledare import units, units_pb2
 from ic.ledare.layout.layout import (
     Layout,
     NativeRows,
     capacitors,
+    layout,
     resistors,
     row,
     tap,
 )
-from ic.ledare.layout.routing.pictures import Picture, parse
+from ic.ledare.layout.routing.pictures import Picture, draw, expand, parse
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.schematic import (
     Block,
     Netlist,
+    generator,
     ground,
     inout,
     inp,
@@ -80,6 +89,35 @@ def among(pdk: pdk_lib.Pdk) -> Block:
     )
 
 
+@generator(
+    parameters=units_pb2.Length,
+    ports=[inp("inp"), out("out"), ground("vss")],
+)
+def guarded_input(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+    """An NMOS input of two fingers, 2 um wide, from out to vss, and a MIM
+    capacitor `p` square from out to its gate, inp."""
+    core = pdk.device_class("core")
+    device = core.nmos(w=units.um(2), l=core.min_length_nm, fingers=2)
+    cap = pdk.capacitor_class("mim").capacitor(w=p, l=p)
+    netlist.add("MN", device, d="out", g="inp", s="vss", b="vss")
+    netlist.add("CC", cap, a="out", b="inp")
+
+
+@layout(schematic=guarded_input)
+def guarded_input_layout(p: units_pb2.Length, drawing: Layout) -> None:
+    """GUARDED's rows, routed by its picture on GF180MCU, so that a parent
+    can place it."""
+    del p
+    native = drawing.place_rows(*GUARDED_ROWS)
+    picture = parse(GUARDED_GF180MCUD)
+    draw(drawing, expand(picture, native, name="guarded"), native)
+
+
+def guarded(pdk: pdk_lib.Pdk) -> Block:
+    """`guarded_input`, its capacitor 85 um square."""
+    return guarded_input(units.um(85), pdk)
+
+
 def _over_rows(layout: Layout) -> NativeRows:
     return layout.place_rows(
         capacitors("CC", name="cc", contacts="left"),
@@ -95,6 +133,24 @@ def _among_rows(layout: Layout) -> NativeRows:
         row("MN", name="nmos", sd="down"),
         tap("vss", name="ground"),
     )
+
+
+def _guarded_rows(layout: Layout) -> NativeRows:
+    return layout.place_rows(*GUARDED_ROWS)
+
+
+# The rows of GUARDED, and UNGUARDED_ROWS, whose tap row stands below the
+# input, not between it and the capacitor: the rule's refusal's fixture.
+GUARDED_ROWS = (
+    capacitors("CC", name="cc", contacts="left"),
+    tap("vss", name="ground"),
+    row("MN", name="nmos", sd="up"),
+)
+UNGUARDED_ROWS = (
+    capacitors("CC", name="cc", contacts="left"),
+    row("MN", name="nmos", sd="down"),
+    tap("vss", name="ground"),
+)
 
 
 # The capacitor's terminal a, on its row's first line, runs down out of
@@ -142,6 +198,22 @@ ground                [──────── @vss ─────────
 # The same on SKY130, whose terminals' runs are m4.
 AMONG_SKY130A = AMONG_GF180MCUD.replace("┄", "┅")
 
+# The capacitor's terminal b runs out of its row to inp's column (I), which
+# falls past the tap row to the input's gates' track, below its row, and
+# on to the left edge; its terminal a runs to out's column (O), which falls
+# to the input's drains' track, above its row. The input's sources strap
+# up to the tap row's rail, vss's pin, between the input and the
+# capacitor. On GF180MCU the terminals' runs are m5.
+GUARDED_GF180MCUD = """
+              I                                       O
+cc            •┄┄┄[┄CC.b                  CC.a┄┄]┄┄┄┄┄•
+              ║                                       ║@out
+ground        ║       [──────── @vss ─────────────]   ║
+              ║                       out.sd↑ •━━━━━━━•
+nmos          ║       [ vss.sd↑                   ]
+          ←━━━•━━@inp━• inp.g↓
+"""
+
 
 @dataclass(frozen=True)
 class Case:
@@ -167,3 +239,7 @@ CASES: dict[str, Case] = {
         {"gf180mcuD": AMONG_GF180MCUD, "sky130A": AMONG_SKY130A},
     ),
 }
+
+# GUARDED, apart from CASES, which every PDK draws: its subject is
+# GF180MCU's DCF.11b, and its 85 um capacitor breaks SKY130's capm.12.
+GUARDED = Case(guarded, _guarded_rows, {"gf180mcuD": GUARDED_GF180MCUD})

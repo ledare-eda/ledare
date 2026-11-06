@@ -463,6 +463,39 @@ message LayoutRules {
   // diffusion of a junction that the block states forward-biased
   // (`ForwardBiased`, ic/ledare/layout/latchup.py).
   string latchup_mark = 18;
+  // The row of diffusion that must stand between a large marker that
+  // keeps the diffusion fill out and a transistor's channel, if the PDK
+  // asks for one (GF180MCU's DCF.8b and DCF.11b), which `Layout.finish`
+  // holds a cell to (ic/ledare/layout/intervening_rows.py). Unset where
+  // the PDK asks for none.
+  InterveningRows intervening_rows = 19;
+}
+
+// "At least one row of dummy COMP (or substrate tie) between" a marker and
+// "the transistor channel active" where the marker is larger than a side
+// both ways (GF180MCU's DCF.8b of RES_MK and DCF.11b of NDMY), as the DRC
+// package reads it (ic/drc/gf180mcuD/sections/dummy_rows.drc): of a
+// channel whose diffusion is within the fill's reach of the marker, a
+// contacted substrate tie, outside the n-wells, across the space between
+// them, along the channel's whole side, its pieces within `gap_nm` past
+// each end and of each other. Further from the marker, the foundry's fill
+// draws the row.
+message InterveningRows {
+  // The marker layers, each with its rule's name: "res_mk" "DCF.8b".
+  repeated InterveningMarker markers = 1;
+  // A marker region larger than this both ways needs the row: 80 um.
+  int64 marker_side_nm = 2;
+  // The distance from the marker within which a channel's diffusion needs
+  // it, DCF.1a's least space between diffusion that the fill fills: 20 um.
+  int64 reach_nm = 3;
+  // The largest gap in the row, DCF.2a's space between the fill's
+  // squares: 3 um.
+  int64 gap_nm = 4;
+}
+
+message InterveningMarker {
+  string layer = 1;
+  string rule = 2;
 }
 
 // A layer, under Ledare's name for it. Layouts use the same names on every

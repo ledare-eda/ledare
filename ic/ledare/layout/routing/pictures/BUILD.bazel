@@ -433,6 +433,7 @@ py_library(
     deps = [
         ":pictures",
         "//ic/ledare:units",
+        "//ic/ledare:units_py_pb2",
         "//ic/ledare/layout",
         "//ic/ledare/pdk",
         "//ic/ledare/schematic",
@@ -464,12 +465,16 @@ py_test(
 )
 
 # DRC and LVS of capacitor_cases, on each PDK, and each case lowered again
-# under reversed names. Small: drawing and checking the two cases took 5.4
-# to 6 s.
+# under reversed names; on gf180mcuD, the guarded case, and `finish`
+# against DRC on each of four ties beside its 85 um capacitor and on it
+# placed as a child under a stated exclusion. Medium: gf180mcuD's took
+# 159.5 s at a low load (2026-11-06), its seven DRC runs of an 86 um cell
+# and G13's relaxed enclosures over the capacitor's cuts in each finish
+# (`Layout._relax`, about 15 s a cell) most of it.
 [
     py_test(
         name = "capacitors_check_test_" + pdk,
-        size = "small",
+        size = "medium",
         srcs = ["capacitors_check_test.py"],
         args = [
             pdk,
@@ -484,7 +489,10 @@ py_test(
         deps = [
             ":capacitor_cases",
             ":pictures",
+            "//ic/ledare:units",
+            "//ic/ledare:units_py_pb2",
             "//ic/ledare/layout",
+            "//ic/ledare/layout:cells",
             "//ic/ledare/layout:drc_check",
             "//ic/ledare/layout:dummies",
             "//ic/ledare/layout:gds",
@@ -492,6 +500,7 @@ py_test(
             "//ic/ledare/layout/routing:renaming",
             "//ic/ledare/pdk",
             "//ic/ledare/pdk:" + pdk + "_verification",
+            "//ic/ledare/schematic",
             "@rules_python//python/runfiles",
         ],
     )

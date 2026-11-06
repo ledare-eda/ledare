@@ -602,6 +602,13 @@ def rc_lowpass_layout(p: RcLowpassParameters, layout: Layout) -> None:
   closer together in a block need NDMY over both, an area that the block
   states (see [Fill exclusion](#fill-exclusion)), and `side_by_side` keeps
   blocks with it that far apart.
+* On GF180MCU, a channel within 20 µm of NDMY or RES_MK larger than 80 µm
+  both ways, a capacitor's of more than about 78 µm a side or a stated
+  area's, needs a contacted substrate tie between them (DCF.8b and
+  DCF.11b): a tap row of the substrate's net between the passive row and
+  the transistor row, `tap("vss")`, the transistors' own tap row where
+  that is enough. `finish` refuses a cell that leaves a channel without
+  one, naming its row and the tap row to state.
 * On GF180MCU, each top plate carries MIM_L_MK, which marks the
   capacitor's length for the foundry's LVS (MIMTM.12), and without which
   the PDK's KLayout LVS deck sees no capacitor: a strip 0.1 µm deep inside
