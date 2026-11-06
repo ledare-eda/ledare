@@ -11642,7 +11642,7 @@ rules {
   ledger_case {
     key: "docs/rules/rcx/resistance-rules.csv:CSV record 5 .X"
     name: "requirement"
-    not_yet: "G27"
+    has_check: "extraction"
   }
 }
 rules {
@@ -11883,7 +11883,7 @@ rules {
   ledger_case {
     key: "docs/rules/rcx/capacitance-rules.csv:CSV record 6 .mos.2"
     name: "requirement"
-    not_yet: "G27"
+    has_check: "extraction"
   }
 }
 rules {
@@ -12023,7 +12023,7 @@ rules {
   ledger_case {
     key: "docs/rules/rcx/capacitance-rules.csv:CSV record 19 .res.6"
     name: "requirement"
-    not_yet: "G27"
+    has_check: "extraction"
   }
 }
 rules {
@@ -12032,7 +12032,7 @@ rules {
   ledger_case {
     key: "docs/rules/rcx/capacitance-rules.csv:CSV record 20 .res.7"
     name: "requirement"
-    not_yet: "G27"
+    has_check: "extraction"
   }
 }
 rules {
@@ -12041,7 +12041,7 @@ rules {
   ledger_case {
     key: "docs/rules/rcx/capacitance-rules.csv:CSV record 21 .res.8"
     name: "requirement"
-    not_yet: "G27"
+    has_check: "extraction"
   }
 }
 rules {

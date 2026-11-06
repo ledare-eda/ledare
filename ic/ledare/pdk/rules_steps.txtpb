@@ -337,6 +337,14 @@ steps {
     work: "Ledare's extraction tested against SkyWater's rcx rules, a fixture a rule, each held or naming what the extraction lacks"
     mr: "!411"
   }
+  built_parts {
+    work: "The parasitic extraction's patched copies of the PDKs' Magic tech files, which no other tool reads: the diffusion's resistance left to the models through each transistor's nrs and nrd from its geometry, SKY130's contacts at the models' figures and GF180MCU's contact on poly at GF's, and GF180MCU's published figures held by fixtures of their own"
+    mr: "!438"
+  }
+  built_parts {
+    work: "Patches to Magic's source that add what a tech file had no syntax for, and the parasitic extraction's copy of SKY130's then gives: a wire's width bias, the models' (SR.X); a fringe rule's least distance, so that li within 0.055 um of a gate has no fringe to it (mos.2); and a contact beside a precision resistor's head as part of the head, whose poly the copy reads as a type of its own, without capacitance (res.6 to res.8); and the low-offset OTA's supply pins on its rails, which its symmetry then holds"
+    mr: "!441"
+  }
 }
 steps {
   id: "G28"

@@ -42,7 +42,12 @@ rules {
   key: "docs/rules/rcx/resistance-rules.csv:CSV record 5 .X"
   # Magic's tech file gives each layer one resistance a square, of the drawn
   # width; the models' wires are narrower (metals) or wider (li) by their
-  # bias, which is up to 28 % of a metal1 wire's least width.
+  # bias, which is up to 28 % of a metal1 wire's least width. The
+  # extraction's copy gives each its bias (`widthbias`, which
+  # tools/magic/extract_width_bias.patch adds; sky-magic-width-bias). The
+  # sheets' rows below are measured on a wide wire, where the bias is under
+  # a quarter of the tolerance: at the least width, the rule's sheet figure
+  # and its bias can't both hold.
   measures {
     width_bias {
       layer: "li"
@@ -59,6 +64,7 @@ rules {
         words: "li_dw = 0.017u"
       }
     }
+    held: true
   }
   measures {
     width_bias {
@@ -76,6 +82,7 @@ rules {
         words: "m1_dw = -0.039u"
       }
     }
+    held: true
   }
   measures {
     width_bias {
@@ -93,6 +100,7 @@ rules {
         words: "m2_dw = -0.039u"
       }
     }
+    held: true
   }
   measures {
     width_bias {
@@ -110,6 +118,7 @@ rules {
         words: "m3_dw = -0.025u"
       }
     }
+    held: true
   }
 }
 rules {
@@ -211,11 +220,11 @@ rules {
     held: true
   }
   # The whole path from the li over the drain's middle contact to its
-  # terminal, against the ladder of its contacts and the li between them
-  # with no resistance in the diffusion. With the diffusion at 1 mohm a
-  # square, 34.43 ohms against 33.54, 2.65 % over: what remains is how
-  # Magic's network divides the li over and between the contacts, which
-  # the rule says nothing of, so the rule stays unheld.
+  # terminal, against the ladder of its contacts and the li between them,
+  # as wide as made (SR.X), with no resistance in the diffusion. With the
+  # diffusion at 1 mohm a square, 32.81 ohms against 32.03, 2.4 % over:
+  # what remains is how Magic's network divides the li over and between
+  # the contacts, which the rule says nothing of, so the rule stays unheld.
   measures {
     contact_column {
       ohms {
@@ -229,6 +238,12 @@ rules {
         file: "docs/rules/rcx/resistance-values.tsv"
         line: 3
         words: "Local interconnect\t12800"
+      }
+      bias_nm {
+        value: 17
+        file: "sky130A/libs.tech/ngspice/sky130_fd_pr__model__r+c.model.spice"
+        line: 79
+        words: "li_dw = 0.017u"
       }
     }
   }
@@ -399,9 +414,10 @@ rules {
   key: "docs/rules/rcx/capacitance-rules.csv:CSV record 6 .mos.2"
   # Magic's tech file gives li a fringe to poly, gates among it
   # (`allpolynonres`, sky130A.tech, line 5315), at any distance within its
-  # halo (sky-magic-li-gate-fringe). A fringe rule has no distance of its
-  # own, so leaving it out within 0.055 um alone takes a change to Magic's
-  # extraction, queued with those for the heads and the width bias.
+  # halo (sky-magic-li-gate-fringe). The extraction's copy leaves out a
+  # gate within 0.055 um of li's edge (a fringe rule's least distance,
+  # which tools/magic/extract_sideoverlap_distance.patch adds); the drain's
+  # li 200 nm from the gate keeps its fringe to it.
   measures {
     local_beside_gate {
       fringe {
@@ -410,7 +426,9 @@ rules {
         line: 2
         words: "Local interconnect\t51.846"
       }
+      beyond_nm: 200
     }
+    held: true
   }
 }
 rules {
@@ -459,10 +477,10 @@ rules {
   }
   # Magic reads a precision resistor's whole head as its contact to li
   # (xpc), which has li's capacitance to the substrate, a contact's
-  # residues' always (sky-magic-resistor-head-capacitance). Reading the
-  # head as a type of its own takes a change to Magic's own treatment of a
-  # head's contacts too (tools/magic/extresist_resistor_heads.patch),
-  # queued with the width bias (SR.X), which needs a change there too.
+  # residues' always (sky-magic-resistor-head-capacitance). The
+  # extraction's copy reads the head's poly as a type of its own,
+  # xpolyhead, without capacitance, and xpc over the cut alone, which
+  # tools/magic/extresist_resistor_heads.patch makes part of the head.
   measures {
     resistor_head_capacitance {
       resistor_class: "poly_high"
@@ -479,6 +497,7 @@ rules {
         words: "defaultperimeter   *poly active 55.27"
       }
     }
+    held: true
   }
 }
 rules {
@@ -502,6 +521,7 @@ rules {
         words: "defaultperimeter   *poly active 55.27"
       }
     }
+    held: true
   }
 }
 rules {
@@ -523,5 +543,6 @@ rules {
         words: "defaultperimeter   *poly active 55.27"
       }
     }
+    held: true
   }
 }

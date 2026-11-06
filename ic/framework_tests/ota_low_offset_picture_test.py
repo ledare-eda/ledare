@@ -141,15 +141,15 @@ DRAWS = {
 # drawing can now reach the symmetry check without moving that overlay.
 EDITS = """
 ROUTING under COLUMNS
-  ROUTING: 28 same, 26 symmetry, 125 misaligned
-    moves and swaps: 10 symmetry, 42 misaligned
-    symmetry: insert_columns 140-148 151-157, delete_columns 140-142 153 154 156, insert_lines 14 15 18 19, move_column 13>(15-17) 143>(141 142) 157>(153-156), swap_columns 13>157
+  ROUTING: 28 same, 26 symmetry, 133 misaligned
+    moves and swaps: 12 symmetry, 43 misaligned
+    symmetry: insert_columns 140-148 151-157, delete_columns 140-142 153 154 156, insert_lines 14 15 18 19, move_column 13>(15-17) 27>(29 30) 143>(141 142) 157>(153-156), swap_columns 13>157
     tolerated: insert_lines 10: wire.X.x_top-x_low left of wire.O.out_low-out1
   COLUMNS: 2 same, 266 misaligned
     moves and swaps: 745 misaligned
-  all alike: 13 same, 113 symmetry
-    moves and swaps: 52 symmetry
-    symmetry: insert_columns 14-25 29-55 63-73 82-87 89-97 106-127 135-139, delete_columns 14 16 29 30 32 54 56 83 87 89 90 92-96 114 116 136-138, move_column 13>(15-17 153-156) 31>(29 30 33) 43>(45 46) 55>(57-63) 97>(93-96) 115>(110-114 117) 127>(125 126) 139>(136-138 141 142) 143>(136-138 141 142) 157>(15-17 153-156), swap_columns 13>157 27>31 85>88 139>143
+  all alike: 13 same, 121 symmetry
+    moves and swaps: 55 symmetry
+    symmetry: insert_columns 14-55 63-73 75-83 89-97 106-127 135-139, delete_columns 14 16 26 28-30 32 54 56 75 87 89 90 92-96 114 116 136-138, move_column 13>(15-17 153-156) 27>(29 30 33) 31>(29 30 33) 43>(45 46) 55>(57-63) 97>(93-96) 115>(110-114 117) 127>(125 126) 139>(136-138 141 142) 143>(136-138 141 142) 157>(15-17 153-156), swap_columns 13>157 27>31 85>88 139>143
     tolerated: insert_lines 26: wire.R.vss2-vss_pair left of wire.Q.tail1-tail2
 """
 

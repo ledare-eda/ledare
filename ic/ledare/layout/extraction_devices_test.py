@@ -21,6 +21,7 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
+from ic.ledare.circuit import devices
 from ic.ledare.layout import eda, extraction, gds, mos, names
 from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.layout import Devices, Layout, row, tap
@@ -30,6 +31,13 @@ from ic.ledare.schematic.schematic import Block, Netlist, ground, inout, supply
 
 PDK = ""
 MAGIC = ""
+
+# The letters that a device's name begins with in an extracted netlist, of
+# every kind of device (`devices.KINDS`), where the resistors and
+# capacitors that it writes as elements are parasitics.
+_EXTRACTED_PREFIXES = "".join(
+    sorted({p for facts in devices.KINDS.values() for p in facts.extracted_prefixes})
+)
 
 # The sizes that a device line gives, which both netlists must agree on.
 _SIZES = ("w", "l", "m", "mult", "nf")
@@ -67,7 +75,7 @@ def _devices(spice: str, unit_m: float, mosfets: frozenset[str]) -> Counter[_Key
     found: Counter[_Key] = Counter()
     for line in lines:
         words = line.split()
-        if not words or words[0][:1].upper() != "X":
+        if not words or words[0][:1].upper() not in _EXTRACTED_PREFIXES:
             continue
         plain = [w for w in words[1:] if "=" not in w]
         cell, nets = plain[-1], [names.net(n, ()).rstrip("#") for n in plain[:-1]]
