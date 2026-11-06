@@ -26,7 +26,15 @@ import numpy as np
 from google.protobuf import text_format
 from python.runfiles import runfiles
 
-from ic.ledare.layout import extraction, extraction_rules_pb2, gds, names, primitives
+from ic.ledare.circuit import devices
+from ic.ledare.layout import (
+    eda,
+    extraction,
+    extraction_rules_pb2,
+    gds,
+    names,
+    primitives,
+)
 from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout
@@ -46,6 +54,15 @@ SOURCES: list[str] = []
 # resistance to a cut's: the chain's metal between its cuts adds the same
 # per nm at both.
 _LENGTHS_NM = (10_000, 50_000)
+# The width of the wires whose sheet resistance the sheets' measures
+# extract. A rule's sheet figure is the layer's resistance a square, and
+# SR.X has a wire's resistance of its width as made, its drawn width plus
+# the models' bias: at the least width, where the bias is up to 28 % of a
+# metal1 wire's, both can't hold on one wire. So the sheets are measured
+# where the bias, up to 90 nm on SKY130's metal5, changes the resistance a
+# square by under 0.5 %, a quarter of the tolerance, and the width biases
+# at the least width, where it changes it most.
+_SHEET_WIDTH_NM = 20_000
 _PITCHES_NM = (1_000, 2_000)
 _CHAIN_CUTS = 10
 # The transistors' widths, whose difference the gates' measures extract,
@@ -61,6 +78,14 @@ _HEAD_NM = 1_000
 # How far from the gate the drain's contacts stand in the two transistors
 # of the diffusion's measure, beyond the least.
 _DRAIN_GAPS_NM = (1_000, 3_000)
+
+
+# The letters that a device's name begins with in an extracted netlist, of
+# every kind of device (`devices.KINDS`), where the resistors and
+# capacitors that it writes as elements are parasitics.
+_EXTRACTED_PREFIXES = "".join(
+    sorted({p for facts in devices.KINDS.values() for p in facts.extracted_prefixes})
+)
 
 
 def _runfile(path: str) -> Path:
@@ -107,7 +132,7 @@ def _devices(spice: str) -> list[list[str]]:
     return [
         words
         for words in map(str.split, spice.splitlines())
-        if words and words[0].startswith("X")
+        if words and words[0][:1].upper() in _EXTRACTED_PREFIXES
     ]
 
 
@@ -245,16 +270,23 @@ class _Fixtures:
             cell.pin(net, above, strip)
         return strip
 
-    def _gate(self, cell: Cell, x: int, width: int, net: str, up: bool) -> None:
+    def _gate(
+        self, cell: Cell, x: int, width: int, net: str, up: bool, short: bool = False
+    ) -> None:
         """A gate from x across diffusion `width` tall, contacted on a head
-        above the diffusion (`up`) or below it, whose li is `net`'s pin."""
+        above the diffusion (`up`) or below it, whose li is `net`'s pin;
+        with `short`, its poly ending at the diffusion's edge away from the
+        head, which no rule allows, for a fixture's extraction alone."""
         length = self.pdk.device_class("core").min_length_nm
         extension = self.tech.extension("poly", "diff")
         cut = self.tech.cut("contact").size_nm
         poly = self.tech.enclosure("poly", "contact")
         above = self.tech.cut("contact").above
         li = self.tech.enclosure(above, "contact")
-        cell.add("poly", Rect(x, -extension, x + length, width + extension), net)
+        y0, y1 = -extension, width + extension
+        if short:
+            y0, y1 = (0, y1) if up else (y0, width)
+        cell.add("poly", Rect(x, y0, x + length, y1), net)
         middle = x + length // 2
         edge = width + extension if up else -extension
         sign = 1 if up else -1
@@ -320,6 +352,66 @@ class _Fixtures:
             cell.add("nwell", whole.grown(self.tech.enclosure("nwell", "diff").sides))
         return cell, strip
 
+    def _concave(self, side: int | None, below: int) -> Cell:
+        """A gate of the least length across diffusion `widths()[0]` tall,
+        contacted on a head above it, its poly ending at the diffusion's
+        lower edge, and the conductor above the contacts, net l, its pin,
+        around the channel's lower left corner: an L, 1 um up the channel's
+        left side, `side` from it, and on below it, `below` from it, past
+        its right side, so that its concave corner faces the channel; or,
+        `side` None, the arm below alone. The gate's poly beyond the channel
+        is over 8 um from it, Magic's halo, so that nothing but the channel
+        couples to l."""
+        cell = Cell(f"concave_{side}_{below}")
+        length = self.pdk.device_class("core").min_length_nm
+        width = self.widths()[0]
+        self._gate(cell, 0, width, "g", up=True, short=True)
+        cell.add("diff", Rect(0, 0, length, width))
+        cell.add("diff", Rect(-1_000, 0, 0, width), "s")
+        cell.add("diff", Rect(length, 0, length + 1_000, width), "d")
+        whole = Rect(-1_000, 0, length + 1_000, width)
+        cell.add("nplus", whole.grown(self.tech.enclosure("nplus", "diff").sides))
+        above = self.tech.cut("contact").above
+        wide = self.tech.width(above)
+        x = -wide - (below if side is None else side)
+        arm = Rect(x, -below - wide, length + 500, -below)
+        cell.add(above, arm, "l")
+        if side is not None:
+            cell.add(above, Rect(x, -below - wide, -side, 1_000), "l")
+        cell.pin("l", above, arm)
+        cell.freeze()
+        return cell
+
+    def concave(self, side: int | None, below: int) -> str:
+        """The netlist of `_concave`, extracted once."""
+        return self.extract(
+            f"concave_{side}_{below}", lambda: self._concave(side, below)
+        )
+
+    def corner_coupling(self, side: int | None, below: int) -> float:
+        """The coupling between g and l of `_concave` in aF, as its .ext file
+        has it, extracted with Magic's corner fringe (`extract do corners`),
+        which the parasitic extraction leaves off: the .ext keeps a negative
+        coupling, where the netlist would drop it."""
+        name = f"corners_{side}_{below}"
+        path = self.directory / f"{name}.gds"
+        gds.write(self._concave(side, below), self.tech, path)
+        workdir = self.directory / name
+        workdir.mkdir(parents=True, exist_ok=True)
+        script = eda.load_top_cell(path) + (
+            "extract do capacitance\nextract do coupling\n"
+            "extract do corners\nextract all\n"
+        )
+        lines = eda.run_magic(self.magic, self.pdk, script, workdir, parasitics=True)
+        cell = eda.loaded_cell(lines, path)
+        coupling = 0.0
+        for line in (workdir / f"{cell}.ext").read_text().splitlines():
+            words = line.split()
+            nodes = {word.strip('"') for word in words[1:3]}
+            if words[:1] == ["cap"] and nodes == {"g", "l"}:
+                coupling += float(words[3])
+        return coupling
+
     def transistor_netlist(
         self,
         width: int,
@@ -363,24 +455,26 @@ class _Fixtures:
         for shape in primitives.via(self.tech, bottom, top, x, y, "d"):
             cell.add(shape.layer, shape.rect, shape.net)
 
-    def wire(self, layer: str, length: int) -> float:
-        """The resistance from the end of `length` nm of `layer` at its
-        least width, from the drain, to the drain."""
+    def wire(self, layer: str, length: int, width: int | None = None) -> float:
+        """The resistance from the end of `length` nm of `layer`, `width`
+        wide or at its least width, from the drain, to the drain."""
+        wide = self.tech.width(layer) if width is None else width
 
         def draw() -> Cell:
             cell, x, y = self._from_drain(f"wire_{layer}")
             base = self.tech.cut("contact").above
             if layer != base:
                 self._via(cell, base, layer, x, y)
-            width = self.tech.width(layer)
-            half = width // 2
+            half = wide // 2
             cell.add(layer, Rect(x - half, y - half, x + length + half, y + half), "d")
             end = x + length
-            cell.pin("d", layer, Rect(end - half, y - half, end + half, y + half))
+            pin = self.tech.width(layer) // 2
+            cell.pin("d", layer, Rect(end - pin, y - pin, end + pin, y + pin))
             cell.freeze()
             return cell
 
-        return _to_terminal(self.extract(f"wire_{layer}_{length}", draw), "d", 1)
+        name = f"wire_{layer}_{length}" + ("" if width is None else f"_{width}")
+        return _to_terminal(self.extract(name, draw), "d", 1)
 
     def chain(self, cut: str, below: str, implant: str, cuts: int, pitch: int) -> float:
         """The resistance from the end of a chain of `cuts` cuts `pitch`
@@ -544,19 +638,19 @@ class ExtractionRulesTest(unittest.TestCase):
 
     # --- Resistance ----------------------------------------------------
 
-    def _wire_added(self, layer: str) -> float:
-        """The resistance that the longer of `_LENGTHS_NM` of `layer` adds."""
-        short, long = (self.fixtures.wire(layer, n) for n in _LENGTHS_NM)
+    def _wire_added(self, layer: str, width: int | None = None) -> float:
+        """The resistance that the longer of `_LENGTHS_NM` of `layer` adds,
+        `width` wide or at its least width."""
+        short, long = (self.fixtures.wire(layer, n, width) for n in _LENGTHS_NM)
         return long - short
 
     def test_sheets(self) -> None:
-        """A wire at its least width adds the figure's resistance a square:
-        a figure 2 % off would fail."""
+        """A wide wire (`_SHEET_WIDTH_NM`) adds the figure's resistance a
+        square: a figure 2 % off would fail."""
         for measure in self._measures("sheet"):
             sheet = measure.sheet
-            width = self.fixtures.tech.width(sheet.layer)
-            added = self._wire_added(sheet.layer)
-            squares = (_LENGTHS_NM[1] - _LENGTHS_NM[0]) / width
+            added = self._wire_added(sheet.layer, _SHEET_WIDTH_NM)
+            squares = (_LENGTHS_NM[1] - _LENGTHS_NM[0]) / _SHEET_WIDTH_NM
             with self.subTest(layer=sheet.layer):
                 self._check(
                     measure,
@@ -571,10 +665,8 @@ class ExtractionRulesTest(unittest.TestCase):
         rule's would fail."""
         for measure in self._measures("sheet"):
             sheet = measure.sheet
-            squares = (_LENGTHS_NM[1] - _LENGTHS_NM[0]) / self.fixtures.tech.width(
-                sheet.layer
-            )
-            added = self._wire_added(sheet.layer)
+            squares = (_LENGTHS_NM[1] - _LENGTHS_NM[0]) / _SHEET_WIDTH_NM
+            added = self._wire_added(sheet.layer, _SHEET_WIDTH_NM)
             for factor in (1 - 2 * self.rules.tolerance, 1 + 2 * self.rules.tolerance):
                 with self.subTest(layer=sheet.layer, factor=factor):
                     self.assertFalse(
@@ -679,7 +771,7 @@ class ExtractionRulesTest(unittest.TestCase):
         pitch = cut.size_nm + cut.space_nm
         count = (width - 2 * sides - cut.size_nm) // pitch + 1
         # The li over the column is as wide as its contacts.
-        segment = column.sheet.value * pitch / cut.size_nm
+        segment = column.sheet.value * pitch / (cut.size_nm + column.bias_nm.value)
         predicted = _ladder(count, column.ohms.value, segment)
         self._check(
             measure,
@@ -832,6 +924,51 @@ class ExtractionRulesTest(unittest.TestCase):
             f"{added[1] - added[0]:.4g} fF, {would:.4g} at poly's figure",
         )
 
+    def test_a_concave_corner_beside_a_gate(self) -> None:
+        """li around a gate's corner, an L whose concave corner faces the
+        channel (`concave`): at the least space on both sides, where li has
+        no fringe to the gate, nor has the concave corner's correction for
+        what its two edges' fringes count twice, they don't couple; just
+        beyond it, they do; and with its side arm at the least space and the
+        arm below further, the L couples as that arm alone does, as only
+        that arm's fringe counts the corner's quadrant."""
+        (measure,) = self._measures("local_beside_gate")
+        if not measure.local_beside_gate.beyond_nm:
+            self.skipTest(f"{PDK}'s li keeps its fringe to gates at any distance")
+        cut = self.fixtures.tech.cut("contact")
+        least = (self.pdk.descriptor.source_drain.shared_nm - cut.size_nm) // 2
+        at, beyond, mixed, alone = (
+            _capacitance(self.fixtures.concave(side, below), "g", "l")
+            for side, below in (
+                (least, least),
+                (least + 50, least + 50),
+                (least, 4 * least),
+                (None, 4 * least),
+            )
+        )
+        corners = [
+            self.fixtures.corner_coupling(side, below)
+            for side, below in (
+                (least, least),
+                (least + 50, least + 50),
+                (least, 4 * least),
+                (None, 4 * least),
+            )
+        ]
+        print(
+            f"concave corner: {at:.4g} fF at {least} nm, {beyond:.4g} at "
+            f"{least + 50}; {mixed:.6g} with the arm below at {4 * least}, "
+            f"{alone:.6g} for that arm alone; with corners, in aF: "
+            + ", ".join(f"{c:.6g}" for c in corners)
+        )
+        self.assertEqual(at, 0)
+        self.assertGreater(beyond, 0)
+        self.assertAlmostEqual(mixed, alone, delta=1e-6)
+        with self.subTest(corners=True):
+            self.assertEqual(corners[0], 0)
+            self.assertGreater(corners[1], 0)
+            self.assertAlmostEqual(corners[2], corners[3], delta=1e-3)
+
     def test_local_beside_gates(self) -> None:
         """A wider gate has no more capacitance to the li over its source's and
         drain's contacts, at the least space from it: li's fringe to poly
@@ -842,11 +979,22 @@ class ExtractionRulesTest(unittest.TestCase):
             for spice in self._transistors(1)
         ]
         would = 2 * measure.local_beside_gate.fringe.value * self._added_width() * 1e-6
-        self._check(
-            measure,
-            self._close(coupled[1] - coupled[0], 0, would),
-            f"{coupled[1] - coupled[0]:.4g} fF, {would:.4g} at li's fringe",
-        )
+        held = self._close(coupled[1] - coupled[0], 0, would)
+        what = f"{coupled[1] - coupled[0]:.4g} fF, {would:.4g} at li's fringe"
+        beyond = measure.local_beside_gate.beyond_nm
+        if beyond:
+            cut = self.fixtures.tech.cut("contact")
+            least = (self.pdk.descriptor.source_drain.shared_nm - cut.size_nm) // 2
+            far = [
+                _capacitance(
+                    self.fixtures.transistor_netlist(width, beyond - least), "g", "d"
+                )
+                for width in self.fixtures.widths()
+            ]
+            kept = far[1] - far[0]
+            held = held and kept > self.rules.tolerance * would / 2
+            what += f"; {kept:.4g} fF from li {beyond} nm away"
+        self._check(measure, held, what)
 
     def test_gates_fringe(self) -> None:
         """Two gates of different nets on one diffusion, a column of contacts

@@ -1,0 +1,220 @@
+A fringe rule may leave out the fringe of an edge to a tile within a least
+distance: "defaultsideoverlap <types> <plane> <othertypes> <otherplane>
+<capacitance> [<distance>]".
+
+SkyWater's rcx rule mos.2 has li within 0.055 um of a gate get no fringe
+to it, which the transistor's model has, while li further away keeps its
+coupling to the gate. A sideoverlap rule had no distance of its own, only
+the style's sidehalo, so a rule could take gates in or leave them out at
+every distance.
+
+With the patch, defaultsideoverlap takes an optional last argument, the
+least distance, in the section's units, multiplied by 1000 as a
+sidewall's offset is, normalized to lambda in ExtTechFinal and scaled
+with the style. It is kept in the rule's ec_offset, which sideoverlap
+rules didn't use. Applying a rule with one, extSideOverlapHalo leaves out
+an overlapped tile whose nearest side is within it of the edge, and
+extSideOverlap, which has no halo, every tile, as the tile is below the
+edge. extCornerOverlap leaves out a tile within it of the conductor whose
+corner it is: of a convex corner, its nearest point's distance from the
+corner; of a concave one, whose conductor surrounds the quadrant, its
+distance from the nearer of the two edges that meet there, as their own
+fringes measure it, so that the correction for what they count twice,
+which a concave corner subtracts, applies only where both count it.
+(Corners are extracted only with "extract do corners", which "extract do
+all" doesn't set.) Rules without a distance are unchanged.
+
+This is a proposal for upstream Magic.
+
+diff -ruN a/extract/ExtTech.c b/extract/ExtTech.c
+--- a/extract/ExtTech.c
++++ b/extract/ExtTech.c
+@@ -118,8 +118,8 @@
+     {"defaultperimeter",	DEFAULTPERIMETER, 4,	6,
+ "types plane capacitance"},
+ 
+-    {"defaultsideoverlap", DEFAULTSIDEOVERLAP, 6, 6,
+-"types plane othertypes otherplane capacitance"},
++    {"defaultsideoverlap", DEFAULTSIDEOVERLAP, 6, 7,
++"types plane othertypes otherplane capacitance [distance]"},
+ 
+     {"defaultsidewall",	DEFAULTSIDEWALL, 4,	5,
+ "types plane capacitance [offset]"},
+@@ -1721,7 +1721,10 @@
+  *
+  * ExtTechSimpleSideOverlapCap --
+  *
+- *	Parse the techfile line for the "defaultsideoverlap" keyword.
++ *	Parse the techfile line for the "defaultsideoverlap" keyword.  An
++ *	optional last argument is the least distance of the other types from
++ *	the edge for the rule to apply: the fringe of an edge to a tile of
++ *	the other types whose nearest side is within it is left out.
+  *
+  * Results:
+  *	None.
+@@ -1733,7 +1736,8 @@
+  */
+ 
+ void
+-ExtTechSimpleSideOverlapCap(argv)
++ExtTechSimpleSideOverlapCap(argc, argv)
++    int argc;
+     char *argv[];
+ {
+     TileType r, s, t;
+@@ -1743,6 +1747,7 @@
+     PlaneMask pshield;
+     EdgeCap *cnew;
+     bool forward;
++    int mindist;
+ 
+     if (ExtCurStyle->exts_planeOrderStatus != seenPlaneOrder)
+     {
+@@ -1776,6 +1781,18 @@
+ 
+     capVal = aToCap(argv[5]);
+ 
++    /* The least distance, multiplied by 1000 as a sidewall's offset is,
++     * so that it may be in microns (converted in ExtTechFinal()).
++     */
++    mindist = 0;
++    if (argc == 7)
++    {
++	double dmin;
++
++	sscanf(argv[6], "%lg", &dmin);
++	mindist = (int)(0.5 + dmin * 1000.0);
++    }
++
+     pnum1 = ExtCurStyle->exts_planeOrder[plane1];
+     pnum2 = ExtCurStyle->exts_planeOrder[plane2];
+ 
+@@ -1843,7 +1860,7 @@
+ 				PlaneNumToMaskBit(plane2);
+ 		cnew = (EdgeCap *) mallocMagic((unsigned) (sizeof (EdgeCap)));
+ 		cnew->ec_cap = capVal;
+-		cnew->ec_offset = 0;		/* No offsets on overlap caps */
++		cnew->ec_offset = mindist;	/* The least distance, or 0 */
+ 		cnew->ec_far = shields;		/* Types that shield */
+ 		cnew->ec_near = ov;		/* Types we create cap with */
+ 		cnew->ec_pmask = PlaneNumToMaskBit(plane2);
+@@ -2417,7 +2434,7 @@
+ 	    ExtTechSimplePerimCap(argc, argv);
+ 	    break;
+ 	case DEFAULTSIDEOVERLAP:
+-	    ExtTechSimpleSideOverlapCap(argv);
++	    ExtTechSimpleSideOverlapCap(argc, argv);
+ 	    break;
+ 	case DEFAULTSIDEWALL:
+ 	    ExtTechSimpleSidewallCap(argc, argv);
+@@ -3974,6 +3991,25 @@
+ 		/ dscale) + 0.5);
+     }
+ 
++    /* A sideoverlap rule's least distance was multiplied by 1000 too, so
++     * normalize it to lambda, from microns if need be.
++     */
++    for (r = 0; r < DBNumTypes; r++)
++	for (s = 0; s < DBNumTypes; s++)
++	{
++	    EdgeCap *ec;
++
++	    for (ec = style->exts_sideOverlapCap[r][s]; ec != NULL;
++			ec = ec->ec_next)
++		if (ec->ec_offset > 0)
++		{
++		    float dist = (float)ec->ec_offset / 1000.0;
++
++		    if (doConvert) dist /= CIFGetOutputScale(1000);
++		    ec->ec_offset = (int)(dist + 0.5);
++		}
++	}
++
+     /* Avoid setting stepSize to zero, or extraction will hang! */
+     if (style->exts_stepSize <= 0)
+     {
+@@ -4120,6 +4156,7 @@
+ 	    {
+ 		ec->ec_cap *= scalen;
+ 		ec->ec_cap /= scaled;
++		DBScaleValue(&(ec->ec_offset), scaled, scalen);
+ 	    }
+ 	}
+     }
+diff -ruN a/extract/ExtCouple.c b/extract/ExtCouple.c
+--- a/extract/ExtCouple.c
++++ b/extract/ExtCouple.c
+@@ -1609,6 +1609,10 @@
+ 	     * each other part of the way?
+ 	     */
+ 	    int pNum;
++
++	    /* A rule with a least distance leaves out a tile within it */
++	    if ((e->ec_offset > 0) && (dnear <= e->ec_offset)) continue;
++
+ 	    sov.so_pmask = ExtCurStyle->exts_sideOverlapShieldPlanes[ta][tb];
+ 	    sov.so_esws = esws;
+ 	    sov.so_coupfrac = (double)0.0;
+@@ -1797,6 +1801,12 @@
+ 	     * each other part of the way?
+ 	     */
+ 	    int pNum;
++
++	    /* A rule with a least distance leaves out a tile within it, as
++	     * one below the edge is here.
++	     */
++	    if (e->ec_offset > 0) continue;
++
+ 	    ov.o_area = areaTotal;
+ 	    ov.o_pmask = ExtCurStyle->exts_sideOverlapShieldPlanes[ta][tb];
+ 	    if (ov.o_pmask)
+@@ -1919,6 +1929,36 @@
+  * ----------------------------------------------------------------------------
+  */
+ 
++/* The distance of 'r', in quadrant 'quadrant' of the corner 'corner', from
++ * the conductor whose corner it is: its nearest point's from the corner,
++ * for a convex corner ('sign' > 0), or, for a concave one, from the nearer
++ * of the two edges that meet there, whose conductor surrounds the quadrant,
++ * as their own sideoverlap fringes measure it, so that a correction for
++ * the fringe that they count twice applies only where both count it.
++ */
++static double
++extCornerDist(
++    Rect *r,
++    Point *corner,
++    int quadrant,
++    int sign)
++{
++    int dx, dy;
++
++    if ((quadrant == GEO_NORTHEAST) || (quadrant == GEO_SOUTHEAST))
++	dx = r->r_xbot - corner->p_x;
++    else
++	dx = corner->p_x - r->r_xtop;
++    if ((quadrant == GEO_NORTHEAST) || (quadrant == GEO_NORTHWEST))
++	dy = r->r_ybot - corner->p_y;
++    else
++	dy = corner->p_y - r->r_ytop;
++    if (dx < 0) dx = 0;
++    if (dy < 0) dy = 0;
++    if (sign < 0) return (double)MIN(dx, dy);
++    return sqrt((double)dx * dx + (double)dy * dy);
++}
++
+ double
+ extCornerFrac(
+     Rect *r,		/* Area intercepting the corner fringe field */
+@@ -2183,6 +2223,12 @@
+ 	    mult = (double)ExtCurStyle->exts_overlapMult[ta][tb];
+ 	    if (mult <= 0) continue;
+ 
++	    /* A rule with a least distance leaves out a tile within it */
++	    if ((e->ec_offset > 0) && (extCornerDist(&cov.co_clip,
++			&ecos->ec_corner, ecos->ec_quadrant, ecos->ec_sign)
++			<= e->ec_offset))
++		continue;
++
+ 	    cfrac = extCornerFrac(&cov.co_clip, &ecos->ec_corner,
+ 			ecos->ec_quadrant, mult);
+ 

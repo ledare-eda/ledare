@@ -138,7 +138,11 @@ cells of the descriptor's classes with `heads_in_model`), and the tiles of a
 terminal type beside the body of a device extracted as one of them are
 marked as heads before a net's network is made: contacts on a head get no
 resistance, as contacts without one in the tech file do, and a head's tile
-is one node, which gets its area. Other resistors, such as metal resistors,
+is one node, which gets its area. Where a head's cut is a type of its own,
+as in the parasitic extraction's copy of SKY130's tech file (`xpc` over
+the cut alone, the head's poly `xpolyhead`, which has no capacitance), a
+contact's tile beside a head's tile is marked too, so that the contact is
+part of the head. Other resistors, such as metal resistors,
 whose terminals are wiring, are unchanged, and so are nets without the named
 ones. `//ic/ledare/layout:passives_check_test_*` checks that a resistor's
 ends have only the wiring above the contacts between the pins and the
@@ -240,6 +244,46 @@ as the upstream finding gf180-magic-ext2spice-diode-perimeter.
 area and perimeter, flat and hierarchical, with the scale and without
 it. Upstream Magic 8.3.690 and its master branch have the old code
 (2026-11-06).
+
+[`extract_width_bias.patch`](extract_width_bias.patch) gives a wire the
+resistance of its width as made, where the tech file gives its bias:
+`widthbias <types> <bias>` in the extract section, in its units. A
+process makes a wire wider or narrower than drawn, by a bias that the
+PDK's models give (SKY130's li1 +17 nm, metal1 and metal2 −39 nm), and
+SkyWater's rcx rule SR.X has its resistance a square of that width;
+`extresist` divided by the drawn width, so a least-width metal1 wire had
+28 % too little resistance. With the patch, `ResCalcEastWest` and
+`ResCalcNorthSouth` divide by a tile's width across its current plus its
+type's bias. That is exact for a straight wire; where a wire's tiles are
+cut along it, at pads and branches, each tile gets the bias. Tech files
+without the keyword extract as before; the parasitic extraction's copy of
+SKY130's tech file has it (see "A wire's resistance a square is of its
+width as made, ..." in [decisions/verification.md][verification]).
+`//ic/ledare/layout:extraction_rules_test_*` holds SR.X at each layer's
+least width. The patch is a proposal for upstream Magic.
+
+[`extract_sideoverlap_distance.patch`](extract_sideoverlap_distance.patch)
+lets a fringe rule leave out a tile within a least distance:
+`defaultsideoverlap <types> <plane> <othertypes> <otherplane>
+<capacitance> [<distance>]`. SkyWater's rcx rule mos.2 has li within
+0.055 µm of a gate get no fringe to it, which the transistor's model has,
+while li further away keeps its coupling; a sideoverlap rule had no
+distance of its own, only the style's `sidehalo`. With the patch, a
+rule's distance, scaled as a sidewall's offset is, makes
+`extSideOverlapHalo` leave out a tile whose nearest side is within it of
+the edge, `extSideOverlap`, without a halo, every tile, and
+`extCornerOverlap` a tile within it of the conductor: of a convex corner,
+from the corner; of a concave one, from the nearer of its two edges, so
+that the correction for what they count twice applies only where both
+count it. Rules without a distance are unchanged; the parasitic
+extraction's copy of SKY130's tech file gives gates 0.055 µm.
+`//ic/ledare/layout:extraction_rules_test_*` holds mos.2, with li 200 nm
+from a gate keeping its fringe, and li around a gate's corner, an L whose
+concave corner faces it, at the least space and beyond it, also with
+Magic's corner fringe (`extract do corners`), which the parasitic
+extraction leaves off: with the corner's distance measured from the
+corner, the L at 55 nm got -4.1 aF to the gate. The patch is a proposal
+for upstream Magic.
 
 [verification]: ../../ic/ledare/docs/decisions/verification.md
 

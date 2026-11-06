@@ -1653,8 +1653,15 @@ GF180MCU and SKY130 rather than 0.06 and 1.55 µV, against limits of 170
 and 215 µV. The low-offset OTA's picture exports its pins so too
 (`inp`'s and `inn`'s on their outer columns beside the pair), which keeps
 the bias's and the supplies' columns off its quads, so that both are
-kept clear. No block places the OTA. When one does, the OTA's signal
-ports declare the edges where it joins them in `PortSpec.edge`, the
+kept clear, but for the supplies', which are its rails, the top one
+`vdd`'s and the bottom one `vss`'s, each its own mirror image: on the
+load's first strap, `vdd`'s pin gave M3's sources 2.7 ohms less between
+them on SKY130 than M4's with the metals' width bias, past what the
+symmetry test allows, and they are equal without it. The symmetry holds
+for that interface, each rail one ideal connection, not for a supply
+joined at one point of a rail. No block places the OTA.
+When one does, the OTA's signal ports declare the edges where it joins
+them in `PortSpec.edge`, the
 picture runs their pins there with arrows, short, which `finish` checks,
 and its supplies stay rails and straps. *Rejected:* full-height m3
 columns drawn after the picture for every port (they served a follower

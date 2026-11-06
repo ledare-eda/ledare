@@ -30,6 +30,13 @@ the head's contacts meet the layer above. On SKY130, the contacts are the
 whole difference for an upright resistor, and a turned one's head poly has
 39.5 ohms too; on GF180MCU, the head poly is part of it either way.
 
+A contact on a head is part of it where the head's cut is a type of its
+own, as the copy of SKY130's tech file that the parasitic extraction reads
+has it (xpc over the cut alone, the head's poly xpolyhead, so that the
+head has no capacitance): a tile of a contact beside a head's tile, on
+its plane, is marked too, so that the contact gets no resistance and its
+tile is part of the head's node.
+
 The rest of a net should reach a head through its contacts: a wire on the
 head's plane that shares a tile with the head, as a wire leaving it sideways
 can once ResFracture has cut the plane into strips, counts as head. Split
@@ -271,7 +278,7 @@ diff -ruN a/resis/ResUtils.c b/resis/ResUtils.c
      resDev->rd_nextDev = (resDevice *)*resDevListPtr;
      *resDevListPtr = (ClientData)resDev;
  
-@@ -806,6 +807,140 @@
+@@ -806,6 +807,181 @@
  }
  
  /*
@@ -397,15 +404,56 @@ diff -ruN a/resis/ResUtils.c b/resis/ResUtils.c
 + *-------------------------------------------------------------------------
 + */
 +
++/* Whether a tile beside "tile" (on its plane) is a head's. */
++static bool
++resBesideHead(tile)
++    Tile *tile;
++{
++    Tile *tp;
++
++#define RES_IS_HEAD(tp) \
++    ((TiGetClient(tp) != CLIENTDEFAULT) && \
++	(((resInfo *)TiGetClientPTR(tp))->ri_status & RES_TILE_HEAD))
++
++    for (tp = RT(tile); RIGHT(tp) > LEFT(tile); tp = BL(tp))
++	if (RES_IS_HEAD(tp)) return TRUE;
++    for (tp = LB(tile); LEFT(tp) < RIGHT(tile); tp = TR(tp))
++	if (RES_IS_HEAD(tp)) return TRUE;
++    for (tp = TR(tile); TOP(tp) > BOTTOM(tile); tp = LB(tp))
++	if (RES_IS_HEAD(tp)) return TRUE;
++    for (tp = BL(tile); BOTTOM(tp) < TOP(tile); tp = RT(tp))
++	if (RES_IS_HEAD(tp)) return TRUE;
++
++#undef RES_IS_HEAD
++    return FALSE;
++}
++
 +void
 +ResMarkResistorHeads()
 +{
-+    int pNum;
++    int pNum, tilenum;
++    ResContactPoint *contact;
 +
 +    for (pNum = PL_TECHDEPBASE; pNum < DBNumPlanes; pNum++)
 +	DBSrPaintArea((Tile *)NULL, ResDef->cd_planes[pNum], &TiPlaneRect,
 +		&ExtCurStyle->exts_deviceMask, resMarkHeadsFunc,
 +		(ClientData)NULL);
++
++    /* A contact on a head is part of it, where its cut is a type of its
++     * own and the head's conductor around it is a terminal type: a tile
++     * of the contact beside a head's tile is marked too.
++     */
++    for (contact = ResContactList; contact; contact = contact->cp_nextcontact)
++	for (tilenum = 0; tilenum < contact->cp_currentcontact; tilenum++)
++	{
++	    Tile *tile = contact->cp_tile[tilenum];
++
++	    if ((tile == NULL) || (resHeadTile(tile) == TT_SPACE)) continue;
++	    if (((resInfo *)TiGetClientPTR(tile))->ri_status & RES_TILE_HEAD)
++		continue;
++	    if (resBesideHead(tile))
++		((resInfo *)TiGetClientPTR(tile))->ri_status |= RES_TILE_HEAD;
++	}
 +}
 +
 +/*

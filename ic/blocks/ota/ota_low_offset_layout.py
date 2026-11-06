@@ -60,9 +60,16 @@ columns and the inputs'.
 Every port's pin is a piece of the routing, as the base OTA's are
 (decisions/blocks.md, "The OTA's pins are where its picture exports them,
 for now"): out's on O, the inputs' on E and U beside the pair's upper
-row, inp's left of the axis and inn's right of it, as in the base OTA, and
-ibias's and the supplies' on their m1 straps. No pin spans the cell,
-so nothing but the quads' own nets' metal is over them (`TECHNIQUES`).
+row, inp's left of the axis and inn's right of it, as in the base OTA,
+ibias's on its m1 strap, and the supplies' on their rails, vdd's the top
+one and vss's the bottom one, each its own mirror image about the axis:
+on the load's first strap, M3's, vdd's pin took M3's sources closer
+together on vdd than M4's, past what the symmetry test allows, and they
+are equal without it; vss's, on the bias's first strap, stood on one
+side too. The symmetry holds for that interface, each rail one ideal
+connection, not for a supply joined at one point of a rail. No
+pin crosses the quads, so nothing but their own nets' metal is over them
+(`TECHNIQUES`).
 """
 
 from __future__ import annotations
@@ -94,10 +101,10 @@ from ic.ledare.layout.routing.pictures import (
 
 ROUTING = """
             V             K   S           E           G                 X           T           O                 P           U           R   Q             W
-vdd       [─•───────────────────────────────────────────────────────────────────── vdd ─────────────────────────────────────────────────────────────────────•─]
+vdd       [─•──────────────────────────────────────────────────────────────────── @vdd ─────────────────────────────────────────────────────────────────────•─]
 out_top     ║                                                 out.sd↑ ━━━━━━━━━━━━━━━━━━━━━━━━━━◆━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ out.sd↑      ║
 x_top       ║     x.sd↑ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━◆━━━━━━━━━━━━━━━━━━━━━━━║━ x.sd↑                                                    ║
-load1     [ ║   vdd.sd↑ @vdd                                            ║                       ║                                                           ║ ]  # M3 M4 | M3 M4
+load1     [ ║   vdd.sd↑                                                 ║                       ║                                                           ║ ]  # M3 M4 | M3 M4
           [ ║                   x.sd+g                                  ║                       ║                                                           ║ ]
 vdd_load  [─•───────────────────────────────────────────────────────────║───────── vdd ─────────║───────────────────────────────────────────────────────────•─]
 load2     [ ║   vdd.sd↓                                                 ║                       ║                                                           ║ ]  # M4 M3 | M4 M3
@@ -129,8 +136,8 @@ x2                        ║   ║                                 x.sd↓ ━�
 tail2           tail.sd↓━━◆━━━║━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━◆━tail.sd↓
 bias                          ║                           [     ibias.sd+g @ibias   ║                         ]                           ║  # M5 M6 | M6 M5
                               ║                           [     tail.sd↓ ━━━━━━━━━━━•━━━━━━━━━━━ tail.sd↓     ]                           ║
-                              ║                           [     vss.sd↓ @vss                                  ]                           ║
-vss       [───────────────────•─────────────────────────────────────────────────── vss ───────────────────────────────────────────────────•───────────────────]
+                              ║                           [     vss.sd↓                                       ]                           ║
+vss       [───────────────────•────────────────────────────────────────────────── @vss ───────────────────────────────────────────────────•───────────────────]
 """
 
 # vss's m2 strip over the substrate tap's rail, from S's landing to R's,

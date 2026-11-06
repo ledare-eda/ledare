@@ -206,6 +206,23 @@ def two_diodes_layout(p: units_pb2.Length, layout: Layout) -> None:
 # "poly_high"'s body, by PDK.
 _OTHER_DEVICES_OF_THE_BODY = {"sky130A": "sky130_fd_pr__res_high_po_0p69"}
 
+# The share of a head's model resistance that separates a resistor's end
+# whose head is left to its model, with the wiring above the contacts
+# alone, from one whose head is kept, each under the contacts alone and
+# under the head poly alone, so that each half of Magic's heads patch is
+# tested where it can be.
+_HEAD_BOUNDS = {
+    # 2.55 ohms for poly_high and 2.4 for poly_p: over the wiring, 0.16 and
+    # 0.12, and under poly_high's head poly alone, 3.1, and its contacts
+    # alone, 4.0 (poly_p's single contact and poly have 11.1).
+    "gf180mcuD": 0.03,
+    # 15.25 ohms: over the wiring, 9.66, 2.86 of it li over the head
+    # outside its cut (the extraction's copy draws xpc over the cut alone;
+    # with li at no resistance, 1.98 are left, as with the whole head xpc),
+    # and under the contacts alone, 50.7, and a turned head's poly, 39.5.
+    "sky130A": 0.05,
+}
+
 
 def _sizes(line: str) -> dict[str, float]:
     """The numbers of a netlist's line's parameters, by name, each with its
@@ -659,11 +676,16 @@ class PassivesCheckTest(unittest.TestCase):
         descriptor = self.pdk.resistor_class(resistor_class).descriptor
         return descriptor.end_resistance.ohms / 2
 
+    def _head_bound(self, resistor_class: str = "poly_high") -> float:
+        """What separates an end whose head is left to its model from one
+        whose head is kept: `_HEAD_BOUNDS` of a head's model resistance."""
+        return _HEAD_BOUNDS[self.pdk.name] * self._head_ohms(resistor_class)
+
     def test_extraction_leaves_heads_to_the_model(self) -> None:
         """Extraction gives a resistor's heads, their contacts and the poly
         between them and the body, no resistance, as the model has it in its
         end resistance: each end's network has only the wiring above the
-        contacts, 6.9 ohms on SKY130, and on GF180MCU 0.16 for poly_high
+        contacts, 9.7 ohms on SKY130, and on GF180MCU 0.16 for poly_high
         and 0.12 for poly_p. Magic counts SKY130's contact slot as three
         contacts, 50.7 ohms (and gives a turned head's poly 39.5 more), and
         GF180MCU's contacts and head poly have 4.0 and 3.1 for poly_high,
@@ -674,7 +696,7 @@ class PassivesCheckTest(unittest.TestCase):
                 spice = self._extract_resistor(self.pdk, "heads", turned, c.name)
                 for end, ohms in self._end_networks(spice).items():
                     with self.subTest(resistor_class=c.name, turned=turned, end=end):
-                        self.assertLess(ohms, 0.03 * self._head_ohms(c.name))
+                        self.assertLess(ohms, self._head_bound(c.name))
 
     def test_extraction_keeps_heads_of_other_resistors(self) -> None:
         """Only resistors whose models have their heads (`heads_in_model`)
@@ -687,7 +709,7 @@ class PassivesCheckTest(unittest.TestCase):
                 )
                 for end, ohms in self._end_networks(spice).items():
                     with self.subTest(resistor_class=c.name, turned=turned, end=end):
-                        self.assertGreater(ohms, 0.03 * self._head_ohms(c.name))
+                        self.assertGreater(ohms, self._head_bound(c.name))
 
     def test_extraction_leaves_heads_of_named_devices_only(self) -> None:
         """Heads are left out for the resistor devices named as having them
@@ -703,7 +725,7 @@ class PassivesCheckTest(unittest.TestCase):
             c.cell = other
         spice = self._extract_resistor(pdk_lib.Pdk(descriptor), "other_device", False)
         for end, ohms in self._end_networks(spice).items():
-            self.assertGreater(ohms, 0.03 * self._head_ohms(), end)
+            self.assertGreater(ohms, self._head_bound(), end)
 
     def test_resistor_ends_get_their_heads_capacitance(self) -> None:
         """A head left to the model is one node with the resistor's end, so

@@ -2404,6 +2404,22 @@ bugs {
   workaround: "tools/pdk/sky130_magic_extraction.patch"
 }
 bugs {
+  id: "sky-magic-width-bias"
+  pdk: "sky130A"
+  deck: "sky130A.tech"
+  files {
+    path: "sky130A/libs.tech/magic/sky130A.tech"
+    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+  }
+  rule: "SR.X"
+  rule_text: "Calibre now extracts deltaW by bucketing the sheet rho based on different widths. The accuracy of each bucket must be within 2% of the Sheet Rho Calc using deltaW."
+  finding: "The extraction gives each layer one resistance a square, of a wire's drawn width, where the models' wires are wider or narrower by their width bias (sky130_fd_pr__model__r+c.model.spice: li_dw 0.017u, m1_dw and m2_dw -0.039u, m3_dw and m4_dw -0.025u, m5_dw -0.09u), so that a least-width metal1 wire, 0.14 um, has 28 % less resistance than its 0.101 um as made. Magic's extract section has no width bias; tools/magic/extract_width_bias.patch adds one, which divides each tile's resistance by its width across the current plus the bias: exact for a straight wire, approximate where a wire's tiles are cut along it, at pads and branches."
+  code_location: "extract, variants (),(orig),(si): resist (allli)/locali 12800 to resist (allm5)/metal5 29 (lines 5117 to 5122)"
+  confidence: confirmed_by_source
+  status: not_reported
+  workaround: "tools/pdk/sky130_magic_extraction.patch"
+}
+bugs {
   id: "sky-magic-li-gate-fringe"
   pdk: "sky130A"
   deck: "sky130A.tech"
@@ -2413,10 +2429,11 @@ bugs {
   }
   rule: "mos.2"
   rule_text: "li within .055um will not have fringing capacitance (npcon.4 = 0.055 for S8)"
-  finding: "li's fringe to poly includes transistors' gates (allpolynonres has allfets), at any distance within the halo, so the li over a transistor's contacts, 0.055 um from its gate, has a fringe capacitance to the gate, 8.8 aF per um of each side, which the rule leaves to the models. No workaround yet: a sideoverlap rule has no distance of its own, only the style's sidehalo, so that leaving out the gate's fringe within 0.055 um alone, and keeping li's coupling to a gate beyond it, takes a change to Magic's extraction, which is queued with those for res.6 to res.8 and SR.X."
+  finding: "li's fringe to poly includes transistors' gates (allpolynonres has allfets), at any distance within the halo, so the li over a transistor's contacts, 0.055 um from its gate, has a fringe capacitance to the gate, 8.8 aF per um of each side, which the rule leaves to the models. A sideoverlap rule has no distance of its own, only the style's sidehalo, so that leaving out the gate's fringe within 0.055 um alone, and keeping li's coupling to a gate beyond it, takes a least distance for the rule, which tools/magic/extract_sideoverlap_distance.patch adds to Magic."
   code_location: "extract, variants (),(orig),(si): defaultsideoverlap allli locali allpolynonres active 51.85 (line 5315)"
   confidence: confirmed_by_source
   status: not_reported
+  workaround: "tools/pdk/sky130_magic_extraction.patch"
 }
 bugs {
   id: "sky-magic-resistor-head-capacitance"
@@ -2428,10 +2445,11 @@ bugs {
   }
   rule: "res.6; res.7; res.8"
   rule_text: "Poly precision resistors must not have the poly-psub parasitic capacitance extracted (RCX should also exclude head/tail poly-psub capacitance)."
-  finding: "The input style reads a precision resistor's whole head, poly in RPM beyond its marker, as xpc, the contact to li, which the extraction dissolves into its residues, so that the head has li's capacitance to the substrate and to poly beside it: 1 um more of head adds 0.170 fF. No capacitance rule can leave it out, as a contact always has its residues' (Magic's ExtTech.c, its residue check); reading the head's poly as a type of its own, with xpc its cut alone, leaves it out, but then the cut is no part of the head for an extraction that leaves a head's resistance to its model. No workaround yet: the fix, that type with a change to the resistance extraction's treatment of a head (Magic's extresist), is queued with a wire's width bias (SR.X), which needs a change there too."
+  finding: "The input style reads a precision resistor's whole head, poly in RPM beyond its marker, as xpc, the contact to li, which the extraction dissolves into its residues, so that the head has li's capacitance to the substrate and to poly beside it: 1 um more of head adds 0.170 fF. No capacitance rule can leave it out, as a contact always has its residues' (Magic's ExtTech.c, its residue check); reading the head's poly as a type of its own, with xpc its cut alone, leaves it out, but then the cut is no part of the head for an extraction that leaves a head's resistance to its model. The workaround takes that type, and an extraction that leaves a head to its model counts a contact beside the head as part of it."
   code_location: "cifinput: templayer xpolyterm and layer xpc xpolyterm (lines 3074 to 3081)"
   confidence: confirmed_by_source
   status: not_reported
+  workaround: "tools/pdk/sky130_magic_extraction.patch"
 }
 bugs {
   id: "gf180-magic-poly-contact"

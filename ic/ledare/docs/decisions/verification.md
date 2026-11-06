@@ -1351,12 +1351,15 @@ byte. The voltage divider's post-layout total resistance is 0.3 % (SKY130)
 and 0.15 % (GF180MCU) over the schematic's, where it was 2 % and 0.4 %, and
 the RC low-pass's cutoff on SKY130 0.5 % higher. Tests check, with the
 resistor upright and turned, that each end of a resistor pinned on its pads
-has under 3 % of a head's model resistance between the pin and the resistor
-(6.9 ohms on SKY130 and 0.16 on GF180MCU, the wiring above the contacts),
-and over it when the class's model has no heads or another device is named;
-3 % is under the contacts alone, and under the head poly alone on GF180MCU and
-on SKY130 turned, so each half of the patch is tested. Another checks that a resistor's end has
-its head's capacitance.
+has under a share of a head's model resistance between the pin and the
+resistor, 5 % on SKY130 and 3 % on GF180MCU (9.7 ohms on SKY130, 2.9 of
+them li over the head outside its cut, which the extraction's copy draws
+with `xpc` over the cut alone, and 0.16 on GF180MCU: the wiring above the
+contacts), and over it when the class's model has no heads or another
+device is named; each share is under the contacts alone, and under the
+head poly alone on GF180MCU and on SKY130 turned, so each half of the
+patch is tested. Another checks that a resistor's end has its head's
+capacitance.
 *Rejected:* every resistor of the tech file (many have wiring as their
 terminals, such as SKY130's `res_generic_m1` with metal1 or GF180MCU's
 `rm1`, and their models have no heads: a metal resistor's net would lose its
@@ -1500,7 +1503,7 @@ recorded as an upstream finding (`upstream_bugs.txtpb` in ic/drc). The
 extraction reads a patched copy of the tech file ("The parasitic
 extraction reads a copy of a PDK's Magic tech file, ...", below); a
 figure that the patch doesn't reach leaves its rule not held. Of SKY130's
-24 rows, 15 hold, 6 don't and 3 don't apply, each measure's figures in
+24 rows, 20 hold, 1 doesn't and 3 don't apply, each measure's figures in
 the fixtures' data and the test's output.
 *Rejected:* holding the extraction to the tech file's own figures (the
 test would show that Magic reads its file, not that the extraction
@@ -1525,9 +1528,14 @@ that the pinned file contradicts, and the patch as its `workaround`; a
 fixture of `extraction_rules_test` shows the patched extraction holding
 it; and the patch goes when upstream fixes the file. So SKY130's copy
 gives diffusion 1 mohm a square, its resistance the models' through each
-transistor's nrs and nrd (SR.diff.1, SR.diff.2), and its contacts the
-models' figures (CT.licon.1, CT.licon.3); GF180MCU's gives diffusion the
-same, and a contact on poly GF's 5.9 ohms where it had 8.0. The patches
+transistor's nrs and nrd (SR.diff.1, SR.diff.2), its contacts the
+models' figures (CT.licon.1, CT.licon.3), li and the metals the models'
+width biases (SR.X; "A wire's resistance a square is of its width as
+made, ...", below), li no fringe to a gate within 0.055 um of it (mos.2),
+and a precision resistor's head poly of a type of its own, without
+capacitance, with `xpc` over its cut alone (res.6 to res.8); GF180MCU's
+gives diffusion the same, and a contact on poly GF's 5.9 ohms where it
+had 8.0. The patches
 change the nominal extraction style alone, the one that Ledare's
 extraction runs, and the descriptors' resistances of the contacts, which
 the electromigration check reads, follow the copies. Two copies of a tech
@@ -1536,16 +1544,14 @@ file can disagree on the devices that they find, so
 draws, on each PDK, both ways and holds the parasitic netlist's devices to
 LVS's: the same cells, terminals and sizes, a transistor's bulk aside,
 which no patch touches; `names.check` compares only cells and nets with
-the schematic's. Fixes that the tech file can't make wait for patches to
-Magic's source, which the copies leave alone, and are queued together:
-li's fringe to a gate left out within 0.055 um alone (mos.2), as a fringe
-rule has no distance of its own, only the style's halo; a precision
-resistor's heads' capacitance (res.6 to res.8), which reading a head as a
-type of its own leaves out, but its cut is then no part of the head for
-Ledare's Magic patch for model heads
-(tools/magic/extresist_resistor_heads.patch), so the head's resistance
-came back, and holding it is a change to that patch; and a wire's width
-bias (SR.X).
+the schematic's. Where the tech file has no syntax for a figure, a patch
+to Magic's source adds it, and the copy gives the figure: a width bias
+(`widthbias`, tools/magic/extract_width_bias.patch) and a fringe rule's
+least distance (`defaultsideoverlap ... <distance>`,
+extract_sideoverlap_distance.patch), each a proposal for upstream Magic,
+which a tech file without them doesn't change; and Ledare's patch for
+model heads (extresist_resistor_heads.patch) takes a contact beside a
+head as part of the head, which the copy's head of its own type needs.
 *Rejected:* patching the pinned file through `patches`, as the LVS decks'
 comparison bugs are (Magic's DRC, the DRC package's, reads its input
 style, and LVS its device recognition, which the patches here needn't
@@ -1554,6 +1560,36 @@ extracted netlist in Python (as for the networks above, it would rely on
 Magic's undocumented files, and an edit of a figure would rerun no
 extraction); a Magic source patch for what the tech file says (its
 figures are data, which a reviewer reads in the patch).
+
+**A wire's resistance a square is of its width as made, its drawn width
+plus the bias of its width that the PDK's models give, where they give
+one; the extraction rules' sheet figures are measured on a wide wire,
+where the bias is negligible.** SkyWater's SR.X has its own extraction
+take a wire's sheet resistance by its width ("deltaW"), within 2 %, and
+SKY130's r+c models give li +17 nm, metal1 and metal2 -39, metal3 and
+metal4 -25 and metal5 -90 (sky130_fd_pr__model__r+c.model.spice, li_dw to
+m5_dw): a least-width metal1 wire, 140 nm drawn, is 101 nm wide as made,
+so its drawn width gave it 28 % too little resistance. The parasitic
+extraction's copy gives each type its bias (`widthbias`), and `extresist`
+divides a tile's resistance by its width across the current plus the bias.
+That is exact for a straight wire, one tile across; where a wire's tiles
+are cut along it, at pads and branches, each tile gets the bias as if its
+sides were the wire's edges, which approximates them, and a tile is never
+made narrower than a hundredth of its width. A rule's sheet figure
+(SR.met1 to SR.met3, SR.li1) is the layer's resistance a square, and at
+the least width it and SR.X's bias can't both hold on one wire, so the
+sheets' fixtures take a 20 um wire, where even metal5's bias moves the
+resistance a square by under 0.5 %, a quarter of the tolerance, and SR.X's
+take the least width, where the bias moves it most. Poly keeps its drawn
+width, at which a gate's resistance holds SR.poly.1. GF180MCU's models
+give no wire a bias (their `r_dw` are their resistors' own), so its copy
+has none.
+*Rejected:* buckets of sheet resistance by width, as Calibre's (a tech
+file gives a type one resistance a square, and the models give one bias a
+layer, which reaches every width); the bias in the sheets' prediction at
+the least width (the sheet rows would then hold SR.X twice and their own
+figure nowhere); correcting the networks in Python (as above, Magic's
+undocumented files).
 
 **A transistor's nrs and nrd are its diffusion's squares from its gate to
 its contacts: on each side of its channel, of the piece of diffusion

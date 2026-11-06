@@ -498,6 +498,10 @@ def _resistance_between(spice: str, a: str, b: str) -> float:
 # The sheet resistance of "m2" (Metal2 on GF180MCU, met2 on SKY130) in Magic's
 # tech files, in ohms.
 _M2_SHEET_OHMS = {"gf180mcuD": 0.090, "sky130A": 0.125}
+# The bias of m2's drawn width that the parasitic extraction's copy of the
+# tech file gives it, as the models do (SKY130's m2_dw; rcx SR.X): a wire's
+# resistance a square is of its width as made.
+_M2_BIAS_NM = {"gf180mcuD": 0, "sky130A": -39}
 
 
 class CheckTest(unittest.TestCase):
@@ -837,9 +841,10 @@ class CheckTest(unittest.TestCase):
 
     def test_extraction_has_wire_resistance(self) -> None:
         """A long, narrow wire between the drain pin and the transistor adds
-        its resistance."""
+        its resistance, of its width as made."""
         length = 60_000
-        wire_ohms = _M2_SHEET_OHMS[PDK] * length / self.tech.width("m2")
+        width = self.tech.width("m2") + _M2_BIAS_NM[PDK]
+        wire_ohms = _M2_SHEET_OHMS[PDK] * length / width
         # Over Magic's default threshold for extracting a net's resistance.
         self.assertGreater(wire_ohms, 10)
         added = self._drain_wire_resistance(length) - self._drain_wire_resistance(0)

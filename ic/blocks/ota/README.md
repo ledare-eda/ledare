@@ -501,8 +501,19 @@ What the picture draws:
   [decisions/blocks.md](../../ledare/docs/decisions/blocks.md)): `out`'s
   on its column between the load and the pair, the inputs' on their
   outer columns beside the pair's upper row, `inp`'s left of the axis and
-  `inn`'s right of it, as in the base OTA, and `ibias`'s and the
-  supplies' on their `m1` straps.
+  `inn`'s right of it, as in the base OTA, `ibias`'s on its `m1` strap,
+  and the supplies' on their rails, `vdd`'s the well tap's above the load
+  and `vss`'s the substrate tap's below the bias, each its own mirror
+  image about the axis. On the load's first strap, on M3's side,
+  `vdd`'s pin gave M3's sources a lower resistance to each other on
+  `vdd` than M4's, their mirror images', 76.6 against 79.3 ohms once the
+  extraction took the metals' width bias (SR.X), past the symmetry test's
+  2.59; with the pin taken off, the two are equal. On the rail, M3's and
+  M4's agree within 0.0003 ohms (limit 2.74). `vss`'s pin, on the bias's
+  first strap, stood on one side too, which no check showed, as M5/M6's
+  preset compares no drops. The symmetry holds for the interface that the
+  cell declares, each supply's rail its pin, joined as one ideal
+  connection, not for a supply joined at one point of the rail.
 * Nothing but the quads' own nets' metal crosses them, which the picture
   states (`clear("load1", "vdd_load", "load2")`, `clear("pair1",
   "vss_pair", "pair2")`, each with the tap row between its rows) and
@@ -862,9 +873,9 @@ the members share. The pairs' and the loads' drops are far within their
 limits, a tenth of two units' random offset scaled to their fingers: at
 most 30.9 µV apart in the base OTA (the load's sources on `vdd` on
 sky130A, limit 215 µV, as `vdd`'s pin is on M3's side), 11.8 µV in the
-fast one (the same, limit 1.1 mV) and 8.5 µV in the low-offset one
-(its load's sources on `vdd` on sky130A, limit 37.6 µV, as `vdd`'s pin
-is on the left; its others at most 0.06 µV). The low-offset OTA's pair
+fast one (the same, limit 1.1 mV) and 5.0 µV in the low-offset one
+(its load's sources on `vdd` on sky130A, limit 37.6 µV, its `vdd` pin
+the top rail; its others at most 0.06 µV). The low-offset OTA's pair
 meets the same coupling. Its drains are `x` and `out`, which have no
 mirror image, so the symmetry test's pairs don't compare them, but its
 picture puts `out`'s track beside the tail's below the pair's upper row

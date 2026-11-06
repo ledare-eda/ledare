@@ -115,6 +115,8 @@ message DiffusionResistance {
 message ContactColumn {
   Figure ohms = 1;
   Figure sheet = 2;
+  // The li's width bias (SR.X), which the li over the column has too.
+  Figure bias_nm = 3;
 }
 
 // The extracted transistors give the squares of their sources' and
@@ -159,9 +161,12 @@ message GateArea {
 
 // A gate's capacitance to the li over its source's and drain's contacts,
 // at the least space, doesn't grow with its width; `fringe`, of li to
-// poly, gives what it would add.
+// poly, gives what it would add. With `beyond_nm`, the drain's li that
+// far from the gate, beyond the rule's distance, keeps a fringe to it,
+// which grows with its width.
 message LocalBesideGate {
   Figure fringe = 1;
+  uint32 beyond_nm = 2;
 }
 
 // Two gates of different nets on one diffusion don't couple along their
