@@ -15,7 +15,7 @@ fails on one that names none. Sorting the unchecked rows raised them from
 | PDK | Waiting entries here | Named steps: entries |
 |---|---:|---|
 | sky130A | 13 | G4 1; G22 1; G27 9 |
-| gf180mcuD | 40 | G4 5; G7 2; G9 4; G10 2; G13 13; G21 3; G26 2; G29 3 |
+| gf180mcuD | 38 | G4 5; G7 2; G9 4; G10 2; G13 13; G21 3; G29 3 |
 
 Three sky130A and eleven gf180mcuD outcomes still say "Not yet" without
 naming a model-building step; estimates.md's decision 10 calls for a
@@ -493,7 +493,7 @@ reruns (the extraction form below), so the choice is the structure's:
 - **Most of what it answers isn't sign-off.** Its rows' parts point to
   statements of intent, techniques of the rows and the lowering, and
   simulations, as much as to checks, and of the inventory's 241 rows,
-  the 69 that don't apply and the 65 of the chip's answer nothing that
+  the 68 that don't apply and the 65 of the chip's answer nothing that
   a check holds.
 - **It cites both of a PDK's files.** Its rows point to hazards that the
   descriptor answers, the tap distance, the voltages, electromigration,
@@ -1051,7 +1051,7 @@ comment above `left_out` lists too until step 1 makes it a pointer here
 | Rule | What it asks | Intent | Technique | Check | Outcome |
 |---|---|---|---|---|---|
 | 13, the exclusion of fill | NDMY "to exclude dummy COMP generation in any area if needed", and PMNDMY for dummy poly2 and dummy metal likewise (drm_13.rst); the tables' first rows: NDMY "in certain critical High frequency/RF circuit areas" (DCF), PMNDMY "in Certain critical analog/RF areas" (DPF, DM) | Has: as DE.1, the block's statement of its critical areas | Has: as 7.7 note 2 | Has: as DE.1 | No: the chip's fill, as the legend's |
-| DCF.8b, DCF.11b | "There must be at least one row of dummy COMP (or substrate tie) between RES_MK layer and the transistor channel active if RES_MK layer's both side (x and y) dimensions are greater than" 80 µm, and NDMY likewise; both "For DRC" | All | G26: the rows' drawing of a missing COMP or tie row remains; the resistors draw RES_MK over their bodies and the MIMs NDMY (gf180mcuD.txtpb, passives.py) | Has: package own deck checks channel active in DCF.1a's 20 µm fill reach; one intervening row may have DCF.2a's 3 µm gaps | No: as DE.1's |
+| DCF.8b, DCF.11b | "There must be at least one row of dummy COMP (or substrate tie) between RES_MK layer and the transistor channel active if RES_MK layer's both side (x and y) dimensions are greater than" 80 µm, and NDMY likewise; both "For DRC" | All | Has: a tap row of the substrate's net between the marker and the channel, which a block states, `tap("vss")`, and `Layout.finish` holds every channel within DCF.1a's 20 µm of a marker larger than 80 µm both ways to, as the package reads the rule, naming the tap row to state where none crosses between them; the resistors draw RES_MK over their bodies and the MIMs NDMY (G26; intervening_rows.py) | Has: package own deck checks channel active in DCF.1a's 20 µm fill reach; one intervening row may have DCF.2a's 3 µm gaps | No: as DE.1's |
 
 #### 14: reliability
 
@@ -1268,18 +1268,20 @@ as 12, counts once.
 | SKY130 | 66 | 17 | 0 | 28 | 21 |
 | All | 241 | 105 | 3 | 68 | 65 |
 
-Of the 105 rows answered in four parts, by part, a part that is "Has"
-for some of what the rule holds and "G*n*" or "No" for the rest, as
-MP.10's check, counted as Has:
+Of the 105 rows answered in four parts, by part, each ID counted as
+above (the tables' 102 rows, of which DMF.3a and DMF.3b, DCF.8b and
+DCF.11b, and POLYRCD and POLYRSPC each name two, as the index's groups
+expand them), a part that is "Has" for some of what the rule holds and
+"G*n*" or "No" for the rest, as MP.10's check, counted as Has:
 
 | Part | All | Has | Not possible | Not yet |
 |---|---|---|---|---|
-| Intent | 64 | 40 | 0 | 1 |
-| Technique | | 96 | 1 | 8 |
-| Check | | 96 | 1 | 8 |
+| Intent | 65 | 39 | 0 | 1 |
+| Technique | | 99 | 1 | 5 |
+| Check | | 97 | 1 | 7 |
 | Outcome | | 48 | 46 | 11 |
 
-Of the intents, 64 are All: no block states anything, and 40 rest on a
+Of the intents, 65 are All: no block states anything, and 39 rest on a
 block's statement, matched groups' above all.
 
 The outcome's 46 "not possible" are what Ledare has no model of, and
@@ -1340,7 +1342,7 @@ its report and sign-off line call the figure Ledare's
 | G23 | res_high_po's strips at POLYRSPC's 0.48 µm, a drawing change of every sky130A resistor, measured first, and a check of it | Technique, check | POLYRCD, POLYRSPC |
 | G24 | Table C3's floating_met2, AR_met2_A and AR_met2_B over a cell's nets, and m2.3c's 0.145 µm between what they select | Check | m2.3c |
 | G25 | A check of a MIM's aspect ratio, at most 20 | Check | MiM_AR |
-| G26 | DCF.8b and DCF.11b: the package checks channel active in DCF.1a's 20 µm fill reach for an intervening row with at most DCF.2a's 3 µm gaps. The rows' drawing of one where the check finds none remains Ledare technique work. | Check built; technique open | DCF.8b; DCF.11b |
+| G26 | DCF.8b and DCF.11b: the package checks channel active in DCF.1a's 20 µm fill reach for an intervening row with at most DCF.2a's 3 µm gaps. Technique built (!431): a tap row of the substrate's net between the marker and the channel, which a block states, and which `Layout.finish` holds every channel to, as the package's deck reads the rules, naming the tap row to state where none crosses between them (intervening_rows.py; decisions/rows.md). No gf180mcuD block draws a marker larger than 80 µm both ways, so no layout moved | Check built; technique built | DCF.8b; DCF.11b |
 | G27 | What a device's class implies, from the circuit, which drc_package.md's decision 3 makes Ledare's: Ledare's extraction tested against SkyWater's extraction rules, a fixture a rule, each held or naming the reader that Ledare lacks (a proposal of its own, as estimates.md's decision 10 decides), the part built as extraction_rules_test (!411), whose fixtures hold 12 of the 24 rows, leave 9 to G27's extraction follow-up (`not_yet`), and find that 3 don't apply (decisions/verification.md, "Ledare's extraction is tested against a PDK's extraction rules, ..."); Ledare's LVS against the recognition rules of the devices that it draws, built as fixtures of Ledare's own that the PDK's KLayout LVS deck and Ledare's LVS each run, a class that the GDS doesn't carry held from the circuit (!417; decisions/verification.md, "The devices that Ledare draws are held to each PDK's rules of device recognition ..."), which answers by `lvs` every row that this row names but the rcx rules and rcx.rst's; and each device's W and L against its class's model bins and allowed sizes, the part built as the device sizes' check (!398), from the circuit, which holds a passive by the sizes that the PDK publishes, an area as an area, and by its generator where it publishes no figure (decisions/verification.md, "A device's sizes are held to what its class allows, ..."), which answers poly.X.1's other FET classes, res_high's allowed widths and rpm.1b, as no gf180mcuD row of G27's is of a device's W and L. SH.9 separate resistor heads and their nets belong here, and PRES.9a and HRES.12a's Poly2 body without RES_MK. G27's extraction follow-up, queued, fixes the extraction for the 9 rcx rows that its fixtures don't hold, each fix flipping its fixture's pin: the diffusion's resistance left to the models, with each transistor's nrs and nrd (SR.diff.1, SR.diff.2); the tech file's contacts patched to the models' figures (CT.licon.1, CT.licon.3); li's fringe to a gate within 0.055 um left out (mos.2); a precision resistor's heads' capacitance left to its model (res.6 to res.8); and last a wire's width bias (SR.X), by a patch to Magic's resistance extraction whose feasibility is measured first; with GF180MCU's extraction checked against its own sources. Each row's measured figures are in extraction_rules_test.py's output and its data, ic/ledare/layout/extraction_rules/sky130A.txtpb | Check | SH.9; PRES.9a; HRES.12a; SKY130's rcx rules (23 records) and rcx.rst's manual capacitance; via2.X.1; antenna.rst's LVS convention. GF180MCU's truth table (4.4) for the devices that Ledare draws (3.3 V NMOS and PMOS, the n-well tap, P+ poly and 1K HRS) and for the 2K and 3K HRS, which only their class tells from the 1K; 10.3's Resistor layer |
 | G28 | Guidelines that only a spec's stated limit holds: in the sign-off table's Guidelines part, a line per block for each, OK where its spec states a limit that holds it, and Unchecked where it states none, its result saying so. Unchecked, not Not OK, as the block could state one, which is what decisions/verification.md rates Unchecked ("Unchecked where the block leaves the line unchecked, as it could change"), and as the user decided that "unchecked should not result in a 'Not OK' rating". New, as no step rates a block's spec for a guideline: G13 draws, and the Guidelines part rates the decks' findings. Built: the guidelines in the PDK's sign-off file (`spec_held_guidelines`) (!425), 5.4 item 4 in a block with a resistor, held by a limit that the spec labels `resistor_spread`, a spread of Monte Carlo samples that its resistors' mismatch gives what its use requires, and 5.3 item 7 in a block with a port of supply or ground, held by a limit after layout on a drop of its supply or ground, `drop_budget` (decisions/verification.md, "A guideline of the PDK's that only a limit of the block's spec can hold ...") | Check built | 5.3 item 7; 5.4 item 4 |
 | G29 | The symmetry test's same drops and same coupling for groups of resistors and of capacitors, which it names not compared today: each member's terminals' drops at the typical DC state, held to a fraction of the members' own mismatch, as a transistor group's are to its unit's | Check | MP.6 and MP.12 for passives |

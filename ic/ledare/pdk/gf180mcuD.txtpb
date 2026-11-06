@@ -927,6 +927,21 @@ layout {
   fill_exclusion: "ndmy"
   latchup_mark: "latchup_mk"
   poly_metal_fill_exclusion: "pmndmy"
+  # DCF.8b and DCF.11b, "For DRC": "There must be at least one row of dummy
+  # COMP (or substrate tie) between RES_MK layer [NDMY layer] and the
+  # transistor channel active if RES_MK layer's [NDMY layer's] both side
+  # (x and y) dimensions are greater than" 80 um (51_Dummy_COMP_136.csv,
+  # records 22 and 26), as the DRC package's own deck reads them: within
+  # DCF.1a's 20 um, the least gap between COMP that the fill fills, with
+  # gaps of DCF.2a's 3 um, the space between the fill's squares
+  # (ic/drc/gf180mcuD/sections/dummy_rows.drc).
+  intervening_rows {
+    markers { layer: "res_mk" rule: "DCF.8b" }
+    markers { layer: "ndmy" rule: "DCF.11b" }
+    marker_side_nm: 80000
+    reach_nm: 20000
+    gap_nm: 3000
+  }
 
   # The HRES rules, as the PDK's Magic generator (ppolyf_u_1k_draw) draws
   # them. Magic makes the body of POLY, SAB, RESISTOR and RES_MK together;

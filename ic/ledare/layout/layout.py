@@ -97,6 +97,7 @@ from ic.ledare.layout import (
     connectivity,
     fill_exclusion,
     geometry,
+    intervening_rows,
     latchup,
     mos,
     passives,
@@ -2913,6 +2914,15 @@ class Layout:
 
     # --- Finishing ---------------------------------------------------------
 
+    def _row_of(self, box: Rect) -> str:
+        """The name of the native row whose diffusion holds `box`, or ""."""
+        if self._native_rows is None:
+            return ""
+        for placed in self._native_rows.rows:
+            if placed.active.contains(box):
+                return placed.declaration.name
+        return ""
+
     def finish(self) -> Cell:
         """The finished layout, after checking that it has every device,
         block and port of the schematic, that each module has one layout
@@ -2922,7 +2932,10 @@ class Layout:
         their switches (`techniques.stray_dummy_switches`), with the PDK's
         fill exclusions over the areas that the block states
         (`exclude_fill`), that they and the one over every MIM capacitor's
-        bottom plate cover those alone (`fill_exclusion.unexcluded`), and
+        bottom plate cover those alone (`fill_exclusion.unexcluded`), that
+        a substrate tie stands between each large fill-excluding marker and
+        each channel near it, where the PDK asks for one
+        (`intervening_rows.unprotected`), and
         that its shapes connect as their nets say, each piece of a net
         reaching a device's terminal or a pin; with the dummies that its
         rows drew reported in it (`Cell.dummies`), each named `dummy1`,
@@ -3005,6 +3018,13 @@ class Layout:
                 )
         problems += self._off_grid()
         problems += fill_exclusion.unexcluded(self.cell.shapes, self.tech.rules, areas)
+        if self.tech.rules.intervening_rows.markers:
+            problems += intervening_rows.unprotected(
+                name,
+                list(_flat(self.cell, self.schematic, "", {})),
+                self.tech.rules,
+                self._row_of,
+            )
         if any(c.no_straddle for c in self.tech.rules.capacitors):
             problems += _plate_problems(
                 self.tech, list(_flat(self.cell, self.schematic, "", {}))

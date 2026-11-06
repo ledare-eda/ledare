@@ -345,6 +345,54 @@ one row (a short tap's neighbours stood 0.25 um further away for nothing);
 a tap's rows of contacts in its picture's line (the line is the rail, and
 nothing that the routing reads changes).
 
+**A channel near a large fill-excluding marker needs a substrate tie row
+between them, which a block states as a tap row of the substrate's net and
+`Layout.finish` holds every channel to, as the DRC package's deck reads
+GF180MCU's DCF.8b and DCF.11b (G26 of proposals/pdk_rules.md).** The rules
+ask for "at least one row of dummy COMP (or substrate tie) between" RES_MK
+or NDMY "and the transistor channel active if" the marker is larger than
+80 um both ways; the package reads it within DCF.1a's 20 um, where the
+foundry's fill would draw no row, and lets the row's pieces stand DCF.2a's
+3 um apart (ic/drc/gf180mcuD/sections/dummy_rows.drc). The descriptor
+gives the markers, their rules and the figures
+(`LayoutRules.intervening_rows`; sky130A, whose rules ask for no such row,
+none), and `intervening_rows.unprotected` reads them from the finished
+cell, flat, as the deck does: whoever drew the marker (a capacitor's
+bottom plate, a stated fill-excluded area, a resistor's body, a child),
+the channel (a row's, a dummy's, whose channel the deck reads as any
+other's) or the tie (a tap row, a resistor row's tap, a butted tap, and a
+guard ring of substrate taps, G6's `ring`, whose tap between them is one).
+A tie inside the marker isn't between them, so a stated area's tap rows
+must stand outside it. The reading is the deck's where a simpler one
+differs: shapes merged as KLayout merges them, those that touch at a
+corner alone joined, which Ledare's connectivity doesn't join; a channel
+selected by the deck's `separation`, parallel edges facing each other,
+by their Euclidean distance, so that a diffusion wholly inside the
+marker, as a child's under a stated exclusion over it, needs none; and
+the corridor's corners sorted as `RBA::Box` sorts them, so that a
+channel inside a concave marker's box has its corridor all the same.
+Fixtures compare `finish` with DRC on each kind of tie (a ring's column
+beside the marker, a resistor row's tap, a row's butted taps, which
+cross no corridor) and on such a child. Where none crosses the space
+between them, `finish` refuses the cell, naming the channel's row, the
+marker and the tap row to state, `tap("vss")`, or, beside the marker, a
+guard ring, whose column stands between them, as the rows refuse a row
+beyond its tap distance;
+a tap row spans the rows, so one between a passive row and a transistor
+row crosses each channel of the transistor row. Its cost is a tap row's
+height, 0.71 um on gf180mcuD beside an 85 um capacitor, or nothing where
+the rows' own tap row moves between them (the guarded capacitor case, a
+fixture of Ledare's, in its DRC and LVS test). No gf180mcuD block draws
+a marker larger than 80 um both ways (the dac_comparator's NDMY, 115.8 by
+69.5 um, is the largest), so the check moved no layout. *Rejected:* the
+rows drawing the row by default (a row that no declaration states has no
+line in the block's routing picture, and its contacts' metal would stand
+in the routing between the rows); a row of dummy COMP (Ledare has no layer
+of it, and DCF.2a's 5 um squares cost more height than a tap row); the
+check at `place_rows` alone (the markers of stated areas and of children
+are drawn by `finish` and by other cells); leaving it to DRC (the DRC test
+finds it after the routing, with no word of the tap row that answers it).
+
 **A row states its butted taps, `row(..., butted=True)`: a tap of the
 other implant, on its bulk, butted against each outer end of its diffusion
 that is a source on the bulk, by the descriptor's butting figures, the row
