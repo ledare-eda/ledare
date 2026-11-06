@@ -3,7 +3,8 @@ gf180mcuD's rules, whose m3 is 280 nm wide and apart, 310 nm wide and
 apart where G13 relaxes it: lines widened where room allows, mirrored and
 matched lines alike or not at all, whatever order they were drawn in;
 why the pass leaves each line; its check of the finished cell; and its
-end pads at cuts."""
+end pads at cuts, with the same-net fill of the notches that they would
+leave."""
 
 from __future__ import annotations
 
@@ -12,7 +13,7 @@ import unittest
 from collections.abc import Sequence
 from typing import Any
 
-from ic.ledare.layout import relaxed_rules
+from ic.ledare.layout import connectivity, relaxed_rules
 from ic.ledare.layout.cell import Cell, Pin, Shape
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.relaxed_rules import (
@@ -23,7 +24,7 @@ from ic.ledare.layout.relaxed_rules import (
     WidthOutcome,
 )
 from ic.ledare.layout.tech import Tech
-from ic.ledare.layout.techniques import LeastWidths, NoEndPads
+from ic.ledare.layout.techniques import LeastWidths, NoEndPads, NoNotchFill
 from ic.ledare.pdk import pdk as pdk_lib
 
 GF = Tech(pdk_lib.load("gf180mcuD"))
@@ -822,6 +823,319 @@ class EndPadsTest(unittest.TestCase):
             self.assertEqual(
                 relaxed_rules.end_pad_candidates_at_cut(GF, cut, shapes), []
             )
+
+
+def _fill(net: str, rect: Rect, layer: str = "m1") -> Shape:
+    return Shape(layer, rect, net, relaxed_strip=True)
+
+
+def _placed(
+    pair: tuple[Shape, Shape], net: str, dy: int = 0, reflected: bool = False
+) -> tuple[Shape, Shape]:
+    """A cut and its line on `net`, moved up by `dy`, after reflecting them
+    about x = 0 where `reflected`."""
+    cut, line = (
+        Shape(
+            s.layer,
+            (_reflected(s.rect) if reflected else s.rect).moved(0, dy),
+            net,
+        )
+        for s in pair
+    )
+    return cut, line
+
+
+def _bar(net: str, x0: int, x1: int) -> Shape:
+    """m1 below the ends of `_via1`'s lines, which joins those that it
+    reaches on the layer."""
+    return Shape("m1", Rect(x0, -1000, x1, -700), net)
+
+
+class NotchFillTest(unittest.TestCase):
+    """The same-net fill of the notches that end pads would leave: drawn
+    where it keeps the PDK's rules, between metal that its layer joins,
+    never toward another net, alike in a matched group and in a mirror of
+    the cell, and left out where a block declines it."""
+
+    def _pads(
+        self,
+        net_shapes: Sequence[tuple[Shape, Shape]],
+        others: Sequence[Shape] = (),
+        room: Room | None = None,
+        **options: Any,
+    ) -> list[EndPad]:
+        cuts = [cut for cut, _ in net_shapes]
+        shapes = [shape for pair in net_shapes for shape in pair] + list(others)
+        return relaxed_rules.end_pads(
+            GF, cuts, shapes, room or Room(GF, BOX), **options
+        )
+
+    def test_two_pads_of_one_net_that_leave_a_notch_are_filled(self) -> None:
+        """a's two cuts' pads, 400 nm wide, would stand 180 nm apart, under
+        m1's 230, a notch where their lines join below: both are drawn,
+        whichever cut comes first, with the gap filled over the run along
+        which they face each other, after which a's metal leaves no notch.
+        They stand off the cell's mirror axes, two neighbours, not a
+        mirrored pair (test_a_mirrored_cell_is_filled_as_its_mirror_image).
+        Of two nets, they both go without (EndPadsTest)."""
+        left, right = _via1("a", 710), _via1("a", 1290)
+        bar = _bar("a", 570, 1430)
+        fill = _fill("a", Rect(910, -190, 1090, 190))
+        for order in ((left, right), (right, left)):
+            pads = self._pads(order, [bar])
+            self.assertEqual([(p.why, p.fills) for p in pads], [("", (fill,))] * 2)
+            drawn = [*left, *right, bar, *(p.pad for p in pads if p.pad)]
+            self.assertTrue(connectivity.notches(drawn, GF))
+            self.assertEqual(connectivity.notches([*drawn, fill], GF), [])
+
+    def test_metal_that_only_other_layers_join_isnt_filled(self) -> None:
+        """Without the m1 that joins the two lines, which only other layers
+        would join, a fill would join them on m1 too: both pads go
+        without."""
+        pads = self._pads([_via1("a", 710), _via1("a", 1290)])
+        self.assertEqual(
+            [(p.pad, p.fills, p.why) for p in pads],
+            [
+                (
+                    None,
+                    (),
+                    relaxed_rules.NOTCH
+                    + relaxed_rules.WITH_PAD
+                    + relaxed_rules.FILL_APART,
+                )
+            ]
+            * 2,
+        )
+
+    def test_a_pad_beside_more_of_its_net_is_filled_but_not_toward_another(
+        self,
+    ) -> None:
+        """a's pad would stand 180 nm from more of a, which its line stands
+        240 nm from and joins below, ending where it does: the gap beside
+        the pad is filled.
+        Where that metal is z's, the pad goes without, and nothing is
+        filled toward z. Nor is the gap where it stands over a gate that
+        keeps other nets' metal off."""
+        cut, line = _via1("a", 0)
+        beside = [Shape("m1", Rect(380, -1000, 660, 190), "a"), _bar("a", -140, 660)]
+        (pad,) = self._pads([(cut, line)], beside)
+        self.assertIsNotNone(pad.pad)
+        self.assertEqual(pad.fills, (_fill("a", Rect(200, -190, 380, 190)),))
+        (pad,) = self._pads([(cut, line)], [Shape("m1", beside[0].rect, "z")])
+        self.assertEqual(
+            (pad.pad, pad.fills, pad.why),
+            (None, (), "metal or cut spacing, or abutment"),
+        )
+        gate = KeepOff(Rect(250, -100, 330, 100))
+        (pad,) = self._pads([(cut, line)], beside, Room(GF, BOX, keep_off=[gate]))
+        self.assertEqual(
+            (pad.pad, pad.why), (None, relaxed_rules.NOTCH + relaxed_rules.FILL_ROOM)
+        )
+
+    def test_a_fill_keeps_off_a_transistors_gate(self) -> None:
+        """The gap beside a's pad over poly that crosses diffusion, a gate
+        that no statement keeps metal off, of the cell or a child's alike,
+        as the pass reads them flat: the pad goes without, as a fill there
+        would cover the gate, whose cover a matched group may need alike.
+        Over poly alone, or diffusion alone, it is filled."""
+        cut, line = _via1("a", 0)
+        beside = [Shape("m1", Rect(380, -1000, 660, 190), "a"), _bar("a", -140, 660)]
+        poly = Shape("poly", Rect(260, -150, 320, 150), "g")
+        diff = Shape("diff", Rect(220, -60, 360, 60), "")
+        (pad,) = self._pads([(cut, line)], [*beside, poly, diff])
+        self.assertEqual(
+            (pad.pad, pad.why), (None, relaxed_rules.NOTCH + relaxed_rules.FILL_GATE)
+        )
+        for alone in (poly, diff):
+            (pad,) = self._pads([(cut, line)], [*beside, alone])
+            self.assertEqual((pad.why, len(pad.fills)), ("", 1), alone.layer)
+
+    def test_a_fill_joins_no_capacitors_bottom_plate(self) -> None:
+        """Where the metal beside a's pad is a capacitor's bottom plate, a
+        fill would join the pad, and the cut under it, to the plate: the
+        pad goes without."""
+        cut, line = _via1("a", 0)
+        beside = [Shape("m1", Rect(380, -1000, 660, 190), "a"), _bar("a", -140, 660)]
+        plate = Room(GF, BOX, capacitor_bases={("m1", beside[0].rect): 300})
+        (pad,) = self._pads([(cut, line)], beside, plate)
+        self.assertEqual(
+            (pad.pad, pad.fills, pad.why),
+            (None, (), relaxed_rules.NOTCH + relaxed_rules.FILL_PLATE),
+        )
+
+    def test_a_fill_keeps_another_nets_space_that_its_pad_keeps(self) -> None:
+        """A sliver of z below the gap beside a's pad stands 237 nm from
+        the pad, past m1's 230, and 220 nm from the fill: the pad goes
+        without. With every shape at least a line wide, metal of another
+        net that faces a fill faces the pad or the metal that it fills
+        toward as near, so a shape narrower than a line, as no drawing of
+        Ledare's has, is what the fill alone stands too near. Without it
+        the pad is drawn and filled."""
+        cut = Shape("via1", Rect(-130, -130, 130, 130), "a")
+        line = Shape("m1", Rect(-140, -190, 140, 1000), "a")
+        beside = [
+            Shape("m1", Rect(380, -190, 660, 1000), "a"),
+            Shape("m1", Rect(-140, 1000, 660, 1300), "a"),
+        ]
+        sliver = Shape("m1", Rect(289, -412, 291, -410), "z")
+        (pad,) = self._pads([(cut, line)], beside)
+        self.assertEqual(pad.fills, (_fill("a", Rect(200, -190, 380, 190)),))
+        (pad,) = self._pads([(cut, line)], [*beside, sliver])
+        self.assertEqual(
+            (pad.pad, pad.why), (None, relaxed_rules.NOTCH + relaxed_rules.FILL_ROOM)
+        )
+
+    def test_a_notch_too_short_to_fill_keeps_the_pad_out(self) -> None:
+        """More of a beside the pad, ending below it, over a run of 100 nm,
+        under m1's least width: a fill there would trade the notch for a
+        width violation."""
+        cut, line = _via1("a", 0)
+        beside = [Shape("m1", Rect(380, -1000, 660, -90), "a"), _bar("a", -140, 660)]
+        (pad,) = self._pads([(cut, line)], beside)
+        self.assertEqual(
+            (pad.pad, pad.why), (None, relaxed_rules.NOTCH + relaxed_rules.NARROW_NOTCH)
+        )
+
+    def test_a_matched_groups_pads_are_filled_alike_or_not_at_all(self) -> None:
+        """p's and q's pads, of a matched pair's own nets, each beside more
+        of its net: filled alike, as each stands about its pad, moved or
+        mirrored. Where q's pad needs no fill, p's goes without, and q's is
+        drawn."""
+        group = [[{"p"}, {"q"}]]
+        p, q = _via1("p", -2000), _via1("q", 1500)
+        p_beside = [
+            Shape("m1", Rect(-1620, -1000, -1340, 190), "p"),
+            _bar("p", -2140, -1340),
+        ]
+        for q_beside in (
+            [Shape("m1", Rect(1880, -1000, 2160, 190), "q"), _bar("q", 1360, 2160)],
+            [Shape("m1", Rect(840, -1000, 1120, 190), "q"), _bar("q", 840, 1640)],
+        ):
+            pads = self._pads([p, q], [*p_beside, *q_beside], matched_groups=group)
+            self.assertEqual([(x.why, len(x.fills)) for x in pads], [("", 1)] * 2)
+        pads = self._pads([p, q], p_beside, matched_groups=group)
+        self.assertEqual(
+            [(x.cut.net, x.pad is not None, x.why) for x in pads],
+            [("p", False, relaxed_rules.MATCHED_FILL), ("q", True, "")],
+        )
+        alone = self._pads([p, q], p_beside)
+        self.assertTrue(all(x.pad is not None for x in alone))
+
+    def test_matched_groups_withhold_together_in_any_order(self) -> None:
+        """Mirrored pairs (p, q) and (r, s), r's and s's fill p's and q's
+        moved up, in matched groups (p, r) and (q, t), where t's pad needs
+        no fill. (q, t) isn't alike, which withholds (p, q); then (p, r)
+        isn't, which withholds (r, s): neither pair is drawn, whichever
+        group is judged first, rather than r filled and its partner p
+        not."""
+        images = {"p": "q", "q": "p", "r": "s", "s": "r"}
+        p = _via1("p", -1500)
+        p_beside = [
+            Shape("m1", Rect(-1120, -1000, -840, 190), "p"),
+            _bar("p", -1640, -840),
+        ]
+        q = _placed(p, "q", reflected=True)
+        q_beside = [Shape(x.layer, _reflected(x.rect), "q") for x in p_beside]
+        r = _placed(p, "r", 1500)
+        s_ = _placed(q, "s", 1500)
+        t = _placed(_via1("t", 0), "t", 1500)
+        others = [
+            *p_beside,
+            *q_beside,
+            *(Shape(x.layer, x.rect.moved(0, 1500), "r") for x in p_beside),
+            *(Shape(x.layer, x.rect.moved(0, 1500), "s") for x in q_beside),
+        ]
+        groups = [[{"p"}, {"r"}], [{"q"}, {"t"}]]
+        for order in (groups, groups[::-1]):
+            pads = self._pads(
+                [p, q, r, s_, t],
+                others,
+                net_images=images,
+                matched_groups=order,
+            )
+            self.assertEqual(
+                sorted((x.cut.net, x.pad is not None, x.why) for x in pads),
+                [
+                    ("p", False, relaxed_rules.MATCHED_FILL),
+                    ("q", False, relaxed_rules.MATCHED_FILL),
+                    ("r", False, relaxed_rules.MATCHED_FILL),
+                    ("s", False, relaxed_rules.MATCHED_FILL),
+                    ("t", True, ""),
+                ],
+            )
+        alone = self._pads([p, q, r, s_, t], others, net_images=images)
+        self.assertEqual([x.why for x in alone], [""] * 5)
+
+    def test_a_mirrored_cell_is_filled_as_its_mirror_image(self) -> None:
+        """A cell of two pads of a that leave a notch between them and, on
+        one side alone, a pad beside more of b, and its mirror image, take
+        mirrored pads and fills. A mirrored pair of cuts whose pads only
+        one side's metal would fill takes neither; with the same metal
+        beside both, each is filled with its own net's."""
+        shapes = [_via1("a", -290), _via1("a", 290), _via1("b", 1500)]
+        others = [
+            _bar("a", -430, 430),
+            Shape("m1", Rect(1880, -1000, 2160, 190), "b"),
+            _bar("b", 1360, 2160),
+        ]
+
+        def reflected(shape: Shape) -> Shape:
+            return Shape(shape.layer, _reflected(shape.rect), shape.net)
+
+        def drawn(pads: Sequence[EndPad]) -> set[tuple[str, Rect]]:
+            return {
+                (shape.net, shape.rect)
+                for pad in pads
+                for shape in (*((pad.pad,) if pad.pad else ()), *pad.fills)
+            }
+
+        found = self._pads(shapes, others)
+        mirrored = self._pads(
+            [(reflected(c), reflected(l)) for c, l in shapes],
+            [reflected(s) for s in others],
+        )
+        self.assertEqual(len(drawn(found)), 5)
+        self.assertEqual(
+            drawn(mirrored), {(net, _reflected(rect)) for net, rect in drawn(found)}
+        )
+        images = {"p": "q", "q": "p"}
+        pairs = [_via1("p", -1500), _via1("q", 1500)]
+        p_beside = [
+            Shape("m1", Rect(-1120, -1000, -840, 190), "p"),
+            _bar("p", -1640, -840),
+        ]
+        pads = self._pads(pairs, p_beside, net_images=images)
+        self.assertEqual(
+            [(x.pad, x.why) for x in pads], [(None, relaxed_rules.IMAGE_FILL)] * 2
+        )
+        q_beside = [Shape("m1", _reflected(s.rect), "q") for s in p_beside]
+        pads = self._pads(pairs, [*p_beside, *q_beside], net_images=images)
+        self.assertEqual([x.why for x in pads], ["", ""])
+        self.assertEqual(
+            [(x.cut.net, {f.net for f in x.fills}) for x in pads],
+            [("p", {"p", "q"}), ("q", {"p", "q"})],
+        )
+        self.assertEqual(
+            [f.rect for f in pads[1].fills if f.net == "q"],
+            [_reflected(f.rect) for f in pads[0].fills if f.net == "p"],
+        )
+
+    def test_a_decline_keeps_out_the_pads_that_need_a_fill(self) -> None:
+        """A `no_notch_fill` statement of a keeps a's two pads out, as they
+        need a fill, but b's, which needs none, is drawn."""
+        pads = self._pads(
+            [_via1("a", 710), _via1("a", 1290), _via1("b", -1500)],
+            [_bar("a", 570, 1430)],
+            no_notch_fill=[NoNotchFill((), ("m1",), "measured load")],
+        )
+        self.assertEqual(
+            [(x.cut.net, x.pad is not None, x.why) for x in pads],
+            [
+                ("b", True, ""),
+                ("a", False, relaxed_rules.STATED_FILL),
+                ("a", False, relaxed_rules.STATED_FILL),
+            ],
+        )
 
 
 if __name__ == "__main__":

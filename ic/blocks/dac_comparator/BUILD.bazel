@@ -9,8 +9,6 @@ load("//ic/ledare:ledare.bzl", "ledare_block")
 # of this cell, and the flat extraction names the nets where the pins
 # stand, so a pin's metal that stopped above the via would move clkb's
 # node from where the comparator's pin puts it.
-_CLKB_LANDINGS = "the comparator's clkb columns end in a via of two cuts across them, which its own routes draw; this cell's pins copy the comparator's, metal and all, which covers the vias' landings (a pin above them moves the net from where the flat extraction names it: README.md)"
-
 package(default_visibility = ["//ic/blocks:users"])
 
 # The routing parameters state why these single cuts remain; the BUILD
@@ -362,13 +360,7 @@ ledare_block(
     },
     generator = "dac_comparator:dac_comparator",
     guideline_declines = {
-        "gf180mcuD": {
-            "DMF.5": {
-                "outputs": {"DMF.5_Via2_Metal3": 4},
-                "why": _CLKB_LANDINGS,
-            },
-            "redundant_cuts": _REDUNDANT_CUT_DECLINES["gf180mcuD"],
-        },
+        "gf180mcuD": {"redundant_cuts": _REDUNDANT_CUT_DECLINES["gf180mcuD"]},
         "sky130A": {"redundant_cuts": _REDUNDANT_CUT_DECLINES["sky130A"]},
     },
     layout = "dac_comparator_layout:dac_comparator_layout",

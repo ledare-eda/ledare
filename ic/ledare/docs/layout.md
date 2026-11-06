@@ -723,8 +723,18 @@ ends. It then pads each cut that Ledare generated in the cell, at the
 end of a line at most twice the cut's width, by the cut's end enclosure
 on each side, where room allows, on the conductors that the descriptor
 names for the cut (`end_pad_layers`: poly at a contact, both metals at a
-via); mirrored cuts get both pads or neither. A cut drawn with `add` is
-the block's own.
+via); mirrored cuts get both pads or neither. A pad that would stand
+nearer than the layer's space to more of its net, leaving a notch, is
+drawn with that net's metal filling the room between them over the run
+along which they face each other, where the fill keeps the rules: other
+nets' spaces, pins, cuts and gates, no capacitor's bottom plate joined
+and no transistor's gate covered. Two pads of one net that would leave a
+notch between them are filled together. A fill joins only metal that
+its layer already joins: a notch beside metal that only other layers
+join to the pad's, at a corner, or over a run narrower than a line,
+keeps the pad out. A mirrored pair's fill is
+its own mirror image, and a matched group's pads are filled alike, or
+not at all. A cut drawn with `add` is the block's own.
 
 G13's check then finds each least-width line that the finished cell
 leaves below the figure although it has room for it, apart from how the
@@ -741,19 +751,24 @@ scoped by nets and layers, with its reason:
 ```python
 layout.state(least_widths("clk", layers="m2", why="..."))
 layout.state(no_end_pads("clk", layers=("m2", "m3"), why="..."))
+layout.state(no_notch_fill("clk", layers="m3", why="..."))
 ```
+
+`no_notch_fill` keeps out the pads that need a fill and draws the rest.
 
 A picture states them among its techniques ([pictures.md](pictures.md)).
 Two statements of one kind may not cover the same line, and a paired
 net's covers its mirror image too. The G13 findings that a
 `least_widths` statement covers show as `Accepts least_widths (count):
-<why>`, and the DMF.5 findings at the cuts that a `no_end_pads`
-statement covers as `Accepts no_end_pads (count): <why>`. A DMF.5
-finding on a landing that Ledare generated shows what kept its pad out,
-Not OK: no room, the pad left out to keep a mirrored pair alike, or a
-neighbouring pad that wanted the same room. One where the pass recorded
-no blocker fails, as a difference between Ledare's reading of DMF.5 and
-the deck's.
+<why>`, the DMF.5 findings at the cuts that a `no_end_pads`
+statement covers as `Accepts no_end_pads (count): <why>`, and those at
+the pads that `no_notch_fill` keeps out as `Accepts no_notch_fill
+(count): <why>`. A DMF.5 finding on a landing that Ledare generated
+shows what kept its pad out, Not OK: no room, a notch that no fill
+closes and why, the pad left out to keep a mirrored pair or a matched
+group alike, or a neighbouring pad that wanted the same room. One where
+the pass recorded no blocker fails, as a difference between Ledare's
+reading of DMF.5 and the deck's.
 
 The sign-off check, `:<block>_<pdk>_signoff_report`
 (`ic/ledare/layout/signoff`), holds the cells and the circuit that the

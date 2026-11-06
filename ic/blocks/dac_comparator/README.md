@@ -75,11 +75,12 @@ places it (see "Cells that abut their neighbours" in
   it: a pin must be on metal of this cell, and the flat extraction names
   each net where the pins stand. On gf180mcuD the `clkb` columns end in a
   via of two cuts across them, whose landings the comparator's routes
-  draw and the copies cover: `guideline_declines` declines the four
-  DMF.5 findings, as copies that stopped above the vias moved where the
-  flat extraction finds the nets: `outn`'s, on sky130A, to its copy's new
-  bottom, 14.36 rather than 14.045 µm, which it then failed to name
-  ("net outn is not in the extraction with labels").
+  draw and the copies cover. The comparator's G13 pads both cuts, and
+  fills the notch between their pads, so DMF.5 finds no narrow end
+  there. The copies cover the vias, as copies that stopped above them
+  moved where the flat extraction finds the nets: `outn`'s, on sky130A,
+  to its copy's new bottom, 14.36 rather than 14.045 µm, which it then
+  failed to name ("net outn is not in the extraction with labels").
 * On gf180mcuD, NDMY over the arrays and the gap between them merges
   theirs, which must be 20 µm apart or merged (DE.4): the layout states
   the two arrays one fill-sensitive area (`Layout.exclude_fill`), which

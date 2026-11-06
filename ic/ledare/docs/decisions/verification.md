@@ -3752,13 +3752,17 @@ deck still checks parallel minimum-pitch runs; where the full figure
 doesn't fit, one grid step can clear that reading. A DMF.5 finding on a
 landing that Ledare generated is Not OK with the blocker that G13's
 end-pad pass recorded at its cut, and doesn't fail the block: room that
-doesn't allow a pad, the guideline's own condition, or the pad left out
-to keep a mirrored pair alike, or two neighbouring pads that wanted the
-same room, each named; one at a cut where the pass recorded no blocker,
-or drew the pad, or found the end already covered, fails, as a
-difference between Ledare's reading of DMF.5 and the deck's. A
-`no_end_pads` statement's cuts show as `Accepts no_end_pads (count):
-<why>`, and a block's own landing needs its decline. *Rejected:*
+doesn't allow a pad, the guideline's own condition, a notch beside more
+of its net that the same-net fill can't close, with why
+(layout_library.md, "G13 fills with a net's metal the notch ..."), or
+the pad left out to keep a mirrored pair or a matched group alike, or
+two neighbouring pads that wanted the same room, each named; one at a
+cut where the pass recorded no blocker, or drew the pad, or found the
+end already covered, fails, as a difference between Ledare's reading of
+DMF.5 and the deck's. A `no_end_pads` statement's cuts show as `Accepts
+no_end_pads (count): <why>`, a pad that a `no_notch_fill` statement
+keeps out as `Accepts no_notch_fill (count): <why>`, and a block's own
+landing needs its decline. *Rejected:*
 treating the PDK's recommendation as a hard DRC rule (it allows density
 trade-offs), a silent opt-out (hides the circuit cost), calling a
 blocked line a width failure (the condition is "where room allows"),

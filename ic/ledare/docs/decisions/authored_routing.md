@@ -63,8 +63,12 @@ routing's vias, `Layout.via`'s stacks and the rows' and the passives'
 contacts and taps alike, and a child's cut that the cell's own metal
 lands on, where the descriptor names the cut's conductor for an end pad
 (layout_library.md, "A finished cell draws G13's wider metal lines and
-cut end pads by default ..."). A cut drawn with `Layout.add` is the
-block's own, whose DMF.5 finding the block answers. *Rejected:*
+cut end pads by default ..."), and fills the notch that a pad would leave
+beside more of its net, routed, drawn directly or a child's alike
+(layout_library.md, "G13 fills with a net's metal the notch ..."), as
+the lowering fills two routed shapes' gap ("The lowering fills the gap
+between two shapes of one net ..."). A cut drawn with `Layout.add` is
+the block's own, whose DMF.5 finding the block answers. *Rejected:*
 widening picture columns alone (misses authored and direct routes), and
 reconstructing which drawing made a cut from a flattened GDS (loses it).
 

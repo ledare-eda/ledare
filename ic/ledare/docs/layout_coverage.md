@@ -53,13 +53,14 @@ a contact, both metals at a via) and adds the cut's end enclosure beyond
 it on both sides, mirrored cuts both or neither. The deck asks this only
 of a line at most twice the cut's width; a wider line needs no pad. A
 landing left without one keeps a Guidelines finding with what kept it
-out: no room, its mirror image's want of a pad, or a neighbouring pad
-that wants the same room. A block may state `no_end_pads(...,
-why=...)` for a justified exception; a cut it draws separately with
-`Layout.add` remains its own answer. Where a pad would leave a notch
-with more of its own net, the facing-edge fill that would close it is
-G13's later part, the same-net notch fill (pdk_rules.md, "Later
-steps").
+out: no room, a notch that no fill closes, its mirror image's or its
+matched group's want of a pad alike, or a neighbouring pad that wants
+the same room. Where a pad would leave a notch with more of its own net,
+the pass fills the room between them with the net's metal, where the
+fill keeps the rules, and draws the pad. A block may state
+`no_end_pads(..., why=...)` or `no_notch_fill(..., why=...)` for a
+justified exception; a cut it draws separately with `Layout.add`
+remains its own answer.
 
 **GF180MCU's G13 widens least-width metal where room allows.** Ledare
 reads the low end of 5.3 item 2's 10 % to 20 %, rounded up to the

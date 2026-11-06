@@ -212,10 +212,12 @@ class MillerOtaLayoutTest(unittest.TestCase):
                     self.assertEqual(set(declared.values()), {tall})
                     for name in UNLOADED & set(rails):
                         self.assertLess(rails[name], tall)
+                    # G13's own metal aside: a fill between two pads is a
+                    # rectangle narrower than the metal that it joins.
                     m5 = [
                         s.rect
                         for s in cell.shapes
-                        if s.layer == "m5" and s.net == "out"
+                        if s.layer == "m5" and s.net == "out" and not s.relaxed_strip
                     ]
                     self.assertTrue(m5)
                     self.assertEqual(

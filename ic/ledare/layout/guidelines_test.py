@@ -191,6 +191,15 @@ class GuidelineGateTest(unittest.TestCase):
             )
         outcome.blocker, outcome.metal = "same-net notch spacing", "m2"
         self.assertIn("no recorded blocker", " ".join(_problems(report, {}, signoff)))
+        # A pad that a `no_notch_fill` statement keeps out is explained by
+        # it, with its reason.
+        outcome.metal, outcome.blocker = "m1", guidelines.NO_NOTCH_FILL
+        outcome.statement_why = "measured clock coupling"
+        self.assertEqual(_problems(report, {}, signoff), [])
+        self.assertEqual(
+            guidelines.stated_fill_why(guidelines.grouped(report)["DMF.5"][0], signoff),
+            "measured clock coupling",
+        )
 
     def test_generated_route_reason_cannot_cover_a_hand_drawn_pad(self) -> None:
         self.assertIn(

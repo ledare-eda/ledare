@@ -91,8 +91,10 @@ width after all the cell's routes and direct shapes are drawn. The
 finishing pass adds metal only on free edges; it does not move the
 wire or its pin. `least_widths(nets=..., layers=..., why=...)` keeps a
 named scope at the least when the circuit needs it. At a route-end cut,
-the same pass adds the PDK's end pad when it fits; a block can state
-`no_end_pads(nets=..., layers=..., why=...)` for a justified exception.
+the same pass adds the PDK's end pad when it fits, filling the notch
+that it would leave beside more of the wire's net; a block can state
+`no_end_pads(nets=..., layers=..., why=...)`, or `no_notch_fill(...)`
+for the pads that need a fill, for a justified exception.
 A PDK without G13's descriptor figure draws its old widths. A wire
 marked `continues=True` continues a tap row's rail, whose pin its start
 is, beyond the rail's end and along it, left or right, as a picture takes

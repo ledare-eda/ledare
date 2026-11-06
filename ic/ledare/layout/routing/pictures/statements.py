@@ -35,6 +35,7 @@ from ic.ledare.layout.techniques import (
     Cleared,
     LeastWidths,
     NoEndPads,
+    NoNotchFill,
     SameMetal,
     Shielded,
     SingleCuts,
@@ -126,6 +127,20 @@ def no_end_pads(
     """Omit route end pads in the named scope for ``why``."""
     try:
         return layout_lib.no_end_pads(nets, layers=layers, why=why)
+    except layout_lib.LayoutError as error:
+        raise PictureError(str(error)) from None
+
+
+def no_notch_fill(
+    nets: str | Sequence[str] = (),
+    *,
+    layers: str | Sequence[str] = (),
+    why: str,
+) -> NoNotchFill:
+    """Omit G13's same-net notch fill in the named scope for ``why``, and
+    so the end pads that need it."""
+    try:
+        return layout_lib.no_notch_fill(nets, layers=layers, why=why)
     except layout_lib.LayoutError as error:
         raise PictureError(str(error)) from None
 
@@ -261,15 +276,16 @@ def check(traced: Traced, statement: Stated) -> Verdict:
         return _same_metal(traced, statement)
     if isinstance(statement, SingleCuts):
         return _single_cuts(traced, statement)
-    if isinstance(statement, (LeastWidths, NoEndPads)):
+    if isinstance(statement, (LeastWidths, NoEndPads, NoNotchFill)):
         return _relaxation(statement)
     return _clear(traced, statement)
 
 
-def _relaxation(statement: LeastWidths | NoEndPads) -> Verdict:
+def _relaxation(statement: LeastWidths | NoEndPads | NoNotchFill) -> Verdict:
     """What a statement that keeps G13's minimum asks: on a PDK that gives
     G13's figure, the least width of the metal lines in its scope, or no
-    end pads at their cuts, as its reason says. It holds in any picture:
+    end pads at their cuts, or none that needs a same-net fill, as its
+    reason says. It holds in any picture:
     G13 finishes the cell after the picture is drawn, and a PDK without
     the figure draws neither."""
     nets = f"{_listed(list(statement.nets))}'s" if statement.nets else "every net's"
@@ -279,10 +295,15 @@ def _relaxation(statement: LeastWidths | NoEndPads) -> Verdict:
             f"{nets} metal lines on {layers} kept at their least width, not "
             f"widened by G13, as {statement.why}"
         )
-    else:
+    elif isinstance(statement, NoEndPads):
         asks = (
             f"{nets} cuts at the ends of narrow lines on {layers} left without "
             f"G13's end pads, as {statement.why}"
+        )
+    else:
+        asks = (
+            f"{nets} end pads on {layers} that would leave a notch beside more "
+            f"of their net left out, not filled by G13, as {statement.why}"
         )
     return Verdict(statement, asks, ())
 
