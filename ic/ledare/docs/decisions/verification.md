@@ -1411,6 +1411,47 @@ interface tokens together, preserving continuation lines, parameter
 assignments and the circuit body. *Rejected:* making every bench account
 for Magic's order, or requiring schematics to declare ports alphabetically.
 
+**Ledare's extraction is tested against a PDK's extraction rules: a
+fixture of Ledare's own for each thing that a rule asks, held to the
+rule's figure from the PDK's sources within a tolerance of Ledare's, or
+recorded as not held; the rules index answers each rule by them.** The
+rules for parasitic extraction that a PDK's rules index names, SKY130's
+rcx rules (proposals/pdk_rules.md, G27), are each a list of measures in
+`ic/ledare/layout/extraction_rules/<pdk>.txtpb`: a small layout drawn
+from the PDK's layout rules (a wire, a chain of cuts, a transistor,
+plates or a resistor), which `extraction_rules_test` extracts as the
+blocks are (`extract_parasitics`), and the figure that the rule predicts,
+quoted with its file and line, which the test finds in the pinned
+sources. Each measure says whether the extraction holds it, and the test
+fails if that changes either way, so that a change to the extraction, or
+to the pinned tools and PDK, is answered again in the index: `has_check:
+"extraction"` where every measure of a rule holds, and where one doesn't,
+`not_yet`, naming the step whose follow-up fixes what the extraction
+lacks, as G27's extraction follow-up does for SKY130's; a reader that
+Ledare lacks would be a proposal of its own, as decision 10 of
+proposals/done/estimates.md decides. The tolerance is 2 %, the accuracy
+that SkyWater's SR.X asks of its own extraction's resistances a square,
+read here for every figure; where a rule predicts none of something, a
+measure holds under 2 % of what the fixture would extract by the tech
+file's figure for it. A figure is SkyWater's rcx page's, but where the
+page contradicts both the models and Magic's tech file, as its LICON and
+MCON contacts do (the two agree exactly on an mcon and differ on a
+licon), the models' is the figure, and the page's is listed beside it and
+recorded as an upstream finding (`upstream_bugs.txtpb` in ic/drc). The
+pinned tech file isn't patched yet, so a figure of it that the models
+contradict, as its poly contact's, 4.6 % over the models', leaves its
+rule not held until G27's extraction follow-up, which brings the
+extraction toward SkyWater's rules and models, lands. Of SKY130's 24
+rows, 12 hold, 9 don't and 3 don't apply, each measure's figures in the
+fixtures' data and the test's output.
+*Rejected:* holding the extraction to the tech file's own figures (the
+test would show that Magic reads its file, not that the extraction
+follows SkyWater's rules); a tolerance per rule (no source gives one,
+where SR.X gives 2 %); answering a held rule by the `postlayout` check (a
+block's check, which reads the extraction but tests none of its rules) or
+by a key of `CHECKS` of its own (no block lists the extraction); fixtures
+that copy a block (a test of Ledare has fixtures of Ledare's own).
+
 ## Net names
 
 **Layouts label every net with its schematic name.** Magic names a net

@@ -2004,6 +2004,70 @@ py_proto_library(
 ]
 
 proto_library(
+    name = "extraction_rules_proto",
+    srcs = ["extraction_rules.proto"],
+)
+
+py_proto_library(
+    name = "extraction_rules_py_pb2",
+    deps = [":extraction_rules_proto"],
+)
+
+# The sources of the figures in each PDK's extraction rules
+# (extraction_rules/<pdk>.txtpb) beyond its own files: its documentation's.
+_EXTRACTION_RULE_SOURCES = {
+    "sky130A": [
+        "@skywater_rules//:docs/rules/rcx/capacitance-fringe-downward.tsv",
+        "@skywater_rules//:docs/rules/rcx/resistance-values.tsv",
+    ],
+}
+
+# Ledare's extraction against each PDK's rules for its extraction, a
+# fixture a rule, and the rules index's answers to them
+# (decisions/verification.md, "Ledare's extraction is tested against a
+# PDK's extraction rules, ..."). It extracts 45 small layouts with Magic.
+# Small: on sky130A it took 10.0 s in a run of //ic/ledare/... that started
+# at a load of 17 (2026-11-05), and four times that is within small's 60 s
+# (decisions/netlists_and_simulation.md, "A test's size is the least whose
+# timeout ...").
+[
+    py_test(
+        name = "extraction_rules_test_" + pdk,
+        size = "small",
+        srcs = ["extraction_rules_test.py"],
+        args = [
+            pdk,
+            "$(rlocationpath //tools/magic)",
+            "$(rlocationpath extraction_rules/%s.txtpb)" % pdk,
+            "$(rlocationpath //ic/ledare/pdk:%s_rules.txtpb)" % pdk,
+        ] + ["$(rlocationpath %s)" % source for source in sources],
+        data = [
+            "extraction_rules/%s.txtpb" % pdk,
+            "//ic/ledare/pdk:%s_rules.txtpb" % pdk,
+            "//tools/magic",
+        ] + sources,
+        main = "extraction_rules_test.py",
+        deps = [
+            ":cells",
+            ":extraction",
+            ":extraction_rules_py_pb2",
+            ":gds",
+            ":layout",
+            ":names",
+            "//ic/ledare/pdk",
+            "//ic/ledare/pdk:" + pdk + "_model_sources",
+            "//ic/ledare/pdk:" + pdk + "_verification",
+            "//ic/ledare/pdk:rules_py_pb2",
+            "//ic/ledare/schematic",
+            "//tools/python:protobuf",
+            "@pypi//numpy",
+            "@rules_python//python/runfiles",
+        ],
+    )
+    for pdk, sources in _EXTRACTION_RULE_SOURCES.items()
+]
+
+proto_library(
     name = "calibration_proto",
     srcs = ["calibration.proto"],
     deps = ["//ic/ledare/circuit:circuit_proto"],

@@ -556,12 +556,18 @@ class IndexTest(unittest.TestCase):
 
     def test_unchecked_step_name_needs_structured_answer(self) -> None:
         index, ledger, descriptor, steps, listing, root = _inputs()
-        case = next(
+        cases = [
             row.ledger_case
             for row in index.rules
             if row.WhichOneof("answer") == "ledger_case"
-            and row.ledger_case.WhichOneof("answer") == "not_yet"
-        )
+        ]
+        case = next((c for c in cases if c.WhichOneof("answer") == "not_yet"), None)
+        if case is None:
+            # An index whose cases name no step, as sky130A's once its later
+            # steps answered them: a case made to wait for one that isn't
+            # built.
+            case = cases[0]
+            case.not_yet = next(s.id for s in steps.steps if not s.check_built)
         step = case.not_yet
         case.whole.unchecked = f"Pending {step}: geometry remains untested."
         with self.assertRaisesRegex(ValueError, f"unchecked answer names step {step}"):

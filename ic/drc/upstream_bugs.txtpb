@@ -2356,3 +2356,33 @@ bugs {
   reproducer: "//ic/drc/sky130A:criteria_test --test_arg=CriteriaTest.test_minfwr_core_tap_gap"
   status: not_reported
 }
+bugs {
+  id: "sky-magic-contact-resistances"
+  pdk: "sky130A"
+  deck: "sky130A.tech"
+  files {
+    path: "sky130A/libs.tech/magic/sky130A.tech"
+    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+  }
+  rule: "CT.licon.1; CT.licon.3"
+  rule_text: "All licons that are connected to Poly and not connected to the poly of the xhrpoly_X_X device should have resistance extracted. All licons that are connected to FETs will be extracted by RCX."
+  finding: "The extraction's typical contact resistances differ from the PDK's typical models: a contact on poly 152 ohms against rcp1 145.28 (4.6 % over), on p+ diffusion and taps 585 against rcp 600 (2.5 % under), on n+ 185 against rcn 182 (1.6 % over). Its mcon, 9.3 ohms, and via, 4.5, are the models' rcl1 and rcvia. An extraction from these figures differs from the models' wiring by as much."
+  code_location: "extract, variants (),(orig),(si): contact ndc,nsc 185000 (line 5125), contact pdc,psc 585000 (line 5127), contact pc,xpc 152000 (line 5131); the models' rcn, rcp and rcp1, libs.tech/ngspice/r+c/res_typical__cap_typical.spice, lines 15, 16 and 30, of the same pin"
+  confidence: medium
+  status: not_reported
+}
+bugs {
+  id: "sky-rcx-contact-resistances"
+  pdk: "sky130A"
+  rule: "rcx Resistance Values: LICON contact; MCON contact"
+  rule_text: "Resistivity (mohms/sq): LICON contact 15000; MCON contact 152000."
+  finding: "The page's contacts contradict both the PDK's models and Magic's tech file, which agree exactly on an mcon and differ on a licon: a licon is 15 ohms here, where the models give 145.28 on poly (rcp1), 182 on n+ (rcn) and 600 on p+ (rcp), and the tech file 152, 185 and 585; an mcon is 152 ohms here, where both give 9.3 (rcl1). 152 ohms is the tech file's licon on poly. The column's unit, mohms/sq, is not a contact's. Its local interconnect, 12.8 ohms a square, is the tech file's, where the models give 12.2 (rl1)."
+  code_location: "docs/rules/rcx/resistance-values.tsv, lines 1, 3, 18 and 19"
+  confidence: confirmed_by_source
+  status: not_reported
+  manual {
+    repository: "google/skywater-pdk"
+    commit: "7198cf647113f56041e02abf3eb623692820c5e1"
+    path: "docs/rules/rcx/resistance-values.tsv"
+  }
+}

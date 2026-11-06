@@ -4,6 +4,8 @@ _SKY_BUILD = """package(default_visibility = ["//visibility:public"])
 exports_files([
     "docs/known_issues.rst",
     "docs/rules/layers/table-f2a-lvs.tsv",
+    "docs/rules/rcx/capacitance-fringe-downward.tsv",
+    "docs/rules/rcx/resistance-values.tsv",
 ])
 filegroup(
     name = "sources",

@@ -1,0 +1,190 @@
+// A PDK's rules for its parasitic extraction, each held to its figures by
+// fixtures of Ledare's own, which extraction_rules_test.py extracts as the
+// blocks are extracted (decisions/verification.md, "Ledare's extraction is
+// tested against a PDK's extraction rules, ...").
+syntax = "proto3";
+
+package ledare;
+
+message ExtractionRules {
+  repeated ExtractionRule rules = 1;
+  // The fraction of a measure's figure within which the extraction holds
+  // it, or, where the rule predicts none, of what the fixture's figure
+  // would give: a tolerance of Ledare's, whose basis the file states.
+  double tolerance = 2;
+}
+
+// A rule of the DRC package's ledger, by its key, which the PDK's rules
+// index answers `has_check: "extraction"` where every measure holds, and
+// otherwise `not_yet`, naming the step whose follow-up fixes what the
+// extraction lacks.
+message ExtractionRule {
+  string key = 1;
+  repeated Measure measures = 2;
+}
+
+// A figure of the PDK's sources, `value` in the unit that its fixture
+// reads (ohms, ohms a square, nm, aF/um^2 or aF/um), and `words`, part of
+// `line` of `file`: a path in the PDK's root ("sky130A/libs.tech/...") or
+// in its documentation's sources ("docs/rules/...").
+message Figure {
+  double value = 1;
+  string file = 2;
+  uint32 line = 3;
+  string words = 4;
+}
+
+// One thing that a rule asks of the extraction, and whether Ledare's
+// extraction gives it, within the test's tolerance. The test fails where
+// `held` is wrong either way, so that a change to the extraction that
+// holds a figure, or stops holding it, is answered again in the index.
+message Measure {
+  oneof fixture {
+    Sheet sheet = 1;
+    WidthBias width_bias = 2;
+    CutResistance cut = 3;
+    GateResistance gate = 4;
+    DiffusionResistance diffusion = 5;
+    SourceDrainSquares squares = 6;
+    ResistorBody resistor_body = 7;
+    ResistorHeadContacts resistor_head_contacts = 8;
+    ContactCapacitance contact_capacitance = 9;
+    GateArea gate_area = 10;
+    LocalBesideGate local_beside_gate = 11;
+    GatesFringe gates_fringe = 12;
+    MergedMetal merged_metal = 13;
+    ResistorBodyCapacitance resistor_body_capacitance = 14;
+    ResistorHeadCapacitance resistor_head_capacitance = 15;
+    ResistorRegion resistor_region = 16;
+    ContactColumn contact_column = 17;
+  }
+  bool held = 20;
+  // The PDK's other figures of what the fixture measures, which disagree
+  // with its own: the test reads them from their sources, as it does the
+  // fixture's.
+  repeated Figure disagreeing = 21;
+}
+
+// A wire's added resistance per added length, at `layer`'s least width:
+// `sheet` a square.
+message Sheet {
+  string layer = 1;
+  Figure sheet = 2;
+}
+
+// The same, with the bias that the PDK's models add to a wire's drawn
+// width: `sheet` per square of the wire `bias_nm` wider.
+message WidthBias {
+  string layer = 1;
+  Figure sheet = 2;
+  Figure bias_nm = 3;
+}
+
+// The resistance of each `cut` of a chain between conductor `below` and
+// the cut's layer above, through `implant` on diffusion: `ohms` a cut.
+message CutResistance {
+  string cut = 1;
+  string below = 2;
+  string implant = 3;
+  Figure ohms = 4;
+}
+
+// A gate's resistance from its contact, its added resistance per added
+// width: its poly's `sheet` from the end of its channel to its middle.
+message GateResistance {
+  Figure sheet = 1;
+}
+
+// A transistor's drain contacted further from its gate adds no
+// resistance; `sheet`, the diffusion's, gives what it would add.
+message DiffusionResistance {
+  Figure sheet = 1;
+}
+
+// A transistor's drain, a column of contacts at the least space from its
+// gate, pinned on its middle contact's li, has between its pin and its
+// terminal what its contacts, `ohms` each, and the li between them,
+// `sheet` a square, give with no resistance in its diffusion: a ladder,
+// fed at its middle.
+message ContactColumn {
+  Figure ohms = 1;
+  Figure sheet = 2;
+}
+
+// The extracted transistors give the squares of their sources' and
+// drains' diffusion (nrs and nrd).
+message SourceDrainSquares {}
+
+// A resistor of `resistor_class` has no resistance of its net beside its
+// body's, which its model has: the extracted device is the drawn body's
+// length, and the resistance from a pin to the device under the part of
+// the body's that the test allows.
+message ResistorBody {
+  string resistor_class = 1;
+}
+
+// A resistor whose model has its heads has none of their contacts'
+// resistance in its nets: under the part of the model's that the test
+// allows.
+message ResistorHeadContacts {
+  string resistor_class = 1;
+}
+
+// Plates of one net joined by an array of `cut` have the capacitance that
+// they have joined by one.
+message ContactCapacitance {
+  string cut = 1;
+}
+
+// A gate's capacitance to the substrate doesn't grow with its channel's
+// area; `area_cap`, poly's, gives what it would add.
+message GateArea {
+  Figure area_cap = 1;
+}
+
+// A gate's capacitance to the li over its source's and drain's contacts,
+// at the least space, doesn't grow with its width; `fringe`, of li to
+// poly, gives what it would add.
+message LocalBesideGate {
+  Figure fringe = 1;
+}
+
+// Two gates of different nets on one diffusion don't couple along their
+// width; `sidewall`, poly's, gives what they would.
+message GatesFringe {
+  Figure sidewall = 1;
+}
+
+// A plate on `layer` drawn as two overlapping rectangles has the
+// capacitance of one rectangle of the same outline.
+message MergedMetal {
+  string layer = 1;
+}
+
+// A resistor's body has no capacitance: a longer body adds none to its
+// terminals; `area_cap` and `perimeter_cap`, poly's, give what it would.
+message ResistorBodyCapacitance {
+  string resistor_class = 1;
+  Figure area_cap = 2;
+  Figure perimeter_cap = 3;
+}
+
+// A resistor's head has no capacitance to the substrate: poly that
+// lengthens it adds none to its terminal; `area_cap` and `perimeter_cap`,
+// poly's, give what it would.
+message ResistorHeadCapacitance {
+  string resistor_class = 1;
+  Figure area_cap = 2;
+  Figure perimeter_cap = 3;
+}
+
+// A resistor's poly within `within_nm` of its body's marker, but outside
+// it, has no capacitance: the marker drawn short of the body's end by half
+// `within_nm`, which makes the poly there its head's, adds none to its
+// terminal; `area_cap` and `perimeter_cap`, poly's, give what it would.
+message ResistorRegion {
+  string resistor_class = 1;
+  uint32 within_nm = 2;
+  Figure area_cap = 3;
+  Figure perimeter_cap = 4;
+}

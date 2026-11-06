@@ -11635,7 +11635,7 @@ rules {
   ledger_case {
     key: "docs/rules/rcx/resistance-rules.csv:CSV record 2 .X"
     name: "requirement"
-    not_yet: "G27"
+    has_check: "extraction"
   }
 }
 rules {
@@ -11653,7 +11653,7 @@ rules {
   ledger_case {
     key: "docs/rules/rcx/resistance-rules.csv:CSV record 6 .met3"
     name: "requirement"
-    not_yet: "G27"
+    has_check: "extraction"
   }
 }
 rules {
@@ -11662,7 +11662,7 @@ rules {
   ledger_case {
     key: "docs/rules/rcx/resistance-rules.csv:CSV record 7 .met2"
     name: "requirement"
-    not_yet: "G27"
+    has_check: "extraction"
   }
 }
 rules {
@@ -11671,7 +11671,7 @@ rules {
   ledger_case {
     key: "docs/rules/rcx/resistance-rules.csv:CSV record 8 .met1"
     name: "requirement"
-    not_yet: "G27"
+    has_check: "extraction"
   }
 }
 rules {
@@ -11680,7 +11680,7 @@ rules {
   ledger_case {
     key: "docs/rules/rcx/resistance-rules.csv:CSV record 9 .li1"
     name: "requirement"
-    not_yet: "G27"
+    has_check: "extraction"
   }
 }
 rules {
@@ -11689,7 +11689,7 @@ rules {
   ledger_case {
     key: "docs/rules/rcx/resistance-rules.csv:CSV record 10 .poly.1"
     name: "requirement"
-    not_yet: "G27"
+    has_check: "extraction"
   }
 }
 rules {
@@ -11745,7 +11745,7 @@ rules {
   ledger_case {
     key: "docs/rules/rcx/resistance-rules.csv:CSV record 17 .via"
     name: "requirement"
-    not_yet: "G27"
+    has_check: "extraction"
   }
 }
 rules {
@@ -11754,7 +11754,7 @@ rules {
   ledger_case {
     key: "docs/rules/rcx/resistance-rules.csv:CSV record 18 .mcon"
     name: "requirement"
-    not_yet: "G27"
+    has_check: "extraction"
   }
 }
 rules {
@@ -11867,7 +11867,7 @@ rules {
   ledger_case {
     key: "docs/rules/rcx/capacitance-rules.csv:CSV record 2 .X.1"
     name: "requirement"
-    not_yet: "G27"
+    has_check: "extraction"
   }
 }
 rules {
@@ -11876,7 +11876,7 @@ rules {
   ledger_case {
     key: "docs/rules/rcx/capacitance-rules.csv:CSV record 5 .mos.1"
     name: "requirement"
-    not_yet: "G27"
+    has_check: "extraction"
   }
 }
 rules {
@@ -11894,7 +11894,7 @@ rules {
   ledger_case {
     key: "docs/rules/rcx/capacitance-rules.csv:CSV record 7 .mos.3"
     name: "requirement"
-    not_yet: "G27"
+    has_check: "extraction"
   }
 }
 rules {
@@ -11959,7 +11959,9 @@ rules {
   ledger_case {
     key: "docs/rules/rcx/capacitance-rules.csv:CSV record 14 .res.1"
     name: "requirement"
-    not_yet: "G27"
+    whole {
+      no_requirement: "Doesn\'t apply: Ledare draws no short device: the descriptor\'s layout has none of SkyWater\'s short layers, poly.short to met5.short (66/15 to 72/15, gds_layers.csv, lines 186 to 192)."
+    }
   }
 }
 rules {
@@ -11996,7 +11998,7 @@ rules {
   ledger_case {
     key: "docs/rules/rcx/capacitance-rules.csv:CSV record 17 .res.4"
     name: "requirement"
-    not_yet: "G27"
+    has_check: "extraction"
   }
 }
 rules {
@@ -12066,7 +12068,9 @@ rules {
   ledger_case {
     key: "docs/rules/rcx/capacitance-rules.csv:CSV record 25 .cmimc.1"
     name: "requirement"
-    not_yet: "G27"
+    whole {
+      no_requirement: "Doesn\'t apply: it is of the 3-terminal MIM, sky130_fd_pr__model__cap_mim (rcx/rcx-all.tsv, line 17), where the descriptor\'s MIM is the 2-terminal sky130_fd_pr__cap_mim_m3_1."
+    }
   }
 }
 rules {
@@ -12110,7 +12114,9 @@ rules {
   ledger_case {
     key: "docs/rules/rcx.rst:manual capacitance line 117"
     name: "requirement"
-    not_yet: "G27"
+    whole {
+      no_requirement: "Doesn\'t apply: it is of the non-precision poly resistors (rcx.rst, lines 114 and 115), which the descriptor doesn\'t have: its poly resistor, res_high_po_0p35, is a precision one (xhrpoly), as capacitance-rules.csv\'s record 16 answers."
+    }
   }
 }
 rules {

@@ -296,9 +296,11 @@ whole-row answer for the chip, a feature the descriptor cannot draw, or
 an unchecked case with why, and the PDK's facts that the coverage test
 reads, as the section of pdk_rules.md's inventory that lists its
 guidance ("Ledare's Python names no PDK, ...", above). A `has` check names
-a key of `CHECKS`, or one of the two checks that no block lists,
-`Layout.finish` and `lvs`, Ledare's LVS, which every layout passes; a
-check supplied by the package cites its ledger entry; later work names a
+a key of `CHECKS`, or one of the three checks that no block lists,
+`Layout.finish`, `lvs`, Ledare's LVS, which every layout passes, and
+`extraction`, whose fixtures hold the rule (verification.md, "Ledare's
+extraction is tested against a PDK's extraction rules, ..."); a check
+supplied by the package cites its ledger entry; later work names a
 step in `rules_steps.txtpb`. The per-PDK
 coverage test requires the proposal's guidance rows, each applicable
 flagged rule's row, every guideline ledger source with its purposes and

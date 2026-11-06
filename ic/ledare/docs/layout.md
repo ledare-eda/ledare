@@ -1630,7 +1630,12 @@ diff -r scratch/before scratch/after
    `primitives_test`, `passives_test`, `hierarchy_test`, `layout_test` and
    `source_drain_test`, with its descriptor in their `deps`, and the rows'
    tests' `PDKS` in `ic/ledare/layout/rows/testing.py`, with its
-   descriptor in the `deps` of the `testing` target there.
+   descriptor in the `deps` of the `testing` target there. If its rules
+   index names rules for its extraction, give them fixtures' data,
+   `ic/ledare/layout/extraction_rules/<pdk>.txtpb`, and their sources in
+   its documentation in `_EXTRACTION_RULE_SOURCES` there
+   (decisions/verification.md, "Ledare's extraction is tested against a
+   PDK's extraction rules, ...").
 4. Run `//ic/ledare/layout/...`: on the new PDK, the tests place rows of
    every kind, draw via stacks, resistors and capacitors and check them
    with its DRC decks and LVS, and check that DRC, LVS and extraction

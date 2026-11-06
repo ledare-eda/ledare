@@ -53,13 +53,15 @@ def inventory_ids(
 
 def check_keys(listing: str) -> set[str]:
     """Read the keys of CHECKS, not a second handwritten catalogue, with
-    the two checks that no block lists: `Layout.finish`, and `lvs`, which
+    the three checks that no block lists: `Layout.finish`; `lvs`, which
     every layout passes, as a generated layout that fails it fails the
-    build."""
+    build; and `extraction`, Ledare's extraction, which a fixture of
+    Ledare's holds to a rule (ic/ledare/layout/extraction_rules_test.py)."""
     body = listing.split("\nCHECKS = {\n", 1)[1].split("\n}\n", 1)[0]
     return set(re.findall(r'^    "([a-z_]+)": struct\(', body, re.M)) | {
         "Layout.finish",
         "lvs",
+        "extraction",
     }
 
 
