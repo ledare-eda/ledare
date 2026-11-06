@@ -25,6 +25,7 @@ from ic.ledare.layout.layout import (
     Rect,
     Shape,
     Transistors,
+    _stated_field,
     at_least,
     auto,
     frame,
@@ -45,13 +46,16 @@ from ic.ledare.layout.layout_test_pb2 import (
     Declined,
     Stated,
     TwiceDeclined,
+    TwicePinned,
     TwiceStated,
+    Unstated,
 )
 from ic.ledare.layout.routing.pictures import draw, expand, parse
 from ic.ledare.layout.rows import testing
 from ic.ledare.layout.rows.declarations import RowsError
 from ic.ledare.layout.signoff import tap_distance_testing
 from ic.ledare.parameters_pb2 import NoParameters
+from ic.ledare.parameters_pb2 import SingleCuts as ParametersSingleCuts
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.intents import (
     Mirrored,
@@ -160,6 +164,19 @@ def stated_inverter(p: Stated, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
 def stated_inverter_layout(p: Stated, layout: Layout) -> None:
     """The inverter's picture, after its parameters' single cuts, which
     the layout generator states."""
+    inverter_case.draw_inverter(layout)
+
+
+@generator(parameters=TwicePinned, ports=_PORTS)
+def twice_pinned(p: TwicePinned, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+    """The inverter, 1 um wide, whose parameters state its pins twice."""
+    _inverter(units.um(1), pdk, netlist)
+
+
+@layout(schematic=twice_pinned)
+def twice_pinned_layout(p: TwicePinned, layout: Layout) -> None:
+    """The inverter's picture, never drawn: the layout generator refuses
+    the parameters first."""
     inverter_case.draw_inverter(layout)
 
 
@@ -1111,6 +1128,58 @@ class CutsTest(unittest.TestCase):
                     layout.connect("a", cuts=cuts, along=along)
         # A refused call draws nothing.
         self.assertEqual(self.layout.cell.shapes, [])
+
+
+class StatedFieldTest(unittest.TestCase):
+    """The layout generator finds what a block's parameters state by its
+    type, in their one top-level repeated field of it (`_stated_field`),
+    and each finder refuses two such fields in its own words."""
+
+    def test_finds_the_one_top_level_repeated_field(self) -> None:
+        def refusal(count: int, fields: str) -> str:
+            return f"{count} fields: {fields}"
+
+        for params, found in (
+            (Stated(), "single_cuts"),
+            (NoParameters(), None),
+            (Declined(), None),
+            # A field alone, or a child block's, is no statement of this one.
+            (Unstated(), None),
+        ):
+            with self.subTest(type(params).__name__):
+                self.assertEqual(
+                    _stated_field(params, ParametersSingleCuts, refusal), found
+                )
+        with self.assertRaises(LayoutError) as refused:
+            _stated_field(TwiceStated(), ParametersSingleCuts, refusal)
+        self.assertEqual(str(refused.exception), "2 fields: first, second")
+
+    def test_each_finder_refuses_two_fields_in_its_words(self) -> None:
+        pdk = pdk_lib.load("sky130A")
+        for find, message in (
+            (
+                lambda: parameters_single_cuts(TwiceStated()),
+                "the parameters have 2 fields of single cuts (first, second): "
+                "a block states them in one top-level repeated "
+                "ledare.SingleCuts field",
+            ),
+            (
+                lambda: parameters_no_matched_enclosures(TwiceDeclined()),
+                "the parameters have 2 fields of matched devices' least "
+                "enclosures (first, second): a block states them in one "
+                "top-level repeated ledare.NoMatchedEnclosures field",
+            ),
+            (
+                lambda: twice_pinned_layout.draw(TwicePinned(), pdk),
+                "twice_pinned_layout: the parameters have 2 fields of stated "
+                "pins (first, second): a block states where its pins stand in "
+                "one top-level repeated ledare.EdgePin field",
+            ),
+        ):
+            with self.subTest(message):
+                with self.assertRaises(LayoutError) as refused:
+                    find()
+                self.assertEqual(str(refused.exception), message)
 
 
 class SingleCutsTest(unittest.TestCase):

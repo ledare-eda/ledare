@@ -5506,7 +5506,11 @@ way, with a statement and its reason, `no_matched_enclosures(devices,
 why=...)`, of named matched groups whole or of every matched device of its
 module, which its parameters state for a variant on a PDK
 (`ledare.NoMatchedEnclosures`, found by its type, as `ledare.SingleCuts`
-is; decided by the user, 2026-11-06). The rows and the resistors draw
+is). The user decided on 2026-11-06 that the guideline holds by default,
+that a block may decline it, a shortfall that its sign-off accepts,
+Not OK, "Accepts ...", and which blocks do, below; the statement's form
+follows single cuts' (blocks.md, "A block's parameters state the nets
+whose connections keep single cuts, ..."). The rows and the resistors draw
 those devices' cuts as any other device's, at the layers' own enclosures,
 before anything is drawn, which `Layout.state` holds, and the cell records
 it, so that a parent's check reads its child's statement as the child's.
