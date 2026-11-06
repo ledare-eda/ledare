@@ -844,6 +844,16 @@ keeps the pad out. A mirrored pair's fill is
 its own mirror image, and a matched group's pads are filled alike, or
 not at all. A cut drawn with `add` is the block's own.
 
+Before the end pads, on a PDK whose descriptor gives the figure
+(`relaxed_enclosure_percent`, gf180mcuD's 10 %, GF180MCU 5.3 item 3),
+the same rounds grow the metal past each of those cuts to its least
+enclosure plus that share, where room allows, except over a pin of the
+cut's net, where a parent lands. Last, each of the cell's own gates
+whose end stands at the least past its diffusion takes a longer end cap
+(`relaxed_end_cap_percent`, DMF.6), 0.245 µm on gf180mcuD, where its
+poly keeps the rules and the other implant's space; mirrored gates take
+theirs both or neither, and a matched group's fingers all or none.
+
 G13's check then finds each least-width line that the finished cell
 leaves below the figure although it has room for it, apart from how the
 pass pairs lines, and the sign-off table's Guidelines part lists the
@@ -853,13 +863,18 @@ room, a facing line wanted the same room, ...), or the block's statement.
 One that nothing explains, which the pass shouldn't leave, fails the DRC
 test unless the block declines `G13` in `guideline_declines`, pinned to
 its count by layer (`{"G13": {"outputs": {"G13_m3": 2}, "why":
-"..."}}`). A block whose circuit needs the least drawing states it,
-scoped by nets and layers, with its reason:
+"..."}}`). Cuts left short of the relaxed enclosure and end caps left
+at the least are found in the same way, under "Relaxed cut enclosure"
+and "Relaxed gate end cap", pinned as `G13_enclosure_<layer>` and
+`G13_end_cap_poly`. A block whose circuit needs the least drawing
+states it, scoped by nets and layers, with its reason:
 
 ```python
 layout.state(least_widths("clk", layers="m2", why="..."))
 layout.state(no_end_pads("clk", layers=("m2", "m3"), why="..."))
 layout.state(no_notch_fill("clk", layers="m3", why="..."))
+layout.state(least_enclosures("clk", layers="m1", why="..."))
+layout.state(least_end_caps(("inp", "inn"), why="..."))
 ```
 
 `no_notch_fill` keeps out the pads that need a fill and draws the rest.
@@ -871,7 +886,8 @@ net's covers its mirror image too. The G13 findings that a
 <why>`, the DMF.5 findings at the cuts that a `no_end_pads`
 statement covers as `Accepts no_end_pads (count): <why>`, and those at
 the pads that `no_notch_fill` keeps out as `Accepts no_notch_fill
-(count): <why>`. A DMF.5 finding on a landing that Ledare generated
+(count): <why>`; `least_enclosures` and `least_end_caps` show as theirs
+do. A DMF.5 finding on a landing that Ledare generated
 shows what kept its pad out, Not OK: no room, a notch that no fill
 closes and why, the pad left out to keep a mirrored pair or a matched
 group alike, or a neighbouring pad that wanted the same room. One where

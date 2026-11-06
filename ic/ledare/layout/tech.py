@@ -118,6 +118,36 @@ class Tech:
             (self.width(layer) * percent + 99) // 100
         )
 
+    def relaxed_end_cap(self) -> int | None:
+        """The end cap that G13 draws a gate's poly at past the diffusion,
+        at a finger's free end: the least (`extension` of poly past
+        diffusion) increased by the descriptor's `relaxed_end_cap_percent`
+        of it, the increase rounded up to the grid. None on a PDK whose
+        descriptor gives no such figure."""
+        if not self.rules.HasField("relaxed_end_cap_percent"):
+            return None
+        least = self.extension("poly", "diff")
+        percent = self.rules.relaxed_end_cap_percent
+        return least + self.snap_up((least * percent + 99) // 100)
+
+    def relaxed_enclosure(self, layer: str, cut: str) -> Enclosure | None:
+        """The enclosure of `cut` by metal `layer` that G13 draws: each of
+        the least enclosure's figures, on the sides and at the ends,
+        increased by the descriptor's `relaxed_enclosure_percent` of it,
+        the increase rounded up to the grid. None for a layer that isn't a
+        metal, or on a PDK whose descriptor gives no such figure."""
+        if layer not in self.metals or not self.rules.HasField(
+            "relaxed_enclosure_percent"
+        ):
+            return None
+        least = self.enclosure(layer, cut)
+        percent = self.rules.relaxed_enclosure_percent
+        sides, ends = (
+            n + self.snap_up((n * percent + 99) // 100)
+            for n in (least.sides, least.ends)
+        )
+        return Enclosure(sides, ends)
+
     def space(self, layer: str, other: str | None = None) -> int:
         """The minimum space between shapes of `layer`, or between `layer`'s
         and `other`'s."""

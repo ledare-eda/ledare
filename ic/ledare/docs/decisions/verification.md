@@ -3869,7 +3869,14 @@ by layer (`guideline_declines`), `Accepts guideline_declines (count):
 addition, a facing line wanted the same room, ...), with that reason.
 One that none covers or explains fails the block's DRC test: the pass
 left the line without saying why. The line names the figure as Ledare's
-reading of the low end of GF180MCU 5.3 item 2's 10 % to 20 %. The DFM.2
+reading of the low end of GF180MCU 5.3 item 2's 10 % to 20 %. The check
+finds each cut whose metal stays short of the relaxed enclosure, and
+each gate end cap left at the least, with room for the figure, in the
+same way (`enclosure_findings`, `end_cap_findings`; layout_library.md,
+"G13 lengthens a gate's end cap ..."), each kind on a Guidelines line
+of its own, covered by `least_enclosures` or `least_end_caps`, or
+explained by the pass's outcome, and a decline pinned by kind and layer
+(`G13_enclosure_m1`, `G13_end_cap_poly`). The DFM.2
 deck still checks parallel minimum-pitch runs; where the full figure
 doesn't fit, one grid step can clear that reading. A DMF.5 finding on a
 landing that Ledare generated is Not OK with the blocker that G13's

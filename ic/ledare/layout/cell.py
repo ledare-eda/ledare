@@ -94,13 +94,16 @@ class RelaxationStatement:
 
 @dataclass(frozen=True)
 class G13Line:
-    """A minimum-width line that has room for the PDK's relaxed figure."""
+    """A minimum-width line, a gate's least end cap or a cut's least
+    enclosure that has room for the PDK's relaxed figure."""
 
     line: Shape
     target_width_nm: int
     drawn_width_nm: int
     statement: str = ""
     why: str = ""
+    # "" for a line's width, "end_cap" or "enclosure" (cell.proto).
+    kind: str = ""
 
 
 @dataclass(frozen=True)
@@ -397,6 +400,7 @@ class Cell:
                 drawn_width_nm=finding.drawn_width_nm,
                 statement=finding.statement,
                 why=finding.why,
+                kind=finding.kind,
             )
         for ring in self.guard_rings:
             geometry.guard_rings.add(
@@ -634,6 +638,7 @@ def from_library(library: cell_pb2.Library) -> Cell:
                     f.drawn_width_nm,
                     f.statement,
                     f.why,
+                    f.kind,
                 )
                 for f in proto.geometry.g13_lines
             ]

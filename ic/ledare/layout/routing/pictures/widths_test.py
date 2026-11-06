@@ -271,8 +271,11 @@ class LayersTest(unittest.TestCase):
                 draw(layout, expansion, native)
                 cell = layout.finish()
                 cuts = _cuts(cell.shapes, ("out",), ("via2", "via3"))
+                # G13's relaxed enclosures are strips of their own.
                 pads = [
-                    s.rect for s in cell.shapes if s.layer == "m3" and s.net == "out"
+                    s.rect
+                    for s in cell.shapes
+                    if s.layer == "m3" and s.net == "out" and not s.relaxed_strip
                 ]
                 if arrays:
                     self.assertEqual(cuts, {("out", "via2"): 16, ("out", "via3"): 16})

@@ -21,6 +21,12 @@ from ic.ledare.layout.routing.pictures.picture import stack as stack
 from ic.ledare.layout.routing.pictures.statements import Stated as Stated
 from ic.ledare.layout.routing.pictures.statements import Verdict as Verdict
 from ic.ledare.layout.routing.pictures.statements import clear as clear
+from ic.ledare.layout.routing.pictures.statements import (
+    least_enclosures as least_enclosures,
+)
+from ic.ledare.layout.routing.pictures.statements import (
+    least_end_caps as least_end_caps,
+)
 from ic.ledare.layout.routing.pictures.statements import least_widths as least_widths
 from ic.ledare.layout.routing.pictures.statements import no_end_pads as no_end_pads
 from ic.ledare.layout.routing.pictures.statements import (

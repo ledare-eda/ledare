@@ -29,6 +29,8 @@ from ic.ledare.layout.layout import (
     auto,
     frame,
     layout,
+    least_enclosures,
+    least_end_caps,
     least_widths,
     no_end_pads,
     no_notch_fill,
@@ -764,6 +766,12 @@ class ShapesTest(unittest.TestCase):
         self.layout.state(no_notch_fill("a", layers="poly", why="measured load"))
         with self.assertRaisesRegex(LayoutError, "why"):
             self.layout.state(no_notch_fill("y", why=""))
+        self.layout.state(least_end_caps("a", why="measured gate load"))
+        with self.assertRaisesRegex(LayoutError, "why"):
+            self.layout.state(least_end_caps("y", why=""))
+        self.layout.state(least_enclosures("y", layers="m1", why="measured load"))
+        with self.assertRaisesRegex(LayoutError, "unknown layers poly"):
+            self.layout.state(least_enclosures(layers="poly", why="measured load"))
 
     def test_via_draws_a_stack(self) -> None:
         self.layout.via("a", 1000, 2000, "m1", "m3")

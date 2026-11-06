@@ -136,6 +136,12 @@ message G13Line {
   // reason; or "", nothing, which fails the sign-off.
   string statement = 4;
   string why = 5;
+  // What the finding relaxes: "", a least-width line's width; "end_cap",
+  // a gate's end cap, `line` the gate's poly, the widths the relaxed and
+  // the drawn end cap past the diffusion; "enclosure", a cut's enclosure,
+  // `line` the cut on the metal's layer, the widths the relaxed and the
+  // drawn enclosure at its ends.
+  string kind = 6;
 }
 
 message RelaxationStatement {

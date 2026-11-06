@@ -163,6 +163,8 @@ from ic.ledare.layout.spacing import plate_problems as _plate_problems
 from ic.ledare.layout.tech import Tech, TechError
 from ic.ledare.layout.techniques import (
     Cleared,
+    LeastEnclosures,
+    LeastEndCaps,
     LeastWidths,
     NoEndPads,
     NoNotchFill,
@@ -212,6 +214,8 @@ __all__ = [
     "LeastWidths",
     "NoEndPads",
     "NoNotchFill",
+    "LeastEndCaps",
+    "LeastEnclosures",
     "SameMetal",
     "Spaced",
     "Stated",
@@ -220,6 +224,8 @@ __all__ = [
     "least_widths",
     "no_end_pads",
     "no_notch_fill",
+    "least_end_caps",
+    "least_enclosures",
     "same_metal",
     "shield",
     "spacing",
@@ -391,6 +397,27 @@ def no_notch_fill(
     return _written(NoNotchFill(on, metals, why))
 
 
+def least_end_caps(nets: str | Sequence[str] = (), *, why: str) -> LeastEndCaps:
+    """State why these gate nets' fingers keep their end caps at the least
+    past the diffusion, which G13 otherwise lengthens where room allows
+    (decisions/layout_library.md, "G13 lengthens a gate's end cap ...")."""
+    on, _ = techniques.relaxation_scope(nets, ())
+    return _written(LeastEndCaps(on, (), why))
+
+
+def least_enclosures(
+    nets: str | Sequence[str] = (),
+    *,
+    layers: str | Sequence[str] = (),
+    why: str,
+) -> LeastEnclosures:
+    """State why these nets' or layers' cuts keep their metal's least
+    enclosure, which G13 otherwise relaxes where room allows
+    (decisions/layout_library.md, "G13 lengthens a gate's end cap ...")."""
+    on, metals = techniques.relaxation_scope(nets, layers)
+    return _written(LeastEnclosures(on, metals, why))
+
+
 _S = TypeVar(
     "_S",
     Shielded,
@@ -402,6 +429,8 @@ _S = TypeVar(
     LeastWidths,
     NoEndPads,
     NoNotchFill,
+    LeastEndCaps,
+    LeastEnclosures,
 )
 
 
@@ -446,7 +475,8 @@ def _single_cuts_problem(
 
 
 def _relaxation_problem(
-    statement: LeastWidths | NoEndPads | NoNotchFill, stated: Sequence[Stated]
+    statement: LeastWidths | NoEndPads | NoNotchFill | LeastEndCaps | LeastEnclosures,
+    stated: Sequence[Stated],
 ) -> str:
     """Why `statement` isn't stated with `stated`, which includes it: a
     statement of its kind that covers some of the same lines too, by a
@@ -456,7 +486,7 @@ def _relaxation_problem(
     for other in stated:
         if other is statement or type(other) is not type(statement):
             continue
-        assert isinstance(other, (LeastWidths, NoEndPads, NoNotchFill))
+        assert isinstance(other, techniques.RELAXATIONS)
         if other == statement:
             continue
         nets = (
@@ -1108,8 +1138,7 @@ class Layout:
         if self.cell.frozen:
             raise LayoutError(f"{name} is finished and can't change")
         if native is None and not all(
-            isinstance(s, (SingleCuts, LeastWidths, NoEndPads, NoNotchFill))
-            for s in statements
+            isinstance(s, (SingleCuts, *techniques.RELAXATIONS)) for s in statements
         ):
             raise LayoutError(f"{name}: state techniques after place_rows")
         power = {
@@ -1172,11 +1201,13 @@ class Layout:
                 wrong = self._same_metal_problem(statement)
             if not wrong and isinstance(statement, SingleCuts):
                 wrong = _single_cuts_problem(statement, stated, nets, name)
-            if not wrong and isinstance(
-                statement, (LeastWidths, NoEndPads, NoNotchFill)
-            ):
+            if not wrong and isinstance(statement, techniques.RELAXATIONS):
                 unknown = sorted(set(statement.nets) - nets)
-                layers = set(self.tech.metals)
+                layers = (
+                    {"poly"}
+                    if isinstance(statement, LeastEndCaps)
+                    else set(self.tech.metals)
+                )
                 if isinstance(statement, (NoEndPads, NoNotchFill)) and self.tech.has(
                     "poly"
                 ):
@@ -1259,9 +1290,7 @@ class Layout:
 
     def _relaxation_images_problem(self, stated: Sequence[Stated]) -> str:
         """An opt-out of a paired net also covers its mirror image."""
-        scoped = [
-            s for s in stated if isinstance(s, (LeastWidths, NoEndPads, NoNotchFill))
-        ]
+        scoped = [s for s in stated if isinstance(s, techniques.RELAXATIONS)]
         if not scoped:
             return ""
         modules = {m.name: m for m in self.schematic.package.modules}
@@ -3177,11 +3206,14 @@ class Layout:
         figure (decisions/layout_library.md, "A finished cell draws G13's
         wider metal lines and cut end pads by default ..."): its own
         least-width metal lines widened where the cell, with its
-        children, has room (`relaxed_rules.widen_lines`), then end pads at
-        the ends of narrow lines at its cuts, with the same-net fill that
-        closes the notches that they would leave (`relaxed_rules.end_pads`),
-        and what G13's check finds of the finished cell
-        (`relaxed_rules.room_findings`), each recorded in the cell.
+        children, has room (`relaxed_rules.widen_lines`), then the relaxed
+        enclosures of its cuts and end pads at the ends of narrow lines at
+        them, each with the same-net fill that closes the notches that they
+        would leave (`relaxed_rules.end_pads`), then its own gates' longer
+        end caps (`relaxed_rules.end_caps`), and what G13's check finds of
+        the finished cell (`relaxed_rules.room_findings`,
+        `enclosure_findings` and `end_cap_findings`), each recorded in the
+        cell.
 
         Its cuts are every cut that Ledare generated in it, the routing's
         vias and `via`'s stacks, and the rows' and the passives' contacts
@@ -3304,11 +3336,14 @@ class Layout:
                 for metal in own_metal
             ):
                 recorded[(cut.layer, cut.net, cut.rect)] = cut
-        self._end_pads = relaxed_rules.end_pads(
-            self.tech,
-            list(recorded.values()),
-            current,
-            relaxed_rules.Room(
+        # The relaxed enclosures of the cuts, by the same rounds, fills and
+        # matching as the end pads, and before them, so that a pad widens
+        # the landing as relaxed, which the end-pad guideline reads.
+        enclosed = tuple(s for s in self._stated if isinstance(s, LeastEnclosures))
+        current = list(_flat(self.cell, self.schematic, "", {}))
+
+        def room_of(shapes: Sequence[Shape]) -> relaxed_rules.Room:
+            return relaxed_rules.Room(
                 self.tech,
                 box,
                 self.cell.pins,
@@ -3316,16 +3351,47 @@ class Layout:
                 allowed,
                 separations,
                 keep_off,
-                relaxed_rules.capacitor_spacing(self.tech, current),
-            ),
+                relaxed_rules.capacitor_spacing(self.tech, shapes),
+            )
+
+        enclosures = relaxed_rules.end_pads(
+            self.tech,
+            list(recorded.values()),
+            current,
+            room_of(current),
+            net_images=images,
+            matched_groups=matched_groups,
+            no_end_pads=enclosed,
+            no_notch_fill=unfilled,
+            candidates=relaxed_rules.enclosure_candidates_at_cut,
+            stated_why=relaxed_rules.STATED_ENCLOSURES,
+            keep_pins=True,
+            match_pads=True,
+        )
+        # A fill that joins several pads is on each of their outcomes, and
+        # drawn once.
+        filled: set[Shape] = set()
+        for outcome in enclosures:
+            if outcome.pad is not None:
+                pad = outcome.pad
+                self._add_generated(pad.layer, pad.rect, pad.net, relaxed_strip=True)
+            for fill in outcome.fills:
+                if fill not in filled:
+                    filled.add(fill)
+                    self._add_generated(
+                        fill.layer, fill.rect, fill.net, relaxed_strip=True
+                    )
+        current = list(_flat(self.cell, self.schematic, "", {}))
+        self._end_pads = relaxed_rules.end_pads(
+            self.tech,
+            list(recorded.values()),
+            current,
+            room_of(current),
             net_images=images,
             matched_groups=matched_groups,
             no_end_pads=pads,
             no_notch_fill=unfilled,
         )
-        # A fill that joins several pads is on each of their outcomes, and
-        # drawn once.
-        filled: set[Shape] = set()
         for outcome in self._end_pads:
             if outcome.pad is not None:
                 pad = outcome.pad
@@ -3364,6 +3430,43 @@ class Layout:
             )
             for outcome in self._end_pads
         ]
+        # The gates' end caps, the cell's own fingers', a matched group's
+        # alike.
+        capped = tuple(s for s in self._stated if isinstance(s, LeastEndCaps))
+        gates = [
+            shape
+            for shape in self.cell.shapes
+            if shape.layer == "poly"
+            and shape.source == cell_pb2.Shape.GENERATED
+            and not shape.relaxed_strip
+        ]
+        mosfets = self._mosfets()
+        channels = fingers_lib.channels(self.cell.shapes, mosfets)
+        matched_channels = [
+            {
+                channel
+                for device, channel in channels
+                if device in set(intent.match.members)
+            }
+            for intent in self.schematic.module.netlist.intents
+            if intent.WhichOneof("kind") == "match"
+        ]
+        current = list(_flat(self.cell, self.schematic, "", {}))
+        caps = relaxed_rules.end_caps(
+            self.tech,
+            gates,
+            current,
+            room_of(current),
+            net_images=images,
+            matched=[c for c in matched_channels if c],
+            least_end_caps=capped,
+        )
+        for cap in caps:
+            if cap.strip is not None:
+                strip = cap.strip
+                self._add_generated(
+                    strip.layer, strip.rect, strip.net, relaxed_strip=True
+                )
         finished = list(_flat(self.cell, self.schematic, "", {}))
         self.cell.g13_lines = relaxed_rules.room_findings(
             self.tech,
@@ -3382,6 +3485,17 @@ class Layout:
                 relaxed_rules.capacitor_spacing(self.tech, finished),
             ),
             widths,
+        )
+        self.cell.g13_lines += relaxed_rules.enclosure_findings(
+            self.tech,
+            list(recorded.values()),
+            finished,
+            room_of(finished),
+            enclosures,
+            enclosed,
+        )
+        self.cell.g13_lines += relaxed_rules.end_cap_findings(
+            self.tech, gates, finished, room_of(finished), caps, capped
         )
 
     def _unrelated_metal_gates(self) -> list[relaxed_rules.KeepOff]:

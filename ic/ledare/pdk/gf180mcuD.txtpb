@@ -564,6 +564,12 @@ layout {
   # end of that range for G13's lines, rounded up to the 5 nm grid.
   relaxed_line_width_percent: 10
   relaxed_line_width_source: "the low end of GF180MCU 5.3 item 2's 10 % to 20 %"
+  # DMF.6 asks for a longer end cap (Y2 > Y1) and gives no figure: Ledare
+  # reads 5.3 item 2's relaxed dimensions there too.
+  relaxed_end_cap_percent: 10
+  relaxed_end_cap_source: "the low end of GF180MCU 5.3 item 2's 10 % to 20 %, for DMF.6's longer end cap"
+  relaxed_enclosure_percent: 10
+  relaxed_enclosure_source: "the low end of GF180MCU 5.3 item 3's 10 % to 20 %"
   # CAP_MK, which must cover the top plate of MIM capacitors (MIMTM.7).
   layers {
     name: "cap_mk"

@@ -105,6 +105,8 @@ message G13LineFinding {
   int64 drawn_width_nm = 6;
   string statement = 7;
   string why = 8;
+  // As cell.proto's G13Line's.
+  string kind = 9;
 }
 
 message MatchedCutJudgement {

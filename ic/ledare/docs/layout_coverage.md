@@ -73,6 +73,15 @@ why=...)`, which sign-off names; G13's check finds each line left at
 the least where the cell has room, with the reason.
 [Details](decisions/layout_library.md#the-layout-library).
 
+**G13 relaxes cut enclosures and gate end caps where room allows.** On
+gf180mcuD, the pass grows a cut's metal past its least enclosure by
+5.3 item 3's low end, except over a pin of the cut's net, where a
+parent lands, and lengthens each gate end cap at PL.4's least to
+0.245 µm (DMF.6), mirrored and matched alike or not at all, without
+moving a wire, pin or edge. `least_enclosures(..., why=...)` and
+`least_end_caps(..., why=...)` keep the least; G13's check finds each
+cut and end cap left short with room for the figure.
+
 ## Reading the table
 
 * **yes**: the public construction API expresses the technique in the
