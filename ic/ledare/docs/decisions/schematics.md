@@ -321,9 +321,10 @@ block's statement is its own, about its own devices. Validation refuses
 a part that isn't a MOSFET of the module, a terminal but "d" or "s", and
 an empty reason. A diode is no junction to state: G15's `diode_bias`
 holds every diode reverse-biased, so that 14.3.3's diode under DC forward
-bias is one that no block may have. No block states one: G7 found no
-junction that a block's simulations forward-bias past its figure on
-gf180mcuD.
+bias is one that no block may have. The buck stage states one, MN's
+drain, which its `lx` pulls below vss in each dead time (blocks.md, "Buck
+stage"); G7 found no other block's junction forward-biased past its
+figure on gf180mcuD.
 *Rejected:* a statement of the layout's, as `exclude_fill` is (the
 voltage check reads the circuit, not the cell, and a junction's bias is
 the circuit's, whatever its layout); marking the junctions that the

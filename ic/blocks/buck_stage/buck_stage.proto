@@ -1,0 +1,86 @@
+edition = "2023";
+
+package ic.blocks.buck_stage;
+
+import "ic/ledare/parameters.proto";
+import "ic/ledare/units.proto";
+
+message BuckStageParameters {
+  // The high-side switch: a PMOS from vdd to lx, on while pg is low. Its
+  // total width, split into fingers, and its length.
+  ledare.MosfetSize high_side = 1 [features.field_presence = LEGACY_REQUIRED];
+  // The low-side switch: an NMOS from lx to vss, on while ng is high.
+  ledare.MosfetSize low_side = 2 [features.field_presence = LEGACY_REQUIRED];
+  // How wide the layout draws vdd's and vss's wires on m2 and m3, which
+  // carry the switches' current, and the pads there of the vias where
+  // they meet (width(...) in its picture). Unset, each layer's least
+  // width; set, more than 0.
+  ledare.Length wire_width = 3;
+  // How tall the layout draws the rails that carry the switches' sources'
+  // current: the tap's between MP's rows, vdd's, and the ring's top tap,
+  // vss's, which MN's sources strap up to (tap(..., rail_width=...)).
+  // Unset, the least that holds a via's pad; set, more than 0.
+  ledare.Length rail_width = 4;
+  // How wide the layout draws lx's wires on m2 and m3, as wire_width
+  // does vdd's and vss's: its pin carries the load's whole current, where
+  // each of vdd's and vss's carries a switch's share of it. Unset, each
+  // layer's least width; set, more than 0.
+  ledare.Length lx_width = 5;
+  // Whether MN's ring stands in a second ring, of n-well taps on vdd,
+  // which GF180MCU's I/O latch-up rules ask around a forward-biased NMOS
+  // diffusion (IO.1 a2), and which sky130A's deck refuses, as an n-well
+  // around the substrate's ring is a hole in it (nwell.6).
+  bool second_ring = 6;
+  // How far below MP's rows the second ring's top tap stands at least,
+  // the gap between it and MP's last well tap, as both carry a landing of
+  // vdd's column W, whose arrays of via2, at vdd's width, the deck reads
+  // as one array of 4 x 4 or more where they stand nearer, at its larger
+  // space between cuts (V2.2b). Unset, as near as the routing lets them;
+  // set only with second_ring.
+  ledare.Length second_ring_gap = 7;
+}
+
+// What a use requires of the stage: the converter around it, its
+// inductor, its output capacitor and its controller's timing, and the
+// limits of its spec.
+message BuckStageRequirements {
+  // The current that the converter's load draws, the inductor's average
+  // current, which each switch carries while it is on.
+  ledare.Current load_current = 1 [features.field_presence = LEGACY_REQUIRED];
+  // The rate at which the controller switches the stage.
+  ledare.Frequency switching_frequency = 2 [features.field_presence = LEGACY_REQUIRED];
+  // The share of each period for which the controller holds the high-side
+  // switch on, from pg's falling edge to its rising edge, at their
+  // middles.
+  double duty_cycle = 3 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.at_least) = 0.05,
+    (ledare.at_most) = 0.95
+  ];
+  // How long the controller holds both switches off between one's edge
+  // and the other's, at each of the period's two transitions: the dead
+  // time, in which the inductor's current flows through MN's body diode.
+  ledare.Duration dead_time = 4 [features.field_presence = LEGACY_REQUIRED];
+  // The converter's inductor, from lx to its output.
+  ledare.Inductance inductor = 5 [features.field_presence = LEGACY_REQUIRED];
+  // The converter's output capacitor, from its output to vss, beside the
+  // load.
+  ledare.Capacitance output_capacitor = 6 [features.field_presence = LEGACY_REQUIRED];
+  // The most that each switch may drop at the load current, as a fraction
+  // of the supply, which the spec multiplies by the supply at each
+  // condition.
+  double max_drop_per_supply = 7 [features.field_presence = LEGACY_REQUIRED];
+  // The furthest that lx may fall below vss while MN's body diode carries
+  // the inductor's current, in each dead time.
+  ledare.Voltage max_undershoot = 8 [features.field_presence = LEGACY_REQUIRED];
+  // The most energy that a period of the converter may lose in the stage:
+  // what the supply and the gates' drivers give it, less what it passes
+  // on to the inductor.
+  ledare.Energy max_energy_per_cycle = 9 [features.field_presence = LEGACY_REQUIRED];
+  // The most area of the cell that the layout generator draws.
+  ledare.Area max_area = 10 [features.field_presence = LEGACY_REQUIRED];
+  // Where the use's chip runs for its lifetime, the junction temperature
+  // and the supplies, which the electromigration check holds the layout's
+  // wires and cuts to, and the voltage check its devices.
+  ledare.Lifetime lifetime = 11 [features.field_presence = LEGACY_REQUIRED];
+}

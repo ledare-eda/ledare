@@ -371,6 +371,27 @@ def held_statements(report: voltages_report_pb2.VoltagesReport) -> None:
             report.stale_forward_bias.add(item=statement.item, why=statement.why)
 
 
+def needs_statement(
+    report: voltages_report_pb2.VoltagesReport,
+    finding: voltages_report_pb2.VoltageFinding,
+) -> bool:
+    """Whether `finding` of `report` is a junction forward-biased past its
+    figure on a PDK that marks such a diffusion (`latchup_marked`): one that
+    the block must state (`ForwardBiased`), which no entry of
+    known_violations waives, so that neither a node's entry nor an item's
+    is suggested for it."""
+    return (
+        report.latchup_marked
+        and finding.over
+        and finding.quantity.startswith("forward ")
+    )
+
+
+# The terminal of a junction's forward bias, as a statement names it
+# (`ForwardBiased`), by the quantity.
+_TERMINALS = {"forward V_DB": "d", "forward V_SB": "s"}
+
+
 def node_entry(listed: str) -> tuple[str, str] | None:
     """The node and the cause that an entry of `known_violations` for the
     check names, "fn: overshoot", or None for an item, "M3: V_GS", "core:
@@ -515,18 +536,15 @@ def known_problems(
             )
     # On a PDK that marks a forward-biased diffusion, a junction past its
     # figure must be stated, which no entry waives (GF180MCU's 14.3).
-    if report.latchup_marked:
-        for item, finding in sorted(over.items()):
-            if finding.quantity.startswith("forward "):
-                problems.append(
-                    f"{item} is forward-biased past its figure, which GF180MCU's "
-                    "14.3 asks a block to state (ForwardBiased), marking its "
-                    "diffusion and ringing it, and which no entry of "
-                    f"known_violations waives on {report.pdk}: {describe(finding)}"
-                )
-        over = {
-            item: f for item, f in over.items() if not f.quantity.startswith("forward ")
-        }
+    for item, finding in sorted(over.items()):
+        if needs_statement(report, finding):
+            problems.append(
+                f"{item} is forward-biased past its figure, which GF180MCU's "
+                "14.3 asks a block to state (ForwardBiased), marking its "
+                "diffusion and ringing it, and which no entry of "
+                f"known_violations waives on {report.pdk}: {describe(finding)}"
+            )
+    over = {item: f for item, f in over.items() if not needs_statement(report, f)}
     covers = coverage(report)
     nodes = {item: _nodes(covers, item) for item in over}
     for listed, entry in sorted(known.items()):
@@ -857,8 +875,9 @@ def cover(
     report: voltages_report_pb2.VoltagesReport,
 ) -> dict[str, list[str]]:
     """A small set of node entries that covers every item over its figure
-    with a finite ratio that a node puts there (`coverage`), each a node and
-    a cause, by node, then cause: for each cause apart, chosen
+    with a finite ratio that a node puts there (`coverage`), but a junction
+    that the block must state (`needs_statement`), each a node and a cause,
+    by node, then cause: for each cause apart, chosen
     deterministically, the node that covers the most of its items that none
     chosen covers yet, the first by name of those that cover as many, until
     each is covered. The test accepts any entries that cover them."""
@@ -866,7 +885,12 @@ def cover(
     by_cause: dict[str, dict[str, list[str]]] = {}
     for finding in judged(report):
         nodes = _nodes(covers, finding.item)
-        if finding.over and math.isfinite(finding.ratio) and nodes:
+        if (
+            finding.over
+            and math.isfinite(finding.ratio)
+            and nodes
+            and not needs_statement(report, finding)
+        ):
             by_cause.setdefault(cause(finding), {})[finding.item] = nodes
     chosen: dict[str, list[str]] = {}
     for what, items in sorted(by_cause.items()):
@@ -955,9 +979,10 @@ class Entry:
 
 def entries(report: voltages_report_pb2.VoltagesReport) -> list[Entry]:
     """The entries needed for the report's shortfalls: a small cover by
-    node and cause (`cover`), then individual items that no node covers or
-    whose ratio is infinite. The latter still count as shortfalls, even
-    though no listing accepts them. Both the pasteable listing and a
+    node and cause (`cover`), then individual items that no node covers,
+    whose ratio is infinite or that the block must state
+    (`needs_statement`), and the stale statements. The latter still count
+    as shortfalls, even though no listing accepts them. Both the pasteable listing and a
     sweep's count use this selection."""
     covers = coverage(report)
     over = [finding for finding in judged(report) if finding.over]
@@ -979,10 +1004,25 @@ def entries(report: voltages_report_pb2.VoltagesReport) -> list[Entry]:
     found.extend(
         Entry(finding.item, (finding,))
         for finding in sorted(over, key=lambda finding: finding.item)
-        if not math.isfinite(finding.ratio) or not _nodes(covers, finding.item)
+        if not math.isfinite(finding.ratio)
+        or not _nodes(covers, finding.item)
+        or needs_statement(report, finding)
     )
     found.extend(Entry(s.item, ()) for s in report.stale_forward_bias)
     return found
+
+
+def _statement(finding: voltages_report_pb2.VoltageFinding) -> str:
+    """The statement of `finding`'s junction (`ForwardBiased`), ready to
+    paste into its module's intents: a placed block's device by its name in
+    its own module, the instances that place it said beside it."""
+    *instances, device = finding.item.rsplit(": ", 1)[0].split(":")
+    terminal = _TERMINALS[finding.quantity]
+    where = f" in {':'.join(instances)}'s module" if instances else ""
+    return (
+        f'    ForwardBiased("{device}", "{terminal}", "<why>"),  # '
+        f"{describe(finding)}{where}"
+    )
 
 
 def to_list(
@@ -1006,21 +1046,25 @@ def to_list(
     (`least_figures`, by what the target takes of Ledare's estimates,
     `taken`); "" where `known` accepts every item. An item
     infinitely over its figure, which no entry accepts, is left out, and a
-    line says so."""
+    line says so. A junction that the block must state (`needs_statement`)
+    is no entry's: under a header of its own, its statement
+    (`ForwardBiased`) for the schematic's intents, its reason the author's
+    to give; and a stale statement, which the test's failure explains, is
+    left out."""
     covers = coverage(report)
     over = [f for f in judged(report) if f.over]
-    if all(_accepting(f, _nodes(covers, f.item), known) is not None for f in over):
+    if all(
+        not needs_statement(report, f)
+        and _accepting(f, _nodes(covers, f.item), known) is not None
+        for f in over
+    ):
         return ""
-    lines = [
-        f"For voltages on {report.pdk}, the {report.pdk} entries of the block's "
-        "constant of excursions would be, a node each, with a bound for each "
-        "cause:"
-    ]
     suggested = entries(report)
     nodes: dict[str, list[Entry]] = {}
     for entry in suggested:
         if entry.node:
             nodes.setdefault(entry.node, []).append(entry)
+    listing_lines = []
     for node, found in nodes.items():
         bounds = []
         listed = []
@@ -1032,22 +1076,42 @@ def to_list(
         entry = f'    "{node}": {{{", ".join(bounds)}}},'
         if listed:
             entry += f"  # listed: {'; '.join(listed)}"
-        lines.append(entry)
+        listing_lines.append(entry)
+    statements = []
     for entry in suggested:
-        if entry.node:
+        # A stale statement's entry, which the test's failure explains.
+        if entry.node or not entry.findings:
             continue
         (finding,) = entry.findings
-        if not math.isfinite(finding.ratio):
-            lines.append(
+        if needs_statement(report, finding):
+            statements.append(_statement(finding))
+        elif not math.isfinite(finding.ratio):
+            listing_lines.append(
                 f"    # {finding.item} is infinitely over its figure, which no "
                 "entry accepts"
             )
         else:
-            lines.append(
+            listing_lines.append(
                 f"    # {finding.item}, which no node puts over its figure, at most "
                 f"{entry_at_most(report, finding.item):g}: list the item in "
                 "known_violations, with its why"
             )
+    lines = []
+    if listing_lines:
+        lines.append(
+            f"For voltages on {report.pdk}, the {report.pdk} entries of the "
+            "block's constant of excursions would be, a node each, with a bound "
+            "for each cause:"
+        )
+        lines += listing_lines
+    if statements:
+        lines.append(
+            f"For voltages on {report.pdk}, which marks a forward-biased "
+            "diffusion and no entry of known_violations waives, the block's "
+            "schematic would state each junction forward-biased, in its intents, "
+            "with why, which marks its diffusion and rings its row:"
+        )
+        lines += statements
     least = least_figures(report, taken)
     if least:
         lines.append(

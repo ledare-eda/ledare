@@ -3173,7 +3173,11 @@ junction needs its statement and whether a statement is stale:
 - a junction past its figure that the block doesn't state fails whatever
   known_violations lists, its message saying how to state it: 14.3's
   "must" leaves the block nothing to accept, and the target can't
-  decline the forward-bias estimate.
+  decline the forward-bias estimate. What the failure suggests to list
+  (`to_list`) is its statement, `ForwardBiased(device, terminal, "<why>")`
+  under a header of its own, a placed block's device in its own module,
+  never a node's entry or an item's, which the test would refuse
+  (`needs_statement`).
 The figure is Ledare's estimate on gf180mcuD (estimates.md, step 4), or
 the block's own in its place (`estimate_overrides`), with why: the
 figure says where a junction conducts, so the block's own figure, from
@@ -3181,10 +3185,14 @@ its own evidence of where its junctions conduct, sets which are
 forward-biased, past which the statement is needed and short of which
 it is stale; it waives nothing. On sky130A, which has no such marker,
 the figure is the models' valid range, which a statement doesn't lift,
-and the check holds no statement. No block states one: none of their
-simulations forward-biases a junction past the figure on gf180mcuD,
-where the inverter's and inverter_x3's PMOS overshoots on sky130A stay
-its known violations. voltages_test reads a placed block's statements;
+and the check holds no statement. The buck stage states MN's drain,
+which its activity forward-biases at 2.28 of its figure on gf180mcuD, and
+lists the forward bias on sky130A; no other block's simulations
+forward-bias a junction past the figure on gf180mcuD, where the
+inverter's and inverter_x3's PMOS overshoots on sky130A stay its known
+violations. `buck_stage_forward_bias_test` (ic/framework_tests) holds the
+buck stage's report with its statement, without it and with a stale one
+added. voltages_test reads a placed block's statements;
 voltages_reading_test holds them through an override, fails a stale one
 unless listed, and an unstated one whatever is listed, and refuses the
 estimate's decline.
@@ -3378,7 +3386,11 @@ that it depends on: the logic blocks' inputs from gates (specs.md, "A
 logic block's activity drives its input from gates, ..."), the
 comparators' ideal clock edges, until a use states what drives their
 clocks, which add items when a gate drives them, so that the comparators'
-entries are no bound. An item that no node puts over its figure is listed
+entries are no bound. A stimulus whose nodes something else puts past a
+rail has reasons of its own for its causes: the buck stage's gates,
+driven apart with dead times ("dead times"), whose `lx` an NMOS's body
+diode clamps below vss as an inductor's current commutates through it,
+which puts the PMOS on it past its figures by the diode's drop. An item that no node puts over its figure is listed
 by its item, a device and a quantity, with a why of the author's, in
 `known_violations` beside the constant. A constant in the block's
 BUILD.bazel, as every listing is, so that its edit reruns its tests alone,
@@ -5737,8 +5749,9 @@ run in an n-well is a PMOS's, outside one an NMOS's.
   of wide fingers needs a tap on both sides, which `finish`'s message
   says: latchup_test's PMOS of a finger 2 um wide beside its second
   ring, whose top tap was its only one, stood 3.36 um from it, and
-  passed with a tap row above it too. The new block `buck_stage`, being
-  designed, is the first to meet it: its MP stands beside the marked MN.
+  passed with a tap row above it too. The buck stage is the first block
+  to meet it: its MP stands above the marked MN beyond the 15 um, MN's
+  drains' track between them (blocks.md, "Buck stage").
 latchup_test holds the rows' second ring at gf180mcuD's figures, and each
 figure that it falls short of, a ring in no second ring, a device split
 across two rings of which one stands in a second ring, the PMOS beside
