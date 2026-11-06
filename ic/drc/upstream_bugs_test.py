@@ -14,6 +14,21 @@ from ic.drc.resources import Resources, locate
 
 BUGS = sys.argv.pop(1)
 
+# Each manual's repository, as sources.bzl pins it: its commit, and the
+# directory and kinds of the tables that a finding may cite.
+_MANUALS = {
+    "google/gf180mcu-pdk": (
+        "de3240d7529a6970437ac3344820aaae7839f215",
+        "docs/physical_verification/design_manual/tables_clear/",
+        (".csv",),
+    ),
+    "google/skywater-pdk": (
+        "7198cf647113f56041e02abf3eb623692820c5e1",
+        "docs/rules/",
+        (".csv", ".tsv"),
+    ),
+}
+
 
 class UpstreamBugsTest(unittest.TestCase):
     def test_findings_and_pins(self) -> None:
@@ -44,16 +59,11 @@ class UpstreamBugsTest(unittest.TestCase):
                     self.assertFalse(bug.deck)
                     self.assertFalse(bug.files)
                     self.assertFalse(bug.deck_outputs)
-                    self.assertEqual(bug.manual.repository, "google/gf180mcu-pdk")
-                    self.assertEqual(
-                        bug.manual.commit, "de3240d7529a6970437ac3344820aaae7839f215"
-                    )
-                    self.assertTrue(
-                        bug.manual.path.startswith(
-                            "docs/physical_verification/design_manual/tables_clear/"
-                        )
-                    )
-                    self.assertTrue(bug.manual.path.endswith(".csv"))
+                    self.assertIn(bug.manual.repository, _MANUALS)
+                    commit, directory, suffixes = _MANUALS[bug.manual.repository]
+                    self.assertEqual(bug.manual.commit, commit)
+                    self.assertTrue(bug.manual.path.startswith(directory))
+                    self.assertTrue(bug.manual.path.endswith(suffixes))
                     self.assertNotIn("..", Path(bug.manual.path).parts)
                 else:
                     self.assertTrue(bug.deck)

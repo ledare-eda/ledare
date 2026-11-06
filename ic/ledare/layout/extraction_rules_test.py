@@ -1,0 +1,982 @@
+"""Tests Ledare's extraction against a PDK's rules for its parasitic
+extraction (extraction_rules/<pdk>.txtpb), each a measure of a fixture of
+Ledare's own: a small layout drawn here from the PDK's layout rules,
+extracted as the blocks are (`extraction.extract_parasitics`), and what it
+gives compared with the figure that the rule predicts, from the PDK's
+sources, within the file's tolerance. Each measure says whether the
+extraction holds it, and the test fails if that changes either way; the
+PDK's rules index answers each rule by its measures
+(decisions/verification.md, "Ledare's extraction is tested against a PDK's
+extraction rules, ...").
+
+Usage: extraction_rules_test.py <pdk> <magic rlocation> <rules rlocation>
+    <rules index rlocation> <source rlocation>...
+"""
+
+from __future__ import annotations
+
+import re
+import sys
+import tempfile
+import unittest
+from collections.abc import Callable
+from pathlib import Path
+
+import numpy as np
+from google.protobuf import text_format
+from python.runfiles import runfiles
+
+from ic.ledare.layout import extraction, extraction_rules_pb2, gds, names, primitives
+from ic.ledare.layout.cell import Cell
+from ic.ledare.layout.geometry import Rect
+from ic.ledare.layout.layout import Layout
+from ic.ledare.layout.tech import Tech
+from ic.ledare.pdk import pdk as pdk_lib
+from ic.ledare.pdk import rules_pb2
+from ic.ledare.schematic.schematic import Netlist, ground, inout
+
+PDK = ""
+MAGIC = ""
+RULES = ""
+INDEX = ""
+SOURCES: list[str] = []
+
+# The lengths of wire whose difference a wire's measures extract, and the
+# pitches of the chains of cuts, whose two extrapolate each chain's
+# resistance to a cut's: the chain's metal between its cuts adds the same
+# per nm at both.
+_LENGTHS_NM = (10_000, 50_000)
+_PITCHES_NM = (1_000, 2_000)
+_CHAIN_CUTS = 10
+# The transistors' widths, whose difference the gates' measures extract,
+# by the contacts in their columns: whole contacts more, so that each
+# transistor's ends, its gate's head among them, stand alike beside its
+# contacts (see `_contacts`); and both over 16 um, so that what the li
+# beside their channels shields at their ends is alike in both, as Magic
+# shields a conductor within 8 um (`sidehalo` in SKY130's tech file): at 2
+# and 6 um, the wider gate had 1.8 aF less to the substrate.
+_COLUMN_CONTACTS = (49, 97)
+# The poly that lengthens a resistor's head.
+_HEAD_NM = 1_000
+# How far from the gate the drain's contacts stand in the two transistors
+# of the diffusion's measure, beyond the least.
+_DRAIN_GAPS_NM = (1_000, 3_000)
+
+
+def _runfile(path: str) -> Path:
+    files = runfiles.Create()
+    located = files.Rlocation(path) if files is not None else None
+    assert located is not None, path
+    return Path(located)
+
+
+def _net(node: str) -> str:
+    """The net of a node of an extracted netlist: Magic names the nodes of a
+    net's resistor network after it (`d.t0`, `d.n3`), and a net without a
+    label after a point of it (`w_n83_n26#`)."""
+    return names.net(node, ()).rstrip("#")
+
+
+def _resistance_between(spice: str, a: str, b: str) -> float:
+    """The resistance between nodes `a` and `b` of one net's resistor
+    network in `spice`."""
+    if a == b:
+        return 0.0
+    resistors = [
+        (words[1], words[2], float(words[3]))
+        for words in map(str.split, spice.splitlines())
+        if words and words[0].startswith("R") and _net(words[1]) == _net(a)
+    ]
+    nodes = sorted({node for r in resistors for node in r[:2]})
+    index = {node: k for k, node in enumerate(nodes)}
+    conductance = np.zeros((len(nodes), len(nodes)))
+    for p, q, ohms in resistors:
+        i, j = index[p], index[q]
+        conductance[[i, j], [i, j]] += 1 / ohms
+        conductance[[i, j], [j, i]] -= 1 / ohms
+    # Inject 1 A at `a`, take it out at `b`, and ground `b`.
+    current = np.zeros(len(nodes))
+    current[index[a]] = 1.0
+    keep = [k for k in range(len(nodes)) if k != index[b]]
+    voltages = np.linalg.solve(conductance[np.ix_(keep, keep)], current[keep])
+    return float(voltages[keep.index(index[a])])
+
+
+def _devices(spice: str) -> list[list[str]]:
+    """The devices of an extracted netlist, each as its words."""
+    return [
+        words
+        for words in map(str.split, spice.splitlines())
+        if words and words[0].startswith("X")
+    ]
+
+
+def _to_terminal(spice: str, pin: str, terminal: int) -> float:
+    """The resistance from port `pin` to the nearest of its net's device
+    terminals at word `terminal` of their lines (a MOSFET's 1, its drain,
+    or 2, its gate; a resistor's 1 or 2, its ends)."""
+    nodes = {
+        words[terminal] for words in _devices(spice) if _net(words[terminal]) == pin
+    }
+    assert nodes, (pin, spice)
+    return min(_resistance_between(spice, pin, node) for node in nodes)
+
+
+def _capacitance(spice: str, net: str, other: str | None = None) -> float:
+    """The capacitance between net `net` and net `other` of an extracted
+    netlist, or every other net, in fF."""
+    return sum(
+        femtofarads
+        for a, b, femtofarads in names.capacitors(spice)
+        if net in (_net(a), _net(b))
+        and _net(a) != _net(b)
+        and (other is None or other in (_net(a), _net(b)))
+    )
+
+
+def _ladder(count: int, rung: float, segment: float) -> float:
+    """The resistance between the middle node of a ladder and its rail:
+    `count` rungs of `rung` ohms, from nodes `segment` ohms apart."""
+    # The rail is node `count`, which the solution grounds.
+    resistors = [(k, count, rung) for k in range(count)]
+    resistors += [(k, k + 1, segment) for k in range(count - 1)]
+    conductance = np.zeros((count + 1, count + 1))
+    for a, b, ohms in resistors:
+        conductance[[a, b], [a, b]] += 1 / ohms
+        conductance[[a, b], [b, a]] -= 1 / ohms
+    current = np.zeros(count)
+    current[count // 2] = 1.0
+    voltages = np.linalg.solve(conductance[:count, :count], current)
+    return float(voltages[count // 2])
+
+
+def _rect(x0: int, y0: int, x1: int, y1: int) -> Rect:
+    return Rect(min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1))
+
+
+class _Fixtures:
+    """Draws the fixtures from the PDK's layout rules, and extracts them."""
+
+    def __init__(self, pdk: pdk_lib.Pdk, magic: Path, directory: Path) -> None:
+        self.pdk = pdk
+        self.tech = Tech(pdk)
+        self.magic = magic
+        self.directory = directory
+        self._extracted: dict[str, str] = {}
+
+    def extract(self, name: str, draw: Callable[[], Cell]) -> str:
+        """The netlist of the cell that `draw` draws, extracted once."""
+        if name not in self._extracted:
+            path = self.directory / f"{name}.gds"
+            gds.write(draw(), self.tech, path)
+            netlist = extraction.extract_parasitics(
+                self.magic, self.pdk, path, self.directory / name
+            )
+            self._extracted[name] = netlist.read_text()
+        return self._extracted[name]
+
+    # --- Transistors ---------------------------------------------------
+
+    def _contacts(
+        self, cell: Cell, x0: int, width: int, net: str, middle: bool = False
+    ) -> Rect:
+        """A column of contacts on diffusion `width` tall, from x0, with li
+        over it, which is `net`'s pin, or, if `middle`, the li over its
+        middle contact alone. Returns the li."""
+        cut = self.tech.cut("contact")
+        sides = self.tech.enclosure("diff", "contact").sides
+        li = self.tech.enclosure("li", "contact")
+        pitch = cut.size_nm + cut.space_nm
+        ys = range(sides, width - sides - cut.size_nm + 1, pitch)
+        for y in ys:
+            cell.add("contact", Rect(x0, y, x0 + cut.size_nm, y + cut.size_nm), net)
+        strip = Rect(
+            x0, ys[0] - li.ends, x0 + cut.size_nm, ys[-1] + cut.size_nm + li.ends
+        )
+        cell.add("li", strip, net)
+        if middle:
+            y = ys[len(ys) // 2]
+            cell.pin(net, "li", Rect(x0, y, x0 + cut.size_nm, y + cut.size_nm))
+        else:
+            cell.pin(net, "li", strip)
+        return strip
+
+    def _gate(self, cell: Cell, x: int, width: int, net: str, up: bool) -> None:
+        """A gate from x across diffusion `width` tall, contacted on a head
+        above the diffusion (`up`) or below it, whose li is `net`'s pin."""
+        length = self.pdk.device_class("core").min_length_nm
+        extension = self.tech.extension("poly", "diff")
+        cut = self.tech.cut("contact").size_nm
+        poly = self.tech.enclosure("poly", "contact")
+        li = self.tech.enclosure("li", "contact")
+        cell.add("poly", Rect(x, -extension, x + length, width + extension), net)
+        middle = x + length // 2
+        edge = width + extension if up else -extension
+        sign = 1 if up else -1
+        head = _rect(
+            middle - cut // 2 - poly.sides,
+            edge,
+            middle + cut // 2 + poly.sides,
+            edge + sign * (cut + 2 * poly.ends),
+        )
+        cell.add("poly", head, net)
+        contact = _rect(
+            middle - cut // 2,
+            edge + sign * poly.ends,
+            middle + cut // 2,
+            edge + sign * (poly.ends + cut),
+        )
+        cell.add("contact", contact, net)
+        pad = Rect(contact.x0, contact.y0 - li.ends, contact.x1, contact.y1 + li.ends)
+        cell.add("li", pad, net)
+        cell.pin(net, "li", pad)
+
+    def transistor(
+        self,
+        name: str,
+        width: int,
+        drain_gap: int = 0,
+        implant: str = "nplus",
+        gates: int = 1,
+        middle_pin: bool = False,
+    ) -> tuple[Cell, Rect]:
+        """A transistor of the least length `width` wide, its source's and
+        drain's contacts each a column, the drain's `drain_gap` further from
+        the gate than the least, and its pin its whole li or, if
+        `middle_pin`, the li over its middle contact; with `gates` 2, two in
+        series, gates g1 and g2, a column of contacts on the diffusion
+        between them, m. Returns the cell, unfrozen, and the drain's li."""
+        cell = Cell(name)
+        length = self.pdk.device_class("core").min_length_nm
+        cut = self.tech.cut("contact").size_nm
+        gap = (self.pdk.descriptor.source_drain.shared_nm - cut) // 2
+        end = self.tech.enclosure("diff", "contact").ends
+        nets = ["g"] if gates == 1 else ["g1", "g2"]
+        x = 0
+        source = -gap - cut
+        regions: list[tuple[int, int, str]] = [(source - end, 0, "s")]
+        for k, gate in enumerate(nets):
+            self._gate(cell, x, width, gate, up=k == 0)
+            cell.add("diff", Rect(x, 0, x + length, width))
+            if k + 1 < len(nets):
+                middle = x + length + gap
+                self._contacts(cell, middle, width, "m")
+                regions.append((x + length, middle + cut + gap, "m"))
+                x = middle + cut + gap
+        drain = x + length + gap + drain_gap
+        regions.append((x + length, drain + cut + end, "d"))
+        for x0, x1, net in regions:
+            cell.add("diff", Rect(x0, 0, x1, width), net)
+        self._contacts(cell, source, width, "s")
+        strip = self._contacts(cell, drain, width, "d", middle_pin)
+        whole = Rect(source - end, 0, drain + cut + end, width)
+        cell.add(implant, whole.grown(self.tech.enclosure(implant, "diff").sides))
+        if implant == "pplus":
+            cell.add("nwell", whole.grown(self.tech.enclosure("nwell", "diff").sides))
+        return cell, strip
+
+    def transistor_netlist(
+        self,
+        width: int,
+        drain_gap: int = 0,
+        gates: int = 1,
+        middle_pin: bool = False,
+    ) -> str:
+        """The netlist of `transistor`, extracted once."""
+        name = f"transistor_{width}_{drain_gap}_{gates}_{middle_pin}"
+
+        def draw() -> Cell:
+            cell, _ = self.transistor(
+                name, width, drain_gap, gates=gates, middle_pin=middle_pin
+            )
+            cell.freeze()
+            return cell
+
+        return self.extract(name, draw)
+
+    def widths(self) -> tuple[int, int]:
+        """The transistors' widths: `_COLUMN_CONTACTS` contacts tall."""
+        cut = self.tech.cut("contact")
+        sides = self.tech.enclosure("diff", "contact").sides
+        narrow, wide = (
+            2 * sides + cut.size_nm + (n - 1) * (cut.size_nm + cut.space_nm)
+            for n in _COLUMN_CONTACTS
+        )
+        return narrow, wide
+
+    def _from_drain(self, name: str) -> tuple[Cell, int, int]:
+        """A transistor whose drain's li leads down to a point below it, from
+        which a fixture goes on. Returns the cell, unfrozen, and the point."""
+        cell, strip = self.transistor(name, self.widths()[0])
+        cell.pins = [pin for pin in cell.pins if pin.net != "d"]
+        y = -2_000
+        cell.add("li", Rect(strip.x0, y - strip.width // 2, strip.x1, strip.y0), "d")
+        return cell, strip.cx, y
+
+    def _via(self, cell: Cell, bottom: str, top: str, x: int, y: int) -> None:
+        for shape in primitives.via(self.tech, bottom, top, x, y, "d"):
+            cell.add(shape.layer, shape.rect, shape.net)
+
+    def wire(self, layer: str, length: int) -> float:
+        """The resistance from the end of `length` nm of `layer` at its
+        least width, from the drain, to the drain."""
+
+        def draw() -> Cell:
+            cell, x, y = self._from_drain(f"wire_{layer}")
+            if layer != "li":
+                self._via(cell, "li", layer, x, y)
+            width = self.tech.width(layer)
+            half = width // 2
+            cell.add(layer, Rect(x - half, y - half, x + length + half, y + half), "d")
+            end = x + length
+            cell.pin("d", layer, Rect(end - half, y - half, end + half, y + half))
+            cell.freeze()
+            return cell
+
+        return _to_terminal(self.extract(f"wire_{layer}_{length}", draw), "d", 1)
+
+    def chain(self, cut: str, below: str, implant: str, cuts: int, pitch: int) -> float:
+        """The resistance from the end of a chain of `cuts` cuts `pitch`
+        apart, from the drain, to the drain: each between conductor `below`
+        and the cut's layer above, through `implant` on diffusion, and joined
+        alternately on the layer above and on `below`."""
+        above = self.tech.cut(cut).above
+        size = self.tech.cut(cut).size_nm
+        drawn_below = below in ("poly", "diff")
+
+        def width(layer: str) -> int:
+            wide = size + 2 * self.tech.enclosure(layer, cut).sides
+            if not drawn_below or layer != below:
+                wide = max(wide, self.tech.width(layer))
+            return -(-wide // 2) * 2
+
+        reach = size // 2 + max(
+            self.tech.enclosure(layer, cut).ends for layer in (below, above)
+        )
+
+        def draw() -> Cell:
+            cell, x, y = self._from_drain(f"chain_{cut}_{below}")
+            if above != "li":
+                self._via(cell, "li", above, x, y)
+            start = x + 1_000
+            end = start + 2 * _CHAIN_CUTS * pitch
+            points = [x, *(start + k * pitch for k in range(cuts)), end]
+            for k, (x0, x1) in enumerate(zip(points, points[1:])):
+                layer = above if k % 2 == 0 else below
+                half = width(layer) // 2
+                segment = Rect(x0 - reach, y - half, x1 + reach, y + half)
+                cell.add(layer, segment, "d")
+                if layer == "diff":
+                    enclosure = self.tech.enclosure(implant, "diff").sides
+                    cell.add(implant, segment.grown(enclosure))
+            for k in range(cuts):
+                at = start + k * pitch
+                if drawn_below:
+                    square = Rect.centered(at, y, size, size)
+                    cell.add(cut, square, "d")
+                    ends = self.tech.enclosure(above, cut).ends
+                    cell.add(
+                        above,
+                        Rect(square.x0 - ends, square.y0, square.x1 + ends, square.y1),
+                        "d",
+                    )
+                else:
+                    for shape in primitives.via(self.tech, below, above, at, y, "d"):
+                        cell.add(shape.layer, shape.rect, shape.net)
+            if implant == "pplus":
+                # Short of the transistor, which it would turn into a tap.
+                well = self.tech.enclosure("nwell", "diff").sides + 500
+                cell.add("nwell", Rect(start - well, y - well, end + well, y + well))
+            half = width(above) // 2
+            cell.pin("d", above, Rect(end - half, y - half, end + half, y + half))
+            cell.freeze()
+            return cell
+
+        name = f"chain_{cut}_{below}_{implant}_{cuts}_{pitch}"
+        return _to_terminal(self.extract(name, draw), "d", 1)
+
+    # --- Plates --------------------------------------------------------
+
+    def plates(self, name: str, draw: Callable[[Cell], None]) -> float:
+        """The capacitance of net a, which `draw` draws in a cell of its
+        own, to everything else."""
+
+        def drawn() -> Cell:
+            cell = Cell(name)
+            draw(cell)
+            cell.freeze()
+            return cell
+
+        return _capacitance(self.extract(name, drawn), "a")
+
+    # --- Resistors -----------------------------------------------------
+
+    def resistor(
+        self,
+        resistor_class: str,
+        length: int,
+        change: Callable[[Cell, Rect, Rect], None] | None = None,
+        name: str = "",
+    ) -> str:
+        """The netlist of a resistor of `resistor_class` `length` nm long from
+        a to b, drawn by `Layout.resistors`, pinned on its terminals, which
+        `change` changes, given its body's and its a end's head's poly."""
+        netlist = Netlist()
+        resistor = self.pdk.resistor_class(resistor_class).resistor(l=length)
+        netlist.add("R1", resistor, a="a", b="b", body="vss")
+        block = netlist.build("resistor", [inout("a"), inout("b"), ground("vss")])
+
+        def draw() -> Cell:
+            layout = Layout(block, self.pdk)
+            devices = layout.resistors("R1")
+            for terminal in devices.drawing.terminals:
+                shape = devices.terminal(terminal.device, terminal.name)
+                if shape.net not in {pin.net for pin in layout.cell.pins}:
+                    layout.pin(shape.net, shape.layer, shape.rect)
+            drawn = layout.finish()
+            if change is None:
+                return drawn
+            cell = Cell(drawn.name)
+            for shape in drawn.shapes:
+                cell.add(shape.layer, shape.rect, shape.net)
+            for pin in drawn.pins:
+                cell.pin(pin.net, pin.layer, pin.rect)
+            (body,) = [s.rect for s in drawn.shapes if s.layer == "resistor"]
+            (head,) = [
+                s.rect for s in drawn.shapes if s.layer == "poly" and s.net == "a"
+            ]
+            change(cell, body, head)
+            cell.freeze()
+            return cell
+
+        return self.extract(name or f"resistor_{resistor_class}_{length}", draw)
+
+
+class ExtractionRulesTest(unittest.TestCase):
+    rules: extraction_rules_pb2.ExtractionRules
+    pdk: pdk_lib.Pdk
+    fixtures: _Fixtures
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.rules = text_format.Parse(
+            _runfile(RULES).read_text(), extraction_rules_pb2.ExtractionRules()
+        )
+        cls.pdk = pdk_lib.load(PDK)
+        cls.fixtures = _Fixtures(cls.pdk, _runfile(MAGIC), Path(tempfile.mkdtemp()))
+
+    def _close(self, measured: float, predicted: float, scale: float = 0.0) -> bool:
+        """Whether `measured` is within the tolerance of `predicted`, or, where
+        that is none, of `scale`, what the rule leaves out would give."""
+        reference = abs(predicted) or abs(scale)
+        self.assertGreater(reference, 0)
+        return abs(measured - predicted) <= self.rules.tolerance * reference
+
+    def _measures(self, kind: str) -> list[extraction_rules_pb2.Measure]:
+        found = [
+            measure
+            for rule in self.rules.rules
+            for measure in rule.measures
+            if measure.WhichOneof("fixture") == kind
+        ]
+        if not found:
+            self.skipTest(f"no rule of {PDK}'s needs a {kind} fixture")
+        return found
+
+    def _check(
+        self, measure: extraction_rules_pb2.Measure, held: bool, what: str
+    ) -> None:
+        print(f"{measure.WhichOneof('fixture')}: {what}: {'' if held else 'not '}held")
+        self.assertEqual(
+            held,
+            measure.held,
+            f"{what}: the extraction {'holds' if held else 'no longer holds'} "
+            "its figure; answer the rule again in the rules index",
+        )
+
+    # --- Resistance ----------------------------------------------------
+
+    def _wire_added(self, layer: str) -> float:
+        """The resistance that the longer of `_LENGTHS_NM` of `layer` adds."""
+        short, long = (self.fixtures.wire(layer, n) for n in _LENGTHS_NM)
+        return long - short
+
+    def test_sheets(self) -> None:
+        """A wire at its least width adds the figure's resistance a square:
+        a figure 2 % off would fail."""
+        for measure in self._measures("sheet"):
+            sheet = measure.sheet
+            width = self.fixtures.tech.width(sheet.layer)
+            added = self._wire_added(sheet.layer)
+            squares = (_LENGTHS_NM[1] - _LENGTHS_NM[0]) / width
+            with self.subTest(layer=sheet.layer):
+                self._check(
+                    measure,
+                    self._close(added, sheet.sheet.value * squares),
+                    f"{sheet.layer}: {added:.4g} ohms for {squares:.4g} squares",
+                )
+
+    def test_a_sheet_off_by_twice_the_tolerance_fails(self) -> None:
+        """A wire's measure catches a wrong figure: what the extraction gives
+        is held to no figure twice the tolerance over or under the rule's,
+        as an extraction whose sheet resistance were as far off from the
+        rule's would fail."""
+        for measure in self._measures("sheet"):
+            sheet = measure.sheet
+            squares = (_LENGTHS_NM[1] - _LENGTHS_NM[0]) / self.fixtures.tech.width(
+                sheet.layer
+            )
+            added = self._wire_added(sheet.layer)
+            for factor in (1 - 2 * self.rules.tolerance, 1 + 2 * self.rules.tolerance):
+                with self.subTest(layer=sheet.layer, factor=factor):
+                    self.assertFalse(
+                        self._close(added, factor * sheet.sheet.value * squares)
+                    )
+
+    def test_width_biases(self) -> None:
+        """A wire at its least width adds the figure's resistance a square of
+        a wire wider by the models' bias."""
+        for measure in self._measures("width_bias"):
+            bias = measure.width_bias
+            width = self.fixtures.tech.width(bias.layer)
+            added = self._wire_added(bias.layer)
+            length = _LENGTHS_NM[1] - _LENGTHS_NM[0]
+            predicted = bias.sheet.value * length / (width + bias.bias_nm.value)
+            with self.subTest(layer=bias.layer):
+                self._check(
+                    measure,
+                    self._close(added, predicted),
+                    f"{bias.layer}: {added:.4g} ohms against {predicted:.4g}",
+                )
+
+    def test_cuts(self) -> None:
+        """Each cut of a chain adds the figure's resistance: the chain's added
+        resistance a cut, at two pitches, extrapolated to none between the
+        cuts."""
+        for measure in self._measures("cut"):
+            cut = measure.cut
+            per_cut = [
+                (
+                    self.fixtures.chain(cut.cut, cut.below, cut.implant, _CHAIN_CUTS, p)
+                    - self.fixtures.chain(cut.cut, cut.below, cut.implant, 0, p)
+                )
+                / _CHAIN_CUTS
+                for p in _PITCHES_NM
+            ]
+            # Linear in the pitch, and the second pitch twice the first.
+            ohms = 2 * per_cut[0] - per_cut[1]
+            with self.subTest(cut=cut.cut, below=cut.below, implant=cut.implant):
+                self._check(
+                    measure,
+                    self._close(ohms, cut.ohms.value),
+                    f"{cut.cut} on {cut.below}: {ohms:.4g} ohms against "
+                    f"{cut.ohms.value:.4g}",
+                )
+
+    def test_gates(self) -> None:
+        """A gate's resistance from its contact reaches the middle of its
+        channel: a wider gate adds its poly's resistance over half the added
+        width."""
+        (measure,) = self._measures("gate")
+        widths = self.fixtures.widths()
+        ohms = [
+            _to_terminal(self.fixtures.transistor_netlist(width), "g", 2)
+            for width in widths
+        ]
+        length = self.pdk.device_class("core").min_length_nm
+        squares = (widths[1] - widths[0]) / 2 / length
+        predicted = measure.gate.sheet.value * squares
+        self._check(
+            measure,
+            self._close(ohms[1] - ohms[0], predicted),
+            f"{ohms[1] - ohms[0]:.4g} ohms against {predicted:.4g}",
+        )
+
+    def test_diffusion(self) -> None:
+        """A drain contacted further from its gate adds no resistance:
+        `_DRAIN_GAPS_NM` apart, the diffusion's figure would add its
+        resistance over the added length."""
+        (measure,) = self._measures("diffusion")
+        width = self.fixtures.widths()[0]
+        ohms = [
+            _to_terminal(self.fixtures.transistor_netlist(width, gap), "d", 1)
+            for gap in _DRAIN_GAPS_NM
+        ]
+        added = ohms[1] - ohms[0]
+        would = (
+            measure.diffusion.sheet.value
+            * (_DRAIN_GAPS_NM[1] - _DRAIN_GAPS_NM[0])
+            / width
+        )
+        self._check(
+            measure,
+            self._close(added, 0, would),
+            f"{added:.4g} ohms, {would:.4g} at its sheet's",
+        )
+
+    def test_contact_columns(self) -> None:
+        """A drain's column of contacts at the least space from its gate,
+        pinned on its middle contact's li, has between its pin and its
+        terminal what the rules give it with no resistance in its diffusion:
+        a ladder of its contacts, each the contact's figure, from the li
+        between them, li's figure a square, to the terminal, fed at its
+        middle (`_ladder`)."""
+        (measure,) = self._measures("contact_column")
+        column = measure.contact_column
+        width = self.fixtures.widths()[0]
+        spice = self.fixtures.transistor_netlist(width, middle_pin=True)
+        ohms = _to_terminal(spice, "d", 1)
+        cut = self.fixtures.tech.cut("contact")
+        sides = self.fixtures.tech.enclosure("diff", "contact").sides
+        pitch = cut.size_nm + cut.space_nm
+        count = (width - 2 * sides - cut.size_nm) // pitch + 1
+        # The li over the column is as wide as its contacts.
+        segment = column.sheet.value * pitch / cut.size_nm
+        predicted = _ladder(count, column.ohms.value, segment)
+        self._check(
+            measure,
+            self._close(ohms, predicted),
+            f"{ohms:.4g} ohms against {count} contacts' ladder, {predicted:.4g}",
+        )
+
+    def test_source_drain_squares(self) -> None:
+        """The extracted transistors give their sources' and drains' squares."""
+        (measure,) = self._measures("squares")
+        spice = self.fixtures.transistor_netlist(self.fixtures.widths()[0])
+        (device,) = _devices(spice)
+        given = {word.split("=")[0] for word in device if "=" in word}
+        self._check(measure, {"nrs", "nrd"} <= given, f"parameters {sorted(given)}")
+
+    def test_resistor_bodies(self) -> None:
+        """A resistor's body has no resistance of its nets: the device is its
+        drawn length, and its ends have under the tolerance of the body's
+        resistance between them and their pins."""
+        for measure in self._measures("resistor_body"):
+            name = measure.resistor_body.resistor_class
+            descriptor = self.pdk.resistor_class(name).descriptor
+            length = 5 * descriptor.min_length_nm
+            spice = self.fixtures.resistor(name, length)
+            (device,) = _devices(spice)
+            parameters = dict(word.split("=") for word in device if "=" in word)
+            extracted = float(parameters[descriptor.spice.length])
+            unit = self.pdk.descriptor.simulation.length_unit_m
+            width = descriptor.fixed_width_nm or descriptor.min_width_nm
+            body = descriptor.sheet_resistance.ohms * length / width
+            wiring = max(_to_terminal(spice, end, k) for k, end in ((1, "a"), (2, "b")))
+            with self.subTest(resistor_class=name):
+                self._check(
+                    measure,
+                    round(extracted * unit * 1e9) == length
+                    and self._close(wiring, 0, body),
+                    f"l={extracted:g}, {wiring:.4g} ohms of wiring",
+                )
+
+    # --- Capacitance ---------------------------------------------------
+
+    def test_contacts(self) -> None:
+        """Plates joined by an array of cuts have the capacitance of plates
+        joined by one: a contact adds none."""
+        for measure in self._measures("contact_capacitance"):
+            cut = self.fixtures.tech.cut(measure.contact_capacitance.cut)
+            below = cut.below[0]
+            size = 5_000
+
+            def plates(count: int) -> Callable[[Cell], None]:
+                def draw(cell: Cell) -> None:
+                    for layer in (below, cut.above):
+                        cell.add(layer, Rect(0, 0, size, size), "a")
+                    pitch = cut.size_nm + cut.space_nm
+                    for i in range(count):
+                        for j in range(count):
+                            x, y = 500 + i * pitch, 500 + j * pitch
+                            square = Rect(x, y, x + cut.size_nm, y + cut.size_nm)
+                            cell.add(cut.name, square, "a")
+                    cell.pin("a", cut.above, Rect(0, 0, 500, 500))
+
+                return draw
+
+            one = self.fixtures.plates(f"plates_{cut.name}_1", plates(1))
+            many = self.fixtures.plates(f"plates_{cut.name}_10", plates(10))
+            with self.subTest(cut=cut.name):
+                self._check(
+                    measure, self._close(many, one), f"{many:.6g} fF against {one:.6g}"
+                )
+
+    def _transistors(self, gates: int) -> list[str]:
+        """The netlists of transistors of both `widths`, with `gates` gates."""
+        return [
+            self.fixtures.transistor_netlist(width, gates=gates)
+            for width in self.fixtures.widths()
+        ]
+
+    def _added_width(self) -> int:
+        widths = self.fixtures.widths()
+        return widths[1] - widths[0]
+
+    def test_gate_area(self) -> None:
+        """A wider gate has no more capacitance to the substrate: its channel
+        has none, which poly's figure would give it."""
+        (measure,) = self._measures("gate_area")
+        added = []
+        for spice in self._transistors(1):
+            (device,) = _devices(spice)
+            added.append(_capacitance(spice, "g", _net(device[4])))
+        length = self.pdk.device_class("core").min_length_nm
+        would = measure.gate_area.area_cap.value * length * self._added_width() * 1e-9
+        self._check(
+            measure,
+            self._close(added[1] - added[0], 0, would),
+            f"{added[1] - added[0]:.4g} fF, {would:.4g} at poly's figure",
+        )
+
+    def test_local_beside_gates(self) -> None:
+        """A wider gate has no more capacitance to the li over its source's and
+        drain's contacts, at the least space from it: li's fringe to poly
+        would give it some on each side."""
+        (measure,) = self._measures("local_beside_gate")
+        coupled = [
+            _capacitance(spice, "g", "s") + _capacitance(spice, "g", "d")
+            for spice in self._transistors(1)
+        ]
+        would = 2 * measure.local_beside_gate.fringe.value * self._added_width() * 1e-6
+        self._check(
+            measure,
+            self._close(coupled[1] - coupled[0], 0, would),
+            f"{coupled[1] - coupled[0]:.4g} fF, {would:.4g} at li's fringe",
+        )
+
+    def test_gates_fringe(self) -> None:
+        """Two gates of different nets on one diffusion, a column of contacts
+        between them, couple no more where they are wider."""
+        (measure,) = self._measures("gates_fringe")
+        coupled = [_capacitance(spice, "g1", "g2") for spice in self._transistors(2)]
+        would = measure.gates_fringe.sidewall.value * self._added_width() * 1e-6
+        self._check(
+            measure,
+            self._close(coupled[1] - coupled[0], 0, would),
+            f"{coupled[1] - coupled[0]:.4g} fF, {would:.4g} at poly's sidewall",
+        )
+
+    def test_merged_metal(self) -> None:
+        """A plate drawn as two overlapping rectangles has the capacitance of
+        one rectangle of its outline."""
+        for measure in self._measures("merged_metal"):
+            layer = measure.merged_metal.layer
+
+            def plate(*rects: Rect) -> Callable[[Cell], None]:
+                def draw(cell: Cell) -> None:
+                    for rect in rects:
+                        cell.add(layer, rect, "a")
+                    cell.pin("a", layer, Rect(0, 0, 500, 500))
+
+                return draw
+
+            one = self.fixtures.plates(
+                f"plate_{layer}", plate(Rect(0, 0, 5_000, 5_000))
+            )
+            two = self.fixtures.plates(
+                f"plates_{layer}",
+                plate(Rect(0, 0, 3_000, 5_000), Rect(2_000, 0, 5_000, 5_000)),
+            )
+            with self.subTest(layer=layer):
+                self._check(
+                    measure, self._close(two, one), f"{two:.6g} fF against {one:.6g}"
+                )
+
+    def test_resistor_body_capacitance(self) -> None:
+        """A longer resistor body adds no capacitance to its ends: poly's
+        figures would give it its area's and its sides'."""
+        for measure in self._measures("resistor_body_capacitance"):
+            figures = measure.resistor_body_capacitance
+            descriptor = self.pdk.resistor_class(figures.resistor_class).descriptor
+            lengths = (5 * descriptor.min_length_nm, 40 * descriptor.min_length_nm)
+            ends = [
+                _capacitance(spice, "a") + _capacitance(spice, "b")
+                for spice in (
+                    self.fixtures.resistor(figures.resistor_class, n) for n in lengths
+                )
+            ]
+            width = descriptor.fixed_width_nm or descriptor.min_width_nm
+            added = lengths[1] - lengths[0]
+            would = (
+                figures.area_cap.value * width * added * 1e-9
+                + figures.perimeter_cap.value * 2 * added * 1e-6
+            )
+            with self.subTest(resistor_class=figures.resistor_class):
+                self._check(
+                    measure,
+                    self._close(ends[1] - ends[0], 0, would),
+                    f"{ends[1] - ends[0]:.4g} fF, {would:.4g} at poly's figures",
+                )
+
+    def test_resistor_head_capacitance(self) -> None:
+        """A resistor's head lengthened by `_HEAD_NM` of poly, with the
+        marks around it, adds no capacitance to its end: poly's figures
+        would give the added poly its area's and its sides'."""
+        for measure in self._measures("resistor_head_capacitance"):
+            figures = measure.resistor_head_capacitance
+            descriptor = self.pdk.resistor_class(figures.resistor_class).descriptor
+            length = 5 * descriptor.min_length_nm
+
+            def longer(cell: Cell, body: Rect, head: Rect) -> None:
+                sign = 1 if head.y0 >= body.y1 else -1
+                edge = head.y1 if sign > 0 else head.y0
+                cell.add(
+                    "poly", _rect(head.x0, edge, head.x1, edge + sign * _HEAD_NM), "a"
+                )
+                # The marks and implants around the head, which reach past it.
+                for shape in list(cell.shapes):
+                    if shape.net or not (shape.rect.y0 < edge < shape.rect.y1):
+                        continue
+                    if not (shape.rect.x0 <= head.x0 and head.x1 <= shape.rect.x1):
+                        continue
+                    r = shape.rect
+                    grown = (
+                        Rect(r.x0, r.y0, r.x1, r.y1 + _HEAD_NM)
+                        if sign > 0
+                        else Rect(r.x0, r.y0 - _HEAD_NM, r.x1, r.y1)
+                    )
+                    cell.add(shape.layer, grown)
+
+            ends = [
+                _capacitance(
+                    self.fixtures.resistor(
+                        figures.resistor_class, length, change, name
+                    ),
+                    "a",
+                )
+                for change, name in ((None, ""), (longer, "resistor_longer_head"))
+            ]
+            width = descriptor.fixed_width_nm or descriptor.min_width_nm
+            would = (
+                figures.area_cap.value * width * _HEAD_NM * 1e-9
+                + figures.perimeter_cap.value * 2 * _HEAD_NM * 1e-6
+            )
+            with self.subTest(resistor_class=figures.resistor_class):
+                self._check(
+                    measure,
+                    self._close(ends[1] - ends[0], 0, would),
+                    f"{ends[1] - ends[0]:.4g} fF, {would:.4g} at poly's figures",
+                )
+
+    def test_resistor_regions(self) -> None:
+        """A resistor's poly within `within_nm` of its body's marker has no
+        capacitance: the marker drawn short of the body's end at a by half
+        that, so that its poly there is its head's, adds none to the end,
+        where poly's figures would give that poly its area's and its
+        sides'."""
+        for measure in self._measures("resistor_region"):
+            figures = measure.resistor_region
+            descriptor = self.pdk.resistor_class(figures.resistor_class).descriptor
+            length = 5 * descriptor.min_length_nm
+            short = figures.within_nm // 2
+
+            def shorter(cell: Cell, body: Rect, head: Rect) -> None:
+                (marker,) = [s for s in cell.shapes if s.layer == "polyres"]
+                cell.shapes.remove(marker)
+                r = marker.rect
+                if head.y0 >= body.y1:
+                    cell.add("polyres", Rect(r.x0, r.y0, r.x1, r.y1 - short))
+                else:
+                    cell.add("polyres", Rect(r.x0, r.y0 + short, r.x1, r.y1))
+
+            name = f"resistor_short_marker_{figures.within_nm}"
+            ends = [
+                _capacitance(
+                    self.fixtures.resistor(figures.resistor_class, length, change, n),
+                    "a",
+                )
+                for change, n in ((None, ""), (shorter, name))
+            ]
+            width = descriptor.fixed_width_nm or descriptor.min_width_nm
+            would = (
+                figures.area_cap.value * width * short * 1e-9
+                + figures.perimeter_cap.value * 2 * short * 1e-6
+            )
+            with self.subTest(within_nm=figures.within_nm):
+                self._check(
+                    measure,
+                    self._close(ends[1] - ends[0], 0, would),
+                    f"{ends[1] - ends[0]:.4g} fF, {would:.4g} at poly's figures",
+                )
+
+    # --- The data ------------------------------------------------------
+
+    def _figures(self) -> list[extraction_rules_pb2.Figure]:
+        found = []
+        for rule in self.rules.rules:
+            for measure in rule.measures:
+                fixture = getattr(measure, measure.WhichOneof("fixture"))
+                found.extend(
+                    value
+                    for _, value in fixture.ListFields()
+                    if isinstance(value, extraction_rules_pb2.Figure)
+                )
+                found.extend(measure.disagreeing)
+        return found
+
+    def test_figures_are_their_sources(self) -> None:
+        """Each figure is on its line of its source, the PDK's own file or its
+        documentation's, which the test is given: the line has its words, and
+        its words a number that is the figure, in the figure's unit or a
+        thousandth or a thousand times it (milliohms, micrometres)."""
+        sources = [_runfile(path) for path in SOURCES]
+        for figure in self._figures():
+            with self.subTest(file=figure.file, line=figure.line):
+                if figure.file.startswith(f"{PDK}/"):
+                    path = pdk_lib.root(self.pdk) / figure.file
+                else:
+                    (path,) = [
+                        p for p in sources if p.as_posix().endswith("/" + figure.file)
+                    ]
+                lines = path.read_text().splitlines()
+                self.assertIn(figure.words, lines[figure.line - 1])
+                numbers = [
+                    float(n) for n in re.findall(r"-?\d+(?:\.\d+)?", figure.words)
+                ]
+                self.assertTrue(
+                    any(
+                        abs(number - figure.value * scale) <= 1e-9 * abs(number)
+                        for number in numbers
+                        for scale in (1e-3, 1, 1e3)
+                    ),
+                    f"{figure.value} is not in {figure.words!r}",
+                )
+
+    def test_the_rules_index_answers_each_rule(self) -> None:
+        """The PDK's rules index answers each rule here by its measures:
+        `has_check: "extraction"` where every one holds, and where one
+        doesn't, `not_yet`, the step whose follow-up fixes the extraction;
+        and names the extraction for no other rule."""
+        index = text_format.Parse(_runfile(INDEX).read_text(), rules_pb2.RulesIndex())
+        cases = {
+            row.ledger_case.key: row.ledger_case
+            for row in index.rules
+            if row.WhichOneof("answer") == "ledger_case"
+        }
+        for rule in self.rules.rules:
+            with self.subTest(rule=rule.key):
+                self.assertIn(rule.key, cases)
+                case = cases[rule.key]
+                if all(measure.held for measure in rule.measures):
+                    self.assertEqual(case.WhichOneof("answer"), "has_check")
+                    self.assertEqual(case.has_check, "extraction")
+                else:
+                    self.assertEqual(case.WhichOneof("answer"), "not_yet")
+        keys = {rule.key for rule in self.rules.rules}
+        self.assertEqual(
+            sorted(
+                key
+                for key, case in cases.items()
+                if case.WhichOneof("answer") == "has_check"
+                and case.has_check == "extraction"
+                and key not in keys
+            ),
+            [],
+        )
+
+
+if __name__ == "__main__":
+    PDK, MAGIC, RULES, INDEX, *SOURCES = sys.argv[1:]
+    del sys.argv[1:]
+    unittest.main()

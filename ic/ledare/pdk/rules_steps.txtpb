@@ -321,6 +321,10 @@ steps {
     work: "Ledare's LVS against the device-recognition rules of the devices that it draws: fixtures that the PDK's KLayout LVS deck and Ledare's LVS run, a class that the GDS lacks held from the circuit"
     mr: "!417"
   }
+  built_parts {
+    work: "Ledare's extraction tested against SkyWater's rcx rules, a fixture a rule, each held or naming what the extraction lacks"
+    mr: "!411"
+  }
 }
 steps {
   id: "G28"
