@@ -36,11 +36,13 @@ from __future__ import annotations
 import math
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from typing import assert_never
 
 import numpy as np
 
 from ic.ledare import units, units_pb2
 from ic.ledare.circuit import circuit_pb2
+from ic.ledare.circuit import devices as circuit_devices
 from ic.ledare.layout import mos, operating_point, primitives
 from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.electromigration.at import At
@@ -798,10 +800,27 @@ def _beyond(
 ) -> dict[str, float]:
     """`device`'s terminals' voltages that put `quantity` at `volts`, the
     others at 0."""
-    if device.WhichOneof("kind") == "pdk_diode":
-        return {"a": volts, "c": 0.0}
-    if device.WhichOneof("kind") != "mosfet":
-        return {"a": volts, "b": 0.0, "body": 0.0}
+    kind = circuit_devices.which(device)
+    match kind:
+        case "pdk_diode":
+            return {"a": volts, "c": 0.0}
+        case "mosfet":
+            pass
+        case (
+            "pdk_resistor"
+            | "pdk_capacitor"
+            | "ideal_resistor"
+            | "ideal_capacitor"
+            | "ideal_inductor"
+            | "voltage_source"
+            | "current_source"
+            | "vcvs"
+            | "vccs"
+            | None
+        ):
+            return {"a": volts, "b": 0.0, "body": 0.0}
+        case _:
+            assert_never(kind)
     nmos = device.mosfet.polarity == circuit_pb2.NMOS
     raised = {
         "V_GS": "g",

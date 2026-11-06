@@ -165,6 +165,14 @@ def flat_nets(package: circuit_pb2.Package) -> frozenset[str]:
     )
 
 
+# The letters that a device's name begins with in an extracted netlist, of
+# every kind of device: a subcircuit's, a MOSFET's and a diode's, where
+# the resistors and capacitors that it writes as elements are parasitics.
+_EXTRACTED_PREFIXES = "".join(
+    sorted({p for facts in devices.KINDS.values() for p in facts.extracted_prefixes})
+)
+
+
 def extracted_devices(spice: str, nets: Collection[str]) -> list[Device]:
     """The devices (not resistors or capacitors) of the one subcircuit in an
     extracted netlist whose nets are `nets`, with the nets of their
@@ -172,7 +180,7 @@ def extracted_devices(spice: str, nets: Collection[str]) -> list[Device]:
     found: list[Device] = []
     for line in spice.splitlines():
         words = [word for word in line.split() if "=" not in word]
-        if len(words) < 3 or words[0][0].upper() not in "XMD":
+        if len(words) < 3 or words[0][0].upper() not in _EXTRACTED_PREFIXES:
             continue
         nodes = tuple(words[1:-1])
         found.append(

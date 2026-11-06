@@ -84,12 +84,13 @@ from collections.abc import (
     Sequence,
 )
 from contextlib import contextmanager
-from typing import Any, Generic, TypeVar
+from typing import Any, Generic, TypeVar, assert_never
 
 from google.protobuf.message import Message
 
 from ic.ledare import units
 from ic.ledare.circuit import circuit_pb2, symmetry
+from ic.ledare.circuit import devices as circuit_devices
 from ic.ledare.circuit import intents as circuit_intents
 from ic.ledare.layout import (
     abutment,
@@ -1554,7 +1555,7 @@ class Layout:
         devices = {
             d.name
             for d in self.schematic.module.netlist.devices
-            if d.WhichOneof("kind") in ("mosfet", "pdk_resistor")
+            if _transistor_or_resistor(circuit_devices.which(d))
         }
         members = circuit_intents.matched_members(self.schematic.module) & devices
         if not members:
@@ -2950,13 +2951,10 @@ class Layout:
         if wrong:
             raise LayoutError(f"{name}: {wrong}")
         netlist = self.schematic.module.netlist
-        kinds = {d.name: d.WhichOneof("kind") for d in netlist.devices}
+        kinds = {d.name: circuit_devices.which(d) for d in netlist.devices}
         blocks = {i.name for i in netlist.instances}
         for member in members:
-            if member not in blocks and kinds.get(member) not in (
-                "pdk_resistor",
-                "pdk_capacitor",
-            ):
+            if member not in blocks and not _fill_sensitive(kinds.get(member)):
                 raise LayoutError(
                     f"{name}: {statement}: {member} is not a resistor, capacitor or "
                     f"block of {name}"
@@ -3407,13 +3405,7 @@ class Layout:
             net
             for device in self.schematic.module.netlist.devices
             if device.name in matched
-            for net in (
-                (device.mosfet.d, device.mosfet.g, device.mosfet.s)
-                if device.HasField("mosfet")
-                else (device.pdk_resistor.a, device.pdk_resistor.b)
-                if device.HasField("pdk_resistor")
-                else ()
-            )
+            for net in _matched_nets(device)
         )
         # A rail shared by matched members is common geometry, not one
         # member's private route. Only private nets need an identical
@@ -3424,17 +3416,7 @@ class Layout:
         devices = {d.name: d for d in self.schematic.module.netlist.devices}
         matched_groups = [
             [
-                {
-                    net
-                    for net in (
-                        (device.mosfet.d, device.mosfet.g, device.mosfet.s)
-                        if device.HasField("mosfet")
-                        else (device.pdk_resistor.a, device.pdk_resistor.b)
-                        if device.HasField("pdk_resistor")
-                        else ()
-                    )
-                    if net in matched_nets
-                }
+                {net for net in _matched_nets(device) if net in matched_nets}
                 for member in intent.match.members
                 if (device := devices.get(member)) is not None
             ]
@@ -3803,14 +3785,102 @@ class Layout:
 def _fingers(device: circuit_pb2.Device) -> int:
     """How many fingers of `device` a layout draws; for a resistor or
     capacitor, its multiplier (a strip or plate each)."""
-    kind = device.WhichOneof("kind")
-    if kind == "mosfet":
-        return device.mosfet.fingers * device.mosfet.multiplier
-    if kind == "pdk_resistor":
-        return device.pdk_resistor.multiplier
-    if kind == "pdk_capacitor":
-        return device.pdk_capacitor.multiplier
-    return 1
+    kind = circuit_devices.which(device)
+    match kind:
+        case "mosfet":
+            return device.mosfet.fingers * device.mosfet.multiplier
+        case "pdk_resistor":
+            return device.pdk_resistor.multiplier
+        case "pdk_capacitor":
+            return device.pdk_capacitor.multiplier
+        case (
+            "pdk_diode"
+            | "ideal_resistor"
+            | "ideal_capacitor"
+            | "ideal_inductor"
+            | "voltage_source"
+            | "current_source"
+            | "vcvs"
+            | "vccs"
+            | None
+        ):
+            return 1
+        case _:
+            assert_never(kind)
+
+
+def _transistor_or_resistor(kind: circuit_devices.Kind | None) -> bool:
+    """Whether a device of `kind` is a transistor or a resistor, whose cuts
+    the rows and the resistors enclose as the PDK asks for a matched
+    device's."""
+    match kind:
+        case "mosfet" | "pdk_resistor":
+            return True
+        case (
+            "pdk_capacitor"
+            | "pdk_diode"
+            | "ideal_resistor"
+            | "ideal_capacitor"
+            | "ideal_inductor"
+            | "voltage_source"
+            | "current_source"
+            | "vcvs"
+            | "vccs"
+            | None
+        ):
+            return False
+        case _:
+            assert_never(kind)
+
+
+def _fill_sensitive(kind: circuit_devices.Kind | None) -> bool:
+    """Whether a device of `kind` may be a member of a fill exclusion's
+    area: a resistor or a capacitor."""
+    match kind:
+        case "pdk_resistor" | "pdk_capacitor":
+            return True
+        case (
+            "mosfet"
+            | "pdk_diode"
+            | "ideal_resistor"
+            | "ideal_capacitor"
+            | "ideal_inductor"
+            | "voltage_source"
+            | "current_source"
+            | "vcvs"
+            | "vccs"
+            | None
+        ):
+            return False
+        case _:
+            assert_never(kind)
+
+
+def _matched_nets(device: circuit_pb2.Device) -> tuple[str, ...]:
+    """The nets of `device` that a matched member's routing may take
+    alone: a transistor's drain, gate and source, a resistor's ends; none
+    of another device."""
+    kind = circuit_devices.which(device)
+    match kind:
+        case "mosfet":
+            return (device.mosfet.d, device.mosfet.g, device.mosfet.s)
+        case "pdk_resistor":
+            return (device.pdk_resistor.a, device.pdk_resistor.b)
+        case (
+            "pdk_capacitor"
+            | "pdk_diode"
+            | "ideal_resistor"
+            | "ideal_capacitor"
+            | "ideal_inductor"
+            | "voltage_source"
+            | "current_source"
+            | "vcvs"
+            | "vccs"
+            | None
+        ):
+            return ()
+        case _:
+            assert_never(kind)
 
 
 class Devices:

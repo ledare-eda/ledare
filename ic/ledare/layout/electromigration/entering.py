@@ -18,11 +18,13 @@ from __future__ import annotations
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from typing import assert_never
 
 import numpy as np
 import numpy.typing as npt
 
 from ic.ledare.circuit import circuit_pb2
+from ic.ledare.circuit import devices as circuit_devices
 from ic.ledare.layout import fingers, names, passive_shapes
 from ic.ledare.layout.cell import Cell, Shape
 from ic.ledare.layout.electromigration.shapes import (
@@ -179,7 +181,7 @@ class Inlets:
     # Each device's kind, by its name in the flat netlist, and the
     # resistors, capacitors and diodes, which draw current only where the
     # cell has their strips, their plates or their diffusions.
-    kinds: Mapping[str, str | None]
+    kinds: Mapping[str, circuit_devices.Kind | None]
     passives: Mapping[str, str]
     drawn: frozenset[str]
     # Where poly is meshed (`inlets_of`'s `poly`), the faces of the poly
@@ -201,7 +203,7 @@ class Inlets:
             currents, times = measured, None
         for name, device in currents.items():
             kind = self.kinds.get(name)
-            if kind in (None, *_PLACED):
+            if kind is None or _placed(kind):
                 continue
             if _draws(device.values()):
                 raise ElectromigrationError(
@@ -212,9 +214,12 @@ class Inlets:
         # that draws current has them, or its current would enter nothing.
         for name, what in sorted(self.passives.items()):
             if name not in self.drawn and _draws(currents.get(name, {}).values()):
+                kind = self.kinds[name]
+                # `inlets_of` names a passive of each kind of `_PARTS`.
+                assert kind is not None
                 raise ElectromigrationError(
                     f"{name}, {what}, draws current, and the cell has none of its "
-                    f"{_PARTS[self.kinds[name] or '']}"
+                    f"{_PARTS[kind]}"
                 )
         # A resistor or a capacitor that draws less than 1 pA at every time
         # draws none, as the check reads "draws current" above, where it
@@ -238,10 +243,28 @@ class Inlets:
         return Entering(dict(found), dict(gross), times)
 
 
-# The kinds of device whose current the check lets into the cell's nets,
-# and, of the passives, what of their drawing it enters at.
-_PLACED = ("mosfet", "pdk_resistor", "pdk_capacitor", "pdk_diode")
-_PARTS = {
+def _placed(kind: circuit_devices.Kind) -> bool:
+    """Whether the check lets the current of a device of `kind` into the
+    cell's nets."""
+    match kind:
+        case "mosfet" | "pdk_resistor" | "pdk_capacitor" | "pdk_diode":
+            return True
+        case (
+            "ideal_resistor"
+            | "ideal_capacitor"
+            | "ideal_inductor"
+            | "voltage_source"
+            | "current_source"
+            | "vcvs"
+            | "vccs"
+        ):
+            return False
+        case _:
+            assert_never(kind)
+
+
+# Of the passives, what of their drawing their current enters at.
+_PARTS: dict[circuit_devices.Kind, str] = {
     "pdk_resistor": "strips, the bodies of the PDK's resistor cells between heads of its nets",
     "pdk_capacitor": "plates, the PDK's MIM capacitors' top plates over bottom plates of its nets",
     "pdk_diode": "diffusions, of its net under its class's markers",
@@ -338,7 +361,7 @@ def inlets_of(
         if cell.name in modules
     }
     kinds = {
-        _flat_name(path, d.name): d.WhichOneof("kind")
+        _flat_name(path, d.name): circuit_devices.which(d)
         for path, devices in placed.items()
         for d in devices
     }
@@ -403,27 +426,43 @@ def inlets_of(
     for path, devices in placed.items():
         for d in devices:
             name = _flat_name(path, d.name)
-            if d.WhichOneof("kind") == "pdk_resistor":
-                r = d.pdk_resistor
-                resistors[path].append((name, r))
-                passives[name] = (
-                    f"a resistor between {flat.nets.net(path, r.a)} and "
-                    f"{flat.nets.net(path, r.b)}"
-                )
-            elif d.WhichOneof("kind") == "pdk_capacitor":
-                c = d.pdk_capacitor
-                capacitors[path].append((name, c))
-                passives[name] = (
-                    f"a capacitor between {flat.nets.net(path, c.a)} and "
-                    f"{flat.nets.net(path, c.b)}"
-                )
-            elif d.WhichOneof("kind") == "pdk_diode":
-                diode = d.pdk_diode
-                diodes[path].append((name, diode))
-                passives[name] = (
-                    f"a diode from {flat.nets.net(path, diode.a)} to "
-                    f"{flat.nets.net(path, diode.c)}"
-                )
+            kind = circuit_devices.which(d)
+            match kind:
+                case "pdk_resistor":
+                    r = d.pdk_resistor
+                    resistors[path].append((name, r))
+                    passives[name] = (
+                        f"a resistor between {flat.nets.net(path, r.a)} and "
+                        f"{flat.nets.net(path, r.b)}"
+                    )
+                case "pdk_capacitor":
+                    c = d.pdk_capacitor
+                    capacitors[path].append((name, c))
+                    passives[name] = (
+                        f"a capacitor between {flat.nets.net(path, c.a)} and "
+                        f"{flat.nets.net(path, c.b)}"
+                    )
+                case "pdk_diode":
+                    diode = d.pdk_diode
+                    diodes[path].append((name, diode))
+                    passives[name] = (
+                        f"a diode from {flat.nets.net(path, diode.a)} to "
+                        f"{flat.nets.net(path, diode.c)}"
+                    )
+                case (
+                    "mosfet"
+                    | "ideal_resistor"
+                    | "ideal_capacitor"
+                    | "ideal_inductor"
+                    | "voltage_source"
+                    | "current_source"
+                    | "vcvs"
+                    | "vccs"
+                    | None
+                ):
+                    pass
+                case _:
+                    assert_never(kind)
     strips = _strips(shapes, tech)
     by_nets: dict[tuple[str, frozenset[str]], list[tuple[int, int, int]]] = defaultdict(
         list

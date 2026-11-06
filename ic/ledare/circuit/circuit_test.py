@@ -3,6 +3,7 @@ the circuit's intents (intents.py)."""
 
 from __future__ import annotations
 
+import typing
 import unittest
 from collections.abc import Callable, Sequence
 from pathlib import Path
@@ -12,6 +13,7 @@ from python.runfiles import runfiles
 
 from ic.ledare.circuit import canonical, circuit_pb2, devices, validate
 from ic.ledare.circuit import intents as circuit_intents
+from ic.ledare.pdk import pdk_pb2, signoff_pb2
 
 
 def _load(name: str) -> circuit_pb2.Package:
@@ -141,6 +143,43 @@ class CanonicalTest(unittest.TestCase):
 
 
 class DevicesTest(unittest.TestCase):
+    def test_kinds_are_the_oneofs_fields(self) -> None:
+        """`Kind` names each field of `Device`'s oneof, in its order, so that
+        a new kind of the proto reaches every site that matches on it."""
+        descriptor = circuit_pb2.Device.DESCRIPTOR
+        assert descriptor is not None
+        oneof = descriptor.oneofs_by_name["kind"]
+        self.assertEqual(
+            typing.get_args(devices.Kind), tuple(f.name for f in oneof.fields)
+        )
+
+    def test_the_table_has_every_kind(self) -> None:
+        """`KINDS` says what each kind is, in `Kind`'s order."""
+        self.assertEqual(tuple(devices.KINDS), typing.get_args(devices.Kind))
+
+    def test_the_tables_fields_name_the_descriptors(self) -> None:
+        """A kind's classes, their sizes' limits and their voltage figures
+        are fields of the PDK's descriptor, of the device sizes' answer and
+        of the voltages' figures, and its terminals and ends are fields of
+        its message."""
+        pdk = pdk_pb2.Pdk.DESCRIPTOR
+        limits = signoff_pb2.DeviceSizeLimits.DESCRIPTOR
+        voltages = pdk_pb2.VoltageFigures.DESCRIPTOR
+        device = circuit_pb2.Device.DESCRIPTOR
+        assert pdk is not None and limits is not None and device is not None
+        assert voltages is not None
+        for kind, facts in devices.KINDS.items():
+            message = device.fields_by_name[kind].message_type
+            for terminal in (*facts.terminals, *(facts.ends or ())):
+                self.assertIn(terminal, message.fields_by_name, kind)
+            for field, of in (
+                (facts.classes, pdk),
+                (facts.limits, limits),
+                (facts.voltage_figures, voltages),
+            ):
+                if field is not None:
+                    self.assertIn(field, of.fields_by_name, kind)
+
     def test_terminals_in_spice_order(self) -> None:
         mn = _device(_module(_load_inverter(), "inverter"), "MN")
         self.assertEqual(

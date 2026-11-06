@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 import re
 from collections.abc import Iterable
+from typing import assert_never
 
 from ic.ledare.circuit import circuit_pb2, devices, electrical, floating, symmetry
 from ic.ledare.circuit import intents as circuit_intents
@@ -44,60 +45,65 @@ def _check_geometry(where: str, values: dict[str, int], problems: list[str]) -> 
 
 
 def _check_device(where: str, device: circuit_pb2.Device, problems: list[str]) -> None:
-    kind = device.WhichOneof("kind")
-    if kind == "mosfet":
-        mosfet = device.mosfet
-        if mosfet.polarity == circuit_pb2.POLARITY_UNSPECIFIED:
-            problems.append(f"{where}: polarity is unspecified")
-        if not mosfet.cell:
-            problems.append(f"{where}: cell is empty")
-        _check_geometry(
-            where,
-            {
-                "finger_width_nm": mosfet.finger_width_nm,
-                "length_nm": mosfet.length_nm,
-                "fingers": mosfet.fingers,
-                "multiplier": mosfet.multiplier,
-            },
-            problems,
-        )
-    elif kind in ("pdk_resistor", "pdk_capacitor"):
-        message = getattr(device, kind)
-        if not message.cell:
-            problems.append(f"{where}: cell is empty")
-        _check_geometry(
-            where,
-            {
-                "width_nm": message.width_nm,
-                "length_nm": message.length_nm,
-                "multiplier": message.multiplier,
-            },
-            problems,
-        )
-    elif kind == "pdk_diode":
-        diode = device.pdk_diode
-        if not diode.cell:
-            problems.append(f"{where}: cell is empty")
-        _check_geometry(
-            where,
-            {"width_nm": diode.width_nm, "length_nm": diode.length_nm},
-            problems,
-        )
-    elif kind == "ideal_resistor":
-        if device.ideal_resistor.ohms <= 0:
-            problems.append(f"{where}: resistance must be positive")
-    elif kind == "ideal_capacitor":
-        if device.ideal_capacitor.farads < 0:
-            problems.append(f"{where}: capacitance must not be negative")
-    elif kind == "ideal_inductor":
-        if device.ideal_inductor.henries <= 0:
-            problems.append(f"{where}: inductance must be positive")
-    elif kind in ("voltage_source", "current_source"):
-        value = getattr(device, kind).value
-        if value.WhichOneof("transient") == "pwl":
-            times = [point.time_s for point in value.pwl.points]
-            if not times or any(b < a for a, b in zip(times, times[1:])):
-                problems.append(f"{where}: PWL times must be non-empty and sorted")
+    kind = devices.kind(device)
+    match kind:
+        case "mosfet":
+            mosfet = device.mosfet
+            if mosfet.polarity == circuit_pb2.POLARITY_UNSPECIFIED:
+                problems.append(f"{where}: polarity is unspecified")
+            if not mosfet.cell:
+                problems.append(f"{where}: cell is empty")
+            _check_geometry(
+                where,
+                {
+                    "finger_width_nm": mosfet.finger_width_nm,
+                    "length_nm": mosfet.length_nm,
+                    "fingers": mosfet.fingers,
+                    "multiplier": mosfet.multiplier,
+                },
+                problems,
+            )
+        case "pdk_resistor" | "pdk_capacitor":
+            message = getattr(device, kind)
+            if not message.cell:
+                problems.append(f"{where}: cell is empty")
+            _check_geometry(
+                where,
+                {
+                    "width_nm": message.width_nm,
+                    "length_nm": message.length_nm,
+                    "multiplier": message.multiplier,
+                },
+                problems,
+            )
+        case "pdk_diode":
+            diode = device.pdk_diode
+            if not diode.cell:
+                problems.append(f"{where}: cell is empty")
+            _check_geometry(
+                where,
+                {"width_nm": diode.width_nm, "length_nm": diode.length_nm},
+                problems,
+            )
+        case "ideal_resistor":
+            if device.ideal_resistor.ohms <= 0:
+                problems.append(f"{where}: resistance must be positive")
+        case "ideal_capacitor":
+            if device.ideal_capacitor.farads < 0:
+                problems.append(f"{where}: capacitance must not be negative")
+        case "ideal_inductor":
+            if device.ideal_inductor.henries <= 0:
+                problems.append(f"{where}: inductance must be positive")
+        case "voltage_source" | "current_source":
+            value = getattr(device, kind).value
+            if value.WhichOneof("transient") == "pwl":
+                times = [point.time_s for point in value.pwl.points]
+                if not times or any(b < a for a, b in zip(times, times[1:])):
+                    problems.append(f"{where}: PWL times must be non-empty and sorted")
+        case "vcvs" | "vccs":
+            pass
+        case _:
+            assert_never(kind)
 
 
 def _label(members: Iterable[str]) -> str:
@@ -105,33 +111,67 @@ def _label(members: Iterable[str]) -> str:
     return "/".join(members)
 
 
-# What a matched group's members may be, by device kind, as problems name
-# them; or instances, of one module.
-_MATCHABLE = {
-    "mosfet": "a MOSFET",
-    "pdk_resistor": "a PDK resistor",
-    "pdk_capacitor": "a PDK capacitor",
-}
+def _matchable(kind: devices.Kind) -> str | None:
+    """What a matched group's member of `kind` is, as problems name it; None
+    where a group's member may not be of `kind`. A member may also be an
+    instance, of one module."""
+    match kind:
+        case "mosfet":
+            return "a MOSFET"
+        case "pdk_resistor":
+            return "a PDK resistor"
+        case "pdk_capacitor":
+            return "a PDK capacitor"
+        case (
+            "pdk_diode"
+            | "ideal_resistor"
+            | "ideal_capacitor"
+            | "ideal_inductor"
+            | "voltage_source"
+            | "current_source"
+            | "vcvs"
+            | "vccs"
+        ):
+            return None
+        case _:
+            assert_never(kind)
 
 
 def _unit(device: circuit_pb2.Device) -> dict[str, str]:
     """What the members of a matched group share, as problems name it: one
     unit, so that a member is a whole number of them (a MOSFET's fingers
     times its multiplier, a resistor's or capacitor's multiplier)."""
-    if device.WhichOneof("kind") == "mosfet":
-        m = device.mosfet
-        return {
-            "polarity": circuit_pb2.Polarity.Name(m.polarity),
-            "cell": m.cell,
-            "finger width": f"{m.finger_width_nm} nm",
-            "length": f"{m.length_nm} nm",
-        }
-    passive = getattr(device, devices.kind(device))
-    return {
-        "cell": passive.cell,
-        "width": f"{passive.width_nm} nm",
-        "length": f"{passive.length_nm} nm",
-    }
+    kind = devices.kind(device)
+    match kind:
+        case "mosfet":
+            m = device.mosfet
+            return {
+                "polarity": circuit_pb2.Polarity.Name(m.polarity),
+                "cell": m.cell,
+                "finger width": f"{m.finger_width_nm} nm",
+                "length": f"{m.length_nm} nm",
+            }
+        case "pdk_resistor" | "pdk_capacitor":
+            passive = getattr(device, kind)
+            return {
+                "cell": passive.cell,
+                "width": f"{passive.width_nm} nm",
+                "length": f"{passive.length_nm} nm",
+            }
+        case (
+            "pdk_diode"
+            | "ideal_resistor"
+            | "ideal_capacitor"
+            | "ideal_inductor"
+            | "voltage_source"
+            | "current_source"
+            | "vcvs"
+            | "vccs"
+        ):
+            # `_check_group` takes no member of another kind (`_matchable`).
+            raise ValueError(f"{device.name}, a {kind}, is of no matched group")
+        case _:
+            assert_never(kind)
 
 
 def _check_group(
@@ -169,7 +209,8 @@ def _check_group(
         if device is None or device.WhichOneof("kind") is None:
             continue
         kind = devices.kind(device)
-        if kind not in _MATCHABLE:
+        matchable = _matchable(kind)
+        if matchable is None:
             what = kind.replace("_", " ")
             article = "an" if what[0] in "aeiou" else "a"
             problems.append(
@@ -177,7 +218,7 @@ def _check_group(
                 "MOSFETs, PDK resistors, PDK capacitors or instances"
             )
             continue
-        kinds.setdefault(_MATCHABLE[kind], member)
+        kinds.setdefault(matchable, member)
         parts.append(device)
     if len(kinds) > 1:
         each = ", ".join(f"{member} {kind}" for kind, member in kinds.items())

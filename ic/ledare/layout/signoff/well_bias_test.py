@@ -397,6 +397,58 @@ class ReportTest(unittest.TestCase):
         self.assertNotIn("well_bias", found.checked)
 
 
+class CircuitTest(unittest.TestCase):
+    """The well bias of a sweep's report of the circuit alone
+    (`main.measure_circuit`), which has no cell."""
+
+    def setUp(self) -> None:
+        self.package = circuit_pb2.Package()
+        self.package.CopyFrom(_inverter().package)
+        (top,) = [m for m in self.package.modules if m.name == self.package.top]
+        top.external_spice.subckt = top.name
+
+    def _answered(self, answer: signoff_pb2.WellBias) -> signoff_pb2.Signoff:
+        answers = signoff_pb2.Signoff()
+        answers.CopyFrom(signoff_lib.load(GF180))
+        answers.well_bias.CopyFrom(answer)
+        return answers
+
+    def test_spice_text_is_its_error_where_it_runs(self) -> None:
+        found = main.measure_circuit(self.package, GF180)
+        self.assertIn("well_bias", [e.hazard for e in found.errors])
+        self.assertNotIn("well_bias", found.checked)
+
+    def test_an_answer_that_doesn_t_run_it_reads_no_spice_text(self) -> None:
+        """Where the PDK answers the hazard unchecked or by its deck, the
+        check of the circuit alone walks none of its modules, so a module of
+        SPICE text is no error of it."""
+        for answer in (
+            signoff_pb2.WellBias(unchecked=pdk_pb2.Unchecked(reason="a test's")),
+            signoff_pb2.WellBias(
+                deck=pdk_pb2.DeckRules(deck=pdk_pb2.DeckRules.KLAYOUT_DRC)
+            ),
+        ):
+            with self.subTest(answer=answer.WhichOneof("answer")):
+                found = main.measure_circuit(
+                    self.package, GF180, self._answered(answer)
+                )
+                self.assertNotIn("well_bias", [e.hazard for e in found.errors])
+                self.assertNotIn("well_bias", [f.hazard for f in found.findings])
+                self.assertNotIn("well_bias", found.checked)
+
+    def test_a_cell_s_report_counts_its_bodies_whatever_the_answer(self) -> None:
+        """The action's report, of a cell, counts the circuit's bodies
+        whatever the PDK answers, so that a module of SPICE text is its
+        error even where the answer doesn't run the check."""
+        block = _inverter()
+        layout = Layout(block, GF180)
+        inverter_case.draw_inverter(layout)
+        cells = layout.finish().library(GF180.name)
+        answer = signoff_pb2.WellBias(unchecked=pdk_pb2.Unchecked(reason="a test's"))
+        found = main.measure(cells, self.package, GF180, self._answered(answer))
+        self.assertIn("well_bias", [e.hazard for e in found.errors])
+
+
 class SignoffTestTest(unittest.TestCase):
     """The sign-off test (answers_reading.py's `signoff`) of a report with the well
     bias's findings: it passes exactly where the target lists each, without

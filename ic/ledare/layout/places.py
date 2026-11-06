@@ -35,6 +35,7 @@ from collections import defaultdict
 from collections.abc import Callable, Collection, Iterator, Sequence
 
 from ic.ledare.circuit import circuit_pb2
+from ic.ledare.circuit import devices as circuit_devices
 from ic.ledare.layout import dummies, extracted_marks, fingers, names
 from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.fingers import Finger
@@ -260,8 +261,8 @@ def units(
             continue
         passives[_path(candidates[0].name)].append(device.name)
     for path, device in _devices(package):
-        kind = device.WhichOneof("kind")
-        if kind not in ("pdk_resistor", "pdk_capacitor"):
+        kind = circuit_devices.which(device)
+        if kind is None or not circuit_devices.KINDS[kind].unit_passive:
             continue
         part = getattr(device, kind)
         if part.cell not in varying:

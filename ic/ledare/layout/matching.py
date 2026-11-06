@@ -168,7 +168,7 @@ import sys
 from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, assert_never
 
 from google.protobuf.message import Message
 from python.runfiles import runfiles
@@ -176,6 +176,7 @@ from python.runfiles import runfiles
 from ic.ledare import arguments, parameters
 from ic.ledare import child as child_lib
 from ic.ledare.circuit import circuit_pb2
+from ic.ledare.circuit import devices as circuit_devices
 from ic.ledare.circuit import intents as circuit_intents
 from ic.ledare.layout import cell_pb2, matching_report_pb2, passive_units
 from ic.ledare.layout import fingers as fingers_lib
@@ -345,13 +346,37 @@ def _untested(
     ]
 
 
-# The kinds of device that the rules measure, by the circuit's kind: a
-# transistor's fingers, a resistor's strips and a capacitor's plates.
-_KINDS = {
-    "mosfet": "mosfet",
-    "pdk_resistor": "resistor",
-    "pdk_capacitor": "capacitor",
-}
+# The kinds of device that the rules measure, as `_measured` names them:
+# a transistor's fingers, a resistor's strips and a capacitor's plates.
+_KINDS = ("mosfet", "resistor", "capacitor")
+
+
+def _measured(kind: circuit_devices.Kind | None) -> str:
+    """The kind of device that the rules measure of a device of the
+    circuit's `kind` (`_KINDS`), or, where they measure none, the circuit's
+    kind."""
+    match kind:
+        case "mosfet":
+            return "mosfet"
+        case "pdk_resistor":
+            return "resistor"
+        case "pdk_capacitor":
+            return "capacitor"
+        case (
+            "pdk_diode"
+            | "ideal_resistor"
+            | "ideal_capacitor"
+            | "ideal_inductor"
+            | "voltage_source"
+            | "current_source"
+            | "vcvs"
+            | "vccs"
+        ):
+            return kind
+        case None:
+            return ""
+        case _:
+            assert_never(kind)
 
 
 def _kind(group: Group) -> str:
@@ -360,10 +385,10 @@ def _kind(group: Group) -> str:
     group to (circuit/validate.py)."""
     devices = {d.name: d for d in group.module.netlist.devices}
     kinds = {
-        devices[m].WhichOneof("kind") or "" if m in devices else "instance"
+        _measured(circuit_devices.which(devices[m])) if m in devices else "instance"
         for m in group.members
     }
-    return " and ".join(sorted(_KINDS.get(kind, kind) for kind in kinds))
+    return " and ".join(sorted(kinds))
 
 
 def _unchecked(group: Group, layout: pdk_pb2.LayoutRules | None = None) -> str:
@@ -372,7 +397,7 @@ def _unchecked(group: Group, layout: pdk_pb2.LayoutRules | None = None) -> str:
     the PDK's `layout` of their cells, that asks for a rule that weighs a
     channel's diffusion and wells (`matching_passives.unmeasured`)."""
     kind = _kind(group)
-    if kind not in _KINDS.values():
+    if kind not in _KINDS:
         return f"its members are {kind}s, which have no rules yet"
     if kind != "resistor" or layout is None:
         return ""
@@ -386,7 +411,8 @@ def _passives(package: circuit_pb2.Package) -> bool:
     """Whether any module of `package` has a PDK resistor or capacitor,
     whose units a group's compactness counts as another device's."""
     return any(
-        d.WhichOneof("kind") in ("pdk_resistor", "pdk_capacitor")
+        (kind := circuit_devices.which(d)) is not None
+        and circuit_devices.KINDS[kind].unit_passive
         for module in package.modules
         if module.HasField("netlist")
         for d in module.netlist.devices

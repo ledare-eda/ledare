@@ -83,12 +83,14 @@ import math
 from collections import Counter, defaultdict
 from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, field
+from typing import assert_never
 
 import numpy as np
 from scipy import sparse
 from scipy.sparse import linalg as sparse_linalg
 
 from ic.ledare.circuit import circuit_pb2, electrical, symmetry
+from ic.ledare.circuit import devices as circuit_devices
 from ic.ledare.circuit import intents as circuit_intents
 from ic.ledare.layout import names, parasitics
 
@@ -706,6 +708,31 @@ def _mosfets(
     return found if len(found) == len(members) else None
 
 
+def _uncompared(kind: circuit_devices.Kind | None) -> str:
+    """What a group whose first member is of `kind`, and whose members
+    aren't all MOSFETs, is a group of, which isn't compared yet."""
+    match kind:
+        case "pdk_resistor":
+            return "resistors"
+        case "pdk_capacitor":
+            return "capacitors"
+        case (
+            "mosfet"
+            | "pdk_diode"
+            | "ideal_resistor"
+            | "ideal_capacitor"
+            | "ideal_inductor"
+            | "voltage_source"
+            | "current_source"
+            | "vcvs"
+            | "vccs"
+            | None
+        ):
+            return "parts"
+        case _:
+            assert_never(kind)
+
+
 def needs_operating_point(package: circuit_pb2.Package) -> bool:
     """Whether a matched group of `package`'s top module asks for the same
     drops, which are computed at the block's operating point: a group of
@@ -918,14 +945,11 @@ def compare_groups(
         members = _mosfets(group, devices)
         if members is None:
             first = group.members[0]
-            kind = (
-                "instance" if first in instances else devices[first].WhichOneof("kind")
+            what = (
+                "instances"
+                if first in instances
+                else _uncompared(circuit_devices.which(devices[first]))
             )
-            what = {
-                "instance": "instances",
-                "pdk_resistor": "resistors",
-                "pdk_capacitor": "capacitors",
-            }.get(kind or "", "parts")
             results.append(
                 GroupComparison(
                     label, level, [], f"groups of {what} aren't compared yet"

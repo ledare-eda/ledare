@@ -15,6 +15,7 @@ from pathlib import Path
 import gdstk
 
 from ic.ledare.circuit import circuit_pb2
+from ic.ledare.circuit import devices as circuit_devices
 from ic.ledare.layout import eda, extracted_marks, names
 from ic.ledare.pdk.pdk import Pdk
 
@@ -51,7 +52,11 @@ def _points(spice: str, res_ext: str, um_per_unit: float) -> list[tuple[str, int
     by_device: dict[tuple[object, ...], list[str]] = defaultdict(list)
     for line in spice.splitlines():
         words = [word.rstrip("#") for word in line.split() if "=" not in word]
-        if len(words) != 6 or words[0][0].upper() not in "XM":
+        if (
+            len(words) != 6
+            or words[0][0].upper()
+            not in circuit_devices.KINDS["mosfet"].extracted_prefixes
+        ):
             continue
         name, d, g, s, b, model = words
         by_device[(model, g, b, frozenset((d, s)))].append(name)

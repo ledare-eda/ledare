@@ -40,6 +40,7 @@ from ic.ledare.layout.signoff import (
     resistor_currents_report_pb2,
     voltages_main,
     voltages_report_pb2,
+    well_bias,
 )
 from ic.ledare.layout.signoff.pool import Given
 from ic.ledare.layout.tech import Tech
@@ -1216,9 +1217,7 @@ class SignoffTest(unittest.TestCase):
         self.assertIn("the cells are of", found.errors[0].reason)
         self.assertEqual(sweep._signoff(found), "error")
         # The well bias's alone, as a schematic_only sweep runs it.
-        with patch.object(
-            sweep.well_bias, "findings", side_effect=KeyError("no such port")
-        ):
+        with patch.object(well_bias, "findings", side_effect=KeyError("no such port")):
             alone = sweep.circuit_signoff(drawn.schematic.package, pdk)
         self.assertIn("no such port", alone.errors[0].reason)
         self.assertEqual(sweep._signoff(alone), "error")

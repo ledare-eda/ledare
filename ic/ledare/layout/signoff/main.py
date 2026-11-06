@@ -246,18 +246,7 @@ def measure(
         )
         _checked(found, tap_distance.HAZARD, signoff.tap_distance)
     held: dict[str, int] = {}
-    try:
-        diodes = well_bias.junctions(pdk.descriptor)
-        found.findings.extend(well_bias.findings(package, signoff.well_bias, diodes))
-        found.findings.extend(well_bias.ring_findings(cell, package, signoff.well_bias))
-        modules = {m.name: m for m in package.modules}
-        held[well_bias.HAZARD] = well_bias.held(package, diodes) + sum(
-            1 for _ in well_bias.second_rings(cell, modules)
-        )
-    except well_bias.WellBiasError as error:
-        found.errors.add(hazard=well_bias.HAZARD, reason=str(error))
-    else:
-        _checked(found, well_bias.HAZARD, signoff.well_bias)
+    check_well_bias(found, package, pdk, signoff.well_bias, held, cell)
     if finger_error is not None and _runs(signoff.tap_contacts):
         found.errors.add(hazard=tap_contacts.HAZARD, reason=str(finger_error))
     else:
@@ -347,13 +336,88 @@ def measure(
             )
         )
         _checked(found, matched_cuts.HAZARD, signoff.matched_cuts)
-    sizes(found, package, pdk, signoff, bins)
-    check_mos_capacitors(
-        found, package, signoff.mos_capacitor_area, held, dummies(library)
-    )
-    check_fanout(found, package, signoff.speed_critical_fanout, held)
-    record_estimated(found, filled, held)
+    check_circuit(found, package, pdk, filled, held, dummies(library), bins)
     return found
+
+
+def measure_circuit(
+    package: circuit_pb2.Package,
+    pdk: pdk_lib.Pdk,
+    answers: signoff_pb2.Signoff | None = None,
+) -> report_pb2.SignoffReport:
+    """The sign-off report of the checks that read the circuit `package`
+    alone, as `measure` measures them, for a sweep that draws no layout:
+    the well bias (`check_well_bias`), then the device sizes, the MOS
+    capacitors' gate area and the speed-critical fanout (`check_circuit`),
+    by `answers`, by default the PDK's whole catalogue with Ledare's
+    estimates (`checked_answers`); with every hazard that the PDK answers
+    as unchecked."""
+    if answers is None:
+        filled = checked_answers(pdk)
+    else:
+        filled = check_estimates.filled(answers, [])
+    found = report.report(package.top, pdk.name, filled.answers)
+    held: dict[str, int] = {}
+    check_well_bias(found, package, pdk, filled.answers.well_bias, held)
+    check_circuit(found, package, pdk, filled, held)
+    return found
+
+
+def check_well_bias(
+    found: report_pb2.SignoffReport,
+    package: circuit_pb2.Package,
+    pdk: pdk_lib.Pdk,
+    answer: signoff_pb2.WellBias,
+    held: dict[str, int],
+    cell: Cell | None = None,
+) -> None:
+    """Adds to `found` the well bias's findings of the circuit `package` on
+    `pdk` by `answer` (well_bias.py), and of the second rings of `cell`,
+    its layout's, where there is one (`well_bias.ring_findings`), or its
+    error, and to `held` the bodies and the rings that it held: of a cell,
+    whatever `answer` says, as `measure` holds them, and of the circuit
+    alone, only where `answer` has the check run, which then walks no
+    module that the check doesn't read. `measure` reports it after the tap
+    distance, before the checks of the cell, and `measure_circuit`, of the
+    circuit alone, first."""
+    try:
+        diodes = well_bias.junctions(pdk.descriptor)
+        found.findings.extend(well_bias.findings(package, answer, diodes))
+        rings = 0
+        if cell is not None:
+            found.findings.extend(well_bias.ring_findings(cell, package, answer))
+            modules = {m.name: m for m in package.modules}
+            rings = sum(1 for _ in well_bias.second_rings(cell, modules))
+        if cell is not None or _runs(answer):
+            held[well_bias.HAZARD] = well_bias.held(package, diodes) + rings
+    except well_bias.WellBiasError as error:
+        found.errors.add(hazard=well_bias.HAZARD, reason=str(error))
+    else:
+        _checked(found, well_bias.HAZARD, answer)
+
+
+def check_circuit(
+    found: report_pb2.SignoffReport,
+    package: circuit_pb2.Package,
+    pdk: pdk_lib.Pdk,
+    filled: check_estimates.Filled[signoff_pb2.Signoff],
+    held: dict[str, int],
+    drawn: mos_capacitors.Dummies | None = None,
+    bins: model_bins_pb2.ModelBins | None = None,
+) -> None:
+    """Adds to `found` what the last checks of the circuit `package` on
+    `pdk` find, by `filled`'s answers, and the estimates that the checks
+    held (`record_estimated`), with `held`, what each check held, which the
+    well bias's and the cell's checks have added to: the device sizes, a
+    transistor's by `bins` (`sizes`), the MOS capacitors' gate area, with
+    the dummies that the cells draw, `drawn` (`check_mos_capacitors`), and
+    the speed-critical fanout (`check_fanout`). A sweep's report of the
+    circuit alone, which has no cells, holds them so (`measure_circuit`)."""
+    answers = filled.answers
+    sizes(found, package, pdk, answers, bins)
+    check_mos_capacitors(found, package, answers.mos_capacitor_area, held, drawn)
+    check_fanout(found, package, answers.speed_critical_fanout, held)
+    record_estimated(found, filled, held)
 
 
 def sizes(

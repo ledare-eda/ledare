@@ -32,6 +32,8 @@ py_test(
     deps = [
         ":circuit",
         "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/pdk:pdk_py_pb2",
+        "//ic/ledare/pdk:signoff_py_pb2",
         "//tools/python:protobuf",
         "@rules_python//python/runfiles",
     ],

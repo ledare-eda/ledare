@@ -47,6 +47,7 @@ from collections import defaultdict
 from collections.abc import Collection, Mapping, Sequence
 
 from ic.ledare.circuit import circuit_pb2
+from ic.ledare.circuit import devices as circuit_devices
 from ic.ledare.layout import matching_report_pb2
 from ic.ledare.layout.matching_measures import (
     METALS,
@@ -395,7 +396,8 @@ def measure(
     devices: dict[str, circuit_pb2.PdkResistor | circuit_pb2.PdkCapacitor] = {
         d.name: d.pdk_resistor if kind == "resistor" else d.pdk_capacitor
         for d in module.netlist.devices
-        if d.WhichOneof("kind") in ("pdk_resistor", "pdk_capacitor")
+        if (which := circuit_devices.which(d)) is not None
+        and circuit_devices.KINDS[which].unit_passive
     }
     members: list[Member] = []
     for name in names:

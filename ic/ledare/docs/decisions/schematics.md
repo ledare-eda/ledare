@@ -852,6 +852,31 @@ requires, which the block can't foresee).
 **Typed device terminals.** A MOSFET has `d`, `g`, `s`, `b` fields rather than
 a generic terminal list.
 
+**Code that branches on a device's kind matches every kind, and what is a
+kind's alone is in `devices.KINDS`.** `devices.kind` returns
+`devices.Kind`, a `Literal` of `Device`'s oneof, which a test holds to the
+proto. A site that does something different by kind is a `match` with a
+case for every kind, those that it leaves alone in a case of their own
+with whatever message it gives them, and `typing.assert_never` last; a
+fact of a kind that a site reads as data (its terminals, its ends that are
+the same either way round, whether it is ideal, the descriptor's,
+the device sizes' and the voltage figures' fields of its classes, its
+SPICE letter and its extracted netlist's, whether it is a passive of
+units) is a field of its entry of `devices.KINDS`, which has no defaults.
+A new kind is then a change that ty and the tests enumerate: each match
+that lacks its case fails ty, the table's entry fails until it states
+every fact, and a test ties the table to `Kind` and to the protos' fields
+that it names. G15's junction diodes (!424) had to find every site by
+grep, and one that is missed fails silently, as a chain's `else` or a set
+of kinds treats the new kind as another. A test of one kind alone, as a
+filter of MOSFETs, stays a comparison: a new kind is none of it. Logic
+stays where it is: the table holds facts, never a choice that a site
+makes. *Rejected:* `if`/`elif` chains with a fallback and sets of kinds
+(a new kind silently takes the fallback or is left out); a wildcard case
+(ty can't name the site); each module's own dict of a kind's facts (the
+same fact in several places, each to be found); the facts as options of
+the proto (a generated table for what only Python reads).
+
 **Scalar nets only (for now).** SPICE and LVS are scalar. Buses can be added as
 authoring syntax that expands to scalar names.
 
