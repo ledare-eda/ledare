@@ -917,16 +917,31 @@ takes little its margin would be to the floor, and a search would read
 less energy as less margin).
 
 **A block's costs are found by their labels.** A spec labels the limit on
-its layout's area `area`, and on its width `width` where a floorplan
-gives it room; the fixed limit on its supply current
-`supply_current_budget`, and on the energy that a cycle takes
-`energy_budget`; and for a block without a supply, the limit on the
-current that it draws through its ports `current_budget`, and on the
-capacitance that it presents `capacitance_budget`
-([writing_a_block.md](../writing_a_block.md#what-the-block-costs)), so that
-reports, sweeps' tables and a scorecard of what blocks cost find them
-alike in every block; labels are already the keys by which reports are
-compared over time. A floor that checks a cost's measurement has the
+its layout's area `area`, and on its width `width` where a floorplan gives
+it room; the fixed limit on its supply current `supply_current_budget`,
+and on the energy that a cycle takes `energy_budget`; for a block without
+a supply, the limit on the current that it draws through its ports
+`current_budget`, and on the capacitance that it presents
+`capacitance_budget`; and for a block that passes a supply on, the limit
+on the drop that its use's current makes from port to port `drop_budget`,
+as the power switch's
+([writing_a_block.md](../writing_a_block.md#what-the-block-costs)), so
+that reports, sweeps' tables, a scorecard of what blocks cost and the
+sign-off table, whose line of a guideline on a supply's wiring reads
+`drop_budget` (verification.md, "A guideline of the PDK's that only a
+limit of the block's spec can hold ..."), find them alike in every block;
+labels are already the keys by which reports are compared over time. A
+performance that the sign-off table reads is labelled so too, though it
+is no cost: the limit on the spread of Monte Carlo samples that the
+block's resistors' mismatch gives what its use requires, a standard
+deviation's bound, `resistor_spread`, as the voltage divider's ratio's,
+which holds a guideline on resistors' size, where only the spec knows
+which of its quantities its resistors set. `expect` refuses that label
+on what isn't a spread, a mean, a shifted statistic or a plain value
+(`Estimate.spread`, which `sigma` sets and its scalings keep), as only
+the spec knows a statistic's kind when it states it, the report records
+none, and the sign-off table trusts the label.
+A floor that checks a cost's measurement has the
 measurement's plain name, `energy` or `capacitance`, as `supply_current`
 is the OTAs' check that their bias works: it is not a cost, and a
 search shouldn't read its margin as one. The capacitor array's `width`

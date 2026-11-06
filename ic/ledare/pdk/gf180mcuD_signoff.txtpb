@@ -500,3 +500,45 @@ package_guidelines {
   relaxed_widths: "DFM.2"
   end_pads: "DMF.5"
 }
+# The design manual's guidelines that no check of a layout holds, as what
+# they are for is a figure of the block's use, which only its spec states:
+# a line each in a block's sign-off table, OK where its spec states a limit
+# that holds it, Unchecked where it states none (proposals/pdk_rules.md,
+# G28). 5.3 item 7, "Use top-metal as power supply, ground, and bus signal
+# and global interconnect since it has the lowest resistivity", is for the
+# drop that a supply's or ground's wiring makes, which only a limit on it
+# holds; the electromigration check holds the same wires' currents on its
+# own line, and a bus's and global wiring are the chip's.
+spec_held_guidelines {
+  title: "Top metal for supply and ground"
+  source: "GF180MCU design manual, 5.3 item 7"
+  ledger_key: "drm_05_3.rst:18:prose"
+  purposes {
+    purpose: manufacturing_yield
+    source: package_reading
+    reason: "The package assigns manufacturing yield from the DFM guideline context; this entry does not state that purpose."
+  }
+  limit: SUPPLY_DROP
+}
+# 5.4 item 4, "For better resistor accuracy, it is better to use wider and
+# longer resistors rather than narrow and short", is for a resistor's
+# spread, which a limit that the spec labels `resistor_spread` holds, a
+# spread of Monte Carlo samples that vary it: `poly_high`'s by Ledare's
+# estimate (gf180mcuD_estimates.txtpb), `poly_p`'s by GF's own figure,
+# which the copy of the models puts back (gf180mcuD.txtpb).
+spec_held_guidelines {
+  title: "Resistor size for accuracy"
+  source: "GF180MCU design manual, 5.4 item 4"
+  ledger_key: "drm_05_4.rst:10:prose"
+  purposes {
+    purpose: manufacturing_yield
+    source: package_reading
+    reason: "The package assigns manufacturing yield from the DFM guideline context; this entry does not state that purpose."
+  }
+  purposes {
+    purpose: electrical_performance
+    source: stated
+    manual_words: "resistor accuracy"
+  }
+  limit: RESISTOR_SPREAD
+}

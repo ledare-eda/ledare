@@ -741,9 +741,22 @@ and where they come from.
   than its output's load's (`inverter_spec.py`, `strongarm_spec.py`).
 
 Label them `area`, and `width` where a floorplan gives the room;
-`supply_current_budget` and `energy_budget`; and for a block without a
-supply, `current_budget` and `capacitance_budget`, so that they read
-alike across blocks. A floor that checks a cost's measurement has the
+`supply_current_budget` and `energy_budget`; for a block without a supply,
+`current_budget` and `capacitance_budget`; and for a block that passes a
+supply on, the drop that its use's current makes from port to port,
+`drop_budget` (`power_switch_spec.py`), so that they read alike across
+blocks. The sign-off table finds `drop_budget` too, as the limit that
+holds a guideline of the PDK's on the wiring of a supply or ground
+(decisions/verification.md, "A guideline of the PDK's that only a limit of
+the block's spec can hold ..."), and, though it is no cost,
+`resistor_spread`, a limit on a spread of Monte Carlo samples, a
+standard deviation's (`sigma`), that its resistors' mismatch gives what
+its use requires, as `voltage_divider_spec.py`'s ratio's, which holds one
+on resistors' size: label a statistic so only where the resistors set
+it, not an offset that a resistor without DC current leaves alone.
+`expect` refuses the label on a mean, a shifted statistic or a plain
+value.
+A floor that checks a cost's measurement has the
 measurement's plain name, as `supply_current` checks the OTA's bias:
 `energy`, `capacitance`.
 

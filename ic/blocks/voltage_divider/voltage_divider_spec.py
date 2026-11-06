@@ -64,12 +64,16 @@ class VoltageDividerSpec(
         self, condition: Condition, samples: BenchSamples[VoltageDividerBench]
     ) -> None:
         """The ratio's 3-sigma spread from its units' mismatch, relative
-        to its target, over Monte Carlo samples at the nominal
-        condition."""
+        to its target, over Monte Carlo samples at the nominal condition:
+        the spread that its resistors' mismatch gives what its use
+        requires, so labelled `resistor_spread`, by which the sign-off
+        table finds the limit that holds a PDK's guideline on resistors'
+        size (decisions/specs.md, "A block's costs are found by their
+        labels")."""
         p = self.parameters
         target = p.bottom_units / (p.top_units + p.bottom_units)
         ratios = [bench.measure().ratio for bench in samples]
-        expect(3 * sigma(ratios) / target, "ratio_3sigma").at_most(
+        expect(3 * sigma(ratios) / target, "resistor_spread").at_most(
             self.requirements.max_ratio_3sigma
         )
 

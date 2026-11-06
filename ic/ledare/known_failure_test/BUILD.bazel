@@ -826,9 +826,9 @@ check_arguments_test(
 # The sign-off table's: what the block is, the checks whose listed shortfall
 # marks a block unfinished, and what its `unchecked` names; then on each
 # process every check's report, which the table's binary and launcher read, the
-# spec's before layout first and after it last, DRC's with its files, and
-# what the block lists there for every check, each reason whole: on
-# gf180mcuD its entries, on sky130A none.
+# spec's before layout first and after it last, DRC's with its files, the
+# layout's circuit, and what the block lists there for every check, each
+# reason whole: on gf180mcuD its entries, on sky130A none.
 _TABLE_REPORTS = [
     ("spec", "report_0.txtpb"),
     ("drc", "drc_report.binpb"),
@@ -846,6 +846,7 @@ _TABLE_REPORTS = [
     ("narrow_poly", "narrow_poly_report.binpb"),
     ("hot_carriers", "hot_carriers_report.binpb"),
     ("diode_bias", "diode_bias_report.binpb"),
+    ("circuit", "circuit.binpb"),
     ("postlayout", "postlayout_report_0.txtpb"),
 ]
 

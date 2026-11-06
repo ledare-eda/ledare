@@ -769,6 +769,13 @@ class DescriptorTest(unittest.TestCase):
                             "package_guidelines",
                             "poly_resistance",
                         ]
+                        # Where the PDK's sources give a guideline that
+                        # only a spec's limit holds.
+                        + (
+                            ["spec_held_guidelines"]
+                            if answers.spec_held_guidelines
+                            else []
+                        )
                     ),
                 )
 
@@ -847,20 +854,27 @@ class DescriptorTest(unittest.TestCase):
     def test_every_hazard_is_answered_alike(self) -> None:
         """Each field of `Signoff` but `left_out`, what the checks leave out,
         `matching`, the matching test's figures, `package_guidelines`, the
-        package's guideline IDs that Ledare's checks judge, and
-        `poly_resistance`, the poly checks' resistance, is a hazard's
-        message,
-        so that a new hazard is answered as the others are, by the same
-        field numbers: a oneof `answer` of the hazard's figures, if any, as
-        `limits` (1), a deck's rules (2) and unchecked (3); and `guideline`
-        (4) and `source` (5). Contact coverage also carries the two
-        ledger purpose attributions (6), which the table reads."""
+        package's guideline IDs that Ledare's checks judge,
+        `poly_resistance`, the poly checks' resistance, and
+        `spec_held_guidelines`, the guidelines that only a spec's limit
+        holds, is a hazard's message, so that a new hazard is answered as
+        the others are, by the same field numbers: a oneof `answer` of the
+        hazard's figures, if any, as `limits` (1), a deck's rules (2) and
+        unchecked (3); and `guideline` (4) and `source` (5). Contact
+        coverage also carries the two ledger purpose attributions (6),
+        which the table reads."""
         signoff = signoff_pb2.Signoff.DESCRIPTOR
         assert signoff is not None
         hazards = {name for name, _ in catalogue.hazards(signoff_pb2.Signoff())}
         self.assertEqual(
             {field.name for field in signoff.fields} - hazards,
-            {"left_out", "matching", "package_guidelines", "poly_resistance"},
+            {
+                "left_out",
+                "matching",
+                "package_guidelines",
+                "poly_resistance",
+                "spec_held_guidelines",
+            },
         )
         for field in signoff.fields:
             if field.name not in hazards:

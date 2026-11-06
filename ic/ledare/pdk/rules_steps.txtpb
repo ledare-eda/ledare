@@ -318,7 +318,11 @@ steps {
   id: "G28"
   work: "Guidelines that only a spec's stated limit holds: in the sign-off table's Guidelines part, a line per block for each, OK where its spec states a limit that holds it, and Unchecked where it states none, its result saying so, as the block could state one"
   owner: "ic/ledare"
-  check_built: false
+  check_built: true
+  built_parts {
+    work: "lines of 5.3 item 7, held by `drop_budget` after layout, and 5.4 item 4, held by `resistor_spread`, from the PDK's sign-off file"
+    mr: "!425"
+  }
 }
 steps {
   id: "G29"

@@ -4030,6 +4030,10 @@ def _block_checks(
         )
         for check in _TABLE_CHECKS:
             signoff_reports[pdk + "|" + check] = ":%s_%s_%s_report" % (name, pdk, check)
+
+        # And the circuit that the layout drew, by which the table tells the
+        # blocks that a guideline that only a spec's limit holds is of.
+        signoff_reports[pdk + "|circuit"] = ":%s_%s_layout" % (name, pdk)
         if spec:
             # It passes when exactly the expectations that the block lists
             # for `postlayout` on the process fall short, so it isn't tagged
@@ -4298,6 +4302,8 @@ def _signoff_table_arguments_impl(ctx):
                 continue
             if LedareLvsInfo in target:
                 found = [target[LedareLvsInfo].report]
+            elif LedareLayoutInfo in target:
+                found = [target[LedareLayoutInfo].circuit]
             else:
                 found = target[DefaultInfo].files.to_list()
             args += ["--report=%s|%s" % (check, _rlocationpath(ctx, file)) for file in found]
@@ -4316,16 +4322,18 @@ def _signoff_table_arguments_impl(ctx):
 # it has a layout and a spec), the checks whose listed shortfall marks a
 # block unfinished, from `CHECKS`, what its `unchecked` names, and what it
 # takes of Ledare's estimates, with why; then, on
-# each of its processes, every check's report there and its entries of
-# `known_violations`, from its LedareBlockInfo, as listing.bzl writes them
-# for every test. With the reports in its runfiles.
+# each of its processes, every check's report there, the circuit that its
+# layout drew and its entries of `known_violations`, from its
+# LedareBlockInfo, as listing.bzl writes them for every test. With the
+# reports in its runfiles.
 _signoff_table_arguments = rule(
     implementation = _signoff_table_arguments_impl,
     attrs = {
         "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
         # Every check's report, by "<pdk>|<check>": the checks of
         # `_TABLE_CHECKS`, `spec` (its shards) and `postlayout`; DRC's
-        # with the directory of its files, as `drc_files`.
+        # with the directory of its files, as `drc_files`; and the
+        # layout's circuit, as `circuit`.
         "reports": attr.string_keyed_label_dict(mandatory = True),
     },
 )

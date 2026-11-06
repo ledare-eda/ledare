@@ -3975,9 +3975,11 @@ marks a block unfinished) and from every report that its checks' actions
 wrote: DRC's, with the KLayout report among its files, LVS's, the sign-off
 checks', the matching, symmetry and electromigration checks', the voltage,
 resistor current, high-voltage wells', poly and hot carrier checks', and
-the spec's
-before and after layout. The program loads each process's whole catalogue
-(`signoff.load`), for the source of the figures that a check holds where
+the spec's before and after layout; and the circuit that the layout drew,
+by which the guidelines that only a spec's limit holds find the blocks
+that they are of ("A guideline of the PDK's that only a limit of the
+block's spec can hold ..."). The program loads each process's whole
+catalogue (`signoff.load`), for the source of the figures that a check holds where
 its report doesn't carry it (the electromigration limits'), and which
 hazards nothing checks, with why. It judges each report with its test's
 own verdict, the functions that the test calls: answers_reading.py's,
@@ -4075,7 +4077,10 @@ Unchecked where the block leaves the line unchecked, as it could change:
 what its BUILD.bazel's `unchecked` lists,
 the spec's tests that its spec checks leave out (`unsimulated`; specs.md,
 "A target may leave its spec's tests of Monte Carlo samples ..."), a
-block without a spec or without a layout; and Unsupported where Ledare
+block without a spec or without a layout, and a guideline that only a
+limit of its spec can hold where the spec states none ("A guideline of
+the PDK's that only a limit of the block's spec can hold ..."); and
+Unsupported where Ledare
 can't check the line yet in what the block has, what it has no rules
 for yet: of the matching test, a matched group of instances; of the
 symmetry check and the drops, a group of capacitors, resistors or
@@ -4361,6 +4366,107 @@ isn't counted, !380's review); counting both kinds (the introduction of
 every table with a line against an estimate, which says what its headings
 count, would change); a rating of its own (the figure holds the items as a
 figure does, and the words say whose it is).
+
+**A guideline of the PDK's that only a limit of the block's spec can hold,
+as what it is for is what the block's use requires, has a line in the
+Guidelines part of every block with a layout that has what the guideline
+is of: OK where its spec states a limit that holds it, by the limit's
+label, naming it, and the limit is met wherever it holds, evaluated
+without an error of its test; Not OK where that limit falls short or its
+test errs; and Unchecked where the spec states none, its result saying
+what it could state, where a stage doesn't evaluate it, or where the block
+has no spec, leaves the tests that would state one unsimulated, or
+declines the estimate of Ledare's that the limit rests on
+(proposals/pdk_rules.md, G28).** Unchecked, not Not OK, as the block could
+state one, as "A line of the sign-off table is rated ..." rates what the
+block leaves unchecked, and as the user decided that "unchecked should not
+result in a 'Not OK' rating". The line rates what the spec states, as its
+reports before and after layout record it, and checks nothing of the
+layout's geometry. The PDK's sign-off file names each guideline,
+`spec_held_guidelines`, with its title, its source, its ledger entry and
+the ledger's purposes, which the line names, and its kind of limit,
+`SpecHeldGuideline.Limit`, which Ledare's code reads, so that the code
+names no PDK; a PDK whose sources give none, as sky130A's don't, has no
+line of them. The table tells which blocks a guideline is of from the
+circuit that the layout drew, `name_<pdk>_circuit.binpb`, which its
+arguments give it as `circuit`: a block without a layout has no line of
+them, as its Layout line says that the checks of a layout don't apply. The
+spec says which of its limits holds a guideline by labelling it, as it
+labels its costs (specs.md, "A block's costs are found by their labels"),
+as only the spec knows what its quantities depend on; and the table holds
+a limit's tests complete at every stage at which it holds, as the spec's
+test holds them: an error of one, a test that raised or made no
+expectation at a condition, fails the line, where a pass at another stage
+or condition would hide it, and a stage that doesn't evaluate the limit,
+with no error, leaves the line Unchecked. Each kind:
+
+- `RESISTOR_SPREAD`, of GF180MCU's 5.4 item 4, "For better resistor
+  accuracy, it is better to use wider and longer resistors": in a block
+  with a resistor, at any level, a limit labelled `resistor_spread`, by
+  which the spec says that the spread that it bounds is the one that its
+  resistors' mismatch gives what its use requires, as the voltage
+  divider's ratio, whose bound is a standard deviation's and whose test's
+  samples vary a class of its resistors: those that the reports' `chosen`
+  names where Ledare deals the class's mismatch, and every Monte Carlo
+  test where the PDK's models draw it (the descriptor's `mismatch_cells`).
+  A resistor's spread falls as its area grows, so such a limit prices a
+  resistor's size, where a search would otherwise take the least. The
+  table trusts the label, as `expect` refuses it on what isn't a spread's
+  bound, where the statistic's kind is known (specs.md, "A block's costs
+  are found by their labels"), so that a mean labelled so never reaches a
+  report, and the table carries no quantiles of the statistics. Samples
+  that vary a resistor don't show that a statistic of them bounds its
+  accuracy, as the Miller OTA's offset, whose zero-nulling resistor
+  carries no DC current, so an unlabelled statistic holds nothing either,
+  and the line says what the spec could state. The line names what the
+  limit rests on that the PDK doesn't publish, after its rating, as the
+  spec line does ("with Ledare's estimated resistor mismatch"). A class
+  that no Monte Carlo test's samples vary is unheld, as in a spec without
+  such tests, the RC low-pass's, whose reports' `chosen` names no estimate
+  that no test deals. Every resistor class of both PDKs has a mismatch,
+  the models' or Ledare's estimate, so a spec can state a limit of each.
+- `SUPPLY_DROP`, of GF180MCU's 5.3 item 7, "Use top-metal as power
+  supply, ground, and bus signal and global interconnect since it has the
+  lowest resistivity": in a block with a port of supply or ground, a limit
+  after layout labelled `drop_budget`, the drop that the use's current
+  makes from port to port, which the extraction's resistance of every net
+  adds to, as the power switch states it (specs.md, "A block's costs are
+  found by their labels"). The electromigration check holds the same
+  wires' currents on its own line, and a bus's and global wiring are the
+  chip's. A spec states such a drop only from port to port today, as of a
+  supply that a block passes on; no bench measures a drop within a net's
+  wiring, from a port to the devices, and a form of spec for it is no
+  part of this step, so most blocks' lines are Unchecked, saying so.
+
+*Rejected:* - Not OK where the spec states no limit (the user, above); -
+of 5.3 item 7, any limit after layout, as the extraction gives every net
+its resistance (every block's line would be OK, holding a supply's wiring
+no more than any wire's), the symmetry test's drops (a matched group's
+equal drops, a check of the layout, not of a supply's), and a check of the
+layers that the supplies run on (a check of geometry, and the top metal's
+use is mostly the chip's); - of 5.4 item 4, every Monte Carlo limit of a
+block with a resistor, whatever its samples vary (a test whose samples
+leave the resistors at nominal holds nothing of them, and one that varies
+them may bound what they don't move, as the Miller OTA's offset, which
+this step first rated OK, until its review), a mean labelled so (it bounds
+no spread), the table telling a spread's bound from a mean's by its ratio
+to its estimate, the chi-square's of its samples (a heuristic, which would
+put scipy's quantiles in the table, where the spec knows the kind when the
+block states it), a field of the spec's report that names the limits
+(every spec check's program imports spec_report.proto, so that it would
+rerun them all, where a label states it as a cost's does), and a least
+width and length of Ledare's (a check of geometry, on a figure that the
+use's accuracy sets, not a source); - the guidelines in the table's code
+(a PDK's data in Ledare's Python, pdks_and_tools.md, "Ledare's Python
+names no PDK"), in the rules index (read by its test alone,
+proposals/pdk_rules.md, "Where the answers live") or as a hazard of
+`Signoff` (a hazard is a check's, answered by its figures, a deck or as
+unchecked on every PDK, where these are no check's, and a PDK without them
+would answer unchecked a hazard that its sources don't have); - the
+block's resistors and ports from a check's report (none lists every device
+and port whatever the spec declares, the resistor currents' only at DC
+states, and a field of the sign-off report would rerun every layout's
+sign-off action to carry what the circuit has).
 
 
 ## The tap distance

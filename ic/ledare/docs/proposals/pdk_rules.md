@@ -15,7 +15,7 @@ fails on one that names none. Sorting the unchecked rows raised them from
 | PDK | Waiting entries here | Named steps: entries |
 |---|---:|---|
 | sky130A | 28 | G4 1; G22 1; G27 24 |
-| gf180mcuD | 49 | G4 5; G7 2; G9 4; G10 2; G13 17; G21 3; G26 2; G28 6; G29 3 |
+| gf180mcuD | 43 | G4 5; G7 2; G9 4; G10 2; G13 17; G21 3; G26 2; G29 3 |
 
 Three sky130A and eleven gf180mcuD outcomes still say "Not yet" without
 naming a model-building step; estimates.md's decision 10 calls for a
@@ -992,7 +992,7 @@ is always better to follow certain good practices of layout".
 | 5.3 item 4 | "In applications where DC voltage drops are critical, avoid using narrow poly2 or diffusion lines" | All: `narrow_poly` (G2) holds every run of poly whose DC drop is 1 mV or more, Ledare's rough estimate of a critical one, with no statement; the symmetry test's drops besides, where a group asks for them | Has: a device's diffusion is its fingers'; poly carries no wiring but a gate's head, which carries a share of its net's DC current beside the metal where it is contacted at two places, and a poly resistor's heads | Has: `narrow_poly`, each run of poly whose DC drop between its ends is 1 mV or more (`estimated_narrow_poly_drop`), poly meshed in each net's network, by its narrowest width against Ledare's rough estimate, twice PL.1's least, after MP.9's "2 or 3X" (`estimated_narrow_poly`); diffusion carries its finger's current alone | Has in part: the extraction's resistances at the nominal sheet resistance; the local increase that it warns of isn't modelled |
 | 5.3 item 5 | "Avoid using large gate oxide areas as decoupling capacitors. Follow the antenna ratio rules" | All | Has: a MOSFET as a capacitor is a block's choice; no class of MOS capacitor (layout_coverage.md, "MOS capacitors and varactors") | Has: `mos_capacitor_area`, the gate area of a block's MOSFETs wired as capacitors, together, against Ledare's rough estimate, 10000 um^2, from a gate oxide's defect density and a yield loss of Ledare's (G19). Antenna: Has, the deck (`antenna`) | No: yield, as the legend's, the oxide's random defects |
 | 5.3 item 6 | "Avoid long parallel routing of intra-layer metal lines" | Has: `Sensitive` and `Aggressor` (intents.md) | Has: pictures' spacing and shields | Has in part: `Spec.coupling`'s limits, from extraction, which hold the coupling that the rule is for; of length itself, none | Has: the extracted coupling, in the spec after layout |
-| 5.3 item 7 | "Use top-metal as power supply, ground, and bus signal and global interconnect" | Has in part: the ports' `supply` and `ground` roles, which the schematic states; the top metal's use is mostly the chip's, whose wiring is global | Has: pictures choose each run's layer | Has in part: what the rule is for, the drops and electromigration, from extraction | Has: the extraction's resistance, the drops and the electromigration check |
+| 5.3 item 7 | "Use top-metal as power supply, ground, and bus signal and global interconnect" | Has in part: the ports' `supply` and `ground` roles, which the schematic states; the top metal's use is mostly the chip's, whose wiring is global | Has: pictures choose each run's layer | Has: the electromigration check; and G28's line in the Guidelines part of a block with a port of supply or ground, OK where its spec states a limit after layout on a drop of its supply or ground (`drop_budget`), Unchecked where it states none | Has: the extraction's resistance, the drops and the electromigration check |
 | 5.3 item 8 | "Use as many redundant contacts and vias as possible" | All | Has: as DMF.3a | Has: `redundant_cuts` and the electromigration check | Has: the electromigration check per cut; opens: No, yield |
 | 5.3 item 9 | Dummy poly and metal fill by the designer where densities are below the minimums | | | | The chip's: fill and density, which `decks=all,-density` leaves out (`left_out`) |
 | 5.3 item 10 | Labels and logos obey the design rules | | | | Doesn't apply: no block draws a logo; a cell's labels are its pins' text |
@@ -1004,7 +1004,7 @@ is always better to follow certain good practices of layout".
 | 5.4 item 1 | "For all type of analog resistors follow relevant resistor rules rather than standard layer/routing rules" | All | Has: the descriptor's HRES and PRES rules draw `poly_high` and `poly_p` (passives.py) | Has: the deck's HRES and PRES rules | Has: the resistor's model |
 | 5.4 item 2 | "Use small Nplus/Psub diode ... to the top metal lines connected to MIM/Gate Oxide capacitors, for the protection of PID", polarity reverse in normal operation | All | Has: the N+ diode in the substrate, the class `ndiode` (diode_nd2ps_03v3), and the P+ diode in an n-well, `pdiode`, which a block adds on a gate's net and `Layout.diode` draws with its tap and DIODE_MK (layout_coverage.md, "Diodes"); authored routing can take a gate's wire up a layer (layout_coverage.md, "Antenna protection") | Has: the package checks physical ANT.14 and credits a diode's COMP by ANT.16; legal variant-D top-plate Via4 cannot break ANT.15, while the PDK can report a plate-short false positive (`antenna`); and `diode_bias` holds each diode reverse-biased, ANT.16's rule, at the DC states and over the activities, its anode at most the core NMOS's or PMOS's forward bias above its cathode, Ledare's rough estimate as the voltage check holds it (G15) | No: plasma damage, as the legend's |
 | 5.4 item 3 | "Do not allow any unrelated metal/poly2/salicided diffusion routing above or below the precision matching components (resistors, capacitors and transistors)" | Has: groups at precise | Has in part: `clear` rows and placement, and `same_metal(..., coverage="none")`, which the lowering's solve holds, keeping all metal off a transistor group's gates (!320). A strip's or a plate's metal: nothing keeps it off, which the matching test then holds (proposals/framework_feedback.md, "The lowering keeps no via's pads off a matched strip"). Poly and diffusion: G4 | Has in part: the matching test's "no unrelated metal", other nets' metal over a group's gates, strips and plates, at most 1 %, a tolerance of Ledare's own. Poly, diffusion and what lies under them: G4 | Has in part: the extraction's coupling; stress and passivation aren't modelled |
-| 5.4 item 4 | "For better resistor accuracy, it is better to use wider and longer resistors" | Has: groups | Has: a resistor's width, length and strips are parameters | Has in part: a spec's Monte Carlo limits, where a block's spec states them, which price a resistor's area by its spread, the voltage divider's ratio on both PDKs among them (estimates.md's step 2, !323) | sky130A: Has, Monte Carlo varies res_high_po. gf180mcuD: Has, Monte Carlo varies `poly_high` by Ledare's estimate (estimates.md's step 1a, !319) and `poly_p` by GF's own figure (its step 6, !335) |
+| 5.4 item 4 | "For better resistor accuracy, it is better to use wider and longer resistors" | Has: groups | Has: a resistor's width, length and strips are parameters | Has: G28's line in the Guidelines part of a block with a resistor, OK where its spec states a limit that it labels `resistor_spread`, the spread of Monte Carlo samples that its resistors' mismatch gives what its use requires, which prices a resistor's area by its spread, as the voltage divider's ratio (estimates.md's step 2, !323), Unchecked where it states none | sky130A: Has, Monte Carlo varies res_high_po. gf180mcuD: Has, Monte Carlo varies `poly_high` by Ledare's estimate (estimates.md's step 1a, !319) and `poly_p` by GF's own figure (its step 6, !335) |
 | 5.4 item 5 | For matching, "refer to the device mismatch guidelines in the design rule document and the device characterization report" | Has: groups | Has: the rows of 10.6.2 below | Has: the matching test | Has: Monte Carlo from the models, and gf180mcuD's MIM by Ledare's reading of GF's matching figure (the descriptor; estimates.md, "The principle, restated"). gf180mcuD's resistors: as item 4 |
 
 #### 7 and 8: notes on the rule pages
@@ -1342,7 +1342,7 @@ its report and sign-off line call the figure Ledare's
 | G25 | A check of a MIM's aspect ratio, at most 20 | Check | MiM_AR |
 | G26 | DCF.8b and DCF.11b: the package checks channel active in DCF.1a's 20 µm fill reach for an intervening row with at most DCF.2a's 3 µm gaps. The rows' drawing of one where the check finds none remains Ledare technique work. | Check built; technique open | DCF.8b; DCF.11b |
 | G27 | What a device's class implies, from the circuit, which drc_package.md's decision 3 makes Ledare's: Ledare's extraction tested against SkyWater's extraction rules, a fixture a rule, each held or naming the reader that Ledare lacks (a proposal of its own, as estimates.md's decision 10 decides); Ledare's LVS against the recognition rules of the devices that it draws, built as fixtures of Ledare's own that the PDK's KLayout LVS deck and Ledare's LVS each run, a class that the GDS doesn't carry held from the circuit (!417; decisions/verification.md, "The devices that Ledare draws are held to each PDK's rules of device recognition ..."), which answers by `lvs` every row that this row names but the rcx rules and rcx.rst's; and each device's W and L against its class's model bins and allowed sizes, the part built as the device sizes' check (!398), from the circuit, which holds a passive by the sizes that the PDK publishes, an area as an area, and by its generator where it publishes no figure (decisions/verification.md, "A device's sizes are held to what its class allows, ..."), which answers poly.X.1's other FET classes, res_high's allowed widths and rpm.1b, as no gf180mcuD row of G27's is of a device's W and L. SH.9 separate resistor heads and their nets belong here, and PRES.9a and HRES.12a's Poly2 body without RES_MK | Check | SH.9; PRES.9a; HRES.12a; SKY130's rcx rules (23 records) and rcx.rst's manual capacitance; via2.X.1; antenna.rst's LVS convention. GF180MCU's truth table (4.4) for the devices that Ledare draws (3.3 V NMOS and PMOS, the n-well tap, P+ poly and 1K HRS) and for the 2K and 3K HRS, which only their class tells from the 1K; 10.3's Resistor layer |
-| G28 | Guidelines that only a spec's stated limit holds: in the sign-off table's Guidelines part, a line per block for each, OK where its spec states a limit that holds it, and Unchecked where it states none, its result saying so. Unchecked, not Not OK, as the block could state one, which is what decisions/verification.md rates Unchecked ("Unchecked where the block leaves the line unchecked, as it could change"), and as the user decided that "unchecked should not result in a 'Not OK' rating". New, as no step rates a block's spec for a guideline: G13 draws, and the Guidelines part rates the decks' findings | Check | 5.3 item 7; 5.4 item 4 |
+| G28 | Guidelines that only a spec's stated limit holds: in the sign-off table's Guidelines part, a line per block for each, OK where its spec states a limit that holds it, and Unchecked where it states none, its result saying so. Unchecked, not Not OK, as the block could state one, which is what decisions/verification.md rates Unchecked ("Unchecked where the block leaves the line unchecked, as it could change"), and as the user decided that "unchecked should not result in a 'Not OK' rating". New, as no step rates a block's spec for a guideline: G13 draws, and the Guidelines part rates the decks' findings. Built: the guidelines in the PDK's sign-off file (`spec_held_guidelines`) (!425), 5.4 item 4 in a block with a resistor, held by a limit that the spec labels `resistor_spread`, a spread of Monte Carlo samples that its resistors' mismatch gives what its use requires, and 5.3 item 7 in a block with a port of supply or ground, held by a limit after layout on a drop of its supply or ground, `drop_budget` (decisions/verification.md, "A guideline of the PDK's that only a limit of the block's spec can hold ...") | Check built | 5.3 item 7; 5.4 item 4 |
 | G29 | The symmetry test's same drops and same coupling for groups of resistors and of capacitors, which it names not compared today: each member's terminals' drops at the typical DC state, held to a fraction of the members' own mismatch, as a transistor group's are to its unit's | Check | MP.6 and MP.12 for passives |
 
 What no step here can build, as the rows say: an outcome where Ledare
@@ -1357,7 +1357,7 @@ the readers that Ledare lacks, which are proposals of their own
 
 Order the remaining work by what it closes: D9, D10 and D11's ledger
 data and index exceptions are built; G13, with default relaxed rules and
-end pads, then G27, G28 and the other later steps remain. D3 and D4's
+end pads, then G27 and the other later steps remain. D3 and D4's
 formerly `not_yet` cases are answered; their partial remainders have
 named owners. Outcomes that need models of their own follow: SA and SB,
 nrs and nrd, variation of cuts' and wires' resistance, and resistor-body
@@ -1377,12 +1377,12 @@ Ledare's holds already, which now name it.
 
 Seven sky130A rows and 28 gf180mcuD rows are still answered
 `unchecked` in the index, with their reasons. The indices also have
-24 sky130A and 14 gf180mcuD `not_yet` answers. Two of the rows
+24 sky130A and 12 gf180mcuD `not_yet` answers. Two of the rows
 below add to the outcomes that say "Not yet" without a step,
 DMF.4's and DFM.10's, under the ledger's prose keys, as the
 inventory's rows of the same rules do.
 
-**A step here**, 28 sky130A rows and 40 gf180mcuD rows:
+**A step here**, 28 sky130A rows and 36 gf180mcuD rows:
 
 - **G27**, new, 28 and 6: sky130A's extraction rules,
   `docs/rules/rcx/resistance-rules.csv`'s records 2, 5 to 10, 12, 13, 17
@@ -1409,12 +1409,6 @@ inventory's rows of the same rules do.
   with them gf180mcuD's PRES.9a, HRES.12a and SH.9's separate heads,
   which named G27 as the package's cases. sky130A's extraction rules
   remain G27's.
-- **G28**, new, 4 gf180mcuD rows: 5.3 item 7's top metal and 5.4 item 4's
-  wider and longer resistors (`drm_05_3.rst:18`, `drm_05_4.rst:10`, each
-  case and guidance), which a check holds only where a block's spec states
-  a limit, and which the sign-off's Guidelines part rates Unchecked where
-  it states none. It is new because no step rates what a block's spec
-  states of a guideline.
 - **Steps that the inventory had**, 30 gf180mcuD rows, most of them rules
   that the inventory answers in four parts already, under another of the
   ledger's keys (drm_16's, or a prose line's), whose rows now say the
@@ -1444,7 +1438,7 @@ inventory's rows of the same rules do.
   `guard_rings` its contacts and room; 14.3's and 14.3.3's rows, whose
   rings G6 draws, wait on G7 alone.
 
-**Held already**, 10 sky130A rows and 49 gf180mcuD rows, each now naming
+**Held already**, 10 sky130A rows and 53 gf180mcuD rows, each now naming
 its check (`has_check`), or, for guidance, with its four parts:
 
 - `voltages`: sky130A's hv.rst failure points of high-voltage devices
@@ -1464,7 +1458,11 @@ its check (`has_check`), or, for guidance, with its four parts:
   junction temperature;
 - `postlayout`: 14.1.4.1 d (`drm_14_1.rst:43`), as every block's spec
   bounds its power (decisions.md, "What a use requires of a block is data,
-  ...");
+  ..."); and, as G28 built them, 5.3 item 7's top metal and 5.4 item 4's
+  wider and longer resistors (`drm_05_3.rst:18`, `drm_05_4.rst:10`, each
+  case and guidance), which only a limit that a block's spec states holds,
+  and which the sign-off table's Guidelines part rates OK where it states
+  one and Unchecked where it states none;
 - `matching`: 5.4 item 5 (`drm_05_4.rst:12`) and 10.6's consultation of
   the designer (`drm_10_6.rst:67`), which the matched groups state;
 - `drc`: 5.3 item 10's labels and 5.4 item 1's resistor rules
