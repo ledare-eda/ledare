@@ -1918,13 +1918,13 @@ rules {
   words: "\"Use minimum-channel FETs only when necessary\""
   parts {
     intent {
-      answer: "All; a block declines or overrides G21\'s figure, with why, where the least length is necessary"
-      later_steps: "G21"
+      answer: "Has: all, held by `hot_carriers`; a block declines or overrides Ledare\'s estimates, with why, where the least length is necessary"
+      refs { check: "hot_carriers" }
     }
     technique { answer: "Has: L is a parameter" }
     check {
-      answer: "G21: a rough figure of Ledare\'s on the guideline\'s own form, a device at the least length that the activities give both a drain current and a \\|V_DS\\| above a fraction of its class\'s maximum ([Decisions](#decisions), 8), where estimates.md found nothing to base a lifetime on"
-      later_steps: "G21"
+      answer: "Has: `hot_carriers`, a device at its class\'s least length that the DC states or the activities give a current through its channel, 100 nA a square or more, at a \\|V_DS\\| above half of its class\'s most, each Ledare\'s rough estimate (G21; [Decisions](#decisions), 8), where estimates.md found nothing to base a lifetime on"
+      refs { check: "hot_carriers" }
     }
     outcome { answer: "No: aging, as the legend\'s" }
   }
@@ -1986,12 +1986,12 @@ rules {
   words: "\"Longer than minimum channel length should be used in circuits where NMOSFETs are used in bi-directional mode\""
   parts {
     intent {
-      answer: "All: every NMOS in bi-directional mode, which the activities\' currents show"
+      answer: "All: every NMOS in bi-directional mode, which the DC states\' and the activities\' currents show"
     }
     technique { answer: "Has: as a" }
     check {
-      answer: "G21: an NMOS at the least length whose drain current reverses"
-      later_steps: "G21"
+      answer: "Has: `hot_carriers`, an NMOS at its class\'s least length that conducts each way, from its drain to its source and back, at a \\|V_DS\\| above half of its class\'s most, Ledare\'s rough estimates (G21), so that a node kicked past a rail, which reverses a current at a few tens of mV, doesn\'t make it bidirectional"
+      refs { check: "hot_carriers" }
     }
     outcome { answer: "No: as a" }
   }
@@ -12013,7 +12013,7 @@ rules {
   ledger_case {
     key: "drm_14_1.rst:37:prose"
     name: "unchecked_geometry"
-    not_yet: "G21"
+    has_check: "hot_carriers"
   }
 }
 rules {
@@ -12049,7 +12049,7 @@ rules {
   ledger_case {
     key: "drm_14_1.rst:45:prose"
     name: "unchecked_geometry"
-    not_yet: "G21"
+    has_check: "hot_carriers"
   }
 }
 rules {
@@ -14815,13 +14815,13 @@ rules {
   words: "a. Use minimum-channel FETs only when necessary. Hot carrier effect is more pronounced for FETs with shorter channel lengths. Linear region FET parameters (such as linear drive current, maximum Tran conductance) are more severely affected by hot carriers than saturation region FET parameters (such as saturation drive current) in forward mode of operation."
   parts {
     intent {
-      answer: "All; a block declines or overrides G21\'s figure, with why, where the least length is necessary"
-      later_steps: "G21"
+      answer: "Has: all, held by `hot_carriers`; a block declines or overrides Ledare\'s estimates, with why, where the least length is necessary"
+      refs { check: "hot_carriers" }
     }
     technique { answer: "Has: L is a parameter" }
     check {
-      answer: "G21: a rough figure of Ledare\'s on the guideline\'s own form, a device at the least length that the activities give both a drain current and a \\|V_DS\\| above a fraction of its class\'s maximum ([Decisions](#decisions), 8), where estimates.md found nothing to base a lifetime on"
-      later_steps: "G21"
+      answer: "Has: `hot_carriers`, a device at its class\'s least length that the DC states or the activities give a current through its channel, 100 nA a square or more, at a \\|V_DS\\| above half of its class\'s most, each Ledare\'s rough estimate (G21; [Decisions](#decisions), 8), where estimates.md found nothing to base a lifetime on"
+      refs { check: "hot_carriers" }
     }
     outcome { answer: "No: aging, as the legend\'s" }
   }
@@ -14899,12 +14899,12 @@ rules {
   words: "e. Longer than minimum channel length should be used in circuits where NMOSFETs are used in bi-directional mode. Because degradation is confined near the drain end of the MOSFETs, reverse drain current shows more degradation than forward drain current."
   parts {
     intent {
-      answer: "All: every NMOS in bi-directional mode, which the activities\' currents show"
+      answer: "All: every NMOS in bi-directional mode, which the DC states\' and the activities\' currents show"
     }
     technique { answer: "Has: as a" }
     check {
-      answer: "G21: an NMOS at the least length whose drain current reverses"
-      later_steps: "G21"
+      answer: "Has: `hot_carriers`, an NMOS at its class\'s least length that conducts each way, from its drain to its source and back, at a \\|V_DS\\| above half of its class\'s most, Ledare\'s rough estimates (G21), so that a node kicked past a rail, which reverses a current at a few tens of mV, doesn\'t make it bidirectional"
+      refs { check: "hot_carriers" }
     }
     outcome { answer: "No: as a" }
   }

@@ -40,6 +40,7 @@ ledare_block(
     unchecked = {
         "electromigration": "no DC current, and no block places it, so its charging current is unchecked",
         "high_voltage_wells": "no DC state, and no block places it, so nothing states the supplies at which its wells' nets would be read",
+        "hot_carriers": "a resistor and a capacitor, with no DC state and no activity, and no block places it, so nothing states the supplies at which a MOSFET would be read",
         "narrow_poly": "no DC state, and no block places it, so nothing states the DC current in its poly",
         "poly_currents": "no DC state, and no block places it, so nothing states the DC current in its poly",
         "preferred_resistor_currents": "no DC current, and no block places it, so its charging current is unchecked",

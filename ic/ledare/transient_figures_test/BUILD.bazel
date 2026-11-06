@@ -110,6 +110,7 @@ check_arguments_test(
         "--netgen=+conda+eda/netgen",
         "--klayout=_main/tools/klayout/strmrun",
         "--pool-check=high_voltage_wells|ic.ledare.layout.signoff.high_voltage_wells_main|ic.ledare.layout.signoff.shortfalls:high_voltage_wells|cells",
+        "--pool-check=hot_carriers|ic.ledare.layout.signoff.hot_carriers_main|ic.ledare.layout.signoff.shortfalls:hot_carriers|",
         "--pool-check=narrow_poly|ic.ledare.layout.signoff.narrow_poly_main|ic.ledare.layout.signoff.shortfalls:poly_currents|cells",
         "--pool-check=poly_currents|ic.ledare.layout.signoff.poly_currents_main|ic.ledare.layout.signoff.shortfalls:poly_currents|cells",
         "--pool-check=preferred_resistor_currents|ic.ledare.layout.signoff.preferred_resistor_currents_main|ic.ledare.layout.signoff.shortfalls:resistor_currents|",

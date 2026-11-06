@@ -19,6 +19,7 @@ from ic.ledare import listing, units_pb2
 from ic.ledare.layout import cell_pb2, verification_pb2
 from ic.ledare.layout.signoff import (
     high_voltage_wells_report_pb2,
+    hot_carriers_report_pb2,
     poly_currents_report_pb2,
     report_pb2,
     resistor_currents_report_pb2,
@@ -32,6 +33,7 @@ from ic.ledare.pdk import (
     estimates,
     estimates_pb2,
     high_voltage_well_rule_pb2,
+    hot_carriers_estimates_listing,
     matching_estimates_listing,
     pdk_pb2,
     signoff_estimates_listing,
@@ -133,6 +135,19 @@ def _poly_unchecked(hazard: str) -> poly_currents_report_pb2.PolyCurrentsReport:
     which fill it (`_results` reads sky130A's catalogue unfilled)."""
     answer = getattr(signoff_lib.load(pdk_lib.load("sky130A")), hazard)
     return poly_currents_report_pb2.PolyCurrentsReport(
+        cell="toy",
+        pdk="sky130A",
+        declared=_DECLARED,
+        unchecked=f"sky130A answers it unchecked: {answer.unchecked.reason}",
+    )
+
+
+def _hot_carriers_unchecked() -> hot_carriers_report_pb2.HotCarriersReport:
+    """The hot carrier check's report on sky130A, which answers it
+    unchecked, as its action would write it without Ledare's estimates,
+    which fill it (`_results` reads sky130A's catalogue unfilled)."""
+    answer = signoff_lib.load(pdk_lib.load("sky130A")).hot_carriers
+    return hot_carriers_report_pb2.HotCarriersReport(
         cell="toy",
         pdk="sky130A",
         declared=_DECLARED,
@@ -311,6 +326,7 @@ def _reports() -> table.Reports:
         # sky130A answers the poly checks' hazards unchecked, unfilled.
         poly_currents=_poly_unchecked("poly_currents"),
         narrow_poly=_poly_unchecked("narrow_poly"),
+        hot_carriers=_hot_carriers_unchecked(),
         spec=[_spec(spec_report_pb2.SpecReport.SCHEMATIC)],
         postlayout=[_spec(spec_report_pb2.SpecReport.EXTRACTED)],
     )
@@ -2431,6 +2447,123 @@ class TwoPdksTest(unittest.TestCase):
         )
 
 
+def _hot_carriers_report() -> hot_carriers_report_pb2.HotCarriersReport:
+    """M1, an NMOS at sky130A's least length, that conducts 50 uA at 1.5 V
+    against half of 1.95 V, with sky130A's words of Ledare's estimates,
+    each holding its one finding."""
+    pdk = pdk_lib.load("sky130A")
+    listed = estimates.listed(hot_carriers_estimates_listing.ESTIMATES)
+    found = estimates.load(pdk, sorted(listed), listed, estimates_pb2.PdkEstimate)
+    filled = check_estimates.filled(signoff_lib.load(pdk), found)
+    point = hot_carriers_report_pb2.HotCarrierPoint(
+        current_ua=50, volts=1.5, beyond_v=1.4985, state="cycling", condition="tt"
+    )
+    return hot_carriers_report_pb2.HotCarriersReport(
+        cell="toy",
+        pdk="sky130A",
+        declared=["the activity cycling"],
+        source=filled.answers.hot_carriers.source,
+        guideline=True,
+        conditions=_CONDITIONS,
+        activities=["cycling"],
+        fraction=0.5,
+        na_per_square=100,
+        mosfets=1,
+        devices=[
+            hot_carriers_report_pb2.HotCarrierDevice(
+                device="M1",
+                device_class="core",
+                kind="nmos",
+                length_um=0.15,
+                width_um=1.0,
+                floor_ua=0.1 / 0.15,
+                forward=[point],
+                drain=hot_carriers_report_pb2.HotCarrierFinding(
+                    item="M1: V_DS",
+                    value=1.5,
+                    beyond_v=1.4985,
+                    limit=0.975,
+                    ratio=1.5 / 0.975,
+                    over=True,
+                    current_ua=50,
+                    state="cycling",
+                    condition="tt",
+                ),
+                bidirectional=hot_carriers_report_pb2.HotCarrierFinding(
+                    item="M1: bidirectional", limit=0.975
+                ),
+            )
+        ],
+        estimated=[fill.words(2) for fill in filled.of("hot_carriers")],
+    )
+
+
+class HotCarriersTest(unittest.TestCase):
+    """The hot carrier line, a guideline against Ledare's estimates."""
+
+    def _line(self, listed: table.Listed) -> table.Line:
+        return table.hot_carriers_line(_hot_carriers_report(), _BLOCK, listed)
+
+    def test_a_listed_finding_is_not_ok_against_ledares_estimates(self) -> None:
+        line = self._line(table.Listed(known=["hot_carriers|M1: V_DS|1.54|the least"]))
+        self.assertEqual(line.status, table.NOT_OK)
+        self.assertEqual(line.check, "Hot carriers")
+        self.assertIn(
+            "Worst 1.5 of its figure, 0.5 of its class's most V_DS, `M1: V_DS`",
+            line.result,
+        )
+        self.assertIn("Accepts `M1: V_DS` (at most 1.54): the least", line.result)
+        self.assertIn("Ledare's rough estimate, from another PDK's rule", line.by)
+        self.assertIn("each MOSFET at its class's least length", line.by)
+        self.assertEqual(
+            line.resting,
+            "the fraction against Ledare's rough estimate; "
+            "the current against Ledare's rough estimate",
+        )
+
+    def test_an_unlisted_finding_fails(self) -> None:
+        line = self._line(table.Listed())
+        self.assertEqual(line.status, table.NOT_OK)
+        self.assertIn("Fails: M1: V_DS is over its figure", line.result)
+
+    def test_a_decline_is_shown_with_its_reason(self) -> None:
+        line = self._line(
+            table.Listed(
+                taken=listing.Taken(
+                    {"estimated_hot_carriers": "the least is needed for speed"}, {}, {}
+                )
+            )
+        )
+        self.assertEqual(line.status, table.UNCHECKED)
+        self.assertEqual(
+            line.result,
+            "Ledare's rough estimate declined, as its BUILD.bazel lists: the least "
+            "is needed for speed",
+        )
+
+    def test_the_blocks_own_fraction_is_said_with_its_reason(self) -> None:
+        line = self._line(
+            table.Listed(
+                taken=listing.Taken(
+                    {},
+                    {"estimated_hot_carriers": "a test's"},
+                    {"estimated_hot_carriers": {"": 0.8}},
+                )
+            )
+        )
+        self.assertEqual(line.status, table.OK)
+        self.assertIn(
+            "Its BUILD.bazel gives 0.8 of the most V_DS in place of Ledare's rough "
+            "estimate, 0.5 of the most V_DS: a test's",
+            line.result,
+        )
+        self.assertIn(
+            "Worst 0.96 of its figure, 0.8 of its class's most V_DS", line.result
+        )
+        self.assertIn("The block's own figure, in place of Ledare's rough", line.by)
+        self.assertIn("the fraction against the block's own figure", line.resting)
+
+
 class MainTest(unittest.TestCase):
     def setUp(self) -> None:
         self.root = Path(tempfile.mkdtemp())
@@ -2455,6 +2588,7 @@ class MainTest(unittest.TestCase):
             "high_voltage_wells",
             "poly_currents",
             "narrow_poly",
+            "hot_carriers",
         ):
             path = self.root / f"{check}.binpb"
             path.write_bytes(getattr(reports, check).SerializeToString())

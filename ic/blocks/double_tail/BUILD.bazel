@@ -2,6 +2,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ic/blocks:hot_carriers.bzl", "with_least_lengths")
 load("//ic/blocks:voltages.bzl", "excursions")
 load("//ic/blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
 load("//ic/ledare:ledare.bzl", "ledare_block", "ledare_variant", "picture_explain", "simulation_schedule")
@@ -414,6 +415,61 @@ _ORIGINAL_GUIDELINES_DOUBLE_TAIL = {
     "sky130A": {"matching": {item: entry for item, entry in _SHORTFALLS["sky130A"].items() if item.endswith(": non-minimum size")}},
 }
 
+# The MOSFETs at their classes' least lengths that the hot carrier check
+# finds conducting at a V_DS above Ledare's rough figure, a guideline's, by
+# PDK, each item as the hot carrier test's failure prints it, with its
+# `at_most`, two of its tolerances above its ratio, rounded up to a
+# hundredth, of which ic/blocks/hot_carriers.bzl makes an entry each of
+# `guideline_declines`, Not OK: with the reason that the block's own
+# sources give for its least length, where they give one, or as the least
+# length as drawn, not yet weighed (proposals/pdk_rules.md, G21).
+# The same of double_tail_authored, whose devices and activities are the
+# block's.
+_HOT_CARRIERS = {
+    "gf180mcuD": {
+        "M0: V_DS": 1.49,
+        "M10: V_DS": 1.81,
+        "M11: V_DS": 1.53,
+        "M3: V_DS": 2.02,
+        "M4: V_DS": 2.02,
+        "M5: V_DS": 2.00,
+        "M6: V_DS": 2.00,
+        "M7: V_DS": 1.54,
+        "M8: V_DS": 1.54,
+        "M9: V_DS": 1.81,
+    },
+    "sky130A": {
+        "M10: V_DS": 1.91,
+        "M11: V_DS": 1.52,
+        "M1: V_DS": 1.82,
+        "M2: V_DS": 1.82,
+        "M3: V_DS": 2.05,
+        "M4: V_DS": 2.05,
+        "M5: V_DS": 2.00,
+        "M6: V_DS": 2.00,
+        "M7: V_DS": 1.72,
+        "M8: V_DS": 1.72,
+        "M9: V_DS": 1.91,
+    },
+}
+
+# The double tail's least lengths that its sky130A parameters give a reason
+# for, measured, which each entry quotes.
+_HOT_CARRIER_REASONS = {"sky130A": {
+    item: why
+    for items, why in (
+        (
+            ("M1: V_DS", "M2: V_DS"),
+            "the least length for speed, as its parameters measured it (ic/blocks/double_tail/parameters/sky130A.txtpb, `input`): \"a short pair is faster, and a wide one keeps the area for the offset: with a 1 um tail and 2 um switches, 4 x 0.15 um decided in 554 ps where 2 x 0.3 um, of the same area, took 601 ps\"; not yet weighed against hot-carrier aging (G21's estimate, 2026-11-05)",
+        ),
+        (
+            ("M5: V_DS", "M6: V_DS"),
+            "the least length for speed and offset, as its parameters measured it (ic/blocks/double_tail/parameters/sky130A.txtpb, `switches`): \"Longer switches, though larger, were slower and had more offset (2 x 0.3 um: 29.1 mV and 688 ps, against 20.5 mV and 601 ps for 2 x 0.15 um, with the 2 x 0.3 um pair)\"; not yet weighed against hot-carrier aging (G21's estimate, 2026-11-05)",
+        ),
+    )
+    for item in items
+}}
+
 ledare_block(
     name = "double_tail",
     srcs = [
@@ -422,14 +478,18 @@ ledare_block(
         "double_tail_spec.py",
     ],
     generator = "double_tail:double_tail",
-    guideline_declines = {
-        pdk: _ORIGINAL_GUIDELINES_DOUBLE_TAIL.get(pdk, {}) | _SINGLE_CUT_DECLINES["double_tail"].get(pdk, {})
-        for pdk in [
-            "gf180mcuD",
-            "sky130A",
-        ]
-        if pdk in _ORIGINAL_GUIDELINES_DOUBLE_TAIL or pdk in _SINGLE_CUT_DECLINES["double_tail"]
-    },
+    guideline_declines = with_least_lengths(
+        {
+            pdk: _ORIGINAL_GUIDELINES_DOUBLE_TAIL.get(pdk, {}) | _SINGLE_CUT_DECLINES["double_tail"].get(pdk, {})
+            for pdk in [
+                "gf180mcuD",
+                "sky130A",
+            ]
+            if pdk in _ORIGINAL_GUIDELINES_DOUBLE_TAIL or pdk in _SINGLE_CUT_DECLINES["double_tail"]
+        },
+        _HOT_CARRIERS,
+        _HOT_CARRIER_REASONS,
+    ),
     known_violations = {
         pdk: {
             "matching": {item: entry for item, entry in _SHORTFALLS[pdk].items() if not item.endswith(": non-minimum size")},
@@ -611,14 +671,18 @@ _ORIGINAL_GUIDELINES_DOUBLE_TAIL_AUTHORED = {
 ledare_variant(
     name = "double_tail_authored",
     block = ":double_tail",
-    guideline_declines = {
-        pdk: _ORIGINAL_GUIDELINES_DOUBLE_TAIL_AUTHORED.get(pdk, {}) | _SINGLE_CUT_DECLINES["double_tail_authored"].get(pdk, {})
-        for pdk in [
-            "gf180mcuD",
-            "sky130A",
-        ]
-        if pdk in _ORIGINAL_GUIDELINES_DOUBLE_TAIL_AUTHORED or pdk in _SINGLE_CUT_DECLINES["double_tail_authored"]
-    },
+    guideline_declines = with_least_lengths(
+        {
+            pdk: _ORIGINAL_GUIDELINES_DOUBLE_TAIL_AUTHORED.get(pdk, {}) | _SINGLE_CUT_DECLINES["double_tail_authored"].get(pdk, {})
+            for pdk in [
+                "gf180mcuD",
+                "sky130A",
+            ]
+            if pdk in _ORIGINAL_GUIDELINES_DOUBLE_TAIL_AUTHORED or pdk in _SINGLE_CUT_DECLINES["double_tail_authored"]
+        },
+        _HOT_CARRIERS,
+        _HOT_CARRIER_REASONS,
+    ),
     known_violations = {
         pdk: {
             "matching": {item: entry for item, entry in _SHORTFALLS[pdk].items() if not item.endswith(": non-minimum size")},

@@ -201,6 +201,7 @@ ledare_block(
     unchecked = {
         "electromigration": _NOTHING_TO_READ,
         "high_voltage_wells": _NOTHING_TO_READ,
+        "hot_carriers": _NOTHING_TO_READ,
         "narrow_poly": _NOTHING_TO_READ,
         "poly_currents": _NOTHING_TO_READ,
         "preferred_resistor_currents": _NOTHING_TO_READ,
@@ -290,6 +291,7 @@ ledare_block(
         "drops": _NO_DROPS,
         "electromigration": _NO_ELECTROMIGRATION,
         "high_voltage_wells": _NO_VOLTAGES,
+        "hot_carriers": _NO_VOLTAGES,
         "narrow_poly": _NO_VOLTAGES,
         "poly_currents": _NO_VOLTAGES,
         "preferred_resistor_currents": _NO_VOLTAGES,
@@ -401,6 +403,7 @@ ledare_block(
     unchecked = {
         "electromigration": _NOTHING_TO_READ,
         "high_voltage_wells": _NOTHING_TO_READ,
+        "hot_carriers": _NOTHING_TO_READ,
         "narrow_poly": _NOTHING_TO_READ,
         "poly_currents": _NOTHING_TO_READ,
         "preferred_resistor_currents": _NOTHING_TO_READ,
@@ -438,6 +441,7 @@ block_info_test(
     unchecked = {
         "electromigration": _NOTHING_TO_READ,
         "high_voltage_wells": _NOTHING_TO_READ,
+        "hot_carriers": _NOTHING_TO_READ,
         "narrow_poly": _NOTHING_TO_READ,
         "poly_currents": _NOTHING_TO_READ,
         "preferred_resistor_currents": _NOTHING_TO_READ,
@@ -475,6 +479,7 @@ block_info_test(
     unchecked = {
         "electromigration": _NOTHING_TO_READ,
         "high_voltage_wells": _NOTHING_TO_READ,
+        "hot_carriers": _NOTHING_TO_READ,
         "narrow_poly": _NOTHING_TO_READ,
         "poly_currents": _NOTHING_TO_READ,
         "preferred_resistor_currents": _NOTHING_TO_READ,
@@ -827,6 +832,7 @@ _TABLE_REPORTS = [
     ("high_voltage_wells", "high_voltage_wells_report.binpb"),
     ("poly_currents", "poly_currents_report.binpb"),
     ("narrow_poly", "narrow_poly_report.binpb"),
+    ("hot_carriers", "hot_carriers_report.binpb"),
     ("postlayout", "postlayout_report_0.txtpb"),
 ]
 
@@ -843,7 +849,7 @@ check_arguments_test(
         "--unfinishing=tap_distance",
     ] + [
         "--unchecked=%s|%s" % (check, _NOTHING_TO_READ)
-        for check in ("electromigration", "high_voltage_wells", "narrow_poly", "poly_currents", "preferred_resistor_currents", "resistor_currents", "voltages")
+        for check in ("electromigration", "high_voltage_wells", "hot_carriers", "narrow_poly", "poly_currents", "preferred_resistor_currents", "resistor_currents", "voltages")
     ] + ["--process=gf180mcuD"] + [
         "--report=%s|_main/ic/ledare/known_failure_test/unfinished_gf180mcuD_%s" % (check, file)
         for check, file in _TABLE_REPORTS
@@ -1709,6 +1715,7 @@ check_arguments_test(
         # cells. A check that joins `_POOL_CHECKS` adds its line here, and
         # in mismatched_parent_sweep_arguments_test.
         "--pool-check=high_voltage_wells|ic.ledare.layout.signoff.high_voltage_wells_main|ic.ledare.layout.signoff.shortfalls:high_voltage_wells|cells",
+        "--pool-check=hot_carriers|ic.ledare.layout.signoff.hot_carriers_main|ic.ledare.layout.signoff.shortfalls:hot_carriers|",
         "--pool-check=narrow_poly|ic.ledare.layout.signoff.narrow_poly_main|ic.ledare.layout.signoff.shortfalls:poly_currents|cells",
         "--pool-check=poly_currents|ic.ledare.layout.signoff.poly_currents_main|ic.ledare.layout.signoff.shortfalls:poly_currents|cells",
         "--pool-check=preferred_resistor_currents|ic.ledare.layout.signoff.preferred_resistor_currents_main|ic.ledare.layout.signoff.shortfalls:resistor_currents|",
@@ -1928,6 +1935,7 @@ check_arguments_test(
         # The checks that read the electromigration check's pool beside it, as
         # every block with a layout has them (unfinished_sweep_arguments_test).
         "--pool-check=high_voltage_wells|ic.ledare.layout.signoff.high_voltage_wells_main|ic.ledare.layout.signoff.shortfalls:high_voltage_wells|cells",
+        "--pool-check=hot_carriers|ic.ledare.layout.signoff.hot_carriers_main|ic.ledare.layout.signoff.shortfalls:hot_carriers|",
         "--pool-check=narrow_poly|ic.ledare.layout.signoff.narrow_poly_main|ic.ledare.layout.signoff.shortfalls:poly_currents|cells",
         "--pool-check=poly_currents|ic.ledare.layout.signoff.poly_currents_main|ic.ledare.layout.signoff.shortfalls:poly_currents|cells",
         "--pool-check=preferred_resistor_currents|ic.ledare.layout.signoff.preferred_resistor_currents_main|ic.ledare.layout.signoff.shortfalls:resistor_currents|",
@@ -1960,6 +1968,7 @@ ledare_variant(
     unchecked = {
         "electromigration": _NOTHING_TO_READ,
         "high_voltage_wells": _NOTHING_TO_READ,
+        "hot_carriers": _NOTHING_TO_READ,
         "narrow_poly": _NOTHING_TO_READ,
         "poly_currents": _NOTHING_TO_READ,
         "preferred_resistor_currents": _NOTHING_TO_READ,

@@ -1056,6 +1056,7 @@ _READING_TESTS = [
     "_drc",
     "_electromigration",
     "_high_voltage_wells",
+    "_hot_carriers",
     "_lvs",
     "_matching",
     "_narrow_poly",

@@ -2,11 +2,12 @@
 
 DRC, LVS, extraction, post-layout specs, the symmetry, matching and
 electromigration tests, the voltage, resistor current (with its
-guideline), poly (with its guideline) and high-voltage wells' checks,
-floating conductors, the report of the checks of what sign-off checks,
-the sign-off table, the tap distance, the well bias, the device sizes,
-the tap contacts, the contact coverage, the redundant cuts, the matched
-cuts, the MOS capacitors' gate area and the speed-critical fanout.
+guideline), poly (with its guideline) and high-voltage wells' checks, the
+hot carrier check, floating conductors, the report of the checks of what
+sign-off checks, the sign-off table, the tap distance, the well bias, the
+device sizes, the tap contacts, the contact coverage, the redundant cuts,
+the matched cuts, the MOS capacitors' gate area and the speed-critical
+fanout.
 
 Its sections are by topic: a change reads the one for it, and any entry
 elsewhere whose title governs it (AGENTS.md, "Before changing Ledare").
@@ -28,7 +29,8 @@ electromigration check (`_electromigration_report`), the voltage check
 (`_resistor_currents_report`) and its guideline's
 (`_preferred_resistor_currents_report`), the poly current check
 (`_poly_currents_report`) and its guideline's (`_narrow_poly_report`) and
-the high-voltage wells' (`_high_voltage_wells_report`) are each an
+the high-voltage wells' (`_high_voltage_wells_report`) and the hot
+carrier check (`_hot_carriers_report`) are each an
 action, as LVS (`_lvs_report`)
 and the spec checks are (netlists_and_simulation.md, "A spec check is a build
 action per shard, ..."), which writes its report, binary,
@@ -299,8 +301,9 @@ matching_report.proto and electromigration_report.proto; the sign-off
 report is ic/ledare/layout/signoff/report.proto's, and the voltage check's
 its voltages_report.proto, the resistor current check's
 resistor_currents_report.proto, its guideline's too, the high-voltage
-wells' high_voltage_wells_report.proto, and the poly checks'
-poly_currents_report.proto, which reading.py imports beside
+wells' high_voltage_wells_report.proto, the poly checks'
+poly_currents_report.proto, and the hot carrier check's
+hot_carriers_report.proto, which reading.py imports beside
 verification.proto. verification.proto imports them all publicly, so that
 code that reads every check's report, the tests' programs (reading.py and
 answers_reading.py) and the sweep, finds each as before,
@@ -316,9 +319,10 @@ the symmetry check's check.py, the matching check's matching.py, the
 electromigration check's its package's main.py, the voltage check's
 voltages_main.py, the resistor current check's resistor_currents_main.py,
 which its guideline's runs, the high-voltage wells'
-high_voltage_wells_main.py, and the poly current check's
-poly_currents_main.py, which narrow poly's runs, and each imports its own
-report's module; the last four share pool.py, which holds their command
+high_voltage_wells_main.py, the poly current check's
+poly_currents_main.py, which narrow poly's runs, and the hot carrier
+check's hot_carriers_main.py, and each imports its own report's module;
+the last five share pool.py, which holds their command
 line, what they measure from and the pool's binding, and no check's
 code. The voltage
 check reads the electromigration check's pool, through the pool's library
@@ -352,21 +356,24 @@ them anyway).
 **The checks that read the electromigration check's pool, that check among
 them, share one pair of rules and their tests one verdict on an opt-out,
 and those that read it beside it one program's shape; what each reads,
-measures and judges is its own.** The seven are the electromigration
+measures and judges is its own.** The eight are the electromigration
 check, the voltage check, the resistor currents', their guideline's (since
 8b-3: "The current that a PDK prefers in a resistor is a hazard of its
-own, ..."), the high-voltage wells', and the poly currents' and their
+own, ..."), the high-voltage wells', the poly currents' and their
 guideline's, narrow poly's (G2: "The current in a layout's poly is held to
-the PDK's figure per µm of a run's width ..."). Their actions and tests
-are one pair of rules, `_pool_report` and `_pool_arguments`, by the
-check's key, and `_POOL_CHECKS` (ledare.bzl) holds what differs: each
-one's program, whether it plans the pool, and what it reads beside the
-circuit, the block's spec and the pool. The six that read the pool beside
-the electromigration check each define `measure`, their function of what
-they measure from (pool.py's `Given`), which their command line, pool.py's
+the PDK's figure per µm of a run's width ..."), and the hot carrier check
+(G21: "A MOSFET at its class's least channel length that ..."), which
+plans a pool of its own beside it (`channels` in `_POOL_CHECKS`). Their
+actions and tests are one pair of rules, `_pool_report` and
+`_pool_arguments`, by the check's key, and `_POOL_CHECKS` (ledare.bzl)
+holds what differs: each one's program, whether it plans the pool, and
+what it reads beside the circuit, the block's spec and the pool. The seven
+that read the pool beside the electromigration check each define
+`measure`, their function of what they measure from (pool.py's `Given`),
+which their command line, pool.py's
 `main`, calls with what it loads from the action's files and a sweep with
 its variant's, and share pool_measuring.py's steps of measuring and
-holding.py's rule of tolerance; the seven tests share pool_reading.py's
+holding.py's rule of tolerance; the eight tests share pool_reading.py's
 verdict on an opt-out, which names the check by its key. So another check
 that reads the pool adds its key to `CHECKS` and `_POOL_CHECKS` and writes
 its report, its measuring and its `measure`, its verdict with a command of
@@ -3460,6 +3467,131 @@ and its taps tie it); a deck's answer, by Magic's approximation (it sees
 devices, not a net's voltage, and its rules have no names to answer by:
 pdks_and_tools.md).
 
+## The hot carrier check
+
+**A MOSFET at its class's least channel length that the DC states or
+the activities give a current through its channel at a |V_DS| above a
+fraction of its class's most, and an NMOS at it that conducts so each
+way, fall short of a guideline, `hot_carriers`, by Ledare's rough
+estimates of the fraction and of the current on both PDKs, which a block
+lists, declines or overrides with why.** GF180MCU's 14.1.4.1 a reads "Use
+minimum-channel FETs only when necessary", and e "Longer than minimum
+channel length should be used in circuits where NMOSFETs are used in
+bi-directional mode", with no figure of either; SkyWater states no such
+guideline (proposals/pdk_rules.md, G21 and its decision 8). Its action,
+`:<block>_<pdk>_hot_carriers_report`
+(ic/ledare/layout/signoff/hot_carriers.py; its program
+hot_carriers_main.py), with its test, `:<block>_<pdk>_hot_carriers`
+(hot_carriers_reading.py):
+- It reads each MOSFET of every level, flat, as the voltage check holds
+  them, at every condition of the electromigration check's pool: at each
+  DC state, its drain's and its source's currents and voltages from that
+  pool ("The voltage check reads the electromigration check's
+  simulations, ..."); over each activity's period, the current through
+  its channel and its terminals' voltages from a pool of the check's own,
+  `:<block>_<pdk>_hot_carriers_simulations` (channels.py, planned by its
+  program as the electromigration check's plans its own, a rule of
+  simulation.bzl's, `channel_simulations`): the same transient of the
+  metered testbench at the same conditions, with
+  `.options savecurrents_bsim4` added to its deck, by which ngspice saves
+  each BSIM4 device's currents beside what the deck saves (src/frontend/
+  inp.c, `inp_savecurrents`).
+- A device is at the least length where its length is the descriptor's
+  least of its class and polarity (`min_length_nm`); the report counts
+  the longer, which it doesn't hold.
+- Over a period, the current through the channel is the device's static
+  drain current, `@m...[id]`: of both PDKs' BSIM4 models (level 54,
+  version 4.5, ngspice's BSIM4v5), the instance's `cd`, which the load
+  sets once, to `cdrain`, the drain current of the model's static
+  equations, by its fingers and its multiple, apart from the junctions',
+  GIDL's, the substrate's and the charges' currents that it stamps
+  beside it (b4v5.c, b4v5ask.c, b4v5ld.c). It is a magnitude, which the
+  model takes with the drain and the source swapped where V_DS is
+  negative, so it is signed by V_DS. A probe of the cycling inverter on
+  both PDKs found it under 1 nA where the drain's terminal carried up to
+  240 µA, its capacitances' current alone, as a test holds. At a DC
+  state, where no charge flows and ngspice writes no device's current, it
+  is the terminals' current through the channel, what enters at the drain
+  or the source and leaves at the other, the lesser of the two
+  (`through`). It counts where it runs from the higher terminal to the
+  lower, its V_DS beyond the analysis's tolerance.
+- It conducts at 100 nA a square of its channel, its width over its
+  length, or more (`estimated_hot_carriers_current`): the current at which
+  the constant-current method reads a threshold (Ortiz-Conde et al.,
+  2002), so that a device below its threshold, whose hot carriers fall off
+  with its current, doesn't.
+- 14.1.4.1 a, `M3: V_DS`: the most |V_DS|, beyond its tolerance, at which
+  the device conducts, either way, against half of its class's most, the
+  descriptor's `drain_source` figure (`estimated_hot_carriers`), a rule of
+  thumb: the damage falls off exponentially with the channel's field at
+  the drain (the lucky-electron model), and GF180MCU qualifies a device
+  at its most.
+- 14.1.4.1 e, `M3: bidirectional`, of an NMOS alone: the lesser of the
+  most |V_DS| at which it conducts each way, against the same figure, so
+  that it falls short where it conducts at a high V_DS from its drain to
+  its source and back, as a pass gate does, which 14.1.4 names the worse:
+  "When source and drain are exchanged, as in a pass gate, the
+  degradation is more severe".
+- The report keeps each way's frontier of each device, the most |V_DS| at
+  each current through it, so that the test holds the device to a block's
+  own floor, as to its own fraction, from the report alone (`as_taken`); a
+  block's figure, as its listing, reaches the test and the sign-off table,
+  never the action.
+- A guideline on both PDKs (`GUIDELINE_CHECKS` in ic/ledare/listing.bzl),
+  so a block lists a shortfall in `guideline_declines`, `M3: V_DS` with
+  `at_most`, its ratio and two of its tolerances rounded up to a
+  hundredth, as the test's failure prints it, a trade-off that a finished
+  block accepts, rated Not OK; or declines an estimate, which leaves every
+  finding unjudged, as each rests on both, or gives its own figure, each
+  with why, where the least length is necessary, the guideline's own
+  condition.
+
+The pool of channels adds a transient of each activity at each
+condition, which no other check simulates: 990 solver actions over the
+blocks' layouts on both PDKs, 803 s of action time, on 2026-11-05, and no
+existing simulation reran, as no request of another pool changed (an
+execution log of the hot carrier reports' build). A sweep simulates them
+in process beside `em`'s pool. At these figures the logic gates'
+least-length devices conduct at 1.01 to 1.06 of their most |V_DS|, the
+comparators' at 0.68 to 1.02 and the amplifiers' biased ones at 0.45 to
+0.68, and no NMOS conducts back at more than 0.03 of it, each at a node
+kicked past a rail. Where a block's own sources give a reason for a least
+length, its entry quotes it; elsewhere it says that the least length is
+as drawn, not yet weighed (ic/blocks/hot_carriers.bzl). *Rejected:*
+- for e, the current floor alone (it made 19 NMOS of the blocks on the
+  two PDKs bidirectional, their variants aside, the logic gates' and the
+  comparators' latches', each reversing at a few tens of mV past a rail,
+  none a pass gate);
+- over a period, the terminals' currents, the lesser of the drain's and
+  the source's where one enters and the other leaves, as the check first
+  read them (an off device whose drain and source carry its capacitances'
+  currents read as conducting, and a conducting one whose source charges
+  a capacitance read as off, as two tests show);
+- `id` saved by the simulator's probes (every planner and report program
+  carries simulator.py, which an edit reruns, and a probe would name each
+  PDK's device inside its cell, `m0` or `msky130_fd_pr__nfet_01v8`, which
+  the option finds by the metered instance alone);
+- the electromigration check's activity requests saving it too (every
+  pool's activities would simulate again, on every branch that rebases
+  onto it);
+- ngspice's plain `savecurrents` (it saves `is`, `ig` and `ib` too, which
+  a BSIM4 device hasn't, so that the deck's write fails where nothing
+  fills them, as of the transient figures' tests' transistor);
+- the nominal supply's share of the most, 1/1.1 on gf180mcuD, as the
+  fraction (it would flag a switching device above the nominal supply
+  alone and pass every biased one, where a search takes the least length
+  for its area);
+- 1 pA, as the electromigration check reads "carries current" (an off
+  device's leakage at a high V_DS would conduct);
+- a time past the figure, as 14.1.4's "the fraction of time a FET
+  conducts" suggests (no figure ties a fraction of time to a lifetime, and
+  the worst time is the strictest reading, as the voltage check's);
+- a hazard for each guideline (two actions and two tests a layout, and
+  every opt-out twice, for one device's findings from one pool's
+  readings);
+- the check in the voltage check's action ("A check that reads the
+  electromigration check's simulations writes a report of its own, ...").
+
 ## Floating conductors
 
 **No conductor floats: `finish` rejects a piece of a net that reaches no
@@ -3561,8 +3693,8 @@ figure gives).
 
 **A check that reads the electromigration check's simulations writes a
 report of its own, with every item that it measured: the voltage check's,
-the resistor currents', their guideline's, the high-voltage wells' and
-the poly checks'.**
+the resistor currents', their guideline's, the high-voltage wells', the
+poly checks' and the hot carrier check's.**
 `VoltagesReport` (ic/ledare/layout/signoff/voltages_report.proto) holds
 its findings, `VoltageFinding`, of
 `SignoffFinding`'s shape for its quantities (the item as a block lists
@@ -3588,6 +3720,8 @@ that it is one (`guideline`). `PolyCurrentsReport`
 (poly_currents_report.proto) is of the same form too, both poly checks'
 report, with every net whose poly carries a DC current, each by its worst
 run, and the poly resistances at which the check meshed it.
+`HotCarriersReport` (hot_carriers_report.proto) is of the form too, with
+every MOSFET at its class's least length, and how many are longer.
 *Rejected:* its findings in `SignoffReport` (an
 edit of that report by a step that builds another check, 5a's or 8's, would rerun
 every voltage action, and what the voltage test reads beside its
@@ -3714,7 +3848,8 @@ layout and a spec, its `unchecked` and, on each process, its
 marks a block unfinished) and from every report that its checks' actions
 wrote: DRC's, with the KLayout report among its files, LVS's, the sign-off
 checks', the matching, symmetry and electromigration checks', the voltage,
-resistor current, high-voltage wells' and poly checks', and the spec's
+resistor current, high-voltage wells', poly and hot carrier checks', and
+the spec's
 before and after layout. The program loads each process's whole catalogue
 (`signoff.load`), for the source of the figures that a check holds where
 its report doesn't carry it (the electromigration limits'), and which
@@ -3835,11 +3970,12 @@ say whose reason it is: the first hazard so answered needs a mark of
 whose reason it is (framework_feedback.md, "A report's `unchecked`
 doesn't say whose reason it is"). The sign-off files' convention doesn't
 say so, as an edit of either file, a comment too, reruns every layout's
-sign-off, matching, resistor current, high-voltage wells' and poly report
-actions on its PDK. What is the chip's (proposals/done/signoff.md, "What
-is the chip's") has no line: the table's introduction names it, "pads,
-ESD, I/O latch-up, the seal ring, fill and density, and die corners, which
-no block's check settles". A device that the block chose, as the voltage
+sign-off, matching, resistor current, high-voltage wells', poly and hot
+carrier report actions on its PDK. What is the chip's
+(proposals/done/signoff.md, "What is the chip's") has no line: the table's
+introduction names it, "pads, ESD, I/O latch-up, the seal ring, fill and
+density, and die corners, which no block's check settles". A device that
+the block chose, as the voltage
 divider's poly resistor, for which GF180MCU gives no voltage, or the
 cdac's capacitors,
 isn't an opt-out: the block has it for what it does, and the PDK or

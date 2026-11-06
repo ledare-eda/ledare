@@ -103,6 +103,12 @@ message Signoff {
   // random defects cost yield (GF180MCU's 5.3 item 5: "avoid using large
   // gate oxide areas as decoupling capacitors").
   MosCapacitorArea mos_capacitor_area = 25;
+  // A MOSFET at its class's least channel length that conducts at a high
+  // V_DS, and an NMOS at it that does so each way, whose hot carriers age
+  // it (GF180MCU's 14.1.4.1 a: "Use minimum-channel FETs only when
+  // necessary", and e: "Longer than minimum channel length should be used
+  // in circuits where NMOSFETs are used in bi-directional mode").
+  HotCarriers hot_carriers = 26;
   // The gates that a net which the block states speed-critical drives
   // (GF180MCU's 14.1.4.1 c: "In the event of high fanout (>10),
   // speed-critical circuits should preferably be partitioned").
@@ -472,6 +478,44 @@ message MosCapacitorArea {
 message MosCapacitorAreaLimit {
   // Above 0: 10000.
   double at_most_um2 = 1;
+}
+
+// What the hot carrier check holds a block's MOSFETs at their classes'
+// least lengths to, at the DC states and over the activities' periods,
+// from the electromigration check's pool and its own
+// (ic/ledare/layout/signoff/hot_carriers.py). Only that check and the
+// tests read it, in the PDK's sign-off file or an estimate.
+message HotCarriers {
+  oneof answer {
+    HotCarrierFigures limits = 1;
+    DeckRules deck = 2;
+    Unchecked unchecked = 3;
+  }
+  // As `TapDistance`'s: GF180MCU's 14.1.4.1 a and e are guidelines.
+  bool guideline = 4;
+  // Where `limits` come from; required with them.
+  string source = 5;
+}
+
+message HotCarrierFigures {
+  // The fraction of its class's most |V_DS| (`TerminalVoltages.
+  // drain_source` in pdk.proto) above which a device at the least length
+  // that conducts is at a high V_DS, or why the source gives none.
+  HotCarrierFigure drain = 1;
+  // The current through a channel, for each square of it, its width over
+  // its length, at or above which it conducts, or why the source gives
+  // none.
+  HotCarrierFigure current = 2;
+}
+
+message HotCarrierFigure {
+  oneof figure {
+    // `drain`'s: above 0 and at most 1.
+    double fraction = 1;
+    // `current`'s, in nA, above 0.
+    double na_per_square = 2;
+    Unchecked unchecked = 3;
+  }
 }
 
 // How many devices' gates a net that a block states speed-critical may

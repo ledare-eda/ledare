@@ -1,6 +1,7 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ic/blocks:hot_carriers.bzl", "with_least_lengths")
 load("//ic/blocks:voltages.bzl", "LOGIC_TRANSIENT_FIGURES", "excursions")
 load("//ic/blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
 load("//ic/ledare:ledare.bzl", "ledare_block", "ledare_variant")
@@ -198,10 +199,32 @@ _BUFFER_EXCURSIONS = {
 # tap on each side. gf180mcuD's 15 um holds it at 7.98 um without
 # (decisions/blocks.md, "The inverter draws a well tap between its rows
 # where its parameters ask, ...").
+# The MOSFETs at their classes' least lengths that the hot carrier check
+# finds conducting at a V_DS above Ledare's rough figure, a guideline's, by
+# PDK, each item as the hot carrier test's failure prints it, with its
+# `at_most`, two of its tolerances above its ratio, rounded up to a
+# hundredth, of which ic/blocks/hot_carriers.bzl makes an entry each of
+# `guideline_declines`, Not OK: with the reason that the block's own
+# sources give for its least length, where they give one, or as the least
+# length as drawn, not yet weighed (proposals/pdk_rules.md, G21).
+_INVERTER_X3_HOT_CARRIERS = {
+    "gf180mcuD": {
+        "MN: V_DS": 2.04,
+        "MP: V_DS": 2.03,
+    },
+    "sky130A": {
+        "MN: V_DS": 2.05,
+        "MP: V_DS": 2.04,
+    },
+}
+
 ledare_variant(
     name = "inverter_x3",
     block = "//ic/blocks/inverter",
-    guideline_declines = _SINGLE_CUT_DECLINES["inverter_x3"],
+    guideline_declines = with_least_lengths(
+        _SINGLE_CUT_DECLINES["inverter_x3"],
+        _INVERTER_X3_HOT_CARRIERS,
+    ),
     parameters = {
         "gf180mcuD": {
             "wn": {"um": 3.0},
@@ -236,6 +259,23 @@ ledare_variant(
     transient_figures = LOGIC_TRANSIENT_FIGURES,
 )
 
+# The same of the buffer, its stages' devices among them, flat, as its
+# states are its own.
+_BUFFER_HOT_CARRIERS = {
+    "gf180mcuD": {
+        "X1:MN: V_DS": 2.07,
+        "X1:MP: V_DS": 2.05,
+        "X2:MN: V_DS": 2.03,
+        "X2:MP: V_DS": 2.03,
+    },
+    "sky130A": {
+        "X1:MN: V_DS": 2.12,
+        "X1:MP: V_DS": 2.07,
+        "X2:MN: V_DS": 2.04,
+        "X2:MP: V_DS": 2.03,
+    },
+}
+
 ledare_block(
     name = "buffer",
     srcs = [
@@ -262,7 +302,10 @@ ledare_block(
         "second": ":inverter_x3",
     },
     generator = "buffer:buffer",
-    guideline_declines = _SINGLE_CUT_DECLINES["buffer"],
+    guideline_declines = with_least_lengths(
+        _SINGLE_CUT_DECLINES["buffer"],
+        _BUFFER_HOT_CARRIERS,
+    ),
     known_violations = {
         pdk: {"voltages": voltages}
         for pdk, voltages in excursions(_BUFFER_EXCURSIONS, "gates").items()

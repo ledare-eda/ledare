@@ -70,8 +70,8 @@ which the table's first line names. The file of arguments, which
                                    resistor_currents,
                                    preferred_resistor_currents,
                                    high_voltage_wells, poly_currents,
-                                   narrow_poly, spec (a line a shard) and
-                                   postlayout
+                                   narrow_poly, hot_carriers, spec (a line
+                                   a shard) and postlayout
     --known=<check>|<item>|<at_most>|<why> ...
                                    its `known_violations` on the process
     --guideline-decline=<ID>|<output=count,...>|<why> ...
@@ -109,6 +109,8 @@ from ic.ledare.layout.signoff import (
     catalogue,
     high_voltage_wells_reading,
     high_voltage_wells_report_pb2,
+    hot_carriers_reading,
+    hot_carriers_report_pb2,
     poly_currents_reading,
     poly_currents_report_pb2,
     pool_reading,
@@ -124,6 +126,7 @@ from ic.ledare.pdk import (
     estimated_figure_pb2,
     estimates,
     estimates_pb2,
+    hot_carriers_estimates_listing,
     matching_estimates_listing,
     narrow_poly_estimates_listing,
     pdk_pb2,
@@ -344,6 +347,7 @@ class Reports:
     )
     poly_currents: poly_currents_report_pb2.PolyCurrentsReport | None = None
     narrow_poly: poly_currents_report_pb2.PolyCurrentsReport | None = None
+    hot_carriers: hot_carriers_report_pb2.HotCarriersReport | None = None
     spec: list[spec_report_pb2.SpecReport] = field(default_factory=list)
     postlayout: list[spec_report_pb2.SpecReport] = field(default_factory=list)
 
@@ -1992,6 +1996,99 @@ def poly_currents_line(
     return Line(name, by, _join(parts), status, _rests_on(held, taken, status, short))
 
 
+def hot_carriers_line(
+    report: hot_carriers_report_pb2.HotCarriersReport,
+    block: str,
+    listed: Listed,
+) -> Line:
+    """The hot carrier check, a guideline: each MOSFET at its class's least
+    length that conducts at a |V_DS| above a fraction of its class's most,
+    and each NMOS at it that does so each way, at the DC states and over
+    the activities, against Ledare's estimates of the figures, which the
+    report names, so that what checked the block is the estimates, and the
+    block's decline or its own figure is as its test takes it
+    (`hot_carriers_reading.as_taken`): declined, the line is Unchecked."""
+    check = hot_carriers_reading.CHECK
+    name = _title(check)
+    taken = _taken(listed, hot_carriers_estimates_listing.ESTIMATES, report.pdk)
+    estimated = list(report.estimated)
+    current = hot_carriers_reading.CURRENT_FIELD
+    # Each estimate's own figure, in the unit in which a block gives its
+    # own, before the test holds the findings to the block's.
+    own = {
+        e.estimate: (
+            (report.na_per_square, "nA a square")
+            if e.field == current
+            else (report.fraction, "of the most V_DS")
+        )
+        for e in estimated
+    }
+    problems = hot_carriers_reading.judge(
+        report,
+        block,
+        listed.why_unchecked(check),
+        pool_reading.known(listed.known_of(check), check),
+        taken,
+    )
+    by = ""
+    given: list[str] = []
+    if report.source and not report.unchecked and not report.error:
+        by = _qualified(report.source, report.guideline)
+        if estimated:
+            words = []
+            for found in estimated:
+                said = _estimate(found)
+                if found.estimate in taken.overridden and found.held:
+                    said = f"the block's own figure, in place of {said}"
+                    figure, unit = own[found.estimate]
+                    given.append(_given(found, taken, {"": figure}, unit))
+                words.append(said)
+            by = "; ".join(words)
+            by = by[0].upper() + by[1:]
+        if report.conditions:
+            by += (
+                ": each MOSFET at its class's least length, at "
+                f"{_hooks(report.states, report.activities)}, at {report.conditions}"
+            )
+    held = [
+        ("the current" if found.field == current else "the fraction", found)
+        for found in estimated
+    ]
+    measured = [f for f in hot_carriers_reading.findings(report) if not f.unchecked]
+    # Every estimate holds every finding, so each rests on what falls
+    # short.
+    short = {e.estimate for e in estimated} if any(f.over for f in measured) else set()
+    if problems:
+        return Line(
+            name, by, _fails(problems), NOT_OK, _rests_on(held, taken, NOT_OK, short)
+        )
+    if report.unchecked:
+        return _opted_out(name, check, listed, report.unchecked)
+    declined = [e for e in estimated if e.estimate in taken.declined]
+    if declined:
+        return Line(name, by, _declined(declined[0], taken), UNCHECKED)
+    parts = []
+    worst = _worst((f.item, f.ratio, f.over) for f in measured)
+    if worst:
+        parts.append(
+            _at_worst(
+                worst,
+                f"its figure, {hot_carriers_reading.applied(report)[0]:g} of its "
+                "class's most V_DS",
+            )
+        )
+    elif report.mosfets:
+        parts.append(f"No MOSFET at its class's least length: {report.longer} longer")
+    else:
+        parts.append("No MOSFET")
+    parts += _listing(check, listed)
+    parts += given
+    # Rated on what the figures hold; where no MOSFET is at its least
+    # length, OK, as nothing is at risk.
+    status = NOT_OK if any(f.over for f in measured) else OK
+    return Line(name, by, _join(parts), status, _rests_on(held, taken, status, short))
+
+
 def high_voltage_wells_line(
     report: high_voltage_wells_report_pb2.HighVoltageWellsReport,
     block: str,
@@ -2307,12 +2404,16 @@ def lines(
             listed,
             poly_currents_reading.NARROW,
         ),
+        "hot_carriers": lambda: hot_carriers_line(
+            need(reports.hot_carriers, "hot_carriers"), block, listed
+        ),
     }
     purposes = {
         "well_bias": "reliability",
         "tap_contacts": "reliability",
         "preferred_resistor_currents": "reliability and electrical performance",
         "narrow_poly": "electrical performance",
+        "hot_carriers": "reliability",
         "redundant_cuts": "manufacturing yield and reliability",
         "matched_cuts": "matching variation and electrical performance",
         "mos_capacitor_area": "manufacturing yield",
@@ -2792,6 +2893,9 @@ def read(process: Process) -> Reports:
         narrow_poly=_binary(
             poly_currents_report_pb2.PolyCurrentsReport, paths.get("narrow_poly")
         ),
+        hot_carriers=_binary(
+            hot_carriers_report_pb2.HotCarriersReport, paths.get("hot_carriers")
+        ),
         high_voltage_wells=_binary(
             high_voltage_wells_report_pb2.HighVoltageWellsReport,
             paths.get("high_voltage_wells"),
@@ -2805,6 +2909,7 @@ def read(process: Process) -> Reports:
 # the block's processes: what the checks' readers read, together.
 _ESTIMATED = {
     **electromigration_estimates_listing.ESTIMATES,
+    **hot_carriers_estimates_listing.ESTIMATES,
     **matching_estimates_listing.ESTIMATES,
     **narrow_poly_estimates_listing.ESTIMATES,
     **poly_currents_estimates_listing.ESTIMATES,

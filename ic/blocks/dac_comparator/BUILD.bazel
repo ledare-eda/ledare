@@ -380,6 +380,7 @@ ledare_block(
     unchecked = {
         "electromigration": "no spec yet, so nothing declares its DC states or its activity: a comparator and the capacitor arrays that it switches",
         "high_voltage_wells": "no spec yet, so nothing declares its DC states, at which its wells' nets would be read",
+        "hot_carriers": "no spec yet, so nothing declares its DC states or its activity, at which its MOSFETs' currents and voltages would be read",
         "narrow_poly": "no spec yet, so nothing declares its DC states, at which its poly's currents would be read",
         "poly_currents": "no spec yet, so nothing declares its DC states, at which its poly's currents would be read",
         "preferred_resistor_currents": "no spec yet, so nothing declares its DC states or its activity, and it has no resistors",

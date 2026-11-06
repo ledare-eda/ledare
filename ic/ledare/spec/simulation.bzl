@@ -358,6 +358,19 @@ symmetry_simulations = rule(
 _ELECTROMIGRATION_SCHEDULE = simulation_schedule(stages = 2)
 
 def _electromigration_simulations_impl(ctx):
+    return _layout_pool(ctx, _ELECTROMIGRATION_SCHEDULE)
+
+def _layout_pool(ctx, schedule):
+    """A pool that a check of a layout plans, from its circuit.
+
+    Args:
+      ctx: The rule's context: `block`, `layout` and the planner, `runner`,
+        whose `plan` command plans the pool.
+      schedule: A `simulation_schedule(...)` struct.
+
+    Returns:
+      The pool's providers.
+    """
     info = ctx.attr.block[LedareBlockInfo]
     layout = ctx.attr.layout[LedareLayoutInfo]
     pdk = layout_process(ctx.label, info, layout)
@@ -380,7 +393,7 @@ def _electromigration_simulations_impl(ctx):
         parameters_file = info.parameters_files[pdk],
         requirements_file = info.requirements_files[pdk] if info.spec else None,
         files = [("--circuit", layout.circuit)],
-        schedule = _ELECTROMIGRATION_SCHEDULE,
+        schedule = schedule,
     )
 
 # The simulations of the electromigration test of `block`'s `layout`: the
@@ -409,6 +422,32 @@ electromigration_simulations = rule(
         # ic/ledare/layout/electromigration/main.py as a binary that imports
         # the block's code and its PDK, which the macro makes beside the
         # test, as `symmetry_simulations`'s.
+        "runner": attr.label(executable = True, cfg = "exec", mandatory = True),
+    }),
+)
+
+# The hot carrier check's stage: over an activity's period, its transient
+# alone (`_ActivityChannels` in ic/ledare/layout/signoff/channels.py).
+_CHANNEL_SCHEDULE = simulation_schedule(stages = 1)
+
+def _channel_simulations_impl(ctx):
+    return _layout_pool(ctx, _CHANNEL_SCHEDULE)
+
+# The simulations of the hot carrier test of `block`'s `layout`: each
+# MOSFET's channel current over each activity's period, at every condition
+# of the electromigration check's pool, a transient that saves every
+# device's currents too, so that no request of that pool changes, planned
+# by `runner` as `electromigration_simulations` plans its own.
+channel_simulations = rule(
+    implementation = _channel_simulations_impl,
+    attrs = dict(_ATTRS, **{
+        # The block's `name`, as `electromigration_simulations`'.
+        "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
+        # The block's `name_<pdk>_layout`.
+        "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
+        # The planner: the hot carrier test's own program,
+        # ic/ledare/layout/signoff/hot_carriers_main.py as a binary that
+        # imports the block's code and its PDK.
         "runner": attr.label(executable = True, cfg = "exec", mandatory = True),
     }),
 )

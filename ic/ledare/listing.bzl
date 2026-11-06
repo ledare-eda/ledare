@@ -286,6 +286,24 @@ def _device_item(item):
     """
     return _device_problem(item)
 
+# The hot carrier check's findings of a device, as its items name them
+# after it: GF180MCU's 14.1.4.1 a's and e's.
+_HOT_CARRIER_FINDINGS = ("V_DS", "bidirectional")
+
+def _hot_carrier_item(item):
+    """What is wrong with `item` as the hot carrier check's shortfall, or None.
+
+    An item is a device, as `_device_problem` names it, and a finding of
+    it, "M3: V_DS", "X1:M3: bidirectional".
+    """
+    device, separator, finding = item.rpartition(": ")
+    if not separator or finding not in _HOT_CARRIER_FINDINGS:
+        return "isn't a device and a finding, as the check names them, \"M3: V_DS\"; the findings are %s" % ", ".join(_HOT_CARRIER_FINDINGS)
+    problem = _device_problem(device)
+    if problem:
+        return "names %s, which %s" % (device, problem)
+    return None
+
 def _device_and_cut(item):
     """What is wrong with `item` as a matched device's cut layer, or None.
 
@@ -452,6 +470,23 @@ CHECKS = {
     "high_voltage_wells": struct(
         figure = False,
         item = _net,
+        layout = True,
+        opt_out = True,
+        deck = False,
+        spec = False,
+        unfinished = False,
+    ),
+    # A MOSFET at its class's least length that conducts at a high V_DS,
+    # and an NMOS at it whose current reverses (GF180MCU's 14.1.4.1 a and
+    # e), at the DC states and over the activities that the
+    # electromigration check's pool simulates (ic/ledare/layout/signoff/
+    # hot_carriers.py): a hazard of the catalogue that Ledare's check
+    # answers by its estimates, an item a device and a finding, "M3: V_DS",
+    # by the worst ratio, which a target opts out of as of `voltages`. A
+    # guideline, so a listed shortfall is a trade-off.
+    "hot_carriers": struct(
+        figure = True,
+        item = _hot_carrier_item,
         layout = True,
         opt_out = True,
         deck = False,
@@ -697,8 +732,8 @@ CHECKS = {
 # estimate files are the authority; the PDK conformance test checks this
 # small BUILD-time map against their flags. Matching has both kinds of item.
 GUIDELINE_CHECKS = {
-    "gf180mcuD": ["well_bias", "tap_contacts", "contact_coverage", "redundant_cuts", "matched_cuts", "mos_capacitor_area", "speed_critical_fanout"],
-    "sky130A": ["well_bias", "tap_contacts", "preferred_resistor_currents", "contact_coverage", "redundant_cuts", "mos_capacitor_area", "speed_critical_fanout"],
+    "gf180mcuD": ["well_bias", "tap_contacts", "contact_coverage", "redundant_cuts", "matched_cuts", "mos_capacitor_area", "speed_critical_fanout", "hot_carriers"],
+    "sky130A": ["well_bias", "tap_contacts", "preferred_resistor_currents", "contact_coverage", "redundant_cuts", "mos_capacitor_area", "speed_critical_fanout", "hot_carriers"],
 }
 
 # The matching rules whose basis is a guideline of the PDK's own, beside
@@ -881,6 +916,29 @@ ESTIMATES = {
         unit = "V",
         plans = False,
     ),
+    # The fraction of a class's most |V_DS| above which a MOSFET at its
+    # least length that conducts is at a high V_DS, which GF180MCU's
+    # 14.1.4.1 a names no figure of, and SKY130's, which states no such
+    # guideline, the same, by GF180MCU's rule, whose source and mark of a
+    # guideline it gives with the figure (proposals/pdk_rules.md, G21).
+    "estimated_hot_carriers": struct(
+        pdks = ["gf180mcuD", "sky130A"],
+        fills = "signoff",
+        answers = "hot_carriers",
+        figures = [],
+        unit = "of the most V_DS",
+        plans = False,
+    ),
+    # The current through a channel at or above which it conducts, the
+    # constant-current threshold's 100 nA a square, on both PDKs.
+    "estimated_hot_carriers_current": struct(
+        pdks = ["gf180mcuD", "sky130A"],
+        fills = "signoff",
+        answers = "hot_carriers",
+        figures = [],
+        unit = "nA a square",
+        plans = False,
+    ),
     # SKY130's licon, which its source doesn't limit: GF180MCU's COMP
     # contact, per contact, at its coolest column at or above each of
     # sky130A's, 0.28 mA at 90 °C and 0.18 mA at 125 °C
@@ -1005,11 +1063,12 @@ ESTIMATES = {
 # catalogue (`Signoff`) whose answers it reads, of which an estimate that
 # answers one reaches it, and its test and the sign-off table: the sign-off
 # checks' action (ic/ledare/layout/signoff/main.py), the voltage check's,
-# the matching check's, the poly checks' and the electromigration
-# check's, which holds a layout's wires and cuts to the electromigration
+# the matching check's, the poly checks', the hot carrier check's and the
+# electromigration check's, which holds a layout's wires and cuts to the electromigration
 # limits, those that the pool's planning reads among them (`plans`).
 ESTIMATE_READERS = {
     "electromigration": ["electromigration"],
+    "hot_carriers": ["hot_carriers"],
     "matching": ["matching"],
     "narrow_poly": ["narrow_poly"],
     "poly_currents": ["poly_currents"],

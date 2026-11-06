@@ -1,6 +1,7 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ic/blocks:hot_carriers.bzl", "with_least_lengths")
 load("//ic/blocks:voltages.bzl", "LOGIC_TRANSIENT_FIGURES", "excursions")
 load("//ic/ledare:layout_check_test.bzl", "check_arguments_test")
 load("//ic/ledare:ledare.bzl", "ledare_block", "picture_explain")
@@ -59,6 +60,25 @@ _EXCURSIONS = {
     },
 }
 
+# The MOSFETs at their classes' least lengths that the hot carrier check
+# finds conducting at a V_DS above Ledare's rough figure, a guideline's, by
+# PDK, each item as the hot carrier test's failure prints it, with its
+# `at_most`, two of its tolerances above its ratio, rounded up to a
+# hundredth, of which ic/blocks/hot_carriers.bzl makes an entry each of
+# `guideline_declines`, Not OK: with the reason that the block's own
+# sources give for its least length, where they give one, or as the least
+# length as drawn, not yet weighed (proposals/pdk_rules.md, G21).
+_HOT_CARRIERS = {
+    "gf180mcuD": {
+        "MN: V_DS": 2.07,
+        "MP: V_DS": 2.05,
+    },
+    "sky130A": {
+        "MN: V_DS": 2.12,
+        "MP: V_DS": 2.07,
+    },
+}
+
 ledare_block(
     name = "inverter",
     srcs = [
@@ -67,9 +87,12 @@ ledare_block(
         "inverter_spec.py",
     ],
     generator = "inverter:inverter",
-    guideline_declines = {"gf180mcuD": {
-        "redundant_cuts": _REDUNDANT_CUT_DECLINES["gf180mcuD"],
-    }},
+    guideline_declines = with_least_lengths(
+        {"gf180mcuD": {
+            "redundant_cuts": _REDUNDANT_CUT_DECLINES["gf180mcuD"],
+        }},
+        _HOT_CARRIERS,
+    ),
     known_violations = {
         pdk: {"voltages": voltages}
         for pdk, voltages in excursions(_EXCURSIONS, "gates").items()

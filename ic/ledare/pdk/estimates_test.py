@@ -30,6 +30,7 @@ from ic.ledare.pdk import (
     estimate_part_pb2,
     estimates,
     estimates_pb2,
+    hot_carriers_estimates_listing,
     matching_estimates_listing,
     mismatch_estimates,
     narrow_poly_estimates_listing,
@@ -59,6 +60,7 @@ _UNITS = {"mismatch": "% um"}
 # ic/ledare/listing.bzl, and the listing that each carries.
 _READERS = {
     "electromigration": electromigration_estimates_listing.ESTIMATES,
+    "hot_carriers": hot_carriers_estimates_listing.ESTIMATES,
     "matching": matching_estimates_listing.ESTIMATES,
     "narrow_poly": narrow_poly_estimates_listing.ESTIMATES,
     "poly_currents": poly_currents_estimates_listing.ESTIMATES,

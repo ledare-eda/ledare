@@ -1,6 +1,6 @@
 """What reaches a block's pool's actions of what it takes of Ledare's
 estimates that the pool's planning reads: its planning's and each of the
-five checks' report actions' arguments, which analysis tests read."""
+checks' report actions' arguments, which analysis tests read."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//ic/ledare:ledare.bzl", "rules_for_tests")
@@ -40,6 +40,7 @@ pool_actions_test = analysistest.make(
 _CHECKS = {
     "electromigration": ("electromigration_plan_tool", "LedareElectromigrationReport"),
     "high_voltage_wells": ("high_voltage_wells_tool", "LedareHighVoltageWellsReport"),
+    "hot_carriers": ("hot_carriers_tool", "LedareHotCarriersReport"),
     "narrow_poly": ("narrow_poly_tool", "LedareNarrowPolyReport"),
     "poly_currents": ("poly_currents_tool", "LedarePolyCurrentsReport"),
     "preferred_resistor_currents": ("preferred_resistor_currents_tool", "LedarePreferredResistorCurrentsReport"),

@@ -15,7 +15,7 @@ fails on one that names none. Sorting the unchecked rows raised them from
 | PDK | Waiting entries here | Named steps: entries |
 |---|---:|---|
 | sky130A | 29 | G4 1; G15 1; G22 1; G27 24 |
-| gf180mcuD | 78 | G3 7; G4 5; G6 11; G7 2; G9 4; G10 2; G11 1; G13 18; G15 5; G21 9; G26 2; G28 6; G29 3 |
+| gf180mcuD | 72 | G3 7; G4 5; G6 11; G7 2; G9 4; G10 2; G11 1; G13 18; G15 5; G21 3; G26 2; G28 6; G29 3 |
 
 Three sky130A and eleven gf180mcuD outcomes still say "Not yet" without
 naming a model-building step; estimates.md's decision 10 calls for a
@@ -1060,11 +1060,11 @@ comment above `left_out` lists too until step 1 makes it a pointer here
 | 14.1.1 | A design range of −40 to 125 °C; below 0 °C, hot carriers per R-QR-MI-008 | Has: the use's lifetime (`ledare.Lifetime`) and the spec's conditions | Has: sizes | Has: the electromigration check fails a use hotter than its columns. Below 0 °C: No, R-QR-MI-008 isn't published (`aging`) | Has: simulation at the conditions' temperatures. Hot carriers: No, the models don't age |
 | 14.1.2 | "Power supply voltage must satisfy both the hot carrier constraints on the drain voltage as well as the gate-oxide integrity constraints on the gate voltage", within 10 % over nominal (Vddmax), 3.3 V for LV and 5 V or 6 V for HV devices; "Similarly high voltage case drain and gate voltages shall not exceed more that 10%" | Has: the use's supplies (`ledare.Lifetime`) | Has: sizes and bias | Has: `voltages`, the use's highest supply against each class | Has: the DC states and activities that `voltages` reads |
 | 14.1.4.1, opening | "Power supply voltage must be controlled to within 10% over Vdd (Vddmax)", and "In case of multiple power supplies on same chip, special attention must be paid to FETs connected to higher power supply so that voltage across them does not exceed Vddmax for any significant amount of time" | Has: the use's supplies (`ledare.Lifetime`) | Has: sizes and bias | Has: `voltages`, every time point of the activities against each class's DC maximum (decision 7), the strictest reading of "any significant amount of time", or, where a block gives its own figure for a class's transients, a peak and a time past the maximum in a period that the check measures, with its reason | Has: the DC states and activities that `voltages` reads |
-| 14.1.4.1 a | "Use minimum-channel FETs only when necessary" | All; a block declines or overrides G21's figure, with why, where the least length is necessary | Has: L is a parameter | G21: a rough figure of Ledare's on the guideline's own form, a device at the least length that the activities give both a drain current and a \|V_DS\| above a fraction of its class's maximum ([Decisions](#decisions), 8), where estimates.md found nothing to base a lifetime on | No: aging, as the legend's |
+| 14.1.4.1 a | "Use minimum-channel FETs only when necessary" | All; a block declines or overrides Ledare's estimates, with why, where the least length is necessary | Has: L is a parameter | Has: `hot_carriers`, a device at its class's least length that the DC states or the activities give a current through its channel, 100 nA a square or more, at a \|V_DS\| above half of its class's most, each Ledare's rough estimate (G21; [Decisions](#decisions), 8), where estimates.md found nothing to base a lifetime on | No: aging, as the legend's |
 | 14.1.4.1 b | Longer than minimum channel FETs "For applications where stability of linear region drive current or Tran conductance of an NMOSFET is critical and the very same NMOSFET is subjected to high drain-to-source voltage" | G21: the block's statement of the devices whose linear-region drive current or transconductance is critical, the guideline's own condition | Has: as a | G21: as a, of the devices that the block states | No: as a |
 | 14.1.4.1 c | Review circuits with high capacitive load, fan out, slow input ramp and high duty cycles "for voltages over Vddmax"; "In the event of high fanout (>10), speed-critical circuits should preferably be partitioned" | Has: `SpeedCritical`, the block's statement of its speed-critical nets, the guideline's own condition (intents.md, "Speed-critical nets"; G12) | Has: sizes and topology | Has: `voltages` holds every time of the activities to the DC maximum (decision 7), or to a block's own figure for a class's transients, with its reason. Fanout above 10: `speed_critical_fanout`, each net that a block states speed-critical against 14.1.4.1 c's 10, its fanout the devices whose gates it drives, each device once, however many its fingers or its multiplier, its placed blocks' through their ports (G12) | No: as a |
 | 14.1.4.1 d | "Minimize switching time and current in the circuits" | Has: the spec's power limits | Has: sizes | Has in part: the spec's power and energy limits, where a block's spec states them | Has: the spec's energy and power measurements |
-| 14.1.4.1 e | "Longer than minimum channel length should be used in circuits where NMOSFETs are used in bi-directional mode" | All: every NMOS in bi-directional mode, which the activities' currents show | Has: as a | G21: an NMOS at the least length whose drain current reverses | No: as a |
+| 14.1.4.1 e | "Longer than minimum channel length should be used in circuits where NMOSFETs are used in bi-directional mode" | All: every NMOS in bi-directional mode, which the DC states' and the activities' currents show | Has: as a | Has: `hot_carriers`, an NMOS at its class's least length that conducts each way, from its drain to its source and back, at a \|V_DS\| above half of its class's most, Ledare's rough estimates (G21), so that a node kicked past a rail, which reverses a current at a few tens of mV, doesn't make it bidirectional | No: as a |
 | 14.1.4.2, DC | The gate-node voltage at most 3.63 V, 6.5 or 6 V for thick gates | All | Has: sizes and bias | Has: `voltages`, \|V_GS\|, \|V_GD\| and \|V_GB\| | Has: the DC states and activities |
 | 14.1.4.2, duty cycle | Excursions above the DC maximum allowed at a duty cycle that "will depend upon TDDB lifetime" | All | Has: as DC | No: held at the DC maximum instead, the strictest reading, which an estimate of the duty cycle would loosen (estimates.md, "An estimate loosens no figure that Ledare holds"); a block may hold a class's transients to its own figure, a peak and a duty cycle that `voltages` measures, with its reason, the block's judgment, not the duty cycle that TDDB lifetime sets | No: aging, as the legend's |
 | 14.2 | Electromigration: Tables 14.3 and 14.4, at 85, 110 and 125 °C | All | Has: `width` and via arrays | Has: `electromigration`, the descriptor's columns | Has: the pool's currents |
@@ -1275,7 +1275,7 @@ MP.10's check, counted as Has:
 |---|---|---|---|---|
 | Intent | 64 | 35 | 0 | 6 |
 | Technique | | 88 | 1 | 16 |
-| Check | | 72 | 1 | 32 |
+| Check | | 74 | 1 | 30 |
 | Outcome | | 48 | 46 | 11 |
 
 Of the intents, 64 are All: no block states anything, and 35 rest on a
@@ -1292,7 +1292,8 @@ neither. 14.1.4.1 a, b and e, longer channels than the least where hot
 carriers would age a device, were the rows that a search could exploit
 with nothing in Ledare to catch it, by taking the least channel
 wherever it buys speed or area; G21 gives them rough figures of
-Ledare's ([Decisions](#decisions), 8).
+Ledare's ([Decisions](#decisions), 8), and holds a and e by them
+(`hot_carriers`), b waiting for the block's statement.
 
 The outcome's 12 "not yet" each wait for a reader that Ledare lacks, a
 proposal of its own as estimates.md's decision 10 decides of them: five,
@@ -1333,7 +1334,7 @@ its report and sign-off line call the figure Ledare's
 | G18 | MIM_L_MK on a MIM's length, for a foundry's LVS: built (!413), on every top plate, 0.1 µm deep along its edge at the start of its length, across its width, as the PDK's MIM generators draw it; the package's own deck checks that each top plate has a whole edge on the marker, and a test that the PDK's KLayout LVS deck extracts the MIM as drawn with it and none without it (decisions/layout_library.md, "A MIM capacitor's top plate carries the PDK's length marker, ...") | Technique built | MIMTM.12; 4.4's truth table, the MIM's row |
 | G19 | As [Decisions](#decisions), 8 decided of hot carriers: a check of a block's MOSFETs wired as capacitors, each with its drain and source on one net and its gate on another, their gate area together, the block's and its placed blocks', against Ledare's rough estimate on both PDKs, 10000 µm², from a gate oxide's defect density of 0.1 a cm² (Bearda's thesis, 2001) at a yield loss of 1e-5, Ledare's (`mos_capacitor_area`). The total, as devices in parallel cost the same yield; neither PDK bounds it: GF180MCU's MOS capacitors have a least size alone, DF.1c's 1 µm, its maximum COMP width (DF.2b) exempts capacitors that MOS_CAP_MK marks, which Ledare doesn't draw, and bounds a width alone, MIMTM.8b's single MIM and the MOSFETs' model bins (G27) bound one device, the antenna rules bound ratios that a larger gate eases, and 14.1.4.2 names TDDB lifetime without data that would scale it with area | Check built | 5.3 item 5 |
 | G20 | gf180mcuD's contact coverage, an estimate of Ledare's in estimates.md's form, on the loading of a check's estimates that its step 3 built (!337): the widest stretch of a source or drain along its gate that no contact reaches, at a figure from CO.2a's contact space, DMF.4's own form, measured first against the rows ([Decisions](#decisions), 7). Built at 0.305 µm, what a centred column at CO.2a's space leaves past its end, CO.4's 0.07 µm and half of CO.1's and CO.2a's 0.47 µm: every source and drain of the 29 gf180mcuD layouts within 0.29 µm. DFM.10 in part: comparing where matched devices' contacts stand is G9's | Check built | DMF.4; DFM.10 |
-| G21 | As [Decisions](#decisions), 8 decided: rough figures of Ledare's for 14.1.4.1's guidelines on hot carriers, held by the voltage check from its pool: a device at the least channel length that the activities give both a drain current and a \|V_DS\| above a fraction of its class's maximum (a); the same of the devices that a block states (b); and an NMOS at the least length whose drain current reverses (e) | Intent, check | 14.1.4.1 a, b and e |
+| G21 | As [Decisions](#decisions), 8 decided: rough figures of Ledare's for 14.1.4.1's guidelines on hot carriers, held by the voltage check from its pool: a device at the least channel length that the activities give both a drain current and a \|V_DS\| above a fraction of its class's maximum (a); the same of the devices that a block states (b); and an NMOS at the least length whose drain current reverses (e). a and e built (!419) as a check of their own, `hot_carriers`, a guideline on both PDKs, reading the pool's DC states and, over the activities, each channel's static drain current from a pool of its own, at Ledare's rough estimates: a current through the channel of 100 nA a square or more, the constant-current threshold's (Ortiz-Conde et al., 2002), at a \|V_DS\| above half of the class's most, a rule of thumb, e's each way, as a node kicked past a rail reverses a current at 0.03 of the most or less; sky130A has no row, as SkyWater states no such guideline, and holds GF180MCU's by Ledare's estimates (decisions/verification.md, "A MOSFET at its class's least channel length that ..."). b, the block's statement, is open | Check built (a, e); intent, check (b) | 14.1.4.1 a, b and e |
 | G22 | sky130A's li over matched devices' mcons at TCONOVLP's 0.12 µm: `matched_cuts` on sky130A, its answer and its reason changed together ([Decisions](#decisions), 10), drawn by the rows as gf180mcuD's matched contacts are, its area measured first, as !317's was | Technique, check | TCONOVLP |
 | G23 | res_high_po's strips at POLYRSPC's 0.48 µm, a drawing change of every sky130A resistor, measured first, and a check of it | Technique, check | POLYRCD, POLYRSPC |
 | G24 | Table C3's floating_met2, AR_met2_A and AR_met2_B over a cell's nets, and m2.3c's 0.145 µm between what they select | Check | m2.3c |
@@ -1380,7 +1381,7 @@ below add to the outcomes that say "Not yet" without a step,
 DMF.4's and DFM.10's, under the ledger's prose keys, as the
 inventory's rows of the same rules do.
 
-**A step here**, 28 sky130A rows and 42 gf180mcuD rows:
+**A step here**, 28 sky130A rows and 40 gf180mcuD rows:
 
 - **G27**, new, 28 and 6: sky130A's extraction rules,
   `docs/rules/rcx/resistance-rules.csv`'s records 2, 5 to 10, 12, 13, 17
@@ -1413,7 +1414,7 @@ inventory's rows of the same rules do.
   a limit, and which the sign-off's Guidelines part rates Unchecked where
   it states none. It is new because no step rates what a block's spec
   states of a guideline.
-- **Steps that the inventory had**, 32 gf180mcuD rows, most of them rules
+- **Steps that the inventory had**, 30 gf180mcuD rows, most of them rules
   that the inventory answers in four parts already, under another of the
   ledger's keys (drm_16's, or a prose line's), whose rows now say the
   same: G2, 5.3 item 4 (2); G3, LU.8 and 14.3.4 item 3 (5); G4, 5.4 item 3
@@ -1422,8 +1423,8 @@ inventory's rows of the same rules do.
   and 5 (5); G9, DFM.10's comparison of matched contacts (1); G13, 5.3
   item 6's long parallel runs (2), with G13's spaces and a Guidelines
   check of its own; G15, 5.4 item 2 and ANT.16's reverse bias (3), which
-  G15 now checks with its diodes; G16, DE.1 (2); G21, 14.1.4.1 a, b and
-  e (3). G12's two rows, 14.1.4.1 c, moved when it was built:
+  G15 now checks with its diodes; G16, DE.1 (2); G21, 14.1.4.1 b (1).
+  G12's two rows, 14.1.4.1 c, moved when it was built:
   `speed_critical_fanout` holds them, below. G18's two rows, MIMTM.12 and
   the truth table's MIM, which asks for MIM_L_MK, moved when it was
   built: the package's own deck holds MIMTM.12 in full, and the MIM's
@@ -1434,7 +1435,7 @@ inventory's rows of the same rules do.
   (`drm_10_08.rst:4`, `drm_13.rst:8`, `:14`); DPF.18, DPF.19 and DM.8
   stay absent by their dummy layers.
 
-**Held already**, 10 sky130A rows and 47 gf180mcuD rows, each now naming
+**Held already**, 10 sky130A rows and 49 gf180mcuD rows, each now naming
 its check (`has_check`), or, for guidance, with its four parts:
 
 - `voltages`: sky130A's hv.rst failure points of high-voltage devices
@@ -1469,6 +1470,8 @@ its check (`has_check`), or, for guidance, with its four parts:
 - `mos_capacitor_area`: 5.3 item 5 (`drm_05_3.rst:14`), whose gate areas
   G19 holds against a figure of Ledare's, the antenna ratios staying the
   deck's;
+- `hot_carriers`: 14.1.4.1 a and e (`drm_14_1.rst:37`, `:45`), against
+  Ledare's rough estimates, which G21 built;
 - `speed_critical_fanout`: 14.1.4.1 c (`drm_14_1.rst:41`), each net that
   a block states speed-critical, its fanout above 10, which G12 holds;
 - `contact_coverage`: sky130A's XMAXCON (assumptions.rst, line 79),
@@ -1482,9 +1485,9 @@ its check (`has_check`), or, for guidance, with its four parts:
   (summary.rst, line 14), whose other layers the decks' spaces hold;
 - in four parts: gf180mcuD's guidance of LU.9 and LU.10 (drm_16's), 5.3
   item 5, 5.4 items 1 and 5, 10.6's consultation of the designer, and
-  14.1.4.1's opening, c and d, as the inventory's rows of the same rules;
-  and 10.6.1's NMOS and PMOS pairs, held by the groups and the matching
-  test.
+  14.1.4.1's opening, a, c, d and e, as the inventory's rows of the same
+  rules; and 10.6.1's NMOS and PMOS pairs, held by the groups and the
+  matching test.
 
 Three gf180mcuD rows are sections that other rows answer
 (`no_requirement`): drm_16's 10.6.2, case and guidance, and 13.0. Outside
@@ -1754,6 +1757,33 @@ weighed.
    (nothing would catch a MOS capacitor's area); a figure per device, as
    MIMTM.8b's single MIM or the MOSFETs' model bins bound one (devices in
    parallel would pass).
+
+   *Built for a and e:* a check of its own, `hot_carriers`, a guideline,
+   which reads each MOSFET's DC states from the pool and, over the
+   activities, its static drain current, without its capacitances'
+   currents, from a pool of its own, which adds 990 transients over the
+   blocks and reruns no existing simulation. A device conducts where the
+   current through its channel is 100 nA a square or more, the current at
+   which the constant-current method reads a threshold (Ortiz-Conde et
+   al., 2002), in the direction of its V_DS; a falls short where it
+   conducts above half of its class's most |V_DS|, a rule of thumb, as the
+   lucky-electron model's damage falls off exponentially with the field at
+   the drain; and e where an NMOS conducts above it each way, as a pass
+   gate does. The current alone would have made 19 NMOS bidirectional,
+   each reversing at a few tens of mV past a rail, none a pass gate.
+   *Measured* (2026-11-05): the logic gates' least-length devices conduct
+   at 1.01 to 1.06 of their most |V_DS|, which any fraction flags, the
+   comparators' at 0.68 to 1.02, the amplifiers' biased ones at 0.45 to
+   0.68, and no NMOS conducts back above 0.03 of it; the blocks list their
+   shortfalls, Not OK, quoting the reason that their own sources give for
+   a least length where they give one, the double tail's for its sky130A
+   pair and switches, and elsewhere saying that it is as drawn, not yet
+   weighed, 96 entries on 8 targets: the inverter, its x3 variant and the
+   buffer; the double tail and the StrongARM, with their variants; and the
+   resistor preamplifier on sky130A. *Alternatives:* the nominal supply's
+   share of the most, 1/1.1, as the fraction (it would pass every biased
+   device at the least length); a hazard for each guideline (twice the
+   actions, tests and opt-outs, for one device's findings).
 9. **Whether a figure of Ledare's reaches what estimates.md found no
    basis for.** estimates.md left without an estimate, after looking
    for a basis, well proximity ("Nothing confirmed to base a number
