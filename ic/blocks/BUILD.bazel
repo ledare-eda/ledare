@@ -71,6 +71,7 @@ _AREA_GOLDENS = [
     "//ic/blocks/folded_cascode:folded_cascode_layout_golden.txtpb",
     "//ic/blocks/miller_ota:miller_ota_layout_golden.txtpb",
     "//ic/blocks/power_switch:power_switch_layout_golden.txtpb",
+    "//ic/blocks/buck_stage:buck_stage_layout_golden.txtpb",
 ]
 
 _AREA_ARGS = ["--target=//ic/blocks:area_table"] + [

@@ -55,6 +55,24 @@ _WHY = {
     },
 }
 
+# What the node does where a body diode clamps it past a rail, by PDK and
+# cause: an inductor's current, which goes on flowing out of the node in
+# each dead time, both switches off, commutating through an NMOS's
+# junction with the substrate (the buck stage's lx, which its schematic
+# states forward-biased). On gf180mcuD the statement makes the NMOS's
+# forward bias the block's (decisions/verification.md, "A block's
+# statements of its forward-biased junctions ..."), so only the PMOS's
+# voltages across the node are listed there.
+_CLAMPED_WHY = {
+    "gf180mcuD": {
+        "overshoot": "the node, pulled below vss by an NMOS's body diode in each dead time, both switches off, as an inductor's current commutates through it, and by the NMOS's drop while its channel carries the current, puts the PMOS's drain-source and gate-drain voltages across it past 3.63 V, GF180MCU's DC maximum: by the diode's drop while it conducts, about 5 % of each period, the buck stage's 4.31 V, 1.19 of the maximum, at 1.1 of the supply and 3.98 V, 1.10 of it, at 3.3 V; and at 1.1 of the supply alone, where the supply is the maximum itself, by the NMOS's drop, at most 0.05 V, for the rest of its on-time, 49 % of each period in all; the design manual gives no figure for a transient and allows an excursion beyond its DC maximum at a duty cycle that it doesn't quantify (14.1.4.2), so it is listed, as the user decided of an excursion (sign-off decision 7; " + _DECIDED + ")",
+    },
+    "sky130A": {
+        "NMOS forward bias": "the node, pulled below vss by an NMOS's body diode in each dead time, as an inductor's current commutates through it, forward-biases the junction with the substrate past the 0.3 V that SKY130's models cover, worst at the use's highest supply; listed, as the user decided, rather than answered unchecked, since a result outside the models' range means nothing at a time as at DC, and a statement of the junction (ForwardBiased) doesn't lift the range (sign-off decisions 3 and 7; " + _DECIDED + ")",
+        "overshoot": "the node, pulled below vss by an NMOS's body diode in each dead time, as an inductor's current commutates through it, and by the NMOS's drop while its channel carries the current, puts the PMOS's drain-source, gate-drain and drain junction's voltages across it past the 1.95 V where SKY130's models of its 1.8 V devices are valid, by the diode's drop in the dead times, worst at the use's highest supply; listed, as the user decided, rather than answered unchecked, since a result outside the models' range means nothing at a time as at DC (sign-off decisions 3 and 7; " + _DECIDED + ")",
+    },
+}
+
 # The logic blocks' own figure for the transients of their core devices on
 # each PDK, in place of the figures that hold them at DC, which the
 # inverter, the buffer and inverter_x3 give (`transient_figures`), each the
@@ -86,10 +104,20 @@ LOGIC_TRANSIENT_FIGURES = {
 
 # What the entries depend on, by the stimulus of the block's activities.
 _STIMULI = {
+    # The buck stage's gates, driven apart with the use's dead times.
+    "dead times": "with the activity's gates driven apart from ideal edges, a hundredth of a period, with the use's dead times between them, as no use states the controller's drivers",
     # The logic blocks' inputs from copies of the gate that they drive.
     "gates": "with the activity's input driven from copies of the gate that it drives (ic/blocks/drivers.py), in place of the driver that no use states",
     # The comparators' clocks.
     "ideal clocks": "with the activities' ideal clock edges, 2 % of a period, as no use states what drives the clocks: a gate's edge adds items (README.md, Electromigration), so these entries are no bound, and they change when a use states the driver and the bench drives the clocks from it",
+}
+
+# The reasons of each stimulus's nodes, by what puts them past a rail: the
+# switching gates' overlap, or a body diode that clamps them.
+_REASONS = {
+    "dead times": _CLAMPED_WHY,
+    "gates": _WHY,
+    "ideal clocks": _WHY,
 }
 
 def _entries(pdk, node, bounds, stimulus):
@@ -100,17 +128,18 @@ def _entries(pdk, node, bounds, stimulus):
     """
     if ": " in node:
         fail("%s lists %s in its excursions, which isn't a node: they list the node that puts each item over its figure, with a bound for each cause, and an item that no node puts there is listed in known_violations with its own why" % (pdk, node))
+    reasons = _REASONS[stimulus].get(pdk, {})
     if not bounds:
-        fail("%s's %s states no cause, of %s" % (pdk, node, ", ".join(sorted(_WHY[pdk]))))
+        fail("%s's %s states no cause, of %s" % (pdk, node, ", ".join(sorted(reasons))))
     for cause in bounds:
         if cause not in VOLTAGE_CAUSES:
             fail("%s's %s states %r, which isn't a cause that the voltage test names: the causes are %s" % (pdk, node, cause, ", ".join(VOLTAGE_CAUSES)))
-        if cause not in _WHY[pdk]:
-            fail("%s's %s states the cause %r, which has no reason on %s: the causes with one are %s; a cause gets its reason in _WHY from the first block that lists it on a PDK" % (pdk, node, cause, pdk, ", ".join(sorted(_WHY[pdk]))))
+        if cause not in reasons:
+            fail("%s's %s states the cause %r, which has no reason on %s with %s: the causes with one are %s; a cause gets its reason from the first block that lists it on a PDK" % (pdk, node, cause, pdk, stimulus, ", ".join(sorted(reasons))))
     return {
         "%s: %s" % (node, cause): {
             "at_most": at_most,
-            "why": _WHY[pdk][cause] + "; " + _STIMULI[stimulus],
+            "why": reasons[cause] + "; " + _STIMULI[stimulus],
         }
         for cause, at_most in bounds.items()
     }

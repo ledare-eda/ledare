@@ -42,6 +42,9 @@ What belongs here, for any block:
   inverter, and `sweep_buffer_test` the buffer from the arguments that its
   target writes, whose variant with a wider second stage places a cell
   that no target declares;
+- what a check's reader makes of a real block's report that no fixture
+  of Ledare's is like, as `buck_stage_forward_bias_test` holds the voltage
+  check's statements of forward-biased junctions on the buck stage's;
 - what a check's rule writes of a real block that no fixture of Ledare's
   is like: `buffer_children_arguments_test`, the children test's
   arguments of a parent whose children state lifetimes, which its
@@ -53,6 +56,13 @@ none of its results: the size variants' goldens take
 `//ic/blocks/strongarm:strongarm_four_tracks_library` and
 `//ic/blocks/double_tail:double_tail_authored_library`, whose spec
 checks leave their Monte Carlo and gradients out.
+
+A test here that reads a check's report of a block takes it through a
+testonly alias in the block's package that only this package sees, as the
+macros keep every report private to its block's package:
+`buck_stage_forward_bias_test` holds the buck stage's voltage report, with
+the block's statement of a forward-biased junction, without it and with a
+stale one added.
 
 A test here that reads a block's parameters or requirements depends on
 the block's parameters library, `//ic/blocks/<block>:<block>_parameters`

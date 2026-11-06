@@ -53,6 +53,19 @@ def _reasons_impl(ctx):
         for entry in found[pdk].values():
             asserts.true(env, "a gate's edge adds items" in entry["why"], entry["why"])
             asserts.false(env, "|" in entry["why"] or "\n" in entry["why"], entry["why"])
+
+    # A node that a body diode clamps below vss, as the buck stage's lx:
+    # its own reasons, which name the diode, not the gates' overlap.
+    clamped = excursions({
+        "gf180mcuD": {"lx": {"overshoot": 1.2}},
+        "sky130A": {"lx": {"NMOS forward bias": 2.37, "overshoot": 1.37}},
+    }, "dead times")
+    for pdk, listed in (("gf180mcuD", "lx: overshoot"), ("sky130A", "lx: overshoot"), ("sky130A", "lx: NMOS forward bias")):
+        why = clamped[pdk][listed]["why"]
+        asserts.true(env, "body diode" in why, why)
+        asserts.true(env, "dead times between them" in why, why)
+        asserts.false(env, "overlap capacitance" in why, why)
+    asserts.true(env, "0.3 V that SKY130's models cover" in clamped["sky130A"]["lx: NMOS forward bias"]["why"])
     gates = excursions({"sky130A": {"y": {"PMOS forward bias": 1.07}}}, "gates")
     why = gates["sky130A"]["y: PMOS forward bias"]["why"]
     asserts.true(env, "copies of the gate that it drives" in why, why)

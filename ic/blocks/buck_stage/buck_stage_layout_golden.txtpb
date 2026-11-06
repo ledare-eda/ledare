@@ -1,0 +1,16 @@
+# proto-file: ic/ledare/layout/golden.proto
+# proto-message: ledare.GoldenFile
+#
+# Golden hashes of what layout code draws, an entry per line: the
+# SHA-256 of the whole drawing and its pins, shapes and other data,
+# facts about it,
+# and the SHA-256 of its rows' description; or why it can't be
+# drawn. Written by
+#   //ic/blocks/buck_stage:buck_stage_layout_golden
+# After a change to what layout code draws, update every golden
+# file with
+#   bazel run //ic/ledare/layout:golden_update
+# See "Changing what layout code draws" in ic/ledare/docs/layout.md.
+
+entries { name: "gf180mcuD" drawn { sha256: "371a3c9d89eb62f2a80688c377514c3388fff94c9b03b4aff5b952138846db4f" shapes: 11965 pins: 5 cells: 1 bbox { x0: -40.47 y0: -0.16 x1: 40.47 y1: 61.73 } description_sha256: "aeb06ac5e17f18983f5f939bba56885a04aac6fc4c8c16ac46b8fa53a10c7476" completed: 4 completed_sha256: "ef314e6bae45a2ef4cd4f86153f84c2680f72e93084726627e9e243d5f127c1e" pins_sha256: "3a8b68523516f19c17105031538d962faf1a3a438bc8972066fd75388e381f7c" shapes_sha256: "9c5f904bded0ae3d599c6d55122d88cf347bdf42a5bfbab37fd9dd5f5c30f67b" other_sha256: "7275b04eb01208795ab0100fd863deaff7d5f563b4a65eded56216e33e4822e6" } }
+entries { name: "sky130A" drawn { sha256: "52e914606556b6c31d52b653e74fce4e9fcb829da4beed4946d2b6095544be43" shapes: 22694 pins: 5 cells: 1 bbox { x0: -52.415 y0: -0.125 x1: 52.52 y1: 24.135 } description_sha256: "6fbfe5a23f1b92ca7d975a04d2c9a4770bb2b445c1546f6635bcc00d68e2c4db" completed: 1 completed_sha256: "92967f30144c322be51824661d01c6bcc127a5adc5aaa7a4af198d0617830907" pins_sha256: "a2a15655f76fae21df822d4117b14b8b7d1c48d7243a97d1bfa680d0af579044" shapes_sha256: "444478eb5862eb5134c4566ee1d12c50357688e1df94340507145cb80041cfab" other_sha256: "2eea20bc21727ca94b9306e2e65b0b7b9426ee4438dc5313627156cb1ddd1018" } }

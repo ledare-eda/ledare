@@ -2932,6 +2932,41 @@ the row than sky130A's 6 µm let the lowering move it, so the cell didn't
 draw; at 15 µm it was 0.40 µm taller than with W on `m3`, 0.85 µm on
 gf180mcuD).
 
+## Buck stage
+
+**The buck stage's switches are core devices, and MP's voltages past
+their figures, by MN's body diode's drop below vss in each dead time, are
+listed on both PDKs (the user's decision on the block's first part,
+2026-11-06).** While both switches are off the inductor's current pulls
+`lx` below vss until MN's diode carries it, so MP's drain-source and
+gate-drain voltages are the supply and the diode's drop: on gf180mcuD
+4.31 V at 1.1 of the supply, 1.19 of GF180MCU's 3.63 V, for about 5 % of
+each period, which GF180MCU gives no transient figure for; on sky130A
+past the models' range, as its forward bias is. Its reason in
+ic/blocks/voltages.bzl states the cause and the measurement (the block's
+README, "Beyond the drain-source figure"). *Rejected:* the 6 V devices,
+which the rows can't draw yet, a step of its own; a lower supply (the
+peak is the supply and the diode's drop, so about 2.85 V, no longer the
+core supply that the converter is from); a transient figure of the
+block's own (no source to base one on).
+
+**The buck stage's pictures are MP's rows, which both PDKs share, over
+MN's, `MN_RING` or `MN_SECOND_RING`, which its parameters choose
+(`second_ring`), and MN's drains' track stands between its row and MP's.**
+On gf180mcuD `finish` requires a second ring around the stated junction's
+ring, and sky130A's deck refuses an n-well around the substrate's ring
+(nwell.6), so the second ring is a tap row of one PDK, which a parameter
+chooses there ("Where one picture draws a block on both PDKs, ...",
+above); MP's part needs none of it, so it stays one picture. IO.1 (b)
+holds PMOS diffusion within 15 um of a marked NCOMP to 2 um of an n-well
+tap's contact, which MP's 5 um fingers beside their tracks can't meet, so
+MN's 8 um `lx` track, which its pin's current needs, stands on the side of
+MP and keeps MP beyond the 15 um: 5009 um^2 on gf180mcuD, where the track
+below MN's row and a 10 um gap stated in its place drew 5548 um^2, in a
+sweep at MP's 0.30 um. *Rejected:* a picture per PDK (MP's part twice);
+narrower MP fingers between taps on both sides (the tracks beside the rows
+keep the taps beyond 2 um); the keep-out as a stated gap (the 11 % above).
+
 ## Deferred
 
 * **Names for the StrongARM's internal nodes.** Its drawing doesn't label

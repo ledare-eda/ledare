@@ -308,6 +308,98 @@ class ForwardBiasTest(unittest.TestCase):
                     problems,
                 )
 
+    def test_what_to_list_names_the_statement(self) -> None:
+        """What the failure suggests for a junction that no entry waives is
+        its statement, not an entry: a node puts it past its figure, but no
+        node's entry covers it; a listed entry of it doesn't silence the
+        suggestion; and beside it, an overshoot that the same node puts there
+        is suggested as an entry, as elsewhere."""
+        report = _forward(0.4, stated=False)
+        report.terminals[0].causes.add(node="a", beyond_v=0.4, volts=-0.4)
+        report.terminals.add(
+            item="M2: V_GD",
+            device="M2",
+            device_class="core",
+            kind="pmos",
+            quantity="V_GD",
+            volts=2.35,
+            limit_v=1.95,
+            ratio=2.35 / 1.95,
+            over=True,
+            state="typical",
+            condition="tt",
+            causes=[_cause("a", 0.4, -0.4)],
+        )
+        self.assertEqual(voltages_reading.cover(report), {"a": ["overshoot"]})
+        self.assertEqual(
+            [e.key for e in voltages_reading.entries(report)],
+            ["a: overshoot", "M1: forward V_DB"],
+        )
+        for known in ({}, {"M1: forward V_DB": _entry(1.5, "a test's")}):
+            with self.subTest(known=sorted(known)):
+                lines = voltages_reading.to_list(
+                    report, known, _NOTHING_TAKEN
+                ).splitlines()
+                self.assertIn('    "a": {"overshoot": 1.21},', lines)
+                (statement,) = [line for line in lines if "ForwardBiased(" in line]
+                self.assertTrue(
+                    statement.startswith(
+                        '    ForwardBiased("M1", "d", "<why>"),  # M1: forward V_DB'
+                    ),
+                    statement,
+                )
+                self.assertFalse(
+                    any("NMOS forward bias" in line for line in lines), lines
+                )
+                self.assertFalse(
+                    any('"M1: forward V_DB"' in line for line in lines), lines
+                )
+
+    def test_a_placed_block_s_statement_is_in_its_module(self) -> None:
+        report = _forward(0.4, stated=False)
+        report.terminals[0].item = "X1:M1: forward V_SB"
+        report.terminals[0].quantity = "forward V_SB"
+        (statement,) = [
+            line
+            for line in voltages_reading.to_list(
+                report, {}, _NOTHING_TAKEN
+            ).splitlines()
+            if "ForwardBiased(" in line
+        ]
+        self.assertTrue(
+            statement.startswith('    ForwardBiased("M1", "s", "<why>"),'), statement
+        )
+        self.assertTrue(statement.endswith(" in X1's module"), statement)
+
+    def test_a_stale_statement_beside_an_item_to_list(self) -> None:
+        """A stale statement's entry has no findings, which what to list
+        leaves to the failure that explains it, beside an item that it
+        lists."""
+        report = _forward(0.2)
+        report.terminals.add(
+            item="M2: V_GS",
+            device="M2",
+            quantity="V_GS",
+            volts=2.1,
+            limit_v=1.95,
+            ratio=2.1 / 1.95,
+            over=True,
+            state="typical",
+            condition="tt",
+        )
+        self.assertEqual(_held(report), [])
+        self.assertEqual(
+            [e.key for e in voltages_reading.entries(report)],
+            ["M2: V_GS", "M1: forward V_DB"],
+        )
+        lines = voltages_reading.to_list(report, {}, _NOTHING_TAKEN).splitlines()
+        self.assertIn(
+            "    # M2: V_GS, which no node puts over its figure, at most 1.08: "
+            "list the item in known_violations, with its why",
+            lines,
+        )
+        self.assertFalse(any("M1" in line for line in lines), lines)
+
     def test_the_forward_bias_estimate_can_t_be_declined(self) -> None:
         report = _forward(0.4, stated=False)
         problems = voltages_reading.as_taken(
