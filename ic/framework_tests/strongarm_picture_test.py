@@ -598,62 +598,6 @@ class StrongArmPictureTest(unittest.TestCase):
         with self.assertRaisesRegex(PictureError, "renamed twice: inp"):
             mirror_x({"inp": "inn"}, inp="inn")
 
-    def test_reversed_names_draw_the_same(self) -> None:
-        # The lowering draws the graph the same whatever its objects are
-        # called (ic/ledare/layout/routing/renaming.py): renaming the column
-        # G as Q once moved the outputs' steps.
-        for pdk_name in strongarm_parameters.PROCESSES:
-            pdk = pdks.load(pdk_name)
-            p = params(pdk_name)
-
-            def placed() -> tuple[Layout, NativeRows]:
-                layout = Layout(strongarm(p, pdk), pdk)
-                return layout, place_strongarm(p, layout)
-
-            with self.subTest(pdk=pdk_name):
-                layout, native = placed()
-                expansion = expand(
-                    routing(),
-                    native,
-                    name="strongarm",
-                    symmetry=[SYMMETRY],
-                )
-                first, renamed = fingerprints(placed, drawn(layout, expansion, native))
-                self.assertEqual(renamed, first)
-
-    def test_relabelled_columns_and_lines_draw_the_same(self) -> None:
-        # The expansion names its objects after the picture's columns and
-        # lines. Relabelling them, G as Q, or each so that their names sort
-        # the other way round, draws the same layout: neither the graph's
-        # order nor the lowering follows names.
-        for pdk_name in strongarm_parameters.PROCESSES:
-            pdk = pdks.load(pdk_name)
-            p = params(pdk_name)
-
-            def draws(
-                texts: Sequence[str],
-                symmetry: Sequence[Symmetry],
-                names: Mapping[str, str],
-            ) -> str:
-                layout = Layout(strongarm(p, pdk), pdk)
-                native = place_strongarm(p, layout)
-                below, top = texts
-                expansion = expand(
-                    overlay(parse(below), parse(top)),
-                    native,
-                    name="strongarm",
-                    symmetry=symmetry,
-                )
-                draw(layout, expansion, native)
-                return layout.cell.fingerprint()
-
-            for names in ({"G": "Q"}, relabelling(ROUTING, TAIL)):
-                with self.subTest(pdk=pdk_name, G=names["G"]):
-                    first, relabelled = relabelled_fingerprints(
-                        draws, [ROUTING, TAIL], [SYMMETRY], names
-                    )
-                    self.assertEqual(relabelled, first)
-
 
 class FourTracksPictureTest(unittest.TestCase):
     def expanded(self, pdk_name: str) -> Expansion:
@@ -799,6 +743,77 @@ class FourTracksPictureTest(unittest.TestCase):
                 ys = [at_y[via] for via in vias]
                 self.assertEqual(len({a - b for a, b in zip(ys, ys[1:])}), 1, ys)
 
+
+class StrongArmReversedTest(unittest.TestCase):
+    """StrongArmPictureTest's picture drawn with its objects' names
+    reversed, a shard of its own (BUILD.bazel)."""
+
+    def test_reversed_names_draw_the_same(self) -> None:
+        # The lowering draws the graph the same whatever its objects are
+        # called (ic/ledare/layout/routing/renaming.py): renaming the column
+        # G as Q once moved the outputs' steps.
+        for pdk_name in strongarm_parameters.PROCESSES:
+            pdk = pdks.load(pdk_name)
+            p = params(pdk_name)
+
+            def placed() -> tuple[Layout, NativeRows]:
+                layout = Layout(strongarm(p, pdk), pdk)
+                return layout, place_strongarm(p, layout)
+
+            with self.subTest(pdk=pdk_name):
+                layout, native = placed()
+                expansion = expand(
+                    routing(),
+                    native,
+                    name="strongarm",
+                    symmetry=[SYMMETRY],
+                )
+                first, renamed = fingerprints(placed, drawn(layout, expansion, native))
+                self.assertEqual(renamed, first)
+
+
+class StrongArmRelabelledTest(unittest.TestCase):
+    """StrongArmPictureTest's picture drawn relabelled, a shard of its own
+    (BUILD.bazel)."""
+
+    def test_relabelled_columns_and_lines_draw_the_same(self) -> None:
+        # The expansion names its objects after the picture's columns and
+        # lines. Relabelling them, G as Q, or each so that their names sort
+        # the other way round, draws the same layout: neither the graph's
+        # order nor the lowering follows names.
+        for pdk_name in strongarm_parameters.PROCESSES:
+            pdk = pdks.load(pdk_name)
+            p = params(pdk_name)
+
+            def draws(
+                texts: Sequence[str],
+                symmetry: Sequence[Symmetry],
+                names: Mapping[str, str],
+            ) -> str:
+                layout = Layout(strongarm(p, pdk), pdk)
+                native = place_strongarm(p, layout)
+                below, top = texts
+                expansion = expand(
+                    overlay(parse(below), parse(top)),
+                    native,
+                    name="strongarm",
+                    symmetry=symmetry,
+                )
+                draw(layout, expansion, native)
+                return layout.cell.fingerprint()
+
+            for names in ({"G": "Q"}, relabelling(ROUTING, TAIL)):
+                with self.subTest(pdk=pdk_name, G=names["G"]):
+                    first, relabelled = relabelled_fingerprints(
+                        draws, [ROUTING, TAIL], [SYMMETRY], names
+                    )
+                    self.assertEqual(relabelled, first)
+
+
+class FourTracksReversedTest(unittest.TestCase):
+    """FourTracksPictureTest's picture drawn with its objects' names
+    reversed, a shard of its own (BUILD.bazel)."""
+
     def test_reversed_names_draw_the_same(self) -> None:
         # The lowering draws the graph the same whatever its objects are
         # called (ic/ledare/layout/routing/renaming.py), the ends that the
@@ -821,6 +836,11 @@ class FourTracksPictureTest(unittest.TestCase):
                 )
                 first, renamed = fingerprints(placed, drawn(layout, expansion, native))
                 self.assertEqual(renamed, first)
+
+
+class FourTracksRelabelledTest(unittest.TestCase):
+    """FourTracksPictureTest's picture drawn relabelled, a shard of its own
+    (BUILD.bazel)."""
 
     def test_relabelled_columns_and_lines_draw_the_same(self) -> None:
         # The picture's columns and lines relabelled so that their names

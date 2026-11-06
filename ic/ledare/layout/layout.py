@@ -280,6 +280,7 @@ def _guard_rings(native: NativeRows) -> list[GuardRingStatement]:
                 Rect(left.x0, bottom.y1, left.x1, top.y0),
                 Rect(right.x0, bottom.y1, right.x1, top.y0),
                 top_row.declaration.contact_rows,
+                placed.around,
             )
         )
     return out
@@ -3090,7 +3091,8 @@ class Layout:
                 if layer:
                     self.cell.add(layer, area, "", cell_pb2.Shape.GENERATED)
         # The junctions that the block states forward-biased: the PDK's
-        # marker over their diffusion, and a guard ring around their rows.
+        # marker over their diffusion, and a guard ring around their rows,
+        # in a second ring where the PDK gives its figures.
         stated = {d for d, _ in circuit_intents.forward_biased(self.schematic.module)}
         if stated:
             problems += latchup.unringed(self._native_rows, stated)
@@ -3102,6 +3104,25 @@ class Layout:
                     self.tech.rules.latchup_mark,
                 ):
                     self.cell.add(mark.layer, mark.rect, "", cell_pb2.Shape.GENERATED)
+            if self.tech.rules.HasField("second_ring"):
+                problems += latchup.second_rings(
+                    self.cell.shapes,
+                    self._native_rows,
+                    self._mosfets(),
+                    stated,
+                    self.tech.rules.second_ring,
+                )
+        # The tap distance near a marked diffusion, on the assembled cell,
+        # whose children's markers and rows it reads too, whoever states
+        # the junction; flattened only where the cell or a child draws the
+        # marker, so that an unmarked hierarchy pays nothing.
+        mark = self.tech.rules.latchup_mark
+        if self.tech.rules.HasField("second_ring") and mark and _draws(self.cell, mark):
+            problems += latchup.near_taps(
+                list(_flat(self.cell, self.schematic, "", {})),
+                self.tech.rules.latchup_mark,
+                self.tech.rules.second_ring,
+            )
         if self.tech.rules.HasField("relaxed_line_width_percent"):
             self._relax()
         pinned = {pin.net for pin in self.cell.pins}
@@ -3920,6 +3941,18 @@ class Trunk:
         if self in self._layout._run:
             self._layout._end_run()
         return self._y
+
+
+def _draws(cell: Cell, layer: str, seen: dict[int, bool] | None = None) -> bool:
+    """Whether `cell` or a cell placed in it, at any depth, draws a shape
+    on `layer`, each cell looked at once."""
+    seen = {} if seen is None else seen
+    key = id(cell)
+    if key not in seen:
+        seen[key] = any(s.layer == layer for s in cell.shapes) or any(
+            _draws(i.cell, layer, seen) for i in cell.instances
+        )
+    return seen[key]
 
 
 def _flat(

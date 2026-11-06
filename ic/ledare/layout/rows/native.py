@@ -46,6 +46,7 @@ from ic.ledare.layout.rows.declarations import (
     RowsError,
     Taps,
     Transistors,
+    located,
 )
 from ic.ledare.layout.rows.planning import Row as PlannedRow
 from ic.ledare.layout.rows.taps import Hold, check_distances, drawing, holds
@@ -448,7 +449,9 @@ class NativeRing:
     rows' `net` and `kind` ("ptap" or "ntap"), its top and bottom tap rows'
     names (`taps`), the rows between them, which it surrounds (`rows`), its
     columns' taps, left and right (`columns`), and their shapes, which no
-    row owns (`shapes`)."""
+    row owns (`shapes`); and the ring that it surrounds, of the other
+    region's taps, if any (`around`, `Taps.around`), whose rows are among
+    its `rows`."""
 
     name: str
     net: str
@@ -457,6 +460,7 @@ class NativeRing:
     rows: tuple[str, ...]
     columns: tuple[Rect, Rect]
     shapes: tuple[Shape, ...]
+    around: str = ""
 
     def moved(self, dx: int, dy: int) -> NativeRing:
         return replace(
@@ -954,10 +958,20 @@ def _tap_row(
     contacts as it states, and its rail as tall as it states, or the
     legacy `rail_widths` does, else the least that holds its contacts and
     a via's pad, but on a `matched` group's net as tall as `_rail_width`
-    asks."""
+    asks. A tap of a width (`tap_width`) is at least that tall, with as
+    many rows of contacts as fit in it."""
     rows = declaration.contact_rows
+    height = tap_width(tech, declaration)
+    if height:
+        rows = max(rows, mos.contact_rows_within(tech, height))
     least = mos.tap_row(
-        tech, placeholder.kind, placeholder.net, x0, x1, contact_rows=rows
+        tech,
+        placeholder.kind,
+        placeholder.net,
+        x0,
+        x1,
+        contact_rows=rows,
+        height=height,
     )
     assert least.rail is not None
     stated = (
@@ -969,8 +983,49 @@ def _tap_row(
     if not width:
         return least
     return mos.tap_row(
-        tech, placeholder.kind, placeholder.net, x0, x1, width, contact_rows=rows
+        tech,
+        placeholder.kind,
+        placeholder.net,
+        x0,
+        x1,
+        width,
+        contact_rows=rows,
+        height=height,
     )
+
+
+def _holes(tech: Tech, planned: Sequence[PlannedRow]) -> None:
+    """A RowsError for a ring of an n-well's taps around a ring of the
+    substrate's on a PDK whose deck allows no hole in an n-well but over a
+    deep n-well (`LayoutRules.nwell_hole_rule`, SKY130's nwell.6): its
+    n-well is an annulus, whose hole the deck refuses."""
+    rule = tech.rules.nwell_hole_rule
+    if not rule:
+        return
+    for row in planned:
+        if isinstance(row, planning.TapRow) and row.around and row.kind == "ntap":
+            raise RowsError(
+                located(
+                    row.source,
+                    f"ring {row.ring!r}, of an n-well's taps on {row.net}, "
+                    f"surrounds ring {row.around!r} of the substrate's, which "
+                    f"needs an n-well with a hole in it, and {tech.name}'s deck "
+                    f"allows a hole in an n-well only over a deep n-well "
+                    f"({rule}): leave the second ring out on {tech.name}",
+                )
+            )
+
+
+def tap_width(tech: Tech, declaration: Taps) -> int:
+    """The least width that a tap row of `declaration` is drawn at across
+    its length, 0 for what its contacts need: its own (`Taps.width`), and,
+    of a ring around a ring, at least the PDK's width for a second ring
+    (`LayoutRules.second_ring`, GF180MCU's IO.2 and IO.4), which its
+    columns take too."""
+    width = declaration.width or 0
+    if declaration.around and tech.rules.HasField("second_ring"):
+        width = max(width, tech.rules.second_ring.width_nm)
+    return width
 
 
 def _rail_middles(
@@ -1309,6 +1364,7 @@ def _place(
         planned = planning.plan(
             cells, devices, net_image, device_image, matched, current
         )
+        _holes(tech, planned)
         built_cells = building.facing(planned, building.upright(tech, planned, single))
         # The taps span the transistor rows and their butted taps, not the
         # 1 um placeholders that building.upright makes for them from x = 0,
@@ -1480,6 +1536,11 @@ def _place(
                     )
                     for ring in placed_rings
                 ],
+                [
+                    _second(ring, placed_rings, cells, placed_cells)
+                    for ring in placed_rings
+                    if ring.around
+                ],
             )
         )
     )
@@ -1531,12 +1592,17 @@ def _place(
 
 def _ring_taps(cells: Sequence[CellRow]) -> dict[str, tuple[int, int]]:
     """Each guard ring's top and bottom tap rows, by its name, by their
-    index in `cells`, from the top."""
+    index in `cells`, from the top, as stated: a ring around a ring after
+    the rest, as its columns stand beside that ring's."""
     at: dict[str, list[int]] = {}
+    outer: set[str] = set()
     for k, row in enumerate(cells):
         if isinstance(row, Taps) and row.ring:
             at.setdefault(row.ring, []).append(k)
-    return {name: (k[0], k[-1]) for name, k in at.items()}
+            if row.around:
+                outer.add(row.ring)
+    found = {name: (k[0], k[-1]) for name, k in at.items()}
+    return dict(sorted(found.items(), key=lambda item: item[0] in outer))
 
 
 def _ringed(
@@ -1557,10 +1623,13 @@ def _ringed(
     for name, (top, bottom) in _ring_taps(cells).items():
         declaration = cells[top]
         assert isinstance(declaration, Taps)
+        # The rows that the ring surrounds; around a ring, that ring's taps,
+        # which span its columns, and its rows too.
         inner = [
             out[n - 1 - k]
             for k in range(top + 1, bottom)
             if isinstance(cells[k], Transistors)
+            or (declaration.around and isinstance(cells[k], Taps))
         ]
         first = out[n - 1 - top]
         assert first.rail is not None
@@ -1569,8 +1638,9 @@ def _ringed(
             inner,
             first.kind,
             declaration.net,
-            declaration.contact_rows,
+            first.contact_rows,
             first.rail.height,
+            tap_width(tech, declaration),
         )
         columns[name] = found
         x0 = min(tech.snap_down(across[0]), found.outer_left)
@@ -1604,6 +1674,8 @@ def _rings(
     for name, (top, bottom) in _ring_taps(cells).items():
         found = columns[name]
         net = found.net
+        ring_top = cells[top]
+        assert isinstance(ring_top, Taps)
         taps = [
             placed[n - 1 - k]
             for k, row in reversed(list(enumerate(cells)))
@@ -1652,9 +1724,31 @@ def _rings(
                     Rect(found.right, y0, found.right + found.width, y1),
                 ),
                 tuple(shapes),
+                around=ring_top.around,
             )
         )
     return out
+
+
+def _second(
+    ring: NativeRing,
+    rings: Sequence[NativeRing],
+    cells: Sequence[CellRow],
+    placed: Sequence[mos.Row],
+) -> stacking.Second:
+    """A ring around a ring, as `stacking.implants_and_wells` draws its
+    wells: its kind, its columns' taps, its bottom and top tap rows'
+    diffusion, and the columns' taps of the ring that it surrounds; of
+    `cells` (top down) as `placed` (bottom up) stand."""
+    inner = next(r for r in rings if r.name == ring.around)
+    n = len(cells)
+    at = {row.name: placed[n - 1 - k] for k, row in enumerate(cells)}
+    return stacking.Second(
+        ring.kind,
+        ring.columns,
+        (at[ring.taps[1]].active, at[ring.taps[0]].active),
+        Rect.bounding([*inner.columns, *(at[name].active for name in inner.taps)]),
+    )
 
 
 def _own_layers(tech: Tech, shapes: Sequence[Shape]) -> tuple[str, ...]:

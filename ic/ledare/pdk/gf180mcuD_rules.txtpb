@@ -2046,13 +2046,13 @@ rules {
       answer: "Has: the block\'s statement of the junctions that its circuit may forward-bias, `ForwardBiased(device, terminal, why)` (G7)"
     }
     technique {
-      answer: "Has in part: Latchup_MK over each stated junction\'s run of diffusion at zero overlap (IO.0 b), and a guard ring of its region\'s taps around its row, `ring(...)`, which `Layout.finish` requires (IO.1 a1, IO.3 a1; G6, G7). The second ring, of the other region\'s taps around the first, with an n-well annulus around NMOS rows (IO.1 a2, IO.3 a2), its width and contacts (IO.2, IO.4), and the tap distances near a marked diffusion (IO.1 b, IO.3 b): G7\'s second part"
-      later_steps: "G7"
+      answer: "Has: Latchup_MK over each stated junction\'s run of diffusion at zero overlap (IO.0 b); a guard ring of its region\'s taps around its row, `ring(...)` (IO.1 a1, IO.3 a1; G6), in a second ring of the other region\'s taps, an n-well annulus around NMOS rows, `ring(tap(...), *ring(...), tap(...), name=...)` (IO.1 a2, IO.3 a2), which the rows draw 2 µm wide (IO.2, IO.4), both of which `Layout.finish` requires; and the other polarity\'s diffusion near it within IO.1 b\'s and IO.3 b\'s tap distance, which `finish` holds and the block\'s tap rows meet (G7)"
     }
     check {
-      answer: "Has: `well_bias` keeps every body on an extreme supply; `voltages` holds each MOSFET junction\'s forward bias to Ledare\'s estimate on gf180mcuD (estimates.md\'s step 4, !341), a junction past it that the block doesn\'t state falling short, and a stated one that no condition puts past it, stale (G7)"
+      answer: "Has: `well_bias` keeps every body on an extreme supply; `voltages` holds each MOSFET junction\'s forward bias to Ledare\'s estimate on gf180mcuD (estimates.md\'s step 4, !341), a junction past it that the block doesn\'t state falling short, and a stated one that no condition puts past it, stale (G7); `Layout.finish` a stated junction\'s two rings, the second\'s width, contacts and space, and the tap distance near it (IO.1 to IO.4, G7)"
       refs { check: "voltages" }
       refs { check: "well_bias" }
+      refs { check: "Layout.finish" }
     }
     outcome {
       answer: "Has: the activities\' junction voltages, which `voltages` reads"
@@ -2101,8 +2101,7 @@ rules {
       answer: "Has: as 14.3, of a MOSFET\'s junction. A diode under DC forward bias: `diode_bias` holds every diode of a block reverse-biased (G15), so that none is a circuit component under forward bias"
     }
     technique {
-      answer: "Has in part: as 14.3, the guard ring of a stated junction\'s own region. The N+/Nwell ring around an NMOS junction, the other region\'s: G7\'s second part, as 14.3\'s. Around a diode: No, as `diode_bias` refuses a forward-biased one (G15)"
-      later_steps: "G7"
+      answer: "Has: as 14.3, of a MOSFET\'s junction: the N+/Nwell ring around an NMOS junction its second ring, and its P+ ring the first. Around a diode: No, as `diode_bias` refuses a forward-biased one (G15)"
     }
     check {
       answer: "Has: as 14.3; a diode, `diode_bias` (G15)"
@@ -2513,18 +2512,37 @@ rules {
 rules {
   id: "IO.1"
   source: "56_IO_Latch-up1_156.csv:5:IO.1"
-  words: "I/O latch-up: Latchup_MK on a pad\'s diffusion, its guard rings and their contacts"
-  whole {
-    chip: "The chip\'s: I/O latch-up. A block\'s own forward-biased diffusion is 14.3\'s row"
+  words: "I/O latch-up around a forward-biased NCOMP: its substrate taps\' ring, an n-well\'s taps\' second ring within 15 µm, and the n-well taps within 2 µm of PCOMP within 15 µm of it"
+  parts {
+    intent {
+      answer: "Has: of a diffusion that a block states forward-biased, `ForwardBiased` (G7), as 14.3 asks of one in the core. A pad\'s: the chip\'s"
+    }
+    technique {
+      answer: "Has: (a1) a ring of the substrate\'s taps around the stated NMOS\'s row, `ring(...)` (G6); (a2) a second ring of an n-well\'s taps around it, an annulus of n-well, `ring(tap(...), *ring(...), tap(...), name=...)` (G7); (b) tap rows on both sides of a PMOS row near it where its fingers are wide, which the block states. The exclusion, an NMOS whose full width is butted to a tap: not taken, as `finish` rings every stated device"
+    }
+    check {
+      answer: "Has: `Layout.finish` requires a stated NMOS\'s ring in a second ring, each row\'s, its space from the marked diffusion at most 15 µm, and, on the assembled cell, the furthest point of PCOMP in an n-well within 15 µm of a marked NCOMP at most 2 µm from the n-well\'s taps\' contacts, as LU.4\'s tap distance is measured (latchup.py, G7); `well_bias` the second ring\'s net, a SUPPLY port\'s, through its parents"
+      refs { check: "Layout.finish" }
+      refs { check: "well_bias" }
+    }
+    outcome { answer: "No: latch-up, as the legend's" }
   }
   source_quote: "(a1) NCOMP in PSub directly connected to I/O pad must be surrounded by Psub tap inside the Psub without any PCOMP in NWELL in between (Exclude the case when each NMOS transistor have full width butting to well tap)."
 }
 rules {
   id: "IO.2"
   source: "56_IO_Latch-up1_156.csv:9:IO.2"
-  words: "I/O latch-up: Latchup_MK on a pad\'s diffusion, its guard rings and their contacts"
-  whole {
-    chip: "The chip\'s: I/O latch-up. A block\'s own forward-biased diffusion is 14.3\'s row"
+  words: "I/O latch-up: the second ring around a forward-biased NCOMP, an n-well guard ring, at least 2 µm wide, its contacts more than 5 % of its area"
+  parts {
+    intent { answer: "Has: as IO.1" }
+    technique {
+      answer: "Has: the rows draw a second ring at least the descriptor\'s 2 µm wide, as many rows of contacts in it as fit (`LayoutRules.second_ring`, `tap(..., width=...)`, G7)"
+    }
+    check {
+      answer: "Has: `Layout.finish` holds each side of the second ring to 2 µm and its contacts to more than 5 % of its tap\'s area (latchup.py, G7)"
+      refs { check: "Layout.finish" }
+    }
+    outcome { answer: "No: latch-up, as the legend's" }
   }
   source_quote: "Minimum recommended Nwell guard ring width: (Maximize contact to guard uniformly. As a guideline, ratio of total contact area to the active area of the guard ring should be more than 5%)."
   purposes {
@@ -2536,18 +2554,33 @@ rules {
 rules {
   id: "IO.3"
   source: "56_IO_Latch-up2_158.csv:3:IO.3"
-  words: "I/O latch-up: Latchup_MK on a pad\'s diffusion, its guard rings and their contacts"
-  whole {
-    chip: "The chip\'s: I/O latch-up. A block\'s own forward-biased diffusion is 14.3\'s row"
+  words: "I/O latch-up around a forward-biased PCOMP: its n-well taps\' ring, the substrate\'s taps\' second ring outside the n-well within 15 µm, and the substrate taps within 5 µm of NCOMP within 10 µm of it"
+  parts {
+    intent { answer: "Has: as IO.1" }
+    technique {
+      answer: "Has: (a1) a ring of its n-well\'s taps around the stated PMOS\'s row, `ring(...)` (G6); (a2) a second ring of the substrate\'s taps outside the n-well, `ring(tap(...), *ring(...), tap(...), name=...)` (G7); (b) tap rows near NMOS rows near it, which the block states. The exclusion: as IO.1\'s"
+    }
+    check {
+      answer: "Has: `Layout.finish` requires a stated PMOS\'s ring in a second ring, each row\'s, its space from the marked diffusion at most 15 µm, and, on the assembled cell, the furthest point of NCOMP outside n-wells within 10 µm of a marked PCOMP at most 5 µm from the substrate\'s taps\' contacts, as LU.3\'s tap distance is measured (latchup.py, G7); `well_bias` the second ring\'s net, a GROUND port\'s, through its parents"
+      refs { check: "Layout.finish" }
+      refs { check: "well_bias" }
+    }
+    outcome { answer: "No: latch-up, as the legend's" }
   }
   source_quote: "a1\\) PCOMP in Nwell directly connected to I/O pad must be surrounded by Nwell tap inside the Nwell (Exclude the case when each PMOS transistor have full width butting to well tap)."
 }
 rules {
   id: "IO.4"
   source: "56_IO_Latch-up2_158.csv:6:IO.4"
-  words: "I/O latch-up: Latchup_MK on a pad\'s diffusion, its guard rings and their contacts"
-  whole {
-    chip: "The chip\'s: I/O latch-up. A block\'s own forward-biased diffusion is 14.3\'s row"
+  words: "I/O latch-up: the second ring around a forward-biased PCOMP, a PCOMP guard ring, at least 2 µm wide, its contacts more than 5 % of its area"
+  parts {
+    intent { answer: "Has: as IO.1" }
+    technique { answer: "Has: as IO.2" }
+    check {
+      answer: "Has: as IO.2"
+      refs { check: "Layout.finish" }
+    }
+    outcome { answer: "No: latch-up, as the legend's" }
   }
   source_quote: "Minimum recommended PCOMP guard ring width: (Maximize contact to guard uniformly. As a guideline, ratio of total contact area to the active area of the guard ring should be more than 5%)."
   purposes {
@@ -6478,12 +6511,7 @@ rules {
   ledger_case {
     key: "56_IO_Latch-up1_156.csv:5:IO.1"
     name: "unchecked_geometry"
-    whole {
-      absent {
-        reason: "The descriptor lacks a prerequisite of this rule."
-        layers { name: "Pad" gds_layer: 37 }
-      }
-    }
+    has_check: "Layout.finish"
   }
 }
 rules {
@@ -6492,12 +6520,7 @@ rules {
   ledger_case {
     key: "56_IO_Latch-up1_156.csv:6:IO.1"
     name: "unchecked_geometry"
-    whole {
-      absent {
-        reason: "The descriptor lacks a prerequisite of this rule."
-        layers { name: "Pad" gds_layer: 37 }
-      }
-    }
+    has_check: "Layout.finish"
   }
 }
 rules {
@@ -6506,12 +6529,7 @@ rules {
   ledger_case {
     key: "56_IO_Latch-up1_156.csv:7:IO.1"
     name: "unchecked_geometry"
-    whole {
-      absent {
-        reason: "The descriptor lacks a prerequisite of this rule."
-        layers { name: "Pad" gds_layer: 37 }
-      }
-    }
+    has_check: "Layout.finish"
   }
 }
 rules {
@@ -6520,12 +6538,7 @@ rules {
   ledger_case {
     key: "56_IO_Latch-up1_156.csv:9:IO.2"
     name: "unchecked_geometry"
-    whole {
-      absent {
-        reason: "The descriptor lacks a prerequisite of this rule."
-        layers { name: "Pad" gds_layer: 37 }
-      }
-    }
+    has_check: "Layout.finish"
   }
 }
 rules {
@@ -6534,12 +6547,7 @@ rules {
   ledger_case {
     key: "56_IO_Latch-up2_158.csv:3:IO.3"
     name: "unchecked_geometry"
-    whole {
-      absent {
-        reason: "The descriptor lacks a prerequisite of this rule."
-        layers { name: "Pad" gds_layer: 37 }
-      }
-    }
+    has_check: "Layout.finish"
   }
 }
 rules {
@@ -6548,12 +6556,7 @@ rules {
   ledger_case {
     key: "56_IO_Latch-up2_158.csv:4:IO.3"
     name: "unchecked_geometry"
-    whole {
-      absent {
-        reason: "The descriptor lacks a prerequisite of this rule."
-        layers { name: "Pad" gds_layer: 37 }
-      }
-    }
+    has_check: "Layout.finish"
   }
 }
 rules {
@@ -6562,12 +6565,7 @@ rules {
   ledger_case {
     key: "56_IO_Latch-up2_158.csv:5:IO.3"
     name: "unchecked_geometry"
-    whole {
-      absent {
-        reason: "The descriptor lacks a prerequisite of this rule."
-        layers { name: "Pad" gds_layer: 37 }
-      }
-    }
+    has_check: "Layout.finish"
   }
 }
 rules {
@@ -6576,12 +6574,7 @@ rules {
   ledger_case {
     key: "56_IO_Latch-up2_158.csv:6:IO.4"
     name: "unchecked_geometry"
-    whole {
-      absent {
-        reason: "The descriptor lacks a prerequisite of this rule."
-        layers { name: "Pad" gds_layer: 37 }
-      }
-    }
+    has_check: "Layout.finish"
   }
 }
 rules {

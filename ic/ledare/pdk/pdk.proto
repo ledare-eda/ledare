@@ -469,6 +469,20 @@ message LayoutRules {
   // holds a cell to (ic/ledare/layout/intervening_rows.py). Unset where
   // the PDK asks for none.
   InterveningRows intervening_rows = 19;
+  // The rules of the second guard ring that the PDK asks around the first
+  // of a diffusion that the circuit may forward-bias, where it gives them
+  // (GF180MCU's I/O latch-up rules, IO.1 to IO.4, which its 14.3 asks of
+  // a diffusion in the core): `Layout.finish` requires a stated
+  // junction's ring to stand in one, which the rows draw at least
+  // `SecondRing.width_nm` wide, and holds the finished cell to its figures
+  // (ic/ledare/layout/latchup.py). Unset where the PDK gives none.
+  SecondRing second_ring = 20;
+  // The rule of the PDK's deck that allows no hole in an n-well but over a
+  // deep n-well (SKY130's nwell.6, "min enclosure of nwellHole by
+  // dnwell"), by which an n-well's taps' ring around a ring of the
+  // substrate's, an annulus of n-well, can't be drawn, which the rows
+  // refuse, naming it. Empty where the deck allows one.
+  string nwell_hole_rule = 21;
 }
 
 // "At least one row of dummy COMP (or substrate tie) between" a marker and
@@ -496,6 +510,39 @@ message InterveningRows {
 message InterveningMarker {
   string layer = 1;
   string rule = 2;
+}
+
+// A second guard ring's figures (`LayoutRules.second_ring`): around a
+// stated junction's ring of its own region's taps, a ring of the other
+// region's, an n-well's taps in an n-well around NMOS, the substrate's
+// outside the n-well around PMOS.
+message SecondRing {
+  // The most space from a marked diffusion to its second ring (GF180MCU's
+  // IO.1 a2 and IO.3 a2, 15 um).
+  int64 space_nm = 1;
+  // The second ring's least width, its tap's across each side (IO.2 and
+  // IO.4, 2 um), at which the rows draw it.
+  int64 width_nm = 2;
+  // The ratio of its contacts' area to its tap's, which it is to be more
+  // than (IO.2 and IO.4's guideline, 5 %).
+  double contact_ratio = 3;
+  // Near a marked NMOS diffusion, how far a PMOS diffusion in an n-well
+  // may be from the n-well's taps (IO.1 b: within 15 um, 2 um).
+  NearTaps near_nmos = 4;
+  // Near a marked PMOS diffusion, how far an NMOS diffusion outside
+  // n-wells may be from the substrate's taps (IO.3 b: within 10 um, 5 um).
+  NearTaps near_pmos = 5;
+  // Where the figures come from, which `finish`'s messages quote.
+  string source = 6;
+}
+
+// The tap distance near a marked diffusion (`SecondRing`): of the other
+// polarity's diffusion within `within_nm` of the marked one's edge, every
+// point at most `distance_nm` from the contacts of its region's nearest
+// tap, as the tap distance measures it (ic/ledare/layout/signoff/taps.py).
+message NearTaps {
+  int64 within_nm = 1;
+  int64 distance_nm = 2;
 }
 
 // A layer, under Ledare's name for it. Layouts use the same names on every

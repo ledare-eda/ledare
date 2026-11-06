@@ -118,6 +118,11 @@ message GuardRing {
   Rect right = 8;
   // The rows of contacts that its taps hold across them.
   int32 contact_rows = 9;
+  // The ring that it surrounds, a ring of the other region's taps, which
+  // makes it a second ring (`Taps.around`); empty for a ring of rows. The
+  // well bias's check holds a second ring's net to a supply port's or a
+  // ground port's, as it holds a body's (signoff/well_bias.py).
+  string around = 10;
 }
 
 message G13Outcome {

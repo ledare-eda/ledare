@@ -22,6 +22,7 @@ from dataclasses import dataclass
 from ic.ledare.layout import mos, primitives
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
+from ic.ledare.layout.rows.planning import in_well
 from ic.ledare.layout.rows.stacking import implant_of, poly_contacts, space_between
 from ic.ledare.layout.tech import Tech
 
@@ -33,7 +34,8 @@ class Columns:
     shapes from `outer_left` to `outer_right`, the rows that it surrounds
     from `inner`'s left to its right; on the ring's net, of a tap row's
     `kind`, with `contact_rows` and `rail_width` (0 for the least), its tap
-    rows'."""
+    rows', and at least `tap_width` wide, its tap rows' least height
+    (`native.tap_width`)."""
 
     left: int
     right: int
@@ -45,6 +47,7 @@ class Columns:
     net: str
     contact_rows: int
     rail_width: int
+    tap_width: int = 0
 
     @staticmethod
     def of(
@@ -54,9 +57,12 @@ class Columns:
         net: str,
         contact_rows: int,
         rail_width: int,
+        tap_width: int = 0,
     ) -> Columns:
         """The columns of a ring of `kind` on `net` around the rows of
-        transistors `inner`, as near to them as the rules let them stand."""
+        transistors `inner`, or, around a ring, that ring's rows and its tap
+        rows, which span its columns, as near to them as the rules let them
+        stand."""
         template = mos.tap_column(
             tech,
             kind,
@@ -66,6 +72,7 @@ class Columns:
             [(0, 4 * _least(tech))],
             rail_width,
             contact_rows,
+            tap_width,
         )
         (tap,) = [s.rect for s in template if s.layer == "tap"]
         low = min(s.rect.x0 for s in template)
@@ -76,9 +83,10 @@ class Columns:
         # left one by the mirror images of the rows and of the column, about
         # x = 0, as `_gap` reads a column right of a row.
         mirrored = [Shape(s.layer, _flip(s.rect), s.net) for s in template]
-        on_right = max(_gap(tech, r, template, tap, low, right) for r in inner)
+        on_right = max(_gap(tech, r, template, tap, low, right, kind) for r in inner)
         on_left = max(
-            _gap(tech, _mirrored(r), mirrored, _flip(tap), -high, -left) for r in inner
+            _gap(tech, _mirrored(r), mirrored, _flip(tap), -high, -left, kind)
+            for r in inner
         )
         at_left = tech.snap_down(left - on_left - high)
         at_right = tech.snap_up(right + on_right - low)
@@ -93,6 +101,7 @@ class Columns:
             net=net,
             contact_rows=contact_rows,
             rail_width=rail_width,
+            tap_width=tap_width,
         )
 
     def meeting(self, tech: Tech) -> tuple[int, int]:
@@ -145,6 +154,7 @@ class Columns:
                 spans,
                 self.rail_width,
                 self.contact_rows,
+                self.tap_width,
             )
             if shape.layer == "contact"
             or not tech.is_cut(shape.layer)
@@ -170,6 +180,11 @@ def contact_span(
         max(r.y1 for r in lower) + space,
         min(r.y0 for r in upper) - space,
     )
+
+
+def _active(kind: str) -> str:
+    """The diffusion layer of a row of `kind`, a tap's or a transistor's."""
+    return "tap" if kind in ("ptap", "ntap") else "diff"
 
 
 def _least(tech: Tech) -> int:
@@ -207,12 +222,15 @@ def _gap(
     tap: Rect,
     low: int,
     right: int,
+    kind: str,
 ) -> int:
     """The least gap from `right`, the rows' right edge, to the innermost
-    shape of a column, `column` drawn with its innermost at `low` and its
-    tap at `tap`, right of `row`: the rules between their shapes, and the
-    row's implant and the column's, which meet halfway between `right` and
-    the column's tap."""
+    shape of a column of `kind`, `column` drawn with its innermost at `low`
+    and its tap at `tap`, right of `row`: the rules between their shapes;
+    the row's implant and the column's, where they differ, which meet
+    halfway between `right` and the column's tap; and, where one is in an
+    n-well and the other isn't, as a ring around a ring stands, the well's
+    enclosure of the one and its space from the other."""
     need = 0
     rightmost: dict[str, int] = {}
     for s in row.shapes:
@@ -226,14 +244,24 @@ def _gap(
             if space:
                 need = max(need, space - (start - low) - (right - edge))
     implant = implant_of(row.kind)
-    column_implant = "pplus" if implant == "nplus" else "nplus"
+    column_implant = implant_of(kind)
+    tap_at = tap.x0 - low
+    if in_well(row.kind) != in_well(kind):
+        inside, outside = (
+            (_active(row.kind), "tap")
+            if in_well(row.kind)
+            else ("tap", _active(row.kind))
+        )
+        well = tech.enclosure("nwell", inside).sides + tech.space("nwell", outside)
+        need = max(need, well - tap_at - (right - row.active.x1))
+    if implant == column_implant:
+        return need
     reach = tech.enclosure(column_implant, "tap").sides
     # The implants meet halfway between `right` and the column's tap
     # (`Columns.meeting`), so that the distance between them is twice what
     # each must reach: the column's implant past its tap, the row's past its
     # diffusion, and, where the PDK keeps p+ off gate contacts (SKY130's
     # licon.9), the column's p+ from the row's gate contacts.
-    tap_at = tap.x0 - low
     enclosure = tech.enclosure(implant, "diff").sides
     need = max(need, 2 * max(reach, enclosure + row.active.x1 - right) - tap_at)
     clearance = tech.rules.mos.poly_contact_to_pplus_nm

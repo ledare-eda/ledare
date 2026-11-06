@@ -508,8 +508,10 @@ gives with the columns as placed, for a check or a later step to read
 - **What a ring surrounds.** Rows on its net, transistors whose bulk it is
   and its taps, so that a ring of the substrate's taps surrounds NMOS rows
   and a ring of a well's taps PMOS rows, in its well; no passive row; in
-  no other ring (`checking._rings`). A butted row in it faces its
-  columns with its taps, of their implant and net, at the taps' space.
+  no other ring (`checking._rings`), but for a ring around a ring ("A
+  ring may surround one ring of the other region's taps, ...", below).
+  A butted row in it faces its columns with its taps, of their implant
+  and net, at the taps' space.
 - **By PDK.** A ring is a statement of the rows' placement, as a tap's
   rows of contacts are (G17), so a block may state it by PDK: one picture
   that serves both draws the ring's tap rows as before, one line each,
@@ -569,13 +571,11 @@ that the markers' union is the COMP polygon, which a mirrored row's
 shared run makes its image's too, and holds the device's row to a ring
 (`ring`). The descriptor names the layer (`LayoutRules.latchup_mark`,
 gf180mcuD's 137/5); sky130A has none, and the ring still goes around a
-stated row. The I/O rules' second ring, of the other region's taps
-around the first, with an n-well annulus around NMOS rows (IO.1 a2,
-IO.3 a2), its width and contacts (IO.2, IO.4), and the tap distances
-near a marked diffusion (IO.1 b, IO.3 b) are G7's second part, not yet
-built: G6 refuses a ring in a ring, and 14.3 asks them of a diffusion in
-the core as of a pad's. ring_cases' marked NMOS and PMOS pass DRC and
-LVS on both PDKs, the marker on gf180mcuD exactly their runs;
+stated row. Where the PDK gives a second ring's figures, the ring must
+stand in a second ring of the other region's taps (IO.1 a2, IO.3 a2;
+"A ring may surround one ring of the other region's taps, ...", below).
+ring_cases' marked NMOS and PMOS pass DRC and LVS on sky130A, and on
+gf180mcuD in their second rings, the marker exactly their runs;
 latchup_test holds a mirrored row's run whole, and refuses a stated
 device without a ring on gf180mcuD (on sky130A, the picture's columns
 need the ring's width).
@@ -583,6 +583,91 @@ need the ring's width).
 is to coincide with the COMP polygon, IO.0 b's zero overlap); marking by
 the simulations (rows draw by statements); a ring drawn by the marker
 (a ring is the block's statement, around the rows that it chooses).
+
+**A ring may surround one ring of the other region's taps, and nothing
+else: `ring(tap("vdd", ...), *ring(tap("vss", ...), *rows, tap("vss",
+...), name="guard"), tap("vdd", ...), name="second")`, its taps the other
+region's whatever their net is the bulk of (`Taps.around`), an annulus of
+n-well around a ring of the substrate's taps, the substrate's outside the
+n-well around a well's; and where the PDK requires a second ring around a
+stated forward-biased junction's, `Layout.finish` requires it (G7 of
+proposals/pdk_rules.md).** GF180MCU's 14.3 asks a forward-biased diffusion
+to "follow the I/O latchup rules", whose IO.1 (a2) surrounds an NCOMP's
+substrate ring "directly" by "an Nwell guard ring (Non broken NCOMP ring
+inside Nwelll)" on the most positive supply, and IO.3 (a2) a PCOMP's
+n-well ring by a "PCOMP guard ring outside Nwell" on the lowest, each at
+most 15 um away. A second ring is a ring, so it is `ring`'s statement,
+around the ring that it surrounds: its columns stand beside that ring's
+taps, as near as the rules between their shapes, their implants and the
+n-well's edge between them let them (`rings.Columns.of`, its enclosure of
+the one and its space from the other), placed after the rings that they
+surround; its taps' kind is the other of that ring's (`planning`), as its
+net may be no transistor's bulk; its n-well is an annulus over its columns
+and tap rows, each side at least the well's least width, grown outwards,
+or the inner ring's well stops its enclosure past that ring's taps
+(`stacking._seconds`). `checking` refuses other rows between the two
+rings, a second ring on the bulk of the inner ring's transistors, and
+`ring` a ring around a second ring or on the inner ring's net. Where the
+descriptor gives the second ring's figures (`LayoutRules.second_ring`,
+gf180mcuD's), `Layout.finish` refuses a stated junction whose ring stands
+in none, and holds the second ring and what stands near the marked
+diffusion to them (verification.md, "A stated junction's second ring and
+the tap distance near it ..."). sky130A gives none, its latch-up rules
+being under NDA, so `finish` asks no second ring there; a block may still
+state one where its deck allows it (below). Measured first on ring_cases'
+NMOS and PMOS of two fingers 1 um wide, their rows alone: on gf180mcuD,
+the single ring's 12.1 um^2 and 13.8 um^2 become 68.4 um^2 each in a
+second ring 2 um wide, 5.6 and 5.0 times, 4.9 and 4.4 um wider and 4.6 um
+taller; one of one row of contacts would have been 29.4 and 24.9 um^2. On
+sky130A the PMOS's 7.5 um^2 becomes 13.4 um^2 in one of one row. The
+double rings pass DRC and LVS on both PDKs, but the NMOS's on sky130A,
+which is refused; the substrate inside gf180mcuD's annulus extracts as
+Magic's one substrate node, on which the NMOS's body and the inner ring's
+taps stand.
+*Rejected:* a primitive of its own, `double_ring(...)` (a second ring
+is placed, checked and given as a ring, `NativeRows.rings`, and a
+statement of two rings at once would state both of their taps again); a
+ring around rows of both polarities (still rejected, above: the second
+ring surrounds a ring, of one region's taps, and the rows in it);
+other rows between the two rings (IO.1 a2's "directly surrounded").
+
+**A second ring is drawn at least the PDK's width for it, a tap of a
+width, as many rows of contacts in it as fit: `tap(..., width=nm)` states
+one, and placement draws a second ring's tap rows and columns at least the
+descriptor's `SecondRing.width_nm` (G7 of proposals/pdk_rules.md; decided
+in G7's review, 2026-11-06, pending the user's audit).** IO.2 and IO.4 ask
+a second ring 2 um wide, "Maximize contact to guard uniformly"; a tap
+drawn by its rows of contacts is 1.86 um at four and 2.36 um at five on
+gf180mcuD (CO.2b's array space), so a ring of five would cost 0.36 um a
+side more than the rule asks. So `mos.tap_row` draws a tap at least a
+height, its rows of contacts as many as fit in it at the array's space
+(`mos.contact_rows_within`), four in 2 um, in its middle; a ring's columns
+take its top tap's (`tap_column`'s `width`), drawing their own least rail
+where the array's space across needs more than the tap rows'
+(`tap_column`). The figure is the descriptor's, beside the marker's layer,
+and `finish` reads the drawn cell against it. A second ring 2 um wide drew
+ring_cases' fixtures at 68.4 um^2, where five rows of contacts drew 81.6
+um^2.
+*Rejected:* the block stating rows of contacts (it would hold each
+block to a PDK's figure, and five rows overshoot it); a width of every
+ring (no rule asks one of a first ring, verification.md, "A stated
+junction's second ring ...").
+
+**On a PDK whose deck allows no hole in an n-well but over a deep n-well,
+an n-well's ring around a ring of the substrate's taps is refused, naming
+the rule (`LayoutRules.nwell_hole_rule`, sky130A's nwell.6; decided in
+G7's review, 2026-11-06, pending the user's audit).** The annulus around
+an NMOS's ring is an n-well with a hole in it, and sky130A's deck holds
+"nwellHole" to a deep n-well's enclosure of 1.03 um: the probe's NMOS
+double ring, its rows alone, fell short of it once, the PMOS's, whose
+second ring of substrate taps needs no hole, passed. `ring` reads no PDK,
+so placement refuses it, at the second ring's tap's line, saying to leave
+the second ring out there (`native._holes`). ring_cases' fixtures cover
+the PMOS's double ring on sky130A, both on gf180mcuD.
+*Rejected:* a deep n-well under the annulus (the NMOS would stand in an
+isolated p-well, another device, which no rule asks for and the
+descriptor has none of); a ring broken where the hole would close (no
+ring, "A block states a guard ring around rows, ...").
 
 **A gate's head holds two cuts at least, a second row of contacts below
 the first where its gates' span holds one, its straps' pads reaching down

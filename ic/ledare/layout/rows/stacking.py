@@ -57,6 +57,7 @@ diffusion. The bands span the rows, so no notch is cut into the implant.
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 
 from ic.ledare.layout import mos, passives
 from ic.ledare.layout.cell import Shape
@@ -344,10 +345,25 @@ def poly_contacts(row: mos.Row) -> list[Rect]:
     ]
 
 
+@dataclass(frozen=True)
+class Second:
+    """A guard ring around a ring of the other region's taps, as
+    `implants_and_wells` draws its wells: its `kind` ("ntap" or "ptap"),
+    its columns' taps, left and right (`columns`), its bottom and top tap
+    rows' diffusion (`taps`), and the bounds of the taps of the ring that
+    it surrounds, its tap rows' and its columns' (`inner`)."""
+
+    kind: str
+    columns: tuple[Rect, Rect]
+    taps: tuple[Rect, Rect]
+    inner: Rect
+
+
 def implants_and_wells(
     tech: Tech,
     placed: Sequence[Stacked],
     columns: Sequence[tuple[Rect, Rect, str, tuple[int, int]]] = (),
+    seconds: Sequence[Second] = (),
 ) -> list[Shape]:
     """Implants over each run of rows of one implant, and wells over each
     run of rows in a well, from edge to edge of the rows of transistors and
@@ -355,7 +371,12 @@ def implants_and_wells(
     Each of a guard ring's `columns`, its left and right columns' taps,
     their implant and where it meets the other on each side (`rings`), has
     its implant across it, enclosing its tap, where the other implant stops
-    (`_columned`)."""
+    (`_columned`), a ring's before the ring's around it. Of a ring around a
+    ring (`seconds`), a well's taps' ring is an annulus of n-well around
+    the substrate's ring, each side at least the well's least width, grown
+    outwards; and a substrate's taps' ring stands outside the well of the
+    ring that it surrounds, which stops the well's enclosure past that
+    ring's columns (`_seconds`)."""
     rows = [r for r in placed if isinstance(r, mos.Row)]
     if not rows:
         return []
@@ -380,7 +401,50 @@ def implants_and_wells(
         for segment in segments
         for bottom, top in _well_spans(tech, segment)
     ]
-    return implants + wells
+    return implants + _seconds(tech, wells, seconds)
+
+
+def _seconds(
+    tech: Tech, wells: Sequence[Shape], seconds: Sequence[Second]
+) -> list[Shape]:
+    """`wells` with the wells of the rings around rings, `seconds`
+    (`implants_and_wells`)."""
+    out = list(wells)
+    enclosure = tech.enclosure("nwell", "tap").sides
+    least = tech.width("nwell")
+    for second in seconds:
+        left, right = second.columns
+        bottom, top = second.taps
+        if second.kind == "ntap":
+            # The annulus: its sides over the columns and the tap rows, each
+            # its tap grown by the well's enclosure, outwards to the least
+            # width.
+            x0 = min(left.x0 - enclosure, left.x1 + enclosure - least)
+            x1 = max(right.x1 + enclosure, right.x0 - enclosure + least)
+            y0 = min(bottom.y0 - enclosure, bottom.y1 + enclosure - least)
+            y1 = max(top.y1 + enclosure, top.y0 - enclosure + least)
+            out += [
+                Shape("nwell", Rect(x0, y0, left.x1 + enclosure, y1)),
+                Shape("nwell", Rect(right.x0 - enclosure, y0, x1, y1)),
+                Shape("nwell", Rect(x0, y0, x1, bottom.y1 + enclosure)),
+                Shape("nwell", Rect(x0, top.y0 - enclosure, x1, y1)),
+            ]
+            continue
+        # The well inside stops its enclosure past the ring's columns, which
+        # it surrounds, between them and this ring's.
+        lo = second.inner.x0 - enclosure
+        hi = second.inner.x1 + enclosure
+        out = [
+            Shape(
+                s.layer,
+                Rect(max(s.rect.x0, lo), s.rect.y0, min(s.rect.x1, hi), s.rect.y1),
+                s.net,
+            )
+            if bottom.y1 <= s.rect.y0 and s.rect.y1 <= top.y0
+            else s
+            for s in out
+        ]
+    return out
 
 
 def _implants(

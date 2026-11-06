@@ -72,7 +72,8 @@ class GuardRingStatement:
     """A guard ring that a block states around its rows, as a cell records
     it (cell.proto's `GuardRing`): its name, its taps' net, whether they
     are a well's, the devices that it surrounds, its sides' taps as drawn,
-    top, bottom, left and right, and the rows of contacts across them."""
+    top, bottom, left and right, the rows of contacts across them, and
+    the ring that it surrounds, for a second ring (`Taps.around`)."""
 
     name: str
     net: str
@@ -83,6 +84,7 @@ class GuardRingStatement:
     left: Rect
     right: Rect
     contact_rows: int = 1
+    around: str = ""
 
     def sides(self) -> dict[str, Rect]:
         """Its sides' taps, by side."""
@@ -429,6 +431,7 @@ class Cell:
                 left=ring.left.proto(),
                 right=ring.right.proto(),
                 contact_rows=ring.contact_rows,
+                around=ring.around,
             )
         for outcome in self.g13_outcomes:
             geometry.g13_outcomes.add(
@@ -673,6 +676,7 @@ def from_library(library: cell_pb2.Library) -> Cell:
                     Rect.of(r.left),
                     Rect.of(r.right),
                     r.contact_rows,
+                    r.around,
                 )
                 for r in proto.geometry.guard_rings
             ]

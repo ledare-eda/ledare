@@ -1279,6 +1279,7 @@ def tap_row(
     rail_width: int = 0,
     contact_rows: int = 1,
     array_across: bool = False,
+    height: int = 0,
 ) -> Row:
     """A tap from x0 to x1, from y = 0, with `contact_rows` rows of
     contacts along it and a rail on the conductors up to "m1": `rail_width`
@@ -1297,7 +1298,9 @@ def tap_row(
     guard ring's column (`tap_column`) keeps one geometry across along all
     its spans, short or long, so that it is as wide in each as where it
     stands, and its contacts, which may join its tap rows' in one array as
-    the PDK's deck reads one, keep the array's space along it too."""
+    the PDK's deck reads one, keep the array's space along it too. The tap
+    is at least `height` tall, a tap of a width (`Taps.width`), its rows of
+    contacts in its middle."""
     if contact_rows < 1:
         raise MosError(
             f"tap {net}: {contact_rows} rows of contacts; a tap has one or more"
@@ -1327,7 +1330,7 @@ def tap_row(
             inner_x0 = tech.snap_down((inner_x0 + inner_x1 - wide) // 2)
             inner_x1 = inner_x0 + wide
     span = contact_rows * contact + (contact_rows - 1) * across
-    height = tech.snap_up(max(tech.width("tap"), span + 2 * enclosure.sides))
+    height = tech.snap_up(max(tech.width("tap"), span + 2 * enclosure.sides, height))
     tap = Rect(x0, 0, x1, height)
     region = Rect(
         tech.snap_down(inner_x0),
@@ -1392,6 +1395,27 @@ def tap_row(
     )
 
 
+def contact_rows_within(tech: Tech, width: int) -> int:
+    """How many rows of contacts a tap `width` wide holds, one at least: as
+    many as its enclosure of them leaves room for at the array's space,
+    where the PDK has an array rule and they are as many as it counts, so
+    that a tap row or a ring's column of them, whatever its length, is no
+    taller (`tap_row`)."""
+    cut = tech.cut("contact")
+    sides = tech.enclosure("tap", "contact").sides
+    rows = 1
+    while True:
+        more = rows + 1
+        space = (
+            cut.array_space_nm
+            if cut.array_space_nm and more >= cut.array_cuts
+            else cut.space_nm
+        )
+        if more * cut.size_nm + (more - 1) * space + 2 * sides > width:
+            return rows
+        rows = more
+
+
 def tap_column(
     tech: Tech,
     kind: str,
@@ -1401,9 +1425,11 @@ def tap_column(
     spans: Sequence[tuple[int, int]],
     rail_width: int = 0,
     contact_rows: int = 1,
+    width: int = 0,
 ) -> list[Shape]:
     """A guard ring's column of taps: a tap row (`tap_row`) turned upright,
-    its tap from x0 as wide as a tap row of `contact_rows` is tall, with
+    its tap from x0 as wide as a tap row of `contact_rows` and at least
+    `width` is tall, with
     its contacts and the strap stack over them in each of `spans` (bottom
     and top, from which a tap row's contacts keep its enclosure), none
     where a span is too short for one, and its tap and each conductor over
@@ -1412,16 +1438,24 @@ def tap_column(
     column's rail's, across it, as a tap row's height. Every span is drawn
     at one geometry across, the array's space where its rows are as many as
     an array counts (`tap_row`'s `array_across`), and a span that isn't is
-    an error."""
+    an error. Where the array's space across needs a taller rail than its
+    tap rows' `rail_width`, as a short tap row's contacts keep the
+    contacts' space, the column's is the least that it needs."""
     least = _least_tap(tech)
     cut = tech.cut("contact")
     arrayed = bool(cut.array_space_nm) and contact_rows >= cut.array_cuts
+    own = tap_row(tech, kind, net, 0, least, 0, contact_rows, arrayed, width).rail
+    assert own is not None
+    if rail_width < own.height:
+        rail_width = 0
     pieces = [
-        tap_row(tech, kind, net, lo, hi, rail_width, contact_rows, arrayed)
+        tap_row(tech, kind, net, lo, hi, rail_width, contact_rows, arrayed, width)
         for lo, hi in spans
         if hi - lo >= least
     ]
-    template = tap_row(tech, kind, net, 0, least, rail_width, contact_rows, arrayed)
+    template = tap_row(
+        tech, kind, net, 0, least, rail_width, contact_rows, arrayed, width
+    )
 
     def upright(r: Rect) -> Rect:
         return Rect(x0 + r.y0, r.x0, x0 + r.y1, r.x1)

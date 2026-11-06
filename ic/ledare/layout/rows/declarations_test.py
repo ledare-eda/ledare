@@ -125,6 +125,20 @@ class ItemsTest(unittest.TestCase):
                 with self.assertRaises(DeclarationError):
                     Taps("vss", contact_rows=cast(Any, wrong))
 
+    def test_tap_width_is_part_of_its_declaration(self) -> None:
+        made = tap("vdd", name="guard", width=2000)
+        self.assertEqual(made.width, 2000)
+        self.assertEqual(repr(made), 'tap("vdd", name="guard", width=2000)')
+        self.assertIsNone(tap("vss").width)
+        for wrong in (0, -1, 2.0, False):
+            with self.subTest(width=wrong):
+                with self.assertRaises(DeclarationError) as raised:
+                    tap("vss", width=cast(Any, wrong))
+                self.assertIn("a tap's width is a positive", str(raised.exception))
+        with self.assertRaises(DeclarationError) as raised:
+            tap("vss", width=2000, contact_rows=2)
+        self.assertIn("not both", str(raised.exception))
+
     def test_strings_that_arent_rows_are_errors(self) -> None:
         """At once, after the line of the call of `row`."""
         cases = {

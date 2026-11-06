@@ -4916,6 +4916,32 @@ layout, ..."):
   `supply(...)`. Kept so, each n-well-to-substrate junction is
   reverse-biased at DC, which pdks_and_tools.md's "A row of
   proposals/done/signoff.md's ..." gives the well bias for.
+- **A second ring is held so too, its net to a `SUPPLY` port's for an
+  n-well's taps and a `GROUND` port's for the substrate's, through the
+  parents that place its cell (decided in G7's review, 2026-11-06,
+  pending the user's audit).** A second ring around a stated
+  forward-biased junction's (rows.md, "A ring may surround one ring of
+  the other region's taps, ...") ties an n-well, around an NMOS's ring,
+  or the substrate, around a PMOS's, that no device's body names, so
+  the bodies never see it: IO.1 (a2) asks its n-well ring "connected to
+  the most positive supply", and IO.3 (a2) its substrate ring "to the
+  lowest potential", what LU.9 and LU.10 ask of every well, held as
+  they are, by the ports' roles. The rings are the cell's (cell.proto's
+  `GuardRing.around`), so `ring_findings` reads them from the cells, each
+  on its net as the block's module connects it, a child's ring on its
+  own port where its parent joins it (`second_rings`). Its item is the
+  ring by the path of its cell ("X1:second"), and its finding a rule's,
+  as the I/O rules are, whatever LU.9's answer says, so a listed one
+  marks the block unfinished. well_bias_test holds a second ring on a
+  signal, on the other role's port and on no port, and a child's on its
+  supply that its parent joins to a signal. *Rejected:* the net's
+  simulated voltage, from the voltage check's pool, against the
+  highest supply's (the ports' roles state the potentials that the
+  rules name, as below for the bodies, and that check reads no cell, so
+  it would need an action of its own reading both, for a rule that a
+  port's role answers); a net that is some transistor's bulk, as the
+  rows' checks read a tap (`checking` allows a second ring's net to be
+  none's, as an NMOS block's vdd may be).
 - Its findings are a rule's ("A sign-off report's findings are flat,
   ..."), its `context` saying where the body is and which rule asks for
   what: "its body, an n-well, on tail, no port; LU.9 asks for a SUPPLY
@@ -5565,6 +5591,80 @@ only once the routing is drawn); the metal at the tap's width (the
 rails' heights are the routing's, as a block states them, and a wider
 rail moves the picture's landings); reading the rings from the rows in
 the sign-off action (it reads the cell and the circuit alone).
+
+**A stated junction's second ring and the tap distance near it are held
+on the finished cell where the PDK gives their figures: `Layout.finish`
+refuses a stated junction in a row whose ring stands in no second ring,
+for each row that holds its fingers, a second ring narrower than its width
+on a side or whose contacts are no more than its ratio of its tap's area,
+a row's marked diffusion further from its own second ring than the space;
+and, on the assembled cell, flat, whoever states the junction, diffusion
+of the other polarity near a marked run whose furthest point is further
+than the near figure from its region's taps' contacts (G7 of
+proposals/pdk_rules.md).** GF180MCU's 14.3 asks a forward-biased
+diffusion to "follow the I/O latchup rules", which its deck doesn't code
+(the DRC package's coverage, "gf180-no-io-latchup-checks"), so Ledare
+holds them, from the descriptor's figures (`LayoutRules.second_ring`)
+and the drawn cell (latchup.py), as the rings' rows draw them (rows.md,
+"A ring may surround one ring of the other region's taps, ..."). sky130A
+gives no figures, its latch-up rules being under NDA, so `finish` asks
+no second ring there. They are rules (the tables' "Rule"), which a block
+meets by its statements, so `finish` refuses what falls short, as it
+refuses a stated device outside a ring, and no entry of known_violations
+waives it; the second ring's net is the well bias's ("A second ring is
+held so too, ..."). `second_rings` reads the module's own rows: each row
+that holds a stated device's fingers, as a device split across rows
+stands in each row's ring, its marked runs in the row held to that row's
+second ring, each ring's width and contacts measured once. Each side's
+width is the widest strip along that edge of the ring's bound that its
+drawn taps cover whole (`_sides`); its contacts are those within its
+taps, against their union's area; its space is from the bound of the
+row's marked runs to the ring's hole on each side. `near_taps` reads the
+cell whole, its children's shapes where they stand and on its nets
+(`_flat`, as the intervening rows' check reads it), and the drawn marker
+for the marked runs, so that a child's marked run beside a parent's row,
+or a parent's beside a child's, which neither finds alone, is held where
+they meet, in every `finish` on a PDK that gives the figures; a marked
+run in an n-well is a PMOS's, outside one an NMOS's.
+- **IO.2 and IO.4 hold the second ring alone (decided in G7's review,
+  2026-11-06, pending the user's audit).** The tables call the second
+  rings guard rings, IO.1 (a2)'s "an Nwell guard ring (Non broken NCOMP
+  ring inside Nwelll)" and IO.3 (a2)'s "PCOMP guard ring outside Nwell",
+  and the rules below them give "Minimum recommended Nwell guard ring
+  width" and "Minimum recommended PCOMP guard ring width", where the
+  first rings are a "Psub tap" (IO.1 a1) and an "Nwell tap inside the
+  Nwell" (IO.3 a1). The text isn't wholly plain: 14.3.3 calls both
+  "N+/Nwell guard rings and optionally by P+ guard rings". The other
+  reading, both rings 2 um wide, would cost about 1.6 um a side more, a
+  first ring of one row of contacts being 0.36 um wide on gf180mcuD.
+- **IO.1 (b) and IO.3 (b) are measured as LU.4's tap distance is, to the
+  furthest point (decided in G7's review, 2026-11-06, pending the user's
+  audit).** They are latch-up tap distances of the same family as LU.3
+  and LU.4, "Max Nwell tap distance to PCOMP inside Nwell" and "Max P
+  substrate tap distance to NCOMP outside Nwell", which one reading
+  serves: the furthest point of each run of diffusion within the near
+  figure's reach of a marked run, a rectangle's distance, from the
+  contacts of its region's taps, around n-wells (signoff/taps.py, "The
+  latch-up tap distance"). So a PMOS row within 15 um of a marked NMOS
+  holds every point within 2 um of an n-well tap's contacts, and a row
+  of wide fingers needs a tap on both sides, which `finish`'s message
+  says: latchup_test's PMOS of a finger 2 um wide beside its second
+  ring, whose top tap was its only one, stood 3.36 um from it, and
+  passed with a tap row above it too. The new block `buck_stage`, being
+  designed, is the first to meet it: its MP stands beside the marked MN.
+latchup_test holds the rows' second ring at gf180mcuD's figures, and each
+figure that it falls short of, a ring in no second ring, a device split
+across two rings of which one stands in a second ring, the PMOS beside
+it, and, through `finish`, a marked child beside an inverter child and a
+parent's marked row beside one, each child passing alone; ring_cases'
+double rings pass `finish`, DRC and LVS.
+*Rejected:* the nearest point, as the deck codes DF.13 (it grows a tap by
+the distance and passes a diffusion that touches the grown tap anywhere,
+which a "Max ... distance" doesn't bound for a wide diffusion, as for LU.3
+and LU.4, above); a sign-off check of its own (its findings could be
+listed and accepted, where the rules ask the rings and a block meets them
+by its statements); the width from the rows' statement (a ring drawn over
+or broken by hand would pass).
 
 ## The MOS capacitors' gate area
 

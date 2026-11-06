@@ -249,7 +249,11 @@ def measure(
     try:
         diodes = well_bias.junctions(pdk.descriptor)
         found.findings.extend(well_bias.findings(package, signoff.well_bias, diodes))
-        held[well_bias.HAZARD] = well_bias.held(package, diodes)
+        found.findings.extend(well_bias.ring_findings(cell, package, signoff.well_bias))
+        modules = {m.name: m for m in package.modules}
+        held[well_bias.HAZARD] = well_bias.held(package, diodes) + sum(
+            1 for _ in well_bias.second_rings(cell, modules)
+        )
     except well_bias.WellBiasError as error:
         found.errors.add(hazard=well_bias.HAZARD, reason=str(error))
     else:

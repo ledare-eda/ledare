@@ -1359,6 +1359,8 @@ py_library(
         ":fingers",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/layout/rows:placement",
+        "//ic/ledare/layout/signoff:taps",
+        "//ic/ledare/pdk:pdk_py_pb2",
     ],
 )
 
@@ -1367,14 +1369,18 @@ py_test(
     size = "small",
     srcs = ["latchup_test.py"],
     deps = [
+        ":inverter_case",
         ":latchup",
         ":layout",
+        "//ic/ledare:units",
+        "//ic/ledare:units_py_pb2",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/layout/routing/pictures",
         "//ic/ledare/layout/routing/pictures:ring_cases",
         "//ic/ledare/layout/rows:placement",
         "//ic/ledare/layout/rows:testing",
         "//ic/ledare/pdk",
+        "//ic/ledare/pdk:pdk_py_pb2",
         "//ic/ledare/schematic",
     ],
 )
