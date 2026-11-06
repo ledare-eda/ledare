@@ -4160,13 +4160,15 @@ class LayoutGenerator(Generic[P]):
         their layers' own least enclosures in their one top-level repeated
         `ledare.NoMatchedEnclosures` field, if any, alike
         (`parameters_no_matched_enclosures`)."""
-        names = _stated_fields(parameters)
-        if len(names) > 1:
-            raise LayoutError(
-                f"{self.name}: the parameters have {len(names)} fields of stated "
-                f"pins ({', '.join(names)}): a block states where its pins stand "
+        pins = _stated_field(
+            parameters,
+            EdgePin,
+            lambda count, fields: (
+                f"{self.name}: the parameters have {count} fields of stated "
+                f"pins ({fields}): a block states where its pins stand "
                 "in one top-level repeated ledare.EdgePin field"
-            )
+            ),
+        )
         layout = Layout(self.schematic(parameters, pdk), pdk)
         layout.state(
             *parameters_single_cuts(parameters),
@@ -4176,14 +4178,12 @@ class LayoutGenerator(Generic[P]):
             self._build(parameters, layout)
         except (CellError, TechError) as error:
             raise LayoutError(f"{self.name}: {error}") from error
-        for name in names:
-            stated = list(getattr(parameters, name))
-            if not stated or layout._pins_stated == stated:
-                continue
+        stated = list(getattr(parameters, pins)) if pins is not None else []
+        if stated and layout._pins_stated != stated:
             ports = ", ".join(pin.port for pin in stated)
             raise LayoutError(
                 f"{self.name}: the parameters state where the pins of {ports} "
-                f"stand ({name}), but the layout doesn't give them to "
+                f"stand ({pins}), but the layout doesn't give them to "
                 "Layout.pins_at, so nothing puts the pins there: draw the block "
                 "with a layout that places its pins where they are stated"
             )
@@ -4214,26 +4214,18 @@ def parameters_single_cuts(params: Message) -> tuple[SingleCuts, ...]:
     or leaves it empty. A LayoutError for a message with two such fields,
     or a statement that names no net, gives no reason or names a via
     twice."""
-    descriptor = params.DESCRIPTOR
-    wanted = ParametersSingleCuts.DESCRIPTOR
-    assert descriptor is not None and wanted is not None
-    fields = [
-        field.name
-        for field in descriptor.fields
-        if field.is_repeated
-        and field.message_type is not None
-        and field.message_type.full_name == wanted.full_name
-    ]
-    if len(fields) > 1:
-        raise LayoutError(
-            f"the parameters have {len(fields)} fields of single cuts "
-            f"({', '.join(fields)}): a block states them in one top-level "
+    name = _stated_field(
+        params,
+        ParametersSingleCuts,
+        lambda count, fields: (
+            f"the parameters have {count} fields of single cuts "
+            f"({fields}): a block states them in one top-level "
             "repeated ledare.SingleCuts field"
-        )
+        ),
+    )
     return tuple(
         single_cuts(tuple(stated.nets), at=tuple(stated.at), why=stated.why)
-        for name in fields
-        for stated in getattr(params, name)
+        for stated in (getattr(params, name) if name is not None else ())
     )
 
 
@@ -4247,42 +4239,43 @@ def parameters_no_matched_enclosures(
     `parameters_single_cuts`: none where the message has no such field or
     leaves it empty. A LayoutError for a message with two such fields, or a
     statement that gives no reason."""
+    name = _stated_field(
+        params,
+        ParametersNoMatchedEnclosures,
+        lambda count, fields: (
+            f"the parameters have {count} fields of matched devices' least enclosures "
+            f"({fields}): a block states them in one top-level "
+            "repeated ledare.NoMatchedEnclosures field"
+        ),
+    )
+    return tuple(
+        no_matched_enclosures(tuple(stated.devices), why=stated.why)
+        for stated in (getattr(params, name) if name is not None else ())
+    )
+
+
+def _stated_field(
+    params: Message, message: type[Message], refusal: Callable[[int, str], str]
+) -> str | None:
+    """The name of the one top-level repeated field of `message`'s type in
+    `params`'s message type, by which a block's parameters state what the
+    framework finds by its type, never by a field's name: None where it
+    has none. A LayoutError for two such fields or more, whose message is
+    `refusal` of their number and their names, joined by commas, in the
+    order of their declaration."""
     descriptor = params.DESCRIPTOR
-    wanted = ParametersNoMatchedEnclosures.DESCRIPTOR
+    wanted = message.DESCRIPTOR
     assert descriptor is not None and wanted is not None
-    fields = [
+    names = [
         field.name
         for field in descriptor.fields
         if field.is_repeated
         and field.message_type is not None
         and field.message_type.full_name == wanted.full_name
     ]
-    if len(fields) > 1:
-        raise LayoutError(
-            f"the parameters have {len(fields)} fields of matched devices' least enclosures "
-            f"({', '.join(fields)}): a block states them in one top-level "
-            "repeated ledare.NoMatchedEnclosures field"
-        )
-    return tuple(
-        no_matched_enclosures(tuple(stated.devices), why=stated.why)
-        for name in fields
-        for stated in getattr(params, name)
-    )
-
-
-def _stated_fields(params: Message) -> list[str]:
-    """The names of the top-level repeated `ledare.EdgePin` fields of
-    `params`'s message type, which state where a block's pins stand."""
-    descriptor = params.DESCRIPTOR
-    pin = EdgePin.DESCRIPTOR
-    assert descriptor is not None and pin is not None
-    return [
-        field.name
-        for field in descriptor.fields
-        if field.is_repeated
-        and field.message_type is not None
-        and field.message_type.full_name == pin.full_name
-    ]
+    if len(names) > 1:
+        raise LayoutError(refusal(len(names), ", ".join(names)))
+    return names[0] if names else None
 
 
 def layout(

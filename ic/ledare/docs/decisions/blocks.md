@@ -794,14 +794,15 @@ a reserved name as it does any unknown one).
 cuts, or the vias of the routing on them that keep one, by name, in one
 field of `ledare.SingleCuts` that each variant sets for its own layout on
 each PDK, and the layout generator states them before it draws (the form
-the author's call, pending the user's review; the vias by name, `at`,
-agreed with the user, 2026-11-01).** Each block's parameters message has
-one repeated field, `single_cuts`, of `ledare.SingleCuts`
-(parameters.proto), each its nets, the reason and the vias that it
-names, if any, marked `(ledare.variant) = true`; `LayoutGenerator.draw`
-finds the field by its type and states each before the layout draws
-(`layout.parameters_single_cuts`), as `layout.state(single_cuts(...))`
-would (routing.md, "Single cuts"). A statement of vias, `at`, names them
+the author's, reviewed and kept by the user, 2026-11-06; the vias by
+name, `at`, agreed with the user, 2026-11-01).**
+Each block's parameters message has one repeated field, `single_cuts`, of
+`ledare.SingleCuts` (parameters.proto), each its nets, the reason and the
+vias that it names, if any, marked `(ledare.variant) = true`;
+`LayoutGenerator.draw` finds the field by its type and states each before
+the layout draws (`layout.parameters_single_cuts`), as
+`layout.state(single_cuts(...))` would (routing.md, "Single cuts").
+A statement of vias, `at`, names them
 as the routing objects are named, which errors, explain and the
 lowering's report of the vias that it kept (`Layout._cuts_kept`) use: a
 picture's by pictures.md's "How elements are named" (`via.E.sink1+3`,

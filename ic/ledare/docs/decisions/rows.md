@@ -717,8 +717,9 @@ such vias side by side; a tap row's rail on a matched group's net is as
 tall as such a via's pad; no other device's cuts are drawn otherwise
 (decided by the user, 2026-10-30, proposals/done/signoff.md's decision 15
 and its step 8c; the first vias' room since !317; the regions' lengths
-since proposals/pdk_rules.md's G22; the gate edges and the statement by
-the user, 2026-11-06).** GF180MCU's CO.6iii
+since proposals/pdk_rules.md's G22; the gate edges, and that a block may
+decline the figure, by the user, 2026-11-06, the statement's form
+following single cuts').** GF180MCU's CO.6iii
 asks for 0.12 um of metal around a contact "for minimum contact resistance
 variation", and its Vn.3iii and Vn.4iii the same of a via, guidelines that
 the sign-off check holds on matched devices' cuts, their contacts and
