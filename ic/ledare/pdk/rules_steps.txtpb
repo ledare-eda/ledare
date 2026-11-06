@@ -340,8 +340,12 @@ steps {
   owner: "ic/ledare"
   check_built: true
   built_parts {
-    work: "lines of 5.3 item 7, held by `drop_budget` after layout, and 5.4 item 4, held by `resistor_spread`, from the PDK's sign-off file"
+    work: "lines of 5.3 item 7, held by a limit on a drop after layout, and 5.4 item 4, held by a limit on a spread of Monte Carlo samples, from the PDK's sign-off file"
     mr: "!425"
+  }
+  built_parts {
+    work: "`holds=` of `expect`, which finds the spec's limits that hold them, `holds=SUPPLY_WIRING` on a drop and `holds=RESISTOR_SIZE` on a spread, never their labels, recorded with every evaluation"
+    mr: "!435"
   }
 }
 steps {

@@ -1286,7 +1286,7 @@ rules {
     }
     technique { answer: "Has: pictures choose each run\'s layer" }
     check {
-      answer: "Has: the electromigration check, every block\'s, of its wires\' currents; and a line of the sign-off table\'s Guidelines part in every block with a port of supply or ground, OK where its spec states a limit after layout on a drop of its supply or ground, `drop_budget`, which its wiring\'s extracted resistance adds to, and Unchecked where it states none (G28). A spec states one only from port to port today, as of a supply that a block passes on"
+      answer: "Has: the electromigration check, every block\'s, of its wires\' currents; and a line of the sign-off table\'s Guidelines part in every block with a port of supply or ground, OK where its spec states a limit after layout on a drop of its supply or ground that holds it, `holds=SUPPLY_WIRING`, as the power switch\'s `drop_budget`, which its wiring\'s extracted resistance adds to, and Unchecked where it states none (G28). A spec states one only from port to port today, as of a supply that a block passes on"
       refs { check: "electromigration" }
       refs { check: "postlayout" }
     }
@@ -1396,7 +1396,7 @@ rules {
       answer: "Has: a resistor\'s width, length and strips are parameters"
     }
     check {
-      answer: "Has: a line of the sign-off table\'s Guidelines part in every block with a resistor, OK where its spec states a limit that it labels `resistor_spread`, the spread of Monte Carlo samples that its resistors\' mismatch gives what its use requires, which prices a resistor\'s area by its spread, as the voltage divider\'s ratio (estimates.md\'s step 2, !323), and Unchecked where it states none, or where the block declines Ledare\'s estimate of their mismatch (G28)"
+      answer: "Has: a line of the sign-off table\'s Guidelines part in every block with a resistor, OK where its spec states a limit that holds it, `holds=RESISTOR_SIZE`, on the spread of Monte Carlo samples that its resistors\' mismatch gives what its use requires, which prices a resistor\'s area by its spread, as the voltage divider\'s ratio (estimates.md\'s step 2, !323), and Unchecked where it states none, or where the block declines Ledare\'s estimate of their mismatch (G28)"
       refs { check: "postlayout" }
     }
     outcome {
@@ -14280,7 +14280,7 @@ rules {
     }
     technique { answer: "Has: pictures choose each run\'s layer" }
     check {
-      answer: "Has: the electromigration check, every block\'s, of its wires\' currents; and a line of the sign-off table\'s Guidelines part in every block with a port of supply or ground, OK where its spec states a limit after layout on a drop of its supply or ground, `drop_budget`, which its wiring\'s extracted resistance adds to, and Unchecked where it states none (G28). A spec states one only from port to port today, as of a supply that a block passes on"
+      answer: "Has: the electromigration check, every block\'s, of its wires\' currents; and a line of the sign-off table\'s Guidelines part in every block with a port of supply or ground, OK where its spec states a limit after layout on a drop of its supply or ground that holds it, `holds=SUPPLY_WIRING`, as the power switch\'s `drop_budget`, which its wiring\'s extracted resistance adds to, and Unchecked where it states none (G28). A spec states one only from port to port today, as of a supply that a block passes on"
       refs { check: "electromigration" }
       refs { check: "postlayout" }
     }
@@ -14452,7 +14452,7 @@ rules {
       answer: "Has: a resistor\'s width, length and strips are parameters"
     }
     check {
-      answer: "Has: a line of the sign-off table\'s Guidelines part in every block with a resistor, OK where its spec states a limit that it labels `resistor_spread`, the spread of Monte Carlo samples that its resistors\' mismatch gives what its use requires, which prices a resistor\'s area by its spread, as the voltage divider\'s ratio (estimates.md\'s step 2, !323), and Unchecked where it states none, or where the block declines Ledare\'s estimate of their mismatch (G28)"
+      answer: "Has: a line of the sign-off table\'s Guidelines part in every block with a resistor, OK where its spec states a limit that holds it, `holds=RESISTOR_SIZE`, on the spread of Monte Carlo samples that its resistors\' mismatch gives what its use requires, which prices a resistor\'s area by its spread, as the voltage divider\'s ratio (estimates.md\'s step 2, !323), and Unchecked where it states none, or where the block declines Ledare\'s estimate of their mismatch (G28)"
       refs { check: "postlayout" }
     }
     outcome {

@@ -10,6 +10,8 @@ syntax = "proto3";
 
 package ledare;
 
+import "ic/ledare/spec/holds.proto";
+
 message Condition {
   // The MOSFETs' corner.
   string corner = 1;
@@ -62,6 +64,11 @@ message Measurement {
   // it was estimated. `value`, which `passed` and the margins are of, is
   // then its one-sided confidence bound towards the limit, not its estimate.
   Sampled sampled = 10;
+
+  // What the limit holds beside the use's requirement, where the spec
+  // states it (`expect`'s `holds`): a guideline of the PDK's, by which
+  // the sign-off table finds it, never by its label.
+  Holds holds = 11;
 }
 
 // A statistic that Monte Carlo samples estimate, such as a 3-sigma offset.

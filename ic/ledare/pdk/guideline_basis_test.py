@@ -156,7 +156,7 @@ class GuidelineBasisTest(unittest.TestCase):
     def test_spec_held_guidelines_are_the_ledgers(self) -> None:
         """Each guideline that only a spec's limit holds is a guideline of
         the PDK's ledger, by its key, with the ledger's purposes, which its
-        line names, and a limit that holds it."""
+        line names, and what of a spec holds it."""
         for pdk in ("gf180mcuD", "sky130A"):
             answers, _ = _answers(pdk)
             ledger = text_format.Parse(
@@ -171,9 +171,8 @@ class GuidelineBasisTest(unittest.TestCase):
                         list(guideline.purposes), list(entry.purpose_attributions)
                     )
                     self.assertTrue(guideline.title and guideline.source)
-                    self.assertNotEqual(
-                        guideline.limit, signoff_pb2.SpecHeldGuideline.LIMIT_UNSPECIFIED
-                    )
+                    # Of a kind that a spec states (`Holds`), not unset.
+                    self.assertTrue(guideline.holds)
 
     def test_judged_guidelines_are_the_ledgers(self) -> None:
         """Each ID of `package_guidelines` is one that the DRC package's

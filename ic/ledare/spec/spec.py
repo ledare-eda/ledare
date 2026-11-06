@@ -68,7 +68,8 @@ from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.sim.gradient import Gradient, Parameter, Polarity
 from ic.ledare.sim.simulator import Tran
-from ic.ledare.spec import measurement_pb2
+from ic.ledare.sim.tolerances import VNTOL
+from ic.ledare.spec import holds_pb2, measurement_pb2
 from ic.ledare.spec._gradient_cases import GRADIENT_CASES as _GRADIENT_CASES
 from ic.ledare.spec.bench import Bench, BenchUse, MeasurementCall, use
 from ic.ledare.spec.conditions import Condition, Conditions, nominal
@@ -953,7 +954,12 @@ class Estimate:
     the statistic does, its bounds with it. `spread` says whether it is a
     spread of the samples, a standard deviation (`sigma`), scaled or its
     absolute value, which a shift, as a mean's is, makes it no longer:
-    only a spread may be labelled `resistor_spread` (`expect`)."""
+    only a spread may hold a guideline on resistors' size (`expect`'s
+    `holds=RESISTOR_SIZE`). `negated` says whether a spread was scaled by
+    a negative number, as by a negative target, an odd number of times,
+    which its absolute value undoes: a spread is not negative by
+    construction, so its sign is structural, this, never read from its
+    value, which a spread that rounds to zero would leave in doubt."""
 
     estimate: float
     lower: float
@@ -961,6 +967,7 @@ class Estimate:
     samples: int
     confidence: float = CONFIDENCE
     spread: bool = False
+    negated: bool = False
 
     def _mapped(self, low: float, high: float, estimate: float) -> Estimate:
         return replace(
@@ -968,9 +975,10 @@ class Estimate:
         )
 
     def __mul__(self, factor: float) -> Estimate:
-        return self._mapped(
+        scaled = self._mapped(
             self.lower * factor, self.upper * factor, self.estimate * factor
         )
+        return replace(scaled, negated=self.spread and self.negated != (factor < 0))
 
     def __rmul__(self, factor: float) -> Estimate:
         return self * factor
@@ -985,7 +993,7 @@ class Estimate:
         shifted = self._mapped(
             self.lower + offset, self.upper + offset, self.estimate + offset
         )
-        return replace(shifted, spread=False)
+        return replace(shifted, spread=False, negated=False)
 
     def __radd__(self, offset: float) -> Estimate:
         return self + offset
@@ -997,14 +1005,15 @@ class Estimate:
         """|x|: an interval about 0 gives 0 to the larger of its ends' sizes
         (its upper bound holds at the confidence, as each side's does)."""
         if self.lower >= 0:
-            return self
+            return replace(self, negated=False)
         if self.upper <= 0:
-            return -self
+            return replace(-self, negated=False)
         return replace(
             self,
             estimate=abs(self.estimate),
             lower=0.0,
             upper=max(-self.lower, self.upper),
+            negated=False,
         )
 
 
@@ -1141,37 +1150,100 @@ def _check_spread(estimate: Estimate, limit: measurement_pb2.Limit, label: str) 
     )
 
 
-# The label by which a spec says that a limit bounds the spread that its
-# block's resistors' mismatch gives what its use requires, which the
-# sign-off table reads as holding a PDK's guideline on resistors' size
-# (decisions/specs.md, "A block's costs are found by their labels"): only
-# a spread's bound may have it.
-RESISTOR_SPREAD = "resistor_spread"
+# What a limit holds beside its use's requirement, as `expect`'s `holds`
+# states it: a guideline of the PDK's that only a limit of the block's
+# spec can hold, which the sign-off table finds by it (holds.proto;
+# decisions/verification.md, "A guideline of the PDK's that only a limit
+# of the block's spec can hold ..."). A limit on a spread of Monte Carlo
+# samples that the block's resistors' mismatch gives what its use
+# requires holds one on resistors' size; a limit on a drop of a supply or
+# ground at the current that its use draws, after layout, one on a
+# supply's or ground's wiring.
+RESISTOR_SIZE = holds_pb2.RESISTOR_SIZE
+SUPPLY_WIRING = holds_pb2.SUPPLY_WIRING
+
+# How far below zero a drop that holds a supply's wiring may come out and
+# still be a drop of zero: ngspice converges each node's voltage to its
+# vntol (tolerances.py's `VNTOL`), so a difference of two, as a drop is,
+# to twice that.
+_DROP_NOISE = 2 * VNTOL
+
+
+def _holding(
+    value: float | Estimate, label: str, unit: str, holds: holds_pb2.Holds
+) -> None:
+    """Raises ValueError where the expectation `label` of `value`, in
+    `unit`, can't hold what `holds` says that it holds: a guideline on
+    resistors' size is held by a spread's bound alone (`Estimate.spread`),
+    not by a mean, a shifted statistic or a plain value, and one on a
+    supply's wiring by a value in V, a sanity check of its unit only; and
+    either by a value that isn't negative, which its limit's upper bound
+    bounds: a spread scaled by a negative number, as by a negative target
+    (`Estimate.negated`), or a drop stated from the load's side, would
+    pass any such limit, however large. A drop below zero by no more than
+    the simulator's noise (`_DROP_NOISE`) is a drop of zero. The table
+    trusts what a report records."""
+    if holds == RESISTOR_SIZE and not (isinstance(value, Estimate) and value.spread):
+        raise ValueError(
+            f"{label}: only a spread of Monte Carlo samples, a standard "
+            "deviation's bound (`sigma`, scaled or its absolute value), may "
+            "hold resistors' size (holds=RESISTOR_SIZE), not a mean, a "
+            "shifted statistic or a plain value, as it says that the limit "
+            "bounds the spread that the resistors' mismatch gives "
+            "(decisions/verification.md, \"A guideline of the PDK's that only "
+            "a limit of the block's spec can hold ...\")"
+        )
+    if holds == SUPPLY_WIRING and unit != "V":
+        raise ValueError(
+            f"{label}: only a drop of a supply or ground, in V, may hold a "
+            f"supply's wiring (holds=SUPPLY_WIRING), not a value in "
+            f"{unit or 'no unit'}"
+        )
+    if holds == RESISTOR_SIZE and isinstance(value, Estimate) and value.negated:
+        raise ValueError(
+            f"{label}: a spread that holds resistors' size (holds=RESISTOR_SIZE) "
+            "isn't negated, as its limit's upper bound bounds it, where one "
+            "scaled by a negative number, as by a negative target, would pass "
+            "it however large: take its size, abs(...)"
+        )
+    drop = value.estimate if isinstance(value, Estimate) else value
+    if holds == SUPPLY_WIRING and drop < -_DROP_NOISE:
+        raise ValueError(
+            f"{label}: a drop that holds a supply's wiring (holds=SUPPLY_WIRING) "
+            f"isn't negative, as its limit's upper bound bounds it, and this is "
+            f"{drop:g} V, below zero by more than the simulator's noise, "
+            f"{_DROP_NOISE:g} V: state it from the supply's side, its port "
+            "above the load's"
+        )
 
 
 class Expectation:
     """A measured value, waiting for its limit."""
 
-    def __init__(self, value: float | Estimate, label: str, unit: str) -> None:
-        if label == RESISTOR_SPREAD and not (
-            isinstance(value, Estimate) and value.spread
-        ):
-            raise ValueError(
-                f"{label}: only a spread of Monte Carlo samples, a standard "
-                "deviation's bound (`sigma`, scaled or its absolute value), "
-                "may be labelled so, not a mean, a shifted statistic or a "
-                "plain value, as the label says that the limit bounds the "
-                "spread that the resistors' mismatch gives (decisions/specs.md, "
-                '"A block\'s costs are found by their labels")'
-            )
+    def __init__(
+        self,
+        value: float | Estimate,
+        label: str,
+        unit: str,
+        holds: holds_pb2.Holds | None = None,
+    ) -> None:
+        if holds is not None:
+            _holding(value, label, unit, holds)
         self._value = value if isinstance(value, Estimate) else float(value)
         self._label = label
         self._unit = unit
+        self._holds = holds_pb2.HOLDS_UNSPECIFIED if holds is None else holds
 
     def _record(self, limit: measurement_pb2.Limit) -> bool:
         recording = _current.get(None)
         if recording is None:
             raise RuntimeError("expect() was called outside of a spec test")
+        if self._holds and limit.WhichOneof("kind") == "at_least":
+            raise ValueError(
+                f"{self._label}: a limit that holds "
+                f"{holds_pb2.Holds.Name(self._holds)} bounds it from above "
+                "(`at_most`, `between`, `within`), as a budget does"
+            )
         sampled: measurement_pb2.Sampled | None = None
         if isinstance(self._value, Estimate):
             _check_spread(self._value, limit, self._label)
@@ -1197,6 +1269,7 @@ class Expectation:
                 margin=margin,
                 relative_margin=relative,
                 sampled=sampled,
+                holds=self._holds,
             )
         )
         return passed
@@ -1224,7 +1297,13 @@ class Expectation:
         return self.between(target - tolerance, target + tolerance)
 
 
-def expect(value: float | Estimate, label: str, unit: str = "") -> Expectation:
+def expect(
+    value: float | Estimate,
+    label: str,
+    unit: str = "",
+    *,
+    holds: holds_pb2.Holds | None = None,
+) -> Expectation:
     """Starts an expectation on a measured value. Complete it with a limit:
 
         expect(gain_db, "dc_gain", "dB").at_least(60)
@@ -1233,10 +1312,30 @@ def expect(value: float | Estimate, label: str, unit: str = "") -> Expectation:
     A statistic of Monte Carlo samples (`sigma`, `mean`) is checked by its
     confidence bound towards the limit, which the report records as the
     value, with the estimate (`Measurement.sampled`); one whose samples
-    don't spread raises, as they measure no mismatch. A value labelled
-    `resistor_spread` that isn't a spread's (`Estimate.spread`) raises.
+    don't spread raises, as they measure no mismatch.
+
+    `holds` says what the limit holds beside the use's requirement, a
+    guideline of the PDK's that only a limit of the block's spec can hold,
+    by which the sign-off table finds it, whatever its label:
+
+        expect(3 * sigma(ratios) / target, "ratio_3sigma",
+               holds=RESISTOR_SIZE).at_most(limit)
+
+    `RESISTOR_SIZE` on a spread of Monte Carlo samples that the block's
+    resistors' mismatch gives what its use requires, and `SUPPLY_WIRING`
+    on a drop of a supply or ground, in V, after layout, stated positive
+    from the supply's side, its port above the load's. A value that can't
+    hold it raises: for `RESISTOR_SIZE`, one that isn't a spread's
+    (`Estimate.spread`), and for `SUPPLY_WIRING`, one in another unit, a
+    sanity check of its unit alone; a spread negated by a negative factor,
+    as by a negative target (`Estimate.negated`; take `abs`), and a drop
+    below zero by more than twice ngspice's vntol, 2 uV, its noise in a
+    difference of two nodes; and so does a limit without an upper bound
+    (`at_least`). The guideline is held by
+    the limit's upper bound; a lower one, as `between` and `within` give,
+    is the spec's own.
     """
-    return Expectation(value, label, unit)
+    return Expectation(value, label, unit, holds)
 
 
 T = TypeVar("T")
