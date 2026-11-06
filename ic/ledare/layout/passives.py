@@ -12,7 +12,8 @@
   fill exclusion, if it has one, covers the bottom plate, and its length
   marker, if it has one, each top plate's edge at the start of its length.
 * `capacitor_unit`: one of a capacitor's multipliers on a bottom plate of
-  its own, for arrays that place their units one by one.
+  its own, for arrays that place their units one by one, which the fill
+  exclusion covers too.
 
 Each returns a `Drawing`, in its own coordinates; it adds nothing to a cell.
 """
@@ -401,6 +402,12 @@ def capacitor_unit(tech: Tech, name: str, device: circuit_pb2.PdkCapacitor) -> D
     for marker in rules.markers:
         shapes.append(Shape(marker.layer, plate.grown(marker.sides_nm, marker.ends_nm)))
     shapes += _length_marker(rules, plate)
+    # As `capacitor`'s: every bottom plate keeps the foundry's fill out. An
+    # array's units within the fill exclusion's space of each other need
+    # it over the gaps between them too, which a block states
+    # (`Layout.exclude_fill`).
+    if tech.rules.fill_exclusion:
+        shapes.append(Shape(tech.rules.fill_exclusion, bottom.rect))
     return Drawing(
         shapes,
         [Terminal(name, "a", pad), Terminal(name, "b", bottom)],

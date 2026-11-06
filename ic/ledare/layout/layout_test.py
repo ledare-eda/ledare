@@ -798,7 +798,8 @@ class ShapesTest(unittest.TestCase):
             netlist = Netlist()
             netlist.net("p")
             layout = Layout(netlist.build("cut_rail", [inout("p")]), self.pdk)
-            layout.add("ndmy", Rect(-2000, -2000, 2000, 2000))
+            # A marker, which no rule of these holds, to give the cell its box.
+            layout.add("res_mk", Rect(-2000, -2000, 2000, 2000))
             rail = Rect(-1500, -width // 2, 1500, width // 2)
             layout.add("m1", rail, "p")
             layout.pin("p", "m1", Rect(-1500, -width // 2, -1000, width // 2))
@@ -824,7 +825,8 @@ class ShapesTest(unittest.TestCase):
             netlist = Netlist()
             netlist.net("p")
             layout = Layout(netlist.build("width_rail", [inout("p")]), self.pdk)
-            layout.add("ndmy", Rect(-2000, -3000, 2000, 3000))
+            # A marker, which no rule of these holds, to give the cell its box.
+            layout.add("res_mk", Rect(-2000, -3000, 2000, 3000))
             line = Rect(-140, -2000, 140, 2000)
             layout.add("m3", line, "p")
             layout.pin("p", "m3", Rect(-140, -2000, 140, -1500))
@@ -927,18 +929,6 @@ class ShapesTest(unittest.TestCase):
         self.assertEqual(connectivity.check(shapes, self.layout.tech), [])
         with self.assertRaisesRegex(LayoutError, "has no net 'sub'"):
             self.layout.substrate_tap("sub", 0, 2000, 0)
-
-    def test_fill_exclusion(self) -> None:
-        """GF180MCU's fill exclusion is NDMY; SKY130 has none."""
-        self.layout.exclude_fill(Rect(0, 0, 50000, 50000))
-        self.assertEqual(
-            [(s.layer, s.rect) for s in self.layout.cell.shapes],
-            [("ndmy", Rect(0, 0, 50000, 50000))],
-        )
-        sky130 = pdk_lib.load("sky130A")
-        other = Layout(inverter(units.um(1), sky130), sky130)
-        other.exclude_fill(Rect(0, 0, 50000, 50000))
-        self.assertEqual(other.cell.shapes, [])
 
     def test_pins_are_ports_on_metal(self) -> None:
         with self.assertRaisesRegex(LayoutError, r"inverter_\w+ has no port 'x'"):

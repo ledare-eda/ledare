@@ -329,12 +329,16 @@ a fix in rc_lowpass alone (other routes could run under plates); detours
 chosen by the authored lowering (its topology is the author's).
 
 **MIM capacitors keep the foundry's fill out from under them.** GF180MCU's
-DCF.1a asks for diffusion (the dummy COMP of fill) in every 20 µm square of
-a cell larger than 40 µm, except under NDMY. A capacitor has no diffusion
-under it, so one of 40 × 40 µm, alone in a cell, failed DRC.
+DCF.1a asks for diffusion (the dummy COMP of fill) in every gap of 20 µm
+or more between COMP, except under NDMY; the pinned deck checks the cell's
+extent less a 10 µm border (dummy_comp.rb), so it finds such a gap in a
+cell without diffusion that is 40 µm or more across. A capacitor has no
+diffusion under it, so one of 40 × 40 µm, alone in a cell, failed DRC.
 `LayoutRules.fill_exclusion` names the layer that keeps fill out (NDMY;
 SKY130 has none), and `passives.capacitor` covers the bottom plate with it,
-so that the capacitor's surroundings are the same wherever it is placed.
+and `passives.capacitor_unit` a unit's (G16), so that the capacitor's
+surroundings are the same wherever it is placed, and `finish` checks that
+it does (see "A block states where the foundry's fill is kept out, ...").
 NDMY shapes must be 20 µm apart or merged (DE.4), the layer's space, which
 `side_by_side` keeps between blocks; a shape must be under 15000 µm² (DE.3),
 about 120 × 120 µm, which DRC reports for a larger capacitor.
@@ -391,16 +395,55 @@ device of the schematic uses; LVS matches it as a pin. *Rejected:*
 leaving the substrate floating; tying it to ground in testbenches (it is a
 node inside the subcircuit).
 
-**Large areas without diffusion keep fill out.** GF180MCU's DCF.1a asks for
-diffusion (the dummy COMP of fill) in every 20 µm square of a cell larger
-than 40 µm, except under NDMY. A block alone has no fill, so the capacitor
-array failed it. `LayoutRules.fill_exclusion` names the layer that keeps
-fill out (GF180MCU's NDMY; SKY130 has none), which `Layout.exclude_fill`
-draws, over the whole array: fill under capacitors would change their
-parasitics and their matching anyway. *Rejected:* leaving out the deck's
-dummy rules, as the density rules are (nothing would check them, and the
-array would still need NDMY in a chip); drawing COMP fill in the block
-(the chip's fill does that).
+**A block states where the foundry's fill is kept out, by the resistors,
+capacitors and blocks whose area is fill-sensitive, with why; `finish`
+draws the PDK's fill exclusions over their bounding box as drawn, and
+holds them, with the diffusion fill's over every MIM's bottom plate, to
+those places alone (G16).** `layout.exclude_fill(*members, why=...)`
+names devices of the schematic, each with every device that the same
+`resistors` call or passive row draws, or blocks placed with `instance`;
+the area is the members' bounding box, one a statement, so that members
+near each other, whose exclusions GF180MCU's DE.4 would merge, are stated
+together, as the DAC comparator's arrays are. The descriptor names the
+layers: `fill_exclusion`, NDMY, the dummy COMP's exclusion, and
+`poly_metal_fill_exclusion`, PMNDMY, 152/5, "Dummy Poly & Metal Exclude
+Mark" (06_Drawn_layer10.csv), which drm_13.rst's items c and e use for
+dummy poly2 and dummy metal. A stated area gets both, as section 13's
+tables ask NDMY in "critical High frequency/RF circuit areas" and PMNDMY
+in "critical analog/RF areas", and 7.7's note 2 asks the customer to "mark
+out areas of circuit which are sensitive to parasitic capacitance"; a
+MIM's bottom plate gets NDMY alone, as DM.8 keeps dummy metal 6 µm from
+its FuseTop and DPF.11 dummy poly2 29.7 µm from NDMY. Nothing is stated
+by default, not every matched group's devices: DE.1 asks for the
+exclusions "only if necessary (for example for certain critical RF circuit
+area where RF coupling is critical)", as dummy COMP around devices
+"maintains the better Ioff performance", and 10.8 for "minimal use of NDMY
+layer in active transistor areas"; a statement's reason is that necessity.
+`finish` checks the cell's own shapes, whoever drew them: NDMY covers
+every bottom plate and stated area, PMNDMY every stated area, and neither
+anything else, so that a marker drawn with `add` fails; a placed block was
+checked when it finished. It is Ledare's check, as it reads the statement:
+the DRC package found no rule that asks for NDMY over a MIM (its
+own_rules.md, "MIM fill exclusion reading"). A statement is the layout's,
+as `single_cuts` and `abut` are, not the schematic's: no simulation,
+extraction or LVS reads the markers (Magic reads PMNDMY as a fill block,
+which it extracts nothing from), so it doesn't enter the module's name,
+and a variant's layout states its own. sky130A has no exclusion to draw:
+SkyWater's rules ask for none, its met*.block layers keep circuit metal
+out (metblk.1), and the fill blocks that open_pdks' Magic fill generator
+reads (datatype 98, sky130A.tech) are a tool's convention, not the
+PDK's; a statement draws nothing there. The cost is shapes alone, inside
+each cell's box. *Rejected:* a schematic intent (no circuit changes, yet
+every user's module name would; and a large area without diffusion is a
+fact of the layout); rectangles, as `exclude_fill` took before (an area
+that a sweep's sizes move away from its devices, which says nothing of
+what is sensitive); every matched group by default (DE.1 and 10.8);
+transistors by name (10.8; a block that needs it states the block that
+holds them) and nets (a net's metal spans the cell); a member of a drawing
+without the rest (its heads and markers are the drawing's); PMNDMY over a
+MIM (DM.8 and DPF.11 keep that fill off already, and DE.1 asks for none
+not needed); a check action with a sign-off line (the check reads nothing
+but the cell and its statements, and fails as the rows' techniques do).
 
 ## Hierarchy and pins
 

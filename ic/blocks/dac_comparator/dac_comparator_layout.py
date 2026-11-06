@@ -19,8 +19,8 @@ pins fixed by its own layout before this one places it:
   edges, rise to the ground rail.
 
 GF180MCU's arrays keep the foundry's fill out with NDMY, whose shapes must
-be 20 um apart or merged (DE.4): NDMY over the gap between the arrays
-merges them.
+be 20 um apart or merged (DE.4): the arrays' area, stated as one
+(`Layout.exclude_fill`), merges them over the gap between them.
 
 There is no spec yet, of what the DAC and the comparator do together
 (BUILD.bazel); the layout is checked with the block's DRC, LVS, symmetry
@@ -78,7 +78,14 @@ def dac_comparator_layout(p: DacComparatorParameters, layout: Layout) -> None:
         )
     arrays = Rect.bounding([left.bbox, right.bbox])
     box = Rect.bounding([arrays, comparator.bbox])
-    layout.exclude_fill(arrays)
+    layout.exclude_fill(
+        "XP",
+        "XN",
+        why=(
+            "the arrays keep the fill out, and their exclusions, nearer each "
+            "other than the layer's space, merge over the gap between them"
+        ),
+    )
 
     # The comparator's rails, on to this cell's edges, are its supplies'
     # pins there.

@@ -615,10 +615,15 @@ layout {
     name: "mim_l_mk"
     gds { layer: 117 datatype: 10 }
   }
-  # NDMY, which keeps dummy fill out (DE.2). DCF.1a asks for diffusion in
-  # every 20 um square of a cell larger than 40 um, unless NDMY covers it.
-  # DE.4: shapes closer than 20 um must merge. DE.3 (as the deck checks
-  # it): a shape is less than 15000 um^2.
+  # NDMY, "Dummy Active Exclude Mark layer" (the design manual's drawn
+  # layers, 06_Drawn_layer10.csv), which keeps dummy COMP out, and dummy
+  # poly2 29.7 um away (DPF.11); DE.2's least size. DCF.1a asks
+  # for dummy COMP in every gap of 20 um or more between COMP, unless
+  # NDMY covers it; the pinned deck checks the cell's extent less a 10 um
+  # border (dummy_comp.rb), so it finds such a gap in a cell without
+  # diffusion that is 40 um or more across. DE.4: shapes closer than
+  # 20 um must merge.
+  # DE.3 (as the deck checks it): a shape is less than 15000 um^2.
   layers {
     name: "ndmy"
     gds { layer: 111 datatype: 5 }
@@ -639,6 +644,15 @@ layout {
     gds { layer: 21 datatype: 0 }
     min_width_nm: 860
     min_space_nm: 1400
+  }
+  # PMNDMY, "Dummy Poly & Metal Exclude Mark" (06_Drawn_layer10.csv),
+  # which keeps dummy poly2 and dummy metal out (drm_13.rst, items c and
+  # e); DE.2's least size, as NDMY's. Magic reads it as a fill block
+  # (gf180mcuD.tech, FILLOBS2), which its extraction ignores.
+  layers {
+    name: "pmndmy"
+    gds { layer: 152 datatype: 5 }
+    min_width_nm: 800
   }
   # Poly2: PL.1 (interconnect), PL.3a.
   layers {
@@ -806,7 +820,12 @@ layout {
     implant_gate_poly_nm: 320
   }
   metals: [ "m1", "m2", "m3", "m4", "m5" ]
+  # NDMY over every MIM's bottom plate and the areas that a block states
+  # fill-sensitive, PMNDMY over those areas alone: DM.8 keeps dummy metal
+  # 6 um from a MIM's FuseTop, and DPF.11 dummy poly2 29.7 um from NDMY,
+  # so a MIM needs no PMNDMY, which DE.1 asks "only if necessary".
   fill_exclusion: "ndmy"
+  poly_metal_fill_exclusion: "pmndmy"
 
   # The HRES rules, as the PDK's Magic generator (ppolyf_u_1k_draw) draws
   # them. Magic makes the body of POLY, SAB, RESISTOR and RES_MK together;

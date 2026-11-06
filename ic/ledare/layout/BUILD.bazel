@@ -19,6 +19,7 @@ py_library(
         ":abutment",
         ":cell_py_pb2",
         ":cells",
+        ":fill_exclusion",
         ":fingers",
         ":pinning",
         ":relaxed_rules",
@@ -1296,6 +1297,37 @@ py_library(
     deps = [
         ":cells",
         "//ic/ledare/pdk:pdk_py_pb2",
+    ],
+)
+
+# The foundry's fill kept out of a cell's MIM capacitors' bottom plates and
+# of the areas that its block states, and out of nothing else.
+py_library(
+    name = "fill_exclusion",
+    srcs = ["fill_exclusion.py"],
+    deps = [
+        ":cells",
+        ":passive_shapes",
+        "//ic/ledare/pdk:pdk_py_pb2",
+    ],
+)
+
+py_test(
+    name = "fill_exclusion_test",
+    size = "small",
+    srcs = ["fill_exclusion_test.py"],
+    deps = [
+        ":cells",
+        ":fill_exclusion",
+        ":layout",
+        "//ic/ledare:units",
+        "//ic/ledare:units_py_pb2",
+        "//ic/ledare/layout/routing/pictures",
+        "//ic/ledare/layout/routing/pictures:capacitor_cases",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
+        "//ic/ledare/schematic",
     ],
 )
 

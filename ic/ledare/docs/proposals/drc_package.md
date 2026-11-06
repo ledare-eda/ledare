@@ -14,8 +14,8 @@ and DMF.5's narrow-line pad check to G14. G14 now covers each
 neighbouring square turn of a multi-turn bus and DFM.11's jogged arrays,
 stepped COMP and shared gates across separate COMPs. The ledger names
 visual forms outside the pictured selectors; SH.9's device and net
-context belongs to G27. G3's check, G16's stated areas and G26's row
-drawing remain Ledare work. D8 is deferred by the user's decision below:
+context belongs to G27. G3's check and G26's row drawing remain Ledare's
+work, and G16 is built. D8 is deferred by the user's decision below:
 122 source-reading findings are recorded, none sent upstream. Of them,
 47 are reproduced, 58 confirmed by source, 16 interpretations and one
 medium confidence. The !369 to !374 integration chain is merged: pinned
@@ -1409,11 +1409,12 @@ answered unchecked; D11 follows D3 and D4.
    sign-off, and the entries on its mask hints and their patch retired
    ([Decisions](#decisions), 8).
 7. **D7, pdk_rules.md's geometric later steps**, as the user chooses them:
-   the checks of G1, G14, G24 and G26, and G16's of NDMY over a MIM's
-   bottom plate; G23's drawing is D0's and its check D1's, and G25's check
-   D1's. G3's check and G16's of the stated areas read a block's
-   statement, and are pdk_rules.md's, Ledare's ([Decisions](#decisions),
-   4, as revised on 2026-11-04).
+   the checks of G1, G14, G24 and G26; G23's drawing is D0's and its
+   check D1's, and G25's check D1's. G16's of NDMY over a MIM's bottom
+   plate, first named here, is no rule of the package's, as no published
+   requirement asks for one; G16 holds it with the stated areas. G3's
+   check and G16's read a block's statement, and are pdk_rules.md's,
+   Ledare's ([Decisions](#decisions), 4, as revised on 2026-11-04).
 8. **D8, the decks' bugs reported upstream**, deferred by the user on
    2026-11-04: "Also, let's defer D8 for now." ([Decisions](#decisions),
    9).
@@ -1654,19 +1655,21 @@ deferred D8, which 9 describes.
    aren't built become the package's checks: G1, G3's check, G14, G16's
    check, G23's check, G24, G25 and G26 (G23's drawing is Ledare's, D0),
    the other 17 staying Ledare's. Revised on 2026-11-04, by decision 3 as
-   revised: G3's check and G16's of the stated areas read a block's
-   statement, of butted taps and of fill-sensitive areas, and are
-   Ledare's, pdk_rules.md's; G16's check of NDMY over a MIM's bottom
-   plate, built in !360, stays the package's. So 6 are the package's
-   checks, G1, G14, G23's, G24, G25 and G26, and each step that remains is
+   revised: G3's check and G16's read a block's statement, of butted taps
+   and of fill-sensitive areas, and are Ledare's, pdk_rules.md's. G16's
+   check holds NDMY over a MIM's bottom plate too: the package has no
+   MIM-only NDMY rule, as no published requirement asks for one
+   (gf180mcuD/own_rules.md, "MIM fill exclusion reading"). So 6 are the
+   package's checks, G1, G14, G23's, G24, G25 and G26; each step left is
    the package's or Ledare's alone. *Alternative:* pdk_rules.md as
    decided, the package's ledger beside it (two lists keyed by the same
    IDs, each with a parser of the same manuals). The built split is the
    package's complete-ID ledger and Ledare's per-case coverage index. The
    user's D7 direction was: "Your suggestions for D7 sound good, please go
-   ahead". !360 built G1's straight-gate check, G14's shape checks, G16's
-   MIM part and G26's nearest-side checks; !359 built G24. G3, G16's
-   stated areas and DFM.11 remain open, the first two Ledare's. Draft !361
+   ahead". !360 built G1's straight-gate check, G14's shape checks and
+   G26's nearest-side checks, and no G16 rule, as none asks for NDMY over
+   a MIM; !359 built G24. G3, G16 and DFM.11 remained open, the first two
+   Ledare's; G16 is built since, Ledare's alone. Draft !361
    treated DMF.5 as a gating rule; the 2026-11-03 guideline direction
    above replaced that approach. !366 built the separate guideline decks,
    moved PL.3b and the SH.* checks there, and added DMF.5's geometric part

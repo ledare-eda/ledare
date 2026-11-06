@@ -659,8 +659,12 @@ class DescriptorTest(unittest.TestCase):
                     named.update((cut.name, cut.above, *cut.below))
                 for rule in rules.rules:
                     named.update((rule.layer, rule.other))
-                if rules.fill_exclusion:
-                    named.add(rules.fill_exclusion)
+                for exclusion in (
+                    rules.fill_exclusion,
+                    rules.poly_metal_fill_exclusion,
+                ):
+                    if exclusion:
+                        named.add(exclusion)
                 for capacitor in rules.capacitors:
                     named.update(marker.layer for marker in capacitor.markers)
                     if capacitor.HasField("length_marker"):

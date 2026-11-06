@@ -322,7 +322,10 @@ class PassivesCheckTest(unittest.TestCase):
         """Two units of a capacitor on bottom plates of their own, at their
         clearance, joined as an array joins them: the top plates by a wire
         over them, the bottom plates by wires on their metal down to vias up
-        to a wire. A substrate tap ties the substrate to vss."""
+        to a wire. A substrate tap ties the substrate to vss. The array is
+        stated one fill-sensitive area, whose exclusion merges the units'
+        over the gap between them, as GF180MCU's DE.4 asks of NDMY shapes
+        nearer each other than 20 um."""
         d = self.pdk.capacitor_class("mim").descriptor
         smallest = max(d.min_width_nm, d.min_length_nm) / 1000
         block = self._capacitor(smallest, smallest, multiplier=2, substrate=True)
@@ -331,6 +334,7 @@ class PassivesCheckTest(unittest.TestCase):
             units = [layout.capacitor_unit("C") for _ in range(2)]
             plate = units[0].terminal("C", "b")
             units[1].place(left=plate.rect.x1 + units[0].clearance)
+            layout.exclude_fill("C", why="an array, whose units' exclusions merge")
             a = [unit.terminal("C", "a") for unit in units]
             layout.add(a[0].layer, a[0].rect.union(a[1].rect), "top")
             # The wires are as wide as the vias' pads: a pad wider than its

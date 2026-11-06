@@ -18,7 +18,7 @@ from __future__ import annotations
 from ic.blocks.cdac.cdac import bottom_plates, cdac, devices
 from ic.blocks.cdac.cdac_pb2 import CdacParameters
 from ic.blocks.cdac.cdac_placement import common_centroid
-from ic.ledare.layout.layout import Layout, Rect, layout, single_cuts
+from ic.ledare.layout.layout import Layout, layout, single_cuts
 
 
 @layout(schematic=cdac)
@@ -155,6 +155,16 @@ def cdac_layout(p: CdacParameters, layout: Layout) -> None:
     layout.column("top", x_top)
     for net, x in columns.items():
         layout.column(net, x)
+    # The array has no diffusion across gaps of 20 um and more, which
+    # GF180MCU's DCF.1a asks dummy COMP in unless they are excluded; the
+    # pinned deck, which checks the cell's extent less a 10 um border, finds
+    # such a gap in a cell 40 um or more across (README.md). Fill in it
+    # would change the units' parasitics and their matching too.
     layout.exclude_fill(
-        Rect.bounding([layout.cell.bbox, *(unit.bbox for unit in units.values())])
+        *devices(p.bits),
+        why=(
+            "the array has no diffusion across gaps of 20 um and more, which "
+            "fill would otherwise have to meet, and fill in it would change its "
+            "units' parasitics and matching"
+        ),
     )
