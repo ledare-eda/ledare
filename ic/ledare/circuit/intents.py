@@ -93,6 +93,17 @@ def matched_members(module: circuit_pb2.Module) -> frozenset[str]:
     )
 
 
+def asking(module: circuit_pb2.Module, geometry: int) -> tuple[frozenset[str], ...]:
+    """The members of each of `module`'s matched groups that ask for the
+    geometric property `geometry` (`circuit_pb2.MatchGroup.Geometry`), in
+    the order of its intents."""
+    return tuple(
+        frozenset(intent.match.members)
+        for intent in module.netlist.intents
+        if intent.WhichOneof("kind") == "match" and geometry in intent.match.geometry
+    )
+
+
 # The presets by name, smallest first, each holding the one before it.
 PRESETS = (("minimal", MINIMAL), ("moderate", MODERATE), ("precise", PRECISE))
 

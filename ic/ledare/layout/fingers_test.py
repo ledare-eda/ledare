@@ -269,6 +269,17 @@ class RowsTest(unittest.TestCase):
         self.assertEqual({f.direction for f in found}, {"y"}, name)
         rows = _declared(placed)
         self.assertEqual(_rows(found), _flips(rows, devices), name)
+        # Each device's fingers with their source on the left, and all,
+        # as the planning counts them for the same current direction.
+        drawn: dict[str, tuple[int, int]] = {}
+        for f in found:
+            if not f.dummy and f.source is not None:
+                left, total = drawn.get(f.device, (0, 0))
+                drawn[f.device] = (left + (f.source == "left"), total + 1)
+        counted = planning._added(
+            *(planning.directions(row) for row in _planned(rows, devices))
+        )
+        self.assertEqual(drawn, counted, name)
         # The lengths of diffusion at a run's ends and between runs don't
         # depend on the gates' length.
         d = mos.dimensions(tech, min(m.length_nm for m in devices.values()))

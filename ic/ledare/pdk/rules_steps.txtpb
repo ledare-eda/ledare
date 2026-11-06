@@ -77,9 +77,13 @@ steps {
 }
 steps {
   id: "G11"
-  work: "Current direction as a placement choice of the rows"
+  work: "Current direction as a placement choice of the rows (decisions/rows.md, \"Where a matched group asks for the same current direction, ...\")"
   owner: "ic/ledare"
-  check_built: false
+  check_built: true
+  built_parts {
+    work: "rows turned for a matched group that asks for the same current direction, among the ways that share diffusion as often as drawn"
+    mr: "!423"
+  }
 }
 steps {
   id: "G12"

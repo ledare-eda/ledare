@@ -25,7 +25,7 @@ from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk import signoff as signoff_lib
 from ic.ledare.pdk.pdk import Pdk
-from ic.ledare.schematic.intents import moderate_match
+from ic.ledare.schematic.intents import minimal_match, moderate_match
 from ic.ledare.schematic.schematic import Block, Netlist, generator, ground, inp, out
 
 GF180 = pdk_lib.load("gf180mcuD")
@@ -58,16 +58,17 @@ class EnclosureTest(unittest.TestCase):
         self.assertEqual(matched_cuts.enclosure(cut, [Rect(0, -60, 240, 280)]), 0)
 
 
-def _pair(pdk: Pdk, matched: bool) -> Block:
+def _pair(pdk: Pdk, matched: bool, minimal: bool = False) -> Block:
     """A pair of NMOS, M1 and M2, and an unmatched M3 beside them, moderately
-    matched where `matched`."""
+    matched where `matched`, or minimally where `minimal` too."""
     core = pdk.device_class("core")
     netlist = Netlist()
     w, length = 1000, 2 * core.min_length_nm
     for name, d in (("M1", "d1"), ("M2", "d2"), ("M3", "d3")):
         netlist.add(name, core.nmos(w=w, l=length), d=d, g="g" + d[1], s="b", b="b")
     if matched:
-        netlist.add_intents(*moderate_match(("M1", "M2")))
+        preset = minimal_match if minimal else moderate_match
+        netlist.add_intents(*preset(("M1", "M2")))
     ports = [inp(f"g{i}") for i in (1, 2, 3)] + [out(f"d{i}") for i in (1, 2, 3)]
     return netlist.build("pair" if matched else "unmatched", ports)
 
@@ -335,9 +336,12 @@ class TransistorsTest(unittest.TestCase):
     def test_sky130a_draws_and_holds_them_as_any_other_s(self) -> None:
         """sky130A answers the hazard unchecked: the rows draw a matched
         pair's contacts as they draw an unmatched one's, and the check finds
-        nothing."""
+        nothing. The pair is matched minimally, as the rows turn a
+        moderate one's M1 to have its source on the side of M2's, which
+        moves the source that it shares from between M1 and M2 to between
+        M2 and M3 (rows/planning.py, `_parallel`)."""
         pdk = fixture_pdk("sky130A")
-        matched = _drawn(pdk, _pair(pdk, matched=True))
+        matched = _drawn(pdk, _pair(pdk, matched=True, minimal=True))
         plain = _drawn(pdk, _pair(pdk, matched=False))
         self.assertEqual(
             sorted((s.layer, s.rect, s.net) for _, s in matched.flat()),
@@ -345,7 +349,7 @@ class TransistorsTest(unittest.TestCase):
         )
         answer = signoff_lib.load(SKY130).matched_cuts
         self.assertEqual(answer.WhichOneof("answer"), "unchecked")
-        block = _pair(pdk, matched=True)
+        block = _pair(pdk, matched=True, minimal=True)
         self.assertEqual(
             matched_cuts.findings(matched, block.package, Tech(SKY130), answer), []
         )

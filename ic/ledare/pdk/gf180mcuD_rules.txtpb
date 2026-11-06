@@ -1664,8 +1664,7 @@ rules {
   parts {
     intent { answer: "Has: groups" }
     technique {
-      answer: "Has: one gate direction in the rows. Current direction as a placement choice: G11 (layout_coverage.md, \"Same current direction\": no)"
-      later_steps: "G11"
+      answer: "Has: one gate direction in the rows; and the current direction as a placement choice, the rows turning a group's places, where it asks for it, among the ways that share diffusion as often, so that each member has the same fraction of its fingers with its source on the left (decisions/rows.md; G11). A plain mirrored pair of an odd number of fingers a side can't be turned to meet it, as the mirror turns each of the image's fingers: an even number each, the schematic's"
     }
     check {
       answer: "Has: \"gate direction\" (minimal) and \"current direction\" (moderate), tolerances of Ledare\'s own, on fingers and strips, a strip\'s by its heads and its terminal a. Plates: neither applies, as a plate carries no current along it"

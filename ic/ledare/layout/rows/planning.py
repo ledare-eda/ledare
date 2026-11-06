@@ -23,6 +23,15 @@ mark makes its neighbours share their diffusion, whatever their widths,
 so the groups are turned to put one net between them, or the row is
 refused; a break mark keeps them apart (`mos.shares`).
 
+Of the ways of turning a row that share as often, `_flips` takes the one
+with the most groups unflipped; but where a matched group asks for the
+same current direction (`plan`'s `current`), and its members' fingers
+have their sources on the left in different fractions as the rows are
+turned so, the rows that hold its members are turned another of those
+ways that shares as often as drawn, the whole row (`shared`), where one
+makes the fractions nearer (`_parallel`): the same current direction as
+a placement choice, GF180MCU's MP.7.
+
 Errors about a row start with its source: the line of code that declared
 it, or, in the tests, a picture's "line 4". After `plan`, every name in the
 rows is a core MOSFET of the schematic, each device's fingers are split evenly
@@ -33,9 +42,12 @@ PMOS row in its well.
 
 from __future__ import annotations
 
+import itertools
+import math
 from collections import defaultdict
 from collections.abc import Collection, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from fractions import Fraction
 
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import mos
@@ -201,17 +213,261 @@ def _flips(
     return [options[i][k] for i, k in enumerate(choices)]
 
 
+# The most groups in a row, or in a mirrored row's left half, of which
+# `_turnings` tries every way of turning (2 ** 12 = 4096 ways), and the
+# most ways of turning the rows together that `_parallel` tries: a row of
+# more keeps `_flips`'s, as do rows of more together.
+_MOST_GROUPS = 12
+_MOST_WAYS = 4096
+
+# By device, of its fingers that conduct: (those with their source on the
+# left, all), as `directions` counts them.
+Counts = dict[str, tuple[int, int]]
+
+
+def _score(
+    turned: Sequence[mos.Group],
+    axis_net: str | None,
+    bulk: str | None,
+    own: Collection[str],
+    marks: Sequence[str],
+) -> tuple[int, int] | None:
+    """How `_flips` rates the groups turned as `turned`, but for the groups
+    that it leaves unflipped: (shares, ends on the bulk), with the axis
+    counted as `_flips` counts it; None where a sharing mark's neighbours
+    don't face one net."""
+    between = list(marks) or [""] * (len(turned) - 1)
+    shares = 0
+    for a, b, mark in zip(turned[:-1], turned[1:], between, strict=True):
+        if mark == mos.SHARE and a.regions[-1] != b.regions[0]:
+            return None
+        shares += mos.shares(a, b, mark)
+    last = turned[-1].regions[-1]
+    if bulk is None:
+        return shares + int(axis_net is not None and last == axis_net), 0
+    ends = int(turned[0].regions[0] == bulk)
+    if axis_net is None:
+        ends += int(last == bulk)
+    return shares + int(axis_net is not None and last in own), ends
+
+
+def _turnings(
+    groups: list[mos.Group],
+    axis_net: str | None,
+    bulk: str | None,
+    own: Collection[str],
+    marks: Sequence[str],
+    ends_first: bool = False,
+) -> list[list[mos.Group]]:
+    """Every way of turning `groups`, as `_flips` takes them, that it rates
+    as high as the way that it chooses but for the groups unflipped, with
+    `ends_first` as it takes it; none for a row of more than
+    `_MOST_GROUPS` groups."""
+    if len(groups) > _MOST_GROUPS:
+        return []
+    rated: list[tuple[tuple[int, int], list[mos.Group]]] = []
+    for flips in itertools.product((False, True), repeat=len(groups)):
+        turned = [g.flip() if f else g for g, f in zip(groups, flips, strict=True)]
+        score = _score(turned, axis_net, bulk, own, marks)
+        if score is not None:
+            rated.append((score, turned))
+    best = max(
+        (score[::-1] if ends_first else score for score, _ in rated), default=None
+    )
+    return [
+        turned
+        for score, turned in rated
+        if (score[::-1] if ends_first else score) == best
+    ]
+
+
+def _images(
+    row: Transistors,
+    groups: list[mos.Group],
+    devices: Mapping[str, circuit_pb2.Mosfet],
+    fingers: Mapping[str, int],
+    device_image: Mapping[str, str],
+    matched: Collection[str],
+) -> list[mos.Group]:
+    """The groups of `row`'s right half, before mirroring, if it is
+    mirrored: the images of `groups`, its left half's, turned the same
+    way; none if it isn't."""
+    if row.right is None:
+        return []
+    marks = tuple(row.marks)
+    images: list[mos.Group] = []
+    for g in groups:
+        image = device_image[g.device]
+        if fingers[image] != g.fingers:
+            raise RowsError(
+                located(
+                    row.source,
+                    f"{g.device} and {image} are mirror images but have "
+                    f"{g.fingers} and {fingers[image]} fingers per place",
+                )
+            )
+        images.append(
+            mos.Group(
+                image,
+                devices[image],
+                g.fingers,
+                g.flipped,
+                matched=image in matched,
+            )
+        )
+    for k, mark in enumerate(marks):
+        left, right = images[k], images[k + 1]
+        if mark == mos.SHARE and left.regions[-1] != right.regions[0]:
+            a, b = groups[k].device, groups[k + 1].device
+            raise RowsError(
+                located(
+                    row.source,
+                    f"{right.device} {mos.SHARE} {left.device}, the image "
+                    f"of {a} {mos.SHARE} {b}: turned as {a} and {b} are, "
+                    f"{right.device}'s end beside {left.device} is on "
+                    f"{right.regions[0]}, and {left.device}'s beside "
+                    f"{right.device} on {left.regions[-1]}, so they can't "
+                    f"share diffusion there: {right.device}'s source and "
+                    f"drain are the other way round from {b}'s, or "
+                    f"{left.device}'s from {a}'s",
+                )
+            )
+    return images
+
+
+def shared(
+    groups: Sequence[mos.Group], images: Sequence[mos.Group], marks: Sequence[str]
+) -> int:
+    """How often a row of `groups`, the left half of a mirrored row whose
+    right half is `images` mirrored if there are any, shares diffusion as
+    drawn: between neighbouring groups (`mos.shares`) in each half, a
+    right half's between its images by the same marks, and at the axis,
+    where both halves end on one net at one width (`building.build_mos`)."""
+    between = list(marks) or [""] * (len(groups) - 1)
+    count = 0
+    for half in (groups, images) if images else (groups,):
+        count += sum(
+            mos.shares(a, b, mark)
+            for a, b, mark in zip(half[:-1], half[1:], between, strict=True)
+        )
+    if images:
+        last, image = groups[-1], images[-1]
+        count += last.regions[-1] == image.regions[-1] and last.width == image.width
+    return count
+
+
+def directions(row: MosRow) -> Counts:
+    """By device, the fingers of `row` that conduct, their source and drain
+    on two nets, as drawn: (those with their source on the left, all). A
+    group's fingers alternate, its first with its source on the left
+    unless it is flipped; a mirrored row's right half is drawn as its
+    images mirrored, which turns each of their fingers the other way. A
+    row turned over (`MosRow.up`) keeps its left and right."""
+    out: Counts = {}
+    for groups, mirrored in ((row.groups, False), (row.images, True)):
+        for g in groups:
+            if g.mosfet.s == g.mosfet.d:
+                continue
+            left = g.fingers // 2 if g.flipped else (g.fingers + 1) // 2
+            if mirrored:
+                left = g.fingers - left
+            before, total = out.get(g.device, (0, 0))
+            out[g.device] = (before + left, total + g.fingers)
+    return out
+
+
+def _apart(counts: Counts, current: Sequence[Collection[str]]) -> tuple[int, Fraction]:
+    """How far apart the groups of `current` are in the fractions of their
+    members' fingers, by `counts` (`directions`), that have their source on
+    the left, as the matching test's current direction measures them: how
+    many groups' fractions differ, and the differences, the highest less
+    the lowest, added up. A member with no fingers counted is left out."""
+    differ, spread = 0, Fraction(0)
+    for members in current:
+        fractions = [Fraction(*counts[m]) for m in members if counts.get(m, (0, 0))[1]]
+        if fractions and max(fractions) != min(fractions):
+            differ += 1
+            spread += max(fractions) - min(fractions)
+    return differ, spread
+
+
+def _added(*counts: Counts) -> Counts:
+    """`counts` added up, device by device."""
+    out: Counts = {}
+    for each in counts:
+        for device, (left, total) in each.items():
+            before, all_ = out.get(device, (0, 0))
+            out[device] = (before + left, all_ + total)
+    return out
+
+
+def _parallel(
+    planned: list[Row],
+    ways: Mapping[int, list[tuple[list[mos.Group], list[mos.Group]]]],
+    current: Sequence[Collection[str]],
+) -> None:
+    """Turn the rows of `planned` that hold members of the groups of
+    `current` another of their `ways`, each a way of turning its groups
+    that shares as often, the first `_flips`'s, where the groups' fractions
+    of fingers with their source on the left differ as `_flips` turned
+    them: the ways together that make the fewest groups' fractions differ,
+    and by the least; of those, the fewest rows turned otherwise than
+    `_flips` turned them, and then the most groups unflipped. Rows whose
+    ways together are more than `_MOST_WAYS` keep `_flips`'s."""
+    counts = [directions(row) if isinstance(row, MosRow) else {} for row in planned]
+    if not _apart(_added(*counts), current)[0]:
+        return
+    # Each row's ways, one for each count of its devices' fingers that
+    # they give (`directions`): `_flips`'s where it gives that count, else
+    # the one with the most groups unflipped; each with what it costs, its
+    # index in the row's ways and the count.
+    options: dict[int, list[tuple[tuple[int, int], int, Counts]]] = {}
+    for i, turnings in ways.items():
+        row = planned[i]
+        assert isinstance(row, MosRow)
+        by_counts: dict[object, tuple[tuple[int, int], int, Counts]] = {}
+        for k, (groups, images) in enumerate(turnings):
+            found = directions(replace(row, groups=groups, images=images))
+            cost = (int(k != 0), -sum(not g.flipped for g in groups))
+            key = tuple(sorted(found.items()))
+            if key not in by_counts or cost < by_counts[key][0]:
+                by_counts[key] = (cost, k, found)
+        options[i] = list(by_counts.values())
+    if not options or math.prod(len(o) for o in options.values()) > _MOST_WAYS:
+        return
+    fixed = _added(*(c for i, c in enumerate(counts) if i not in options))
+    best: tuple[tuple[int, Fraction, int, int], dict[int, int]] | None = None
+    for chosen in itertools.product(*options.values()):
+        apart = _apart(_added(fixed, *(found for _, _, found in chosen)), current)
+        rank = (
+            *apart,
+            sum(cost[0] for cost, _, _ in chosen),
+            sum(cost[1] for cost, _, _ in chosen),
+        )
+        if best is None or rank < best[0]:
+            best = rank, {i: k for i, (_, k, _) in zip(options, chosen, strict=True)}
+    assert best is not None
+    for i, k in best[1].items():
+        groups, images = ways[i][k]
+        row = planned[i]
+        assert isinstance(row, MosRow)
+        planned[i] = replace(row, groups=groups, images=images)
+
+
 def plan(
     rows: Sequence[Taps | Transistors],
     devices: Mapping[str, circuit_pb2.Mosfet],
     net_image: Mapping[str, str],
     device_image: Mapping[str, str],
     matched: Collection[str] = (),
+    current: Sequence[Collection[str]] = (),
 ) -> list[Row]:
     """The planned rows of `rows` (from the top down), bottom up, with
     their groups, turned as their declarations say, those of the devices
     in `matched`, the schematic's matched transistors, matched
-    (`mos.Group.matched`)."""
+    (`mos.Group.matched`). `current` are the matched groups, by their
+    members, that ask for the same current direction, whose rows are
+    turned for it where turning them can (`_parallel`)."""
     counts: dict[str, int] = defaultdict(int)
     for row in rows:
         if isinstance(row, Transistors):
@@ -235,6 +491,10 @@ def plan(
                 f"{name} is a {m.device_class} device; rows only draw core devices"
             )
     planned: list[Row] = []
+    # By a transistor row's index in `planned`, the ways of turning its
+    # groups that `_parallel` chooses between, each with its images, the
+    # one that `_flips` chose first.
+    ways: dict[int, list[tuple[list[mos.Group], list[mos.Group]]]] = {}
     for row in reversed(rows):
         if isinstance(row, Taps):
             planned.append(TapRow(row.source, row.net, kind=""))
@@ -273,58 +533,39 @@ def plan(
                     f"{mos.MARKS}, or none",
                 )
             )
+        own = {net for net, other in net_image.items() if net == other}
+        bulk = groups[0].mosfet.b if row.dummies or row.butted else None
+        unturned = groups
         try:
-            if row.dummies or row.butted:
-                own = {net for net, other in net_image.items() if net == other}
-                bulk = groups[0].mosfet.b
-                groups = _flips(
-                    groups, axis_net, bulk, own, marks, ends_first=row.butted
-                )
-            else:
-                groups = _flips(groups, axis_net, marks=marks)
+            groups = _flips(groups, axis_net, bulk, own, marks, ends_first=row.butted)
         except _Unshared as unshared:
             raise RowsError(
                 located(row.source, _unshared(groups, marks, unshared))
             ) from None
-        images: list[mos.Group] = []
-        if symmetric:
-            for g in groups:
-                image = device_image[g.device]
-                if fingers[image] != g.fingers:
-                    raise RowsError(
-                        located(
-                            row.source,
-                            f"{g.device} and {image} are mirror images but have "
-                            f"{g.fingers} and {fingers[image]} fingers per place",
-                        )
-                    )
-                images.append(
-                    mos.Group(
-                        image,
-                        devices[image],
-                        g.fingers,
-                        g.flipped,
-                        matched=image in matched,
-                    )
-                )
-            for k, mark in enumerate(marks):
-                left, right = images[k], images[k + 1]
-                if mark == mos.SHARE and left.regions[-1] != right.regions[0]:
-                    a, b = groups[k].device, groups[k + 1].device
-                    raise RowsError(
-                        located(
-                            row.source,
-                            f"{right.device} {mos.SHARE} {left.device}, the image "
-                            f"of {a} {mos.SHARE} {b}: turned as {a} and {b} are, "
-                            f"{right.device}'s end beside {left.device} is on "
-                            f"{right.regions[0]}, and {left.device}'s beside "
-                            f"{right.device} on {left.regions[-1]}, so they can't "
-                            f"share diffusion there: {right.device}'s source and "
-                            f"drain are the other way round from {b}'s, or "
-                            f"{left.device}'s from {a}'s",
-                        )
-                    )
+        images = _images(row, groups, devices, fingers, device_image, matched)
         up = row.sd != "down"
+        if any(g.device in m for m in current for g in groups + images):
+            # The other ways of turning the row that `_flips` rates as
+            # high, which `_parallel` may take for a group that asks for
+            # the same current direction: those whose right half's marks
+            # hold, and which share as often as drawn, the whole row's,
+            # its right half's and the axis too, which `_flips` doesn't
+            # count alike: the right half is its images', and a net that
+            # isn't its own image can meet its image's at the axis.
+            ways[len(planned)] = [(groups, images)]
+            for turned in _turnings(
+                unturned, axis_net, bulk, own, marks, ends_first=row.butted
+            ):
+                if turned == groups:
+                    continue
+                try:
+                    mirrored = _images(
+                        row, turned, devices, fingers, device_image, matched
+                    )
+                except RowsError:
+                    continue
+                if shared(turned, mirrored, marks) >= shared(groups, images, marks):
+                    ways[len(planned)].append((turned, mirrored))
         planned.append(
             MosRow(
                 row.source,
@@ -337,6 +578,7 @@ def plan(
                 butted=row.butted,
             )
         )
+    _parallel(planned, ways, current)
     # Tap kinds from the bulk nets of the transistor rows.
     for row in planned:
         if isinstance(row, TapRow):

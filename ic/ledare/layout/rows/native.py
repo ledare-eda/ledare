@@ -594,6 +594,7 @@ def place(
     stated: Sequence[Gap] | None = None,
     rail_widths: Mapping[str, int] | None = None,
     matched: Collection[str] = (),
+    current: Sequence[Collection[str]] = (),
     single: Collection[str] = (),
 ) -> NativeRows:
     """Place a flat named picture top down, with minimum adjacent gaps in nm.
@@ -612,9 +613,12 @@ def place(
     `_resistor_row`), and a capacitor row ``capacitors`` (see
     `_capacitor_row`). The transistors of ``matched``, the schematic's
     matched ones, have their cuts enclosed as the PDK asks for a matched
-    transistor's (`mos.Group.matched`). A gate's head holds two cuts at
-    least, but on the nets of ``single``, those that the block states keep
-    single cuts (`Layout.single_cuts`), one (`mos.mos_row`).
+    transistor's (`mos.Group.matched`), and the rows that hold the
+    members of ``current``, the schematic's matched groups that ask for
+    the same current direction, are turned for it where turning them can
+    (`planning.plan`). A gate's head holds two cuts at least, but on the
+    nets of ``single``, those that the block states keep single cuts
+    (`Layout.single_cuts`), one (`mos.mos_row`).
     """
     try:
         return _place(
@@ -627,6 +631,7 @@ def place(
             stated=stated,
             rail_widths=rail_widths or {},
             matched=matched,
+            current=current,
             single=single,
         )
     except (TechError, mos.MosError) as error:
@@ -646,6 +651,7 @@ def place_frames(
     at: Sequence[Sequence[int]] | None = None,
     apart: Sequence[int] | None = None,
     matched: Collection[str] = (),
+    current: Sequence[Collection[str]] = (),
     single: Collection[str] = (),
 ) -> NativeRows:
     """Place ``frames`` side by side, left to right: each frame's rows as
@@ -670,7 +676,9 @@ def place_frames(
     one before as that or the rules between their shapes at their new
     heights ask. ``rail_widths`` are as `place` takes them, by tap rows'
     names, which are unique across the frames, as are all rows' names, and
-    ``matched`` as `place` takes it."""
+    ``matched`` and ``current`` as `place` takes them: each frame's rows
+    are turned for ``current`` by what they hold, apart from the other
+    frames'."""
     try:
         return _place_frames(
             tech,
@@ -684,6 +692,7 @@ def place_frames(
             at=at,
             apart=apart,
             matched=matched,
+            current=current,
             single=single,
         )
     except (TechError, mos.MosError) as error:
@@ -718,6 +727,7 @@ def _place_frames(
     at: Sequence[Sequence[int]] | None,
     apart: Sequence[int] | None,
     matched: Collection[str] = (),
+    current: Sequence[Collection[str]] = (),
     single: Collection[str] = (),
 ) -> NativeRows:
     """Validate and place frames side by side (see `place_frames`)."""
@@ -802,6 +812,7 @@ def _place_frames(
                 frame=f.name,
                 index=k,
                 matched=matched,
+                current=current,
                 single=single,
             )
         )
@@ -1165,6 +1176,7 @@ def _place(
     frame: str = "",
     index: int = 0,
     matched: Collection[str] = (),
+    current: Sequence[Collection[str]] = (),
     single: Collection[str] = (),
 ) -> NativeRows:
     """Validate and construct native geometry before Layout emits any shapes:
@@ -1257,7 +1269,9 @@ def _place(
     built_cells: list[mos.Row] = []
     if cells:
         device_image, net_image = mirroring.mirror_map(cells, devices)
-        planned = planning.plan(cells, devices, net_image, device_image, matched)
+        planned = planning.plan(
+            cells, devices, net_image, device_image, matched, current
+        )
         built_cells = building.facing(planned, building.upright(tech, planned, single))
         # The taps span the transistor rows and their butted taps, not the
         # 1 um placeholders that building.upright makes for them from x = 0,

@@ -763,6 +763,7 @@ class Layout:
                 gaps=gaps,
                 rail_widths=rail_widths or {},
                 matched=self._matched(),
+                current=self._current(),
                 single=self._single_nets(),
             )
             self._check_pairs(
@@ -825,6 +826,7 @@ class Layout:
                 align=align,
                 rail_widths=rail_widths or {},
                 matched=self._matched(),
+                current=self._current(),
                 single=self._single_nets(),
             )
             self._check_pairs(
@@ -930,6 +932,7 @@ class Layout:
                     stated=native.stated,
                     rail_widths=native.rail_widths,
                     matched=self._matched(),
+                    current=self._current(),
                     single=self._single_nets(),
                 )
         except RowsError as error:
@@ -995,6 +998,7 @@ class Layout:
             at=at,
             apart=list(apart),
             matched=self._matched(),
+            current=self._current(),
             single=self._single_nets(),
         )
 
@@ -1296,6 +1300,7 @@ class Layout:
                     stated=native.stated,
                     rail_widths=native.rail_widths,
                     matched=self._matched(),
+                    current=self._current(),
                     single=self._single_nets(),
                 )
         except RowsError as error:
@@ -1393,6 +1398,14 @@ class Layout:
         the resistors enclose as the PDK asks for a matched device's: those
         in any of its matched groups."""
         return circuit_intents.matched_members(self.schematic.module)
+
+    def _current(self) -> tuple[frozenset[str], ...]:
+        """The schematic's matched groups that ask for the same current
+        direction, by their members, whose rows the planning turns for it
+        where turning them can (`rows.planning.plan`)."""
+        return circuit_intents.asking(
+            self.schematic.module, circuit_pb2.MatchGroup.CURRENT_DIRECTION
+        )
 
     def _matched_terminals(self) -> frozenset[Shape]:
         """The terminals of the matched resistors that `resistors` drew,
