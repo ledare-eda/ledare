@@ -115,27 +115,31 @@ area and the speed-critical fanout. `volts` is the checks that read the
 electromigration check's simulations beside it, as
 `:<block>_<pdk>_voltages`, `_resistor_currents`,
 `_preferred_resistor_currents`, `_poly_currents`, `_narrow_poly`,
-`_hot_carriers` and `_high_voltage_wells` hold them, at every condition
-that `em` simulates: each device's terminals against the PDK's voltage
-figures, and each well on a net above the PDK's voltage under its marker,
-at every DC state and over every activity's period, each resistor's
-current per µm of its width at the DC states, against the PDK's figure and
-against the current that it prefers, a guideline (its peak over an
-activity's period is reported, unchecked, and not counted), each run of
+`_hot_carriers`, `_diode_bias` and `_high_voltage_wells` hold them, at
+every condition that `em` simulates: each device's terminals against the
+PDK's voltage figures, and each well on a net above the PDK's voltage
+under its marker, at every DC state and over every activity's period,
+each resistor's current per µm of its width at the DC states, against
+the PDK's figure and against the current that it prefers, a guideline
+(its peak over an activity's period is reported, unchecked, and not
+counted), each run of
 poly's current per µm of its width at the DC states, against the PDK's
 figure, and its width where its DC drop is critical, against a
 guideline's, and each MOSFET at its class's least length, against hot
 carriers' figures, a guideline's, whose channels' currents over the
 activities the sweep simulates beside `em`'s, a transient more for each
-activity and condition. Each is `ok`, or how many shortfalls its checks
-find, as the block's `known_violations` and `guideline_declines` key them,
-with those that it lists (a sweep doesn't read them), as `em` counts its
-own: a hazard's item, `tap_distance: M3`; a node and the cause that put
-the voltages of devices on it over their figures, `y: overshoot`, as a
-block lists them, or an item that no node puts there, `core: supply`; a
-resistor; a net; a device and a finding, `M3: V_DS`. `volts` holds the
-voltages to the block's own figure for a class's transients where its
-BUILD.bazel gives one (`transient_figures`), as its voltage test does, so
+activity and condition, and each diode's forward bias, against its
+junction's figure, a rule's. Each is `ok`, or how many shortfalls
+its checks find, as the block's `known_violations` and
+`guideline_declines` key them, with those that it lists (a sweep doesn't
+read them), as `em` counts its own: a hazard's item,
+`tap_distance: M3`; a node and the cause that put the voltages of
+devices on it over their figures, `y: overshoot`, as a block lists them,
+or an item that no node puts there, `core: supply`; a resistor; a net; a
+device and a finding, `M3: V_DS`; a diode, `D1`, which no block lists.
+`volts` holds the voltages to the block's own figure for a class's
+transients where its BUILD.bazel gives one (`transient_figures`), as its
+voltage test does, so
 that an item within it counts nothing, and to Ledare's estimates whatever
 the block declines or overrides of them. It is `-` if nothing was
 measured: no check ran, as the PDK answers each unchecked (which the

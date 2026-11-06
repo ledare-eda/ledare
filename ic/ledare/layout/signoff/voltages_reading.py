@@ -198,14 +198,21 @@ def as_taken(
     to that figure, as the action held it to the estimate's, by its value
     beyond its tolerance (`beyond_v`); and a decline or an override is
     refused where the check held nothing to the estimate, where it gives
-    the estimate's own figure, or a figure that held no item."""
+    the estimate's own figure, or a figure that held no item. An item is a
+    MOSFET's or a diode's whose junction the figure holds
+    (`VoltagesReport.junction_diodes`), which the diode bias check holds to
+    the same figure, as its test takes it (diode_bias_reading.py), so that a
+    block whose diodes alone rest on a figure may give its own."""
     held: dict[str, int] = {}
     firmness: dict[str, str] = {}
     for found in report.estimated:
         held[found.estimate] = held.get(found.estimate, 0) + found.held
         firmness[found.estimate] = found.firmness
+    for diodes in report.junction_diodes:
+        held[diodes.estimate] = held.get(diodes.estimate, 0) + diodes.diodes
     problems = listing.stale(taken, held, CHECK, report.pdk)
     figures = {(e.estimate, e.figure) for e in report.estimated if e.held}
+    figures |= {(d.estimate, d.figure) for d in report.junction_diodes if d.diodes}
     for name, given in sorted(taken.figures.items()):
         for figure in sorted(given):
             if name in held and (name, figure) not in figures:

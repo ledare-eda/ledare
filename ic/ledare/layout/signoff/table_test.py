@@ -18,6 +18,7 @@ from ic.drc import rules_pb2 as drc_rules_pb2
 from ic.ledare import listing, units_pb2
 from ic.ledare.layout import cell_pb2, verification_pb2
 from ic.ledare.layout.signoff import (
+    diode_bias_report_pb2,
     high_voltage_wells_report_pb2,
     hot_carriers_report_pb2,
     poly_currents_report_pb2,
@@ -327,6 +328,16 @@ def _reports() -> table.Reports:
         poly_currents=_poly_unchecked("poly_currents"),
         narrow_poly=_poly_unchecked("narrow_poly"),
         hot_carriers=_hot_carriers_unchecked(),
+        # The toy block has no diode.
+        diode_bias=diode_bias_report_pb2.DiodeBiasReport(
+            cell="toy",
+            pdk="sky130A",
+            declared=_DECLARED,
+            rule="AntennaDiode",
+            source="SkyWater's antenna rules",
+            kind=pdk_pb2.VoltageFigures.MODEL_VALIDITY,
+            figures_source="SkyWater's device details",
+        ),
         spec=[_spec(spec_report_pb2.SpecReport.SCHEMATIC)],
         postlayout=[_spec(spec_report_pb2.SpecReport.EXTRACTED)],
     )
@@ -493,6 +504,7 @@ class LinesTest(unittest.TestCase):
                 "Contact coverage",
                 "Redundant cuts",
                 "Device sizes",
+                "Diode bias",
                 "Spec",
                 # Not the well bias, the tap contacts, the matched cuts, the
                 # aging, the stress migration, the density gradients, the
@@ -1299,6 +1311,7 @@ class LinesTest(unittest.TestCase):
                 "Contact coverage",
                 "Redundant cuts",
                 "Device sizes",
+                "Diode bias",
                 "Aging",
                 "Spec",
             ],
@@ -2085,7 +2098,7 @@ class EstimatesTest(unittest.TestCase):
         )
         self.assertEqual(
             table.heading("sky130A", list(found.values())),
-            "## sky130A: 21 OK (4 against Ledare's estimates)",
+            "## sky130A: 22 OK (4 against Ledare's estimates)",
         )
 
     def test_a_declined_estimate_leaves_its_line_unchecked(self) -> None:
@@ -2588,6 +2601,137 @@ class HotCarriersTest(unittest.TestCase):
         self.assertIn("the fraction against the block's own figure", line.resting)
 
 
+def _diode_bias_report() -> diode_bias_report_pb2.DiodeBiasReport:
+    """D1, an N+ diode in the substrate, 0.45 V forward-biased in an
+    activity against gf180mcuD's estimate of the core NMOS's forward
+    bias, 0.3 V, and D2 reverse-biased, with its words of the estimate."""
+    pdk = pdk_lib.load("gf180mcuD")
+    listed = estimates.listed(voltages_estimates_listing.ESTIMATES)
+    found = estimates.load(pdk, sorted(listed), listed, estimates_pb2.PdkEstimate)
+    filled = check_estimates.filled(pdk.descriptor.signoff, found)
+    nmos = next(
+        fill.words(1)
+        for fill in filled.of("voltages")
+        if (fill.figure, fill.field) == ("core: nmos", "forward_bias")
+    )
+    finding = diode_bias_report_pb2.DiodeFinding
+    return diode_bias_report_pb2.DiodeBiasReport(
+        cell="toy",
+        pdk="gf180mcuD",
+        declared=["the activity cycling"],
+        rule="ANT.16",
+        source="GF180MCU design manual, ANT.16",
+        kind=pdk_pb2.VoltageFigures.RELIABILITY,
+        figures_source="GF180MCU design manual, 14.1",
+        diodes=2,
+        conditions=_CONDITIONS,
+        activities=["cycling"],
+        findings=[
+            finding(
+                item="D1",
+                device_class="ndiode",
+                junction="core: nmos",
+                volts=0.45,
+                state="cycling",
+                condition="tt",
+                time_s=1e-9,
+                beyond_v=0.449,
+                limit_v=0.3,
+                ratio=1.5,
+                over=True,
+                estimate=nmos.estimate,
+            ),
+            finding(
+                item="D2",
+                device_class="ndiode",
+                junction="core: nmos",
+                volts=-1.65,
+                state="cycling",
+                condition="tt",
+                time_s=0,
+                beyond_v=-1e-6,
+                limit_v=0.3,
+                estimate=nmos.estimate,
+            ),
+        ],
+        estimated=[nmos],
+    )
+
+
+class DiodeBiasTest(unittest.TestCase):
+    """The diode bias line, a rule held to the voltage check's figure of
+    each diode's junction, here Ledare's estimate."""
+
+    def _line(self, listed: table.Listed) -> table.Line:
+        return table.diode_bias_line(_diode_bias_report(), _BLOCK, listed)
+
+    def test_a_forward_biased_diode_fails(self) -> None:
+        line = self._line(table.Listed())
+        self.assertEqual((line.check, line.status), ("Diode bias", table.NOT_OK))
+        self.assertIn("Fails: D1 is forward-biased beyond its junction's", line.result)
+        self.assertIn("against ANT.16's reverse bias on gf180mcuD", line.result)
+        self.assertIn("cycling at tt, 1 ns into its period", line.result)
+        self.assertIn(
+            "each diode's anode at most its junction's forward bias above its "
+            "cathode, by Ledare's rough estimate",
+            line.by,
+        )
+        self.assertIn("which no block may exceed (`ANT.16`)", line.by)
+        self.assertEqual(line.resting, "against Ledare's rough estimate")
+
+    def test_a_listed_diode_still_fails(self) -> None:
+        line = self._line(table.Listed(known=["diode_bias|D1|2|a kick of the bench"]))
+        self.assertEqual(line.status, table.NOT_OK)
+        self.assertIn(
+            "the target lists D1 for diode_bias, a rule whose shortfall no block "
+            "accepts: remove it",
+            line.result,
+        )
+        self.assertIn("D1 is forward-biased", line.result)
+
+    def test_a_declined_estimate_fails(self) -> None:
+        line = self._line(
+            table.Listed(
+                taken=listing.Taken({"estimated_forward_bias": "measured"}, {}, {})
+            )
+        )
+        self.assertEqual(line.status, table.NOT_OK)
+        self.assertIn(
+            "the target declines estimated_forward_bias on gf180mcuD, which holds "
+            "1 diode to ANT.16's reverse bias, a rule that no block declines",
+            line.result,
+        )
+
+    def test_the_blocks_own_figure(self) -> None:
+        line = self._line(
+            table.Listed(
+                taken=listing.Taken(
+                    {},
+                    {"estimated_forward_bias": "its diodes' leakage measured"},
+                    {"estimated_forward_bias": {"core: nmos": 0.5}},
+                )
+            )
+        )
+        self.assertEqual(line.status, table.OK)
+        self.assertIn("Worst 0.90 of 0.5 V, `D1`", line.result)
+        self.assertIn(
+            "Its BUILD.bazel gives 0.5 V for core: nmos in place of Ledare's rough "
+            "estimate, 0.3 V for core: nmos: its diodes' leakage measured",
+            line.result,
+        )
+        self.assertIn(
+            "by the block's own figure, in place of Ledare's rough estimate", line.by
+        )
+
+    def test_no_diode(self) -> None:
+        reports = _reports()
+        assert reports.diode_bias is not None
+        line = table.diode_bias_line(reports.diode_bias, _BLOCK, table.Listed())
+        self.assertEqual((line.status, line.result), (table.OK, "No diode"))
+        self.assertTrue(line.by.startswith("SkyWater's antenna rules: "))
+        self.assertIn("(`AntennaDiode`)", line.by)
+
+
 class MainTest(unittest.TestCase):
     def setUp(self) -> None:
         self.root = Path(tempfile.mkdtemp())
@@ -2613,6 +2757,7 @@ class MainTest(unittest.TestCase):
             "poly_currents",
             "narrow_poly",
             "hot_carriers",
+            "diode_bias",
         ):
             path = self.root / f"{check}.binpb"
             path.write_bytes(getattr(reports, check).SerializeToString())

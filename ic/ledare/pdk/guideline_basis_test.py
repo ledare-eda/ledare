@@ -77,6 +77,7 @@ class GuidelineBasisTest(unittest.TestCase):
                         "speed_critical_fanout",
                         "hot_carriers",
                         "butted_taps",
+                        "diode_bias",
                     )
                     if getattr(answers, name).guideline
                 }
@@ -97,8 +98,9 @@ class GuidelineBasisTest(unittest.TestCase):
 
     def test_cited_entries_have_the_same_kind_as_the_answer(self) -> None:
         # Every own guideline whose source names ledger IDs, or, of a prose
-        # line that has none, its key. The preferred resistor-current note
-        # has no ID and is located by its words.
+        # line that has none, its key, and the diode bias, a rule, whose
+        # entries are rules. The preferred resistor-current note has no ID
+        # and is located by its words.
         citations = {
             "gf180mcuD": {
                 "well_bias": ("LU.9", "LU.10"),
@@ -111,10 +113,14 @@ class GuidelineBasisTest(unittest.TestCase):
                 "redundant_cuts": ("Note.1",),
                 "matched_cuts": ("CO.6iii", "Vn.3iii", "Vn.4iii"),
                 "matching": ("MP.9", "MP.13", "G.MIM", "G.MIMTM"),
+                # A rule: ANT.16, not 5.4 item 2, the guideline that repeats
+                # it.
+                "diode_bias": ("ANT.16",),
             },
             "sky130A": {
                 "contact_coverage": ("licon.12", "li.2.-"),
                 "redundant_cuts": ("x.18",),
+                "diode_bias": ("docs/rules/antenna.rst:EGAR condition line 54",),
             },
         }
         for pdk, references in citations.items():

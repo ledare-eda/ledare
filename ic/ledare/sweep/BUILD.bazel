@@ -12,6 +12,7 @@ proto_library(
     srcs = ["sweep.proto"],
     deps = [
         "//ic/ledare/layout:verification_proto",
+        "//ic/ledare/layout/signoff:diode_bias_report_proto",
         "//ic/ledare/layout/signoff:high_voltage_wells_report_proto",
         "//ic/ledare/layout/signoff:hot_carriers_report_proto",
         "//ic/ledare/layout/signoff:poly_currents_report_proto",

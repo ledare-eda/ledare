@@ -286,6 +286,15 @@ def _device_item(item):
     """
     return _device_problem(item)
 
+def _undeclinable(_item):
+    """Why no block lists an item, a diode that the diode bias check finds.
+
+    The check holds a rule that no block accepts a shortfall of: ANT.16's
+    and SkyWater's AntennaDiode's reverse bias, the condition of the credit
+    that the antenna decks give the diode.
+    """
+    return "is a diode that its rule, the PDK's antenna diode's reverse bias, has forward-biased, which no block accepts: keep it reverse-biased, or give Ledare's estimate of the junction's forward bias a figure of the block's own in estimate_overrides, with why"
+
 # The hot carrier check's findings of a device, as its items name them
 # after it: GF180MCU's 14.1.4.1 a's and e's.
 _HOT_CARRIER_FINDINGS = ("V_DS", "bidirectional")
@@ -445,6 +454,24 @@ CHECKS = {
         deck = False,
         spec = False,
         unfinished = True,
+    ),
+    # Every diode reverse-biased, its forward bias within the voltage
+    # check's figure of its junction (SkyWater's AntennaDiode, GF180MCU's
+    # ANT.16), at the DC states and over the activities that the
+    # electromigration check's pool simulates (ic/ledare/layout/signoff/
+    # diode_bias.py): a hazard of the catalogue that Ledare's check
+    # answers, which a target opts out of as of `voltages`. A circuit
+    # without a diode has none, which no opt-out needs to say. A rule whose
+    # shortfall no block accepts, so that every item is refused: the
+    # credit that the antenna decks give a diode rests on it.
+    "diode_bias": struct(
+        figure = False,
+        item = _undeclinable,
+        layout = True,
+        opt_out = True,
+        deck = False,
+        spec = False,
+        unfinished = False,
     ),
     # The PDK's DRC decks' rules, but those of a hazard that a deck answers.
     "drc": struct(
@@ -1081,8 +1108,11 @@ ESTIMATES = {
 # checks' action (ic/ledare/layout/signoff/main.py), the voltage check's,
 # the matching check's, the poly checks', the hot carrier check's and the
 # electromigration check's, which holds a layout's wires and cuts to the electromigration
-# limits, those that the pool's planning reads among them (`plans`).
+# limits, those that the pool's planning reads among them (`plans`); and the
+# diode bias check's, which holds a diode to the voltage check's figure of
+# its junction, so that a block's decline or override of it reaches both.
 ESTIMATE_READERS = {
+    "diode_bias": ["voltages"],
     "electromigration": ["electromigration"],
     "hot_carriers": ["hot_carriers"],
     "matching": ["matching"],

@@ -152,6 +152,14 @@ message DiodeClass {
   int64 min_width_nm = 5;
   int64 min_length_nm = 6;
   DiodeSpice spice = 7;
+  // The `DeviceClass` whose MOSFETs' source and drain junction with their
+  // body this diode's junction is, of the polarity that `junction` says,
+  // N+ in the substrate an NMOS's, P+ in an n-well a PMOS's: so that the
+  // voltage check's forward bias of that class and polarity
+  // (`TerminalVoltages.forward_bias`) holds the diode too, which the diode
+  // bias check reads (ic/ledare/layout/signoff/diode_bias.py), and the
+  // voltage test counts against a block's decline or override of it.
+  string junction_class = 8;
 }
 
 // How a netlist writes a diode of a cell, as the PDK's schematic symbols

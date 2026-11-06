@@ -706,6 +706,61 @@ def transient_findings(
 Read = Callable[[Spec[Any, Any], Sequence[Condition]], VoltageReadings]
 
 
+# The polarity of the MOSFET whose source and drain junction with its body
+# a diode's junction is: an NMOS's are N+ in the substrate, a PMOS's P+ in
+# an n-well; either way the diode's anode is the P side, so that its
+# forward bias, its anode above its cathode, is the junction's.
+_JUNCTION_POLARITIES = {
+    pdk_pb2.DiodeClass.N_IN_SUBSTRATE: "nmos",
+    pdk_pb2.DiodeClass.P_IN_NWELL: "pmos",
+}
+
+# The field of a MOSFET's figures that holds a body junction's forward bias.
+FORWARD_BIAS = "forward_bias"
+
+
+def junction(pdk: Pdk, diode_class: str) -> tuple[str, str]:
+    """The class and polarity of the MOSFET whose junction with its body is
+    `diode_class`'s own (`DiodeClass.junction_class` and `junction`), as
+    the check's figures are keyed: ("core", "nmos"). Raises VoltagesError
+    for a class that `pdk`'s descriptor doesn't have, or whose junction it
+    doesn't say."""
+    for found in pdk.descriptor.diode_classes:
+        if found.name != diode_class:
+            continue
+        mosfets = {c.name for c in pdk.descriptor.device_classes}
+        if found.junction not in _JUNCTION_POLARITIES:
+            raise VoltagesError(
+                f"{pdk.name}'s diode class {diode_class} states no junction "
+                "(DiodeClass.junction)"
+            )
+        if found.junction_class not in mosfets:
+            raise VoltagesError(
+                f"{pdk.name}'s diode class {diode_class} names no device class "
+                f"whose junction its own is (DiodeClass.junction_class: "
+                f"{found.junction_class!r})"
+            )
+        return found.junction_class, _JUNCTION_POLARITIES[found.junction]
+    raise VoltagesError(f"{pdk.name} has no diode class {diode_class}")
+
+
+def junction_key(found: tuple[str, str]) -> str:
+    """A junction as a figure of the check is keyed, and an override names
+    it: "core: nmos"."""
+    return ": ".join(found)
+
+
+def junction_diodes(pdk: Pdk, devices: Sequence[Placed]) -> dict[str, int]:
+    """How many of `devices` are diodes of each junction, by its key
+    (`junction_key`)."""
+    found: dict[str, int] = {}
+    for placed_device in devices:
+        if kind(placed_device.device) == "diode":
+            key = junction_key(junction(pdk, device_class(placed_device.device)))
+            found[key] = found.get(key, 0) + 1
+    return found
+
+
 def held_by(
     fill: check_estimates.Fill, found: Sequence[voltages_report_pb2.VoltageFinding]
 ) -> int:
@@ -786,12 +841,19 @@ def measure_target(
                 transient_findings(limits, devices, found.periods, supplies)
             )
         measured = [*report.terminals, *report.transients]
+        diodes = junction_diodes(pdk, devices)
         for fill in filled.of(HAZARD) if filled is not None else []:
             words = fill.words(held_by(fill, measured))
             report.estimated.append(words)
             for finding in measured:
                 if _holds(fill, finding):
                     finding.estimate = words.estimate
+            if fill.field == FORWARD_BIAS and diodes.get(fill.figure):
+                report.junction_diodes.add(
+                    estimate=words.estimate,
+                    figure=fill.figure,
+                    diodes=diodes[fill.figure],
+                )
         # The value beyond its tolerance is kept where an estimate holds
         # the finding, and of a finding over its figure over a period, as
         # only those does a test hold again: to a block's own figure in the
@@ -807,5 +869,6 @@ def measure_target(
         del report.terminals[:]
         del report.transients[:]
         del report.estimated[:]
+        del report.junction_diodes[:]
         report.error = str(error)
     return report

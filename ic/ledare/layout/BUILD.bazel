@@ -779,6 +779,8 @@ py_library(
         "//ic/ledare:arguments",
         "//ic/ledare:listing",
         "//ic/ledare/layout/electromigration:report",
+        "//ic/ledare/layout/signoff:diode_bias_reading",
+        "//ic/ledare/layout/signoff:diode_bias_report_py_pb2",
         "//ic/ledare/layout/signoff:high_voltage_wells_reading",
         "//ic/ledare/layout/signoff:high_voltage_wells_report_py_pb2",
         "//ic/ledare/layout/signoff:hot_carriers_reading",

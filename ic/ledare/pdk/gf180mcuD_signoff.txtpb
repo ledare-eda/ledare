@@ -348,6 +348,26 @@ butted_taps {
   guideline: true
   limits { rule: "LU.8" }
 }
+# ANT.16, a rule: "the antenna diodes shall be connected in a reverse bias
+# mode between the metal line failing antenna ratio ... and the substrate
+# underneath", whose diode's COMP the deck credits; and 5.4 item 2, a
+# guideline: "the diode polarity of the signal coming have to be taken
+# care so that diode does not get forward biased in normal operation".
+# Ledare's check holds each diode of a block reverse-biased at its DC
+# states and over its activities, its anode at most the voltage check's
+# forward bias of its junction above its cathode (`DiodeClass.junction_class`
+# in gf180mcuD.txtpb): Ledare's estimate on gf180mcuD, as the manual gives no
+# figure for a junction's bias (estimated_forward_bias,
+# gf180mcuD_estimates.txtpb), 0.3 V of N+ in the substrate, the core
+# NMOS's, and 0.1 V of P+ in an n-well, the core PMOS's
+# (ic/ledare/layout/signoff/diode_bias.py). A rule, ANT.16's: its reverse
+# bias is part of the connection that the deck's credit rests on, so that
+# no block declines it; a block may give its own figure in place of the
+# estimate, with why.
+diode_bias {
+  source: "GF180MCU design manual, ANT.16"
+  limits { rule: "ANT.16" }
+}
 aging {
   unchecked {
     reason: "GF180MCU gives qualitative advice on hot carriers, BTI and TDDB, "

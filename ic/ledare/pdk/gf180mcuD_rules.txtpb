@@ -1362,10 +1362,10 @@ rules {
       refs { file: "ic/ledare/layout/passives.py" }
     }
     check {
-      answer: "Has in part: the package checks physical ANT.14 and credits a diode\'s COMP by ANT.16; legal variant-D top-plate Via4 cannot break ANT.15, while the PDK can report a plate-short false positive (`antenna`). That each diode is reverse-biased: G15"
+      answer: "Has: the package checks physical ANT.14 and credits a diode\'s COMP by ANT.16; legal variant-D top-plate Via4 cannot break ANT.15, while the PDK can report a plate-short false positive (`antenna`); and `diode_bias` holds each diode reverse-biased, ANT.16's rule, at the DC states and over the activities, its anode at most the core NMOS\'s or PMOS\'s forward bias above its cathode, Ledare\'s rough estimate as the voltage check holds it (G15)"
       refs { check: "antenna" }
       refs { ledger_key: "27_ANTENNA1_66.csv:16:ANT.14" }
-      later_steps: "G15"
+      refs { check: "diode_bias" }
     }
     outcome { answer: "No: plasma damage, as the legend\'s" }
   }
@@ -9035,7 +9035,7 @@ rules {
   ledger_case {
     key: "28_ANTENNA2_67.csv:2:ANT.16"
     name: "reverse_bias"
-    not_yet: "G15"
+    has_check: "diode_bias"
   }
 }
 rules {
@@ -11235,7 +11235,7 @@ rules {
   ledger_case {
     key: "drm_05_4.rst:6:prose"
     name: "unchecked_geometry"
-    not_yet: "G15"
+    has_check: "diode_bias"
   }
 }
 rules {
@@ -14408,10 +14408,10 @@ rules {
       refs { file: "ic/ledare/layout/passives.py" }
     }
     check {
-      answer: "Has in part: the package checks physical ANT.14 and credits a diode\'s COMP by ANT.16; legal variant-D top-plate Via4 cannot break ANT.15, while the PDK can report a plate-short false positive (`antenna`). That each diode is reverse-biased: G15"
+      answer: "Has: the package checks physical ANT.14 and credits a diode\'s COMP by ANT.16; legal variant-D top-plate Via4 cannot break ANT.15, while the PDK can report a plate-short false positive (`antenna`); and `diode_bias` holds each diode reverse-biased, ANT.16's rule, at the DC states and over the activities, its anode at most the core NMOS\'s or PMOS\'s forward bias above its cathode, Ledare\'s rough estimate as the voltage check holds it (G15)"
       refs { check: "antenna" }
       refs { ledger_key: "27_ANTENNA1_66.csv:16:ANT.14" }
-      later_steps: "G15"
+      refs { check: "diode_bias" }
     }
     outcome { answer: "No: plasma damage, as the legend\'s" }
   }

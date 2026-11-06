@@ -607,6 +607,80 @@ py_library(
     ],
 )
 
+# The diode bias check's report, in a file of its own, which only the
+# check's program and the readers of reports load.
+proto_library(
+    name = "diode_bias_report_proto",
+    srcs = ["diode_bias_report.proto"],
+    deps = [
+        "//ic/ledare/pdk:estimated_figure_proto",
+        "//ic/ledare/pdk:pdk_proto",
+    ],
+)
+
+py_proto_library(
+    name = "diode_bias_report_py_pb2",
+    deps = [":diode_bias_report_proto"],
+)
+
+# Every diode reverse-biased: each diode's terminals at the DC states and
+# over the activities' periods, which the electromigration check's pool
+# simulates, against the voltage check's figure of its junction's forward
+# bias. A library of its own, as the voltage check is.
+py_library(
+    name = "diode_bias",
+    srcs = ["diode_bias.py"],
+    deps = [
+        ":diode_bias_report_py_pb2",
+        ":holding",
+        ":items",
+        ":pool_measuring",
+        ":voltages",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/layout/electromigration:at",
+        "//ic/ledare/layout/electromigration:simulation",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:check_estimates",
+        "//ic/ledare/pdk:figures",
+        "//ic/ledare/pdk:pdk_py_pb2",
+        "//ic/ledare/pdk:signoff_py_pb2",
+        "//ic/ledare/sim:tolerances",
+        "//ic/ledare/spec",
+        "@pypi//numpy",
+    ],
+)
+
+# The diode bias check's command line, the main module of blocks'
+# `<block>_<pdk>_diode_bias_report` actions.
+py_library(
+    name = "diode_bias_main",
+    srcs = ["diode_bias_main.py"],
+    deps = [
+        ":diode_bias",
+        ":diode_bias_report_py_pb2",
+        ":pool",
+        "//ic/ledare/layout/electromigration:simulation",
+        "//ic/ledare/pdk:check_estimates",
+        "//ic/ledare/pdk:diode_bias_estimates_listed",
+        "//ic/ledare/pdk:estimate_part_py_pb2",
+        "//ic/ledare/pdk:signoff",
+    ],
+)
+
+# The diode bias test's verdict on its check's report, apart from the
+# action's program.
+py_library(
+    name = "diode_bias_reading",
+    srcs = ["diode_bias_reading.py"],
+    deps = [
+        ":diode_bias_report_py_pb2",
+        ":holding",
+        ":pool_reading",
+        "//ic/ledare:listing",
+    ],
+)
+
 # What a sweep counts of the reports of the checks that read the
 # electromigration check's pool beside it, each report's shortfalls as the
 # target's known_violations keys them, which `_POOL_CHECKS` in
@@ -616,6 +690,7 @@ py_library(
     name = "shortfalls",
     srcs = ["shortfalls.py"],
     deps = [
+        ":diode_bias_report_py_pb2",
         ":high_voltage_wells_report_py_pb2",
         ":hot_carriers_report_py_pb2",
         ":poly_currents_report_py_pb2",
@@ -1345,6 +1420,54 @@ py_test(
     ],
 )
 
+# The diode bias check and its test's verdict, on Ledare's own protected
+# inverter and a chain of two: voltages made up for them, and the inverter
+# at a DC state and over an activity, simulated in process at one
+# condition, and the action's program, simulating its DC state itself.
+# Small: 0.8 s at a low load (2026-11-06).
+py_test(
+    name = "diode_bias_test",
+    size = "small",
+    srcs = ["diode_bias_test.py"],
+    deps = [
+        ":diode_bias",
+        ":diode_bias_main",
+        ":diode_bias_reading",
+        ":diode_bias_report_py_pb2",
+        ":fixtures",
+        ":voltages",
+        ":voltages_reading",
+        "//ic/ledare:listing",
+        "//ic/ledare:units",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/layout/electromigration:at",
+        "//ic/ledare/layout/electromigration:simulation",
+        "//ic/ledare/layout/electromigration:testing",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:check_estimates",
+        "//ic/ledare/pdk:diode_bias_estimates_listed",
+        "//ic/ledare/pdk:estimate_part_py_pb2",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:gf180mcuD_signoff",
+        "//ic/ledare/pdk:pdk_py_pb2",
+        "//ic/ledare/pdk:signoff",
+        "//ic/ledare/pdk:signoff_py_pb2",
+        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/pdk:sky130A_signoff",
+        "//ic/ledare/schematic",
+        "//ic/ledare/spec",
+        "//tools/python:protobuf",
+        "@pypi//numpy",
+    ] + [
+        # Each PDK's estimates of the voltage figures that it leaves out,
+        # gf180mcuD's junctions' forward bias among them, as the check's
+        # program loads them.
+        "//ic/ledare/pdk:%s_%s" % (pdk, estimate)
+        for pdk in PDKS
+        for estimate in estimates_read_by(pdk, "diode_bias")
+    ],
+)
+
 # The test's verdict on reports made up for it.
 py_test(
     name = "high_voltage_wells_reading_test",
@@ -1484,6 +1607,8 @@ py_library(
     srcs = ["table.py"],
     deps = [
         ":catalogue",
+        ":diode_bias_reading",
+        ":diode_bias_report_py_pb2",
         ":high_voltage_wells_reading",
         ":high_voltage_wells_report_py_pb2",
         ":hot_carriers_reading",
@@ -1539,6 +1664,7 @@ py_test(
     size = "small",
     srcs = ["table_test.py"],
     deps = [
+        ":diode_bias_report_py_pb2",
         ":estimated",
         ":hot_carriers_report_py_pb2",
         ":poly_currents_report_py_pb2",

@@ -12145,7 +12145,7 @@ rules {
   ledger_case {
     key: "docs/rules/antenna.rst:EGAR condition line 54"
     name: "diode_reverse_bias"
-    not_yet: "G15"
+    has_check: "diode_bias"
   }
 }
 # antenna.rst's pAntennaShort and AntennaDiode, not to be reported in the

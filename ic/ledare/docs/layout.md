@@ -1210,7 +1210,11 @@ each MOSFET at its class's least length, its channel's current and its
 terminals' voltages at the DC states and over the activities' periods,
 the last from a pool of its own, which saves each device's static drain
 current, a guideline (GF180MCU's 14.1.4.1 a and e, at Ledare's rough
-estimates). The high-voltage wells' check,
+estimates). The diode bias check, `:<block>_<pdk>_diode_bias_report`
+(`ic/ledare/layout/signoff/diode_bias.py`), reads the circuit alone:
+each diode's anode less its cathode at the DC states and over the
+activities' periods, against the forward bias that the voltage check
+allows its junction, a rule. The high-voltage wells' check,
 `:<block>_<pdk>_high_voltage_wells_report`
 (`ic/ledare/layout/signoff/high_voltage_wells.py`), reads the cells too:
 each well's net, from the taps in it, its voltage at the DC states and

@@ -1162,7 +1162,7 @@ estimate holds, beside what to list
 "A block may hold its devices' transients to a figure of its own,
 ...").
 
-Six more tests read the same simulations, each a report of its own. The
+Seven more tests read the same simulations, each a report of its own. The
 resistor current test holds each resistor's current per µm of its width,
 each strip's width times their number, at the DC states to the PDK's
 figure (`resistor_currents` in its sign-off file,
@@ -1200,10 +1200,23 @@ most, `M3: V_DS`, and an NMOS that conducts so each way, from its drain
 to its source and back, `M3: bidirectional`. A longer channel meets it.
 Where the least length is necessary, the block lists the device in
 `guideline_declines`, with `at_most` and why, or declines or overrides
-an estimate with that reason. A target that opts out of the voltage test
-opts out of the six, `"resistor_currents"`,
+an estimate with that reason. The diode bias test holds each diode
+reverse-biased at the DC states and over the activities' periods, a rule
+(`diode_bias`, GF180MCU's ANT.16, SkyWater's AntennaDiode, which their
+antenna rules credit): its anode at most the forward bias that the
+voltage test allows its junction above its cathode, the core NMOS's of
+an N+ diode in the substrate, the core PMOS's of a P+ diode in an
+n-well, SkyWater's 0.3 V and 0.1 V, and on GF180MCU, which gives none,
+Ledare's rough estimate of the same. A diode over it, `D1` or `X1:D1`,
+fails the test, and no block lists it: the block keeps the diode
+reverse-biased, or gives the estimate a figure of its own in
+`estimate_overrides`, with why, which holds its MOSFETs of that junction
+too. A decline of that estimate fails where it holds a diode. A block
+without a diode passes it, and lists nothing for it. A target that opts
+out of the voltage test opts out of the seven, `"resistor_currents"`,
 `"preferred_resistor_currents"`, `"high_voltage_wells"`,
-`"poly_currents"`, `"narrow_poly"` and `"hot_carriers"` in `unchecked`.
+`"poly_currents"`, `"narrow_poly"`, `"hot_carriers"` and, where it has a
+diode, `"diode_bias"` in `unchecked`.
 
 `known_violations` and `unchecked` are the form in which a block lists,
 for any check that takes them, what the check finds that it accepts and
@@ -1278,7 +1291,8 @@ drives the gates of more devices than the figure, the last three of
 which the sign-off test reads, which hold a figure; of which
 `electromigration`, `voltages`, `resistor_currents`,
 `preferred_resistor_currents`, `poly_currents`, `narrow_poly`,
-`hot_carriers`, `high_voltage_wells` and `drops` can be unchecked.
+`hot_carriers`, `diode_bias`, `high_voltage_wells` and `drops` can be
+unchecked.
 The BUILD file fails to load, saying why, on a check that isn't there, a
 process or a check that lists nothing, an item not in its form, an entry
 without why, `at_most` where the check holds no figure or its absence

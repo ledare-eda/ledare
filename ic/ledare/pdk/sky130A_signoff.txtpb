@@ -303,6 +303,24 @@ butted_taps {
             "\"Latchup and soft design rules\")"
   }
 }
+# SkyWater's antenna rules credit a diode that discharges a gate's net,
+# an AntennaDiode, "a reverse biased diode whose leakage current will
+# discharge the interconnect area" (docs/rules/antenna.rst), in the EGAR
+# condition that the layout "should satisfy" (line 54), which the
+# package's antenna check holds. Ledare's check holds each diode of a
+# block reverse-biased at its DC states and over its activities, its anode
+# at most the voltage check's forward bias of its junction above its
+# cathode (`DiodeClass.junction_class` in sky130A.txtpb), SkyWater's own:
+# the forward end of nfet_01v8's V_BS range, 0.3 V, of N+ in the
+# substrate, and of pfet_01v8's, 0.1 V, of P+ in an n-well
+# (ic/ledare/layout/signoff/diode_bias.py). A rule: the condition's credit
+# is an AntennaDiode's, reverse-biased by the rules' own definition, so
+# that no block declines it.
+diode_bias {
+  source: "SkyWater's antenna rules, the EGAR condition's AntennaDiode, "
+          "\"a reverse biased diode\""
+  limits { rule: "AntennaDiode" }
+}
 aging {
   unchecked {
     reason: "SkyWater gives no figure for hot carriers, BTI or TDDB, and its "

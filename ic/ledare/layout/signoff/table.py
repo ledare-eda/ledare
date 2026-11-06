@@ -19,7 +19,8 @@ what the block lists and why:
   judges it, by the tests' own verdicts (reading.py, answers_reading.py,
   matching_reading.py, the electromigration package's report.py,
   voltages_reading.py, resistor_currents_reading.py,
-  high_voltage_wells_reading.py, poly_currents_reading.py and the spec's
+  high_voltage_wells_reading.py, poly_currents_reading.py,
+  hot_carriers_reading.py, diode_bias_reading.py and the spec's
   reading.py), so that a line
   says what the test decides;
 - the PDK's answers to its catalogue, its descriptor's and its sign-off
@@ -70,8 +71,8 @@ which the table's first line names. The file of arguments, which
                                    resistor_currents,
                                    preferred_resistor_currents,
                                    high_voltage_wells, poly_currents,
-                                   narrow_poly, hot_carriers, spec (a line
-                                   a shard) and postlayout
+                                   narrow_poly, hot_carriers, diode_bias,
+                                   spec (a line a shard) and postlayout
     --known=<check>|<item>|<at_most>|<why> ...
                                    its `known_violations` on the process
     --guideline-decline=<ID>|<output=count,...>|<why> ...
@@ -107,6 +108,8 @@ from ic.ledare.layout import (
 from ic.ledare.layout.electromigration import report as electromigration
 from ic.ledare.layout.signoff import (
     catalogue,
+    diode_bias_reading,
+    diode_bias_report_pb2,
     high_voltage_wells_reading,
     high_voltage_wells_report_pb2,
     hot_carriers_reading,
@@ -348,6 +351,7 @@ class Reports:
     poly_currents: poly_currents_report_pb2.PolyCurrentsReport | None = None
     narrow_poly: poly_currents_report_pb2.PolyCurrentsReport | None = None
     hot_carriers: hot_carriers_report_pb2.HotCarriersReport | None = None
+    diode_bias: diode_bias_report_pb2.DiodeBiasReport | None = None
     spec: list[spec_report_pb2.SpecReport] = field(default_factory=list)
     postlayout: list[spec_report_pb2.SpecReport] = field(default_factory=list)
 
@@ -2089,6 +2093,88 @@ def hot_carriers_line(
     return Line(name, by, _join(parts), status, _rests_on(held, taken, status, short))
 
 
+def diode_bias_line(
+    report: diode_bias_report_pb2.DiodeBiasReport, block: str, listed: Listed
+) -> Line:
+    """The diode bias check, a rule: each diode's forward bias at the DC
+    states and over the activities, against the voltage check's figure of
+    its junction, the PDK's or, where it gives none, Ledare's estimate,
+    which the report names, as the block takes it
+    (`diode_bias_reading.as_taken`): rated against the estimate where the
+    line is OK or a diode that it holds falls short. A diode over its
+    figure fails it, and a decline of the estimate, as no block accepts
+    either. A block without a diode is OK, as nothing is at risk."""
+    check = diode_bias_reading.CHECK
+    name = _title(check)
+    # Each estimate's own figure of a junction, before the test holds the
+    # diodes to the block's.
+    estimated = {
+        (f.estimate, f.junction): f.limit_v
+        for f in report.findings
+        if f.estimate and not f.unchecked
+    }
+    taken = _taken(listed, voltages_estimates_listing.ESTIMATES, report.pdk)
+    problems = diode_bias_reading.judge(
+        report,
+        block,
+        listed.why_unchecked(check),
+        pool_reading.known(listed.known_of(check), check),
+        taken,
+    )
+    by = ""
+    given: list[str] = []
+    held: list[tuple[str, estimated_figure_pb2.EstimatedFigure]] = []
+    if report.source and not report.unchecked and not report.error:
+        figures = (
+            f"{report.figures_source} "
+            f"({voltages_reading.KINDS.get(report.kind, 'figures')})"
+        )
+        for e in report.estimated:
+            held.append(("", e))
+            if e.estimate in taken.overridden:
+                figures = f"the block's own figure, in place of {_estimate(e)}"
+                own = {
+                    junction: limit
+                    for (of, junction), limit in sorted(estimated.items())
+                    if of == e.estimate
+                    and junction in taken.figures.get(e.estimate, {})
+                }
+                given.append(_given(e, taken, own, "V"))
+            else:
+                figures = _estimate(e)
+        by = (
+            f"{_qualified(report.source, report.guideline)}: each diode's anode at "
+            f"most its junction's forward bias above its cathode, by {figures}, "
+            f"which no block may exceed ({_code(report.rule)})"
+        )
+        if report.diodes and report.conditions:
+            by += (
+                f"; at {_hooks(report.states, report.activities)}, at "
+                f"{report.conditions}"
+            )
+    short = {f.estimate for f in report.findings if f.estimate and f.over}
+    if problems:
+        return Line(
+            name, by, _fails(problems), NOT_OK, _rests_on(held, taken, NOT_OK, short)
+        )
+    if report.unchecked:
+        return _opted_out(name, check, listed, report.unchecked)
+    if not report.diodes:
+        return Line(name, by, "No diode", OK)
+    measured = [f for f in report.findings if not f.unchecked]
+    parts = []
+    worst = _worst((f.item, f.ratio, f.over) for f in measured)
+    if worst:
+        limits = {f.limit_v for f in measured if f.item in worst.items}
+        of = f"{next(iter(limits)):g} V" if len(limits) == 1 else "their figures"
+        parts.append(_at_worst(worst, of))
+    parts += given
+    unchecked = list(dict.fromkeys(f.unchecked for f in report.findings if f.unchecked))
+    parts += [f"Unchecked: {why}" for why in unchecked]
+    status = NOT_OK if any(f.over for f in measured) else OK if measured else UNCHECKED
+    return Line(name, by, _join(parts), status, _rests_on(held, taken, status, short))
+
+
 def high_voltage_wells_line(
     report: high_voltage_wells_report_pb2.HighVoltageWellsReport,
     block: str,
@@ -2406,6 +2492,9 @@ def lines(
         ),
         "hot_carriers": lambda: hot_carriers_line(
             need(reports.hot_carriers, "hot_carriers"), block, listed
+        ),
+        "diode_bias": lambda: diode_bias_line(
+            need(reports.diode_bias, "diode_bias"), block, listed
         ),
     }
     purposes = {
@@ -2905,6 +2994,9 @@ def read(process: Process) -> Reports:
         ),
         hot_carriers=_binary(
             hot_carriers_report_pb2.HotCarriersReport, paths.get("hot_carriers")
+        ),
+        diode_bias=_binary(
+            diode_bias_report_pb2.DiodeBiasReport, paths.get("diode_bias")
         ),
         high_voltage_wells=_binary(
             high_voltage_wells_report_pb2.HighVoltageWellsReport,

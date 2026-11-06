@@ -38,6 +38,7 @@ pool_actions_test = analysistest.make(
 # report action's mnemonic. The electromigration check's program plans
 # the pool too.
 _CHECKS = {
+    "diode_bias": ("diode_bias_tool", "LedareDiodeBiasReport"),
     "electromigration": ("electromigration_plan_tool", "LedareElectromigrationReport"),
     "high_voltage_wells": ("high_voltage_wells_tool", "LedareHighVoltageWellsReport"),
     "hot_carriers": ("hot_carriers_tool", "LedareHotCarriersReport"),

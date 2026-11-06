@@ -112,6 +112,8 @@ diode_classes {
   description: "N+ diffusion to the p substrate (3.3 V area)"
   cell: "diode_nd2ps_03v3"
   junction: N_IN_SUBSTRATE
+  # A core MOSFET's junction: the 3.3 V devices' COMP and implant.
+  junction_class: "core"
   min_width_nm: 450
   min_length_nm: 450
   spice {
@@ -126,6 +128,8 @@ diode_classes {
   description: "P+ diffusion to an n-well (3.3 V area)"
   cell: "diode_pd2nw_03v3"
   junction: P_IN_NWELL
+  # A core MOSFET's junction: the 3.3 V devices' COMP and implant.
+  junction_class: "core"
   min_width_nm: 450
   min_length_nm: 450
   spice {

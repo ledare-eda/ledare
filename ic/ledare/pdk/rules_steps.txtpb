@@ -133,10 +133,14 @@ steps {
   id: "G15"
   work: "Antenna diodes: a diode class and its drawing (layout_coverage.md, \"Diodes\"), and a check that each diode is reverse-biased at the DC states and in the activities, as ANT.16 asks of a diode added for a ratio"
   owner: "ic/ledare"
-  check_built: false
+  check_built: true
   built_parts {
     work: "The diode classes `ndiode` and `pdiode` on both PDKs, `Layout.diode`'s drawing, their recognition by both LVS and the extraction, and the antenna fixture repaired by a diode"
     mr: "!424"
+  }
+  built_parts {
+    work: "The reverse-bias check, `diode_bias`, a rule by GF180MCU's ANT.16 and SKY130's AntennaDiode: each diode's forward bias at the DC states and over the activities within the voltage check's figure of its junction, SkyWater's own on sky130A and Ledare's estimate on gf180mcuD"
+    mr: "!426"
   }
 }
 steps {

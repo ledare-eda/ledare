@@ -73,6 +73,21 @@ message VoltagesReport {
   // overrides of them. The use's highest supply is held to the PDK's
   // figures alone (`supplies`), as the cap of a test's supplies is.
   repeated EstimatedFigure estimated = 18;
+  // Of each figure of `estimated` that holds a body junction's forward
+  // bias, how many of the block's diodes have that junction
+  // (`DiodeClass.junction_class`), which the diode bias check holds to the
+  // same figure (diode_bias.py): so that the test refuses a decline or an
+  // override of the estimate by what either check holds, not by the
+  // MOSFETs alone.
+  repeated JunctionDiodes junction_diodes = 19;
+}
+
+// The diodes whose junction a figure of an estimate holds.
+message JunctionDiodes {
+  // As `EstimatedFigure`'s: "estimated_forward_bias", "core: pmos".
+  string estimate = 1;
+  string figure = 2;
+  int32 diodes = 3;
 }
 
 // An item that the check measured: its worst value against its figure.
