@@ -619,6 +619,17 @@ checked with it, their own nets named by their path (`X1/n3`). These checks
 take milliseconds; DRC and LVS (`:<block>_<pdk>_drc`, `_lvs`) are what
 decides.
 
+LVS tells a device's class by its layers, as the PDK's rules of device
+recognition say (GF180MCU's truth table, 4.4). The devices that Ledare
+draws are held to them by `//ic/ledare/layout:foundry_lvs_test_<pdk>`,
+which draws each fixture of `<pdk>_foundry_lvs.txtpb`, an inverter,
+resistors or a capacitor, and runs the PDK's KLayout LVS deck and
+Ledare's LVS on it, as drawn and with a layer dropped or added, each as
+the fixture says. A change to the layers that a device's drawing puts
+it on, a resistor's markers, say, runs it; a new device class adds a
+fixture (decisions/verification.md, "The devices that Ledare draws are
+held to each PDK's rules of device recognition ...").
+
 Each check below `finish`, DRC and LVS, sign-off, matching, symmetry,
 electromigration, the voltages, the resistors' currents, the poly's
 currents and the high-voltage wells, is a build action that writes its
@@ -1394,9 +1405,11 @@ diff -r scratch/before scratch/after
    `_NOT_VERIFICATION` in `ic/ledare/layout/BUILD.bazel`; each block's
    `name_check_imports_test` finds its tree by `REPOSITORIES`.
 3. Add the PDK to the layout tests, which list the PDKs they run on: the
-   three `for pdk in [...]` loops in `ic/ledare/layout/BUILD.bazel`
-   (`check_test_<pdk>`, `rows_check_test_<pdk>` and
-   `passives_check_test_<pdk>`), the PDK tuples of `tech_test`,
+   four `for pdk in [...]` loops in `ic/ledare/layout/BUILD.bazel`
+   (`check_test_<pdk>`, `rows_check_test_<pdk>`,
+   `passives_check_test_<pdk>` and `foundry_lvs_test_<pdk>`, with the
+   fixtures of its devices and its KLayout LVS deck in
+   `<pdk>_foundry_lvs.txtpb`), the PDK tuples of `tech_test`,
    `primitives_test`, `passives_test`, `hierarchy_test`, `layout_test` and
    `source_drain_test`, with its descriptor in their `deps`, and the rows'
    tests' `PDKS` in `ic/ledare/layout/rows/testing.py`, with its

@@ -300,6 +300,7 @@ py_test(
         "upstream_bugs.txtpb",
         "@gf180mcu//:gf180mcuD_klayout_lvs",
         "@gf180mcu//:gf180mcuD_klayout_lvs_derivations",
+        "@sky130//:sky130A_klayout_lvs",
     ],
     deps = [
         ":resources",

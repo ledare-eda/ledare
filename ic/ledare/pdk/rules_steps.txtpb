@@ -277,6 +277,10 @@ steps {
     work: "Each device's W, L and area against its class's model bins and the sizes that the PDK publishes, or its generator's where it publishes no figure"
     mr: "!398"
   }
+  built_parts {
+    work: "Ledare's LVS against the device-recognition rules of the devices that it draws: fixtures that the PDK's KLayout LVS deck and Ledare's LVS run, a class that the GDS lacks held from the circuit"
+    mr: "!417"
+  }
 }
 steps {
   id: "G28"

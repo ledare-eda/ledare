@@ -10,7 +10,7 @@ load(":binary_proto.bzl", "binary_proto", "split_binary_proto")
 load(":estimates.bzl", "estimate_part", "estimates_listing_python")
 load(":model_bins.bzl", "pdk_model_bins")
 load(":models.bzl", "pdk_models")
-load(":pdks.bzl", "PDKS")
+load(":pdks.bzl", "PDKS", "REPOSITORIES")
 
 package(default_visibility = ["//ic/ledare:users"])
 
@@ -256,15 +256,18 @@ py_library(
     ],
 )
 
-# GF180MCU's KLayout LVS deck, which a test runs on what Ledare draws
+# Each PDK's KLayout LVS deck, which a test runs on what Ledare draws
 # (ic/ledare/layout/foundry_lvs_test.py); Ledare's own LVS is Magic's and
 # netgen's.
-py_library(
-    name = "gf180mcuD_klayout_lvs",
-    testonly = True,
-    data = ["@gf180mcu//:gf180mcuD_klayout_lvs"],
-    deps = [":gf180mcuD_descriptor"],
-)
+[
+    py_library(
+        name = pdk + "_klayout_lvs",
+        testonly = True,
+        data = ["@" + REPOSITORIES[pdk] + "//:" + pdk + "_klayout_lvs"],
+        deps = [":" + pdk + "_descriptor"],
+    )
+    for pdk in PDKS
+]
 
 # The PDKs' layer properties, for rendering layouts. The PDK targets above
 # leave out KLayout's technology files, which are large.

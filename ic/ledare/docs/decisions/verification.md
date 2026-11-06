@@ -682,6 +682,44 @@ netlists differ, so the report's final result decides, and a property error
 narrow wire, a different device size, a different connection and a different
 pin.
 
+**The devices that Ledare draws are held to each PDK's rules of device
+recognition by fixtures of Ledare's own, which the PDK's own KLayout LVS
+deck and Ledare's LVS each run; a class that the GDS doesn't carry is
+the circuit's, which Ledare's LVS compares.** The rules are GF180MCU's
+truth table (4.4), its Resistor layer (10.3) and RES_MK (PRES.9a,
+HRES.12a), SH.9's separate heads, and SKY130's via2.X.1 and antenna.rst's
+convention, which the PDKs' DRC decks leave to LVS
+(proposals/pdk_rules.md, G27).
+`//ic/ledare/layout:foundry_lvs_test_<pdk>` draws each fixture of
+`<pdk>_foundry_lvs.txtpb` (foundry_lvs.proto), an inverter, resistors or
+a capacitor, with Ledare's generators: both LVS match it, and the deck
+extracts each of the circuit's devices with its cell, its terminals' nets
+and its sizes. Each of its variants drops a layer, adds one that Ledare
+doesn't draw, or runs the deck with another option, and the fixture
+states what each LVS makes of it, and which cells the deck extracts:
+under Dualgate the 3.3 V devices are the 6 V ones; a resistor without
+RES_MK, or an HRS without the Resistor layer, is none; the deck run at
+POLY_RES 2k extracts Ledare's 1K HRS as a 2K, and the netlists differ,
+where Ledare's LVS, whose Magic has no 2K, matches. So the 2K and 3K HRS,
+whose layers are the 1K's, and a Poly2 body without RES_MK are held from
+the circuit: the class names the cell that Ledare's LVS compares, and the
+deck's run names the HRS's sheet resistance, 1k for the descriptor's
+`poly_high`. The deck reads the circuit as CDL that the test writes from
+its devices, as it reads no subcircuit call of Ledare's netlist, and runs
+with bash alone on its PATH. Ledare's LVS stays the one that blocks
+pass. Its upstream findings are the DRC package's records: the GF deck
+takes no M of a resistor (`gf180-lvs-resistor-m`), so a fixture gives it
+a multiplier's strips as devices, and the SKY130 deck compares no top
+cell's pins (`sky130-lvs-top-pins`), which a fixture's variant shows.
+*Rejected:* the PDK's deck on every block beside Ledare's LVS (a second
+authority, whose gaps would fail a resistor of two strips on GF180MCU and
+pass an open to a pin on SKY130); a check of the truth table's layers in
+Python (the decks read the layers, and a check of Ledare's would hold its
+own reading); the fixtures by PDK in the test's code (a PDK's facts are
+in its files, decisions.md, "Ledare's Python names no PDK"); a class read
+from the GDS where its layers are another's (the GDS can't say it, the
+circuit does).
+
 **A block's layout, DRC, LVS and extraction are rules that read its
 LedareBlockInfo, and the DRC and LVS tests' arguments rules that read
 their reports'.** `_layout_targets` in ledare.bzl makes a block's layout

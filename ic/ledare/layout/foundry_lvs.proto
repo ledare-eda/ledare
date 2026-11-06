@@ -1,0 +1,103 @@
+syntax = "proto3";
+
+package ledare.foundry_lvs;
+
+// A PDK's fixtures of device recognition, which foundry_lvs_test draws
+// with Ledare's generators and runs through the PDK's own KLayout LVS deck
+// and through Ledare's LVS, Magic's and netgen's (<pdk>_foundry_lvs.txtpb).
+// Each fixture is a circuit of Ledare's own and its layout, which both
+// match, the deck extracting each of the circuit's devices with its cell,
+// its terminals' nets and its sizes; and its variants, the layout changed,
+// or the deck run otherwise, with what each LVS makes of them.
+message FoundryLvs {
+  FoundryDeck deck = 1;
+  repeated Fixture fixtures = 2;
+}
+
+message FoundryDeck {
+  // The deck, relative to the PDK's root.
+  string path = 1;
+  // Its options for every run, as `-v key=value`, but the files'.
+  map<string, string> options = 2;
+  // The status that a run whose netlists don't match exits with; one
+  // that matches exits with 0.
+  int32 mismatch_exit_code = 3;
+  // Whether the deck's netlist writes sizes in metres with SI suffixes
+  // ("W=2U", "A=80P"), rather than in microns ("W=2").
+  bool si_units = 4;
+  // Whether the CDL that the deck reads gives a resistor's multiplier as
+  // that many devices, as the deck's reader takes no M of a resistor.
+  bool resistor_units = 5;
+  // The deck's variable that names the top cell.
+  string top_cell = 6;
+}
+
+message Fixture {
+  string name = 1;
+  oneof drawing {
+    Inverter inverter = 2;
+    Resistors resistors = 3;
+    Capacitor capacitor = 4;
+  }
+  repeated Variant variants = 5;
+}
+
+// An inverter of the core class, a NMOS `nmos_width_nm` wide and a PMOS
+// twice as wide, each of one finger at the least length, beside its
+// bulk's tap, routed from inverter_case's picture.
+message Inverter {
+  int64 nmos_width_nm = 1;
+}
+
+// `count` resistors of a class side by side, each `multiplier` strips
+// `length_nm` long, their terminals the ports' pins; or, `routed`, one
+// resistor whose terminals are routed to columns on m3, the ports' pins.
+message Resistors {
+  string resistor_class = 1;
+  int64 length_nm = 2;
+  int32 count = 3;
+  int32 multiplier = 4;
+  bool routed = 5;
+}
+
+// A capacitor of a class, its terminals the ports' pins.
+message Capacitor {
+  string capacitor_class = 1;
+  int64 width_nm = 2;
+  int64 length_nm = 3;
+}
+
+message Variant {
+  string name = 1;
+  oneof change {
+    // The shapes of a layer of Ledare's dropped.
+    string drop = 2;
+    // The shapes of a layer of Ledare's that overlap a shape of another
+    // dropped.
+    Overlapping drop_overlapping = 3;
+    // A layer that Ledare doesn't draw over the whole cell.
+    GdsLayer add = 4;
+    // The deck run with an option otherwise.
+    DeckOption option = 5;
+  }
+  // The cells of the devices that the deck extracts, none if empty.
+  repeated string extracted = 6;
+  bool deck_matches = 7;
+  bool ledare_matches = 8;
+}
+
+message Overlapping {
+  string layer = 1;
+  string over = 2;
+}
+
+message GdsLayer {
+  string name = 1;
+  int32 layer = 2;
+  int32 datatype = 3;
+}
+
+message DeckOption {
+  string key = 1;
+  string value = 2;
+}

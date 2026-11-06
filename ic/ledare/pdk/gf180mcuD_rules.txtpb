@@ -933,9 +933,10 @@ rules {
       answer: "Has: each strip has heads of its own, contacted across its width, \"one slot, or as many squares as fit\" (passives.py)"
     }
     check {
-      answer: "Has in part: the package guideline deck checks width steps and incomplete contact columns. G27 must identify separate resistor devices, their heads and nets for the remaining forms."
+      answer: "Has: the package guideline deck checks width steps and incomplete contact columns; and LVS each strip's device and its heads' nets, both Ledare's and the PDK's KLayout deck extracting each strip of a resistor as a device of its own on its resistor's nets, which a test holds (`lvs`, foundry_lvs_test.py)"
       refs { ledger_key: "drm_05_1.rst:62:prose" }
-      later_steps: "G27"
+      refs { check: "lvs" }
+      refs { file: "ic/ledare/layout/foundry_lvs_test.py" }
     }
     outcome { answer: "Has: the models\' heads (`heads_in_model`)" }
   }
@@ -7805,13 +7806,19 @@ rules {
     }
   }
 }
+# The truth table's 3.3 V NMOS and PMOS outside DNWELL, and its n-well
+# tap: Ledare's LVS, Magic's, extracts the rows' transistors as the
+# circuit's class at its drawn W and L, their bulks on their taps' nets,
+# and so does the PDK's KLayout deck; under Dualgate both extract the 6 V
+# devices, and without the tap's Nplus the PMOS's body floats, and
+# neither matches (ic/ledare/layout/foundry_lvs_test.py, its inverter).
 rules {
   id: "08_Topological_Truth_Table15.csv:6:prose"
   source: "08_Topological_Truth_Table15.csv:6:prose"
   ledger_case {
     key: "08_Topological_Truth_Table15.csv:6:prose"
     name: "unchecked_geometry"
-    not_yet: "G27"
+    has_check: "lvs"
   }
 }
 rules {
@@ -7834,7 +7841,7 @@ rules {
   ledger_case {
     key: "08_Topological_Truth_Table15.csv:8:prose"
     name: "unchecked_geometry"
-    not_yet: "G27"
+    has_check: "lvs"
   }
 }
 rules {
@@ -8327,13 +8334,17 @@ rules {
     }
   }
 }
+# The truth table's P+ poly unsalicided resistor: both LVS extract
+# Ledare's `poly_p` as ppolyf_u at its drawn W and L, the salicided
+# ppolyf_s without SAB, and no resistor without RES_MK (foundry_lvs_test,
+# its poly_p).
 rules {
   id: "08_Topological_Truth_Table15.csv:47:prose"
   source: "08_Topological_Truth_Table15.csv:47:prose"
   ledger_case {
     key: "08_Topological_Truth_Table15.csv:47:prose"
     name: "unchecked_geometry"
-    not_yet: "G27"
+    has_check: "lvs"
   }
 }
 rules {
@@ -8367,15 +8378,20 @@ rules {
 # The 1K, 2K and 3K HRS rows (:50, :52, :54) give one layer pattern.
 # The pinned LVS deck tells the three classes apart by its POLY_RES
 # option (res_extraction.lvs; variant D's is 1K, run_lvs.py), not by a
-# layer. Only the class does, so all three wait for G27, which reads
-# Ledare's LVS against the truth table.
+# layer. Only the class does, which is the circuit's: the descriptor's
+# `poly_high` is ppolyf_u_1k, and no layout of Ledare's draws the 2K or
+# the 3K. Magic extracts the HRS layers as ppolyf_u_1k, and the deck,
+# run at 1K, as the 1K too, at their drawn W and L; run at 2K or 3K, it
+# extracts Ledare's 1K as the class of its option, which no longer
+# matches the circuit's, as Ledare's LVS still does (foundry_lvs_test,
+# its poly_high).
 rules {
   id: "08_Topological_Truth_Table15.csv:50:prose"
   source: "08_Topological_Truth_Table15.csv:50:prose"
   ledger_case {
     key: "08_Topological_Truth_Table15.csv:50:prose"
     name: "unchecked_geometry"
-    not_yet: "G27"
+    has_check: "lvs"
   }
 }
 rules {
@@ -8398,7 +8414,7 @@ rules {
   ledger_case {
     key: "08_Topological_Truth_Table15.csv:52:prose"
     name: "unchecked_geometry"
-    not_yet: "G27"
+    has_check: "lvs"
   }
 }
 rules {
@@ -8421,7 +8437,7 @@ rules {
   ledger_case {
     key: "08_Topological_Truth_Table15.csv:54:prose"
     name: "unchecked_geometry"
-    not_yet: "G27"
+    has_check: "lvs"
   }
 }
 rules {
@@ -8699,13 +8715,14 @@ rules {
     }
   }
 }
+# The n-well tap: see the 3.3 V NMOS's row, above.
 rules {
   id: "08_Topological_Truth_Table15.csv:77:prose"
   source: "08_Topological_Truth_Table15.csv:77:prose"
   ledger_case {
     key: "08_Topological_Truth_Table15.csv:77:prose"
     name: "unchecked_geometry"
-    not_yet: "G27"
+    has_check: "lvs"
   }
 }
 rules {
@@ -11478,13 +11495,15 @@ rules {
     }
   }
 }
+# 10.3's Resistor layer: without it, neither LVS finds Ledare's 1K HRS,
+# a resistor that the circuit names (foundry_lvs_test, its poly_high).
 rules {
   id: "drm_10_03.rst:4:prose"
   source: "drm_10_03.rst:4:prose"
   ledger_case {
     key: "drm_10_03.rst:4:prose"
     name: "unchecked_geometry"
-    not_yet: "G27"
+    has_check: "lvs"
   }
 }
 rules {
@@ -12601,13 +12620,19 @@ rules {
     has_check: "drc"
   }
 }
+# PRES.9a's RES_MK and HRES.12a's: a Poly2 body without it is no
+# resistor in either LVS, and the GDS doesn't say which class it was
+# meant to be, but the circuit does: Ledare draws RES_MK by the class's
+# markers (passives.py), and LVS compares the class with the circuit's,
+# so that one drawn without it fails (foundry_lvs_test, its poly_p and
+# poly_high).
 rules {
   id: "PRES.9"
   source: "33_ANALOG_DEVICE1_80.csv:10:PRES.9a"
   ledger_case {
     key: "33_ANALOG_DEVICE1_80.csv:10:PRES.9a"
     name: "remaining_geometry"
-    not_yet: "G27"
+    has_check: "lvs"
   }
 }
 rules {
@@ -12616,7 +12641,7 @@ rules {
   ledger_case {
     key: "33_ANALOG_DEVICE3_84.csv:13:HRES.12a"
     name: "remaining_geometry"
-    not_yet: "G27"
+    has_check: "lvs"
   }
 }
 rules {
@@ -12639,12 +12664,16 @@ rules {
     }
   }
 }
+# SH.9's separate devices and their nets: both LVS extract each strip of
+# Ledare's resistors as a device of its own, its heads on its resistor's
+# nets, two resistors of two strips side by side
+# (foundry_lvs_test, its poly_p_strips and poly_high_strips).
 rules {
   source: "drm_05_1.rst:62:prose"
   ledger_case {
     key: "drm_05_1.rst:62:prose"
     name: "resistor_device_context"
-    not_yet: "G27"
+    has_check: "lvs"
   }
 }
 rules {

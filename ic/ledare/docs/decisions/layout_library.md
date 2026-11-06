@@ -289,8 +289,10 @@ area: the layouts that it moved gained a shape a plate and kept their
 bounding boxes. The PDK's KLayout LVS deck takes FuseTop for a capacitor
 only where it meets CAP_MK and MIM_L_MK, and compares it by its area and
 perimeter (mimcap_derivations.lvs, custom_classes.lvs), which
-`foundry_lvs_test` holds on a capacitor that Ledare draws, with the
-marker and without it; Magic reads the layer into none of its own
+`foundry_lvs_test_gf180mcuD` holds on a capacitor that Ledare draws, its
+`mim` fixture, with the marker and without it (verification.md, "The
+devices that Ledare draws are held to each PDK's rules of device
+recognition ..."); Magic reads the layer into none of its own
 (`templayer nolayer CAP_LENGTH`), so Ledare's own LVS is as it was. The
 package's own deck checks MIMTM.12: a top plate with no whole edge on the
 marker. *Rejected:* the strip along a side of the plate's length (the

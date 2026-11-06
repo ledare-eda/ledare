@@ -92,7 +92,8 @@ message LedgerCase {
   string key = 1;
   string name = 2;
   oneof answer {
-    // CHECKS key, or Layout.finish, which is an invariant before DRC.
+    // CHECKS key; Layout.finish, which is an invariant before DRC; or lvs,
+    // Ledare's LVS of every layout, which no block lists.
     string has_check = 3;
     string not_yet = 4;
     WholeAnswer whole = 5;
