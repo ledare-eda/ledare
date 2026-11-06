@@ -94,7 +94,10 @@ gets a pad wider than the line by the cut's end enclosure on each side,
 if it fits, on the conductors that the descriptor names for the cut
 (`end_pad_layers`), those that the DMF.5 deck reads: poly at a contact,
 not Metal1, and both metals at a via. A poly pad keeps PL.5a's space
-from COMP. Mirrored cuts get both pads or neither, and the pads are
+from COMP. Mirrored cuts get both pads or neither, and a group closed
+under both mirrors, four at a rectangle's corners, all or none, its fill
+its own image under each; a group that isn't closed, as three of the
+four, gets none. The pads are
 decided as the lines are, in rounds, two that want the same room both
 going without, so that the order of the cuts and a mirror of the cell
 change nothing. Each child finishes
@@ -162,6 +165,73 @@ their matched cuts, and the low-offset OTA's inn and inp took different
 resistances); filling over gates and leaving matched coverage to the
 matching check (a parent doesn't see its children's groups, and its fill
 over a child's pair failed the pair's same metal in a test of Ledare's).
+
+**G13 lengthens a gate's end cap and grows a cut's metal past its least
+enclosure where the finished cell has room, as it widens lines.**
+GF180MCU 5.3 item 3 asks for 10 % to 20 % more metal past a contact or
+via where interconnect is not limited; DMF.6 asks for a longer end cap
+than PL.4's least (Y2 > Y1) and gives no figure. Ledare reads the low
+end of 5.3 item 3, and for the end cap the low end of 5.3 item 2's
+range, as for the other relaxed dimensions, each increase rounded up to
+the grid, from the descriptor's `relaxed_enclosure_percent` and
+`relaxed_end_cap_percent`, with their sources: on gf180mcuD, m1 past a
+contact from 5 to 10 nm on its sides and from 60 to 70 nm at its ends,
+a via's metal from 10 to 15 nm and from 60 to 70 nm (m1 past via1 from
+0 nm on its sides stays there), and an end cap from 0.22 to 0.245 µm.
+sky130A leaves both unset. Neither moves a route, pin or child.
+
+On each metal that encloses a cut of the cell's (the cuts the end pads
+read), a cut whose landing falls short of the figure takes a pad, the
+cut grown by the ends' figure on the pair of opposite sides that needs
+the less growth and by the sides' on the other, as wide as the landing
+within the ends' figure of the cut, on the grid. The pads are decided by
+the end pads' rounds, mirroring and same-net fill, a matched group's
+alike, with or without a fill, or not at all, and before
+the end pads, so that the DMF.5 pass reads each landing as relaxed, as
+the deck does; drawn after them, they widened lines beside the end pads
+into landings that the pass had not recorded. No pad stands over a pin
+of its net on the layer: that is where a parent lands, and the
+electromigration mesh refused the narrow overlap of a child's pad with
+its parent's stub there.
+
+Each of the cell's own gates whose end stands at the least past its
+diffusion, read along its channel, as a long channel's poly is wider
+than tall, with no more of its net's poly at it, takes a strip of poly
+to the figure, last, after every pad that its poly must keep clear of.
+The strip keeps the cell's box and abutment margins, other nets' poly,
+cuts and pins, PL.5a's space from COMP, no notch or narrow corner with
+its net's poly, and keeps off the other implant, which may not touch a
+gate's poly near it (NP.12, PP.12, `MosRules.implant_gate_poly_nm`):
+the deck found those on the blocks before the pass kept them. Two strips
+that want the same room both go without, mirrored gates take theirs as
+mirrored pads are, both or neither, a closed group of four all or none
+and one that isn't closed none, and a matched group's fingers all or
+none, the groups
+judged on what the others left until none withholds more, so that
+neither order nor a mirror of the cell changes what is drawn.
+
+G13's check finds each cut and each end cap that the finished cell
+leaves short with room for the figure, apart from the pairing and
+matching, as it finds lines (verification.md, "G13's check reads the
+finished cell apart from the width pass, ..."). A block states
+`least_enclosures` or `least_end_caps`, scoped by nets (and layers, for
+enclosures), with a reason, where its circuit needs the least. On the
+gf180mcuD blocks' cells, G13 draws 566 end caps, 28.4 µm² of poly, and
+its enclosure pads and their fills add 297 µm² of metal; 8 of 1,503 end
+pads lose their room to them, each with its blocker; no cell's box
+moves. *Rejected:* drawing the rows' end caps longer (moves the heads
+and every route that reaches them, which G13's pass doesn't); a figure
+of Ledare's own for DMF.6 (the PDK's 5.3 item 2 range is the nearest
+it gives); a pad over the whole landing (copies a wide landing: 38,940
+µm² of metal in a first count); pads over the net's pins (a parent's
+stub meets them at a narrow corner); the enclosures after the end
+pads (the deck's landings and the pass's records differ); pairing a
+cap or pad with the first of its mirror images (three gates at three
+corners of a rectangle paired one way as drawn and the other mirrored);
+withholding every group of more than two (the mirror bank's four-fold
+groups lost 48 end caps and 32 end pads that all-or-none draws);
+and a gate's direction from its poly's shape (a long channel's caps
+went undrawn and unchecked).
 
 **Every shape has a net, and layouts are checked by net as they are made.**
 `Layout.finish` checks that shapes connect as their nets say (shapes on one

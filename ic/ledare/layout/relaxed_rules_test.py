@@ -24,7 +24,13 @@ from ic.ledare.layout.relaxed_rules import (
     WidthOutcome,
 )
 from ic.ledare.layout.tech import Tech
-from ic.ledare.layout.techniques import LeastWidths, NoEndPads, NoNotchFill
+from ic.ledare.layout.techniques import (
+    LeastEnclosures,
+    LeastEndCaps,
+    LeastWidths,
+    NoEndPads,
+    NoNotchFill,
+)
 from ic.ledare.pdk import pdk as pdk_lib
 
 GF = Tech(pdk_lib.load("gf180mcuD"))
@@ -1136,6 +1142,506 @@ class NotchFillTest(unittest.TestCase):
                 ("a", False, relaxed_rules.STATED_FILL),
             ],
         )
+
+
+def _gate(net: str, x: int, head: bool = True) -> list[Shape]:
+    """A gate of `net` at x across a channel from y = 0 to 1000, its poly
+    the least end cap, 220 nm, past it at each end, and a head of its net
+    on its top end where `head`, which leaves its bottom end free."""
+    shapes = [
+        Shape("poly", Rect(x - 140, -220, x + 140, 1220), net),
+        Shape("diff", Rect(x - 140, 0, x + 140, 1000), ""),
+        Shape("diff", Rect(x - 580, 0, x - 140, 1000), "s"),
+        Shape("diff", Rect(x + 140, 0, x + 580, 1000), "d"),
+        Shape("nplus", Rect(x - 800, -400, x + 800, 1400), ""),
+    ]
+    if head:
+        shapes.append(Shape("poly", Rect(x - 180, 1220, x + 180, 1600), net))
+    return shapes
+
+
+def _caps(
+    shapes: Sequence[Shape], room: Room | None = None, **options: Any
+) -> list[relaxed_rules.EndCap]:
+    gates = [s for s in shapes if s.layer == "poly" and s.rect.height > 1000]
+    return relaxed_rules.end_caps(GF, gates, shapes, room or Room(GF, BOX), **options)
+
+
+def _mirrored(shapes: Sequence[Shape]) -> list[Shape]:
+    """`shapes` mirrored about the box's vertical centre line, x = 0."""
+    return [Shape(s.layer, _reflected(s.rect), s.net) for s in shapes]
+
+
+def _flipped(shapes: Sequence[Shape], dy: int) -> list[Shape]:
+    """`shapes` mirrored about y = 0, then moved up by `dy`."""
+    return [
+        Shape(
+            s.layer, Rect(s.rect.x0, dy - s.rect.y1, s.rect.x1, dy - s.rect.y0), s.net
+        )
+        for s in shapes
+    ]
+
+
+def _moved(shapes: Sequence[Shape], dy: int) -> list[Shape]:
+    return [
+        Shape(
+            s.layer, Rect(s.rect.x0, s.rect.y0 + dy, s.rect.x1, s.rect.y1 + dy), s.net
+        )
+        for s in shapes
+    ]
+
+
+def _long_gate(net: str, length: int, width: int) -> list[Shape]:
+    """A gate of `net` at the origin, its channel `length` along x and
+    `width` along y, from y = 0, its poly the least end cap past it at
+    each end, with a head on its top end: a long channel's poly, as wide
+    as its length, is wider than tall."""
+    half = length // 2
+    return [
+        Shape("poly", Rect(-half, -220, half, width + 220), net),
+        Shape("diff", Rect(-half, 0, half, width), ""),
+        Shape("diff", Rect(-half - 440, 0, -half, width), "s"),
+        Shape("diff", Rect(half, 0, half + 440, width), "d"),
+        Shape("nplus", Rect(-half - 660, -400, half + 660, width + 400), ""),
+        Shape("poly", Rect(-half, width + 220, half, width + 600), net),
+    ]
+
+
+class EndCapTest(unittest.TestCase):
+    """G13's longer end caps, as DMF.6 asks: a gate's free end at the
+    least end cap past the diffusion lengthened by the relaxed figure,
+    where room allows, mirrored and matched gates alike, a decline
+    honoured, and the check of the finished cell."""
+
+    def test_a_free_end_is_lengthened_and_the_head_end_is_not(self) -> None:
+        """PL.4's 220 nm, 10 % more rounded up to the grid, is 245 nm: the
+        bottom end takes 25 nm of poly; the top end, which the head
+        meets, takes none."""
+        (cap,) = _caps(_gate("a", 0))
+        self.assertEqual(GF.relaxed_end_cap(), 245)
+        self.assertEqual((cap.end, cap.why), ("low", ""))
+        assert cap.strip is not None
+        self.assertEqual(cap.strip.rect, Rect(-140, -245, 140, -220))
+
+    def test_a_cap_keeps_other_nets_poly_and_the_other_implant(self) -> None:
+        """Other poly 240 nm below the end, PL.3a's space, leaves no room
+        for 25 nm more; 265 nm below, it leaves room. The other implant
+        over the strip, which may not touch a gate's poly near it, leaves
+        none either."""
+        near = Shape("poly", Rect(-140, -740, 140, -460), "z")
+        (cap,) = _caps([*_gate("a", 0), near])
+        self.assertEqual(
+            (cap.strip, cap.why), (None, "poly or cut spacing, or abutment")
+        )
+        apart = Shape("poly", Rect(-140, -765, 140, -485), "z")
+        (cap,) = _caps([*_gate("a", 0), apart])
+        self.assertIsNotNone(cap.strip)
+        other = Shape("pplus", Rect(-800, -1000, 800, -235), "")
+        (cap,) = _caps([*_gate("a", 0), other])
+        self.assertEqual((cap.strip, cap.why), (None, relaxed_rules.OTHER_IMPLANT))
+
+    def test_mirrored_gates_alike_or_not_at_all_in_a_mirrored_cell(self) -> None:
+        """Gates of p and q, mirror images: both lengthened, mirrored, in
+        the cell and in its mirror image; poly crowding q's end alone
+        keeps both at the least."""
+        images = {"p": "q", "q": "p"}
+        shapes = [*_gate("p", -1500), *_gate("q", 1500)]
+        caps = _caps(shapes, net_images=images)
+        self.assertEqual([c.why for c in caps], ["", ""])
+        assert caps[0].strip is not None and caps[1].strip is not None
+        self.assertEqual(_reflected(caps[0].strip.rect), caps[1].strip.rect)
+        crowd = Shape("poly", Rect(1360, -740, 1640, -460), "z")
+        caps = _caps([*shapes, crowd], net_images=images)
+        self.assertEqual(
+            sorted(c.why for c in caps),
+            sorted(
+                [relaxed_rules.IMAGE_CAP_BLOCKED, "poly or cut spacing, or abutment"]
+            ),
+        )
+
+    def test_a_matched_groups_caps_all_or_none(self) -> None:
+        """Gates of a matched group's two members: both lengthened, or,
+        where poly crowds one, neither."""
+        shapes = [*_gate("a", -1500), *_gate("b", 1500)]
+        group = [{Rect(-1640, 0, -1360, 1000), Rect(1360, 0, 1640, 1000)}]
+        self.assertEqual([c.why for c in _caps(shapes, matched=group)], ["", ""])
+        crowd = Shape("poly", Rect(1360, -740, 1640, -460), "z")
+        caps = _caps([*shapes, crowd], matched=group)
+        self.assertEqual(
+            [(c.gate.net, c.why) for c in caps],
+            [
+                ("a", relaxed_rules.MATCHED_CAP),
+                ("b", "poly or cut spacing, or abutment"),
+            ],
+        )
+
+    def test_a_cap_that_two_mirror_is_withheld_in_either_mirror(self) -> None:
+        """Three gates of one net at three corners of a rectangle, the
+        lower right one the lower left's mirror image about x = 0 and the
+        upper left one its mirror image about y = 0, other poly crowding
+        the upper left cap: the three aren't closed under the two mirrors,
+        as the fourth corner is empty, so all three go without, in the
+        cell and in its mirror image, rather than the pair that the order
+        would choose, which drew one cap as drawn and two mirrored."""
+        lower = _moved(_gate("a", -1500), -2000)
+        corners = [
+            *lower,
+            *_mirrored(lower),
+            *_flipped(lower, 0),
+            Shape("poly", Rect(-1640, 2460, -1360, 2740), "z"),
+        ]
+        for shapes in (corners, _mirrored(corners)):
+            gates = [s for s in shapes if s.layer == "poly" and s.rect.height > 1000]
+            caps = _caps(shapes)
+            self.assertEqual([c.why for c in caps], [relaxed_rules.AMBIGUOUS_IMAGE] * 3)
+            self.assertEqual([c.strip for c in caps], [None] * 3)
+            # Each has room for its cap alone, a finding that the pass's
+            # outcome explains.
+            findings = relaxed_rules.end_cap_findings(
+                GF, gates, shapes, Room(GF, BOX), caps, []
+            )
+            self.assertEqual(len(findings), 2)
+            self.assertTrue(
+                all(f.why == relaxed_rules.AMBIGUOUS_IMAGE for f in findings)
+            )
+
+    def test_four_mirrored_caps_all_or_none_in_every_mirror(self) -> None:
+        """Four gates of one net at the corners of a rectangle, each the
+        others' images under the two mirrors, as a mirror bank's: all four
+        caps are drawn, each the image of the others; with other poly
+        crowding one, none is, the crowded one for its blocker and the
+        rest for it; the cell as drawn and mirrored about either axis
+        gives the same."""
+        lower = _moved(_gate("a", -1500), -2000)
+        upper = _flipped(lower, 0)
+        corners = [*lower, *_mirrored(lower), *upper, *_mirrored(upper)]
+        crowd = Shape("poly", Rect(-1640, 2460, -1360, 2740), "z")
+        for name, view in (
+            ("drawn", lambda shapes: list(shapes)),
+            ("mirrored about x = 0", _mirrored),
+            ("mirrored about y = 0", lambda shapes: _flipped(shapes, 0)),
+        ):
+            with self.subTest(view=name):
+                caps = _caps(view(corners))
+                self.assertEqual([c.why for c in caps], [""] * 4)
+                strips = {c.strip.rect for c in caps if c.strip}
+                self.assertEqual(
+                    strips,
+                    {
+                        Rect(-1640, -2245, -1360, -2220),
+                        Rect(1360, -2245, 1640, -2220),
+                        Rect(-1640, 2220, -1360, 2245),
+                        Rect(1360, 2220, 1640, 2245),
+                    },
+                )
+                caps = _caps(view([*corners, crowd]))
+                self.assertEqual([c.strip for c in caps], [None] * 4)
+                self.assertEqual(
+                    sorted(c.why for c in caps),
+                    sorted(
+                        [relaxed_rules.IMAGE_CAP_BLOCKED] * 3
+                        + ["poly or cut spacing, or abutment"]
+                    ),
+                )
+
+    def test_a_long_channels_cap_is_read_along_the_channel(self) -> None:
+        """A channel 2 um long and 0.44 um wide, its poly 2 um wide and
+        0.88 um tall, and a square poly's, 0.88 um each way: each gate's
+        free bottom end takes the 25 nm that its channel asks for, across
+        the poly's whole length; other poly crowding it leaves a finding
+        that the pass's outcome explains, none that nothing does."""
+        for length in (2000, 880):
+            with self.subTest(length=length):
+                shapes = _long_gate("a", length, 440)
+                gate = shapes[0]
+                (cap,) = relaxed_rules.end_caps(GF, [gate], shapes, Room(GF, BOX))
+                assert cap.strip is not None
+                half = length // 2
+                self.assertEqual(cap.strip.rect, Rect(-half, -245, half, -220))
+                crowd = Shape("poly", Rect(-half, -740, half, -460), "z")
+                caps = relaxed_rules.end_caps(
+                    GF, [gate], [*shapes, crowd], Room(GF, BOX)
+                )
+                self.assertEqual([c.strip for c in caps], [None])
+                # Another net's poly that leaves the cap room, 265 nm
+                # below, and a matched partner crowded instead: the cap
+                # is left out for its group, which the check names.
+                apart = Shape("poly", Rect(-half, -765, half, -485), "z")
+                partner = _moved(_long_gate("b", length, 440), 3000)
+                crowded = [
+                    *shapes,
+                    apart,
+                    *partner,
+                    Shape("poly", Rect(-half, 2260, half, 2540), "z"),
+                ]
+                gates = [gate, partner[0]]
+                group = [{shapes[1].rect, partner[1].rect}]
+                # A box that holds both.
+                room = Room(GF, Rect(-6000, -6000, 6000, 6000))
+                caps = relaxed_rules.end_caps(GF, gates, crowded, room, matched=group)
+                findings = relaxed_rules.end_cap_findings(
+                    GF, gates, crowded, room, caps, []
+                )
+                self.assertEqual(
+                    [(f.line, f.statement, f.why) for f in findings],
+                    [(gate, relaxed_rules.OUTCOME, relaxed_rules.MATCHED_CAP)],
+                )
+
+    def test_a_decline_and_the_check_of_the_finished_cell(self) -> None:
+        """A `least_end_caps` statement keeps the cap at the least, which
+        the check finds with the statement's reason; a cap left out for
+        its neighbour's is the check's finding with the pass's outcome;
+        one that the pass never judged is unexplained."""
+        stated = [LeastEndCaps(("a",), (), "measured gate load")]
+        shapes = _gate("a", 0)
+        gates = [shapes[0]]
+        caps = _caps(shapes, least_end_caps=stated)
+        self.assertEqual([c.why for c in caps], [relaxed_rules.STATED_CAPS])
+        (finding,) = relaxed_rules.end_cap_findings(
+            GF, gates, shapes, Room(GF, BOX), caps, stated
+        )
+        self.assertEqual(
+            (finding.kind, finding.statement, finding.why),
+            ("end_cap", relaxed_rules.STATED_CAPS, "measured gate load"),
+        )
+        (finding,) = relaxed_rules.end_cap_findings(
+            GF, gates, shapes, Room(GF, BOX), [], []
+        )
+        self.assertEqual((finding.statement, finding.why), ("", ""))
+        # Two gates' free ends facing each other 280 nm apart: each cap
+        # alone keeps PL.3a's 240 nm, but not both.
+        facing = [
+            *_gate("a", 0, head=False),
+            Shape("poly", Rect(-140, -1745, 140, -500), "b"),
+            Shape("diff", Rect(-140, -1525, 140, -720), ""),
+        ]
+        caps = _caps(facing)
+        self.assertIn(relaxed_rules.CONTESTED_CAP, [c.why for c in caps])
+        finished = [*facing, *(c.strip for c in caps if c.strip)]
+        findings = relaxed_rules.end_cap_findings(
+            GF, [facing[0], facing[-2]], finished, Room(GF, BOX), caps, []
+        )
+        self.assertTrue(findings)
+        self.assertTrue(all(f.statement == relaxed_rules.OUTCOME for f in findings))
+
+
+def _via2(net: str, x: int, width: int = 280) -> tuple[Shape, Shape]:
+    """A via2 at (x, 0) in a long m2 line `width` wide."""
+    return (
+        Shape("via2", Rect(x - 130, -130, x + 130, 130), net),
+        Shape("m2", Rect(x - width // 2, -2000, x + width // 2, 2000), net),
+    )
+
+
+def _via2_at(net: str, x: int, y: int) -> tuple[Shape, Shape]:
+    """A via2 at (x, y) in an m2 line 280 nm wide and 1.2 um long."""
+    return (
+        Shape("via2", Rect(x - 130, y - 130, x + 130, y + 130), net),
+        Shape("m2", Rect(x - 140, y - 600, x + 140, y + 600), net),
+    )
+
+
+class EnclosureTest(unittest.TestCase):
+    """G13's relaxed enclosures, as 5.3 item 3 asks: a cut's metal grown
+    to the relaxed figure on its sides and at a pair of its ends, where
+    room allows, by the end pads' rounds, a decline honoured, and the
+    check of the finished cell."""
+
+    def _pads(
+        self,
+        pairs: Sequence[tuple[Shape, Shape]],
+        others: Sequence[Shape] = (),
+        room: Room | None = None,
+        **options: Any,
+    ) -> list[EndPad]:
+        cuts = [cut for cut, _ in pairs]
+        shapes = [s for pair in pairs for s in pair] + list(others)
+        return relaxed_rules.end_pads(
+            GF,
+            cuts,
+            shapes,
+            room or Room(GF, BOX),
+            candidates=relaxed_rules.enclosure_candidates_at_cut,
+            stated_why=relaxed_rules.STATED_ENCLOSURES,
+            **options,
+        )
+
+    def test_a_cut_at_the_least_enclosure_is_relaxed(self) -> None:
+        """m2's least enclosure of via2, 10 nm on the sides and 60 at the
+        ends, relaxed, is 15 and 70. A via2 in a 280 nm line, 10 nm on each
+        side, its ends far past: the pad grows the sides to 15 nm, as wide
+        as the line along it within 70 nm of the cut, after which the cut
+        is relaxed. In a 300 nm line it already is."""
+        relaxed = GF.relaxed_enclosure("m2", "via2")
+        assert relaxed is not None
+        self.assertEqual((relaxed.sides, relaxed.ends), (15, 70))
+        cut, line = _via2("a", 0)
+        (pad,) = self._pads([(cut, line)])
+        assert pad.pad is not None
+        self.assertEqual(pad.pad.rect, Rect(-145, -200, 145, 200))
+        self.assertEqual(
+            relaxed_rules.enclosure_candidates_at_cut(GF, cut, [line, pad.pad]), []
+        )
+        self.assertEqual(self._pads([_via2("a", 0, width=300)]), [])
+
+    def test_no_room_is_recorded_and_a_decline_honoured(self) -> None:
+        """Another net's m2 275 nm from where the pad would reach, under
+        m2's 280, leaves no room, which the pass records; a
+        `least_enclosures` statement keeps the least, which the check names
+        with its reason."""
+        cut, line = _via2("a", 0)
+        near = Shape("m2", Rect(420, -2000, 700, 2000), "z")
+        (pad,) = self._pads([(cut, line)], [near])
+        self.assertEqual(
+            (pad.pad, pad.why), (None, "metal or cut spacing, or abutment")
+        )
+        stated = [LeastEnclosures(("a",), ("m2",), "measured coupling")]
+        (pad,) = self._pads([(cut, line)], no_end_pads=stated)
+        self.assertEqual(pad.why, relaxed_rules.STATED_ENCLOSURES)
+        (finding,) = relaxed_rules.enclosure_findings(
+            GF, [cut], [cut, line], Room(GF, BOX), [pad], stated
+        )
+        self.assertEqual(
+            (
+                finding.kind,
+                finding.line.layer,
+                finding.statement,
+                finding.why,
+            ),
+            ("enclosure", "m2", relaxed_rules.STATED_ENCLOSURES, "measured coupling"),
+        )
+        (finding,) = relaxed_rules.enclosure_findings(
+            GF, [cut], [cut, line], Room(GF, BOX), [], []
+        )
+        self.assertEqual((finding.statement, finding.why), ("", ""))
+
+    def test_mirrored_cuts_relaxed_alike_in_a_mirrored_cell(self) -> None:
+        """Cuts of p and q, mirror images, take mirrored pads; another
+        net's metal crowding q's alone keeps both at the least."""
+        images = {"p": "q", "q": "p"}
+        pairs = [_via2("p", -1500), _via2("q", 1500)]
+        pads = self._pads(pairs, net_images=images)
+        assert pads[0].pad is not None and pads[1].pad is not None
+        self.assertEqual(_reflected(pads[0].pad.rect), pads[1].pad.rect)
+        crowd = Shape("m2", Rect(1920, -2000, 2200, 2000), "z")
+        pads = self._pads(pairs, [crowd], net_images=images)
+        self.assertEqual([p.pad for p in pads], [None, None])
+
+    def test_four_mirrored_cuts_relaxed_all_or_none_in_every_mirror(
+        self,
+    ) -> None:
+        """Via2s of one net at the corners of a rectangle, each in a short
+        m2 line, each the others' images under the two mirrors: all four
+        take their pads, each the image of the others; with another net's
+        metal crowding one, none does; the cell as drawn and mirrored
+        about either axis gives the same."""
+        pairs = [_via2_at("a", x, y) for x in (-1500, 1500) for y in (-1500, 1500)]
+        crowd = Shape("m2", Rect(1920, 900, 2200, 2100), "z")
+
+        def flip_x(rect: Rect) -> Rect:
+            return _reflected(rect)
+
+        def flip_y(rect: Rect) -> Rect:
+            return Rect(rect.x0, -rect.y1, rect.x1, -rect.y0)
+
+        for name, flip in (
+            ("drawn", lambda rect: rect),
+            ("mirrored about x = 0", flip_x),
+            ("mirrored about y = 0", flip_y),
+        ):
+            with self.subTest(view=name):
+                seen = [
+                    (
+                        Shape(cut.layer, flip(cut.rect), cut.net),
+                        Shape(line.layer, flip(line.rect), line.net),
+                    )
+                    for cut, line in pairs
+                ]
+                pads = self._pads(seen)
+                self.assertEqual([p.why for p in pads], [""] * 4)
+                self.assertEqual(
+                    {p.pad.rect for p in pads if p.pad},
+                    {
+                        Rect(x - 145, y - 200, x + 145, y + 200)
+                        for x in (-1500, 1500)
+                        for y in (-1500, 1500)
+                    },
+                )
+                pads = self._pads(seen, [Shape("m2", flip(crowd.rect), "z")])
+                self.assertEqual([p.pad for p in pads], [None] * 4)
+                self.assertEqual(
+                    sorted(p.why for p in pads),
+                    sorted(
+                        [relaxed_rules.IMAGE_PAD_BLOCKED] * 3
+                        + ["metal or cut spacing, or abutment"]
+                    ),
+                )
+
+    def test_a_matched_groups_bare_pads_alike_or_not_at_all(self) -> None:
+        """Via2 landings of a matched group's two private nets, moved
+        copies, both m2 lines 280 nm wide, another net's metal crowding
+        b's: a's pad, which needs no fill, goes without for its group, in
+        the cell and in its mirror image; the end pads, which match fills
+        alone, would draw it."""
+        pairs = [_via2("a", -1500), _via2("b", 1500)]
+        crowd = Shape("m2", Rect(1920, -2000, 2200, 2000), "z")
+        group = [[{"a"}, {"b"}]]
+        pads = self._pads(pairs, [crowd], matched_groups=group, match_pads=True)
+        self.assertEqual(
+            [(p.cut.net, p.pad, p.why) for p in pads],
+            [
+                ("a", None, relaxed_rules.MATCHED_PAD),
+                ("b", None, "metal or cut spacing, or abutment"),
+            ],
+        )
+        mirrored = [
+            (
+                Shape(c.layer, _reflected(c.rect), c.net),
+                Shape(l.layer, _reflected(l.rect), l.net),
+            )
+            for c, l in pairs
+        ]
+        pads = self._pads(
+            mirrored,
+            [Shape("m2", _reflected(crowd.rect), "z")],
+            matched_groups=group,
+            match_pads=True,
+        )
+        self.assertEqual(
+            sorted((p.cut.net, p.why) for p in pads),
+            [
+                ("a", relaxed_rules.MATCHED_PAD),
+                ("b", "metal or cut spacing, or abutment"),
+            ],
+        )
+        pads = self._pads(pairs, [crowd], matched_groups=group)
+        self.assertIsNotNone(pads[0].pad)
+        # Uncrowded, both take theirs alike.
+        pads = self._pads(pairs, matched_groups=group, match_pads=True)
+        assert pads[0].pad is not None and pads[1].pad is not None
+        self.assertEqual(
+            (pads[0].pad.rect.width, pads[0].pad.rect.height),
+            (pads[1].pad.rect.width, pads[1].pad.rect.height),
+        )
+
+    def test_a_pad_over_its_nets_pin_is_kept_out(self) -> None:
+        """Where `keep_pins`, a pad that would overlap a pin of its net on
+        its layer, what a parent lands on, goes without (`ON_PIN`); its
+        net's pin on another layer keeps nothing out, and without
+        `keep_pins` the pad is drawn over its pin."""
+        cut, line = _via2("a", 0)
+        pin = Pin("a", "m2", Rect(-140, -200, 140, 200))
+        room = Room(GF, BOX, pins=[pin])
+        (pad,) = self._pads([(cut, line)], room=room, keep_pins=True)
+        self.assertEqual((pad.pad, pad.why), (None, relaxed_rules.ON_PIN))
+        (pad,) = self._pads(
+            [(cut, line)],
+            room=Room(GF, BOX, pins=[Pin("a", "m3", pin.rect)]),
+            keep_pins=True,
+        )
+        self.assertIsNotNone(pad.pad)
+        (pad,) = self._pads([(cut, line)], room=room)
+        self.assertIsNotNone(pad.pad)
 
 
 if __name__ == "__main__":

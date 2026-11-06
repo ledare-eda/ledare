@@ -258,6 +258,48 @@ class NoNotchFill:
         return "no_notch_fill(" + ", ".join(parts) + ")"
 
 
+@dataclass(frozen=True)
+class LeastEndCaps:
+    """Gate nets whose fingers' end caps stay at the least, past the
+    diffusion, for `why`: G13 lengthens none of them. A cap is poly, so
+    `layers` is empty or "poly"."""
+
+    nets: tuple[str, ...]
+    layers: tuple[str, ...]
+    why: str
+
+    def __str__(self) -> str:
+        parts = []
+        if self.nets:
+            parts.append(f"nets={_side_text(self.nets)}")
+        parts.append(f"why={self.why!r}")
+        return "least_end_caps(" + ", ".join(parts) + ")"
+
+
+@dataclass(frozen=True)
+class LeastEnclosures:
+    """Nets and metal layers whose cuts' enclosures stay at the least for
+    `why`: G13 relaxes none of them."""
+
+    nets: tuple[str, ...]
+    layers: tuple[str, ...]
+    why: str
+
+    def __str__(self) -> str:
+        parts = []
+        if self.nets:
+            parts.append(f"nets={_side_text(self.nets)}")
+        if self.layers:
+            parts.append(f"layers={_side_text(self.layers)}")
+        parts.append(f"why={self.why!r}")
+        return "least_enclosures(" + ", ".join(parts) + ")"
+
+
+# The statements that keep one of G13's minima, each scoped by nets and
+# layers, with a reason.
+RELAXATIONS = (LeastWidths, NoEndPads, NoNotchFill, LeastEndCaps, LeastEnclosures)
+
+
 def relaxation_scope(
     nets: str | Sequence[str], layers: str | Sequence[str]
 ) -> tuple[tuple[str, ...], tuple[str, ...]]:
@@ -402,6 +444,8 @@ Stated = (
     | LeastWidths
     | NoEndPads
     | NoNotchFill
+    | LeastEndCaps
+    | LeastEnclosures
 )
 
 
@@ -456,7 +500,7 @@ def stated_problem(statement: Stated) -> str:
         if twice:
             return f"{statement}: names {' and '.join(twice)} twice"
         return ""
-    if isinstance(statement, (LeastWidths, NoEndPads, NoNotchFill)):
+    if isinstance(statement, RELAXATIONS):
         if not isinstance(statement.why, str) or not statement.why.strip():
             return f"{statement}: say why the block keeps this minimum rule"
         if any(not isinstance(n, str) or not n.strip() for n in statement.nets):

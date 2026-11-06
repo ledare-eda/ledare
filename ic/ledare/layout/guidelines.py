@@ -27,6 +27,17 @@ from ic.ledare.layout.signoff import report_pb2 as signoff_pb2
 # (relaxed_rules.STATED_FILL), with the statement's reason beside it.
 NO_NOTCH_FILL = "no_notch_fill"
 
+# What explains a finding of G13's check of the finished cell
+# (`G13Line.statement` in cell.proto): a block's statement of its kind's
+# minimum, or the pass's recorded outcome.
+G13_EXPLAINED = ("least_widths", "least_end_caps", "least_enclosures", "outcome")
+# G13's findings by kind (`G13Line.kind`), as a report counts them.
+G13_KINDS = {
+    "": "line(s)",
+    "end_cap": "gate end cap(s)",
+    "enclosure": "cut enclosure(s)",
+}
+
 
 @dataclass(frozen=True)
 class Finding:
@@ -364,22 +375,28 @@ def problems(
         unaccepted = [
             line
             for line in signoff.g13_lines
-            if not (line.why and line.statement in ("least_widths", "outcome"))
+            if not (line.why and line.statement in G13_EXPLAINED)
         ]
         by_layer: dict[str, int] = defaultdict(int)
         for line in unaccepted:
-            by_layer[f"G13_{line.layer}"] += 1
+            by_layer[
+                f"G13_{line.kind}_{line.layer}" if line.kind else f"G13_{line.layer}"
+            ] += 1
         entry = accepted.get("G13")
         if entry is None and unaccepted:
-            errors.append(
-                f"G13: {len(unaccepted)} line(s) with room for the relaxed "
-                "width and no statement, recorded outcome or decline: "
-                + "; ".join(
-                    f"{line.cell} {line.net} {line.layer} at "
-                    f"({line.line.x0}, {line.line.y0}) nm"
-                    for line in unaccepted
+            for kind, what in G13_KINDS.items():
+                found = [line for line in unaccepted if line.kind == kind]
+                if not found:
+                    continue
+                errors.append(
+                    f"G13: {len(found)} {what} with room for the relaxed "
+                    "figure and no statement, recorded outcome or decline: "
+                    + "; ".join(
+                        f"{line.cell} {line.net} {line.layer} at "
+                        f"({line.line.x0}, {line.line.y0}) nm"
+                        for line in found
+                    )
                 )
-            )
         elif entry is not None and dict(by_layer) != entry[0]:
             errors.append(
                 f"G13: findings differ from the block's pinned output "

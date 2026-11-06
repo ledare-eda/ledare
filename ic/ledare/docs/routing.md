@@ -94,7 +94,10 @@ named scope at the least when the circuit needs it. At a route-end cut,
 the same pass adds the PDK's end pad when it fits, filling the notch
 that it would leave beside more of the wire's net; a block can state
 `no_end_pads(nets=..., layers=..., why=...)`, or `no_notch_fill(...)`
-for the pads that need a fill, for a justified exception.
+for the pads that need a fill, for a justified exception. The pass also
+grows a cut's metal past its least enclosure, except over a pin of its
+net, and lengthens a gate's end cap, where room allows;
+`least_enclosures(...)` and `least_end_caps(...)` keep the least.
 A PDK without G13's descriptor figure draws its old widths. A wire
 marked `continues=True` continues a tap row's rail, whose pin its start
 is, beyond the rail's end and along it, left or right, as a picture takes

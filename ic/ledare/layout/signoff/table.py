@@ -2935,15 +2935,21 @@ def lines(
         )
         descriptor = pdk_lib.load(pdk).descriptor
         rules = descriptor.layout
-        if rules.HasField("relaxed_line_width_percent"):
-            found.append(
-                _g13_line(
-                    need(reports.signoff, "signoff"),
-                    accepted,
-                    rules.relaxed_line_width_percent,
-                    rules.relaxed_line_width_source,
+        for kind, percent, source in (
+            ("", "relaxed_line_width_percent", rules.relaxed_line_width_source),
+            ("end_cap", "relaxed_end_cap_percent", rules.relaxed_end_cap_source),
+            ("enclosure", "relaxed_enclosure_percent", rules.relaxed_enclosure_source),
+        ):
+            if rules.HasField(percent):
+                found.append(
+                    _g13_line(
+                        need(reports.signoff, "signoff"),
+                        accepted,
+                        getattr(rules, percent),
+                        source,
+                        kind,
+                    )
                 )
-            )
         if answers.spec_held_guidelines:
             found += spec_held_lines(
                 answers.spec_held_guidelines,
@@ -2958,44 +2964,72 @@ def lines(
     return [line for line in found if line.status != UNLISTED]
 
 
+# G13's findings by kind (`G13Line.kind`): the line's title, what its
+# figure relaxes, the statement that keeps the minimum, and what a finding
+# is, one and many.
+_G13 = {
+    "": (
+        "Relaxed metal line width",
+        "the least width",
+        "least_widths",
+        ("line", "lines"),
+        "at the least width",
+    ),
+    "end_cap": (
+        "Relaxed gate end cap",
+        "the least end cap past the diffusion",
+        "least_end_caps",
+        ("end cap", "end caps"),
+        "at the least",
+    ),
+    "enclosure": (
+        "Relaxed cut enclosure",
+        "the least metal enclosure of a cut, at its sides and its ends,",
+        "least_enclosures",
+        ("cut", "cuts"),
+        "at the least enclosure",
+    ),
+}
+
+
 def _g13_line(
     report: report_pb2.SignoffReport,
     accepted: Mapping[str, tuple[dict[str, int], str]],
     percent: int,
     source: str,
+    kind: str = "",
 ) -> Line:
-    """G13's check of the block's cells: its findings, each a least-width
-    metal line that had room for the PDK's relaxed figure, `percent` above
-    the least width, Ledare's reading of `source` (the descriptor's
-    `relaxed_line_width_source`), counted by what explains them, the
-    block's `least_widths` statement, the width pass's outcome for the
-    line, or the block's pinned decline of G13, and those that nothing
-    explains, which fail the block's DRC test (`guidelines.problems`)."""
+    """G13's check of the block's cells for one kind of its findings
+    (`kind`, `G13Line.kind`): each a least-width metal line, a gate's
+    least end cap or a cut's least enclosure that had room for the PDK's
+    relaxed figure, `percent` above the least, Ledare's reading of
+    `source` (the descriptor's), counted by what explains them, the
+    block's statement, the pass's outcome, or the block's pinned decline
+    of G13, and those that nothing explains, which fail the block's DRC
+    test (`guidelines.problems`)."""
+    title, least, statement, (one, many), left = _G13[kind]
     by = (
-        f"Ledare's G13 check: {percent} % above the least width "
+        f"Ledare's G13 check: {percent} % above {least} "
         f"(Ledare's reading of {source}), rounded up to the grid"
     )
-    if not report.g13_lines:
-        return Line(
-            "Relaxed metal line width", by, "No findings", OK, basis="guideline"
-        )
+    findings = [f for f in report.g13_lines if f.kind == kind]
+    if not findings:
+        return Line(title, by, "No findings", OK, basis="guideline")
     stated: dict[str, int] = {}
     explained: dict[str, int] = {}
     unexplained = 0
-    for finding in report.g13_lines:
-        if finding.why and finding.statement == "least_widths":
+    for finding in findings:
+        if finding.why and finding.statement == statement:
             stated[finding.why] = stated.get(finding.why, 0) + 1
         elif finding.why and finding.statement == "outcome":
             explained[finding.why] = explained.get(finding.why, 0) + 1
         else:
             unexplained += 1
     parts = [
-        f"Accepts least_widths ({count}): {why}"
-        for why, count in sorted(stated.items())
+        f"Accepts {statement} ({count}): {why}" for why, count in sorted(stated.items())
     ]
     parts += [
-        f"{count} line{'s' if count != 1 else ''} with room left at the least "
-        f"width: {why}"
+        f"{count} {one if count == 1 else many} with room left {left}: {why}"
         for why, count in sorted(explained.items())
     ]
     if unexplained and "G13" in accepted:
@@ -3004,10 +3038,10 @@ def _g13_line(
         )
     elif unexplained:
         parts.append(
-            f"{unexplained} line{'s' if unexplained != 1 else ''} with room and "
+            f"{unexplained} {one if unexplained == 1 else many} with room and "
             "no recorded outcome"
         )
-    return Line("Relaxed metal line width", by, _join(parts), NOT_OK, basis="guideline")
+    return Line(title, by, _join(parts), NOT_OK, basis="guideline")
 
 
 def _package_guidelines(

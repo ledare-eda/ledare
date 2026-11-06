@@ -1045,7 +1045,7 @@ rules {
   parts {
     intent { answer: "All" }
     technique {
-      answer: "Has in part: the rows' heads are poly pads wider than the gates. G13 pads each cut that Ledare generates at the end of a line at most twice the cut's width, on the conductors that the deck reads (poly at a contact, both metals at a via), where room allows: mirrored cuts both or neither, a poly pad PL.5a's space from COMP. A pad that would leave a notch beside more of its net is drawn with the net's metal filling the room between them, where the fill keeps the rules, a mirrored pair's and a matched group's pads filled alike or not at all. `no_end_pads` and `no_notch_fill` state a scoped reason. No, by the decision to fill a notch with one rectangle between metal that its layer already joins (decisions/layout_library.md, \"G13 fills with a net's metal the notch ...\"), for a pad whose notch stands at a corner, or over a run narrower than a line, where that rectangle would leave a narrow corner or a line under the least width, or beside metal of its net that only other layers join to it: the pad stays out, with that reason, though wider L-shaped metal could close some of those corners; nor for a cut drawn with `Layout.add`, which remains the block's answer."
+      answer: "Has in part: the rows' heads are poly pads wider than the gates. G13 pads each cut that Ledare generates at the end of a line at most twice the cut's width, on the conductors that the deck reads (poly at a contact, both metals at a via), where room allows: mirrored groups all or none, a poly pad PL.5a's space from COMP. A pad that would leave a notch beside more of its net is drawn with the net's metal filling the room between them, where the fill keeps the rules, a mirrored pair's and a matched group's pads filled alike or not at all. `no_end_pads` and `no_notch_fill` state a scoped reason. No, by the decision to fill a notch with one rectangle between metal that its layer already joins (decisions/layout_library.md, \"G13 fills with a net's metal the notch ...\"), for a pad whose notch stands at a corner, or over a run narrower than a line, where that rectangle would leave a narrow corner or a line under the least width, or beside metal of its net that only other layers join to it: the pad stays out, with that reason, though wider L-shaped metal could close some of those corners; nor for a cut drawn with `Layout.add`, which remains the block's answer."
     }
     check {
       answer: "Has in part: the package guideline deck checks narrow end landings for a pad wider by the cut's PDK enclosure; branched or oblique terminals remain visual. Sign-off rates a finding on a generated landing Not OK with the blocker that G13 recorded at its cut, no room, a notch that no fill closes or a pad left out to keep a mirrored pair or a matched group alike, which doesn't fail the block, and fails one with no recorded blocker, as Ledare's reading and the deck's differ; a `no_end_pads` or `no_notch_fill` statement's are Not OK with its reason. The ledger indexes package cases."
@@ -1062,12 +1062,10 @@ rules {
   parts {
     intent { answer: "All" }
     technique {
-      answer: "G13: the rows now draw PL.4\'s least, 0.22 µm; G13 relaxes it by default where room allows, with a stated opt-out"
-      later_steps: "G13"
+      answer: "Has: G13 lengthens a gate\'s end cap past its diffusion from PL.4\'s least, 0.22 µm, to 0.245 µm where room allows, by default: mirrored groups all or none, a matched group\'s fingers all or none, other nets\' poly, cuts and pins, PL.5a\'s space from COMP and the other implant\'s space from a gate\'s poly kept. `least_end_caps` states a scoped reason"
     }
     check {
-      answer: "G13: Y2 over Y1 by Ledare\'s figure derived from the PDK\'s 5.3 item 2 range of 10 % to 20 %, read at its lower end and rounded to the grid"
-      later_steps: "G13"
+      answer: "Has: G13\'s check of the finished cell finds each end cap left at the least with room for Ledare\'s figure, the low end of 5.3 item 2\'s 10 % to 20 %, rounded up to the grid: Not OK with the outcome that the pass recorded, or a `least_end_caps` statement\'s reason; one that nothing covers or explains fails the block"
     }
     outcome {
       answer: "No: lithography, the line end\'s shortening, as the legend\'s"
@@ -1174,11 +1172,11 @@ rules {
   parts {
     intent { answer: "All" }
     technique {
-      answer: "Has in part: G13 widens minimum-width metal lines where room allows. Other minimum dimensions remain for later G13 parts."
+      answer: "Has in part: G13 widens minimum-width metal lines, relaxes the metal\'s enclosure of cuts and lengthens gates\' end caps where room allows. Spaces remain for a later G13 part."
       later_steps: "G13"
     }
     check {
-      answer: "Has in part: G13 checks metal width where room allows; spaces and other dimensions: G13 later."
+      answer: "Has in part: G13 checks metal width, cut enclosure and gate end caps where room allows; spaces: G13 later."
       later_steps: "G13"
     }
     outcome { answer: "No: yield" }
@@ -1212,13 +1210,11 @@ rules {
   parts {
     intent { answer: "All. Matched cuts: groups" }
     technique {
-      answer: "Has: matched devices\' contacts and first via1s at 0.12 µm. Elsewhere: G13 relaxes by default where room allows, with a stated opt-out"
-      later_steps: "G13"
+      answer: "Has: matched devices\' contacts and first via1s at 0.12 µm. Elsewhere: G13 grows a cut\'s metal past its least enclosure by 10 %, rounded up to the grid, where room allows, by default, not over a pin of its net, where a parent lands: mirrored groups all or none, a matched group\'s alike. `least_enclosures` states a scoped reason"
     }
     check {
-      answer: "Has: `matched_cuts`, matched devices\' cuts at CO.6iii\'s 0.12 µm. Elsewhere: G13 reads the PDK\'s 5.3 item 3 range of 10 % to 20 % at its lower end, rounded to the grid, where room allows, as item 2"
+      answer: "Has: `matched_cuts`, matched devices\' cuts at CO.6iii\'s 0.12 µm. Elsewhere: G13\'s check of the finished cell finds each cut whose metal stays short of Ledare\'s figure, the low end of 5.3 item 3\'s 10 % to 20 %, rounded up to the grid, with room for it: Not OK with the outcome that the pass recorded, or a `least_enclosures` statement\'s reason; one that nothing covers or explains fails the block"
       refs { check: "matched_cuts" }
-      later_steps: "G13"
     }
     outcome { answer: "Not yet: as CO.6iii" }
   }
@@ -11099,7 +11095,7 @@ rules {
   ledger_case {
     key: "drm_05_2.rst:46:prose"
     name: "unchecked_geometry"
-    not_yet: "G13"
+    has_check: "drc"
   }
 }
 rules {
@@ -11164,7 +11160,7 @@ rules {
   ledger_case {
     key: "drm_05_3.rst:10:prose"
     name: "unchecked_geometry"
-    not_yet: "G13"
+    has_check: "drc"
   }
 }
 rules {

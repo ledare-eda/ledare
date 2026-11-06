@@ -106,7 +106,7 @@ def measure(
     signoff = filled.answers
     found = report.report(cell.name, pdk.name, signoff)
     tech = Tech(pdk)
-    recorded_g13: set[tuple[str, str, str, int, int, int, int]] = set()
+    recorded_g13: set[tuple[str, str, str, int, int, int, int, str]] = set()
     recorded_least: set[tuple[str, str, str, int, int, int, int]] = set()
     recorded_pads: set[tuple[str, str, int, int, int, int, str]] = set()
     for path, part, to_top in _cells(cell):
@@ -120,6 +120,7 @@ def measure(
                 r.y0,
                 r.x1,
                 r.y1,
+                finding.kind,
             )
             if key in recorded_g13:
                 continue
@@ -133,6 +134,7 @@ def measure(
                 drawn_width_nm=finding.drawn_width_nm,
                 statement=finding.statement,
                 why=finding.why,
+                kind=finding.kind,
             )
         for shape in part.shapes:
             if shape.layer in tech.metals and min(

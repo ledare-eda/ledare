@@ -16,6 +16,7 @@ import unittest
 
 from ic.ledare import units_pb2
 from ic.ledare.layout import fingers as fingers_lib
+from ic.ledare.layout import relaxed_rules
 from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout, layout, resistors, row, tap
@@ -241,8 +242,9 @@ class TransistorsTest(unittest.TestCase):
         """A via1 on M1's drain strap, its pads the layers' own, is among the
         matched pair's cuts: m1 reaches 0.1 um past it, the matched strap's
         0.46 um about a 0.26 um cut, and m2 10 nm, Vn.4iii's figure 12 times
-        it, M1's via1 the worst item; the same pair unmatched holds none of
-        its cuts."""
+        it, M1's via1 the worst item, which G13 leaves at the least, as M2
+        has no via1 relaxed alike; the same pair unmatched holds none of its
+        cuts."""
         pdk = fixture_pdk("gf180mcuD")
         block = _pair(pdk, matched=True)
         cell = _drawn(pdk, block, via="strap")
@@ -256,6 +258,10 @@ class TransistorsTest(unittest.TestCase):
         self.assertAlmostEqual(worst.value, 0.01)
         self.assertAlmostEqual(worst.ratio, 12)
         self.assertIn("m2 reaches 0.01 um past a via1", worst.context)
+        self.assertIn(
+            ("m2", relaxed_rules.MATCHED_PAD),
+            [(line.line.layer, line.why) for line in cell.g13_lines],
+        )
         plain = _pair(pdk, matched=False)
         cell = _drawn(pdk, plain, via="strap")
         self.assertEqual(

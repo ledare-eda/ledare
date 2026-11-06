@@ -264,6 +264,36 @@ class GuidelineGateTest(unittest.TestCase):
         finding.why = ""
         self.assertIn("G13", " ".join(_problems(report, {}, signoff)))
 
+    def test_g13_end_caps_and_enclosures_count_by_kind(self) -> None:
+        """An end cap's or an enclosure's finding that nothing explains
+        fails under its kind, and a decline pins it by kind and layer
+        (`G13_end_cap_poly`); its statement or outcome explains it."""
+        report = _report("DFM.2_Metal3", [])
+        signoff = report_pb2.SignoffReport(cell="top", pdk="gf180mcuD")
+        cap = signoff.g13_lines.add(
+            cell="top",
+            net="clk",
+            layer="poly",
+            line=cell_pb2.Rect(x0=0, y0=0, x1=280, y1=1440),
+            target_width_nm=245,
+            drawn_width_nm=220,
+            kind="end_cap",
+        )
+        self.assertIn(
+            "G13: 1 gate end cap(s) with room", " ".join(_problems(report, {}, signoff))
+        )
+        declined = {"G13": ({"G13_end_cap_poly": 1}, "measured gate load")}
+        self.assertEqual(_problems(report, declined, signoff), [])
+        cap.statement, cap.why = "least_end_caps", "measured gate load"
+        self.assertEqual(_problems(report, {}, signoff), [])
+        signoff.g13_lines.add(
+            cell="top", net="a", layer="m2", kind="enclosure", target_width_nm=70
+        )
+        self.assertIn(
+            "G13: 1 cut enclosure(s) with room",
+            " ".join(_problems(report, {}, signoff)),
+        )
+
     def test_matched_cut_judges_must_agree(self) -> None:
         report = _report("CO.6iii", [cell_pb2.Shape.UNKNOWN])
         signoff = report_pb2.SignoffReport(cell="top", pdk="gf180mcuD")

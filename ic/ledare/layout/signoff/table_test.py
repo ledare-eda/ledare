@@ -3010,6 +3010,37 @@ class PackageGuidelineTextTest(unittest.TestCase):
         self.assertIn("declined by the block: Keep the compact routing", line.result)
         self.assertEqual(line.status, table.NOT_OK)
 
+    def test_g13_end_caps_and_enclosures_have_lines_of_their_own(self) -> None:
+        """An end cap's and an enclosure's findings show on lines of their
+        own kinds, each with its statement or the pass's outcome, apart
+        from the widths'."""
+        signoff = report_pb2.SignoffReport(cell="toy", pdk="gf180mcuD")
+        signoff.g13_lines.add(
+            cell="toy",
+            net="clk",
+            layer="poly",
+            kind="end_cap",
+            statement="least_end_caps",
+            why="measured gate load",
+        )
+        signoff.g13_lines.add(
+            cell="toy",
+            net="a",
+            layer="m2",
+            kind="enclosure",
+            statement="outcome",
+            why="a neighbouring cut's pad wants the same room, and neither takes it",
+        )
+        caps = table._g13_line(signoff, {}, 10, _G13_SOURCE, "end_cap")
+        self.assertEqual(caps.check, "Relaxed gate end cap")
+        self.assertEqual(caps.result, "Accepts least_end_caps (1): measured gate load")
+        self.assertIn("10 % above the least end cap", caps.by)
+        cuts = table._g13_line(signoff, {}, 10, _G13_SOURCE, "enclosure")
+        self.assertEqual(cuts.check, "Relaxed cut enclosure")
+        self.assertIn("1 cut with room left at the least enclosure: a ", cuts.result)
+        widths = table._g13_line(signoff, {}, 10, _G13_SOURCE)
+        self.assertEqual((widths.result, widths.status), ("No findings", table.OK))
+
     def test_g13_statements_are_visible_as_accepted_guidelines(self) -> None:
         signoff = report_pb2.SignoffReport(cell="toy", pdk="gf180mcuD")
         signoff.g13_lines.add(
