@@ -82,12 +82,15 @@ filegroup(
     visibility = ["//visibility:public"],
 )
 
-# KLayout's LVS deck, where the PDK has one (gf180mcu's), without its
-# tests: for tests that hold what Ledare draws to the foundry's LVS.
+# KLayout's LVS deck, without its tests: gf180mcu's in tech/lvs, sky130's
+# in lvs. For tests that hold what Ledare draws to the foundry's LVS.
 filegroup(
     name = "{variant}_klayout_lvs",
-    srcs = glob(
-        ["{variant}/libs.tech/klayout/tech/lvs/**"],
+    srcs = ["PDK_ROOT"] + glob(
+        [
+            "{variant}/libs.tech/klayout/tech/lvs/**",
+            "{variant}/libs.tech/klayout/lvs/**",
+        ],
         allow_empty = True,
         exclude = ["{variant}/libs.tech/klayout/tech/lvs/testing/**"],
     ),

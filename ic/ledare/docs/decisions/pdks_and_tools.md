@@ -186,10 +186,11 @@ checks' planning and reports the descriptor alone
 (netlists_and_simulation.md, "A spec check's simulations and reports are
 rules ..."); a test that reads the PDK's own models depends on
 `<pdk>_model_sources`, and one that runs the PDK's KLayout LVS deck on
-what Ledare draws, `<pdk>_klayout_lvs` (gf180mcuD's alone), with bash
-alone on its PATH: its logger is patched to take its memory figure from
-KLayout, as the DRC deck does, not from the host's `pmap`
-(tools/pdk/gf180mcu_klayout_lvs.patch).
+what Ledare draws, `<pdk>_klayout_lvs` (GF180MCU's gf180mcu.lvs and
+SKY130's sky130.lvs), with bash alone on its PATH: GF180MCU's logger is
+patched to take its memory figure from KLayout, as the DRC deck does, not
+from the host's `pmap` (tools/pdk/gf180mcu_klayout_lvs.patch), and
+SKY130's starts no host tool.
 `//ic/ledare/layout:verification_pdk_files_test`
 holds that DRC's, LVS's and the extraction's programs carry nothing else
 of a PDK's tree, nor a copy of the models, and each block's
@@ -259,8 +260,10 @@ whole-row answer for the chip, a feature the descriptor cannot draw, or
 an unchecked case with why, and the PDK's facts that the coverage test
 reads, as the section of pdk_rules.md's inventory that lists its
 guidance ("Ledare's Python names no PDK, ...", above). A `has` check names
-a key of `CHECKS`, and a check supplied by the package cites its ledger
-entry; later work names a step in `rules_steps.txtpb`. The per-PDK
+a key of `CHECKS`, or one of the two checks that no block lists,
+`Layout.finish` and `lvs`, Ledare's LVS, which every layout passes; a
+check supplied by the package cites its ledger entry; later work names a
+step in `rules_steps.txtpb`. The per-PDK
 coverage test requires the proposal's guidance rows, each applicable
 flagged rule's row, every guideline ledger source with its purposes and
 their attribution, and every case of an applicable partial or uncovered

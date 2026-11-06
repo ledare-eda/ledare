@@ -1866,34 +1866,62 @@ py_test(
     ]
 ]
 
-# GF180MCU's own LVS deck, KLayout's, on a MIM capacitor that Ledare draws,
-# with MIM_L_MK and without it (MIMTM.12). Small: its two runs of the deck
-# on one capacitor took 2 s.
-py_test(
-    name = "foundry_lvs_test",
-    size = "small",
-    srcs = ["foundry_lvs_test.py"],
-    args = [
-        "$(rlocationpath //tools/klayout:strmrun)",
-        "$(rlocationpath @gf180mcu//:PDK_ROOT)",
-    ],
-    data = [
-        "//tools/klayout:strmrun",
-        "@gf180mcu//:PDK_ROOT",
-    ],
-    deps = [
-        ":cells",
-        ":gds",
-        ":layout",
-        "//ic/ledare:units",
-        "//ic/ledare/pdk",
-        "//ic/ledare/pdk:gf180mcuD_descriptor",
-        "//ic/ledare/pdk:gf180mcuD_klayout_lvs",
-        "//ic/ledare/schematic",
-        "@pypi//gdstk",
-        "@rules_python//python/runfiles",
-    ],
+# The fixtures of device recognition that foundry_lvs_test runs on each
+# PDK (<pdk>_foundry_lvs.txtpb).
+proto_library(
+    name = "foundry_lvs_proto",
+    srcs = ["foundry_lvs.proto"],
 )
+
+py_proto_library(
+    name = "foundry_lvs_py_pb2",
+    deps = [":foundry_lvs_proto"],
+)
+
+# The PDK's own LVS deck, KLayout's, and Ledare's LVS, Magic's and
+# netgen's, on the devices that Ledare draws, each fixture as drawn and
+# changed. Small: gf180mcuD's 15 runs of both took 18 s, sky130A's 5, 5 s.
+[
+    py_test(
+        name = "foundry_lvs_test_" + pdk,
+        size = "small",
+        srcs = ["foundry_lvs_test.py"],
+        args = [
+            pdk,
+            "$(rlocationpath :" + pdk + "_foundry_lvs.txtpb)",
+            "$(rlocationpath //tools/klayout:strmrun)",
+            "$(rlocationpath //tools/magic)",
+            "$(rlocationpath @eda//:netgen)",
+        ],
+        data = [
+            pdk + "_foundry_lvs.txtpb",
+            "//tools/klayout:strmrun",
+            "//tools/magic",
+            "@eda//:netgen",
+        ],
+        main = "foundry_lvs_test.py",
+        deps = [
+            ":cells",
+            ":foundry_lvs_py_pb2",
+            ":gds",
+            ":inverter_case",
+            ":layout",
+            ":lvs_check",
+            "//ic/ledare/pdk",
+            "//ic/ledare/pdk:" + pdk + "_klayout_lvs",
+            "//ic/ledare/pdk:" + pdk + "_verification",
+            "//ic/ledare/schematic",
+            "//ic/ledare/sim:netlister",
+            "//tools/python:protobuf",
+            "@pypi//gdstk",
+            "@rules_python//python/runfiles",
+        ],
+    )
+    for pdk in [
+        "gf180mcuD",
+        "sky130A",
+    ]
+]
 
 proto_library(
     name = "calibration_proto",

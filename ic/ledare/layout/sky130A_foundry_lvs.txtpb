@@ -1,0 +1,65 @@
+# proto-file: ic/ledare/layout/foundry_lvs.proto
+# proto-message: ledare.foundry_lvs.FoundryLvs
+#
+# sky130A's fixtures of device recognition (foundry_lvs_test), each of the
+# devices that Ledare draws, run through the PDK's KLayout LVS deck and
+# through Ledare's LVS. Each answers rows of the rules index
+# (ic/ledare/pdk/sky130A_rules.txtpb), which its comment names.
+
+# One thread, as every action and test uses one CPU; the deck takes them
+# all otherwise.
+deck {
+  path: "sky130A/libs.tech/klayout/lvs/sky130.lvs"
+  top_cell: "top_cell"
+  options { key: "thr" value: "1" }
+  options { key: "run_mode" value: "flat" }
+  mismatch_exit_code: 1
+}
+
+# via2.X.1 (p041-via2_dotdash.csv:2): the inverter's routing reaches its
+# pins through via2, met2 to met3, without which the nets that it joins
+# come apart. antenna.rst's LVS convention (line 32): its taps, the
+# convention's pAntennaShort, and its diffusions are no devices of the
+# circuit, and neither LVS extracts one of them.
+fixtures {
+  name: "inverter"
+  inverter { nmos_width_nm: 1000 }
+  variants {
+    name: "without_via2"
+    drop: "via2"
+    extracted: [ "sky130_fd_pr__pfet_01v8", "sky130_fd_pr__nfet_01v8" ]
+  }
+}
+
+# via2.X.1 again: a resistor whose terminals reach their pins through
+# via2. Without it, Ledare's LVS fails, and the deck still matches, as it
+# compares no top cell's pins (the DRC package's upstream finding
+# sky130-lvs-top-pins).
+fixtures {
+  name: "poly_high"
+  resistors {
+    resistor_class: "poly_high"
+    length_nm: 5000
+    count: 1
+    multiplier: 1
+    routed: true
+  }
+  variants {
+    name: "without_via2"
+    drop: "via2"
+    extracted: "sky130_fd_pr__res_high_po_0p35"
+    deck_matches: true
+  }
+}
+
+# Two resistors side by side, each of two strips, each with heads of its
+# own on its resistor's nets.
+fixtures {
+  name: "poly_high_strips"
+  resistors {
+    resistor_class: "poly_high"
+    length_nm: 5000
+    count: 2
+    multiplier: 2
+  }
+}
