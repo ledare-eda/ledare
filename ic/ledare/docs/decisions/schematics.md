@@ -491,6 +491,16 @@ on the drawing, so it is cached per drawing.
 retone's C++ (depends on retone's `common/` and Abseil); a PyO3 extension (more
 build complexity, and ty would need hand-written stubs).
 
+**A diode's pins are `a`, its anode, and `c`, its cathode, which a
+drawing labels.** A drawing's unlabelled connections fill an element's
+pins in the order in which the parser finds its wires, which says nothing
+of a diode's polarity, so schematic_syntax.md asks for both labels
+(`[g]---cD1a---[vss]`); LVS catches a diode drawn the other way round, as
+both decks take the anode from the substrate or the well. *Rejected:* the
+parser refusing an unlabelled diode (a change of the Rust parser, which
+names no element's kind, for what LVS already holds); pins named for the
+symbols of one PDK (GF's `p` and `m`, SKY130's `d0` and `d1`).
+
 **Source locations are excluded from the content hash.** Editing whitespace in
 a drawing shouldn't invalidate cached simulations.
 

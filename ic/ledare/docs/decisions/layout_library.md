@@ -1,9 +1,9 @@
 # Ledare design decisions: the layout library
 
-What a layout is, resistors and capacitors, hierarchy and pins, GDS, and
-golden tests. The rows' placement is in [rows.md](rows.md), authored
-routing in [authored_routing.md](authored_routing.md), and DRC, LVS and
-extraction in [verification.md](verification.md).
+What a layout is, resistors, capacitors and diodes, hierarchy and pins,
+GDS, and golden tests. The rows' placement is in [rows.md](rows.md),
+authored routing in [authored_routing.md](authored_routing.md), and DRC,
+LVS and extraction in [verification.md](verification.md).
 
 Every change here reads "The layout library"; the other sections are by
 topic: read the one for your change, and any entry elsewhere whose title
@@ -263,7 +263,7 @@ but the spec checks); shapes as the space that agents explore (too large
 to search, and nothing checks what a shape is for); techniques that
 nothing rewards (a search drops them).
 
-## Resistors and capacitors
+## Resistors, capacitors and diodes
 
 **Resistors and MIM capacitors are drawn from rules in the PDK's
 descriptor.** `ic/ledare/layout/passives.py` draws the schematic's PDK
@@ -496,6 +496,34 @@ without the rest (its heads and markers are the drawing's); PMNDMY over a
 MIM (DM.8 and DPF.11 keep that fill off already, and DE.1 asks for none
 not needed); a check action with a sign-off line (the check reads nothing
 but the cell and its statements, and fails as the rows' techniques do).
+
+**A diode is drawn as the PDK's own generators draw it, with what each LVS
+takes it by: its diffusion under the class's marker, and a tap of the
+other implant beside it, on the net of the substrate or the well.**
+`passives.diode` draws the diffusion at the device's width and length, the
+junction's area, exactly under the marker (GF180MCU's DIODE_MK, SKY130's
+areaid.diode), which Magic and the PDK's KLayout LVS both take a diode by,
+so that each extracts the circuit's class at its area; the contacts and
+the metal up to `m1`, the diffusion's terminal; and the tap below, its
+rail the other terminal, at the generators' space (GF's PCells' 0.48 µm,
+SKY130's diff/tap.3), the two implants meeting halfway, as SKY130's
+n/psd.7 keeps each 0.13 µm from the other's diffusion. Where a PDK's
+KLayout LVS takes the anode from more, the descriptor says so
+(`DiodeLayout`): GF180MCU's N+ diode and its tap in LVPWELL, its p-well,
+which its deck takes the anode from (diode_extraction.lvs), as its truth
+table's N+/LVPWELL row asks, though its PCell draws LVPWELL only in a deep
+n-well (the DRC package's upstream finding
+gf180-nd2ps-pcell-without-lvpwell); SKY130's N+ diode in a ring of tap, as
+its Magic generator draws it, its deck taking the anode from the ring's
+hole (sky130.lvs), the ring contacted on its lower side alone, so that a
+wire leaves the diffusion upward. `foundry_lvs_test` holds each class to
+both LVS, and to neither without its marker. *Rejected:* the marker over
+the tap too, as GF's N+ PCell draws it (Magic's area is the marked
+diffusion's, so a marker past it measures nothing more, and SKY130's marks
+the diffusion alone); a ring on every PDK (GF's deck needs none, and its
+PCells draw a strip); a diode drawn without the marker, as antenna.rst's
+AntennaDiode, which neither LVS extracts and so no circuit could name; a
+diode in native rows or pictures, which no block needs yet.
 
 ## Hierarchy and pins
 

@@ -15,7 +15,7 @@ fails on one that names none. Sorting the unchecked rows raised them from
 | PDK | Waiting entries here | Named steps: entries |
 |---|---:|---|
 | sky130A | 29 | G4 1; G15 1; G22 1; G27 24 |
-| gf180mcuD | 64 | G4 5; G6 11; G7 2; G9 4; G10 2; G11 1; G13 17; G15 5; G21 3; G26 2; G28 6; G29 3 |
+| gf180mcuD | 63 | G4 5; G6 11; G7 2; G9 4; G10 2; G11 1; G13 17; G15 4; G21 3; G26 2; G28 6; G29 3 |
 
 Three sky130A and eleven gf180mcuD outcomes still say "Not yet" without
 naming a model-building step; estimates.md's decision 10 calls for a
@@ -359,7 +359,7 @@ A row instead is:
   signoff.md's "What is the chip's" lists it (pads, the seal ring, ESD,
   I/O latch-up, fill and density, die corners);
 - **not applying**, with why: the descriptor has no such device or layer
-  ("no LVPWELL in the descriptor's layout"), or the row asks nothing of
+  ("no DNWELL in the descriptor's layout"), or the row asks nothing of
   a layout (a permission, a definition). The test checks that the layers
   and classes that a row names are absent, so that adding one, an `hvi`
   layer to sky130A's descriptor, say, fails the rows that it makes apply
@@ -933,7 +933,7 @@ The rows that name a section:
 | Rule | What it asks | Answer |
 |---|---|---|
 | DN.Note1 | Both 3.3 and 6 V transistors are not allowed in the same DNWELL | Doesn't apply: the descriptor's layout has no DNWELL |
-| LPW.4 | An LVPWELL resistor covered by RES_MK | Doesn't apply: no LVPWELL, and no resistor class of it |
+| LPW.4 | An LVPWELL resistor covered by RES_MK | Doesn't apply: no DNWELL, which LPW.5 asks an LVPWELL resistor to be in, and no resistor class of LVPWELL; the LVPWELL that Ledare draws is an N+ diode's p-well (G15) |
 | NW.7 | An n-well resistor covered by RES_MK | Doesn't apply: no resistor class of n-well; the resistor classes, `poly_high` and `poly_p`, are of poly |
 | DF.1b | "Width with low sheet resistivity (guideline)", a COMP resistor, 0.3 µm | Doesn't apply: no resistor class of COMP |
 | DF.15a | NCOMP inside DNWELL and Dualgate only on 6 V VDD | Doesn't apply: no DNWELL, no Dualgate |
@@ -1002,7 +1002,7 @@ is always better to follow certain good practices of layout".
 | Rule | What it asks | Intent | Technique | Check | Outcome |
 |---|---|---|---|---|---|
 | 5.4 item 1 | "For all type of analog resistors follow relevant resistor rules rather than standard layer/routing rules" | All | Has: the descriptor's HRES and PRES rules draw `poly_high` and `poly_p` (passives.py) | Has: the deck's HRES and PRES rules | Has: the resistor's model |
-| 5.4 item 2 | "Use small Nplus/Psub diode ... to the top metal lines connected to MIM/Gate Oxide capacitors, for the protection of PID", polarity reverse in normal operation | All | G15: no diode class (layout_coverage.md, "Diodes"); authored routing can take a gate's wire up a layer (layout_coverage.md, "Antenna protection") | Has in part: the package checks physical ANT.14; legal variant-D top-plate Via4 cannot break ANT.15, while the PDK can report a plate-short false positive (`antenna`) | No: plasma damage, as the legend's |
+| 5.4 item 2 | "Use small Nplus/Psub diode ... to the top metal lines connected to MIM/Gate Oxide capacitors, for the protection of PID", polarity reverse in normal operation | All | Has: the N+ diode in the substrate, the class `ndiode` (diode_nd2ps_03v3), and the P+ diode in an n-well, `pdiode`, which a block adds on a gate's net and `Layout.diode` draws with its tap and DIODE_MK (layout_coverage.md, "Diodes"); authored routing can take a gate's wire up a layer (layout_coverage.md, "Antenna protection") | Has in part: the package checks physical ANT.14 and credits a diode's COMP by ANT.16; legal variant-D top-plate Via4 cannot break ANT.15, while the PDK can report a plate-short false positive (`antenna`). That each diode is reverse-biased: G15 | No: plasma damage, as the legend's |
 | 5.4 item 3 | "Do not allow any unrelated metal/poly2/salicided diffusion routing above or below the precision matching components (resistors, capacitors and transistors)" | Has: groups at precise | Has in part: `clear` rows and placement, and `same_metal(..., coverage="none")`, which the lowering's solve holds, keeping all metal off a transistor group's gates (!320). A strip's or a plate's metal: nothing keeps it off, which the matching test then holds (proposals/framework_feedback.md, "The lowering keeps no via's pads off a matched strip"). Poly and diffusion: G4 | Has in part: the matching test's "no unrelated metal", other nets' metal over a group's gates, strips and plates, at most 1 %, a tolerance of Ledare's own. Poly, diffusion and what lies under them: G4 | Has in part: the extraction's coupling; stress and passivation aren't modelled |
 | 5.4 item 4 | "For better resistor accuracy, it is better to use wider and longer resistors" | Has: groups | Has: a resistor's width, length and strips are parameters | Has in part: a spec's Monte Carlo limits, where a block's spec states them, which price a resistor's area by its spread, the voltage divider's ratio on both PDKs among them (estimates.md's step 2, !323) | sky130A: Has, Monte Carlo varies res_high_po. gf180mcuD: Has, Monte Carlo varies `poly_high` by Ledare's estimate (estimates.md's step 1a, !319) and `poly_p` by GF's own figure (its step 6, !335) |
 | 5.4 item 5 | For matching, "refer to the device mismatch guidelines in the design rule document and the device characterization report" | Has: groups | Has: the rows of 10.6.2 below | Has: the matching test | Has: Monte Carlo from the models, and gf180mcuD's MIM by Ledare's reading of GF's matching figure (the descriptor; estimates.md, "The principle, restated"). gf180mcuD's resistors: as item 4 |
@@ -1014,7 +1014,7 @@ is always better to follow certain good practices of layout".
 | 7.7 note 2 | Dummy poly2 fill: "customer needs to mark out areas of circuit which are sensitive to parasitic capacitance and do not want dummy poly2 fill generated", and "Customer need to separate circuit Metal1 and Metal2 from dummy metal", by 4.1's datatypes (4.1 note 4) | Has: as DE.1, the block's statement being the mark that the note asks the customer for | Has: PMNDMY, which excludes dummy poly2 and dummy metal, with NDMY, over each area that a block states (layout.py). Circuit metal: Has, a block draws its metal in the descriptor's drawing datatypes, never a dummy's | Has: as DE.1 | No: the chip's fill, as the legend's |
 | 7.12 note 2 | "For better yield and reliability try to avoid single contacts on any layer" | All | Has: as DMF.3a | Has: `redundant_cuts`, as DMF.3a's (decision 19) | Has: the electromigration check per cut; opens: No, yield |
 | 7.14 note 3 | "For better yield and reliability try to avoid single vias on any layer (put multiple)" | All | Has: as DMF.3a | Has: as 7.12 note 2 | As 7.12 note 2 |
-| 8.0 notes | Repairs of an antenna: a diode on the gate's net, or a jump to an upper metal near the gate | All | Has in part: authored routing can jump a gate's wire up a layer. A diode: G15 | Has: the deck's antenna rules (`antenna`) | No: plasma damage, as the legend's |
+| 8.0 notes | Repairs of an antenna: a diode on the gate's net, or a jump to an upper metal near the gate | All | Has: authored routing can jump a gate's wire up a layer, and a block adds a diode on the gate's net (`Layout.diode`), which the decks credit by its area | Has: the deck's antenna rules (`antenna`) | No: plasma damage, as the legend's |
 
 #### 10: analog devices and matched pairs
 
@@ -1086,7 +1086,7 @@ pinned deck marks "is not a DRC check" and drm_16 doesn't list:
 |---|---|---|
 | 4.1 note 11 | "Metal resistor should draw Metal1_Res to Metal5_Res for LVS purpose" | Doesn't apply: no metal resistor class; the descriptor's one resistor class is `poly_high` |
 | 6.0 items 1 to 3 | Tapeout checklist: hierarchical GDS, every layer given, DRC passed | The chip's: the submission. A block's GDS is a cell per module, and DRC is its own check |
-| 7.3 Note.1 | "Recommended Min. width to achieve stable LVPWELL resistor", 2 µm | Doesn't apply: no LVPWELL |
+| 7.3 Note.1 | "Recommended Min. width to achieve stable LVPWELL resistor", 2 µm | Doesn't apply: no resistor class of LVPWELL, which Ledare draws as an N+ diode's p-well alone (G15) |
 | NW.6_MV | NW.6, "Nwell resistors can only exist outside DNWELL" (7.4), of 5 and 6 V devices; the deck: "Rule NW.6_MV is not a DRC check", and it codes NW.6 (`nwell.rb`) | Doesn't apply: no resistor class of n-well, no DNWELL, no 5 V device |
 | PL.12_LV | PL.12, "V5_Xtor enclose 5V Comp" (7.7), of 3.3 V devices; the deck: "Rule PL.12_LV is not a DRC check", and it codes PL.12 (`poly2.rb`) | Doesn't apply: a rule of V5_Xtor around 5 V COMP, which a 3.3 V device doesn't draw, and the descriptor has no 5 V device |
 | 9.0, 9.1, 9.2, 9.3, 9.4 | Bond pads: 9.0's "The bond pad pitch and size should be increased whenever possible", 9.1's wire-bond rules, none of which the deck codes (PAD.4 among them), circuit under pad (whose CUP.4 and CUP.7 are drm_16's), bumping guidelines | The chip's: pads |
@@ -1098,7 +1098,7 @@ pinned deck marks "is not a DRC check" and drm_16 doesn't list:
 | 12 | Scribe line and the seal ring's guard ring, with 12.4's notes that the deck doesn't check staggered vias or rows of contacts (GR.9, GR.10) | The chip's: the seal ring |
 | 13 | Dummy fill's other guidelines, among them DCF.9, "Just a guideline for RF circuits" | The chip's: fill |
 | 14.1.3 | Burn-in at 150 °C and 1.1 VDD | The chip's: a test of the packaged chip |
-| LU.1, LU.2 | Tap distances inside DNWELL, and of LVPWELL | Doesn't apply: no DNWELL or LVPWELL |
+| LU.1, LU.2 | Tap distances inside DNWELL, and of LVPWELL | Doesn't apply: no DNWELL |
 | LU.5 | A NAT layer ringed by a PCOMP guard ring | Doesn't apply: no NAT |
 | IO.0, IO.1, IO.2, IO.3, IO.4 | I/O latch-up: Latchup_MK on a pad's diffusion, its guard rings and their contacts | The chip's: I/O latch-up. A block's own forward-biased diffusion is 14.3's row |
 | 14.3.4, opening | "As much spacing and guard rings shall be put as possible depending upon space availability", of "High voltage circuits", which "are highly sensitive for latch-up" | Doesn't apply: of high-voltage circuits, as items 1 and 2; every block's guard rings are items 4 and 5's rows |
@@ -1274,7 +1274,7 @@ MP.10's check, counted as Has:
 | Part | All | Has | Not possible | Not yet |
 |---|---|---|---|---|
 | Intent | 64 | 37 | 0 | 4 |
-| Technique | | 90 | 1 | 14 |
+| Technique | | 91 | 1 | 13 |
 | Check | | 76 | 1 | 28 |
 | Outcome | | 48 | 46 | 11 |
 
@@ -1328,7 +1328,7 @@ its report and sign-off line call the figure Ledare's
 | G12 | A block's statement of its speed-critical nets, and a check of their fanout above 10, 14.1.4.1 c's figure, the fanout being the devices whose gates a net drives, a device of several fingers or a multiplier counting once, as a logic gate's input does. Built (!414): `SpeedCritical(net)`, an intent, module content, which validation holds to a signal net of the module, stated where a block's own documents say that its use needs the net's edges fast (the StrongARM's and the double tail's clocks); and `speed_critical_fanout`, a guideline of the sign-off checks, each stated net's devices, its placed blocks' through their ports, against gf180mcuD's 10 from its sign-off file and, on sky130A, which gives none, Ledare's rough estimate of it, GF180MCU's figure; a block that states no net has its line OK, "No net stated speed-critical" | Intent, check built | 14.1.4.1 c |
 | G13 | Relaxed width, space, enclosure and end cap where Ledare's measure finds room, on by default. Ledare reads the PDK's 5.3 item 2 range of 10 % to 20 % at its lower end, rounded to the grid, for 5.3's items and derives its own figures for DFM.2, DMF.6, DFM.7, DFM.8 and DFM.11. For DFM.11, G13 supplies Ledare's farther-apart spacing figure; the package guideline deck checks relative spacing across the coded gate topologies. A block may state an opt-out technique with a reason; the check counts its findings and the Guidelines line rates Not OK, naming "Accepts ... (count): <why>" as G8 does, and covered findings do not fail the block. A decline remains Not OK with its reason. Built: least-width metal lines widened by the figure where room allows, a DFM.2 pair by the largest grid step that fits, with the check of the finished cell, whose finding that the width pass's recorded outcome explains is Not OK with that reason, and one that nothing covers or explains fails; and DMF.5's end pads, a cut at the end of a line at most twice its width padded by its PDK enclosure on each side, a finding on a generated landing Not OK with the blocker that G13 recorded at its cut (no room, a pad left out to keep a mirrored pair alike, or a neighbouring pad that wants the same room), which doesn't fail, and one with no recorded blocker failing, as Ledare's reading and the deck's differ; and the same-net notch fill, which fills with the net's metal the notch that a pad would leave beside more of its net where the fill keeps the rules, and draws the pad, or records why not (!422). Later parts: the spaces of 5.3 item 2, which are to hold 5.3 item 6 too: lines spread apart where room allows, and a Guidelines check of runs that stay parallel at the least space beyond a length of Ledare's, which the sign-off names as Ledare's; and the enclosures, the end caps, DFM.2's spaces and the DMF.6, DFM.7, DFM.8 and DFM.11 figures. The MR that builds G13 records its decision in decisions/ | Technique, check | 5.3 items 1 to 3; 5.3 item 6; DFM.2; DMF.5; DMF.6; DFM.7; DFM.8; DFM.11 |
 | G14 | The package's guideline deck checks the pictured shape selectors and DMF.5 end pads. DMF.1 checks neighbouring square bus turns on two or more lines, with facing legs and no same-layer metal between them, including each U or Z corner. DFM.11 checks wider-region closer gate pairs in jogged arrays, on stepped COMP with Poly2 heads or steps on both edges, across separate COMPs, and at constant-width 45° jogs. The ledger names unpictured forms; SH.9 device and net context belongs to G27. | Check built | SH.3; SH.4; SH.6 to SH.9; DMF.1; DMF.5; DFM.11 |
-| G15 | Antenna diodes: a diode class and its drawing (layout_coverage.md, "Diodes"), and a check that each diode is reverse-biased at the DC states and in the activities, as ANT.16 asks of a diode added for a ratio | Technique, check | 5.4 item 2; 8.0 notes; ANT.16's reverse bias; docs/rules/antenna.rst:EGAR condition line 54 |
+| G15 | Antenna diodes: a diode class and its drawing (layout_coverage.md, "Diodes"), and a check that each diode is reverse-biased at the DC states and in the activities, as ANT.16 asks of a diode added for a ratio. Built in part (!424): on both PDKs the N+ diode in the substrate and the P+ diode in an n-well, the classes `ndiode` and `pdiode`, devices of the circuit with their models, and `Layout.diode`, which draws one with its marker and its tap: GF180MCU's N+ diode in LVPWELL, without which its KLayout LVS finds none, and SKY130's in a ring of tap, whose holes its KLayout LVS takes the anode from. Both LVS and the extraction see each as its class (foundry_lvs_test), and both decks credit it, which the conformance suite's repaired antenna fixture shows. The check is the step's rest | Technique built, check | 5.4 item 2; 8.0 notes; ANT.16's reverse bias; docs/rules/antenna.rst:EGAR condition line 54 |
 | G16 | Fill exclusion where needed: built (!416), a block's statement of its fill-sensitive and critical areas, `Layout.exclude_fill(*members, why=...)`, its members resistors, capacitors or placed blocks, none derived by default; PMNDMY in gf180mcuD's layout; NDMY over every MIM's bottom plate, a unit's too, and NDMY and PMNDMY over each stated area, its members' bounding box as drawn; and `Layout.finish`'s check that NDMY covers the bottom plates and the stated areas and PMNDMY the stated areas, each alone (decisions/layout_library.md, "A block states where the foundry's fill is kept out, ..."). The package has no check of NDMY over a MIM's bottom plate: its own_rules.md found no rule that asks for one. sky130A has no fill exclusion to draw: SkyWater's rules ask for none, and its met*.block layers keep circuit metal out (metblk.1) | Intent, technique, check | 7.7 note 2; DE.1; 13, the exclusion of fill |
 | G17 | More tap contacts than LU.7's 3 %: `tap(..., contact_rows=n)`. Built (!415): a tap row of n rows of contacts, the tap as tall as holds them, at CO.2b's array space from 4 x 4 contacts, which gf180mcuD's descriptor now states, its neighbours' contacts the array's pitch away (decisions/rows.md, "A tap row draws as many rows of contacts as it states, ..."), and `tap_contacts` counting every row. Every gf180mcuD region of the blocks was above 3 %, the least 3.26 % (the Miller OTA's core well); on sky130A, against Ledare's rough estimate of LU.7, the mirror bank's substrate (2.94 %) and the low-offset OTA's well and substrate (2.16 % and 2.22 %), which listed their shortfalls, now draw two rows in two and four of their taps, at 4.40 %, 3.60 % and 3.70 %, their cells 0.02 and 0.16 µm taller | Technique built | LU.7 |
 | G18 | MIM_L_MK on a MIM's length, for a foundry's LVS: built (!413), on every top plate, 0.1 µm deep along its edge at the start of its length, across its width, as the PDK's MIM generators draw it; the package's own deck checks that each top plate has a whole edge on the marker, and a test that the PDK's KLayout LVS deck extracts the MIM as drawn with it and none without it (decisions/layout_library.md, "A MIM capacitor's top plate carries the PDK's length marker, ...") | Technique built | MIMTM.12; 4.4's truth table, the MIM's row |
@@ -1422,9 +1422,10 @@ inventory's rows of the same rules do.
   10.6.1's capacitor and resistor pairs (8); G6, DFM.9 and 14.3.4 items 4
   and 5 (5); G9, DFM.10's comparison of matched contacts (1); G13, 5.3
   item 6's long parallel runs (2), with G13's spaces and a Guidelines
-  check of its own; G15, 5.4 item 2 and ANT.16's reverse bias (3), which
-  G15 now checks with its diodes; G16, DE.1 (2); G21, 14.1.4.1 b (1).
-  G12's two rows, 14.1.4.1 c, moved when it was built:
+  check of its own; G15, 5.4 item 2 and ANT.16's reverse bias (3), whose
+  diodes G15 has drawn and whose bias its check is to hold; G16, DE.1
+  (2); G21, 14.1.4.1 b (1). G12's two rows, 14.1.4.1 c, moved when it
+  was built:
   `speed_critical_fanout` holds them, below. G18's two rows, MIMTM.12 and
   the truth table's MIM, which asks for MIM_L_MK, moved when it was
   built: the package's own deck holds MIMTM.12 in full, and the MIM's

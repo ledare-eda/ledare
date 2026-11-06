@@ -74,6 +74,15 @@ def _check_device(where: str, device: circuit_pb2.Device, problems: list[str]) -
             },
             problems,
         )
+    elif kind == "pdk_diode":
+        diode = device.pdk_diode
+        if not diode.cell:
+            problems.append(f"{where}: cell is empty")
+        _check_geometry(
+            where,
+            {"width_nm": diode.width_nm, "length_nm": diode.length_nm},
+            problems,
+        )
     elif kind == "ideal_resistor":
         if device.ideal_resistor.ohms <= 0:
             problems.append(f"{where}: resistance must be positive")

@@ -35,6 +35,7 @@ from ic.ledare.layout.electromigration.shapes import (
 )
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.tech import Tech
+from ic.ledare.pdk import pdk_pb2
 
 # A current smaller than this, in amperes, 1 pA, is none: far below any
 # that wears a wire, and above the rounding of the simulator's and the
@@ -168,14 +169,16 @@ class Inlets:
     and drains, at the poly over their channels, their gates, and at the
     tap of its bulk's net nearest each (`_nearest_tap`); a resistor's by
     its strips, at their heads, and its body's at the tap nearest each
-    strip; and a capacitor's by its plates, by their areas, where they face
-    each other. A device is named as in the flat netlist of the cell's
-    module (`names.inside`), "XX1.M1" for M1 of instance X1."""
+    strip; a capacitor's by its plates, by their areas, where they face
+    each other; and a diode's at its diffusion, and its other terminal's,
+    the substrate's or the well's, at the tap nearest it. A device is
+    named as in the flat netlist of the cell's module (`names.inside`),
+    "XX1.M1" for M1 of instance X1."""
 
     inlets: list[tuple[str, str, int, float, float]]
-    # Each device's kind, by its name in the flat netlist, and the resistors
-    # and capacitors, which draw current only where the cell has their
-    # strips or their plates.
+    # Each device's kind, by its name in the flat netlist, and the
+    # resistors, capacitors and diodes, which draw current only where the
+    # cell has their strips, their plates or their diffusions.
     kinds: Mapping[str, str | None]
     passives: Mapping[str, str]
     drawn: frozenset[str]
@@ -189,9 +192,9 @@ class Inlets:
         draw `measured`, or at each time of a period of an activity; none of
         a resistor or a capacitor that draws less than 1 pA at every time.
         Raises ElectromigrationError for a device of another kind than a
-        MOSFET, a resistor or a capacitor that draws current, and for a
-        resistor or a capacitor that draws current where the cell has none
-        of its strips or its plates."""
+        MOSFET, a resistor, a capacitor or a diode that draws current, and
+        for a resistor, a capacitor or a diode that draws current where the
+        cell has none of its strips, its plates or its diffusions."""
         if isinstance(measured, Waveforms):
             currents, times = measured.currents, measured.times
         else:
@@ -203,7 +206,7 @@ class Inlets:
             if _draws(device.values()):
                 raise ElectromigrationError(
                     f"{name}, a {kind}, draws current, and the check knows only how "
-                    "MOSFETs', resistors' and capacitors' enters their nets"
+                    "MOSFETs', resistors', capacitors' and diodes' enters their nets"
                 )
         # Each strip is a resistor's and each plate a capacitor's, and each
         # that draws current has them, or its current would enter nothing.
@@ -237,10 +240,11 @@ class Inlets:
 
 # The kinds of device whose current the check lets into the cell's nets,
 # and, of the passives, what of their drawing it enters at.
-_PLACED = ("mosfet", "pdk_resistor", "pdk_capacitor")
+_PLACED = ("mosfet", "pdk_resistor", "pdk_capacitor", "pdk_diode")
 _PARTS = {
     "pdk_resistor": "strips, the bodies of the PDK's resistor cells between heads of its nets",
     "pdk_capacitor": "plates, the PDK's MIM capacitors' top plates over bottom plates of its nets",
+    "pdk_diode": "diffusions, of its net under its class's markers",
 }
 
 
@@ -395,6 +399,7 @@ def inlets_of(
     capacitors: dict[str, list[tuple[str, circuit_pb2.PdkCapacitor]]] = defaultdict(
         list
     )
+    diodes: dict[str, list[tuple[str, circuit_pb2.PdkDiode]]] = defaultdict(list)
     for path, devices in placed.items():
         for d in devices:
             name = _flat_name(path, d.name)
@@ -411,6 +416,13 @@ def inlets_of(
                 passives[name] = (
                     f"a capacitor between {flat.nets.net(path, c.a)} and "
                     f"{flat.nets.net(path, c.b)}"
+                )
+            elif d.WhichOneof("kind") == "pdk_diode":
+                diode = d.pdk_diode
+                diodes[path].append((name, diode))
+                passives[name] = (
+                    f"a diode from {flat.nets.net(path, diode.a)} to "
+                    f"{flat.nets.net(path, diode.c)}"
                 )
     strips = _strips(shapes, tech)
     by_nets: dict[tuple[str, frozenset[str]], list[tuple[int, int, int]]] = defaultdict(
@@ -495,7 +507,121 @@ def inlets_of(
             for top, bottom in pairs:
                 found.append((name, "a", top.key, top.rect.area, area))
                 found.append((name, "b", bottom.key, top.rect.area, area))
+    found += _diode_inlets(shapes, flat, diodes, tech, taps, region_of, drawn)
     return Inlets(found, kinds, passives, frozenset(drawn), tuple(faces))
+
+
+def _diode_inlets(
+    shapes: Sequence[Shape],
+    flat: Flat,
+    diodes: Mapping[str, Sequence[tuple[str, circuit_pb2.PdkDiode]]],
+    tech: Tech,
+    taps: Mapping[str, Sequence[int]],
+    region_of: Mapping[int, int],
+    drawn: set[str],
+) -> list[tuple[str, str, int, float, float]]:
+    """Where each of `diodes`, by the path of the cell that draws them, lets
+    its current into the cell's nets: its diffusion's terminal, the
+    cathode of N+ diffusion in the substrate and the anode of P+ in an
+    n-well, at each diffusion of its own (`_diode_diffusions`), by their
+    areas, as diodes of one class, size and pair of nets in one cell are in
+    parallel there; and its other terminal at the tap that ties the
+    substrate or the well under each. Adds those that have such diffusions
+    to `drawn`."""
+    found: list[tuple[str, str, int, float, float]] = []
+    for path, placed in sorted(diodes.items()):
+        drawings = _diode_diffusions(shapes, flat, tech, taps, path)
+        for name, device in placed:
+            junction, inner, outer = _sides(tech, device)
+            net = flat.nets.net(path, getattr(device, inner))
+            other = flat.nets.net(path, getattr(device, outer))
+            diffusions = [
+                (k, tap)
+                for k, tap, nets in drawings
+                if nets == (device.cell, net, other)
+                and sorted((shapes[k].rect.width, shapes[k].rect.height))
+                == sorted((device.width_nm, device.length_nm))
+            ]
+            if junction is None or not diffusions:
+                continue
+            drawn.add(name)
+            area = sum(shapes[k].rect.area for k, _ in diffusions)
+            for k, tap in diffusions:
+                part = shapes[k].rect.area
+                found.append((name, inner, region_of[k], part, area))
+                found.append((name, outer, region_of[tap], part, area))
+    return found
+
+
+def _sides(
+    tech: Tech, device: circuit_pb2.PdkDiode
+) -> tuple[pdk_pb2.DiodeClass.Junction | None, str, str]:
+    """`device`'s class's junction, None for a cell of no class, and its
+    terminals: its diffusion's, then the substrate's or the well's."""
+    junction = next(
+        (
+            c.junction
+            for c in tech.pdk.descriptor.diode_classes
+            if c.cell == device.cell
+        ),
+        None,
+    )
+    if junction == pdk_pb2.DiodeClass.N_IN_SUBSTRATE:
+        return junction, "c", "a"
+    return junction, "a", "c"
+
+
+def _diode_diffusions(
+    shapes: Sequence[Shape],
+    flat: Flat,
+    tech: Tech,
+    taps: Mapping[str, Sequence[int]],
+    path: str,
+) -> list[tuple[int, int, tuple[str, str, str]]]:
+    """Each diode's diffusion that the cell at `path` draws, as its drawing
+    says whose it is: a "diff" shape of a net under a marker of a diode
+    class's layout and in its implant, and, in an n-well where the class's
+    junction is in one, outside every n-well where it is in the substrate;
+    with the tap nearest it that ties that well or the substrate, and the
+    class's cell, the diffusion's net and the tap's. So complementary
+    diodes on one net, or diodes of one class to two wells, are each their
+    own."""
+    rules = {d.cell: d for d in tech.rules.diodes}
+    junctions = {c.cell: c.junction for c in tech.pdk.descriptor.diode_classes}
+    own = [s for k, s in enumerate(shapes) if not s.net and flat.paths[k] == path]
+    wells = [s.rect for s in shapes if s.layer == "nwell"]
+    every = sorted(k for found in taps.values() for k in found)
+    found: list[tuple[int, int, tuple[str, str, str]]] = []
+    for k, shape in enumerate(shapes):
+        if shape.layer != "diff" or not shape.net or flat.paths[k] != path:
+            continue
+        rect = shape.rect
+        for cell, layout in sorted(rules.items()):
+            markers = {m.layer for m in layout.markers}
+            if not any(
+                s.layer in markers and s.rect.overlaps(rect) for s in own
+            ) or not any(
+                s.layer == layout.implant and s.rect.contains(rect) for s in own
+            ):
+                continue
+            around = [w for w in wells if w.contains(rect)]
+            in_well = junctions.get(cell) == pdk_pb2.DiodeClass.P_IN_NWELL
+            if in_well != bool(around):
+                continue
+            if in_well:
+                ties = [
+                    t for t in every if any(shapes[t].rect.overlaps(w) for w in around)
+                ]
+            else:
+                ties = [
+                    t
+                    for t in every
+                    if not any(shapes[t].rect.overlaps(w) for w in wells)
+                ]
+            tap = _nearest_tap(rect, ties, shapes)
+            if tap is not None:
+                found.append((k, tap, (cell, shape.net, shapes[tap].net)))
+    return found
 
 
 def _in(path: str) -> str:

@@ -7,6 +7,7 @@ names, so that LVS's program (lvs.py) carries none of them."""
 from __future__ import annotations
 
 import hashlib
+import math
 import os
 import re
 import subprocess
@@ -16,6 +17,7 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 from ic.ledare.pdk import pdk as pdk_lib
+from ic.ledare.pdk import pdk_pb2
 from ic.ledare.pdk.pdk import Pdk
 
 # Lines the Tcl scripts print for this module and extraction.py to parse.
@@ -143,7 +145,82 @@ ext2spice -o {tcl_string(str(netlist))}
     cell = loaded_cell(run_magic(magic, pdk, script, workdir), gds)
     if not netlist.exists():
         raise ToolError(f"magic did not extract {gds}; see {workdir / 'magic.log'}")
+    netlist.write_text(in_netlist_units(netlist.read_text(), pdk))
     return cell, netlist
+
+
+def in_netlist_units(spice: str, pdk: Pdk, unscaled: bool = False) -> str:
+    """`spice`, a netlist that Magic extracted, with each diode's area and
+    perimeter divided by what Magic multiplies them by beyond the netlists'
+    units (`DiodeSpice.extracted_area_factor` and
+    `extracted_perimeter_factor` in pdk.proto), as the schematic's
+    netlists write them and ngspice takes them. Of a netlist that Magic
+    wrote `unscaled` (`ext2spice scale off`, as the extraction with
+    parasitics writes it), a perimeter that the tech file gives no factor
+    is multiplied by 1e6 too, as Magic writes it at 1e-12 of its length
+    in metres rather than 1e-6 (ext2spice.c, spcWriteParams, its case 'p':
+    GF180MCU's diodes' "pj=4p" for 4 um; the DRC package's upstream
+    finding gf180-magic-ext2spice-diode-perimeter), where it is below half
+    the perimeter of a square of the diode's area, the least of any
+    rectangle's, as no drawn diode's is: so a Magic that writes it right is
+    taken as it writes it."""
+    classes = {
+        c.cell.lower(): c.spice
+        for c in pdk.descriptor.diode_classes
+        if c.spice.extracted_area_factor > 1
+        or c.spice.extracted_perimeter_factor > 1
+        or unscaled
+    }
+    if not classes:
+        return spice
+    lines: list[str] = []
+    for line in spice.splitlines(keepends=True):
+        words = line.split()
+        cell = next((w for w in reversed(words) if "=" not in w), "").lower()
+        if words and words[0][0].upper() in "XD" and cell in classes:
+            line = _diode_line(line, classes[cell], unscaled)
+        lines.append(line)
+    return "".join(lines)
+
+
+def _diode_line(line: str, spice: pdk_pb2.DiodeSpice, unscaled: bool) -> str:
+    """A diode's `line` of an extracted netlist, with its area and its
+    perimeter in the netlists' units (`in_netlist_units`), each written as
+    a number, the others as they are."""
+    values = {
+        name.lower(): _number(value) for name, value in re.findall(r"(\S+)=(\S+)", line)
+    }
+    area = values.get(spice.area.lower())
+    perimeter = values.get(spice.perimeter.lower())
+    if area is None or perimeter is None:
+        return line
+    area /= spice.extracted_area_factor
+    perimeter /= spice.extracted_perimeter_factor
+    if (
+        unscaled
+        and spice.extracted_perimeter_factor == 1
+        and perimeter < 2 * math.sqrt(area)
+    ):
+        perimeter *= 1e6
+    found = {spice.area.lower(): area, spice.perimeter.lower(): perimeter}
+
+    def written(match: re.Match[str]) -> str:
+        name = match[1]
+        return f"{name}={found[name.lower()]!r}" if name.lower() in found else match[0]
+
+    return re.sub(r"(\S+)=(\S+)", written, line)
+
+
+# The SI prefixes that Magic writes values with, by their letter.
+_PREFIXES = {"a": 1e-18, "f": 1e-15, "p": 1e-12, "n": 1e-9, "u": 1e-6, "m": 1e-3}
+
+
+def _number(value: str) -> float:
+    """A value that Magic writes, a number with an SI prefix or none."""
+    prefix = value[-1:].lower()
+    if prefix in _PREFIXES:
+        return float(value[:-1]) * _PREFIXES[prefix]
+    return float(value)
 
 
 def extracted_cells(pdk: Pdk) -> dict[str, str]:

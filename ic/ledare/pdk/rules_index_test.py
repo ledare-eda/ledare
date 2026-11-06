@@ -68,7 +68,9 @@ class IndexTest(unittest.TestCase):
         rules_index.validate(*_inputs())
 
     def test_sky130_rf_and_uhv_absences_reopen_on_descriptor_growth(self) -> None:
-        """A new RF or diode class must reopen D3's absent-class answers."""
+        """A new RF class, or a diode class in a deep n-well, must reopen
+        D3's absent-class answers; the N+ and P+ diodes that G15 drew
+        aren't ulvt-.1's UHV deep n-well diode."""
         index, _, descriptor, _, _, _ = _inputs()
         if index.pdk != "sky130A":
             self.skipTest("SKY130 device-class absence only")
@@ -78,8 +80,8 @@ class IndexTest(unittest.TestCase):
             "Re-answer difftap.13, poly.16 and diff.13 for the new RF class",
         )
         self.assertFalse(
-            any("diode" in name.lower() for name in classes),
-            "Re-answer ulvt-.1 for the new diode class",
+            any("diode" in name.lower() and "dn" in name.lower() for name in classes),
+            "Re-answer ulvt-.1 for the new deep n-well diode class",
         )
 
     def test_xnwpts_areaid_zr_absence_reopens(self) -> None:

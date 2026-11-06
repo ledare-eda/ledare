@@ -150,6 +150,7 @@ def main(argv: Sequence[str]) -> int:
         (library.file, library.section)
         for library in [
             *simulation.always,
+            *simulation.diodes,
             *(library for corner in simulation.corners for library in corner.libs),
             *(
                 library

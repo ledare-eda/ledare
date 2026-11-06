@@ -75,6 +75,48 @@ capacitor_classes {
   spice { width: "w" length: "l" parallel: "mf" }
 }
 
+# The N+ and P+ junction diodes of the low-voltage diffusions, the _05v5
+# cells of SkyWater's device details (docs/rules/device-details/diodes),
+# each marked by areaid.diode, which Magic's extraction and the KLayout
+# LVS take a diode by (sky130A.tech, "layer ndiode"; sky130.lvs,
+# ndiode_terminal_n). The least sides are the PDK's Magic generator's
+# (sky130A.tcl, sky130_fd_pr__diode_pw2nd_05v5_defaults, wmin and lmin).
+# As the PDK's xschem symbol writes them, X devices of the subcircuits of
+# sky130_fd_pr__model__r+c.model.spice, at their area in um^2 and their
+# perimeter in um, which ngspice takes as they are, the models' junction
+# parameters being per um^2 and per um; Magic writes them 1e12 and 1e6
+# times that, which Ledare divides out.
+diode_classes {
+  name: "ndiode"
+  description: "N+ diffusion to the p substrate"
+  cell: "sky130_fd_pr__diode_pw2nd_05v5"
+  junction: N_IN_SUBSTRATE
+  min_width_nm: 450
+  min_length_nm: 450
+  spice {
+    subcircuit: true
+    area: "area"
+    perimeter: "perim"
+    extracted_area_factor: 1000000000000
+    extracted_perimeter_factor: 1000000
+  }
+}
+diode_classes {
+  name: "pdiode"
+  description: "P+ diffusion to an n-well"
+  cell: "sky130_fd_pr__diode_pd2nw_05v5"
+  junction: P_IN_NWELL
+  min_width_nm: 450
+  min_length_nm: 450
+  spice {
+    subcircuit: true
+    area: "area"
+    perimeter: "perim"
+    extracted_area_factor: 1000000000000
+    extracted_perimeter_factor: 1000000
+  }
+}
+
 # The lengths of Ledare's rows of transistors (mos.dimensions in
 # ic/ledare/layout): between two gates, a contact and licon.11 to each; at an
 # end, licon.11, a contact and licon.5a. Layout tests check them against the
@@ -323,6 +365,12 @@ klayout_layer_properties: "sky130A/libs.tech/klayout/tech/sky130A.lyp"
 # Magic's via tiles.
 layout {
   # The top plate of MIM capacitors, over met3: capm.1, capm.2a.
+  # areaid.diode, which marks a junction diode's diffusion (SkyWater's
+  # layer table, 81:23).
+  layers {
+    name: "areaid.diode"
+    gds { layer: 81 datatype: 23 }
+  }
   layers {
     name: "capm"
     gds { layer: 89 datatype: 44 }
@@ -615,6 +663,27 @@ layout {
     # poly.9.
     tap_space_nm: 480
   }
+  # The diodes: the tap diff/tap.3 from the diode's diffusion, areaid.diode
+  # over the diffusion, the n-well around both by diff/tap.8 and
+  # diff/tap.10. The N+ diode's tap is a ring around it, as the PDK's Magic
+  # generator draws it (sky130A.tcl, sky130_fd_pr__diode_pw2nd_05v5_draw,
+  # its psd end), without which the KLayout LVS finds no N+ diode, as it
+  # takes the anode from the holes of the p-taps around it (sky130.lvs,
+  # ndiode_terminal_p).
+  diodes {
+    cell: "sky130_fd_pr__diode_pw2nd_05v5"
+    implant: "nplus"
+    markers { layer: "areaid.diode" }
+    tap_space_nm: 270
+    ring: true
+  }
+  diodes {
+    cell: "sky130_fd_pr__diode_pd2nw_05v5"
+    implant: "pplus"
+    well: "nwell"
+    markers { layer: "areaid.diode" }
+    tap_space_nm: 270
+  }
   # The capm rules.
   capacitors {
     cell: "sky130_fd_pr__cap_mim_m3_1"
@@ -780,6 +849,16 @@ signoff {
       capacitors {
         device_class: "mim"
         # cap_mim: |V_c0 - V_c1| 0 to 5.0 V.
+        across { at_most { volts: 5.0 } }
+      }
+      # The diodes: |V_d0 - V_d1| 0 to 5.0 V (docs/rules/device-details/
+      # diodes/index.rst, line 14).
+      diodes {
+        device_class: "ndiode"
+        across { at_most { volts: 5.0 } }
+      }
+      diodes {
+        device_class: "pdiode"
         across { at_most { volts: 5.0 } }
       }
     }

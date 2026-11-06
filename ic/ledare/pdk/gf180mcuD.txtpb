@@ -96,6 +96,46 @@ capacitor_classes {
   spice { width: "c_width" length: "c_length" }
 }
 
+# The junction diodes of the 3.3 V area, which GF's design manual names
+# N+/LVPWELL, drawn in LVPWELL outside a deep n-well (`diodes` below), and
+# P+/Nwell (4.4's truth table, records 26 and 28), each marked by
+# DIODE_MK, which Magic's extraction and GF's KLayout LVS take a diode by
+# (gf180mcuD.tech, "layer ndiode"; diode_extraction.lvs). The least sides
+# are DF.9's least COMP area, 0.2025 um^2, in sides, as the MIM keeps
+# MIMTM.8a's area; GF's KLayout PCells allow 0.36 um
+# (pymacros/cells/diode.py, np_w and pn_w). As the PDK's xschem symbols
+# write them, D devices of models (sm141064's "dio" section, which the
+# "diode_typical" section loads), at their typical corner at every corner
+# (`simulation.diodes`).
+diode_classes {
+  name: "ndiode"
+  description: "N+ diffusion to the p substrate (3.3 V area)"
+  cell: "diode_nd2ps_03v3"
+  junction: N_IN_SUBSTRATE
+  min_width_nm: 450
+  min_length_nm: 450
+  spice {
+    area: "area"
+    perimeter: "pj"
+    extracted_area_factor: 1
+    extracted_perimeter_factor: 1
+  }
+}
+diode_classes {
+  name: "pdiode"
+  description: "P+ diffusion to an n-well (3.3 V area)"
+  cell: "diode_pd2nw_03v3"
+  junction: P_IN_NWELL
+  min_width_nm: 450
+  min_length_nm: 450
+  spice {
+    area: "area"
+    perimeter: "pj"
+    extracted_area_factor: 1
+    extracted_perimeter_factor: 1
+  }
+}
+
 # The lengths of Ledare's rows of transistors (mos.dimensions in
 # ic/ledare/layout): between two gates, a contact and CO.7 to each; at an end,
 # CO.7, a contact and CO.4. Layout tests check them against the rows and
@@ -114,6 +154,14 @@ simulation {
   always {
     file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
     section: "cap_mim"
+  }
+
+  # The diodes' models at their typical corner, at every corner: GF gives
+  # its diodes corners of their own ("diode_ss", "diode_ff"), which pair
+  # with none of the MOSFETs' or the passives'.
+  diodes {
+    file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+    section: "diode_typical"
   }
   # Each MOSFET corner's section holds its MOSFETs alone. GF180MCU gives
   # its resistors' ("res_*") corners and its MIM capacitors' ("mimcap_*")
@@ -541,11 +589,26 @@ layout {
     min_space_nm: 280
     min_area_nm2: 202500
   }
+  # DIODE_MK, which marks a junction diode's diffusion (the design
+  # manual's drawn layers, 06_Drawn_layer10.csv; 4.4's truth table).
+  layers {
+    name: "diode_mk"
+    gds { layer: 115 datatype: 5 }
+  }
   # RESISTOR, around high-resistance poly resistors. HRES.1.
   layers {
     name: "hres"
     gds { layer: 62 datatype: 0 }
     min_space_nm: 400
+  }
+  # LVPWELL, the p-well, which GF's KLayout LVS takes an N+ diode's anode
+  # from (diode_extraction.lvs, lvpwell_con; 4.4's truth table, N+/LVPWELL,
+  # LVPWELL = 1): LPW.1, LPW.2b (on one potential).
+  layers {
+    name: "lvpwell"
+    gds { layer: 204 datatype: 0 }
+    min_width_nm: 600
+    min_space_nm: 860
   }
   # Metal1: M1.1, M1.2a, M1.2b (next to metal wider than 10 um both ways),
   # M1.3. Pins and labels share one layer.
@@ -800,6 +863,11 @@ layout {
   # NP.5b/PP.5b, NP.5di/PP.5dii near well edges.
   rules { layer: "nplus" other: "tap" enclosure_nm: 160 }
   rules { layer: "pplus" other: "tap" enclosure_nm: 160 }
+  # LVPWELL around an N+ diode and its tap, as GF's KLayout PCells draw it
+  # (draw_diode.py, lvpwell_enc_ncmp and lvpwell_enc_pcmp outside a deep
+  # n-well).
+  rules { layer: "lvpwell" other: "diff" enclosure_nm: 160 }
+  rules { layer: "lvpwell" other: "tap" enclosure_nm: 160 }
   # DF.4c (PCOMP inside), DF.16 (NCOMP outside).
   rules { layer: "nwell" other: "diff" enclosure_nm: 430 space_nm: 430 }
   # DF.4d (n-taps inside), DF.17 (p-taps outside).
@@ -891,6 +959,26 @@ layout {
     space_nm: 400
     # PRES.3 (Poly2 resistor to COMP).
     tap_space_nm: 600
+  }
+  # The diodes, as GF's KLayout PCells draw them (pymacros/cells/
+  # draw_diode.py, draw_diode_nd2ps and draw_diode_pd2nw): the tap 0.48 um
+  # from the diode's COMP (their `comp_spacing`), DIODE_MK over the
+  # diode's COMP, the n-well around both by DF.4c and DF.4d; and LVPWELL
+  # around the N+ diode and its tap, without which GF's KLayout LVS finds
+  # no N+ diode, as its PCell draws it only in a deep n-well.
+  diodes {
+    cell: "diode_nd2ps_03v3"
+    implant: "nplus"
+    well: "lvpwell"
+    markers { layer: "diode_mk" }
+    tap_space_nm: 480
+  }
+  diodes {
+    cell: "diode_pd2nw_03v3"
+    implant: "pplus"
+    well: "nwell"
+    markers { layer: "diode_mk" }
+    tap_space_nm: 480
   }
   # The MIMTM rules (option B on five metals: Metal4 and FuseTop, from
   # Metal5).
@@ -1129,6 +1217,25 @@ signoff {
         # across MIM Cap", 6.6 V (docs/analog/spice/elec_specs/tables_clear/
         # 6_Passive_Elements6.csv).
         across { at_most { volts: 6.6 } }
+      }
+      # The diodes: neither the manual nor the electrical specifications
+      # give a junction a voltage; 5's junction breakdown voltages are
+      # characterisation minimums, as BVDSS is.
+      diodes {
+        device_class: "ndiode"
+        across {
+          unchecked {
+            reason: "GF180MCU's design manual gives no figure for a junction's bias"
+          }
+        }
+      }
+      diodes {
+        device_class: "pdiode"
+        across {
+          unchecked {
+            reason: "GF180MCU's design manual gives no figure for a junction's bias"
+          }
+        }
       }
     }
   }

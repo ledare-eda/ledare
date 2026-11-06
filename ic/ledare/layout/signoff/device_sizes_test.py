@@ -77,6 +77,8 @@ def _block(*devices: tuple[str, Part], name: str = "block") -> Block:
             netlist.add(device_name, part, d="y", g="y", s="vss", b="vss")
         elif device_name.startswith("R"):
             netlist.add(device_name, part, a="y", b="vss", body="vss")
+        elif device_name.startswith("D"):
+            netlist.add(device_name, part, a="vss", c="y")
         else:
             netlist.add(device_name, part, a="y", b="vss")
     return netlist.build(name, BETWEEN)
@@ -300,11 +302,9 @@ def _resized(block: Block, **sizes: int) -> circuit_pb2.Package:
     package.CopyFrom(block.package)
     (top,) = [m for m in package.modules if m.name == package.top]
     (device,) = top.netlist.devices
-    passive = (
-        device.pdk_capacitor
-        if device.HasField("pdk_capacitor")
-        else device.pdk_resistor
-    )
+    kind = device.WhichOneof("kind")
+    assert kind in ("pdk_capacitor", "pdk_resistor", "pdk_diode"), kind
+    passive = getattr(device, kind)
     for field, value in sizes.items():
         setattr(passive, field, value)
     return package
@@ -407,6 +407,34 @@ class PdkTest(unittest.TestCase):
                         f"least that {name} allows, {width / 1000:g} um"
                     },
                 )
+
+    def test_each_pdk_s_diodes_from_their_least(self) -> None:
+        """A diode of each class at its least sides passes, and one a grid
+        step narrower, which the class's constructor refuses too, doesn't
+        where its source states a width: on sky130A, its generator's 0.45
+        um; on gf180mcuD, DF.9's COMP area, 0.2025 um^2, and its PCells'
+        0.36 um sides."""
+        for pdk, short in (
+            (SKY130, "its width, 0.445 um, is below the least that {} allows, 0.45 um"),
+            (
+                GF180,
+                "its area, 0.20025 um^2, is below the least that {} allows, "
+                "0.2025 um^2",
+            ),
+        ):
+            for c in pdk.descriptor.diode_classes:
+                with self.subTest(pdk=pdk.name, device_class=c.name):
+                    diodes = pdk.diode_class(c.name)
+                    least = _block(
+                        ("D1", diodes.diode(w=c.min_width_nm, l=c.min_length_nm))
+                    )
+                    self.assertEqual(self._found(pdk, least), {})
+                    with self.assertRaises(pdk_lib.PdkError):
+                        diodes.diode(w=c.min_width_nm - 5, l=c.min_length_nm)
+                    self.assertEqual(
+                        self._found(pdk, _resized(least, width_nm=c.min_width_nm - 5)),
+                        {"D1": short.format(c.name)},
+                    )
 
     def test_each_pdk_s_transistors_by_their_bins(self) -> None:
         """A transistor at its class's least sizes is within its bins, and

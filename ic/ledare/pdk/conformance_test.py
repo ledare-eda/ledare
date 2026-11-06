@@ -36,6 +36,10 @@ a descriptor, the netlister or the PDK's models broke once:
   do, and a cell whose mismatch it adds, puts back, or Ledare estimates,
   by its coefficient; and a device must vary as its fingers, written one
   at a time, do.
+* Diodes: a diode is written anode first, its junction's area and
+  perimeter in the units that its models take, which SKY130 gives
+  "bizarre units"; a diode written the other way round, or at another
+  scale, conducts reversed or at another capacitance.
 * Library sections: a deck includes each section from a file of its own
   (ic/ledare/pdk/sections.py), as `.lib` made ngspice read the whole
   library; it must simulate as the PDK's library does.
@@ -1113,6 +1117,54 @@ class ConformanceTest(unittest.TestCase):
             with self.subTest(resistor=name):
                 self.assertAlmostEqual(r1[name] / r2[name], 2, delta=1e-3)
         self.assertAlmostEqual(c2 / c1, 2, delta=1e-3)
+
+    def test_diodes_conduct_from_the_anode_at_their_models_capacitance(
+        self,
+    ) -> None:
+        """A diode of each class, 10 by 10 um, forward-biased by 0.7 V,
+        conducts more than 1 uA, and reverse-biased by 1 V less than 1 nA;
+        at no bias, its capacitance at 1 MHz is its models' junction
+        capacitance of its area and its perimeter within 10 %."""
+        frequency = 1e6
+        side = units.um(10)
+        for c in self.pdk.descriptor.diode_classes:
+            diode = self.pdk.diode_class(c.name).diode(w=side, l=side)
+            bench = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+            for name, volts in (("F", 0.7), ("R", -1.0), ("Z", 0.0)):
+                source = parts.vsource(volts, ac=1.0 if name == "Z" else 0.0)
+                bench.add(f"V{name}", source, p=name.lower(), n="gnd")
+                bench.add(f"D{name}", diode, a=name.lower(), c="gnd")
+            block = bench.build("diodes", [ground("gnd")])
+            op, ac = _nominal(self.pdk)._simulator.run(
+                block, [Op(), Ac(frequency, frequency, 1)]
+            )
+            capacitance = abs(complex(ac.i("VZ")[0])) / (2 * math.pi * frequency)
+            with self.subTest(diode_class=c.name):
+                self.assertGreater(abs(op.scalar_i("VF")), 1e-6)
+                self.assertLess(abs(op.scalar_i("VR")), 1e-9)
+                self.assertAlmostEqual(
+                    capacitance / _JUNCTION_CAPACITANCE[self.pdk.name][c.name],
+                    1,
+                    delta=0.1,
+                )
+
+
+# A 10 by 10 um diode's junction capacitance at no bias, by PDK and class,
+# in farads, from its models' parameters: GF180MCU's cjo (per m^2) and cjp
+# (per m) of diode_nd2ps_03v3 and diode_pd2nw_03v3 (sm141064.ngspice, the
+# "dio" section), SKY130's cj and cjsw of sky130_fd_pr__diode_pw2nd_05v5
+# and _pd2nw_05v5, per um^2 and um in their units (their .model.spice
+# files), each at its class's corner multipliers of 1.
+_JUNCTION_CAPACITANCE = {
+    "gf180mcuD": {
+        "ndiode": 0.00096797 * 100e-12 + 1.5663e-10 * 40e-6,
+        "pdiode": 0.00094344 * 100e-12 + 1.5078e-10 * 40e-6,
+    },
+    "sky130A": {
+        "ndiode": 0.0013459e-12 * 100 + 3.6001e-11 * 1e-6 * 40,
+        "pdiode": 0.00074079e-12 * 100 + 9.88e-11 * 1e-6 * 40,
+    },
+}
 
 
 if __name__ == "__main__":

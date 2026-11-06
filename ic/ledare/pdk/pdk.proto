@@ -25,6 +25,7 @@ message Pdk {
   repeated DeviceClass device_classes = 4;
   repeated ResistorClass resistor_classes = 5;
   repeated CapacitorClass capacitor_classes = 6;
+  repeated DiodeClass diode_classes = 14;
 
   Simulation simulation = 7;
   Verification verification = 8;
@@ -125,6 +126,57 @@ message CapacitorClass {
   double max_aspect_ratio = 9;
 }
 
+// A kind of PDK junction diode, e.g. "ndiode": a rectangle of diffusion of
+// one implant in the substrate or in an n-well of the other's, its
+// junction's area the rectangle's, from its anode a to its cathode c. A
+// block adds one on a gate's net to repair the gate's antenna ratio, which
+// the decks credit by the diode's area (ic/ledare/docs/layout.md,
+// "Diodes"). It simulates by the models that the PDK's corners' sections
+// load, or, where the PDK gives its diodes corners of their own that pair
+// with none of the MOSFETs' or the passives', at their typical corner at
+// every corner (`Simulation.diodes`, GF180MCU's).
+message DiodeClass {
+  enum Junction {
+    JUNCTION_UNSPECIFIED = 0;
+    // N+ diffusion in the substrate: the cathode the diffusion, the anode
+    // the substrate, which a p-tap ties to the anode's net.
+    N_IN_SUBSTRATE = 1;
+    // P+ diffusion in an n-well: the anode the diffusion, the cathode the
+    // well, which an n-tap in it ties to the cathode's net.
+    P_IN_NWELL = 2;
+  }
+  string name = 1;
+  string description = 2;
+  string cell = 3;
+  Junction junction = 4;
+  int64 min_width_nm = 5;
+  int64 min_length_nm = 6;
+  DiodeSpice spice = 7;
+}
+
+// How a netlist writes a diode of a cell, as the PDK's schematic symbols
+// do, so that netgen compares it with what Magic extracts: its two nets,
+// anode first, then the cell and its junction's area and perimeter, in the
+// netlists' unit of length (`Simulation.length_unit_m`) squared and in it,
+// as the models take them.
+message DiodeSpice {
+  // Whether the cell is a subcircuit, an X device (SKY130's), rather than
+  // a model, a D device (GF180MCU's).
+  bool subcircuit = 1;
+  // The parameters of the area and of the perimeter: "area" and "pj".
+  string area = 2;
+  string perimeter = 3;
+  // What Magic's extraction multiplies the area and the perimeter by, 1
+  // or more, which LVS and the extraction divide out of what it writes
+  // (eda.py, `in_netlist_units`): SKY130's diodes' "bizarre units", 1e12
+  // and 1e6 (sky130A.tech, "device msubcircuit
+  // sky130_fd_pr__diode_pw2nd_05v5 ... a=area*1E12 p=perim*1E6"), at
+  // which ngspice, which takes a diode's area as it is, gives its junction
+  // 1e12 times its leakage and capacitance.
+  int64 extracted_area_factor = 4;
+  int64 extracted_perimeter_factor = 5;
+}
+
 // Names of a cell's SPICE parameters for geometry, which differ between PDKs.
 // Netlists write a passive as the PDK's schematic symbols do, so that netgen
 // compares it with what Magic extracts.
@@ -207,6 +259,15 @@ message Simulation {
   // ngspice's sequence, in the netlist's order; so does a listed cell that
   // draws with another function than agauss, or twice in one assignment.
   repeated MismatchCell mismatch_cells = 13;
+
+  // Library sections of the diodes' models, which a deck includes after
+  // `always` where its circuit has a PDK diode, or a module of SPICE text
+  // that names a diode class's cell, as an extracted netlist does
+  // (ic/ledare/sim/simulator.py, `pdk_diodes`): GF180MCU's, whose models
+  // no corner's sections load, and none on SKY130, whose corners' sections
+  // load its diodes' with its MOSFETs'. A deck of a circuit without one
+  // is then as it was without diode classes.
+  repeated LibSection diodes = 14;
 }
 
 message MismatchCell {
@@ -371,6 +432,8 @@ message LayoutRules {
   // where the PDK's fill keeps its metal off the capacitor and its poly
   // from `fill_exclusion`, as GF180MCU's DM.8 and DPF.11 do.
   string poly_metal_fill_exclusion = 12;
+  // How the cells of the diode classes are drawn.
+  repeated DiodeLayout diodes = 13;
 }
 
 // A layer, under Ledare's name for it. Layouts use the same names on every
@@ -520,6 +583,33 @@ message ResistorLayout {
   int64 tap_space_nm = 9;
 }
 
+// How a diode cell (a DiodeClass's) is drawn (ic/ledare/layout/passives.py,
+// `diode`): its diffusion a rectangle of the device's width along x and
+// length along y on "diff", in `implant`, with as many contacts as fit and
+// the conductors over them up to "m1", the diffusion's terminal; and
+// below it, or around it (`ring`), a tap of the other implant, its rail on
+// "m1", the terminal of the substrate or the well under the diffusion,
+// which `well` draws around both where the layout draws one. Markers
+// around the diffusion (`STRIP`) make it a diode.
+message DiodeLayout {
+  // The DiodeClass's cell.
+  string cell = 1;
+  // The diffusion's implant ("nplus", "pplus"), which encloses it by the
+  // layout rules' enclosure of "diff".
+  string implant = 2;
+  // The well around the diffusion and the tap, if the junction is in one
+  // ("nwell"), or a recognition layer asks for one, which encloses each by
+  // the layout rules' enclosure.
+  string well = 3;
+  repeated Marker markers = 4;
+  // From the diffusion to the tap, at least the layout rules' space
+  // between "diff" and "tap".
+  int64 tap_space_nm = 5;
+  // Whether the tap is a ring around the diffusion, at the tap space on
+  // every side, rather than a row below it.
+  bool ring = 6;
+}
+
 // A layer drawn around part of a resistor or capacitor, e.g. an implant, or
 // a marker that makes the device what it is. It is grown across the strip
 // (along x) to its layer's minimum width and area.
@@ -534,7 +624,8 @@ message Marker {
     STRIP = 3;
   }
   string layer = 1;
-  // For a resistor; markers of a capacitor are around its top plate.
+  // For a resistor; markers of a capacitor are around its top plate, and
+  // of a diode around its diffusion.
   Part part = 2;
   // How far it reaches past the part's sides (across the strip) and past
   // its ends (for heads, past their outer ends only).
@@ -764,11 +855,12 @@ message VoltageFigures {
     PREFERRED_USE = 3;
   }
   Kind kind = 1;
-  // One for each `DeviceClass`, `ResistorClass` and `CapacitorClass` of the
-  // descriptor, by its name, and for no other.
+  // One for each `DeviceClass`, `ResistorClass`, `CapacitorClass` and
+  // `DiodeClass` of the descriptor, by its name, and for no other.
   repeated MosfetVoltages mosfets = 2;
   repeated PassiveVoltages resistors = 3;
   repeated PassiveVoltages capacitors = 4;
+  repeated PassiveVoltages diodes = 5;
 }
 
 // A device class's figures, for each polarity of its MOSFETs.
@@ -796,10 +888,11 @@ message TerminalVoltages {
   VoltageFigure reverse_bias = 6;
 }
 
-// A resistor class's or a capacitor class's figure.
+// A resistor class's, a capacitor class's or a diode class's figure.
 message PassiveVoltages {
   string device_class = 1;
-  // Between its two terminals, a and b.
+  // Between its two terminals, a and b, a diode's a and c, a magnitude
+  // either way.
   VoltageFigure across = 2;
 }
 

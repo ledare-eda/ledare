@@ -827,13 +827,16 @@ def circuit_signoff(
         found = signoff_report.report(package.top, pdk.name, answers)
         held: dict[str, int] = {}
         try:
-            found.findings.extend(well_bias.findings(package, answers.well_bias))
+            diodes = well_bias.junctions(pdk.descriptor)
+            found.findings.extend(
+                well_bias.findings(package, answers.well_bias, diodes)
+            )
         except well_bias.WellBiasError as error:
             found.errors.add(hazard=well_bias.HAZARD, reason=str(error))
         else:
             if answers.well_bias.WhichOneof("answer") == "limits":
                 found.checked.append(well_bias.HAZARD)
-                held[well_bias.HAZARD] = well_bias.held(package)
+                held[well_bias.HAZARD] = well_bias.held(package, diodes)
         signoff_main.sizes(found, package, pdk, answers)
         signoff_main.check_mos_capacitors(
             found, package, answers.mos_capacitor_area, held

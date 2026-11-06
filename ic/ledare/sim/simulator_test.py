@@ -44,6 +44,7 @@ from ic.ledare.sim.simulator import (
     Tran,
     _ngspice,
     _Simulator,
+    pdk_diodes,
     pdk_passives,
     probe_vector,
 )
@@ -869,6 +870,48 @@ class PdkCircuitTest(unittest.TestCase):
             ),
         )
         self.assertTrue(pdk_passives(extracted))
+
+    def test_a_deck_includes_the_diodes_sections_where_its_circuit_has_one(
+        self,
+    ) -> None:
+        """GF180MCU's diodes' models load where a circuit has a diode, in
+        a module that the bench places or in a module of SPICE text that
+        names a diode class's cell, after the sections of every corner;
+        and in no other deck, which is as it was without them."""
+        pdk = pdk_lib.load("gf180mcuD")
+        diode = pdk.diode_class("ndiode").diode(w=1000, l=1000)
+
+        def included(bench: Block) -> list[str]:
+            deck = _Simulator(pdk, "tt").deck(bench, [Op()], Path("/out"))
+            return [
+                line.split(".")[-2]
+                for line in deck.splitlines()
+                if line.startswith(".include") and line.endswith('.section"')
+            ]
+
+        child = Netlist()
+        child.add("D", diode, a="y", c="a")
+        block = child.build("child_diode", [inout("a"), inout("y")])
+        netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+        netlist.add("VIN", parts.vsource(1.0), p="in", n=GROUND)
+        netlist.add("X1", block, a="in", y=GROUND)
+        with_diode = netlist.build("bench_diode", [ground(GROUND)])
+        self.assertTrue(pdk_diodes(with_diode.package, pdk.descriptor))
+        self.assertEqual(included(with_diode)[:2], ["cap_mim", "diode_typical"])
+        mosfets = _bench(buffer(NoParameters(), pdk), 3.3, 0)
+        self.assertFalse(pdk_diodes(mosfets.package, pdk.descriptor))
+        self.assertNotIn("diode_typical", included(mosfets))
+        extracted = circuit_pb2.Package()
+        extracted.CopyFrom(mosfets.package)
+        extracted.modules.add(
+            name="extracted",
+            kind=circuit_pb2.Module.MANUFACTURABLE,
+            external_spice=circuit_pb2.ExternalSpice(
+                subckt="extracted",
+                spice=".subckt extracted a\nD0 0 a diode_nd2ps_03v3 area=1p\n.ends\n",
+            ),
+        )
+        self.assertTrue(pdk_diodes(extracted, pdk.descriptor))
 
     def test_source_updates_retain_one_physical_mismatch_sample(self) -> None:
         pdk = pdk_lib.load("gf180mcuD")

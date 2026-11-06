@@ -1779,6 +1779,23 @@ class Layout:
         self._devices.append(placed)
         return placed
 
+    def diode(self, name: str) -> Devices:
+        """Draws schematic diode `name` (see `passives.diode`): its
+        diffusion, its width along x and its length along y, the terminal
+        on "m1" over its contacts; and below it a tap of the other implant,
+        whose rail on "m1" is the terminal of the substrate or the n-well
+        under it, a for a diode of N+ diffusion in the substrate, c for one
+        of P+ diffusion in an n-well. Returns it at the origin (the
+        diffusion's lower left corner); move it with the result's `move`,
+        `orient` or `place`.
+        """
+        device = self._device(name, "pdk_diode")
+        try:
+            drawing = passives.diode(self.tech, name, device.pdk_diode)
+        except passives.PassivesError as error:
+            raise LayoutError(f"{self.schematic.name}: {error}") from error
+        return self._add_devices(drawing, [device])
+
     def _device(self, name: str, kind: str) -> circuit_pb2.Device:
         for device in self.schematic.module.netlist.devices:
             if device.name == name:
@@ -3434,7 +3451,8 @@ def _fingers(device: circuit_pb2.Device) -> int:
 
 
 class Devices:
-    """Resistors or capacitors of the schematic as drawn, where they are.
+    """Resistors, capacitors or diodes of the schematic as drawn, where they
+    are.
 
     Move them with `move`, `orient` or `place` until the layout is finished,
     which adds their shapes to the cell; `terminal` gives the shape of a

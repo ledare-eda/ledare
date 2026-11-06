@@ -20,7 +20,10 @@ limit, and each layer whose figure an estimate gives there; and the poly
 checks (`poly_fixture`), a run of poly at its least width, the one link
 between two pieces of a net's metal, and a DC state whose current through
 it is over the PDK's figure per um, and which is narrower than Ledare's
-estimate of the width below which a run is narrow.
+estimate of the width below which a run is narrow. The antenna fixture
+repaired by a diode on its long wire's net (`repaired_antenna`), in its
+cell or in a cell of its own, breaks no rule, which shows that the decks
+credit a diode that a block adds.
 """
 
 from __future__ import annotations
@@ -31,7 +34,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from ic.ledare import units
+from ic.ledare import units, units_pb2
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import mos, operating_point, primitives
 from ic.ledare.layout.cell import Cell
@@ -40,7 +43,7 @@ from ic.ledare.layout.electromigration.entering import Currents, Entering
 from ic.ledare.layout.electromigration.simulation import Voltages, VoltageWaveforms
 from ic.ledare.layout.electromigration.testing import inverter_layout, through_inverter
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.layout import Layout, row, tap
+from ic.ledare.layout.layout import Layout, layout, row, tap
 from ic.ledare.layout.signoff import resistor_currents, voltages
 from ic.ledare.layout.signoff.tap_distance_testing import fixture_pdk
 from ic.ledare.layout.tech import Tech
@@ -48,7 +51,17 @@ from ic.ledare.pdk import high_voltage_well_rule_pb2, model_bins, pdk_pb2, signo
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.intents import SpeedCritical, moderate_match
 from ic.ledare.schematic.parts import Mosfet, Part
-from ic.ledare.schematic.schematic import Block, Netlist, ground, inp, out, supply
+from ic.ledare.schematic.schematic import (
+    Block,
+    Netlist,
+    bias,
+    generator,
+    ground,
+    inout,
+    inp,
+    out,
+    supply,
+)
 
 # The antenna's wire: long enough that a least gate on it is far over every
 # PDK's limit for m1, by its sidewall: on sky130A, 8.6 of Magic's 400; on
@@ -162,15 +175,59 @@ def antenna(pdk: Pdk) -> Cell:
     return _antenna(pdk).cell
 
 
-def _antenna(pdk: Pdk) -> Fixture:
+def repaired_antenna(pdk: Pdk, in_child: bool = False) -> Fixture:
+    """The antenna fixture (`antenna`) with an N+ diode in the substrate,
+    the PDK's "ndiode", REPAIR_DIODE_NM square, from b, its tap's net, to
+    the long wire's net, g, beside the first gate, its cathode's wire up to
+    the long wire and its tap's rail joined to the first gate's on m1:
+    which the decks credit by its area, so that the long wire is within
+    every PDK's limit. With `in_child`, the diode is in a cell of its own,
+    `X2`, whose pins are its terminals."""
+    return _antenna(pdk, "child" if in_child else "cell")
+
+
+# The repaired antenna fixture's diode: a side long enough that it credits
+# the long wire within every PDK's limit for m1: on sky130A, by Table Ig's
+# K of 400 a um^2 and its bonus of 2200, 3800 off the wire's EGAR of about
+# 3350, against met1's 400; on gf180mcuD, by ANT.16's MF of 2, 8 um^2
+# beside the least gate's 0.1, from a ratio of about 3230 to about 40,
+# against ANT.2's 400.
+REPAIR_DIODE_NM = 2_000
+
+
+@generator(parameters=units_pb2.Length, ports=[inout("g"), ground("b")])
+def repair_diode(p: units_pb2.Length, pdk: Pdk, netlist: Netlist) -> None:
+    """An N+ diode `p` square from b to g, a cell of the repaired antenna
+    fixture's own."""
+    diode = pdk.diode_class("ndiode").diode(w=p, l=p)
+    netlist.add("D1", diode, a="b", c="g")
+
+
+@layout(schematic=repair_diode)
+def repair_diode_layout(p: units_pb2.Length, layout: Layout) -> None:
+    d = layout.diode("D1")
+    for terminal, net in (("a", "b"), ("c", "g")):
+        shape = d.terminal("D1", terminal)
+        layout.pin(net, shape.layer, shape.rect)
+
+
+def _antenna(pdk: Pdk, repair: str = "") -> Fixture:
     second, cell, (xs, ys), second_rail = _second_gate(pdk)
     netlist = Netlist()
     netlist.add("M1", _least(pdk), d="b", g="g", s="b", b="b")
     netlist.add("X1", second, g="g", b="b")
+    size = units.nm(REPAIR_DIODE_NM)
+    if repair == "cell":
+        diode = pdk.diode_class("ndiode").diode(w=size, l=size)
+        netlist.add("D1", diode, a="b", c="g")
+    elif repair == "child":
+        netlist.add("X2", repair_diode(size, pdk), g="g", b="b")
     block = netlist.build("antenna", [inp("g")])
     layout = Layout(block, pdk)
     (x, y), rail = _gate_strap(layout)
     tech = layout.tech
+    if repair:
+        _repaired(layout, y, rail)
     end = x + ANTENNA_WIRE_NM
     layout.wire("g", "m1", (x, y), (end, y))
     half = tech.snap_up(tech.width("m1") // 2)
@@ -193,6 +250,33 @@ def _antenna(pdk: Pdk) -> Fixture:
         landed=("m1", "m3"),
     )
     return Fixture(layout.finish(), block.package)
+
+
+def _repaired(layout: Layout, y: int, rail: Rect) -> None:
+    """Draws the repaired antenna fixture's diode, `D1` of the cell or the
+    cell of `X2`, to the right of what the cell draws so far, the first
+    gate and its strap, whose long wire is to be at `y`, beyond the space
+    of every implant and diffusion: its tap's rail level with the gate's
+    tap's `rail`, joined to it on m1, and its cathode's wire up to the long
+    wire."""
+    tech = layout.tech
+    drawn = Rect.bounding(shape.rect for shape in layout.cell.shapes)
+    margin = max(tech.space(layer) for layer in ("nplus", "pplus", "diff", "tap"))
+    if any(i.name == "X2" for i in layout.schematic.module.netlist.instances):
+        cell = layout.instance("X2", repair_diode_layout)
+        cell.move(0, tech.snap_down(rail.cy - cell.pin("b").rect.cy))
+        cell.move(tech.snap_up(drawn.x1 + margin) - cell.bbox.x0, 0)
+        anode, cathode = cell.pin("b").rect, cell.pin("g").rect
+    else:
+        diode = layout.diode("D1")
+        diode.move(0, tech.snap_down(rail.cy - diode.terminal("D1", "a").rect.cy))
+        left = tech.snap_up(drawn.x1 + max(margin, diode.clearance))
+        diode.move(left - diode.bbox.x0, 0)
+        anode, cathode = diode.terminal("D1", "a").rect, diode.terminal("D1", "c").rect
+    half = tech.snap_down(min(rail.height, anode.height) // 2)
+    layout.add("m1", Rect(rail.x1, rail.cy - half, anode.x0, rail.cy + half), "b")
+    column = tech.snap_down(cathode.cx)
+    layout.wire("g", "m1", (column, tech.snap_down(cathode.cy)), (column, y))
 
 
 # How far the tap distance's fixture puts its NMOS's furthest point from its
@@ -266,14 +350,39 @@ def tap_distance(pdk: Pdk) -> Fixture:
 def well_bias(pdk: Pdk) -> Fixture:
     """Each body on a net of a port of another role than its rule asks for:
     the least PMOS in an n-well of its own, on its source and drain, `w`, a
-    signal port, as a source-tied pair's is; and the least NMOS over the
-    substrate on the supply port, `vdd`. Each row's tap ties its body
-    to its source and drain, strapped on m1 to the tap's rail, the port's
-    pin; each gate is a port of its own, its pin on its strap."""
+    signal port, as a source-tied pair's is; the least NMOS over the
+    substrate on the supply port, `vdd`; a P+ diode in an n-well, its
+    cathode the well, on a bias port, `vb`, its anode on `da`; and an N+
+    diode, its anode the substrate, so on `vdd` too, its cathode on `dc`.
+    Each row's tap ties its body to its source and drain, strapped on m1 to
+    the tap's rail, the port's pin; each gate is a port of its own, its pin
+    on its strap. The diodes stand to the right of the rows, the N+ diode's
+    tap's rail level with the substrate's and joined to it on m1, each of
+    their other terminals a port's pin."""
     netlist = Netlist()
     netlist.add("M1", _least(pdk, pmos=True), d="w", g="gp", s="w", b="w")
     netlist.add("M2", _least(pdk), d="vdd", g="gn", s="vdd", b="vdd")
-    block = netlist.build("well_bias", [inp("gp"), inp("gn"), inp("w"), supply("vdd")])
+    least = {
+        name: pdk.diode_class(name).diode(
+            w=pdk.diode_class(name).descriptor.min_width_nm,
+            l=pdk.diode_class(name).descriptor.min_length_nm,
+        )
+        for name in ("pdiode", "ndiode")
+    }
+    netlist.add("D1", least["pdiode"], a="da", c="vb")
+    netlist.add("D2", least["ndiode"], a="vdd", c="dc")
+    block = netlist.build(
+        "well_bias",
+        [
+            inp("gp"),
+            inp("gn"),
+            inp("w"),
+            inp("da"),
+            inp("dc"),
+            bias("vb"),
+            supply("vdd"),
+        ],
+    )
     layout = Layout(block, pdk)
     native = layout.place_rows(
         tap("w", name="well"),
@@ -281,7 +390,8 @@ def well_bias(pdk: Pdk) -> Fixture:
         row("M2", name="nmos", sd="down"),
         tap("vdd", name="substrate"),
     )
-    width = Tech(pdk).width("m1")
+    tech = Tech(pdk)
+    width = tech.width("m1")
     for net, rows, tap_row in (("w", "pmos", "well"), ("vdd", "nmos", "substrate")):
         rail = native.pins[f"{tap_row}.rail"].rect
         layout.pin(net, "m1", rail)
@@ -295,6 +405,27 @@ def well_bias(pdk: Pdk) -> Fixture:
             s for k, s in native.pins.items() if k.startswith(f"{rows}.{gate}.")
         ]
         layout.pin(gate, "m1", strap.rect)
+    # Beyond the rows' wells, and each diode beyond the other's.
+    apart = 2 * tech.space("nwell")
+    substrate = native.pins["substrate.rail"].rect
+    n_plus = layout.diode("D2")
+    n_plus.move(0, tech.snap_down(substrate.cy - n_plus.terminal("D2", "a").rect.cy))
+    n_plus.move(tech.snap_up(native.bbox.x1 + apart) - n_plus.bbox.x0, 0)
+    rail = n_plus.terminal("D2", "a").rect
+    half = tech.snap_down(min(rail.height, substrate.height) // 2)
+    layout.add(
+        "m1",
+        Rect(substrate.x1, substrate.cy - half, rail.x0, substrate.cy + half),
+        "vdd",
+    )
+    cathode = n_plus.terminal("D2", "c")
+    layout.pin("dc", cathode.layer, cathode.rect)
+    p_plus = layout.diode("D1")
+    p_plus.move(tech.snap_up(n_plus.bbox.x1 + apart) - p_plus.bbox.x0, 0)
+    p_plus.move(0, n_plus.bbox.y0 - p_plus.bbox.y0)
+    for terminal, net in (("a", "da"), ("c", "vb")):
+        shape = p_plus.terminal("D1", terminal)
+        layout.pin(net, shape.layer, shape.rect)
     return Fixture(layout.finish(), block.package)
 
 
@@ -662,6 +793,8 @@ def _beyond(
 ) -> dict[str, float]:
     """`device`'s terminals' voltages that put `quantity` at `volts`, the
     others at 0."""
+    if device.WhichOneof("kind") == "pdk_diode":
+        return {"a": volts, "c": 0.0}
     if device.WhichOneof("kind") != "mosfet":
         return {"a": volts, "b": 0.0, "body": 0.0}
     nmos = device.mosfet.polarity == circuit_pb2.NMOS
@@ -682,8 +815,8 @@ def _beyond(
 
 def voltage_fixture(pdk: Pdk, held: pdk_pb2.VoltageFigures) -> VoltageFixture:
     """A device of the least size of each class of the PDK, an NMOS and a
-    PMOS of each device class, a resistor and a capacitor of each of
-    theirs; for each figure that the check holds a quantity of one of them
+    PMOS of each device class, a resistor, a capacitor and a diode of each
+    of theirs; for each figure that the check holds a quantity of one of them
     to (`voltages.figures`), `held`, the descriptor's figures with what it
     leaves out filled from Ledare's estimates as the check's program fills
     them (ic/ledare/pdk/check_estimates.py), a DC state that
@@ -717,6 +850,11 @@ def voltage_fixture(pdk: Pdk, held: pdk_pb2.VoltageFigures) -> VoltageFixture:
             w=capacitor_class.min_width_nm, l=capacitor_class.min_length_nm
         )
         add(f"C{k}", capacitor, a=f"ca{k}", b=f"cb{k}")
+    for k, diode_class in enumerate(pdk.descriptor.diode_classes):
+        diode = pdk.diode_class(diode_class.name).diode(
+            w=diode_class.min_width_nm, l=diode_class.min_length_nm
+        )
+        add(f"D{k}", diode, a=f"da{k}", c=f"dc{k}")
     # Every terminal on a port of its own, which a DC state may hold at any
     # voltage, so that no gate floats.
     block = netlist.build("voltages", [inp(net) for net in nets])

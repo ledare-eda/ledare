@@ -249,6 +249,19 @@ device_sizes {
         max_length_nm: 30000
       }
     }
+    # SkyWater's diodes' page gives no size; Magic's generator's least,
+    # wmin and lmin 0.45 um (sky130_fd_pr__diode_pw2nd_05v5_defaults and
+    # sky130_fd_pr__diode_pd2nw_05v5_defaults, sky130A.tcl). No most.
+    diodes {
+      device_class: "ndiode"
+      source: "Magic's generator of sky130_fd_pr__diode_pw2nd_05v5 (sky130A.tcl)"
+      sizes { min_width_nm: 450 min_length_nm: 450 }
+    }
+    diodes {
+      device_class: "pdiode"
+      source: "Magic's generator of sky130_fd_pr__diode_pd2nw_05v5 (sky130A.tcl)"
+      sizes { min_width_nm: 450 min_length_nm: 450 }
+    }
   }
 }
 # Ledare's check holds a block's MOSFETs wired as capacitors, their gate

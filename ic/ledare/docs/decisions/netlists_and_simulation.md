@@ -50,7 +50,17 @@ the setup does; ngspice ignores case. A conformance test checks that a
 multiplier of 2 halves a resistance and doubles a capacitance. *Rejected:* a
 Ledare netgen setup that sources the PDK's and adds the missing `equate` and
 property deletions (it works, but changes the PDK's signoff LVS to match a
-spelling, and multipliers would still need `m`).
+spelling, and multipliers would still need `m`). A diode is written so
+too, anode first, a D device of GF180MCU's model or an X device of
+SKY130's subcircuit, its area and perimeter by the names that the
+symbols give (`DiodeSpice`), in the units that its models take
+(pdks_and_tools.md, "A PDK's junction diodes are device classes ...").
+GF180MCU's diodes simulate at their models' typical corner,
+"diode_typical", at every corner, as GF gives them corners of their own
+that pair with none of its MOSFET or passive corners; its section is in
+a deck whose circuit has a diode alone (`Simulation.diodes`), so that
+every other deck is as it was. SKY130's vary with its MOSFET corners,
+whose sections hold them.
 
 **Every instance parameter that the netlister writes is one that its
 subcircuit declares.** ngspice ignores an unknown parameter on a

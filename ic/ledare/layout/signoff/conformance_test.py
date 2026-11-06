@@ -343,10 +343,12 @@ class ConformanceTest(unittest.TestCase):
             self.assertLess(finding.well_space_um, 1)
 
     def test_the_well_bias_is_each_body_s(self) -> None:
-        """The well bias's fixture falls short by both of its devices where
+        """The well bias's fixture falls short by each of its devices where
         Ledare's check answers the hazard, gf180mcuD's LU.9 and LU.10: the
-        PMOS's n-well on a signal port, the NMOS's substrate on the supply;
-        sky130A answers it unchecked."""
+        PMOS's n-well on a signal port, the NMOS's substrate on the supply,
+        the P+ diode's n-well, its cathode, on a bias port, and the N+
+        diode's substrate, its anode, on the supply; sky130A answers it
+        unchecked."""
         _, signoff, _ = self._reports("well_bias")
         found = {f.item: f.context for f in signoff.findings if f.hazard == "well_bias"}
         answer = self.answers.well_bias
@@ -360,6 +362,10 @@ class ConformanceTest(unittest.TestCase):
                 "M1": "its body, an n-well, on w, a SIGNAL port; "
                 f"{answer.limits.n_well} asks for a SUPPLY port's net",
                 "M2": "its body, the substrate, on vdd, a SUPPLY port; "
+                f"{answer.limits.substrate} asks for a GROUND port's net",
+                "D1": "its body, an n-well, on vb, a BIAS port; "
+                f"{answer.limits.n_well} asks for a SUPPLY port's net",
+                "D2": "its body, the substrate, on vdd, a SUPPLY port; "
                 f"{answer.limits.substrate} asks for a GROUND port's net",
             },
         )
@@ -575,6 +581,29 @@ class ConformanceTest(unittest.TestCase):
                 self.assertEqual(
                     problems(hazard, answer, drc, signoff, checked), [], drc
                 )
+
+    def test_a_diode_repairs_the_antenna_fixture(self) -> None:
+        """The antenna fixture, which breaks the antenna rule that the PDK's
+        answer names (`test_each_fixture_is_caught_as_its_hazard_is_answered`),
+        breaks no rule with an N+ diode on its long wire's net beside its
+        first gate, in its cell or in a cell of its own that the fixture
+        places: each deck credits the diode's area, in its cell's
+        hierarchy too; and Ledare's sign-off checks measure it without
+        error."""
+        before, _, _ = self._reports("antenna")
+        self.assertGreater(before.violations, 0)
+        for name, in_child in (("in_cell", False), ("in_child", True)):
+            with self.subTest(name):
+                fixture = fixtures.repaired_antenna(self.pdk, in_child)
+                library = fixture.cell.library(self.pdk.name)
+                signoff = main.measure(library, fixture.circuit, self.pdk)
+                self.assertEqual(list(signoff.errors), [])
+                path = self.directory / f"repaired_{name}.gds"
+                gds.write(fixture.cell, Tech(self.pdk), path)
+                drc = drc_check.drc_report(
+                    self.pdk, path, self.directory / f"repaired_{name}"
+                )
+                self.assertEqual(drc.violations, 0, drc)
 
     def test_every_hazard_that_a_deck_answers_has_a_fixture(self) -> None:
         """A deck's answer is a claim that only this suite checks."""

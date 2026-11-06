@@ -5,7 +5,10 @@ ignores an unknown parameter on a subcircuit's instance without a word
 one wrongly would simulate the device as if it weren't given. `m`, which
 ngspice takes as the multiplier of any subcircuit's instance, needs no
 declaring. The mismatch parameters (`mm_*`) are declared only in the copy
-of the models that deals mismatch, which mismatch_models checks."""
+of the models that deals mismatch, which mismatch_models checks. A diode
+of a model, a D device (GF180MCU's), takes ngspice's own parameters, of
+which ngspice refuses one that it doesn't know; a diode of a subcircuit
+(SKY130's) is held as a subcircuit is."""
 
 from __future__ import annotations
 
@@ -69,7 +72,8 @@ def _declared(root: Path, name: str) -> dict[str, set[str]]:
 def _package(descriptor: pdk_pb2.Pdk) -> circuit_pb2.Package:
     """A module with a device of each of the descriptor's classes: each
     MOSFET of two fingers twice over, so that the netlister writes its
-    fingers and its multiplier, and each resistor and capacitor twice."""
+    fingers and its multiplier, each resistor and capacitor twice, and each
+    diode of a subcircuit."""
     devices: list[circuit_pb2.Device] = []
     for c in descriptor.device_classes:
         for polarity, kind in (
@@ -117,6 +121,18 @@ def _package(descriptor: pdk_pb2.Pdk) -> circuit_pb2.Package:
         devices.append(
             circuit_pb2.Device(name=f"C{len(devices)}", pdk_capacitor=capacitor)
         )
+    for d in descriptor.diode_classes:
+        if not d.spice.subcircuit:
+            continue
+        diode = circuit_pb2.PdkDiode(
+            a="vss",
+            c="a",
+            cell=d.cell,
+            device_class=d.name,
+            width_nm=1000,
+            length_nm=1000,
+        )
+        devices.append(circuit_pb2.Device(name=f"D{len(devices)}", pdk_diode=diode))
     module = circuit_pb2.Module(
         name="classes",
         kind=circuit_pb2.Module.MANUFACTURABLE,
@@ -132,6 +148,7 @@ def _cells(descriptor: pdk_pb2.Pdk) -> set[str]:
     cells |= {c.pmos.cell.lower() for c in descriptor.device_classes}
     cells |= {c.cell.lower() for c in descriptor.resistor_classes}
     cells |= {c.cell.lower() for c in descriptor.capacitor_classes}
+    cells |= {c.cell.lower() for c in descriptor.diode_classes if c.spice.subcircuit}
     return cells
 
 

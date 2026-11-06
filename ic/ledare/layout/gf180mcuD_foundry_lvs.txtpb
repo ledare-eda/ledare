@@ -124,3 +124,28 @@ fixtures {
   capacitor { capacitor_class: "mim" width_nm: 10000 length_nm: 8000 }
   variants { name: "without_mim_l_mk" drop: "mim_l_mk" ledare_matches: true }
 }
+
+# The truth table's P+/Nwell diode of the 3.3 V area (:28), and DIODE_MK,
+# without which neither LVS finds a diode.
+fixtures {
+  name: "pdiode"
+  diode { diode_class: "pdiode" width_nm: 2000 length_nm: 1000 }
+  variants { name: "without_diode_mk" drop: "diode_mk" }
+}
+
+# The truth table's N+/LVPWELL diode of the 3.3 V area (:26), DIODE_MK,
+# and the LVPWELL tap outside DNWELL (:79): the deck takes the anode from
+# LVPWELL, which the tap's Pplus ties to its net, and finds no diode
+# without LVPWELL, where Magic still does, taking the anode from the
+# substrate; without the tap's Pplus, the anode floats in both.
+fixtures {
+  name: "ndiode"
+  diode { diode_class: "ndiode" width_nm: 2000 length_nm: 1000 }
+  variants { name: "without_diode_mk" drop: "diode_mk" }
+  variants { name: "without_lvpwell" drop: "lvpwell" ledare_matches: true }
+  variants {
+    name: "tap_without_pplus"
+    drop_overlapping { layer: "pplus" over: "lvpwell" }
+    extracted: "diode_nd2ps_03v3"
+  }
+}

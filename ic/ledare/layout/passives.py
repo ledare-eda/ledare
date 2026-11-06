@@ -1,5 +1,6 @@
-"""Resistors and MIM capacitors of a PDK, drawn from its descriptor's rules
-(`ResistorLayout` and `CapacitorLayout` in ic/ledare/pdk/pdk.proto).
+"""Resistors, MIM capacitors and diodes of a PDK, drawn from its
+descriptor's rules (`ResistorLayout`, `CapacitorLayout` and `DiodeLayout`
+in ic/ledare/pdk/pdk.proto).
 
 * `resistors`: a row of resistors side by side, upright, each a strip with a
   head at each end: contacts and the conductors over them up to "m1", where
@@ -14,6 +15,10 @@
 * `capacitor_unit`: one of a capacitor's multipliers on a bottom plate of
   its own, for arrays that place their units one by one, which the fill
   exclusion covers too.
+* `diode`: a junction diode's diffusion in its implant, with contacts and
+  the conductors over them up to "m1", where the diffusion's terminal is;
+  its markers; and a tap of the other implant below it, its rail on "m1"
+  the terminal of the substrate or the n-well, which then encloses both.
 
 Each returns a `Drawing`, in its own coordinates; it adds nothing to a cell.
 """
@@ -413,6 +418,143 @@ def capacitor_unit(tech: Tech, name: str, device: circuit_pb2.PdkCapacitor) -> D
         [Terminal(name, "a", pad), Terminal(name, "b", bottom)],
         turnable=device.width_nm == device.length_nm,
         clearance=rules.space_nm,
+    )
+
+
+# A diode's terminals by its junction: the diffusion's and the tap's.
+_DIODE_TERMINALS = {
+    pdk_pb2.DiodeClass.N_IN_SUBSTRATE: ("c", "a"),
+    pdk_pb2.DiodeClass.P_IN_NWELL: ("a", "c"),
+}
+
+
+def diode(tech: Tech, name: str, device: circuit_pb2.PdkDiode) -> Drawing:
+    """Diode `name`: its diffusion from (0, 0) to its width and length, in
+    its implant, its contacts as many as fit and the conductors over them up
+    to "m1", its markers around it; and below it, its class's tap space
+    away, a tap of the other implant at least as wide, on the net of the
+    substrate or the well under the diffusion, with its rail on "m1", or,
+    where its class's layout asks for one, a ring of tap around it, whose
+    lower side alone is contacted, with the rail. The implants meet halfway between the diffusion
+    and the tap, so that no gap narrower than their space is between them;
+    the well, where its class's layout draws one, encloses both."""
+    rules = next((d for d in tech.rules.diodes if d.cell == device.cell), None)
+    junction = next(
+        (
+            c.junction
+            for c in tech.pdk.descriptor.diode_classes
+            if c.cell == device.cell
+        ),
+        None,
+    )
+    if rules is None or junction not in _DIODE_TERMINALS:
+        raise PassivesError(f"{tech.name}'s layout rules don't draw {device.cell}")
+    try:
+        return _diode(tech, rules, name, device, junction)
+    except TechError as error:
+        raise PassivesError(str(error)) from error
+
+
+def _diode(
+    tech: Tech,
+    rules: pdk_pb2.DiodeLayout,
+    name: str,
+    device: circuit_pb2.PdkDiode,
+    junction: pdk_pb2.DiodeClass.Junction,
+) -> Drawing:
+    inner, outer = _DIODE_TERMINALS[junction]
+    net, other = getattr(device, inner), getattr(device, outer)
+    diffusion = Rect(0, 0, device.width_nm, device.length_nm)
+    enclosure = tech.enclosure("diff", "contact")
+    region = Rect(
+        diffusion.x0 + enclosure.sides,
+        diffusion.y0 + enclosure.ends,
+        diffusion.x1 - enclosure.sides,
+        diffusion.y1 - enclosure.ends,
+    )
+    contacts = primitives.cuts(tech, "contact", region, net)
+    stack, pad = _up_to_m1(tech, contacts, net)
+    shapes = [Shape("diff", diffusion, net), *contacts, *stack]
+    for marker in rules.markers:
+        shapes.append(
+            Shape(marker.layer, diffusion.grown(marker.sides_nm, marker.ends_nm))
+        )
+    gap = max(rules.tap_space_nm, tech.space("diff", "tap"))
+    tap_implant = "pplus" if rules.implant == "nplus" else "nplus"
+    kind = "ptap" if tap_implant == "pplus" else "ntap"
+    row = mos.tap_row(tech, kind, other, 0, diffusion.x1)
+    side = row.active.height
+    if rules.ring:
+        # As long as the ring, whose sides are as wide as the row is tall.
+        row = mos.tap_row(tech, kind, other, -gap - side, diffusion.x1 + gap + side)
+    elif row.active.area < tech.layer("tap").min_area_nm2:
+        # Long enough for its least area.
+        long = tech.snap_up(-(-tech.layer("tap").min_area_nm2 // side))
+        x0 = tech.snap_down((diffusion.width - long) // 2)
+        row = mos.tap_row(tech, kind, other, x0, x0 + long)
+    dy = -gap - row.active.y1
+    shapes += [Shape(s.layer, s.rect.moved(0, dy), s.net) for s in row.shapes]
+    taps = [row.active.moved(0, dy)]
+    if rules.ring:
+        # The ring's other sides, tap alone, joined to the row's, so that
+        # the diffusion's wires leave it over them.
+        x0, x1 = taps[0].x0, taps[0].x1
+        top = diffusion.y1 + gap
+        taps += [
+            Rect(x0, top, x1, top + side),
+            Rect(x0, taps[0].y1, x0 + side, top),
+            Rect(x1 - side, taps[0].y1, x1, top),
+        ]
+        shapes += [Shape("tap", t, other) for t in taps[1:]]
+    # The implants meet halfway between the diffusion and the tap, as far
+    # from each as from the other (SKY130's n/psd.7): the diffusion's
+    # reaches there, below it or, of a ring, all round it, and the tap's
+    # from its own enclosure of the tap.
+    half = tech.snap_down(gap // 2)
+    implant = diffusion.grown(tech.enclosure(rules.implant, "diff").sides)
+    if rules.ring:
+        implant = diffusion.grown(half)
+    implant = Rect(implant.x0, -half, implant.x1, implant.y1)
+    shapes.append(Shape(rules.implant, implant))
+    around = tech.enclosure(tap_implant, "tap").sides
+    outside = Rect.bounding(taps).grown(around)
+    if rules.ring:
+        shapes += [
+            Shape(tap_implant, piece)
+            for piece in (
+                Rect(outside.x0, outside.y0, outside.x1, implant.y0),
+                Rect(outside.x0, implant.y1, outside.x1, outside.y1),
+                Rect(outside.x0, implant.y0, implant.x0, implant.y1),
+                Rect(implant.x1, implant.y0, outside.x1, implant.y1),
+            )
+        ]
+    else:
+        shapes.append(
+            Shape(
+                tap_implant,
+                Rect(outside.x0, outside.y0, outside.x1, implant.y0),
+            )
+        )
+    if rules.well:
+        well = Rect.bounding(
+            (
+                diffusion.grown(tech.enclosure(rules.well, "diff").sides),
+                *(t.grown(tech.enclosure(rules.well, "tap").sides) for t in taps),
+            )
+        )
+        shapes.append(Shape(rules.well, _at_least(tech, rules.well, well)))
+    assert row.rail is not None
+    rail = Shape("m1", row.rail.moved(0, dy), other)
+    clearance = max(
+        (tech.layer(m.layer).min_space_nm for m in rules.markers), default=0
+    )
+    if rules.well:
+        clearance = max(clearance, tech.space(rules.well))
+    return Drawing(
+        shapes,
+        [Terminal(name, inner, Shape("m1", pad, net)), Terminal(name, outer, rail)],
+        turnable=True,
+        clearance=clearance,
     )
 
 

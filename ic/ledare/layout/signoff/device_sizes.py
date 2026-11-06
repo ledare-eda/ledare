@@ -58,7 +58,7 @@ def findings(
     limits = hazard.limits
     classes = {
         kind: {c.device_class: c for c in getattr(limits, kind)}
-        for kind in ("mosfets", "resistors", "capacitors")
+        for kind in ("mosfets", "resistors", "capacitors", "diodes")
     }
     cells = {c.cell: c for c in bins.cells}
     modules = {m.name: m for m in package.modules}
@@ -77,6 +77,10 @@ def findings(
             c = device.pdk_capacitor
             sizes = _class(classes["capacitors"], c.device_class, item)
             context = _passive(sizes, c.width_nm, c.length_nm)
+        elif kind == "pdk_diode":
+            d = device.pdk_diode
+            sizes = _class(classes["diodes"], d.device_class, item)
+            context = _passive(sizes, d.width_nm, d.length_nm)
         elif kind in circuit_devices.IDEAL_KINDS:
             # An ideal element, which only a testbench module holds, of no
             # class of the PDK's.

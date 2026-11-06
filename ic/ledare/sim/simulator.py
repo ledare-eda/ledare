@@ -284,6 +284,24 @@ def pdk_passives(package: circuit_pb2.Package) -> bool:
     return False
 
 
+def pdk_diodes(package: circuit_pb2.Package, pdk: pdk_pb2.Pdk) -> bool:
+    """Whether the circuit of `package` holds one of `pdk`'s diodes, whose
+    models a deck includes then alone (`Simulation.diodes`): a PDK diode in
+    any of its modules, or a module of SPICE text, as an extracted netlist,
+    that names a diode class's cell."""
+    cells = [c.cell.lower() for c in pdk.diode_classes]
+    for module in package.modules:
+        if module.HasField("external_spice"):
+            spice = module.external_spice.spice.lower()
+            if any(cell in spice for cell in cells):
+                return True
+            continue
+        for device in module.netlist.devices:
+            if device.WhichOneof("kind") == "pdk_diode":
+                return True
+    return False
+
+
 # How every deck ends.
 _END = ".endc\n.end\n"
 
@@ -503,9 +521,21 @@ class _Simulator:
             # copies of the models hold (ic/ledare/pdk/sections.py): with
             # `.lib "<file>" <section>`, ngspice reads the whole library,
             # every section's includes too, which was most of a session on
-            # SKY130 (decisions/netlists_and_simulation.md). The MOSFET
+            # SKY130 (decisions/netlists_and_simulation.md). Those of every
+            # corner; the diodes', where the circuit has a diode, so that a
+            # deck without one is as it was without them; the MOSFET
             # corner's, then its passive corner's.
-            for section in [*simulation.always, *corner.libs, *passives.libs]:
+            diodes = (
+                simulation.diodes
+                if pdk_diodes(bench.package, self.pdk.descriptor)
+                else []
+            )
+            for section in [
+                *simulation.always,
+                *diodes,
+                *corner.libs,
+                *passives.libs,
+            ]:
                 own = sections.section_file(section.file, section.section)
                 lines.append(f'.include "{root / own}"')
         for name, value in self.params:

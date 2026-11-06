@@ -73,13 +73,18 @@ def drawable_classes(descriptor: pdk_pb2.Pdk, library_prefix: str) -> set[str]:
             *descriptor.device_classes,
             *descriptor.resistor_classes,
             *descriptor.capacitor_classes,
+            *descriptor.diode_classes,
         )
     }
     for item in descriptor.device_classes:
         classes.update((item.nmos.cell, item.pmos.cell))
     classes.update(
         item.cell
-        for item in (*descriptor.resistor_classes, *descriptor.capacitor_classes)
+        for item in (
+            *descriptor.resistor_classes,
+            *descriptor.capacitor_classes,
+            *descriptor.diode_classes,
+        )
     )
     if library_prefix:
         classes.update(library_prefix + name for name in tuple(classes))

@@ -9937,49 +9937,17 @@ rules {
     }
   }
 }
+# The diodes' operating range, |V_d0 - V_d1| from 0 to 5.0 V where their
+# models are valid: the voltage check holds each of the descriptor's
+# diodes, `ndiode` and `pdiode`, to it at the DC states and over the
+# activities, as the descriptor states it (sky130A.txtpb, `diodes`).
 rules {
   id: "docs/rules/device-details/diodes/index.rst:operating range line 14"
   source: "docs/rules/device-details/diodes/index.rst:operating range line 14"
   ledger_case {
     key: "docs/rules/device-details/diodes/index.rst:operating range line 14"
     name: "requirement"
-    whole {
-      absent {
-        reason: "The descriptor cannot draw every feature this case needs."
-        classes: "sky130_fd_pr__diode_pw2nd_05v5"
-        classes: "sky130_fd_pr__diode_pw2nd_11v0"
-        classes: "sky130_fd_pr__diode_pw2nd_05v5_nvt"
-        classes: "sky130_fd_pr__diode_pw2nd_05v5_lvt"
-        classes: "sky130_fd_pr__diode_pd2nw_05v5"
-        classes: "sky130_fd_pr__diode_pd2nw_11v0"
-        classes: "sky130_fd_pr__diode_pd2nw_05v5_hvt"
-        classes: "sky130_fd_pr__diode_pd2nw_05v5_lvt"
-        classes: "sky130_fd_pr__model__parasitic__rf_diode_ps2nw"
-        classes: "sky130_fd_pr__model__parasitic__rf_diode_pw2dn"
-        classes: "sky130_fd_pr__model__parasitic__diode_pw2dn"
-        classes: "sky130_fd_pr__model__parasitic__diode_ps2dn"
-        classes: "dnwdiode_psub_victim"
-        classes: "dnwdiode_psub_aggressor"
-        classes: "sky130_fd_pr__model__parasitic__diode_ps2nw"
-        classes: "nwdiode_victim"
-        classes: "nwdiode_aggressor"
-        classes: "xesd_ndiode_h_X"
-        classes: "xesd_ndiode_h_dnwl_X"
-        classes: "xesd_pdiode_h_X (X = 100 or 200 or 300)"
-        classes: "sky130_fd_pr__diode_pw2nd_05v5"
-        classes: "sky130_fd_pr__diode_pw2nd_11v0"
-        classes: "sky130_fd_pr__diode_pd2nw_05v5"
-        classes: "sky130_fd_pr__diode_pd2nw_11v0"
-        classes: "sky130_fd_pr__model__parasitic__diode_ps2dn"
-        classes: "dnwdiode_psub_victim"
-        classes: "dnwdiode_psub_aggressor"
-        classes: "nwdiode_victim"
-        classes: "nwdiode_aggressor"
-        classes: "xesd_ndiode_h_X"
-        classes: "xesd_ndiode_h_dnwl_X"
-        classes: "xesd_pdiode_h_X (X = 100 or 200 or 300)"
-      }
-    }
+    has_check: "voltages"
   }
 }
 rules {
@@ -12184,8 +12152,10 @@ rules {
 # schematic: a circuit of Ledare's has no device for a tap or a diffusion,
 # and neither LVS extracts one, Magic's nor the PDK's KLayout deck's, as
 # their netlists of Ledare's inverter, with its taps, hold its transistors
-# alone (foundry_lvs_test). Ledare draws no antenna diode, which G15 would
-# add.
+# alone (foundry_lvs_test). A diode that a block adds, `ndiode` or
+# `pdiode`, is a device of its circuit, which areaid.diode marks, and both
+# LVS extract it, and none without the marker (foundry_lvs_test, its
+# ndiode and pdiode).
 rules {
   id: "docs/rules/antenna.rst:antenna device LVS convention line 34"
   source: "docs/rules/antenna.rst:antenna device LVS convention line 32"

@@ -130,6 +130,10 @@ steps {
   work: "Antenna diodes: a diode class and its drawing (layout_coverage.md, \"Diodes\"), and a check that each diode is reverse-biased at the DC states and in the activities, as ANT.16 asks of a diode added for a ratio"
   owner: "ic/ledare"
   check_built: false
+  built_parts {
+    work: "The diode classes `ndiode` and `pdiode` on both PDKs, `Layout.diode`'s drawing, their recognition by both LVS and the extraction, and the antenna fixture repaired by a diode"
+    mr: "!424"
+  }
 }
 steps {
   id: "G16"

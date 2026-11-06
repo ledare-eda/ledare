@@ -322,7 +322,23 @@ def spice_name(device: circuit_pb2.Device, pdk: pdk_pb2.Pdk | None) -> str:
             raise NetlistError(f"device {device.name} needs a PDK")
         subcircuit = pdk.simulation.mosfet_form == pdk_pb2.Simulation.SUBCIRCUIT
         return ("X" if subcircuit else "M") + device.name
+    if kind == "pdk_diode":
+        return ("X" if _diode_spice(device.pdk_diode, pdk).subcircuit else "D") + (
+            device.name
+        )
     return _PREFIXES[kind] + device.name
+
+
+def _diode_spice(
+    diode: circuit_pb2.PdkDiode, pdk: pdk_pb2.Pdk | None
+) -> pdk_pb2.DiodeSpice:
+    """How a netlist writes `diode`'s cell (`DiodeSpice` in pdk.proto)."""
+    if pdk is None:
+        raise NetlistError(f"diode {diode.cell} needs a PDK")
+    spice = next((c.spice for c in pdk.diode_classes if c.cell == diode.cell), None)
+    if spice is None:
+        raise NetlistError(f"{pdk.name} has no diode cell {diode.cell}")
+    return spice
 
 
 def _mosfet_line(
@@ -446,6 +462,17 @@ def _device_line(
         if spice.parallel:
             line += f" {spice.parallel}={message.multiplier}"
         return line
+    if kind == "pdk_diode":
+        diode = device.pdk_diode
+        spice = _diode_spice(diode, pdk)
+        assert pdk is not None
+        area = Fraction(diode.width_nm * diode.length_nm)
+        perimeter = 2 * (diode.width_nm + diode.length_nm)
+        return (
+            f"{name} {nets} {diode.cell}"
+            f" {spice.area}={_area(area, pdk.simulation)}"
+            f" {spice.perimeter}={_length(perimeter, pdk.simulation)}"
+        )
     if kind == "ideal_resistor":
         return f"{name} {nets} {_number(device.ideal_resistor.ohms)}"
     if kind == "ideal_capacitor":

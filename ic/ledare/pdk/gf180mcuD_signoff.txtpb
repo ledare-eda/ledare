@@ -265,6 +265,23 @@ device_sizes {
       source: "GF180MCU design manual, 10.4.2: MIMTM.8a and MIMTM.8b"
       sizes { min_area_nm2: 25000000 max_area_nm2: 10000000000 }
     }
+    # DF.9, "Min. COMP area (um2)", 0.2025 (7.2, 14_COMP33_1.csv), of the
+    # diode's COMP, as the deck checks it, an area; the manual gives the
+    # diodes no width or length, so the least sides are GF's KLayout
+    # PCells', 0.36 um (pymacros/cells/diode.py, np_w and np_l, pn_w and
+    # pn_l), which refuse less. No most.
+    diodes {
+      device_class: "ndiode"
+      source: "GF180MCU design manual, 7.2: DF.9; GF's KLayout PCells "
+              "(pymacros/cells/diode.py)"
+      sizes { min_width_nm: 360 min_length_nm: 360 min_area_nm2: 202500 }
+    }
+    diodes {
+      device_class: "pdiode"
+      source: "GF180MCU design manual, 7.2: DF.9; GF's KLayout PCells "
+              "(pymacros/cells/diode.py)"
+      sizes { min_width_nm: 360 min_length_nm: 360 min_area_nm2: 202500 }
+    }
   }
 }
 # 5.3 item 5: "Since thin-gate-oxide integrity is driven by random process

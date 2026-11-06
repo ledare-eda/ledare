@@ -298,8 +298,10 @@ py_test(
     args = ["$(rlocationpath :upstream_bugs.txtpb)"],
     data = [
         "upstream_bugs.txtpb",
+        "@gf180mcu//:gf180mcuD_klayout_diode_pcells",
         "@gf180mcu//:gf180mcuD_klayout_lvs",
         "@gf180mcu//:gf180mcuD_klayout_lvs_derivations",
+        "@gf180mcu//:gf180mcuD_magic",
         "@sky130//:sky130A_klayout_lvs",
     ],
     deps = [
