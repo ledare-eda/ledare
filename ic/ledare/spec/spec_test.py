@@ -52,6 +52,7 @@ from ic.ledare.spec.conditions import (
 )
 from ic.ledare.spec.spec import (
     CONFIDENCE,
+    RESISTOR_SPREAD,
     Estimate,
     Gradients,
     LayoutSize,
@@ -367,6 +368,35 @@ class EstimateTest(unittest.TestCase):
         nan = 3 * sigma([math.nan] + [0.5] * 19)
         self.assertFalse(expect(nan, "nan").at_most(1.0))
         self.assertEqual(recording.measurements[-1].label, "nan")
+
+    def test_only_a_spread_may_be_labelled_resistor_spread(self) -> None:
+        """A standard deviation's bound, scaled or its absolute value, may
+        say that it bounds the spread that a block's resistors' mismatch
+        gives (`resistor_spread`); a mean, a spread shifted by a value and a
+        plain value are refused, as the sign-off table trusts the label."""
+        # The label that the sign-off table reads (`_RESISTOR_SPREAD` in
+        # ic/ledare/layout/signoff/table.py).
+        self.assertEqual(RESISTOR_SPREAD, "resistor_spread")
+        (condition,) = nominal.resolve(_sky130())
+        recording = record("test_x", condition)
+        for statistic in (3 * sigma(_SAMPLES) / 2, abs(-sigma(_SAMPLES))):
+            self.assertTrue(statistic.spread)
+            self.assertTrue(expect(statistic, RESISTOR_SPREAD).at_most(10))
+        for name, statistic in (
+            ("a mean", abs(mean(_SAMPLES))),
+            ("a shifted spread", 3 * sigma(_SAMPLES) + 0.1),
+            ("a plain value", 0.5),
+        ):
+            with (
+                self.subTest(name),
+                self.assertRaisesRegex(
+                    ValueError, f"^{RESISTOR_SPREAD}: only a spread of Monte Carlo"
+                ),
+            ):
+                expect(statistic, RESISTOR_SPREAD)
+        self.assertEqual(len(recording.measurements), 2)
+        # Unlabelled, a mean is checked as before.
+        self.assertTrue(expect(abs(mean(_SAMPLES)), "mean").at_most(10))
 
 
 class _ExampleSpec(

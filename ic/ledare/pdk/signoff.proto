@@ -150,9 +150,9 @@ message Signoff {
   // No hazard, but what the checks that sign-off checks leave out of the
   // source's rules, and why, which the sign-off table says on their lines
   // (ic/ledare/layout/signoff/table.py): every field of `Signoff` but this
-  // one, `matching`, `package_guidelines` and `poly_resistance` is a
-  // hazard, a message with an `answer`, which the hazards' readers find by
-  // it
+  // one, `matching`, `package_guidelines`, `poly_resistance` and
+  // `spec_held_guidelines` is a hazard, a message with an `answer`, which
+  // the hazards' readers find by it
   // (ic/ledare/layout/signoff/hazards.py).
   LeftOut left_out = 16;
 
@@ -173,6 +173,48 @@ message Signoff {
   // (ic/ledare/layout/electromigration/poly.py). Here, not in the
   // descriptor, as no program that draws or simulates reads it.
   LayerResistance poly_resistance = 24;
+
+  // No hazard either, but the PDK's guidelines that only a limit that a
+  // block's spec states can hold, as what they are for is what the block's
+  // use requires: each a line of the sign-off table's Guidelines part of
+  // every block that has what it is of, OK where the block's spec states a
+  // limit that holds it and Unchecked where it states none
+  // (ic/ledare/layout/signoff/table.py, `spec_held_lines`). None on a PDK
+  // whose sources give no such guideline.
+  repeated SpecHeldGuideline spec_held_guidelines = 28;
+}
+
+// A guideline of the PDK's that no check of a layout holds, but a limit of
+// the block's spec: GF180MCU's 5.4 item 4, "For better resistor accuracy,
+// it is better to use wider and longer resistors".
+message SpecHeldGuideline {
+  // The words of its line's check, "Resistor size for accuracy", and where
+  // the PDK gives it, "GF180MCU design manual, 5.4 item 4".
+  string title = 1;
+  string source = 2;
+  // Its entry of the DRC package's ledger, by its key
+  // ("drm_05_4.rst:10:prose"), and the ledger's attributions of its
+  // purposes, exactly, which its line names.
+  string ledger_key = 3;
+  repeated drc.PurposeAttribution purposes = 4;
+
+  // What of a spec holds it, and in which blocks.
+  enum Limit {
+    LIMIT_UNSPECIFIED = 0;
+    // In a block with a resistor: a limit labelled `resistor_spread`, by
+    // which the spec says that it bounds the spread that its resistors'
+    // mismatch gives what its use requires, the bound of a standard
+    // deviation of Monte Carlo samples that vary them, which their size
+    // moves.
+    RESISTOR_SPREAD = 1;
+    // In a block with a port of supply or ground: a limit, after layout,
+    // on a drop of its supply or ground from port to port at the current
+    // that its use draws, `drop_budget` (decisions/specs.md, "A block's
+    // costs are found by their labels"), which its wiring's extracted
+    // resistance adds to.
+    SUPPLY_DROP = 2;
+  }
+  Limit limit = 5;
 }
 
 // The DRC package's guideline IDs that Ledare's checks judge, as its report

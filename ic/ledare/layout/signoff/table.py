@@ -72,7 +72,8 @@ which the table's first line names. The file of arguments, which
                                    preferred_resistor_currents,
                                    high_voltage_wells, poly_currents,
                                    narrow_poly, hot_carriers, diode_bias,
-                                   spec (a line a shard) and postlayout
+                                   spec (a line a shard), postlayout and
+                                   circuit, the layout's, a binary Package
     --known=<check>|<item>|<at_most>|<why> ...
                                    its `known_violations` on the process
     --guideline-decline=<ID>|<output=count,...>|<why> ...
@@ -95,6 +96,7 @@ from python.runfiles import runfiles
 
 from ic.drc import rules_pb2
 from ic.ledare import arguments, listing
+from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import (
     answers_reading,
     cell_pb2,
@@ -171,7 +173,9 @@ _INTRO = (
     "guideline is Not OK in Guidelines, with its reason and exact finding "
     "pin in BUILD.bazel; Unchecked "
     "where the block leaves it unchecked, as its "
-    "BUILD.bazel lists, or as it has no layout or no spec; and Unsupported "
+    "BUILD.bazel lists, or as it has no layout or no spec, and a guideline "
+    "that only a limit of its spec can hold where the spec states none; and "
+    "Unsupported "
     "where Ledare can't check it yet in what the block has, as "
     "ic/ledare/docs/layout_coverage.md lists. The checks that the PDK can't "
     "support in what the block has aren't listed, nor what is the chip's: "
@@ -354,6 +358,9 @@ class Reports:
     diode_bias: diode_bias_report_pb2.DiodeBiasReport | None = None
     spec: list[spec_report_pb2.SpecReport] = field(default_factory=list)
     postlayout: list[spec_report_pb2.SpecReport] = field(default_factory=list)
+    # The circuit that the layout's action drew, from which the guidelines
+    # that a spec's limit holds tell which blocks they are of.
+    circuit: circuit_pb2.Package | None = None
 
 
 # How a line rates its check, as its first column says it after the check
@@ -364,7 +371,9 @@ class Reports:
 # Unchecked where the block leaves it unchecked, as it could change: what
 # its BUILD.bazel's `unchecked` lists (which a block without a
 # spec, or whose spec declares no DC state and no activity, must, as its
-# tests fail it until then), and a block without a spec or a layout; and
+# tests fail it until then), a block without a spec or a layout, and a
+# guideline that only a limit of its spec can hold where the spec states
+# none (`spec_held_lines`); and
 # Unsupported where Ledare can't check it yet in what the block has, what it
 # has no rules for yet: of the matching test, a matched group of instances;
 # of the symmetry check and the drops, a group of capacitors, resistors or
@@ -2411,6 +2420,327 @@ def _unanswered_line(
     return Line(_title(hazard), "", answer.unchecked.reason, UNLISTED)
 
 
+# The labels by which a spec states the limits that hold the guidelines
+# that only a spec's limit can (`spec_held_lines`), as it labels its costs
+# (decisions/specs.md, "A block's costs are found by their labels"): its
+# limit on a drop of its supply or ground from port to port, at the current
+# that its use draws; and on a spread of Monte Carlo samples that its
+# resistors' mismatch gives what its use requires, which `expect` takes on
+# a spread's bound alone (`RESISTOR_SPREAD` in ic/ledare/spec/spec.py), so
+# that the table trusts it.
+_DROP_BUDGET = "drop_budget"
+_RESISTOR_SPREAD = "resistor_spread"
+
+# The spec's checks, before and after layout, as `spec_held_lines` names
+# their reports.
+_BEFORE = "before layout"
+_AFTER = "after layout"
+
+
+def _resistors(package: circuit_pb2.Package) -> dict[str, str]:
+    """The classes of the resistors of the circuit `package`, its top module
+    the block's, and of the modules that it places, at every level, each
+    with its cell, in the order of the classes' names. A module of SPICE
+    text, whose devices no check of the circuit sees, has none here: the
+    device sizes' check fails on it."""
+    modules = {module.name: module for module in package.modules}
+    found: dict[str, str] = {}
+
+    def walk(name: str) -> None:
+        module = modules[name]
+        if module.WhichOneof("body") != "netlist":
+            return
+        for device in module.netlist.devices:
+            if device.WhichOneof("kind") == "pdk_resistor":
+                found[device.pdk_resistor.device_class] = device.pdk_resistor.cell
+        for instance in module.netlist.instances:
+            walk(instance.module)
+
+    walk(package.top)
+    return dict(sorted(found.items()))
+
+
+def _supplies(package: circuit_pb2.Package) -> list[str]:
+    """The ports of supply or ground of the circuit `package`'s top module,
+    the block's, in its order."""
+    roles = (circuit_pb2.Port.SUPPLY, circuit_pb2.Port.GROUND)
+    (top,) = [module for module in package.modules if module.name == package.top]
+    return [port.name for port in top.ports if port.role in roles]
+
+
+def _incomplete(
+    holding: Collection[tuple[str, str]],
+    checked: Sequence[tuple[str, spec_report_pb2.SpecReport]],
+    stages: Sequence[str],
+) -> tuple[list[str], list[str]]:
+    """What keeps the expectations `holding`, by their tests and labels,
+    from holding at each of `stages`, by the reports of `checked`: each
+    error of their tests there, at its condition, which fails the spec as
+    it fails its test, a test that raised or made no expectation at a
+    condition among them; and each expectation that a stage doesn't
+    evaluate, of which no report says why."""
+    tests = {test for test, _ in holding}
+    errors: list[str] = []
+    missing: list[str] = []
+    for stage in stages:
+        reports = [report for when, report in checked if when == stage]
+        evaluated = {
+            (summary.test, summary.label)
+            for report in reports
+            for summary in report.expectations
+        }
+        for error in (e for report in reports for e in report.errors):
+            if error.test not in tests:
+                continue
+            where = (
+                f" [{spec_reading.describe_condition(error.condition)}]"
+                if error.HasField("condition")
+                else ""
+            )
+            errors.append(
+                f"{_code(error.test.removeprefix('test_'))}{where} errs {stage}: "
+                f"{error.message}"
+            )
+        missing += [
+            f"{_code(spec_reading.item(*key))} isn't evaluated {stage}"
+            for key in sorted(set(holding) - evaluated)
+        ]
+    return errors, missing
+
+
+def _short(
+    holding: Collection[tuple[str, str]],
+    checked: Sequence[tuple[str, spec_report_pb2.SpecReport]],
+    listed: Listed,
+) -> list[str]:
+    """Each expectation of `holding`, by its test and label, that falls short
+    in a report of `checked`, each by when it was checked, as an item, with
+    why the block accepts it where its BUILD.bazel lists it after layout."""
+    known = spec_reading.known_expectations(listed.known_of(_POSTLAYOUT))
+    found = []
+    for when, report in checked:
+        after = report.netlist == spec_report_pb2.SpecReport.EXTRACTED
+        for summary in report.expectations:
+            key = (summary.test, summary.label)
+            if key not in holding or summary.passed:
+                continue
+            why = known.get(key, "") if after else ""
+            found.append(
+                f"{_code(spec_reading.item(*key))} falls short {when}"
+                + (f", which its BUILD.bazel accepts: {why}" if why else "")
+            )
+    return found
+
+
+def _held_by(keys: Iterable[tuple[str, str]]) -> str:
+    """Expectations, by their tests and labels, as items: "`ratio_spread:
+    resistor_spread`"."""
+    return _and([_code(spec_reading.item(*key)) for key in sorted(keys)])
+
+
+def _resistor_spread_line(
+    guideline: signoff_pb2.SpecHeldGuideline,
+    classes: Mapping[str, str],
+    descriptor: pdk_pb2.Pdk,
+    checked: Sequence[tuple[str, spec_report_pb2.SpecReport]],
+    listed: Listed,
+) -> Line:
+    """`guideline`'s line, of a block whose resistors are of `classes`, each
+    with its cell, by the spec's reports, `checked`: held by each limit that
+    the spec labels `resistor_spread`, saying that the spread that it bounds
+    is the one that its resistors' mismatch gives what its use requires,
+    which `expect` refuses on what isn't a spread's bound, and whose test's
+    samples vary a class: those that the reports' `chosen` names where
+    Ledare deals the class's mismatch, and every test where the PDK's models
+    draw it (`descriptor`'s `mismatch_cells`). A class is unheld where no
+    such limit varies it, as of a spec without Monte Carlo tests, whose
+    reports' `chosen` names no estimate that no test deals, and where the
+    block declines Ledare's estimate of it; a limit that holds it, at each
+    stage, before and after layout, is complete there, evaluated without an
+    error of its test, or the line says why it isn't."""
+    title, basis = guideline.title, "guideline"
+    by = (
+        f"Its spec's limits labelled {_code(_RESISTOR_SPREAD)}, on a spread of "
+        "Monte Carlo samples that vary its resistors, before and after layout; "
+        f"{guideline.source}, a guideline; for {_purposes(guideline.purposes)}"
+    )
+    left_out = listed.left_out()
+    if "monte_carlo" in left_out:
+        unsimulated = {"monte_carlo": left_out["monte_carlo"]}
+        return Line(
+            title,
+            by,
+            _join(spec_reading.describe_unsimulated(unsimulated)),
+            UNCHECKED,
+            basis=basis,
+        )
+    reports = [report for _, report in checked]
+    chosen = {found.cell: found for report in reports for found in report.chosen}
+    drawn = {cell.cell for cell in descriptor.simulation.mismatch_cells}
+    spreads = {
+        (summary.test, summary.label)
+        for report in reports
+        for summary in report.expectations
+        if summary.label == _RESISTOR_SPREAD
+    }
+    holding: dict[str, set[tuple[str, str]]] = {}
+    declined: list[spec_report_pb2.ChosenMismatch] = []
+    for device_class, cell in classes.items():
+        found = chosen.get(cell)
+        if found is not None and found.declined:
+            declined.append(found)
+            continue
+        # The tests whose samples vary it: every one where the models draw
+        # its mismatch, else those that deal Ledare's, which `chosen` names.
+        tests = set(found.tests) if found is not None else set()
+        holding[device_class] = {
+            key for key in spreads if cell in drawn or key[0] in tests
+        }
+    held = set().union(*holding.values())
+    errors, missing = _incomplete(held, checked, (_BEFORE, _AFTER))
+    # What a limit that holds a class rests on, and what the block declines.
+    resting = _resting(
+        [
+            chosen[cell]
+            for device_class, cell in classes.items()
+            if cell in chosen and (holding.get(device_class) or chosen[cell].declined)
+        ]
+    )
+    short = _short(held, checked, listed) + errors
+    if short:
+        return Line(title, by, _join(short), NOT_OK, resting, basis)
+    by_keys: dict[tuple[tuple[str, str], ...], list[str]] = {}
+    for device_class, keys in holding.items():
+        by_keys.setdefault(tuple(sorted(keys)), []).append(_code(device_class))
+    empty = by_keys.pop((), [])
+    parts = [
+        f"Held by {_held_by(keys)}, a spread of Monte Carlo samples that vary "
+        f"{_and(names)}"
+        for keys, names in by_keys.items()
+    ]
+    parts += missing
+    if empty:
+        parts.append(
+            f"Its spec states no limit labelled {_code(_RESISTOR_SPREAD)} on a "
+            f"spread of Monte Carlo samples that vary {_and(empty)}: it could "
+            "state one of the spread that their mismatch gives what its use "
+            "requires, as a divider's of its ratio"
+        )
+    if spreads - held:
+        parts.append(f"{_held_by(spreads - held)} varies none of its resistors")
+    for found in declined:
+        why = listed.estimates.get(found.estimate, "")
+        parts.append(
+            f"Its Monte Carlo tests leave {_code(found.device_class)} at nominal, "
+            f"as its BUILD.bazel declines {found.firmness}"
+            + (f": {why}" if why else "")
+        )
+    status = UNCHECKED if empty or declined or missing else OK
+    return Line(title, by, _join(parts), status, resting, basis)
+
+
+def _supply_drop_line(
+    guideline: signoff_pb2.SpecHeldGuideline,
+    ports: Sequence[str],
+    checked: Sequence[tuple[str, spec_report_pb2.SpecReport]],
+    listed: Listed,
+) -> Line:
+    """`guideline`'s line, of a block whose ports of supply or ground are
+    `ports`, by the spec's reports, `checked`: held by each limit labelled
+    `drop_budget`, after layout, which simulates the wiring's extracted
+    resistance, where it is complete there, evaluated without an error of
+    its test at any condition, or the line says why it isn't."""
+    title, basis = guideline.title, "guideline"
+    by = (
+        "Its spec's limit, after layout, on a drop of its supply or ground from "
+        f"port to port ({_code(_DROP_BUDGET)}), which its wiring's extracted "
+        f"resistance adds to; {guideline.source}, a guideline; for "
+        f"{_purposes(guideline.purposes)}"
+    )
+    holding = {
+        (summary.test, summary.label)
+        for _, report in checked
+        for summary in report.expectations
+        if summary.label == _DROP_BUDGET
+    }
+    after = [(when, report) for when, report in checked if when == _AFTER]
+    errors, missing = _incomplete(holding, checked, (_AFTER,))
+    short = _short(holding, after, listed) + errors
+    if short:
+        return Line(title, by, _join(short), NOT_OK, basis=basis)
+    if missing:
+        return Line(title, by, _join(missing), UNCHECKED, basis=basis)
+    if holding:
+        return Line(title, by, f"Held by {_held_by(holding)}", OK, basis=basis)
+    *others, last = [_code(port) for port in ports]
+    names = f"{', '.join(others)} or {last}" if others else last
+    return Line(
+        title,
+        by,
+        f"Its spec states no limit on a drop of {names} ({_code(_DROP_BUDGET)}): "
+        "a spec states one from port to port, at the current that its use "
+        "draws, as of a supply that the block passes on, and none yet of a "
+        "drop within a net's wiring, which no bench measures",
+        UNCHECKED,
+        basis=basis,
+    )
+
+
+def spec_held_lines(
+    guidelines: Iterable[signoff_pb2.SpecHeldGuideline],
+    circuit: circuit_pb2.Package,
+    descriptor: pdk_pb2.Pdk,
+    before: Sequence[spec_report_pb2.SpecReport],
+    after: Sequence[spec_report_pb2.SpecReport],
+    listed: Listed,
+    spec: bool,
+) -> list[Line]:
+    """A line of the Guidelines part for each of the PDK's `guidelines`
+    that only a limit of a spec holds, where the block's circuit, `circuit`,
+    has what the guideline is of: a resistor (`RESISTOR_SPREAD`), a port of
+    supply or ground (`SUPPLY_DROP`). OK where the spec's reports before
+    and after layout, `before` and `after`, state a limit that holds it,
+    by its label, and it is met, evaluated at every stage that it holds at
+    without an error of its test; Not OK where it falls short or its test
+    errs; Unchecked where they state none, or don't evaluate it at a stage,
+    or where the block has no spec or leaves out its tests that would, as
+    the block could state one, its result saying what it could state, not
+    Not OK, as the user decided ("unchecked should not result in a 'Not OK'
+    rating"; proposals/pdk_rules.md, G28). It rates what the spec states,
+    and checks nothing of the layout."""
+    checked = []
+    for when, reports in ((_BEFORE, before), (_AFTER, after)):
+        for report in spec_reading.merge(reports):
+            summarize(report)
+            checked.append((when, report))
+    kinds = signoff_pb2.SpecHeldGuideline
+    found = []
+    for guideline in guidelines:
+        if guideline.limit == kinds.RESISTOR_SPREAD:
+            classes = _resistors(circuit)
+            if not classes:
+                continue
+            line = _resistor_spread_line(
+                guideline, classes, descriptor, checked, listed
+            )
+        elif guideline.limit == kinds.SUPPLY_DROP:
+            ports = _supplies(circuit)
+            if not ports:
+                continue
+            line = _supply_drop_line(guideline, ports, checked, listed)
+        else:
+            raise ValueError(f"{guideline.title}: a guideline of no limit")
+        if not spec:
+            line = replace(
+                line,
+                result="None: it has no spec, which would state the limit that holds it",
+                status=UNCHECKED,
+                resting="",
+            )
+        found.append(line)
+    return found
+
+
 def lines(
     block: str,
     pdk: str,
@@ -2424,11 +2754,12 @@ def lines(
     """The table's lines on `pdk`, whose whole catalogue is `answers`
     (`signoff.load`), from its `reports`, by what `block` lists there: DRC,
     LVS, the matching and symmetry tests and the drops, each hazard of the
-    catalogue in its order, and the spec, each rated, but those rated
-    Unlisted, which the table doesn't list (`OK`). Of a
-    block without a layout, a line says that its layout's checks don't
-    apply. Raises ValueError where a check that the block has has no
-    report."""
+    catalogue in its order, and the spec, then, of a block with a layout,
+    the guideline deck's outputs, G13's and the guidelines that only a
+    spec's limit holds (`spec_held_lines`), each rated, but those rated
+    Unlisted, which the table doesn't list (`OK`). Of a block without a
+    layout, a line says that its layout's checks don't apply. Raises
+    ValueError where a check that the block has has no report."""
 
     def need(found: Any, check: str) -> Any:
         if found is None:
@@ -2602,7 +2933,8 @@ def lines(
                 answers.package_guidelines.end_pads,
             )
         )
-        rules = pdk_lib.load(pdk).descriptor.layout
+        descriptor = pdk_lib.load(pdk).descriptor
+        rules = descriptor.layout
         if rules.HasField("relaxed_line_width_percent"):
             found.append(
                 _g13_line(
@@ -2611,6 +2943,16 @@ def lines(
                     rules.relaxed_line_width_percent,
                     rules.relaxed_line_width_source,
                 )
+            )
+        if answers.spec_held_guidelines:
+            found += spec_held_lines(
+                answers.spec_held_guidelines,
+                need(reports.circuit, "circuit"),
+                descriptor,
+                reports.spec,
+                reports.postlayout,
+                listed,
+                spec,
             )
     # What the PDK can't support in the block isn't listed (`OK`).
     return [line for line in found if line.status != UNLISTED]
@@ -3005,7 +3347,21 @@ def read(process: Process) -> Reports:
         ),
         spec=spec("spec"),
         postlayout=spec("postlayout"),
+        circuit=_package(paths.get("circuit")),
     )
+
+
+def _package(rlocations: Sequence[str] | None) -> circuit_pb2.Package | None:
+    """The circuit at `rlocations`, one, as the layout's action wrote it,
+    binary; None for none. Refuses one that names no top module."""
+    if not rlocations:
+        return None
+    if len(rlocations) != 1:
+        raise ValueError(f"{len(rlocations)} circuits where a layout writes one")
+    package = circuit_pb2.Package.FromString(_located(rlocations[0]).read_bytes())
+    if not package.top:
+        raise ValueError(f"{rlocations[0]} is no Package: it names no top module")
+    return package
 
 
 # Every estimate of a check's figures, which the table's programs carry for

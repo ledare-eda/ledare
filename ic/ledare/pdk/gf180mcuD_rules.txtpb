@@ -1290,9 +1290,9 @@ rules {
     }
     technique { answer: "Has: pictures choose each run\'s layer" }
     check {
-      answer: "Has in part: the electromigration check, every block\'s, and the drops and the spec\'s measurements after layout where its spec states a limit. A block whose spec states none: G28"
+      answer: "Has: the electromigration check, every block\'s, of its wires\' currents; and a line of the sign-off table\'s Guidelines part in every block with a port of supply or ground, OK where its spec states a limit after layout on a drop of its supply or ground, `drop_budget`, which its wiring\'s extracted resistance adds to, and Unchecked where it states none (G28). A spec states one only from port to port today, as of a supply that a block passes on"
       refs { check: "electromigration" }
-      later_steps: "G28"
+      refs { check: "postlayout" }
     }
     outcome {
       answer: "Has: the extraction\'s resistance, the drops and the electromigration check"
@@ -1400,8 +1400,8 @@ rules {
       answer: "Has: a resistor\'s width, length and strips are parameters"
     }
     check {
-      answer: "Has in part: a spec\'s Monte Carlo limits, where a block\'s spec states them, which price a resistor\'s area by its spread, the voltage divider\'s ratio on both PDKs among them (estimates.md\'s step 2, !323). A block whose spec states none: G28"
-      later_steps: "G28"
+      answer: "Has: a line of the sign-off table\'s Guidelines part in every block with a resistor, OK where its spec states a limit that it labels `resistor_spread`, the spread of Monte Carlo samples that its resistors\' mismatch gives what its use requires, which prices a resistor\'s area by its spread, as the voltage divider\'s ratio (estimates.md\'s step 2, !323), and Unchecked where it states none, or where the block declines Ledare\'s estimate of their mismatch (G28)"
+      refs { check: "postlayout" }
     }
     outcome {
       answer: "sky130A: Has, Monte Carlo varies res_high_po. gf180mcuD: Has, Monte Carlo varies `poly_high` by Ledare\'s estimate (estimates.md\'s step 1a, !319) and `poly_p` by GF\'s own figure (its step 6, !335)"
@@ -11200,7 +11200,7 @@ rules {
   ledger_case {
     key: "drm_05_3.rst:18:prose"
     name: "unchecked_geometry"
-    not_yet: "G28"
+    has_check: "postlayout"
   }
 }
 rules {
@@ -11256,7 +11256,7 @@ rules {
   ledger_case {
     key: "drm_05_4.rst:10:prose"
     name: "unchecked_geometry"
-    not_yet: "G28"
+    has_check: "postlayout"
   }
 }
 rules {
@@ -14292,9 +14292,9 @@ rules {
     }
     technique { answer: "Has: pictures choose each run\'s layer" }
     check {
-      answer: "Has in part: the electromigration check, every block\'s, and the drops and the spec\'s measurements after layout where its spec states a limit. A block whose spec states none: G28"
+      answer: "Has: the electromigration check, every block\'s, of its wires\' currents; and a line of the sign-off table\'s Guidelines part in every block with a port of supply or ground, OK where its spec states a limit after layout on a drop of its supply or ground, `drop_budget`, which its wiring\'s extracted resistance adds to, and Unchecked where it states none (G28). A spec states one only from port to port today, as of a supply that a block passes on"
       refs { check: "electromigration" }
-      later_steps: "G28"
+      refs { check: "postlayout" }
     }
     outcome {
       answer: "Has: the extraction\'s resistance, the drops and the electromigration check"
@@ -14464,8 +14464,8 @@ rules {
       answer: "Has: a resistor\'s width, length and strips are parameters"
     }
     check {
-      answer: "Has in part: a spec\'s Monte Carlo limits, where a block\'s spec states them, which price a resistor\'s area by its spread, the voltage divider\'s ratio on both PDKs among them (estimates.md\'s step 2, !323). A block whose spec states none: G28"
-      later_steps: "G28"
+      answer: "Has: a line of the sign-off table\'s Guidelines part in every block with a resistor, OK where its spec states a limit that it labels `resistor_spread`, the spread of Monte Carlo samples that its resistors\' mismatch gives what its use requires, which prices a resistor\'s area by its spread, as the voltage divider\'s ratio (estimates.md\'s step 2, !323), and Unchecked where it states none, or where the block declines Ledare\'s estimate of their mismatch (G28)"
+      refs { check: "postlayout" }
     }
     outcome {
       answer: "sky130A: Has, Monte Carlo varies res_high_po. gf180mcuD: Has, Monte Carlo varies `poly_high` by Ledare\'s estimate (estimates.md\'s step 1a, !319) and `poly_p` by GF\'s own figure (its step 6, !335)"

@@ -16,6 +16,7 @@ from google.protobuf import text_format
 
 from ic.drc import rules_pb2 as drc_rules_pb2
 from ic.ledare import listing, units_pb2
+from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import cell_pb2, verification_pb2
 from ic.ledare.layout.signoff import (
     diode_bias_report_pb2,
@@ -340,6 +341,9 @@ def _reports() -> table.Reports:
         ),
         spec=[_spec(spec_report_pb2.SpecReport.SCHEMATIC)],
         postlayout=[_spec(spec_report_pb2.SpecReport.EXTRACTED)],
+        # Of a block with no resistor and no port of supply or ground, which
+        # no guideline that a spec's limit holds is of.
+        circuit=_circuit(ports=()),
     )
 
 
@@ -3333,6 +3337,417 @@ class PolyLinesTest(unittest.TestCase):
                 )
                 self.assertEqual(line.status, table.UNCHECKED)
                 self.assertIn("declined, as its BUILD.bazel lists: why", line.result)
+
+
+# The guidelines that only a spec's limit holds, of the test's own, on no
+# PDK's sources.
+_HELD = signoff_pb2.SpecHeldGuideline
+_TOP_METAL = _HELD(
+    title="Top metal",
+    source="A manual, 1",
+    purposes=[
+        drc_rules_pb2.PurposeAttribution(
+            purpose=drc_rules_pb2.electrical_performance,
+            source=drc_rules_pb2.stated,
+        )
+    ],
+    limit=_HELD.SUPPLY_DROP,
+)
+_SIZE = _HELD(
+    title="Resistor size",
+    source="A manual, 2",
+    purposes=[
+        drc_rules_pb2.PurposeAttribution(
+            purpose=drc_rules_pb2.electrical_performance,
+            source=drc_rules_pb2.stated,
+        )
+    ],
+    limit=_HELD.RESISTOR_SPREAD,
+)
+# A descriptor whose models draw the mismatch of one resistor's cell,
+# `drawn_res`, and not of `estimated_res`, whose is Ledare's estimate, or
+# of `fixed_res`, which no test of the reports deals.
+_DESCRIPTOR = pdk_pb2.Pdk(
+    simulation=pdk_pb2.Simulation(
+        mismatch_cells=[pdk_pb2.MismatchCell(cell="drawn_res", parameters=["rsh"])]
+    )
+)
+
+
+def _circuit(
+    *resistors: tuple[str, str], ports: tuple[str, ...] = ("vdd", "vss")
+) -> circuit_pb2.Package:
+    """A toy block's circuit: its ports, the first a supply's and the
+    second a ground's, beside a signal, `out`; and a child, which it
+    places, of a resistor of each class and cell of `resistors`."""
+    port = circuit_pb2.Port
+    roles = [port.SUPPLY, port.GROUND]
+    child = circuit_pb2.Module(
+        name="child_0123",
+        netlist=circuit_pb2.Netlist(
+            devices=[
+                circuit_pb2.Device(
+                    name=f"R{index}",
+                    pdk_resistor=circuit_pb2.PdkResistor(
+                        a="a", b="b", device_class=device_class, cell=cell
+                    ),
+                )
+                for index, (device_class, cell) in enumerate(resistors)
+            ]
+        ),
+    )
+    top = circuit_pb2.Module(
+        name="toy_0123",
+        ports=[port(name="out", role=port.SIGNAL)]
+        + [port(name=name, role=role) for name, role in zip(ports, roles)],
+        netlist=circuit_pb2.Netlist(
+            instances=[circuit_pb2.Instance(name="X1", module="child_0123")]
+        ),
+    )
+    return circuit_pb2.Package(modules=[child, top], top="toy_0123")
+
+
+def _measured(
+    test: str, label: str, value: float, at_most: float, sampled: bool = False
+) -> measurement_pb2.Measurement:
+    """A measurement of `label` of `test` against `at_most`, a statistic of
+    Monte Carlo samples where `sampled`, its bound `value`."""
+    return measurement_pb2.Measurement(
+        test=test,
+        label=label,
+        value=value,
+        passed=value <= at_most,
+        relative_margin=(at_most - value) / at_most,
+        limit=measurement_pb2.Limit(at_most=at_most),
+        sampled=measurement_pb2.Sampled(
+            estimate=0.8 * value, samples=64, confidence=0.95
+        )
+        if sampled
+        else None,
+    )
+
+
+def _held_reports(
+    spread: float = 0.01,
+    drop: float | None = 0.05,
+    tests: tuple[str, ...] = ("test_spread",),
+    declined: bool = False,
+    label: str = "resistor_spread",
+) -> tuple[list[spec_report_pb2.SpecReport], list[spec_report_pb2.SpecReport]]:
+    """A toy block's spec's reports before and after layout: a statistic of
+    Monte Carlo samples, `spread`, at most 0.02, labelled `label`, which
+    `expect` takes on a spread's bound alone, whose samples vary `estimated_res`'s units by Ledare's estimate
+    in `tests`, or leave them at nominal (`declined`); and, after layout, a
+    drop, `drop_budget`, at most 0.1 V, where `drop` gives one."""
+    reports = []
+    for netlist in (
+        spec_report_pb2.SpecReport.SCHEMATIC,
+        spec_report_pb2.SpecReport.EXTRACTED,
+    ):
+        measured = [_measured("test_spread", label, spread, 0.02, True)]
+        if drop is not None and netlist == spec_report_pb2.SpecReport.EXTRACTED:
+            measured.append(_measured("test_drop", "drop_budget", drop, 0.1))
+        report = spec_report_pb2.SpecReport(
+            block=_BLOCK, pdk="toy", module="toy_0123", netlist=netlist
+        )
+        report.measurements.extend(measured)
+        report.chosen.add(
+            estimate="estimated_resistor_mismatch",
+            phrase="resistor mismatch",
+            firmness="Ledare's estimate",
+            estimated="Ledare's estimated",
+            device_class="estimated",
+            cell="estimated_res",
+            coefficient_percent_um=3.47,
+            tests=list(tests),
+            declined=declined,
+        )
+        reports.append(report)
+    return reports[:1], reports[1:]
+
+
+def _held_lines(
+    circuit: circuit_pb2.Package,
+    reports: tuple[list[spec_report_pb2.SpecReport], list[spec_report_pb2.SpecReport]],
+    listed: table.Listed = table.Listed(),
+    spec: bool = True,
+) -> dict[str, table.Line]:
+    before, after = reports
+    found = table.spec_held_lines(
+        [_TOP_METAL, _SIZE], circuit, _DESCRIPTOR, before, after, listed, spec
+    )
+    return {line.check: line for line in found}
+
+
+# What a resistor's line says where its spec states no limit that holds
+# it, of the class `estimated`.
+_NONE_STATED = (
+    "Its spec states no limit labelled `resistor_spread` on a spread of Monte "
+    "Carlo samples that vary `estimated`: it could state one of the spread "
+    "that their mismatch gives what its use requires, as a divider's of its "
+    "ratio"
+)
+
+
+class SpecHeldTest(unittest.TestCase):
+    """The guidelines that only a spec's limit holds (proposals/pdk_rules.md,
+    G28): a line each in the Guidelines part of a block that has what the
+    guideline is of, OK where its spec states a limit that holds it, by its
+    label, Unchecked where it states none, never Not OK for that."""
+
+    def test_a_spec_that_states_the_holding_limits(self) -> None:
+        found = _held_lines(_circuit(("estimated", "estimated_res")), _held_reports())
+        self.assertEqual(list(found), ["Top metal", "Resistor size"])
+        self.assertEqual(
+            found["Resistor size"],
+            table.Line(
+                "Resistor size",
+                "Its spec's limits labelled `resistor_spread`, on a spread of "
+                "Monte Carlo samples that vary its resistors, before and after "
+                "layout; A manual, 2, a guideline; for electrical performance",
+                "Held by `spread: resistor_spread`, a spread of Monte Carlo "
+                "samples that vary `estimated`",
+                table.OK,
+                "with Ledare's estimated resistor mismatch",
+                "guideline",
+            ),
+        )
+        self.assertEqual(found["Top metal"].status, table.OK)
+        self.assertEqual(found["Top metal"].result, "Held by `drop: drop_budget`")
+        self.assertEqual(found["Top metal"].basis, "guideline")
+        self.assertIn("(`drop_budget`)", found["Top metal"].by)
+
+    def test_a_class_that_the_models_vary_is_held_by_every_labelled_spread(
+        self,
+    ) -> None:
+        found = _held_lines(_circuit(("drawn", "drawn_res")), _held_reports(tests=()))
+        self.assertEqual(found["Resistor size"].status, table.OK)
+        self.assertEqual(
+            found["Resistor size"].result,
+            "Held by `spread: resistor_spread`, a spread of Monte Carlo samples "
+            "that vary `drawn`",
+        )
+        # It rests on no mismatch of Ledare's choosing.
+        self.assertEqual(found["Resistor size"].resting, "")
+
+    def test_a_spec_that_states_none_leaves_them_unchecked(self) -> None:
+        """Unchecked, not Not OK, its result saying what the spec could
+        state: no Monte Carlo test varies the resistors, and no limit bounds
+        a drop."""
+        found = _held_lines(
+            _circuit(("estimated", "estimated_res")),
+            _held_reports(drop=None, tests=()),
+        )
+        self.assertEqual(found["Resistor size"].status, table.UNCHECKED)
+        self.assertEqual(
+            found["Resistor size"].result,
+            f"{_NONE_STATED}. `spread: resistor_spread` varies none of its resistors",
+        )
+        # Nothing that it holds rests on Ledare's estimate.
+        self.assertEqual(found["Resistor size"].resting, "")
+        self.assertEqual(found["Top metal"].status, table.UNCHECKED)
+        self.assertEqual(
+            found["Top metal"].result,
+            "Its spec states no limit on a drop of `vdd` or `vss` "
+            "(`drop_budget`): a spec states one from port to port, at the "
+            "current that its use draws, as of a supply that the block passes "
+            "on, and none yet of a drop within a net's wiring, which no bench "
+            "measures",
+        )
+
+    def test_only_a_labelled_spread_holds_the_resistors(self) -> None:
+        """A statistic of samples that vary the resistors holds nothing of
+        their accuracy unless the spec labels it so, as one that their
+        mismatch moves may bound what it doesn't, an offset that a
+        resistor without DC current leaves alone: a spread of another
+        quantity and a mean, each unlabelled, Unchecked. `expect` refuses
+        the label on a mean (spec_test.py), so the table trusts it."""
+        circuit = _circuit(("estimated", "estimated_res"))
+        for label in ("offset_3sigma", "offset_mean"):
+            with self.subTest(label=label):
+                found = _held_lines(circuit, _held_reports(label=label))
+                line = found["Resistor size"]
+                self.assertEqual(line.status, table.UNCHECKED)
+                self.assertEqual(line.result, _NONE_STATED)
+
+    def test_what_leaves_them_unchecked_is_the_blocks(self) -> None:
+        """A block without a spec, one whose target leaves its Monte Carlo
+        tests out, and one that declines Ledare's estimate of its resistors'
+        mismatch: each Unchecked, with why."""
+        circuit = _circuit(("estimated", "estimated_res"))
+        found = _held_lines(circuit, ([], []), spec=False)
+        for line in found.values():
+            self.assertEqual(line.status, table.UNCHECKED)
+            self.assertEqual(
+                line.result,
+                "None: it has no spec, which would state the limit that holds it",
+            )
+        found = _held_lines(
+            circuit,
+            _held_reports(),
+            table.Listed(unsimulated=("monte_carlo|slow",)),
+        )
+        self.assertEqual(found["Resistor size"].status, table.UNCHECKED)
+        self.assertEqual(
+            found["Resistor size"].result,
+            "Its tests of Monte Carlo samples aren't simulated, as its BUILD.bazel "
+            "lists: slow",
+        )
+        found = _held_lines(
+            circuit,
+            _held_reports(declined=True),
+            table.Listed(estimates={"estimated_resistor_mismatch": "why"}),
+        )
+        self.assertEqual(found["Resistor size"].status, table.UNCHECKED)
+        self.assertEqual(
+            found["Resistor size"].result,
+            "`spread: resistor_spread` varies none of its resistors. Its Monte "
+            "Carlo tests leave `estimated` at nominal, as its BUILD.bazel "
+            "declines Ledare's estimate: why",
+        )
+        self.assertEqual(
+            found["Resistor size"].resting,
+            "without Ledare's estimated resistor mismatch",
+        )
+
+    def test_a_resistor_that_no_monte_carlo_test_varies(self) -> None:
+        """Unchecked, as the spec could state a limit of samples that vary
+        it: a class that the models don't vary and that `chosen` doesn't
+        name, as a spec without Monte Carlo tests deals no estimate."""
+        found = _held_lines(_circuit(("fixed", "fixed_res")), _held_reports())
+        self.assertEqual(found["Resistor size"].status, table.UNCHECKED)
+        self.assertIn("vary `fixed`: it could state", found["Resistor size"].result)
+
+    def test_a_holding_limit_that_falls_short(self) -> None:
+        """Not OK, as its test is, naming it, and what the block accepts of
+        it after layout."""
+        found = _held_lines(
+            _circuit(("estimated", "estimated_res")),
+            _held_reports(spread=0.03, drop=0.2),
+            table.Listed(("postlayout|drop: drop_budget||a long feed",)),
+        )
+        self.assertEqual(found["Resistor size"].status, table.NOT_OK)
+        self.assertEqual(
+            found["Resistor size"].result,
+            "`spread: resistor_spread` falls short before layout. "
+            "`spread: resistor_spread` falls short after layout",
+        )
+        self.assertEqual(found["Top metal"].status, table.NOT_OK)
+        self.assertEqual(
+            found["Top metal"].result,
+            "`drop: drop_budget` falls short after layout, which its BUILD.bazel "
+            "accepts: a long feed",
+        )
+
+    def test_a_limit_must_hold_at_every_stage_and_condition(self) -> None:
+        """A spread that passes before layout and whose test errs after it,
+        before it records a measurement, as the guard against samples that
+        don't spread does, and a drop that passes at one condition while its
+        test errs at another: each Not OK, with its test's error. A stage
+        that doesn't evaluate a holding limit, with no error of its test,
+        leaves the line Unchecked, saying so."""
+        circuit = _circuit(("estimated", "estimated_res"))
+        before, after = _held_reports()
+        (extracted,) = after
+        spread = [m for m in extracted.measurements if m.test == "test_spread"]
+        for measurement in spread:
+            extracted.measurements.remove(measurement)
+        extracted.errors.add(
+            test="test_spread",
+            condition=measurement_pb2.Condition(
+                corner="tt", temperature_c=27, supply=1.8
+            ),
+            message="the samples don't spread",
+        )
+        extracted.errors.add(
+            test="test_drop",
+            condition=measurement_pb2.Condition(
+                corner="ss", temperature_c=125, supply=1.62
+            ),
+            message="no operating point",
+        )
+        found = _held_lines(circuit, (before, after))
+        self.assertEqual(found["Resistor size"].status, table.NOT_OK)
+        self.assertEqual(
+            found["Resistor size"].result,
+            "`spread` [tt, 27 °C, vdd 1.8 V] errs after layout: the samples don't spread",
+        )
+        self.assertEqual(found["Top metal"].status, table.NOT_OK)
+        self.assertEqual(
+            found["Top metal"].result,
+            "`drop` [ss, 125 °C, vdd 1.62 V] errs after layout: no operating point",
+        )
+        del extracted.errors[:]
+        found = _held_lines(circuit, (before, after))
+        self.assertEqual(found["Resistor size"].status, table.UNCHECKED)
+        self.assertEqual(
+            found["Resistor size"].result,
+            "Held by `spread: resistor_spread`, a spread of Monte Carlo samples "
+            "that vary `estimated`. `spread: resistor_spread` isn't evaluated "
+            "after layout",
+        )
+        drops = [m for m in extracted.measurements if m.test == "test_drop"]
+        for measurement in drops:
+            extracted.measurements.remove(measurement)
+        before[0].measurements.append(_measured("test_drop", "drop_budget", 0.05, 0.1))
+        found = _held_lines(circuit, (before, after))
+        self.assertEqual(found["Top metal"].status, table.UNCHECKED)
+        self.assertEqual(
+            found["Top metal"].result,
+            "`drop: drop_budget` isn't evaluated after layout",
+        )
+
+    def test_a_block_without_what_they_are_of_has_no_lines(self) -> None:
+        """No resistor, no resistor's line; no port of supply or ground, no
+        top metal's."""
+        self.assertEqual(list(_held_lines(_circuit(), _held_reports())), ["Top metal"])
+        self.assertEqual(
+            list(
+                _held_lines(_circuit(("drawn", "drawn_res"), ports=()), _held_reports())
+            ),
+            ["Resistor size"],
+        )
+
+    def test_the_guidelines_heading_counts_them(self) -> None:
+        """In the Guidelines part of the table's lines, after the other
+        guidelines, and counted in its heading by their ratings."""
+        answers = signoff_pb2.Signoff()
+        answers.CopyFrom(signoff_lib.load(pdk_lib.load("sky130A")))
+        answers.spec_held_guidelines.extend([_TOP_METAL, _SIZE])
+        reports = _reports()
+        # A class whose cell sky130A's models vary.
+        reports.circuit = _circuit(("poly_high", "sky130_fd_pr__res_high_po_0p35"))
+        reports.spec, reports.postlayout = _held_reports(drop=None)
+        found = table.lines(
+            _BLOCK,
+            "sky130A",
+            answers,
+            reports,
+            table.Listed(unfinishing=_UNFINISHING),
+            layout=True,
+            spec=True,
+        )
+        guidelines = [line for line in found if line.basis == "guideline"]
+        self.assertEqual(
+            [(line.check, line.status) for line in guidelines[-2:]],
+            [("Top metal", table.UNCHECKED), ("Resistor size", table.OK)],
+        )
+        ok = sum(line.status == table.OK for line in guidelines)
+        self.assertEqual(
+            table.heading("sky130A", guidelines, "guidelines"),
+            f"## sky130A guidelines: {ok} OK, 1 Unchecked",
+        )
+        reports.circuit = None
+        with self.assertRaisesRegex(ValueError, "no report of circuit"):
+            table.lines(
+                _BLOCK,
+                "sky130A",
+                answers,
+                reports,
+                table.Listed(unfinishing=_UNFINISHING),
+                layout=True,
+                spec=True,
+            )
 
 
 if __name__ == "__main__":

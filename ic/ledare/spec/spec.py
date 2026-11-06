@@ -950,13 +950,17 @@ class Estimate:
         expect(abs(mean(offsets)), "offset_mean", "V").at_most(limit)
 
     It scales by a number, shifts by one and takes its absolute value as
-    the statistic does, its bounds with it."""
+    the statistic does, its bounds with it. `spread` says whether it is a
+    spread of the samples, a standard deviation (`sigma`), scaled or its
+    absolute value, which a shift, as a mean's is, makes it no longer:
+    only a spread may be labelled `resistor_spread` (`expect`)."""
 
     estimate: float
     lower: float
     upper: float
     samples: int
     confidence: float = CONFIDENCE
+    spread: bool = False
 
     def _mapped(self, low: float, high: float, estimate: float) -> Estimate:
         return replace(
@@ -978,9 +982,10 @@ class Estimate:
         return self * -1
 
     def __add__(self, offset: float) -> Estimate:
-        return self._mapped(
+        shifted = self._mapped(
             self.lower + offset, self.upper + offset, self.estimate + offset
         )
+        return replace(shifted, spread=False)
 
     def __radd__(self, offset: float) -> Estimate:
         return self + offset
@@ -1062,6 +1067,7 @@ def sigma(values: npt.ArrayLike) -> Estimate:
         lower=s * math.sqrt((n - 1) / high),
         upper=s * math.sqrt((n - 1) / low),
         samples=n,
+        spread=True,
     )
 
 
@@ -1135,10 +1141,29 @@ def _check_spread(estimate: Estimate, limit: measurement_pb2.Limit, label: str) 
     )
 
 
+# The label by which a spec says that a limit bounds the spread that its
+# block's resistors' mismatch gives what its use requires, which the
+# sign-off table reads as holding a PDK's guideline on resistors' size
+# (decisions/specs.md, "A block's costs are found by their labels"): only
+# a spread's bound may have it.
+RESISTOR_SPREAD = "resistor_spread"
+
+
 class Expectation:
     """A measured value, waiting for its limit."""
 
     def __init__(self, value: float | Estimate, label: str, unit: str) -> None:
+        if label == RESISTOR_SPREAD and not (
+            isinstance(value, Estimate) and value.spread
+        ):
+            raise ValueError(
+                f"{label}: only a spread of Monte Carlo samples, a standard "
+                "deviation's bound (`sigma`, scaled or its absolute value), "
+                "may be labelled so, not a mean, a shifted statistic or a "
+                "plain value, as the label says that the limit bounds the "
+                "spread that the resistors' mismatch gives (decisions/specs.md, "
+                '"A block\'s costs are found by their labels")'
+            )
         self._value = value if isinstance(value, Estimate) else float(value)
         self._label = label
         self._unit = unit
@@ -1208,7 +1233,8 @@ def expect(value: float | Estimate, label: str, unit: str = "") -> Expectation:
     A statistic of Monte Carlo samples (`sigma`, `mean`) is checked by its
     confidence bound towards the limit, which the report records as the
     value, with the estimate (`Measurement.sampled`); one whose samples
-    don't spread raises, as they measure no mismatch.
+    don't spread raises, as they measure no mismatch. A value labelled
+    `resistor_spread` that isn't a spread's (`Estimate.spread`) raises.
     """
     return Expectation(value, label, unit)
 

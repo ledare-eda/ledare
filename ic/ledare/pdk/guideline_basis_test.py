@@ -151,6 +151,28 @@ class GuidelineBasisTest(unittest.TestCase):
                                     answers.contact_coverage.purposes,
                                 )
 
+    def test_spec_held_guidelines_are_the_ledgers(self) -> None:
+        """Each guideline that only a spec's limit holds is a guideline of
+        the PDK's ledger, by its key, with the ledger's purposes, which its
+        line names, and a limit that holds it."""
+        for pdk in ("gf180mcuD", "sky130A"):
+            answers, _ = _answers(pdk)
+            ledger = text_format.Parse(
+                _read(f"ic/drc/{pdk}/rules.txtpb"), drc.RuleLedger()
+            )
+            entries = {rule.key: rule for rule in ledger.rules}
+            for guideline in answers.spec_held_guidelines:
+                with self.subTest(pdk=pdk, guideline=guideline.title):
+                    entry = entries[guideline.ledger_key]
+                    self.assertEqual(entry.kind, drc.guideline)
+                    self.assertEqual(
+                        list(guideline.purposes), list(entry.purpose_attributions)
+                    )
+                    self.assertTrue(guideline.title and guideline.source)
+                    self.assertNotEqual(
+                        guideline.limit, signoff_pb2.SpecHeldGuideline.LIMIT_UNSPECIFIED
+                    )
+
     def test_judged_guidelines_are_the_ledgers(self) -> None:
         """Each ID of `package_guidelines` is one that the DRC package's
         guideline deck reports, and the matched cuts' name a guideline for
