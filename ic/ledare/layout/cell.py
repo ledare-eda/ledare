@@ -57,6 +57,17 @@ class SingleCutsStatement:
 
 
 @dataclass(frozen=True)
+class NoMatchedEnclosuresStatement:
+    """A statement that matched devices' cuts keep their layers' own least
+    enclosures, as a cell records it (`Layout.no_matched_enclosures`, cell.proto's
+    `NoMatchedEnclosures`): the devices, every matched device of the cell's
+    module where it names none, and the reason."""
+
+    devices: tuple[str, ...]
+    why: str
+
+
+@dataclass(frozen=True)
 class GuardRingStatement:
     """A guard ring that a block states around its rows, as a cell records
     it (cell.proto's `GuardRing`): its name, its taps' net, whether they
@@ -236,6 +247,7 @@ class Cell:
         # they name (see cell.proto).
         self.single_cuts: list[SingleCutsStatement] = []
         self.least_widths: list[RelaxationStatement] = []
+        self.no_matched_enclosures: list[NoMatchedEnclosuresStatement] = []
         self.no_end_pads: list[RelaxationStatement] = []
         self.g13_lines: list[G13Line] = []
         self.g13_outcomes: list[G13Outcome] = []
@@ -381,6 +393,10 @@ class Cell:
         geometry.dummies.extend(self.dummies)
         for stated in self.single_cuts:
             geometry.single_cuts.add(nets=stated.nets, why=stated.why, at=stated.at)
+        for declined in self.no_matched_enclosures:
+            geometry.no_matched_enclosures.add(
+                devices=declined.devices, why=declined.why
+            )
         for stated in self.least_widths:
             geometry.least_widths.add(
                 nets=stated.nets, layers=stated.layers, why=stated.why
@@ -620,6 +636,10 @@ def from_library(library: cell_pb2.Library) -> Cell:
             cell.single_cuts = [
                 SingleCutsStatement(tuple(stated.nets), stated.why, tuple(stated.at))
                 for stated in proto.geometry.single_cuts
+            ]
+            cell.no_matched_enclosures = [
+                NoMatchedEnclosuresStatement(tuple(s.devices), s.why)
+                for s in proto.geometry.no_matched_enclosures
             ]
             cell.least_widths = [
                 RelaxationStatement(tuple(s.nets), tuple(s.layers), s.why)

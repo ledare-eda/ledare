@@ -69,6 +69,29 @@ message SignoffReport {
   repeated EndPadFinding end_pads = 12;
   repeated StatedLeastWidth stated_least_widths = 13;
   repeated StatedNoEndPad stated_no_end_pads = 14;
+  // The matched cuts' stated answers: each statement of the block's cells
+  // that their matched devices' cuts keep their layers' own least
+  // enclosures (`no_matched_enclosures`), with the cuts that it waives,
+  // which the check takes as the block's answer rather than as findings,
+  // and the sign-off table names with the reason.
+  repeated StatedMatchedCuts stated_matched_cuts = 15;
+}
+
+message StatedMatchedCuts {
+  // The path of the instances that place the cell whose statement it is,
+  // as items name a placed block's devices ("X1", "X1/X3"); "" for the
+  // block's own.
+  string path = 1;
+  // Its devices, as items name them ("M1", "X1:M1"): those that it names,
+  // or every matched transistor and resistor of its cell's module.
+  repeated string devices = 2;
+  // How many cuts that fall short of the PDK's figure it waives, each cut
+  // once: those that every matched device whose metal they serve declines,
+  // and that one of its devices serves, so that a cut that two statements
+  // waive together counts in both.
+  int32 cuts = 3;
+  // The statement's reason.
+  string why = 4;
 }
 
 message StatedLeastWidth {

@@ -14,7 +14,7 @@ fails on one that names none. Sorting the unchecked rows raised them from
 
 | PDK | Waiting entries here | Named steps: entries |
 |---|---:|---|
-| sky130A | 13 | G4 1; G22 1; G27 9 |
+| sky130A | 13 | G4 1; G27 9 |
 | gf180mcuD | 38 | G4 5; G7 2; G9 4; G10 2; G13 13; G21 3; G29 3 |
 
 Three sky130A and eleven gf180mcuD outcomes still say "Not yet" without
@@ -138,11 +138,11 @@ Ledare's lists, found:
 - **SKY130's criteria page, "Criteria & Assumptions"
   (assumptions.rst)**, which no list of Ledare's read: "Minimum mcon
   overlap onto LI for reproducible contact resistance", 0.12 µm
-  (TCONOVLP), SKY130's counterpart of CO.6iii, which every sky130A
-  layout draws at 0 and which contradicts the premise of sky130A's
-  `matched_cuts` answer ([SKY130](#sky130)); a poly resistor's width and
-  spacing "to reduce CD variation", 0.33 and 0.48 µm, where sky130A's
-  resistors draw strips 0.21 µm apart; and a MIM's aspect ratio, 20.
+  (TCONOVLP), SKY130's counterpart of CO.6iii, which sky130A layouts drew
+  at 0 until G22, against the premise of the `matched_cuts` answer then
+  ([SKY130](#sky130)); a poly resistor's width and spacing "to reduce CD
+  variation", 0.33 and 0.48 µm, where sky130A's resistors draw strips
+  0.21 µm apart; and a MIM's aspect ratio, 20.
 - **SKY130's parasitic extraction page**: "Routing and placement of
   devices over or under Precision resistors (xhrpoly_X_X) should be
   avoided" (rcx.rst), of every res_high_po, which no list of Ledare's
@@ -1191,7 +1191,7 @@ The NC rules that don't apply:
 | res_high_po, preferred use | "(preferred use ≤ 100 µA/µm)" | All | Has: width and strips | Has: `preferred_resistor_currents`, DC | Has: as above |
 | res_high_po, fixed widths | "The fixed-width resistors may only be used in the above configurations" | All | Has: `poly_high` is res_high_po_0p35 at its fixed 0.35 µm (`fixed_width_nm`) | Has: LVS: Magic extracts a strip as res_high_po_0p35 only between 0.34 and 0.36 µm wide (sky130A.tech), and another width as another device | Has: its model |
 | rcx.rst | "Routing and placement of devices over or under Precision resistors (xhrpoly_X_X) should be avoided": the periphery rules' rpm.1b to rpm.1f name res_high_po's five widths so | All: every res_high_po, sky130A's only resistor class, matched or not | G4: placement and routing that keep other nets' conductors off every res_high_po body | G4: no other net's conductor over or under a res_high_po body | Not yet: neither extraction models it. The same page says that the coupling "is not included in layout RCX", and Magic's tech file removes resistor types "from all parasitic capacitance calculations" (sky130A.tech, lines 5259 to 5262; its overlap rules use `allpolynonres`, which excludes xhrpoly), and suggests a model, hedged: "Technically, the capacitance probably should be split between the two terminals. Unsure of the correct model." (lines 5261 and 5262). That is a reader that Ledare lacks, a proposal of its own, as estimates.md's decision 10 decides of them. G4's check holds the guideline meanwhile |
-| TCONOVLP | "Minimum mcon overlap onto LI for reproducible contact resistance", 0.12 µm (the criteria page, Table 4, assumptions/04-physical.csv, line 45) | Has: groups, matched devices' mcons, as decision 15 reads GF180MCU's CO.6iii ([Decisions](#decisions), 10). Others: No, as CO.6iii's other nets | G22: the rows draw li over mcon at ct.4's 0 (sky130A.txtpb), as sky130A's `matched_cuts` answer gives them no figure | G22: `matched_cuts` on sky130A, answered unchecked for a reason that this criterion contradicts (below) | Not yet: as CO.6iii |
+| TCONOVLP | "Minimum mcon overlap onto LI for reproducible contact resistance", 0.12 µm (the criteria page, Table 4, assumptions/04-physical.csv, line 45) | Has: groups, matched devices' mcons, as decision 15 reads GF180MCU's CO.6iii ([Decisions](#decisions), 10). Others: No, as CO.6iii's other nets | Has: the rows and the resistors draw li 0.12 µm past a matched device's mcons (`Tech.matched_enclosure`; G22). Others: as the intent | Has: `matched_cuts`, on those mcons, sky130A's answer its figure, a guideline, which a block declines with its reason (`no_matched_enclosures`; G22). Others: as the intent. No deck of the package codes it | Not yet: as CO.6iii |
 | POLYRCD, POLYRSPC | "Poly resistor width and spacing to reduce CD variation (um)", 0.33 and 0.48 µm (04-physical.csv, lines 60 and 61), read as of res_high_po (below) | All: every res_high_po | Has in part: the width, as res_high_po's widths are rpm.1b to rpm.1f's, 0.35 µm and up. Spacing: G23, as the resistors draw strips at poly.2's 0.21 µm (sky130A.txtpb) | Has in part: the width, by Magic's DRC, which holds every res_high_po strip to 0.35 µm at least ("P+ poly.1a", sky130A.tech), and by LVS, as res_high_po's fixed widths; neither deck codes rpm.1b to rpm.1f by name. Spacing: G23 | No: lithography, a strip's CD by its neighbours, as the legend's |
 | MiM_AR | "MiM Capacitor aspect ration", 20 (07-other.csv, line 35), the figure that capm.6, "Maximum Aspect Ratio (Length/Width)", leaves N/A | All | Has: a capacitor's width and length are a block's parameters | G25: a MIM's length over its width, and its width over its length, at most 20 | No: yield, as the legend's; the page gives no other cause |
 | known_issues | "Latchup and soft design rules", among the files for Mentor Calibre that the first publication lacks, of which "manually created files which provide similar functionality are available from SkyWater directly under NDA" (known_issues.rst, lines 48 to 57): SkyWater publishes no latch-up rules | All | Has: tap rows, as for the tap distance | Has: `well_bias` and `tap_contacts` against Ledare's estimates, GF180MCU's LU.9, LU.10 and LU.7 (estimates.md's step 3, !337) | No: latch-up, as the legend's |
@@ -1230,15 +1230,15 @@ Two readings that the rows rest on:
   generic N+ poly resistor alone (res_generic_po), which the descriptor
   doesn't have, would leave strips 0.21 µm apart with nothing to catch
   them.
-- **sky130A's `matched_cuts` answer is wrong in its premise.** It is
-  unchecked because "SkyWater's periphery rules recommend no enclosure
-  of a contact or a via beyond the rules that DRC checks"
-  (sky130A.txtpb). That is true of the periphery rules, but the criteria
-  page asks 0.12 µm of li over mcon "for reproducible contact
-  resistance" (TCONOVLP), SkyWater's counterpart of CO.6iii, and every
-  sky130A layout draws 0. Step 1 changes no answer, so it leaves the
-  reason as it is, and its row says so; G22 corrects the reason with the
-  answer, as [Decisions](#decisions), 10 decided.
+- **sky130A's `matched_cuts` answer was wrong in its premise.** It was
+  unchecked because "SkyWater's periphery rules recommend no enclosure of
+  a contact or a via beyond the rules that DRC checks" (sky130A.txtpb).
+  That is true of the periphery rules, but the criteria page asks 0.12 µm
+  of li over mcon "for reproducible contact resistance" (TCONOVLP),
+  SkyWater's counterpart of CO.6iii, and every sky130A layout drew 0.
+  Step 1 changed no answer; G22 changed the reason with the answer, as
+  [Decisions](#decisions), 10 decided: TCONOVLP's figure, a guideline that
+  the rows draw and a block declines (`no_matched_enclosures`).
 
 Read without rows, with why: the criteria page beyond the rows above,
 whose tables are process data (thicknesses, implant angles, junction
@@ -1277,8 +1277,8 @@ expand them), a part that is "Has" for some of what the rule holds and
 | Part | All | Has | Not possible | Not yet |
 |---|---|---|---|---|
 | Intent | 65 | 39 | 0 | 1 |
-| Technique | | 99 | 1 | 5 |
-| Check | | 97 | 1 | 7 |
+| Technique | | 100 | 1 | 4 |
+| Check | | 98 | 1 | 6 |
 | Outcome | | 48 | 46 | 11 |
 
 Of the intents, 65 are All: no block states anything, and 39 rest on a
@@ -1338,7 +1338,7 @@ its report and sign-off line call the figure Ledare's
 | G19 | As [Decisions](#decisions), 8 decided of hot carriers: a check of a block's MOSFETs wired as capacitors, each with its drain and source on one net and its gate on another, their gate area together, the block's and its placed blocks', against Ledare's rough estimate on both PDKs, 10000 µm², from a gate oxide's defect density of 0.1 a cm² (Bearda's thesis, 2001) at a yield loss of 1e-5, Ledare's (`mos_capacitor_area`). The total, as devices in parallel cost the same yield; neither PDK bounds it: GF180MCU's MOS capacitors have a least size alone, DF.1c's 1 µm, its maximum COMP width (DF.2b) exempts capacitors that MOS_CAP_MK marks, which Ledare doesn't draw, and bounds a width alone, MIMTM.8b's single MIM and the MOSFETs' model bins (G27) bound one device, the antenna rules bound ratios that a larger gate eases, and 14.1.4.2 names TDDB lifetime without data that would scale it with area | Check built | 5.3 item 5 |
 | G20 | gf180mcuD's contact coverage, an estimate of Ledare's in estimates.md's form, on the loading of a check's estimates that its step 3 built (!337): the widest stretch of a source or drain along its gate that no contact reaches, at a figure from CO.2a's contact space, DMF.4's own form, measured first against the rows ([Decisions](#decisions), 7). Built at 0.305 µm, what a centred column at CO.2a's space leaves past its end, CO.4's 0.07 µm and half of CO.1's and CO.2a's 0.47 µm: every source and drain of the 29 gf180mcuD layouts within 0.29 µm. DFM.10 in part: comparing where matched devices' contacts stand is G9's | Check built | DMF.4; DFM.10 |
 | G21 | As [Decisions](#decisions), 8 decided: rough figures of Ledare's for 14.1.4.1's guidelines on hot carriers, held by the voltage check from its pool: a device at the least channel length that the activities give both a drain current and a \|V_DS\| above a fraction of its class's maximum (a); the same of the devices that a block states (b); and an NMOS at the least length whose drain current reverses (e). a and e built (!419) as a check of their own, `hot_carriers`, a guideline on both PDKs, reading the pool's DC states and, over the activities, each channel's static drain current from a pool of its own, at Ledare's rough estimates: a current through the channel of 100 nA a square or more, the constant-current threshold's (Ortiz-Conde et al., 2002), at a \|V_DS\| above half of the class's most, a rule of thumb, e's each way, as a node kicked past a rail reverses a current at 0.03 of the most or less; sky130A has no row, as SkyWater states no such guideline, and holds GF180MCU's by Ledare's estimates (decisions/verification.md, "A MOSFET at its class's least channel length that ..."). b, the block's statement, is open | Check built (a, e); intent, check (b) | 14.1.4.1 a, b and e |
-| G22 | sky130A's li over matched devices' mcons at TCONOVLP's 0.12 µm: `matched_cuts` on sky130A, its answer and its reason changed together ([Decisions](#decisions), 10), drawn by the rows as gf180mcuD's matched contacts are, its area measured first, as !317's was | Technique, check | TCONOVLP |
+| G22 | sky130A's li over matched devices' mcons at TCONOVLP's 0.12 µm: `matched_cuts` on sky130A, its answer and its reason changed together ([Decisions](#decisions), 10), drawn by the rows as gf180mcuD's matched contacts are, its area measured first, as !317's was. Built (!432): sky130A answers `matched_cuts` by TCONOVLP's figure, li over an mcon by 0.12 µm on every side, a guideline, as the user decided on 2026-11-06, though the DRC package's ledger reads its kind as a rule's; the rows and the resistors draw a matched device's li by it, a matched region between gates as long as its 0.41 µm strap and li's space need, an end region's contact as far from its gate, and an unmatched group's regions as before, the strap reaching over the edges of gates longer than 0.17 µm, its own net; the sign-off file names no deck's guideline for it, as none codes it; and a block declines it with a statement and its reason, `no_matched_enclosures`, which its parameters give for a variant on a PDK, its matched devices' cuts then drawn at li's own enclosure and the check's line Not OK, accepting them (decisions/verification.md, rows.md, pdks_and_tools.md). Measured first: all 7,891 matched mcons of 22 sky130A layouts stood flush with their li on a side, ct.4's 0, the voltage divider's 10 nm inside. Held so, none falls short; the resistor preamplifier 13.1 % larger, its quad's least-length regions, after a picture edit that lets the replica row widen between its tail columns, every other layout that draws it within +2.6 %, some smaller. The double tail and its authored construction decline it, as with it their decisions took 521 and 522 ps against 500 ps and 1.366 and 1.372 pJ against 1.33 pJ after layout, and the StrongARM's four tracks, whose threshold scan then found no threshold; their geometry is main's. Keeping the li off the gates measured up to 18.0 %, the StrongARM's, over its ceiling | Technique, check built | TCONOVLP |
 | G23 | res_high_po's strips at POLYRSPC's 0.48 µm, a drawing change of every sky130A resistor, measured first, and a check of it | Technique, check | POLYRCD, POLYRSPC |
 | G24 | Table C3's floating_met2, AR_met2_A and AR_met2_B over a cell's nets, and m2.3c's 0.145 µm between what they select | Check | m2.3c |
 | G25 | A check of a MIM's aspect ratio, at most 20 | Check | MiM_AR |
@@ -1857,6 +1857,12 @@ weighed.
     *Alternative:* correct the reason in step 1, to "unchecked:
     SkyWater's criteria page asks 0.12 µm of li over mcon (TCONOVLP),
     which the rows don't draw".
+
+    *Built by G22:* the answer and its reason changed together, as
+    decided: sky130A.txtpb gives TCONOVLP's figure, li over an mcon by
+    0.12 µm, its source in place of the reason, a guideline, which the
+    rows draw and a block declines with its reason
+    ([Later steps](#later-steps), G22).
 
 ## What it leaves out
 

@@ -284,7 +284,7 @@ class BankPictureTest(unittest.TestCase):
             # further apart, ground's landings on those rails mirror images
             # of each other, which the lowering holds alike.
             "gf180mcuD": (410, 730, 520, 560, 3570, 560, 520, 730, 410),
-            "sky130A": (270, 710, 655, 335, 660, 335, 655, 710, 270),
+            "sky130A": (200, 710, 170, 170, 500, 170, 170, 710, 200),
         }
         for name, gaps in derived.items():
             with self.subTest(pdk=name):
@@ -311,13 +311,16 @@ class BankPictureTest(unittest.TestCase):
         # by 0.12 um (step 8c of proposals/done/signoff.md), reach further
         # into them, where all nine were short before; on sky130A the
         # middle tap rows' two rows of contacts do, where all nine were
-        # short with one. The room,
+        # short with one, and since G22 (proposals/pdk_rules.md), whose
+        # matched straps stand their mcons and m1 inside their ends, the
+        # channels beside the middle tap rows are wide enough too, five of
+        # the nine short. The room,
         # which reflects the bank's half turns about its pairs' rows, widens
         # every short one, the array's outer channels as its inner ones,
         # mirror images.
         rooms = {
             "gf180mcuD": (370, 620, 370, 230, 650, 230, 370, 620, 370),
-            "sky130A": (510, 710, 415, 185, 500, 185, 415, 710, 510),
+            "sky130A": (200, 710, 170, 170, 500, 170, 170, 710, 200),
         }
         for pdk_name, room in rooms.items():
             with self.subTest(pdk=pdk_name):
@@ -340,7 +343,7 @@ class BankPictureTest(unittest.TestCase):
                 found = caught.exception.room
                 assert found is not None and found.gaps is not None
                 self.assertEqual(tuple(g.least for g in found.gaps), room)
-                enough = {"gf180mcuD": {3, 5}, "sky130A": {3, 5}}[pdk_name]
+                enough = {"gf180mcuD": {3, 5}, "sky130A": {2, 3, 5, 6}}[pdk_name]
                 self.assertEqual(
                     {k for k, g in enumerate(found.gaps) if g.least <= g.placed},
                     enough,

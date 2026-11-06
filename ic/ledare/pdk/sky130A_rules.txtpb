@@ -725,13 +725,11 @@ rules {
       answer: "Has: groups, matched devices\' mcons, as decision 15 reads GF180MCU\'s CO.6iii ([Decisions](#decisions), 10). Others: No, as CO.6iii\'s other nets"
     }
     technique {
-      answer: "G22: the rows draw li over mcon at ct.4\'s 0 (sky130A.txtpb), as sky130A\'s `matched_cuts` answer gives them no figure"
-      later_steps: "G22"
+      answer: "Has: the rows and the resistors draw li 0.12 µm past a matched device\'s mcons (`Tech.matched_enclosure`; G22). Others: as the intent"
     }
     check {
-      answer: "G22: `matched_cuts` on sky130A, answered unchecked for a reason that this criterion contradicts (below)"
+      answer: "Has: `matched_cuts`, on those mcons, sky130A\'s answer its figure, a guideline, which a block declines with its reason (`no_matched_enclosures`; G22). Others: as the intent. No deck of the package codes it"
       refs { check: "matched_cuts" }
-      later_steps: "G22"
     }
     outcome { answer: "Not yet: as CO.6iii" }
   }

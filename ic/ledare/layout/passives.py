@@ -215,6 +215,13 @@ def _up_to_m1(
         sides = tech.enclosure(layer, cut.name).sides
         if matched:
             sides = max(sides, tech.matched_enclosure(layer, cut.name))
+            # Wide enough to hold a cut within it by the figure: sky130A's li
+            # over a licon slot is narrower than an mcon and TCONOVLP's.
+            least = cut.size_nm + 2 * sides
+            pad = pad.grown(
+                tech.snap_up(-(-max(0, least - pad.width) // 2)),
+                tech.snap_up(-(-max(0, least - pad.height) // 2)),
+            )
         above = primitives.cuts(tech, cut.name, pad.grown(-sides), net)
         if matched and above:
             pad = pad.union(_matched_around(tech, layer, above))

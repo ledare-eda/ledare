@@ -265,16 +265,22 @@ port with `Layout.connect` (`resistor_preamp_layout_test.py`).
 The rows' gaps are `auto`: the lowering derives each from the room that
 the picture needs. Its vias have two cuts each but ground's (its
 parameters state why): 4.21 µm between the loads and the top tap, for the
-crossings' eight tracks; 2.36 and 2.76 µm above the quad rows, for their
-outputs' two tracks and their sources' between them, and 0.85 and 1.0 µm below
-them, for their inputs' two; 0.14 and 1.16 µm above and below the
-replica, for its gates' track and the three tracks of its drains, its
-sources and the reference's sources; and, below the reference, 0.9, 0.86,
-0.9, 0.9 and 0.66 µm, for one track or one access. Its framework test pins
+crossings' eight tracks; 2.36 µm above each quad row, for their
+outputs' two tracks and their sources' between them, and 1.125 and
+0.93 µm below them, for their inputs' two; 0.095 and 1.0 µm above and
+below the replica, for its gates' track and the three tracks of its
+drains, its sources and the reference's sources; and, below the
+reference, 0.2, 0.66, 0.56, 0.56 and 0.66 µm, for one track or one
+access, since G22 widened its matched rows. Its framework test pins
 the current gaps (`:resistor_preamp_picture_test` in ic/framework_tests).
 
-The cell is 16.22 × 52.235 µm (847.25 µm²), with SKY130's resistor strips
-0.48 µm apart (poly.9, licon.2c and npc.5). Before that spacing change it
+The cell is 18.73 × 51.175 µm (958.51 µm²), with li 0.12 µm past its
+matched devices' mcons (TCONOVLP; proposals/pdk_rules.md, G22), which
+lengthens the regions between its quad's gates, 0.15 µm long, from 0.28
+to 0.43 µm; the tail's columns stand within the replica's row, which
+grew past them. Before, it was 16.22 × 52.235 µm (847.25 µm²), with
+SKY130's resistor strips 0.48 µm apart (poly.9, licon.2c and npc.5).
+Before that spacing change it
 was 16.22 × 53.18 µm (862.58 µm²). The lowering turns the obstructing
 supply straps' vias upright before widening the rows: a horizontal pair
 conflicts with a fixed pin window, which the solve with free row gaps

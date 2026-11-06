@@ -339,11 +339,14 @@ member is one unit; and of the dummies, at the row's ends. Its units
 fall short of the non-minimum size, a guideline, twice their class's
 least width: 1 µm, poly_high's least, on gf180mcuD, and 0.35 µm on
 sky130A, the one width of SKY130's five of res_high_po that the
-descriptor offers. The block's picture on sky130A falls short of the
-same metal, as out's via on R1's upper head stands over R1's strip on m2
-and m3, 1.66 % of its area, which the lowering does nothing to keep off
-a matched strip (proposals/framework_feedback.md, "The lowering keeps no
-via's pads off a matched strip"). `BUILD.bazel` lists each, with why.
+descriptor offers. `BUILD.bazel` lists each, with why. The block's
+picture on sky130A fell short of the same metal, as out's via on R1's
+upper head stood over R1's strip on m2 and m3, 1.66 % of its area, which
+the lowering does nothing to keep off a matched strip
+(proposals/framework_feedback.md, "The lowering keeps no via's pads off
+a matched strip"); since its matched heads' li reaches 0.12 µm past
+their mcons (TCONOVLP; proposals/pdk_rules.md, G22), it meets it, as
+the matching test measures it.
 The rules read the units, not the legs, whose ratio the spec holds.
 
 The spec measures the units' random mismatch: `test_ratio_spread` holds

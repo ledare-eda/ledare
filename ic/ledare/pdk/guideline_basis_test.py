@@ -122,6 +122,8 @@ class GuidelineBasisTest(unittest.TestCase):
                 "contact_coverage": ("licon.12", "li.2.-"),
                 "redundant_cuts": ("x.18",),
                 "diode_bias": ("docs/rules/antenna.rst:EGAR condition line 54",),
+                # Not TCONOVLP, the matched cuts', which Ledare reads as a
+                # guideline and the ledger as a rule (sky130A.txtpb).
             },
         }
         for pdk, references in citations.items():
@@ -176,7 +178,16 @@ class GuidelineBasisTest(unittest.TestCase):
     def test_judged_guidelines_are_the_ledgers(self) -> None:
         """Each ID of `package_guidelines` is one that the DRC package's
         guideline deck reports, and the matched cuts' name a guideline for
-        each cut and conductor whose enclosure the descriptor holds."""
+        each cut and conductor whose enclosure the descriptor holds, but
+        those whose rule no deck codes, sky130A's TCONOVLP of an mcon's li,
+        whose ledger entry has no output in the guideline deck."""
+        # By PDK, the cuts and conductors whose figure no deck codes, each
+        # with its ledger entry's key.
+        uncoded = {
+            "sky130A": {
+                ("mcon", "li"): "docs/rules/assumptions/04-physical.csv:CSV record 45"
+            },
+        }
         for pdk in ("gf180mcuD", "sky130A"):
             with self.subTest(pdk=pdk):
                 answers, descriptor = _answers(pdk)
@@ -197,15 +208,23 @@ class GuidelineBasisTest(unittest.TestCase):
                 ids += judged.redundant_cuts
                 self.assertTrue(ids)
                 self.assertLessEqual(set(ids), reported)
-                self.assertLessEqual(
-                    {
-                        (enclosure.cut, enclosure.layer)
-                        for enclosure in (
-                            descriptor.signoff.matched_cuts.limits.enclosures
-                        )
-                    },
-                    set(pairs),
-                )
+                held = {
+                    (enclosure.cut, enclosure.layer)
+                    for enclosure in descriptor.signoff.matched_cuts.limits.enclosures
+                }
+                left = uncoded.get(pdk, {})
+                self.assertEqual(held - set(pairs), set(left))
+                for key in left.values():
+                    (entry,) = [rule for rule in ledger.rules if rule.key == key]
+                    self.assertEqual(
+                        [
+                            output.name
+                            for deck in entry.decks
+                            if deck.deck == "guidelines"
+                            for output in deck.outputs
+                        ],
+                        [],
+                    )
 
 
 if __name__ == "__main__":

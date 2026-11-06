@@ -300,6 +300,38 @@ class LeastEnclosures:
 RELAXATIONS = (LeastWidths, NoEndPads, NoNotchFill, LeastEndCaps, LeastEnclosures)
 
 
+@dataclass(frozen=True)
+class NoMatchedEnclosures:
+    """Matched devices whose cuts the layout encloses by their layers' own
+    least enclosures, where the PDK asks for more around a matched device's
+    (`Tech.matched_enclosure`), for `why`, as a block states it with
+    `no_matched_enclosures(devices, why=...)`, declining the guideline where
+    its spec or its picture forbids what the figure costs: the rows and the
+    resistors draw those devices' cuts as any other device's, and the
+    matched cuts' check takes their shortfalls as the block's stated answer,
+    which the sign-off table names with `why` (decisions/verification.md,
+    "The matched cuts hold each matched device's contacts ..."). Empty
+    `devices`, every matched device of the block;
+    `no_matched_enclosure_devices` writes them sorted. Not one of G13's
+    minima (`LeastEnclosures` keeps G13's relaxed enclosures off a net)."""
+
+    devices: tuple[str, ...]
+    why: str
+
+    def __str__(self) -> str:
+        devices = f"{_side_text(self.devices)}, " if self.devices else ""
+        return f"no_matched_enclosures({devices}why={self.why!r})"
+
+
+def no_matched_enclosure_devices(
+    devices: str | Sequence[str], why: str
+) -> NoMatchedEnclosures:
+    """`NoMatchedEnclosures` with the devices written as a device or a
+    sequence of devices, sorted; `stated_problem` says what is wrong with
+    it."""
+    return NoMatchedEnclosures(_side(devices), why)
+
+
 def relaxation_scope(
     nets: str | Sequence[str], layers: str | Sequence[str]
 ) -> tuple[tuple[str, ...], tuple[str, ...]]:
@@ -446,6 +478,7 @@ Stated = (
     | NoNotchFill
     | LeastEndCaps
     | LeastEnclosures
+    | NoMatchedEnclosures
 )
 
 
@@ -499,6 +532,15 @@ def stated_problem(statement: Stated) -> str:
         twice = sorted({v for v in statement.at if statement.at.count(v) > 1})
         if twice:
             return f"{statement}: names {' and '.join(twice)} twice"
+        return ""
+    if isinstance(statement, NoMatchedEnclosures):
+        if not isinstance(statement.why, str) or not statement.why.strip():
+            return (
+                f"{statement}: say why the devices keep their cuts' least "
+                "enclosures (why=...), which the sign-off table names"
+            )
+        if any(not isinstance(d, str) or not d.strip() for d in statement.devices):
+            return f"{statement}: name valid devices"
         return ""
     if isinstance(statement, RELAXATIONS):
         if not isinstance(statement.why, str) or not statement.why.strip():

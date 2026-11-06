@@ -223,7 +223,11 @@ steps {
   id: "G22"
   work: "sky130A's li over matched devices' mcons at TCONOVLP's 0.12 µm: `matched_cuts` on sky130A, its answer and its reason changed together ([Decisions](#decisions), 10), drawn by the rows as gf180mcuD's matched contacts are, its area measured first, as !317's was"
   owner: "ic/ledare"
-  check_built: false
+  check_built: true
+  built_parts {
+    work: "TCONOVLP as sky130A's `matched_cuts`, a guideline, drawn by the rows and the resistors on matched devices' mcons, which a block declines with `no_matched_enclosures`"
+    mr: "!432"
+  }
 }
 steps {
   id: "G23"

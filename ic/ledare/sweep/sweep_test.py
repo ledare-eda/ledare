@@ -1179,17 +1179,17 @@ class SignoffTest(unittest.TestCase):
 
     def test_the_matched_cuts_are_counted_by_device_and_cut_layer(self) -> None:
         """The matched cuts, which the sign-off checks' code holds, counted
-        as known_violations keys them, `M1: contact`, where the PDK holds a
-        figure for them, gf180mcuD's CO.6iii: the conformance fixture's
-        matched pair, drawn with the least metal over its contacts, is two
-        of them, beside what else it falls short of; sky130A answers the
-        hazard unchecked."""
+        as known_violations keys them, `M1: contact`, by the PDK's figures,
+        gf180mcuD's CO.6iii and sky130A's TCONOVLP: the conformance
+        fixture's matched pair, drawn with the least metal over its cuts,
+        is two of them, its contacts on gf180mcuD and its mcons on sky130A,
+        beside what else it falls short of."""
 
         def count(report: report_pb2.SignoffReport) -> int:
             column = sweep._signoff(report)
             return 0 if column == "ok" else int(column)
 
-        for name in ("gf180mcuD", "sky130A"):
+        for name, cut in (("gf180mcuD", "contact"), ("sky130A", "mcon")):
             with self.subTest(pdk=name):
                 pdk = pdk_lib.load(name)
                 fixture = fixtures.matched_cuts(pdk)
@@ -1198,19 +1198,15 @@ class SignoffTest(unittest.TestCase):
                 matched = sorted(
                     f.item for f in found.findings if f.hazard == "matched_cuts"
                 )
-                if name == "gf180mcuD":
-                    self.assertIn("matched_cuts", found.checked)
-                    self.assertEqual(matched, ["M1: contact", "M2: contact"])
-                    others = report_pb2.SignoffReport()
-                    others.CopyFrom(found)
-                    del others.findings[:]
-                    others.findings.extend(
-                        f for f in found.findings if f.hazard != "matched_cuts"
-                    )
-                    self.assertEqual(count(found), count(others) + 2)
-                else:
-                    self.assertEqual(matched, [])
-                    self.assertIn("matched_cuts", [u.hazard for u in found.unchecked])
+                self.assertIn("matched_cuts", found.checked)
+                self.assertEqual(matched, [f"M1: {cut}", f"M2: {cut}"])
+                others = report_pb2.SignoffReport()
+                others.CopyFrom(found)
+                del others.findings[:]
+                others.findings.extend(
+                    f for f in found.findings if f.hazard != "matched_cuts"
+                )
+                self.assertEqual(count(found), count(others) + 2)
 
     def test_what_keeps_the_checks_from_measuring_is_their_error(self) -> None:
         pdk = pdk_lib.load("gf180mcuD")

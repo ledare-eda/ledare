@@ -130,10 +130,12 @@ COVERED = (
 # via two cuts on gf180mcuD, and on sky130A but at the via that its
 # parameters name keeps one cut, 41 lowerings on gf180mcuD and 5 on
 # sky130A, 4 and 2 more than when every via was one cut: the second cuts'
-# pads need some rows further apart (GAPS).
+# pads need some rows further apart (GAPS). Since G22 (proposals/
+# pdk_rules.md), whose matched straps on sky130A stand their mcons and m1
+# inside their ends, it completes 3 orders there, where it completed 7.
 DRAWS = {
     "gf180mcuD": (41, 66, "c3da90a2b07419d6"),
-    "sky130A": (5, 7, "3aeb9dda31805027"),
+    "sky130A": (5, 3, "eca8b492a85280bf"),
 }
 
 # The gaps between the rows' envelopes, top to bottom, where draw() derives
@@ -151,7 +153,10 @@ DRAWS = {
 # landings one cut they were 585 and 620 nm; widened by the room alone,
 # the inner gaps came to 745 and 995 nm above the middle and 625 and
 # 1115 nm below it, and to the widest of each and its image, 745 and
-# 1115 nm.
+# 1115 nm. On sky130A since G22 (proposals/pdk_rules.md), whose matched
+# straps stand their mcons and m1 inside their ends, the second, fourth
+# and sixth gaps are 470 to 475 nm narrower, and the array's 105 to
+# 315 nm, but for its middle.
 GAPS = {
     "gf180mcuD": (
         2465,
@@ -172,20 +177,20 @@ GAPS = {
     ),
     "sky130A": (
         2320,
-        1460,
+        990,
         2320,
-        1460,
+        990,
         2950,
-        1590,
-        310,
+        1115,
+        205,
         710,
-        520,
-        520,
+        205,
+        205,
         1340,
-        520,
-        520,
+        205,
+        205,
         710,
-        310,
+        205,
     ),
 }
 

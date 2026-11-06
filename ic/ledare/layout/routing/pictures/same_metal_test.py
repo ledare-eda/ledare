@@ -11,6 +11,7 @@ measures it."""
 
 from __future__ import annotations
 
+import functools
 import unittest
 from collections.abc import Sequence
 from dataclasses import replace
@@ -46,6 +47,7 @@ from ic.ledare.layout.routing.pictures import (
 from ic.ledare.layout.routing.pictures.expansion import Expansion
 from ic.ledare.layout.signoff.tap_distance_testing import fixture_pdk
 from ic.ledare.pdk import pdk as pdks
+from ic.ledare.pdk import pdk_pb2
 from ic.ledare.schematic.intents import minimal_match, moderate_match
 from ic.ledare.schematic.schematic import Block, Netlist, ground, inout
 
@@ -103,8 +105,26 @@ def _block(pdk: pdks.Pdk, *, matched: bool = True) -> Block:
     return netlist.build("kept" if matched else "unkept", ports)
 
 
-def _placed(pdk_name: str, *, matched: bool = True) -> tuple[Layout, NativeRows]:
+@functools.cache
+def _pdk(pdk_name: str) -> pdks.Pdk:
+    """The PDK that the pair is drawn on: `fixture_pdk`'s, and on sky130A
+    as a PDK that holds no figure for a matched device's cuts draws them, as
+    its li at TCONOVLP's figure, 0.41 um wide, reaches over the edges of
+    gates 1 um long (decisions/rows.md, "A matched device's contacts are
+    enclosed by the PDK's figure on every side, ..."), where the metal that
+    the routing keeps off them is the subject."""
     pdk = fixture_pdk(pdk_name)
+    if pdk_name != "sky130A":
+        return pdk
+    descriptor = pdk_pb2.Pdk()
+    descriptor.CopyFrom(pdk.descriptor)
+    descriptor.signoff.matched_cuts.Clear()
+    descriptor.signoff.matched_cuts.unchecked.reason = "drawn as any other's"
+    return pdks.Pdk(descriptor)
+
+
+def _placed(pdk_name: str, *, matched: bool = True) -> tuple[Layout, NativeRows]:
+    pdk = _pdk(pdk_name)
     layout = Layout(_block(pdk, matched=matched), pdk)
     native = layout.place_rows(
         row("M1 M2", name="pair", sd="down"),

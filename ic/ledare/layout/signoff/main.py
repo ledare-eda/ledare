@@ -332,6 +332,16 @@ def measure(
                 held=cuts,
             )
         )
+        found.stated_matched_cuts.extend(
+            matched_cuts.stated(
+                cell,
+                package,
+                Tech(pdk),
+                signoff.matched_cuts,
+                fingers=fingers,
+                held=cuts,
+            )
+        )
         _checked(found, matched_cuts.HAZARD, signoff.matched_cuts)
     sizes(found, package, pdk, signoff, bins)
     check_mos_capacitors(

@@ -111,8 +111,10 @@ parameter that the sweep varied, `routing_gaps_nm`, went with it (see
 "The OTA and the fast OTA draw one picture" in
 [decisions/blocks.md](../../ledare/docs/decisions/blocks.md)).
 
-The cell is 31.46 × 10.92 µm (344 µm²) on gf180mcuD and 27.97 × 9.885 µm
-(276 µm²) on sky130A. It passes DRC and LVS, the matching test with the
+The cell is 31.46 × 10.92 µm (344 µm²) on gf180mcuD and 27.97 × 9.915 µm
+(277 µm²) on sky130A, 9.885 µm tall before its matched devices' li
+reached 0.12 µm past their mcons (TCONOVLP; proposals/pdk_rules.md, G22).
+It passes DRC and LVS, the matching test with the
 shortfalls that [Matching](#matching) lists, and the symmetry test, whose
 70 parasitics all match their mirror images'. `x` has 8.64 fF of wiring
 on gf180mcuD and 11.3 fF on sky130A, `out` 2.65 and 3.80 fF, and each

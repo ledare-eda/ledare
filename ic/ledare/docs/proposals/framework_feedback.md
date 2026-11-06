@@ -11,12 +11,14 @@ history.
   covers each member alike, but nothing keeps a via that lands on a
   resistor's head from standing over that resistor's strip. On sky130A,
   out's via on the voltage divider's R1, where the picture's column
-  rises from the joint of R1's and R2's upper heads, stands 0.32 µm over
+  rises from the joint of R1's and R2's upper heads, stood 0.32 µm over
   R1's strip on m2 and m3, 1.66 % of its area, and R0's and R2's none,
-  so the units' group falls short of the matching test's same metal,
-  which the block lists. *Proposal:* let the lowering hold a matched
-  strip's body as it holds a matched group's gates, keeping a via that
-  lands on its head beyond the body, or covering every member alike.
+  so the units' group fell short of the matching test's same metal,
+  which the block listed, until G22 widened its matched heads' li
+  (proposals/pdk_rules.md); the group meets it since. *Proposal:* let the
+  lowering hold a matched strip's body as it holds a matched group's
+  gates, keeping a via that lands on its head beyond the body, or covering
+  every member alike.
 - **A row's one contact makes its whole net single, every via of it
   included** (!388). A dummy switch half as wide as a narrow switch has an
   outer terminal too narrow for two contacts: the double tail's MD3 and

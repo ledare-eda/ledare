@@ -250,14 +250,14 @@ class ResistorPreampLayoutTest(unittest.TestCase):
     def test_refuses_the_bias_sweeps_longer_bias_devices(self) -> None:
         # The bias sweep's longer bias devices, 16/1 um
         # (sweeps/bias.txtpb), set the replica's and the reference's
-        # rows so tall that the replica's furthest point is 7.075 um from
+        # rows so tall that the replica's furthest point is 7.112 um from
         # the tap rows either side of them, beyond sky130A's 6 um, which
         # the rows refuse (README.md, "Reproducing comparisons").
         p = params()
         p.bias.w.CopyFrom(units.um(16))
         p.bias.l.CopyFrom(units.um(1))
         with self.assertRaisesRegex(
-            LayoutError, r"is 7\.075 um from .* sky130A allows 6 um"
+            LayoutError, r"is 7\.112 um from .* sky130A allows 6 um"
         ):
             resistor_preamp_layout.draw(p, pdks.load(PDK))
 

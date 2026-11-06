@@ -172,11 +172,12 @@ class ReportTest(unittest.TestCase):
         extra.CopyFrom(top.netlist.devices[0])
         extra.name = "MX"
         found = main.measure(cell.library(pdk.name), package, pdk)
-        # sky130A answers the matched cuts unchecked, so the tap distance
-        # and the tap contacts, which Ledare's estimate answers there, read
-        # the fingers (tap_contacts_test has gf180mcuD's three).
+        # The tap distance, the tap contacts, which Ledare's estimate answers
+        # there, and the matched cuts, TCONOVLP's, read the fingers
+        # (tap_contacts_test has gf180mcuD's).
         self.assertEqual(
-            [e.hazard for e in found.errors], ["tap_distance", "tap_contacts"]
+            [e.hazard for e in found.errors],
+            ["tap_distance", "tap_contacts", "matched_cuts"],
         )
         self.assertIn("MX has 1 finger in the schematic but 0", found.errors[0].reason)
         self.assertNotIn("tap_distance", [f.hazard for f in found.findings])

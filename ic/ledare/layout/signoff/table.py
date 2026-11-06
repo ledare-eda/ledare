@@ -1502,6 +1502,9 @@ def signoff_line(
         errors=[error for error in report.errors if error.hazard == hazard],
         estimated=estimated,
         stated=report.stated if hazard == "redundant_cuts" else [],
+        stated_matched_cuts=(
+            report.stated_matched_cuts if hazard == "matched_cuts" else []
+        ),
     )
     limits = {f.estimate: f.limit for f in findings if f.estimate}
     # What the block takes of the estimates of this hazard alone, on this
@@ -1533,7 +1536,19 @@ def signoff_line(
     declined = [e for e in estimated if e.estimate in taken.declined]
     if declined:
         return Line(name, by, _declined(declined[0], taken), UNCHECKED)
-    stated = _stated(report) if hazard == "redundant_cuts" else []
+    stated = (
+        _stated(report)
+        if hazard == "redundant_cuts"
+        else _stated_enclosures(report)
+        if hazard == "matched_cuts"
+        else []
+    )
+    if not findings and stated and hazard == "matched_cuts":
+        # Every matched device's cuts that the check holds the block
+        # declines, which it accepts with its reason: Not OK.
+        return Line(
+            name, by, _join(stated), NOT_OK, _rests_on(held, taken, NOT_OK, short)
+        )
     if not findings:
         if stated:
             # A stated single cut is a connection by one cut, which the
@@ -1573,6 +1588,24 @@ def signoff_line(
     falling = any(answers_reading.falls_short(f) for f in findings)
     status = NOT_OK if falling or stated else OK
     return Line(name, by, _join(parts), status, _rests_on(held, taken, status, short))
+
+
+def _stated_enclosures(report: report_pb2.SignoffReport) -> list[str]:
+    """The matched cuts' stated answers, the cuts of the matched devices
+    that the block states keep their layers' own least enclosures, which it
+    accepts: a sentence a statement, a placed block's with its path, with
+    how many cuts it waives of how many devices, as G13's statements' read,
+    "Accepts
+    no_matched_enclosures (193 cuts of 14 devices): ..."
+    (decisions/verification.md, "The matched cuts hold each matched
+    device's contacts ...")."""
+    return [
+        f"Accepts no_matched_enclosures{f' of {s.path}' if s.path else ''} "
+        f"({s.cuts} cut{'s' if s.cuts > 1 else ''} of {len(s.devices)} "
+        f"device{'s' if len(s.devices) > 1 else ''}): {s.why}"
+        for s in report.stated_matched_cuts
+        if s.cuts
+    ]
 
 
 def _stated(report: report_pb2.SignoffReport) -> list[str]:

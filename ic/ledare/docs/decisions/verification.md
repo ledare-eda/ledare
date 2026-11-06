@@ -5129,20 +5129,23 @@ heads; not a group's capacitors or instances, nor the vias above the first
 and its step 8c; the first vias asked for on 2026-10-31, "do the first via
 rule because I think it's valuable to have all of GF180's guidelines
 encoded", every via1 on the joined "m1" decided by the user on 2026-10-31,
-built in !317).** GF180MCU's CO.6iii, "Minimum Metal1 overlap of contact
-on all sides for minimum contact resistance variation (guideline)", and
-the third items of 7.14's Vn.3 and Vn.4, "Minimum Metaln overlap of Vian
-on all sides for minimum Vian resistance variation (guideline)" and the
-same of Metal[n+1], 0.12 um each, are now geometric outputs of the
-package's guideline deck. On gf180mcuD a matched device's cuts are its
-under Metal1 straps, and every Via1 on the Metal1 that joins them, so the
-PDK's answer gives CO.6iii's figure and Vn.3iii's and Vn.4iii's for Via1,
-by Metal1 and by Metal2 (pdks_and_tools.md, "A PDK's matched cuts are each
-cut of a matched device's, ..."). The user held them on matched devices,
-where a cut's resistance varying is mismatch, and had the rows and the
-lowering draw them there (rows.md, "A matched device's contacts are
-enclosed by the PDK's figure on every side, ..."; authored_routing.md, "A
-matched device's first vias, ..."), so that the blocks comply.
+built in !317; SKY130's mcons since proposals/pdk_rules.md's G22); a block
+declines them with a statement and why (`no_matched_enclosures`), which
+its sign-off accepts, Not OK.**
+GF180MCU's CO.6iii, "Minimum Metal1 overlap of contact on all sides for
+minimum contact resistance variation (guideline)", and the third items of
+7.14's Vn.3 and Vn.4, "Minimum Metaln overlap of Vian on all sides for
+minimum Vian resistance variation (guideline)" and the same of Metal[n+1],
+0.12 um each, are now geometric outputs of the package's guideline deck.
+On gf180mcuD a matched device's cuts are its under Metal1 straps, and
+every Via1 on the Metal1 that joins them, so the PDK's answer gives
+CO.6iii's figure and Vn.3iii's and Vn.4iii's for Via1, by Metal1 and by
+Metal2 (pdks_and_tools.md, "A PDK's matched cuts are each cut of a matched
+device's, ..."). The user held them on matched devices, where a cut's
+resistance varying is mismatch, and had the rows and the lowering draw
+them there (rows.md, "A matched device's contacts are enclosed by the
+PDK's figure on every side, ..."; authored_routing.md, "A matched device's
+first vias, ..."), so that the blocks comply.
 ic/ledare/layout/signoff/matched_cuts.py, in the sign-off checks' action,
 reads the cell flat:
 - a matched device is a member of a matched group of its module, of any
@@ -5166,8 +5169,9 @@ reads the cell flat:
   tap row's rail that the routing joins it to, which other devices' metal
   may join too, as a via there carries the device's current as one on its
   strap does; a cut that several devices' metal joins is held once, for
-  the first matched device by name, transistors first, and one on "m1"
-  that joins it only through a higher metal isn't;
+  the first matched device by name, transistors first, that the block
+  doesn't decline (below), each of them its owner, and one on "m1" that
+  joins it only through a higher metal isn't;
 - a cut's enclosure by a conductor that the answer names for its layer is
   the least, over its four sides, of how far that conductor's shapes of its
   net reach past the side along its whole length, as DRC measures an
@@ -5192,26 +5196,95 @@ and 10 nm of Metal2, a track's or a pad's. Held as this entry reads them,
 every gf180mcuD layout draws, at most 6.6 % larger (the current DAC, and
 the mirror bank 6.5 %), none of its first via1s short
 (proposals/done/signoff.md, step 8c, gives each layout's cost and how many
-it holds). *Rejected:* every cut of every device, drawn so by the
-descriptor's enclosures (the user's decision 15: 8 of 25 layouts needed a
-picture edit, for what is resistance variation); every gf180mcuD target
-listing it (one reason for every block, which is Ledare's); sources and
-drains alone (above: not compliant, CO.6iii holds every contact);
-transistors alone (a matched resistor's head contacts are in series with
-it, the guideline's case); a group's capacitors (a capacitance doesn't
-depend on its plates' cuts' resistance) and instances (a child draws its
-devices whatever its parent's groups say, "A child's layout never depends
-on its parent"), as the matching test holds none of their rules yet; the
-narrow reading, the via1s within the PDK's figure of a cut below, where
-the rows draw the strap or head, as !317 first held them (634 first via1s,
-which left 410 that this reading holds short and passed: a via that the
-routing moves off a strap passed at less area, and the current mirror's,
-which stand past its straps, held none); the landings of the accesses from
-a matched strap or head alone, the routing's "m1" and the rails left out
-(60 vias on tap rails that the routing joins to matched devices' sources
-were short, and the check would need a carve-out for them that the PDK
-doesn't make); the vias above the first, Via2 to Via4 (the routing's,
-whatever their device: the user asked for the first).
+it holds). SKY130's criteria page asks the same of li over an mcon,
+TCONOVLP, 0.12 um "for reproducible contact resistance", a criterion that
+no deck codes, which proposals/pdk_rules.md's decision 10 had G22 answer
+with the answer's reason. A matched device's straps are li and m1 on
+sky130A, so its held cuts are its licons, the mcons between its straps
+and its first via1s, and sky130A's answer gives the mcons' li alone a
+figure, as no criterion or rule of SkyWater's asks more of the licons or
+the vias; a guideline, as the user decided on 2026-11-06, though the DRC
+package's ledger reads its kind as a rule's (pdks_and_tools.md, "A PDK's
+matched cuts are ..."). Measured first, on main's layouts: all 7,891 mcons
+of the matched devices of 22 sky130A layouts and variants stood flush with
+their li on a side, ct.4's 0, but the voltage divider's resistors', 10 nm
+inside their heads' li. Held so, every sky130A layout draws, none of its
+mcons short; the double tail's cell 12.6 % larger and the resistor
+preamplifier's 13.1 % after a picture edit, every other at most 2.6 %
+larger, and some smaller, as a strap's mcons stand inside its ends and its
+m1 with them (proposals/pdk_rules.md, G22). The check's findings are
+compared with no deck's there, as the sign-off file names no guideline of
+the package's deck for a figure that none codes
+(`PackageGuidelines.matched_cuts`), where gf180mcuD's name the deck's IDs.
+
+A block declines the guideline where its spec or its picture stands in the
+way, with a statement and its reason, `no_matched_enclosures(devices,
+why=...)`, of named matched groups whole or of every matched device of its
+module, which its parameters state for a variant on a PDK
+(`ledare.NoMatchedEnclosures`, found by its type, as `ledare.SingleCuts`
+is; decided by the user, 2026-11-06). The rows and the resistors draw
+those devices' cuts as any other device's, at the layers' own enclosures,
+before anything is drawn, which `Layout.state` holds, and the cell records
+it, so that a parent's check reads its child's statement as the child's.
+The check takes those devices' cuts as the block's stated answer, not as
+findings: a cut that the metal of several matched devices serves, as a
+rail that two groups' sources join, is waived only where the block
+declines every one of them, and else stays the first of them that keeps
+the guideline, so that a decline hides no other group's shortfall. Each
+statement is a record of its own (`SignoffReport.stated_matched_cuts`),
+with the path of the instances that place its cell, its devices and how
+many cuts that fall short it waives, each cut once, and a cut that two
+statements waive together in both, as removing either would leave it
+short. The sign-off table's line is Not OK, "Accepts no_matched_enclosures
+(193 cuts of 14 devices): ...", a sentence a statement, as G13's
+statements read. The sign-off test refuses each statement on its own that
+waives no cut, its devices' cuts within the figure without it, or also a
+device's that keeps the guideline, or none named, so that two with one
+reason, or two placed blocks', can't hide a stale one; and a group named
+in part, a device that isn't matched, a block with no matched transistor
+or resistor, or a statement on a PDK that holds no figure fails as the
+layout draws. The double tail and its authored construction decline it on
+sky130A, as their decision time and energy fall short after layout with
+the figure, and the StrongARM's four tracks, whose threshold scan finds no
+threshold (their READMEs, "Matched cuts").
+*Rejected:* the decline as entries of `guideline_declines` alone (they
+reach the tests and the table, never the layout action, which draws by
+the figure, and an item's `at_most` is a ratio to it, unbounded of a cut
+flush with its metal); with a pin of each item's count there, as
+`single_cuts`' are pinned (a count that every drawing change moves, for
+what the statement already says with its reason); a statement in the
+layout code (a variant on a PDK differs from its block by its parameters,
+as the four tracks' crossing does); a statement of a device of a group
+alone (the group's members' cuts are drawn alike); a shared cut waived
+where the first of its devices declines (another group's shortfall at a
+cut that it shares, a rail's via, disappeared, as !432's review found);
+the records summed by their reason (a stale statement beside a live one
+with the same reason, or a child's beside another's, passed).
+
+*Rejected:* every cut of
+every device, drawn so by the descriptor's enclosures (the user's decision
+15: 8 of 25 layouts needed a picture edit, for what is resistance
+variation); every gf180mcuD target listing it (one reason for every block,
+which is Ledare's); sources and drains alone (above: not compliant,
+CO.6iii holds every contact); transistors alone (a matched resistor's head
+contacts are in series with it, the guideline's case); a group's
+capacitors (a capacitance doesn't depend on its plates' cuts' resistance)
+and instances (a child draws its devices whatever its parent's groups say,
+"A child's layout never depends on its parent"), as the matching test
+holds none of their rules yet; the narrow reading, the via1s within the
+PDK's figure of a cut below, where the rows draw the strap or head, as
+!317 first held them (634 first via1s, which left 410 that this reading
+holds short and passed: a via that the routing moves off a strap passed at
+less area, and the current mirror's, which stand past its straps, held
+none); the landings of the accesses from a matched strap or head alone,
+the routing's "m1" and the rails left out (60 vias on tap rails that the
+routing joins to matched devices' sources were short, and the check would
+need a carve-out for them that the PDK doesn't make); the vias above the
+first, Via2 to Via4 (the routing's, whatever their device: the user asked
+for the first); on sky130A, its licons' li and its vias' metal at
+TCONOVLP's figure (SkyWater asks it of an mcon alone); a figure that no
+deck codes left without a word in the sign-off file (a missing entry would
+pass unseen).
 
 ## The butted taps
 

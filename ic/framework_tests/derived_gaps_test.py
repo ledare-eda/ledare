@@ -162,19 +162,7 @@ LAYOUTS: dict[str, list[Target]] = {
 # The layouts that draw other cells at their gaps stated than at their
 # derived ones, each with why and how its cells differ, which the test
 # holds them to, so that an entry goes once its layout draws the same.
-UNLIKE = {
-    ("resistor_preamp", "sky130A"): (
-        "on the derived gaps the second cuts' recovery forces the turns of "
-        "the via groups that conflicts found with the free gaps freed can "
-        "shrink along alone (decisions/authored_routing.md, 'Recovery "
-        "first turns the sole turnable via group ...'), the landings at A's "
-        "bias and mid lines and then E's, F's, G's and H's vias, and stated, "
-        "where no gap is free, every group that the placed conflicts name "
-        "turns, tail1's collector's vias with the landings",
-        "resistor_preamp_<hash>: shapes only derived, by layer: "
-        "{'m1': 4, 'm2': 2, 'via1': 4}; only stated: {'m1': 2, 'm2': 2, 'via1': 4}",
-    ),
-}
+UNLIKE: dict[tuple[str, str], tuple[str, str]] = {}
 
 
 class DerivedGapsTest(unittest.TestCase):

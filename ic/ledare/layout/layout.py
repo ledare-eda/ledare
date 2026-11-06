@@ -115,6 +115,7 @@ from ic.ledare.layout.cell import (
     GuardRingStatement,
     Instance,
     NamedCut,
+    NoMatchedEnclosuresStatement,
     Pin,
     RelaxationStatement,
     Shape,
@@ -169,6 +170,7 @@ from ic.ledare.layout.techniques import (
     LeastEndCaps,
     LeastWidths,
     NoEndPads,
+    NoMatchedEnclosures,
     NoNotchFill,
     SameMetal,
     Shielded,
@@ -178,6 +180,9 @@ from ic.ledare.layout.techniques import (
     Widened,
 )
 from ic.ledare.parameters_pb2 import EdgePin
+from ic.ledare.parameters_pb2 import (
+    NoMatchedEnclosures as ParametersNoMatchedEnclosures,
+)
 from ic.ledare.parameters_pb2 import SingleCuts as ParametersSingleCuts
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.schematic import Block, Generator, SchematicError
@@ -218,6 +223,7 @@ __all__ = [
     "NoNotchFill",
     "LeastEndCaps",
     "LeastEnclosures",
+    "NoMatchedEnclosures",
     "SameMetal",
     "Spaced",
     "Stated",
@@ -228,6 +234,7 @@ __all__ = [
     "no_notch_fill",
     "least_end_caps",
     "least_enclosures",
+    "no_matched_enclosures",
     "same_metal",
     "shield",
     "spacing",
@@ -359,6 +366,23 @@ def single_cuts(
     return _written(techniques.single_cut_nets(nets, why, at))
 
 
+def no_matched_enclosures(
+    devices: str | Sequence[str] = (), *, why: str
+) -> NoMatchedEnclosures:
+    """A statement for `Layout.state`, before anything is drawn: matched
+    devices `devices` (a device, or devices; every matched device of the
+    block where it names none) whose cuts keep their layers' own least
+    enclosures, where the PDK asks for more around a matched device's, for
+    `why`, a reason, which the sign-off table names: the block declines the
+    matched cuts' guideline there, as its spec or its picture forbids what
+    the figure costs. The rows and the resistors draw those devices' cuts
+    as any other device's, and the matched cuts' check takes their
+    shortfalls as the block's stated answer (decisions/verification.md,
+    "The matched cuts hold each matched device's contacts ..."). A
+    LayoutError if it gives no reason."""
+    return _written(techniques.no_matched_enclosure_devices(devices, why))
+
+
 def least_widths(
     nets: str | Sequence[str] = (),
     *,
@@ -422,6 +446,7 @@ def least_enclosures(
 
 _S = TypeVar(
     "_S",
+    NoMatchedEnclosures,
     Shielded,
     Cleared,
     Spaced,
@@ -1140,9 +1165,21 @@ class Layout:
         if self.cell.frozen:
             raise LayoutError(f"{name} is finished and can't change")
         if native is None and not all(
-            isinstance(s, (SingleCuts, *techniques.RELAXATIONS)) for s in statements
+            isinstance(s, (SingleCuts, NoMatchedEnclosures, *techniques.RELAXATIONS))
+            for s in statements
         ):
             raise LayoutError(f"{name}: state techniques after place_rows")
+        declined = next(
+            (s for s in statements if isinstance(s, NoMatchedEnclosures)), None
+        )
+        if declined is not None and (
+            native is not None or self.cell.shapes or self.cell.instances
+        ):
+            raise LayoutError(
+                f"{name}: {declined}: state the matched devices' least enclosures "
+                "before anything is drawn, as the rows and the resistors draw by "
+                "them"
+            )
         power = {
             p.name
             for p in self.schematic.module.ports
@@ -1203,6 +1240,8 @@ class Layout:
                 wrong = self._same_metal_problem(statement)
             if not wrong and isinstance(statement, SingleCuts):
                 wrong = _single_cuts_problem(statement, stated, nets, name)
+            if not wrong and isinstance(statement, NoMatchedEnclosures):
+                wrong = self._no_matched_enclosures_problem(statement, stated)
             if not wrong and isinstance(statement, techniques.RELAXATIONS):
                 unknown = sorted(set(statement.nets) - nets)
                 layers = (
@@ -1475,8 +1514,86 @@ class Layout:
     def _matched(self) -> frozenset[str]:
         """The schematic's matched devices, by name, whose cuts the rows and
         the resistors enclose as the PDK asks for a matched device's: those
-        in any of its matched groups."""
-        return circuit_intents.matched_members(self.schematic.module)
+        in any of its matched groups, but those that the block states keep
+        their layers' own least enclosures (`no_matched_enclosures`)."""
+        members = circuit_intents.matched_members(self.schematic.module)
+        return members - self._declined_cuts()
+
+    def _declined_cuts(self) -> frozenset[str]:
+        """The matched devices whose cuts the block states keep their
+        layers' own least enclosures (`no_matched_enclosures`): each that a
+        statement names, or every matched device where one names none."""
+        statements = [s for s in self._stated if isinstance(s, NoMatchedEnclosures)]
+        if any(not s.devices for s in statements):
+            return circuit_intents.matched_members(self.schematic.module)
+        return frozenset(d for s in statements for d in s.devices)
+
+    def no_matched_enclosures(self) -> tuple[NoMatchedEnclosures, ...]:
+        """The statements of matched devices whose cuts keep their layers'
+        own least enclosures (`no_matched_enclosures`), in the order stated."""
+        return tuple(s for s in self._stated if isinstance(s, NoMatchedEnclosures))
+
+    def _no_matched_enclosures_problem(
+        self, statement: NoMatchedEnclosures, stated: Sequence[Stated]
+    ) -> str:
+        """Why `statement`, of `stated`, which includes it, can't hold: the
+        PDK holds no figure for a matched device's cuts, or the schematic
+        has no matched transistor or resistor, so that it declines nothing;
+        a device that is no matched transistor or resistor of the
+        schematic; one that another statement names, or a statement of every
+        matched device beside another; or a matched group that it names in
+        part, as a group's members' cuts are drawn alike; "" if it can be
+        stated."""
+        name = self.schematic.name
+        if not self.tech.holds_matched_cuts():
+            return (
+                f"{statement}: {self.tech.name} holds no figure for a matched "
+                "device's cuts, so there is nothing to decline"
+            )
+        devices = {
+            d.name
+            for d in self.schematic.module.netlist.devices
+            if d.WhichOneof("kind") in ("mosfet", "pdk_resistor")
+        }
+        members = circuit_intents.matched_members(self.schematic.module) & devices
+        if not members:
+            return (
+                f"{statement}: {name} has no matched transistor or resistor, so "
+                "there is nothing to decline"
+            )
+        unknown = sorted(set(statement.devices) - members)
+        if unknown:
+            return (
+                f"{statement}: {' and '.join(unknown)} "
+                f"{'is' if len(unknown) == 1 else 'are'} no matched transistor "
+                f"or resistor of {name}"
+            )
+        others = [
+            s
+            for s in stated
+            if isinstance(s, NoMatchedEnclosures) and s is not statement
+        ]
+        if others and (not statement.devices or any(not s.devices for s in others)):
+            return (
+                f"{statement}: another statement of matched devices' least enclosures stands "
+                "beside one of every matched device"
+            )
+        twice = sorted(set(statement.devices) & {d for s in others for d in s.devices})
+        if twice:
+            return f"{statement}: another statement names {' and '.join(twice)} too"
+        named = set(statement.devices) if statement.devices else members
+        for intent in self.schematic.module.netlist.intents:
+            if intent.WhichOneof("kind") != "match":
+                continue
+            group = set(intent.match.members) & members
+            if group & named and not group <= named:
+                return (
+                    f"{statement}: names {', '.join(sorted(group & named))} of the "
+                    f"matched group {', '.join(sorted(group))} but not "
+                    f"{', '.join(sorted(group - named))}, whose cuts are drawn "
+                    "alike: name the group whole"
+                )
+        return ""
 
     def _current(self) -> tuple[frozenset[str], ...]:
         """The schematic's matched groups that ask for the same current
@@ -3226,6 +3343,12 @@ class Layout:
             for s in self._stated
             if isinstance(s, LeastWidths)
         ]
+        # The matched devices whose cuts keep their layers' own least
+        # enclosures, which the matched cuts' check reads in the cell.
+        self.cell.no_matched_enclosures = [
+            NoMatchedEnclosuresStatement(s.devices, s.why)
+            for s in self.no_matched_enclosures()
+        ]
         self.cell.no_end_pads = [
             RelaxationStatement(s.nets, s.layers, s.why)
             for s in self._stated
@@ -3258,7 +3381,7 @@ class Layout:
             images = symmetry.partial(modules, self.schematic.module.name)
         except symmetry.SymmetryError:
             images = {}
-        matched = self._matched()
+        matched = circuit_intents.matched_members(self.schematic.module)
         matched_uses: Counter[str] = Counter(
             net
             for device in self.schematic.module.netlist.devices
@@ -3930,7 +4053,10 @@ class LayoutGenerator(Generic[P]):
         which the framework finds by its type and states before the layout
         draws (`parameters_single_cuts`), so that each variant states what
         it needs (decisions/layout_library.md, "A block's parameters state
-        its single cuts, ...")."""
+        its single cuts, ..."), and the matched devices whose cuts keep
+        their layers' own least enclosures in their one top-level repeated
+        `ledare.NoMatchedEnclosures` field, if any, alike
+        (`parameters_no_matched_enclosures`)."""
         names = _stated_fields(parameters)
         if len(names) > 1:
             raise LayoutError(
@@ -3939,7 +4065,10 @@ class LayoutGenerator(Generic[P]):
                 "in one top-level repeated ledare.EdgePin field"
             )
         layout = Layout(self.schematic(parameters, pdk), pdk)
-        layout.state(*parameters_single_cuts(parameters))
+        layout.state(
+            *parameters_single_cuts(parameters),
+            *parameters_no_matched_enclosures(parameters),
+        )
         try:
             self._build(parameters, layout)
         except (CellError, TechError) as error:
@@ -4000,6 +4129,39 @@ def parameters_single_cuts(params: Message) -> tuple[SingleCuts, ...]:
         )
     return tuple(
         single_cuts(tuple(stated.nets), at=tuple(stated.at), why=stated.why)
+        for name in fields
+        for stated in getattr(params, name)
+    )
+
+
+def parameters_no_matched_enclosures(
+    params: Message,
+) -> tuple[NoMatchedEnclosures, ...]:
+    """The statements of matched devices whose cuts keep their layers' own
+    least enclosures that `params`, a block's parameters, hold in their one
+    top-level repeated `ledare.NoMatchedEnclosures` field, for `Layout.state`,
+    as a layout generator states them before it draws, as it states
+    `parameters_single_cuts`: none where the message has no such field or
+    leaves it empty. A LayoutError for a message with two such fields, or a
+    statement that gives no reason."""
+    descriptor = params.DESCRIPTOR
+    wanted = ParametersNoMatchedEnclosures.DESCRIPTOR
+    assert descriptor is not None and wanted is not None
+    fields = [
+        field.name
+        for field in descriptor.fields
+        if field.is_repeated
+        and field.message_type is not None
+        and field.message_type.full_name == wanted.full_name
+    ]
+    if len(fields) > 1:
+        raise LayoutError(
+            f"the parameters have {len(fields)} fields of matched devices' least enclosures "
+            f"({', '.join(fields)}): a block states them in one top-level "
+            "repeated ledare.NoMatchedEnclosures field"
+        )
+    return tuple(
+        no_matched_enclosures(tuple(stated.devices), why=stated.why)
         for name in fields
         for stated in getattr(params, name)
     )

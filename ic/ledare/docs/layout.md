@@ -1070,8 +1070,9 @@ the straps over them up to `m1`, and its first vias, every via on the
 routing's `m1` that leaves it and a tap row's rail that the routing joins
 it to, to the metal around them on every side that the PDK asks for:
 GF180MCU's CO.6iii and its Vn.3iii and Vn.4iii at Via1, 0.12 um each,
-guidelines; sky130A answers it unchecked. It reads a device and the cut's
-layer, at least the figure:
+guidelines; SKY130's TCONOVLP, li over the mcons between a matched
+device's li straps and its `m1`, 0.12 um, a guideline that no deck codes.
+It reads a device and the cut's layer, at least the figure:
 
 ```text
   matched_cuts: M1: via1: 0.010 um, 0.08 of at least 0.12 um, the figure 12.00 of it, at (-1.94, 1.25) um; m2 reaches 0.01 um past a via1 on its narrowest side
@@ -1084,6 +1085,29 @@ to a matched strap, head or terminal (decisions/rows.md,
 decisions/authored_routing.md), so a block's layout has none short. A via
 that you draw on that metal yourself, with `Layout.via`, has the layers'
 own pads, short of it.
+
+A block declines the guideline where its spec or its picture forbids
+what the figure costs, with a statement and why, which its parameters
+give for a variant on a PDK in a repeated `ledare.NoMatchedEnclosures`
+field, as they give its single cuts:
+
+```text
+no_matched_enclosures {
+  why: "with li 0.12 um around its matched mcons (TCONOVLP), ..."
+}
+```
+
+It names matched groups whole (`devices`), or every matched device where
+it names none, and the generator states it before it draws
+(`no_matched_enclosures` in Python, for a layout that states it itself,
+before anything is drawn). The rows and the resistors then draw those
+devices' cuts as any other device's, the check states them, and the
+sign-off table's line is Not OK, "Accepts no_matched_enclosures (n cuts
+of m devices): <why>", a sentence a statement. A cut that another matched
+group's metal joins too, as a shared rail's via, stays that group's. A
+statement that waives no cut fails the sign-off test, each on its own
+(decisions/verification.md, "The matched cuts hold each matched device's
+contacts ...").
 
 The MOS capacitors read the circuit and the cells' dummies: the gate
 area of the block's MOSFETs wired as capacitors, each with its drain and

@@ -116,7 +116,7 @@ DRAWS = (3, 0, "e3b0c44298fc1c14")
 # sources' tracks; and below the reference, each gap with one track or one
 # access. The supply's landings stand upright, which frees the tracks
 # whose vias need the wider gaps for their second cuts.
-GAPS = (4210, 2360, 850, 2760, 1000, 140, 1160, 900, 860, 900, 900, 660)
+GAPS = (4210, 2360, 1125, 2360, 930, 95, 1000, 200, 660, 560, 560, 660)
 
 STATED = [
     'clear("quad1", "mid", "quad2"): holds: the brackets of quad1, mid and '
@@ -132,9 +132,9 @@ STATED = [
 # the symmetry check. The two changed swaps are the same as in all alike.
 EDITS = """
 ROUTING under COLUMNS under HEADS
-  ROUTING: 47 same, 85 symmetry, 94 misaligned
-    moves and swaps: 89 symmetry, 2 misaligned, 2 changed
-    symmetry: insert_columns 124 139-151 162-205, delete_columns 139-142 144-147 175 188-192 194-198, insert_lines 10 11 14 15 17 18 21 22, move_column 17>(12-16 19-22) 23>(12-16 25-28) 29>(25-28 31-34) 35>(31-34 37-40) 41>(43 44) 48>(47 50) 79>(75-78 81-84) 143>(139-142 145-148) 174>(173 176) 181>(180) 187>(183-186 189-192) 193>(189-192 195-198) 199>(195-198) 205>(201-204), swap_columns 17>23 23>29 29>35 67>93 129>155 187>193 193>199 199>205
+  ROUTING: 47 same, 84 symmetry, 93 misaligned
+    moves and swaps: 85 symmetry, 2 misaligned, 2 changed
+    symmetry: insert_columns 124 139-151 162-205, delete_columns 139-142 144 145 147 175 188-192 194-198, insert_lines 10 11 14 15 17 18 21 22, move_column 17>(12-16 19-22) 23>(12-16 25-28) 29>(25-28 31-34) 35>(31-34 37-40) 41>(43 44) 48>(47 50) 79>(77 78 81-84) 143>(139-142 145 146) 174>(173 176) 181>(180) 187>(183-186 189-192) 193>(189-192 195-198) 199>(195-198) 205>(201-204), swap_columns 17>23 23>29 29>35 67>93 129>155 187>193 193>199 199>205
     changed: swap_columns 35>41 181>187 (orders lost 3, gained 3)
     tolerated: insert_lines 8: wire.U.top-loads+6 left of wire.M.loads+4-o2
     tolerated: insert_lines 32: wire.U.upper-mid left of wire.J.quad1+3-quad2+2
@@ -144,9 +144,9 @@ ROUTING under COLUMNS under HEADS
     moves and swaps: 102 misaligned
   HEADS: 1 same, 225 misaligned
     moves and swaps: 121 misaligned
-  all alike: 18 same, 76 symmetry
-    moves and swaps: 91 symmetry, 2 changed
-    symmetry: insert_columns 18-61 75-87, delete_columns 24-28 30-34 47 75-78 80-83, move_column 17>(12-16 19-22) 23>(12-16 25-28) 29>(25-28 31-34) 35>(31-34 37-40) 41>(43 44) 48>(47 50) 79>(75-78 81-84) 143>(139-142 145-148) 174>(173 176) 181>(180) 187>(183-186 189-192) 193>(189-192 195-198) 199>(195-198) 205>(201-204), swap_columns 17>23 23>29 29>35 67>93 108>111 111>114 129>155 187>193 193>199 199>205
+  all alike: 18 same, 75 symmetry
+    moves and swaps: 87 symmetry, 2 changed
+    symmetry: insert_columns 18-61 75-87, delete_columns 24-28 30-34 47 75 77 78 80-83, move_column 17>(12-16 19-22) 23>(12-16 25-28) 29>(25-28 31-34) 35>(31-34 37-40) 41>(43 44) 48>(47 50) 79>(77 78 81-84) 143>(139-142 145 146) 174>(173 176) 181>(180) 187>(183-186 189-192) 193>(189-192 195-198) 199>(195-198) 205>(201-204), swap_columns 17>23 23>29 29>35 67>93 108>111 111>114 129>155 187>193 193>199 199>205
     changed: swap_columns 35>41 181>187 (orders lost 3, gained 3)
 """
 
