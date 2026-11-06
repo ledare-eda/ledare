@@ -2,6 +2,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ic/blocks:butted_taps.bzl", "unbutted")
 load("//ic/blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
 load("//ic/ledare:ledare.bzl", "ledare_block", "picture_explain")
 
@@ -140,6 +141,14 @@ _MISMATCHES = {
     },
 }
 
+# The devices at its rows' outer ends whose sources are on their bodies,
+# which the butted taps' check finds on gf180mcuD (GF180MCU's LU.8), and
+# why the block doesn't butt them there (ic/blocks/butted_taps.bzl).
+_UNBUTTED = {
+    "M5": {"why": "its tail row stands beside the input pair's, PMOS beside PMOS, and a butted row stands beside no row of its implant, whose band the taps' implant would cut (proposals/pdk_rules.md, G3)"},
+    "M7": {"why": "its second stage's source rows, source_0 and source_1, butted, made the cell 1.5 % larger on gf180mcuD, 2234 against 2202 um^2, for a guideline that states no figure; their well tap rows hold their tap distance and LU.7 (proposals/pdk_rules.md, G3)"},
+}
+
 ledare_block(
     name = "miller_ota",
     srcs = [
@@ -148,12 +157,15 @@ ledare_block(
         "miller_ota_spec.py",
     ],
     generator = "miller_ota:miller_ota",
-    guideline_declines = {
-        "gf180mcuD": {
-            "redundant_cuts": _REDUNDANT_CUT_DECLINES["gf180mcuD"],
+    guideline_declines = unbutted(
+        {
+            "gf180mcuD": {
+                "redundant_cuts": _REDUNDANT_CUT_DECLINES["gf180mcuD"],
+            },
+            "sky130A": {"redundant_cuts": _REDUNDANT_CUT_DECLINES["sky130A"]},
         },
-        "sky130A": {"redundant_cuts": _REDUNDANT_CUT_DECLINES["sky130A"]},
-    },
+        _UNBUTTED,
+    ),
     # See README.md, "Matching".
     known_violations = {
         "gf180mcuD": _MISMATCHES,

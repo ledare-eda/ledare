@@ -208,7 +208,8 @@ class ReportTest(unittest.TestCase):
         hazards = [f.hazard for f in found.findings]
         self.assertEqual(hazards[2:3], ["tap_contacts"])
         self.assertTrue(hazards[3:])
-        self.assertEqual(set(hazards[3:]), {"contact_coverage"})
+        # The inverter's sources at its rows' ends, which no tap butts.
+        self.assertEqual(set(hazards[3:]), {"butted_taps", "contact_coverage"})
         self.assertNotIn("well_bias", [u.hazard for u in found.unchecked])
         self.assertEqual(
             list(found.checked),
@@ -216,6 +217,7 @@ class ReportTest(unittest.TestCase):
                 "tap_distance",
                 "well_bias",
                 "tap_contacts",
+                "butted_taps",
                 "contact_coverage",
                 "redundant_cuts",
                 "matched_cuts",
@@ -240,6 +242,7 @@ class ReportTest(unittest.TestCase):
                 "tap_distance",
                 "well_bias",
                 "tap_contacts",
+                "butted_taps",
                 "contact_coverage",
                 "redundant_cuts",
                 "matched_cuts",
@@ -257,6 +260,7 @@ class ReportTest(unittest.TestCase):
             [
                 "tap_distance",
                 "tap_contacts",
+                "butted_taps",
                 "redundant_cuts",
                 "matched_cuts",
                 "device_sizes",

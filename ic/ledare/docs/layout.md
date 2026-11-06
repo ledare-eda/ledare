@@ -137,6 +137,11 @@ native = layout.place_rows(
 * `row("M4 M4 | M4 M4", name="mirror", sd="up", dummies=1)` puts a dummy
   finger at each end of the row's diffusion (each half's outer end, in a
   mirrored row) (see [Dummies](#dummies)).
+* `row("MN MN", name="nmos", sd="up", butted=True)` butts a tap of the
+  other implant, on the row's bulk, against each outer end of its
+  diffusion (each half's, in a mirrored row) that is a source on the
+  bulk, as GF180MCU's LU.8 asks of a source tied to its body (see
+  [Butted taps](#butted-taps)).
 * A dummy switch, which cancels a clocked switch's charge injection
   (`DummySwitch` in the schematic, see
   [intents.md](intents.md#dummy-switches)), is a device of the schematic,
@@ -240,6 +245,42 @@ layout; `layout.dummies` before `finish`), as the schematic doesn't have
 them: LVS compares the layout with the schematic's netlist and these
 devices added to it, and the checks that compare its devices with the
 schematic's take them as dummies (see [Checks](#checks)).
+
+### Butted taps
+
+`row(..., butted=True)` butts a tap against each outer end of the row's
+diffusion whose region is a source on the row's bulk, a source that the
+circuit ties to its body, at the left end and at the right, or at a
+mirrored row's two outer ends; a row with no such end is refused. The tap
+is of the other implant, on the bulk, as tall as the diffusion and
+abutting it with no gap, its implant meeting the row's at the butting
+edge. The descriptor gives the figures (`MosRules.butted`): the source
+region at least the PDK's space from its gate to the butting edge
+(GF180MCU's NP.4a and PP.4a, 0.32 um; SKY130's poly.6, 0.30 um); every
+contact on a run of diffusion that a tap butts within it by the PDK's
+figure on every side, as GF180MCU's deck holds every contact on butted
+COMP (CO.5a and CO.5b, 0.1 um), so that fingers in those runs are 0.42 um
+wide at least on gf180mcuD, the row's other runs, behind a `/`, as they
+were; the tap's own column of contacts as far from the edge, its straps
+joined to the region's; the tap at least the PDK's length (NP.6, 0.22 um;
+difftap.4, 0.29 um); and the butting edge at least DF.11's 0.3 um.
+
+* A butted row stands next to no row of its implant, of transistors or
+  of taps, nor to another butted row, with no passive row between: put
+  a tap row of its bulk between them. Its implant is then a band of its
+  own, which stops at the butting edges, and its taps' implant runs from
+  each to the rows' edge across that band, meeting its neighbours'.
+* The rows turn a butted row to end on its bulk at as many of its outer
+  ends as they can, before sharing diffusion as often as they can.
+* The row's outer regions are longer, its contacts' columns stand a
+  little further in, and the tap rows span the butted taps, so a picture
+  may need its columns redrawn: a butted inverter's NMOS row, its PMOS
+  row not, put its drain's contact off the PMOS's column.
+* `Layout.finish` checks the drawn cell against the statements
+  (`techniques.unbutted`): a tap at each outer end on the bulk of a row
+  stated butted, none touching a row that isn't, and none touching a
+  region on another net.
+* A row that doesn't state it draws what it drew before.
 
 ## Pins
 
@@ -804,6 +845,27 @@ an n-well by the first of its devices:
 A region that falls short gets more contacts from more rows of them in
 its tap rows, `tap(..., contact_rows=n)` (see [Rows](#rows)), whose every
 row the check counts, or from another tap row.
+
+The butted taps hold each of a block's own devices at an outer end of a
+row whose source is on its body's net, where the rows could butt a tap,
+turning it to put its source there, against a tap butted there
+(`row(..., butted=True)`, see [Butted taps](#butted-taps)), on
+gf180mcuD against LU.8, "Butted substrate contact to source is always the
+best for latch-up immunity wherever possible", and 14.3.4 item 3, a
+guideline without a figure; sky130A answers it unchecked, as SkyWater's
+latch-up rules are under NDA. An item is a device, which the block may
+decline in `guideline_declines` with why:
+
+```text
+  butted_taps: M2: breaks the rule; its source on vss, its body's net,
+    stands at its row's left and right ends, where the rows can butt a
+    tap, and none butts it there; LU.8 asks for a butted tap wherever
+    possible
+    (GF180MCU design manual, 14.3.1 (LU.8) and 14.3.4 item 3, a guideline)
+```
+
+A placed block's sources are its own layout's, which its own sign-off
+holds.
 
 The contact coverage holds each source or drain's widest stretch along its
 gate that no contact reaches, and each stretch of li that no licon or mcon

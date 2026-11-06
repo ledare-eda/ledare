@@ -2,6 +2,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ic/blocks:butted_taps.bzl", "unbutted")
 load("//ic/ledare:ledare.bzl", "ledare_block", "picture_explain")
 
 package(default_visibility = ["//ic/blocks:users"])
@@ -145,6 +146,14 @@ _SOURCE_MISMATCHES = {
     },
 }
 
+# The devices at its rows' outer ends whose sources are on their bodies,
+# which the butted taps' check finds on gf180mcuD (GF180MCU's LU.8), and
+# why the block doesn't butt them there (ic/blocks/butted_taps.bzl).
+_UNBUTTED = {
+    "M2": {"why": "its sources' row stands beside its facing row, as the array's rows stand in pairs (r5 and r4, r3 and r2, r1 and r0), NMOS beside NMOS, and a butted row stands beside no row of its implant, whose band the taps' implant would cut (proposals/pdk_rules.md, G3)"},
+    "M3": {"why": "its sources' row stands beside its facing row, as the array's rows stand in pairs (r5 and r4, r3 and r2, r1 and r0), NMOS beside NMOS, and a butted row stands beside no row of its implant, whose band the taps' implant would cut (proposals/pdk_rules.md, G3)"},
+}
+
 ledare_block(
     name = "current_dac",
     srcs = [
@@ -153,9 +162,12 @@ ledare_block(
         "current_dac_spec.py",
     ],
     generator = "current_dac:current_dac",
-    guideline_declines = {
-        "sky130A": {"redundant_cuts": _REDUNDANT_CUT_DECLINES["sky130A"]},
-    },
+    guideline_declines = unbutted(
+        {
+            "sky130A": {"redundant_cuts": _REDUNDANT_CUT_DECLINES["sky130A"]},
+        },
+        _UNBUTTED,
+    ),
     known_violations = {
         "gf180mcuD": _SOURCE_MISMATCHES,
         "sky130A": _SOURCE_MISMATCHES,

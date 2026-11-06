@@ -1,6 +1,7 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ic/blocks:butted_taps.bzl", "unbutted")
 load("//ic/blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
 load("//ic/ledare:ledare.bzl", "ledare_block", "picture_explain")
 
@@ -25,6 +26,13 @@ _PARAMETERS_FILES = {
     "sky130A": "parameters/sky130A.txtpb",
 }
 
+# The devices at its rows' outer ends whose sources are on their bodies,
+# which the butted taps' check finds on gf180mcuD (GF180MCU's LU.8), and
+# why the block doesn't butt them there (ic/blocks/butted_taps.bzl).
+_UNBUTTED = {
+    "MP": {"why": "its rows, butted at both ends, made the cell 2.1 % larger on gf180mcuD, 451 against 441 um^2, for a guideline that states no figure; its tap rows hold its tap distance and LU.7 (proposals/pdk_rules.md, G3)"},
+}
+
 ledare_block(
     name = "power_switch",
     srcs = [
@@ -33,6 +41,10 @@ ledare_block(
         "power_switch_spec.py",
     ],
     generator = "power_switch:power_switch",
+    guideline_declines = unbutted(
+        {},
+        _UNBUTTED,
+    ),
     layout = "power_switch_layout:power_switch_layout",
     layout_deps = ["//ic/ledare/layout/routing/pictures"],
     layout_srcs = ["power_switch_layout.py"],

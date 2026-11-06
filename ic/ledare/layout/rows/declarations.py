@@ -220,7 +220,11 @@ class Transistors(_Statement):
     shares it where their facing ends are on one net and their fingers of
     one width; one fewer than `left`, or none, which is no mark anywhere.
     A mirrored row's right half has the same marks at the mirrored
-    places."""
+    places. `butted` is whether the library butts a tap of the other
+    implant, on the row's bulk, against each outer end of its diffusion
+    (each half's, if it is mirrored) whose region is on the bulk, a source
+    tied to its body, of which it has one at least (`mos.mos_row`); False
+    by default, which `repr` leaves out."""
 
     left: tuple[str, ...]
     right: tuple[str, ...] | None = None
@@ -228,6 +232,7 @@ class Transistors(_Statement):
     dummies: int = field(default=0, kw_only=True)
     name: str = field(default="", kw_only=True)
     marks: tuple[str, ...] = field(default=(), kw_only=True)
+    butted: bool = field(default=False, kw_only=True)
 
     def __repr__(self) -> str:
         try:
@@ -246,14 +251,19 @@ class Transistors(_Statement):
                     text,
                     sd=self.sd,
                     dummies=self.dummies or None,
+                    butted=self.butted or None,
                     name=self.name or None,
                 )
         right = "" if self.right is None else f", {_code(self.right)}"
         sd = "None" if self.sd is None else _quote(self.sd)
         dummies = f", dummies={self.dummies!r}" if self.dummies != 0 else ""
+        butted = f", butted={self.butted!r}" if self.butted else ""
         name = f", name={self.name!r}" if self.name else ""
         marks = f", marks={_code(self.marks)}" if self.marks else ""
-        return f"Transistors({_code(self.left)}{right}, sd={sd}{dummies}{name}{marks})"
+        return (
+            f"Transistors({_code(self.left)}{right}, sd={sd}{dummies}{butted}"
+            f"{name}{marks})"
+        )
 
 
 # A row of transistors or of taps.
@@ -273,7 +283,9 @@ def tap(
     return Taps(net, name=name, rail_width=rail_width, contact_rows=contact_rows)
 
 
-def row(names: str, *, sd: Sd, dummies: int = 0, name: str = "") -> Transistors:
+def row(
+    names: str, *, sd: Sd, dummies: int = 0, butted: bool = False, name: str = ""
+) -> Transistors:
     """A row of transistors: `names`, the schematic's devices from left to
     right, with "|", apart from the names, for the axis of a mirrored row,
     which names as many on each side, and a mark, apart from the names,
@@ -287,11 +299,15 @@ def row(names: str, *, sd: Sd, dummies: int = 0, name: str = "") -> Transistors:
     ("down"); and `dummies`, the dummy fingers at each outer end of its
     diffusion (each half's, if it is mirrored), none by default:
     row("M5 M6 | M6 M5", sd="down", name="pair"), row("M4 M4 | M4 M4",
-    sd="up", dummies=1, name="mirror"). A string that isn't a row, an `sd`
-    that is none of these, and `dummies` that aren't a whole number from
-    0, are a DeclarationError, after this call's line."""
+    sd="up", dummies=1, name="mirror"); and `butted`, a tap of the other
+    implant butted against each outer end of its diffusion (each half's, if
+    it is mirrored) that is a source on the row's bulk, for GF180MCU's
+    LU.8, none by default: row("MN", sd="up", butted=True). A
+    string that isn't a row, an `sd` that is none of these, `dummies`
+    that aren't a whole number from 0, and `butted` that isn't a bool, are
+    a DeclarationError, after this call's line."""
     source = _caller()
-    call = _call("row", names, sd=sd, dummies=dummies or None)
+    call = _call("row", names, sd=sd, dummies=dummies or None, butted=butted or None)
     try:
         left, right, marks = _row(names)
     except _Wrong as wrong:
@@ -304,8 +320,22 @@ def row(names: str, *, sd: Sd, dummies: int = 0, name: str = "") -> Transistors:
         )
     if not _whole(dummies):
         raise _failed(source, call, _DUMMIES_WRONG.format(_code(dummies)))
+    if not isinstance(butted, bool):
+        raise _failed(
+            source,
+            call,
+            f"butted is {_code(butted)}; whether a row's ends are butted to taps "
+            "is True or False",
+        )
     return Transistors(
-        left, right, sd=sd, dummies=dummies, name=name, marks=marks, source=source
+        left,
+        right,
+        sd=sd,
+        dummies=dummies,
+        butted=butted,
+        name=name,
+        marks=marks,
+        source=source,
     )
 
 

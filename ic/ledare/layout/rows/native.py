@@ -1259,12 +1259,13 @@ def _place(
         device_image, net_image = mirroring.mirror_map(cells, devices)
         planned = planning.plan(cells, devices, net_image, device_image, matched)
         built_cells = building.facing(planned, building.upright(tech, planned, single))
-        # The taps span the transistor rows, not the 1 um placeholders that
-        # building.upright makes for them from x = 0, which would reach
-        # further right than left of a mirrored row narrower than that.
+        # The taps span the transistor rows and their butted taps, not the
+        # 1 um placeholders that building.upright makes for them from x = 0,
+        # which would reach further right than left of a mirrored row
+        # narrower than that.
         rows_only = [r for r in built_cells if r.rail is None] or built_cells
-        left = min(r.active.x0 for r in rows_only)
-        right = max(r.active.x1 for r in rows_only)
+        left = min(r.extent.x0 for r in rows_only)
+        right = max(r.extent.x1 for r in rows_only)
         # built is bottom up, the rows top down; a tap's rail as tall as
         # its declaration (or the legacy rail_widths input) states, and on
         # the net of a matched group's strap at

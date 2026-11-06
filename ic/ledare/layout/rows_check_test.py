@@ -101,8 +101,11 @@ class _Kind:
         self.bulk = "vss" if nmos else "vdd"
         self.length = self.core.min_length_nm
         d = mos.dimensions(Tech(pdk), self.length)
-        # The narrowest fingers that take a contact.
+        # The narrowest fingers that take a contact, and a butted row's
+        # contacts, within their diffusion by the PDK's figure for them.
         self.narrow = max(self.core.min_width_nm, d.contact + 2 * d.diff_ends)
+        butted = Tech(pdk).rules.mos.butted.contact_space_nm
+        self.butted_narrow = max(self.narrow, d.contact + 2 * butted)
 
     def __call__(
         self, width: int, length: int = 0, fingers: int = 1, multiplier: int = 1
@@ -156,14 +159,16 @@ def _block(
 class _Rows:
     """A block to place as a picture of rows (`testing.rows_of`), with
     `dummies` at the ends of some rows, each the index of a row of the
-    picture and its dummies (`Transistors.dummies`), and `contact_rows` in
+    picture and its dummies (`Transistors.dummies`), `contact_rows` in
     some taps, each the index of a tap row and its rows of contacts
-    (`Taps.contact_rows`)."""
+    (`Taps.contact_rows`), and the rows of transistors that are `butted`
+    (`Transistors.butted`), by their indices."""
 
     block: Block
     picture: str
     dummies: tuple[tuple[int, int], ...] = ()
     contact_rows: tuple[tuple[int, int], ...] = ()
+    butted: tuple[int, ...] = ()
 
 
 def _declared(rows: _Rows) -> list[CellRow]:
@@ -180,7 +185,9 @@ def _declared(rows: _Rows) -> list[CellRow]:
     for k, row in enumerate(found):
         if isinstance(row, Transistors):
             sd = "up" if turned % 2 == 0 else "down"
-            found[k] = dataclasses.replace(row, sd=sd, dummies=dummies.get(k, 0))
+            found[k] = dataclasses.replace(
+                row, sd=sd, dummies=dummies.get(k, 0), butted=k in rows.butted
+            )
             turned += 1
         elif k in contact_rows:
             found[k] = dataclasses.replace(row, contact_rows=contact_rows[k])
@@ -206,7 +213,8 @@ def _unfinished(
     """What of `finish`'s checks an unrouted placement of `rows` fails,
     which `finish` itself can't run, the rows' nets being open: its shapes
     off the grid, the rows' dummies other than they state
-    (`techniques.undummied`), their diffusion between neighbours other than
+    (`techniques.undummied`), their butted taps other than they state
+    (`techniques.unbutted`), their diffusion between neighbours other than
     their marks state (`techniques.unmarked_sharing`), and shapes of
     different nets that touch,
     through a cut or a well (`connectivity`'s shorts)."""
@@ -224,6 +232,7 @@ def _unfinished(
     }
     cells = [r.declaration for r in native.rows if isinstance(r.declaration, CellRow)]
     problems += techniques.undummied(cell.shapes, native.bbox, cells, mosfets)
+    problems += techniques.unbutted(cell.shapes, native.bbox, cells, mosfets)
     problems += techniques.unmarked_sharing(
         tech, cell.shapes, native.bbox, cells, mosfets
     )
@@ -587,6 +596,42 @@ def _narrow_array_contact_rows(t: _Kind) -> _Rows:
     return _Rows(block, f"tap {b}\nM1\ntap {b}", contact_rows=((0, 4), (2, 4)))
 
 
+def _butted(t: _Kind) -> _Rows:
+    """Rows whose outer ends are sources on their bulk, butted to taps of
+    the other implant: one of two fingers 1 um wide, turned up, a mirrored
+    pair below it, turned down, each half of one finger 1 um wide, and two
+    of the narrowest fingers that take a butted tap, with a dummy at each
+    end, and one of a single finger, its source at one end alone, butted
+    there, each between tap rows of its bulk."""
+    b = t.bulk
+    devices = {
+        "M1": (t(1000, fingers=2), "d1", "g1", b, b),
+        "M2": (t(1000), "d2", "g2", b, b),
+        "M3": (t(1000), "d3", "g3", b, b),
+        "M4": (t(t.butted_narrow, fingers=2), "d4", "g4", b, b),
+        "M5": (t(1000), "d5", "g5", b, b),
+    }
+    picture = f"tap {b}\nM1\ntap {b}\nM2 | M3\ntap {b}\nM4\ntap {b}\nM5\ntap {b}"
+    block = _block(f"butted_{t.name}", devices, pairs=(("M2", "M3"),))
+    return _Rows(block, picture, dummies=((5, 1),), butted=(1, 3, 5, 7))
+
+
+def _butted_runs(t: _Kind) -> _Rows:
+    """A butted row of three runs of diffusion, which "/" keeps apart: the
+    outer two's devices, of two fingers 1 um wide, butted at the row's
+    ends, and the middle one's, of the narrowest fingers that take a
+    contact, narrower than a butted run's contacts take, whose own run no
+    tap butts."""
+    b = t.bulk
+    devices = {
+        "MA": (t(1000, fingers=2), "da", "ga", b, b),
+        "MX": (t(t.narrow, fingers=2), "dx", "gx", b, b),
+        "MB": (t(1000, fingers=2), "db", "gb", b, b),
+    }
+    block = _block(f"butted_runs_{t.name}", devices)
+    return _Rows(block, f"tap {b}\nMA / MX / MB\ntap {b}", butted=(1,))
+
+
 # --- Cases of both polarities ----------------------------------------------
 
 
@@ -612,6 +657,21 @@ def _taps_between(n: _Kind, p: _Kind) -> _Rows:
         "MN": (n(1000, fingers=2), "y", "a", "vss", "vss"),
     }
     return _Rows(_block("taps_between", devices), testing.TAPS_BETWEEN)
+
+
+def _butted_beside(n: _Kind, p: _Kind) -> _Rows:
+    """A butted PMOS row beside an NMOS row that isn't, and a butted NMOS
+    row beside a PMOS row that isn't, each of two fingers 1 um wide with its
+    sources on its bulk: each butted row's taps' implant meets its
+    neighbour's whole band."""
+    devices = {
+        "MP1": (p(1000, fingers=2), "y1", "a1", "vdd", "vdd"),
+        "MN1": (n(1000, fingers=2), "y1", "a1", "vss", "vss"),
+        "MN2": (n(1000, fingers=2), "y2", "a2", "vss", "vss"),
+        "MP2": (p(1000, fingers=2), "y2", "a2", "vdd", "vdd"),
+    }
+    picture = "tap vdd\nMP1\nMN1\ntap vss\nMN2\nMP2\ntap vdd"
+    return _Rows(_block("butted_beside", devices), picture, butted=(1, 4))
 
 
 def _latch(n: _Kind, p: _Kind) -> _Rows:
@@ -925,10 +985,13 @@ _ONE: dict[str, Callable[[_Kind], _Rows]] = {
     "contact_rows": _contact_rows,
     "short_contact_rows": _short_contact_rows,
     "narrow_array_contact_rows": _narrow_array_contact_rows,
+    "butted": _butted,
+    "butted_runs": _butted_runs,
 }
 _BOTH: dict[str, Callable[[_Kind, _Kind], _Rows]] = {
     "stack": _stack,
     "taps_between": _taps_between,
+    "butted_beside": _butted_beside,
     "latch": _latch,
     "latch_below_resets": _latch_below_resets,
     "latch_in_a_row": _latch_in_a_row,
@@ -1175,6 +1238,14 @@ class RowsCheckTest(unittest.TestCase):
             "short_contact_rows_p",
             "narrow_array_contact_rows_n",
             "narrow_array_contact_rows_p",
+        )
+
+    def test_butted_taps(self) -> None:
+        """Rows' outer ends butted to taps of the other implant, turned up
+        and down, mirrored, and with dummies, of the narrowest fingers that
+        take one too, and beside a row of the other polarity."""
+        self._passes(
+            "butted_n", "butted_p", "butted_runs_n", "butted_runs_p", "butted_beside"
         )
 
     def test_mixed_widths_and_lengths(self) -> None:

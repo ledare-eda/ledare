@@ -6,8 +6,8 @@ guideline), poly (with its guideline) and high-voltage wells' checks, the
 hot carrier check, floating conductors, the report of the checks of what
 sign-off checks, the sign-off table, the tap distance, the well bias, the
 device sizes, the tap contacts, the contact coverage, the redundant cuts,
-the matched cuts, the MOS capacitors' gate area and the speed-critical
-fanout.
+the matched cuts, the butted taps, the MOS capacitors' gate area and the
+speed-critical fanout.
 
 Its sections are by topic: a change reads the one for it, and any entry
 elsewhere whose title governs it (AGENTS.md, "Before changing Ledare").
@@ -4865,6 +4865,61 @@ a matched strap or head alone, the routing's "m1" and the rails left out
 were short, and the check would need a carve-out for them that the PDK
 doesn't make); the vias above the first, Via2 to Via4 (the routing's,
 whatever their device: the user asked for the first).
+
+## The butted taps
+
+**A device at a row's outer end whose source is on its body is held to a
+tap butted there, wherever the rows can butt one: the butted taps' check
+reads the block's own fingers and taps from the drawn cell, and the block
+declines a device that it leaves unbutted, with its own reason.**
+GF180MCU's LU.8, "Butted substrate contact to source is always the best
+for latch-up immunity wherever possible", and its 14.3.4 item 3, "Use
+butted source and substrate contacts as much as possible", are guidelines
+that its deck doesn't code (drm_16), without a figure.
+ic/ledare/layout/signoff/butted_taps.py, in the sign-off checks' action,
+reads "wherever possible" as wherever the rows can butt a tap (rows.md, "A
+row states its butted taps, ..."): at a row's outer ends, a row being the
+block's own fingers whose channels overlap across it. It holds the device
+nearest each outer end, past any dummies, whose source, by the circuit, is
+on its body's net, whichever of its terminals stands there now, as the
+rows turn a butted row to put its sources at its outer ends: a mirrored
+row's devices of one finger, whose sources the rows share at the axis
+unbutted, are held at its outer ends, where butting turns them. A source
+between gates, or at a mirrored row's axis, the rows can't butt, and the
+check holds none there. Frames side by side in one band are read as one
+row, their inner ends not held. A device falls short where no tap on its
+body's net abuts the row's diffusion at its end; its finding names the
+device and its ends, with value, limit and ratio 0, as the well bias's
+does, and the block declines it in `guideline_declines` with its own
+reason, as any guideline's. It holds the block's own fingers, not its
+placed blocks', whose rows their own layouts draw and their own sign-off
+holds, as a child's layout never depends on its parent. `Layout.finish`
+holds the rows' taps to their statements (`techniques.unbutted`), each
+outside its end region's outer edge, so a device in a row stated butted
+never falls short here. gf180mcuD answers the hazard by its rule
+(`ButtedTaps.limits`), sky130A unchecked, as SkyWater's latch-up rules are
+under NDA; a rough estimate of GF180MCU's rule, as its LU.7's is on
+sky130A, would be no figure to hold, and the rows draw butted taps there
+all the same. G3 measured each block on gf180mcuD: the Miller OTA's load
+and driver, which butting cost nothing at the block's sizes, it butts; the
+others its blocks decline, each device with what butting cost where it
+drew, the cell's area or a matched group's rule (the double tail's latch,
+the preamplifier's load), or what stands in its way, a neighbouring row of
+its implant, a picture's shared columns, or the OTA's picture at one more
+finger of its load (ic/blocks/butted_taps.bzl).
+*Rejected:* holding every source on its body at an end of a run of
+diffusion, as it first did (a mirrored row's sources shared at the axis,
+which butting would turn outwards, went unheld, and a source at the axis,
+which the rows can't butt, was held); holding every source on its body, at
+an end or not (a source between gates can't be butted); the placed blocks'
+sources too (a parent can't butt its child's rows, and the child's
+sign-off holds them); the finding where a row states nothing, rated
+Unchecked, as G28's are (the guideline asks for butting where the block
+could, and a block states why it doesn't); one reason for every block's
+declines (each block's constraint and cost are its own, and unchanged
+results of a spec say nothing of latch-up, which no simulation models);
+sky130A held to GF180MCU's rule as an estimate (no figure to estimate, and
+SkyWater's practice is unknown).
 
 ## The MOS capacitors' gate area
 

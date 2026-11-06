@@ -1,6 +1,7 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ic/blocks:butted_taps.bzl", "unbutted")
 load("//ic/blocks:hot_carriers.bzl", "with_least_lengths")
 load("//ic/blocks:voltages.bzl", "LOGIC_TRANSIENT_FIGURES", "excursions")
 load("//ic/blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
@@ -187,6 +188,14 @@ _BUFFER_EXCURSIONS = {
     },
 }
 
+# The devices at its rows' outer ends whose sources are on their bodies,
+# which the butted taps' check finds on gf180mcuD (GF180MCU's LU.8), and
+# why the block doesn't butt them there (ic/blocks/butted_taps.bzl).
+_UNBUTTED = {
+    "MN": {"why": "its NMOS and PMOS rows stand side by side: both butted, each one's taps' implant would meet the other's beside them, which the rows refuse; the NMOS row butted alone moves its drain's contact 15 nm off the column that its picture draws through both rows' drains, y's, and the PMOS row alone its gate's off a's (proposals/pdk_rules.md, G3)"},
+    "MP": {"why": "its NMOS and PMOS rows stand side by side: both butted, each one's taps' implant would meet the other's beside them, which the rows refuse; the NMOS row butted alone moves its drain's contact 15 nm off the column that its picture draws through both rows' drains, y's, and the PMOS row alone its gate's off a's (proposals/pdk_rules.md, G3)"},
+}
+
 # The second stage: the inverter three times as wide, with the buffer's
 # load, rate and lifetime, _SHARED, and the limits of its files
 # (requirements/inverter_x3/, whose comments say why each is what it is):
@@ -221,9 +230,12 @@ _INVERTER_X3_HOT_CARRIERS = {
 ledare_variant(
     name = "inverter_x3",
     block = "//ic/blocks/inverter",
-    guideline_declines = with_least_lengths(
-        _SINGLE_CUT_DECLINES["inverter_x3"],
-        _INVERTER_X3_HOT_CARRIERS,
+    guideline_declines = unbutted(
+        with_least_lengths(
+            _SINGLE_CUT_DECLINES["inverter_x3"],
+            _INVERTER_X3_HOT_CARRIERS,
+        ),
+        _UNBUTTED,
     ),
     parameters = {
         "gf180mcuD": {

@@ -23,7 +23,11 @@ steps {
   id: "G3"
   work: "Butted taps: a technique of the rows, a source region butted to its body's tap, with a statement that a block makes and a check of it, Ledare's, as the check reads the statement"
   owner: "ic/ledare"
-  check_built: false
+  check_built: true
+  built_parts {
+    work: "`row(..., butted=True)`, taps butted against a row's outer sources on its bulk, and the check of LU.8, `butted_taps`"
+    mr: "!420"
+  }
 }
 steps {
   id: "G4"

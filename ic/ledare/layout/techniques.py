@@ -592,6 +592,108 @@ def undummied(
     return problems
 
 
+def unbutted(
+    shapes: Collection[Shape],
+    rows: Rect,
+    cells: Sequence[CellRow],
+    devices: Mapping[str, circuit_pb2.Mosfet],
+    *,
+    indices: Sequence[int] | None = None,
+    frame: int | None = None,
+) -> list[str]:
+    """How the taps butted against the diffusion of native rows `cells`
+    (from the top down), within `rows`, their extent, differ from what
+    their declarations state (`Transistors.butted`), from the cell's
+    `shapes`: a butted row has a tap touching each of the outermost regions
+    of its band (`bands`) that is on its bulk, a source tied to its body,
+    outside the region's outer edge, on that net, and none elsewhere; a tap
+    touches no region on another net; and a row that doesn't state it has
+    no tap touching its diffusion. `indices` and `frame` are as `undummied`'s."""
+    stated = [(k, row) for k, row in enumerate(cells) if isinstance(row, Transistors)]
+    if not stated:
+        return []
+    found = bands(shapes, rows)
+    if len(found) != len(cells):
+        return [
+            f"the rows' diffusion and taps are in {len(found)} bands from y = "
+            f"{_um(rows.y0)} to {_um(rows.y1)} um, but {len(cells)} rows are "
+            "placed, so the rows' butted taps can't be found"
+        ]
+    problems: list[str] = []
+    for k, row in stated:
+        y0, y1 = found[k]
+        band = Rect(rows.x0, y0, rows.x1, y1)
+        regions = sorted(
+            (
+                s
+                for s in shapes
+                if s.layer == "diff" and s.net and _inside(s.rect, band)
+            ),
+            key=lambda s: s.rect.x0,
+        )
+        taps = [s for s in shapes if s.layer == "tap" and _inside(s.rect, band)]
+        bulk = devices[row.left[0]].b if row.left[0] in devices else ""
+        index = k if indices is None else indices[k]
+        where = f"rows[{index}]"
+        if frame is not None:
+            where = f"frames[{frame}].{where}"
+
+        def butting(region: Shape, side: str | None = None) -> list[Shape]:
+            """The taps abutting `region` outside its left or right edge, or
+            either where `side` is None."""
+            r = region.rect
+            return [
+                t
+                for t in taps
+                if (
+                    (side != "right" and t.rect.x1 == r.x0)
+                    or (side != "left" and t.rect.x0 == r.x1)
+                )
+                and t.rect.y0 < r.y1
+                and r.y0 < t.rect.y1
+            ]
+
+        for region in regions:
+            for tap in butting(region):
+                if tap.net != region.net or region.net != bulk:
+                    problems.append(
+                        f"{where}, {row!r}: a tap on {tap.net} butts its diffusion "
+                        f"on {region.net} at x = {_um(region.rect.x0)} to "
+                        f"{_um(region.rect.x1)} um, where a butted tap butts a "
+                        f"source on its body's net, {bulk}"
+                    )
+        if not regions:
+            continue
+        ends = {"left": regions[0], "right": regions[-1]}
+        for side, region in ends.items():
+            if row.butted and region.net == bulk and not butting(region, side):
+                problems.append(
+                    f"{where}, {row!r}: at its {side} end, no tap butts its "
+                    f"source on {region.net}, its bulk, outside it, which the "
+                    "row states butted"
+                )
+        if not row.butted:
+            inner = [t for r in regions for t in butting(r)]
+            if inner:
+                problems.append(
+                    f"{where}, {row!r}: a tap on {inner[0].net} butts its "
+                    "diffusion, which the row doesn't state butted"
+                )
+            continue
+        # A butted row's taps stand outside its outer ends alone.
+        for region in regions:
+            for side in ("left", "right"):
+                outer = region is ends[side]
+                if not outer and butting(region, side):
+                    problems.append(
+                        f"{where}, {row!r}: a tap butts its diffusion on "
+                        f"{region.net} at its {side} edge, x = "
+                        f"{_um(region.rect.x0 if side == 'left' else region.rect.x1)} "
+                        "um, where the rows butt none, only outside its outer ends"
+                    )
+    return problems
+
+
 def unmarked_sharing(
     tech: Tech,
     shapes: Collection[Shape],

@@ -62,6 +62,7 @@ py_library(
     name = "signoff",
     srcs = [
         "__init__.py",
+        "butted_taps.py",
         "contact_coverage.py",
         "device_sizes.py",
         "matched_cuts.py",
@@ -903,6 +904,28 @@ py_test(
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD_signoff",
         "//ic/ledare/pdk:pdk_py_pb2",
+        "//ic/ledare/pdk:signoff_py_pb2",
+        "//ic/ledare/pdk:sky130A_signoff",
+        "//ic/ledare/schematic",
+    ],
+)
+
+# The butted taps' check of rows drawn butted and not on both PDKs, each
+# source on its body at a diffusion's end against a tap butted there, and
+# its run by each PDK's answer in the sign-off checks' report.
+py_test(
+    name = "butted_taps_test",
+    size = "small",
+    srcs = ["butted_taps_test.py"],
+    deps = [
+        ":estimated",
+        ":main",
+        ":signoff",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_signoff",
+        "//ic/ledare/pdk:signoff",
         "//ic/ledare/pdk:signoff_py_pb2",
         "//ic/ledare/pdk:sky130A_signoff",
         "//ic/ledare/schematic",

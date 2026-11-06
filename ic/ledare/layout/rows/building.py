@@ -92,7 +92,12 @@ def build_mos(tech: Tech, row: MosRow, single: Collection[str] = ()) -> mos.Row:
     on the nets of `single` one cut (`mos.mos_row`)."""
     if not row.symmetric:
         built = mos.mos_row(
-            tech, row.groups, dummies=row.dummies, single=single, marks=row.marks
+            tech,
+            row.groups,
+            dummies=row.dummies,
+            single=single,
+            marks=row.marks,
+            butted=row.butted,
         )
         shift = -tech.snap_down((built.active.x0 + built.active.x1) // 2)
         return shifted(built, shift)
@@ -124,6 +129,7 @@ def build_mos(tech: Tech, row: MosRow, single: Collection[str] = ()) -> mos.Row:
             dummies=row.dummies,
             single=single,
             marks=row.marks,
+            butted=row.butted,
         )
         halves.append(shifted(half, -half.end))
     left, right = halves
@@ -172,6 +178,7 @@ def build_mos(tech: Tech, row: MosRow, single: Collection[str] = ()) -> mos.Row:
         kind=left.kind,
         fingers=dict(fingers),
         dummies=left.dummies + right.dummies,
+        butts=[*left.butts, *(Rect(-r.x1, r.y0, -r.x0, r.y1) for r in right.butts)],
     )
 
 
@@ -202,6 +209,7 @@ def shifted(row: mos.Row, dx: int, dy: int = 0) -> mos.Row:
         active=row.active.moved(dx, dy),
         rail=row.rail.moved(dx, dy) if row.rail else None,
         end=row.end + dx,
+        butts=[r.moved(dx, dy) for r in row.butts],
     )
 
 
@@ -220,6 +228,7 @@ def turned(row: mos.Row) -> mos.Row:
         top=-row.bottom,
         active=flip(row.active),
         rail=flip(row.rail) if row.rail else None,
+        butts=[flip(r) for r in row.butts],
     )
 
 

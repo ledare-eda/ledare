@@ -273,8 +273,18 @@ class RowsTest(unittest.TestCase):
         # depend on the gates' length.
         d = mos.dimensions(tech, min(m.length_nm for m in devices.values()))
         clusters, runs = _clusters(found), _runs(rows, devices)
+        # Bottom up, as the clusters and the runs are.
+        transistors = [r for r in rows if isinstance(r, Transistors)][::-1]
         for k, (row, (numbers, steps)) in enumerate(zip(clusters, runs, strict=True)):
-            self._check_runs(f"{name}, row {k}", row, numbers, d, steps)
+            # A butted row's ends hold its contacts within its diffusion by
+            # the PDK's figure, and its outer ends are as long as its
+            # butted taps need (`mos.butted_dimensions`).
+            butted = transistors[k].butted
+            dk = mos.butted_dimensions(tech, d) if butted else d
+            outer = mos.butted_region(tech, dk) if butted else 0
+            self._check_runs(
+                f"{name}, row {k}", row, numbers, d, steps, outer, devices, dk
+            )
         return found
 
     def _check_runs(
@@ -284,25 +294,47 @@ class RowsTest(unittest.TestCase):
         runs: list[int],
         d: mos.Dimensions,
         steps: Mapping[int, str],
+        outer: int = 0,
+        devices: Mapping[str, circuit_pb2.Mosfet] | None = None,
+        butted_dims: mos.Dimensions | None = None,
     ) -> None:
         """Checks that the fingers of `row`, left to right, are in the runs
         of diffusion that `runs` numbers: the fingers of a run in one,
         which ends `d.end` beyond its outer gates, each run at least `d.gap`
         from the one before it; but at a step (`steps`, `_numbered`), the
         wider run ends `d.end` beyond its gate, at the step, and the
-        narrower one's diffusion runs on past it."""
+        narrower one's diffusion runs on past it; and where `outer` is given,
+        a butted row's, its outer ends that are sources on their bulk, by
+        `devices`, `outer` beyond its outer gates, and the other end of a
+        run that a tap butts `butted_dims.end` beyond its gate."""
+
+        def butted(finger: Finger, side: Side) -> bool:
+            mosfet = (devices or {}).get(finger.device)
+            if not outer or mosfet is None:
+                # A dummy shares the bulk's region at a butted row's end.
+                return bool(outer)
+            if finger.source is None:
+                return mosfet.s == mosfet.b
+            return (mosfet.s if finger.source == side else mosfet.d) == mosfet.b
+
         by_run: dict[int, list[Finger]] = defaultdict(list)
         for finger, run in zip(row, runs, strict=True):
             by_run[run].append(finger)
         previous: Rect | None = None
+        first, last = min(by_run), max(by_run)
         for run, members in sorted(by_run.items()):
             where = f"{name}, run {run}: {', '.join(f.name for f in members)}"
             diffusion = members[0].diffusion
             self.assertEqual({f.diffusion for f in members}, {diffusion}, where)
+            left = run == first and butted(by_run[first][0], "left")
+            right = run == last and butted(by_run[last][-1], "right")
+            own = butted_dims if butted_dims is not None and (left or right) else d
             if steps.get(run - 1) != "right":
-                self.assertEqual(members[0].sa, d.end, where)
+                end = outer if left else own.end
+                self.assertEqual(members[0].sa, end, where)
             if steps.get(run) != "left":
-                self.assertEqual(members[-1].sb, d.end, where)
+                end = outer if right else own.end
+                self.assertEqual(members[-1].sb, end, where)
             if previous is not None and run - 1 not in steps:
                 self.assertGreaterEqual(diffusion.x0 - previous.x1, d.gap, where)
             previous = diffusion

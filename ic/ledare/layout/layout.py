@@ -2947,6 +2947,14 @@ class Layout:
                     indices=indices,
                     frame=frame_index,
                 )
+                problems += techniques.unbutted(
+                    own_shapes,
+                    box,
+                    cells,
+                    self._mosfets(),
+                    indices=indices,
+                    frame=frame_index,
+                )
             if self._stated:
                 # The blocks placed in the cell too: their metal over the
                 # rows, or beside a column, is the cell's.
