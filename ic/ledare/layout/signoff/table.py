@@ -2591,7 +2591,8 @@ def _package_guidelines(
     that G13 answers, `relaxed_widths` and `end_pads`, the PDK's
     (`Signoff.package_guidelines`), read with `signoff`, the block's
     sign-off report: its `least_widths` and `no_end_pads` statements and
-    the blockers that the end-pad pass recorded."""
+    the blockers that the end-pad pass recorded, of which a `no_notch_fill`
+    statement's show with its reason."""
     groups = guidelines.grouped(report)
     result: list[Line] = []
     for name, findings in sorted(groups.items()):
@@ -2669,10 +2670,18 @@ def _package_guidelines(
             )
             block = len(remaining) - len(generated) - unknown
             if generated:
+                unfilled: dict[str, int] = {}
                 measured: dict[str, int] = {}
                 for finding in generated:
+                    if why := guidelines.stated_fill_why(finding, signoff):
+                        unfilled[why] = unfilled.get(why, 0) + 1
+                        continue
                     reason = guidelines.measured_pad_blocker(finding, signoff)
                     measured[reason] = measured.get(reason, 0) + 1
+                parts.extend(
+                    f"Accepts no_notch_fill ({count}): {why}"
+                    for why, count in sorted(unfilled.items())
+                )
                 parts.extend(
                     f"{count} on generated landings left without a pad: {reason}"
                     for reason, count in sorted(measured.items())

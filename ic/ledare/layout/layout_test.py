@@ -31,6 +31,7 @@ from ic.ledare.layout.layout import (
     layout,
     least_widths,
     no_end_pads,
+    no_notch_fill,
     parameters_single_cuts,
     row,
     single_cuts,
@@ -760,6 +761,9 @@ class ShapesTest(unittest.TestCase):
             self.layout.state(least_widths("absent", why="measured load"))
         with self.assertRaisesRegex(LayoutError, "why"):
             self.layout.state(no_end_pads("a", why=""))
+        self.layout.state(no_notch_fill("a", layers="poly", why="measured load"))
+        with self.assertRaisesRegex(LayoutError, "why"):
+            self.layout.state(no_notch_fill("y", why=""))
 
     def test_via_draws_a_stack(self) -> None:
         self.layout.via("a", 1000, 2000, "m1", "m3")
@@ -818,6 +822,41 @@ class ShapesTest(unittest.TestCase):
                         o.metal == "m1" and o.statement_why == "measured load"
                         for o in cell.end_pad_outcomes
                     )
+                )
+
+    def test_g13_fills_the_notch_between_two_pads_unless_declined(self) -> None:
+        """Two vias of p at the ends of two m1 lines, whose pads would stand
+        nearer each other than m1's space: `finish` draws both with p's
+        metal between them, and a `no_notch_fill` statement keeps both out,
+        each outcome with the statement's reason."""
+        for declined in (False, True):
+            netlist = Netlist()
+            netlist.net("p")
+            layout = Layout(netlist.build("notched_pads", [inout("p")]), self.pdk)
+            # A marker, which no rule of these holds, to give the cell its box.
+            layout.add("res_mk", Rect(-3000, -3000, 3000, 3000))
+            for x in (-290, 290):
+                layout.add("m1", Rect(x - 140, -2000, x + 140, 190), "p")
+                layout.via("p", x, 0, "m1", "m2", landed=("m1", "m2"))
+            layout.add("m1", Rect(-430, -2000, 430, -1700), "p")
+            layout.add("m2", Rect(-2000, -140, 2000, 140), "p")
+            layout.pin("p", "m2", Rect(-2000, -140, -1500, 140))
+            if declined:
+                layout.state(no_notch_fill("p", layers="m1", why="measured load"))
+            cell = layout.finish()
+            m1 = [o for o in cell.end_pad_outcomes if o.metal == "m1"]
+            self.assertEqual(len(m1), 2)
+            self.assertEqual([o.drawn for o in m1], [not declined] * 2)
+            fills = [
+                s
+                for s in cell.shapes
+                if s.layer == "m1" and s.relaxed_strip and s.rect.x0 < 0 < s.rect.x1
+            ]
+            self.assertEqual(len(fills), 0 if declined else 1)
+            if declined:
+                self.assertEqual(
+                    [(o.blocker, o.statement_why) for o in m1],
+                    [("no_notch_fill", "measured load")] * 2,
                 )
 
     def test_g13_finish_records_only_stated_available_width(self) -> None:

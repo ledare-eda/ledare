@@ -232,6 +232,26 @@ class NoEndPads:
         return "no_end_pads(" + ", ".join(parts) + ")"
 
 
+@dataclass(frozen=True)
+class NoNotchFill:
+    """Nets and metal layers whose end pads take no same-net fill for
+    `why`, so that a pad that would leave a notch beside more of its net
+    goes without."""
+
+    nets: tuple[str, ...]
+    layers: tuple[str, ...]
+    why: str
+
+    def __str__(self) -> str:
+        parts = []
+        if self.nets:
+            parts.append(f"nets={_side_text(self.nets)}")
+        if self.layers:
+            parts.append(f"layers={_side_text(self.layers)}")
+        parts.append(f"why={self.why!r}")
+        return "no_notch_fill(" + ", ".join(parts) + ")"
+
+
 def relaxation_scope(
     nets: str | Sequence[str], layers: str | Sequence[str]
 ) -> tuple[tuple[str, ...], tuple[str, ...]]:
@@ -375,6 +395,7 @@ Stated = (
     | SingleCuts
     | LeastWidths
     | NoEndPads
+    | NoNotchFill
 )
 
 
@@ -429,7 +450,7 @@ def stated_problem(statement: Stated) -> str:
         if twice:
             return f"{statement}: names {' and '.join(twice)} twice"
         return ""
-    if isinstance(statement, (LeastWidths, NoEndPads)):
+    if isinstance(statement, (LeastWidths, NoEndPads, NoNotchFill)):
         if not isinstance(statement.why, str) or not statement.why.strip():
             return f"{statement}: say why the block keeps this minimum rule"
         if any(not isinstance(n, str) or not n.strip() for n in statement.nets):

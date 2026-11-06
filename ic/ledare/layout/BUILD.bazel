@@ -46,7 +46,8 @@ py_library(
     ],
 )
 
-# G13's widths, outcomes, check and end pads, on gf180mcuD's rules.
+# G13's widths, outcomes, check and end pads, with their same-net fill,
+# on gf180mcuD's rules.
 py_test(
     name = "relaxed_rules_test",
     size = "small",
@@ -58,6 +59,35 @@ py_test(
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD_descriptor",
         "//ic/ledare/pdk:sky130A_descriptor",
+    ],
+)
+
+# End pads whose notches G13's same-net fill closes (notch_fill_case.py),
+# and DRC of them on gf180mcuD, the PDK whose descriptor names end pads.
+py_library(
+    name = "notch_fill_case",
+    testonly = True,
+    srcs = ["notch_fill_case.py"],
+    deps = [
+        ":cells",
+        ":layout",
+        "//ic/ledare/pdk",
+        "//ic/ledare/schematic",
+    ],
+)
+
+py_test(
+    name = "notch_fill_check_test_gf180mcuD",
+    size = "medium",
+    srcs = ["notch_fill_check_test.py"],
+    args = ["gf180mcuD"],
+    main = "notch_fill_check_test.py",
+    deps = [
+        ":drc_check",
+        ":gds",
+        ":notch_fill_case",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_verification",
     ],
 )
 

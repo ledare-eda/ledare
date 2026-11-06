@@ -23,6 +23,9 @@ from ic.ledare.layout.routing.pictures.statements import Verdict as Verdict
 from ic.ledare.layout.routing.pictures.statements import clear as clear
 from ic.ledare.layout.routing.pictures.statements import least_widths as least_widths
 from ic.ledare.layout.routing.pictures.statements import no_end_pads as no_end_pads
+from ic.ledare.layout.routing.pictures.statements import (
+    no_notch_fill as no_notch_fill,
+)
 from ic.ledare.layout.routing.pictures.statements import same_metal as same_metal
 from ic.ledare.layout.routing.pictures.statements import shield as shield
 from ic.ledare.layout.routing.pictures.statements import single_cuts as single_cuts

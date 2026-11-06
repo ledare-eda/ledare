@@ -98,10 +98,11 @@ from COMP. Mirrored cuts get both pads or neither, and the pads are
 decided as the lines are, in rounds, two that want the same room both
 going without, so that the order of the cuts and a mirror of the cell
 change nothing. Each child finishes
-independently before its parent. A block may state `least_widths` or
-`no_end_pads`, scoped by nets and layers, with a reason, where its
-circuit needs the least drawing; two of one kind may not cover the same
-line, and a paired net's covers its mirror image too. *Rejected:* moving
+independently before its parent. A block may state `least_widths`,
+`no_end_pads` or `no_notch_fill`, scoped by nets and layers, with a
+reason, where its circuit needs the least drawing; two of one kind may
+not cover the same line, and a paired net's covers its mirror image too.
+*Rejected:* moving
 existing routes to make room (changes ports and matching), widening a
 child from its parent's room (makes its cell context dependent), a fixed
 extra grid step as the full G13 figure (does not read the PDK's 10 %),
@@ -109,9 +110,58 @@ pads on all cuts (adds metal outside DMF.5's end-landing case), deciding
 lines one at a time in the order drawn (another order, or a mirror of
 the cell, widens differently), judging pads one cut at a time (the first
 of two that want the same room takes it, by the order of the cuts; on
-the gf180mcuD blocks most such pairs are one net's, whose notch between
-them the same-net notch fill is to close), and measuring spaces along x
-or y alone (blocks room at diagonal corners that DRC passes).
+the gf180mcuD blocks most such pairs were one net's, which the same-net
+fill now draws together), and measuring spaces along x or y alone
+(blocks room at diagonal corners that DRC passes).
+
+**G13 fills with a net's metal the notch that an end pad would leave
+beside more of the net, where the fill keeps the rules, and draws the
+pad with it.** GF180MCU 3.3 allows no notch under the least space, and
+the KLayout deck's space checks (Mn.2a, MT.2a, PL.3a) measure one net's
+shapes as two nets', so a pad nearer than the space to more of its net,
+where the net's metal doesn't cover the room between them, is a
+violation. !407 left such pads out: on f310fc47, 1,016 cut ends of the
+gf180mcuD blocks' cells, and 244 more whose pads wanted the same room as
+another's. The pass (`relaxed_rules._notch_fill`) now fills the room
+between the two shapes over the run along which they face each other, as
+the lowering fills two routed shapes' gap (authored_routing.md, "The
+lowering fills the gap between two shapes of one net ..."), nearest
+notches first, and once more for a notch that a fill leaves. It fills
+only between metal that the layer already joins, so that it joins
+nothing there that only other layers join, as the lowering doesn't. The
+fill keeps what a pad keeps, other nets' spaces, pins, cuts and gates
+and the abutment margins, joins no capacitor's bottom plate, which would
+put other cuts on it (MIMTM.10 on gf180mcuD), and stands over no
+transistor's gate, whose cover a matched group needs alike and a parent
+can't tell of a child's. A notch at a corner, or over a run under the
+least width, where a fill would trade it for a width violation, or
+beside metal that only other layers join to the pad's, keeps the pad
+out. Two pads of one net that would leave a notch between them are
+filled together, each two that a fill can close then each cluster at
+once, so that one fill closes what two would; the rounds stay
+independent of order and mirroring. A mirrored pair's fill is its own
+mirror image or neither pad is drawn, and the pads of a matched group's
+own nets are filled alike, moved or mirrored, by every member with nets
+of its own, or not at all, every group judged on what the others left,
+together, until none withholds more, so that their order changes
+nothing. A block declines it with `no_notch_fill`, which keeps out the
+pads that need a fill and draws the rest. The pass records why each pad
+stays out, which the sign-off names. On the gf180mcuD blocks' cells, 488
+of the 1,016 take a pad with a fill, 317 a pad without one, as the net's
+metal already covered the room, and 202 of the 244 a pad, 138 with a
+fill; the fill is 410 rectangles, 40 µm². sky130A's descriptor names no
+end pads, so nothing is filled there. *Rejected:* leaving the pads out
+(their DMF.5 findings stay open); an L-shaped fill at a corner notch
+(more shapes, and a width that one rectangle's run guarantees); filling
+each cluster of pads at once alone (one notch in it that no fill closes
+would keep out every pad of the cluster); filling toward another net's
+metal (a short); filling between pieces that only other layers join
+(joins on the layer what the routing joins elsewhere: on the double tail
+it made another via1 one of a matched device's first vias, which failed
+their matched cuts, and the low-offset OTA's inn and inp took different
+resistances); filling over gates and leaving matched coverage to the
+matching check (a parent doesn't see its children's groups, and its fill
+over a child's pair failed the pair's same metal in a test of Ledare's).
 
 **Every shape has a net, and layouts are checked by net as they are made.**
 `Layout.finish` checks that shapes connect as their nets say (shapes on one

@@ -699,7 +699,7 @@ class CheckTest(unittest.TestCase):
             # This direct-GDS fixture has no cells/provenance input. The
             # guideline reader must expose that uncertainty.
             self.assertEqual(code, 1, printed)
-            self.assertIn("DMF.5: 10 landing(s) have no recorded source", printed)
+            self.assertIn("DMF.5: 9 landing(s) have no recorded source", printed)
         else:
             self.assertEqual(code, 0, printed)
         dirty = Cell("dirty")

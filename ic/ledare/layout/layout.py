@@ -161,6 +161,7 @@ from ic.ledare.layout.techniques import (
     Cleared,
     LeastWidths,
     NoEndPads,
+    NoNotchFill,
     SameMetal,
     Shielded,
     SingleCuts,
@@ -205,6 +206,7 @@ __all__ = [
     "Cleared",
     "LeastWidths",
     "NoEndPads",
+    "NoNotchFill",
     "SameMetal",
     "Spaced",
     "Stated",
@@ -212,6 +214,7 @@ __all__ = [
     "clear",
     "least_widths",
     "no_end_pads",
+    "no_notch_fill",
     "same_metal",
     "shield",
     "spacing",
@@ -336,6 +339,20 @@ def no_end_pads(
     return _written(NoEndPads(on, metals, why))
 
 
+def no_notch_fill(
+    nets: str | Sequence[str] = (),
+    *,
+    layers: str | Sequence[str] = (),
+    why: str,
+) -> NoNotchFill:
+    """State why these nets or layers take no G13 same-net notch fill, so
+    that an end pad that would leave a notch beside more of its net goes
+    without (decisions/layout_library.md, "G13 fills with a net's metal
+    the notch ...")."""
+    on, metals = techniques.relaxation_scope(nets, layers)
+    return _written(NoNotchFill(on, metals, why))
+
+
 _S = TypeVar(
     "_S",
     Shielded,
@@ -346,6 +363,7 @@ _S = TypeVar(
     SingleCuts,
     LeastWidths,
     NoEndPads,
+    NoNotchFill,
 )
 
 
@@ -390,7 +408,7 @@ def _single_cuts_problem(
 
 
 def _relaxation_problem(
-    statement: LeastWidths | NoEndPads, stated: Sequence[Stated]
+    statement: LeastWidths | NoEndPads | NoNotchFill, stated: Sequence[Stated]
 ) -> str:
     """Why `statement` isn't stated with `stated`, which includes it: a
     statement of its kind that covers some of the same lines too, by a
@@ -400,7 +418,7 @@ def _relaxation_problem(
     for other in stated:
         if other is statement or type(other) is not type(statement):
             continue
-        assert isinstance(other, (LeastWidths, NoEndPads))
+        assert isinstance(other, (LeastWidths, NoEndPads, NoNotchFill))
         if other == statement:
             continue
         nets = (
@@ -1038,7 +1056,8 @@ class Layout:
         if self.cell.frozen:
             raise LayoutError(f"{name} is finished and can't change")
         if native is None and not all(
-            isinstance(s, (SingleCuts, LeastWidths, NoEndPads)) for s in statements
+            isinstance(s, (SingleCuts, LeastWidths, NoEndPads, NoNotchFill))
+            for s in statements
         ):
             raise LayoutError(f"{name}: state techniques after place_rows")
         power = {
@@ -1101,10 +1120,14 @@ class Layout:
                 wrong = self._same_metal_problem(statement)
             if not wrong and isinstance(statement, SingleCuts):
                 wrong = _single_cuts_problem(statement, stated, nets, name)
-            if not wrong and isinstance(statement, (LeastWidths, NoEndPads)):
+            if not wrong and isinstance(
+                statement, (LeastWidths, NoEndPads, NoNotchFill)
+            ):
                 unknown = sorted(set(statement.nets) - nets)
                 layers = set(self.tech.metals)
-                if isinstance(statement, NoEndPads) and self.tech.has("poly"):
+                if isinstance(statement, (NoEndPads, NoNotchFill)) and self.tech.has(
+                    "poly"
+                ):
                     layers.add("poly")
                 invalid = sorted(set(statement.layers) - layers)
                 if unknown:
@@ -1184,7 +1207,9 @@ class Layout:
 
     def _relaxation_images_problem(self, stated: Sequence[Stated]) -> str:
         """An opt-out of a paired net also covers its mirror image."""
-        scoped = [s for s in stated if isinstance(s, (LeastWidths, NoEndPads))]
+        scoped = [
+            s for s in stated if isinstance(s, (LeastWidths, NoEndPads, NoNotchFill))
+        ]
         if not scoped:
             return ""
         modules = {m.name: m for m in self.schematic.package.modules}
@@ -3065,7 +3090,8 @@ class Layout:
         wider metal lines and cut end pads by default ..."): its own
         least-width metal lines widened where the cell, with its
         children, has room (`relaxed_rules.widen_lines`), then end pads at
-        the ends of narrow lines at its cuts (`relaxed_rules.end_pads`),
+        the ends of narrow lines at its cuts, with the same-net fill that
+        closes the notches that they would leave (`relaxed_rules.end_pads`),
         and what G13's check finds of the finished cell
         (`relaxed_rules.room_findings`), each recorded in the cell.
 
@@ -3095,6 +3121,28 @@ class Layout:
         # member's private route. Only private nets need an identical
         # image in another member before widening.
         matched_nets = {net for net, uses in matched_uses.items() if uses == 1}
+        # Each matched group's private nets, by member, whose end pads
+        # take fills alike or none.
+        devices = {d.name: d for d in self.schematic.module.netlist.devices}
+        matched_groups = [
+            [
+                {
+                    net
+                    for net in (
+                        (device.mosfet.d, device.mosfet.g, device.mosfet.s)
+                        if device.HasField("mosfet")
+                        else (device.pdk_resistor.a, device.pdk_resistor.b)
+                        if device.HasField("pdk_resistor")
+                        else ()
+                    )
+                    if net in matched_nets
+                }
+                for member in intent.match.members
+                if (device := devices.get(member)) is not None
+            ]
+            for intent in self.schematic.module.netlist.intents
+            if intent.WhichOneof("kind") == "match"
+        ]
         allowed = abutment.edge_shapes(
             self._meeting, self.cell.pins, self.schematic.edges
         )
@@ -3122,6 +3170,7 @@ class Layout:
         ] + self._unrelated_metal_gates()
         widths = tuple(s for s in self._stated if isinstance(s, LeastWidths))
         pads = tuple(s for s in self._stated if isinstance(s, NoEndPads))
+        unfilled = tuple(s for s in self._stated if isinstance(s, NoNotchFill))
         lines = relaxed_rules.least_width_lines(self.tech, self.cell.shapes)
         box = self.cell.bbox
         outcomes: list[relaxed_rules.WidthOutcome] = []
@@ -3182,18 +3231,31 @@ class Layout:
                 relaxed_rules.capacitor_spacing(self.tech, current),
             ),
             net_images=images,
+            matched_groups=matched_groups,
             no_end_pads=pads,
+            no_notch_fill=unfilled,
         )
+        # A fill that joins several pads is on each of their outcomes, and
+        # drawn once.
+        filled: set[Shape] = set()
         for outcome in self._end_pads:
             if outcome.pad is not None:
                 pad = outcome.pad
                 self._add_generated(pad.layer, pad.rect, pad.net, relaxed_strip=True)
+            for fill in outcome.fills:
+                if fill not in filled:
+                    filled.add(fill)
+                    self._add_generated(
+                        fill.layer, fill.rect, fill.net, relaxed_strip=True
+                    )
 
-        def stated_why(line: Shape) -> str:
+        def stated_why(
+            line: Shape, statements: Sequence[NoEndPads | NoNotchFill]
+        ) -> str:
             return next(
                 (
                     s.why
-                    for s in pads
+                    for s in statements
                     if (not s.nets or line.net in s.nets)
                     and (not s.layers or line.layer in s.layers)
                 ),
@@ -3206,8 +3268,10 @@ class Layout:
                 outcome.line.layer,
                 outcome.pad is not None,
                 "" if outcome.why == relaxed_rules.STATED_PADS else outcome.why,
-                stated_why(outcome.line)
+                stated_why(outcome.line, pads)
                 if outcome.why == relaxed_rules.STATED_PADS
+                else stated_why(outcome.line, unfilled)
+                if outcome.why == relaxed_rules.STATED_FILL
                 else "",
             )
             for outcome in self._end_pads

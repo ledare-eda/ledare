@@ -1304,7 +1304,9 @@ class PlacedTest(unittest.TestCase):
         row: both members have as many fingers under it, so its group meets
         the same metal, and the wire is another net's metal over their
         gates, which falls short of no unrelated metal: that shortfall is
-        the parent's."""
+        the parent's. The parent's G13 fills no notch over X1's gates, a
+        child's, which it reads flat: a fill there covered M1's gates more
+        than M2's, which fell short of the same metal."""
         pdk = pdk_lib.load("gf180mcuD")
         layout_ = Layout(biased(NoParameters(), pdk), pdk)
         x1 = layout_.instance("X1", routed_layout)

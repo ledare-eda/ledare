@@ -2906,6 +2906,30 @@ class PackageGuidelineTextTest(unittest.TestCase):
             (line,) = table._package_guidelines(report, {}, (), signoff, (), _END_PADS)
             self.assertIn("same-net notch spacing", line.result)
 
+    def test_a_pad_that_no_notch_fill_keeps_out_shows_its_reason(self) -> None:
+        """A generated landing whose pad a `no_notch_fill` statement keeps
+        out, as it needs a same-net fill, shows as the statement's, Not
+        OK with its reason."""
+        report = self._report(cell_pb2.Shape.GENERATED)
+        place = report.guidelines[0].violations[0].places[0]
+        place.bounds_nm.x0, place.bounds_nm.y0 = 0, 0
+        place.bounds_nm.x1, place.bounds_nm.y1 = 260, 260
+        signoff = report_pb2.SignoffReport(cell="toy", pdk="gf180mcuD")
+        signoff.end_pads.add(
+            cell="toy",
+            metal="m1",
+            cut=cell_pb2.Shape(
+                layer="via1", net="clk", rect=cell_pb2.Rect(x0=0, y0=0, x1=260, y1=260)
+            ),
+            blocker="no_notch_fill",
+            statement_why="measured clock coupling",
+        )
+        (line,) = table._package_guidelines(report, {}, (), signoff, (), _END_PADS)
+        self.assertEqual(
+            line.result, "Accepts no_notch_fill (1): measured clock coupling"
+        )
+        self.assertEqual(line.status, table.NOT_OK)
+
     def test_g13s_guidelines_are_the_pdks(self) -> None:
         """The guidelines that G13 answers are the PDK's answer: gf180mcuD
         names DFM.2 and DMF.5, sky130A neither. Where the PDK names no end

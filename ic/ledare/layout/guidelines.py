@@ -22,6 +22,11 @@ from ic.drc import report_pb2, rules_pb2
 from ic.ledare.layout import cell_pb2, drc_report_pb2
 from ic.ledare.layout.signoff import report_pb2 as signoff_pb2
 
+# The blocker that G13's end-pad pass records where a block's
+# `no_notch_fill` statement keeps out a pad that needs a same-net fill
+# (relaxed_rules.STATED_FILL), with the statement's reason beside it.
+NO_NOTCH_FILL = "no_notch_fill"
+
 
 @dataclass(frozen=True)
 class Finding:
@@ -157,11 +162,13 @@ def measured_pad_blocker(
     finding: Finding, signoff: signoff_pb2.SignoffReport | None
 ) -> str:
     """What G13's end-pad pass recorded as keeping a pad from a generated
-    DMF.5 marker's cut: no room for one, or the pad left out to keep a
-    mirrored pair alike, or a neighbouring pad that wants the same room;
-    "" where it recorded none, or drew the pad, or found the end already
-    covered, each a difference between Ledare's reading of DMF.5 and the
-    deck's."""
+    DMF.5 marker's cut: no room for one, or a notch beside more of its net
+    that the same-net fill can't close, or the pad left out to keep a
+    mirrored pair or a matched group alike, or a neighbouring pad that
+    wants the same room, or a block's `no_notch_fill` statement
+    (`NO_NOTCH_FILL`); "" where it recorded none, or drew the pad, or found
+    the end already covered, each a difference between Ledare's reading
+    of DMF.5 and the deck's."""
     if signoff is None:
         return ""
     metal = _pad_metal(finding)
@@ -172,6 +179,25 @@ def measured_pad_blocker(
             if outcome.metal == metal
             and outcome.blocker
             and outcome.blocker != "already covered"
+            and _at_cut(finding, outcome.cell, outcome.cut.rect)
+        ),
+        "",
+    )
+
+
+def stated_fill_why(finding: Finding, signoff: signoff_pb2.SignoffReport | None) -> str:
+    """Why a generated DMF.5 marker's cut keeps its end without a pad that
+    needs G13's same-net fill, as a block's `no_notch_fill` statement
+    says; "" where none keeps it out."""
+    if signoff is None:
+        return ""
+    metal = _pad_metal(finding)
+    return next(
+        (
+            outcome.statement_why
+            for outcome in signoff.end_pads
+            if outcome.metal == metal
+            and outcome.blocker == NO_NOTCH_FILL
             and _at_cut(finding, outcome.cell, outcome.cut.rect)
         ),
         "",

@@ -1062,10 +1062,12 @@ same_metal("MB3", "M0", coverage="equal")  # the same share of each one's gates 
 single_cuts(("inn", "inp"), why="...")     # inn's and inp's connections one cut, for a reason
 least_widths("clk", layers="m3", why="...") # clk's m3 at its least width
 no_end_pads("clk", layers="m3", why="...")  # no end pads at clk's m3 cuts
+no_notch_fill("clk", layers="m3", why="...")  # none that needs a fill
 ```
 
 G13 normally widens least-width metal and adds route-end pads at cuts
-where the completed cell has room
+where the completed cell has room, filling the notch that a pad would
+leave beside more of its net
 ([layout.md](layout.md#g13-wider-lines-and-end-pads)). These
 statements keep the named nets or layers at their least drawing for a
 circuit reason; an empty scope means the whole cell. Two of one kind
