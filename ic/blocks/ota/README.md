@@ -461,14 +461,14 @@ them (`row(..., dummies=1)`), but the pair's rows end on the tail, and on
 gf180mcuD the load's on `x` and `out`, so those dummies' gates, on `vss`
 and `vdd`, would need routing that the picture doesn't draw; on sky130A
 the load's rows end on `vdd`, their bulk, whose dummies would cost only
-area (see [Matching](#matching)). It has tap rows rather than rings, as a
-picture's rows span the cell: six, which hold every row within sky130A's
-6 µm of a tap (see "The tap rows" below). And the pair's rows are both
-turned with their drains down: facing, each place's drains would face the
-other member's, `x` above `out` in two places and `out` above `x` in the
-other two, so that one track each can't take them, and a picture that
-accessed each drain on its own would need one text per PDK, as a place
-holds one drain on gf180mcuD and two on sky130A.
+area (see [Matching](#matching)). It has six tap rows, which hold every
+row within sky130A's 6 µm of a tap (see "The tap rows" below), and on
+sky130A a guard ring around each quad (see "Guard rings" below). And the
+pair's rows are both turned with their drains down: facing, each place's
+drains would face the other member's, `x` above `out` in two places and
+`out` above `x` in the other two, so that one track each can't take them,
+and a picture that accessed each drain on its own would need one text per
+PDK, as a place holds one drain on gf180mcuD and two on sky130A.
 
 What the picture draws:
 
@@ -505,6 +505,19 @@ What the picture draws:
   states (`clear("load1", "vdd_load", "load2")`, `clear("pair1",
   "vss_pair", "pair2")`, each with the tap row between its rows) and
   `finish` checks.
+
+**Guard rings.** On sky130A each quad stands in a guard ring of its
+region's taps (`ring(...)` in `ota_low_offset_layout.py`), its outer tap
+rows joined at their ends by columns of taps: the load's quad in the
+well's, `vdd` to `vdd2`, and the pair's with the bias below it in the
+substrate's, `vss2` to `vss`. The cell is 1.8 % larger, 3762 rather than
+3694 µm², and every check and the spec after layout pass. On gf180mcuD
+the rings made the cell 6.9 % larger, 1098 rather than 1027 µm², within
+its limit, but put the picture's `vdd` landings at the load's ends on the
+rings' corners, with single cuts there, and left the load's diode's and
+the bias's vias a little short of their matched enclosure (GF180MCU's
+V1.3iii and V1.4iii), which the picture would need redrawing for, so the
+block draws its tap rows there as before.
 
 **The tap rows.** sky130A holds blocks to 6 µm, SkyWater's tap distance
 where the chip doesn't mark them low tap density

@@ -32,8 +32,16 @@ from ic.ledare.layout import mos, passives, primitives
 from ic.ledare.layout.cell import CellError, Shape
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.native_ports import vertical_window
-from ic.ledare.layout.rows import building, checking, mirroring, planning, stacking
+from ic.ledare.layout.rows import (
+    building,
+    checking,
+    mirroring,
+    planning,
+    rings,
+    stacking,
+)
 from ic.ledare.layout.rows.declarations import (
+    CellRow,
     DeclarationError,
     RowsError,
     Taps,
@@ -435,6 +443,32 @@ class Reach:
 
 
 @dataclass(frozen=True)
+class NativeRing:
+    """A guard ring as placed (`declarations.ring`): its `name`, its tap
+    rows' `net` and `kind` ("ptap" or "ntap"), its top and bottom tap rows'
+    names (`taps`), the rows between them, which it surrounds (`rows`), its
+    columns' taps, left and right (`columns`), and their shapes, which no
+    row owns (`shapes`)."""
+
+    name: str
+    net: str
+    kind: str
+    taps: tuple[str, str]
+    rows: tuple[str, ...]
+    columns: tuple[Rect, Rect]
+    shapes: tuple[Shape, ...]
+
+    def moved(self, dx: int, dy: int) -> NativeRing:
+        return replace(
+            self,
+            columns=(self.columns[0].moved(dx, dy), self.columns[1].moved(dx, dy)),
+            shapes=tuple(
+                Shape(s.layer, s.rect.moved(dx, dy), s.net) for s in self.shapes
+            ),
+        )
+
+
+@dataclass(frozen=True)
 class NativeRows:
     """Native geometry and named bindings, with no inter-row routing or port pins.
 
@@ -498,6 +532,7 @@ class NativeRows:
     frames: tuple[NativeFrame, ...] = ()
     frame_gaps: tuple[Gap, ...] = ()
     align: Align | None = None
+    rings: tuple[NativeRing, ...] = ()
 
     @property
     def matched(self) -> frozenset[str]:
@@ -1043,6 +1078,7 @@ def _shifted(native: NativeRows, dx: int, dy: int) -> NativeRows:
             {n: rect.moved(dx, dy) for n, rect in native.objects.items()}
         ),
         owners=MappingProxyType({shape(s): r for s, r in native.owners.items()}),
+        rings=tuple(ring.moved(dx, dy) for ring in native.rings),
     )
 
 
@@ -1113,6 +1149,7 @@ def _merged(
         ),
         gaps,
         align,
+        tuple(ring for native in placed for ring in native.rings),
     )
 
 
@@ -1301,6 +1338,11 @@ def _place(
             else r
             for r, declaration in zip(built_cells, reversed(cells), strict=True)
         ]
+        built_cells, columns = _ringed(
+            tech, cells, built_cells, (left, right), rail_widths, matched_nets
+        )
+    else:
+        columns = {}
     drawings: dict[str, passives.Drawing] = {}
     # The space that other shapes on a capacitor's bottom plate's layer keep
     # from its row's bound, by the row's name and the layer.
@@ -1422,8 +1464,24 @@ def _place(
                 tap_distance=measured.get(name),
             )
         )
-    shapes = tuple(s for r in placed for s in r.shapes) + tuple(
-        stacking.implants_and_wells(tech, placed)
+    placed_rings = _rings(tech, cells, placed_cells, columns, owners)
+    shapes = (
+        tuple(s for r in placed for s in r.shapes)
+        + tuple(s for ring in placed_rings for s in ring.shapes)
+        + tuple(
+            stacking.implants_and_wells(
+                tech,
+                placed,
+                [
+                    (
+                        *ring.columns,
+                        stacking.implant_of(ring.kind),
+                        columns[ring.name].meeting(tech),
+                    )
+                    for ring in placed_rings
+                ],
+            )
+        )
     )
     fingers: Counter[str] = Counter()
     for drawn in placed_cells:
@@ -1467,7 +1525,136 @@ def _place(
         MappingProxyType(
             {"row." + n: MappingProxyType(by) for n, by in spaces.items()}
         ),
+        rings=tuple(placed_rings),
     )
+
+
+def _ring_taps(cells: Sequence[CellRow]) -> dict[str, tuple[int, int]]:
+    """Each guard ring's top and bottom tap rows, by its name, by their
+    index in `cells`, from the top."""
+    at: dict[str, list[int]] = {}
+    for k, row in enumerate(cells):
+        if isinstance(row, Taps) and row.ring:
+            at.setdefault(row.ring, []).append(k)
+    return {name: (k[0], k[-1]) for name, k in at.items()}
+
+
+def _ringed(
+    tech: Tech,
+    cells: Sequence[CellRow],
+    built: Sequence[mos.Row],
+    across: tuple[int, int],
+    rail_widths: Mapping[str, int],
+    matched: Collection[str],
+) -> tuple[list[mos.Row], dict[str, rings.Columns]]:
+    """`built` (bottom up, `cells` top down), with each guard ring's tap
+    rows on its net, from its top to its bottom, spanning from the rows'
+    edges `across`, or its columns' outer edges beyond them, and where its
+    columns stand, by its name."""
+    out = list(built)
+    n = len(cells)
+    columns: dict[str, rings.Columns] = {}
+    for name, (top, bottom) in _ring_taps(cells).items():
+        declaration = cells[top]
+        assert isinstance(declaration, Taps)
+        inner = [
+            out[n - 1 - k]
+            for k in range(top + 1, bottom)
+            if isinstance(cells[k], Transistors)
+        ]
+        first = out[n - 1 - top]
+        assert first.rail is not None
+        found = rings.Columns.of(
+            tech,
+            inner,
+            first.kind,
+            declaration.net,
+            declaration.contact_rows,
+            first.rail.height,
+        )
+        columns[name] = found
+        x0 = min(tech.snap_down(across[0]), found.outer_left)
+        x1 = max(tech.snap_up(across[1]), found.outer_right)
+        for k in range(top, bottom + 1):
+            tap = cells[k]
+            if isinstance(tap, Taps) and tap.net == declaration.net:
+                i = n - 1 - k
+                out[i] = _tap_row(
+                    tech, out[i], tap, x0, x1, rail_widths, out[i].net in matched
+                )
+    return out, columns
+
+
+def _rings(
+    tech: Tech,
+    cells: Sequence[CellRow],
+    placed: Sequence[mos.Row],
+    columns: Mapping[str, rings.Columns],
+    owners: dict[Shape, str],
+) -> list[NativeRing]:
+    """Each guard ring of `cells` (top down) as `placed` (bottom up) stand,
+    its columns drawn between its net's tap rows from its bottom to its
+    top: their conductors in a piece beside each of its rows, from that
+    row's bottom to the next's, which moves with it (`owners`, by the
+    row's name), as a lowering spreads the rows, their cuts with the piece
+    that they stand on, and their tap, which no routing crosses on its
+    layer, whole."""
+    n = len(cells)
+    out: list[NativeRing] = []
+    for name, (top, bottom) in _ring_taps(cells).items():
+        found = columns[name]
+        net = found.net
+        taps = [
+            placed[n - 1 - k]
+            for k, row in reversed(list(enumerate(cells)))
+            if top <= k <= bottom and isinstance(row, Taps) and row.net == net
+        ]
+        # The ring's rows bottom up, by the bottom of each, which a piece
+        # beside it starts from, the first from the column's own bottom.
+        beside = [
+            (cells[k].name, placed[n - 1 - k].bottom)
+            for k in range(bottom, top - 1, -1)
+        ]
+        shapes = []
+        for shape in found.drawn(tech, taps):
+            r = shape.rect
+            if shape.layer == "tap":
+                shapes.append(shape)
+                continue
+            spans = list(
+                zip(
+                    [r.y0, *(b for _, b in beside[1:])],
+                    [*(b for _, b in beside[1:]), r.y1],
+                    strict=True,
+                )
+            )
+            for (row_name, _), (low, high) in zip(beside, spans, strict=True):
+                if tech.is_cut(shape.layer):
+                    if low <= r.cy < high:
+                        shapes.append(shape)
+                        owners[shape] = row_name
+                    continue
+                lo, hi = max(low, r.y0), min(high, r.y1)
+                if lo < hi:
+                    piece = Shape(shape.layer, Rect(r.x0, lo, r.x1, hi), shape.net)
+                    shapes.append(piece)
+                    owners[piece] = row_name
+        y0, y1 = taps[0].active.y0, taps[-1].active.y1
+        out.append(
+            NativeRing(
+                name,
+                net,
+                found.kind,
+                (cells[top].name, cells[bottom].name),
+                tuple(cells[k].name for k in range(top + 1, bottom)),
+                (
+                    Rect(found.left, y0, found.left + found.width, y1),
+                    Rect(found.right, y0, found.right + found.width, y1),
+                ),
+                tuple(shapes),
+            )
+        )
+    return out
 
 
 def _own_layers(tech: Tech, shapes: Sequence[Shape]) -> tuple[str, ...]:

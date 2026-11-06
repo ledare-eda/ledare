@@ -137,6 +137,48 @@ class Rect:
         )
 
 
+def _grid(rects: Sequence[Rect], *more: Rect) -> tuple[list[int], list[int]]:
+    """The x and y edges of `rects` and `more`, sorted, with a margin."""
+    every = [*rects, *more]
+    xs = sorted({e for r in every for e in (r.x0, r.x1)})
+    ys = sorted({e for r in every for e in (r.y0, r.y1)})
+    return [xs[0] - 1, *xs, xs[-1] + 1], [ys[0] - 1, *ys, ys[-1] + 1]
+
+
+def encloses(ring: Sequence[Rect], inner: Rect) -> bool:
+    """Whether the union of `ring` encloses `inner`: no path from beyond
+    them all reaches it without crossing them, a gap as narrow as a
+    corner's point being a path (the cells beside one another, corners
+    too, joined)."""
+    if not ring:
+        return False
+    xs, ys = _grid(ring, inner)
+    nx, ny = len(xs) - 1, len(ys) - 1
+
+    def covered(i: int, j: int) -> bool:
+        cx, cy = (xs[i] + xs[i + 1]) / 2, (ys[j] + ys[j + 1]) / 2
+        return any(r.x0 < cx < r.x1 and r.y0 < cy < r.y1 for r in ring)
+
+    seen = {(0, 0)}
+    stack = [(0, 0)]
+    while stack:
+        i, j = stack.pop()
+        for di in (-1, 0, 1):
+            for dj in (-1, 0, 1):
+                k, m = i + di, j + dj
+                if 0 <= k < nx and 0 <= m < ny and (k, m) not in seen:
+                    if not covered(k, m):
+                        seen.add((k, m))
+                        stack.append((k, m))
+    for i in range(nx):
+        for j in range(ny):
+            cx, cy = (xs[i] + xs[i + 1]) / 2, (ys[j] + ys[j + 1]) / 2
+            if inner.x0 < cx < inner.x1 and inner.y0 < cy < inner.y1:
+                if (i, j) in seen:
+                    return False
+    return True
+
+
 def union_area(rects: Iterable[Rect]) -> int:
     """The area that `rects` cover together, each point once."""
     rects = list(rects)

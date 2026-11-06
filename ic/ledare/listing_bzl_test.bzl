@@ -71,7 +71,7 @@ _well_formed_test = unittest.make(_well_formed_impl)
 def _checks_impl(ctx):
     """A check that blocks don't list fails, naming those that they do."""
     env = unittest.begin(ctx)
-    _one(env, _problems(known_violations = {"sky130A": {"mismatches": {"M1/M2: dummies": {"why": _WHY}}}}), "known_violations: t on sky130A: mismatches is no check", "those are antenna, butted_taps, contact_coverage, device_sizes, diode_bias, drc, drops, electromigration, high_voltage_wells, hot_carriers, matched_cuts, matching, mos_capacitor_area, narrow_poly, poly_currents, postlayout, preferred_resistor_currents, redundant_cuts, resistor_currents, speed_critical_fanout, symmetry, tap_contacts, tap_distance, voltages, well_bias")
+    _one(env, _problems(known_violations = {"sky130A": {"mismatches": {"M1/M2: dummies": {"why": _WHY}}}}), "known_violations: t on sky130A: mismatches is no check", "those are antenna, butted_taps, contact_coverage, device_sizes, diode_bias, drc, drops, electromigration, guard_rings, high_voltage_wells, hot_carriers, matched_cuts, matching, mos_capacitor_area, narrow_poly, poly_currents, postlayout, preferred_resistor_currents, redundant_cuts, resistor_currents, speed_critical_fanout, symmetry, tap_contacts, tap_distance, voltages, well_bias")
     _one(env, _problems(unchecked = {"lvs": _WHY}), "unchecked: t's lvs is no check")
     _one(env, _problems(unchecked = {"sky130A": {"electromigration": _WHY}}), "unchecked: t's sky130A is no check")
 

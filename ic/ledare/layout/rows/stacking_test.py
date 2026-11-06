@@ -170,7 +170,7 @@ class StackTest(unittest.TestCase):
                 Shape("mcon", on_poly),
             ],
         )
-        self.assertEqual(stacking._poly_contacts(row), [on_poly])
+        self.assertEqual(stacking.poly_contacts(row), [on_poly])
 
     def test_rows_are_on_the_grid_no_nearer_than_they_may_be(self) -> None:
         """A row whose extent ends off the grid, with a gap asked for above

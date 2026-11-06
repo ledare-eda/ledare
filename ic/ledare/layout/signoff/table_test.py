@@ -714,6 +714,42 @@ class LinesTest(unittest.TestCase):
         self.assertIn("Worst 1.1 of 10 devices, `clk`", declined.result)
         self.assertIn("a test's decline", declined.result)
 
+    def test_the_guard_rings_line_is_rated_by_its_rings_findings(self) -> None:
+        """The guard rings' line, by its title and its rules: OK where no
+        stated ring falls short; Not OK where a ring has room beside it,
+        failing where the block doesn't decline it and, declined, with the
+        block's reason; sky130A answers it unchecked."""
+        answer = table.answers_of(pdk_lib.load("gf180mcuD")).guard_rings
+        found = report_pb2.SignoffReport(
+            cell="toy", pdk="gf180mcuD", checked=["guard_rings"]
+        )
+        listed = table.Listed((), (), _UNFINISHING)
+        none = table.signoff_line("guard_rings", answer, found, listed)
+        self.assertEqual(
+            (none.check, none.result, none.status),
+            ("Guard rings", "None falls short", table.OK),
+        )
+        self.assertIn("14.3.4 items 4 and 5", none.by)
+        room = report_pb2.SignoffReport()
+        room.CopyFrom(found)
+        room.findings.add(
+            hazard="guard_rings",
+            item="guard: top room",
+            guideline=True,
+            context="the cell leaves room within its top side",
+        )
+        unlisted = table.signoff_line("guard_rings", answer, room, listed)
+        self.assertEqual(unlisted.status, table.NOT_OK)
+        self.assertIn("guard: top room", unlisted.result)
+        known = ("guard_rings|guard: top room||a test's decline",)
+        declined = table.signoff_line(
+            "guard_rings", answer, room, table.Listed(known, (), _UNFINISHING)
+        )
+        self.assertEqual(declined.status, table.NOT_OK)
+        self.assertIn("a test's decline", declined.result)
+        sky = table.answers_of(pdk_lib.load("sky130A")).guard_rings
+        self.assertEqual(sky.WhichOneof("answer"), "unchecked")
+
     def test_stated_single_cuts_are_accepted_shortfalls(self) -> None:
         """A single cut on a net that the block states keeps single cuts is
         a connection by one cut that the block accepts, with its reason:

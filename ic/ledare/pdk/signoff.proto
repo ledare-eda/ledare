@@ -124,6 +124,13 @@ message Signoff {
   // mode", which 5.4 item 2 repeats as a guideline, "so that diode does
   // not get forward biased in normal operation").
   DiodeBias diode_bias = 30;
+  // A guard ring that a block states (`ring`) whose side holds fewer
+  // contacts than fit in its tap, whose metal isn't closed, or beside
+  // whose side the finished cell leaves room for another row of contacts
+  // (GF180MCU's 14.3.4 items 4 and 5: "Maximize the number of contacts and
+  // metal width in all guard rings"; "Widen the widths of guard rings if
+  // found emptier space after the complete block layout").
+  GuardRings guard_rings = 31;
 
   // What the PDKs don't publish enough to check (proposals/done/signoff.md,
   // "What the PDKs don't publish enough to check") and no other check covers,
@@ -570,6 +577,34 @@ message ButtedTaps {
 message ButtedTapRules {
   // That a source on its body's net is butted to a tap of it: "LU.8".
   string rule = 1;
+}
+
+// What a stated guard ring holds, which Ledare's check reads from the
+// drawn cell and the statement that it records
+// (ic/ledare/layout/signoff/guard_rings.py). Only that check and the tests
+// read it, in the PDK's sign-off file.
+message GuardRings {
+  oneof answer {
+    GuardRingRules limits = 1;
+    DeckRules deck = 2;
+    Unchecked unchecked = 3;
+  }
+  // As `TapDistance`'s: GF180MCU's 14.3.4 items are guidelines, which its
+  // deck doesn't code.
+  bool guideline = 4;
+  // Where the rules come from ("GF180MCU design manual, 14.3.4 items 4 and
+  // 5"); required with them.
+  string source = 5;
+}
+
+// The source's rules of guard rings, which state no figure, by their names
+// in the source, which a finding cites.
+message GuardRingRules {
+  // That a ring holds as many contacts as fit and its metal is closed:
+  // "14.3.4 item 4".
+  string contacts = 1;
+  // That a ring is widened where the cell leaves room: "14.3.4 item 5".
+  string room = 2;
 }
 
 // The most devices whose gates a speed-critical net drives.

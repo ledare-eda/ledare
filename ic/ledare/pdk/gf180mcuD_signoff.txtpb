@@ -368,6 +368,18 @@ diode_bias {
   source: "GF180MCU design manual, ANT.16"
   limits { rule: "ANT.16" }
 }
+# The guard rings that a block states (`ring`), each side holding as many
+# contacts as fit in its tap and the ring's metal closed (14.3.4 item 4),
+# and no side beside which the finished cell leaves room for another row of
+# contacts (item 5), guidelines without a figure, which the deck doesn't
+# code (ic/ledare/layout/signoff/guard_rings.py). A block's rows without a
+# ring aren't held: DFM.9 ranks a ring best of a device's taps, and avoids
+# only a single tap, which the rows' tap rows never draw.
+guard_rings {
+  source: "GF180MCU design manual, 14.3.4 items 4 and 5"
+  guideline: true
+  limits { contacts: "14.3.4 item 4" room: "14.3.4 item 5" }
+}
 aging {
   unchecked {
     reason: "GF180MCU gives qualitative advice on hot carriers, BTI and TDDB, "

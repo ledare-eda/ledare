@@ -2508,6 +2508,7 @@ def lines(
         "mos_capacitor_area": "manufacturing yield",
         "speed_critical_fanout": "reliability",
         "butted_taps": "reliability",
+        "guard_rings": "reliability",
     }
     for hazard, answer in catalogue.hazards(answers):
         how = answer.WhichOneof("answer") if answer is not None else None

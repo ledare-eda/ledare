@@ -86,6 +86,32 @@ message Geometry {
   // Why the width pass left each of the cell's least-width lines that it
   // didn't widen by the whole figure so.
   repeated G13Outcome g13_outcomes = 11;
+  // The guard rings that the block states around its rows
+  // (`Layout.place_rows`'s `ring`), each as drawn: the guard rings' check
+  // reads the cell, not the rows (ic/ledare/layout/signoff/guard_rings.py).
+  repeated GuardRing guard_rings = 12;
+}
+
+// A guard ring as a cell records it: its taps' net, around the devices of
+// the rows that it surrounds, and its sides' taps as drawn.
+message GuardRing {
+  // The ring's name, as the block states it: "pair_ring".
+  string name = 1;
+  // The net of its taps, the bulk of the devices that it surrounds.
+  string net = 2;
+  // Whether its taps are a well's, n+ in an n-well around PMOS rows, rather
+  // than the substrate's, p+ around NMOS rows.
+  bool well = 3;
+  // The devices of the rows that it surrounds, by their names.
+  repeated string devices = 4;
+  // Its sides' taps: its top and bottom tap rows' and its left and right
+  // columns', the columns' between the tap rows.
+  Rect top = 5;
+  Rect bottom = 6;
+  Rect left = 7;
+  Rect right = 8;
+  // The rows of contacts that its taps hold across them.
+  int32 contact_rows = 9;
 }
 
 message G13Outcome {

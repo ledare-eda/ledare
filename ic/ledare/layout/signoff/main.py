@@ -7,7 +7,8 @@
 It runs the checks of the hazards of the PDK's catalogue that read the drawn
 cell and the circuit alone, on those that the block's layout action wrote,
 the tap distance (tap_distance.py), the tap contacts (tap_contacts.py), the
-butted taps (butted_taps.py), the contact coverage (contact_coverage.py),
+butted taps (butted_taps.py), the guard rings (guard_rings.py), the
+contact coverage (contact_coverage.py),
 the redundant cuts (redundant_cuts.py) and the matched cuts
 (matched_cuts.py), of the cell, and
 the well bias (well_bias.py), the device sizes (device_sizes.py), the
@@ -44,6 +45,7 @@ from ic.ledare.layout.signoff import (
     butted_taps,
     contact_coverage,
     device_sizes,
+    guard_rings,
     matched_cuts,
     mos_capacitors,
     redundant_cuts,
@@ -273,6 +275,11 @@ def measure(
         held[butted_taps.HAZARD] = butted_taps.held(cell, package, fingers)
         _checked(found, butted_taps.HAZARD, signoff.butted_taps)
     found.findings.extend(
+        guard_rings.findings(cell, package, Tech(pdk), signoff.guard_rings)
+    )
+    held[guard_rings.HAZARD] = guard_rings.held(cell)
+    _checked(found, guard_rings.HAZARD, signoff.guard_rings)
+    found.findings.extend(
         contact_coverage.findings(
             cell,
             package,
@@ -476,6 +483,7 @@ _Answer = (
     | signoff_pb2.MosCapacitorArea
     | signoff_pb2.SpeedCriticalFanout
     | signoff_pb2.ButtedTaps
+    | signoff_pb2.GuardRings
 )
 
 

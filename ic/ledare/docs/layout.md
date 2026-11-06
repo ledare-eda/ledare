@@ -158,6 +158,10 @@ native = layout.place_rows(
   diffusion (each half's, in a mirrored row) that is a source on the
   bulk, as GF180MCU's LU.8 asks of a source tied to its body (see
   [Butted taps](#butted-taps)).
+* `*ring(tap("vss", name="top"), row("M1 | M2", name="pair", sd="up"),
+  tap("vss", name="bottom"), name="guard")` draws a guard ring of taps
+  around the rows between its two taps, joining their ends with columns
+  of taps (see [Guard rings](#guard-rings)).
 * A dummy switch, which cancels a clocked switch's charge injection
   (`DummySwitch` in the schematic, see
   [intents.md](intents.md#dummy-switches)), is a device of the schematic,
@@ -297,6 +301,53 @@ difftap.4, 0.29 um); and the butting edge at least DF.11's 0.3 um.
   stated butted, none touching a row that isn't, and none touching a
   region on another net.
 * A row that doesn't state it draws what it drew before.
+
+### Guard rings
+
+`ring(top, *rows, bottom, name=...)` states a guard ring around `rows`:
+`top` and `bottom` are its tap rows, `tap(...)` on one net, and placement
+joins their ends with a column of taps at each end, from the one to the
+other, so that the ring's tap, its contacts and its metal are closed
+around the rows between them, as GF180MCU's DFM.9 ranks best of a
+device's substrate or well taps. It returns the rows, its taps stated
+the ring's (`Taps.ring`), for the block to put among its own with `*`:
+
+```python
+native = layout.place_rows(
+    tap("vdd", name="top"),
+    row("M3 | M4", name="load", sd="down"),
+    *ring(
+        tap("vss", name="upper"),
+        row("M1 | M2", name="pair", sd="up"),
+        row("M0 | M0", name="tail", sd="down"),
+        tap("vss", name="ground"),
+        name="pair_ring",
+    ),
+)
+```
+
+* The rows between its taps are its net's: transistors whose bulk it is,
+  and its taps, which its columns join too. So a ring of the substrate's
+  taps surrounds NMOS rows and one of a well's taps PMOS rows, in its
+  well. A passive row can't stand in it, nor a row in two rings.
+* Each column is a tap row turned upright, with the top tap's rows of
+  contacts (`contact_rows`) and its rail's height, as many contacts as
+  fit between the ring's tap rows, and stands as near the rows as the
+  rules between their shapes let it, the two implants meeting halfway
+  between the rows' edge and the column's tap. The ring's tap rows span
+  to the columns' outer edges. Rows outside the ring stand as before.
+* A butted row in a ring faces its columns with its taps.
+* A ring is never broken: a picture's columns cross its tap rows as they
+  cross any rail, on a layer above `m1`, and a route out at its side
+  crosses a column so too. A picture draws a ring's tap rows as before,
+  one line each, their rails; its columns are placement's.
+* `NativeRows.rings` gives each ring as placed: its net, its taps, the
+  rows that it surrounds and its columns.
+* `Layout.finish` checks the drawn cell (`techniques.unringed`): each
+  ring's tap on its net is closed around its rows' diffusion, and of
+  their region's type.
+* Each column widened the low-offset OTA by 0.89 um on gf180mcuD and
+  0.78 um on sky130A, where it states its rings around its quads.
 
 ## Pins
 

@@ -57,6 +57,33 @@ class SingleCutsStatement:
 
 
 @dataclass(frozen=True)
+class GuardRingStatement:
+    """A guard ring that a block states around its rows, as a cell records
+    it (cell.proto's `GuardRing`): its name, its taps' net, whether they
+    are a well's, the devices that it surrounds, its sides' taps as drawn,
+    top, bottom, left and right, and the rows of contacts across them."""
+
+    name: str
+    net: str
+    well: bool
+    devices: tuple[str, ...]
+    top: Rect
+    bottom: Rect
+    left: Rect
+    right: Rect
+    contact_rows: int = 1
+
+    def sides(self) -> dict[str, Rect]:
+        """Its sides' taps, by side."""
+        return {
+            "top": self.top,
+            "bottom": self.bottom,
+            "left": self.left,
+            "right": self.right,
+        }
+
+
+@dataclass(frozen=True)
 class RelaxationStatement:
     """A block's scoped reason for keeping a G13 minimum."""
 
@@ -209,6 +236,9 @@ class Cell:
         self.no_end_pads: list[RelaxationStatement] = []
         self.g13_lines: list[G13Line] = []
         self.g13_outcomes: list[G13Outcome] = []
+        # The guard rings that the block states around its rows (see
+        # cell.proto).
+        self.guard_rings: list[GuardRingStatement] = []
         self.end_pad_outcomes: list[EndPadOutcome] = []
         self.named_cuts: list[NamedCut] = []
         # For external cells: their GDS and the name of the cell in it.
@@ -367,6 +397,18 @@ class Cell:
                 drawn_width_nm=finding.drawn_width_nm,
                 statement=finding.statement,
                 why=finding.why,
+            )
+        for ring in self.guard_rings:
+            geometry.guard_rings.add(
+                name=ring.name,
+                net=ring.net,
+                well=ring.well,
+                devices=ring.devices,
+                top=ring.top.proto(),
+                bottom=ring.bottom.proto(),
+                left=ring.left.proto(),
+                right=ring.right.proto(),
+                contact_rows=ring.contact_rows,
             )
         for outcome in self.g13_outcomes:
             geometry.g13_outcomes.add(
@@ -594,6 +636,20 @@ def from_library(library: cell_pb2.Library) -> Cell:
                     f.why,
                 )
                 for f in proto.geometry.g13_lines
+            ]
+            cell.guard_rings = [
+                GuardRingStatement(
+                    r.name,
+                    r.net,
+                    r.well,
+                    tuple(r.devices),
+                    Rect.of(r.top),
+                    Rect.of(r.bottom),
+                    Rect.of(r.left),
+                    Rect.of(r.right),
+                    r.contact_rows,
+                )
+                for r in proto.geometry.guard_rings
             ]
             cell.g13_outcomes = [
                 G13Outcome(

@@ -78,6 +78,7 @@ class GuidelineBasisTest(unittest.TestCase):
                         "hot_carriers",
                         "butted_taps",
                         "diode_bias",
+                        "guard_rings",
                     )
                     if getattr(answers, name).guideline
                 }

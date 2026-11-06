@@ -321,6 +321,17 @@ diode_bias {
           "\"a reverse biased diode\""
   limits { rule: "AntennaDiode" }
 }
+# Guard rings: the rows draw them where a block states one (`ring`), and
+# `Layout.finish` holds each closed; SkyWater's rules name guard rings only
+# for its BJTs, which the descriptor doesn't have.
+guard_rings {
+  unchecked {
+    reason: "SkyWater publishes no guideline on a guard ring's contacts or "
+            "width: its rules name guard rings only for its BJTs, and its "
+            "latch-up rules beyond the tap distance are under NDA "
+            "(known_issues, \"Latchup and soft design rules\")"
+  }
+}
 aging {
   unchecked {
     reason: "SkyWater gives no figure for hot carriers, BTI or TDDB, and its "
