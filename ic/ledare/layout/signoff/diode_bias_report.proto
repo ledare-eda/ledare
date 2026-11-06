@@ -50,6 +50,10 @@ message DiodeBiasReport {
   string figures_source = 10;
   // How many diodes the block has, at every level of its hierarchy.
   int32 diodes = 11;
+  // Whether the PDK answers the hazard unchecked, by which the test waives
+  // the target's opt-out: the line is then the PDK's, whatever the target
+  // lists.
+  bool unanswered = 19;
   // The conditions, the DC states and the activities read, as
   // VoltagesReport's.
   string conditions = 12;

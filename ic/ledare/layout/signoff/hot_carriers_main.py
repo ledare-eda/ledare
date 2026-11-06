@@ -142,7 +142,7 @@ def measuring(
             return Readings(currents, volts, of_channels(spec, conditions))
 
         return measure_target(
-            given.package.top, given.pdk, filled, given.spec, given.target, read
+            given.package, given.pdk, filled, given.spec, given.target, read
         )
 
     return measure

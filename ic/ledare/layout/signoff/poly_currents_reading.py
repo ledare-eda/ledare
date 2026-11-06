@@ -41,6 +41,11 @@ NAMES = {CHECK: "poly current", NARROW: "narrow poly"}
 # opt-out's problem says.
 READS = "its poly's currents"
 
+# What the check holds, as its failures name it: a cell without it has
+# nothing at risk, and its test refuses an opt-out (pool_reading.py's
+# `opt_out_problem`).
+SUBJECT = "poly"
+
 # A width that is the figure's, on the grid, isn't narrower than it, and a
 # drop at the figure is critical: the action's rule (poly_currents.py).
 _EXACT = 1e-9
@@ -219,23 +224,34 @@ def judge(
 ) -> list[str]:
     """What fails `report`, which `target`'s action of `check` (`CHECK` or
     `NARROW`) wrote, from the report alone: its target's opt-out
-    (`no_check`, why its `unchecked` names the check) must say what the
-    spec declares, failing it whatever was measured, and a listed net is
-    stale where the check measures nothing (`pool_reading.opt_out_verdict`);
-    what kept the check from measuring (`error`); what the target takes of
-    Ledare's estimate of the figure (`as_taken`); and a shortfall must be
+    (`no_check`, why its `unchecked` names the check), refused where the
+    cell has no poly (`SUBJECT`), must else say what the spec declares,
+    failing it whatever was measured, and a listed net is stale where the
+    check measures nothing (`pool_reading.opt_out_verdict`); what kept the
+    check from measuring (`error`); what the target takes of Ledare's
+    estimate of the figure (`as_taken`), where nothing rests on it without
+    poly; and a shortfall must be
     what `known` lists, the target's entries of `known_violations` for the
     check (`known_problems`). It marks `report` as the target sees it:
     unchecked for the opt-out's reason, and each listed net with its
     entry."""
     verdict = pool_reading.opt_out_verdict(
-        report, check, READS, target=target, no_check=no_check, listed=sorted(known)
+        report,
+        check,
+        READS,
+        target=target,
+        no_check=no_check,
+        listed=sorted(known),
+        absent="" if report.poly_shapes else SUBJECT,
+        unanswered=report.unanswered,
     )
+    taken = taken or listing.Taken({}, {}, {})
     if verdict is not None:
-        return verdict
+        # Without poly, nothing rests on an estimate either.
+        return verdict + ([] if report.poly_shapes else as_taken(report, taken, check))
     if report.error:
         return [report.error]
-    problems = as_taken(report, taken or listing.Taken({}, {}, {}), check)
+    problems = as_taken(report, taken, check)
     return problems + known_problems(report, known, check)
 
 
@@ -250,6 +266,9 @@ def summary(report: _Report, check: str = CHECK) -> str:
         return f"{head}: not measured: {report.error}"
     source = report.source + (", a guideline" if report.guideline else "")
     lines = [f"{head}, held to {source}"]
+    if not report.poly_shapes:
+        lines.append("  No poly")
+        return "\n".join(lines)
     if check == NARROW:
         lines.append(
             f"  A run's drop is critical at {report.drop_limit_mv:g} mV or more"

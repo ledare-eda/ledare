@@ -45,7 +45,7 @@ def measure(given: pool.Given) -> voltages_report_pb2.VoltagesReport:
     )
     filled = check_estimates.filled(given.pdk.descriptor.signoff, estimated)
     return measure_target(
-        given.package.top, given.pdk, given.spec, given.target, read, filled
+        given.package, given.pdk, given.spec, given.target, read, filled
     )
 
 

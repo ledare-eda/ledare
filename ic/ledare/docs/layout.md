@@ -1325,6 +1325,16 @@ each well's net, from the taps in it, its voltage at the DC states and
 over the activities' periods at the supply that the PDK's rule states,
 and whether the PDK's marker covers it where the net is above the PDK's
 voltage (SKY130's hvi over an n-well above 1.8 V at its nominal supply).
+Each of these checks but the electromigration check holds what a block
+may not have, which its report counts, flat: the voltage check the PDK's
+devices, the resistor current checks the resistors, the poly checks the
+cells' poly, the hot carrier check the MOSFETs, the diode bias check the
+diodes and the high-voltage wells' check the cells' n-wells. A block
+without it passes, with nothing at risk, and names the check in no
+`unchecked`, which the test refuses; one with it whose spec declares no
+DC state and no activity, or that has no spec, names it there, with why,
+but needn't where the PDK answers the check's hazard unchecked, as the
+line is then the PDK's.
 A cell that places others is measured with the cells that it places,
 flat, its children's wires carrying its currents, and a shortfall in a
 child's cell is its own to list too

@@ -356,6 +356,7 @@ them anyway).
 
 **The checks that read the electromigration check's pool, that check among
 them, share one pair of rules and their tests one verdict on an opt-out,
+which a block without what the check holds neither needs nor may give,
 and those that read it beside it one program's shape; what each reads,
 measures and judges is its own.** The eight are the electromigration
 check, the voltage check, the resistor currents', their guideline's (since
@@ -375,11 +376,60 @@ which their command line, pool.py's
 `main`, calls with what it loads from the action's files and a sweep with
 its variant's, and share pool_measuring.py's steps of measuring and
 holding.py's rule of tolerance; the eight tests share pool_reading.py's
-verdict on an opt-out, which names the check by its key. So another check
-that reads the pool adds its key to `CHECKS` and `_POOL_CHECKS` and writes
-its report, its measuring and its `measure`, its verdict with a command of
-reading.py, or of answers_reading.py where its verdict reads the PDK's
-sign-off answers, and its line of the sign-off table (`_TABLE_CHECKS`), as
+verdict on an opt-out, which names the check by its key, as the diode
+bias test does.
+
+That verdict asks first whether the block has what the check holds, as the
+check reads it, flat, children included, which the check's action counts
+whatever else its report holds, so that the test decides from the report:
+the hot carrier check's MOSFETs (`mosfets`), the resistor currents' and
+their guideline's PDK resistors (`resistor_count`), the high-voltage
+wells' n-wells, the touching shapes of the cell's `nwell`, tied by a tap
+or not (`well_count`), the poly checks' shapes of the cell's poly, gates
+and resistors' heads among them, as they mesh it (`poly_shapes`), the
+voltage check's PDK devices (`device_count`) and the diode bias check's
+diodes (`diodes`). A block without it has nothing at risk, with a spec or
+without one: the action reads nothing, once it has held the PDK's answer
+to the form that the check reads, and the test passes without an opt-out
+and refuses one, and every entry of `known_violations`, as the diode bias
+test did first ("Each diode of a block, at every level, ..."). A count of
+zero hides no error of what the block draws: a well that no tap ties is a
+well, whose error the check reports where it reads the cell.
+Otherwise the opt-out is required where nothing declares a DC state or an
+activity, as the use then states no lifetime whose supplies the pool would
+simulate, but where the PDK answers the hazard unchecked, which the report
+records (`unanswered`), as the line is then the PDK's, whatever the target
+lists ("A line of the sign-off table is rated ..."); and refused where the
+spec declares one, so that it can't go stale. The electromigration check
+holds the conductors that carry the block's current, which every layout
+has, and asks nothing of the kind. *Rejected:* the opt-out required
+wherever the spec declares nothing, whatever the block has, as it was (a
+block of a resistor and a capacitor named the hot carrier check, a check
+of MOSFETs, in its BUILD.bazel, and the capacitor DAC six checks of what
+it doesn't have, which the user found noise); an opt-out allowed but not
+required where the block lacks what the check holds, on any PDK (an entry
+that names a check of what the block doesn't have would stay, saying
+nothing), which the waiver isn't: it allows an opt-out where the block has
+it, on a PDK that answers the hazard unchecked; an opt-out refused there,
+as on a PDK that answers it (a block that has it and whose spec declares
+nothing would need the opt-out on a PDK that answers the hazard and be
+refused it on one that doesn't, which one `unchecked` can't meet); the
+n-wells that a tap ties alone, so that a fixture that draws a well on no
+net on gf180mcuD alone, to break the tap distance's rule, is without one
+on both PDKs (a cell whose only well no tap ties passed as one without a
+well, where the check reports its error, as the rule's independent review
+found: what the checks validate isn't to be narrowed so that every PDK has
+the same opt-outs, and the waiver above meets that fixture's case); the
+wells and the poly counted from the circuit (the checks read the cell,
+where a drawn well or a run of poly need no device).
+
+Another check that reads the pool adds its key to `CHECKS` and
+`_POOL_CHECKS` and writes its report, its measuring and its `measure`,
+where it holds what a block may not have the count of it and the name
+that its verdict gives the shared one (`absent`), its verdict with a
+command of reading.py, or of answers_reading.py where its verdict reads
+the PDK's sign-off answers, and its line of the sign-off table
+(`_TABLE_CHECKS`), as
 the guideline of a resistor's current did, with the resistor current
 check's report, measuring and verdict, given its key; and, for a sweep's
 `volts` column, which runs and counts every check of `_POOL_CHECKS` but
@@ -434,8 +484,11 @@ target's own, not a variant's block's:
 - `unchecked` names a check that has nothing to read in the block, the
   same on every PDK: the check requires it there and refuses it where it
   has something to read, so that it can't go stale, and reports
-  "unchecked: <why>". A third attribute, `unsimulated`, the spec's tests
-  that a target's spec checks leave out, is no check's listing: it is a
+  "unchecked: <why>". A check of the pool's refuses it, too, where the
+  block has none of what the check holds, which has nothing at risk
+  ("The checks that read the electromigration check's pool, ..."). A
+  third attribute, `unsimulated`, the spec's tests that a target's spec
+  checks leave out, is no check's listing: it is a
   choice, which changes what the checks' actions run, so its kinds reach
   them (specs.md, "A target may leave its spec's tests of Monte Carlo
   samples ..."). Nor are `declined_estimates` and `estimate_overrides`,
@@ -3391,12 +3444,14 @@ density"):
   an RMS and a peak, reported with why no figure holds it: neither PDK's
   source says which its figure is.
 
-A block without a resistor reports none and passes; its opt-out is the
-voltage check's, required where nothing declares a DC state or an
-activity and refused elsewhere, so a target that opts out of that check
-opts out of this one. *Rejected:* the electromigration check's
-network (a resistor's current is its own, which no network splits, and
-the network's limits are metals' and cuts'); holding a transient to the
+A block without a resistor reports none and passes, and refuses an
+opt-out ("The checks that read the electromigration check's pool, ...");
+one with a resistor opts out as of the voltage check, where nothing
+declares a DC state or an activity, and is refused it elsewhere, so a
+target with a resistor that opts out of that check opts out of this
+one. *Rejected:* the electromigration check's network (a resistor's
+current is its own, which no network splits, and the network's limits
+are metals' and cuts'); holding a transient to the
 DC figure, as the voltages are (decision 7 holds a model's range at every
 time point, but a current density's figure is an average, an RMS or a
 peak, and its source doesn't say which); simulations of its own, or the
@@ -3495,20 +3550,21 @@ so the check reads the DC states alone, as the resistor current check
 holds those, and a gate's current over an activity is its charge, which
 reverses. SkyWater publishes no figure of poly, so sky130A is held to
 PL.10's by Ledare's rough estimate (`estimated_poly_currents`). Its
-opt-out is the resistor current check's, required where nothing declares a
-DC state or an activity. The electromigration check's own network still
-joins nothing through poly: none of its limits holds poly, and meshing
-every gate would add to every block's networks and move its figures where
-poly joins metal at two places, for no figure of its own. *Rejected:* poly
-a wire of the electromigration check's network, held by its limits (PL.10
-is no figure of GF180MCU's electromigration tables, 14.2, and states no
-temperature, so that a figure in each column of the descriptor's limits
-would claim one; and the descriptor's answer is the pool's planner's,
-which may not load the sign-off file, "A sign-off answer is in a file that
-only its readers load, ..."); a check of the circuit alone, as the
-resistor current check is (a run of poly's current isn't a device's: a
-jumper's is the metal's that it joins); poly's resistance in the
-descriptor's electromigration resistances (no program that draws or
+opt-out is the resistor current check's, required, of a cell with poly,
+where nothing declares a DC state or an activity; a cell without poly
+reads nothing, and refuses it. The electromigration check's own network
+still joins nothing through poly: none of its limits holds poly, and
+meshing every gate would add to every block's networks and move its
+figures where poly joins metal at two places, for no figure of its own.
+*Rejected:* poly a wire of the electromigration check's network, held by
+its limits (PL.10 is no figure of GF180MCU's electromigration tables,
+14.2, and states no temperature, so that a figure in each column of the
+descriptor's limits would claim one; and the descriptor's answer is the
+pool's planner's, which may not load the sign-off file, "A sign-off answer
+is in a file that only its readers load, ..."); a check of the circuit
+alone, as the resistor current check is (a run of poly's current isn't a
+device's: a jumper's is the metal's that it joins); poly's resistance in
+the descriptor's electromigration resistances (no program that draws or
 simulates reads it, and an edit of the descriptor reruns every layout);
 holding an activity's time average to the figure (the source doesn't say
 that its figure is one); poly.py in the electromigration package's
@@ -3609,7 +3665,8 @@ which no reading of the note means (Magic approximates it by the 5 V
 diffusion in a well, and the note tags 1.8 V nets under hvi `lv_net`). A
 use that states no condition at the rule's supply is an error. A block
 that declares activities and no DC state, as switching blocks do, has its
-wells read over their periods. Its opt-out is the voltage check's.
+wells read over their periods. Its opt-out is the voltage check's, of a
+cell with an n-well; a cell without one reads nothing, and refuses it.
 *Rejected:* the use's highest supply (every SKY130 n-well on a 1.8 V
 supply would fall short at 1.95 V); the supply in the check's code (the
 rule's source names it, so a PDK states it); a net's voltage scaled by
@@ -3653,6 +3710,9 @@ hot_carriers_main.py), with its test, `:<block>_<pdk>_hot_carriers`
 - A device is at the least length where its length is the descriptor's
   least of its class and polarity (`min_length_nm`); the report counts
   the longer, which it doesn't hold.
+- A block without a MOSFET has nothing at risk: it reads nothing and
+  passes, with a spec or without one, and refuses an opt-out ("The
+  checks that read the electromigration check's pool, ...").
 - Over a period, the current through the channel is the device's static
   drain current, `@m...[id]`: of both PDKs' BSIM4 models (level 54,
   version 4.5, ngspice's BSIM4v5), the instance's `cd`, which the load
@@ -3796,7 +3856,9 @@ with its test, `:<block>_<pdk>_diode_bias` (diode_bias_reading.py):
   rest on a figure may give its own.
 - It opts out, as of the voltage check, where its spec declares nothing.
   A block without a diode has nothing at risk: it reads nothing and
-  passes, without an opt-out, which is refused.
+  passes, without an opt-out, which is refused, as of every check of
+  the pool ("The checks that read the electromigration check's pool,
+  ...").
 
 *Rejected:* a guideline, which a block declines in `guideline_declines`
 (a diode credited against an antenna ratio could stay forward-biased by
@@ -3935,8 +3997,10 @@ activities read, a figure that the descriptor leaves unchecked with its
 reason, or, where Ledare estimates it, the estimate (`estimated`, and
 each finding's `estimate`, with its value beyond its tolerance,
 `beyond_v`, by which a test holds it to a block's own figure), and what
-the spec declares and refuses, by which the test holds the target's
-opt-out. `ResistorCurrentsReport` and `HighVoltageWellsReport`
+the spec declares and refuses, and how many of the PDK's devices the
+block has (`device_count`), by which the test holds the target's
+opt-out; each report of its form counts what its check holds.
+`ResistorCurrentsReport` and `HighVoltageWellsReport`
 (resistor_currents_report.proto, high_voltage_wells_report.proto) are of
 its form, each with every resistor or every net that a well is on, within
 its figure or rule too, the first the guideline's report too, which says
@@ -4263,10 +4327,20 @@ Ledare would, whether or not the PDK would too; Unlisted where the PDK
 alone would. A failing test's line, and a listing of a hazard that the
 PDK answers unchecked, are Not OK whatever else the line is, so listed.
 A check with nothing at risk in the block, no matched group, no
-resistor, no well, identifies no issue: OK. A placed block's shortfall
-that its own block's test checks and lists is an issue of the parent's
-cell too: Not OK. Each process has a line for DRC, LVS, matching,
-symmetry and the drops, for each hazard of its catalogue in the
+resistor, no well, identifies no issue: OK. So does a check of the
+electromigration check's pool where the block has none of what it holds,
+with a spec or without one ("No MOSFET", "No poly"), as the MOS
+capacitors' gate area's "No MOSFET wired as a capacitor": the check runs
+on every layout, and its line says that nothing is at risk, what checked
+it the count that found so ("Circuit inventory: no MOSFET", "Flattened
+layout: no poly"), not the hazard's source, whose figure held nothing.
+A guideline that only a limit of the spec can hold has no line in a
+block without what it is of ("A guideline of the PDK's that only a limit
+of the block's spec can hold ..."), as no check of Ledare's runs there:
+its line would rate a limit of what the block doesn't have. A placed
+block's shortfall that its own block's test checks and lists is an issue
+of the parent's cell too: Not OK. Each process has a line for DRC, LVS,
+matching, symmetry and the drops, for each hazard of its catalogue in the
 catalogue's order, and for the spec, but those rated Unlisted, as a
 hazard that the PDK answers unchecked is, unless the block lists it or
 its test fails, where it is Not OK; a check's named by its key, the
@@ -4361,6 +4435,10 @@ of its mirror nodes. *Rejected:*
   can check, as the table first had it (a reader judging the block
   couldn't tell an opt-out that the block could undo from what every
   block on the process shares, and the heading mixed their counts);
+- a check of the pool's whose subject the block lacks rated Unlisted (a
+  check that ran and found nothing at risk would read as one that the PDK
+  or Ledare can't run), or Unchecked, as its opt-out read before (an
+  opt-out that the block could undo, where nothing in it is at risk);
 - a device that the block chose rated Unchecked, as the block could
   choose another (it isn't an opt-out: the block has the device for what
   it does, and the check that the PDK or Ledare lacks would lack it in

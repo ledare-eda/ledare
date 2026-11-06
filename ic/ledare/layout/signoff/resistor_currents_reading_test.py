@@ -26,6 +26,7 @@ def _report() -> resistor_currents_report_pb2.ResistorCurrentsReport:
     return resistor_currents_report_pb2.ResistorCurrentsReport(
         cell="block",
         pdk="sky130A",
+        resistor_count=2,
         declared=["the DC state steered"],
         no_activity="biased at DC",
         kind=pdk_pb2.VoltageFigures.MODEL_VALIDITY,

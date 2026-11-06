@@ -396,7 +396,8 @@ def _net(item):
 #   one lists none of it;
 # - `opt_out`: whether the check can have nothing to read in a block, so
 #   that a target may name it in `unchecked`, which its test then
-#   requires there and refuses elsewhere;
+#   requires there and refuses elsewhere, and, of a check of what a block
+#   may not have, where the block has none of it;
 # - `deck`: whether DRC's action runs it, so that the DRC test reads it:
 #   `drc`, and a hazard of the catalogue (`Signoff` in
 #   ic/ledare/pdk/signoff.proto) that a deck answers, by its field, whose

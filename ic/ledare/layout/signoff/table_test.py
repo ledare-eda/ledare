@@ -264,6 +264,7 @@ def _reports() -> table.Reports:
         voltages=voltages_report_pb2.VoltagesReport(
             cell="toy",
             pdk="sky130A",
+            device_count=2,
             declared=_DECLARED,
             no_activity=_NO_ACTIVITY,
             kind=pdk_pb2.VoltageFigures.MODEL_VALIDITY,
@@ -1193,6 +1194,8 @@ class LinesTest(unittest.TestCase):
             state="midway",
             condition="tt",
         )
+        reports.resistor_currents.resistor_count = 1
+        reports.preferred_resistor_currents.resistor_count = 1
         within = reports.resistor_currents.resistors.add()
         within.CopyFrom(load)
         within.limit_ma_per_um, within.ratio = 0.5, 0.7716
@@ -1351,6 +1354,7 @@ class LinesTest(unittest.TestCase):
             reports.preferred_resistor_currents,
         ):
             assert resistor_currents is not None
+            resistor_currents.resistor_count = 1
             resistor_currents.resistors.add(
                 item="R1",
                 device_class="poly_high",
@@ -1537,6 +1541,7 @@ class LinesTest(unittest.TestCase):
         resistor_currents = reports.resistor_currents
         assert resistor_currents is not None
         resistor_currents.ClearField("states")
+        resistor_currents.resistor_count = 1
         resistor_currents.declared[:] = ["the activity cycling"]
         resistor_currents.no_operating_point = "clocked"
         resistor_currents.activities.append("cycling")
@@ -1553,6 +1558,7 @@ class LinesTest(unittest.TestCase):
         self.assertEqual(line.status, table.UNCHECKED)
         wells = reports.high_voltage_wells
         assert wells is not None
+        wells.well_count = 1
         del wells.declared[:]
         wells.no_operating_point, wells.no_activity = "none", "none"
         found = table.lines(
@@ -1560,11 +1566,94 @@ class LinesTest(unittest.TestCase):
             "gf180mcuD",
             signoff_lib.load(pdk_lib.load("gf180mcuD")),
             reports,
-            table.Listed((), ("high_voltage_wells|capacitors only",), _UNFINISHING),
+            table.Listed((), ("high_voltage_wells|no spec yet",), _UNFINISHING),
             layout=True,
             spec=True,
         )
         self.assertNotIn("High-voltage wells", [line.check for line in found])
+
+    def test_a_check_with_nothing_that_it_holds(self) -> None:
+        """A block without what a check holds, as a block of capacitors
+        without a spec, its line OK, as nothing is at risk, saying so, by
+        the count that found it, not the hazard's source, whose figure held
+        nothing; and Not OK where its BUILD.bazel names the check in
+        `unchecked`, which the check's test refuses."""
+        rule = high_voltage_well_rule_pb2.HighVoltageWellRule(
+            well="nwell", above=units_pb2.Voltage(volts=1.8), marker="hvi"
+        )
+        checks = (
+            "hot_carriers",
+            "resistor_currents",
+            "high_voltage_wells",
+            "poly_currents",
+            "voltages",
+            "diode_bias",
+        )
+
+        def lines(why: str) -> list[table.Line]:
+            listed = table.Listed(
+                unchecked=[f"{check}|{why}" for check in checks] if why else []
+            )
+            cell, pdk, source = "toy", "sky130A", "a source"
+            return [
+                table.hot_carriers_line(
+                    hot_carriers_report_pb2.HotCarriersReport(
+                        cell=cell, pdk=pdk, source=source
+                    ),
+                    "//t",
+                    listed,
+                ),
+                table.resistor_currents_line(
+                    resistor_currents_report_pb2.ResistorCurrentsReport(
+                        cell=cell, pdk=pdk, source=source
+                    ),
+                    "//t",
+                    listed,
+                ),
+                table.high_voltage_wells_line(
+                    high_voltage_wells_report_pb2.HighVoltageWellsReport(
+                        cell=cell, pdk=pdk, source=source, rule=rule
+                    ),
+                    "//t",
+                    listed,
+                ),
+                table.poly_currents_line(
+                    poly_currents_report_pb2.PolyCurrentsReport(
+                        cell=cell, pdk=pdk, source=source
+                    ),
+                    "//t",
+                    listed,
+                ),
+                table.voltages_line(
+                    voltages_report_pb2.VoltagesReport(
+                        cell=cell, pdk=pdk, source=source
+                    ),
+                    "//t",
+                    listed,
+                ),
+                table.diode_bias_line(
+                    diode_bias_report_pb2.DiodeBiasReport(
+                        cell=cell, pdk=pdk, source=source
+                    ),
+                    "//t",
+                    listed,
+                ),
+            ]
+
+        self.assertEqual(
+            [(line.result, line.status, line.by) for line in lines("")],
+            [
+                ("No MOSFET", table.OK, "Circuit inventory: no MOSFET"),
+                ("No resistors", table.OK, "Circuit inventory: no resistor"),
+                ("No `nwell`", table.OK, "Flattened layout: no `nwell`"),
+                ("No poly", table.OK, "Flattened layout: no poly"),
+                ("No device", table.OK, "Circuit inventory: no device"),
+                ("No diode", table.OK, "Circuit inventory: no diode"),
+            ],
+        )
+        for line in lines("capacitors only"):
+            self.assertEqual(line.status, table.NOT_OK)
+            self.assertIn("which the check would hold: remove it", line.result)
 
     def test_a_block_without_a_layout(self) -> None:
         found = _results(table.Reports(spec=_reports().spec), layout=False)
@@ -2851,9 +2940,10 @@ class DiodeBiasTest(unittest.TestCase):
         reports = _reports()
         assert reports.diode_bias is not None
         line = table.diode_bias_line(reports.diode_bias, _BLOCK, table.Listed())
-        self.assertEqual((line.status, line.result), (table.OK, "No diode"))
-        self.assertTrue(line.by.startswith("SkyWater's antenna rules: "))
-        self.assertIn("(`AntennaDiode`)", line.by)
+        self.assertEqual(
+            (line.status, line.result, line.by),
+            (table.OK, "No diode", "Circuit inventory: no diode"),
+        )
 
 
 class MainTest(unittest.TestCase):
@@ -3307,6 +3397,7 @@ def _poly_report(
     report = poly_currents_report_pb2.PolyCurrentsReport(
         cell="toy",
         pdk="gf180mcuD",
+        poly_shapes=4,
         declared=_DECLARED,
         source="GF180MCU design manual",
         guideline=estimated,

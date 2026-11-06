@@ -28,9 +28,11 @@ message HotCarriersReport {
   repeated string declared = 3;
   string no_operating_point = 4;
   string no_activity = 5;
-  // Why the check has nothing to read: a block without a spec, a spec that
-  // declares no DC state and no activity, a PDK that answers the hazard
-  // unchecked; and, as its test marks it, the target's opt-out.
+  // Why the check has nothing to read: of a block with a MOSFET, a block
+  // without a spec or a spec that declares no DC state and no activity; a
+  // PDK that answers the hazard unchecked; and, as its test marks it, the
+  // target's opt-out. A block without a MOSFET has nothing at risk, and
+  // measures nothing (`mosfets` 0).
   string unchecked = 6;
   // What kept the check from measuring: a use that states no lifetime, a
   // descriptor or an answer without what the check reads, the
@@ -55,10 +57,15 @@ message HotCarriersReport {
   // place (`own_figures`).
   double fraction = 13;
   double na_per_square = 14;
-  // How many MOSFETs the block has, flat, and how many of them are longer
-  // than their classes' least, which the check doesn't hold.
+  // How many MOSFETs the block has, flat, whatever else the report holds,
+  // and how many of them are longer than their classes' least, which the
+  // check doesn't hold.
   int32 mosfets = 15;
   int32 longer = 16;
+  // Whether the PDK answers the hazard unchecked, by which the test waives
+  // the target's opt-out: the line is then the PDK's, whatever the target
+  // lists.
+  bool unanswered = 20;
   // Each MOSFET at its class's least length, in the order of the circuit's
   // devices, flat, with its findings.
   repeated HotCarrierDevice devices = 17;

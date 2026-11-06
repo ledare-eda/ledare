@@ -241,13 +241,14 @@ class ReportsTest(unittest.TestCase):
 
     def test_the_checks_beside_the_voltage_check(self) -> None:
         """The resistor current test, its guideline's and the high-voltage
-        wells', which read the pool as the voltage test does: the block's
-        spec declares no DC state and no activity, so each requires its
-        opt-out, which every entry then names nothing of."""
-        for check, item in (
-            ("resistor_currents", "R1|1.2"),
-            ("preferred_resistor_currents", "R1|1.2"),
-            ("high_voltage_wells", "vdd|"),
+        wells', which read the pool as the voltage test does, of a block
+        without a resistor or an n-well: though its spec declares
+        no DC state and no activity, each passes without an opt-out, and
+        refuses one, and an entry, as nothing is at risk."""
+        for check, item, subject in (
+            ("resistor_currents", "R1|1.2", "resistor"),
+            ("preferred_resistor_currents", "R1|1.2", "resistor"),
+            ("high_voltage_wells", "vdd|", "n-well"),
         ):
             with self.subTest(check=check):
 
@@ -260,21 +261,14 @@ class ReportsTest(unittest.TestCase):
                         *extra,
                     )
 
-                code, printed = test(f"--unchecked={check}|{_NO_VOLTAGES}")
-                self.assertEqual(code, 0, printed)
-                self.assertIn(f"unchecked: {_NO_VOLTAGES}", printed)
                 code, printed = test()
+                self.assertEqual(code, 0, printed)
+                code, printed = test(f"--unchecked={check}|{_NO_VOLTAGES}")
                 self.assertEqual(code, 1, printed)
-                self.assertIn("has nothing to read", printed)
-                code, printed = test(
-                    f"--unchecked={check}|{_NO_VOLTAGES}", f"--known={check}|{item}|why"
-                )
+                self.assertIn(f"has no {subject}, which the check would hold", printed)
+                code, printed = test(f"--known={check}|{item}|why")
                 self.assertEqual(code, 1, printed)
-                self.assertIn(
-                    f"known_violations lists {item.split('|')[0]}, which the check "
-                    "doesn't",
-                    printed,
-                )
+                self.assertIn(f"has no {subject} on gf180mcuD: remove it", printed)
 
 
 class UnfinishedTest(unittest.TestCase):

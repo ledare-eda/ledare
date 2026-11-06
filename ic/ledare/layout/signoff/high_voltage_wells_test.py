@@ -93,6 +93,21 @@ class WellsTest(unittest.TestCase):
         found = high_voltage_wells.wells(cell, circuit_pb2.Package(top="t"), "nwell")
         self.assertEqual([(len(w.rects), w.net) for w in found], [(2, "a"), (1, "b")])
 
+    def test_every_well_that_the_check_counts(self) -> None:
+        """Each well, of touching shapes one, tied by a tap or not, so that
+        a well that no tap ties is the check's to find."""
+        cell = Cell("t")
+        self.assertEqual(high_voltage_wells.well_count(cell), 0)
+        cell.add("nwell", Rect(0, 0, 1000, 1000))
+        self.assertEqual(high_voltage_wells.well_count(cell), 1)
+        cell.add("nwell", Rect(1000, 0, 2000, 500))
+        self.assertEqual(high_voltage_wells.well_count(cell), 1)
+        cell.add("nwell", Rect(3000, 0, 4000, 500))
+        cell.add("tap", Rect(3100, 100, 3200, 200), "b")
+        self.assertEqual(high_voltage_wells.well_count(cell), 2)
+        inverter, _ = _inverter()
+        self.assertEqual(high_voltage_wells.well_count(inverter), 1)
+
 
 class CoveredTest(unittest.TestCase):
     def test_a_well_is_covered_where_the_markers_cover_every_shape(self) -> None:
@@ -246,6 +261,51 @@ def _cycling(spec: Spec[Any, Any], conditions: Sequence[Condition]) -> VoltageRe
 
 
 class MeasureTargetTest(unittest.TestCase):
+    def test_a_cell_without_a_well_reads_nothing(self) -> None:
+        """Nothing is at risk, whatever the spec declares, a block without
+        one too: the check reads nothing, and reports no reason that it has
+        nothing to read."""
+
+        def nothing(
+            spec: Spec[Any, Any], conditions: Sequence[Condition]
+        ) -> VoltageReadings:
+            raise AssertionError("read")
+
+        answer = signoff_lib.load(SKY130).high_voltage_wells
+        for spec in (None, _sky130_spec()):
+            report = high_voltage_wells.measure_target(
+                Cell("t"),
+                circuit_pb2.Package(top="t"),
+                SKY130,
+                answer,
+                spec,
+                "//t",
+                nothing,
+            )
+            self.assertEqual(
+                (report.well_count, report.unchecked, report.error), (0, "", "")
+            )
+            self.assertEqual((report.rule.well, list(report.wells)), ("nwell", []))
+
+    def test_a_well_that_no_tap_ties_is_its_error(self) -> None:
+        """A cell whose only well no tap ties has a well: with a DC state,
+        the check finds it on no net, its error, which no count of zero
+        hides."""
+        cell = Cell("t")
+        cell.add("nwell", Rect(0, 0, 1000, 1000))
+        answer = signoff_lib.load(SKY130).high_voltage_wells
+        report = high_voltage_wells.measure_target(
+            cell,
+            circuit_pb2.Package(top="t"),
+            SKY130,
+            answer,
+            _sky130_spec(),
+            "//t",
+            _made_up(1.8),
+        )
+        self.assertEqual(report.well_count, 1)
+        self.assertIn("t's nwell at (0, 0) um has no tap", report.error)
+
     def test_what_has_nothing_to_read_is_unchecked(self) -> None:
         """As pool_measuring_test.py holds it, by the check's answer:
         gf180mcuD's, unchecked."""

@@ -51,7 +51,8 @@ voltages, not the layout's").
 The report (`VoltagesReport`, voltages_report.proto) says what ran: the
 figures' kind and source, the conditions, the use's highest supply, the DC
 states and the activities read, and every item measured, by its name in
-`known_violations` (`item`): a device and a quantity, "M3: V_GS", a placed
+`known_violations` (`item`), how many of the PDK's devices the block has,
+at every level: a device and a quantity, "M3: V_GS", a placed
 block's device by its instance's path, "X1:M3: V_GS" (`items.device`), or a
 class and its supply, "core: supply", a device's with the nodes that may put it
 where it is worst, each a terminal's net beyond the supplies, with how far
@@ -131,6 +132,11 @@ _PASSIVES = {
     "pdk_capacitor": "capacitor",
     "pdk_diode": "diode",
 }
+
+
+# What the check holds, the PDK's devices, by their fields of `Device.kind`:
+# a block without one has nothing at risk.
+DEVICES = ("mosfet", *_PASSIVES)
 
 
 class VoltagesError(ValueError):
@@ -808,45 +814,53 @@ def _holds(
 
 
 def measure_target(
-    cell: str,
+    package: circuit_pb2.Package,
     pdk: Pdk,
     spec: Spec[Any, Any] | None,
     target: str,
     read: Read,
     filled: check_estimates.Filled[pdk_pb2.DescriptorSignoff] | None = None,
 ) -> voltages_report_pb2.VoltagesReport:
-    """The report that `target`'s action writes of `cell`, its block's top
-    module, whose spec is `spec` (None for a block without one), on `pdk`:
-    the use's highest supply against each class of the block's devices,
-    and each device's terminals at each DC state and over each activity's
-    period that the spec declares, which `read` gives at each condition
-    (`conditions_of`); without what the target lists, which its test reads.
-    Reported as unchecked: a block without a spec, a spec that declares no
-    DC state and no activity, a PDK that answers the hazard unchecked. What
-    kept it from measuring (a use without a lifetime, or that the
-    electromigration check's limits don't cover, which then simulates
-    nothing; a descriptor whose answer gives no figures, or none of a
-    class) is the report's `error`. The figures are the PDK's descriptor's,
+    """The report that `target`'s action writes of the circuit `package`,
+    whose spec is `spec` (None for a block without one), on `pdk`: how many
+    of the PDK's devices it has, at every level, the use's highest supply
+    against each class of them, and each device's terminals at each DC
+    state and over each activity's period that the spec declares, which
+    `read` gives at each condition (`conditions_of`); without what the
+    target lists, which its test reads. Reported as unchecked: a PDK that
+    answers the hazard unchecked, and, of a block with a device, a block
+    without a spec or a spec that declares no DC state and no activity. A
+    block without a device measures nothing. What kept it from measuring
+    (a use without a lifetime, or that the electromigration check's limits
+    don't cover, which then simulates nothing; a descriptor whose answer
+    gives no figures, or none of a class) is the report's `error`. The figures are the PDK's descriptor's,
     with what it leaves out filled from Ledare's estimates where `filled`
     gives them (check_estimates.py), which hold each device; the use's
     highest supply is held to the PDK's alone, as the cap of a test's
     supplies is, and the report names each estimate that held a device
     (`estimated`)."""
-    report = voltages_report_pb2.VoltagesReport(cell=cell, pdk=pdk.name)
+    report = voltages_report_pb2.VoltagesReport(cell=package.top, pdk=pdk.name)
     spec_class = type(spec) if spec is not None else None
     pool_measuring.declare(report, spec_class)
     own = pdk.descriptor.signoff.voltages
     answer = own if filled is None else filled.answers.voltages
-    report.unchecked = pool_measuring.unchecked(report, spec, pdk.name, answer, target)
+    report.device_count = pool_measuring.count(package, DEVICES)
+    report.unchecked = pool_measuring.unchecked(
+        report, spec, pdk.name, answer, target, report.device_count
+    )
     if report.unchecked:
         return report
-    assert spec is not None and spec_class is not None
     limits = answer.limits
     report.kind = limits.kind
     report.source = answer.source
-    report.activities.extend(found.name for found in activities(spec_class))
     try:
         required(answer, "voltages", pdk=pdk.name, error=VoltagesError)
+        if not report.device_count:
+            # Nothing at risk, and so nothing to read or simulate, once the
+            # answer is one that the check can hold.
+            return report
+        assert spec is not None and spec_class is not None
+        report.activities.extend(found.name for found in activities(spec_class))
         conditions = conditions_of(spec, Tech(pdk), target)
         report.conditions = described(conditions)
         report.supply_v = max(condition.vdd for condition in conditions)

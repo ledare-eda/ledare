@@ -22,6 +22,7 @@ def _report() -> voltages_report_pb2.VoltagesReport:
     return voltages_report_pb2.VoltagesReport(
         cell="block",
         pdk="sky130A",
+        device_count=2,
         declared=["the DC state typical"],
         no_activity="biased at DC",
         kind=pdk_pb2.VoltageFigures.MODEL_VALIDITY,
@@ -645,6 +646,7 @@ def _kicked() -> voltages_report_pb2.VoltagesReport:
     report = voltages_report_pb2.VoltagesReport(
         cell="block",
         pdk="sky130A",
+        device_count=2,
         declared=["the activity cycling"],
         no_operating_point="clocked",
         kind=pdk_pb2.VoltageFigures.MODEL_VALIDITY,
@@ -1121,6 +1123,7 @@ def _owned() -> voltages_report_pb2.VoltagesReport:
     report = voltages_report_pb2.VoltagesReport(
         cell="block",
         pdk="sky130A",
+        device_count=2,
         declared=["the activity cycling"],
         no_operating_point="clocked",
         kind=pdk_pb2.VoltageFigures.MODEL_VALIDITY,

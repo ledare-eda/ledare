@@ -40,6 +40,11 @@ CHECK = "voltages"
 # declares, as its opt-out's problem says.
 READS = "its devices' terminals' voltages"
 
+# What the check holds, as its failures name it: a block without one has
+# nothing at risk, and its test refuses an opt-out (pool_reading.py's
+# `opt_out_problem`).
+SUBJECT = "device"
+
 # What a kind of figures is, for people, as the test and the sign-off table
 # (table.py) say it.
 KINDS = {
@@ -614,15 +619,23 @@ def judge(
 ) -> list[str]:
     """What fails `report`, which `target`'s action wrote, from the report
     alone: its target's opt-out (`no_check`, why its `unchecked` names the
-    check) must say what the spec declares, failing it whatever was
-    measured, and a listed item is stale where the check measures nothing
+    check), refused where the block has no device (`SUBJECT`), must else
+    say what the spec declares, failing it whatever was measured, and a
+    listed item is stale where the check measures nothing
     (`pool_reading.opt_out_verdict`); what kept the check from measuring
     (`error`); and a shortfall must be what `known` lists, the target's
-    entries of `known_violations` for the check (`known_problems`). It marks
-    `report` as the target sees it: unchecked for the opt-out's reason, and
-    each listed item with its entry."""
+    entries of `known_violations` for the check (`known_problems`). It
+    marks `report` as the target sees it: unchecked for the opt-out's
+    reason, and each listed item with its entry."""
     verdict = pool_reading.opt_out_verdict(
-        report, CHECK, READS, target=target, no_check=no_check, listed=sorted(known)
+        report,
+        CHECK,
+        READS,
+        target=target,
+        no_check=no_check,
+        listed=sorted(known),
+        absent="" if report.device_count else SUBJECT,
+        unanswered=report.unanswered,
     )
     if verdict is not None:
         return verdict
@@ -753,10 +766,13 @@ def summary(report: voltages_report_pb2.VoltagesReport) -> str:
         return f"{head}: unchecked: {report.unchecked}"
     if report.error:
         return f"{head}: not measured: {report.error}"
+    held = f"{head}, held to {report.source} ({KINDS.get(report.kind, 'figures')})"
+    if not report.device_count:
+        return f"{held}\n  No device"
     states = ", ".join(report.states) or "none, as its spec declares none"
     covers = coverage(report)
     lines = [
-        f"{head}, held to {report.source} ({KINDS.get(report.kind, 'figures')})",
+        held,
         f"  At the use's highest supply, {_volts(report.supply_v)}, each class:",
         *(f"    {describe(finding)}" for finding in report.supplies),
         f"  At the DC states, {states}"

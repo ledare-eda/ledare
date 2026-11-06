@@ -53,7 +53,7 @@ def measuring(
         answer = getattr(signoff_lib.load(given.pdk), hazard)
         read = pool.reader(given.simulations, prepared, simulated)
         return measure_target(
-            given.package.top,
+            given.package,
             given.pdk,
             hazard,
             answer,

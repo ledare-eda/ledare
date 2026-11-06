@@ -28,10 +28,11 @@ check's.
 A block without a diode has nothing at risk, and measures nothing. The
 report (`DiodeBiasReport`, diode_bias_report.proto) says what ran: the
 rule and its source, the figures' kind and source, the conditions, the
-DC states and activities read, and every diode, "D1", a placed block's by
-its instance's path, "X1:D1" (`items.device`), with its worst; and what the spec declares and
-refuses, which the test holds the target's opt-out to. The test's verdict
-is diode_bias_reading.py's, a library apart; the action's program is
+DC states and activities read, how many diodes the block has, and every
+diode, "D1", a placed block's by its instance's path, "X1:D1"
+(`items.device`), with its worst; and what the spec declares and refuses,
+which the test holds the target's opt-out to. The test's verdict is
+diode_bias_reading.py's, a library apart; the action's program is
 diode_bias_main.py.
 """
 
@@ -73,6 +74,10 @@ from ic.ledare.spec.spec import Spec, activities, dc_states
 HAZARD = "diode_bias"
 FIGURES = voltages.HAZARD
 
+# What the check holds, its field of `Device.kind`: a block without one has
+# nothing at risk.
+DIODE = "pdk_diode"
+
 # The field of the voltage check's figures that holds a junction's forward
 # bias.
 FORWARD_BIAS = voltages.FORWARD_BIAS
@@ -81,19 +86,6 @@ FORWARD_BIAS = voltages.FORWARD_BIAS
 class DiodeBiasError(ValueError):
     """A circuit, an answer or a descriptor that the check can't hold a
     diode by."""
-
-
-def count(package: circuit_pb2.Package) -> int:
-    """How many diodes `package`'s top module has, at every level of its
-    hierarchy."""
-    modules = {module.name: module for module in package.modules}
-
-    def of(name: str) -> int:
-        netlist = modules[name].netlist
-        own = sum(d.WhichOneof("kind") == "pdk_diode" for d in netlist.devices)
-        return own + sum(of(inner.module) for inner in netlist.instances)
-
-    return of(package.top)
 
 
 def figure(
@@ -180,7 +172,7 @@ def findings(
     doesn't say."""
     found: list[diode_bias_report_pb2.DiodeFinding] = []
     for device in devices:
-        if device.device.WhichOneof("kind") != "pdk_diode":
+        if device.device.WhichOneof("kind") != DIODE:
             continue
         named = items.device(device.instances, device.device.name)
         device_class = device.device.pdk_diode.device_class
@@ -249,8 +241,11 @@ def measure_target(
     report = diode_bias_report_pb2.DiodeBiasReport(cell=package.top, pdk=pdk.name)
     spec_class = type(spec) if spec is not None else None
     pool_measuring.declare(report, spec_class)
-    if answer.WhichOneof("answer") == "unchecked":
-        report.unchecked = f"{pdk.name} answers it unchecked: {answer.unchecked.reason}"
+    report.diodes = pool_measuring.count(package, (DIODE,))
+    report.unchecked = pool_measuring.unchecked(
+        report, spec, pdk.name, answer, target, report.diodes
+    )
+    if report.unchecked:
         return report
     report.source = answer.source
     report.guideline = answer.guideline
@@ -260,18 +255,16 @@ def measure_target(
     )
     report.kind = figures.limits.kind
     report.figures_source = figures.source
-    report.diodes = count(package)
-    if not report.diodes:
-        return report
-    report.unchecked = pool_measuring.unchecked(report, spec, pdk.name, answer, target)
-    if report.unchecked:
-        return report
-    assert spec is not None and spec_class is not None
-    report.states.extend(state.name for state in dc_states(spec_class))
-    report.activities.extend(found.name for found in activities(spec_class))
     try:
         required(answer, HAZARD, pdk=pdk.name, error=DiodeBiasError)
         required(figures, FIGURES, pdk=pdk.name, error=DiodeBiasError)
+        if not report.diodes:
+            # Nothing at risk, and so nothing to read or simulate, once the
+            # answers are ones that the check can hold.
+            return report
+        assert spec is not None and spec_class is not None
+        report.states.extend(state.name for state in dc_states(spec_class))
+        report.activities.extend(found.name for found in activities(spec_class))
         conditions = conditions_of(spec, Tech(pdk), target)
         report.conditions = described(conditions)
         readings = read(spec, conditions)

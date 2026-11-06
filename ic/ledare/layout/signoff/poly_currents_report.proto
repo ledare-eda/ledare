@@ -30,9 +30,11 @@ message PolyCurrentsReport {
   repeated string declared = 3;
   string no_operating_point = 4;
   string no_activity = 5;
-  // Why the check has nothing to read: a block without a spec, a spec that
-  // declares no DC state and no activity, a PDK that answers the hazard
-  // unchecked; and, as its test marks it, the target's opt-out.
+  // Why the check has nothing to read: of a cell with poly, a block
+  // without a spec or a spec that declares no DC state and no activity; a
+  // PDK that answers the hazard unchecked, or a figure of it that it reads;
+  // and, as its test marks it, the target's opt-out. A cell without poly
+  // has nothing at risk, and measures nothing (`poly_shapes` 0).
   string unchecked = 6;
   // What kept the check from measuring: a use that states no lifetime, a
   // descriptor or an answer without what the check reads, the
@@ -59,6 +61,13 @@ message PolyCurrentsReport {
   double poly_typical_ohms = 18;
   double poly_high_ohms = 19;
   double poly_low_ohms = 20;
+  // How many shapes of poly the cell has, flat, its gates and its
+  // resistors' heads among them, whatever else the report holds.
+  int32 poly_shapes = 21;
+  // Whether the PDK answers the hazard unchecked, by which the test waives
+  // the target's opt-out: the line is then the PDK's, whatever the target
+  // lists.
+  bool unanswered = 22;
   // Each net whose poly carries a DC current, by its worst run against the
   // figure, in the nets' order.
   repeated PolyNet nets = 15;

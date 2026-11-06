@@ -375,8 +375,6 @@ ledare_block(
         "hot_carriers": "no spec yet, so nothing declares its DC states or its activity, at which its MOSFETs' currents and voltages would be read",
         "narrow_poly": "no spec yet, so nothing declares its DC states, at which its poly's currents would be read",
         "poly_currents": "no spec yet, so nothing declares its DC states, at which its poly's currents would be read",
-        "preferred_resistor_currents": "no spec yet, so nothing declares its DC states or its activity, and it has no resistors",
-        "resistor_currents": "no spec yet, so nothing declares its DC states or its activity, and it has no resistors",
         "voltages": "no spec yet, so nothing declares its DC states or its activity, nor states its use's supplies",
     },
     deps = [

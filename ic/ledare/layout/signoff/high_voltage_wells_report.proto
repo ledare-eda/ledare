@@ -27,9 +27,11 @@ message HighVoltageWellsReport {
   repeated string declared = 3;
   string no_operating_point = 4;
   string no_activity = 5;
-  // Why the check has nothing to read: a block without a spec, a spec that
-  // declares no DC state and no activity, a PDK that answers the hazard
-  // unchecked; and, as its test marks it, the target's opt-out.
+  // Why the check has nothing to read: of a cell with an n-well, a block
+  // without a spec or a spec that declares no DC state and no activity; a
+  // PDK that answers the hazard unchecked; and, as its test marks it, the
+  // target's opt-out. A cell without one has nothing at risk, and measures
+  // nothing (`well_count` 0).
   string unchecked = 6;
   // What kept the check from measuring: a use that states no lifetime or
   // not the rule's supply, a rule without a supply, a well that no tap
@@ -47,6 +49,14 @@ message HighVoltageWellsReport {
   // spec's order.
   repeated string states = 11;
   repeated string activities = 12;
+  // How many n-wells the cell has, flat, each the touching shapes of
+  // Ledare's layer of them, `nwell`, tied by a tap or not, whatever else
+  // the report holds.
+  int32 well_count = 14;
+  // Whether the PDK answers the hazard unchecked, by which the test waives
+  // the target's opt-out: the line is then the PDK's, whatever the target
+  // lists.
+  bool unanswered = 15;
   // Each net that a well is on, in the order of its first well in the
   // cell.
   repeated WellFinding wells = 13;

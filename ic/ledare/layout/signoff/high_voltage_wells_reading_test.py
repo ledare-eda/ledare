@@ -25,6 +25,7 @@ def _report() -> high_voltage_wells_report_pb2.HighVoltageWellsReport:
     return high_voltage_wells_report_pb2.HighVoltageWellsReport(
         cell="block",
         pdk="sky130A",
+        well_count=2,
         declared=["the DC state typical"],
         no_activity="biased at DC",
         rule=high_voltage_well_rule_pb2.HighVoltageWellRule(
