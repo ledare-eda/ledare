@@ -456,6 +456,13 @@ message LayoutRules {
   // finished cell has room, as `relaxed_end_cap_percent`.
   optional int32 relaxed_enclosure_percent = 16;
   string relaxed_enclosure_source = 17;
+  // The layer that marks a diffusion that the circuit may forward-bias, if
+  // the PDK has one (GF180MCU's Latchup_MK, 14.3: "those diffusions must be
+  // marked by the Latchup_MK layer with zero overlap to that diffusion and
+  // follow the I/O latchup rules"), which the layout draws over each run of
+  // diffusion of a junction that the block states forward-biased
+  // (`ForwardBiased`, ic/ledare/layout/latchup.py).
+  string latchup_mark = 18;
 }
 
 // A layer, under Ledare's name for it. Layouts use the same names on every

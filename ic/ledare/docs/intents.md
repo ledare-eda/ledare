@@ -266,6 +266,21 @@ block that places it rerun. `describe_intents` lists it, and
 speed: clk: speed-critical (from SpeedCritical)
 ```
 
+## Forward-biased junctions
+
+`ForwardBiased("M1", "d", "a pad drives the output beyond the supplies")`
+states that the circuit may forward-bias a MOSFET's junction with its
+body, at its drain (`"d"`) or its source (`"s"`), with why, where the
+block's sources say so. The layout marks the junction's run of diffusion
+by the PDK's layer for it (GF180MCU's Latchup_MK) and refuses the device
+unless its row stands in a guard ring (`ring`, see layout.md). On
+gf180mcuD the voltage check takes a stated junction's forward bias as
+the block's; it fails a junction past its figure that the block doesn't
+state, whatever known_violations lists, and a statement of which the
+bench gives no evidence, unless known_violations lists its item with the
+evidence that the bench lacks. A diode can't be stated: the diode bias
+check holds every diode reverse-biased.
+
 ## Dummy switches
 
 A dummy switch cancels a clocked switch's charge injection and clock

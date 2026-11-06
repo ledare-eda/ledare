@@ -479,6 +479,26 @@ def _check_netlist(
             )
             switched.setdefault((switch.switch, switch.node), []).append(switch.dummy)
             _check_dummy_switch(module, switch, problems)
+        elif kind == "forward_biased":
+            value = intent.forward_biased
+            referenced = [value.device]
+            device = next((d for d in netlist.devices if d.name == value.device), None)
+            if device is None or device.WhichOneof("kind") != "mosfet":
+                problems.append(
+                    f"{name}: forward_biased names {value.device!r}, which isn't "
+                    "a MOSFET of the module: a placed block states its own"
+                )
+            if value.terminal not in ("d", "s"):
+                problems.append(
+                    f"{name}: forward_biased's terminal of {value.device!r} is "
+                    f'{value.terminal!r}; a junction with the body is at "d" '
+                    'or "s"'
+                )
+            if not value.why.strip():
+                problems.append(
+                    f"{name}: forward_biased of {value.device!r} gives no reason; "
+                    "say what forward-biases it"
+                )
         elif kind == "mirror_parasitics":
             value = intent.mirror_parasitics
             referenced = []

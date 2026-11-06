@@ -70,6 +70,22 @@ class RingsCheckTest(unittest.TestCase):
                     and s.rect.x0 < outer
                 ]
                 self.assertEqual(beyond, [])
+                # A stated junction's run of diffusion marked at zero
+                # overlap, where the PDK marks one; nothing else marked.
+                layer = pdk.descriptor.layout.latchup_mark
+                marked = sorted(
+                    s.rect for s in cell.shapes if layer and s.layer == layer
+                )
+                if name.endswith("_marked") and layer:
+                    runs = sorted(
+                        s.rect
+                        for s in cell.shapes
+                        if s.layer == "diff" and any(s.rect.overlaps(m) for m in marked)
+                    )
+                    self.assertTrue(marked)
+                    self.assertEqual(marked, runs)
+                else:
+                    self.assertEqual(marked, [])
                 if case.side:
                     # a's feed crosses the ring's right column above m1.
                     right = guard.columns[1]

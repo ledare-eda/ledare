@@ -331,6 +331,7 @@ message Intent {
     Aggressor aggressor = 6;
     DummySwitch dummy_switch = 7;
     SpeedCritical speed_critical = 8;
+    ForwardBiased forward_biased = 9;
   }
 }
 
@@ -370,6 +371,22 @@ message Aggressor {
 // its speed-critical nets, ..." in ic/ledare/docs/decisions/schematics.md).
 message SpeedCritical {
   string net = 1;
+}
+
+// A MOSFET's junction with its body that the circuit may forward-bias, at
+// its source or its drain, with why, as a block's sources say: the layout
+// marks its diffusion by the PDK's layer for it and stands it in a guard
+// ring, and the voltage check holds it to the statement (GF180MCU's 14.3:
+// "those diffusions must be marked by the Latchup_MK layer ... and follow
+// the I/O latchup rules"; see "A block states the junctions that its
+// circuit may forward-bias, ..." in ic/ledare/docs/decisions/
+// schematics.md).
+message ForwardBiased {
+  // A MOSFET of the module, by its name.
+  string device = 1;
+  // "d" or "s".
+  string terminal = 2;
+  string why = 3;
 }
 
 // Devices or instances with explicit geometric and electrical intents:

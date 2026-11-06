@@ -2957,6 +2957,61 @@ never holds, which the electromigration check leaves out for the same
 reason; "A switching block's wires are held over the period that each
 activity's transient ends with, ...").
 
+**A block's statements of its forward-biased junctions are held to the
+voltage check's simulations, on a PDK that marks such a diffusion: a
+stated junction past its forward-bias figure is the block's, a stated
+one that no condition puts past it is a shortfall unless known_violations
+says what evidence the bench lacks, and an unstated one past it fails,
+which no entry waives (G7 of proposals/pdk_rules.md).** GF180MCU's 14.3
+asks that a diffusion that a circuit forward-biases "must be marked" and
+ringed, which a block states (`ForwardBiased`; rows.md, "A stated
+forward-biased junction's diffusion is marked ..."). The measurement
+(ic/ledare/layout/signoff/voltages.py) records the statements of the
+block's modules, a placed block's by its instance's path, where the
+descriptor names the marker (`VoltagesReport.forward_biased`,
+`latchup_marked`). The reader holds them after the target's own figures
+and its overrides of estimates (voltages_reading.py, `held_statements`,
+at the end of `own_figures`), so that one figure decides both whether a
+junction needs its statement and whether a statement is stale:
+- a finding of a stated junction over its figure is the block's, `over`
+  unset and its statement's reason on it (`stated`), as the layout marks
+  and rings it, which is what the rule asks;
+- a stated junction that no finding, at a DC state or over an activity,
+  puts over its figure is stale (`stale_forward_bias`): the bench gives
+  no evidence of the forward bias that the block states, so the test
+  fails it unless known_violations lists its item with the evidence that
+  the bench lacks (a pad's drive that no bench applies), and the
+  sign-off table rates the line not OK, the summary lists it with what
+  the entry says, and a sweep's entries() name it;
+- a junction past its figure that the block doesn't state fails whatever
+  known_violations lists, its message saying how to state it: 14.3's
+  "must" leaves the block nothing to accept, and the target can't
+  decline the forward-bias estimate.
+The figure is Ledare's estimate on gf180mcuD (estimates.md, step 4), or
+the block's own in its place (`estimate_overrides`), with why: the
+figure says where a junction conducts, so the block's own figure, from
+its own evidence of where its junctions conduct, sets which are
+forward-biased, past which the statement is needed and short of which
+it is stale; it waives nothing. On sky130A, which has no such marker,
+the figure is the models' valid range, which a statement doesn't lift,
+and the check holds no statement. No block states one: none of their
+simulations forward-biases a junction past the figure on gf180mcuD,
+where the inverter's and inverter_x3's PMOS overshoots on sky130A stay
+its known violations. voltages_test reads a placed block's statements;
+voltages_reading_test holds them through an override, fails a stale one
+unless listed, and an unstated one whatever is listed, and refuses the
+estimate's decline.
+*Rejected:* a hazard of its own in the sign-off action (it reads no
+simulation, and the voltage check already finds each junction past its
+figure); holding the statements in the measurement (an override of the
+estimate, which the reader applies, would move the figure after the
+statement was judged); an entry of known_violations that accepts an
+unstated junction past its figure (the rule asks for the marker and the
+ring, which only the statement draws); a stale statement as a guideline
+(a statement that the bench doesn't bear out draws a marker and a ring
+that the circuit may not need, which its author resolves, removing it or
+saying what the bench lacks).
+
 **A block may hold its devices' transients to a figure of its own, a
 peak and a duty cycle by device class, with why, in place of the figures
 that hold them at DC, which the check measures and the test holds them

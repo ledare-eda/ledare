@@ -1747,6 +1747,18 @@ def voltages_line(
         of = f"{next(iter(limits)):g} V" if len(limits) == 1 else "their figures"
         parts.append(_at_worst(worst, of))
     parts += _own_transients(met)
+    # The block's statements of its forward-biased junctions: those that a
+    # finding bears out, which the layout marks and rings, and those for
+    # which the bench gives no evidence, a shortfall, accepted with its
+    # reason where listed.
+    stated = sorted({f.item for f in judged if f.stated}, key=_natural)
+    if stated:
+        parts.append(f"{_named(stated)} stated forward-biased, marked and ringed")
+    parts += [
+        f"{_code(s.item)} stated forward-biased, for which the bench gives no "
+        "evidence" + (f", accepted: {s.known}" if s.known else "")
+        for s in report.stale_forward_bias
+    ]
     beyond = [
         f
         for f in judged
@@ -1776,7 +1788,7 @@ def voltages_line(
     declined = any(e in taken.declined for e in held_by)
     status = (
         NOT_OK
-        if any(f.over for f in held)
+        if any(f.over for f in held) or report.stale_forward_bias
         else UNCHECKED
         if declined
         else OK

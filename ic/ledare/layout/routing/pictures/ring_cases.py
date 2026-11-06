@@ -12,6 +12,9 @@ the ring's bottom tap:
 - NMOS_SIDE, PMOS_SIDE: the drain routed out of the ring at its side
   instead, across its right column on m2, to a pin at the cell's right
   edge (SIDE).
+- NMOS_MARKED, PMOS_MARKED: RING's, the drain stated forward-biased
+  (`ForwardBiased`), which the layout marks by the PDK's layer for it
+  (GF180MCU's Latchup_MK) over its run of diffusion.
 
 The blocks are the tests' own, not a block's, as routing and its tests
 don't depend on blocks.
@@ -19,6 +22,7 @@ don't depend on blocks.
 
 from __future__ import annotations
 
+import functools
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -26,25 +30,38 @@ from ic.ledare import units
 from ic.ledare.layout.layout import Layout, NativeRows, ring, row, tap
 from ic.ledare.layout.routing.pictures import Picture, parse
 from ic.ledare.pdk import pdk as pdk_lib
+from ic.ledare.schematic.intents import ForwardBiased
 from ic.ledare.schematic.schematic import Block, Netlist, ground, inout, supply
 
 
-def nmos(pdk: pdk_lib.Pdk) -> Block:
-    """An NMOS of two fingers 1 um wide, from a to vss, gated by g."""
+def nmos(pdk: pdk_lib.Pdk, stated: bool = False) -> Block:
+    """An NMOS of two fingers 1 um wide, from a to vss, gated by g; where
+    `stated`, its drain stated forward-biased, as a pad's would be."""
     core = pdk.device_class("core")
     m1 = core.nmos(w=units.um(2), l=core.min_length_nm, fingers=2)
     netlist = Netlist()
     netlist.add("M1", m1, d="a", g="g", s="vss", b="vss")
-    return netlist.build("ringed_nmos", [inout("a"), inout("g"), ground("vss")])
+    if stated:
+        netlist.add_intents(ForwardBiased("M1", "d", _WHY))
+    name = "marked_nmos" if stated else "ringed_nmos"
+    return netlist.build(name, [inout("a"), inout("g"), ground("vss")])
 
 
-def pmos(pdk: pdk_lib.Pdk) -> Block:
-    """A PMOS of two fingers 1 um wide, from a to vdd, gated by g."""
+def pmos(pdk: pdk_lib.Pdk, stated: bool = False) -> Block:
+    """A PMOS of two fingers 1 um wide, from a to vdd, gated by g; where
+    `stated`, its drain stated forward-biased."""
     core = pdk.device_class("core")
     m1 = core.pmos(w=units.um(2), l=core.min_length_nm, fingers=2)
     netlist = Netlist()
     netlist.add("M1", m1, d="a", g="g", s="vdd", b="vdd")
-    return netlist.build("ringed_pmos", [inout("a"), inout("g"), supply("vdd")])
+    if stated:
+        netlist.add_intents(ForwardBiased("M1", "d", _WHY))
+    name = "marked_pmos" if stated else "ringed_pmos"
+    return netlist.build(name, [inout("a"), inout("g"), supply("vdd")])
+
+
+# The fixtures' reason for their statements.
+_WHY = "a test's: a pad drives a beyond the supplies"
 
 
 # M1's gates' via above the row, at its gates' middle, and its drain's
@@ -112,4 +129,6 @@ CASES: dict[str, Case] = {
     "pmos_butted": Case(pmos, "vdd", butted=True),
     "nmos_side": Case(nmos, "vss", side=True),
     "pmos_side": Case(pmos, "vdd", side=True),
+    "nmos_marked": Case(functools.partial(nmos, stated=True), "vss"),
+    "pmos_marked": Case(functools.partial(pmos, stated=True), "vdd"),
 }

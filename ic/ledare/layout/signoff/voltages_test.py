@@ -48,6 +48,7 @@ from ic.ledare.pdk import (
     voltages_estimates_listing,
 )
 from ic.ledare.pdk import pdk as pdk_lib
+from ic.ledare.schematic.intents import ForwardBiased
 from ic.ledare.schematic.schematic import Block, Netlist, ground, inp, out
 from ic.ledare.sim.tolerances import STATIC_RELTOL, TRANSIENT_RELTOL
 from ic.ledare.spec.conditions import SUPPLY_CLASS, Condition, supply_cap
@@ -1077,6 +1078,39 @@ class MainTest(unittest.TestCase):
         )
         self.assertEqual(len(report.terminals), 2 * len(voltages.MOSFET))
         self.assertEqual(report.terminals[0].condition, "tt, 125 °C, vdd 3.3 V")
+
+
+def _stating(pdk: pdk_lib.Pdk) -> Block:
+    """A block of M1, an NMOS from a to vss, its drain stated forward-
+    biased, and X1, a placed block of M3, an NMOS from c to vss, its source
+    stated forward-biased in its own module."""
+    core = pdk.device_class("core")
+    nmos = core.nmos(w=1000, l=core.min_length_nm)
+    child = Netlist()
+    child.add("M3", nmos, d="c", g="g", s="vss", b="vss")
+    child.add_intents(ForwardBiased("M3", "s", "the child's"))
+    inner = child.build("stating_child", [inp("g"), out("c"), ground("vss")])
+    parent = Netlist()
+    parent.add("M1", nmos, d="a", g="g", s="vss", b="vss")
+    parent.add("X1", inner, g="g", c="c", vss="vss")
+    parent.add_intents(ForwardBiased("M1", "d", "the parent's"))
+    return parent.build("stating", [inp("g"), out("a"), out("c"), ground("vss")])
+
+
+class ForwardBiasedTest(unittest.TestCase):
+    """The junctions that a block's modules state forward-biased, each by
+    the voltage check's item, a placed block's by its instance's path, which
+    the test holds the findings to (voltages_reading_test's
+    ForwardBiasTest)."""
+
+    def test_statements_by_their_items(self) -> None:
+        self.assertEqual(
+            voltages.forward_biased(_stating(GF180)),
+            {
+                "M1: forward V_DB": "the parent's",
+                "X1:M3: forward V_SB": "the child's",
+            },
+        )
 
 
 if __name__ == "__main__":

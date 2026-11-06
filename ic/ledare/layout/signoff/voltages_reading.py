@@ -224,6 +224,13 @@ def as_taken(
         if not finding.estimate:
             continue
         if finding.estimate in taken.declined:
+            if report.latchup_marked and finding.quantity.startswith("forward "):
+                problems.append(
+                    f"the target declines {finding.estimate} on {report.pdk}, "
+                    "whose figure tells which junctions are forward-biased, "
+                    "which GF180MCU's 14.3 asks a block to state: give the "
+                    "figure of the block's own, with why, in its place"
+                )
             finding.unchecked = declined(
                 firmness.get(finding.estimate, "Ledare's estimate"),
                 taken.declined[finding.estimate],
@@ -333,7 +340,30 @@ def own_figures(
                 f"{_plural(held[device_class], 'item')} that it holds meets: "
                 "raise it, with why, or remove it and list them"
             )
+    held_statements(report)
     return problems
+
+
+def held_statements(report: voltages_report_pb2.VoltagesReport) -> None:
+    """Holds `report`'s findings, as the target holds them to its own
+    figures and estimates (`as_taken`, `own_figures`), to the block's
+    statements of its forward-biased junctions (`forward_biased`): each
+    finding of a stated junction over its figure is the block's, its `over`
+    unset and its statement's reason `stated`, as the layout marks the
+    diffusion and rings it, which is what GF180MCU's 14.3 asks; and each
+    stated junction that no finding, at a DC state or over an activity,
+    puts over its figure is stale (`stale_forward_bias`). Again, the same."""
+    del report.stale_forward_bias[:]
+    found = [*report.terminals, *report.transients]
+    for statement in report.forward_biased:
+        hits = [f for f in found if f.item == statement.item]
+        if any(f.over or f.stated for f in hits):
+            for finding in hits:
+                if finding.over:
+                    finding.over = False
+                    finding.stated = statement.why
+        else:
+            report.stale_forward_bias.add(item=statement.item, why=statement.why)
 
 
 def node_entry(listed: str) -> tuple[str, str] | None:
@@ -463,9 +493,40 @@ def known_problems(
     problems: list[str] = []
     found = {f.item: f for f in judged(report)}
     over = {item: f for item, f in found.items() if f.over}
+    # The block's statements for which the simulations give no evidence
+    # (`held_statements`), each a shortfall, unless an entry of its item
+    # accepts it with what the bench lacks.
+    stale = {s.item: s for s in report.stale_forward_bias}
+    for item, statement in sorted(stale.items()):
+        if item in known:
+            statement.known = known[item].why
+        else:
+            problems.append(
+                f"{item} is stated forward-biased ({statement.why}), but no "
+                f"condition of the bench forward-biases it past its figure in "
+                f"{report.cell} on {report.pdk}: list the item in "
+                "known_violations with the evidence that the bench lacks, or "
+                "remove the statement (ForwardBiased)"
+            )
+    # On a PDK that marks a forward-biased diffusion, a junction past its
+    # figure must be stated, which no entry waives (GF180MCU's 14.3).
+    if report.latchup_marked:
+        for item, finding in sorted(over.items()):
+            if finding.quantity.startswith("forward "):
+                problems.append(
+                    f"{item} is forward-biased past its figure, which GF180MCU's "
+                    "14.3 asks a block to state (ForwardBiased), marking its "
+                    "diffusion and ringing it, and which no entry of "
+                    f"known_violations waives on {report.pdk}: {describe(finding)}"
+                )
+        over = {
+            item: f for item, f in over.items() if not f.quantity.startswith("forward ")
+        }
     covers = coverage(report)
     nodes = {item: _nodes(covers, item) for item in over}
     for listed, entry in sorted(known.items()):
+        if listed in stale:
+            continue
         named = node_entry(listed)
         if named is not None:
             node, what = named
@@ -496,7 +557,7 @@ def known_problems(
                 f"known_violations lists {listed}, which is "
                 f"{finding.ratio:.4g} of its figure: remove it from the list"
             )
-        elif nodes[listed]:
+        elif nodes.get(listed):
             problems.append(
                 f"known_violations lists {listed}, which {_or(nodes[listed])} "
                 "puts over its figure: list the node and its cause, "
@@ -712,6 +773,16 @@ def summary(report: voltages_report_pb2.VoltagesReport) -> str:
             *_by_node(list(report.transients), covers),
             *_own_lines(report),
         ]
+    stated = [f for f in [*report.terminals, *report.transients] if f.stated]
+    if stated:
+        lines.append("  Stated forward-biased, marked and ringed (ForwardBiased):")
+        lines += [f"    {describe(f)}: {f.stated}" for f in stated]
+    if report.stale_forward_bias:
+        lines.append("  Stated forward-biased, for which the bench gives no evidence:")
+        lines += [
+            f"    {s.item}: {s.why}" + (f"; known: {s.known}" if s.known else "")
+            for s in report.stale_forward_bias
+        ]
     return "\n".join(lines)
 
 
@@ -894,6 +965,7 @@ def entries(report: voltages_report_pb2.VoltagesReport) -> list[Entry]:
         for finding in sorted(over, key=lambda finding: finding.item)
         if not math.isfinite(finding.ratio) or not _nodes(covers, finding.item)
     )
+    found.extend(Entry(s.item, ()) for s in report.stale_forward_bias)
     return found
 
 

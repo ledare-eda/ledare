@@ -304,6 +304,34 @@ complement (the StrongARM's `clkb` would have nothing to drive in the
 schematic without its dummies, a port of no use that every variant still
 has).
 
+**A block states the junctions that its circuit may forward-bias as
+intents, `ForwardBiased(device, terminal, why)`, a MOSFET's junction with
+its body at its drain or its source, with why, where its sources say that
+a node goes beyond its supplies: the layout marks and rings it by the
+statement, never by a simulation (G7 of proposals/pdk_rules.md).**
+GF180MCU's 14.3 asks that a diffusion "expected ... to be forward biased"
+be marked by Latchup_MK and follow the I/O latch-up rules. Which
+junctions a circuit forward-biases is the circuit's, as a speed-critical
+net is its use's, and a check reads it from the circuit, so it is an
+intent (`circuit_pb2.ForwardBiased`), module content that names the
+module; the layout and the voltage check read it (rows.md, "A stated
+forward-biased junction's diffusion is marked ..."; verification.md, "A
+block's statements of its forward-biased junctions ..."). A placed
+block's statement is its own, about its own devices. Validation refuses
+a part that isn't a MOSFET of the module, a terminal but "d" or "s", and
+an empty reason. A diode is no junction to state: G15's `diode_bias`
+holds every diode reverse-biased, so that 14.3.3's diode under DC forward
+bias is one that no block may have. No block states one: G7 found no
+junction that a block's simulations forward-bias past its figure on
+gf180mcuD.
+*Rejected:* a statement of the layout's, as `exclude_fill` is (the
+voltage check reads the circuit, not the cell, and a junction's bias is
+the circuit's, whatever its layout); marking the junctions that the
+simulations forward-bias (the layout draws by the statement, so that a
+use's corner the bench doesn't simulate is still marked where the
+circuit's author knows of it); a net rather than a junction (a node's
+junctions are several devices', and only some may be in rows to ring).
+
 **A block states its speed-critical nets as intents, `SpeedCritical(net)`,
 module content that names the module, and only where its README, spec or
 requirements say that its use needs the net's edges fast.** GF180MCU's
