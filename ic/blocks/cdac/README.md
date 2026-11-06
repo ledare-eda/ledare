@@ -101,9 +101,15 @@ column over the cell's height.
 
 The layout is 37.6 × 47.6 µm on sky130A and 57.6 × 69.4 µm on gf180mcuD,
 mostly channels: a row of units is 3.3 µm high on sky130A, its channel
-5.9 µm. On gf180mcuD, NDMY covers the cell, which DCF.1a asks of a cell
-larger than 40 µm without diffusion. There are no dummy units around the
-array: a top plate over a bottom plate is a capacitor to LVS (and on
+5.9 µm. On gf180mcuD, NDMY covers the array: DCF.1a asks for dummy COMP
+in every gap of 20 µm or more between COMP unless an exclusion covers it,
+and the pinned deck, which checks the cell's extent less a 10 µm border,
+finds such a gap in a cell without diffusion 40 µm or more across.
+PMNDMY covers it too: the layout states the array's capacitors
+fill-sensitive (`Layout.exclude_fill`), as fill in it would change the
+units' parasitics and their matching, and the exclusions cover the units'
+bounding box. There are no dummy units around the array: a top plate
+over a bottom plate is a capacitor to LVS (and on
 gf180mcuD one without CAP_MK fails MIMTM.7), which the schematic would
 need too. The cell, 1790 µm² on sky130A and 3995 µm² on gf180mcuD, may
 grow by a quarter, the spec's limit. Its width, 37.575 µm and 57.58 µm,

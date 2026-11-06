@@ -81,7 +81,9 @@ places it (see "Cells that abut their neighbours" in
   bottom, 14.36 rather than 14.045 µm, which it then failed to name
   ("net outn is not in the extraction with labels").
 * On gf180mcuD, NDMY over the arrays and the gap between them merges
-  theirs, which must be 20 µm apart or merged (DE.4).
+  theirs, which must be 20 µm apart or merged (DE.4): the layout states
+  the two arrays one fill-sensitive area (`Layout.exclude_fill`), which
+  PMNDMY covers too.
 * The arrays don't state that they abut their neighbours (`Layout.abut`):
   their top edges have `m3` and, on gf180mcuD, NDMY within the margins
   that the boundary rule would keep. The comparator keeps its margins, so

@@ -349,9 +349,12 @@ message LayoutRules {
   // How the cells of the resistor and capacitor classes are drawn.
   repeated ResistorLayout resistors = 7;
   repeated CapacitorLayout capacitors = 8;
-  // The layer that keeps the foundry's fill out of an area, if the PDK has
-  // one (GF180MCU's NDMY). Large areas without diffusion, such as arrays of
-  // capacitors, break rules that fill would otherwise meet.
+  // The layer that keeps the foundry's diffusion fill out of an area, if
+  // the PDK has one (GF180MCU's NDMY, its dummy COMP exclusion), which
+  // covers every MIM capacitor's bottom plate and the areas that a block
+  // states fill-sensitive (`Layout.exclude_fill`). Large areas without
+  // diffusion, such as arrays of capacitors, break rules that fill would
+  // otherwise meet.
   string fill_exclusion = 9;
   // The percent by which G13 widens a least-width metal line where the
   // finished cell has room (Tech.relaxed_width): Ledare's reading of a
@@ -362,6 +365,12 @@ message LayoutRules {
   // What `relaxed_line_width_percent` reads, in the PDK's documents, as
   // the sign-off names it: "Ledare's reading of <this>". Given with it.
   string relaxed_line_width_source = 11;
+  // The layer that keeps the foundry's poly and metal fill out of an
+  // area, if the PDK has one (GF180MCU's PMNDMY), which covers only the
+  // areas that a block states fill-sensitive: a MIM capacitor needs none
+  // where the PDK's fill keeps its metal off the capacitor and its poly
+  // from `fill_exclusion`, as GF180MCU's DM.8 and DPF.11 do.
+  string poly_metal_fill_exclusion = 12;
 }
 
 // A layer, under Ledare's name for it. Layouts use the same names on every
@@ -517,7 +526,8 @@ message Marker {
 // terminal a is. The bottom plate reaches past the top plate on one side,
 // where cuts join it to that metal too, its terminal b. The rules between
 // `bottom`, `plate` and `plate_cut` are in LayoutRules.rules. The bottom
-// plate is covered by LayoutRules.fill_exclusion, if the PDK has one.
+// plate, a multiplier's or a unit's, is covered by
+// LayoutRules.fill_exclusion, if the PDK has one.
 message CapacitorLayout {
   // The CapacitorClass's cell.
   string cell = 1;

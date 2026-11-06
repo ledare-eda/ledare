@@ -125,10 +125,13 @@ steps {
 }
 steps {
   id: "G16"
-  work: "The package's MIM-bottom-plate part landed in !360 and stays the package's. G16 remains, Ledare's, as its check reads a block's statement: a block's stated fill-sensitive areas and a check that NDMY and PMNDMY cover those areas alone."
+  work: "Fill exclusion where needed, Ledare's, as its check reads a block's statement: a block's stated fill-sensitive areas, PMNDMY in gf180mcuD's layout, and a check that NDMY covers every MIM's bottom plate and the stated areas, and PMNDMY the stated areas, each alone. The package has no MIM-only NDMY rule, as no published requirement asks for one (ic/drc/gf180mcuD/own_rules.md, \"MIM fill exclusion reading\")."
   owner: "ic/ledare"
-  check_built: false
-  built_parts { work: "NDMY over a MIM bottom plate" mr: "!360" }
+  check_built: true
+  built_parts {
+    work: "`Layout.exclude_fill(*members, why=...)`, NDMY and PMNDMY over the stated areas and NDMY over every MIM's bottom plate, and `Layout.finish`'s check that they cover those alone"
+    mr: "!416"
+  }
 }
 steps {
   id: "G17"

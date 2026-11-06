@@ -25,8 +25,12 @@ at the level that suits the block:
   `capacitor_unit`; `column` for a port's pin over the height of the cell,
   and `route` and `wire` to join terminals to it.
 * `add`, `via` and `pin`: shapes on the PDK's layers, by Ledare's layer
-  names, for anything else; `substrate_tap` and `exclude_fill` for blocks
-  without transistors.
+  names, for anything else; `substrate_tap` for blocks without
+  transistors.
+* `exclude_fill`: that the area of some of the schematic's resistors,
+  capacitors or blocks is fill-sensitive, with why, over which `finish`
+  keeps the foundry's fill out (see ic/ledare/layout/fill_exclusion.py),
+  as it does over every MIM capacitor's bottom plate.
 * `abut` and `pins_at`: that the cell is drawn to abut its neighbours,
   keeping its shapes their margins (half their spacing, or more for those
   that need more space) from those edges but for the pins and rails that
@@ -90,6 +94,7 @@ from ic.ledare.layout import (
     abutment,
     cell_pb2,
     connectivity,
+    fill_exclusion,
     geometry,
     mos,
     passives,
@@ -545,6 +550,9 @@ class Layout:
         # it is finished, and columns: (net, layer, x, width).
         self._devices: list[Devices] = []
         self._columns: list[tuple[str, str, int, int]] = []
+        # The areas that the block states fill-sensitive (`exclude_fill`),
+        # over which `finish` draws the PDK's fill exclusions.
+        self._fill_exclusions: list[fill_exclusion.FillExclusion] = []
         # Capacitors drawn a unit at a time (capacitor_unit).
         self._unit_capacitors: set[str] = set()
         # Wires that authored routing ended at the cell's edge (a routing
@@ -2666,13 +2674,100 @@ class Layout:
         assert row.rail is not None
         return Shape("m1", row.rail.moved(0, dy), net)
 
-    def exclude_fill(self, rect: Rect) -> None:
-        """Marks `rect` as an area that the foundry's fill leaves out, on the
-        PDK's fill exclusion layer, if it has one (GF180MCU's NDMY): large
-        areas without diffusion, such as capacitor arrays, otherwise break
-        rules that fill would meet (DCF.1a)."""
-        if self.tech.rules.fill_exclusion:
-            self._add_generated(self.tech.rules.fill_exclusion, rect)
+    def exclude_fill(self, *members: str, why: str) -> None:
+        """States that the area of `members` is fill-sensitive, for `why`,
+        the necessity that a PDK asks for before its fill is kept out: an
+        array whose parasitics or matching fill would change, or a large
+        area without diffusion that would otherwise break a rule that fill
+        meets. A member is a resistor or capacitor of the schematic, drawn
+        by `resistors`, `capacitor`, `capacitor_unit` or a passive row, with
+        every device that the same call or row draws, or a block placed with
+        `instance`. `finish` draws the PDK's fill exclusions, if it has them,
+        over the bounding box of the members as drawn, one area a statement,
+        so that members near each other are stated together; and checks
+        that they cover the stated areas and every MIM capacitor's bottom
+        plate, and nothing else (see ic/ledare/layout/fill_exclusion.py).
+        A LayoutError if it names nothing, a name twice, something that
+        isn't a resistor, capacitor or block of the schematic, or a member
+        of another statement, gives no reason, or the cell is finished."""
+        name = self.schematic.name
+        if self.cell.frozen:
+            raise LayoutError(f"{name} is finished and can't change")
+        statement = fill_exclusion.FillExclusion(tuple(members), why)
+        wrong = fill_exclusion.written_problem(statement)
+        if wrong:
+            raise LayoutError(f"{name}: {wrong}")
+        netlist = self.schematic.module.netlist
+        kinds = {d.name: d.WhichOneof("kind") for d in netlist.devices}
+        blocks = {i.name for i in netlist.instances}
+        for member in members:
+            if member not in blocks and kinds.get(member) not in (
+                "pdk_resistor",
+                "pdk_capacitor",
+            ):
+                raise LayoutError(
+                    f"{name}: {statement}: {member} is not a resistor, capacitor or "
+                    f"block of {name}"
+                )
+            other = next(
+                (s for s in self._fill_exclusions if member in s.members), None
+            )
+            if other is not None:
+                raise LayoutError(
+                    f"{name}: {statement}: {member} is in {other}'s area already"
+                )
+        self._fill_exclusions.append(statement)
+
+    def _excluded_areas(
+        self,
+    ) -> tuple[list[tuple[fill_exclusion.FillExclusion, Rect]], list[str]]:
+        """Each area that the block states fill-sensitive, with its
+        statement: the bounding box of its members as drawn, each device
+        with every other that the call or passive row that drew it drew,
+        each block its placed cell; and what is wrong with a statement whose
+        members aren't drawn so."""
+        drawn: list[tuple[frozenset[str], Rect]] = [
+            (frozenset(t.device for t in d.drawing.terminals), d.bbox)
+            for d in self._devices
+        ]
+        native = self._native_rows
+        if native is not None:
+            for r in native.rows:
+                if not isinstance(r.declaration, PassiveRow):
+                    continue
+                owned = [
+                    s.rect
+                    for s, owner in native.owners.items()
+                    if owner == r.declaration.name
+                ]
+                drawn.append((frozenset(r.declaration.names), Rect.bounding(owned)))
+        blocks = {i.name: i.bbox for i in self.cell.instances}
+        areas: list[tuple[fill_exclusion.FillExclusion, Rect]] = []
+        problems: list[str] = []
+        for statement in self._fill_exclusions:
+            rects: list[Rect] = []
+            for member in statement.members:
+                if member in blocks:
+                    rects.append(blocks[member])
+                    continue
+                parts = [(names, rect) for names, rect in drawn if member in names]
+                if not parts:
+                    problems.append(
+                        f"{statement}: {member} isn't drawn by resistors, capacitor, "
+                        "capacitor_unit or a passive row"
+                    )
+                for names, rect in parts:
+                    others = sorted(names - set(statement.members))
+                    if others:
+                        problems.append(
+                            f"{statement}: {member} is drawn with "
+                            f"{' and '.join(others)}, in one area: name "
+                            f"{'it' if len(others) == 1 else 'them'} too"
+                        )
+                    rects.append(rect)
+            if rects:
+                areas.append((statement, Rect.bounding(rects)))
+        return areas, problems
 
     def pin(self, net: str, layer: str, rect: Rect) -> None:
         """Marks port `net` on `rect`, which must be on a shape of the net on
@@ -2691,12 +2786,15 @@ class Layout:
         in its hierarchy, that the techniques that its rows (their dummies
         and the marks between their neighbours) and its routing state are
         drawn, and the dummy switches that its schematic states beside
-        their switches (`techniques.stray_dummy_switches`), and that its
-        shapes connect as their nets say, each piece of a net reaching a
-        device's terminal or a pin; with the dummies that its rows drew
-        reported in it (`Cell.dummies`), each named `dummy1`, `dummy2`,
-        ..., by a number that no device or instance of the module has as
-        its name."""
+        their switches (`techniques.stray_dummy_switches`), with the PDK's
+        fill exclusions over the areas that the block states
+        (`exclude_fill`), that they and the one over every MIM capacitor's
+        bottom plate cover those alone (`fill_exclusion.unexcluded`), and
+        that its shapes connect as their nets say, each piece of a net
+        reaching a device's terminal or a pin; with the dummies that its
+        rows drew reported in it (`Cell.dummies`), each named `dummy1`,
+        `dummy2`, ..., by a number that no device or instance of the module
+        has as its name."""
         name = self.schematic.name
         try:
             cells = self.cell.cells()
@@ -2718,9 +2816,18 @@ class Layout:
                 self.cell.add(layer, rect, net, cell_pb2.Shape.GENERATED)
                 if net in self._ports:
                     self.cell.pin(net, layer, rect)
+        # The fill exclusions over the stated areas, where every member is
+        # placed, before G13, which reads none of them.
+        areas, problems = self._excluded_areas()
+        for _, area in areas:
+            for layer in (
+                self.tech.rules.fill_exclusion,
+                self.tech.rules.poly_metal_fill_exclusion,
+            ):
+                if layer:
+                    self.cell.add(layer, area, "", cell_pb2.Shape.GENERATED)
         if self.tech.rules.HasField("relaxed_line_width_percent"):
             self._relax()
-        problems: list[str] = []
         pinned = {pin.net for pin in self.cell.pins}
         missing = [port for port in self._ports if port not in pinned]
         if missing:
@@ -2751,6 +2858,7 @@ class Layout:
                     "its net"
                 )
         problems += self._off_grid()
+        problems += fill_exclusion.unexcluded(self.cell.shapes, self.tech.rules, areas)
         if any(c.no_straddle for c in self.tech.rules.capacitors):
             problems += _plate_problems(
                 self.tech, list(_flat(self.cell, self.schematic, "", {}))

@@ -227,12 +227,17 @@ class CapacitorTest(unittest.TestCase):
                 self.assertEqual(connectivity.check(drawing.shapes, tech), [])
 
     def test_fill_is_kept_out_of_the_bottom_plate(self) -> None:
-        """GF180MCU's fill exclusion, NDMY, covers the bottom plate."""
+        """GF180MCU's fill exclusion, NDMY, covers the bottom plate, a
+        unit's too, and its poly and metal fill's, PMNDMY, nothing."""
         pdk = pdk_lib.load("gf180mcuD")
         tech = Tech(pdk)
-        drawing = passives.capacitor(tech, "C", _capacitor(pdk, 5, 5, 2), "left")
-        (bottom,) = _layers(drawing, "m4")
-        self.assertEqual(_layers(drawing, "ndmy"), [bottom])
+        for drawing in (
+            passives.capacitor(tech, "C", _capacitor(pdk, 5, 5, 2), "left"),
+            passives.capacitor_unit(tech, "C", _capacitor(pdk, 5, 5, 2)),
+        ):
+            (bottom,) = _layers(drawing, "m4")
+            self.assertEqual(_layers(drawing, "ndmy"), [bottom])
+            self.assertEqual(_layers(drawing, "pmndmy"), [])
 
     def test_contacts_on_the_left(self) -> None:
         pdk = pdk_lib.load("sky130A")

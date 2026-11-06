@@ -483,11 +483,12 @@ def rc_lowpass_layout(p: RcLowpassParameters, layout: Layout) -> None:
   the rule too.
   `connect` avoids those keep-outs, and `finish` checks explicit drawing
   and placed cells. A PDK without the list draws as before.
-* On GF180MCU, NDMY over a capacitor's bottom plate keeps the foundry's fill
-  out, which DRC would otherwise ask for under a large one (DCF.1a). NDMY
-  shapes are 20 µm apart or merged (DE.4): capacitors closer together in a
-  block need NDMY over both, and `side_by_side` keeps blocks with it that
-  far apart.
+* On GF180MCU, NDMY over a capacitor's bottom plate, and a unit's, keeps
+  the foundry's fill out, which DRC would otherwise ask for under a large
+  one (DCF.1a). NDMY shapes are 20 µm apart or merged (DE.4): capacitors
+  closer together in a block need NDMY over both, an area that the block
+  states (see [Fill exclusion](#fill-exclusion)), and `side_by_side` keeps
+  blocks with it that far apart.
 * On GF180MCU, each top plate carries MIM_L_MK, which marks the
   capacitor's length for the foundry's LVS (MIMTM.12), and without which
   the PDK's KLayout LVS deck sees no capacitor: a strip 0.1 µm deep inside
@@ -563,9 +564,33 @@ the cell's metal and pads its cuts where room allows: see
 For arrays of passives, `layout.capacitor_unit(name)` draws one of a MIM
 capacitor's multipliers on a bottom plate of its own, to place one by one
 (see [ic/blocks/cdac](../../blocks/cdac)); a block without transistors
-ties its substrate to a net with `layout.substrate_tap`, and keeps the
-foundry's fill out of a large area without diffusion with
-`layout.exclude_fill` (GF180MCU's NDMY).
+ties its substrate to a net with `layout.substrate_tap`.
+
+### Fill exclusion
+
+A foundry's fill keeps a chip's density even, but changes the parasitics
+and the matching of what it surrounds. Where a block's area is
+fill-sensitive, as a capacitor array is, or a large area without
+diffusion would break a rule that fill meets, the block states it, with
+why:
+
+```python
+layout.exclude_fill(
+    *devices(p.bits),
+    why="the array has no diffusion across gaps of 20 um and more, ...",
+)
+```
+
+A member is a resistor or capacitor of the schematic, with every device
+that the same `resistors` call or passive row draws, or a block that the
+layout places with `instance`; members near each other go in one
+statement, an area. `finish` draws the PDK's fill exclusions over the
+bounding box of the members as drawn, on GF180MCU NDMY, the diffusion
+fill's, and PMNDMY, the poly and metal fill's; on SKY130 nothing, as it
+has none. It then checks the cell: NDMY covers every MIM capacitor's
+bottom plate and each stated area, PMNDMY each stated area, and neither
+anything else, so a marker drawn with `add` fails. Nothing is stated by
+default: GF180MCU asks for the exclusions "only if necessary" (DE.1).
 
 ## Checks
 
@@ -584,7 +609,9 @@ positions](#stated-pin-positions)), a cell that abuts its neighbours keeps
 its shapes from those edges (see [Cells that abut their
 neighbours](#cells-that-abut-their-neighbours)),
 every schematic device is drawn with all its fingers, every instance is
-placed, shapes and placements are on the PDK's grid, and that the shapes
+placed, shapes and placements are on the PDK's grid, the fill exclusions
+cover the bottom plates and the stated areas alone (see [Fill
+exclusion](#fill-exclusion)), and that the shapes
 connect as their nets say: a short names both nets and where they touch, an
 open names the net and its pieces, and taps of two nets in one n-well or in
 the substrate short the nets through it. Blocks placed in the cell are

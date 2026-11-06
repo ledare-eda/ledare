@@ -15,7 +15,7 @@ fails on one that names none. Sorting the unchecked rows raised them from
 | PDK | Waiting entries here | Named steps: entries |
 |---|---:|---|
 | sky130A | 31 | G4 1; G15 1; G22 1; G27 26 |
-| gf180mcuD | 95 | G3 7; G4 5; G6 11; G7 2; G9 4; G10 2; G11 1; G13 18; G15 5; G16 5; G21 9; G26 2; G27 12; G28 6; G29 3 |
+| gf180mcuD | 90 | G3 7; G4 5; G6 11; G7 2; G9 4; G10 2; G11 1; G13 18; G15 5; G21 9; G26 2; G27 12; G28 6; G29 3 |
 
 Three sky130A and eleven gf180mcuD outcomes still say "Not yet" without
 naming a model-building step; estimates.md's decision 10 calls for a
@@ -918,7 +918,7 @@ The sources, as read:
 | LU.8 | "Butted substrate contact to source is always the best for latch-up immunity wherever possible" (guideline, 14.3.1) | G3 | G3: tap rows aren't butted to sources | G3 | No: latch-up, as the legend's |
 | LU.9 | "All Nwell taps shall be connected to respective most highest Potential" (guideline, 14.3.1) | All | Has: a PMOS's body on its port's net, as the schematic draws it | Has: `well_bias` (decision 6) | No: latch-up, as the legend's; a body's bias is simulated, as the circuit draws it |
 | LU.10 | "All Psub shall be connected to their respective lowest potential" (guideline, 14.3.1) | All | As LU.9, the substrate | Has: `well_bias` | As LU.9 |
-| DE.1 | NDMY and PMNDMY "shall be drawn only if necessary (for example for certain critical RF circuit area where RF coupling is critical)", as dummy COMP around devices "maintains the better Ioff performance"; 10.8's opening: "There shall be intended minimal use of NDMY layer in active transistor areas so as to provide better STI process margins and active transistor performance" | G16: the block's statement of its fill-sensitive areas, the necessity that the rule asks for | Has: `exclude_fill` draws NDMY over a MIM's bottom plate, for DCF.1a, and where a block calls it (passives.py, layout.py) | G16: NDMY and PMNDMY only over a MIM's bottom plate and the areas that a block states fill-sensitive, the block's statement being the necessity that the rule asks for | No: the chip's fill, as the legend's; and nothing gives a device's Ioff by the dummy COMP around it |
+| DE.1 | NDMY and PMNDMY "shall be drawn only if necessary (for example for certain critical RF circuit area where RF coupling is critical)", as dummy COMP around devices "maintains the better Ioff performance"; 10.8's opening: "There shall be intended minimal use of NDMY layer in active transistor areas so as to provide better STI process margins and active transistor performance" | Has: the block's statement of its fill-sensitive areas, `Layout.exclude_fill(*members, why=...)`, its reason the necessity that the rule asks for; none by default, as the rule asks for none but where needed (G16) | Has: NDMY over every MIM's bottom plate, a unit's too, for DCF.1a (passives.py), and NDMY and PMNDMY over each stated area, its members' bounding box as drawn (layout.py) | Has: `Layout.finish` (fill_exclusion.py): NDMY covers every MIM's bottom plate and each stated area, PMNDMY each stated area, and neither anything else | No: the chip's fill, as the legend's; and nothing gives a device's Ioff by the dummy COMP around it |
 
 The rows that name a section:
 
@@ -1011,7 +1011,7 @@ is always better to follow certain good practices of layout".
 
 | Rule | What it asks | Intent | Technique | Check | Outcome |
 |---|---|---|---|---|---|
-| 7.7 note 2 | Dummy poly2 fill: "customer needs to mark out areas of circuit which are sensitive to parasitic capacitance and do not want dummy poly2 fill generated", and "Customer need to separate circuit Metal1 and Metal2 from dummy metal", by 4.1's datatypes (4.1 note 4) | G16 | G16: `exclude_fill` draws NDMY, the dummy COMP exclusion; the descriptor's layout has no PMNDMY, which excludes dummy poly and metal. Circuit metal: Has, a block draws its metal in the descriptor's drawing datatypes, never a dummy's | G16: PMNDMY over the areas that a block states sensitive, the statement being the mark that the note asks the customer for | No: the chip's fill, as the legend's |
+| 7.7 note 2 | Dummy poly2 fill: "customer needs to mark out areas of circuit which are sensitive to parasitic capacitance and do not want dummy poly2 fill generated", and "Customer need to separate circuit Metal1 and Metal2 from dummy metal", by 4.1's datatypes (4.1 note 4) | Has: as DE.1, the block's statement being the mark that the note asks the customer for | Has: PMNDMY, which excludes dummy poly2 and dummy metal, with NDMY, over each area that a block states (layout.py). Circuit metal: Has, a block draws its metal in the descriptor's drawing datatypes, never a dummy's | Has: as DE.1 | No: the chip's fill, as the legend's |
 | 7.12 note 2 | "For better yield and reliability try to avoid single contacts on any layer" | All | Has: as DMF.3a | Has: `redundant_cuts`, as DMF.3a's (decision 19) | Has: the electromigration check per cut; opens: No, yield |
 | 7.14 note 3 | "For better yield and reliability try to avoid single vias on any layer (put multiple)" | All | Has: as DMF.3a | Has: as 7.12 note 2 | As 7.12 note 2 |
 | 8.0 notes | Repairs of an antenna: a diode on the gate's net, or a jump to an upper metal near the gate | All | Has in part: authored routing can jump a gate's wire up a layer. A diode: G15 | Has: the deck's antenna rules (`antenna`) | No: plasma damage, as the legend's |
@@ -1050,7 +1050,7 @@ comment above `left_out` lists too until step 1 makes it a pointer here
 
 | Rule | What it asks | Intent | Technique | Check | Outcome |
 |---|---|---|---|---|---|
-| 13, the exclusion of fill | NDMY "to exclude dummy COMP generation in any area if needed", and PMNDMY for dummy poly2 and dummy metal likewise (drm_13.rst); the tables' first rows: NDMY "in certain critical High frequency/RF circuit areas" (DCF), PMNDMY "in Certain critical analog/RF areas" (DPF, DM) | G16: the block's statement of its critical areas | G16: as 7.7 note 2 | G16: as DE.1 | No: the chip's fill, as the legend's |
+| 13, the exclusion of fill | NDMY "to exclude dummy COMP generation in any area if needed", and PMNDMY for dummy poly2 and dummy metal likewise (drm_13.rst); the tables' first rows: NDMY "in certain critical High frequency/RF circuit areas" (DCF), PMNDMY "in Certain critical analog/RF areas" (DPF, DM) | Has: as DE.1, the block's statement of its critical areas | Has: as 7.7 note 2 | Has: as DE.1 | No: the chip's fill, as the legend's |
 | DCF.8b, DCF.11b | "There must be at least one row of dummy COMP (or substrate tie) between RES_MK layer and the transistor channel active if RES_MK layer's both side (x and y) dimensions are greater than" 80 µm, and NDMY likewise; both "For DRC" | All | G26: the rows' drawing of a missing COMP or tie row remains; the resistors draw RES_MK over their bodies and the MIMs NDMY (gf180mcuD.txtpb, passives.py) | Has: package own deck checks channel active in DCF.1a's 20 µm fill reach; one intervening row may have DCF.2a's 3 µm gaps | No: as DE.1's |
 
 #### 14: reliability
@@ -1273,12 +1273,12 @@ MP.10's check, counted as Has:
 
 | Part | All | Has | Not possible | Not yet |
 |---|---|---|---|---|
-| Intent | 64 | 32 | 0 | 9 |
-| Technique | | 86 | 1 | 18 |
-| Check | | 70 | 1 | 34 |
+| Intent | 64 | 35 | 0 | 6 |
+| Technique | | 88 | 1 | 16 |
+| Check | | 72 | 1 | 32 |
 | Outcome | | 48 | 46 | 11 |
 
-Of the intents, 64 are All: no block states anything, and 32 rest on a
+Of the intents, 64 are All: no block states anything, and 35 rest on a
 block's statement, matched groups' above all.
 
 The outcome's 46 "not possible" are what Ledare has no model of, and
@@ -1328,7 +1328,7 @@ its report and sign-off line call the figure Ledare's
 | G13 | Relaxed width, space, enclosure and end cap where Ledare's measure finds room, on by default. Ledare reads the PDK's 5.3 item 2 range of 10 % to 20 % at its lower end, rounded to the grid, for 5.3's items and derives its own figures for DFM.2, DMF.6, DFM.7, DFM.8 and DFM.11. For DFM.11, G13 supplies Ledare's farther-apart spacing figure; the package guideline deck checks relative spacing across the coded gate topologies. A block may state an opt-out technique with a reason; the check counts its findings and the Guidelines line rates Not OK, naming "Accepts ... (count): <why>" as G8 does, and covered findings do not fail the block. A decline remains Not OK with its reason. Built: least-width metal lines widened by the figure where room allows, a DFM.2 pair by the largest grid step that fits, with the check of the finished cell, whose finding that the width pass's recorded outcome explains is Not OK with that reason, and one that nothing covers or explains fails; and DMF.5's end pads, a cut at the end of a line at most twice its width padded by its PDK enclosure on each side, a finding on a generated landing Not OK with the blocker that G13 recorded at its cut (no room, a pad left out to keep a mirrored pair alike, or a neighbouring pad that wants the same room), which doesn't fail, and one with no recorded blocker failing, as Ledare's reading and the deck's differ. Later parts: the same-net notch fill, which closes the notch that a pad would leave beside more of its net, where 1,006 cut ends of the gf180mcuD blocks' cells take no pad, and 222 more whose pads would leave such a notch between them; the spaces of 5.3 item 2, which are to hold 5.3 item 6 too: lines spread apart where room allows, and a Guidelines check of runs that stay parallel at the least space beyond a length of Ledare's, which the sign-off names as Ledare's; and the enclosures, the end caps, DFM.2's spaces and the DMF.6, DFM.7, DFM.8 and DFM.11 figures. The MR that builds G13 records its decision in decisions/ | Technique, check | 5.3 items 1 to 3; 5.3 item 6; DFM.2; DMF.5; DMF.6; DFM.7; DFM.8; DFM.11 |
 | G14 | The package's guideline deck checks the pictured shape selectors and DMF.5 end pads. DMF.1 checks neighbouring square bus turns on two or more lines, with facing legs and no same-layer metal between them, including each U or Z corner. DFM.11 checks wider-region closer gate pairs in jogged arrays, on stepped COMP with Poly2 heads or steps on both edges, across separate COMPs, and at constant-width 45° jogs. The ledger names unpictured forms; SH.9 device and net context belongs to G27. | Check built | SH.3; SH.4; SH.6 to SH.9; DMF.1; DMF.5; DFM.11 |
 | G15 | Antenna diodes: a diode class and its drawing (layout_coverage.md, "Diodes"), and a check that each diode is reverse-biased at the DC states and in the activities, as ANT.16 asks of a diode added for a ratio | Technique, check | 5.4 item 2; 8.0 notes; ANT.16's reverse bias; docs/rules/antenna.rst:EGAR condition line 54 |
-| G16 | Fill exclusion where needed: a block's statement of its fill-sensitive and critical areas, PMNDMY in gf180mcuD's layout, and a check that NDMY and PMNDMY cover a MIM's bottom plate and the stated areas alone, Ledare's, as the check reads the statement; the package's check of NDMY over a MIM's bottom plate (!360) stays the package's | Intent, technique, check | 7.7 note 2; DE.1; 13, the exclusion of fill |
+| G16 | Fill exclusion where needed: built (!416), a block's statement of its fill-sensitive and critical areas, `Layout.exclude_fill(*members, why=...)`, its members resistors, capacitors or placed blocks, none derived by default; PMNDMY in gf180mcuD's layout; NDMY over every MIM's bottom plate, a unit's too, and NDMY and PMNDMY over each stated area, its members' bounding box as drawn; and `Layout.finish`'s check that NDMY covers the bottom plates and the stated areas and PMNDMY the stated areas, each alone (decisions/layout_library.md, "A block states where the foundry's fill is kept out, ..."). The package has no check of NDMY over a MIM's bottom plate: its own_rules.md found no rule that asks for one. sky130A has no fill exclusion to draw: SkyWater's rules ask for none, and its met*.block layers keep circuit metal out (metblk.1) | Intent, technique, check | 7.7 note 2; DE.1; 13, the exclusion of fill |
 | G17 | More tap contacts than LU.7's 3 %: `tap(..., contact_rows=n)`. Built (!415): a tap row of n rows of contacts, the tap as tall as holds them, at CO.2b's array space from 4 x 4 contacts, which gf180mcuD's descriptor now states, its neighbours' contacts the array's pitch away (decisions/rows.md, "A tap row draws as many rows of contacts as it states, ..."), and `tap_contacts` counting every row. Every gf180mcuD region of the blocks was above 3 %, the least 3.26 % (the Miller OTA's core well); on sky130A, against Ledare's rough estimate of LU.7, the mirror bank's substrate (2.94 %) and the low-offset OTA's well and substrate (2.16 % and 2.22 %), which listed their shortfalls, now draw two rows in two and four of their taps, at 4.40 %, 3.60 % and 3.70 %, their cells 0.02 and 0.16 µm taller | Technique built | LU.7 |
 | G18 | MIM_L_MK on a MIM's length, for a foundry's LVS: built (!413), on every top plate, 0.1 µm deep along its edge at the start of its length, across its width, as the PDK's MIM generators draw it; the package's own deck checks that each top plate has a whole edge on the marker, and a test that the PDK's KLayout LVS deck extracts the MIM as drawn with it and none without it (decisions/layout_library.md, "A MIM capacitor's top plate carries the PDK's length marker, ...") | Technique built | MIMTM.12; 4.4's truth table, the MIM's row |
 | G19 | As [Decisions](#decisions), 8 decided of hot carriers: a check of a block's MOSFETs wired as capacitors, each with its drain and source on one net and its gate on another, their gate area together, the block's and its placed blocks', against Ledare's rough estimate on both PDKs, 10000 µm², from a gate oxide's defect density of 0.1 a cm² (Bearda's thesis, 2001) at a yield loss of 1e-5, Ledare's (`mos_capacitor_area`). The total, as devices in parallel cost the same yield; neither PDK bounds it: GF180MCU's MOS capacitors have a least size alone, DF.1c's 1 µm, its maximum COMP width (DF.2b) exempts capacitors that MOS_CAP_MK marks, which Ledare doesn't draw, and bounds a width alone, MIMTM.8b's single MIM and the MOSFETs' model bins (G27) bound one device, the antenna rules bound ratios that a larger gate eases, and 14.1.4.2 names TDDB lifetime without data that would scale it with area | Check built | 5.3 item 5 |
@@ -1375,7 +1375,7 @@ Ledare's holds already, which now name it.
 
 Seven sky130A rows and 28 gf180mcuD rows are still answered
 `unchecked` in the index, with their reasons. The indices also have
-27 sky130A and 38 gf180mcuD `not_yet` answers. Two of the rows
+27 sky130A and 35 gf180mcuD `not_yet` answers. Two of the rows
 below add to the outcomes that say "Not yet" without a step,
 DMF.4's and DFM.10's, under the ledger's prose keys, as the
 inventory's rows of the same rules do.
@@ -1421,7 +1421,12 @@ inventory's rows of the same rules do.
   `speed_critical_fanout` holds them, below. G18's two rows, MIMTM.12 and
   the truth table's MIM, which asks for MIM_L_MK, moved when it was
   built: the package's own deck holds MIMTM.12 in full, and the MIM's
-  row is `drc`'s, below.
+  row is `drc`'s, below. So did G16's two, DE.1's, to `Layout.finish`,
+  which holds the fill exclusions over the bottom plates and the stated
+  areas alone, with three prose rows that PMNDMY in the descriptor made
+  apply, 10.8's opening and section 13's NDMY and PMNDMY lines
+  (`drm_10_08.rst:4`, `drm_13.rst:8`, `:14`); DPF.18, DPF.19 and DM.8
+  stay absent by their dummy layers.
 
 **Held already**, 10 sky130A rows and 47 gf180mcuD rows, each now naming
 its check (`has_check`), or, for guidance, with its four parts:
@@ -1466,7 +1471,7 @@ its check (`has_check`), or, for guidance, with its four parts:
 - `Layout.finish`: as Ledare draws rectangles alone, sky130A's x.2 of via3
   and via4 in areaid.mt (`p018-x_dotdash.csv:7`), as x.3's row, and
   gf180mcuD's SH.1 and SH.2 (`drm_05_1.rst:6`, `:13`); the pins within
-  their drawing, gf180mcuD's label layers (`drm_04_1.rst:22`); and a gap
+  their drawing, gf180mcuD's label layers (`drm_04_1.rst:22`); a gap
   under a conductor's space on one net, sky130A's manual merge
   (summary.rst, line 14), whose other layers the decks' spaces hold;
 - in four parts: gf180mcuD's guidance of LU.9 and LU.10 (drm_16's), 5.3
