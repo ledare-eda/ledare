@@ -12,6 +12,7 @@ import gdstk
 from ic.drc import decks_pb2, report_pb2, runner
 from ic.drc.gf180mcuD import fixtures as f
 from ic.drc.resources import Resources, configuration
+from tools.python import sharded_unittest
 
 
 class OwnTest(unittest.TestCase):
@@ -877,4 +878,4 @@ class OwnTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    sharded_unittest.main(by_test=True)

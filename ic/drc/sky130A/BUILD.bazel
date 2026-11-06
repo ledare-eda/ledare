@@ -478,16 +478,21 @@ py_test(
     ],
 )
 
+# Rule cases run all three configured decks sequentially. Unsharded, its
+# 65 cases took 304 s alone at a load near 23, of which capm10 23 s
+# (2026-11-06). Dealt one by one to five shards of 13 cases, they took 50
+# to 72 s, four at a time at a load near 25 (2026-11-06).
 py_test(
     name = "own_test",
-    # Rule cases run all three configured decks sequentially.
     size = "large",
     srcs = ["own_test.py"],
+    shard_count = 5,
     deps = [
         ":fixtures",
         "//ic/drc:report_py_pb2",
         "//ic/drc:resources",
         "//ic/drc:runner",
+        "//tools/python:sharded_unittest",
         "@pypi//gdstk",
     ],
 )
