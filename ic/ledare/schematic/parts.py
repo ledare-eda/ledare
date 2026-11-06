@@ -126,6 +126,31 @@ class PdkCapacitor(DevicePart):
 
 
 @dataclass(frozen=True)
+class PdkDiode(DevicePart):
+    cell: str
+    diode_class: str
+    width_nm: int
+    length_nm: int
+
+    @property
+    def pins(self) -> tuple[str, ...]:
+        return ("a", "c")
+
+    def device(self, name: str, nets: Mapping[str, str]) -> circuit_pb2.Device:
+        return circuit_pb2.Device(
+            name=name,
+            pdk_diode=circuit_pb2.PdkDiode(
+                a=nets["a"],
+                c=nets["c"],
+                cell=self.cell,
+                device_class=self.diode_class,
+                width_nm=self.width_nm,
+                length_nm=self.length_nm,
+            ),
+        )
+
+
+@dataclass(frozen=True)
 class IdealPart(DevicePart):
     """An ideal element, built from a template device of the right kind."""
 

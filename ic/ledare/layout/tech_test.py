@@ -1235,6 +1235,7 @@ class DescriptorTest(unittest.TestCase):
                 (limits.mosfets, descriptor.device_classes),
                 (limits.resistors, descriptor.resistor_classes),
                 (limits.capacitors, descriptor.capacitor_classes),
+                (limits.diodes, descriptor.diode_classes),
             ):
                 named = [entry.device_class for entry in figures]
                 self.assertEqual(sorted(named), sorted(c.name for c in classes), name)
@@ -1253,7 +1254,7 @@ class DescriptorTest(unittest.TestCase):
                         )
                         for field in terminal_fields.fields
                     ]
-            for passive in [*limits.resistors, *limits.capacitors]:
+            for passive in [*limits.resistors, *limits.capacitors, *limits.diodes]:
                 given.append((f"{passive.device_class} across", passive.across))
             for what, figure in given:
                 with self.subTest(pdk=name, figure=what):

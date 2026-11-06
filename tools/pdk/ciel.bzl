@@ -104,6 +104,13 @@ filegroup(
     visibility = ["//visibility:public"],
 )
 
+# The diode PCells cited by the GF diode upstream-bug record.
+filegroup(
+    name = "{variant}_klayout_diode_pcells",
+    srcs = glob(["{variant}/libs.tech/klayout/tech/pymacros/cells/draw_diode.py"], allow_empty = True),
+    visibility = ["//visibility:public"],
+)
+
 # KLayout's layer properties: the colours and patterns of the layers, for
 # rendering layouts.
 filegroup(

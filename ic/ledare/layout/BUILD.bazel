@@ -489,6 +489,7 @@ py_library(
     srcs = ["eda.py"],
     deps = [
         "//ic/ledare/pdk",
+        "//ic/ledare/pdk:pdk_py_pb2",
         "@rules_python//python/runfiles",
     ],
 )
@@ -578,6 +579,18 @@ py_test(
         "//ic/ledare/pdk:gf180mcuD_descriptor",
         "//ic/ledare/schematic",
         "//ic/ledare/sim:netlister",
+    ],
+)
+
+py_test(
+    name = "eda_test",
+    size = "small",
+    srcs = ["eda_test.py"],
+    deps = [
+        ":eda",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
     ],
 )
 
@@ -1877,6 +1890,7 @@ py_test(
         deps = [
             ":cells",
             ":drc_check",
+            ":extracted_marks",
             ":extraction",
             ":gds",
             ":layout",

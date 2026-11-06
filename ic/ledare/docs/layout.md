@@ -560,6 +560,47 @@ compensation does beside its stages, are a frame of their own, which
 `place_frames` places beside the rows' frames
 ([routing.md](routing.md#frames-side-by-side)).
 
+## Diodes
+
+A block repairs a gate whose wire breaks its antenna ratio with a
+junction diode on the gate's net, which the decks credit by its area:
+the N+ diode in the substrate, the diode class `ndiode`, its anode the
+substrate's net and its cathode the gate's, or the P+ diode in an n-well,
+`pdiode`, its anode the gate's net and its cathode the well's, a supply.
+
+```python
+diode = pdk.diode_class("ndiode").diode(w=units.um(2), l=units.um(2))
+netlist.add("D1", diode, a="vss", c="g")
+```
+
+* `diode(name)` draws the diode's diffusion, its width along x and its
+  length along y, in its implant, under the class's marker (GF180MCU's
+  DIODE_MK, SKY130's areaid.diode), with its contacts and the metal over
+  them up to `m1`, its terminal; and a tap of the other implant below it,
+  whose rail on `m1` is the other terminal, the substrate's or the well's,
+  as the PDK's generators draw them (`DiodeLayout` in pdk.proto). A
+  diode is a device of its circuit: both LVS, Ledare's and the PDK's
+  KLayout deck, extract it as its class's cell at its drawn area, and
+  none without its marker (`foundry_lvs_test`).
+* On GF180MCU the N+ diode and its tap are in LVPWELL, which GF's
+  KLayout LVS takes the anode from, and finds no N+ diode without. On
+  SKY130 its tap is a ring around it, whose lower side alone is
+  contacted, as SKY130's KLayout LVS takes the anode from the holes of the
+  p-taps around it; a wire leaves the diffusion upward over the ring's
+  other sides.
+* It returns `Devices`, as `capacitor` does: place it beside the gate,
+  join its terminals to their nets with `route` or `wire`. The
+  conformance suite's repaired antenna fixture (`repaired_antenna` in
+  ic/ledare/layout/signoff/fixtures.py) draws one 2 µm square beside a
+  gate whose m1 wire is about eight times each PDK's limit, which then
+  breaks no rule, in its cell or in a cell of its own.
+* Its models simulate it: SKY130's vary with the MOSFET corners, whose
+  sections hold them, and GF180MCU's are at their typical corner at every
+  corner, as GF gives them corners of their own that pair with none of
+  Ledare's.
+* No block draws a diode yet, as every block passes the antenna rules of
+  both decks.
+
 ## Shapes
 
 Coordinates are integer nanometers on the PDK's grid. Layers have the same

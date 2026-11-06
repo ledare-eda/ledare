@@ -502,7 +502,7 @@ def transform(
 
 def class_cells(descriptor: pdk_pb2.Pdk) -> list[str]:
     """Every cell that the descriptor's classes name: their MOSFETs',
-    resistors' and capacitors', and the cells that Magic extracts
+    resistors', capacitors' and diodes', and the cells that Magic extracts
     capacitors as."""
     found: list[str] = []
     for device_class in descriptor.device_classes:
@@ -512,6 +512,7 @@ def class_cells(descriptor: pdk_pb2.Pdk) -> list[str]:
     found += [c.cell for c in descriptor.resistor_classes]
     for capacitor in descriptor.capacitor_classes:
         found += [c for c in (capacitor.cell, capacitor.extracted_cell) if c]
+    found += [c.cell for c in descriptor.diode_classes]
     return found
 
 

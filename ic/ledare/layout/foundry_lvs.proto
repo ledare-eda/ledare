@@ -38,6 +38,7 @@ message Fixture {
     Inverter inverter = 2;
     Resistors resistors = 3;
     Capacitor capacitor = 4;
+    Diode diode = 6;
   }
   repeated Variant variants = 5;
 }
@@ -63,6 +64,13 @@ message Resistors {
 // A capacitor of a class, its terminals the ports' pins.
 message Capacitor {
   string capacitor_class = 1;
+  int64 width_nm = 2;
+  int64 length_nm = 3;
+}
+
+// A diode of a class, from a to c, its terminals the ports' pins.
+message Diode {
+  string diode_class = 1;
   int64 width_nm = 2;
   int64 length_nm = 3;
 }

@@ -101,6 +101,29 @@ class SchematicTest(unittest.TestCase):
                 )
                 self.assertEqual(sorted(module.netlist.nets), ["a", "vdd", "vss", "y"])
 
+    def test_a_diode_drawn_with_its_pins_labelled(self) -> None:
+        """A diode's pins are a, its anode, and c, its cathode, as its
+        labels say, the cathode on the left here, as schematic_syntax.md
+        draws it; on each PDK, the class's cell at its width and length."""
+        for name in ("sky130A", "gf180mcuD"):
+            pdk = pdk_lib.load(name)
+            diode = pdk.diode_class("ndiode").diode(w=units.um(2), l=units.um(1))
+            netlist = draw("[g]---cD1a---[vss]", {"D1": diode})
+            block = netlist.build("antenna_diode", [inp("g"), ground("vss")])
+            with self.subTest(pdk=name):
+                device = _device(block.module, "D1")
+                self.assertEqual(devices.terminals(device), [("a", "vss"), ("c", "g")])
+                self.assertEqual(
+                    device.pdk_diode.cell,
+                    pdk.diode_class("ndiode").descriptor.cell,
+                )
+                self.assertEqual(
+                    (device.pdk_diode.width_nm, device.pdk_diode.length_nm),
+                    (2000, 1000),
+                )
+        with self.assertRaisesRegex(pdk_lib.PdkError, "at least 450 by 450 nm"):
+            pdk_lib.load("sky130A").diode_class("ndiode").diode(w=400, l=450)
+
     def test_a_netlist_lists_its_nets(self) -> None:
         """The nets that its parts are on and that `net` declares, sorted,
         each once."""

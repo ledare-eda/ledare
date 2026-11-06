@@ -69,6 +69,13 @@ class Pdk:
         available = ", ".join(c.name for c in self.descriptor.capacitor_classes)
         raise PdkError(f"{self.name} has no capacitor class {name!r} ({available})")
 
+    def diode_class(self, name: str) -> DiodeClass:
+        for descriptor in self.descriptor.diode_classes:
+            if descriptor.name == name:
+                return DiodeClass(self, descriptor)
+        available = ", ".join(c.name for c in self.descriptor.diode_classes)
+        raise PdkError(f"{self.name} has no diode class {name!r} ({available})")
+
     def check_on_grid(self, what: str, value_nm: int) -> None:
         if value_nm % self.grid_nm != 0:
             raise PdkError(
@@ -233,6 +240,25 @@ class CapacitorClass:
         self.pdk.check_on_grid(f"{d.cell} width", width_nm)
         self.pdk.check_on_grid(f"{d.cell} length", length_nm)
         return parts.PdkCapacitor(d.cell, d.name, width_nm, length_nm, multiplier)
+
+
+@dataclass(frozen=True)
+class DiodeClass:
+    pdk: Pdk
+    descriptor: pdk_pb2.DiodeClass
+
+    def diode(self, *, w: LengthLike, l: LengthLike) -> parts.PdkDiode:
+        """A diode with pins a (its anode) and c (its cathode), its
+        diffusion `w` by `l`."""
+        d = self.descriptor
+        width_nm, length_nm = _nm(w), _nm(l)
+        if width_nm < d.min_width_nm or length_nm < d.min_length_nm:
+            raise PdkError(
+                f"{d.cell} must be at least {d.min_width_nm} by {d.min_length_nm} nm"
+            )
+        self.pdk.check_on_grid(f"{d.cell} width", width_nm)
+        self.pdk.check_on_grid(f"{d.cell} length", length_nm)
+        return parts.PdkDiode(d.cell, d.name, width_nm, length_nm)
 
 
 def _runfile(path: str) -> Path:

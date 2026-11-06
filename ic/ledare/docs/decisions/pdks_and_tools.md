@@ -143,6 +143,37 @@ results); a passive corner with a MOSFET corner's sections chosen by
 their names (SKY130's "<corner>_<passive corner>", as the Miller OTA's
 passive sweep chose them: a rule of one PDK's naming).
 
+**A PDK's junction diodes are device classes of its descriptor, by
+role: `ndiode`, N+ diffusion in the substrate, and `pdiode`, P+ diffusion
+in an n-well; each written in the units that its models take, and
+simulated at its models' typical corner where they give it corners of its
+own.** A `DiodeClass` names its cell, its junction, its least sides and
+how a netlist writes it (`DiodeSpice`); a circuit's `PdkDiode` is from its
+anode `a` to its cathode `c`, its diffusion's width and length; the layout
+rules draw it (`DiodeLayout`), and each answer of the voltages holds it
+(`VoltageFigures.diodes`), so that a block asks for a diode as for a
+resistor, and a new PDK adds one as data. The least sides are GF180MCU's
+DF.9 COMP area as sides, as the MIM keeps MIMTM.8a's area, and SKY130's
+Magic generator's. SKY130's diodes' models are in its corners' sections,
+which vary them with its MOSFETs; GF180MCU gives its diodes corners of
+their own ("diode_ss", "diode_ff"), which pair with none of its MOSFET or
+passive corners, so they are at "diode_typical" at every corner
+(`Simulation.diodes`), which a deck includes only where its circuit has a
+diode, so that every other deck is as it was. A diode's area and
+perimeter are in µm² and µm on SKY130, at which ngspice, which takes
+them as they are, gives its junction its models' capacitance; SKY130's
+Magic writes them 1e12 and 1e6 times that, its tech file's "bizarre
+units", which LVS and the extraction divide out (`extracted_area_factor`,
+eda.py's `in_netlist_units`): at Magic's units a 10 µm square diode
+leaked 0.2 A at 1 V of reverse bias. conformance_test.py holds each
+class's polarity and its junction capacitance, within 10 %, to its
+models'. *Rejected:* SKY130's diodes at Magic's units throughout, which
+netgen compares equal and ngspice simulates at 1e12 times the junction;
+GF180MCU's diode corners tied to its MOSFET corners or to a passive
+corner's capacitance letter, a pairing that GF doesn't make; its diodes'
+section in every deck (a deck of every circuit without a diode would
+change); a diode as a terminal of another class's device.
+
 **Mixed corners are named NMOS first.** "fs" is a fast NMOS with a slow PMOS
 on every PDK. SKY130 names its corner sections the other way around, so its
 descriptor maps "fs" to its "sf" section and vice versa.

@@ -9,6 +9,7 @@ _TERMINALS: dict[str, tuple[str, ...]] = {
     "mosfet": ("d", "g", "s", "b"),
     "pdk_resistor": ("a", "b", "body"),
     "pdk_capacitor": ("a", "b"),
+    "pdk_diode": ("a", "c"),
     "ideal_resistor": ("a", "b"),
     "ideal_capacitor": ("a", "b"),
     "ideal_inductor": ("a", "b"),

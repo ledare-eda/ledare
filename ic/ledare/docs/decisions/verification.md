@@ -1326,6 +1326,32 @@ the whole netlist and so rescales every other device in a testbench;
 next to its schematic in one testbench and checks that they conduct the same
 current, which fails with Magic's default.
 
+**A diode that Magic extracts is taken at the area and perimeter that the
+schematic's netlists write, by the PDK's factors and the correction of
+ext2spice's perimeter without its scale, in Python, so that LVS compares
+them and post-layout simulation simulates the junction.** eda.py's
+`in_netlist_units` divides out what Magic multiplies a diode's area and
+perimeter by beyond the netlists' units (`DiodeSpice`, SKY130's 1e12 and
+1e6), in LVS's netlist and the extraction's; and, in the extraction's,
+written with `ext2spice scale off`, multiplies by 1e6 a perimeter that
+the tech file gives no factor, as ext2spice writes it at 1e-12 of its
+length in metres rather than 1e-6 (ext2spice.c, spcWriteParams, its case
+'p': GF180MCU's diodes' "pj=4p" for 4 µm), where LVS's, with the scale,
+is right. It corrects only a perimeter below half that of a square of the
+diode's area, the least of any rectangle's, which no drawn diode's is, so
+that a Magic that writes it right isn't corrected again (eda_test.py).
+The DRC package records the defect as an upstream finding,
+gf180-magic-ext2spice-diode-perimeter, unreported while its upstream
+reports wait. Names' check reads D devices beside X and M.
+passives_check_test holds two diodes in blocks of their own to the
+schematic's sizes, flat. *Rejected:* a patch of Magic's ext2spice.c (a
+one-line fix, as tools/magic patches other extraction defects, but it
+reruns every extraction and LVS: the user's decision, 2026-11-06); the
+correction of every such perimeter (it would correct a fixed Magic's
+again); the extraction with the scale (it rescales every other device,
+above); the schematic at Magic's units (ngspice would simulate them, "A
+PDK's junction diodes are device classes ...", pdks_and_tools.md).
+
 **The extracted subcircuit is renamed `<module>_extracted`.** Magic names it
 after the top cell, which is the schematic module's name, so a netlist with
 both (e.g. a testbench comparing them, or a block using another block's
@@ -2663,6 +2689,28 @@ rounding, and the refusal reads both alike); the floor for every device
 (a MOSFET's leakage is placed today, and every block's figures would
 move by it).
 
+**A diode's current enters its own diffusion, as its drawing says whose
+it is, and its other terminal's the tap that ties the substrate or the
+well under it.** The cathode of an N+ diode in the substrate, the anode
+of a P+ diode in an n-well, enters at a diffusion that its cell draws, of
+its size and on its net, under its class's marker and in its class's
+implant, outside every n-well or in one as its junction is; the
+substrate's or the well's terminal at the tap nearest it of that
+substrate, outside every n-well, or of that well, whose net must be the
+diode's other terminal's. Diodes of one class, size and pair of nets in
+one cell share their diffusions by area, as they are in parallel there,
+and no others: complementary protection diodes on one signal, an N+ and
+a P+ diode of one size, which share GF180MCU's DIODE_MK, are told apart
+by their implants, and two P+ diodes to two wells by their wells' taps
+(entering_test.py). One that draws current where the cell has none of
+its diffusions fails, as a capacitor without plates does. *Rejected:*
+matching by net, size and marker alone (it gave one diode's current to
+another's diffusion, so that the contacts and wiring of the one that
+carries the most saw too little); refusing a diode that draws current
+(its junction's displacement current in an activity is real, and every
+activity of a block with one would fail); a diode's whole current at its
+tap alone (the diffusion's contacts and metal carry it).
+
 **A block of blocks is measured flat, its children's wires carrying its
 currents, and every shortfall that it finds is its own, in a child's
 cell too.** The check takes the cell with the cells placed in it, at
@@ -2811,8 +2859,11 @@ figures are each class's and polarity's, ..."), in three parts
   at each DC state and condition: its gate to its
   source, drain and body, its drain to its source, each body junction's
   forward and reverse bias, and a resistor's or a capacitor's across it,
-  each a magnitude, each's worst, the earliest where several are as bad,
-  an item a device and a quantity, `M3: V_GS`, `R1: V_AB`;
+  and a diode's from its anode to its cathode, `V_AC`, by its class's
+  figure (SKY130's 5.0 V where its models are valid; GF180MCU's manual
+  gives a junction none), each a magnitude, each's worst, the earliest
+  where several are as bad, an item a device and a quantity, `M3: V_GS`,
+  `R1: V_AB`, `D1: V_AC`;
 - every device alike at every time of the period that each activity's
   transient ends with, which the electromigration check holds its wires
   over, at each condition: each quantity's worst over every time, where
@@ -4408,21 +4459,27 @@ the cell (an author lists what the failure names and knows: the device).
 **The well bias is held on the circuit, flat, by the roles of the block's
 ports: every PMOS's body, an n-well, on a net of a `SUPPLY` port of the
 block's own module, and every NMOS's and resistor's body, the substrate,
-on a net of a `GROUND` port's; a device whose body isn't breaks the rule,
-named by its path.** GF180MCU's LU.9 and LU.10 put n-well taps on the
-highest potential and the substrate on the lowest, guidelines that its
-deck doesn't code (drm_16), which the PDK's answer names
-(pdks_and_tools.md, "A PDK's well bias is its rules by their names, ...");
-proposals/done/signoff.md's decision 6 checks them in this static form rather
-than leaving them as words. ic/ledare/layout/signoff/well_bias.py, in the
-sign-off checks' action ("The sign-off checks that read the cell or the
-circuit are one action a layout, ..."):
+on a net of a `GROUND` port's, and a diode's by its class's junction; a
+device whose body isn't breaks the rule, named by its path.** GF180MCU's
+LU.9 and LU.10 put n-well taps on the highest potential and the substrate
+on the lowest, guidelines that its deck doesn't code (drm_16), which the
+PDK's answer names (pdks_and_tools.md, "A PDK's well bias is its rules by
+their names, ..."); proposals/done/signoff.md's decision 6 checks them in
+this static form rather than leaving them as words.
+ic/ledare/layout/signoff/well_bias.py, in the sign-off checks' action
+("The sign-off checks that read the cell or the circuit are one action a
+layout, ..."):
 - Reads the circuit alone. Ledare draws no isolated p-well, and a
   resistor's body is the substrate under it (`ResistorLayout`), so a
-  body's device says which region it is; LVS holds the drawn wells and
-  taps to the circuit's bodies; and a `schematic_only` sweep, which draws
-  nothing, can run it (proposals/done/signoff.md, decision 8). Resistors'
-  bodies count, beyond the proposal's words, which name the NMOS's: LU.10
+  body's device says which region it is: a diode's by its class's
+  junction, the n-well of P+ diffusion in one, its cathode, and the
+  substrate of N+ diffusion in it, its anode, as its tap ties them, so
+  that a P+ diode reverse-biased from the ground to an internal bias net
+  keeps its n-well below the supply, and falls short; LVS holds the
+  drawn wells and taps to the circuit's bodies; and a `schematic_only`
+  sweep, which draws nothing, can run it (proposals/done/signoff.md,
+  decision 8). Resistors' bodies count, beyond the proposal's words,
+  which name the NMOS's, and diodes': LU.10
   is the substrate's, whatever stands on it, and a block of resistors
   alone, as a voltage divider is, has no NMOS whose body would say where
   its substrate is. The dummies that a cell reports, which the circuit

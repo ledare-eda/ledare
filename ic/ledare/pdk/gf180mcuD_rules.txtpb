@@ -467,9 +467,8 @@ rules {
   words: "An LVPWELL resistor covered by RES_MK"
   whole {
     absent {
-      reason: "Doesn\'t apply: no LVPWELL, and no resistor class of it"
+      reason: "Doesn\'t apply: no DNWELL, which LPW.5 asks an LVPWELL resistor to be in, and no resistor class of LVPWELL; the LVPWELL that Ledare draws is an N+ diode\'s p-well, no resistor"
       layers { name: "DNWELL" gds_layer: 12 }
-      layers { name: "LVPWELL" gds_layer: 204 }
     }
   }
   source_quote: "If LVPWELL is used as resistor, it must be covered by RES_MK (for LVS purpose). Width of the resistor determined by LVPWELL. Length by COMP-to-COMP space. RES_MK length shall be coinciding with resistor length (Touching COMP each side) and width covering the width of LVPWELL."
@@ -1359,13 +1358,14 @@ rules {
   parts {
     intent { answer: "All" }
     technique {
-      answer: "G15: no diode class (layout_coverage.md, \"Diodes\"); authored routing can take a gate\'s wire up a layer (layout_coverage.md, \"Antenna protection\")"
-      later_steps: "G15"
+      answer: "Has: the N+ diode in the substrate, the diode class `ndiode` (diode_nd2ps_03v3), and the P+ diode in an n-well, `pdiode`, which a block adds on a gate\'s net and `Layout.diode` draws, its tap and DIODE_MK with it (passives.py; layout_coverage.md, \"Diodes\"); and authored routing can take a gate\'s wire up a layer (layout_coverage.md, \"Antenna protection\")"
+      refs { file: "ic/ledare/layout/passives.py" }
     }
     check {
-      answer: "Has in part: the package checks physical ANT.14; legal variant-D top-plate Via4 cannot break ANT.15, while the PDK can report a plate-short false positive (`antenna`)"
+      answer: "Has in part: the package checks physical ANT.14 and credits a diode\'s COMP by ANT.16; legal variant-D top-plate Via4 cannot break ANT.15, while the PDK can report a plate-short false positive (`antenna`). That each diode is reverse-biased: G15"
       refs { check: "antenna" }
       refs { ledger_key: "27_ANTENNA1_66.csv:16:ANT.14" }
+      later_steps: "G15"
     }
     outcome { answer: "No: plasma damage, as the legend\'s" }
   }
@@ -1477,8 +1477,8 @@ rules {
   parts {
     intent { answer: "All" }
     technique {
-      answer: "Has in part: authored routing can jump a gate\'s wire up a layer. A diode: G15"
-      later_steps: "G15"
+      answer: "Has: authored routing can jump a gate\'s wire up a layer, and a block adds a diode on the gate\'s net, an N+ diode in the substrate or a P+ diode in an n-well (`Layout.diode`, passives.py), which the decks credit by its area"
+      refs { file: "ic/ledare/layout/passives.py" }
     }
     check {
       answer: "Has: the deck\'s antenna rules (`antenna`)"
@@ -2214,7 +2214,12 @@ rules {
   id: "7.3 Note.1"
   source: "ic/ledare/docs/proposals/pdk_rules.md:1089"
   words: "\"Recommended Min. width to achieve stable LVPWELL resistor\", 2 µm"
-  whole { absent { reason: "Doesn\'t apply: no LVPWELL" classes: "LVPWELL" } }
+  whole {
+    absent {
+      reason: "Doesn\'t apply: no resistor class of LVPWELL, whose LVPWELL Ledare draws as an N+ diode\'s p-well alone"
+      classes: "LVPWELL"
+    }
+  }
   source_quote: "\"Recommended Min. width to achieve stable LVPWELL resistor\", 2 µm"
 }
 rules {
@@ -2880,7 +2885,6 @@ rules {
       absent {
         reason: "The descriptor cannot draw every feature this case needs."
         layers { name: "DNWELL" gds_layer: 12 }
-        layers { name: "LVPWELL" gds_layer: 204 }
       }
     }
   }
@@ -2895,7 +2899,6 @@ rules {
       absent {
         reason: "The descriptor cannot draw every feature this case needs."
         layers { name: "DNWELL" gds_layer: 12 }
-        layers { name: "LVPWELL" gds_layer: 204 }
       }
     }
   }
@@ -2928,7 +2931,6 @@ rules {
       absent {
         reason: "The descriptor cannot draw every feature this case needs."
         layers { name: "DNWELL" gds_layer: 12 }
-        layers { name: "LVPWELL" gds_layer: 204 }
       }
     }
   }
@@ -2943,7 +2945,6 @@ rules {
       absent {
         reason: "The descriptor cannot draw every feature this case needs."
         layers { name: "DNWELL" gds_layer: 12 }
-        layers { name: "LVPWELL" gds_layer: 204 }
       }
     }
   }
@@ -2977,7 +2978,6 @@ rules {
       absent {
         reason: "The descriptor cannot draw every feature this case needs."
         layers { name: "DNWELL" gds_layer: 12 }
-        layers { name: "LVPWELL" gds_layer: 204 }
       }
     }
   }
@@ -2992,7 +2992,6 @@ rules {
       absent {
         reason: "The descriptor cannot draw every feature this case needs."
         layers { name: "DNWELL" gds_layer: 12 }
-        layers { name: "LVPWELL" gds_layer: 204 }
       }
     }
   }
@@ -3025,7 +3024,6 @@ rules {
       absent {
         reason: "The descriptor cannot draw every feature this case needs."
         layers { name: "DNWELL" gds_layer: 12 }
-        layers { name: "LVPWELL" gds_layer: 204 }
       }
     }
   }
@@ -3040,7 +3038,6 @@ rules {
       absent {
         reason: "The descriptor cannot draw every feature this case needs."
         layers { name: "DNWELL" gds_layer: 12 }
-        layers { name: "LVPWELL" gds_layer: 204 }
       }
     }
   }
@@ -3281,7 +3278,6 @@ rules {
       absent {
         reason: "The descriptor cannot draw every feature this case needs."
         layers { name: "DNWELL" gds_layer: 12 }
-        layers { name: "LVPWELL" gds_layer: 204 }
       }
     }
   }
@@ -5092,7 +5088,6 @@ rules {
     whole {
       absent {
         reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "LVPWELL" gds_layer: 204 }
         layers { name: "Schottky_diode" gds_layer: 241 }
         classes: "sc_diode"
       }
@@ -5578,7 +5573,6 @@ rules {
       absent {
         reason: "The descriptor cannot draw every feature this case needs."
         layers { name: "COMP_Dummy" gds_layer: 22 gds_datatype: 4 }
-        layers { name: "LVPWELL" gds_layer: 204 }
       }
     }
   }
@@ -5820,7 +5814,6 @@ rules {
     whole {
       absent {
         reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "LVPWELL" gds_layer: 204 }
         layers { name: "Poly2_Dummy" gds_layer: 30 gds_datatype: 4 }
       }
     }
@@ -8065,18 +8058,17 @@ rules {
     }
   }
 }
+# The truth table's N+/LVPWELL diode of the 3.3 V area, Ledare's
+# `ndiode`, which both LVS extract as diode_nd2ps_03v3 at its drawn area,
+# with DIODE_MK and LVPWELL, and the deck none without them, Magic none
+# without DIODE_MK (foundry_lvs_test, its ndiode).
 rules {
   id: "08_Topological_Truth_Table15.csv:26:prose"
   source: "08_Topological_Truth_Table15.csv:26:prose"
   ledger_case {
     key: "08_Topological_Truth_Table15.csv:26:prose"
     name: "unchecked_geometry"
-    whole {
-      absent {
-        reason: "The descriptor lacks a prerequisite of this rule."
-        layers { name: "LVPWELL" gds_layer: 204 }
-      }
-    }
+    has_check: "lvs"
   }
 }
 rules {
@@ -8088,23 +8080,21 @@ rules {
     whole {
       absent {
         reason: "The descriptor lacks a prerequisite of this rule."
-        layers { name: "LVPWELL" gds_layer: 204 }
+        layers { name: "Dualgate" gds_layer: 55 }
       }
     }
   }
 }
+# The truth table's P+/Nwell diode of the 3.3 V area, Ledare's `pdiode`:
+# both LVS extract it as diode_pd2nw_03v3 at its drawn area, and none
+# without DIODE_MK (foundry_lvs_test, its pdiode).
 rules {
   id: "08_Topological_Truth_Table15.csv:28:prose"
   source: "08_Topological_Truth_Table15.csv:28:prose"
   ledger_case {
     key: "08_Topological_Truth_Table15.csv:28:prose"
     name: "unchecked_geometry"
-    whole {
-      absent {
-        reason: "The descriptor lacks a prerequisite of this rule."
-        layers { name: "DIODE_MK" gds_layer: 115 gds_datatype: 5 }
-      }
-    }
+    has_check: "lvs"
   }
 }
 rules {
@@ -8750,18 +8740,15 @@ rules {
     }
   }
 }
+# The LVPWELL tap outside DNWELL, the N+ diode's: without its Pplus, the
+# diode's anode floats in both LVS (foundry_lvs_test, its ndiode).
 rules {
   id: "08_Topological_Truth_Table15.csv:79:prose"
   source: "08_Topological_Truth_Table15.csv:79:prose"
   ledger_case {
     key: "08_Topological_Truth_Table15.csv:79:prose"
     name: "unchecked_geometry"
-    whole {
-      absent {
-        reason: "The descriptor lacks a prerequisite of this rule."
-        layers { name: "LVPWELL" gds_layer: 204 }
-      }
-    }
+    has_check: "lvs"
   }
 }
 rules {
@@ -10423,7 +10410,6 @@ rules {
     whole {
       absent {
         reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "LVPWELL" gds_layer: 204 }
         layers { name: "DNWELL" gds_layer: 12 }
       }
     }
@@ -11080,7 +11066,6 @@ rules {
     whole {
       absent {
         reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "LVPWELL" gds_layer: 204 }
         layers { name: "NAT" gds_layer: 5 }
       }
     }
@@ -12272,12 +12257,7 @@ rules {
   ledger_case {
     key: "drm_14_4_2.rst:6:prose"
     name: "unchecked_geometry"
-    whole {
-      absent {
-        reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "LVPWELL" gds_layer: 204 }
-      }
-    }
+    whole { chip: "The chip\'s: ESD (14.4)." }
   }
 }
 rules {
@@ -12286,12 +12266,7 @@ rules {
   ledger_case {
     key: "drm_14_4_2.rst:8:prose"
     name: "unchecked_geometry"
-    whole {
-      absent {
-        reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "LVPWELL" gds_layer: 204 }
-      }
-    }
+    whole { chip: "The chip\'s: ESD (14.4)." }
   }
 }
 rules {
@@ -12300,12 +12275,7 @@ rules {
   ledger_case {
     key: "drm_14_4_2.rst:17:prose"
     name: "unchecked_geometry"
-    whole {
-      absent {
-        reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "LVPWELL" gds_layer: 204 }
-      }
-    }
+    whole { chip: "The chip\'s: ESD (14.4)." }
   }
 }
 rules {
@@ -12314,12 +12284,7 @@ rules {
   ledger_case {
     key: "drm_14_4_2.rst:19:prose"
     name: "unchecked_geometry"
-    whole {
-      absent {
-        reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "LVPWELL" gds_layer: 204 }
-      }
-    }
+    whole { chip: "The chip\'s: ESD (14.4)." }
   }
 }
 rules {
@@ -12328,12 +12293,7 @@ rules {
   ledger_case {
     key: "drm_14_4_2.rst:28:prose"
     name: "unchecked_geometry"
-    whole {
-      absent {
-        reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "LVPWELL" gds_layer: 204 }
-      }
-    }
+    whole { chip: "The chip\'s: ESD (14.4)." }
   }
 }
 rules {
@@ -12342,12 +12302,7 @@ rules {
   ledger_case {
     key: "drm_14_4_2.rst:30:prose"
     name: "unchecked_geometry"
-    whole {
-      absent {
-        reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "LVPWELL" gds_layer: 204 }
-      }
-    }
+    whole { chip: "The chip\'s: ESD (14.4)." }
   }
 }
 rules {
@@ -12356,12 +12311,7 @@ rules {
   ledger_case {
     key: "drm_14_4_5.rst:6:prose"
     name: "unchecked_geometry"
-    whole {
-      absent {
-        reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "LVPWELL" gds_layer: 204 }
-      }
-    }
+    whole { chip: "The chip\'s: ESD (14.4)." }
   }
 }
 rules {
@@ -12370,12 +12320,7 @@ rules {
   ledger_case {
     key: "drm_14_4_5.rst:8:prose"
     name: "unchecked_geometry"
-    whole {
-      absent {
-        reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "LVPWELL" gds_layer: 204 }
-      }
-    }
+    whole { chip: "The chip\'s: ESD (14.4)." }
   }
 }
 rules {
@@ -12384,12 +12329,7 @@ rules {
   ledger_case {
     key: "drm_14_4_5.rst:17:prose"
     name: "unchecked_geometry"
-    whole {
-      absent {
-        reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "LVPWELL" gds_layer: 204 }
-      }
-    }
+    whole { chip: "The chip\'s: ESD (14.4)." }
   }
 }
 rules {
@@ -12398,12 +12338,7 @@ rules {
   ledger_case {
     key: "drm_14_4_5.rst:19:prose"
     name: "unchecked_geometry"
-    whole {
-      absent {
-        reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "LVPWELL" gds_layer: 204 }
-      }
-    }
+    whole { chip: "The chip\'s: ESD (14.4)." }
   }
 }
 rules {
@@ -12915,7 +12850,6 @@ rules {
     absent {
       reason: "The descriptor lacks a prerequisite of this guideline. The package guideline deck checks layouts with this feature."
       layers { name: "DNWELL" gds_layer: 12 }
-      layers { name: "LVPWELL" gds_layer: 204 }
     }
   }
   source_quote: "Recommended Min. width to achieve stable LVPWELL resistor."
@@ -14471,13 +14405,14 @@ rules {
   parts {
     intent { answer: "All" }
     technique {
-      answer: "G15: no diode class; authored routing can take a gate\'s wire up a layer"
-      later_steps: "G15"
+      answer: "Has: the N+ diode in the substrate, the diode class `ndiode` (diode_nd2ps_03v3), which a block adds on a gate\'s net and `Layout.diode` draws (passives.py); and authored routing can take a gate\'s wire up a layer"
+      refs { file: "ic/ledare/layout/passives.py" }
     }
     check {
-      answer: "Has in part: the package checks physical ANT.14; legal variant-D top-plate Via4 cannot break ANT.15, while the PDK can report a plate-short false positive (`antenna`)"
+      answer: "Has in part: the package checks physical ANT.14 and credits a diode\'s COMP by ANT.16; legal variant-D top-plate Via4 cannot break ANT.15, while the PDK can report a plate-short false positive (`antenna`). That each diode is reverse-biased: G15"
       refs { check: "antenna" }
       refs { ledger_key: "27_ANTENNA1_66.csv:16:ANT.14" }
+      later_steps: "G15"
     }
     outcome { answer: "No: plasma damage, as the legend\'s" }
   }
@@ -15054,12 +14989,7 @@ rules {
   id: "drm_14_4_2.rst:8:prose"
   source: "drm_14_4_2.rst:8:prose"
   words: "14.4.2.2 Recommended maximum cathode finger width (DW) is 40um."
-  whole {
-    absent {
-      reason: "The descriptor lacks a prerequisite of this guideline."
-      layers { name: "LVPWELL" gds_layer: 204 }
-    }
-  }
+  whole { chip: "The chip\'s: ESD (14.4)." }
   source_quote: "14.4.2.2 Recommended maximum cathode finger width (DW) is 40um."
   purposes {
     purpose: reliability
@@ -15071,12 +15001,7 @@ rules {
   id: "drm_14_4_2.rst:19:prose"
   source: "drm_14_4_2.rst:19:prose"
   words: "14.4.2.4 Recommended maximum anode finger width (DW) is 40um."
-  whole {
-    absent {
-      reason: "The descriptor lacks a prerequisite of this guideline."
-      layers { name: "LVPWELL" gds_layer: 204 }
-    }
-  }
+  whole { chip: "The chip\'s: ESD (14.4)." }
   source_quote: "14.4.2.4 Recommended maximum anode finger width (DW) is 40um."
   purposes {
     purpose: reliability
@@ -15088,12 +15013,7 @@ rules {
   id: "drm_14_4_2.rst:30:prose"
   source: "drm_14_4_2.rst:30:prose"
   words: "14.4.2.6 Recommended maximum anode finger width (DW) is 40um."
-  whole {
-    absent {
-      reason: "The descriptor lacks a prerequisite of this guideline."
-      layers { name: "LVPWELL" gds_layer: 204 }
-    }
-  }
+  whole { chip: "The chip\'s: ESD (14.4)." }
   source_quote: "14.4.2.6 Recommended maximum anode finger width (DW) is 40um."
   purposes {
     purpose: reliability
@@ -15105,12 +15025,7 @@ rules {
   id: "drm_14_4_5.rst:8:prose"
   source: "drm_14_4_5.rst:8:prose"
   words: "14.4.5.2 Recommended maximum cathode finger width (DW) is 25um."
-  whole {
-    absent {
-      reason: "The descriptor lacks a prerequisite of this guideline."
-      layers { name: "LVPWELL" gds_layer: 204 }
-    }
-  }
+  whole { chip: "The chip\'s: ESD (14.4)." }
   source_quote: "14.4.5.2 Recommended maximum cathode finger width (DW) is 25um."
   purposes {
     purpose: reliability
@@ -15122,12 +15037,7 @@ rules {
   id: "drm_14_4_5.rst:19:prose"
   source: "drm_14_4_5.rst:19:prose"
   words: "14.4.5.4 Recommended maximum anode finger width (DW) is 25um."
-  whole {
-    absent {
-      reason: "The descriptor lacks a prerequisite of this guideline."
-      layers { name: "LVPWELL" gds_layer: 204 }
-    }
-  }
+  whole { chip: "The chip\'s: ESD (14.4)." }
   source_quote: "14.4.5.4 Recommended maximum anode finger width (DW) is 25um."
   purposes {
     purpose: reliability

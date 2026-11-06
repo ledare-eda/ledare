@@ -8,6 +8,7 @@ Usage: passives_check_test.py <pdk> <magic rlocation> <netgen rlocation>
 from __future__ import annotations
 
 import os
+import re
 import sys
 import tempfile
 import unittest
@@ -17,7 +18,14 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 from ic.ledare import units, units_pb2
-from ic.ledare.layout import drc_check, extraction, gds, lvs_check, names
+from ic.ledare.layout import (
+    drc_check,
+    extracted_marks,
+    extraction,
+    gds,
+    lvs_check,
+    names,
+)
 from ic.ledare.layout.cell import Pin
 from ic.ledare.layout.layout import Cell, Devices, Layout, Rect, layout
 from ic.ledare.layout.tech import Tech
@@ -159,9 +167,54 @@ def rc_and_r_layout(p: units_pb2.Length, layout: Layout) -> None:
         layout.connect(net)
 
 
+@generator(parameters=units_pb2.Length, ports=[inout("g"), ground("vss")])
+def diode(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+    """An N+ diode `p` square from vss, the substrate, to g."""
+    netlist.add("D", pdk.diode_class("ndiode").diode(w=p, l=p), a="vss", c="g")
+
+
+@layout(schematic=diode)
+def diode_layout(p: units_pb2.Length, layout: Layout) -> None:
+    """The diode, its terminals' columns to its right."""
+    d = layout.diode("D")
+    pitch = layout.column_pitch()
+    x = layout.tech.snap_up(d.bbox.x1 + d.clearance + pitch // 2)
+    for net, terminal in (("vss", "a"), ("g", "c")):
+        layout.route(net, d.terminal("D", terminal), x)
+        layout.column(net, x)
+        x += pitch
+
+
+@generator(parameters=units_pb2.Length, ports=[inout("g"), ground("vss")])
+def two_diodes(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+    """Two `diode`s on g, each a block of its own."""
+    for name in ("X1", "X2"):
+        netlist.add(name, diode(p, pdk), g="g", vss="vss")
+
+
+@layout(schematic=two_diodes)
+def two_diodes_layout(p: units_pb2.Length, layout: Layout) -> None:
+    first = layout.instance("X1", diode_layout)
+    second = layout.instance("X2", diode_layout)
+    layout.side_by_side(first, second)
+    for net in ("vss", "g"):
+        layout.connect(net)
+
+
 # Another resistor device that Magic's tech file defines on the layer of
 # "poly_high"'s body, by PDK.
 _OTHER_DEVICES_OF_THE_BODY = {"sky130A": "sky130_fd_pr__res_high_po_0p69"}
+
+
+def _sizes(line: str) -> dict[str, float]:
+    """The numbers of a netlist's line's parameters, by name, each with its
+    SI prefix ("4p", "9u") or none."""
+    prefixes = {"f": 1e-15, "p": 1e-12, "n": 1e-9, "u": 1e-6}
+    found: dict[str, float] = {}
+    for name, value in re.findall(r"(\w+)=(\S+)", line):
+        scale = prefixes.get(value[-1], 1.0)
+        found[name] = float(value[:-1] if value[-1] in prefixes else value) * scale
+    return found
 
 
 class PassivesCheckTest(unittest.TestCase):
@@ -372,6 +425,74 @@ class PassivesCheckTest(unittest.TestCase):
             return units
 
         self._check("capacitor_units", block, draw)
+
+    def _diode(self, diode_class: str, width_um: float, length_um: float) -> Block:
+        """A diode of `diode_class` from a to c, each a port."""
+        diode = self.pdk.diode_class(diode_class).diode(
+            w=units.um(width_um), l=units.um(length_um)
+        )
+        netlist = Netlist()
+        netlist.add("D", diode, a="a", c="c")
+        return netlist.build("diode", [inout("a"), inout("c")])
+
+    def test_diodes(self) -> None:
+        """Diodes of each class pass DRC and LVS, which extracts each as its
+        class's cell at its width and length: the least, an oblong one and
+        one turned by a quarter."""
+        for c in self.pdk.descriptor.diode_classes:
+            least_w, least_l = c.min_width_nm / 1000, c.min_length_nm / 1000
+            variants: list[tuple[str, Block, Callable[[Layout], list[Devices]]]] = [
+                (
+                    "least",
+                    self._diode(c.name, least_w, least_l),
+                    lambda layout: [layout.diode("D")],
+                ),
+                (
+                    "oblong",
+                    self._diode(c.name, 3, 1.5),
+                    lambda layout: [layout.diode("D")],
+                ),
+                (
+                    "turned",
+                    self._diode(c.name, 2, 1),
+                    lambda layout: [layout.diode("D").orient(90)],
+                ),
+            ]
+            for name, block, draw in variants:
+                with self.subTest(diode_class=c.name, variant=name):
+                    self._check(f"{c.name}_{name}", block, draw)
+
+    def test_diodes_in_children(self) -> None:
+        """Two blocks of a diode each, which a parent places and connects,
+        pass DRC and LVS, which finds the children's diodes, and the
+        extraction with parasitics names their nets as the schematic
+        does."""
+        size = units.um(1)
+        block = two_diodes(size, self.pdk)
+        path = self._verify("two_diodes", block, two_diodes_layout(size, self.pdk))
+        netlist = extraction.extract_parasitics(
+            self.magic, self.pdk, path, self.outputs / "two_diodes_rc", block.package
+        )
+        spice = netlist.read_text()
+        self.assertIsNone(extracted_marks.naming_error(spice))
+        # Each diode at the area and perimeter that the schematic's
+        # netlist writes, in its units.
+        d = self.pdk.diode_class("ndiode").descriptor
+        (written,) = [
+            _sizes(line)
+            for line in netlister.subcircuits(block.package, self.pdk.descriptor)
+            .lower()
+            .splitlines()
+            if d.cell in line
+        ]
+        extracted = [
+            _sizes(line) for line in spice.lower().splitlines() if d.cell in line
+        ]
+        self.assertEqual(len(extracted), 2)
+        for sizes in extracted:
+            self.assertEqual(sizes.keys(), written.keys())
+            for key, value in written.items():
+                self.assertAlmostEqual(sizes[key] / value, 1, delta=1e-6)
 
     def test_wires_across_a_capacitor(self) -> None:
         """A parent's wires across blocks with capacitors keep the space

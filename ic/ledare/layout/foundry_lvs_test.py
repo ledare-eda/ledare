@@ -57,13 +57,14 @@ MAGIC = ""
 NETGEN = ""
 
 # How many terminals a device of the deck's netlist has, by its element.
-_TERMINALS = {"M": 4, "R": 3, "C": 2}
+_TERMINALS = {"M": 4, "R": 3, "C": 2, "D": 2}
 
 # A size of a netlist's devices, as the test compares them: the devices'
 # element, their cell, their terminals' nets, a source and a drain, or a
-# resistor's or a capacitor's ends, in any order, then the others; and the
-# size that their total measures, their width in nm at a length in nm, or
-# a capacitor's area or perimeter, in thousandths of um^2 or um.
+# resistor's or a capacitor's ends, in any order, then the others, a
+# diode's anode and cathode in order; and the size that their total
+# measures, their width in nm at a length in nm, or a capacitor's or a
+# diode's area or perimeter, in thousandths of um^2 or um.
 _Key = tuple[str, str, frozenset[str], tuple[str, ...], str]
 
 
@@ -110,6 +111,8 @@ class FoundryLvsTest(unittest.TestCase):
             return self._inverter(fixture.inverter)
         if kind == "resistors":
             return self._resistors(fixture.resistors)
+        if kind == "diode":
+            return self._diode(fixture.diode)
         assert kind == "capacitor", fixture.name
         return self._capacitor(fixture.capacitor)
 
@@ -174,6 +177,19 @@ class FoundryLvsTest(unittest.TestCase):
             layout.pin(net, shape.layer, shape.rect)
         return block, layout.finish()
 
+    def _diode(self, p: foundry_lvs_pb2.Diode) -> tuple[Block, Cell]:
+        """A diode from a to c, its terminals the ports' pins."""
+        diode = self.pdk.diode_class(p.diode_class).diode(w=p.width_nm, l=p.length_nm)
+        netlist = Netlist()
+        netlist.add("D", diode, a="a", c="c")
+        block = netlist.build("diode", [inout("a"), inout("c")])
+        layout = Layout(block, self.pdk)
+        d = layout.diode("D")
+        for terminal in ("a", "c"):
+            shape = d.terminal("D", terminal)
+            layout.pin(terminal, shape.layer, shape.rect)
+        return block, layout.finish()
+
     def _cdl(self, block: Block) -> str:
         """`block`'s circuit as CDL, as the PDK's own netlists give it to
         the deck: each device an element of its cell, with its width and
@@ -202,6 +218,14 @@ class FoundryLvsTest(unittest.TestCase):
                         f"R{device.name} {r.a} {r.b} {r.body} {r.cell} {sizes} "
                         f"M={r.multiplier}"
                     )
+            elif kind == "pdk_diode":
+                d = device.pdk_diode
+                area = d.width_nm * d.length_nm / 1e6
+                perimeter = 2 * (d.width_nm + d.length_nm)
+                lines.append(
+                    f"D{device.name} {d.a} {d.c} {d.cell} A={area:g}p "
+                    f"P={_um(perimeter)}"
+                )
             else:
                 self.assertEqual(kind, "pdk_capacitor", device.name)
                 c = device.pdk_capacitor
@@ -228,6 +252,12 @@ class FoundryLvsTest(unittest.TestCase):
                 ends, others = frozenset((r.a, r.b)), (r.body,)
                 key = ("R", r.cell, ends, others, f"W at L {r.length_nm}")
                 totals[key] += r.width_nm * r.multiplier
+            elif kind == "pdk_diode":
+                d = device.pdk_diode
+                area = d.width_nm * d.length_nm // 1000
+                perimeter = 2 * (d.width_nm + d.length_nm)
+                totals[("D", d.cell, frozenset(), (d.a, d.c), "A")] += area
+                totals[("D", d.cell, frozenset(), (d.a, d.c), "P")] += perimeter
             else:
                 c = device.pdk_capacitor
                 ends = frozenset((c.a, c.b))
@@ -282,6 +312,11 @@ class FoundryLvsTest(unittest.TestCase):
                 at = round(values["L"] * length)
                 key = ("R", cell, frozenset((a, b)), (body,), f"W at L {at}")
                 totals[key] += round(values["W"] * length)
+            elif element == "D":
+                area = 1e15 if si else 1000.0
+                key = ("D", cell, frozenset(), tuple(nets))
+                totals[(*key, "A")] += round(values["A"] * area)
+                totals[(*key, "P")] += round(values["P"] * length)
             else:
                 ends = frozenset(nets)
                 area = 1e15 if si else 1000.0
@@ -418,6 +453,7 @@ class FoundryLvsTest(unittest.TestCase):
         self.assertTrue(self.fixtures.fixtures)
         drawn = {rules.cell for rules in self.tech.rules.resistors}
         drawn |= {rules.cell for rules in self.tech.rules.capacitors}
+        drawn |= {rules.cell for rules in self.tech.rules.diodes}
         for fixture in self.fixtures.fixtures:
             block, cell = self._drawn(fixture)
             expected = self._expected(block)

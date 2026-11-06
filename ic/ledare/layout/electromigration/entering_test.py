@@ -1,7 +1,7 @@
 """Tests entering.py: where the devices' currents enter their nets, a
-MOSFET's at its fingers, a resistor's at its strips' heads and a
-capacitor's at its plates, in a cell and in the cells that it places; and
-an activity's period."""
+MOSFET's at its fingers, a resistor's at its strips' heads, a capacitor's
+at its plates and a diode's at its diffusion and its tap, in a cell and in
+the cells that it places; and an activity's period."""
 
 from __future__ import annotations
 
@@ -86,6 +86,40 @@ def passives_parent(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None
     each a block of its own."""
     netlist.add("X1", resistor(units.um(5), pdk), a="n", b="n", vss="vss")
     netlist.add("X2", capacitor(NoParameters(), pdk), a="t", b="vss")
+
+
+@generator(parameters=NoParameters, ports=[inout("g"), ground("vss")])
+def diode(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+    """An N+ diode 2 by 1 um from vss, the substrate, to g."""
+    netlist.add(
+        "D1",
+        pdk.diode_class("ndiode").diode(w=units.um(2), l=units.um(1)),
+        a="vss",
+        c="g",
+    )
+
+
+@generator(
+    parameters=NoParameters,
+    ports=[inout("g"), inout("vdd1"), inout("vdd2"), ground("vss")],
+)
+def protection(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+    """Complementary protection diodes on g of one size, an N+ diode from
+    vss, D1, and a P+ diode to vdd1, D2; and a P+ diode of the same size
+    from g to another well, on vdd2, D3."""
+    for name, part, a, c in (
+        ("D1", "ndiode", "vss", "g"),
+        ("D2", "pdiode", "g", "vdd1"),
+        ("D3", "pdiode", "g", "vdd2"),
+    ):
+        diode = pdk.diode_class(part).diode(w=units.um(2), l=units.um(1))
+        netlist.add(name, diode, a=a, c=c)
+
+
+@generator(parameters=NoParameters, ports=[inout("g"), ground("vss")])
+def diode_parent(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+    """`diode`, a block of its own, on n."""
+    netlist.add("X1", diode(NoParameters(), pdk), g="g", vss="vss")
 
 
 def _drawing(name: str, shapes: Sequence[Shape]) -> Cell:
@@ -352,7 +386,7 @@ class EnteringTest(unittest.TestCase):
         with self.assertRaisesRegex(
             ElectromigrationError,
             "R9, a ideal_resistor, draws current, and the check knows only how "
-            "MOSFETs', resistors' and capacitors' enters their nets",
+            "MOSFETs', resistors', capacitors' and diodes' enters their nets",
         ):
             Inlets(found.inlets, kinds, found.passives, found.drawn).entering(
                 {"R9": {"a": MA, "b": -MA}}
@@ -414,6 +448,78 @@ class EnteringTest(unittest.TestCase):
             },
             {"t"},
         )
+
+    def test_a_diodes_current_enters_at_its_diffusion_and_its_tap(self) -> None:
+        """An N+ diode's current enters its cathode's net at its diffusion,
+        and its anode's, the substrate's, at its tap; in a child's cell, at
+        the parent's nets. Where the cell has no diffusion of it, one that
+        draws current fails."""
+        block = diode_parent(NoParameters(), GF180)
+        child = block.blocks["X1"]
+        (d,) = child.module.netlist.devices
+        drawing = passives.diode(TECH, "D1", d.pdk_diode)
+        parent = Cell(block.name)
+        parent.place("X1", _drawing(child.name, drawing.shapes))
+        parent.freeze()
+        found = entering(parent, block.package, TECH, {"XX1.D1": {"a": MA, "c": -MA}})
+        shapes = Flat.of(parent, block.package).cell.shapes
+        by_layer = {
+            (shapes[k].layer, shapes[k].net): round(float(a) / MA, 9)
+            for k, a in found.amperes.items()
+        }
+        self.assertEqual(by_layer, {("tap", "vss"): -1.0, ("diff", "g"): 1.0})
+        own = diode(NoParameters(), GF180)
+        with self.assertRaisesRegex(
+            ElectromigrationError,
+            "D1, a diode from vss to g, draws current, and the cell has none of "
+            "its diffusions",
+        ):
+            entering(Cell(own.name), own.package, TECH, {"D1": {"a": MA, "c": -MA}})
+
+    def test_complementary_diodes_and_wells_of_their_own(self) -> None:
+        """Diodes of one size on one net each let their current in at their
+        own diffusion: an N+ diode's and a P+ diode's, which share their
+        marker, by their implants, and two P+ diodes' to two wells, on
+        vdd1 and vdd2, by their wells' taps; each other terminal at the tap
+        of its own well or of the substrate."""
+        block = protection(NoParameters(), GF180)
+        devices = {d.name: d for d in block.module.netlist.devices}
+        cell = Cell(block.name)
+        x = 0
+        for name in ("D1", "D2", "D3"):
+            drawing = passives.diode(TECH, name, devices[name].pdk_diode)
+            box = drawing.bbox
+            for shape in drawing.shapes:
+                cell.add(shape.layer, shape.rect.moved(x - box.x0, 0), shape.net)
+            x += box.width + 5000
+        cell.freeze()
+        currents = {
+            "D1": {"a": 3 * MA, "c": -3 * MA},
+            "D2": {"a": MA, "c": -MA},
+            "D3": {"a": 2 * MA, "c": -2 * MA},
+        }
+        found = entering(cell, block.package, TECH, currents).amperes
+        by_shape = {
+            (
+                cell.shapes[k].layer,
+                cell.shapes[k].net,
+                cell.shapes[k].rect.x0 // 1000,
+            ): (round(float(a) / MA, 9))
+            for k, a in found.items()
+        }
+        diffusions = {
+            net: sorted(
+                (key[2], value)
+                for key, value in by_shape.items()
+                if key[:2] == ("diff", net)
+            )
+            for net in ("g",)
+        }
+        # Into g: 3 mA from D1's cathode, out of g 1 and 2 mA into the P+
+        # diodes' anodes, each at its own diffusion, left to right.
+        self.assertEqual([value for _, value in diffusions["g"]], [3.0, -1.0, -2.0])
+        taps = {key[1]: value for key, value in by_shape.items() if key[0] == "tap"}
+        self.assertEqual(taps, {"vss": -3.0, "vdd1": 1.0, "vdd2": 2.0})
 
     def test_a_period_outside_the_transient(self) -> None:
         times = np.array([0.0, 1e-9, 2e-9])

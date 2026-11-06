@@ -63,3 +63,17 @@ fixtures {
     multiplier: 2
   }
 }
+
+# The N+ and P+ diodes, which areaid.diode makes devices of the circuit,
+# as antenna.rst's AntennaDiode, unmarked, is none: without it neither LVS
+# finds a diode.
+fixtures {
+  name: "ndiode"
+  diode { diode_class: "ndiode" width_nm: 2000 length_nm: 1000 }
+  variants { name: "without_areaid_diode" drop: "areaid.diode" }
+}
+fixtures {
+  name: "pdiode"
+  diode { diode_class: "pdiode" width_nm: 2000 length_nm: 1000 }
+  variants { name: "without_areaid_diode" drop: "areaid.diode" }
+}

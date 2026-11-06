@@ -34,6 +34,7 @@ GF180 = pdk_lib.load("gf180mcuD")
 SKY130 = pdk_lib.load("sky130A")
 RULES = signoff_lib.load(GF180).well_bias
 CORE = GF180.device_class("core")
+DIODES = well_bias.junctions(GF180.descriptor)
 
 # The ports of an inverter, and of every block here but where a test says.
 PORTS = (inp("a"), out("y"), supply("vdd"), ground("vss"))
@@ -73,7 +74,7 @@ def _inverter(
 
 def _found(block: Block, hazard: signoff_pb2.WellBias = RULES) -> dict[str, str]:
     """Each finding of `block`'s circuit, its item's context."""
-    found = well_bias.findings(block.package, hazard)
+    found = well_bias.findings(block.package, hazard, DIODES)
     return {f.item: f.context for f in found}
 
 
@@ -86,7 +87,7 @@ class FindingsTest(unittest.TestCase):
         cascode's input pair is: a finding of a rule, by the device, with
         the descriptor's source, no figure and no place."""
         block = _inverter(pmos=("tail", "tail"))
-        (finding,) = well_bias.findings(block.package, RULES)
+        (finding,) = well_bias.findings(block.package, RULES, DIODES)
         self.assertEqual(
             (finding.hazard, finding.item, finding.value, finding.limit),
             ("well_bias", "MP", 0, 0),
@@ -128,6 +129,43 @@ class FindingsTest(unittest.TestCase):
                     "divider", (out("y"), supply("vdd"), ground("vss"))
                 )
                 self.assertEqual(set(_found(block)), found)
+
+    def test_a_diode_s_body_by_its_junction(self) -> None:
+        """A P+ diode's body is its n-well, its cathode, and an N+ diode's
+        the substrate, its anode: a P+ diode reverse-biased from the ground
+        to an internal 1 V bias net, its well below the supply, falls short
+        of LU.9, as does an N+ diode whose anode is on the supply, of
+        LU.10, in a child as in the block; on the supply and the ground
+        they find nothing. A diode of a cell of no class is the check's
+        error."""
+        pdiode = GF180.diode_class("pdiode").diode(w=1000, l=1000)
+        ndiode = GF180.diode_class("ndiode").diode(w=1000, l=1000)
+        netlist = Netlist()
+        netlist.add("D1", pdiode, a="vss", c="vbias")
+        netlist.add("D2", ndiode, a="vdd", c="y")
+        netlist.add("D3", pdiode, a="y", c="vdd")
+        netlist.add("D4", ndiode, a="vss", c="y")
+        netlist.add(
+            "R1",
+            GF180.resistor_class("poly_high").resistor(l=10000),
+            a="vdd",
+            b="vbias",
+            body="vss",
+        )
+        child = netlist.build("diodes", (out("y"), supply("vdd"), ground("vss")))
+        found = {
+            "D1": "its body, an n-well, on vbias, no port; LU.9 asks for a SUPPLY "
+            "port's net",
+            "D2": "its body, the substrate, on vdd, a SUPPLY port; LU.10 asks "
+            "for a GROUND port's net",
+        }
+        self.assertEqual(_found(child), found)
+        netlist = Netlist()
+        netlist.add("X1", child, y="y", vdd="vdd", vss="vss")
+        parent = netlist.build("parent", (out("y"), supply("vdd"), ground("vss")))
+        self.assertEqual(sorted(_found(parent)), ["X1:D1", "X1:D2"])
+        with self.assertRaisesRegex(well_bias.WellBiasError, "of no diode class"):
+            well_bias.findings(child.package, RULES, {})
 
     def test_a_placed_block_s_body_is_where_its_parent_joins_it(self) -> None:
         """A child's body on its own port is held where the parent joins
@@ -176,7 +214,7 @@ class FindingsTest(unittest.TestCase):
         (top,) = [m for m in package.modules if m.name == package.top]
         top.external_spice.subckt = top.name
         with self.assertRaisesRegex(well_bias.WellBiasError, "SPICE text"):
-            well_bias.findings(package, RULES)
+            well_bias.findings(package, RULES, DIODES)
 
 
 class ReportTest(unittest.TestCase):
@@ -295,7 +333,7 @@ class SignoffTestTest(unittest.TestCase):
     def _report(self, block: Block) -> None:
         """Writes the report of the well bias's check of `block`."""
         found = report_pb2.SignoffReport(cell="tied", pdk=GF180.name)
-        found.findings.extend(well_bias.findings(block.package, RULES))
+        found.findings.extend(well_bias.findings(block.package, RULES, DIODES))
         found.checked.append("well_bias")
         self.report.write_bytes(found.SerializeToString())
 

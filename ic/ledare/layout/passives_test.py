@@ -489,5 +489,56 @@ class MatchedHeadsTest(unittest.TestCase):
         self.assertGreaterEqual(min(least["b"].width, least["b"].height), 380)
 
 
+class DiodeTest(unittest.TestCase):
+    def test_diffusion_marker_tap_and_terminals(self) -> None:
+        """A diode's diffusion is its width by its length at the origin,
+        under its class's markers and in its implant, on its cathode's net
+        for N+ in the substrate and on its anode's for P+ in an n-well; the
+        tap below it, or around it where its class's layout asks for a
+        ring, is on the other terminal's net, its rail that terminal; the
+        well, where its layout draws one, encloses both; and the shapes
+        connect as their nets say."""
+        for name in _PDKS:
+            pdk = pdk_lib.load(name)
+            tech = Tech(pdk)
+            for c in pdk.descriptor.diode_classes:
+                with self.subTest(pdk=name, diode_class=c.name):
+                    rules = next(d for d in tech.rules.diodes if d.cell == c.cell)
+                    part = pdk.diode_class(c.name).diode(w=2000, l=1000)
+                    device = part.device("D", {"a": "an", "c": "ca"}).pdk_diode
+                    drawing = passives.diode(tech, "D", device)
+                    inner, outer = (
+                        ("ca", "an") if c.junction == c.N_IN_SUBSTRATE else ("an", "ca")
+                    )
+                    diffusion = Rect(0, 0, 2000, 1000)
+                    self.assertEqual(
+                        [(s.rect, s.net) for s in drawing.shapes if s.layer == "diff"],
+                        [(diffusion, inner)],
+                    )
+                    for marker in rules.markers:
+                        self.assertIn(diffusion, _layers(drawing, marker.layer))
+                    self.assertTrue(
+                        any(
+                            r.contains(diffusion)
+                            for r in _layers(drawing, rules.implant)
+                        )
+                    )
+                    taps = [s for s in drawing.shapes if s.layer == "tap"]
+                    self.assertEqual({s.net for s in taps}, {outer})
+                    self.assertEqual(
+                        any(t.rect.y0 >= diffusion.y1 for t in taps), rules.ring
+                    )
+                    if rules.well:
+                        (well,) = _layers(drawing, rules.well)
+                        for shape in [*taps, Shape("diff", diffusion)]:
+                            self.assertTrue(well.contains(shape.rect))
+                    d = {t.name: t.shape for t in drawing.terminals if t.device == "D"}
+                    self.assertEqual(
+                        (d["a"].layer, d["a"].net, d["c"].layer, d["c"].net),
+                        ("m1", "an", "m1", "ca"),
+                    )
+                    self.assertEqual(connectivity.check(drawing.shapes, tech), [])
+
+
 if __name__ == "__main__":
     unittest.main()

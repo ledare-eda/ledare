@@ -139,6 +139,7 @@ message Device {
     Mosfet mosfet = 10;
     PdkResistor pdk_resistor = 11;
     PdkCapacitor pdk_capacitor = 12;
+    PdkDiode pdk_diode = 13;
 
     // Ideal elements, allowed only in TESTBENCH modules. Values are in SI
     // units.
@@ -203,6 +204,20 @@ message PdkCapacitor {
   int64 width_nm = 5;
   int64 length_nm = 6;
   int32 multiplier = 7;
+}
+
+// A junction diode of a PDK's diode class, from its anode a to its cathode
+// c, its diffusion `width_nm` by `length_nm`, the junction's area: of an
+// N+ diffusion in the substrate, the anode is the substrate's net; of a P+
+// diffusion in an n-well, the cathode is the well's.
+message PdkDiode {
+  string a = 1;
+  string c = 2;
+
+  string cell = 3;
+  string device_class = 4;
+  int64 width_nm = 5;
+  int64 length_nm = 6;
 }
 
 message IdealResistor {

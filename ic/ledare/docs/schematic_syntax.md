@@ -75,6 +75,13 @@ is on net `vdd`, and labels in a pin list must be separated by spaces. A lone
 Pin labels must be names of the element's pins. A label belongs to exactly one
 element. Connections without a label fill the element's pins in order, which is
 only unambiguous for two-terminal elements; label the pins of everything else.
+A diode's pins are `a`, its anode, and `c`, its cathode, in that order;
+label them too, as the order in which the parser finds a wire says nothing
+of a diode's polarity:
+
+```text
+[g]---cD1a---[vss]
+```
 
 Letters only connect to each other horizontally, as parts of one word. Labels
 touching vertically or diagonally are separate, so a compact symbol like the

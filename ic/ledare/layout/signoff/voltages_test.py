@@ -76,6 +76,9 @@ RESISTOR = circuit_pb2.Device(
 CAPACITOR = circuit_pb2.Device(
     name="C1", pdk_capacitor=circuit_pb2.PdkCapacitor(device_class="mim")
 )
+DIODE = circuit_pb2.Device(
+    name="D1", pdk_diode=circuit_pb2.PdkDiode(device_class="ndiode")
+)
 
 
 def _limits(pdk: pdk_lib.Pdk) -> pdk_pb2.VoltageFigures:
@@ -130,6 +133,14 @@ class QuantitiesTest(unittest.TestCase):
                 {"V_AB": 1.5},
             )
 
+    def test_a_diode_across_its_anode_and_cathode(self) -> None:
+        """Its magnitude either way: reverse-biased, its anode below its
+        cathode, and forward."""
+        for a, c in ((0.0, 1.8), (0.7, 0.0)):
+            found = voltages.quantities(DIODE, {"a": a, "c": c})
+            self.assertEqual(list(found), list(voltages.DIODE))
+            self.assertAlmostEqual(found["V_AC"], abs(a - c))
+
 
 class FiguresTest(unittest.TestCase):
     """Each quantity's figure, as each descriptor gives it."""
@@ -160,6 +171,19 @@ class FiguresTest(unittest.TestCase):
         self.assertEqual(
             voltages.figures(_limits(GF180), CAPACITOR)["V_AB"].at_most.volts, 6.6
         )
+
+    def test_a_diode_by_its_classs_figure(self) -> None:
+        """sky130A's diodes where their models are valid, 5.0 V; on
+        gf180mcuD, whose manual gives a junction no figure, unchecked."""
+        self.assertEqual(
+            voltages.figures(_limits(SKY130), DIODE)["V_AC"].at_most.volts, 5.0
+        )
+        self.assertIn(
+            "no figure",
+            voltages.figures(_limits(GF180), DIODE)["V_AC"].unchecked.reason,
+        )
+        (found,) = voltages.supply_findings(_limits(SKY130), [DIODE], 1.98)
+        self.assertEqual((found.item, found.over), ("ndiode: supply", False))
 
     def test_a_class_without_figures(self) -> None:
         with self.assertRaisesRegex(

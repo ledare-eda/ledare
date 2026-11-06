@@ -168,11 +168,11 @@ def flat_nets(package: circuit_pb2.Package) -> frozenset[str]:
 def extracted_devices(spice: str, nets: Collection[str]) -> list[Device]:
     """The devices (not resistors or capacitors) of the one subcircuit in an
     extracted netlist whose nets are `nets`, with the nets of their
-    terminals."""
+    terminals: its subcircuits, MOSFETs and diodes."""
     found: list[Device] = []
     for line in spice.splitlines():
         words = [word for word in line.split() if "=" not in word]
-        if len(words) < 3 or words[0][0].upper() not in "XM":
+        if len(words) < 3 or words[0][0].upper() not in "XMD":
             continue
         nodes = tuple(words[1:-1])
         found.append(

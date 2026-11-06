@@ -114,14 +114,22 @@ HAZARD = "voltages"
 # figure of its class (`PassiveVoltages`).
 PASSIVE = {"V_AB": "across"}
 
+# A diode's, across its anode a and its cathode c, either way, and the
+# figure of its class (`PassiveVoltages`).
+DIODE = {"V_AC": "across"}
+
 # A class's item of part 1: its figures against the use's highest supply.
 SUPPLY = "supply"
 
-QUANTITIES = (*MOSFET, *PASSIVE, SUPPLY)
+QUANTITIES = (*MOSFET, *PASSIVE, *DIODE, SUPPLY)
 
 # The kinds of PDK device, by the field of `Device.kind`, as the report
 # names them.
-_PASSIVES = {"pdk_resistor": "resistor", "pdk_capacitor": "capacitor"}
+_PASSIVES = {
+    "pdk_resistor": "resistor",
+    "pdk_capacitor": "capacitor",
+    "pdk_diode": "diode",
+}
 
 
 class VoltagesError(ValueError):
@@ -136,7 +144,7 @@ def item(name: str, quantity: str) -> str:
 
 
 def kind(device: circuit_pb2.Device) -> str:
-    """ "nmos", "pmos", "resistor" or "capacitor"."""
+    """ "nmos", "pmos", "resistor", "capacitor" or "diode"."""
     which = device.WhichOneof("kind")
     if which == "mosfet":
         return "nmos" if device.mosfet.polarity == circuit_pb2.NMOS else "pmos"
@@ -154,6 +162,8 @@ def device_class(device: circuit_pb2.Device) -> str:
         return device.pdk_resistor.device_class
     if which == "pdk_capacitor":
         return device.pdk_capacitor.device_class
+    if which == "pdk_diode":
+        return device.pdk_diode.device_class
     raise VoltagesError(f"{device.name} is no PDK device, which the check holds")
 
 
@@ -232,10 +242,19 @@ _TERMINALS = {
     "reverse V_SB": ("s", "b"),
     "reverse V_DB": ("d", "b"),
     "V_AB": ("a", "b"),
+    "V_AC": ("a", "c"),
 }
 
 # The quantities that hold a magnitude, whatever the sign.
-_MAGNITUDES = frozenset({"V_GS", "V_GD", "V_GB", "V_DS", "V_AB"})
+_MAGNITUDES = frozenset({"V_GS", "V_GD", "V_GB", "V_DS", "V_AB", "V_AC"})
+
+
+def _quantities(of: str) -> dict[str, str]:
+    """The quantities of a device of kind `of` (`kind`), each with the field
+    of its class's figures that holds it."""
+    if of in ("nmos", "pmos"):
+        return MOSFET
+    return DIODE if of == "diode" else PASSIVE
 
 
 # A terminal's voltage at each time of a period, in volts; at a DC state, a
@@ -249,7 +268,7 @@ def series_quantities(
     """`device`'s quantities at each time, given its terminals' voltages
     there, `volts`, by terminal: each a magnitude, in volts, a junction's
     bias 0 where it is biased the other way; in `QUANTITIES`' order."""
-    names = MOSFET if device.WhichOneof("kind") == "mosfet" else PASSIVE
+    names = _quantities(kind(device))
     nmos = (
         device.WhichOneof("kind") != "mosfet"
         or device.mosfet.polarity == circuit_pb2.NMOS
@@ -288,7 +307,7 @@ def tolerances(
     `volts`, converged to `reltol`, by quantity, as `series_quantities`
     gives them: each the difference of two nodes' voltages, within both's
     tolerances (`holding.tolerance`)."""
-    names = MOSFET if device.WhichOneof("kind") == "mosfet" else PASSIVE
+    names = _quantities(kind(device))
     return {
         quantity: tolerance(
             reltol,
@@ -434,9 +453,11 @@ def figures(
     limits: pdk_pb2.VoltageFigures, device: circuit_pb2.Device
 ) -> dict[str, pdk_pb2.VoltageFigure]:
     """The figure that holds each of `device`'s quantities, by quantity."""
-    found = _class_figures(limits, kind(device), device_class(device))
-    fields = MOSFET if isinstance(found, pdk_pb2.TerminalVoltages) else PASSIVE
-    return {quantity: getattr(found, field) for quantity, field in fields.items()}
+    of = kind(device)
+    found = _class_figures(limits, of, device_class(device))
+    return {
+        quantity: getattr(found, field) for quantity, field in _quantities(of).items()
+    }
 
 
 def held(
@@ -480,7 +501,7 @@ def supply_findings(
         group = "mosfets" if of in ("nmos", "pmos") else of + "s"
         used.setdefault((group, device_class(device)), set()).add(of)
     found: list[voltages_report_pb2.VoltageFinding] = []
-    for group in ("mosfets", "resistors", "capacitors"):
+    for group in ("mosfets", "resistors", "capacitors", "diodes"):
         named = [entry.device_class for entry in getattr(limits, group)]
         stray = sorted(name for g, name in used if g == group and name not in named)
         if stray:
@@ -495,7 +516,7 @@ def supply_findings(
             bounded: list[tuple[str, pdk_pb2.VoltageFigure]] = []
             for of in sorted(kinds):
                 figures_of = _class_figures(limits, of, name)
-                fields = MOSFET if group == "mosfets" else PASSIVE
+                fields = _quantities(of)
                 bounded += [
                     (quantity, getattr(figures_of, field))
                     for quantity, field in fields.items()
@@ -702,7 +723,7 @@ def _holds(
     return (
         found.device_class == device_class
         and (not polarity or found.kind == polarity)
-        and {**MOSFET, **PASSIVE}.get(found.quantity) == fill.field
+        and {**MOSFET, **PASSIVE, **DIODE}.get(found.quantity) == fill.field
     )
 
 

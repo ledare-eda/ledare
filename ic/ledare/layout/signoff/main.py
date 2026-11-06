@@ -243,8 +243,9 @@ def measure(
         _checked(found, tap_distance.HAZARD, signoff.tap_distance)
     held: dict[str, int] = {}
     try:
-        found.findings.extend(well_bias.findings(package, signoff.well_bias))
-        held[well_bias.HAZARD] = well_bias.held(package)
+        diodes = well_bias.junctions(pdk.descriptor)
+        found.findings.extend(well_bias.findings(package, signoff.well_bias, diodes))
+        held[well_bias.HAZARD] = well_bias.held(package, diodes)
     except well_bias.WellBiasError as error:
         found.errors.add(hazard=well_bias.HAZARD, reason=str(error))
     else:

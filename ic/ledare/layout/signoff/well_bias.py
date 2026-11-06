@@ -8,7 +8,10 @@ roles of the block's ports (decision 6): a body that is an n-well on a net
 of a `SUPPLY` port, and one that is the substrate on a net of a `GROUND`
 port. Ledare draws no isolated p-well, and a resistor's body is the
 substrate under it (`ResistorLayout` in ic/ledare/pdk/pdk.proto), so a
-PMOS's body is an n-well, and an NMOS's or a resistor's is the substrate.
+PMOS's body is an n-well, and an NMOS's or a resistor's is the substrate;
+so is a diode's, by its class's junction (`DiodeClass.junction`): the
+n-well of P+ diffusion in one, its cathode, and the substrate of N+
+diffusion in it, its anode.
 
 It reads the circuit alone, flat: the block's own module and the modules
 that it places, at every level, each body's net as the block's module
@@ -29,7 +32,7 @@ from dataclasses import dataclass
 
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout.signoff import items, report_pb2
-from ic.ledare.pdk import signoff_pb2
+from ic.ledare.pdk import pdk_pb2, signoff_pb2
 
 HAZARD = "well_bias"
 
@@ -50,7 +53,8 @@ class Body:
 
     # The device, as an item names it (`items.device`).
     device: str
-    # Whether it is an n-well, a PMOS's, rather than the substrate.
+    # Whether it is an n-well, a PMOS's or a P+ diode's, rather than the
+    # substrate.
     n_well: bool
     # Its net: of the block's own module, or of a placed module that no
     # port of it joins to one of the block's, by the path of its
@@ -59,21 +63,32 @@ class Body:
     path: tuple[str, ...]
 
 
+# A diode class's junction, by its cell (`junctions`).
+Junctions = Mapping[str, pdk_pb2.DiodeClass.Junction]
+
+
+def junctions(descriptor: pdk_pb2.Pdk) -> dict[str, pdk_pb2.DiodeClass.Junction]:
+    """Each diode class's junction, by its cell, which says which of a
+    diode's terminals is its body."""
+    return {c.cell: c.junction for c in descriptor.diode_classes}
+
+
 def findings(
-    package: circuit_pb2.Package, hazard: signoff_pb2.WellBias
+    package: circuit_pb2.Package, hazard: signoff_pb2.WellBias, diodes: Junctions
 ) -> list[report_pb2.SignoffFinding]:
     """The well bias's findings of the circuit `package`, its top module
     the block's: each device whose body isn't on a net of a port of the
-    role that its kind asks for, by its item; none where the PDK doesn't
-    answer the hazard by its rules. Raises a WellBiasError where a module
-    is SPICE text, whose bodies it can't see."""
+    role that its kind asks for, by its item, a diode's by its class's
+    junction in `diodes` (`junctions`); none where the PDK doesn't answer
+    the hazard by its rules. Raises a WellBiasError where a module is SPICE
+    text, whose bodies it can't see."""
     if hazard.WhichOneof("answer") != "limits":
         return []
     modules = {m.name: m for m in package.modules}
     top = modules[package.top]
     roles = {p.name: circuit_pb2.Port.Role.Name(p.role) for p in top.ports}
     found: list[report_pb2.SignoffFinding] = []
-    for body in sorted(bodies(modules, top), key=lambda b: b.device):
+    for body in sorted(bodies(modules, top, diodes), key=lambda b: b.device):
         wanted = _N_WELL if body.n_well else _SUBSTRATE
         role = roles.get(body.net) if not body.path else None
         if role != wanted:
@@ -81,20 +96,24 @@ def findings(
     return found
 
 
-def held(package: circuit_pb2.Package) -> int:
+def held(package: circuit_pb2.Package, diodes: Junctions) -> int:
     """How many bodies of the circuit `package` the check holds: of every
-    MOSFET and resistor, at every level (`bodies`)."""
+    MOSFET, resistor and diode, at every level (`bodies`)."""
     modules = {m.name: m for m in package.modules}
-    return sum(1 for _ in bodies(modules, modules[package.top]))
+    return sum(1 for _ in bodies(modules, modules[package.top], diodes))
 
 
 def bodies(
-    modules: Mapping[str, circuit_pb2.Module], top: circuit_pb2.Module
+    modules: Mapping[str, circuit_pb2.Module],
+    top: circuit_pb2.Module,
+    diodes: Junctions,
 ) -> Iterator[Body]:
-    """The body of each MOSFET and resistor of module `top` and of the
-    modules that it places, at every level, of `modules` by their names, on
-    its net as `top` connects it. Raises a WellBiasError on a module of
-    SPICE text, or a MOSFET without a polarity."""
+    """The body of each MOSFET, resistor and diode of module `top` and of
+    the modules that it places, at every level, of `modules` by their
+    names, on its net as `top` connects it: a diode's by its class's
+    junction, by its cell in `diodes`. Raises a WellBiasError on a module
+    of SPICE text, a MOSFET without a polarity, or a diode of a cell that
+    `diodes` doesn't name."""
 
     def walk(
         module: circuit_pb2.Module,
@@ -124,6 +143,17 @@ def bodies(
             elif kind == "pdk_resistor":
                 n_well = False
                 where = net(device.pdk_resistor.body)
+            elif kind == "pdk_diode":
+                diode = device.pdk_diode
+                junction = diodes.get(diode.cell)
+                if junction == pdk_pb2.DiodeClass.P_IN_NWELL:
+                    n_well, where = True, net(diode.c)
+                elif junction == pdk_pb2.DiodeClass.N_IN_SUBSTRATE:
+                    n_well, where = False, net(diode.a)
+                else:
+                    raise WellBiasError(
+                        f"{name}'s cell, {diode.cell}, is of no diode class of the PDK"
+                    )
             else:
                 continue
             yield Body(name, n_well, where[1], where[0])

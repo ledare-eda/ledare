@@ -80,6 +80,31 @@ class NetlisterTest(unittest.TestCase):
             spice,
         )
 
+    def test_a_diode_anode_first_at_its_area_and_perimeter(self) -> None:
+        """A diode is written anode first, a D device of a model or an X
+        device of a subcircuit as its class says, at its area and
+        perimeter in the netlists' units, which its models take as they
+        are: 2 by 1 um, 2 um^2 and 6 um."""
+        diode = circuit_pb2.PdkDiode(a="vss", c="g", width_nm=2000, length_nm=1000)
+        for name, line in (
+            ("gf180mcuD", "DD1 vss g diode_nd2ps_03v3 area=2p pj=6u"),
+            ("sky130A", "XD1 vss g sky130_fd_pr__diode_pw2nd_05v5 area=2 perim=6"),
+        ):
+            pdk = pdk_lib.load(name).descriptor
+            diode.cell = pdk.diode_classes[0].cell
+            module = circuit_pb2.Module(
+                name="diode",
+                kind=circuit_pb2.Module.MANUFACTURABLE,
+                ports=[circuit_pb2.Port(name=net) for net in ("g", "vss")],
+                netlist=circuit_pb2.Netlist(
+                    nets=["g", "vss"],
+                    devices=[circuit_pb2.Device(name="D1", pdk_diode=diode)],
+                ),
+            )
+            package = circuit_pb2.Package(top="diode", modules=[module])
+            with self.subTest(pdk=name):
+                self.assertIn(line, netlister.subcircuits(package, pdk))
+
     def test_model_form(self) -> None:
         descriptor = pdk_pb2.Pdk()
         descriptor.CopyFrom(pdk_lib.load("gf180mcuD").descriptor)

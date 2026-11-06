@@ -419,11 +419,12 @@ message DeviceSizes {
 // The sizes of each class of the descriptor's devices, or why its source
 // gives none.
 message DeviceSizeLimits {
-  // One for each `DeviceClass`, `ResistorClass` and `CapacitorClass` of the
-  // descriptor, by its name, and for no other.
+  // One for each `DeviceClass`, `ResistorClass`, `CapacitorClass` and
+  // `DiodeClass` of the descriptor, by its name, and for no other.
   repeated ClassSizes mosfets = 1;
   repeated ClassSizes resistors = 2;
   repeated ClassSizes capacitors = 3;
+  repeated ClassSizes diodes = 4;
 }
 
 message ClassSizes {
@@ -446,7 +447,7 @@ message ClassSizes {
 
 // A device's sizes that its class allows, each 0 where the source states
 // none: of a resistor, each strip's; of a capacitor, each unit's; of a
-// transistor, each finger's width.
+// diode, its diffusion's; of a transistor, each finger's width.
 message SizeLimits {
   // The only widths that it may have, where the source lists them.
   repeated int64 widths_nm = 1;
