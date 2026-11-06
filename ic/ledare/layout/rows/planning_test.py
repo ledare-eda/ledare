@@ -1,18 +1,23 @@
 """Tests planning a plan's rows (`planning`): rows bottom up, turned as the
 plan says, finger groups turned to share diffusion, fingers split between
-places, mirrored rows' images, taps' kinds and wells, and the nets of
-mirrored rows without an image."""
+places, mirrored rows' images, taps' kinds and wells, the nets of
+mirrored rows without an image, and rows turned for the same current
+direction of a group that asks for it."""
 
 from __future__ import annotations
 
 import dataclasses
+import random
 import re
 import unittest
+from collections.abc import Collection
+from fractions import Fraction
 
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import mos
-from ic.ledare.layout.rows import mirroring, planning, testing
+from ic.ledare.layout.rows import building, mirroring, planning, testing
 from ic.ledare.layout.rows.declarations import RowsError, Taps, Transistors
+from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.schematic import Netlist
 
@@ -126,6 +131,245 @@ class FlipsTest(unittest.TestCase):
             self._regions(planning._flips(row, None)),
             [["x", "b"], ["b", "a"], ["a", "b"], ["b", "a"]],
         )
+
+    def test_turnings_rate_as_flips_does(self) -> None:
+        """Of random rows, `_flips`'s way of turning the groups is one of
+        those that `_turnings` rates highest, which share as often, or end
+        on the bulk as often first, as a butted row's (`ends_first`); and
+        it finds none where `_flips` finds a sharing mark that no way
+        meets."""
+        rng = random.Random("turnings")
+        nets = ("a", "b", "c", "vss")
+        for k in range(500):
+            groups = [
+                mos.Group(
+                    f"M{i}",
+                    testing.mosfet(
+                        rng.choice(nets),
+                        rng.choice(nets),
+                        width=rng.choice((1000, 2000)),
+                    ),
+                    rng.randint(1, 3),
+                )
+                for i in range(rng.randint(1, 6))
+            ]
+            marks = (
+                tuple(rng.choice(mos.MARKS) for _ in groups[1:])
+                if rng.random() < 0.5
+                else ()
+            )
+            axis_net = rng.choice((None, *nets))
+            bulk = rng.choice((None, "vss"))
+            own = {n for n in nets if rng.random() < 0.5}
+            first = bulk is not None and rng.random() < 0.5
+            with self.subTest(k):
+                ways = planning._turnings(
+                    groups, axis_net, bulk, own, marks, ends_first=first
+                )
+                try:
+                    chosen = planning._flips(
+                        groups, axis_net, bulk, own, marks, ends_first=first
+                    )
+                except planning._Unshared:
+                    self.assertEqual(ways, [])
+                    continue
+                self.assertIn(chosen, ways)
+
+
+def _planned(
+    picture: str,
+    devices: dict[str, circuit_pb2.Mosfet],
+    current: Collection[Collection[str]] = (),
+    sd: str = "up",
+) -> list[planning.MosRow]:
+    """The transistor rows of `picture`, bottom up, turned as `sd` says,
+    planned for the groups of `current`."""
+    rows = testing.rows_of(picture, "down" if sd == "down" else "up")
+    device_image, image = mirroring.mirror_map(rows, devices)
+    return [
+        _mos_row(row)
+        for row in planning.plan(
+            rows, devices, image, device_image, current=tuple(current)
+        )
+        if isinstance(row, planning.MosRow)
+    ]
+
+
+def _counts(rows: list[planning.MosRow]) -> dict[str, tuple[int, int]]:
+    """By device, its fingers in `rows` with their source on the left, and
+    all of them (`planning.directions`)."""
+    return planning._added(*(planning.directions(row) for row in rows))
+
+
+def _runs(tech: Tech, row: planning.MosRow) -> int:
+    """How many runs of diffusion `row` draws (`building.build_mos`): its
+    shapes of diffusion, regions and channels, joined where they touch,
+    counted apart from what planning says it shares."""
+    drawn = building.build_mos(tech, row)
+    spans = sorted((s.rect.x0, s.rect.x1) for s in drawn.shapes if s.layer == "diff")
+    runs, end = 0, None
+    for x0, x1 in spans:
+        if end is None or x0 > end:
+            runs += 1
+            end = x1
+        else:
+            end = max(end, x1)
+    return runs
+
+
+class CurrentDirectionTest(unittest.TestCase):
+    """Rows turned so that a matched group that asks for the same current
+    direction has the same fraction of each member's fingers with its
+    source on the left, as the matching test measures it, among the ways
+    that share diffusion as often as drawn (`planning._parallel`)."""
+
+    def setUp(self) -> None:
+        self.tech = testing.tech("sky130A")
+
+    def _quad(self, fingers: int = 6) -> dict[str, circuit_pb2.Mosfet]:
+        """A pair on a tail, each of `fingers` fingers."""
+        return testing.nmos(
+            self.tech.pdk,
+            ("M1", "outn", "inp", "tail", fingers),
+            ("M2", "outp", "inn", "tail", fingers),
+        )
+
+    def _same_runs(
+        self, rows: list[planning.MosRow], plain: list[planning.MosRow]
+    ) -> None:
+        """Checks that each of `rows` draws as many runs of diffusion as
+        its row of `plain`, and so shares it as often."""
+        self.assertEqual(
+            [_runs(self.tech, r) for r in rows], [_runs(self.tech, r) for r in plain]
+        )
+
+    def test_a_quad_that_would_share_less_is_kept(self) -> None:
+        """`M1 M2 | M1 M2`, three fingers a place: `_flips` shares the tail
+        between M1 and M2 in each half, so that M1 has 2 of its 6 sources
+        on the left and M2 4. Turning both halves over would share it once,
+        at the axis, a run of diffusion more, so the row is kept, and the
+        check shows the shortfall. With a `/` between M1 and M2, which
+        gives up sharing there, the rows turn M1 over too, to share the
+        tail at the axis, 3 of 6 each, as many runs as `_flips`'s."""
+        picture = "M1 M2 | M1 M2\ntap vss"
+        plain = _planned(picture, self._quad())
+        self.assertEqual(_counts(plain), {"M1": (2, 6), "M2": (4, 6)})
+        self.assertEqual(_planned(picture, self._quad(), [{"M1", "M2"}]), plain)
+        self.assertEqual(_runs(self.tech, plain[0]), 2)
+        apart = "M1 / M2 | M1 / M2\ntap vss"
+        plain = _planned(apart, self._quad())
+        self.assertEqual(_counts(plain), {"M1": (4, 6), "M2": (2, 6)})
+        rows = _planned(apart, self._quad(), [{"M1", "M2"}])
+        self.assertEqual(_counts(rows), {"M1": (3, 6), "M2": (3, 6)})
+        self.assertEqual(
+            [g.regions for g in rows[0].groups],
+            [["outn", "tail", "outn", "tail"], ["outp", "tail", "outp", "tail"]],
+        )
+        self._same_runs(rows, plain)
+        self.assertEqual(_runs(self.tech, rows[0]), 3)
+
+    def test_rows_are_turned_together(self) -> None:
+        """M1 shares x with MA, which leaves it its source on the right;
+        alone in its row, M2 turns over to have its source there too."""
+        devices = testing.nmos(
+            self.tech.pdk,
+            ("MA", "q", "a", "x", 1),
+            ("M1", "x", "g", "t", 1),
+            ("M2", "y", "g", "t", 1),
+        )
+        picture = "MA M1\nM2\ntap vss"
+        plain = _planned(picture, devices)
+        self.assertEqual(_counts(plain), {"MA": (0, 1), "M1": (0, 1), "M2": (1, 1)})
+        rows = _planned(picture, devices, [{"M1", "M2"}])
+        self.assertEqual(_counts(rows), {"MA": (0, 1), "M1": (0, 1), "M2": (0, 1)})
+        self._same_runs(rows, plain)
+        # MA's row, which already has M1's source where M2's goes, is kept.
+        self.assertEqual(rows[1], plain[1])
+
+    def test_rows_that_need_no_turning_or_cant_be_turned_are_kept(self) -> None:
+        """Rows are turned only for a group that asks, where its fractions
+        differ and turning makes them nearer: not for a group that doesn't
+        ask, nor a common centroid that shares its diffusion, whose
+        members already have half each way, nor a plain mirrored pair of
+        three fingers each, whose image has its fingers turned the other
+        way whatever the turning, nor ABAB of a finger a place, which
+        shares its tail twice only one way."""
+        quad = "M1 / M2 | M1 / M2\ntap vss"
+        cases = (
+            ("not asked", quad, self._quad(), [{"M2", "M9"}]),
+            ("common centroid", "M1 M2 M2 M1\ntap vss", self._quad(2), [{"M1", "M2"}]),
+            ("plain mirrored", "M1 | M2\ntap vss", self._quad(3), [{"M1", "M2"}]),
+            ("ABAB", "M1 M2 M1 M2\ntap vss", self._quad(2), [{"M1", "M2"}]),
+        )
+        for name, picture, devices, current in cases:
+            with self.subTest(name):
+                plain = _planned(picture, devices)
+                self.assertEqual(_planned(picture, devices, current), plain)
+        self.assertEqual(
+            _counts(_planned(cases[1][1], cases[1][2])), {"M1": (1, 2), "M2": (1, 2)}
+        )
+        self.assertEqual(
+            _counts(_planned(cases[2][1], cases[2][2])), {"M1": (1, 3), "M2": (2, 3)}
+        )
+        self.assertEqual(
+            _counts(_planned(cases[3][1], cases[3][2])), {"M1": (0, 2), "M2": (2, 2)}
+        )
+
+    def test_rows_turned_over_are_turned_alike(self) -> None:
+        """A row turned over, its sources and drains down, keeps its left
+        and right, so the rows turn its groups as they do the row's upright
+        and only `up` differs."""
+        picture = "M1 / M2 | M1 / M2\ntap vss"
+        (up,) = _planned(picture, self._quad(), [{"M1", "M2"}])
+        (down,) = _planned(picture, self._quad(), [{"M1", "M2"}], sd="down")
+        self.assertEqual(dataclasses.replace(down, up=True), up)
+        self.assertFalse(down.up)
+        self.assertEqual(_counts([down]), {"M1": (3, 6), "M2": (3, 6)})
+
+    def test_random_pictures(self) -> None:
+        """The random pictures (`testing.random_pictures`), every pair of
+        mirror images a group that asks, and each device with the one two
+        after it in the picture's names: each row draws as many runs of
+        diffusion as `_flips` turns it, or fewer, where a turning shares
+        the axis on a net that isn't its own image, which `_flips` doesn't
+        count; the groups' fractions are never further apart than `_flips`
+        turns them; and where they are the same already, the rows are
+        `_flips`'s."""
+        turned = 0
+        for name, picture, devices in testing.random_pictures(self.tech):
+            rows = testing.rows_of(picture)
+            device_image, image = mirroring.mirror_map(rows, devices)
+            # The mirror images, which no turning moves, and each device
+            # with the one two after it, of its row or another.
+            current = tuple(
+                frozenset((a, b)) for a, b in device_image.items() if a < b
+            ) + tuple(frozenset((f"M{k}", f"M{k + 2}")) for k in range(len(devices)))
+            with self.subTest(name):
+                try:
+                    plain = planning.plan(rows, devices, image, device_image)
+                except RowsError:
+                    continue
+                asked = planning.plan(
+                    rows, devices, image, device_image, current=current
+                )
+                for p, a in zip(plain, asked, strict=True):
+                    if isinstance(p, planning.MosRow) and p != a:
+                        assert isinstance(a, planning.MosRow)
+                        self.assertLessEqual(_runs(self.tech, a), _runs(self.tech, p))
+                before = planning._apart(
+                    _counts([r for r in plain if isinstance(r, planning.MosRow)]),
+                    current,
+                )
+                after = planning._apart(
+                    _counts([r for r in asked if isinstance(r, planning.MosRow)]),
+                    current,
+                )
+                self.assertLessEqual(after, before)
+                if before == (0, Fraction(0)):
+                    self.assertEqual(asked, plain)
+                turned += asked != plain
+        # Some of them are turned.
+        self.assertGreater(turned, 0)
 
 
 class PlanTest(unittest.TestCase):

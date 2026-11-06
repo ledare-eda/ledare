@@ -261,9 +261,16 @@ class RowsTest(unittest.TestCase):
 
     def test_current_direction(self) -> None:
         """Mirrored, three fingers a place give a member a third of its
-        sources on the left and its image two thirds; two fingers a place,
-        half each. A single finger at each place of ABAB has its source on
-        the side that it shares with its neighbour."""
+        sources on the left and its image two thirds: the rows share the
+        tail between M1 and M2 in each half, and turning both halves over
+        would share it once, at the axis, so they keep it. With a `/`
+        between M1 and M2, which gives that sharing up, the rows turn M1
+        over to share the tail at the axis, half each
+        (`rows.planning`'s `_parallel`), and so they do in a row turned
+        over, its sources and drains down. Two fingers a place, half each.
+        A single finger at each place of ABAB has its source on the side
+        that it shares with its neighbour, which no turning that shares as
+        often changes."""
         for pdk_name in PDKS:
             pdk = pdk_lib.load(pdk_name)
             with self.subTest(pdk=pdk_name, fingers="three a place"):
@@ -273,6 +280,14 @@ class RowsTest(unittest.TestCase):
                 self.assertFalse(rule.passed)
                 self.assertAlmostEqual(rule.value, 100 / 3)
                 self.assertIn("of M2's 6", rule.detail)
+            for sd in ("up", "down"):
+                with self.subTest(pdk=pdk_name, fingers="three a place, apart", sd=sd):
+                    block = _pair(pdk, 6, "moderate")
+                    apart = (row("M1 / M2 | M1 / M2", name="pair", sd=sd), _TAIL, _TAP)
+                    rules = _measured(block, _drawn(block, pdk, *apart), pdk_name)
+                    rule = rules["current direction"]
+                    self.assertTrue(rule.passed, rule.detail)
+                    self.assertIn("3 of M1's 6 fingers and 3 of M2's 6", rule.detail)
             with self.subTest(pdk=pdk_name, fingers="two a place"):
                 block = _pair(pdk, 4, "moderate")
                 rules = _measured(block, _drawn(block, pdk, *MIRRORED), pdk_name)

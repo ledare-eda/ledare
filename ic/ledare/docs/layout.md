@@ -74,6 +74,22 @@ native = layout.place_rows(
   stands, at those distances, shared diffusion where a `~` stands, and
   none where a `/` does. The matching test reads a step as the wider
   finger's diffusion end, and the narrower's diffusion as running on.
+* Where a matched group asks for the same current direction (from
+  `moderate_match` up, or `CurrentDirection()`), and its members'
+  fractions of fingers with their source on the left differ as the rows
+  share diffusion, the rows turn its members' places another way that
+  shares as often as drawn, both halves and the axis, the one that
+  brings them nearest, the same where one does: `M1 / M2 | M1 / M2`,
+  three fingers a place, then turns M1 over as M2 is, half each. Where
+  every such way shares less, the rows keep their turning, and the
+  check shows the shortfall: `M1 M2 | M1 M2` shares the tail between M1
+  and M2 in each half, and could share it only once, at the axis, the
+  other way. Turnings can't help a plain mirrored pair of an odd number
+  of fingers a side, as a mirror turns each of the image's fingers: it
+  needs an even number each. A `/` between neighbours frees their
+  turnings, at the cost of the diffusion that they shared (see
+  decisions/rows.md, "Where a matched group asks for the same current
+  direction, ...").
 * `|` is the axis of a symmetric layout: each half is drawn from its own
   transistors and the right one mirrored, so names at mirrored places are
   pairs, of one size, or the same device (`M0 | M0`). Mirroring

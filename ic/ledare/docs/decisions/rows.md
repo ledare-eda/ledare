@@ -193,6 +193,54 @@ device, for nothing); a mark written against the names (`MD3~M3`, as
 rule out a dummy switch between two switches on its node, for a yield
 guideline).
 
+**Where a matched group asks for the same current direction, the rows
+turn its members' places for it, among the ways of turning that share
+diffusion as often.** GF180MCU's MP.7 asks that matched devices "run in
+parallel and not in perpendicular or anti Parallel". Its figure
+(10.6.2's `match_pair2.png`) crosses out a pair drawn perpendicular
+beside one drawn parallel, and draws no anti-parallel pair; its sample
+layouts (10.6.3, `match_pair4.png` and `match_pair5.png`) draw each unit
+of A and B on a diffusion of its own, every source on one side. The
+matching test's current direction (moderate) holds the same fraction of
+each member's fingers with its source on the left: shared diffusion
+turns every other finger, so a member's even number of fingers in a run
+has half each way, and an asymmetry of the source and drain sides (an
+angled implant's shadow) shifts every member alike. Ledare reads "anti
+parallel" as members whose fractions differ. Planning took, of the ways
+that share as often, the one with the most groups unflipped, which can
+leave the fractions apart where another would not: `M1 / M2 | M1 / M2`,
+three fingers a place, left M1 unflipped and M2 flipped, M1 with 4 of
+its 6 sources on the left and M2 2. So where a group that asks for it,
+from moderate up or by `CurrentDirection()`, has fractions that differ,
+`planning._parallel` turns the rows that hold its members another way
+that `_flips` rates as high and that shares as often as drawn, both
+halves and the axis (`planning.shared`), the one that leaves the fewest
+groups' fractions apart, and the least, turning the fewest rows: that
+pair then has M1 flipped too, half each. Where every such way shares
+less, the row keeps `_flips`'s turning, and the check shows the
+shortfall: `M1 M2 | M1 M2`, three fingers a place, shares the tail
+between M1 and M2 in each half, and turned for the current direction
+would share it once, at the axis, a run of diffusion more. Mirroring is
+kept, an image turned as its twin, so a plain mirrored pair of an odd
+number of fingers a side (the StrongARM's latches and the double tail's
+NMOS latch, a finger each) still falls short: a mirror turns each of the
+image's fingers, so the pair meets it only with an even number each, a
+size that the schematic states. A common centroid that shares its
+diffusion, as `M1 M2 M2 M1` does, has each member half each way, and
+keeps its turning; a row turned over keeps its left and right; a butted
+row's turnings are rated as `_flips` rates them, its ends on the bulk
+first; each frame's rows are turned by what they hold alone; and rows of
+more than 12 groups (a half's), or more than 4096 ways together, keep
+`_flips`'s. No block's layout changed: every group that falls short is
+such a mirrored pair. *Rejected:* a row option (`row(..., current=...)`:
+the group's intent states it, and a block asks it of a minimal group
+with `CurrentDirection()`); giving up shared diffusion unasked (it costs
+area; a `/` between neighbours frees their turnings, which the rows then
+choose); turning an image against its mirror (its wiring would no longer
+be its twin's mirror image, which pictures draw and the symmetry test
+compares); turning each row for its own share (a quad's rows balance
+each other).
+
 **Taps are rows.** `tap("vss", name=...)` is a row of substrate taps for
 the NMOS rows whose bulk is `vss`; `tap("vdd", name=...)` of well taps
 for the PMOS rows. The rows' checks require every transistor row to have
