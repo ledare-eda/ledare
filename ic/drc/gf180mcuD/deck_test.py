@@ -9,6 +9,7 @@ from pathlib import Path
 from ic.drc import runner
 from ic.drc.gf180mcuD import deck_fixtures as f
 from ic.drc.resources import Resources, rule_configuration
+from tools.python import sharded_unittest
 
 
 class DeckTest(unittest.TestCase):
@@ -1672,4 +1673,4 @@ class DeckTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    sharded_unittest.main(by_test=True)

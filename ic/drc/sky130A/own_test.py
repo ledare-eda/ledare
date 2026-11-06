@@ -11,6 +11,7 @@ import gdstk
 from ic.drc import report_pb2, runner
 from ic.drc.resources import Resources, configuration
 from ic.drc.sky130A import fixtures as f
+from tools.python import sharded_unittest
 
 
 class OwnTest(unittest.TestCase):
@@ -844,4 +845,4 @@ class OwnTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    sharded_unittest.main(by_test=True)
