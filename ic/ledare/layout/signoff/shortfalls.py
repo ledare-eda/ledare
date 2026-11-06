@@ -21,7 +21,10 @@ that the sweep names no check:
 - a net whose poly is over its figure at a DC state (`poly_currents`),
   which counts the guideline beside it too, a run of poly narrower than a
   width whose DC drop is critical (`narrow_poly`), whose report is that
-  check's.
+  check's;
+- a MOSFET at its least length that conducts at a high V_DS, or an NMOS
+  at it whose current reverses (`hot_carriers`), each a device and a
+  finding.
 
 A library of the sweep's alone, apart from the checks' programs and their
 tests, so that an edit of it reruns neither."""
@@ -33,6 +36,7 @@ from collections.abc import Mapping
 from ic.ledare import listing
 from ic.ledare.layout.signoff import (
     high_voltage_wells_report_pb2,
+    hot_carriers_report_pb2,
     poly_currents_report_pb2,
     resistor_currents_report_pb2,
     voltages_reading,
@@ -90,3 +94,19 @@ def poly_currents(
     gives the figure. No figure of `figures` holds poly."""
     del figures
     return [net.item for net in report.nets if net.over]
+
+
+def hot_carriers(
+    report: hot_carriers_report_pb2.HotCarriersReport, figures: Figures
+) -> list[str]:
+    """Each finding over its figure in `report`, "M3: V_DS", "M3:
+    bidirectional", as the hot carrier test holds them, against Ledare's
+    estimates where they give the figures. No figure of `figures` holds a
+    current."""
+    del figures
+    return [
+        finding.item
+        for device in report.devices
+        for finding in (device.drain, device.bidirectional)
+        if finding.over
+    ]

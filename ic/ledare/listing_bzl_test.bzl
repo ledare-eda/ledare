@@ -71,7 +71,7 @@ _well_formed_test = unittest.make(_well_formed_impl)
 def _checks_impl(ctx):
     """A check that blocks don't list fails, naming those that they do."""
     env = unittest.begin(ctx)
-    _one(env, _problems(known_violations = {"sky130A": {"mismatches": {"M1/M2: dummies": {"why": _WHY}}}}), "known_violations: t on sky130A: mismatches is no check", "those are antenna, contact_coverage, device_sizes, drc, drops, electromigration, high_voltage_wells, matched_cuts, matching, mos_capacitor_area, narrow_poly, poly_currents, postlayout, preferred_resistor_currents, redundant_cuts, resistor_currents, speed_critical_fanout, symmetry, tap_contacts, tap_distance, voltages, well_bias")
+    _one(env, _problems(known_violations = {"sky130A": {"mismatches": {"M1/M2: dummies": {"why": _WHY}}}}), "known_violations: t on sky130A: mismatches is no check", "those are antenna, contact_coverage, device_sizes, drc, drops, electromigration, high_voltage_wells, hot_carriers, matched_cuts, matching, mos_capacitor_area, narrow_poly, poly_currents, postlayout, preferred_resistor_currents, redundant_cuts, resistor_currents, speed_critical_fanout, symmetry, tap_contacts, tap_distance, voltages, well_bias")
     _one(env, _problems(unchecked = {"lvs": _WHY}), "unchecked: t's lvs is no check")
     _one(env, _problems(unchecked = {"sky130A": {"electromigration": _WHY}}), "unchecked: t's sky130A is no check")
 
@@ -272,6 +272,21 @@ def _high_voltage_wells_impl(ctx):
     return unittest.end(env)
 
 _high_voltage_wells_test = unittest.make(_high_voltage_wells_impl)
+
+def _hot_carriers_impl(ctx):
+    """The hot carrier check's items, a device and a finding with at_most; its opt-out."""
+    env = unittest.begin(ctx)
+    for item in ("M3: V_DS", "X1:M3: bidirectional", "X1/X3:M3: V_DS"):
+        asserts.equals(env, [], _problems(known_violations = {"gf180mcuD": {"hot_carriers": {item: {"at_most": 2.1, "why": _WHY}}}}))
+    for item in ("M3", "M3: V_GS", "M3: forward"):
+        _one(env, _problems(known_violations = {"gf180mcuD": {"hot_carriers": {item: {"at_most": 2.1, "why": _WHY}}}}), "isn't a device and a finding", "the findings are V_DS, bidirectional")
+    _one(env, _problems(known_violations = {"gf180mcuD": {"hot_carriers": {"XX1.M3: V_DS": {"at_most": 2.1, "why": _WHY}}}}), "names XX1.M3, which isn't a device as the check names it")
+    _one(env, _problems(known_violations = {"gf180mcuD": {"hot_carriers": {"M3: V_DS": {"why": _WHY}}}}), "has no at_most", "which hot_carriers holds")
+    asserts.equals(env, [], _problems(unchecked = {"hot_carriers": _WHY}))
+    _one(env, _problems(unchecked = {"hot_carriers": _WHY}, layout = False), "unchecked: t's hot_carriers can't be unchecked: t has no layout")
+    return unittest.end(env)
+
+_hot_carriers_test = unittest.make(_hot_carriers_impl)
 
 def _listed(check, item):
     """The problems of `item` of `check`, which holds no figure."""
@@ -745,6 +760,7 @@ def listing_bzl_test_suite(name):
         "figures": _figures_test,
         "groups": _groups_test,
         "high_voltage_wells": _high_voltage_wells_test,
+        "hot_carriers": _hot_carriers_test,
         "items": _items_test,
         "lines": _lines_test,
         "poly_currents": _poly_currents_test,

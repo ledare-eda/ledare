@@ -279,6 +279,32 @@ mos_capacitor_area {
             "give no defect density of its gate oxide"
   }
 }
+# 14.1.4.1 a: "Use minimum-channel FETs only when necessary. Hot carrier
+# effect is more pronounced for FETs with shorter channel lengths", and e:
+# "Longer than minimum channel length should be used in circuits where
+# NMOSFETs are used in bi-directional mode". It gives no V_DS at which a
+# FET is stressed, nor a current at which it conducts, which Ledare
+# estimates (gf180mcuD_estimates.txtpb, `estimated_hot_carriers` and
+# `estimated_hot_carriers_current`; ic/ledare/layout/signoff/
+# hot_carriers.py).
+hot_carriers {
+  source: "GF180MCU design manual, 14.1.4.1 a and e"
+  guideline: true
+  limits {
+    drain {
+      unchecked {
+        reason: "GF180MCU's design manual, 14.1.4.1 a, gives no V_DS at which a "
+                "least-length FET is stressed"
+      }
+    }
+    current {
+      unchecked {
+        reason: "GF180MCU's design manual, 14.1.4.1 a and e, gives no current at "
+                "which a FET conducts"
+      }
+    }
+  }
+}
 # 14.1.4.1 c, a guideline on hot carriers: "In the event of high fanout
 # (>10), speed-critical circuits should preferably be partitioned so that
 # each driver has smaller number of fanouts." Ledare's check holds each net

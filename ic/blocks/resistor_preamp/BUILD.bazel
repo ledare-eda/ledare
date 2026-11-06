@@ -1,6 +1,7 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ic/blocks:hot_carriers.bzl", "with_least_lengths")
 load("//ic/blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
 load("//ic/ledare:ledare.bzl", "ledare_block", "picture_explain")
 
@@ -46,6 +47,21 @@ py_proto_library(
     deps = [":resistor_preamp_proto"],
 )
 
+# The MOSFETs at their classes' least lengths that the hot carrier check
+# finds conducting at a V_DS above Ledare's rough figure, a guideline's, by
+# PDK, each item as the hot carrier test's failure prints it, with its
+# `at_most`, two of its tolerances above its ratio, rounded up to a
+# hundredth, of which ic/blocks/hot_carriers.bzl makes an entry each of
+# `guideline_declines`, Not OK: with the reason that the block's own
+# sources give for its least length, where they give one, or as the least
+# length as drawn, not yet weighed (proposals/pdk_rules.md, G21).
+_HOT_CARRIERS = {
+    "sky130A": {
+        "M1: V_DS": 1.36,
+        "M2: V_DS": 1.36,
+    },
+}
+
 ledare_block(
     name = "resistor_preamp",
     srcs = [
@@ -56,29 +72,32 @@ ledare_block(
     generator = "resistor_preamp:resistor_preamp",
     # The loads over the current that SKY130 prefers, a guideline, each at
     # 3.86 of it.
-    guideline_declines = {"sky130A": {
-        # The input pair's length against Ledare's rough estimate of matched
-        # sizes on sky130A, GF180MCU's MP.9 (ic/ledare/pdk/
-        # sky130A_estimates.txtpb).
-        "matching": {
-            "M1/M2: non-minimum size": {"why": "the input pair's L, 0.15 um, sky130A's least, against the 0.30 um, twice it, of Ledare's rough estimate, GF180MCU's MP.9, as SkyWater publishes no matched-pair size guideline; listed as estimates' step 3 measured it, which changes no design: a longer L for the pair is a follow-up, its cost to the bandwidth unmeasured (proposals/done/estimates.md, step 3)"},
-            # The loads' width, which the descriptor's one res_high_po class
-            # fixes (ic/ledare/docs/layout_coverage.md, "Unit resistors side
-            # by side").
-            "R1/R2: non-minimum size": {"why": "the strips are 0.35 um wide, the least of sky130A's res_high_po, against the 0.70 um of Ledare's rough estimate, GF180MCU's MP.9; SKY130 publishes res_high_po in five widths, 0.35, 0.69, 1.41, 2.85 and 5.73 um, of which the descriptor offers only the 0.35 um class"},
-        },
-        "preferred_resistor_currents": {
-            "R1": {
-                "at_most": 3.9,
-                "why": _PREFERRED,
+    guideline_declines = with_least_lengths(
+        {"sky130A": {
+            # The input pair's length against Ledare's rough estimate of matched
+            # sizes on sky130A, GF180MCU's MP.9 (ic/ledare/pdk/
+            # sky130A_estimates.txtpb).
+            "matching": {
+                "M1/M2: non-minimum size": {"why": "the input pair's L, 0.15 um, sky130A's least, against the 0.30 um, twice it, of Ledare's rough estimate, GF180MCU's MP.9, as SkyWater publishes no matched-pair size guideline; listed as estimates' step 3 measured it, which changes no design: a longer L for the pair is a follow-up, its cost to the bandwidth unmeasured (proposals/done/estimates.md, step 3)"},
+                # The loads' width, which the descriptor's one res_high_po class
+                # fixes (ic/ledare/docs/layout_coverage.md, "Unit resistors side
+                # by side").
+                "R1/R2: non-minimum size": {"why": "the strips are 0.35 um wide, the least of sky130A's res_high_po, against the 0.70 um of Ledare's rough estimate, GF180MCU's MP.9; SKY130 publishes res_high_po in five widths, 0.35, 0.69, 1.41, 2.85 and 5.73 um, of which the descriptor offers only the 0.35 um class"},
             },
-            "R2": {
-                "at_most": 3.9,
-                "why": _PREFERRED,
+            "preferred_resistor_currents": {
+                "R1": {
+                    "at_most": 3.9,
+                    "why": _PREFERRED,
+                },
+                "R2": {
+                    "at_most": 3.9,
+                    "why": _PREFERRED,
+                },
             },
-        },
-        "redundant_cuts": _REDUNDANT_CUT_DECLINES["sky130A"],
-    }},
+            "redundant_cuts": _REDUNDANT_CUT_DECLINES["sky130A"],
+        }},
+        _HOT_CARRIERS,
+    ),
     # The loads' rules that their row falls short of, as the matching test
     # measures their strips (decisions/verification.md, "A group of
     # resistors or of capacitors is measured by the same rules, ...").

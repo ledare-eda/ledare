@@ -110,57 +110,68 @@ width shows what each width buys.
 as there are two kinds of test. `signoff` is the checks of the variant's
 cell and circuit, as `:<block>_<pdk>_signoff` holds them: the tap
 distance, the well bias, the device sizes, the tap contacts, the contact
-coverage, the redundant cuts, the matched cuts, the MOS capacitors'
-gate area and the speed-critical fanout. `volts` is the checks that
-read the electromigration check's simulations beside it, as
+coverage, the redundant cuts, the matched cuts, the MOS capacitors' gate
+area and the speed-critical fanout. `volts` is the checks that read the
+electromigration check's simulations beside it, as
 `:<block>_<pdk>_voltages`, `_resistor_currents`,
-`_preferred_resistor_currents`, `_poly_currents`, `_narrow_poly` and
-`_high_voltage_wells` hold them, at every condition that `em` simulates:
-each device's terminals against the PDK's voltage figures, and each well
-on a net above the PDK's voltage under its marker, at every DC state and
-over every activity's period, each resistor's current per µm of its width
-at the DC states, against the PDK's figure and against the current that it
-prefers, a guideline (its peak over an activity's period is reported,
-unchecked, and not counted), and each run of poly's current per µm of its
-width at the DC states, against the PDK's figure, and its width where its
-DC drop is critical, against a guideline's. Each is `ok`, or how many
-shortfalls its checks find, as the block's `known_violations` keys them,
+`_preferred_resistor_currents`, `_poly_currents`, `_narrow_poly`,
+`_hot_carriers` and `_high_voltage_wells` hold them, at every condition
+that `em` simulates: each device's terminals against the PDK's voltage
+figures, and each well on a net above the PDK's voltage under its marker,
+at every DC state and over every activity's period, each resistor's
+current per µm of its width at the DC states, against the PDK's figure and
+against the current that it prefers, a guideline (its peak over an
+activity's period is reported, unchecked, and not counted), each run of
+poly's current per µm of its width at the DC states, against the PDK's
+figure, and its width where its DC drop is critical, against a
+guideline's, and each MOSFET at its class's least length, against hot
+carriers' figures, a guideline's, whose channels' currents over the
+activities the sweep simulates beside `em`'s, a transient more for each
+activity and condition. Each is `ok`, or how many shortfalls its checks
+find, as the block's `known_violations` and `guideline_declines` key them,
 with those that it lists (a sweep doesn't read them), as `em` counts its
 own: a hazard's item, `tap_distance: M3`; a node and the cause that put
 the voltages of devices on it over their figures, `y: overshoot`, as a
 block lists them, or an item that no node puts there, `core: supply`; a
-resistor; a net. `volts` holds the voltages to the block's own figure for
-a class's transients where its BUILD.bazel gives one
-(`transient_figures`), as its voltage test does, so that an item within it
-counts nothing, and to Ledare's estimates whatever the block declines or
-overrides of them. It is `-` if nothing was measured: no check ran, as the
-PDK answers each unchecked (which the sign-off table doesn't list), or,
-for `volts`, a spec that declares no DC state and no activity, which the
-sign-off table rates Unchecked; and `error` if a check couldn't measure,
-which `report.txtpb` explains (a use that states no lifetime, say). The
-inverter on gf180mcuD, at its parameters and at 1.5 times its widths, with
-`tests: "test_delay"` and `tests: "test_area"` (about 11 s at `--jobs=1`):
+resistor; a net; a device and a finding, `M3: V_DS`. `volts` holds the
+voltages to the block's own figure for a class's transients where its
+BUILD.bazel gives one (`transient_figures`), as its voltage test does, so
+that an item within it counts nothing, and to Ledare's estimates whatever
+the block declines or overrides of them. It is `-` if nothing was
+measured: no check ran, as the PDK answers each unchecked (which the
+sign-off table doesn't list), or, for `volts`, a spec that declares no DC
+state and no activity, which the sign-off table rates Unchecked; and
+`error` if a check couldn't measure, which `report.txtpb` explains (a use
+that states no lifetime, say). The inverter on gf180mcuD, at its
+parameters and at 1.5 times its widths, with `tests: "test_delay"` and
+`tests: "test_area"` (about 12 s at `--jobs=1`):
 
 ```
 variant  size µm  DRC  LVS  sym  match  em  signoff  volts  area                 delay            energy         energy_budget
-base     3.5x7.4  0    ok   -    -      ok  ok       ok     26.1µm^2 / 26.1µm^2  64.5ps / 70.1ps  169fJ / 184fJ  170fJ / 185fJ
-w1.5     3.5x9.2  0    ok   -    -      ok  ok       1      32.3µm^2 / 32.3µm^2  52ps / 56.2ps    196fJ / 213fJ  198fJ / 216fJ
+base     3.5x7.4  0    ok   -    -      ok  ok       2      26.1µm^2 / 26.1µm^2  64.5ps / 70.2ps  169fJ / 184fJ  170fJ / 185fJ
+w1.5     3.5x9.2  0    ok   -    -      ok  ok       3      32.3µm^2 / 32.3µm^2  52ps / 56.3ps    196fJ / 213fJ  198fJ / 216fJ
 ```
 
-Its activity kicks its input `a` and its output `y` past a rail, which
-put 8 of its devices' quantities over 3.63 V, each within the inverter's
-own figure for its core devices' transients: so the base counts nothing,
-as its voltage test lists nothing on gf180mcuD. At 1.5 times its widths,
+Its activity kicks its input `a` and its output `y` past a rail, which put
+8 of its devices' quantities over 3.63 V, each within the inverter's own
+figure for its core devices' transients: so the voltages count nothing at
+the base, as its voltage test lists nothing on gf180mcuD. The base's 2 are
+the hot carrier check's, `MN: V_DS` and `MP: V_DS`: each device, at its
+class's least length, conducts above half of its class's most |V_DS|,
+Ledare's rough estimate, as the block lists them. At 1.5 times its widths,
 `y` forward-biases the PMOS's drain junction past Ledare's rough estimate
 of 0.1 V too, which no such figure holds, `y: PMOS forward bias`; on
 sky130A the base counts that 1 as well. With a layout, `volts` simulates
-nothing more than `em`: the variant simulates its DC states and
-activities once, which `em` and each of `volts`' checks read, as their
-actions read the pool; those checks took 0.1 to 0.2 s a variant of the
-inverter, of about 6 s on gf180mcuD and 12.5 s on sky130A, and `signoff`
-a few milliseconds. `report.txtpb` has each check's report: the sign-off
-checks' findings, each device's quantities at their worst with the nodes
-that put them there, each resistor's current and each well's net.
+nothing more than `em` but the hot carrier check's channels: the variant
+simulates its DC states and activities once, which `em` and each of
+`volts`' checks read, as their actions read the pool, and the hot carrier
+check simulates each activity again, saving each device's channel current;
+the other checks took 0.1 to 0.2 s a variant of the inverter, of about 6 s
+on gf180mcuD and 12.5 s on sky130A, before the hot carrier check, and
+`signoff` a few milliseconds. `report.txtpb` has each check's report: the
+sign-off checks' findings, each device's quantities at their worst with
+the nodes that put them there, each resistor's current and each well's
+net.
 
 A spec that measures its offset under gradients across the die
 (`Gradients`, as the StrongARM's and the other specs of the blocks

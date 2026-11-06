@@ -738,6 +738,8 @@ py_library(
         "//ic/ledare/layout/electromigration:report",
         "//ic/ledare/layout/signoff:high_voltage_wells_reading",
         "//ic/ledare/layout/signoff:high_voltage_wells_report_py_pb2",
+        "//ic/ledare/layout/signoff:hot_carriers_reading",
+        "//ic/ledare/layout/signoff:hot_carriers_report_py_pb2",
         "//ic/ledare/layout/signoff:poly_currents_reading",
         "//ic/ledare/layout/signoff:poly_currents_report_py_pb2",
         "//ic/ledare/layout/signoff:pool_reading",

@@ -1406,6 +1406,7 @@ _ESTIMATED_COLUMNS = (
     ("matching", "match"),
     ("signoff", "signoff"),
     ("voltages", "volts"),
+    ("hot_carriers", "volts"),
 )
 
 

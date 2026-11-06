@@ -178,6 +178,14 @@ steps {
   work: "As [Decisions](#decisions), 8 decided: rough figures of Ledare's for 14.1.4.1's guidelines on hot carriers, held by the voltage check from its pool: a device at the least channel length that the activities give both a drain current and a \\|V_DS\\| above a fraction of its class's maximum (a); the same of the devices that a block states (b); and an NMOS at the least length whose drain current reverses (e)"
   owner: "ic/ledare"
   check_built: false
+  built_parts {
+    work: "(a): a device at the least length that conducts above half of its class's most \\|V_DS\\|, `hot_carriers`, at Ledare's rough estimates"
+    mr: "!419"
+  }
+  built_parts {
+    work: "(e): an NMOS at the least length that conducts above half of its class's most \\|V_DS\\| each way, from its drain to its source and back, in the same check"
+    mr: "!419"
+  }
 }
 steps {
   id: "G22"

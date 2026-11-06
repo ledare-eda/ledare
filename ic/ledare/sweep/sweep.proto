@@ -9,6 +9,7 @@ syntax = "proto3";
 package ledare;
 
 import "ic/ledare/layout/signoff/high_voltage_wells_report.proto";
+import "ic/ledare/layout/signoff/hot_carriers_report.proto";
 import "ic/ledare/layout/signoff/poly_currents_report.proto";
 import "ic/ledare/layout/signoff/report.proto";
 import "ic/ledare/layout/signoff/resistor_currents_report.proto";
@@ -151,6 +152,9 @@ message VariantReport {
   // check's.
   PolyCurrentsReport poly_currents = 20;
   PolyCurrentsReport narrow_poly = 21;
+  // A MOSFET at its least length that conducts at a high V_DS, or an NMOS
+  // at it whose current reverses, a guideline.
+  HotCarriersReport hot_carriers = 22;
 
   // The cells that no target declares that the variant places, in its
   // schematic and in the benches of its spec's tests, all of them, which

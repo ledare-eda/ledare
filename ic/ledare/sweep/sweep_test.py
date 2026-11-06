@@ -33,6 +33,7 @@ from ic.ledare.layout.signoff import (
     fixtures,
     high_voltage_wells_main,
     high_voltage_wells_report_pb2,
+    hot_carriers_report_pb2,
     poly_currents_main,
     report_pb2,
     resistor_currents_main,
@@ -1575,6 +1576,16 @@ class TableTest(unittest.TestCase):
             firmness=firmness,
             basis=basis,
         )
+        # The hot carrier check's, which `volts` counts too.
+        high_v_ds = estimated_figure_pb2.EstimatedFigure(
+            estimate="estimated_hot_carriers",
+            phrase="hot carriers' high V_DS",
+            source="half of the class's most |V_DS|",
+            missing="GF180MCU's 14.1.4.1 a gives no V_DS",
+            held=3,
+            firmness=firmness,
+            basis="a rule of thumb",
+        )
         idle = estimated_figure_pb2.EstimatedFigure(
             estimate="estimated_matched_sizes",
             phrase="matched sizes",
@@ -1589,6 +1600,9 @@ class TableTest(unittest.TestCase):
                     estimated=[gate_body, gate_body]
                 ),
                 matching=verification_pb2.MatchingReport(estimated=[idle]),
+                hot_carriers=hot_carriers_report_pb2.HotCarriersReport(
+                    estimated=[high_v_ds]
+                ),
             )
             for name in ("a", "b")
         ]
@@ -1599,7 +1613,16 @@ class TableTest(unittest.TestCase):
             "LU.10), as SkyWater's latch-up rules are under NDA.",
             table,
         )
-        self.assertEqual(table.count("The `volts` column counts"), 1)
+        self.assertEqual(table.count("The `volts` column counts"), 2)
+        self.assertEqual(
+            table.count(
+                "The `volts` column counts shortfalls against Ledare's rough "
+                "estimate of the hot carriers' high V_DS (a rule of thumb: half "
+                "of the class's most |V_DS|), as GF180MCU's 14.1.4.1 a gives no "
+                "V_DS."
+            ),
+            1,
+        )
         self.assertNotIn("matched sizes", table)
 
     def test_signoff_column(self) -> None:

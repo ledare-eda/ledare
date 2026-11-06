@@ -9,7 +9,7 @@ load("//ic/ledare/layout:layout.bzl", "LedareDrcInfo", "LedareExtractionInfo", "
 load("//ic/ledare/lint:pdk_names.bzl", "BLOCK_CODE")
 load("//ic/ledare/pdk:pdks.bzl", "PDKS", "REPOSITORIES")
 load("//ic/ledare/spec:report.bzl", "spec_report")
-load("//ic/ledare/spec:simulation.bzl", "SimulationsInfo", "electromigration_simulations", "spec_simulations", "symmetry_simulations", _simulation_schedule = "simulation_schedule")
+load("//ic/ledare/spec:simulation.bzl", "SimulationsInfo", "channel_simulations", "electromigration_simulations", "spec_simulations", "symmetry_simulations", _simulation_schedule = "simulation_schedule")
 load("//ic/ledare/tables:tables.bzl", "ledare_table")
 load(":block_info.bzl", "LedareBlockInfo", "check_layout", "check_process")
 load(":dependency_test.bzl", "no_dependency_test")
@@ -1480,6 +1480,21 @@ def ledare_block(
       of the estimates. It reads
       the PolyCurrentsReport of `name_<pdk>_narrow_poly_report`, which its
       own program writes (`name_<pdk>_narrow_poly_tool`).
+    * `name_<pdk>_hot_carriers`: a test of each MOSFET at its class's least
+      length, a guideline (`Signoff.hot_carriers`, GF180MCU's 14.1.4.1 a
+      and e, at Ledare's estimates of a fraction of the class's most V_DS
+      and of a current through a channel): one that the DC states or the
+      activities give a current through its channel at a |V_DS| above the
+      fraction, and an NMOS that conducts so each way, from the
+      electromigration check's pool at the DC states and, over the
+      activities, from a pool of its own,
+      `name_<pdk>_hot_carriers_simulations`, of each channel's static drain
+      current; but for the shortfalls that
+      `known_violations` lists for `hot_carriers`, with what the block
+      takes of the estimates, or, where its target's `unchecked` names it,
+      that it is unchecked (see ic/ledare/layout/signoff/hot_carriers.py).
+      It reads the HotCarriersReport of `name_<pdk>_hot_carriers_report`,
+      which its own program writes (`name_<pdk>_hot_carriers_tool`).
     * `name_<pdk>_postlayout`: the spec test, with the extracted netlist as the
       block under test. If the layout doesn't pass LVS, it fails to build,
       without simulating: its planning and reports fail, naming the LVS
@@ -2819,6 +2834,10 @@ def _matching_check(name, block, pdk, deps, drawn):
 #   measure from has no children (`Given` in
 #   ic/ledare/layout/signoff/pool.py), nor their command line;
 # - `memory`: what its action reserves, in MB (`single_cpu_action`);
+# - `channels`, the hot carrier check's alone: that it plans a pool of its
+#   own beside the electromigration check's, which it reads too, each
+#   MOSFET's channel current over the activities' periods
+#   (`<block>_<pdk>_<check>_simulations`, `channel_simulations`);
 # - its action's mnemonic and progress message;
 # - `shortfalls`: the library and the function of it that give the
 #   shortfalls in its report as the target's `known_violations` keys them,
@@ -2854,6 +2873,21 @@ _POOL_CHECKS = {
         mnemonic = "LedareHighVoltageWellsReport",
         progress_message = "Measuring the voltages of the wells of %{label}",
         shortfalls = ("//ic/ledare/layout/signoff:shortfalls", "high_voltage_wells"),
+    ),
+    # Each MOSFET at its class's least length that conducts at a high V_DS,
+    # and each NMOS at it whose current reverses, a guideline that reads
+    # each terminal's current and voltage.
+    "hot_carriers": struct(
+        program = "//ic/ledare/layout/signoff:hot_carriers_main",
+        plans = False,
+        signoff = True,
+        cells = False,
+        children = False,
+        memory = 512,
+        channels = True,
+        mnemonic = "LedareHotCarriersReport",
+        progress_message = "Holding the least-length MOSFETs of %{label} to hot carriers' figures",
+        shortfalls = ("//ic/ledare/layout/signoff:shortfalls", "hot_carriers"),
     ),
     # A run of poly narrower than a width whose DC drop is critical, a
     # guideline beside `poly_currents`' figure, which the same code holds.
@@ -2944,6 +2978,15 @@ def _pool_report_impl(ctx):
     # parent's children say whose cells hold the wires that fall short.
     children = _child_arguments(info.children, pdk, _path) if traits.children else struct(args = [], files = [])
     report = ctx.actions.declare_file(ctx.label.name + ".binpb")
+
+    # The check's own pool, where it plans one (`channels`).
+    own = ctx.attr.channels[SimulationsInfo] if ctx.attr.channels else None
+    channels = ([
+        "--channel-manifest=" + own.manifest.path,
+    ] + [
+        "--channel-results=" + result.path
+        for result in own.results
+    ]) if own else []
     single_cpu_action(
         ctx,
         runner = ctx.attr.runner[DefaultInfo].files_to_run,
@@ -2965,8 +3008,8 @@ def _pool_report_impl(ctx):
         ] + [
             "--simulation-mismatch-results=" + result.path
             for result in simulations.mismatch_results
-        ] + ["--report=" + report.path],
-        inputs = cells + files + children.files + [simulations.manifest] + simulations.results + simulations.mismatch_results,
+        ] + channels + ["--report=" + report.path],
+        inputs = cells + files + children.files + [simulations.manifest] + simulations.results + simulations.mismatch_results + ([own.manifest] + own.results if own else []),
         outputs = [report],
         mnemonic = traits.mnemonic,
         progress_message = traits.progress_message,
@@ -2987,6 +3030,9 @@ _pool_report = rule(
     implementation = _pool_report_impl,
     attrs = {
         "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
+        # The check's own pool, `name_<pdk>_<check>_simulations`, where its
+        # traits say that it plans one (`channels`).
+        "channels": attr.label(providers = [SimulationsInfo]),
         # The check's key, one of `_POOL_CHECKS`.
         "check": attr.string(mandatory = True, values = _POOL_CHECKS.keys()),
         # The block's `name_<pdk>_layout`.
@@ -3050,7 +3096,7 @@ _pool_arguments = rule(
     },
 )
 
-def _pool_check(name, check, block, layout, runner, pool):
+def _pool_check(name, check, block, layout, runner, pool, channels = None):
     """A check of `_POOL_CHECKS`: its report, its test's arguments and its test.
 
     Args:
@@ -3061,12 +3107,14 @@ def _pool_check(name, check, block, layout, runner, pool):
       layout: The block's `name_<pdk>_layout`.
       runner: The check's program.
       pool: The block's `name_<pdk>_electromigration_simulations`.
+      channels: The check's own pool, or None for a check that plans none.
     """
     private = ["//visibility:private"]
     _pool_report(
         name = name + "_report",
         testonly = True,
         block = block,
+        channels = channels,
         check = check,
         layout = layout,
         runner = runner,
@@ -3317,8 +3365,9 @@ def _layout_checks(name, block, schematic, pdk):
     # of its width (resistor_currents.py), against the PDK's figure and the
     # current that it prefers, each run of poly's current per um of its
     # width and its width where its DC drop is critical (poly_currents.py),
-    # and every well on a net above a voltage under its marker
-    # (high_voltage_wells.py). Of the block's
+    # every well on a net above a voltage under its marker
+    # (high_voltage_wells.py), and each MOSFET at its least length against
+    # hot carriers' figures (hot_carriers.py). Of the block's
     # programs, those that read the PDK's answers in its sign-off file alone
     # load it (decisions/pdks_and_tools.md, "A sign-off answer is in a file
     # that only its readers load, ...").
@@ -3360,7 +3409,22 @@ def _layout_checks(name, block, schematic, pdk):
                 tags = ["manual"],
                 visibility = private,
             )
-        _pool_check(target, check, block, layout, ":" + tool, ":" + pool)
+        own = None
+        if getattr(traits, "channels", False):
+            own = target + "_simulations"
+            channel_simulations(
+                name = own,
+                testonly = True,
+                block = block,
+                layout = layout,
+                runner = ":" + tool,
+                models = "//ic/ledare/pdk:" + pdk + "_models",
+                mismatch_models = "//ic/ledare/pdk:" + pdk + "_mismatch_models",
+                tags = ["manual"],
+                visibility = private,
+            )
+            own = ":" + own
+        _pool_check(target, check, block, layout, ":" + tool, ":" + pool, own)
 
 def _drawn_golden_arguments(ctx, info):
     """The arguments of a block's own golden test, which reads its layouts.
@@ -4135,6 +4199,7 @@ _TABLE_CHECKS = [
     "high_voltage_wells",
     "poly_currents",
     "narrow_poly",
+    "hot_carriers",
 ]
 
 # All generated check families. Aggregate suites use the same names as the

@@ -44,6 +44,12 @@ contain, so that a new hazard reruns none of these tests.
         [--declined-estimate=<estimate>|<why> ...]
         [--estimate-override=<pdk>|<estimate>|<why> ...]
         [--estimate-figure=<pdk>|<estimate>|<figure>|<value> ...]
+    reading hot_carriers --report=<rlocation> --block=<label>
+        [--unchecked=hot_carriers|<why>]
+        [--known=hot_carriers|<device>: <finding>|<at_most>|<why> ...]
+        [--declined-estimate=<estimate>|<why> ...]
+        [--estimate-override=<pdk>|<estimate>|<why> ...]
+        [--estimate-figure=<pdk>|<estimate>|<figure>|<value> ...]
 
 `lvs` reads the report of LVS (ic/ledare/layout/lvs.py). Each other test
 judges its report by what the target lists, `known_violations` and
@@ -74,6 +80,10 @@ its guideline's, the current that the PDK prefers, alike, and
 lists for it, a net, "vdd", and `narrow_poly` its guideline's, a run of
 poly narrower than a width whose DC drop is critical, alike, each by what
 the target takes of Ledare's estimates of the check's figures.
+`hot_carriers` judges the hot carrier check's report
+(ic/ledare/layout/signoff/hot_carriers_reading.py) by what the target
+lists for it, a device and a finding, "M3: V_DS", and by what it takes of
+Ledare's estimates of the check's figures.
 Each prints what its report says, and writes it as textproto to Bazel's
 undeclared outputs, with netgen's LVS report, and fails if the layout
 doesn't pass.
@@ -108,6 +118,8 @@ from ic.ledare.layout.report_files import (
 from ic.ledare.layout.signoff import (
     high_voltage_wells_reading,
     high_voltage_wells_report_pb2,
+    hot_carriers_reading,
+    hot_carriers_report_pb2,
     poly_currents_reading,
     poly_currents_report_pb2,
     pool_reading,
@@ -759,6 +771,32 @@ def check_poly_currents(args: argparse.Namespace, outputs: Path) -> bool:
     return not problems
 
 
+def check_hot_carriers(args: argparse.Namespace, outputs: Path) -> bool:
+    """The hot carrier test: the report that its action wrote, by the
+    target's opt-out, what it takes of Ledare's estimates of the check's
+    figures, and the shortfalls that it lists."""
+    check = hot_carriers_reading.CHECK
+    report = read_report(hot_carriers_report_pb2.HotCarriersReport, args.report)
+    known = pool_reading.known(args.known, check)
+    problems = hot_carriers_reading.judge(
+        report,
+        args.block,
+        pool_reading.opted_out(args.unchecked, check),
+        known,
+        _taken(args, report.pdk),
+    )
+    write_report(report, outputs / f"{check}_report.txtpb")
+    print(hot_carriers_reading.summary(report))
+    if problems:
+        print(f"\nThe {hot_carriers_reading.NAME} check fails:")
+        for problem in problems:
+            print(f"  {problem}")
+        listed = hot_carriers_reading.to_list(report, known)
+        if listed:
+            print(f"\n{listed}")
+    return not problems
+
+
 def main(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser(
         description="Judges a check of a block's layout by its report."
@@ -774,6 +812,7 @@ def main(argv: Sequence[str]) -> int:
     high_voltage_wells = commands.add_parser("high_voltage_wells")
     poly_currents = commands.add_parser("poly_currents")
     narrow_poly = commands.add_parser("narrow_poly")
+    hot_carriers = commands.add_parser("hot_carriers")
     for command in (
         lvs,
         symmetry,
@@ -785,6 +824,7 @@ def main(argv: Sequence[str]) -> int:
         high_voltage_wells,
         poly_currents,
         narrow_poly,
+        hot_carriers,
     ):
         command.add_argument("--report", required=True)
     lvs.add_argument("--netgen_report", required=True)
@@ -802,7 +842,14 @@ def main(argv: Sequence[str]) -> int:
         "--known", action="append", default=[], help="matching|<group>: <rule>||<why>"
     )
     # What the target takes of Ledare's estimates of the check's figures.
-    for taking in (matching, voltages, electromigration_, poly_currents, narrow_poly):
+    for taking in (
+        matching,
+        voltages,
+        electromigration_,
+        poly_currents,
+        narrow_poly,
+        hot_carriers,
+    ):
         taking.add_argument(
             "--declined-estimate", action="append", default=[], help="<estimate>|<why>"
         )
@@ -863,6 +910,7 @@ def main(argv: Sequence[str]) -> int:
         (high_voltage_wells, "high_voltage_wells", "<net>|"),
         (poly_currents, "poly_currents", "<net>|<at_most>"),
         (narrow_poly, "narrow_poly", "<net>|<at_most>"),
+        (hot_carriers, "hot_carriers", "<device>: <finding>|<at_most>"),
     ):
         command.add_argument("--block", required=True)
         command.add_argument(
@@ -884,6 +932,7 @@ def main(argv: Sequence[str]) -> int:
         "high_voltage_wells": check_high_voltage_wells,
         "poly_currents": check_poly_currents,
         "narrow_poly": check_poly_currents,
+        "hot_carriers": check_hot_carriers,
     }
     return 0 if check[args.command](args, undeclared_outputs()) else 1
 

@@ -500,11 +500,11 @@ same shape, with the same field numbers (`limits` 1, `deck` 2,
 `unchecked` 3, `guideline` 4, `source` 5, which `DescriptorTest`
 checks), its figures as `limits`, or, for a rule that states no figure, a
 message that names the rule: so the field's type changes and its wire and
-text formats don't. Twelve have their own, `TapDistance`, `WellBias`,
+text formats don't. Fourteen have their own, `TapDistance`, `WellBias`,
 `Voltages`, `ResistorCurrents`, `HighVoltageWells`, `Electromigration`,
 `TapContacts`, `ContactCoverage`, `RedundantCuts`, `MatchedCuts`,
-`DeviceSizes` and `MosCapacitorArea`, the last two hazards added with
-their checks.
+`DeviceSizes`, `MosCapacitorArea`, `HotCarriers` and
+`SpeedCriticalFanout`, the last four hazards added with their checks.
 *Rejected:* a message per hazard now (15
 near-identical messages); a message of figures for every hazard now (each
 check's figures decided before the check that reads them).
@@ -915,6 +915,28 @@ source of its answer is GF180MCU's 5.3 item 5 on both, as sky130A's tap
 contacts' is LU.7. It is in the PDK's sign-off file. *Rejected:* the
 answer "not possible", for want of the PDK's figure
 (proposals/pdk_rules.md, "Where a PDK gives no figure").
+
+**A PDK's hot carriers' figures are a fraction of each class's most
+|V_DS| and a current through a channel for each square of it, a
+guideline's; both PDKs answer them unchecked, as neither gives one, and
+Ledare estimates both on both.** `HotCarriers.limits`
+(`HotCarrierFigures`: `drain.fraction` and `current.na_per_square`), each
+figure or a reason. gf180mcuD answers each figure unchecked, `guideline`
+set, its source 14.1.4.1 a and e, which ask for longer channels than the
+least, unless necessary and of an NMOS used in both directions, with no
+V_DS at which a least-length FET is stressed and no current at which it
+conducts. sky130A answers the hazard unchecked: SkyWater gives no such
+guideline. Ledare's rough estimates fill both, half of the class's most
+|V_DS| (`estimated_hot_carriers`, which on sky130A gives the whole answer,
+GF180MCU's source and its mark of a guideline, as its narrow poly's does)
+and 100 nA a square (`estimated_hot_carriers_current`): verification.md,
+"A MOSFET at its class's least channel length that ...". The most |V_DS|
+of each class is the descriptor's voltage figure, which the check reads
+beside them. It is in the PDK's sign-off file, as only that check reads
+it. *Rejected:* the answer "not possible", for want of the PDK's figure
+(proposals/pdk_rules.md, "Where a PDK gives no figure"); a least length
+of its own, as a multiple of the class's (14.1.4.1 a asks for longer
+than the least, not for a length).
 
 **A PDK's speed-critical fanout figure is the most devices whose gates
 a net that a block states speed-critical may drive, a guideline;

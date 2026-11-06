@@ -1162,7 +1162,7 @@ estimate holds, beside what to list
 "A block may hold its devices' transients to a figure of its own,
 ...").
 
-Five more tests read the same simulations, each a report of its own. The
+Six more tests read the same simulations, each a report of its own. The
 resistor current test holds each resistor's current per µm of its width,
 each strip's width times their number, at the DC states to the PDK's
 figure (`resistor_currents` in its sign-off file,
@@ -1192,10 +1192,18 @@ GF180MCU and 0.30 µm on SKY130, a guideline (`narrow_poly`): GF180MCU's
 on SKY130, which states none, the same rule by Ledare's rough estimate.
 A block declines or overrides each estimate as it does another. A net
 whose poly falls short of either is listed by name, `vdd`, with
-`at_most`. A target that opts out of the voltage test opts out of the
-five, `"resistor_currents"`, `"preferred_resistor_currents"`,
-`"high_voltage_wells"`, `"poly_currents"` and `"narrow_poly"` in
-`unchecked`.
+`at_most`. The hot carrier test holds each MOSFET at its class's least
+length, a guideline (`hot_carriers`, GF180MCU's 14.1.4.1 a and e, at
+Ledare's rough estimates on both PDKs): one that conducts, 100 nA a
+square of its channel or more, at a |V_DS| above half of its class's
+most, `M3: V_DS`, and an NMOS that conducts so each way, from its drain
+to its source and back, `M3: bidirectional`. A longer channel meets it.
+Where the least length is necessary, the block lists the device in
+`guideline_declines`, with `at_most` and why, or declines or overrides
+an estimate with that reason. A target that opts out of the voltage test
+opts out of the six, `"resistor_currents"`,
+`"preferred_resistor_currents"`, `"high_voltage_wells"`,
+`"poly_currents"`, `"narrow_poly"` and `"hot_carriers"` in `unchecked`.
 
 `known_violations` and `unchecked` are the form in which a block lists,
 for any check that takes them, what the check finds that it accepts and
@@ -1259,7 +1267,8 @@ cause, `fn: overshoot`, `X1:mid: PMOS forward bias`, or, where no node
 does, a device and a quantity, `M3: V_GS`, or a class and its supply,
 `core: supply`, `resistor_currents` and `preferred_resistor_currents`, a
 resistor, `R1`, `poly_currents` and `narrow_poly`, a net whose poly
-falls short, `vdd`, `matched_cuts`, a matched device and a cut's layer
+falls short, `vdd`, `hot_carriers`, a device and a finding, `M3: V_DS`,
+`M3: bidirectional`, `matched_cuts`, a matched device and a cut's layer
 whose metal falls short of the PDK's figure on some side, `M1: contact`,
 `mos_capacitor_area`, its one item, `MOS capacitors`, the block's
 MOSFETs wired as capacitors, whose gate area together exceeds the
@@ -1269,7 +1278,7 @@ drives the gates of more devices than the figure, the last three of
 which the sign-off test reads, which hold a figure; of which
 `electromigration`, `voltages`, `resistor_currents`,
 `preferred_resistor_currents`, `poly_currents`, `narrow_poly`,
-`high_voltage_wells` and `drops` can be unchecked.
+`hot_carriers`, `high_voltage_wells` and `drops` can be unchecked.
 The BUILD file fails to load, saying why, on a check that isn't there, a
 process or a check that lists nothing, an item not in its form, an entry
 without why, `at_most` where the check holds no figure or its absence

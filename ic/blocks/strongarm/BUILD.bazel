@@ -2,6 +2,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ic/blocks:hot_carriers.bzl", "with_least_lengths")
 load("//ic/blocks:voltages.bzl", "excursions")
 load("//ic/blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
 load("//ic/ledare:ledare.bzl", "ledare_block", "ledare_variant", "picture_explain", "simulation_schedule")
@@ -488,6 +489,41 @@ _ORIGINAL_GUIDELINES_STRONGARM = {
     "sky130A": {"matching": _GUIDELINE_MATCHING["sky130A"]},
 }
 
+# The MOSFETs at their classes' least lengths that the hot carrier check
+# finds conducting at a V_DS above Ledare's rough figure, a guideline's, by
+# PDK, each item as the hot carrier test's failure prints it, with its
+# `at_most`, two of its tolerances above its ratio, rounded up to a
+# hundredth, of which ic/blocks/hot_carriers.bzl makes an entry each of
+# `guideline_declines`, Not OK: with the reason that the block's own
+# sources give for its least length, where they give one, or as the least
+# length as drawn, not yet weighed (proposals/pdk_rules.md, G21).
+# The same of strongarm_four_tracks, whose devices and activities are
+# the block's.
+_HOT_CARRIERS = {
+    "gf180mcuD": {
+        "M0: V_DS": 1.49,
+        "M10: V_DS": 2.02,
+        "M3: V_DS": 1.97,
+        "M4: V_DS": 1.97,
+        "M5: V_DS": 1.71,
+        "M6: V_DS": 1.71,
+        "M7: V_DS": 2.01,
+        "M8: V_DS": 2.01,
+        "M9: V_DS": 2.02,
+    },
+    "sky130A": {
+        "M0: V_DS": 1.36,
+        "M10: V_DS": 2.04,
+        "M3: V_DS": 1.42,
+        "M4: V_DS": 1.42,
+        "M5: V_DS": 1.99,
+        "M6: V_DS": 1.99,
+        "M7: V_DS": 2.03,
+        "M8: V_DS": 2.03,
+        "M9: V_DS": 2.04,
+    },
+}
+
 ledare_block(
     name = "strongarm",
     srcs = [
@@ -496,14 +532,17 @@ ledare_block(
         "strongarm_spec.py",
     ],
     generator = "strongarm:strongarm",
-    guideline_declines = {
-        pdk: _ORIGINAL_GUIDELINES_STRONGARM.get(pdk, {}) | _SINGLE_CUT_DECLINES["strongarm"].get(pdk, {})
-        for pdk in [
-            "gf180mcuD",
-            "sky130A",
-        ]
-        if pdk in _ORIGINAL_GUIDELINES_STRONGARM or pdk in _SINGLE_CUT_DECLINES["strongarm"]
-    },
+    guideline_declines = with_least_lengths(
+        {
+            pdk: _ORIGINAL_GUIDELINES_STRONGARM.get(pdk, {}) | _SINGLE_CUT_DECLINES["strongarm"].get(pdk, {})
+            for pdk in [
+                "gf180mcuD",
+                "sky130A",
+            ]
+            if pdk in _ORIGINAL_GUIDELINES_STRONGARM or pdk in _SINGLE_CUT_DECLINES["strongarm"]
+        },
+        _HOT_CARRIERS,
+    ),
     known_violations = {
         pdk: {
             "matching": _RULE_MATCHING[pdk],
@@ -608,14 +647,17 @@ _ORIGINAL_GUIDELINES_STRONGARM_FOUR_TRACKS = {
 ledare_variant(
     name = "strongarm_four_tracks",
     block = ":strongarm",
-    guideline_declines = {
-        pdk: _ORIGINAL_GUIDELINES_STRONGARM_FOUR_TRACKS.get(pdk, {}) | _SINGLE_CUT_DECLINES["strongarm_four_tracks"].get(pdk, {})
-        for pdk in [
-            "gf180mcuD",
-            "sky130A",
-        ]
-        if pdk in _ORIGINAL_GUIDELINES_STRONGARM_FOUR_TRACKS or pdk in _SINGLE_CUT_DECLINES["strongarm_four_tracks"]
-    },
+    guideline_declines = with_least_lengths(
+        {
+            pdk: _ORIGINAL_GUIDELINES_STRONGARM_FOUR_TRACKS.get(pdk, {}) | _SINGLE_CUT_DECLINES["strongarm_four_tracks"].get(pdk, {})
+            for pdk in [
+                "gf180mcuD",
+                "sky130A",
+            ]
+            if pdk in _ORIGINAL_GUIDELINES_STRONGARM_FOUR_TRACKS or pdk in _SINGLE_CUT_DECLINES["strongarm_four_tracks"]
+        },
+        _HOT_CARRIERS,
+    ),
     known_violations = {
         pdk: {
             "matching": _RULE_MATCHING[pdk],

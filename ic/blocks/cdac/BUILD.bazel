@@ -187,6 +187,7 @@ ledare_block(
     unchecked = {
         "electromigration": "capacitors only; the DAC comparator, its only parent, has no spec yet, so its switching current is unchecked",
         "high_voltage_wells": "capacitors only, with no wells and no DC state of its own",
+        "hot_carriers": "capacitors only, with no DC state and no activity of its own, at which its MOSFETs' currents and voltages would be read",
         "narrow_poly": "capacitors only, with no DC state of its own, at which its poly's currents would be read",
         "poly_currents": "capacitors only, with no DC state of its own, at which its poly's currents would be read",
         "preferred_resistor_currents": "capacitors only, with no resistors and no DC state of its own",

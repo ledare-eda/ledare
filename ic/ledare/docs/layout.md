@@ -1069,8 +1069,14 @@ against the current that the PDK prefers. The poly current check,
 run of poly's current per µm of its width at the DC states, poly meshed
 in each net's network as the electromigration check meshes metal; and its
 guideline's, `:<block>_<pdk>_narrow_poly_report`, each run of poly whose
-DC drop is critical against a width below which it is narrow. The
-high-voltage wells' check,
+DC drop is critical against a width below which it is narrow. The hot
+carrier check, `:<block>_<pdk>_hot_carriers_report`
+(`ic/ledare/layout/signoff/hot_carriers.py`), reads the circuit alone:
+each MOSFET at its class's least length, its channel's current and its
+terminals' voltages at the DC states and over the activities' periods,
+the last from a pool of its own, which saves each device's static drain
+current, a guideline (GF180MCU's 14.1.4.1 a and e, at Ledare's rough
+estimates). The high-voltage wells' check,
 `:<block>_<pdk>_high_voltage_wells_report`
 (`ic/ledare/layout/signoff/high_voltage_wells.py`), reads the cells too:
 each well's net, from the taps in it, its voltage at the DC states and
