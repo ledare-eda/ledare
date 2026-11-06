@@ -397,6 +397,11 @@ message Verification {
   string magicrc = 1;
   string netgen_setup = 2;
   reserved 3, 4, 5;
+  // The magicrc of the parasitic extraction, where it reads a patched copy
+  // of the PDK's Magic tech file, which no other tool reads
+  // (decisions/verification.md, "The parasitic extraction reads a copy of a
+  // PDK's Magic tech file, ..."); empty for `magicrc`.
+  string extraction_magicrc = 6;
 }
 
 // How Ledare draws layouts on the PDK: its layers, by Ledare's names, and the

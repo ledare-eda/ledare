@@ -1,0 +1,50 @@
+Brings the copy of SKY130's Magic tech file that the parasitic extraction
+reads, and no other tool, toward SkyWater's rcx rules and the PDK's models
+(the DRC package's upstream findings sky-magic-contact-resistances and
+sky-magic-diffusion-resistance). In the nominal extraction style:
+diffusion has 1 mohm a square, its resistance the models' through each
+transistor's nrs and nrd (SR.diff.1, SR.diff.2); and contacts have the
+models' resistances (CT.licon.1, CT.licon.3). DRC and LVS read the pinned
+file.
+
+diff --git a/sky130A/libs.tech/magic_extraction/sky130A.tech b/sky130A/libs.tech/magic_extraction/sky130A.tech
+--- a/sky130A/libs.tech/magic_extraction/sky130A.tech
++++ b/sky130A/libs.tech/magic_extraction/sky130A.tech
+@@ -5098,10 +5098,14 @@
+  resist (dnwell)/dwell          2200000
+  resist (nwell)/well             950000
+  resist (rpw)/well              3050000 0.5
+- resist (*ndiff,nsd)/active 	 120000
+- resist (*pdiff,*psd)/active	 197000
+- resist (*mvndiff,mvnsd)/active  114000
+- resist (*mvpdiff,*mvpsd)/active 191000
++ # rcx SR.diff.1: no parasitic resistance of diffusion, which the
++ # models have by each transistor's nrs and nrd (SR.diff.2); 1 mohm a
++ # square where 120000 was, as for the three below (197000, 114000,
++ # 191000).
++ resist (*ndiff,nsd)/active 	 1
++ resist (*pdiff,*psd)/active	 1
++ resist (*mvndiff,mvnsd)/active  1
++ resist (*mvpdiff,*mvpsd)/active 1
+ 
+  resist ndiffres/active 	120000 0.5
+  resist pdiffres/active 	197000 0.5
+@@ -5122,13 +5126,15 @@
+  resist (allm5)/metal5  	    29
+  resist mrdl/metali		     5
+ 
+- contact ndc,nsc		185000
++ # The models' contacts (r+c/res_typical__cap_typical.spice: rcn 182,
++ # rcp 600, rcp1 145.28) where 185, 585 and 152 were.
++ contact ndc,nsc		182000
+  contact ndic,ndilvtc,nndic	185000
+- contact pdc,psc		585000
++ contact pdc,psc		600000
+  contact pdic,pdilvtc,pdihvtc	585000
+  contact mvndc,mvnsc,mvndic	185000
+  contact mvpdc,mvpsc,mvpdic  	585000
+- contact pc,xpc			152000
++ contact pc,xpc			145280
+  contact mcon			  9300
+  contact m2c			  4500
+  contact m3c			  3410

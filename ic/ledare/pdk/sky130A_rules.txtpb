@@ -11719,7 +11719,7 @@ rules {
   ledger_case {
     key: "docs/rules/rcx/resistance-rules.csv:CSV record 13 .diff.2"
     name: "requirement"
-    not_yet: "G27"
+    has_check: "extraction"
   }
 }
 rules {
@@ -11761,7 +11761,7 @@ rules {
   ledger_case {
     key: "docs/rules/rcx/resistance-rules.csv:CSV record 19 .licon.1"
     name: "requirement"
-    not_yet: "G27"
+    has_check: "extraction"
   }
 }
 rules {
@@ -11784,7 +11784,7 @@ rules {
   ledger_case {
     key: "docs/rules/rcx/resistance-rules.csv:CSV record 21 .licon.3"
     name: "requirement"
-    not_yet: "G27"
+    has_check: "extraction"
   }
 }
 rules {

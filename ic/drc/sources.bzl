@@ -20,7 +20,12 @@ filegroup(
 """
 
 _GF_BUILD = """package(default_visibility = ["//visibility:public"])
-exports_files(["docs/physical_verification/design_manual/drm_02.rst"])
+exports_files([
+    "docs/analog/spice/elec_specs/tables_clear/5_General_Specification1.csv",
+    "docs/analog/spice/elec_specs/tables_clear/5_General_Specification2.csv",
+    "docs/analog/spice/elec_specs/tables_clear/5_General_Specification6.csv",
+    "docs/physical_verification/design_manual/drm_02.rst",
+])
 filegroup(
     name = "sources",
     srcs = glob([

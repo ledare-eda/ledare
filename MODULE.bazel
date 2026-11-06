@@ -297,6 +297,7 @@ ciel_pdk(
         "sky130_fd_pr": "66a83db0a46d0d2d20d823d11e5167ea0b811c2ee4374e0e5f1efb49e7e85fac",
     },
     commit = "f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7",
+    extraction_patches = ["//tools/pdk:sky130_magic_extraction.patch"],
     family = "sky130",
     patches = ["//tools/pdk:sky130_klayout_lvs_top_pins.patch"],
     variants = ["sky130A"],
@@ -309,6 +310,7 @@ ciel_pdk(
         "gf180mcu_fd_pr": "c13d9bba5fb3d454ffee7eeaeb215d17987c90c981bbfb0b57258636ba7c38cc",
     },
     commit = "1e3554706ddbb2529193bdabbc7128296f3cb44a",
+    extraction_patches = ["//tools/pdk:gf180mcu_magic_extraction.patch"],
     family = "gf180mcu",
     patches = [
         "//tools/pdk:gf180mcu_klayout_drc.patch",

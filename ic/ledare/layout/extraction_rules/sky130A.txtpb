@@ -20,6 +20,10 @@
 # Where a rule predicts none of something, a figure of what the fixture
 # would extract gives the tolerance its scale: the tech file's, which is
 # what the extraction would read.
+#
+# The extraction reads a copy of the tech file that
+# tools/pdk/sky130_magic_extraction.patch patches; figures quoted from
+# sky130A.tech are the pinned file's.
 
 # Ledare's tolerance: 2 %, the accuracy that SkyWater asks of its own
 # extraction's resistances a square, "within 2% of the Sheet Rho Calc
@@ -191,9 +195,10 @@ rules {
 }
 rules {
   key: "docs/rules/rcx/resistance-rules.csv:CSV record 12 .diff.1"
-  # Magic gives diffusion the tech file's sheet, 120 ohms a square on n+
-  # and 197 on p+ (sky130A.tech, lines 5101 and 5102), where the rule
-  # leaves it to the models, through nrs and nrd (SR.diff.2).
+  # The pinned tech file gives diffusion 120 ohms a square on n+ and 197 on
+  # p+ (sky130A.tech, lines 5101 and 5102), which the extraction's copy
+  # takes to 1 mohm (tools/pdk/sky130_magic_extraction.patch), leaving it
+  # to the models through nrs and nrd (SR.diff.2).
   measures {
     diffusion {
       sheet {
@@ -203,12 +208,14 @@ rules {
         words: "N-diffusion\t120000"
       }
     }
+    held: true
   }
   # The whole path from the li over the drain's middle contact to its
   # terminal, against the ladder of its contacts and the li between them
-  # with no resistance in the diffusion. Magic joins the terminal at one
-  # point, the middle of the gate's edge, and gives the diffusion between
-  # it and the contacts its sheet.
+  # with no resistance in the diffusion. With the diffusion at 1 mohm a
+  # square, 34.43 ohms against 33.54, 2.65 % over: what remains is how
+  # Magic's network divides the li over and between the contacts, which
+  # the rule says nothing of, so the rule stays unheld.
   measures {
     contact_column {
       ohms {
@@ -228,9 +235,13 @@ rules {
 }
 rules {
   key: "docs/rules/rcx/resistance-rules.csv:CSV record 13 .diff.2"
-  # Magic writes ad, as, pd, ps, w and l alone; USC-206, whose equations
-  # the rule names, isn't in the pinned sources.
-  measures { squares {} }
+  # Magic writes ad, as, pd, ps, w and l alone, and the extraction adds
+  # nrs and nrd from the geometry, Ledare's reading, as USC-206, whose
+  # equations the rule names, isn't in the pinned sources.
+  measures {
+    squares {}
+    held: true
+  }
 }
 rules {
   key: "docs/rules/rcx/resistance-rules.csv:CSV record 17 .via"
@@ -272,9 +283,10 @@ rules {
 }
 rules {
   key: "docs/rules/rcx/resistance-rules.csv:CSV record 19 .licon.1"
-  # Magic's tech file's poly contact is 4.6 % over the models'. The
-  # contacts of a precision resistor's heads have no resistance, as its
-  # model has them (passives_check_test).
+  # The pinned tech file's poly contact is 4.6 % over the models', which
+  # the extraction's copy takes to the models'. The contacts of a precision
+  # resistor's heads have no resistance, as its model has them
+  # (passives_check_test).
   measures {
     cut {
       cut: "contact"
@@ -286,6 +298,7 @@ rules {
         words: "rcp1=145.28"
       }
     }
+    held: true
     disagreeing {
       value: 152
       file: "sky130A/libs.tech/magic/sky130A.tech"
@@ -328,7 +341,8 @@ rules {
       words: "LICON contact\t15000"
     }
   }
-  # Magic's tech file's contact on p+ diffusion is 2.5 % under the models'.
+  # The pinned tech file's contact on p+ diffusion is 2.5 % under the
+  # models', which the extraction's copy takes to the models'.
   measures {
     cut {
       cut: "contact"
@@ -341,6 +355,7 @@ rules {
         words: "rcp=600"
       }
     }
+    held: true
     disagreeing {
       value: 585
       file: "sky130A/libs.tech/magic/sky130A.tech"
@@ -384,7 +399,9 @@ rules {
   key: "docs/rules/rcx/capacitance-rules.csv:CSV record 6 .mos.2"
   # Magic's tech file gives li a fringe to poly, gates among it
   # (`allpolynonres`, sky130A.tech, line 5315), at any distance within its
-  # halo.
+  # halo (sky-magic-li-gate-fringe). A fringe rule has no distance of its
+  # own, so leaving it out within 0.055 um alone takes a change to Magic's
+  # extraction, queued with those for the heads and the width bias.
   measures {
     local_beside_gate {
       fringe {
@@ -441,7 +458,11 @@ rules {
     held: true
   }
   # Magic reads a precision resistor's whole head as its contact to li
-  # (xpc), which has li's capacitance to the substrate.
+  # (xpc), which has li's capacitance to the substrate, a contact's
+  # residues' always (sky-magic-resistor-head-capacitance). Reading the
+  # head as a type of its own takes a change to Magic's own treatment of a
+  # head's contacts too (tools/magic/extresist_resistor_heads.patch),
+  # queued with the width bias (SR.X), which needs a change there too.
   measures {
     resistor_head_capacitance {
       resistor_class: "poly_high"

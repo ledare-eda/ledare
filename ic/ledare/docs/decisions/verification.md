@@ -1470,15 +1470,20 @@ fixture of Ledare's own for each thing that a rule asks, held to the
 rule's figure from the PDK's sources within a tolerance of Ledare's, or
 recorded as not held; the rules index answers each rule by them.** The
 rules for parasitic extraction that a PDK's rules index names, SKY130's
-rcx rules (proposals/pdk_rules.md, G27), are each a list of measures in
+rcx rules (proposals/pdk_rules.md, G27), and the figures that a PDK
+publishes beside its rules, which no row answers (`published`: GF180MCU's
+electrical specification), are each a list of measures in
 `ic/ledare/layout/extraction_rules/<pdk>.txtpb`: a small layout drawn
 from the PDK's layout rules (a wire, a chain of cuts, a transistor,
 plates or a resistor), which `extraction_rules_test` extracts as the
 blocks are (`extract_parasitics`), and the figure that the rule predicts,
 quoted with its file and line, which the test finds in the pinned
-sources. Each measure says whether the extraction holds it, and the test
-fails if that changes either way, so that a change to the extraction, or
-to the pinned tools and PDK, is answered again in the index: `has_check:
+sources. What the extraction leaves to the models is held through them:
+GF180MCU's n+ diffusion by the model's rsh times the squares that the
+extraction gives a transistor, against the specification's sheet. Each
+measure says whether the extraction holds it, and the test fails if that
+changes either way, so that a change to the extraction, or to the pinned
+tools and PDK, is answered again in the index: `has_check:
 "extraction"` where every measure of a rule holds, and where one doesn't,
 `not_yet`, naming the step whose follow-up fixes what the extraction
 lacks, as G27's extraction follow-up does for SKY130's; a reader that
@@ -1492,12 +1497,11 @@ page contradicts both the models and Magic's tech file, as its LICON and
 MCON contacts do (the two agree exactly on an mcon and differ on a
 licon), the models' is the figure, and the page's is listed beside it and
 recorded as an upstream finding (`upstream_bugs.txtpb` in ic/drc). The
-pinned tech file isn't patched yet, so a figure of it that the models
-contradict, as its poly contact's, 4.6 % over the models', leaves its
-rule not held until G27's extraction follow-up, which brings the
-extraction toward SkyWater's rules and models, lands. Of SKY130's 24
-rows, 12 hold, 9 don't and 3 don't apply, each measure's figures in the
-fixtures' data and the test's output.
+extraction reads a patched copy of the tech file ("The parasitic
+extraction reads a copy of a PDK's Magic tech file, ...", below); a
+figure that the patch doesn't reach leaves its rule not held. Of SKY130's
+24 rows, 15 hold, 6 don't and 3 don't apply, each measure's figures in
+the fixtures' data and the test's output.
 *Rejected:* holding the extraction to the tech file's own figures (the
 test would show that Magic reads its file, not that the extraction
 follows SkyWater's rules); a tolerance per rule (no source gives one,
@@ -1505,6 +1509,89 @@ where SR.X gives 2 %); answering a held rule by the `postlayout` check (a
 block's check, which reads the extraction but tests none of its rules) or
 by a key of `CHECKS` of its own (no block lists the extraction); fixtures
 that copy a block (a test of Ledare has fixtures of Ledare's own).
+
+**The parasitic extraction reads a copy of a PDK's Magic tech file, which
+no other tool reads, patched toward what the PDK itself publishes: its
+rules for extraction and its models' or its electrical specification's
+figures; DRC and LVS read the pinned file.** `ciel_pdk`
+(tools/pdk/ciel.bzl) copies each variant's tech file and magicrc to
+`<variant>/libs.tech/magic_extraction/`, and applies the PDK's
+`extraction_patches` to the copy, which the descriptor names
+(`Verification.extraction_magicrc`) and `extract_parasitics` loads
+(`eda.run_magic(..., parasitics=True)`), both of its Magic runs. A patch
+may change a figure or a reading of the pinned file only where: an
+upstream finding of the DRC package's names the PDK's own figure or rule
+that the pinned file contradicts, and the patch as its `workaround`; a
+fixture of `extraction_rules_test` shows the patched extraction holding
+it; and the patch goes when upstream fixes the file. So SKY130's copy
+gives diffusion 1 mohm a square, its resistance the models' through each
+transistor's nrs and nrd (SR.diff.1, SR.diff.2), and its contacts the
+models' figures (CT.licon.1, CT.licon.3); GF180MCU's gives diffusion the
+same, and a contact on poly GF's 5.9 ohms where it had 8.0. The patches
+change the nominal extraction style alone, the one that Ledare's
+extraction runs, and the descriptors' resistances of the contacts, which
+the electromigration check reads, follow the copies. Two copies of a tech
+file can disagree on the devices that they find, so
+`extraction_devices_test` extracts a device of every class that Ledare
+draws, on each PDK, both ways and holds the parasitic netlist's devices to
+LVS's: the same cells, terminals and sizes, a transistor's bulk aside,
+which no patch touches; `names.check` compares only cells and nets with
+the schematic's. Fixes that the tech file can't make wait for patches to
+Magic's source, which the copies leave alone, and are queued together:
+li's fringe to a gate left out within 0.055 um alone (mos.2), as a fringe
+rule has no distance of its own, only the style's halo; a precision
+resistor's heads' capacitance (res.6 to res.8), which reading a head as a
+type of its own leaves out, but its cut is then no part of the head for
+Ledare's Magic patch for model heads
+(tools/magic/extresist_resistor_heads.patch), so the head's resistance
+came back, and holding it is a change to that patch; and a wire's width
+bias (SR.X).
+*Rejected:* patching the pinned file through `patches`, as the LVS decks'
+comparison bugs are (Magic's DRC, the DRC package's, reads its input
+style, and LVS its device recognition, which the patches here needn't
+change, and the findings' hashes are of the pinned file); correcting the
+extracted netlist in Python (as for the networks above, it would rely on
+Magic's undocumented files, and an edit of a figure would rerun no
+extraction); a Magic source patch for what the tech file says (its
+figures are data, which a reviewer reads in the patch).
+
+**A transistor's nrs and nrd are its diffusion's squares from its gate to
+its contacts: on each side of its channel, of the piece of diffusion
+beside it, the distance from the gate's edge to the nearest edge of the
+nearest contact cut on that piece within the channel's width, over the
+width; half the distance to the next gate beside the piece, where it comes
+first, as in a series stack; 0 where neither does.** Magic writes none,
+and SR.diff.2's equations (USC-206) aren't in the pinned sources, so this
+is Ledare's reading: the squares that BSIM4's rsh, which both PDKs' models
+give (SKY130's 1.0, GF180MCU's 7 ohms a square), turns into each
+terminal's series resistance, of the diffusion that the current crosses,
+and with the diffusion's own resistance out of the extraction ("The
+parasitic extraction reads a copy ...", above), the diffusion's resistance
+is the models' alone. Without them, BSIM4 adds none: the pinned ngspice
+gives a terminal the diffusion's resistance only where its squares are
+given and above 0 (b4set.c, b4temp.c), and both PDKs' subcircuits pass 0.
+`extract_parasitics` reads each transistor's channel at its point from the
+flat GDS's diffusion, poly and contact cuts (`_source_drain_squares`) and
+writes them on its line. A channel is a piece of poly over diffusion, and
+a source or a drain a piece of diffusion that no poly covers, from the
+shapes merged, however they are cut into polygons: a gate merged with its
+head, whose box reaches past the channel, still has the channel's length
+along the sides that diffusion is beside, and a contact on diffusion apart
+from the transistor's is none of its. The low side, left or bottom, is the
+source's, as Magic writes a transistor's terminals, which a test holds on
+fixtures as drawn, mirrored and turned. A shared region between two gates,
+contacted, is each one's to the contacts; uncontacted, half each. A
+gate that bends or rings, whose channel is no rectangle or has
+diffusion beside sides of both directions, has no one length and width,
+and gets none, which BSIM4 reads as no diffusion's resistance.
+*Rejected:* each terminal's area over the width squared (`ad/W^2`, from
+the netlist alone: it counts the diffusion beyond the contacts, which no
+current crosses); the shapes' boxes (a gate merged with its head reads,
+turned, as running the other way, and a contact on another island of
+diffusion as the drain's); a contact column's centre rather than its near
+edge (the current enters a cut at its edge); none, as before (the
+diffusion's resistance would then be nowhere once the extraction leaves it
+out).
 
 ## Net names
 

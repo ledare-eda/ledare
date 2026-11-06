@@ -272,6 +272,185 @@ def _named_nets(spice: str, ext: str, named_ext: str) -> str:
     )
 
 
+# A rectangle in nm: x0, y0, x1, y1.
+_Box = tuple[int, int, int, int]
+
+
+def _square_layers(pdk: Pdk) -> dict[tuple[int, int], str]:
+    """The GDS layers that a transistor's sources and drains are read from,
+    by their names in `_shapes`: "diff", "poly" and "contact", the cut that
+    contacts diffusion."""
+    cut = next(c.name for c in pdk.descriptor.layout.cuts if "diff" in c.below)
+    return {
+        (layer.gds.layer, layer.gds.datatype): "contact" if name == cut else name
+        for layer in pdk.descriptor.layout.layers
+        for name in ("diff", "poly", cut)
+        if layer.name == name
+    }
+
+
+def _shapes(
+    gds: Path, layers: Mapping[tuple[int, int], str]
+) -> dict[str, list[gdstk.Polygon]]:
+    """The shapes, in nm, of the flat layout `gds` on `layers`, by their
+    names there."""
+    library = gdstk.read_gds(str(gds))
+    (top,) = library.top_level()
+    assert isinstance(top, gdstk.Cell)
+    nm = library.unit / 1e-9
+    found: dict[str, list[gdstk.Polygon]] = {name: [] for name in layers.values()}
+    paths = [p for path in top.paths for p in path.to_polygons()]
+    for polygon in [*top.polygons, *paths]:
+        name = layers.get((polygon.layer, polygon.datatype))
+        if name is not None:
+            found[name].append(
+                gdstk.Polygon([(x * nm, y * nm) for x, y in polygon.points])
+            )
+    return found
+
+
+def _box(polygon: gdstk.Polygon) -> _Box:
+    (x0, y0), (x1, y1) = polygon.bounding_box()
+    return (round(x0), round(y0), round(x1), round(y1))
+
+
+def _meets(polygon: gdstk.Polygon, box: _Box) -> bool:
+    """Whether `polygon` and the rectangle `box` overlap by some area."""
+    (x0, y0), (x1, y1) = polygon.bounding_box()
+    if x0 >= box[2] or x1 <= box[0] or y0 >= box[3] or y1 <= box[1]:
+        return False
+    return any(
+        p.area() > 0
+        for p in gdstk.boolean(polygon, gdstk.rectangle(box[:2], box[2:]), "and")
+    )
+
+
+def _source_drain_squares(
+    shapes: Mapping[str, Sequence[gdstk.Polygon]],
+    points: Sequence[tuple[str, int, int]],
+) -> dict[str, tuple[float, float]]:
+    """Each transistor's squares of drain and source diffusion (nrd, nrs),
+    by its name in `points`, which gives a point of its channel, its lower
+    left corner. A channel is a piece of poly over diffusion, and a source
+    or a drain a piece of diffusion that no poly covers, however the
+    shapes are cut into polygons: on each side of the channel, of the piece
+    of diffusion beside it, the distance from the gate's edge to the
+    nearest edge of the nearest contact cut on it within the channel's
+    width, or, where another gate beside the piece comes first, as in a
+    series stack, half the distance to it, over the channel's width; with
+    neither, none. The channel's length runs along the sides that
+    diffusion is beside, and a channel that is no rectangle, or has
+    diffusion beside sides of both directions, of a gate that bends or
+    rings, has none; the source is the low side, left or bottom, as
+    Magic writes a transistor's terminals, and the drain the high side
+    (decisions/verification.md, "A transistor's nrs and nrd are its
+    diffusion's squares from its gate to its contacts, ...")."""
+    diffusion = gdstk.boolean(shapes["diff"], [], "or")
+    channels = gdstk.boolean(diffusion, shapes["poly"], "and")
+    regions = gdstk.boolean(diffusion, shapes["poly"], "not")
+    cuts = [_box(c) for c in shapes["contact"]]
+    channel_boxes = [_box(c) for c in channels]
+
+    def on(region: gdstk.Polygon) -> tuple[list[_Box], list[int]]:
+        """The contact cuts on `region` and the channels beside it."""
+        x0, y0, x1, y1 = _box(region)
+        contacts = [
+            c
+            for c in cuts
+            if x0 <= (c[0] + c[2]) / 2 <= x1
+            and y0 <= (c[1] + c[3]) / 2 <= y1
+            and region.contain(((c[0] + c[2]) / 2, (c[1] + c[3]) / 2))
+        ]
+        beside = [
+            k
+            for k, b in enumerate(channel_boxes)
+            if _meets(region, (b[0] - 1, b[1] - 1, b[2] + 1, b[3] + 1))
+        ]
+        return contacts, beside
+
+    found = [on(region) for region in regions]
+    squares: dict[str, tuple[float, float]] = {}
+    for name, x, y in points:
+        index = next(
+            (k for k, c in enumerate(channels) if c.contain((x + 0.5, y + 0.5))),
+            None,
+        )
+        if index is None:
+            raise eda.ToolError(f"transistor {name} at ({x}, {y}) is in no channel")
+        x0, y0, x1, y1 = channel_boxes[index]
+        strips = {
+            "left": (x0 - 1, y0, x0, y1),
+            "right": (x1, y0, x1 + 1, y1),
+            "bottom": (x0, y0 - 1, x1, y0),
+            "top": (x0, y1, x1, y1 + 1),
+        }
+        beside = {
+            side: [k for k, r in enumerate(regions) if _meets(r, strip)]
+            for side, strip in strips.items()
+        }
+        upright = bool(beside["left"] or beside["right"])
+        if (upright and (beside["bottom"] or beside["top"])) or channels[
+            index
+        ].area() < (x1 - x0) * (y1 - y0) - 1:
+            # A gate that bends or rings has no one length and width.
+            squares[name] = (0.0, 0.0)
+            continue
+        # Along the channel's length (a) and its width (b).
+        a0, a1, b0, b1 = (x0, x1, y0, y1) if upright else (y0, y1, x0, x1)
+        low, high = ("left", "right") if upright else ("bottom", "top")
+
+        def span(box: _Box) -> _Box:
+            return (
+                (box[0], box[2], box[1], box[3])
+                if upright
+                else (box[1], box[3], box[0], box[2])
+            )
+
+        def reach(side: str) -> float:
+            contacts = [span(c) for k in beside[side] for c in found[k][0]]
+            gates = [
+                span(channel_boxes[g])
+                for k in beside[side]
+                for g in found[k][1]
+                if g != index
+            ]
+            contacts, gates = (
+                [c for c in boxes if c[2] < b1 and c[3] > b0]
+                for boxes in (contacts, gates)
+            )
+            if side == low:
+                cut = max((c[1] for c in contacts if c[1] <= a0), default=None)
+                gate = max((g[1] for g in gates if g[1] <= a0), default=None)
+                edge = a0
+            else:
+                cut = min((c[0] for c in contacts if c[0] >= a1), default=None)
+                gate = min((g[0] for g in gates if g[0] >= a1), default=None)
+                edge = a1
+            if cut is not None and (
+                gate is None or abs(cut - edge) <= abs(gate - edge)
+            ):
+                return abs(cut - edge)
+            if gate is not None:
+                return abs(gate - edge) / 2
+            return 0.0
+
+        width = b1 - b0
+        squares[name] = (reach(high) / width, reach(low) / width)
+    return squares
+
+
+def _with_squares(spice: str, squares: Mapping[str, tuple[float, float]]) -> str:
+    """`spice` with each transistor of `squares` given its nrd and nrs."""
+    lines = []
+    for line in spice.splitlines():
+        words = line.split()
+        if words and words[0] in squares:
+            nrd, nrs = squares[words[0]]
+            line += f" nrd={nrd:.6g} nrs={nrs:.6g}"
+        lines.append(line)
+    return "\n".join(lines) + "\n"
+
+
 def extract_parasitics(
     magic: Path,
     pdk: Pdk,
@@ -357,7 +536,7 @@ ext2spice -o {eda.tcl_string(str(netlist))}
 puts "{eda.MARK} SCALE [cif scale out]"
 """
     )
-    lines = eda.run_magic(magic, pdk, script, workdir)
+    lines = eda.run_magic(magic, pdk, script, workdir, parasitics=True)
     cell = eda.loaded_cell(lines, gds)
     if not netlist.exists():
         raise eda.ToolError(f"magic did not extract {gds}; see {workdir / 'magic.log'}")
@@ -365,9 +544,9 @@ puts "{eda.MARK} SCALE [cif scale out]"
     res_ext = workdir / f"{cell}.res.ext"
     if scale is None or not res_ext.exists():
         raise eda.ToolError(f"magic did not extract {gds}; see {workdir / 'magic.log'}")
+    found = _points(netlist.read_text(), res_ext.read_text(), scale)
     points = "".join(
-        f"{extracted_marks.DEVICE}{name} at {x} {y}\n"
-        for name, x, y in _points(netlist.read_text(), res_ext.read_text(), scale)
+        f"{extracted_marks.DEVICE}{name} at {x} {y}\n" for name, x, y in found
     )
     named = workdir / "names"
     eda.loaded_cell(
@@ -377,6 +556,7 @@ puts "{eda.MARK} SCALE [cif scale out]"
             eda.load_top_cell(_flat(gds, named, nets=True, pin_layers=_pin_layers(pdk)))
             + "extract all\n",
             named,
+            parasitics=True,
         ),
         gds,
     )
@@ -397,6 +577,8 @@ puts "{eda.MARK} SCALE [cif scale out]"
         problem = "".join(
             f"{extracted_marks.UNNAMED}{line}\n" for line in str(error).splitlines()
         )
+    shapes = _shapes(workdir / "flat.gds", _square_layers(pdk))
+    spice = _with_squares(spice, _source_drain_squares(shapes, found))
     netlist.write_text(
         f"{extracted_marks.EXTRACTED_FROM}{gds_hash}\n{problem}{points}" + spice
     )

@@ -56,14 +56,18 @@ def tcl_string(value: str) -> str:
 
 
 def _magic(
-    magic: Path, pdk: Pdk, script: str, workdir: Path
+    magic: Path, pdk: Pdk, script: str, workdir: Path, parasitics: bool = False
 ) -> subprocess.CompletedProcess[str]:
     """Runs a Tcl script in batch Magic, in `workdir`, which fails unless
     Magic exits successfully. Magic writes its full output to `magic.log` in
-    `workdir`, what it prints and then its errors, which it prints apart."""
+    `workdir`, what it prints and then its errors, which it prints apart.
+    With `parasitics`, Magic loads the parasitic extraction's copy of the
+    PDK's tech file, where the PDK has one (`extraction_magicrc`)."""
     workdir.mkdir(parents=True, exist_ok=True)
     (workdir / "script.tcl").write_text(script + "\nquit -noprompt\n")
-    rcfile = pdk_lib.root(pdk) / pdk.descriptor.verification.magicrc
+    verification = pdk.descriptor.verification
+    rc = (parasitics and verification.extraction_magicrc) or verification.magicrc
+    rcfile = pdk_lib.root(pdk) / rc
     command = [str(magic), "-dnull", "-noconsole", "-rcfile", str(rcfile), "script.tcl"]
     result = subprocess.run(
         command,
@@ -89,13 +93,16 @@ def _marked(printed: str) -> list[str]:
     ]
 
 
-def run_magic(magic: Path, pdk: Pdk, script: str, workdir: Path) -> list[str]:
-    """Runs a Tcl script in batch Magic, in `workdir`.
+def run_magic(
+    magic: Path, pdk: Pdk, script: str, workdir: Path, parasitics: bool = False
+) -> list[str]:
+    """Runs a Tcl script in batch Magic, in `workdir`, with the parasitic
+    extraction's tech file if `parasitics` (see `_magic`).
 
     Returns the lines the script printed starting with "LEDARE ", without that
     prefix. Magic writes its full output to `magic.log` in `workdir`.
     """
-    return _marked(_magic(magic, pdk, script, workdir).stdout)
+    return _marked(_magic(magic, pdk, script, workdir, parasitics).stdout)
 
 
 def load_top_cell(gds: Path) -> str:

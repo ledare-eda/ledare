@@ -111,6 +111,27 @@ def _devices(spice: str) -> list[list[str]]:
     ]
 
 
+def _model_cards(models: str, cell: str) -> dict[str, dict[str, str]]:
+    """The parameters of each `.model` card of the model file `models`
+    whose name is `cell` and a bin's suffix (`nfet_03v3.4`), by its name
+    and line, lower case."""
+    cards: dict[str, dict[str, str]] = {}
+    card: dict[str, str] | None = None
+    for number, line in enumerate(models.splitlines(), 1):
+        words = line.split()
+        if words[:1] == [".model"] and re.fullmatch(
+            re.escape(cell) + r"\.\d+", words[1]
+        ):
+            card = cards.setdefault(f"{words[1]}:{number}", {})
+        elif card is not None and line.startswith("+"):
+            card.update(
+                (k.lower(), v) for k, v in re.findall(r"(\w+)\s*=\s*([^\s=]+)", line)
+            )
+        elif line.strip() and not line.startswith("*"):
+            card = None
+    return cards
+
+
 def _to_terminal(spice: str, pin: str, terminal: int) -> float:
     """The resistance from port `pin` to the nearest of its net's device
     terminals at word `terminal` of their lines (a MOSFET's 1, its drain,
@@ -150,6 +171,27 @@ def _ladder(count: int, rung: float, segment: float) -> float:
     return float(voltages[count // 2])
 
 
+# How `_placed` turns a fixture: as drawn, mirrored across x = 0, and
+# turned a quarter, so that its gates run along x.
+_PLACINGS: dict[str, Callable[[Rect], Rect]] = {
+    "drawn": lambda r: r,
+    "mirrored": lambda r: Rect(-r.x1, r.y0, -r.x0, r.y1),
+    "turned": lambda r: Rect(-r.y1, r.x0, -r.y0, r.x1),
+}
+
+
+def _placed(cell: Cell, placing: str) -> Cell:
+    """`cell` placed as `_PLACINGS[placing]` gives, frozen."""
+    move = _PLACINGS[placing]
+    placed = Cell(cell.name)
+    for shape in cell.shapes:
+        placed.add(shape.layer, move(shape.rect), shape.net)
+    for pin in cell.pins:
+        placed.pin(pin.net, pin.layer, move(pin.rect))
+    placed.freeze()
+    return placed
+
+
 def _rect(x0: int, y0: int, x1: int, y1: int) -> Rect:
     return Rect(min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1))
 
@@ -182,10 +224,12 @@ class _Fixtures:
     ) -> Rect:
         """A column of contacts on diffusion `width` tall, from x0, with li
         over it, which is `net`'s pin, or, if `middle`, the li over its
-        middle contact alone. Returns the li."""
+        middle contact alone; li is the conductor above the contacts, m1 on
+        a PDK without li. Returns the li."""
         cut = self.tech.cut("contact")
         sides = self.tech.enclosure("diff", "contact").sides
-        li = self.tech.enclosure("li", "contact")
+        above = self.tech.cut("contact").above
+        li = self.tech.enclosure(above, "contact")
         pitch = cut.size_nm + cut.space_nm
         ys = range(sides, width - sides - cut.size_nm + 1, pitch)
         for y in ys:
@@ -193,12 +237,12 @@ class _Fixtures:
         strip = Rect(
             x0, ys[0] - li.ends, x0 + cut.size_nm, ys[-1] + cut.size_nm + li.ends
         )
-        cell.add("li", strip, net)
+        cell.add(above, strip, net)
         if middle:
             y = ys[len(ys) // 2]
-            cell.pin(net, "li", Rect(x0, y, x0 + cut.size_nm, y + cut.size_nm))
+            cell.pin(net, above, Rect(x0, y, x0 + cut.size_nm, y + cut.size_nm))
         else:
-            cell.pin(net, "li", strip)
+            cell.pin(net, above, strip)
         return strip
 
     def _gate(self, cell: Cell, x: int, width: int, net: str, up: bool) -> None:
@@ -208,7 +252,8 @@ class _Fixtures:
         extension = self.tech.extension("poly", "diff")
         cut = self.tech.cut("contact").size_nm
         poly = self.tech.enclosure("poly", "contact")
-        li = self.tech.enclosure("li", "contact")
+        above = self.tech.cut("contact").above
+        li = self.tech.enclosure(above, "contact")
         cell.add("poly", Rect(x, -extension, x + length, width + extension), net)
         middle = x + length // 2
         edge = width + extension if up else -extension
@@ -228,8 +273,8 @@ class _Fixtures:
         )
         cell.add("contact", contact, net)
         pad = Rect(contact.x0, contact.y0 - li.ends, contact.x1, contact.y1 + li.ends)
-        cell.add("li", pad, net)
-        cell.pin(net, "li", pad)
+        cell.add(above, pad, net)
+        cell.pin(net, above, pad)
 
     def transistor(
         self,
@@ -310,7 +355,8 @@ class _Fixtures:
         cell, strip = self.transistor(name, self.widths()[0])
         cell.pins = [pin for pin in cell.pins if pin.net != "d"]
         y = -2_000
-        cell.add("li", Rect(strip.x0, y - strip.width // 2, strip.x1, strip.y0), "d")
+        above = self.tech.cut("contact").above
+        cell.add(above, Rect(strip.x0, y - strip.width // 2, strip.x1, strip.y0), "d")
         return cell, strip.cx, y
 
     def _via(self, cell: Cell, bottom: str, top: str, x: int, y: int) -> None:
@@ -323,8 +369,9 @@ class _Fixtures:
 
         def draw() -> Cell:
             cell, x, y = self._from_drain(f"wire_{layer}")
-            if layer != "li":
-                self._via(cell, "li", layer, x, y)
+            base = self.tech.cut("contact").above
+            if layer != base:
+                self._via(cell, base, layer, x, y)
             width = self.tech.width(layer)
             half = width // 2
             cell.add(layer, Rect(x - half, y - half, x + length + half, y + half), "d")
@@ -356,8 +403,9 @@ class _Fixtures:
 
         def draw() -> Cell:
             cell, x, y = self._from_drain(f"chain_{cut}_{below}")
-            if above != "li":
-                self._via(cell, "li", above, x, y)
+            base = self.tech.cut("contact").above
+            if above != base:
+                self._via(cell, base, above, x, y)
             start = x + 1_000
             end = start + 2 * _CHAIN_CUTS * pitch
             points = [x, *(start + k * pitch for k in range(cuts)), end]
@@ -646,6 +694,61 @@ class ExtractionRulesTest(unittest.TestCase):
         (device,) = _devices(spice)
         given = {word.split("=")[0] for word in device if "=" in word}
         self._check(measure, {"nrs", "nrd"} <= given, f"parameters {sorted(given)}")
+
+    def test_model_diffusion(self) -> None:
+        """A drain contacted further from its gate has, through its nrd, the
+        resistance that BSIM4 gives it, rsh times nrd, as rgeomod is 0
+        (ngspice's b4temp.c): the figure's a square where the model's rsh,
+        which every card of the core class's NMOS gives, is the figure."""
+        (measure,) = self._measures("model_diffusion")
+        model = measure.model_diffusion
+        (core,) = [c for c in self.pdk.descriptor.device_classes if c.name == "core"]
+        cards = _model_cards(
+            (pdk_lib.root(self.pdk) / model.model_sheet.file).read_text(),
+            core.nmos.cell,
+        )
+        self.assertTrue(cards, core.nmos.cell)
+        for name, card in cards.items():
+            with self.subTest(card=name):
+                self.assertEqual(float(card["rsh"]), model.model_sheet.value)
+                self.assertEqual(float(card.get("rgeomod", "0")), 0)
+        width = self.fixtures.widths()[0]
+        spice = self.fixtures.transistor_netlist(width, _DRAIN_GAPS_NM[1])
+        (device,) = _devices(spice)
+        nrd = float(dict(w.split("=") for w in device if "=" in w)["nrd"])
+        ohms = model.model_sheet.value * nrd
+        predicted = model.sheet.value * nrd
+        self._check(
+            measure,
+            self._close(ohms, predicted),
+            f"{ohms:.4g} ohms for {nrd:.4g} squares against {predicted:.4g}",
+        )
+
+    def test_squares_follow_the_terminals(self) -> None:
+        """Each transistor's nrd and nrs are of the diffusion of the nets
+        that Magic puts in its drain's and its source's places: a drain
+        `_DRAIN_GAPS_NM[0]` further from its gate than the source, as drawn,
+        mirrored, so that it is on the low side, and turned, with an odd and
+        an even number of contacts in a column (`_contacts`)."""
+        cut = self.fixtures.tech.cut("contact")
+        gap = (self.pdk.descriptor.source_drain.shared_nm - cut.size_nm) // 2
+        extra = _DRAIN_GAPS_NM[0]
+        odd = self.fixtures.widths()[0]
+        for width in (odd, odd - cut.size_nm - cut.space_nm):
+            for placing in _PLACINGS:
+                name = f"squares_{width}_{placing}"
+                cell, _ = self.fixtures.transistor(name, width, extra)
+                spice = self.fixtures.extract(name, lambda: _placed(cell, placing))
+                (device,) = _devices(spice)
+                values = dict(word.split("=") for word in device if "=" in word)
+                spaces = {"d": gap + extra, "s": gap}
+                with self.subTest(width=width, placing=placing):
+                    self.assertAlmostEqual(
+                        float(values["nrd"]), spaces[_net(device[1])] / width, places=5
+                    )
+                    self.assertAlmostEqual(
+                        float(values["nrs"]), spaces[_net(device[3])] / width, places=5
+                    )
 
     def test_resistor_bodies(self) -> None:
         """A resistor's body has no resistance of its nets: the device is its
@@ -955,6 +1058,9 @@ class ExtractionRulesTest(unittest.TestCase):
             if row.WhichOneof("answer") == "ledger_case"
         }
         for rule in self.rules.rules:
+            if rule.published:
+                self.assertNotIn(rule.key, cases)
+                continue
             with self.subTest(rule=rule.key):
                 self.assertIn(rule.key, cases)
                 case = cases[rule.key]

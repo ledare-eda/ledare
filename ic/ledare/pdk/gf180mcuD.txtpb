@@ -549,6 +549,8 @@ simulation {
 
 verification {
   magicrc: "gf180mcuD/libs.tech/magic/gf180mcuD.magicrc"
+  # The copy that tools/pdk's extraction patch brings to the PDK's figures.
+  extraction_magicrc: "gf180mcuD/libs.tech/magic_extraction/gf180mcuD.magicrc"
   netgen_setup: "gf180mcuD/libs.tech/netgen/gf180mcuD_setup.tcl"
 }
 
@@ -1465,12 +1467,17 @@ signoff {
         high_ohms: 15
         low_ohms: 5.2
       }
+      # On poly, GF's M1-Poly (salicided) contact, 5.9 ohms, at most 15
+      # (analog electrical specification, General Specification 2), which
+      # the parasitic extraction's copy of the tech file has
+      # (tools/pdk/gf180mcu_magic_extraction.patch), where the pinned file's
+      # was 8.0.
       resistances {
         layer: "contact"
         below: "poly"
-        typical_ohms: 8.0
+        typical_ohms: 5.9
         high_ohms: 15
-        low_ohms: 8.0
+        low_ohms: 5.9
       }
       resistances {
         layer: "via1"

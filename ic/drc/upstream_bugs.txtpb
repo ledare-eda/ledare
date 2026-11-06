@@ -2370,6 +2370,7 @@ bugs {
   code_location: "extract, variants (),(orig),(si): contact ndc,nsc 185000 (line 5125), contact pdc,psc 585000 (line 5127), contact pc,xpc 152000 (line 5131); the models' rcn, rcp and rcp1, libs.tech/ngspice/r+c/res_typical__cap_typical.spice, lines 15, 16 and 30, of the same pin"
   confidence: medium
   status: not_reported
+  workaround: "tools/pdk/sky130_magic_extraction.patch"
 }
 bugs {
   id: "sky-rcx-contact-resistances"
@@ -2384,5 +2385,128 @@ bugs {
     repository: "google/skywater-pdk"
     commit: "7198cf647113f56041e02abf3eb623692820c5e1"
     path: "docs/rules/rcx/resistance-values.tsv"
+  }
+}
+bugs {
+  id: "sky-magic-diffusion-resistance"
+  pdk: "sky130A"
+  deck: "sky130A.tech"
+  files {
+    path: "sky130A/libs.tech/magic/sky130A.tech"
+    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+  }
+  rule: "SR.diff.1; SR.diff.2"
+  rule_text: "Parasitic resistance is not extracted for any diffusion regions. Extract NRD/NRS for MOSFETs (except extendedDrain Fets) per the equations defined in USC-206."
+  finding: "The extraction gives diffusion its sheet resistance, 120 ohms a square on n+ and 197 on p+, and joins each transistor's source and drain at one point, the middle of its gate's edge, so that a drain contacted further from its gate gains the diffusion's resistance, and its contacts reach the point through the diffusion; and ext2spice writes no nrs or nrd, which the models' rsh would read."
+  code_location: "extract, variants (),(orig),(si): resist (*ndiff,nsd)/active 120000, resist (*pdiff,*psd)/active 197000 and their medium-voltage lines (lines 5101 to 5104)"
+  confidence: confirmed_by_source
+  status: not_reported
+  workaround: "tools/pdk/sky130_magic_extraction.patch"
+}
+bugs {
+  id: "sky-magic-li-gate-fringe"
+  pdk: "sky130A"
+  deck: "sky130A.tech"
+  files {
+    path: "sky130A/libs.tech/magic/sky130A.tech"
+    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+  }
+  rule: "mos.2"
+  rule_text: "li within .055um will not have fringing capacitance (npcon.4 = 0.055 for S8)"
+  finding: "li's fringe to poly includes transistors' gates (allpolynonres has allfets), at any distance within the halo, so the li over a transistor's contacts, 0.055 um from its gate, has a fringe capacitance to the gate, 8.8 aF per um of each side, which the rule leaves to the models. No workaround yet: a sideoverlap rule has no distance of its own, only the style's sidehalo, so that leaving out the gate's fringe within 0.055 um alone, and keeping li's coupling to a gate beyond it, takes a change to Magic's extraction, which is queued with those for res.6 to res.8 and SR.X."
+  code_location: "extract, variants (),(orig),(si): defaultsideoverlap allli locali allpolynonres active 51.85 (line 5315)"
+  confidence: confirmed_by_source
+  status: not_reported
+}
+bugs {
+  id: "sky-magic-resistor-head-capacitance"
+  pdk: "sky130A"
+  deck: "sky130A.tech"
+  files {
+    path: "sky130A/libs.tech/magic/sky130A.tech"
+    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+  }
+  rule: "res.6; res.7; res.8"
+  rule_text: "Poly precision resistors must not have the poly-psub parasitic capacitance extracted (RCX should also exclude head/tail poly-psub capacitance)."
+  finding: "The input style reads a precision resistor's whole head, poly in RPM beyond its marker, as xpc, the contact to li, which the extraction dissolves into its residues, so that the head has li's capacitance to the substrate and to poly beside it: 1 um more of head adds 0.170 fF. No capacitance rule can leave it out, as a contact always has its residues' (Magic's ExtTech.c, its residue check); reading the head's poly as a type of its own, with xpc its cut alone, leaves it out, but then the cut is no part of the head for an extraction that leaves a head's resistance to its model. No workaround yet: the fix, that type with a change to the resistance extraction's treatment of a head (Magic's extresist), is queued with a wire's width bias (SR.X), which needs a change there too."
+  code_location: "cifinput: templayer xpolyterm and layer xpc xpolyterm (lines 3074 to 3081)"
+  confidence: confirmed_by_source
+  status: not_reported
+}
+bugs {
+  id: "gf180-magic-poly-contact"
+  pdk: "gf180mcuD"
+  deck: "gf180mcuD.tech"
+  files {
+    path: "gf180mcuD/libs.tech/magic/gf180mcuD.tech"
+    sha256: "85f98d0b1e4e7e991242a2ccc31ca0288f3b49a5fa4fbf869a9637eeecac2eb7"
+  }
+  rule: "Contact Resistance, M1-Poly (salicided)"
+  rule_text: "M1-Poly (salicided), 0.22 x0.22: 5.9 ohms a contact typical, 15 at most (analog electrical specification, 5_General_Specification2.csv, line 3)."
+  finding: "The extraction gives a contact on poly 8.0 ohms, 36 % over GF's 5.9; its contacts on n+ and p+ (6.3, 5.2) and its vias (4.5) are GF's."
+  code_location: "extract, variants (): contact pc 8000 (line 3354)"
+  confidence: confirmed_by_source
+  status: not_reported
+  workaround: "tools/pdk/gf180mcu_magic_extraction.patch"
+}
+bugs {
+  id: "gf180-magic-diffusion-resistance"
+  pdk: "gf180mcuD"
+  deck: "gf180mcuD.tech"
+  files {
+    path: "gf180mcuD/libs.tech/magic/gf180mcuD.tech"
+    sha256: "85f98d0b1e4e7e991242a2ccc31ca0288f3b49a5fa4fbf869a9637eeecac2eb7"
+  }
+  rule: "Sheet Resistance, Wide N+ and P+ DIF (salicided)"
+  rule_text: "Wide N+ DIF (salicided): 6.3 ohms a square; Wide P+ DIF (salicided): 7 (5_General_Specification1.csv, lines 3 and 4)."
+  finding: "The extraction gives diffusion GF's sheet resistance, but joins each transistor's source and drain at one point, the middle of its gate's edge, so that its contacts reach the point through the diffusion; the models give the diffusion its resistance from each transistor's nrs and nrd (rsh 7), which ext2spice doesn't write."
+  code_location: "extract, variants (): resist (*sramndiff,*ndiff,nsd)/active 6300 and its p+ and medium-voltage lines (lines 3319 to 3322)"
+  confidence: interpretation
+  status: not_reported
+  workaround: "tools/pdk/gf180mcu_magic_extraction.patch"
+}
+bugs {
+  id: "gf180-model-diffusion-sheet"
+  pdk: "gf180mcuD"
+  deck: "sm141064.ngspice"
+  files {
+    path: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+    sha256: "69a7ab877344a6d477fdd11440457f64e7ad88a624504a737a161da463de8bc8"
+  }
+  rule: "Sheet Resistance, Wide N+ DIF (salicided)"
+  rule_text: "Wide N+ DIF (salicided): 6.3 ohms a square (5_General_Specification1.csv, line 3)."
+  finding: "The models' 3.3 V NMOS cards, every bin of every corner, give the diffusion rsh=7, 11 % over the electrical specification's 6.3, so that a transistor's source and drain have 7 ohms for each square of their nrs and nrd; the 3.3 V PMOS cards' 7 is the specification's P+ diffusion. Which figure is right needs GF's word."
+  code_location: ".model nfet_03v3.0 to nfet_03v3.15 nmos, in each corner's section: rsh=7 (first at line 885)"
+  confidence: confirmed_by_source
+  status: not_reported
+}
+bugs {
+  id: "gf180-magic-npoly-sheet"
+  pdk: "gf180mcuD"
+  deck: "gf180mcuD.tech"
+  files {
+    path: "gf180mcuD/libs.tech/magic/gf180mcuD.tech"
+    sha256: "85f98d0b1e4e7e991242a2ccc31ca0288f3b49a5fa4fbf869a9637eeecac2eb7"
+  }
+  rule: "Sheet Resistance, Wide N+ Poly (salicided)"
+  rule_text: "Wide N+ Poly (salicided): 6.8 ohms a square; Wide P+ Poly (salicided): 7.3 (5_General_Specification1.csv, lines 5 and 6)."
+  finding: "The extraction gives all poly one sheet resistance, p+ poly's 7.3 ohms a square, 7.4 % over n+ poly's 6.8, so an n-channel transistor's gate is that much over; holding both needs a poly type by its implant."
+  code_location: "extract, variants (): resist (allpolynonres)/active 7300 (line 3324)"
+  confidence: confirmed_by_source
+  status: not_reported
+}
+bugs {
+  id: "gf180-manual-parasitic-capacitance"
+  pdk: "gf180mcuD"
+  rule: "PARASITIC CAPACITANCE"
+  rule_text: "M2-M1, 0.18um BEOL: 0.0394 fF/um2 typical; M3-M2, M4-M3, M5-M4 and TM-M5 the same (5_General_Specification6.csv)."
+  finding: "The electrical specification's area capacitances between adjacent metals, 39.4 aF/um2, don't follow from the interconnect specification's stack (docs/analog/layout/inter_specs, 3_General_conductor.csv and 4_General_Dielectric.csv: metals 0.55 um thick, IMD 1.15 um, dielectric constant 4), whose plates 0.60 um apart give 59; Magic's tech file follows the stack. M1 to diffusion (40.2 against the tech file's 30.5), M2 to the substrate, poly and diffusion (12 to 15 % under the tech file's) and M3 to M1 differ too, while poly and M1 to the substrate and M1 to poly agree within 2 %. Which source is right needs GF's word."
+  code_location: "PARASITIC CAPACITANCE, rows M1-Diffusion to TM-M5"
+  confidence: interpretation
+  status: not_reported
+  manual {
+    repository: "google/gf180mcu-pdk"
+    commit: "de3240d7529a6970437ac3344820aaae7839f215"
+    path: "docs/analog/spice/elec_specs/tables_clear/5_General_Specification6.csv"
   }
 }
