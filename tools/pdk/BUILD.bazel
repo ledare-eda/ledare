@@ -1,0 +1,22 @@
+load("@rules_python//python:py_test.bzl", "py_test")
+
+# GF180MCU's LVS reader of the schematic as
+# gf180mcu_klayout_lvs_resistor_m.patch patches it. Small: its 12 reads
+# took 0.8 s.
+py_test(
+    name = "gf180mcu_lvs_reader_test",
+    size = "small",
+    srcs = ["gf180mcu_lvs_reader_test.py"],
+    args = [
+        "$(rlocationpath //tools/klayout:strmrun)",
+        "$(rlocationpath :gf180mcu_lvs_reader.rb)",
+        "$(rlocationpath @gf180mcu//:PDK_ROOT)",
+    ],
+    data = [
+        "gf180mcu_lvs_reader.rb",
+        "//tools/klayout:strmrun",
+        "@gf180mcu//:PDK_ROOT",
+        "@gf180mcu//:gf180mcuD_klayout_lvs",
+    ],
+    deps = ["@rules_python//python/runfiles"],
+)

@@ -297,6 +297,7 @@ ciel_pdk(
     },
     commit = "f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7",
     family = "sky130",
+    patches = ["//tools/pdk:sky130_klayout_lvs_top_pins.patch"],
     variants = ["sky130A"],
 )
 
@@ -311,6 +312,7 @@ ciel_pdk(
     patches = [
         "//tools/pdk:gf180mcu_klayout_drc.patch",
         "//tools/pdk:gf180mcu_klayout_lvs.patch",
+        "//tools/pdk:gf180mcu_klayout_lvs_resistor_m.patch",
     ],
     variants = ["gf180mcuD"],
 )

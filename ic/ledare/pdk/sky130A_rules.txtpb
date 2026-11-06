@@ -3007,10 +3007,10 @@ rules {
 # via2.X.1's connection of met2 to met3: Ledare's LVS, Magic's, joins
 # them by via2 alone, so that without it the nets that it joins come
 # apart and LVS fails, as on Ledare's inverter and on a resistor routed
-# to columns on met3. The PDK's KLayout deck fails the inverter too, but
-# not the resistor, as it compares no top cell's pins (the DRC package's
-# upstream finding sky130-lvs-top-pins), which Ledare's LVS does
-# (ic/ledare/layout/foundry_lvs_test.py).
+# to columns on met3. The PDK's KLayout deck fails both too, the
+# resistor by the top cell's pins, which the pinned deck compares only as
+# the repository patches it (the DRC package's upstream finding
+# sky130-lvs-top-pins; ic/ledare/layout/foundry_lvs_test.py).
 rules {
   id: "via2.X.1"
   source: "p041-via2_dotdash.csv:2"

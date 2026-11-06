@@ -8,7 +8,8 @@ exported by each BUILD file's filegroup. This keeps it usable by any
 caller. Naming one caller or putting the package inside a caller would
 make that boundary a convention instead of a property of the package.
 
-**The package adds no patch and runs decks and tools as pinned.**
+**The package adds no patch and runs decks and tools as pinned, but
+for a patch that fixes a reproduced LVS comparison bug.**
 
 It records findings in `upstream_bugs.txtpb`, with the rule's text, the
 problem, its location, confidence, pinned files and hashes, status and
@@ -16,6 +17,22 @@ an optional reproducer. An existing workaround is recorded too. This
 keeps findings available for an upstream report without carrying local
 rule changes through PDK updates. Patched deck copies would create that
 maintenance burden; leaving findings unrecorded would lose the gaps.
+So no patch changes a DRC deck's rules.
+
+The one exception is a bug in how a PDK's LVS deck compares the
+netlists, which a fixture has reproduced. A patch may fix it where:
+
+- the finding records the patch as its `workaround`;
+- a fixture shows that the patched deck catches the case, or matches
+  the correct netlist;
+- the patch is dropped when upstream fixes the bug.
+
+Such a patch changes how the deck compares, not what it extracts or
+checks, and doubles as the fix to propose when the finding is reported.
+A comparison that matches what it should not, or fails a correct
+netlist, gives every caller of the deck a wrong answer; a workaround in
+one caller's netlists or tests would leave it for every other caller.
+
 The repository's patches remain part of those pins:
 
 - `tools/pdk/gf180mcu_klayout_drc.patch` guards the version query
@@ -23,6 +40,11 @@ The repository's patches remain part of those pins:
 - `tools/pdk/gf180mcu_klayout_lvs.patch` takes the LVS deck's logged
   memory figure from KLayout, not from the host's `pmap`, and changes
   only a log line.
+- `tools/pdk/gf180mcu_klayout_lvs_resistor_m.patch` makes the GF180MCU
+  LVS deck's schematic reader take a resistor's M as that many devices
+  (`gf180-lvs-resistor-m`).
+- `tools/pdk/sky130_klayout_lvs_top_pins.patch` makes the SKY130 LVS
+  deck compare the top cell's pins (`sky130-lvs-top-pins`).
 - `tools/magic/mask_hints_of_the_top_cell.patch` preserves a top
   cell's mask hints when copying its paint for hierarchical checks.
 

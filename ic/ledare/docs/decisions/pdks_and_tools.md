@@ -221,7 +221,12 @@ what Ledare draws, `<pdk>_klayout_lvs` (GF180MCU's gf180mcu.lvs and
 SKY130's sky130.lvs), with bash alone on its PATH: GF180MCU's logger is
 patched to take its memory figure from KLayout, as the DRC deck does, not
 from the host's `pmap` (tools/pdk/gf180mcu_klayout_lvs.patch), and
-SKY130's starts no host tool.
+SKY130's starts no host tool. Each deck runs with the repository's patch
+of a bug in its comparison too: GF180MCU's reader takes a resistor's M
+(tools/pdk/gf180mcu_klayout_lvs_resistor_m.patch), and SKY130's deck
+compares the top cell's pins
+(tools/pdk/sky130_klayout_lvs_top_pins.patch; verification.md, "The
+devices that Ledare draws ...").
 `//ic/ledare/layout:verification_pdk_files_test`
 holds that DRC's, LVS's and the extraction's programs carry nothing else
 of a PDK's tree, nor a copy of the models, and each block's

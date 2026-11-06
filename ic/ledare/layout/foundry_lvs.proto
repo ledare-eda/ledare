@@ -25,9 +25,8 @@ message FoundryDeck {
   // Whether the deck's netlist writes sizes in metres with SI suffixes
   // ("W=2U", "A=80P"), rather than in microns ("W=2").
   bool si_units = 4;
-  // Whether the CDL that the deck reads gives a resistor's multiplier as
-  // that many devices, as the deck's reader takes no M of a resistor.
-  bool resistor_units = 5;
+  reserved 5;
+  reserved "resistor_units";
   // The deck's variable that names the top cell.
   string top_cell = 6;
 }

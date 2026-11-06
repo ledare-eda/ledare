@@ -777,9 +777,10 @@ LVS tells a device's class by its layers, as the PDK's rules of device
 recognition say (GF180MCU's truth table, 4.4). The devices that Ledare
 draws are held to them by `//ic/ledare/layout:foundry_lvs_test_<pdk>`,
 which draws each fixture of `<pdk>_foundry_lvs.txtpb`, an inverter,
-resistors or a capacitor, and runs the PDK's KLayout LVS deck and
-Ledare's LVS on it, as drawn and with a layer dropped or added, each as
-the fixture says. A change to the layers that a device's drawing puts
+resistors or a capacitor, and runs the PDK's KLayout LVS deck, with the
+repository's patches of its comparison (tools/pdk/), and Ledare's LVS on
+it, as drawn and with a layer dropped or added, each as the fixture
+says. A change to the layers that a device's drawing puts
 it on, a resistor's markers, say, runs it; a new device class adds a
 fixture (decisions/verification.md, "The devices that Ledare draws are
 held to each PDK's rules of device recognition ...").

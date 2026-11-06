@@ -52,14 +52,24 @@ fixtures and physical-library findings. [Guideline notes](gf180mcuD/guideline_ru
 state the package's readings and fixtures; the separate
 [block findings](gf180mcuD/block_findings.md) count their markers.
 
-The package adds no patch of its own. It runs the decks and tools as
-the repository pins them, including these existing patches:
+The package adds no patch of its own, but for one that fixes a
+reproduced LVS comparison bug: its finding records the patch as the
+workaround, a fixture shows that the patched deck catches the case, and
+the patch is dropped when upstream fixes the bug. It runs the decks and
+tools as the repository pins them, including these patches:
 
 - `tools/pdk/gf180mcu_klayout_drc.patch` guards the GF180MCU version
   query for KLayout without Qt. It changes no rule.
 - `tools/pdk/gf180mcu_klayout_lvs.patch` takes the GF180MCU LVS deck's
   logged memory figure from KLayout, as its DRC deck does, not from the
   host's `pmap`. It changes only a log line; the package runs no LVS.
+- `tools/pdk/gf180mcu_klayout_lvs_resistor_m.patch` makes the GF180MCU
+  LVS deck's schematic reader take a resistor's M as that many parallel
+  devices, as the deck extracts a layout's strips
+  (`gf180-lvs-resistor-m`).
+- `tools/pdk/sky130_klayout_lvs_top_pins.patch` makes the SKY130 LVS
+  deck compare the top cell's pins after the netlists, as the GF180MCU
+  deck does (`sky130-lvs-top-pins`).
 - `tools/magic/mask_hints_of_the_top_cell.patch` preserves the top
   cell's mask hints when its paint is copied for hierarchical checks.
 
