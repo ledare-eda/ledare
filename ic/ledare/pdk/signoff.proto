@@ -20,6 +20,7 @@ package ledare;
 import "ic/ledare/pdk/high_voltage_well_rule.proto";
 import "ic/ledare/pdk/pdk.proto";
 import "ic/ledare/units.proto";
+import "ic/ledare/spec/holds.proto";
 import "ic/drc/rules.proto";
 
 // What sign-off checks that a block's own layout or circuit can break, a
@@ -198,23 +199,11 @@ message SpecHeldGuideline {
   string ledger_key = 3;
   repeated drc.PurposeAttribution purposes = 4;
 
-  // What of a spec holds it, and in which blocks.
-  enum Limit {
-    LIMIT_UNSPECIFIED = 0;
-    // In a block with a resistor: a limit labelled `resistor_spread`, by
-    // which the spec says that it bounds the spread that its resistors'
-    // mismatch gives what its use requires, the bound of a standard
-    // deviation of Monte Carlo samples that vary them, which their size
-    // moves.
-    RESISTOR_SPREAD = 1;
-    // In a block with a port of supply or ground: a limit, after layout,
-    // on a drop of its supply or ground from port to port at the current
-    // that its use draws, `drop_budget` (decisions/specs.md, "A block's
-    // costs are found by their labels"), which its wiring's extracted
-    // resistance adds to.
-    SUPPLY_DROP = 2;
-  }
-  Limit limit = 5;
+  // What of a spec holds it, and in which blocks: in a block with a
+  // resistor, a limit that states `holds=RESISTOR_SIZE`; in a block with a
+  // port of supply or ground, one, after layout, that states
+  // `holds=SUPPLY_WIRING` (holds.proto).
+  Holds holds = 5;
 }
 
 // The DRC package's guideline IDs that Ledare's checks judge, as its report

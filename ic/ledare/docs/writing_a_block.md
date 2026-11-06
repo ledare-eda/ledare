@@ -459,6 +459,32 @@ class InverterSpec(
   estimate at 50 samples, so a limit met by less than that margin needs more
   samples or more margin
   ([decisions/specs.md](decisions/specs.md#monte-carlo-statistics)).
+* Where the spread that a statistic bounds is the one that the block's
+  resistors' mismatch gives what its use requires, as the voltage
+  divider's ratio, say so with the limit, `holds=RESISTOR_SIZE` (of
+  `ic.ledare.spec.spec`): it
+  holds a guideline of the PDK's on resistors' size, as a resistor's
+  spread falls as its area grows, which the sign-off table rates by it
+  (decisions/verification.md, "A guideline of the PDK's that only a limit
+  of the block's spec can hold ..."). Keep the label that names the
+  measurement:
+
+  ```python
+  expect(3 * sigma(ratios) / target, "ratio_3sigma",
+         holds=RESISTOR_SIZE).at_most(self.requirements.max_ratio_3sigma)
+  ```
+
+  State it only where the resistors set the statistic, not on an offset
+  that a resistor without DC current leaves alone, and with every
+  evaluation of the limit, before and after layout and at every
+  condition, as the table reads one that states it at only some as
+  holding nothing. `expect` refuses it on what isn't a spread's bound, a
+  mean, a shifted statistic or a plain value; on a spread scaled by a
+  negative number, as one normalised by a negative target, which would
+  pass any limit (take `abs`), by its scalings' sign, not its value's;
+  and on a limit without an upper bound (`at_least`). The upper
+  bound of `at_most`, `between` or `within` is what holds the
+  guideline.
 * Every spec says whether its block has DC states, which checks of its
   layout read: `@operating_point()` on each method, of any name, that
   builds a testbench of the block at one, a testbench of one of its
@@ -745,17 +771,22 @@ Label them `area`, and `width` where a floorplan gives the room;
 `current_budget` and `capacitance_budget`; and for a block that passes a
 supply on, the drop that its use's current makes from port to port,
 `drop_budget` (`power_switch_spec.py`), so that they read alike across
-blocks. The sign-off table finds `drop_budget` too, as the limit that
-holds a guideline of the PDK's on the wiring of a supply or ground
-(decisions/verification.md, "A guideline of the PDK's that only a limit of
-the block's spec can hold ..."), and, though it is no cost,
-`resistor_spread`, a limit on a spread of Monte Carlo samples, a
-standard deviation's (`sigma`), that its resistors' mismatch gives what
-its use requires, as `voltage_divider_spec.py`'s ratio's, which holds one
-on resistors' size: label a statistic so only where the resistors set
-it, not an offset that a resistor without DC current leaves alone.
-`expect` refuses the label on a mean, a shifted statistic or a plain
-value.
+blocks. That drop holds a guideline of the PDK's on the wiring of a
+supply or ground too, which the sign-off table rates: say so with the
+limit, `holds=SUPPLY_WIRING`, as the power switch does. State the drop
+positive, from the supply's side, its port above the load's, as
+`expect` refuses one below zero by more than the simulator's noise,
+2 uV, twice ngspice's vntol, and bound it from above (`at_most`,
+`between`, `within`). `expect` checks only that it is in V, a sanity
+check of its unit: that it is a drop of the supply at the use's
+current, its wiring included, is yours to assert
+(decisions/verification.md, "A guideline of the PDK's that only a limit
+of the block's spec can hold ..."):
+
+```python
+expect(drop, "drop_budget", "V", holds=SUPPLY_WIRING).at_most(budget)
+```
+
 A floor that checks a cost's measurement has the
 measurement's plain name, as `supply_current` checks the OTA's bias:
 `energy`, `capacitance`.

@@ -49,6 +49,8 @@ py_library(
         "//ic/ledare/sim:mismatch",
         "//ic/ledare/sim:session_py_pb2",
         "//ic/ledare/sim:simulator",
+        "//ic/ledare/sim:tolerances",
+        "//ic/ledare/spec:holds_py_pb2",
         "//ic/ledare/spec:measurement_py_pb2",
         "//tools/python:protobuf",
         "@pypi//numpy",
@@ -260,6 +262,7 @@ py_test(
         "//ic/ledare/pdk:pdk_py_pb2",
         "//ic/ledare/pdk:sky130A",
         "//ic/ledare/schematic",
+        "//ic/ledare/sim:tolerances",
         "//ic/ledare/spec:spec_report_py_pb2",
         "//tools/python:protobuf",
     ],
@@ -425,11 +428,25 @@ py_test(
 proto_library(
     name = "measurement_proto",
     srcs = ["measurement.proto"],
+    deps = [":holds_proto"],
 )
 
 py_proto_library(
     name = "measurement_py_pb2",
     deps = [":measurement_proto"],
+)
+
+# What a limit of a spec holds beside its use's requirement, which a
+# measurement records and a PDK's sign-off file names for its guidelines:
+# a file of its own, so that a change to either reruns neither's readers.
+proto_library(
+    name = "holds_proto",
+    srcs = ["holds.proto"],
+)
+
+py_proto_library(
+    name = "holds_py_pb2",
+    deps = [":holds_proto"],
 )
 
 # The runner plans simulations and writes spec reports. Reading extraction

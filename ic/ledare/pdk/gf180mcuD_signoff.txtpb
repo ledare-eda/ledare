@@ -507,8 +507,9 @@ package_guidelines {
 # G28). 5.3 item 7, "Use top-metal as power supply, ground, and bus signal
 # and global interconnect since it has the lowest resistivity", is for the
 # drop that a supply's or ground's wiring makes, which only a limit on it
-# holds; the electromigration check holds the same wires' currents on its
-# own line, and a bus's and global wiring are the chip's.
+# holds, one that states `holds=SUPPLY_WIRING`; the electromigration check
+# holds the same wires' currents on its own line, and a bus's and global
+# wiring are the chip's.
 spec_held_guidelines {
   title: "Top metal for supply and ground"
   source: "GF180MCU design manual, 5.3 item 7"
@@ -518,11 +519,11 @@ spec_held_guidelines {
     source: package_reading
     reason: "The package assigns manufacturing yield from the DFM guideline context; this entry does not state that purpose."
   }
-  limit: SUPPLY_DROP
+  holds: SUPPLY_WIRING
 }
 # 5.4 item 4, "For better resistor accuracy, it is better to use wider and
 # longer resistors rather than narrow and short", is for a resistor's
-# spread, which a limit that the spec labels `resistor_spread` holds, a
+# spread, which a limit that states `holds=RESISTOR_SIZE` holds, on a
 # spread of Monte Carlo samples that vary it: `poly_high`'s by Ledare's
 # estimate (gf180mcuD_estimates.txtpb), `poly_p`'s by GF's own figure,
 # which the copy of the models puts back (gf180mcuD.txtpb).
@@ -540,5 +541,5 @@ spec_held_guidelines {
     source: stated
     manual_words: "resistor accuracy"
   }
-  limit: RESISTOR_SPREAD
+  holds: RESISTOR_SIZE
 }

@@ -16,7 +16,7 @@ from ic.blocks.power_switch.power_switch_pb2 import (
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.spec.bench import BenchUse, use
 from ic.ledare.spec.conditions import Condition, corners, pvt, temperatures
-from ic.ledare.spec.spec import Spec, expect, operating_point, spec
+from ic.ledare.spec.spec import SUPPLY_WIRING, Spec, expect, operating_point, spec
 
 
 class PowerSwitchSpec(
@@ -53,7 +53,10 @@ class PowerSwitchSpec(
         # The switch passes the current from vdd to vvdd, so vvdd is below
         # vdd: a floor that checks the measurement (its sign).
         expect(drop, "drop", "V").at_least(0)
-        expect(drop, "drop_budget", "V").at_most(
+        # Its budget, which holds a PDK's guideline on a supply's wiring
+        # too (`SUPPLY_WIRING`), as its wiring's extracted resistance adds
+        # to it after layout.
+        expect(drop, "drop_budget", "V", holds=SUPPLY_WIRING).at_most(
             required.max_drop_per_supply * condition.vdd
         )
 

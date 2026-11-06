@@ -44,7 +44,7 @@ from ic.ledare.pdk import (
 )
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk import signoff as signoff_lib
-from ic.ledare.spec import measurement_pb2, spec_report_pb2
+from ic.ledare.spec import holds_pb2, measurement_pb2, spec_report_pb2
 
 _BLOCK = "//ic/blocks/toy:toy"
 _TARGET = "//ic/blocks/toy:toy_signoff_table"
@@ -3557,7 +3557,7 @@ _TOP_METAL = _HELD(
             source=drc_rules_pb2.stated,
         )
     ],
-    limit=_HELD.SUPPLY_DROP,
+    holds=holds_pb2.SUPPLY_WIRING,
 )
 _SIZE = _HELD(
     title="Resistor size",
@@ -3568,7 +3568,7 @@ _SIZE = _HELD(
             source=drc_rules_pb2.stated,
         )
     ],
-    limit=_HELD.RESISTOR_SPREAD,
+    holds=holds_pb2.RESISTOR_SIZE,
 )
 # A descriptor whose models draw the mismatch of one resistor's cell,
 # `drawn_res`, and not of `estimated_res`, whose is Ledare's estimate, or
@@ -3614,13 +3614,20 @@ def _circuit(
 
 
 def _measured(
-    test: str, label: str, value: float, at_most: float, sampled: bool = False
+    test: str,
+    label: str,
+    value: float,
+    at_most: float,
+    sampled: bool = False,
+    holds: holds_pb2.Holds = holds_pb2.HOLDS_UNSPECIFIED,
 ) -> measurement_pb2.Measurement:
     """A measurement of `label` of `test` against `at_most`, a statistic of
-    Monte Carlo samples where `sampled`, its bound `value`."""
+    Monte Carlo samples where `sampled`, its bound `value`, whose limit
+    holds what `holds` says."""
     return measurement_pb2.Measurement(
         test=test,
         label=label,
+        holds=holds,
         value=value,
         passed=value <= at_most,
         relative_margin=(at_most - value) / at_most,
@@ -3638,21 +3645,31 @@ def _held_reports(
     drop: float | None = 0.05,
     tests: tuple[str, ...] = ("test_spread",),
     declined: bool = False,
-    label: str = "resistor_spread",
+    label: str = "ratio_3sigma",
+    holds: bool = True,
 ) -> tuple[list[spec_report_pb2.SpecReport], list[spec_report_pb2.SpecReport]]:
     """A toy block's spec's reports before and after layout: a statistic of
     Monte Carlo samples, `spread`, at most 0.02, labelled `label`, which
-    `expect` takes on a spread's bound alone, whose samples vary `estimated_res`'s units by Ledare's estimate
-    in `tests`, or leave them at nominal (`declined`); and, after layout, a
-    drop, `drop_budget`, at most 0.1 V, where `drop` gives one."""
+    states `holds=RESISTOR_SIZE` where `holds`, as `expect` takes on a
+    spread's bound alone, whose samples vary `estimated_res`'s units by
+    Ledare's estimate in `tests`, or leave them at nominal (`declined`);
+    and, after layout, a drop, `drop_budget`, at most 0.1 V, where `drop`
+    gives one, which states `holds=SUPPLY_WIRING` where `holds`."""
+    kinds = (
+        (holds_pb2.RESISTOR_SIZE, holds_pb2.SUPPLY_WIRING)
+        if holds
+        else (holds_pb2.HOLDS_UNSPECIFIED,) * 2
+    )
     reports = []
     for netlist in (
         spec_report_pb2.SpecReport.SCHEMATIC,
         spec_report_pb2.SpecReport.EXTRACTED,
     ):
-        measured = [_measured("test_spread", label, spread, 0.02, True)]
+        measured = [_measured("test_spread", label, spread, 0.02, True, kinds[0])]
         if drop is not None and netlist == spec_report_pb2.SpecReport.EXTRACTED:
-            measured.append(_measured("test_drop", "drop_budget", drop, 0.1))
+            measured.append(
+                _measured("test_drop", "drop_budget", drop, 0.1, holds=kinds[1])
+            )
         report = spec_report_pb2.SpecReport(
             block=_BLOCK, pdk="toy", module="toy_0123", netlist=netlist
         )
@@ -3688,18 +3705,26 @@ def _held_lines(
 # What a resistor's line says where its spec states no limit that holds
 # it, of the class `estimated`.
 _NONE_STATED = (
-    "Its spec states no limit labelled `resistor_spread` on a spread of Monte "
+    "Its spec states no limit with `holds=RESISTOR_SIZE` on a spread of Monte "
     "Carlo samples that vary `estimated`: it could state one of the spread "
     "that their mismatch gives what its use requires, as a divider's of its "
     "ratio"
+)
+# And a supply's, of its ports `vdd` and `vss`.
+_NO_DROP_STATED = (
+    "Its spec states no limit with `holds=SUPPLY_WIRING` on a drop of `vdd` or "
+    "`vss`: it could state one from port to port, at the current that its use "
+    "draws, as a power switch's of a supply that it passes on, but none yet "
+    "of a drop within a net's wiring, which no bench measures"
 )
 
 
 class SpecHeldTest(unittest.TestCase):
     """The guidelines that only a spec's limit holds (proposals/pdk_rules.md,
     G28): a line each in the Guidelines part of a block that has what the
-    guideline is of, OK where its spec states a limit that holds it, by its
-    label, Unchecked where it states none, never Not OK for that."""
+    guideline is of, OK where its spec states a limit that holds it, by what
+    it states with the limit (`expect`'s `holds`), never by its label,
+    Unchecked where it states none, never Not OK for that."""
 
     def test_a_spec_that_states_the_holding_limits(self) -> None:
         found = _held_lines(_circuit(("estimated", "estimated_res")), _held_reports())
@@ -3708,10 +3733,11 @@ class SpecHeldTest(unittest.TestCase):
             found["Resistor size"],
             table.Line(
                 "Resistor size",
-                "Its spec's limits labelled `resistor_spread`, on a spread of "
-                "Monte Carlo samples that vary its resistors, before and after "
-                "layout; A manual, 2, a guideline; for electrical performance",
-                "Held by `spread: resistor_spread`, a spread of Monte Carlo "
+                "Its spec's limits that state `holds=RESISTOR_SIZE`, on a spread "
+                "of Monte Carlo samples that vary its resistors, before and "
+                "after layout; A manual, 2, a guideline; for electrical "
+                "performance",
+                "Held by `spread: ratio_3sigma`, a spread of Monte Carlo "
                 "samples that vary `estimated`",
                 table.OK,
                 "with Ledare's estimated resistor mismatch",
@@ -3721,16 +3747,22 @@ class SpecHeldTest(unittest.TestCase):
         self.assertEqual(found["Top metal"].status, table.OK)
         self.assertEqual(found["Top metal"].result, "Held by `drop: drop_budget`")
         self.assertEqual(found["Top metal"].basis, "guideline")
-        self.assertIn("(`drop_budget`)", found["Top metal"].by)
+        self.assertEqual(
+            found["Top metal"].by,
+            "Its spec's limit, after layout, that states `holds=SUPPLY_WIRING`, "
+            "on a drop of its supply or ground from port to port, which its "
+            "wiring's extracted resistance adds to; A manual, 1, a guideline; "
+            "for electrical performance",
+        )
 
-    def test_a_class_that_the_models_vary_is_held_by_every_labelled_spread(
+    def test_a_class_that_the_models_vary_is_held_by_every_holding_spread(
         self,
     ) -> None:
         found = _held_lines(_circuit(("drawn", "drawn_res")), _held_reports(tests=()))
         self.assertEqual(found["Resistor size"].status, table.OK)
         self.assertEqual(
             found["Resistor size"].result,
-            "Held by `spread: resistor_spread`, a spread of Monte Carlo samples "
+            "Held by `spread: ratio_3sigma`, a spread of Monte Carlo samples "
             "that vary `drawn`",
         )
         # It rests on no mismatch of Ledare's choosing.
@@ -3747,34 +3779,91 @@ class SpecHeldTest(unittest.TestCase):
         self.assertEqual(found["Resistor size"].status, table.UNCHECKED)
         self.assertEqual(
             found["Resistor size"].result,
-            f"{_NONE_STATED}. `spread: resistor_spread` varies none of its resistors",
+            f"{_NONE_STATED}. `spread: ratio_3sigma` varies none of its resistors",
         )
         # Nothing that it holds rests on Ledare's estimate.
         self.assertEqual(found["Resistor size"].resting, "")
         self.assertEqual(found["Top metal"].status, table.UNCHECKED)
+        self.assertEqual(found["Top metal"].result, _NO_DROP_STATED)
+
+    def test_only_a_limit_that_states_it_holds_them(self) -> None:
+        """A limit holds a guideline where it states `holds`, whatever its
+        label: a statistic of samples that vary the resistors holds nothing
+        of their accuracy unless the spec says so, as one that their
+        mismatch moves may bound what it doesn't, an offset that a resistor
+        without DC current leaves alone, and a label, even the one that
+        once said so, `resistor_spread`, holds nothing; nor does a drop's
+        `drop_budget` alone. Each Unchecked, saying what the spec could
+        state. `expect` refuses `holds=RESISTOR_SIZE` on a mean
+        (spec_test.py), so the table trusts it."""
+        circuit = _circuit(("estimated", "estimated_res"))
+        for label in ("resistor_spread", "ratio_3sigma", "offset_mean"):
+            with self.subTest(label=label):
+                found = _held_lines(circuit, _held_reports(label=label, holds=False))
+                self.assertEqual(found["Resistor size"].status, table.UNCHECKED)
+                self.assertEqual(found["Resistor size"].result, _NONE_STATED)
+                self.assertEqual(found["Top metal"].status, table.UNCHECKED)
+                self.assertEqual(found["Top metal"].result, _NO_DROP_STATED)
+        # And a limit that states it holds it, whatever its label.
+        found = _held_lines(circuit, _held_reports(label="offset_3sigma"))
+        self.assertEqual(found["Resistor size"].status, table.OK)
         self.assertEqual(
-            found["Top metal"].result,
-            "Its spec states no limit on a drop of `vdd` or `vss` "
-            "(`drop_budget`): a spec states one from port to port, at the "
-            "current that its use draws, as of a supply that the block passes "
-            "on, and none yet of a drop within a net's wiring, which no bench "
-            "measures",
+            found["Resistor size"].result,
+            "Held by `spread: offset_3sigma`, a spread of Monte Carlo samples "
+            "that vary `estimated`",
         )
 
-    def test_only_a_labelled_spread_holds_the_resistors(self) -> None:
-        """A statistic of samples that vary the resistors holds nothing of
-        their accuracy unless the spec labels it so, as one that their
-        mismatch moves may bound what it doesn't, an offset that a
-        resistor without DC current leaves alone: a spread of another
-        quantity and a mean, each unlabelled, Unchecked. `expect` refuses
-        the label on a mean (spec_test.py), so the table trusts it."""
+    def test_a_limit_must_state_it_at_every_evaluation(self) -> None:
+        """An expectation that states `holds` at only some of its
+        evaluations holds nothing, whichever passes: one stage's statement
+        doesn't cover the other's evaluations, nor one condition's
+        another's. Not OK, saying when it states it, as a spec that states
+        it on a limit that holds nothing at the other evaluations is
+        wrong."""
         circuit = _circuit(("estimated", "estimated_res"))
-        for label in ("offset_3sigma", "offset_mean"):
-            with self.subTest(label=label):
-                found = _held_lines(circuit, _held_reports(label=label))
-                line = found["Resistor size"]
-                self.assertEqual(line.status, table.UNCHECKED)
-                self.assertEqual(line.result, _NONE_STATED)
+        unset = holds_pb2.HOLDS_UNSPECIFIED
+        # The drop stated before layout and not after, where it holds.
+        before, after = _held_reports()
+        before[0].measurements.append(
+            _measured(
+                "test_drop", "drop_budget", 0.05, 0.1, holds=holds_pb2.SUPPLY_WIRING
+            )
+        )
+        for measurement in after[0].measurements:
+            if measurement.test == "test_drop":
+                measurement.holds = unset
+        found = _held_lines(circuit, (before, after))
+        self.assertEqual(found["Top metal"].status, table.NOT_OK)
+        self.assertEqual(
+            found["Top metal"].result,
+            "`drop: drop_budget` states `holds=SUPPLY_WIRING` at only some of its "
+            "evaluations (before layout, at every one; after layout, at none), "
+            "so it holds nothing: a spec states it with every evaluation of the "
+            "limit",
+        )
+        # The spread stated before layout and not after.
+        before, after = _held_reports()
+        for measurement in after[0].measurements:
+            if measurement.test == "test_spread":
+                measurement.holds = unset
+        found = _held_lines(circuit, (before, after))
+        self.assertEqual(found["Resistor size"].status, table.NOT_OK)
+        self.assertEqual(
+            found["Resistor size"].result,
+            "`spread: ratio_3sigma` states `holds=RESISTOR_SIZE` at only some of "
+            "its evaluations (before layout, at every one; after layout, at "
+            "none), so it holds nothing: a spec states it with every evaluation "
+            "of the limit",
+        )
+        self.assertEqual(found["Top metal"].status, table.OK)
+        # The drop stated at one condition after layout and not at another.
+        before, after = _held_reports()
+        other = _measured("test_drop", "drop_budget", 0.05, 0.1)
+        other.condition.corner = "ss"
+        after[0].measurements.append(other)
+        found = _held_lines(circuit, (before, after))
+        self.assertEqual(found["Top metal"].status, table.NOT_OK)
+        self.assertIn("(after layout, at some)", found["Top metal"].result)
 
     def test_what_leaves_them_unchecked_is_the_blocks(self) -> None:
         """A block without a spec, one whose target leaves its Monte Carlo
@@ -3807,7 +3896,7 @@ class SpecHeldTest(unittest.TestCase):
         self.assertEqual(found["Resistor size"].status, table.UNCHECKED)
         self.assertEqual(
             found["Resistor size"].result,
-            "`spread: resistor_spread` varies none of its resistors. Its Monte "
+            "`spread: ratio_3sigma` varies none of its resistors. Its Monte "
             "Carlo tests leave `estimated` at nominal, as its BUILD.bazel "
             "declines Ledare's estimate: why",
         )
@@ -3835,8 +3924,8 @@ class SpecHeldTest(unittest.TestCase):
         self.assertEqual(found["Resistor size"].status, table.NOT_OK)
         self.assertEqual(
             found["Resistor size"].result,
-            "`spread: resistor_spread` falls short before layout. "
-            "`spread: resistor_spread` falls short after layout",
+            "`spread: ratio_3sigma` falls short before layout. "
+            "`spread: ratio_3sigma` falls short after layout",
         )
         self.assertEqual(found["Top metal"].status, table.NOT_OK)
         self.assertEqual(
@@ -3888,14 +3977,18 @@ class SpecHeldTest(unittest.TestCase):
         self.assertEqual(found["Resistor size"].status, table.UNCHECKED)
         self.assertEqual(
             found["Resistor size"].result,
-            "Held by `spread: resistor_spread`, a spread of Monte Carlo samples "
-            "that vary `estimated`. `spread: resistor_spread` isn't evaluated "
+            "Held by `spread: ratio_3sigma`, a spread of Monte Carlo samples "
+            "that vary `estimated`. `spread: ratio_3sigma` isn't evaluated "
             "after layout",
         )
         drops = [m for m in extracted.measurements if m.test == "test_drop"]
         for measurement in drops:
             extracted.measurements.remove(measurement)
-        before[0].measurements.append(_measured("test_drop", "drop_budget", 0.05, 0.1))
+        before[0].measurements.append(
+            _measured(
+                "test_drop", "drop_budget", 0.05, 0.1, holds=holds_pb2.SUPPLY_WIRING
+            )
+        )
         found = _held_lines(circuit, (before, after))
         self.assertEqual(found["Top metal"].status, table.UNCHECKED)
         self.assertEqual(

@@ -926,21 +926,14 @@ a supply, the limit on the current that it draws through its ports
 on the drop that its use's current makes from port to port `drop_budget`,
 as the power switch's
 ([writing_a_block.md](../writing_a_block.md#what-the-block-costs)), so
-that reports, sweeps' tables, a scorecard of what blocks cost and the
-sign-off table, whose line of a guideline on a supply's wiring reads
-`drop_budget` (verification.md, "A guideline of the PDK's that only a
-limit of the block's spec can hold ..."), find them alike in every block;
-labels are already the keys by which reports are compared over time. A
-performance that the sign-off table reads is labelled so too, though it
-is no cost: the limit on the spread of Monte Carlo samples that the
-block's resistors' mismatch gives what its use requires, a standard
-deviation's bound, `resistor_spread`, as the voltage divider's ratio's,
-which holds a guideline on resistors' size, where only the spec knows
-which of its quantities its resistors set. `expect` refuses that label
-on what isn't a spread, a mean, a shifted statistic or a plain value
-(`Estimate.spread`, which `sigma` sets and its scalings keep), as only
-the spec knows a statistic's kind when it states it, the report records
-none, and the sign-off table trusts the label.
+that reports, sweeps' tables and a scorecard of what blocks cost find
+them alike in every block; labels are already the keys by which reports
+are compared over time. A label names what the limit measures or costs,
+never a role: the sign-off table finds a limit that holds a guideline of
+the PDK's by what the spec states with it, `expect`'s `holds`, as the
+power switch's `drop_budget` states `holds=SUPPLY_WIRING`
+(verification.md, "A guideline of the PDK's that only a limit of the
+block's spec can hold ...").
 A floor that checks a cost's measurement has the
 measurement's plain name, `energy` or `capacitance`, as `supply_current`
 is the OTAs' check that their bias works: it is not a cost, and a
@@ -950,7 +943,7 @@ limit that is a floor. *Rejected:* a field on the expectation that marks
 it as a cost rather than a performance (nothing reads it yet, and while
 specs keep to the labels it says no more than they do; it can be added
 when a reader, such as a search that weighs costs against performance,
-needs more than the label).
+needs more than the label, as the sign-off table needed `holds`).
 
 **Every block's spec bounds its power, and its area once it has a
 layout: from its use, its design, or what it took.** A search ranks the

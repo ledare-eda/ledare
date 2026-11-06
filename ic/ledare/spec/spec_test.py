@@ -29,6 +29,7 @@ from ic.ledare.schematic.schematic import (
     out,
     supply,
 )
+from ic.ledare.sim.tolerances import VNTOL
 from ic.ledare.spec import (
     measurement_pb2,
     preparation,
@@ -52,7 +53,8 @@ from ic.ledare.spec.conditions import (
 )
 from ic.ledare.spec.spec import (
     CONFIDENCE,
-    RESISTOR_SPREAD,
+    RESISTOR_SIZE,
+    SUPPLY_WIRING,
     Estimate,
     Gradients,
     LayoutSize,
@@ -369,19 +371,20 @@ class EstimateTest(unittest.TestCase):
         self.assertFalse(expect(nan, "nan").at_most(1.0))
         self.assertEqual(recording.measurements[-1].label, "nan")
 
-    def test_only_a_spread_may_be_labelled_resistor_spread(self) -> None:
+    def test_only_a_spread_may_hold_resistors_size(self) -> None:
         """A standard deviation's bound, scaled or its absolute value, may
         say that it bounds the spread that a block's resistors' mismatch
-        gives (`resistor_spread`); a mean, a spread shifted by a value and a
-        plain value are refused, as the sign-off table trusts the label."""
-        # The label that the sign-off table reads (`_RESISTOR_SPREAD` in
-        # ic/ledare/layout/signoff/table.py).
-        self.assertEqual(RESISTOR_SPREAD, "resistor_spread")
+        gives (`holds=RESISTOR_SIZE`), which its measurement records; a
+        mean, a spread shifted by a value and a plain value are refused, as
+        the sign-off table trusts what a report records."""
         (condition,) = nominal.resolve(_sky130())
         recording = record("test_x", condition)
         for statistic in (3 * sigma(_SAMPLES) / 2, abs(-sigma(_SAMPLES))):
             self.assertTrue(statistic.spread)
-            self.assertTrue(expect(statistic, RESISTOR_SPREAD).at_most(10))
+            self.assertTrue(
+                expect(statistic, "ratio_3sigma", holds=RESISTOR_SIZE).at_most(10)
+            )
+        self.assertEqual([m.holds for m in recording.measurements], [RESISTOR_SIZE] * 2)
         for name, statistic in (
             ("a mean", abs(mean(_SAMPLES))),
             ("a shifted spread", 3 * sigma(_SAMPLES) + 0.1),
@@ -390,13 +393,119 @@ class EstimateTest(unittest.TestCase):
             with (
                 self.subTest(name),
                 self.assertRaisesRegex(
-                    ValueError, f"^{RESISTOR_SPREAD}: only a spread of Monte Carlo"
+                    ValueError,
+                    r"^ratio_3sigma: only a spread of Monte Carlo samples, a "
+                    r"standard deviation's bound \(`sigma`, scaled or its "
+                    r"absolute value\), may hold resistors' size "
+                    r"\(holds=RESISTOR_SIZE\), not a mean",
                 ),
             ):
-                expect(statistic, RESISTOR_SPREAD)
+                expect(statistic, "ratio_3sigma", holds=RESISTOR_SIZE)
         self.assertEqual(len(recording.measurements), 2)
-        # Unlabelled, a mean is checked as before.
-        self.assertTrue(expect(abs(mean(_SAMPLES)), "mean").at_most(10))
+        # A label alone holds nothing, so a mean may have any.
+        self.assertTrue(expect(abs(mean(_SAMPLES)), "resistor_spread").at_most(10))
+        self.assertEqual(recording.measurements[-1].holds, 0)
+
+    def test_only_a_drop_may_hold_a_supplys_wiring(self) -> None:
+        """A value in V may say that it bounds a drop of a supply or ground
+        (`holds=SUPPLY_WIRING`), a sanity check of its unit alone; one in
+        another unit is refused."""
+        (condition,) = nominal.resolve(_sky130())
+        recording = record("test_x", condition)
+        self.assertTrue(
+            expect(0.05, "drop_budget", "V", holds=SUPPLY_WIRING).at_most(0.1)
+        )
+        self.assertEqual(recording.measurements[-1].holds, SUPPLY_WIRING)
+        with self.assertRaisesRegex(
+            ValueError,
+            r"^drop_budget: only a drop of a supply or ground, in V, may hold a "
+            r"supply's wiring \(holds=SUPPLY_WIRING\), not a value in A$",
+        ):
+            expect(1e-3, "drop_budget", "A", holds=SUPPLY_WIRING)
+        self.assertEqual(len(recording.measurements), 1)
+
+    def test_a_holding_limit_has_an_upper_bound(self) -> None:
+        """Either kind is held by its limit's upper bound: `at_most`,
+        `between` and the `within` helpers take it, a lower bound being the
+        spec's own; `at_least`, which has none, is refused."""
+        (condition,) = nominal.resolve(_sky130())
+        recording = record("test_x", condition)
+        spread = 3 * sigma(_SAMPLES)
+        for holds, value in ((SUPPLY_WIRING, 0.05), (RESISTOR_SIZE, spread)):
+            with self.subTest(holds=holds):
+                upper = 2 * spread.upper
+                for method, bounds in (
+                    ("at_most", (upper,)),
+                    ("between", (0, upper)),
+                    ("within", (0, upper)),
+                    ("within_relative", (upper / 2, 1.0)),
+                ):
+                    limit = getattr(expect(value, "x", "V", holds=holds), method)
+                    self.assertTrue(limit(*bounds))
+                    self.assertEqual(recording.measurements[-1].holds, holds)
+                with self.assertRaisesRegex(
+                    ValueError,
+                    r"^x: a limit that holds [A-Z_]+ bounds it from above "
+                    r"\(`at_most`, `between`, `within`\)",
+                ):
+                    expect(value, "x", "V", holds=holds).at_least(0)
+        self.assertEqual(len(recording.measurements), 8)
+
+    def test_a_holding_value_is_not_negative(self) -> None:
+        """A spread scaled by a negative number, as normalised by a negative
+        target, would pass any upper bound however large it is: refused by
+        its sign, which scaling tracks (`Estimate.negated`), pointing to its
+        size, which holds; two negations, and its absolute value, undo it.
+        A drop below zero is refused only beyond the simulator's noise in a
+        difference of two nodes, twice ngspice's vntol: a drop of zero that
+        comes out at -1e-7 V holds."""
+        (condition,) = nominal.resolve(_sky130())
+        recording = record("test_x", condition)
+        spread = 3 * sigma(_SAMPLES)
+        self.assertFalse(spread.negated)
+        for name, statistic in (
+            ("negated", -sigma(_SAMPLES)),
+            ("by a negative target", spread / -0.5),
+            ("thrice", -(-(-spread))),
+        ):
+            self.assertTrue(statistic.spread and statistic.negated)
+            with (
+                self.subTest(name),
+                self.assertRaisesRegex(
+                    ValueError,
+                    r"^ratio_3sigma: a spread that holds resistors' size "
+                    r"\(holds=RESISTOR_SIZE\) isn't negated, .* take its size, "
+                    r"abs\(\.\.\.\)$",
+                ),
+            ):
+                expect(statistic, "ratio_3sigma", holds=RESISTOR_SIZE)
+        for statistic in (abs(spread / -0.5), (spread / -0.5) * -2):
+            self.assertFalse(statistic.negated)
+            self.assertTrue(
+                expect(statistic, "ratio_3sigma", holds=RESISTOR_SIZE).at_most(
+                    2 * statistic.upper
+                )
+            )
+        # The threshold, 2 uV, and either side of it.
+        self.assertEqual(VNTOL, 1e-6)
+        for drop in (0.0, -1e-7, -2e-6):
+            with self.subTest(drop=drop):
+                self.assertTrue(
+                    expect(drop, "drop_budget", "V", holds=SUPPLY_WIRING).at_most(0.1)
+                )
+        for drop in (-2.1e-6, -0.05):
+            with (
+                self.subTest(drop=drop),
+                self.assertRaisesRegex(
+                    ValueError,
+                    r"^drop_budget: a drop that holds a supply's wiring "
+                    r"\(holds=SUPPLY_WIRING\) isn't negative, .* below zero by "
+                    r"more than the simulator's noise, 2e-06 V: state it from "
+                    r"the supply's side",
+                ),
+            ):
+                expect(drop, "drop_budget", "V", holds=SUPPLY_WIRING)
+        self.assertEqual(len(recording.measurements), 5)
 
 
 class _ExampleSpec(

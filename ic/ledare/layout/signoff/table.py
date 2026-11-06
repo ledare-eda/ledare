@@ -142,8 +142,8 @@ from ic.ledare.pdk import (
 )
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk import signoff as signoff_lib
+from ic.ledare.spec import holds_pb2, spec_report_pb2
 from ic.ledare.spec import reading as spec_reading
-from ic.ledare.spec import spec_report_pb2
 from ic.ledare.spec.reports import summarize
 from ic.ledare.tables import table_file
 
@@ -2497,16 +2497,56 @@ def _unanswered_line(
     return Line(_title(hazard), "", answer.unchecked.reason, UNLISTED)
 
 
-# The labels by which a spec states the limits that hold the guidelines
-# that only a spec's limit can (`spec_held_lines`), as it labels its costs
-# (decisions/specs.md, "A block's costs are found by their labels"): its
-# limit on a drop of its supply or ground from port to port, at the current
-# that its use draws; and on a spread of Monte Carlo samples that its
-# resistors' mismatch gives what its use requires, which `expect` takes on
-# a spread's bound alone (`RESISTOR_SPREAD` in ic/ledare/spec/spec.py), so
-# that the table trusts it.
-_DROP_BUDGET = "drop_budget"
-_RESISTOR_SPREAD = "resistor_spread"
+def _holds(kind: holds_pb2.Holds) -> str:
+    """How a spec states, with a limit, that it holds the guidelines of
+    `kind`, as the lines name it: "`holds=RESISTOR_SIZE`"."""
+    return _code(f"holds={holds_pb2.Holds.Name(kind)}")
+
+
+def _holding(
+    kind: holds_pb2.Holds,
+    checked: Sequence[tuple[str, spec_report_pb2.SpecReport]],
+) -> tuple[set[tuple[str, str]], list[str]]:
+    """The expectations, by their tests and labels, whose limits hold the
+    guidelines of `kind`, as their measurements in the reports of `checked`
+    record what the spec states (`expect`'s `holds`), never by their labels,
+    which name what they measure: those that state it at every evaluation,
+    before and after layout and at every condition, as `expect` refuses
+    `RESISTOR_SIZE` on what isn't a spread's bound and `SUPPLY_WIRING` on a
+    value in another unit than V, so that the table trusts them. And what
+    keeps the others that state it from holding: each that states it at
+    only some of its evaluations, which holds nothing, as a pass where it
+    doesn't state it would read as holding, by when it states it."""
+    stated: dict[tuple[str, str], dict[str, set[int]]] = {}
+    for when, report in checked:
+        for measurement in report.measurements:
+            key = (measurement.test, measurement.label)
+            stated.setdefault(key, {}).setdefault(when, set()).add(measurement.holds)
+    holding: set[tuple[str, str]] = set()
+    mixed: list[str] = []
+    for key, stages in sorted(stated.items()):
+        kinds = set().union(*stages.values())
+        if kinds == {kind}:
+            holding.add(key)
+        elif kind in kinds:
+            where = [
+                f"{when}, "
+                + (
+                    "at every one"
+                    if found == {kind}
+                    else "at some"
+                    if kind in found
+                    else "at none"
+                )
+                for when, found in stages.items()
+            ]
+            mixed.append(
+                f"{_code(spec_reading.item(*key))} states {_holds(kind)} at only "
+                f"some of its evaluations ({'; '.join(where)}), so it holds "
+                "nothing: a spec states it with every evaluation of the limit"
+            )
+    return holding, mixed
+
 
 # The spec's checks, before and after layout, as `spec_held_lines` names
 # their reports.
@@ -2611,11 +2651,11 @@ def _short(
 
 def _held_by(keys: Iterable[tuple[str, str]]) -> str:
     """Expectations, by their tests and labels, as items: "`ratio_spread:
-    resistor_spread`"."""
+    ratio_3sigma`"."""
     return _and([_code(spec_reading.item(*key)) for key in sorted(keys)])
 
 
-def _resistor_spread_line(
+def _resistor_size_line(
     guideline: signoff_pb2.SpecHeldGuideline,
     classes: Mapping[str, str],
     descriptor: pdk_pb2.Pdk,
@@ -2624,9 +2664,9 @@ def _resistor_spread_line(
 ) -> Line:
     """`guideline`'s line, of a block whose resistors are of `classes`, each
     with its cell, by the spec's reports, `checked`: held by each limit that
-    the spec labels `resistor_spread`, saying that the spread that it bounds
-    is the one that its resistors' mismatch gives what its use requires,
-    which `expect` refuses on what isn't a spread's bound, and whose test's
+    states `holds=RESISTOR_SIZE`, saying that the spread that it bounds is
+    the one that its resistors' mismatch gives what its use requires, which
+    `expect` refuses on what isn't a spread's bound, and whose test's
     samples vary a class: those that the reports' `chosen` names where
     Ledare deals the class's mismatch, and every test where the PDK's models
     draw it (`descriptor`'s `mismatch_cells`). A class is unheld where no
@@ -2637,8 +2677,9 @@ def _resistor_spread_line(
     error of its test, or the line says why it isn't."""
     title, basis = guideline.title, "guideline"
     by = (
-        f"Its spec's limits labelled {_code(_RESISTOR_SPREAD)}, on a spread of "
-        "Monte Carlo samples that vary its resistors, before and after layout; "
+        f"Its spec's limits that state {_holds(guideline.holds)}, on a spread "
+        "of Monte Carlo samples that vary its resistors, before and after "
+        "layout; "
         f"{guideline.source}, a guideline; for {_purposes(guideline.purposes)}"
     )
     left_out = listed.left_out()
@@ -2654,12 +2695,7 @@ def _resistor_spread_line(
     reports = [report for _, report in checked]
     chosen = {found.cell: found for report in reports for found in report.chosen}
     drawn = {cell.cell for cell in descriptor.simulation.mismatch_cells}
-    spreads = {
-        (summary.test, summary.label)
-        for report in reports
-        for summary in report.expectations
-        if summary.label == _RESISTOR_SPREAD
-    }
+    spreads, mixed = _holding(guideline.holds, checked)
     holding: dict[str, set[tuple[str, str]]] = {}
     declined: list[spec_report_pb2.ChosenMismatch] = []
     for device_class, cell in classes.items():
@@ -2683,7 +2719,7 @@ def _resistor_spread_line(
             if cell in chosen and (holding.get(device_class) or chosen[cell].declined)
         ]
     )
-    short = _short(held, checked, listed) + errors
+    short = mixed + _short(held, checked, listed) + errors
     if short:
         return Line(title, by, _join(short), NOT_OK, resting, basis)
     by_keys: dict[tuple[tuple[str, str], ...], list[str]] = {}
@@ -2698,7 +2734,7 @@ def _resistor_spread_line(
     parts += missing
     if empty:
         parts.append(
-            f"Its spec states no limit labelled {_code(_RESISTOR_SPREAD)} on a "
+            f"Its spec states no limit with {_holds(guideline.holds)} on a "
             f"spread of Monte Carlo samples that vary {_and(empty)}: it could "
             "state one of the spread that their mismatch gives what its use "
             "requires, as a divider's of its ratio"
@@ -2716,33 +2752,29 @@ def _resistor_spread_line(
     return Line(title, by, _join(parts), status, resting, basis)
 
 
-def _supply_drop_line(
+def _supply_wiring_line(
     guideline: signoff_pb2.SpecHeldGuideline,
     ports: Sequence[str],
     checked: Sequence[tuple[str, spec_report_pb2.SpecReport]],
     listed: Listed,
 ) -> Line:
     """`guideline`'s line, of a block whose ports of supply or ground are
-    `ports`, by the spec's reports, `checked`: held by each limit labelled
-    `drop_budget`, after layout, which simulates the wiring's extracted
-    resistance, where it is complete there, evaluated without an error of
-    its test at any condition, or the line says why it isn't."""
+    `ports`, by the spec's reports, `checked`: held by each limit that
+    states `holds=SUPPLY_WIRING`, after layout, which simulates the wiring's
+    extracted resistance, where it is complete there, evaluated without an
+    error of its test at any condition, or the line says why it isn't."""
     title, basis = guideline.title, "guideline"
     by = (
-        "Its spec's limit, after layout, on a drop of its supply or ground from "
-        f"port to port ({_code(_DROP_BUDGET)}), which its wiring's extracted "
-        f"resistance adds to; {guideline.source}, a guideline; for "
+        f"Its spec's limit, after layout, that states {_holds(guideline.holds)}, "
+        "on a drop of its supply or ground from port to port, which its "
+        f"wiring's extracted resistance adds to; {guideline.source}, a "
+        "guideline; for "
         f"{_purposes(guideline.purposes)}"
     )
-    holding = {
-        (summary.test, summary.label)
-        for _, report in checked
-        for summary in report.expectations
-        if summary.label == _DROP_BUDGET
-    }
+    holding, mixed = _holding(guideline.holds, checked)
     after = [(when, report) for when, report in checked if when == _AFTER]
     errors, missing = _incomplete(holding, checked, (_AFTER,))
-    short = _short(holding, after, listed) + errors
+    short = mixed + _short(holding, after, listed) + errors
     if short:
         return Line(title, by, _join(short), NOT_OK, basis=basis)
     if missing:
@@ -2754,10 +2786,11 @@ def _supply_drop_line(
     return Line(
         title,
         by,
-        f"Its spec states no limit on a drop of {names} ({_code(_DROP_BUDGET)}): "
-        "a spec states one from port to port, at the current that its use "
-        "draws, as of a supply that the block passes on, and none yet of a "
-        "drop within a net's wiring, which no bench measures",
+        f"Its spec states no limit with {_holds(guideline.holds)} on a drop of "
+        f"{names}: it could state one from port to port, at the current that "
+        "its use draws, as a power switch's of a supply that it passes on, "
+        "but none yet of a drop within a net's wiring, which no bench "
+        "measures",
         UNCHECKED,
         basis=basis,
     )
@@ -2774,39 +2807,38 @@ def spec_held_lines(
 ) -> list[Line]:
     """A line of the Guidelines part for each of the PDK's `guidelines`
     that only a limit of a spec holds, where the block's circuit, `circuit`,
-    has what the guideline is of: a resistor (`RESISTOR_SPREAD`), a port of
-    supply or ground (`SUPPLY_DROP`). OK where the spec's reports before
+    has what the guideline is of: a resistor (`RESISTOR_SIZE`), a port of
+    supply or ground (`SUPPLY_WIRING`). OK where the spec's reports before
     and after layout, `before` and `after`, state a limit that holds it,
-    by its label, and it is met, evaluated at every stage that it holds at
-    without an error of its test; Not OK where it falls short or its test
-    errs; Unchecked where they state none, or don't evaluate it at a stage,
-    or where the block has no spec or leaves out its tests that would, as
-    the block could state one, its result saying what it could state, not
-    Not OK, as the user decided ("unchecked should not result in a 'Not OK'
-    rating"; proposals/pdk_rules.md, G28). It rates what the spec states,
-    and checks nothing of the layout."""
+    by what the spec states with it (`expect`'s `holds`) at every
+    evaluation, and it is met, evaluated at every stage that it holds at
+    without an error of its test; Not OK where it falls short, its test
+    errs or the spec states it at only some of its evaluations; Unchecked
+    where they state none, or don't evaluate it at a stage, or where the
+    block has no spec or leaves out its tests that would, as the block
+    could state one, its result saying what it could state, not Not OK, as
+    the user decided ("unchecked should not result in a 'Not OK' rating";
+    proposals/pdk_rules.md, G28). It rates what the spec states, and
+    checks nothing of the layout."""
     checked = []
     for when, reports in ((_BEFORE, before), (_AFTER, after)):
         for report in spec_reading.merge(reports):
             summarize(report)
             checked.append((when, report))
-    kinds = signoff_pb2.SpecHeldGuideline
     found = []
     for guideline in guidelines:
-        if guideline.limit == kinds.RESISTOR_SPREAD:
+        if guideline.holds == holds_pb2.RESISTOR_SIZE:
             classes = _resistors(circuit)
             if not classes:
                 continue
-            line = _resistor_spread_line(
-                guideline, classes, descriptor, checked, listed
-            )
-        elif guideline.limit == kinds.SUPPLY_DROP:
+            line = _resistor_size_line(guideline, classes, descriptor, checked, listed)
+        elif guideline.holds == holds_pb2.SUPPLY_WIRING:
             ports = _supplies(circuit)
             if not ports:
                 continue
-            line = _supply_drop_line(guideline, ports, checked, listed)
+            line = _supply_wiring_line(guideline, ports, checked, listed)
         else:
-            raise ValueError(f"{guideline.title}: a guideline of no limit")
+            raise ValueError(f"{guideline.title}: a guideline that nothing holds")
         if not spec:
             line = replace(
                 line,

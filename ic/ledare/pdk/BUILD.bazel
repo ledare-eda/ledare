@@ -333,6 +333,7 @@ proto_library(
         ":pdk_proto",
         "//ic/drc:rules_proto",
         "//ic/ledare:units_proto",
+        "//ic/ledare/spec:holds_proto",
     ],
 )
 
