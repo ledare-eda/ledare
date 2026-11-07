@@ -288,6 +288,32 @@ bench gives no evidence, unless known_violations lists its item with the
 evidence that the bench lacks. A diode can't be stated: the diode bias
 check holds every diode reverse-biased.
 
+## Aging-critical devices
+
+`AgingCritical("MN")` states that the block's use needs a MOSFET's
+parameters, its linear-region drive current or its transconductance,
+stable over its life. Review each device that works in its linear
+region, as a switch or a bias stack's transistor does, and each whose
+transconductance sets a figure of the spec, and state those whose use
+needs them stable, with a comment beside each that says why:
+
+```python
+from ic.ledare.schematic.intents import AgingCritical
+
+@schematic(..., intents=[AgingCritical("MN"), ...])
+```
+
+Today only the hot carrier check reads it (NBTI and TDDB aren't checked),
+for GF180MCU's 14.1.4.1 b: a stated device at its class's least length
+that conducts at a high |V_DS| is a finding of its own,
+`MN: aging-critical`, which a block lists only with a reason about the
+device's stability. A longer device passes. Either polarity may be stated;
+a placed block's statement is named by its path, `X1:MN`.
+`describe_intents` lists it, and `Block.aging_critical` gives the stated
+devices. See [schematics.md](decisions/schematics.md#intents), "A block
+states as `AgingCritical(device)` ...", and
+[verification.md](decisions/verification.md#the-hot-carrier-check).
+
 ## Dummy switches
 
 A dummy switch cancels a clocked switch's charge injection and clock

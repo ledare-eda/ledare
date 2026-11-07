@@ -94,6 +94,27 @@ class ForwardBiased(Intent):
 
 
 @dataclass(frozen=True)
+class AgingCritical(Intent):
+    """A MOSFET of the module whose linear-region drive current or
+    transconductance the block's use needs stable, which the block's
+    README, spec or parameters say: the hot carrier check holds it, where
+    it is at its class's least length, to the figures of a high V_DS
+    (GF180MCU's 14.1.4.1 b, longer channels "For applications where
+    stability of linear region drive current or Tran conductance of an
+    NMOSFET is critical and the very same NMOSFET is subjected to high
+    drain-to-source voltage"; ic/ledare/layout/signoff/hot_carriers.py)."""
+
+    device: str
+
+    def expand(self) -> tuple[circuit_pb2.Intent, ...]:
+        return (
+            circuit_pb2.Intent(
+                aging_critical=circuit_pb2.AgingCritical(device=self.device)
+            ),
+        )
+
+
+@dataclass(frozen=True)
 class Symmetric(Intent):
     """Two parts related by a symmetry of the circuit; no implied RC equality."""
 
@@ -524,6 +545,10 @@ def describe(intent: circuit_pb2.Intent) -> tuple[EffectiveIntent, ...]:
             EffectiveIntent(
                 "latch-up", (value.device,), f"forward-biased at {value.terminal}"
             ),
+        )
+    if kind == "aging_critical":
+        return (
+            EffectiveIntent("aging", (intent.aging_critical.device,), "aging-critical"),
         )
     if kind in ("symmetry", "mirrored"):
         pair = getattr(intent, kind)

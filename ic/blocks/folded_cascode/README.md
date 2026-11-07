@@ -1286,3 +1286,18 @@ with what checked it and what came of it, is in its sign-off table, which
 `bazel run //ic/blocks/folded_cascode:folded_cascode_signoff_table` prints
 ([Rendering the
 tables](../../ledare/docs/writing_a_block.md#rendering-the-tables)).
+
+The block states no device aging-critical (`AgingCritical`,
+[intents.md](../../ledare/docs/intents.md#aging-critical-devices)). The
+devices that a reader would ask about are the bias stack's linear-region
+transistors, MB8 and MB9, whose drive in their linear region, at the
+bias current that they carry, sets the sinks' and the mirror's drain
+voltages, and so the output's gain at its ends (see Design and the
+parameter file). What the use needs of them is that gain, at least
+54.2 dB at both ends, so that the converter's error stays within half an
+LSB over the output's range (Spec). After layout the gain at the ends is
+64.66 and 63.88 dB, about 9.7 dB over the limit. Before layout, MB8
+more than a third narrower, its drive weaker in proportion, raised the
+sinks' drains to 0.47 V and cost 5.4 dB at the worst corner (59.9
+against 65.3 dB). So the use doesn't need their drive held as it is over
+the block's life; it needs the margin, which their sizes give.

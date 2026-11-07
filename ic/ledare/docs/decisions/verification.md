@@ -3905,16 +3905,20 @@ pdks_and_tools.md).
 
 ## The hot carrier check
 
-**A MOSFET at its class's least channel length that the DC states or
-the activities give a current through its channel at a |V_DS| above a
-fraction of its class's most, and an NMOS at it that conducts so each
-way, fall short of a guideline, `hot_carriers`, by Ledare's rough
-estimates of the fraction and of the current on both PDKs, which a block
-lists, declines or overrides with why.** GF180MCU's 14.1.4.1 a reads "Use
-minimum-channel FETs only when necessary", and e "Longer than minimum
+**A MOSFET at its class's least channel length that conducts at a high
+|V_DS|, an NMOS at it that does so each way, and one at it that the block
+states aging-critical fall short of a guideline, `hot_carriers`, at
+Ledare's rough estimates.** GF180MCU's 14.1.4.1 a reads "Use
+minimum-channel FETs only when necessary", e "Longer than minimum
 channel length should be used in circuits where NMOSFETs are used in
-bi-directional mode", with no figure of either; SkyWater states no such
-guideline (proposals/pdk_rules.md, G21 and its decision 8). Its action,
+bi-directional mode", and b asks it "For applications where stability of
+linear region drive current or Tran conductance of an NMOSFET is
+critical and the very same NMOSFET is subjected to high drain-to-source
+voltage", with no figure of any; SkyWater states no such guideline
+(proposals/pdk_rules.md, G21 and its decision 8). A block lists a
+shortfall, declines an estimate or overrides it, with why. The check is a
+screen, not a prediction of aging: it reads the static drain current, not
+the substrate current that measures hot carriers. Its action,
 `:<block>_<pdk>_hot_carriers_report`
 (ic/ledare/layout/signoff/hot_carriers.py; its program
 hot_carriers_main.py), with its test, `:<block>_<pdk>_hot_carriers`
@@ -3971,6 +3975,15 @@ hot_carriers_main.py), with its test, `:<block>_<pdk>_hot_carriers`
   its source and back, as a pass gate does, which 14.1.4 names the worse:
   "When source and drain are exchanged, as in a pass gate, the
   degradation is more severe".
+- 14.1.4.1 b, `M3: aging-critical`, of a device that a module states
+  aging-critical (schematics.md, "A block states as
+  `AgingCritical(device)` ..."), named by its path: a's measure against
+  a's figures, a finding of its own, so that a block that lists a's
+  shortfall where the least length is necessary still answers for the
+  device with a reason about its stability. A stated PMOS is held too,
+  no harder than a holds every MOSFET at its least length. A block that
+  states none has no b finding, and its line says "No device stated
+  aging-critical", as the speed-critical fanout's says of its nets.
 - The report keeps each way's frontier of each device, the most |V_DS| at
   each current through it, so that the test holds the device to a block's
   own floor, as to its own fraction, from the report alone (`as_taken`); a
@@ -3996,7 +4009,9 @@ comparators' at 0.68 to 1.02 and the amplifiers' biased ones at 0.45 to
 0.68, and no NMOS conducts back at more than 0.03 of it, each at a node
 kicked past a rail. Where a block's own sources give a reason for a least
 length, its entry quotes it; elsewhere it says that the least length is
-as drawn, not yet weighed (ic/blocks/hot_carriers.bzl). *Rejected:*
+as drawn, not yet weighed (ic/blocks/hot_carriers.bzl). The buck stage
+states its MN and the power switch its MP, each in its linear region at
+a spec's limit on its drop; both pass b (their READMEs). *Rejected:*
 - for e, the current floor alone (it made 19 NMOS of the blocks on the
   two PDKs bidirectional, their variants aside, the logic gates' and the
   comparators' latches', each reversing at a few tens of mV past a rail,
@@ -4027,7 +4042,14 @@ as drawn, not yet weighed (ic/blocks/hot_carriers.bzl). *Rejected:*
   the worst time is the strictest reading, as the voltage check's);
 - a hazard for each guideline (two actions and two tests a layout, and
   every opt-out twice, for one device's findings from one pool's
-  readings);
+  readings), or b a line of its own (a second line of the same devices,
+  conditions and figures, where the one line names the stated devices);
+- for b, its most |V_DS| whatever its current (14.1.4.1 b is among the
+  hot-carrier guidelines, and their damage needs a current through the
+  channel at a high field: the measure flagged a device that stands off
+  across the supply, as the buck stage's MN does while MP conducts);
+- for b, its finding in place of a's for a stated device (a's decline,
+  where the least length is necessary, would answer for b too);
 - the check in the voltage check's action ("A check that reads the
   electromigration check's simulations writes a report of its own, ...").
 

@@ -319,14 +319,14 @@ def _ring_item(item):
     return None
 
 # The hot carrier check's findings of a device, as its items name them
-# after it: GF180MCU's 14.1.4.1 a's and e's.
-_HOT_CARRIER_FINDINGS = ("V_DS", "bidirectional")
+# after it: GF180MCU's 14.1.4.1 a's, e's and b's.
+_HOT_CARRIER_FINDINGS = ("V_DS", "bidirectional", "aging-critical")
 
 def _hot_carrier_item(item):
     """What is wrong with `item` as the hot carrier check's shortfall, or None.
 
     An item is a device, as `_device_problem` names it, and a finding of
-    it, "M3: V_DS", "X1:M3: bidirectional".
+    it, "M3: V_DS", "X1:M3: bidirectional", "M3: aging-critical".
     """
     device, separator, finding = item.rpartition(": ")
     if not separator or finding not in _HOT_CARRIER_FINDINGS:
@@ -562,13 +562,13 @@ CHECKS = {
         unfinished = False,
     ),
     # A MOSFET at its class's least length that conducts at a high V_DS,
-    # and an NMOS at it whose current reverses (GF180MCU's 14.1.4.1 a and
-    # e), at the DC states and over the activities that the
-    # electromigration check's pool simulates (ic/ledare/layout/signoff/
-    # hot_carriers.py): a hazard of the catalogue that Ledare's check
-    # answers by its estimates, an item a device and a finding, "M3: V_DS",
-    # by the worst ratio, which a target opts out of as of `voltages`. A
-    # guideline, so a listed shortfall is a trade-off.
+    # an NMOS at it whose current reverses, and one that the block states
+    # aging-critical (GF180MCU's 14.1.4.1 a, e and b), at the DC states and
+    # over the activities that the electromigration check's pool simulates
+    # (ic/ledare/layout/signoff/hot_carriers.py): a hazard of the catalogue
+    # that Ledare's check answers by its estimates, an item a device and a
+    # finding, "M3: V_DS", by the worst ratio, which a target opts out of as
+    # of `voltages`. A guideline, so a listed shortfall is a trade-off.
     "hot_carriers": struct(
         figure = True,
         item = _hot_carrier_item,

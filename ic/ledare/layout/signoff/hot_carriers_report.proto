@@ -3,8 +3,9 @@
 // least channel length, against the figures of the hazard, `hot_carriers`,
 // a guideline: the most |V_DS| at which the DC states and the activities
 // give it a current through its channel, against a fraction of its
-// class's most |V_DS|, and, of an NMOS, whether that current reverses. In
-// a file of its own, as each check's readers load only theirs
+// class's most |V_DS|, of an NMOS, whether that current reverses, and, of
+// a device that the block states aging-critical, the first again. In a
+// file of its own, as each check's readers load only theirs
 // (decisions/verification.md, "A report is in a file that only its readers
 // load").
 
@@ -77,6 +78,11 @@ message HotCarriersReport {
   // Each figure that the target gives in place of one of those estimates,
   // as its test marks it, by which it holds every finding.
   repeated HotCarrierOwnFigure own_figures = 19;
+  // The MOSFETs that the block states aging-critical (`AgingCritical`),
+  // its own and its placed blocks', as an item names a device, in the
+  // order of the circuit's devices, flat, at their least lengths or
+  // longer, which the check doesn't hold; empty where it states none.
+  repeated string aging_critical = 21;
 }
 
 // A figure of the target's own in place of one of Ledare's estimates.
@@ -108,6 +114,9 @@ message HotCarrierDevice {
   HotCarrierFinding drain = 7;
   // 14.1.4.1 e's, of an NMOS alone: "M3: bidirectional".
   HotCarrierFinding bidirectional = 8;
+  // 14.1.4.1 b's, of a device that the block states aging-critical alone,
+  // held as `drain`: "M3: aging-critical".
+  HotCarrierFinding aging_critical = 11;
   // Each way that its channel conducts, from its drain to its source and
   // back, as a frontier: the most |V_DS| beyond its tolerance at each
   // current through it that way, the times where it is the most of all
@@ -122,13 +131,13 @@ message HotCarrierDevice {
 // A finding against the figures, in `SignoffFinding`'s shape.
 message HotCarrierFinding {
   // As known_violations names it: the device and the finding,
-  // "M3: V_DS", "M3: bidirectional".
+  // "M3: V_DS", "M3: bidirectional", "M3: aging-critical".
   string item = 1;
   // The most |V_DS| at which the device conducts, at its floor or above,
-  // in V: `drain`'s either way, `bidirectional`'s its weaker way's; the
-  // figure's fraction of its class's most |V_DS|; and their ratio. 0
-  // where it never conducts, or, of `bidirectional`, conducts one way
-  // alone.
+  // in V: `drain`'s and `aging_critical`'s either way, `bidirectional`'s
+  // its weaker way's; the figure's fraction of its class's most |V_DS|;
+  // and their ratio. 0 where it never conducts, or, of `bidirectional`,
+  // conducts one way alone.
   double value = 2;
   double limit = 3;
   double ratio = 4;

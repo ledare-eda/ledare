@@ -1481,20 +1481,21 @@ def ledare_block(
       the PolyCurrentsReport of `name_<pdk>_narrow_poly_report`, which its
       own program writes (`name_<pdk>_narrow_poly_tool`).
     * `name_<pdk>_hot_carriers`: a test of each MOSFET at its class's least
-      length, a guideline (`Signoff.hot_carriers`, GF180MCU's 14.1.4.1 a
-      and e, at Ledare's estimates of a fraction of the class's most V_DS
+      length, a guideline (`Signoff.hot_carriers`, GF180MCU's 14.1.4.1 a, e
+      and b, at Ledare's estimates of a fraction of the class's most V_DS
       and of a current through a channel): one that the DC states or the
       activities give a current through its channel at a |V_DS| above the
-      fraction, and an NMOS that conducts so each way, from the
-      electromigration check's pool at the DC states and, over the
+      fraction, an NMOS that conducts so each way, and a device that the
+      block states aging-critical (`AgingCritical`) that conducts so, from
+      the electromigration check's pool at the DC states and, over the
       activities, from a pool of its own,
       `name_<pdk>_hot_carriers_simulations`, of each channel's static drain
-      current; but for the shortfalls that
-      `known_violations` lists for `hot_carriers`, with what the block
-      takes of the estimates, or, where its target's `unchecked` names it,
-      that it is unchecked (see ic/ledare/layout/signoff/hot_carriers.py).
-      It reads the HotCarriersReport of `name_<pdk>_hot_carriers_report`,
-      which its own program writes (`name_<pdk>_hot_carriers_tool`).
+      current; but for the shortfalls that `known_violations` lists for
+      `hot_carriers`, with what the block takes of the estimates, or, where
+      its target's `unchecked` names it, that it is unchecked (see
+      ic/ledare/layout/signoff/hot_carriers.py). It reads the
+      HotCarriersReport of `name_<pdk>_hot_carriers_report`, which its own
+      program writes (`name_<pdk>_hot_carriers_tool`).
     * `name_<pdk>_diode_bias`: a test that each diode, at every level of the
       block's hierarchy, is reverse-biased, a rule that no block declines
       (`Signoff.diode_bias`, SkyWater's AntennaDiode, GF180MCU's ANT.16):
@@ -2913,8 +2914,9 @@ _POOL_CHECKS = {
         shortfalls = ("//ic/ledare/layout/signoff:shortfalls", "high_voltage_wells"),
     ),
     # Each MOSFET at its class's least length that conducts at a high V_DS,
-    # and each NMOS at it whose current reverses, a guideline that reads
-    # each terminal's current and voltage.
+    # each NMOS at it whose current reverses, and each that the block
+    # states aging-critical, a guideline that reads each terminal's current
+    # and voltage.
     "hot_carriers": struct(
         program = "//ic/ledare/layout/signoff:hot_carriers_main",
         plans = False,

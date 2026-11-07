@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from ic.blocks.buck_stage.buck_stage_pb2 import BuckStageParameters
 from ic.ledare.pdk.pdk import Pdk
-from ic.ledare.schematic.intents import ForwardBiased
+from ic.ledare.schematic.intents import AgingCritical, ForwardBiased
 from ic.ledare.schematic.parts import Part
 from ic.ledare.schematic.schematic import ground, inp, out, schematic, supply
 
@@ -22,11 +22,19 @@ _FORWARD_BIASED = ForwardBiased(
     "commutates through MN's body diode",
 )
 
+# MN, at its class's least length on both PDKs, conducts the load's
+# current in its linear region, and its drop is a limit of the spec: "The
+# drops are from pin to pin, at most 2 % of the supply each" (README.md,
+# "Spec"), so its use needs its linear-region drive current to stay as it
+# is over its life, as GF180MCU's 14.1.4.1 b describes. MP is longer than
+# the least on both, which the hot carrier check doesn't hold.
+_AGING_CRITICAL = AgingCritical("MN")
+
 
 @schematic(
     parameters=BuckStageParameters,
     ports=[inp("pg"), inp("ng"), out("lx"), supply("vdd"), ground("vss")],
-    intents=[_FORWARD_BIASED],
+    intents=[_FORWARD_BIASED, _AGING_CRITICAL],
     drawing="""
                [vdd]
                 |

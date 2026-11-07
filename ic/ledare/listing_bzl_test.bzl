@@ -276,10 +276,10 @@ _high_voltage_wells_test = unittest.make(_high_voltage_wells_impl)
 def _hot_carriers_impl(ctx):
     """The hot carrier check's items, a device and a finding with at_most; its opt-out."""
     env = unittest.begin(ctx)
-    for item in ("M3: V_DS", "X1:M3: bidirectional", "X1/X3:M3: V_DS"):
+    for item in ("M3: V_DS", "X1:M3: bidirectional", "X1/X3:M3: V_DS", "M3: aging-critical"):
         asserts.equals(env, [], _problems(known_violations = {"gf180mcuD": {"hot_carriers": {item: {"at_most": 2.1, "why": _WHY}}}}))
     for item in ("M3", "M3: V_GS", "M3: forward"):
-        _one(env, _problems(known_violations = {"gf180mcuD": {"hot_carriers": {item: {"at_most": 2.1, "why": _WHY}}}}), "isn't a device and a finding", "the findings are V_DS, bidirectional")
+        _one(env, _problems(known_violations = {"gf180mcuD": {"hot_carriers": {item: {"at_most": 2.1, "why": _WHY}}}}), "isn't a device and a finding", "the findings are V_DS, bidirectional, aging-critical")
     _one(env, _problems(known_violations = {"gf180mcuD": {"hot_carriers": {"XX1.M3: V_DS": {"at_most": 2.1, "why": _WHY}}}}), "names XX1.M3, which isn't a device as the check names it")
     _one(env, _problems(known_violations = {"gf180mcuD": {"hot_carriers": {"M3: V_DS": {"why": _WHY}}}}), "has no at_most", "which hot_carriers holds")
     asserts.equals(env, [], _problems(unchecked = {"hot_carriers": _WHY}))

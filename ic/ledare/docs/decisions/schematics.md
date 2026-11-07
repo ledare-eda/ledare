@@ -365,6 +365,35 @@ the block's checks hold without changing its name, as no other intent
 does); a default for clock ports (a rule would decide what only the use
 knows).
 
+**A block states as `AgingCritical(device)` each MOSFET whose parameters
+its use needs stable over its life.** GF180MCU's 14.1.4.1 b asks a longer
+channel than the least of an NMOS whose "linear region drive current or
+Tran conductance" is critical and that sees a high V_DS, and only the
+block's use knows which of its devices need it, as only it knows which
+nets are speed-critical. It is a property of the circuit, which a check
+reads from the circuit, so it takes `SpeedCritical`'s form: an intent
+(`circuit_pb2.AgingCritical`), module content that renames the module and
+every module that places it, in `intents=` or `Netlist.add_intents`.
+Validation refuses a name that the module doesn't have and a part that
+is no MOSFET; a PMOS may be stated, as the need is the block's whatever
+the polarity. A child's statement stays its own, held where the child is
+placed, by its path, `X1:M3`. `describe_intents` lists it under `aging`,
+and `Block.aging_critical` gives the stated devices. Today only the hot
+carrier check reads it (verification.md, "A MOSFET at its class's least
+channel length that ..."); NBTI and TDDB aren't checked. The author
+reviews each device that works in its linear region or whose
+transconductance sets a figure of the spec, and states those whose use
+needs them stable, with a comment beside each that says why, whatever
+the block's documents call them. *Rejected:* an entry of the block's
+BUILD.bazel (the check reads the circuit, and an entry there is a
+shortfall that the block accepts, not a need); a field of the spec (a
+block without a spec has devices too); NMOS alone (one PDK's reading in
+the circuit format); the name `DriftCritical` ("drift" reads to analog
+designers as offset drift with temperature, which no check here
+touches); a statement only where a block's documents
+call a device critical (a block whose documents never use the word would
+state nothing).
+
 ## Symmetry and matching
 
 **Symmetry is declared in the schematic, as pairs of mirror images.** A

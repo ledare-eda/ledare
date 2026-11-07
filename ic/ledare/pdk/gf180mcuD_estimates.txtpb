@@ -364,7 +364,7 @@ estimates {
 }
 
 # The current through a channel at or above which a FET conducts, which
-# GF180MCU's 14.1.4.1 a and e name none of: the constant-current
+# GF180MCU's 14.1.4.1 a, b and e name none of: the constant-current
 # threshold's, 100 nA a square of the channel, its width over its length,
 # the current that a threshold voltage is commonly read at, so that a
 # device conducts at its threshold or above, and leakage, well below it,
@@ -372,8 +372,8 @@ estimates {
 estimates {
   name: "estimated_hot_carriers_current"
   phrase: "conducting current"
-  missing: "GF180MCU's design manual, 14.1.4.1 a and e, gives no current at which "
-           "a FET conducts"
+  missing: "GF180MCU's design manual, 14.1.4.1 a, b and e, gives no current at "
+           "which a FET conducts"
   basis: RULE_OF_THUMB
   firmness: ROUGH
   source: "the constant-current threshold, 100 nA a square"

@@ -2,7 +2,7 @@
 made up for it: a finding over its figure that the target lists or
 doesn't, a listing that is stale, a decline of Ledare's estimate, honoured
 and said with its reason, and the target's own figures in the estimates'
-places."""
+places; and the same of a device that the block states aging-critical."""
 
 from __future__ import annotations
 
@@ -65,7 +65,7 @@ def _report() -> report_pb2.HotCarriersReport:
         cell="toy",
         pdk="gf180mcuD",
         declared=["the activity cycling"],
-        source="GF180MCU design manual, 14.1.4.1 a and e",
+        source="GF180MCU design manual, 14.1.4.1 a, b and e",
         guideline=True,
         activities=["cycling"],
         fraction=0.5,
@@ -77,6 +77,19 @@ def _report() -> report_pb2.HotCarriersReport:
             _estimate("estimated_hot_carriers_current", "current", 2),
         ],
     )
+
+
+def _stated() -> report_pb2.HotCarriersReport:
+    """`_report`'s, its M1 stated aging-critical: b's finding is a's, under
+    its own item, and each estimate holds three."""
+    report = _report()
+    report.aging_critical.append("M1")
+    device = report.devices[0]
+    device.aging_critical.CopyFrom(device.drain)
+    device.aging_critical.item = "M1: aging-critical"
+    for estimate in report.estimated:
+        estimate.held = 3
+    return report
 
 
 def _judge(
@@ -245,6 +258,93 @@ class TakenTest(unittest.TestCase):
         )
         (problem,) = problems
         self.assertIn("gives estimated_hot_carriers's own figure, 0.5", problem)
+
+
+class AgingCriticalTest(unittest.TestCase):
+    """A stated device's finding, which a target lists, declines or holds to
+    its own figures as it does a's."""
+
+    _BOTH = {
+        "M1: V_DS": listing.Entry("needed", 1.66),
+        "M1: bidirectional": listing.Entry("needed", 1.39),
+    }
+
+    def test_an_unlisted_finding_fails_and_a_listed_one_is_accepted(self) -> None:
+        _, problems = _judge(self._BOTH, report=_stated())
+        (problem,) = problems
+        self.assertIn("M1: aging-critical is over its figure", problem)
+        report, problems = _judge(
+            {**self._BOTH, "M1: aging-critical": listing.Entry("stated", 1.66)},
+            report=_stated(),
+        )
+        self.assertEqual(problems, [])
+        self.assertEqual(report.devices[0].aging_critical.known, "stated")
+        self.assertIn('    "M1: aging-critical": 1.66,', reading.to_list(_stated(), {}))
+
+    def test_a_decline_of_the_fraction_leaves_it_unjudged(self) -> None:
+        report, problems = _judge(
+            taken=listing.Taken({"estimated_hot_carriers": "why"}, {}, {}),
+            report=_stated(),
+        )
+        self.assertEqual(problems, [])
+        found = report.devices[0].aging_critical
+        self.assertFalse(found.over)
+        self.assertEqual(
+            found.unchecked, "the target declines estimated_hot_carriers: why"
+        )
+
+    def test_a_decline_of_the_current_leaves_it_unjudged(self) -> None:
+        """b's rests on the current as a's does."""
+        report, problems = _judge(
+            taken=listing.Taken({"estimated_hot_carriers_current": "why"}, {}, {}),
+            report=_stated(),
+        )
+        self.assertEqual(problems, [])
+        self.assertIn(
+            "declines estimated_hot_carriers_current",
+            report.devices[0].aging_critical.unchecked,
+        )
+
+    def test_the_targets_own_floor_holds_it_as_a_s(self) -> None:
+        """10 uA a square, a floor of 35.7 uA, above the 1 uA of the
+        reverse: e's no longer conducts both ways, and b's, as a's, is 50 uA
+        at 3 V."""
+        report, _ = _judge(
+            taken=listing.Taken(
+                {},
+                {"estimated_hot_carriers_current": "why"},
+                {"estimated_hot_carriers_current": {"": 1e4}},
+            ),
+            report=_stated(),
+        )
+        device = report.devices[0]
+        self.assertFalse(device.bidirectional.over)
+        self.assertTrue(device.aging_critical.over)
+        self.assertAlmostEqual(device.aging_critical.value, 3.0)
+
+    def test_the_targets_own_fraction_holds_it_as_a_s(self) -> None:
+        """0.9 of 3.63 V, above M1's 3 V; and 0.8, 2.904 V, below it."""
+        for figure, over in ((0.9, False), (0.8, True)):
+            with self.subTest(figure=figure):
+                report, _ = _judge(
+                    {**self._BOTH, "M1: aging-critical": listing.Entry("s", 1.66)}
+                    if over
+                    else {},
+                    listing.Taken(
+                        {},
+                        {"estimated_hot_carriers": "why"},
+                        {"estimated_hot_carriers": {"": figure}},
+                    ),
+                    _stated(),
+                )
+                device = report.devices[0]
+                self.assertAlmostEqual(device.aging_critical.limit, figure * 3.63)
+                self.assertEqual(device.aging_critical.over, over)
+                self.assertEqual(device.aging_critical.ratio, device.drain.ratio)
+
+    def test_the_summary_names_the_stated_devices(self) -> None:
+        self.assertIn("  Stated aging-critical: M1", reading.summary(_stated()))
+        self.assertIn("  No device stated aging-critical", reading.summary(_report()))
 
 
 class OptOutTest(unittest.TestCase):

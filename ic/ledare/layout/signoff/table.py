@@ -2105,11 +2105,15 @@ def hot_carriers_line(
 ) -> Line:
     """The hot carrier check, a guideline: each MOSFET at its class's least
     length that conducts at a |V_DS| above a fraction of its class's most,
-    and each NMOS at it that does so each way, at the DC states and over
-    the activities, against Ledare's estimates of the figures, which the
-    report names, so that what checked the block is the estimates, and the
-    block's decline or its own figure is as its test takes it
-    (`hot_carriers_reading.as_taken`): declined, the line is Unchecked."""
+    each NMOS at it that does so each way, and each that the block states
+    aging-critical, at the DC states and over the activities, against
+    Ledare's estimates of the figures, which the report names, so that what
+    checked the block is the estimates, and the block's decline or its own
+    figure is as its test takes it (`hot_carriers_reading.as_taken`):
+    declined, the line is Unchecked. It names the devices that the block
+    states, or says that it states none, as the speed-critical fanout's
+    line does of its nets (`_NONE_HELD`): a statement's absence leaves the
+    rest of the line's rating."""
     check = hot_carriers_reading.CHECK
     name = _title(check)
     taken = _taken(listed, hot_carriers_estimates_listing.ESTIMATES, report.pdk)
@@ -2185,6 +2189,8 @@ def hot_carriers_line(
         parts.append(f"No MOSFET at its class's least length: {report.longer} longer")
     else:
         parts.append("No MOSFET")
+    if report.mosfets:
+        parts.append(_aging_critical(report))
     parts += _listing(check, listed)
     parts += given
     # Rated on what the figures hold; where no MOSFET is at its least
@@ -2273,6 +2279,27 @@ def diode_bias_line(
     parts += [f"Unchecked: {why}" for why in unchecked]
     status = NOT_OK if any(f.over for f in measured) else OK if measured else UNCHECKED
     return Line(name, by, _join(parts), status, _rests_on(held, taken, status, short))
+
+
+def _aging_critical(report: hot_carriers_report_pb2.HotCarriersReport) -> str:
+    """The devices that the block states aging-critical, and those of them
+    longer than their classes' least, which the check doesn't hold, named
+    apart, as no finding of them shows that they went unmeasured; or that
+    it states none."""
+    if not report.aging_critical:
+        return "No device stated aging-critical"
+    held = {device.device for device in report.devices}
+    text = f"Stated aging-critical: {_and([_code(i) for i in report.aging_critical])}"
+    longer = [_code(item) for item in report.aging_critical if item not in held]
+    if not longer:
+        return text
+    verb, whose = (
+        ("is", "its class's") if len(longer) == 1 else ("are", "their classes'")
+    )
+    return (
+        f"{text}; {_and(longer)} {verb} longer than {whose} least, which the "
+        "check doesn't hold"
+    )
 
 
 def high_voltage_wells_line(

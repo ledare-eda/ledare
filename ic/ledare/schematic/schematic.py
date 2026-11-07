@@ -247,6 +247,12 @@ class Block(Part):
         schematic."""
         return circuit_intents.speed_critical((self.schematic or self).module)
 
+    @property
+    def aging_critical(self) -> frozenset[str]:
+        """MOSFETs that the block states aging-critical, from the source
+        schematic."""
+        return circuit_intents.aging_critical((self.schematic or self).module)
+
     def describe_intents(self) -> str:
         """A readable inventory generated from the effective intents."""
         return "\n".join(

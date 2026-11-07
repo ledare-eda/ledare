@@ -74,6 +74,16 @@ def forward_biased(module: circuit_pb2.Module) -> dict[tuple[str, str], str]:
     }
 
 
+def aging_critical(module: circuit_pb2.Module) -> frozenset[str]:
+    """The MOSFETs that `module` states aging-critical (`AgingCritical` in
+    ic/ledare/schematic/intents.py)."""
+    return frozenset(
+        c.aging_critical.device
+        for c in module.netlist.intents
+        if c.HasField("aging_critical")
+    )
+
+
 def complements(module: circuit_pb2.Module) -> dict[str, str]:
     """Each clock port of `module` that states its complement
     (`Port.complement`), with that complement. Both ports of a pair state

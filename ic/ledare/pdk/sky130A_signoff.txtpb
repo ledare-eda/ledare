@@ -274,7 +274,7 @@ mos_capacitor_area {
   }
 }
 # Ledare's check holds a block's MOSFETs at their least lengths to its
-# estimates of GF180MCU's guidelines on hot carriers, 14.1.4.1 a and e
+# estimates of GF180MCU's guidelines on hot carriers, 14.1.4.1 a, b and e
 # (sky130A_estimates.txtpb; ic/ledare/layout/signoff/hot_carriers.py).
 hot_carriers {
   unchecked {
