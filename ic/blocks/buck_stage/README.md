@@ -113,7 +113,10 @@ block's qualification table, which `bazel run
 tables](../../ledare/docs/writing_a_block.md#qualification-tables)). When
 the final layout was drawn (2026-11-06, on !438's extraction) the drops
 after layout were 29.3 and 28.3 mV of 32.4 on sky130A and 44.7 and
-45.9 mV of 59.4 on gf180mcuD, and the cells 2546 and 5009 µm².
+45.9 mV of 59.4 on gf180mcuD, and the cells 2546 and 5009 µm², which
+set the area's and the energy's limits. Without the workarounds of
+Ledare's limitations (see [Layout](#layout)), gf180mcuD's drops and
+energy are as they were, and its cell 80.94 × 61.62 µm, 4987 µm².
 
 ## Forward bias
 
@@ -191,11 +194,9 @@ it isn't held: 0.30 µm on gf180mcuD and 0.18 µm on sky130A. MN turns on
 and off across its own diode's drop, and conducts at most at 0.68 V,
 0.38 of the figure, and 0.70 V, 0.72 of it.
 
-On gf180mcuD MP stood first at 0.35 µm, where the DRC test failed on
-DMF.5 at the first contact of each MP row's gate head, at its left end,
-which the deck reads as a line's end and Ledare's end pads (G13) left
-unpadded with no blocker recorded, a difference between their readings;
-at 0.28, 0.30 and 0.40 µm it doesn't arise.
+On gf180mcuD 0.35 µm isn't held either, and leaves MP's drop 6.3 mV
+higher after layout, 51.0 mV, its energy 3.8 pJ higher, 134 pJ a period,
+and the cell 277 µm² larger, 5264 µm², so MP is 0.30 µm long.
 
 On sky130A the wiring added about 14 mV to each drop at every size swept
 (1000 to 1800 µm of MP with the wires 1.5 µm wide, on the extraction
@@ -244,33 +245,36 @@ diffusion within 15 µm of MN's marked diffusion to 2 µm of an n-well tap's
 contact, which MP's 5 µm fingers, beside their tracks, can't meet: MN's
 drains' track, between its row and MP's, keeps MP beyond the 15 µm. MN's
 76 fingers make its row wide enough that the rings, which span MP's wider
-rows, stand within 15 µm of its marked diffusion. MP's last well tap
-stands 3 µm above the second ring (`second_ring_gap`): nearer, the two
-landings there of `vdd`'s column W, whose arrays of `via2` fill W's 4 µm,
-stood 0.30 µm apart, which the deck reads as one array of 4 × 4 or more,
-short of its 0.36 µm (V2.2b). What the I/O rules cost: the draft's single
-ring, with 4 µm wires, drew 3000 µm², where the cell is 5009 µm² with the
-second ring and `lx`'s wider tracks.
+rows, stand within 15 µm of its marked diffusion. What the I/O rules
+cost: the draft's single ring, with 4 µm wires, drew 3000 µm², where the
+cell is 4987 µm² with the second ring and `lx`'s wider tracks.
 
-### What works around Ledare's limitations
+### What worked around Ledare's limitations
 
-Three of the layout's choices work around limitations of Ledare's,
-which are being reproduced and fixed in Ledare apart from this block;
-once they are, the block may drop them:
+Three of the layout's choices worked around limitations of Ledare's,
+which Ledare has since fixed: the block dropped two, and keeps MP's
+length, which is its better one (see [Sizes](#sizes)).
 
-* **DMF.5 at 0.35 µm.** With MP 0.35 µm long on gf180mcuD, the deck
-  flagged DMF.5 at the first contact of each MP row's gate head, which
-  Ledare's end pads (G13) left unpadded with no blocker recorded, so the
-  DRC test failed; MP is 0.30 µm long, where it doesn't arise (see
-  [Sizes](#sizes)).
-* **V2.2b's merged arrays of `via2`.** W's landings on MP's last well tap
-  and on the second ring's top tap, each an array of `via2` filling W's
-  4 µm, stood 0.30 µm apart, which the deck reads as one array of 4 × 4
-  or more, short of its 0.36 µm; `second_ring_gap` keeps the taps 3 µm
-  apart.
-* **A landing's `m2` pad on `m4`.** A landing of W on `m4` kept its pad
-  on `m2` at the least width, where vdd's `m2` is sized, which the width
-  check refused; W is on `m3` at vdd's width instead.
+* **DMF.5 at 0.35 µm.** With MP 0.35 µm long on gf180mcuD, the first
+  contact of each MP row's gate head, at its left end, has its centre
+  over its gate's edge, which DMF.5's deck reads as the gate's end and
+  G13's end pads didn't, so the deck flagged DMF.5 where the pass had
+  recorded nothing, and MP was made 0.30 µm long. The pass now reads the
+  line as the deck does and pads the contact, so 0.35 µm passes DRC
+  too.
+* **V2.2b's arrays of `via2`.** W's landings on MP's last well tap and
+  on the second ring's top tap, each an array of `via2` at 0.36 µm
+  filling W's 4 µm, stood 0.30 µm apart, which the deck reads as one
+  array short of its 0.36 µm, and `second_ring_gap` held the taps 3 µm
+  apart. The lowering now keeps the two arrays 0.36 µm apart, one array
+  at its space.
+* **W on `m4`.** A landing of W on `m4` at its least kept its stack's pad
+  on `m2` at the cuts' size, grown to `m2`'s least area, which the width
+  check took for a narrow wire of vdd's sized `m2`; W was on `m3`. The
+  check now takes that pad as a pad. W is on `m4` at vdd's width, which
+  vdd's width names `m4` for, as a width sizes only the metals that it
+  names: on `m4` at its least, the landings' stacks would hold two cuts
+  where its arrays hold 36.
 
 ### Guard rings
 

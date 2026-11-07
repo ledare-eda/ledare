@@ -31,13 +31,9 @@ message BuckStageParameters {
   // diffusion (IO.1 a2), and which sky130A's deck refuses, as an n-well
   // around the substrate's ring is a hole in it (nwell.6).
   bool second_ring = 6;
-  // How far below MP's rows the second ring's top tap stands at least,
-  // the gap between it and MP's last well tap, as both carry a landing of
-  // vdd's column W, whose arrays of via2, at vdd's width, the deck reads
-  // as one array of 4 x 4 or more where they stand nearer, at its larger
-  // space between cuts (V2.2b). Unset, as near as the routing lets them;
-  // set only with second_ring.
-  ledare.Length second_ring_gap = 7;
+  // second_ring_gap, which kept W's landings' arrays of via2 apart, as
+  // the lowering now does.
+  reserved 7;
 }
 
 // What a use requires of the stage: the converter around it, its

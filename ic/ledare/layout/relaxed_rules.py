@@ -1249,7 +1249,10 @@ def room_findings(
 def _span_at(
     rects: Sequence[Rect], center: int, station: int, vertical: bool
 ) -> tuple[int, int] | None:
-    """The merged conductor span through a cut's centre at one station."""
+    """The merged conductor span through a cut's centre at one station: one
+    whose edge is at the centre is through it, as the deck's span is, so
+    that a gate whose edge stands under its head's contact's centre is the
+    contact's line on either side of the cell's mirror axis."""
     intervals = sorted(
         (
             (r.x0, r.x1) if vertical else (r.y0, r.y1)
@@ -1263,7 +1266,7 @@ def _span_at(
             merged[-1] = (merged[-1][0], max(high, merged[-1][1]))
         else:
             merged.append((low, high))
-    return next((span for span in merged if span[0] <= center < span[1]), None)
+    return next((span for span in merged if span[0] <= center <= span[1]), None)
 
 
 def _landing_components(

@@ -603,6 +603,7 @@ py_library(
         ":pictures",
         "//ic/ledare:units",
         "//ic/ledare/layout",
+        "//ic/ledare/layout:cells",
         "//ic/ledare/pdk",
         "//ic/ledare/schematic",
     ],

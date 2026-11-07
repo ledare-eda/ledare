@@ -9,13 +9,10 @@ from ic.blocks.buck_stage.buck_stage import buck_stage
 from ic.blocks.buck_stage.buck_stage_pb2 import BuckStageParameters
 from ic.ledare import units
 from ic.ledare.layout.layout import (
-    Gap,
     Layout,
     LayoutError,
     Native,
     NativeRows,
-    at_least,
-    auto,
     layout,
     ring,
     row,
@@ -39,20 +36,19 @@ from ic.ledare.layout.routing.pictures import (
 # (G) joins the rows' gates and rises too. lx's column (O) lands on both
 # tracks between their ends, so that each track's current splits towards
 # it, and falls to MN's (MN_RING or MN_SECOND_RING). W joins the well taps
-# to the middle rail, on m3 at vdd's width, as a landing on m4 would keep
-# its pad on m2 at the least, where vdd's m2 is sized.
+# to the middle rail, on m4 at vdd's width, over lx's tracks.
 MP_ROWS = """
                     G           V               O               W
 top                 ↑           ↑
                     ║@pg        ║@vdd
 vdd_upper [─────────║───────────║────── vdd ────────────────────•─────]
-upper     [         •━━━━━━━━━━━║━━━ pg.g↑                      ║     ]  # MP
-          [         ║ vdd.sd↓   ║                               ║     ]
-                    ║ lx.sd↓ ━━━║━━━━━━━━━━━━━━━◆━━━━━━━━━━━━━━━║━━━ lx.sd↓
+upper     [         •━━━━━━━━━━━║━━━ pg.g↑                      ┇     ]  # MP
+          [         ║ vdd.sd↓   ║                               ┇     ]
+                    ║ lx.sd↓ ━━━║━━━━━━━━━━━━━━━◆━━━━━━━━━━━━━━━┇━━━ lx.sd↓
 mid       [─────────║───────────•────── vdd ────║───────────────•─────]
-                    ║ lx.sd↑ ━━━━━━━━━━━━━━━━━━━◆━━━━━━━━━━━━━━━║━━━ lx.sd↑
-lower     [         ║ vdd.sd↑                   ║               ║     ]  # MP
-          [         •━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━ pg.g↓      ║     ]
+                    ║ lx.sd↑ ━━━━━━━━━━━━━━━━━━━◆━━━━━━━━━━━━━━━┇━━━ lx.sd↑
+lower     [         ║ vdd.sd↑                   ║               ┇     ]  # MP
+          [         •━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━ pg.g↓      ┇     ]
 vdd_lower [──────────────────────────── vdd ────║───────────────•─────]
 """
 
@@ -77,12 +73,10 @@ bottom                  ↓                       ↓       ↓
 # MN_RING in a second ring, of n-well taps on vdd in an annulus of n-well,
 # which W joins to vdd, as GF180MCU's IO.1 (a2) asks around a forward-
 # biased NCOMP. MN's drains' track, between its row and MP's, keeps MP's
-# diffusion beyond IO.1 (b)'s 15 um of MN's marked diffusion; the gap
-# above the second ring keeps W's landings' arrays apart
-# (`second_ring_gap`).
+# diffusion beyond IO.1 (b)'s 15 um of MN's marked diffusion.
 MN_SECOND_RING = """
                         H                       O       S       W
-                                                ║               ║
+                                                ║               ┇
 outer_top [────────────────────────── vdd ──────║───────────────•─────]
 ringtop   [────────────────────────── vss ──────║───────•─────────────]
                         lx.sd↑ ━━━━━━━━━━━━━━━━━◆━━━━━━━║━━━━━ lx.sd↑
@@ -107,12 +101,14 @@ def _nm(p: BuckStageParameters, field: str) -> int | None:
 
 
 def techniques(p: BuckStageParameters) -> tuple[Stated, ...]:
-    """The widths of vdd's and vss's wires, and of lx's, on m2 and m3, which
-    the parameters state; each layer's least where they don't."""
+    """The widths of vdd's and vss's wires, and of lx's, on m2 and m3, and
+    of vdd's on m4 too, W's, which the parameters state; each layer's
+    least where they don't."""
     stated: list[Stated] = []
     supplies = _nm(p, "wire_width")
     if supplies is not None:
-        stated.append(width(("vdd", "vss"), supplies, layers=("m2", "m3")))
+        stated.append(width("vdd", supplies, layers=("m2", "m3", "m4")))
+        stated.append(width("vss", supplies, layers=("m2", "m3")))
     lx = _nm(p, "lx_width")
     if lx is not None:
         stated.append(width("lx", lx, layers=("m2", "m3")))
@@ -141,8 +137,7 @@ def _mn(p: BuckStageParameters, rail: int | None) -> tuple[Native, ...]:
 def place_stage(layout: Layout, p: BuckStageParameters) -> NativeRows:
     """The rows that the pictures route: MP's two rows either side of their
     n-well's tap, a well tap beyond each, and MN's row in its rings, the
-    rails that the sources strap to as tall as the parameters state, and
-    MN's second ring at least the parameters' gap below MP's. Each row of
+    rails that the sources strap to as tall as the parameters state. Each row of
     transistors butts its sources at its ends to taps, as GF180MCU's LU.8
     asks; the ring's top tap, beside MN's sources, holds four rows of
     contacts and its bottom two."""
@@ -154,14 +149,7 @@ def place_stage(layout: Layout, p: BuckStageParameters) -> NativeRows:
         row("MP", name="lower", sd="up", butted=True),
         tap("vdd", name="vdd_lower"),
     )
-    mn = _mn(p, rail)
-    gaps: list[Gap] = [auto] * (len(mp) + len(mn) - 1)
-    gap = _nm(p, "second_ring_gap")
-    if gap is not None:
-        if not p.second_ring:
-            raise LayoutError("second_ring_gap is MN's second ring's: set second_ring")
-        gaps[len(mp) - 1] = at_least(gap)
-    return layout.place_rows(*mp, *mn, gaps=gaps)
+    return layout.place_rows(*mp, *_mn(p, rail))
 
 
 def expansion(p: BuckStageParameters, native: NativeRows) -> Expansion:

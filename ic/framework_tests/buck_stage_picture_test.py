@@ -48,7 +48,6 @@ EDITS = """
 MP_ROWS + MN_RING
   MP_ROWS: 51 same, 52 misaligned
     moves and swaps: 21 same, 7 misaligned
-    tolerated: insert_lines 8: wire.O.upper+2-mid+2 left of wire.W.mid-vdd_lower
   MN_RING: 33 same, 54 misaligned
     moves and swaps: 5 same, 13 misaligned
     tolerated: insert_lines 2: wire.O.mid+1-ringtop+2 left of wire.S.ringtop-bottom
@@ -57,7 +56,6 @@ MP_ROWS + MN_RING
 MP_ROWS + MN_SECOND_RING
   MP_ROWS: 25 same, 78 misaligned
     moves and swaps: 13 same, 15 misaligned
-    tolerated: insert_lines 8: wire.O.upper+2-mid+2 left of wire.W.mid-vdd_lower
   MN_SECOND_RING: 16 same, 70 misaligned
     moves and swaps: 5 same, 13 misaligned
     tolerated: insert_lines 4: wire.O.mid+1-ringtop+2 left of wire.S.ringtop-bottom

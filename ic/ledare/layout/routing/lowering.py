@@ -21,9 +21,12 @@ from collections.abc import (
     Sequence,
 )
 from dataclasses import dataclass, replace
-from functools import partial
+from functools import partial, reduce
 from itertools import combinations, pairwise
 from math import gcd
+
+import numpy as np
+from scipy import ndimage
 
 from ic.ledare.circuit import symmetry
 from ic.ledare.layout import abutment, cut_room, primitives
@@ -198,6 +201,168 @@ def _least(spaced: _Spaced, a: Footprint, b: Footprint) -> _Least | None:
     if a.layer != b.layer or not spaced:
         return None
     return spaced.get((frozenset((a.net, b.net)), a.layer))
+
+
+# By a cut layer and the two vias whose cuts it keeps apart: the gap that
+# the clusters of the lowering's cuts ask between them (`_cluster_gaps`).
+_ClusterGaps = Mapping[tuple[str, frozenset[str]], int]
+
+
+class _Clustered(Exception):
+    """A lowering whose cuts the PDK's deck would read as an array with a
+    space under the array's: ``gaps``, with what it was solved with, the
+    gaps between its vias that it is solved again with."""
+
+    def __init__(self, gaps: _ClusterGaps) -> None:
+        super().__init__("cuts read as an array under its space")
+        self.gaps = gaps
+
+
+def _cut_gaps(a: Rect, b: Rect) -> tuple[int, int]:
+    """How far apart two cuts are along x and along y: negative along an
+    axis where they overlap, so that they face each other across the
+    other."""
+    return (max(b.x0 - a.x1, a.x0 - b.x1), max(b.y0 - a.y1, a.y0 - b.y1))
+
+
+def _cut_distance(a: Rect, b: Rect) -> float:
+    """How far apart two cuts are, corner to corner, as a space check
+    measures them."""
+    dx = max(b.x0 - a.x1, a.x0 - b.x1, 0)
+    dy = max(b.y0 - a.y1, a.y0 - b.y1, 0)
+    return (dx * dx + dy * dy) ** 0.5
+
+
+def _closed(rects: Sequence[Rect], half: int) -> list[int]:
+    """Which of the clusters that growing ``rects`` by ``half`` each way,
+    merging them and shrinking them back by as much makes each of them
+    stands in, numbered from 0: a morphological closing, computed on the
+    grid that their coordinates share, where a cut is joined to another
+    across a gap of at most twice ``half`` that they face, or through what
+    other cuts' grown squares fill between them, but not where their grown
+    squares meet only at a corner."""
+    x0 = min(r.x0 for r in rects) - 2 * half
+    y0 = min(r.y0 for r in rects) - 2 * half
+    step = reduce(
+        gcd,
+        (v for r in rects for v in (r.x0 - x0, r.y0 - y0, r.x1 - x0, r.y1 - y0)),
+        half,
+    )
+    width = (max(r.x1 for r in rects) + 2 * half - x0) // step
+    height = (max(r.y1 for r in rects) + 2 * half - y0) // step
+    grown = np.zeros((width, height), dtype=np.uint8)
+    k = half // step
+    for r in rects:
+        grown[
+            (r.x0 - x0) // step - k : (r.x1 - x0) // step + k,
+            (r.y0 - y0) // step - k : (r.y1 - y0) // step + k,
+        ] = 1
+    shrunk = ndimage.minimum_filter1d(grown, 2 * k + 1, axis=0, mode="constant")
+    shrunk = ndimage.minimum_filter1d(shrunk, 2 * k + 1, axis=1, mode="constant")
+    labels, _ = ndimage.label(shrunk)
+    return [int(labels[(r.x0 - x0) // step, (r.y0 - y0) // step]) - 1 for r in rects]
+
+
+def _cluster_gaps(
+    tech: Tech, cuts: Sequence[tuple[str, Shape]]
+) -> dict[tuple[str, frozenset[str]], int]:
+    """The gaps that ``cuts``, each with its via's name ("" for one drawn
+    before the lowering), ask between vias where the descriptor says how
+    the PDK's decks read cuts as one array (`Cut.array_reach_nm`): each
+    layer's cuts in the clusters that growing them by half the reach,
+    merging them and shrinking them back makes (`_closed`), as the decks
+    make them; a cluster of as many cuts as an array of `array_cuts` both
+    ways, at least `array_extent_nm` across both ways, an array; every cut
+    at most the reach from one of an array's, either way, transitively,
+    held to the array's space, corner to corner; and where two of those
+    stand nearer than it, each two of their vias whose cuts stand at most
+    the reach apart either way ask a gap: the array's space where both
+    keep it among their own cuts, so that they are one array at its space;
+    else a grid step past the reach, which parts them. Cuts drawn before
+    the lowering count, and ask nothing of it."""
+    by: dict[str, list[tuple[str, Rect]]] = defaultdict(list)
+    for owner, shape in cuts:
+        if tech.is_cut(shape.layer) and tech.cut(shape.layer).array_reach_nm:
+            by[shape.layer].append((owner, shape.rect))
+    found: dict[tuple[str, frozenset[str]], int] = {}
+    for layer, placed in by.items():
+        cut = tech.cut(layer)
+        n, space, reach = cut.array_cuts, cut.array_space_nm, cut.array_reach_nm
+        extent = cut.array_extent_nm
+        # Cuts at most the reach apart stand in neighbouring cells.
+        cell = reach + cut.size_nm
+        cells: dict[tuple[int, int], list[int]] = defaultdict(list)
+        for i, (_, r) in enumerate(placed):
+            cells[(r.x0 // cell, r.y0 // cell)].append(i)
+        near = list(range(len(placed)))
+
+        def root(i: int) -> int:
+            while near[i] != i:
+                near[i] = near[near[i]]
+                i = near[i]
+            return i
+
+        # The pairs at most the reach apart either way, which hold a
+        # cluster's every closing cluster too.
+        pairs: list[tuple[int, int]] = []
+        for (cx, cy), members in cells.items():
+            for dx in (-1, 0, 1):
+                for dy in (-1, 0, 1):
+                    for j in cells.get((cx + dx, cy + dy), ()):
+                        for i in members:
+                            if (
+                                i < j
+                                and max(_cut_gaps(placed[i][1], placed[j][1])) <= reach
+                            ):
+                                pairs.append((i, j))
+                                near[root(i)] = root(j)
+        components: dict[int, list[int]] = defaultdict(list)
+        for i in range(len(placed)):
+            components[root(i)].append(i)
+        held = set()
+        for key, members in components.items():
+            box = Rect.bounding(placed[i][1] for i in members)
+            if len(members) < n * n or box.width < extent or box.height < extent:
+                continue
+            closed: dict[int, list[int]] = defaultdict(list)
+            for i, c in zip(
+                members, _closed([placed[i][1] for i in members], reach // 2)
+            ):
+                closed[c].append(i)
+            for group in closed.values():
+                inner = Rect.bounding(placed[i][1] for i in group)
+                if len(group) >= n * n and min(inner.width, inner.height) >= extent:
+                    held.add(key)
+        under = {
+            root(i)
+            for i, j in pairs
+            if root(i) in held and _cut_distance(placed[i][1], placed[j][1]) < space
+        }
+        if not under:
+            continue
+        # The vias whose own cuts stand nearer than the array's space.
+        tight = {
+            placed[i][0]
+            for i, j in pairs
+            if placed[i][0] == placed[j][0]
+            and _cut_distance(placed[i][1], placed[j][1]) < space
+        }
+        for i, j in pairs:
+            a, b = placed[i][0], placed[j][0]
+            if root(i) not in under or a == b or not a or not b:
+                continue
+            need = reach + tech.grid if a in tight or b in tight else space
+            pair = (layer, frozenset((a, b)))
+            found[pair] = max(found.get(pair, 0), need)
+    return found
+
+
+def _clustered_gap(clustered: _ClusterGaps, a: Footprint, b: Footprint) -> int:
+    """The gap that the clusters of the lowering's cuts ask between ``a``
+    and ``b``, two cuts of different vias on one layer, or 0."""
+    if not clustered or a.layer != b.layer or a.owner == b.owner:
+        return 0
+    return clustered.get((a.layer, frozenset((a.owner, b.owner))), 0)
 
 
 def _separated(
@@ -522,6 +687,7 @@ def _lower(
     build_only: bool = False,
     doubled: Mapping[str, Mapping[str, str]] | None = None,
     dry: bool = False,
+    clustered: _ClusterGaps | None = None,
 ) -> DrawnGraph:
     """``lower``, which puts its constraints in ``made`` once it has made
     them, but for the accesses' bounds; and with ``build_only`` raises
@@ -530,8 +696,13 @@ def _lower(
     the axis that it gives, "x" or "y" (`_two_cuts`); every other via is one
     cut, as ``_contact_cuts`` fills it after the solve. With ``dry`` it
     raises _Dried once it has solved and placed the cuts, rather than draw
-    them, with what it would draw (`_FirstPass`)."""
+    them, with what it would draw (`_FirstPass`). The orders and the
+    separation proof keep the gaps of ``clustered`` between the cuts of the
+    vias that it names; where the cuts as placed ask for more
+    (`_cluster_gaps`), it raises _Clustered, rather than draw them, with
+    what to solve again with."""
     doubled = doubled or {}
+    clustered = clustered or {}
     tech = layout.tech
     objects = objects or {}
     object_layers = object_layers or {}
@@ -1241,6 +1412,12 @@ def _lower(
                         # Where the two face on a layer, the spacing's distance.
                         gap = least.distance
                         why = f"{reason}, {_um(gap)} um apart on {first.layer} by {least.by}"
+                    array = _clustered_gap(clustered, first, second)
+                    if array > gap:
+                        # Two vias' cuts that the PDK's deck would read as
+                        # one array with theirs (`_cluster_gaps`).
+                        gap = array
+                        why = f"{reason}, {_um(gap)} um apart on {first.layer} as cuts of an array"
                     high = first.x1 if order.axis == "x" else first.y1
                     low = second.x0 if order.axis == "x" else second.y0
                     constraints.add(
@@ -1651,7 +1828,9 @@ def _lower(
     for a, b in _facing(tech, footprints):
         if one(a, b):
             continue
-        found = _check_separation(layout, constraints, coordinates, a, b, spaced, at)
+        found = _check_separation(
+            layout, constraints, coordinates, a, b, spaced, at, clustered=clustered
+        )
         pairs += bool(found)
         lacks += found
     base: list[Footprint] = []
@@ -1724,6 +1903,16 @@ def _lower(
                 terminals=dict(terminals),
             )
         )
+    # Cuts that the PDK's deck would read as an array under its space ask
+    # for gaps between their vias, which it is solved again with.
+    asked = _cluster_gaps(
+        tech,
+        [(f.owner, at(f)) for f in footprints if tech.is_cut(f.layer)]
+        + [("", shape) for shape in base_shapes if tech.is_cut(shape.layer)],
+    )
+    more = {pair: gap for pair, gap in asked.items() if gap > clustered.get(pair, 0)}
+    if more:
+        raise _Clustered({**clustered, **more})
     segment_names = {s.name for s in graph.segments}
     ports = {p.name for p in layout.schematic.module.ports}
     for export in graph.exports:
@@ -4136,10 +4325,14 @@ def _check_separation(
     shapes: Callable[[Footprint], Shape] | None = None,
     plate: int = 0,
     edge: bool = False,
+    clustered: _ClusterGaps | None = None,
 ) -> list[tuple[Lack, str]]:
     """Nothing, if the proof keeps ``a`` and ``b`` apart, by the rules or,
     for two nets that a spacing keeps apart on their layer, by its
-    distance, or, where ``b`` is a MIM capacitor's bottom plate, by the
+    distance, or, for two vias' cuts that the PDK's deck would read in one
+    array with a space under the array's, by the gap that ``clustered``
+    gives them (``_cluster_gaps``), or,
+    where ``b`` is a MIM capacitor's bottom plate, by the
     ``plate`` space that it keeps from ``a`` on another net; or enclosure
     of its top plate where ``edge``, a projection with no spacing margin;
     else what it lacks, with its message. The proof is sought
@@ -4182,6 +4375,9 @@ def _check_separation(
     least = None if edge else _least(spaced or {}, a, b)
     if least is not None and least.distance > gap:
         gap, by = least.distance, f" of {_um(least.distance)} um, by {least.by}"
+    array = 0 if edge else _clustered_gap(clustered or {}, a, b)
+    if array > gap:
+        gap, by = array, f" of {_um(array)} um, as cuts of an array"
     if _separated(constraints, a, b, gap, (r, s)):
         return []
     message = (
@@ -4504,6 +4700,52 @@ class _FirstPass:
 _ATTEMPTS = 200
 
 
+# How many times a lowering solves again with the gaps that its cuts'
+# clusters ask for (`_lower_clustered`), before it refuses them: each solve
+# only adds gaps, so clusters that still ask after ten are ones that the
+# gaps don't part, which the decks would fail, better named than drawn.
+_CLUSTERINGS = 10
+
+
+def _lower_clustered(
+    layout: Layout,
+    graph: Graph,
+    pins: Mapping[str, Shape],
+    objects: Mapping[str, Rect] | None,
+    object_layers: Mapping[str, Sequence[str]] | None,
+    made: list[_Made],
+    *,
+    object_spaces: Mapping[str, Mapping[str, int]] | None = None,
+    doubled: Mapping[str, Mapping[str, str]] | None = None,
+) -> DrawnGraph:
+    """``_lower``, solved again with the gaps between its vias that the
+    clusters of its cuts ask for (`_cluster_gaps`), until they ask for none
+    that it doesn't keep: a gap that needs an order that the graph doesn't
+    give fails its separation proof, for ``draw`` to complete it."""
+    clustered: _ClusterGaps = {}
+    for _ in range(_CLUSTERINGS):
+        made.clear()
+        try:
+            return _lower(
+                layout,
+                graph,
+                pins,
+                objects,
+                object_layers,
+                made,
+                object_spaces=object_spaces,
+                doubled=doubled,
+                clustered=clustered,
+            )
+        except _Clustered as more:
+            clustered = more.gaps
+    raise LayoutError(
+        f"{layout.tech.name}'s deck would still read the lowering's cuts as an "
+        f"array under its space after {_CLUSTERINGS} solves with the gaps that "
+        f"they ask: {sorted((layer, sorted(vias)) for layer, vias in clustered)}"
+    )
+
+
 def _lower_doubled(
     layout: Layout,
     graph: Graph,
@@ -4559,7 +4801,7 @@ def _lower_doubled(
         made.clear()
         return _drew(
             layout,
-            _lower(
+            _lower_clustered(
                 layout,
                 graph,
                 pins,
@@ -4605,7 +4847,7 @@ def _lower_doubled(
         widens = False
         forced: set[str] = set()
         try:
-            drawn = _lower(
+            drawn = _lower_clustered(
                 layout,
                 imaged,
                 pins,
@@ -4670,7 +4912,7 @@ def _lower_doubled(
             overrides[group] = "one"
             kept[group] = _kept_why(failure)
     made.clear()
-    drawn = _lower(
+    drawn = _lower_clustered(
         layout,
         graph,
         pins,

@@ -1201,9 +1201,11 @@ def narrow_wires(
     than a via's pads on its layer are alone (`_pad_length`), unless metal of
     its net at least `nm` wide covers it, as a wide track covers the pads of
     its contacts' vias; a pad is none, a lone via's or an array's, no bigger
-    than the cuts that it holds and their enclosure, nor are the rows' own
-    metal, "m1" and below, nor the net's wires on metals that `layers`
-    leaves out. A net without metal from "m2" up is a problem too, as the
+    than the cuts that it holds and their enclosure, or than the pads that
+    a via draws about them at the layer's least width and area, as a
+    stack's under a column on a metal that `layers` leaves out, nor are the
+    rows' own metal, "m1" and below, nor the net's wires on metals that
+    `layers` leaves out. A net without metal from "m2" up is a problem too, as the
     statement would size nothing, and so is one without metal on a layer
     that `layers` names, a wire or a via's pad, which a lowering of the net
     there sizes (a pad as the array that the sized wires meeting it hold),
@@ -1535,7 +1537,8 @@ def _array_pad(tech: Tech, layer: str, rect: Rect, cuts: Collection[Shape]) -> b
     """Whether `rect`, on `layer`, is the pad of one array of cuts: no
     bigger than one group of the cuts that it holds, each at most its
     layer's spacing in an array from another of the group
-    (`max(space_nm, array_space_nm)`), with their enclosure by `layer`. A
+    (`max(space_nm, array_space_nm)`), with their enclosure by `layer`,
+    or than the pads that a via draws about them (`_least_pads`). A
     wire with a via at each end holds two groups, which no pad spans."""
     held = [c for c in cuts if rect.contains(c.rect)]
     if not held:
@@ -1554,9 +1557,29 @@ def _array_pad(tech: Tech, layer: str, rect: Rect, cuts: Collection[Shape]) -> b
         for c in held
     )
     return any(
-        Rect.bounding(c.rect for c in group).grown(ends).contains(rect)
+        Rect.bounding(
+            [
+                Rect.bounding(c.rect for c in group).grown(ends),
+                *_least_pads(tech, layer, group),
+            ]
+        ).contains(rect)
         for group in groups
     )
+
+
+def _least_pads(tech: Tech, layer: str, group: Sequence[Shape]) -> list[Rect]:
+    """The pads on `layer` that a via draws about each cut layer's cuts of
+    `group`, either way, grown to the layer's least width and area
+    (`primitives.enclose`), as one cut's pad is beside another layer's
+    cuts in a stack, whose pad on `layer` is the two pads together."""
+    by: dict[str, list[Shape]] = {}
+    for cut in group:
+        by.setdefault(cut.layer, []).append(cut)
+    return [
+        primitives.enclose(tech, layer, cuts, horizontal)
+        for cuts in by.values()
+        for horizontal in (True, False)
+    ]
 
 
 def _figure(tech: Tech, layer: str, cut: str) -> int:

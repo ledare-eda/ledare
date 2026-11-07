@@ -112,6 +112,46 @@ py_test(
     ],
 )
 
+# Groups of via2 cuts placed by hand that gf180mcuD's decks read as an
+# array or don't (cluster_cases.py): the lowering's reading of them, and
+# DRC of them on gf180mcuD, whose decks give the reading (the PDK's and the
+# DRC package's), one KLayout run a case.
+py_library(
+    name = "cluster_cases",
+    testonly = True,
+    srcs = ["cluster_cases.py"],
+    deps = ["//ic/ledare/layout:cells"],
+)
+
+py_test(
+    name = "cluster_gaps_test",
+    size = "small",
+    srcs = ["cluster_gaps_test.py"],
+    deps = [
+        ":cluster_cases",
+        ":routing",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
+    ],
+)
+
+py_test(
+    name = "cluster_gaps_check_test",
+    size = "large",
+    srcs = ["cluster_gaps_check_test.py"],
+    deps = [
+        ":cluster_cases",
+        ":routing",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/layout:drc_check",
+        "//ic/ledare/layout:gds",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_verification",
+    ],
+)
+
 [
     py_test(
         name = "notch_check_test_" + pdk,

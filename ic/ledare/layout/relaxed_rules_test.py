@@ -632,6 +632,37 @@ class EndPadTest(unittest.TestCase):
             ["poly"],
         )
 
+    def test_a_gate_whose_edge_is_under_its_heads_contact_is_its_line(
+        self,
+    ) -> None:
+        """A gate head's first contact whose centre is over its gate's edge,
+        as a row of 0.35 um gates on gf180mcuD draws it at the left end and
+        its mirror image at the right, is the end of the gate's line on both
+        sides, as the deck reads it (DMF.5's `span_at` takes a span whose
+        edge is at the centre), and the pads are each other's images."""
+        head = Shape("poly", Rect(-38890, 1725, 38890, 2085), "g")
+        gates = [
+            Shape("poly", Rect(x, 1725, x + 350, 7405), "g")
+            for x in (-38890, -38020, 37670, 38540)
+        ]
+        cuts = [
+            Shape("contact", Rect(-38650, 1795, -38430, 2015), "g"),
+            Shape("contact", Rect(38430, 1795, 38650, 2015), "g"),
+        ]
+        pads = [
+            [
+                pad.rect
+                for _, pad in relaxed_rules.end_pad_candidates_at_cut(
+                    GF, cut, [head, *gates]
+                )
+            ]
+            for cut in cuts
+        ]
+        self.assertEqual(
+            pads,
+            [[Rect(-38960, 1725, -38470, 2085)], [Rect(38470, 1725, 38960, 2085)]],
+        )
+
     def test_a_pad_reads_only_the_metal_joined_to_its_cut(self) -> None:
         cut = Shape("via1", Rect(0, 0, 260, 260), "a")
         landing = Shape("m1", Rect(-700, -70, 260, 330), "a")

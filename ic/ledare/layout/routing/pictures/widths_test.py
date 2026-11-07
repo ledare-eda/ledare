@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import itertools
 import re
 import tempfile
 import unittest
@@ -121,6 +122,47 @@ class WidthsTest(unittest.TestCase):
                     # A 4 x 4 array keeps V*.2b's 0.36 um between its cuts.
                     xs = sorted({r.x0 for r in via2})
                     self.assertEqual({b - a for a, b in zip(xs, xs[1:])}, {620})
+
+    def test_two_landings_arrays_keep_the_arrays_space(self) -> None:
+        """vss's landings on two tap rows a row apart, each with an array of
+        via2 of 4 x 4 at V*.2b's 0.36 um, keep that space between them on
+        gf180mcuD, where the deck reads cuts near each other as one array:
+        the lowering placed them by via2's own 0.26 um, held by their m2
+        pads' space, 0.30 um apart."""
+        layout, _ = _drawn("gf180mcuD", CASES["neighbours"])
+        cell = layout.finish()
+        via2 = [s.rect for s in cell.shapes if s.layer == "via2" and s.net == "vss"]
+        ys = sorted({r.y0 for r in via2})
+        self.assertEqual(len(via2), 32)
+        self.assertEqual(min(b - a for a, b in zip(ys, ys[1:])) - 260, 360)
+
+    def test_four_small_landings_keep_out_of_one_array(self) -> None:
+        """vss's two columns, each landing on both taps through 2 x 2 cuts
+        of via2 at their space, would stand 0.30 and 0.40 um apart, which
+        gf180mcuD's decks, joining cuts within 0.40 um, read as one array
+        of 16 cuts under V2.2b's 0.36 um, though no two of them make one:
+        the lowering keeps them apart until the decks read two clusters
+        of 8 cuts, neither an array, which needs 16."""
+        layout, _ = _drawn("gf180mcuD", CASES["square"])
+        cell = layout.finish()
+        via2 = [s.rect for s in cell.shapes if s.layer == "via2" and s.net == "vss"]
+        self.assertEqual(len(via2), 16)
+        # What the DRC package's deck holds together: cuts within 0.40 um
+        # of each other either way.
+        clusters = [[r] for r in via2]
+        merged = True
+        while merged:
+            merged = False
+            for a, b in itertools.combinations(range(len(clusters)), 2):
+                if any(
+                    max(s.x0 - r.x1, r.x0 - s.x1, s.y0 - r.y1, r.y0 - s.y1) <= 400
+                    for r in clusters[a]
+                    for s in clusters[b]
+                ):
+                    clusters[a] += clusters.pop(b)
+                    merged = True
+                    break
+        self.assertEqual(sorted(len(c) for c in clusters), [8, 8])
 
     def test_the_rail_is_as_tall_as_stated_and_its_landing_fills_it(self) -> None:
         for pdk in _PDKS:
@@ -863,6 +905,30 @@ class FinishTest(unittest.TestCase):
         self.assertEqual(
             techniques.narrow_wires(tech, [wide, pad, *array], [stated]), []
         )
+
+    def test_a_stacks_pad_grown_to_its_least_area_is_no_wire(self) -> None:
+        """A landing's stack under a column on a metal that the width leaves
+        out, as a rail's one via1 cut and two via2 cuts above it, draws its
+        m2 pad as the via1 cut's, lengthened along x to m2's least area,
+        and the two via2 cuts', together: a pad, which the width doesn't
+        size, though wider than the cuts and their enclosure."""
+        tech = Tech(pdks.load("gf180mcuD"))
+        stated = techniques.widened("a", 4000, layers=("m2", "m3"))
+        wide = [
+            Shape(layer, Rect(0, 2000, 10_000, 6000), "a") for layer in ("m2", "m3")
+        ]
+        stack = [
+            Shape("via1", Rect(0, 50, 260, 310), "a"),
+            Shape("via2", Rect(0, -210, 260, 50), "a"),
+            Shape("via2", Rect(0, 310, 260, 570), "a"),
+            Shape("m2", Rect(-130, -220, 390, 580), "a"),
+        ]
+        self.assertEqual(techniques.narrow_wires(tech, [*wide, *stack], [stated]), [])
+        # Longer than that, it is a wire.
+        longer = Shape("m2", Rect(-130, -220, 390, 1580), "a")
+        problems = techniques.narrow_wires(tech, [*wide, *stack[:3], longer], [stated])
+        self.assertEqual(len(problems), 1)
+        self.assertIn("0.52 um wide, less than 4 um", problems[0])
 
     def test_finish_checks_a_width_drawn_narrower(self) -> None:
         # A width that the layout states, but the picture doesn't draw: the

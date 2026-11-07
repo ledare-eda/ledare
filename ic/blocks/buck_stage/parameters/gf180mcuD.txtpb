@@ -33,8 +33,6 @@ wire_width { um: 4 }
 rail_width { um: 2.5 }
 lx_width { um: 8 }
 
-# MN's ring in a second ring, of n-well taps (IO.1 a2), 3 um below MP's
-# last well tap, so that W's landings on the two keep their arrays apart
-# (V2.2b; README.md, "Layout").
+# MN's ring in a second ring, of n-well taps (IO.1 a2; README.md,
+# "Layout").
 second_ring: true
-second_ring_gap { um: 3 }

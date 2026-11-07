@@ -1108,6 +1108,66 @@ one net, and the correspondences carry the geometry across). *Deferred:* one
 set against every other net, as a clock's non-default rule is, and factors
 that aren't whole numbers.
 
+**Where the lowering's cuts make a cluster that the PDK's decks would
+read as an array, with a space under the array's, each two of its vias
+whose cuts stand within the decks' reach keep the array's space apart if
+both keep it among their own cuts, else a grid step past the reach; the
+lowering never merges them into one array.** GF180MCU's decks grow each
+via by 0.20 um, merge them and shrink them back, and hold a cluster of
+16 or more to V*.2b's 0.36 um; the lowering kept two vias' cuts apart by
+V*.2a's 0.26 um alone, so a wide column's two landings on neighbouring
+tap rows, each a 6 x 6 array at 0.36 um, stood 0.30 um apart, and the
+deck found V2.2b between them (buck_stage's W, reproduced on the widths
+fixture's NEIGHBOURS case), as four landings of 2 x 2 cuts in a square
+would be, which make an array only together (SQUARE). After the solve,
+`lowering._cluster_gaps` reads each cut layer's cuts, those that it
+draws and those drawn before it, as the two decks that Ledare runs read
+them together, from the descriptor (`Cut.array_reach_nm`,
+`array_extent_nm`): the clusters that the decks' growing, merging and
+shrinking makes, computed as that closing on the cuts' shared grid
+(`_closed`), which joins cuts that face each other at most the reach
+apart, and diagonal neighbours where other cuts' grown squares fill
+between them, as a stagger's rows, but not those whose grown squares
+meet only at a corner, as a checkerboard's, which both decks pass (their
+runs on cluster_cases.py's groups, which cluster_gaps_check_test
+repeats); a cluster of `array_cuts` squared cuts or more, at least the
+extent across both ways, an array, from the DRC package's 1.82 um,
+narrow parts kept as its words mean to keep them, where the PDK's deck
+reads from 1.86 um and drops a cluster with a part narrower than that;
+and every cut at most the reach from an array's, either way, held to
+the array's space corner to corner, as the package's deck holds a
+diagonal neighbour that the PDK's projection misses. Where that falls
+short, the lowering solves again with the gaps that it asks, which its
+orders and its separation proof keep, a gap that needs an order the
+graph doesn't give failing the proof for `draw` to complete it, until
+none asks more (`_lower_clustered`); after ten solves it refuses the
+layout, naming the vias, as each solve only adds gaps and a lowering
+whose clusters keep asking after ten is one that the decks would fail,
+which the gaps haven't parted, better named than drawn. A lowering
+without such a cluster solves once, and on gf180mcuD's folded cascode,
+whose lowering takes 176 s, the reading takes 0.02 s. The descriptor
+gives no reach for contacts, as the lowering draws none and the rows
+keep their contacts apart by their own figure (rows.md, "A tap row draws
+as many rows of contacts as it states, ..."). No golden of a block or a
+size variant moved; the widths golden gained the two cases. *Rejected:*
+respacing the vias' cuts into one array (a via's cuts would depend on
+neighbours that the solve places after it draws them, and arrays of
+fewer than 4 x 4 would lose cuts to keep a space that alone they don't
+need); the array's space between any two vias that could count an array
+both ways (pairs alone missed four small vias that make one together,
+and held a 4 x 3 array and a cut, which no deck selects, a pitch apart);
+a cut and the array's space as the reach, Ledare's conservative figure,
+as the rows' for contacts (joined cuts 0.40 to 0.62 um apart, which no
+deck joins); clusters of the cuts at most the reach apart either way
+(joined the crossings fixture's latches' chains of two cuts' vias, which
+meet only at corners and which both decks pass, and drew them 0.52 to
+0.62 um wider); clusters of facing cuts alone (missed a stagger, which
+the PDK's deck reads as an array); the PDK's selector alone (drops the
+thin clusters that the package's deck means to hold, and that hold an
+array's 4 x 4 cuts under its space: the package's deck misses them for a
+fault of its own, cluster_cases.MISSES, which this entry doesn't
+follow).
+
 **A width is a statement on nets, `width(nets, nm)`, which the lowering
 draws exactly, with arrays of cuts where wide wires meet; `layers=` limits
 it to the metals that it names.** A designer sizes a path that carries

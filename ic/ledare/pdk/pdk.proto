@@ -603,6 +603,19 @@ message Cut {
   // 0 where the PDK has no such rule.
   int64 array_space_nm = 6;
   int32 array_cuts = 7;
+  // How the PDK's DRC decks read cuts as one array, for the routing's
+  // lowering to keep its vias' cuts out of one that falls short of
+  // `array_space_nm` (decisions/authored_routing.md, "Where the
+  // lowering's cuts make a cluster ..."): the decks grow each cut by half
+  // of `array_reach_nm`, merge them and shrink them back, which joins cuts
+  // that face each other at most the reach apart, and diagonal neighbours
+  // where other cuts' grown squares fill between them; a cluster of
+  // `array_cuts` squared cuts or more, at least `array_extent_nm` across
+  // both ways, is an array, and every cut at most the reach from one of
+  // its cuts, either way, is held to its space. 0 where the descriptor
+  // doesn't give them, as for a cut that the lowering doesn't draw.
+  int64 array_reach_nm = 9;
+  int64 array_extent_nm = 10;
   // The conductors among those that the cut joins on which the PDK's
   // end-pad guideline asks for a pad wider than a narrow line at the
   // cut's end, as GF180MCU's DMF.5 does for poly at a contact and for
