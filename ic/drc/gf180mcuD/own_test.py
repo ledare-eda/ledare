@@ -390,6 +390,54 @@ class OwnTest(unittest.TestCase):
                 pdk_error=True,
             )
 
+    def test_via2b_narrow_clusters(self) -> None:
+        """A cluster with a part under 1.86 um wide over 1.86 um or more,
+        which the PDK drops whole, is left to the own deck in its 4 by 4
+        cores, as CO.2b's.
+
+        Its narrow parts' projection reaches 1860.0 um, as the PDK's
+        1000 * edge_len; an integer 1860 is 1.86 um in database units,
+        which finds none, so the own deck took the PDK to hold them.
+        A 4 by 4 block at 0.26 um, at an arm's end or mid-arm, breaks
+        the rule by its words, and only its own spaces are marked; the
+        L at the array space is the control. An L of two-via arms and a
+        ring of vias hold no 4 by 4 core, so they are no array.
+        """
+        self.check(f.via_l_cluster(0.26), "V2.2b")
+        self.check(f.via_l_cluster(0.26), "V2.2b", 90, True)
+        self.check(f.via_l_cluster(0.36))
+        self.check(f.via_l_cluster(0.26, block=None))
+        self.check(f.via_ring(0.26))
+        report = self.check(f.via_l_cluster(0.26, block=6, arm=16), "V2.2b")
+        places = own_places(report, "V2.2b")
+        self.assertTrue(places)
+        # The block's 16 vias span 3120-4940 nm by 0-1820 nm; the markers'
+        # 1 nm enlargement and outward rounding reach past it by 1 nm.
+        for bounds in places:
+            self.assertGreaterEqual(bounds.x0, 3119)
+            self.assertLessEqual(bounds.x1, 4941)
+            self.assertLessEqual(bounds.y1, 1821)
+
+    def test_via2b_narrow_neighbour(self) -> None:
+        """A thin L beside an array adds no space of its own.
+
+        Their vias grown by 0.20 um merge, but the closing parts them: the
+        L stays a cluster with narrow parts and no 4 by 4 core, so its
+        0.26 um spaces pass, as the L alone does. The array's neighbours
+        are still held to it: a cut of the L 0.25 by 0.255 um off the
+        array's corner, 0.357 um from it, is the only marker.
+        """
+        self.check(f.via_l_cluster(0.26, block=None))
+        self.check(f.via_array_beside_l(0.26, 0.26))
+        report = self.check(f.via_array_beside_l(0.25, 0.255), "V2.2b")
+        places = own_places(report, "V2.2b")
+        self.assertTrue(places)
+        # The array's corner via ends at 2120 nm and the L's starts at
+        # 2370 by 2375 nm; the L's own spaces lie past 2630 nm.
+        for bounds in places:
+            self.assertGreaterEqual(min(bounds.x0, bounds.y0), 1859)
+            self.assertLessEqual(max(bounds.x1, bounds.y1), 2450)
+
     def test_pl3b(self) -> None:
         """Two gates on one COMP exercise both voltage guideline limits.
 
@@ -875,6 +923,18 @@ class OwnTest(unittest.TestCase):
                 rule,
             )
             self.check(f.second_butt(implant, 0.160, near=True))
+
+
+def own_places(report: report_pb2.Report, rule: str) -> list[report_pb2.Rect]:
+    """The bounds of the own deck's markers of `rule`."""
+    own = next(d for d in report.decks if d.configuration.id == "own")
+    return [
+        place.bounds_nm
+        for item in own.rules
+        if item.name == rule
+        for violation in item.violations
+        for place in violation.places
+    ]
 
 
 if __name__ == "__main__":

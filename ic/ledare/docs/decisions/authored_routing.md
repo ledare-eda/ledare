@@ -1132,11 +1132,15 @@ meet only at a corner, as a checkerboard's, which both decks pass (their
 runs on cluster_cases.py's groups, which cluster_gaps_check_test
 repeats); a cluster of `array_cuts` squared cuts or more, at least the
 extent across both ways, an array, from the DRC package's 1.82 um,
-narrow parts kept as its words mean to keep them, where the PDK's deck
-reads from 1.86 um and drops a cluster with a part narrower than that;
-and every cut at most the reach from an array's, either way, held to
-the array's space corner to corner, as the package's deck holds a
-diagonal neighbour that the PDK's projection misses. Where that falls
+narrow parts kept, where the PDK's deck reads from 1.86 um and drops a
+cluster with a part narrower than that, and the package's deck holds
+only such a cluster's 4 x 4 cores; and every cut at most the reach from
+an array's, either way, held to the array's space corner to corner, as
+the package's deck holds a diagonal neighbour that the PDK's projection
+misses. The lowering keeps apart all the same the cuts of a cluster's
+narrow parts, which neither deck reads as an array, whether the cluster
+holds no 4 x 4 core or holds one beside them (cluster_cases' THIN and
+CORED, MISSES): an allowance, stricter than both decks. Where that falls
 short, the lowering solves again with the gaps that it asks, which its
 orders and its separation proof keep, a gap that needs an order the
 graph doesn't give failing the proof for `draw` to complete it, until
@@ -1163,10 +1167,7 @@ deck joins); clusters of the cuts at most the reach apart either way
 meet only at corners and which both decks pass, and drew them 0.52 to
 0.62 um wider); clusters of facing cuts alone (missed a stagger, which
 the PDK's deck reads as an array); the PDK's selector alone (drops the
-thin clusters that the package's deck means to hold, and that hold an
-array's 4 x 4 cuts under its space: the package's deck misses them for a
-fault of its own, cluster_cases.MISSES, which this entry doesn't
-follow).
+clusters with narrow parts, whose 4 x 4 cores the package's deck holds).
 
 **A width is a statement on nets, `width(nets, nm)`, which the lowering
 draws exactly, with arrays of cuts where wide wires meet; `layers=` limits

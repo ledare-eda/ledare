@@ -474,6 +474,63 @@ def via_array(
     return cell
 
 
+def via_l_cluster(
+    space: float, block: int | None = 8, arm: int = 8, level: int = 2
+) -> gdstk.Cell:
+    """An L of two arms of 2 vias across, `arm` and 8 long, at `space`,
+    with a 4 by 4 block from column `block` of its horizontal arm, at its
+    end by default, or none: the arms are 0.78 um wide and longer than
+    1.86 um, the PDK's narrow parts."""
+    pitch = 0.26 + space
+    corners = [(i * pitch, j * pitch) for i, j in _l_positions(block, arm)]
+    return _vias("via_l_cluster", corners, level)
+
+
+def via_array_beside_l(dx: float, dy: float, level: int = 2) -> gdstk.Cell:
+    """A 4 by 4 via array at 0.36 um, from (0, 0) to (2.12, 2.12), and
+    `via_l_cluster(0.26, block=None)` from (2.12 + dx, 2.12 + dy): two
+    clusters, whose vias grown by 0.20 um merge for dx and dy under
+    0.40 um."""
+    corners = [(i * 0.62, j * 0.62) for i in range(4) for j in range(4)]
+    corners += [
+        (2.12 + dx + i * 0.52, 2.12 + dy + j * 0.52) for i, j in _l_positions(None, 8)
+    ]
+    return _vias("via_array_beside_l", corners, level)
+
+
+def _l_positions(block: int | None, arm: int) -> list[tuple[int, int]]:
+    positions = {(i, j) for i in range(arm) for j in range(2)}
+    positions |= {(i, j) for i in range(2) for j in range(8)}
+    if block is not None:
+        positions |= {(i, j) for i in range(block, block + 4) for j in range(4)}
+    return sorted(positions)
+
+
+def via_ring(space: float, side: int = 10, level: int = 2) -> gdstk.Cell:
+    """A ring of single vias, `side` on each side, at `space`."""
+    pitch = 0.26 + space
+    corners = [
+        (i * pitch, j * pitch)
+        for i in range(side)
+        for j in range(side)
+        if i in (0, side - 1) or j in (0, side - 1)
+    ]
+    return _vias("via_ring", corners, level)
+
+
+def _vias(name: str, corners: list[tuple[float, float]], level: int) -> gdstk.Cell:
+    """Vias at `corners`, on metal plates 0.40 um past them."""
+    cell = gdstk.Cell(name)
+    xmax = max(x for x, _ in corners) + 0.26
+    ymax = max(y for _, y in corners) + 0.26
+    lower, upper = ("m1", "m2", "m3", "m4", "m5")[level - 1 : level + 1]
+    box(cell, lower, (-0.40, -0.40, xmax + 0.40, ymax + 0.40))
+    box(cell, upper, (-0.40, -0.40, xmax + 0.40, ymax + 0.40))
+    for x, y in corners:
+        box(cell, f"via{level}", (x, y, x + 0.26, y + 0.26))
+    return cell
+
+
 def gate_pair(space: float, medium_voltage: bool = False) -> gdstk.Cell:
     cell = gdstk.Cell("gate_pair")
     width = 0.70 if medium_voltage else 0.30

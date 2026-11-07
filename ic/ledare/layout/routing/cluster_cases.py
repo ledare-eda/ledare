@@ -15,9 +15,14 @@ its check against both decks that Ledare runs (cluster_gaps_check_test).
   ways (an array, by facing cuts), and SQUARE_APART, 0.405 um (none).
 - THIN: 2 x 8 cuts and 6 x 2 beside their foot, 0.30 um apart, at the
   cuts' space: an L whose arms are 0.78 um wide, an array to the
-  lowering, as to the DRC package's deck by its words ("the PDK omits
-  those same narrow-run clusters"), which the PDK's deck drops for its
-  narrow parts; but neither deck finds it (MISSES).
+  lowering, which neither deck reads as one: the PDK's drops it for its
+  narrow parts, and the DRC package's holds only the 4 x 4 cores of such
+  a cluster, of which it has none (MISSES).
+- CORED: a 4 x 4 array at 0.36 um and, 0.30 um beside it, an arm of 8 x 2
+  cuts at the cuts' space: one cluster, an array to the lowering, which
+  parts the arm's cuts, as neither deck does: the PDK's drops it for the
+  arm, and the DRC package's holds only its core, at the array's space
+  (MISSES).
 - DIAGONAL: a 4 x 4 array at 0.36 um and a cut 0.25 x 0.255 um off its
   corner, which only the DRC package's deck holds, 0.357 um from it.
 - SPACED: a 4 x 4 array at 0.30 um, which the PDK's deck holds.
@@ -91,6 +96,7 @@ CASES: dict[str, tuple[list[tuple[str, Shape]], bool]] = {
         cuts(grid(0, 0, 2, 8, 260) + grid(2 * SIZE + 260 + 300, 0, 6, 2, 260)),
         True,
     ),
+    "cored": (cuts(grid(0, 0, 4, 4, 360) + grid(_CORNER + 300, 0, 8, 2, 260)), True),
     "diagonal": (
         cuts(grid(0, 0, 4, 4, 360) + [(_CORNER + 250, _CORNER + 255)]),
         True,
@@ -101,13 +107,17 @@ CASES: dict[str, tuple[list[tuple[str, Shape]], bool]] = {
 
 # By deck, as the DRC report names it, the cases that the lowering reads
 # as an array under its space and the deck doesn't find, and why: each deck
-# holds a part of V2.2b, which the two hold together, but for the thin L.
+# holds a part of V2.2b, which the two hold together, but for the narrow
+# parts of THIN and CORED, where the lowering is stricter than both.
 MISSES: dict[str, dict[str, str]] = {
     "gf180mcu.drc": {
-        "thin": (
-            "the PDK's deck drops a cluster with a part narrower than 1.86 um "
-            "(via.rb:45-46)"
-        ),
+        **{
+            case: (
+                "the PDK's deck drops a cluster with a part narrower than "
+                "1.86 um (via.rb:45-46)"
+            )
+            for case in ("thin", "cored")
+        },
         "diagonal": (
             "the PDK's deck holds the space only between cuts that face each "
             "other by 0.26 um or more (via.rb:48, projecting >= 0.26)"
@@ -117,15 +127,18 @@ MISSES: dict[str, dict[str, str]] = {
         **{
             case: (
                 "the DRC package's deck leaves to the PDK's the arrays that the "
-                "PDK's holds (cuts.drc:20-23)"
+                "PDK's holds (cuts.drc:31-35)"
             )
             for case in ("stagger", "square", "spaced")
         },
         "thin": (
-            "the DRC package's deck finds the PDK's narrow clusters with "
-            "projection_limits(1.86..1860) (cuts.drc:18), whose integer end "
-            "KLayout reads in database units, 1.86 um, so it finds none, takes "
-            "the PDK's deck to hold the L, and leaves it to it, which drops it"
+            "the DRC package's deck holds a cluster with a part narrower than "
+            "1.86 um only in its 4 x 4 cores (cuts.drc:23-30), as the "
+            "manual's 4x4 or larger array, and the thin L has none"
+        ),
+        "cored": (
+            "the DRC package's deck holds the cluster only in its 4 x 4 core "
+            "(cuts.drc:23-30), which keeps the array's space, not in its arm"
         ),
     },
 }

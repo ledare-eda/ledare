@@ -18817,7 +18817,9 @@ Confidence: The 1.82 um boundary and rectangular/diagonal cases are
 fixture-tested; irregular arrays remain open.
 
 Fixture references: gf180mcuD/deck_test.py::test_vn2b,
-gf180mcuD/own_test.py::test_via2b.
+gf180mcuD/own_test.py::test_via2b,
+gf180mcuD/own_test.py::test_via2b_narrow_clusters,
+gf180mcuD/own_test.py::test_via2b_narrow_neighbour.
 
 Deck klayout_drc: partial. Its limits: clusters (vias merged at <= 0.4 um)
 at least 1.86 um in both extents with 16 or more vias are checked; a
@@ -18843,13 +18845,13 @@ Reading detail: rule_decks/via.rb:49: V1.2b .. V4.2b
 Deck own: partial. Its limits: irregular 4-by-4 via arrays outside the PDK
 candidate selector lack a dedicated fixture and selector proof.
 
-- Output: V1.2b. Source: gf180mcuD/sections/cuts.drc:27.
+- Output: V1.2b. Source: gf180mcuD/sections/cuts.drc:38.
 
-- Output: V2.2b. Source: gf180mcuD/sections/cuts.drc:29.
+- Output: V2.2b. Source: gf180mcuD/sections/cuts.drc:40.
 
-- Output: V3.2b. Source: gf180mcuD/sections/cuts.drc:31.
+- Output: V3.2b. Source: gf180mcuD/sections/cuts.drc:42.
 
-- Output: V4.2b. Source: gf180mcuD/sections/cuts.drc:33.
+- Output: V4.2b. Source: gf180mcuD/sections/cuts.drc:44.
 
 Deck guidelines: none.
 
@@ -18860,8 +18862,12 @@ At least one of: Via1 (35/0), Via2 (38/0), Via3 (40/0), Via4 (41/0).
 
 Interpretation: A legal rectangular 4-by-4 Via array at the Vn.2a spacing
 spans at least 4*0.26+3*0.26=1.82 um on each axis. The own selector starts
-at that boundary and checks attached runs and diagonal space omitted by
-the PDK projection test. MIMTM.9's 0.5 um Via4 spacing is stricter for the
+at that boundary and checks diagonal space omitted by the PDK projection
+test, between an array's vias and those within 0.40 um of it, not among
+those neighbours. In a cluster that the PDK skips for a narrow part, it
+checks only the 4-by-4 cores that survive an opening by 0.905 um, as
+CO.2b; a cluster without such a core, such as a thin L or a ring of vias,
+is not a 4-by-4 array. MIMTM.9's 0.5 um Via4 spacing is stricter for the
 Via4 sea in a MIM structure.
 
 #### MT.2b

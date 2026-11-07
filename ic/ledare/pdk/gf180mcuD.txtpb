@@ -815,14 +815,16 @@ layout {
   # but for a cluster with a part narrower than that
   # (libs.tech/klayout/tech/drc/rule_decks/via.rb:42-46); the DRC
   # package's own deck, which Ledare runs too, reads them alike from
-  # 1.82 um, meaning to keep the narrow parts that the PDK's drops, and
-  # holds every via within 0.40 um of such a cluster's to 0.36 um corner
-  # to corner (ic/drc's gf180mcuD/sections/cuts.drc:11-25), so the figures
-  # are the two decks' together. The contacts' CO.2b (contact.rb:39-51,
-  # cuts.drc:3-10) reads
-  # 0.32 um and 1.50 um, which no field gives: the lowering draws no
-  # contacts, and the rows keep their own (decisions/rows.md, "A tap row
-  # draws as many rows of contacts as it states, ...").
+  # 1.82 um, of a cluster with narrow parts, which the PDK's drops, only
+  # its 4 x 4 cores, and holds every via within 0.40 um of such an array's
+  # to 0.36 um corner to corner (ic/drc's gf180mcuD/sections/cuts.drc:12-36),
+  # so the figures are the two decks' together, but that the lowering keeps
+  # apart the cuts of a cluster's narrow parts, which neither deck reads as
+  # an array, whether or not the cluster has a core. The contacts' CO.2b
+  # (contact.rb:39-51, cuts.drc:3-10) reads 0.32 um and 1.50 um, which no
+  # field gives: the lowering draws no contacts, and the rows keep their
+  # own (decisions/rows.md, "A tap row draws as many rows of contacts as it
+  # states, ...").
   cuts {
     name: "via1"
     below: "m1"
