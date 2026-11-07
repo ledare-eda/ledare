@@ -411,7 +411,7 @@ rules {
       refs { ledger_key: "39_Dummy_layers_104.csv:2:DE.1" }
     }
     outcome {
-      answer: "G30: the RF coupling that the exclusion is for, by extraction with the PDK\'s fill, with and without the exclusion. A device\'s Ioff by the dummy COMP around it: No, dummy COMP\'s effect on devices, as the legend\'s"
+      answer: "G30: the RF coupling that the exclusion is for, in the specs\' simulation of the block\'s extraction with its own fill, and once of a block with and without its exclusion. A device\'s Ioff by the dummy COMP around it: No, dummy COMP\'s effect on devices, as the legend\'s"
       later_steps: "G30"
     }
   }
@@ -1435,7 +1435,7 @@ rules {
     }
     check { answer: "Has: as DE.1" }
     outcome {
-      answer: "G30: the parasitic capacitance that the exclusion keeps from a stated area, by extraction with the PDK\'s fill, with and without the exclusion"
+      answer: "G30: the parasitic capacitance that the exclusion keeps from a stated area, in the specs\' simulation of the block\'s extraction with its own fill, and once of a block with and without its exclusion"
       later_steps: "G30"
     }
   }
