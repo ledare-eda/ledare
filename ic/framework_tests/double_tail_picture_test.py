@@ -244,15 +244,26 @@ class DoubleTailPictureTest(unittest.TestCase):
         # gate accesses below N's and P's lows instead, on m2, by line. The
         # parameters state that fn's and fp's connections keep one cut, for
         # the dummy switches' outer contacts (parameters/gf180mcuD.txtpb),
-        # and these pictures draw them so too.
+        # and these pictures draw them so too. On gf180mcuD at G13's relaxed
+        # spaces, first, the latch_p tail2 collector's vias below the
+        # outputs' collectors' first vias, on m2.
         beside, above = "left_to_right", "bottom_to_top"
         access = "latch_p.clkb.gate.access.via"
         access2 = "latch_p.clkb.gate.access.2.via"
         k, l = "wire.K.vdd_top+1-latch_p+4", "wire.L.vdd_top+1-latch_p+4"
         n, p = "wire.N.high-low", "wire.P.high-low"
         t, u = "wire.F+21.high-low", "wire.L+3.high-low"
+        tail2, outp, outn = (
+            "latch_p.tail2.sd.collect.via",
+            "latch_p.outp.sd.collect.via0",
+            "latch_p.outn.sd.collect.via0",
+        )
         completed: dict[str, list[tuple[str, tuple[str, ...]]]] = {
             "gf180mcuD": [
+                (above, (f"{tail2}1", outp)),
+                (above, (f"{tail2}2", outp)),
+                (above, (f"{tail2}2", outn)),
+                (above, (f"{tail2}3", outn)),
                 (beside, (access, "via.N.high")),
                 (beside, (access, "wire.high.N-N+3")),
                 (beside, (access, n)),
@@ -330,7 +341,9 @@ class DoubleTailPictureTest(unittest.TestCase):
         # and the inputs' runs from their ports on input+3 above both and
         # above the vias on F and G; and the m4 vias on O and Q beside the
         # crossing's turns T (K+7) and U (H+4). On gf180mcuD, the clkb
-        # accesses also beside N's and P's highs and above their lows.
+        # accesses also beside N's and P's highs and above their lows, and,
+        # first, at G13's relaxed spaces, the latch_p tail2 collector's vias
+        # below the outputs' collectors' first vias, on m2.
         beside, above = "left_to_right", "bottom_to_top"
         access = "latch_p.clkb.gate.access.via"
         access2 = "latch_p.clkb.gate.access.2.via"
@@ -376,8 +389,19 @@ class DoubleTailPictureTest(unittest.TestCase):
             (above, ("via.P.low", access2)),
             (beside, ("wire.high.N+19-P", access2)),
         }
+        tail2, outp, outn = (
+            "latch_p.tail2.sd.collect.via",
+            "latch_p.outp.sd.collect.via0",
+            "latch_p.outn.sd.collect.via0",
+        )
+        collectors: list[tuple[str, tuple[str, ...]]] = [
+            (above, (f"{tail2}2", outp)),
+            (above, (f"{tail2}3", outp)),
+            (above, (f"{tail2}3", outn)),
+            (above, (f"{tail2}4", outn)),
+        ]
         completed: dict[str, list[tuple[str, tuple[str, ...]]]] = {
-            "gf180mcuD": latch + rest,
+            "gf180mcuD": collectors + latch + rest,
             "sky130A": [o for o in latch if o not in gf_only] + rest,
         }
         for pdk_name, orders in completed.items():

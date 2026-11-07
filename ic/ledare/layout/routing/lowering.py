@@ -67,6 +67,7 @@ from ic.ledare.layout.tech import Tech
 from ic.ledare.layout.techniques import (
     COVERING,
     EQUAL_METAL,
+    LeastSpaces,
     SameMetal,
     Spaced,
     covered_area,
@@ -173,12 +174,60 @@ class _Least:
 _Spaced = Mapping[tuple[frozenset[str], str], _Least]
 
 
+class _Asked(dict[tuple[frozenset[str], str], _Least]):
+    """What spacings ask between two nets on a metal (`_spaced`), and the
+    space at which the layout draws any two nets' metal apart, its drawn
+    space by metal (`drawn`, `Tech.relaxed_space`), where no `least_spaces`
+    statement (`least`) lets them stand at the least."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.drawn: dict[str, int] = {}
+        self.least: tuple[LeastSpaces, ...] = ()
+        # The vias whose second cut fits only at the least space, by name,
+        # which stand at the least from other nets (`_lower_doubled`).
+        self.at_least: frozenset[str] = frozenset()
+        # What `_least` finds between two nets on a layer, but for the vias
+        # of `at_least`: the proof asks it of millions of pairs.
+        self.found: dict[tuple[str, str, str], _Least | None] = {}
+
+    def __bool__(self) -> bool:
+        return bool(self.drawn) or len(self) > 0
+
+    def between(self, tech: Tech, layer: str, a: str, b: str) -> int:
+        """The space at which the layout draws nets `a`'s and `b`'s shapes
+        apart on `layer`: its drawn space between two nets, where no
+        statement lets them stand at the least; else the least."""
+        drawn = self.drawn.get(layer)
+        if (
+            drawn is None
+            or not a
+            or not b
+            or a == b
+            or any(s.covers(a, b, layer) for s in self.least)
+        ):
+            return tech.space(layer)
+        return drawn
+
+
+# Why two nets' shapes stand further apart than the least.
+DRAWN = "Ledare's relaxed space, which least_spaces(...) would let stand at the least"
+
+
 def _spaced(
-    tech: Tech, spacings: Sequence[Spacing]
-) -> dict[tuple[frozenset[str], str], _Least]:
+    tech: Tech, spacings: Sequence[Spacing], statements: Sequence[LeastSpaces] = ()
+) -> _Asked:
     """What ``spacings`` ask, by the two nets and the metal (m2 and up): the
-    largest distance that any of them asks there."""
-    found: dict[tuple[frozenset[str], str], _Least] = {}
+    largest distance that any of them asks there; and the layout's drawn
+    space between any two nets on each metal, Ledare's relaxed space
+    (`Tech.relaxed_space`) on a PDK that gives the figure, but where a
+    `least_spaces` statement (`statements`) lets them stand at the least."""
+    found = _Asked()
+    found.least = tuple(statements)
+    for layer in tech.metals:
+        relaxed = tech.relaxed_space(layer)
+        if relaxed is not None:
+            found.drawn[layer] = relaxed
     for spacing in spacings:
         by = (
             spacing.name
@@ -197,10 +246,38 @@ def _spaced(
 
 def _least(spaced: _Spaced, a: Footprint, b: Footprint) -> _Least | None:
     """What a spacing asks between two shapes: on one layer, of the nets it
-    keeps apart."""
-    if a.layer != b.layer or not spaced:
+    keeps apart; or, where that is less, the layout's drawn space between
+    two nets (`_Asked.drawn`)."""
+    if a.layer != b.layer:
         return None
-    return spaced.get((frozenset((a.net, b.net)), a.layer))
+    if not isinstance(spaced, _Asked):
+        return spaced.get((frozenset((a.net, b.net)), a.layer)) if spaced else None
+    key = (a.layer, a.net, b.net)
+    if key in spaced.found:
+        least = spaced.found[key]
+    else:
+        least = spaced.found[key] = _asked(spaced, a.layer, a.net, b.net)
+    if least is not None and least.by == DRAWN and spaced.at_least:
+        if a.owner in spaced.at_least or b.owner in spaced.at_least:
+            return spaced.get((frozenset((a.net, b.net)), a.layer))
+    return least
+
+
+def _asked(spaced: _Asked, layer: str, a: str, b: str) -> _Least | None:
+    """What `_least` finds between nets `a` and `b` on `layer`: what a
+    spacing asks, or the drawn space between two nets where that is more
+    and no `least_spaces` statement covers them."""
+    found = spaced.get((frozenset((a, b)), layer))
+    if not a or not b or a == b:
+        return found
+    drawn = spaced.drawn.get(layer)
+    if (
+        drawn is not None
+        and (found is None or found.distance < drawn)
+        and not any(s.covers(a, b, layer) for s in spaced.least)
+    ):
+        return _Least(drawn, DRAWN)
+    return found
 
 
 # By a cut layer and the two vias whose cuts it keeps apart: the gap that
@@ -279,10 +356,16 @@ def _cluster_gaps(
     the reach apart either way ask a gap: the array's space where both
     keep it among their own cuts, so that they are one array at its space;
     else a grid step past the reach, which parts them. Cuts drawn before
-    the lowering count, and ask nothing of it."""
+    the lowering count, and ask nothing of it. Contacts ask nothing: the
+    rows keep their own arrays, and a guard ring's column its contacts
+    from them (rows/rings.py)."""
     by: dict[str, list[tuple[str, Rect]]] = defaultdict(list)
     for owner, shape in cuts:
-        if tech.is_cut(shape.layer) and tech.cut(shape.layer).array_reach_nm:
+        if (
+            tech.is_cut(shape.layer)
+            and shape.layer != "contact"
+            and tech.cut(shape.layer).array_reach_nm
+        ):
             by[shape.layer].append((owner, shape.rect))
     found: dict[tuple[str, frozenset[str]], int] = {}
     for layer, placed in by.items():
@@ -498,6 +581,7 @@ def lower(
     *,
     widen: bool = True,
     alike: Sequence[Sequence[int]] = (),
+    turns: bool = False,
 ) -> DrawnGraph:
     """Compile a selected segment graph against already placed native geometry.
 
@@ -530,6 +614,10 @@ def lower(
     them (``Layout.native_rows``), and the lowering lowers again there,
     with what of ``pins`` and ``objects`` moves with a row moved with it;
     unless ``widen`` is False, as for ``draw``, which widens them itself.
+    With ``turns``, as ``draw`` lowers, a caller that turns orders, a
+    second cut's conflict that wider rows would mend is raised on rows
+    whose gaps are all pinned too, its room found as if they were free,
+    so that the same rows lower alike whichever of their gaps are free.
     Where frames of rows stand side by side (``Layout.place_frames``), what
     moves with a row moves across with its frame too, every row's x kept
     within its frame, and the room gives the gaps between the frames
@@ -559,6 +647,7 @@ def lower(
                     made,
                     object_spaces=object_spaces,
                     alike=alike,
+                    turns=turns,
                 )
             except ConstraintError as error:
                 conflict = error.conflict
@@ -579,6 +668,7 @@ def lower(
                     failed = ConstraintError.of(
                         conflict, partial(_reported, found, native, conflict, alike)
                     ).with_traceback(error.__traceback__)
+                    failed.second_cut = error.second_cut
                     if widen and native.any_free:
                         failed = failed.whatever_the_gaps()
                     raise failed from None
@@ -688,6 +778,7 @@ def _lower(
     doubled: Mapping[str, Mapping[str, str]] | None = None,
     dry: bool = False,
     clustered: _ClusterGaps | None = None,
+    at_least: Collection[str] = (),
 ) -> DrawnGraph:
     """``lower``, which puts its constraints in ``made`` once it has made
     them, but for the accesses' bounds; and with ``build_only`` raises
@@ -872,7 +963,13 @@ def _lower(
                 widened_by[r.rail.obstacle] = f"{_um(r.rail.shape.rect.height)} um tall"
     native_area: set[tuple[str, str]] = set()
     kept = _check_spacings(layout, graph, nets, pins, base_shapes)
-    spaced = _spaced(tech, graph.spacings)
+    spaced = _spaced(
+        tech,
+        graph.spacings,
+        [s for s in layout._stated if isinstance(s, LeastSpaces)],
+    )
+    # A via made two cuts that fit only at the least space stands there.
+    spaced.at_least = frozenset(at_least)
     # What is drawn before the routing, by net and layer.
     drawn_on: dict[tuple[str, str], list[Shape]] = {}
     for shape in base_shapes:
@@ -1331,8 +1428,10 @@ def _lower(
         on = object_layers.get(f.owner)
         return tuple(on) if on else None
 
+    # The space that a layerless object keeps from everything, as the
+    # layout draws two nets' shapes apart (`Tech.drawn_space`).
     default_space = max(
-        (tech.space(s.layer) for s in graph.segments), default=tech.grid
+        (tech.drawn_space(s.layer) for s in graph.segments), default=tech.grid
     )
     # The space that an order keeps between two of its items' shapes, by
     # the order's layers and theirs (_order_gap), and the space that each
@@ -1618,7 +1717,7 @@ def _lower(
                             proofs, "native", shape, shape_rows, rows_at, shape_frames
                         ),
                         max(
-                            tech.space(shape.layer),
+                            spaced.between(tech, shape.layer, terminal.net, shape.net),
                             tech.wide_space(shape.layer, min(r.width, r.height)),
                             tech.wide_space(
                                 own.layer, min(own.rect.width, own.rect.height)
@@ -4717,6 +4816,7 @@ def _lower_clustered(
     *,
     object_spaces: Mapping[str, Mapping[str, int]] | None = None,
     doubled: Mapping[str, Mapping[str, str]] | None = None,
+    at_least: Collection[str] = (),
 ) -> DrawnGraph:
     """``_lower``, solved again with the gaps between its vias that the
     clusters of its cuts ask for (`_cluster_gaps`), until they ask for none
@@ -4736,6 +4836,7 @@ def _lower_clustered(
                 object_spaces=object_spaces,
                 doubled=doubled,
                 clustered=clustered,
+                at_least=at_least,
             )
         except _Clustered as more:
             clustered = more.gaps
@@ -4756,6 +4857,7 @@ def _lower_doubled(
     *,
     object_spaces: Mapping[str, Mapping[str, int]] | None = None,
     alike: Sequence[Sequence[int]] = (),
+    turns: bool = False,
 ) -> DrawnGraph:
     """``_lower``, each via that would make a connection by one cut made two
     cuts at least, room made for the second (decisions/authored_routing.md,
@@ -4772,7 +4874,12 @@ def _lower_doubled(
     failure names, with their mirror images, are turned the other way, and
     it is solved again; where that fails too, a failure that rows placed
     wider would mend is raised, for ``lower``, or ``draw``, to place them
-    so, and for another the vias are kept at one cut. A failure that names
+    so, or with ``turns``, on rows that free no gap, for ``draw`` to turn
+    orders, and for another the vias stand at the least space from other nets
+    rather than the layout's drawn space (`_Asked.at_least`, recorded in
+    `Layout._at_least`), first along the axis that leaves the most room,
+    then turned the other way where they can turn, and where that fails
+    too they are kept at one cut. A failure that names
     no via draws every via as the first solve did, which the redundant
     cuts' check reports, but one that rows placed wider would mend, which
     is raised: wider with each set of ``alike``'s gaps held equal, as
@@ -4825,10 +4932,13 @@ def _lower_doubled(
     groups = _coupled_groups(imaged, nodes, groups)
     axes, stuck, unfit = _axes(tech, first, nodes, graph, targets, groups)
     rank = _graph_rank(graph, first, objects, layout.native_rows)
-    # What this lowering turned ("flip") or kept at one cut ("one"), by
-    # group, and why it kept each: afresh each time, so that rows that
+    # What this lowering turned ("flip"), drew at the least space along
+    # its axis ("least") or turned ("least-flip"), or kept at one cut ("one"),
+    # by group, and why it kept each: afresh each time, so that rows that
     # ``draw`` placed wider draw what they draw stated.
     overrides: dict[str, str] = {}
+    # The ways at the least space that each group has been drawn.
+    tried: dict[str, set[str]] = {}
     kept: dict[str, str] = dict(unfit)
     # The groups that any failure named, which one that names none keeps at
     # one cut, before every via is drawn as the first solve drew it.
@@ -4837,7 +4947,9 @@ def _lower_doubled(
     for _ in range(_ATTEMPTS):
         plan = {
             via: {
-                cut: _turned(axis) if overrides.get(groups[via]) == "flip" else axis
+                cut: _turned(axis)
+                if overrides.get(groups[via]) in ("flip", "least-flip")
+                else axis
                 for cut, axis in axes[via].items()
             }
             for via in sorted(axes)
@@ -4846,6 +4958,10 @@ def _lower_doubled(
         made.clear()
         widens = False
         forced: set[str] = set()
+        # The vias whose second cut fits only at the least space.
+        at_least = {
+            via for via in plan if overrides.get(groups[via]) in ("least", "least-flip")
+        }
         try:
             drawn = _lower_clustered(
                 layout,
@@ -4856,12 +4972,29 @@ def _lower_doubled(
                 made,
                 object_spaces=object_spaces,
                 doubled=plan,
+                at_least=at_least,
             )
             layout._cuts_kept.update(kept)
+            layout._at_least += [
+                (owner, shape)
+                for owner, shape in drawn.shapes
+                if owner in at_least and shape.layer in tech.metals
+            ]
             return _drew(layout, drawn, stated)
         except ConstraintError as error:
-            fit = _second_cut_room(layout, made, error, rank, alike)
-            widens = fit is not None and fit.widens and fit.gaps is not None
+            fit = _second_cut_room(layout, made, error, rank, alike, freed=turns)
+            # On rows whose gaps are all pinned, freed for a caller that
+            # turns orders, whether rows placed wider would mend it.
+            free = layout.native_rows is not None and layout.native_rows.any_free
+            widens = (
+                fit is not None
+                and fit.gaps is not None
+                and (
+                    fit.widens
+                    if free
+                    else any(g.least > g.placed for g in (*fit.gaps, *fit.frames))
+                )
+            )
             if fit is not None and fit.conflict is not None:
                 # A freed conflict on one axis, with only one group that
                 # can shrink along it, forces that group's turn. A placed
@@ -4881,7 +5014,9 @@ def _lower_doubled(
         implicated |= named
         if widens and (not named or all(overrides.get(g) or g in stuck for g in named)):
             # Turned already, or nothing to turn: the rows placed wider
-            # make the room.
+            # make the room, or on pinned rows the orders that draw turns.
+            if isinstance(failure, ConstraintError) and not free:
+                failure.second_cut = True
             raise failure
         if not named:
             if cornered or not implicated:
@@ -4909,8 +5044,21 @@ def _lower_doubled(
                     _place(first, nodes, v) for v, h in groups.items() if h == g
                 ),
             )
-            overrides[group] = "one"
-            kept[group] = _kept_why(failure)
+            # Its two cuts at the least space from other nets, where the
+            # layout draws them further apart, before one cut: a single cut
+            # that fails opens the net (decisions/layout_library.md, "The
+            # layout draws two nets' metal at Ledare's relaxed space ...");
+            # first along the axis that leaves the most room (`_axes`), then,
+            # before one cut, turned the other way, unless they can't turn.
+            ways: list[str] = []
+            if any(tech.relaxed_space(layer) is not None for layer in tech.metals):
+                ways = ["least"] if group in stuck else ["least", "least-flip"]
+            done = tried.setdefault(group, set())
+            way = next((w for w in ways if w not in done), "one")
+            done.add(way)
+            overrides[group] = way
+            if way == "one":
+                kept[group] = _kept_why(failure)
     made.clear()
     drawn = _lower_clustered(
         layout,
@@ -5061,9 +5209,14 @@ def _second_cut_room(
     error: ConstraintError,
     rank: Callable[[str], tuple[object, ...]],
     alike: Sequence[Sequence[int]] = (),
+    *,
+    freed: bool = False,
 ) -> Room | None:
     """The room that second cuts need, or the conflict that no permitted
-    gaps mend, ordered by ``rank`` so recovery doesn't depend on names."""
+    gaps mend, ordered by ``rank`` so recovery doesn't depend on names. On
+    rows whose gaps are all pinned, the room as if they were free where
+    ``freed``, for a caller that can turn orders (``draw``), so that the
+    same rows lower alike whichever of their gaps are free; else none."""
     native = layout.native_rows
     conflict = error.conflict
     if (
@@ -5071,10 +5224,12 @@ def _second_cut_room(
         or not made[0][0].pinned
         or conflict is None
         or native is None
-        or not native.any_free
+        or not (native.any_free or freed)
     ):
         return None
-    return _room(*made[0], native, conflict, hold=True, alike=alike, rank=rank)
+    return _room(
+        *made[0], native, conflict, hold=native.any_free, alike=alike, rank=rank
+    )
 
 
 def _targets(

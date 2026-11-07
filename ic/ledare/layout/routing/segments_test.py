@@ -280,7 +280,8 @@ class SegmentsTest(unittest.TestCase):
             rail = Rect(-4000, 0, 0, 400)
             # The via's pads, two cuts along the wire as the lowering draws
             # them, with m1 landed: the wall keeps the leftmost of them its
-            # space away, which is the m2 pad where it is wider.
+            # drawn space away (`Tech.drawn_space`, m1's, the graph's only
+            # metal), which is the m2 pad where it is wider.
             pads = primitives.via(
                 tech,
                 "m1",
@@ -303,7 +304,12 @@ class SegmentsTest(unittest.TestCase):
                         (Segment("extension", "m1", "a", "v", "right"),),
                         (left_to_right(["wall", "v"]),),
                     )
-                    wall = Rect(-6000, 2000, rail.x1 + gap - space - behind, 2400)
+                    wall = Rect(
+                        -6000,
+                        2000,
+                        rail.x1 + gap - tech.drawn_space("m1") - behind,
+                        2400,
+                    )
                     drawn = lower(
                         layout,
                         graph,
@@ -378,7 +384,13 @@ class SegmentsTest(unittest.TestCase):
                         "m1", Rect(strap.x0, 3000 - width, strap.x1, 3000), "link"
                     ),
                 }
-                wall = Rect(-6000, 4000, rail.x1 + gap - space - behind, 4400)
+                # The wall keeps the pads m1's drawn space away.
+                wall = Rect(
+                    -6000,
+                    4000,
+                    rail.x1 + gap - tech.drawn_space("m1") - behind,
+                    4400,
+                )
                 drawn = lower(layout, graph, pins, {"wall": wall})
                 shapes = {o: s.rect for o, s in drawn.shapes if s.layer == "m1"}
                 (fill,) = [r for o, r in shapes.items() if o.startswith("$native_end:")]
@@ -1015,11 +1027,11 @@ def _joined_vias(
         a = next(s.rect for s in low if s.layer == "m2")
         b = next(s.rect for s in high if s.layer == "m2")
         horizontal = direction == "right"
-        # The wall keeps every shape of the via the graph's largest space,
-        # m2's, from it.
+        # The wall keeps every shape of the via the graph's largest drawn
+        # space, m2's (`Tech.drawn_space`), from it.
         nearest = min(s.rect.x0 if horizontal else s.rect.y0 for s in high)
         at = (a.x1 - b.x0 if horizontal else a.y1 - b.y0) + gap
-        edge = at + nearest - tech.space("m2")
+        edge = at + nearest - tech.drawn_space("m2")
         if horizontal:
             objects["wall"] = Rect(-6000, 2000, edge, 2400)
             orders = (left_to_right(["wall", "vb"]),)

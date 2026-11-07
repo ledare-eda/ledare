@@ -488,6 +488,25 @@ message LayoutRules {
   // substrate's, an annulus of n-well, can't be drawn, which the rows
   // refuse, naming it. Empty where the deck allows one.
   string nwell_hole_rule = 21;
+  // The percent by which the layout draws two nets' metal apart beyond
+  // the least space on a layer (Tech.relaxed_space), Ledare's drawn
+  // space, where a block states no `least_spaces`: Ledare's reading of a
+  // figure that the PDK recommends, as its relaxed line width's. The
+  // least space stays the PDK's, which every check of legality reads.
+  // Unset where the PDK recommends none, and then the layout draws at
+  // the least.
+  optional int32 relaxed_space_percent = 22;
+  string relaxed_space_source = 23;
+  // The percent by which the rows draw poly apart from diffusion beyond
+  // the least (Tech.relaxed_space of poly and diffusion), at the gates'
+  // heads and in the field, as `relaxed_space_percent`.
+  optional int32 relaxed_poly_to_diffusion_percent = 24;
+  string relaxed_poly_to_diffusion_source = 25;
+  // The percent by which the rows lengthen the wider gate's end region
+  // where a row steps between neighbours of two widths
+  // (Tech.relaxed_step_end), as `relaxed_space_percent`.
+  optional int32 relaxed_step_percent = 26;
+  string relaxed_step_source = 27;
 }
 
 // "At least one row of dummy COMP (or substrate tie) between" a marker and
@@ -612,8 +631,9 @@ message Cut {
   // where other cuts' grown squares fill between them; a cluster of
   // `array_cuts` squared cuts or more, at least `array_extent_nm` across
   // both ways, is an array, and every cut at most the reach from one of
-  // its cuts, either way, is held to its space. 0 where the descriptor
-  // doesn't give them, as for a cut that the lowering doesn't draw.
+  // its cuts, either way, is held to its space; a guard ring's column
+  // keeps its contacts past the contacts' reach from a tap row's
+  // (rows/rings.py). 0 where the descriptor doesn't give them.
   int64 array_reach_nm = 9;
   int64 array_extent_nm = 10;
   // The conductors among those that the cut joins on which the PDK's

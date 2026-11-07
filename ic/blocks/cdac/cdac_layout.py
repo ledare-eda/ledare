@@ -66,7 +66,7 @@ def cdac_layout(p: CdacParameters, layout: Layout) -> None:
     wire = max(cut.size_nm + 2 * enclosure.sides, tech.width(bottom))
     tall = max(track, cut.size_nm + 2 * enclosure.ends)
     half = -(-tall // (2 * tech.grid)) * tech.grid
-    pitch = track + tech.space(above)
+    pitch = track + tech.drawn_space(above)
 
     def via(
         x: int, y: int, net: str, low: str, high: str = above, along: str = ""

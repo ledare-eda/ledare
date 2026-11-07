@@ -193,8 +193,8 @@ class StackTest(unittest.TestCase):
         self,
     ) -> None:
         """The highest "m1" of the row below is far left of the lowest of
-        the row above, which are neither row's first: they keep the space
-        of "m1" all the same, and no more."""
+        the row above, which are neither row's first: they keep the drawn
+        space of "m1" all the same (`Tech.drawn_space`), and no more."""
         for name in testing.PDKS:
             with self.subTest(name):
                 tech = testing.tech(name)
@@ -216,17 +216,18 @@ class StackTest(unittest.TestCase):
                     ],
                 )
                 offsets = _stack(tech, [below, above])
-                self.assertEqual(offsets[1] + 50 - 1000, tech.space("m1"))
+                self.assertEqual(offsets[1] + 50 - 1000, tech.drawn_space("m1"))
 
     def test_rows_keep_the_rules_between_layers_either_way_round(self) -> None:
         """A rule between two layers holds whichever is in the row below,
-        though the PDK gives it one way round; shapes of a cut layer keep
-        the cut's space; layers with no rule between them may meet."""
+        at its drawn space (`Tech.drawn_space`), though the PDK gives it
+        one way round; shapes of a cut layer keep the cut's space; layers
+        with no rule between them may meet."""
         for name in testing.PDKS:
             tech = testing.tech(name)
             cases = {
-                ("poly", "diff"): tech.space("poly", "diff"),
-                ("diff", "poly"): tech.space("poly", "diff"),
+                ("poly", "diff"): tech.drawn_space("poly", "diff"),
+                ("diff", "poly"): tech.drawn_space("poly", "diff"),
                 ("contact", "contact"): tech.cut("contact").space_nm,
                 ("m1", "poly"): 0,
             }

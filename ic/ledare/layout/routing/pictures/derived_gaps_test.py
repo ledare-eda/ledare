@@ -11,8 +11,13 @@ says how)."""
 from __future__ import annotations
 
 import unittest
+from collections.abc import Callable, Sequence
 from dataclasses import replace
+from unittest import mock
 
+from ic.ledare.layout.layout import Layout
+from ic.ledare.layout.routing import lowering
+from ic.ledare.layout.routing.metric import ConstraintError, Room
 from ic.ledare.layout.routing.pictures import fixture_goldens
 from ic.ledare.layout.routing.pictures.derived_gaps import compared, placed, stated
 from tools.python import sharded_unittest
@@ -44,6 +49,50 @@ class DerivedGapsTest(unittest.TestCase):
                     self.assertTrue(result.same_cells, f"at {gaps}: {result.unlike}")
         # Each family has fixtures whose rows leave a gap to the lowering.
         self.assertGreater(checked, 0)
+
+
+class PinnedSecondCutTest(unittest.TestCase):
+    """Rows placed at gaps that a lowering derived, and the same rows with
+    those gaps pinned, draw alike where a via's second cut meets a conflict
+    that wider rows would mend: drawn pinned, the lowering finds its room
+    as if the gaps were free and passes it up, for draw to turn orders, as
+    on the free rows (lowering._lower_doubled)."""
+
+    def test_a_second_cuts_conflict_draws_alike_pinned(self) -> None:
+        # The capacitors' "among" fixture on gf180mcuD, whose second cuts
+        # meet such a conflict at G13's relaxed spaces.
+        (fixture,) = [
+            f for f in fixture_goldens.fixtures("capacitors") if f.name == "among"
+        ]
+        derived = fixture.drawn("gf180mcuD")
+        native = derived.native_rows
+        assert native is not None and native.any_free
+        gaps = placed(native)
+        freed: list[bool] = []
+        room = lowering._second_cut_room
+
+        def counted(
+            layout: Layout,
+            made: Sequence[lowering._Made],
+            error: ConstraintError,
+            rank: Callable[[str], tuple[object, ...]],
+            alike: Sequence[Sequence[int]] = (),
+            **kwargs: bool,
+        ) -> Room | None:
+            found = room(layout, made, error, rank, alike, **kwargs)
+            rows = layout.native_rows
+            freed.append(found is not None and rows is not None and not rows.any_free)
+            return found
+
+        with (
+            stated(gaps),
+            mock.patch.object(lowering, "_second_cut_room", counted),
+        ):
+            pinned = fixture.drawn("gf180mcuD")
+        self.assertIn(True, freed)
+        result = compared(derived, pinned, "gf180mcuD")
+        self.assertTrue(result.same_completed)
+        self.assertTrue(result.same_cells, result.unlike)
 
 
 # The families with fixtures whose rows leave a gap to the lowering; every

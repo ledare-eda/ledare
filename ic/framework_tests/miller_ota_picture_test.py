@@ -170,9 +170,11 @@ DRAWS = {
 # via stands 4.15 um left of K; each frame's rows as near as the routing
 # lets them, the frames aligned at their bottom rails; on sky130A the
 # compensation at compensation_gap, 5 um. On gf180mcuD the second cuts'
-# pads stand the core's top rows 1205 and 835 nm apart and its input row
-# 2395 nm from its well tap (685, 730 and 2135 nm while every via was one
-# cut), and the second stage's rows 1025 to 1130 nm apart (510 to 965 nm);
+# pads stand the core's top rows 1255 and 865 nm apart and its input row
+# 2505 nm from its well tap at G13's relaxed spaces (1205, 835 and 2395 nm
+# at the PDK's least; 685, 730 and 2135 nm while every via was one cut),
+# and the second stage's rows 805 to 1255 nm apart (1025 to 1130 nm at
+# the least; 510 to 965 nm);
 # on sky130A, with y's and the inputs' stated, six of its gaps 200 to
 # 680 nm wider than while every via was one cut, and since G22
 # (proposals/pdk_rules.md) four of them 70 nm narrower, as its matched
@@ -180,7 +182,7 @@ DRAWS = {
 GAPS = {
     "gf180mcuD": (
         (5860, 1580),
-        (1205, 835, 2395, 340, 1285, 230, 1025, 1130, 1030, 1025, 460, 915, 345, 1200),
+        (1255, 865, 2505, 390, 1345, 255, 1255, 805, 805, 1255, 510, 945, 345, 1200),
     ),
     "sky130A": ((5000,), (540, 1585, 600, 240, 2320, 870, 1535, 300, 860, 1200)),
 }

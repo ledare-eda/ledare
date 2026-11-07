@@ -162,22 +162,26 @@ class DividerLayoutTest(unittest.TestCase):
         # gf180mcuD's pictures draw every net of the chain on m2 and m3;
         # sky130A's draw its joints on m1, which a width doesn't size, so
         # there it sizes the straps, out's column and the rail's feed, and
-        # the straps' pins are as wide.
+        # the straps' pins are as wide. On gf180mcuD the width is 570 nm, the
+        # widest whose pads in the joints' row keep G13's relaxed space on
+        # m2 between the units' pins (600 nm at the least space).
+        widths = {"gf180mcuD": 570, "sky130A": 600}
         for target in _TARGETS:
             for pdk_name in _PDKS:
                 with self.subTest(pdk=pdk_name, target=target):
                     p = params(target, pdk_name)
-                    p.wire_width.um = 0.6
+                    w = widths[pdk_name]
+                    p.wire_width.nm = w
                     nets = ["out", "vin", "vss"]
                     if pdk_name == "gf180mcuD":
                         nets += [f"top{k}" for k in range(1, p.top_units)]
                         nets += [f"bottom{k}" for k in range(1, p.bottom_units)]
                     self.assertEqual(
-                        techniques(p, pdk_name), (width(tuple(sorted(nets)), 600),)
+                        techniques(p, pdk_name), (width(tuple(sorted(nets)), w),)
                     )
                     drawn = voltage_divider_layout.draw(p, pdks.load(pdk_name))
                     pins = {pin.net: pin.rect for pin in drawn.cell.pins}
-                    self.assertEqual((pins["vin"].width, pins["vss"].width), (600, 600))
+                    self.assertEqual((pins["vin"].width, pins["vss"].width), (w, w))
         p = params("voltage_divider", "sky130A")
         self.assertEqual(techniques(p, "sky130A"), ())
 

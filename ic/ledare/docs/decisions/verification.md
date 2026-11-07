@@ -4554,7 +4554,12 @@ same way (`enclosure_findings`, `end_cap_findings`; layout_library.md,
 "G13 lengthens a gate's end cap ..."), each kind on a Guidelines line
 of its own, covered by `least_enclosures` or `least_end_caps`, or
 explained by the pass's outcome, and a decline pinned by kind and layer
-(`G13_enclosure_m1`, `G13_end_cap_poly`). The DFM.2
+(`G13_enclosure_m1`, `G13_end_cap_poly`). It finds each pair of two
+nets' metal nearer than Ledare's relaxed space in the same way
+(`space_findings`, kind `space`; layout_library.md, "The layout draws
+two nets' metal at Ledare's relaxed space ..."), each covered by
+`least_spaces` or explained as a via's second cut that fits only at the
+least space, under "Relaxed metal space". The DFM.2
 deck still checks parallel minimum-pitch runs; where the full figure
 doesn't fit, one grid step can clear that reading. A DMF.5 finding on a
 landing that Ledare generated is Not OK with the blocker that G13's

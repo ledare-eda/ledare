@@ -169,6 +169,7 @@ from ic.ledare.layout.techniques import (
     Cleared,
     LeastEnclosures,
     LeastEndCaps,
+    LeastSpaces,
     LeastWidths,
     NoEndPads,
     NoMatchedEnclosures,
@@ -224,6 +225,7 @@ __all__ = [
     "NoNotchFill",
     "LeastEndCaps",
     "LeastEnclosures",
+    "LeastSpaces",
     "NoMatchedEnclosures",
     "SameMetal",
     "Spaced",
@@ -235,6 +237,7 @@ __all__ = [
     "no_notch_fill",
     "least_end_caps",
     "least_enclosures",
+    "least_spaces",
     "no_matched_enclosures",
     "same_metal",
     "shield",
@@ -446,6 +449,21 @@ def least_enclosures(
     return _written(LeastEnclosures(on, metals, why))
 
 
+def least_spaces(
+    nets: str | Sequence[str] = (),
+    *,
+    layers: str | Sequence[str] = (),
+    why: str,
+) -> LeastSpaces:
+    """State why the pairs of different nets that these nets are in, on
+    these layers, may stand at the PDK's least space, where the layout
+    otherwise draws two nets' metal at its relaxed space
+    (decisions/layout_library.md, "The layout draws two nets' metal at
+    Ledare's relaxed space ...")."""
+    on, metals = techniques.relaxation_scope(nets, layers)
+    return _written(LeastSpaces(on, metals, why))
+
+
 _S = TypeVar(
     "_S",
     NoMatchedEnclosures,
@@ -460,6 +478,7 @@ _S = TypeVar(
     NoNotchFill,
     LeastEndCaps,
     LeastEnclosures,
+    LeastSpaces,
 )
 
 
@@ -504,7 +523,12 @@ def _single_cuts_problem(
 
 
 def _relaxation_problem(
-    statement: LeastWidths | NoEndPads | NoNotchFill | LeastEndCaps | LeastEnclosures,
+    statement: LeastWidths
+    | NoEndPads
+    | NoNotchFill
+    | LeastEndCaps
+    | LeastEnclosures
+    | LeastSpaces,
     stated: Sequence[Stated],
 ) -> str:
     """Why `statement` isn't stated with `stated`, which includes it: a
@@ -686,6 +710,10 @@ class Layout:
         # Ledare reads it: it is for tests and probes that look for which
         # nets to state, as the check names only the cuts.
         self._cuts_kept: dict[str, str] = {}
+        # The metal of the vias that the lowering made two cuts at the
+        # least space from other nets, where its drawn space left no room
+        # for the second, by via, which G13's check of the cell accepts.
+        self._at_least: list[tuple[str, Shape]] = []
         # How many routing lowerings drew; the vias that statements of
         # single cuts name (`_single_vias`) that their graphs held; and the
         # cuts that those vias drew, which `finish` records in the cell for
@@ -1182,6 +1210,25 @@ class Layout:
                 "before anything is drawn, as the rows and the resistors draw by "
                 "them"
             )
+        # The rows' poly and diffusion figures at the PDK's least, the
+        # block's own: poly to COMP (`layers="poly"`, GF180MCU's DFM.7 and
+        # DFM.8) and a step's wider gate (`layers="diff"`, DFM.11).
+        rows_least = [
+            s
+            for s in statements
+            if isinstance(s, LeastSpaces) and {"poly", "diff"} & set(s.layers)
+        ]
+        for statement in rows_least:
+            if statement.nets or set(statement.layers) - {"poly", "diff"}:
+                raise LayoutError(
+                    f"{name}: {statement}: the rows' poly and diffusion "
+                    "figures are the block's, of no net, and of no metal"
+                )
+            if native is not None or self.cell.shapes or self.cell.instances:
+                raise LayoutError(
+                    f"{name}: {statement}: state the rows' least figures before "
+                    "anything is drawn, as the rows draw by them"
+                )
         power = {
             p.name
             for p in self.schematic.module.ports
@@ -1255,6 +1302,9 @@ class Layout:
                     "poly"
                 ):
                     layers.add("poly")
+                if isinstance(statement, LeastSpaces):
+                    # The rows' poly-to-diffusion and step figures.
+                    layers |= {"poly", "diff"}
                 invalid = sorted(set(statement.layers) - layers)
                 if unknown:
                     wrong = f"{statement}: unknown nets {', '.join(unknown)}"
@@ -1282,6 +1332,8 @@ class Layout:
         for statement in statements:
             if statement not in self._stated:
                 self._stated.append(statement)
+        for statement in rows_least:
+            self.tech.least_rows |= set(statement.layers)
         if native is not None and self._single_nets() != single:
             # The rows' heads on the stated nets keep one cut.
             try:
@@ -2652,7 +2704,7 @@ class Layout:
     def column_pitch(self, layer: str = "m3") -> int:
         """The least distance between the centres of columns on `layer` of
         the default width."""
-        pitch = self._column_width(layer) + self.tech.space(layer)
+        pitch = self._column_width(layer) + self.tech.drawn_space(layer)
         return -(-pitch // (2 * self.tech.grid)) * 2 * self.tech.grid
 
     def _column_width(self, layer: str) -> int:
@@ -2746,7 +2798,7 @@ class Layout:
                 net,
             )
         )
-        space = tech.space(start.layer)
+        space = tech.drawn_space(start.layer)
         candidates = {
             sy,
             tech.snap_down(start.rect.y0 - space - half),
@@ -3375,6 +3427,13 @@ class Layout:
             for s in self._stated
             if isinstance(s, NoEndPads)
         ]
+        # The rows' figures that the block keeps at the PDK's least, which
+        # the sign-off table names.
+        self.cell.least_rows = [
+            RelaxationStatement(s.nets, s.layers, s.why)
+            for s in self._stated
+            if isinstance(s, LeastSpaces) and {"poly", "diff"} & set(s.layers)
+        ]
         self.cell.named_cuts = list(self._named_cuts)
         self.cell.freeze()
         return self.cell
@@ -3456,6 +3515,7 @@ class Layout:
         lines = relaxed_rules.least_width_lines(self.tech, self.cell.shapes)
         box = self.cell.bbox
         outcomes: list[relaxed_rules.WidthOutcome] = []
+        spaces = tuple(s for s in self._stated if isinstance(s, LeastSpaces))
         self._relaxed_lines = relaxed_rules.widen_lines(
             self.cell,
             self.tech,
@@ -3468,6 +3528,7 @@ class Layout:
             keep_off=keep_off,
             least_widths=widths,
             outcomes=outcomes,
+            least_spaces=spaces,
         )
         self.cell.g13_outcomes = [
             G13Outcome(outcome.line, outcome.reason) for outcome in outcomes
@@ -3514,6 +3575,7 @@ class Layout:
                 separations,
                 keep_off,
                 relaxed_rules.capacitor_spacing(self.tech, shapes),
+                spaces,
             )
 
         enclosures = relaxed_rules.end_pads(
@@ -3645,6 +3707,7 @@ class Layout:
                 separations,
                 keep_off,
                 relaxed_rules.capacitor_spacing(self.tech, finished),
+                spaces,
             ),
             widths,
         )
@@ -3658,6 +3721,14 @@ class Layout:
         )
         self.cell.g13_lines += relaxed_rules.end_cap_findings(
             self.tech, gates, finished, room_of(finished), caps, capped
+        )
+        # The spaces between nets of the finished cell, at the drawn space
+        # but where a statement or a via's second cut keeps the least.
+        self.cell.g13_lines += relaxed_rules.space_findings(
+            self.tech,
+            _flat_by_instance(self.cell, self.schematic),
+            room_of(finished),
+            [shape for _, shape in self._at_least],
         )
 
     def _unrelated_metal_gates(self) -> list[relaxed_rules.KeepOff]:
@@ -4079,6 +4150,24 @@ def _flattened(
             connections[instance.name],
         ):
             yield item.transformed(instance.transform)
+
+
+def _flat_by_instance(cell: Cell, block: Block) -> list[tuple[str, Shape]]:
+    """`_flat`'s shapes of `cell`, each with the instance of `cell` that it
+    is in ("" for the cell's own), so that a check of pairs across them
+    can leave a child's own pairs to that child's."""
+    found: list[tuple[str, Shape]] = [("", shape) for shape in cell.shapes]
+    connections = {
+        i.name: {c.port: c.net for c in i.connections}
+        for i in block.module.netlist.instances
+    }
+    for instance in cell.instances:
+        child = block.instance(instance.name)
+        for shape in _flat(
+            instance.cell, child, f"{instance.name}/", connections[instance.name]
+        ):
+            found.append((instance.name, shape.transformed(instance.transform)))
+    return found
 
 
 def _placed_shapes(instance: Instance) -> list[Shape]:

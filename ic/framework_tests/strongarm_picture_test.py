@@ -243,17 +243,17 @@ class StrongArmPictureTest(unittest.TestCase):
     def test_draws_on_both_pdks(self) -> None:
         # The orders draw() completes from the lowering's proof, by PDK,
         # once it has widened the rows, whose gaps are auto, and drawn again
-        # (22 lowerings on gf180mcuD, 10 before the reset switches were two
-        # fingers there and the internal nodes stepped in to land in the
-        # PMOS row, and 7 on sky130A, 11 before G22's li around its matched
-        # mcons): 36 on gf180mcuD and 30 on sky130A (32 before G22),
-        # most of them the outputs' drains' vias and tracks below the
-        # internal nodes' accesses and tracks, on m2, and the clock's
-        # columns and vias beside the outputs' trunks' and the inputs', on
-        # m3, which the proof lacks pair by pair. (They were 85 and 83
-        # before the tap row vss2 stood between the clock's jog and the
-        # pair, most of them the pair's collectors' vias and buses below the
-        # jog.) Among them, on sky130A, the top of the input's column E
+        # (23 lowerings on gf180mcuD, 22 before G13's relaxed spaces and 10
+        # before the reset switches were two fingers there and the internal
+        # nodes stepped in to land in the PMOS row, and 7 on sky130A, 11
+        # before G22's li around its matched mcons): 52 on gf180mcuD and 30
+        # on sky130A (32 before G22), most of them the outputs' drains' vias
+        # and tracks below the internal nodes' accesses and tracks, on m2,
+        # and the clock's columns and vias beside the outputs' trunks' and
+        # the inputs', on m3, which the proof lacks pair by pair. (They were
+        # 85 and 83 before the tap row vss2 stood between the clock's jog and
+        # the pair, most of them the pair's collectors' vias and buses below
+        # the jog.) Among them, on sky130A, the top of the input's column E
         # below the foot of the clock's column C, on m3, where their pads
         # face (C's foot left of E's top before G22), which on gf180mcuD the
         # clock's spacing from the tail's metal (_CLOCK_COLUMNS) keeps apart
@@ -267,7 +267,11 @@ class StrongArmPictureTest(unittest.TestCase):
         # m2; on sky130A the internal node's landing column's top below
         # vdd's landing, on m3, and the latch's gate below the PMOS row's, on
         # m1 (and before G22 the latch's outn drain below its source, on
-        # m2). C's top is
+        # m2). On gf180mcuD since G13's relaxed spaces, where it completed
+        # 36, also the latch's outputs' drain accesses below M1's and M10's,
+        # the clock's jog vias on C and D below those accesses, and the
+        # crossing's middle track, G's and H's vias and its runs, above the
+        # lower track's and below the upper track's, on m2. C's top is
         # below outn's trunk's foot on gf180mcuD, two m2 to m3 vias that the
         # expansion orders on m2, where they face, and left of it on
         # sky130A, where the rows stand nearer. All of them, by a digest of
@@ -286,8 +290,8 @@ class StrongArmPictureTest(unittest.TestCase):
         ]
         completed = {
             "gf180mcuD": (
-                22,
-                36,
+                23,
+                52,
                 [
                     *everywhere,
                     ("bottom_to_top", ("via.C.jog", "via.N.drain"), ("m3",)),
@@ -315,7 +319,7 @@ class StrongArmPictureTest(unittest.TestCase):
                 ],
             ),
         }
-        digests = {"gf180mcuD": "3575acac23fb60ff", "sky130A": "43b892592806cea4"}
+        digests = {"gf180mcuD": "884228c24018acfe", "sky130A": "43b892592806cea4"}
         for pdk_name, (lowerings, count, among) in completed.items():
             with self.subTest(pdk=pdk_name):
                 pdk = pdks.load(pdk_name)
@@ -350,8 +354,9 @@ class StrongArmPictureTest(unittest.TestCase):
         # the tail's channel 50 nm wider, where before the turned orders
         # needed the gates' channel 5 nm wider; and since the first via1s on
         # the matched rows' metal enclose their cuts by 0.12 um (!317),
-        # 160 nm wider, with the jog's channel at the 1110 nm that its first
-        # via1s' pads need too. On sky130A they need the gates' channel
+        # 160 nm wider, 210 nm at G13's relaxed spaces, with the jog's
+        # channel at the 1110 nm that its first via1s' pads need too. On
+        # sky130A they need the gates' channel
         # 405 nm wider than 500 nm, 905 nm since G22's li around its matched
         # mcons shortened their m1 (1390 nm before, from 980 nm), for clkb's
         # gate track, which stands in it between
@@ -368,7 +373,7 @@ class StrongArmPictureTest(unittest.TestCase):
         cases = {
             "gf180mcuD": (
                 (160, 1545, 1110, 160, 715, 160),
-                (160, 1545, 1110, 160, 875, 160),
+                (160, 1545, 1110, 160, 925, 160),
                 (),
             ),
             "sky130A": (
@@ -394,6 +399,10 @@ class StrongArmPictureTest(unittest.TestCase):
 
                 def placed(q: StrongArmParameters, at: Layout) -> NativeRows:
                     rows = place_strongarm(q, Layout(at.schematic, at.pdk)).rows
+                    # The rows' least spaces, which place_strongarm states in
+                    # the layout that it places them in, here another
+                    # (_LEAST_ROWS).
+                    at.state(*layout_module._LEAST_ROWS.get(at.pdk.name, ()))
                     return at.place_rows(*(r.declaration for r in rows), gaps=gaps)
 
                 with mock.patch.object(layout_module, "place_strongarm", placed):
@@ -426,12 +435,15 @@ class StrongArmPictureTest(unittest.TestCase):
         # it to 1410 nm, so it has no bound, and clkb's gate track, which
         # stands in it between the clock's gate track and the outputs'
         # accesses, widened it to 1425 nm, 1330 nm since the reset switches
-        # are two fingers, and on sky130A from 1025 to 1390 nm, and to 905 nm
-        # since G22's li around its matched mcons shortened their m1. Since the
-        # clock is no longer kept from the outputs, nothing widens the jog's
-        # channel past the 830 nm on gf180mcuD and 555 nm on sky130A that
-        # its own tracks and vias need (1110 and 695 nm with the spacing,
-        # test_the_rows_widen_for_the_clocks_spacing). With the nets that
+        # are two fingers and 1400 nm at G13's relaxed spaces, and on sky130A
+        # from 1025 to 1390 nm, and to 905 nm since G22's li around its
+        # matched mcons shortened their m1. Since the clock is no longer kept
+        # from the outputs, nothing widens the jog's channel past the 860 nm
+        # on gf180mcuD (830 nm before G13's relaxed spaces) and 555 nm on
+        # sky130A that its own tracks and vias need (1110 and 695 nm with the
+        # spacing, test_the_rows_widen_for_the_clocks_spacing); the tail's
+        # channel is 1335 nm on gf180mcuD, 1285 nm before G13's relaxed
+        # spaces. With the nets that
         # its parameters state keep single cuts,
         # the derived gaps are the least that draw every via two cuts: the
         # gates' channel a grid step narrower, pinned, doesn't draw (the
@@ -444,7 +456,7 @@ class StrongArmPictureTest(unittest.TestCase):
         # cuts, the channel between the pair and the ground tap row above it
         # on gf180mcuD derived 235 nm, where the rules' 160 nm drew too.
         derived = {
-            "gf180mcuD": (100, 1330, 830, 160, 1285, 160),
+            "gf180mcuD": (100, 1400, 860, 160, 1335, 160),
             "sky130A": (65, 905, 555, 65, 300, 65),
         }
         for pdk_name, gaps_derived in derived.items():
@@ -459,6 +471,10 @@ class StrongArmPictureTest(unittest.TestCase):
 
                     def placed(q: StrongArmParameters, at: Layout) -> NativeRows:
                         rows = place_strongarm(q, Layout(at.schematic, at.pdk)).rows
+                        # The rows' least spaces, which place_strongarm
+                        # states in the layout that it places them in,
+                        # here another (_LEAST_ROWS).
+                        at.state(*layout_module._LEAST_ROWS.get(at.pdk.name, ()))
                         return at.place_rows(*(r.declaration for r in rows), gaps=gaps)
 
                     with mock.patch.object(layout_module, "place_strongarm", placed):
@@ -499,16 +515,17 @@ class StrongArmPictureTest(unittest.TestCase):
         # widens the rows for the spacing (CLOCK_FROM_OUTPUTS, stated here
         # on the block's picture): the latch's and vss2's, where the clock's
         # jog stands below the outputs' drain tracks, by 140 nm on sky130A
-        # and by 280 nm on gf180mcuD, where the first via1s on the matched
-        # rows' metal, whose pads enclose their cuts by 0.12 um (!317),
-        # stand there too. The gates' channel, where the clock's gate track
-        # stands below the outputs' gate accesses, it widened 140 nm too
-        # until the dummy switches, whose clkb gate track stands between
-        # the two and sets the channel, 905 nm on sky130A with the spacing
-        # and without since G22 (1390 nm before it, 1025 and 885 nm before
-        # the dummy switches), and 1330 nm on gf180mcuD
-        # (1425 nm with one-finger reset switches; 1410 and 1130 nm before
-        # the dummy switches). With every via two cuts but on the nets that
+        # and by 250 nm on gf180mcuD (280 nm before G13's relaxed spaces),
+        # where the first via1s on the matched rows' metal, whose pads
+        # enclose their cuts by 0.12 um (!317), stand there too. The gates'
+        # channel, where the clock's gate track stands below the outputs'
+        # gate accesses, it widened 140 nm too until the dummy switches,
+        # whose clkb gate track stands between the two and sets the channel,
+        # 905 nm on sky130A with the spacing and without since G22 (1390 nm
+        # before it, 1025 and 885 nm before the dummy switches), and 1400 nm
+        # on gf180mcuD (1330 nm before G13's relaxed spaces, 1425 nm with
+        # one-finger reset switches; 1410 and 1130 nm before the dummy
+        # switches). With every via two cuts but on the nets that
         # its parameters state keep single cuts, the tail's channel on
         # gf180mcuD and the gates' on sky130A are wider than with single
         # cuts (875 nm on gf180mcuD), as the derived gaps are
@@ -516,8 +533,8 @@ class StrongArmPictureTest(unittest.TestCase):
         # without, top to bottom:
         derived = {
             "gf180mcuD": (
-                (100, 1330, 1110, 160, 1285, 160),
-                (100, 1330, 830, 160, 1285, 160),
+                (100, 1400, 1110, 160, 1335, 160),
+                (100, 1400, 860, 160, 1335, 160),
             ),
             "sky130A": (
                 (65, 905, 695, 65, 300, 65),
@@ -636,13 +653,16 @@ class FourTracksPictureTest(unittest.TestCase):
         # and drawn again, each on the layers that the proof names: as the
         # three levels' picture's (StrongArmPictureTest), but for its step,
         # which the ends hold; all of them by a digest, which the failure
-        # lists to re-pin: 34 and 30, where they were 83 and 81 before the
+        # lists to re-pin: 38 and 30, where they were 83 and 81 before the
         # tap row vss2 stood between the clock's jog and the pair's
-        # collectors, whose vias the proof then lacked below the jog. It
-        # lowers 22 times on gf180mcuD and 11 on sky130A, as the three
-        # levels' picture does, for the same reasons (10 on gf180mcuD
-        # before the reset switches were two fingers there; 6 and 18 before
-        # the dummy switches and the tap row).
+        # collectors, whose vias the proof then lacked below the jog, and 34
+        # on gf180mcuD before G13's relaxed spaces, which add the latch's
+        # outputs' drain accesses below M1's and M10's and the clock's jog
+        # vias on C and D below those accesses, on m2. It lowers 23 times on
+        # gf180mcuD and 11 on sky130A, as the three levels' picture does,
+        # for the same reasons (22 on gf180mcuD before G13's relaxed spaces,
+        # 10 before the reset switches were two fingers there; 6 and 18
+        # before the dummy switches and the tap row).
         clock_input = ("left_to_right", ("via.C.clock", "via.E.clock+1"), ("m3",))
         everywhere = [
             (
@@ -653,8 +673,8 @@ class FourTracksPictureTest(unittest.TestCase):
         ]
         completed = {
             "gf180mcuD": (
-                22,
-                34,
+                23,
+                38,
                 [
                     *everywhere,
                     ("bottom_to_top", ("via.C.jog", "via.N.drain"), ("m3",)),
@@ -682,7 +702,7 @@ class FourTracksPictureTest(unittest.TestCase):
                 ],
             ),
         }
-        digests = {"gf180mcuD": "b3fab239ef1a2a3f", "sky130A": "fd010846a3b4d7a0"}
+        digests = {"gf180mcuD": "1b29b1a40f465ff6", "sky130A": "fd010846a3b4d7a0"}
         for pdk_name, (lowerings, count, among) in completed.items():
             with self.subTest(pdk=pdk_name):
                 pdk = pdks.load(pdk_name)
@@ -716,7 +736,9 @@ class FourTracksPictureTest(unittest.TestCase):
                 shapes = {owner: s.rect for owner, s in drawn.lowered.shapes}
                 axis = (at["via.G.low"] + at["via.H.low"]) // 2
                 tech = Tech(pdk)
-                space = tech.space("m2")
+                # The space at which the layout draws two nets' m2 apart,
+                # G13's relaxed space on gf180mcuD (Tech.drawn_space).
+                space = tech.drawn_space("m2")
                 # The metal's edges: on the outer tracks, each step and the
                 # end at its image across the axis half m2's spacing from
                 # it, rounded up to the grid...

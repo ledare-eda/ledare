@@ -268,7 +268,7 @@ def _matched_dimensions(tech: Tech, d: Dimensions, length: int) -> Dimensions:
     shared = d.shared
     for layer in d.straps:
         wide = room.get(layer, widths[layer])
-        shared = max(shared, wide + tech.space(layer) - length)
+        shared = max(shared, wide + tech.drawn_space(layer) - length)
     even = 2 * tech.grid
     shared = -(-shared // even) * even
     end = max(d.end, tech.snap_up((shared + d.contact) // 2 + d.diff_sides))
@@ -293,7 +293,9 @@ def _apart(tech: Tech, d: Dimensions, left: Dimensions, right: Dimensions) -> in
     reach further."""
     gap = d.gap
     for layer in d.straps:
-        gap = max(gap, tech.space(layer) + _past(left, layer) + _past(right, layer))
+        gap = max(
+            gap, tech.drawn_space(layer) + _past(left, layer) + _past(right, layer)
+        )
     even = 2 * tech.grid
     return -(-gap // even) * even
 
@@ -314,7 +316,7 @@ def dimensions(tech: Tech, length: int) -> Dimensions:
         widths = {layer: _strap_width(tech, layer) for layer in straps_}
         shared = contact + 2 * contact_to_gate
         for layer in straps_:
-            shared = max(shared, widths[layer] + tech.space(layer) - length)
+            shared = max(shared, widths[layer] + tech.drawn_space(layer) - length)
         shared = max(shared, tech.space("poly"))
         # Even, so that contacts centred in shared regions are on the grid.
         shared = -(-shared // (2 * tech.grid)) * 2 * tech.grid
@@ -949,7 +951,8 @@ def mos_row(
             last = dims(groups[-1].matched, len(groups) - 1)
             for layer in d.straps:
                 half = max(
-                    half, tech.snap_up(-(-tech.space(layer) // 2) + _past(last, layer))
+                    half,
+                    tech.snap_up(-(-tech.drawn_space(layer) // 2) + _past(last, layer)),
                 )
             x += half
     # Shared regions' diffusion between gates.
@@ -1070,7 +1073,7 @@ def _head_contact_top(
     poly_contact = tech.enclosure("poly", "contact")
     below = max(
         tech.rules.mos.poly_contact_to_diff_nm,
-        tech.space("poly", "diff") + poly_contact.sides,
+        tech.drawn_space("poly", "diff") + poly_contact.sides,
     )
     if clearance := tech.rules.mos.poly_contact_to_pplus_nm:
         below = max(below, clearance + tech.enclosure("pplus", "diff").sides)
@@ -1083,7 +1086,7 @@ def _head_contact_top(
         head, _ = _head(tech, d, "", 0, 1, 0, matched is not None, cuts)
         for shape in head:
             tops[shape.layer] = max(tops.get(shape.layer, shape.rect.y1), shape.rect.y1)
-    spaces = {layer: tech.space(layer) for layer in d.straps}
+    spaces = {layer: tech.drawn_space(layer) for layer in d.straps}
     spaces["contact"] = tech.cut("contact").space_nm
     for width in widths:
         contacts = _contact_column(tech, 0, width, d, "")
@@ -1110,8 +1113,10 @@ def step_room(tech: Tech, d: Dimensions) -> int:
     end (`Dimensions.end`, which keeps the diffusion's extension past a
     gate, SKY130's poly.7 and GF180MCU's DF.6), and poly's space to
     diffusion beyond it to the narrower gate, whose end cap stands beside
-    the step (SKY130's poly.4, GF180MCU's PL.5b)."""
-    return tech.snap_up(d.end + tech.space("poly", "diff"))
+    the step (SKY130's poly.4, GF180MCU's PL.5b), both at the drawn
+    figures (`Tech.relaxed_step_end`, `Tech.drawn_space`: GF180MCU's
+    DFM.11 and DFM.8)."""
+    return tech.snap_up(tech.relaxed_step_end(d.end) + tech.drawn_space("poly", "diff"))
 
 
 def _stepped(
@@ -1126,12 +1131,16 @@ def _stepped(
     (fingers.py)."""
     length = max(spacing, step_room(tech, d))
     narrow = Rect(x, 0, x + length, min(left, right))
+    # The wider gate stands its end region from the step, lengthened as
+    # GF180MCU's DFM.11 asks, its contacts' column where a diffusion's end
+    # puts them, the least end from the gate.
+    end = tech.relaxed_step_end(d.end)
     if left > right:
         column = x + d.end - d.diff_sides - d.contact // 2
-        wide = Rect(x, 0, x + d.end, left)
+        wide = Rect(x, 0, x + end, left)
     else:
         column = x + length - d.end + d.diff_sides + d.contact // 2
-        wide = Rect(x + length - d.end, 0, x + length, right)
+        wide = Rect(x + length - end, 0, x + length, right)
     return length, column, [wide, narrow]
 
 
@@ -1154,7 +1163,7 @@ def _head_spacing(
         for layer in d.straps:
             need = max(
                 need,
-                tech.space(layer)
+                tech.drawn_space(layer)
                 + _strap_overhang(tech, d, m, a, layer)
                 + _strap_overhang(tech, d, m, other, layer),
             )

@@ -242,6 +242,8 @@ py_test(
     deps = [
         ":derived_gaps",
         ":fixture_goldens",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout/routing",
         "//ic/ledare/pdk:gf180mcuD",
         "//ic/ledare/pdk:sky130A",
         "//tools/python:sharded_unittest",

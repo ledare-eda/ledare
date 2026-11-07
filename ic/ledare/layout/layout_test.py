@@ -14,7 +14,7 @@ from typing import Any, cast
 
 from ic.ledare import units, units_pb2
 from ic.ledare.layout import connectivity, inverter_case
-from ic.ledare.layout.cell import SingleCutsStatement
+from ic.ledare.layout.cell import RelaxationStatement, SingleCutsStatement
 from ic.ledare.layout.layout import (
     Cell,
     Gap,
@@ -32,6 +32,7 @@ from ic.ledare.layout.layout import (
     layout,
     least_enclosures,
     least_end_caps,
+    least_spaces,
     least_widths,
     no_end_pads,
     no_matched_enclosures,
@@ -796,6 +797,14 @@ class ShapesTest(unittest.TestCase):
         self.layout.state(least_enclosures("y", layers="m1", why="measured load"))
         with self.assertRaisesRegex(LayoutError, "unknown layers poly"):
             self.layout.state(least_enclosures(layers="poly", why="measured load"))
+        self.layout.state(least_spaces("y", layers="m1", why="pinned pins"))
+        with self.assertRaisesRegex(LayoutError, "of no net"):
+            self.layout.state(least_spaces("y", layers="diff", why="pinned rows"))
+        self.layout.state(least_spaces(layers="diff", why="pinned rows"))
+        self.assertEqual(self.layout.tech.least_rows, {"diff"})
+        self.layout.add("m1", Rect(0, 0, 230, 230), "a")
+        with self.assertRaisesRegex(LayoutError, "before anything is drawn"):
+            self.layout.state(least_spaces(layers="poly", why="pinned rows"))
 
     def test_via_draws_a_stack(self) -> None:
         self.layout.via("a", 1000, 2000, "m1", "m3")
@@ -912,6 +921,23 @@ class ShapesTest(unittest.TestCase):
             if opted:
                 self.assertEqual(cell.g13_lines[0].statement, "least_widths")
                 self.assertEqual(cell.g13_lines[0].why, "measured pin load")
+
+    def test_the_rows_least_spaces_are_recorded_in_the_cell(self) -> None:
+        """A statement that the rows keep a figure at the PDK's least is in
+        the finished cell, for the sign-off table to name; one of metal
+        isn't."""
+        netlist = Netlist()
+        netlist.net("p")
+        layout = Layout(netlist.build("pinned_rows", [inout("p")]), self.pdk)
+        layout.state(least_spaces(layers="diff", why="pinned columns"))
+        layout.state(least_spaces("p", layers="m3", why="pinned pins"))
+        layout.add("res_mk", Rect(-2000, -3000, 2000, 3000))
+        layout.add("m3", Rect(-200, -2000, 200, 2000), "p")
+        layout.pin("p", "m3", Rect(-200, -2000, 200, -1500))
+        cell = layout.finish()
+        self.assertEqual(
+            cell.least_rows, [RelaxationStatement((), ("diff",), "pinned columns")]
+        )
 
     def test_g13_statements_of_one_kind_cover_each_line_once(self) -> None:
         self.layout.state(least_widths("a", layers="m3", why="measured load"))

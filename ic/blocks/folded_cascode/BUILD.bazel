@@ -137,6 +137,16 @@ ledare_block(
     generator = "folded_cascode:folded_cascode",
     guideline_declines = unbutted(
         {"gf180mcuD": {
+            # ibias's two m3 columns either side of the axis, one net's, at
+            # the least space: G13 widened one by a step on main, which the
+            # relaxed spaces to their other nets' neighbours now leave no
+            # room for, and the lowering draws one net's pieces at the least.
+            "DFM.2": {
+                "outputs": {"DFM.2_Metal3": 2},
+                "why": "ibias's two m3 columns either side of the axis, one net's, " +
+                       "stand at the least space, their neighbours at the relaxed " +
+                       "space leaving no room to widen either",
+            },
             "redundant_cuts": _REDUNDANT_CUT_DECLINES["gf180mcuD"],
             "well_bias": {
                 "M1": {"why": _SOURCE_TIED},

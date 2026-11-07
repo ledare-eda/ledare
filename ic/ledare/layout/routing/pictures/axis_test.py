@@ -97,8 +97,11 @@ class AxisTest(unittest.TestCase):
     def test_a_column_on_the_axis_stands_on_it(self) -> None:
         # T's via on the track and its arrow at the top edge, at the rows'
         # least gap (auto) and three wider ones, pinned: T stands on the
-        # axis at each, where the gates' vias are each other's images.
-        gaps: Sequence[Gap] = (auto, 1000, 1500, 2000)
+        # axis at each, where the gates' vias are each other's images. The
+        # narrowest pinned gap holds c's track above the inner gates' vias
+        # at the space that the layout draws two nets' m2 apart
+        # (`Tech.drawn_space`): on gf180mcuD, 1 um left it 0.04 um short.
+        gaps: Sequence[Gap] = (auto, 1100, 1500, 2000)
         for pdk_name in _PDKS:
             drawn_gaps: list[int] = []
             for gap in gaps:

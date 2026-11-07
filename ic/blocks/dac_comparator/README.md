@@ -50,14 +50,18 @@ places it (see "Cells that abut their neighbours" in
   neighbours on every side, its supplies' rails reaching its left and
   right edges, and its inputs' pins at the bottom edge where its
   parameters state, as near its axis as its tail's column beside them
-  allows: at ±0.56 µm on gf180mcuD and ±0.65 µm on sky130A (its README,
-  "Standing on the DAC").
+  allows: at ±0.59 µm on gf180mcuD, a pitch of m3 at G13's relaxed space,
+  and ±0.65 µm on sky130A (its README, "Standing on the DAC").
+  On gf180mcuD the inputs' via2s, topp's and topn's here, keep one cut,
+  declined: at the relaxed space a second cut finds no room, and the
+  inputs carry no DC current; before the relaxed spaces they took two
+  (its README, "G13's relaxed spaces").
 * Each array's top plate is a column at one side of its cell, its middle
   0.22 µm (gf180mcuD) or 0.165 µm (sky130A) in from the cell's edge, which
   its own layout places. The left array is mirrored, so that its top
   plate's column faces the axis, and each array moved so that the column
   stands under an input and reaches up to it: the pins meet at the seam,
-  with no wire between them. The arrays are then 0.68 µm (gf180mcuD) and
+  with no wire between them. The arrays are then 0.74 µm (gf180mcuD) and
   0.97 µm (sky130A) apart; under the StrongARM's earlier layout, whose
   inputs fell from its pair's gates at ±3.06 and ±2.32 µm, they would be
   5.68 and 4.31 µm apart.

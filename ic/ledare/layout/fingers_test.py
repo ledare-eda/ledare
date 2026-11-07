@@ -294,12 +294,13 @@ class RowsTest(unittest.TestCase):
             dk = mos.butted_dimensions(tech, d) if butted else d
             outer = mos.butted_region(tech, dk) if butted else 0
             self._check_runs(
-                f"{name}, row {k}", row, numbers, d, steps, outer, devices, dk
+                tech, f"{name}, row {k}", row, numbers, d, steps, outer, devices, dk
             )
         return found
 
     def _check_runs(
         self,
+        tech: Tech,
         name: str,
         row: list[Finger],
         runs: list[int],
@@ -313,8 +314,9 @@ class RowsTest(unittest.TestCase):
         of diffusion that `runs` numbers: the fingers of a run in one,
         which ends `d.end` beyond its outer gates, each run at least `d.gap`
         from the one before it; but at a step (`steps`, `_numbered`), the
-        wider run ends `d.end` beyond its gate, at the step, and the
-        narrower one's diffusion runs on past it; and where `outer` is given,
+        wider run ends beyond its gate, at the step, by `d.end` lengthened
+        to `tech`'s drawn figure (`Tech.relaxed_step_end`, GF180MCU's
+        DFM.11), and the narrower one's diffusion runs on past it; and where `outer` is given,
         a butted row's, its outer ends that are sources on their bulk, by
         `devices`, `outer` beyond its outer gates, and the other end of a
         run that a tap butts `butted_dims.end` beyond its gate."""
@@ -342,9 +344,13 @@ class RowsTest(unittest.TestCase):
             own = butted_dims if butted_dims is not None and (left or right) else d
             if steps.get(run - 1) != "right":
                 end = outer if left else own.end
+                if steps.get(run - 1) == "left":
+                    end = tech.relaxed_step_end(own.end)
                 self.assertEqual(members[0].sa, end, where)
             if steps.get(run) != "left":
                 end = outer if right else own.end
+                if steps.get(run) == "right":
+                    end = tech.relaxed_step_end(own.end)
                 self.assertEqual(members[-1].sb, end, where)
             if previous is not None and run - 1 not in steps:
                 self.assertGreaterEqual(diffusion.x0 - previous.x1, d.gap, where)

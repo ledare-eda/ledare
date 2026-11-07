@@ -50,11 +50,15 @@ def margins(tech: Tech, shapes: Sequence[Shape]) -> list[int]:
 
 
 def _half(tech: Tech, layer: str) -> int:
-    """Half `layer`'s spacing, on the grid; 0 if it has none."""
+    """Half `layer`'s spacing, on the grid, its drawn space on a metal
+    (`Tech.drawn_space`), as two cells' shapes across the edge are two
+    nets' that the layout places; 0 if it has none."""
     try:
         space = layer_space(tech, layer, layer)
     except ValueError:
         return 0
+    if layer in tech.metals:
+        space = tech.drawn_space(layer)
     return tech.snap_up(-(-space // 2))
 
 

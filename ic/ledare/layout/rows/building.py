@@ -51,7 +51,7 @@ def axis_clearance(tech: Tech, matched: bool = False) -> int:
     if matched and tech.holds_matched_cuts():
         figure = tech.snap_up(tech.matched_enclosure("m2", "via1"))
         widest = max(widest, tech.cut("via1").size_nm + 2 * figure)
-    return tech.snap_up(widest // 2 + -(-tech.space("m2") // 2))
+    return tech.snap_up(widest // 2 + -(-tech.drawn_space("m2") // 2))
 
 
 def _mirrored(shapes: list[Shape]) -> list[Shape]:

@@ -52,6 +52,14 @@ _SINGLE_CUT_DECLINES = {
                 "at_most": 2,
                 "why": "MD7's and MD8's gate vias on clkb's track stand between the outputs' gate accesses, on m1 0.45 um along the track, and the outputs' tracks, on m2 0.28 um below it: two cuts about a gate, along the track or across it, come nearer them than a spacing",
             },
+            "inn: via2": {
+                "at_most": 1,
+                "why": "the inputs' via2s from their m2 jogs up to their m3 columns beside the tail's: at G13's relaxed space a second cut finds no room, wherever the pins stand (tried at 0.59 to 0.65 um); the inputs are gate nets that carry no DC current, so one cut opens nothing that current needs; at the least space everywhere, before the relaxed spaces, they took two cuts",
+            },
+            "inp: via2": {
+                "at_most": 1,
+                "why": "the inputs' via2s from their m2 jogs up to their m3 columns beside the tail's: at G13's relaxed space a second cut finds no room, wherever the pins stand (tried at 0.59 to 0.65 um); the inputs are gate nets that carry no DC current, so one cut opens nothing that current needs; at the least space everywhere, before the relaxed spaces, they took two cuts",
+            },
             "outn: contact": {
                 "at_most": 4,
                 "why": "another net's native metal stands in the lanes of the outputs' accesses in the latch, beside a second cut's pads, or their constraints contradict with two cuts",
@@ -201,6 +209,14 @@ _SINGLE_CUT_DECLINES = {
             "clkb: via1": {
                 "at_most": 2,
                 "why": "MD7's and MD8's gate vias on clkb's track stand between the outputs' gate accesses, on m1 0.45 um along the track, and the outputs' tracks, on m2 0.28 um below it: two cuts about a gate, along the track or across it, come nearer them than a spacing",
+            },
+            "inn: via2": {
+                "at_most": 1,
+                "why": "the inputs' via2s from their m2 jogs up to their m3 columns beside the tail's: at G13's relaxed space a second cut finds no room, wherever the pins stand (tried at 0.59 to 0.65 um); the inputs are gate nets that carry no DC current, so one cut opens nothing that current needs; at the least space everywhere, before the relaxed spaces, they took two cuts",
+            },
+            "inp: via2": {
+                "at_most": 1,
+                "why": "the inputs' via2s from their m2 jogs up to their m3 columns beside the tail's: at G13's relaxed space a second cut finds no room, wherever the pins stand (tried at 0.59 to 0.65 um); the inputs are gate nets that carry no DC current, so one cut opens nothing that current needs; at the least space everywhere, before the relaxed spaces, they took two cuts",
             },
             "outn: contact": {
                 "at_most": 4,

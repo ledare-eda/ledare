@@ -29,6 +29,7 @@ from ic.ledare.layout.routing.pictures import (
     draw,
     expand,
     half_turn,
+    least_spaces,
     mirror_x,
     mirror_y,
     parse,
@@ -102,6 +103,22 @@ SYMMETRY = (
 # is the block that exercises a picture's shield (README.md, "The shield").
 TECHNIQUES = (shield("ibias", by="vss"),)
 
+# On gf180mcuD the rows' m2 tracks at G13's relaxed space would stand the
+# matched groups' rows 5.17 um apart, past the 5 um that their compactness
+# allows (README.md, "Matching"): they keep the least space.
+_LEAST_SPACES = {
+    "gf180mcuD": (
+        least_spaces(
+            layers="m2",
+            why=(
+                "the rows' m2 tracks at the relaxed space would stand the "
+                "matched groups' rows 5.17 um apart, past the 5 um that their "
+                "compactness allows"
+            ),
+        ),
+    )
+}
+
 # The array's rows from the top, a name a finger: the reference M0 in the
 # middle, the unit outputs M1 and M2 beside it, crossed, and M3 and M4
 # around them, so that every transistor's centroid is the array's middle.
@@ -157,7 +174,11 @@ def draw_bank(p: MirrorBankParameters, layout: Layout) -> Drawn:
     `draw` drew, with the orders that it completed."""
     native = place_bank(p, layout)
     expansion = expand(
-        parse(ROUTING), native, name="bank", symmetry=SYMMETRY, techniques=TECHNIQUES
+        parse(ROUTING),
+        native,
+        name="bank",
+        symmetry=SYMMETRY,
+        techniques=(*TECHNIQUES, *_LEAST_SPACES.get(layout.pdk.name, ())),
     )
     return draw(layout, expansion, native)
 

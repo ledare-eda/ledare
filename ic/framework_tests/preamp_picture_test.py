@@ -55,8 +55,10 @@ PDK = "gf180mcuD"
 # The gaps that the block's, auto, come to: the first what the rules ask
 # between the supply's tap and the loads, and the last 150 nm wider than
 # the room that the rows too near report, for the second cut of vss's
-# landing on its tap's rail.
-BLOCK_GAPS = (100, 1175, 1340, 1040, 1325)
+# landing on its tap's rail. At G13's relaxed spaces, the second to the
+# last 35 to 65 nm wider than at the PDK's least (1175, 1340, 1040 and
+# 1325 nm).
+BLOCK_GAPS = (100, 1235, 1375, 1105, 1385)
 
 
 def params() -> PreampParameters:
@@ -210,8 +212,10 @@ class PreampPictureTest(unittest.TestCase):
         # step 8c of proposals/done/signoff.md, can't keep, whatever the gaps:
         # so the bound (preamp_layout._GAPS). Before, those gaps gave a room
         # whose order between the load's outp gate and the upper quad's outn
-        # drain needed 50 nm more between the load and the quad by line.
-        least = (100, 1175, 1340, 1040, 1175)
+        # drain needed 50 nm more between the load and the quad by line. At
+        # G13's relaxed spaces the least gaps are 35 to 65 nm wider than at
+        # the PDK's least (100, 1175, 1340, 1040 and 1175 nm).
+        least = (100, 1235, 1375, 1105, 1235)
         pdk = pdks.load(PDK)
 
         def drawn(gaps: Sequence[Gap]) -> Layout:
@@ -236,7 +240,7 @@ class PreampPictureTest(unittest.TestCase):
         self.assertEqual(tuple(g.least for g in room.gaps), least)
         self.assertTrue(
             str(caught.exception).endswith(
-                "Layout.place_rows's gaps=[100, 1175, 1340, 1040, 1175] nm, top to "
+                "Layout.place_rows's gaps=[100, 1235, 1375, 1105, 1235] nm, top to "
                 "bottom."
             ),
             str(caught.exception),
@@ -278,7 +282,8 @@ class PreampPictureTest(unittest.TestCase):
         # track (◆) where their columns stand, between the first and second
         # drains and the fifth and sixth, at the x where the six drains on
         # stubs, each on a via of its own, put them before landings were
-        # drawn: -5.735 and 5.735 um, the same layout.
+        # drawn: -5.825 and 5.825 um, the same layout (-5.735 and 5.735 um
+        # before G13's relaxed spaces).
         pdk = pdks.load(PDK)
         layout = Layout(preamp(params(), pdk), pdk)
         layout.state(*parameters_single_cuts(params()))
@@ -293,7 +298,7 @@ class PreampPictureTest(unittest.TestCase):
         self.assertLess(a[0], drains[1][0])
         self.assertLess(drains[4][0], z[0])
         self.assertLess(z[0], drains[5][0])
-        self.assertEqual((a[0], z[0]), (-5735, 5735))
+        self.assertEqual((a[0], z[0]), (-5825, 5825))
 
     def test_reversed_names_draw_the_same(self) -> None:
         # The lowering draws the picture's graph the same whatever its

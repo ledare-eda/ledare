@@ -347,7 +347,9 @@ class ColumnTest(unittest.TestCase):
         lowered = object()
         calls: list[int] = []
 
-        def lower(*_: object, widen: bool = True, alike: object = ()) -> object:
+        def lower(
+            *_: object, widen: bool = True, alike: object = (), turns: bool = False
+        ) -> object:
             calls.append(len(calls))
             if len(calls) == 1:
                 raise lack
@@ -504,7 +506,9 @@ class TurnTest(unittest.TestCase):
         from then on; returns the count of lowerings, in a list."""
         calls = [0]
 
-        def lower(*_: object, widen: bool = True, alike: object = ()) -> None:
+        def lower(
+            *_: object, widen: bool = True, alike: object = (), turns: bool = False
+        ) -> None:
             calls[0] += 1
             raise errors[min(calls[0], len(errors)) - 1]
 
@@ -586,10 +590,13 @@ class PadsTest(unittest.TestCase):
         # pads, the wider for it, meet m2's minimum area alone; the column
         # stands between C's column and what stands right of it: on
         # gf180mcuD, q's own m2 jog at the low line, which the picture
-        # orders right of Q's via there, at m2's spacing from its pad, which
-        # holds the column 0.35 um off its contacts; on sky130A, vdd's
-        # landing on the axis, at m3's spacing, 0.345 um off.
-        for pdk_name, off in (("gf180mcuD", 350), ("sky130A", 345)):
+        # orders right of Q's via there, at m2's spacing from its pad, and
+        # which faces its image across the axis, qb's wire at that line, at
+        # the space that the layout draws two nets' m2 apart (0.31 um,
+        # `Tech.drawn_space`), half of it either side, which holds the
+        # column 0.365 um off its contacts; on sky130A, vdd's landing on
+        # the axis, at m3's spacing, 0.345 um off.
+        for pdk_name, off in (("gf180mcuD", 365), ("sky130A", 345)):
             with self.subTest(pdk=pdk_name):
                 pdk = pdks.load(pdk_name)
                 case = CASES["latch"]

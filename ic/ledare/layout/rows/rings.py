@@ -174,8 +174,9 @@ def contact_span(
     `lower` and `upper`, along it: from a contact's space above the lower's
     to a contact's space below the upper's, the array's where the column
     keeps it (`primitives.ring_space`), as there its contacts and the tap
-    rows' may form one array."""
-    space = primitives.ring_space(tech, contact_rows) or tech.cut("contact").space_nm
+    rows' may form one array, or past the contacts' reach where the PDK's
+    decks read them as one array (`primitives.ring_gap`)."""
+    space = primitives.ring_gap(tech, contact_rows)
     return (
         max(r.y1 for r in lower) + space,
         min(r.y0 for r in upper) - space,

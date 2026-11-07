@@ -564,9 +564,11 @@ class AbutmentTest(unittest.TestCase):
         )
         at_own = abutment.edge_shapes([], pins, {"a": "bottom"})
         self.assertEqual(abutment.crowded(tech, [shape], box, ("bottom",), at_own), [])
-        # Half a spacing away is far enough; a grid step less isn't.
+        # Half the space that the layout draws two nets' metal at
+        # (`Tech.drawn_space`, 0.31 um on m3) away is far enough; a grid
+        # step less isn't.
         [keep] = abutment.margins(tech, [other])
-        self.assertEqual(keep, 140)
+        self.assertEqual(keep, 155)
         away = Shape("m3", Rect(4000, 9000, 4280, 10000 - keep), "b")
         self.assertEqual(abutment.crowded(tech, [away], box, ("top",), {}), [])
         near = Shape("m3", Rect(4000, 9000, 4280, 10000 - keep + 5), "b")
@@ -588,12 +590,14 @@ class AbutmentTest(unittest.TestCase):
         layout.finish()
 
     def test_a_shape_that_needs_more_space_keeps_more(self) -> None:
-        # A narrow shape keeps half its layer's spacing from the edge, so a
-        # shape that needs more space around it keeps the rest: wide metal
-        # (gf180mcuD M1.2b, sky130A met3.3d), and a MIM capacitor's bottom
-        # plate (its capacitor rules' space).
+        # A narrow shape keeps half its layer's spacing from the edge, the
+        # space that the layout draws two nets' metal at (`Tech.drawn_space`,
+        # 0.255 um on gf180mcuD's m1, its least 0.23 um), so a shape that
+        # needs more space around it keeps the rest: wide metal (gf180mcuD
+        # M1.2b, sky130A met3.3d), and a MIM capacitor's bottom plate (its
+        # capacitor rules' space).
         cases = (
-            ("gf180mcuD", "m1", 230, 300),
+            ("gf180mcuD", "m1", 255, 300),
             ("sky130A", "m3", 300, 400),
         )
         for name, layer, space, wide in cases:

@@ -82,6 +82,14 @@ moving a wire, pin or edge. `least_enclosures(..., why=...)` and
 `least_end_caps(..., why=...)` keep the least; G13's check finds each
 cut and end cap left short with room for the figure.
 
+**Two nets' metal stands at Ledare's relaxed space on gf180mcuD.** Every
+drawer places at `Tech.drawn_space`, 10 % above the least space (5.3
+item 2, DFM.2), and the rows their poly to COMP and a step's wider gate
+likewise (DFM.7, DFM.8, DFM.11); checks of legality keep the PDK's
+least. `least_spaces(..., why=...)` keeps the least where the solve
+can't make room; G13's check finds every pair nearer than the relaxed
+space.
+
 ## Reading the table
 
 * **yes**: the public construction API expresses the technique in the

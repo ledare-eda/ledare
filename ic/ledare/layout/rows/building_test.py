@@ -378,10 +378,11 @@ class BuildTest(unittest.TestCase):
 class StepTest(unittest.TestCase):
     """Neighbours of two widths that a sharing mark joins share a region
     stepped between them: the wider group's end region, as long as at a
-    diffusion's end, its contacts as tall as its fingers, and the narrower
-    width across the whole region, at least poly's space to diffusion from
-    the narrower gate; without the mark they keep apart, as do neighbours
-    of one width that a break mark keeps apart."""
+    diffusion's end lengthened to the drawn figure (`Tech.relaxed_step_end`,
+    GF180MCU's DFM.11), its contacts as tall as its fingers, and the
+    narrower width across the whole region, at least poly's drawn space to
+    diffusion from the narrower gate; without the mark they keep apart, as
+    do neighbours of one width that a break mark keeps apart."""
 
     def group(
         self,
@@ -404,7 +405,8 @@ class StepTest(unittest.TestCase):
         for name in testing.PDKS:
             tech = testing.tech(name)
             d = mos.dimensions(tech, tech.pdk.device_class("core").min_length_nm)
-            space = tech.space("poly", "diff")
+            space = tech.drawn_space("poly", "diff")
+            end = tech.relaxed_step_end(d.end)
             for widths, gates, fingers in itertools.product(
                 ((1000, 500), (500, 1000)), (("g", "h"), ("g", "g")), (1, 2)
             ):
@@ -452,10 +454,10 @@ class StepTest(unittest.TestCase):
                         if r.height == wide and r.x0 >= a.x1 and r.x1 <= b.x0
                     ]
                     if widths[0] > widths[1]:
-                        self.assertEqual((tall.x0, tall.x1 - tall.x0), (a.x1, d.end))
+                        self.assertEqual((tall.x0, tall.x1 - tall.x0), (a.x1, end))
                         self.assertGreaterEqual(b.x0 - tall.x1, space)
                     else:
-                        self.assertEqual((tall.x1, tall.x1 - tall.x0), (b.x0, d.end))
+                        self.assertEqual((tall.x1, tall.x1 - tall.x0), (b.x0, end))
                         self.assertGreaterEqual(tall.x0 - a.x1, space)
                     # Its contacts as tall as the wider fingers.
                     contacts = [
@@ -525,8 +527,8 @@ class AxisTest(unittest.TestCase):
     def test_mirror_images_tracks_keep_apart_at_the_axis(self) -> None:
         """Mirror images' straps `axis_clearance` from the axis, x and -x:
         "m2" tracks that reach half the widest via pad on "m2" past them
-        towards it keep the space of "m2" across it; a grid step nearer,
-        they wouldn't. On the PDKs, and on rules whose space of "m2" is an
+        towards it keep the drawn space of "m2" across it
+        (`Tech.drawn_space`); a grid step nearer, they wouldn't. On the PDKs, and on rules whose space of "m2" is an
         odd number of grid steps, on its grid and on 1 nm."""
         odd = {("m2", "min_space_nm"): 205}
         techs = {name: testing.tech(name) for name in testing.PDKS}
@@ -541,8 +543,8 @@ class AxisTest(unittest.TestCase):
                 clearance = building.axis_clearance(tech)
                 self.assertEqual(clearance % tech.grid, 0)
                 end = clearance - max(p.width for p in pads) // 2
-                self.assertGreaterEqual(2 * end, tech.space("m2"))
-                self.assertLess(2 * (end - tech.grid), tech.space("m2"))
+                self.assertGreaterEqual(2 * end, tech.drawn_space("m2"))
+                self.assertLess(2 * (end - tech.grid), tech.drawn_space("m2"))
 
 
 class MoveTest(unittest.TestCase):
@@ -766,14 +768,15 @@ class MatchedRoomTest(unittest.TestCase):
     ) -> None:
         """On gf180mcuD a matched group's top strap, m1, keeps its
         neighbours as far as a first via1's pad at the figure, 0.50 um, and
-        a mirrored row's halves keep that pad's m2 space across the axis."""
+        a mirrored row's halves keep that pad's drawn m2 space across the
+        axis (`Tech.drawn_space`)."""
         tech = testing.tech("gf180mcuD")
         length = tech.pdk.device_class("core").min_length_nm
         d = mos.dimensions(tech, length)
         self.assertEqual(mos._matched_dimensions(tech, d, length).room, {"m1": 500})
         plain = building.axis_clearance(tech)
         held = building.axis_clearance(tech, matched=True)
-        self.assertEqual(held, tech.snap_up(250 + -(-tech.space("m2") // 2)))
+        self.assertEqual(held, tech.snap_up(250 + -(-tech.drawn_space("m2") // 2)))
         self.assertGreater(held, plain)
         sky = testing.tech("sky130A")
         self.assertEqual(

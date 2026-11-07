@@ -112,6 +112,8 @@ def measure(
     recorded_least: set[tuple[str, str, str, int, int, int, int]] = set()
     recorded_pads: set[tuple[str, str, int, int, int, int, str]] = set()
     for path, part, to_top in _cells(cell):
+        for stated in part.least_rows:
+            found.stated_least_rows.add(path=path, layers=stated.layers, why=stated.why)
         for finding in part.g13_lines:
             r = finding.line.rect
             key = (

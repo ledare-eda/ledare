@@ -55,12 +55,14 @@ from ic.ledare.pdk import pdk as pdks
 _CASE = CASES["track"]
 
 # The least gaps that the picture draws in, between the upper row and the
-# tail and between the tail and vss's tap, in nm: on sky130A, some of its
-# vias keep one cut there, as their second cuts need more room.
-_LEAST = {"gf180mcuD": (395, 445), "sky130A": (495, 500)}
+# tail and between the tail and vss's tap, in nm: on gf180mcuD, with two
+# nets' metal at the layout's drawn space (`Tech.drawn_space`); on
+# sky130A, some of its vias keep one cut there, as their second cuts need
+# more room.
+_LEAST = {"gf180mcuD": (425, 475), "sky130A": (495, 500)}
 # The gaps that auto places the rows at, where every via of the picture's
 # has its second cut: on sky130A, wider than the least.
-_AUTO = {"gf180mcuD": (395, 445), "sky130A": (655, 860)}
+_AUTO = {"gf180mcuD": (425, 475), "sky130A": (655, 860)}
 
 
 def _placed(pdk: pdks.Pdk, gaps: Sequence[Gap]) -> tuple[Layout, NativeRows]:
@@ -597,7 +599,7 @@ class WidenedTest(unittest.TestCase):
         # fails, and the error names the gap that the layout pins.
         pdk = pdks.load("gf180mcuD")
         error = _refused(self, pdk, (auto, 0))
-        self.assertIn("tail to vss 445 nm (placed 160, pinned)", str(error))
+        self.assertIn("tail to vss 475 nm (placed 160, pinned)", str(error))
         room = error.room
         assert room is not None
         self.assertFalse(room.widens)

@@ -559,14 +559,17 @@ py_test(
     ],
 )
 
-# The double tail's pictures (ic/blocks/double_tail). Medium: it expands the
+# The double tail's pictures (ic/blocks/double_tail). Large: it expands the
 # pictures again for each edit, move and swap of columns that the edit tools
 # accept, on both PDKs, and draws them on both, with the dummy switches and
 # without: 81 s alone at a load average of 17 (2026-11-04), past small's
-# 60 s.
+# 60 s; 119 s in a full run at G13's relaxed spaces, and 94 to 135 s alone
+# since the lowering draws a via's second cut at the least space turned
+# before it keeps one cut, which took it past medium's 300 s in a full run
+# (2026-11-08).
 py_test(
     name = "double_tail_picture_test",
-    size = "medium",
+    size = "large",
     srcs = ["double_tail_picture_test.py"],
     deps = [
         "//ic/blocks/double_tail",

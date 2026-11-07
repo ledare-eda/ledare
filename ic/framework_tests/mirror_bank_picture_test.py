@@ -282,8 +282,12 @@ class BankPictureTest(unittest.TestCase):
             # With second cuts, the middle channel 3570 nm, from 1070 nm
             # with single cuts, and the rows beside the inner tap rows
             # further apart, ground's landings on those rails mirror images
-            # of each other, which the lowering holds alike.
-            "gf180mcuD": (410, 730, 520, 560, 3570, 560, 520, 730, 410),
+            # of each other, which the lowering holds alike. At G13's
+            # relaxed spaces, with the block's m2 at the least (draw_bank),
+            # the middle channel 3720 nm and the rows beside the inner tap
+            # rows 255 nm from them, 560 nm before, with r2's and r3's ibias
+            # accesses at the least space from other nets (Layout._at_least).
+            "gf180mcuD": (415, 730, 405, 255, 3720, 255, 405, 730, 415),
             "sky130A": (200, 710, 170, 170, 500, 170, 170, 710, 200),
         }
         for name, gaps in derived.items():
@@ -317,9 +321,12 @@ class BankPictureTest(unittest.TestCase):
         # the nine short. The room,
         # which reflects the bank's half turns about its pairs' rows, widens
         # every short one, the array's outer channels as its inner ones,
-        # mirror images.
+        # mirror images. On gf180mcuD at G13's relaxed spaces, which this
+        # picture keeps on m2 too, as it states no least_spaces (draw_bank
+        # does), 25 to 220 nm wider than at the PDK's least (370, 620, 370,
+        # 230 and 650 nm to the middle).
         rooms = {
-            "gf180mcuD": (370, 620, 370, 230, 650, 230, 370, 620, 370),
+            "gf180mcuD": (405, 650, 405, 255, 870, 255, 405, 650, 405),
             "sky130A": (200, 710, 170, 170, 500, 170, 170, 710, 200),
         }
         for pdk_name, room in rooms.items():
