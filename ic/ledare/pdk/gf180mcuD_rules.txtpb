@@ -365,7 +365,7 @@ rules {
       refs { check: "well_bias" }
     }
     outcome {
-      answer: "No: latch-up, as the legend\'s; a body\'s bias is simulated, as the circuit draws it"
+      answer: "Has in part: the bias, which the simulations give each body as the circuit draws it, as 14.3\'s junction voltages. The latch-up itself: No: latch-up, as the legend\'s"
     }
   }
   source_quote: "All Nwell taps shall be connected to respective most highest Potential"
@@ -411,14 +411,15 @@ rules {
       refs { ledger_key: "39_Dummy_layers_104.csv:2:DE.1" }
     }
     outcome {
-      answer: "No: the chip\'s fill, as the legend\'s; and nothing gives a device\'s Ioff by the dummy COMP around it"
+      answer: "G30: the RF coupling that the exclusion is for, by extraction with the PDK\'s fill, with and without the exclusion. A device\'s Ioff by the dummy COMP around it: No, dummy COMP\'s effect on devices, as the legend\'s"
+      later_steps: "G30"
     }
   }
   source_quote: "Dummy COMP exclude and dummy poly/metal exclude layers shall be drawn only if necessary (for example for certain critical RF circuit area where RF coupling is critical). Other wise in normal analog and digital active circuits, the presence of “dummy COMP” Around it rather maintains the better Ioff performance of the transistors and junctions."
 }
 rules {
   id: "10.6.2"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:927"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:951"
   words: "10.6.2, \"Matched pair layout guidelines\""
   whole {
     no_requirement: "MP.1 to MP.13, in [10: analog devices and matched pairs](#10-analog-devices-and-matched-pairs)"
@@ -427,7 +428,7 @@ rules {
 }
 rules {
   id: "11.0"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:928"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:952"
   words: "11.0, \"SCRIBE LINE & GUARD RING GUIDELINES (Except Guard Ring design rule check)\""
   whole {
     no_requirement: "Today\'s section 12, the chip\'s ([Sections that don\'t apply, and the chip\'s](#sections-that-dont-apply-and-the-chips))"
@@ -436,7 +437,7 @@ rules {
 }
 rules {
   id: "13.0"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:929"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:953"
   words: "13.0, \"RELIABILITY GUIDELINES (Except Latchup rules)\""
   whole {
     no_requirement: "Today\'s section 14, in [14: reliability](#14-reliability)"
@@ -791,7 +792,7 @@ rules {
 }
 rules {
   id: "SH.1"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:964"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:988"
   words: "No circular or arched COMP, poly or metal"
   parts {
     intent { answer: "All" }
@@ -808,7 +809,7 @@ rules {
 }
 rules {
   id: "SH.2"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:965"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:989"
   words: "No acute angles in COMP, poly or metal"
   parts {
     intent { answer: "All" }
@@ -823,7 +824,7 @@ rules {
 }
 rules {
   id: "SH.3"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:966"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:990"
   words: "No COMP wider on one side of a gate than the other"
   parts {
     intent { answer: "All" }
@@ -842,7 +843,7 @@ rules {
 }
 rules {
   id: "SH.4"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:967"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:991"
   words: "No tapered COMP or poly where they intersect"
   parts {
     intent { answer: "All" }
@@ -859,7 +860,7 @@ rules {
 }
 rules {
   id: "SH.5"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:968"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:992"
   words: "No poly bends in active \"if accuracy of transistor width is important and also in analog blocks\""
   parts {
     intent { answer: "All" }
@@ -870,13 +871,15 @@ rules {
       answer: "Has: the package guideline deck reports Poly2 bends inside COMP; PL.6 separately holds 90° bends as mandatory."
       refs { ledger_key: "drm_05_1.rst:34:prose" }
     }
-    outcome { answer: "No: degraded speed and timing accuracy" }
+    outcome {
+      answer: "No: lithography, as SH.3\'s: the transistor\'s width as printed at a bend, which the models take as drawn"
+    }
   }
   source_quote: "No poly bends in active \"if accuracy of transistor width is important and also in analog blocks\""
 }
 rules {
   id: "SH.6"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:969"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:993"
   words: "No U-shaped COMP, \"especially when X <1.0um and/or Y<0.5um\""
   parts {
     intent { answer: "All" }
@@ -893,7 +896,7 @@ rules {
 }
 rules {
   id: "SH.7"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:970"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:994"
   words: "Avoid the pictured closed COMP ring forming transistors, more importantly when X or Y is less than 5 um"
   parts {
     intent { answer: "All" }
@@ -910,7 +913,7 @@ rules {
 }
 rules {
   id: "SH.8"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:971"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:995"
   words: "No contact on a narrow COMP tab beside a transistor\'s COMP"
   parts {
     intent { answer: "All" }
@@ -927,7 +930,7 @@ rules {
 }
 rules {
   id: "SH.9"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:972"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:996"
   words: "No resistor heads shared between strips of different widths, or contacted by one contact: \"Fill whole width of resistor by contacts\" (in images/sh9.png alone)"
   parts {
     intent { answer: "All" }
@@ -946,7 +949,7 @@ rules {
 }
 rules {
   id: "DMF.1"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:973"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:997"
   words: "Bus routing: 45° corners better than 90°"
   parts {
     intent { answer: "All" }
@@ -961,7 +964,7 @@ rules {
 }
 rules {
   id: "DFM.2"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:974"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:998"
   words: "Several lines: \"Avoid minimum line width and space if there is a space\""
   parts {
     intent { answer: "All" }
@@ -980,7 +983,7 @@ rules {
 }
 rules {
   id: "DMF.3a"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:975"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:999"
   words: "\"Multiple contacts and via better than the single one\""
   parts {
     intent { answer: "All" }
@@ -1000,7 +1003,7 @@ rules {
 }
 rules {
   id: "DMF.3b"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:975"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:999"
   words: "\"Multiple contacts and via better than the single one\""
   parts {
     intent { answer: "All" }
@@ -1020,7 +1023,7 @@ rules {
 }
 rules {
   id: "DMF.4"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:976"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1000"
   words: "Source and drain contacts: a column across the region is best, corner contacts the worst"
   parts {
     intent { answer: "All" }
@@ -1039,7 +1042,7 @@ rules {
 }
 rules {
   id: "DMF.5"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:977"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1001"
   words: "Poly contacts and vias on a pad wider than their line"
   parts {
     intent { answer: "All" }
@@ -1056,7 +1059,7 @@ rules {
 }
 rules {
   id: "DMF.6"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:978"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1002"
   words: "A gate\'s end cap longer than the least (Y2 > Y1)"
   parts {
     intent { answer: "All" }
@@ -1074,7 +1077,7 @@ rules {
 }
 rules {
   id: "DFM.7"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:979"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1003"
   words: "Two transistors on one poly gate: the space from their joining poly to COMP \"slightly bigger than minimum\""
   parts {
     intent { answer: "All" }
@@ -1092,7 +1095,7 @@ rules {
 }
 rules {
   id: "DFM.8"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:980"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1004"
   words: "No field poly at the least space where an active contact is near"
   parts {
     intent { answer: "All" }
@@ -1110,7 +1113,7 @@ rules {
 }
 rules {
   id: "DFM.9"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:981"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1005"
   words: "Substrate taps: a ring around a device is the most effective, a single tap is to be avoided"
   parts {
     intent {
@@ -1131,7 +1134,7 @@ rules {
 }
 rules {
   id: "DFM.10"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:982"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1006"
   words: "Matched devices: a contact at a region\'s corner raises its drain resistance"
   parts {
     intent { answer: "Has: groups, at every preset (`SameContactPositions`)" }
@@ -1149,7 +1152,7 @@ rules {
 }
 rules {
   id: "DFM.11"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:983"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1007"
   words: "Dense logic: the wider transistor\'s gates further apart where widths differ along a diffusion"
   parts {
     intent { answer: "All" }
@@ -1167,7 +1170,7 @@ rules {
 }
 rules {
   id: "5.3 item 1"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:989"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1013"
   words: "\"Minimum design dimensions should only be used to decrease chip size or improve device performance\""
   parts {
     intent { answer: "All" }
@@ -1185,7 +1188,7 @@ rules {
 }
 rules {
   id: "5.3 item 2"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:990"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1014"
   words: "\"When circuit density is not limited by these rules, increase the minimum line and space values by 10% to 20%\""
   parts {
     intent { answer: "All" }
@@ -1205,7 +1208,7 @@ rules {
 }
 rules {
   id: "5.3 item 3"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:991"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1015"
   words: "\"Where interconnect is not limited by these rules, relax the Metal overlap-of-contact and via by 10%-20%\""
   parts {
     intent {
@@ -1224,7 +1227,7 @@ rules {
 }
 rules {
   id: "5.3 item 4"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:992"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1016"
   words: "\"In applications where DC voltage drops are critical, avoid using narrow poly2 or diffusion lines\""
   parts {
     intent {
@@ -1245,7 +1248,7 @@ rules {
 }
 rules {
   id: "5.3 item 5"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:993"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1017"
   words: "\"Avoid using large gate oxide areas as decoupling capacitors. Follow the antenna ratio rules\""
   parts {
     intent { answer: "All" }
@@ -1258,14 +1261,14 @@ rules {
       refs { check: "antenna" }
     }
     outcome {
-      answer: "No: yield, as the legend\'s, the oxide\'s random defects"
+      answer: "Has in part: by Ledare\'s estimate, analytical, not a simulation: the yield loss that the Poisson yield, exp(-D0 A), gives the gate area that the check measures, at a gate oxide\'s defect density of 0.1 a cm², Ledare\'s (`estimated_mos_capacitor_area`); the check\'s figure, 10000 um^2, sets that loss at 1e-5. Nothing computes the yield: the check reports the area, the figure and their ratio. Antenna: No, plasma damage, as the legend\'s"
     }
   }
   source_quote: "\"Avoid using large gate oxide areas as decoupling capacitors. Follow the antenna ratio rules\""
 }
 rules {
   id: "5.3 item 6"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:994"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1018"
   words: "\"Avoid long parallel routing of intra-layer metal lines\""
   parts {
     intent { answer: "Has: `Sensitive` and `Aggressor` (intents.md)" }
@@ -1280,7 +1283,7 @@ rules {
 }
 rules {
   id: "5.3 item 7"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:995"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1019"
   words: "\"Use top-metal as power supply, ground, and bus signal and global interconnect\""
   parts {
     intent {
@@ -1300,7 +1303,7 @@ rules {
 }
 rules {
   id: "5.3 item 8"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:996"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1020"
   words: "\"Use as many redundant contacts and vias as possible\""
   parts {
     intent { answer: "All" }
@@ -1317,7 +1320,7 @@ rules {
 }
 rules {
   id: "5.3 item 9"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:997"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1021"
   words: "Dummy poly and metal fill by the designer where densities are below the minimums"
   whole {
     chip: "The chip\'s: fill and density, which `decks=all,-density` leaves out (`left_out`)"
@@ -1326,7 +1329,7 @@ rules {
 }
 rules {
   id: "5.3 item 10"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:998"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1022"
   words: "Labels and logos obey the design rules"
   whole {
     no_requirement: "Doesn\'t apply: no block draws a logo; a cell\'s labels are its pins\' text"
@@ -1335,7 +1338,7 @@ rules {
 }
 rules {
   id: "5.4 item 1"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1004"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1028"
   words: "\"For all type of analog resistors follow relevant resistor rules rather than standard layer/routing rules\""
   parts {
     intent { answer: "All" }
@@ -1349,7 +1352,7 @@ rules {
 }
 rules {
   id: "5.4 item 2"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1005"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1029"
   words: "\"Use small Nplus/Psub diode ... to the top metal lines connected to MIM/Gate Oxide capacitors, for the protection of PID\", polarity reverse in normal operation"
   parts {
     intent { answer: "All" }
@@ -1369,7 +1372,7 @@ rules {
 }
 rules {
   id: "5.4 item 3"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1006"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1030"
   words: "\"Do not allow any unrelated metal/poly2/salicided diffusion routing above or below the precision matching components (resistors, capacitors and transistors)\""
   parts {
     intent { answer: "Has: groups at precise" }
@@ -1388,7 +1391,7 @@ rules {
 }
 rules {
   id: "5.4 item 4"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1007"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1031"
   words: "\"For better resistor accuracy, it is better to use wider and longer resistors\""
   parts {
     intent { answer: "Has: groups" }
@@ -1407,7 +1410,7 @@ rules {
 }
 rules {
   id: "5.4 item 5"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1008"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1032"
   words: "For matching, \"refer to the device mismatch guidelines in the design rule document and the device characterization report\""
   parts {
     intent { answer: "Has: groups" }
@@ -1421,7 +1424,7 @@ rules {
 }
 rules {
   id: "7.7 note 2"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1014"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1038"
   words: "Dummy poly2 fill: \"customer needs to mark out areas of circuit which are sensitive to parasitic capacitance and do not want dummy poly2 fill generated\", and \"Customer need to separate circuit Metal1 and Metal2 from dummy metal\", by 4.1\'s datatypes (4.1 note 4)"
   parts {
     intent {
@@ -1431,13 +1434,16 @@ rules {
       answer: "Has: PMNDMY, which excludes dummy poly2 and dummy metal, with NDMY, over each area that a block states (layout.py). Circuit metal: Has, a block draws its metal in the descriptor\'s drawing datatypes, never a dummy\'s"
     }
     check { answer: "Has: as DE.1" }
-    outcome { answer: "No: the chip\'s fill, as the legend\'s" }
+    outcome {
+      answer: "G30: the parasitic capacitance that the exclusion keeps from a stated area, by extraction with the PDK\'s fill, with and without the exclusion"
+      later_steps: "G30"
+    }
   }
   source_quote: "Dummy poly2 fill: \"customer needs to mark out areas of circuit which are sensitive to parasitic capacitance and do not want dummy poly2 fill generated\", and \"Customer need to separate circuit Metal1 and Metal2 from dummy metal\", by 4.1\'s datatypes (4.1 note 4)"
 }
 rules {
   id: "7.12 note 2"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1015"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1039"
   words: "\"For better yield and reliability try to avoid single contacts on any layer\""
   parts {
     intent { answer: "All" }
@@ -1454,7 +1460,7 @@ rules {
 }
 rules {
   id: "7.14 note 3"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1016"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1040"
   words: "\"For better yield and reliability try to avoid single vias on any layer (put multiple)\""
   parts {
     intent { answer: "All" }
@@ -1466,7 +1472,7 @@ rules {
 }
 rules {
   id: "8.0 notes"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1017"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1041"
   words: "Repairs of an antenna: a diode on the gate\'s net, or a jump to an upper metal near the gate"
   parts {
     intent { answer: "All" }
@@ -1484,7 +1490,7 @@ rules {
 }
 rules {
   id: "10.6, notes"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1033"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1057"
   words: "\"Layout engineers shall consult the circuit design engineer to identify which device pairs are critical for matching\"; systematic mismatch\'s causes; bigger L and W for random mismatch"
   parts {
     intent { answer: "Has: groups" }
@@ -1807,7 +1813,7 @@ rules {
 }
 rules {
   id: "13, the exclusion of fill"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1053"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1077"
   words: "NDMY \"to exclude dummy COMP generation in any area if needed\", and PMNDMY for dummy poly2 and dummy metal likewise (drm_13.rst); the tables\' first rows: NDMY \"in certain critical High frequency/RF circuit areas\" (DCF), PMNDMY \"in Certain critical analog/RF areas\" (DPF, DM)"
   parts {
     intent {
@@ -1815,7 +1821,7 @@ rules {
     }
     technique { answer: "Has: as 7.7 note 2" }
     check { answer: "Has: as DE.1" }
-    outcome { answer: "No: the chip\'s fill, as the legend\'s" }
+    outcome { answer: "G30: as 7.7 note 2" later_steps: "G30" }
   }
   source_quote: "NDMY \"to exclude dummy COMP generation in any area if needed\", and PMNDMY for dummy poly2 and dummy metal likewise (drm_13.rst); the tables\' first rows: NDMY \"in certain critical High frequency/RF circuit areas\" (DCF), PMNDMY \"in Certain critical analog/RF areas\" (DPF, DM)"
 }
@@ -1833,7 +1839,9 @@ rules {
       answer: "Has: the package\'s own deck checks each channel within DCF.1a\'s 20 µm fill reach of such a marker for a row between them, which may have DCF.2a\'s 3 µm gaps"
       refs { ledger_key: "51_Dummy_COMP_136.csv:22:DCF.8b" }
     }
-    outcome { answer: "No: as DE.1\'s" }
+    outcome {
+      answer: "No: dummy COMP\'s effect on devices, as the legend\'s, of the row between the marker and the channel"
+    }
   }
   source_quote: "There must be at least one row of dummy COMP (or substrate tie) between RES_MK layer and the transistor channel active if RES_MK layer\'s both side (x and y) dimensions are greater than:"
 }
@@ -1851,13 +1859,15 @@ rules {
       answer: "Has: the package\'s own deck checks each channel within DCF.1a\'s 20 µm fill reach of such a marker for a row between them, which may have DCF.2a\'s 3 µm gaps"
       refs { ledger_key: "51_Dummy_COMP_136.csv:26:DCF.11b" }
     }
-    outcome { answer: "No: as DE.1\'s" }
+    outcome {
+      answer: "No: dummy COMP\'s effect on devices, as the legend\'s, of the row between the marker and the channel"
+    }
   }
   source_quote: "There must be at least one row of dummy COMP (or substrate tie) between NDMY layer and the transistor channel active if NDMY layer\'s both side (x and y) dimensions are greater than:"
 }
 rules {
   id: "14.1.1"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1060"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1084"
   words: "A design range of −40 to 125 °C; below 0 °C, hot carriers per R-QR-MI-008"
   parts {
     intent {
@@ -1875,7 +1885,7 @@ rules {
 }
 rules {
   id: "14.1.2"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1061"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1085"
   words: "\"Power supply voltage must satisfy both the hot carrier constraints on the drain voltage as well as the gate-oxide integrity constraints on the gate voltage\", within 10 % over nominal (Vddmax), 3.3 V for LV and 5 V or 6 V for HV devices; \"Similarly high voltage case drain and gate voltages shall not exceed more that 10%\""
   parts {
     intent { answer: "Has: the use\'s supplies (`ledare.Lifetime`)" }
@@ -1892,7 +1902,7 @@ rules {
 }
 rules {
   id: "14.1.4.1, opening"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1062"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1086"
   words: "\"Power supply voltage must be controlled to within 10% over Vdd (Vddmax)\", and \"In case of multiple power supplies on same chip, special attention must be paid to FETs connected to higher power supply so that voltage across them does not exceed Vddmax for any significant amount of time\""
   parts {
     intent { answer: "Has: the use\'s supplies (`ledare.Lifetime`)" }
@@ -1909,7 +1919,7 @@ rules {
 }
 rules {
   id: "14.1.4.1 a"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1063"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1087"
   words: "\"Use minimum-channel FETs only when necessary\""
   parts {
     intent {
@@ -1926,7 +1936,7 @@ rules {
 }
 rules {
   id: "14.1.4.1 b"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1064"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1088"
   words: "Longer than minimum channel FETs \"For applications where stability of linear region drive current or Tran conductance of an NMOSFET is critical and the very same NMOSFET is subjected to high drain-to-source voltage\""
   parts {
     intent {
@@ -1943,7 +1953,7 @@ rules {
 }
 rules {
   id: "14.1.4.1 c"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1065"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1089"
   words: "Review circuits with high capacitive load, fan out, slow input ramp and high duty cycles \"for voltages over Vddmax\"; \"In the event of high fanout (>10), speed-critical circuits should preferably be partitioned\""
   parts {
     intent {
@@ -1961,7 +1971,7 @@ rules {
 }
 rules {
   id: "14.1.4.1 d"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1066"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1090"
   words: "\"Minimize switching time and current in the circuits\""
   parts {
     intent { answer: "Has: the spec\'s power limits" }
@@ -1975,7 +1985,7 @@ rules {
 }
 rules {
   id: "14.1.4.1 e"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1067"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1091"
   words: "\"Longer than minimum channel length should be used in circuits where NMOSFETs are used in bi-directional mode\""
   parts {
     intent {
@@ -1992,7 +2002,7 @@ rules {
 }
 rules {
   id: "14.1.4.2, DC"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1068"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1092"
   words: "The gate-node voltage at most 3.63 V, 6.5 or 6 V for thick gates"
   parts {
     intent { answer: "All" }
@@ -2007,7 +2017,7 @@ rules {
 }
 rules {
   id: "14.1.4.2, duty cycle"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1069"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1093"
   words: "Excursions above the DC maximum allowed at a duty cycle that \"will depend upon TDDB lifetime\""
   parts {
     intent { answer: "All" }
@@ -2021,7 +2031,7 @@ rules {
 }
 rules {
   id: "14.2"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1070"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1094"
   words: "Electromigration: Tables 14.3 and 14.4, at 85, 110 and 125 °C"
   parts {
     intent { answer: "All" }
@@ -2036,7 +2046,7 @@ rules {
 }
 rules {
   id: "14.3"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1071"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1095"
   words: "\"If circuit situations are such that it expects certain device source/drain junctions to be forward biased under any circuit operation situations then those diffusions must be marked by the “Latchup_MK” layer with zero overlap to that diffusion and follow the I/O latchup rules\" (14.3); 14.3.2\'s examples include \"(b) Nodes that experience significant over voltage with respect to Vdd or under voltage with respect to Vss\""
   parts {
     intent {
@@ -2091,7 +2101,7 @@ rules {
 }
 rules {
   id: "14.3.3"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1074"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1098"
   words: "\"Diode under dc forward bias should be avoided as a circuit component\"; if used, marked by Latchup_MK and \"surrounded by N+/Nwell guard rings and optionally by P+ guard rings. Such rules need to be followed if significant over voltage and under voltage conditions exist in any diffusion in the core\""
   parts {
     intent {
@@ -2111,7 +2121,7 @@ rules {
 }
 rules {
   id: "14.3.4 item 3"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1075"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1099"
   words: "\"Use butted source and substrate contacts as much as possible\", else the least distance between source and tap"
   parts {
     intent {
@@ -2131,7 +2141,7 @@ rules {
 }
 rules {
   id: "14.3.4 item 4"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1076"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1100"
   words: "\"Maximize the number of contacts and metal width in all guard rings\""
   parts {
     intent { answer: "All" }
@@ -2148,7 +2158,7 @@ rules {
 }
 rules {
   id: "14.3.4 item 5"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1077"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1101"
   words: "\"Widen the widths of guard rings if found emptier space after the complete block layout\""
   parts {
     intent { answer: "All" }
@@ -2165,7 +2175,7 @@ rules {
 }
 rules {
   id: "4.1 note 11"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1087"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1111"
   words: "\"Metal resistor should draw Metal1_Res to Metal5_Res for LVS purpose\""
   whole {
     absent {
@@ -2177,7 +2187,7 @@ rules {
 }
 rules {
   id: "6.0 item 1"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1088"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1112"
   words: "Tapeout checklist: hierarchical GDS, every layer given, DRC passed"
   whole {
     chip: "The chip\'s: the submission. A block\'s GDS is a cell per module, and DRC is its own check"
@@ -2186,7 +2196,7 @@ rules {
 }
 rules {
   id: "6.0 item 2"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1088"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1112"
   words: "Tapeout checklist: hierarchical GDS, every layer given, DRC passed"
   whole {
     chip: "The chip\'s: the submission. A block\'s GDS is a cell per module, and DRC is its own check"
@@ -2195,7 +2205,7 @@ rules {
 }
 rules {
   id: "6.0 item 3"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1088"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1112"
   words: "Tapeout checklist: hierarchical GDS, every layer given, DRC passed"
   whole {
     chip: "The chip\'s: the submission. A block\'s GDS is a cell per module, and DRC is its own check"
@@ -2204,7 +2214,7 @@ rules {
 }
 rules {
   id: "7.3 Note.1"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1089"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1113"
   words: "\"Recommended Min. width to achieve stable LVPWELL resistor\", 2 µm"
   whole {
     absent {
@@ -2216,7 +2226,7 @@ rules {
 }
 rules {
   id: "NW.6_MV"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1090"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1114"
   words: "NW.6, \"Nwell resistors can only exist outside DNWELL\" (7.4), of 5 and 6 V devices; the deck: \"Rule NW.6_MV is not a DRC check\", and it codes NW.6 (`nwell.rb`)"
   whole {
     absent {
@@ -2228,7 +2238,7 @@ rules {
 }
 rules {
   id: "PL.12_LV"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1091"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1115"
   words: "PL.12, \"V5_Xtor enclose 5V Comp\" (7.7), of 3.3 V devices; the deck: \"Rule PL.12_LV is not a DRC check\", and it codes PL.12 (`poly2.rb`)"
   whole {
     absent {
@@ -2240,35 +2250,35 @@ rules {
 }
 rules {
   id: "9.0"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1092"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1116"
   words: "Bond pads: 9.0\'s \"The bond pad pitch and size should be increased whenever possible\", 9.1\'s wire-bond rules, none of which the deck codes (PAD.4 among them), circuit under pad (whose CUP.4 and CUP.7 are drm_16\'s), bumping guidelines"
   whole { chip: "The chip\'s: pads" }
   source_quote: "Bond pads: 9.0\'s \"The bond pad pitch and size should be increased whenever possible\", 9.1\'s wire-bond rules, none of which the deck codes (PAD.4 among them), circuit under pad (whose CUP.4 and CUP.7 are drm_16\'s), bumping guidelines"
 }
 rules {
   id: "9.1"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1092"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1116"
   words: "Bond pads: 9.0\'s \"The bond pad pitch and size should be increased whenever possible\", 9.1\'s wire-bond rules, none of which the deck codes (PAD.4 among them), circuit under pad (whose CUP.4 and CUP.7 are drm_16\'s), bumping guidelines"
   whole { chip: "The chip\'s: pads" }
   source_quote: "Bond pads: 9.0\'s \"The bond pad pitch and size should be increased whenever possible\", 9.1\'s wire-bond rules, none of which the deck codes (PAD.4 among them), circuit under pad (whose CUP.4 and CUP.7 are drm_16\'s), bumping guidelines"
 }
 rules {
   id: "9.2"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1092"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1116"
   words: "Bond pads: 9.0\'s \"The bond pad pitch and size should be increased whenever possible\", 9.1\'s wire-bond rules, none of which the deck codes (PAD.4 among them), circuit under pad (whose CUP.4 and CUP.7 are drm_16\'s), bumping guidelines"
   whole { chip: "The chip\'s: pads" }
   source_quote: "Bond pads: 9.0\'s \"The bond pad pitch and size should be increased whenever possible\", 9.1\'s wire-bond rules, none of which the deck codes (PAD.4 among them), circuit under pad (whose CUP.4 and CUP.7 are drm_16\'s), bumping guidelines"
 }
 rules {
   id: "9.3"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1092"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1116"
   words: "Bond pads: 9.0\'s \"The bond pad pitch and size should be increased whenever possible\", 9.1\'s wire-bond rules, none of which the deck codes (PAD.4 among them), circuit under pad (whose CUP.4 and CUP.7 are drm_16\'s), bumping guidelines"
   whole { chip: "The chip\'s: pads" }
   source_quote: "Bond pads: 9.0\'s \"The bond pad pitch and size should be increased whenever possible\", 9.1\'s wire-bond rules, none of which the deck codes (PAD.4 among them), circuit under pad (whose CUP.4 and CUP.7 are drm_16\'s), bumping guidelines"
 }
 rules {
   id: "9.4"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1092"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1116"
   words: "Bond pads: 9.0\'s \"The bond pad pitch and size should be increased whenever possible\", 9.1\'s wire-bond rules, none of which the deck codes (PAD.4 among them), circuit under pad (whose CUP.4 and CUP.7 are drm_16\'s), bumping guidelines"
   whole { chip: "The chip\'s: pads" }
   source_quote: "Bond pads: 9.0\'s \"The bond pad pitch and size should be increased whenever possible\", 9.1\'s wire-bond rules, none of which the deck codes (PAD.4 among them), circuit under pad (whose CUP.4 and CUP.7 are drm_16\'s), bumping guidelines"
@@ -2420,7 +2430,7 @@ rules {
 }
 rules {
   id: "10.4.2\'s notes"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1096"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1120"
   words: "Option B \"only supports 4 or more metal layers process\", and options A and B \"can not be used in the same process\""
   whole {
     no_requirement: "Doesn\'t apply: they ask nothing of a block\'s layout; the option is the PDK variant\'s, gf180mcuD\'s B (G.MIMTM\'s row)"
@@ -2429,7 +2439,7 @@ rules {
 }
 rules {
   id: "10.14"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1097"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1121"
   words: "The Schottky diode: \"Multi finger devices should be used for lower forward series resistance\", anode and cathode filled with contacts, their metal \"maximized\""
   whole {
     absent {
@@ -2441,21 +2451,21 @@ rules {
 }
 rules {
   id: "12"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1098"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1122"
   words: "Scribe line and the seal ring\'s guard ring, with 12.4\'s notes that the deck doesn\'t check staggered vias or rows of contacts (GR.9, GR.10)"
   whole { chip: "The chip\'s: the seal ring" }
   source_quote: "Scribe line and the seal ring\'s guard ring, with 12.4\'s notes that the deck doesn\'t check staggered vias or rows of contacts (GR.9, GR.10)"
 }
 rules {
   id: "13"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1099"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1123"
   words: "Dummy fill\'s other guidelines, among them DCF.9, \"Just a guideline for RF circuits\""
   whole { chip: "The chip\'s: fill" }
   source_quote: "Dummy fill\'s other guidelines, among them DCF.9, \"Just a guideline for RF circuits\""
 }
 rules {
   id: "14.1.3"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1100"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1124"
   words: "Burn-in at 150 °C and 1.1 VDD"
   whole { chip: "The chip\'s: a test of the packaged chip" }
   source_quote: "Burn-in at 150 °C and 1.1 VDD"
@@ -2588,7 +2598,7 @@ rules {
 }
 rules {
   id: "14.3.4, opening"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1104"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1128"
   words: "\"As much spacing and guard rings shall be put as possible depending upon space availability\", of \"High voltage circuits\", which \"are highly sensitive for latch-up\""
   whole {
     no_requirement: "Doesn\'t apply: of high-voltage circuits, as items 1 and 2; every block\'s guard rings are items 4 and 5\'s rows"
@@ -2597,7 +2607,7 @@ rules {
 }
 rules {
   id: "14.3.4 item 1"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1105"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1129"
   words: "HV NMOS and PMOS far apart, double guard rings between HV and LV devices"
   whole {
     absent {
@@ -2609,7 +2619,7 @@ rules {
 }
 rules {
   id: "14.3.4 item 2"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1105"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1129"
   words: "HV NMOS and PMOS far apart, double guard rings between HV and LV devices"
   whole {
     absent {
@@ -2621,21 +2631,21 @@ rules {
 }
 rules {
   id: "14.4"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1106"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1130"
   words: "ESD layout guidelines (G.LVESD, G.HVNESD, G.HVPESD, ...) and characterisation"
   whole { chip: "The chip\'s: ESD" }
   source_quote: "ESD layout guidelines (G.LVESD, G.HVNESD, G.HVPESD, ...) and characterisation"
 }
 rules {
   id: "14.5"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1106"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1130"
   words: "ESD layout guidelines (G.LVESD, G.HVNESD, G.HVPESD, ...) and characterisation"
   whole { chip: "The chip\'s: ESD" }
   source_quote: "ESD layout guidelines (G.LVESD, G.HVNESD, G.HVPESD, ...) and characterisation"
 }
 rules {
   id: "14.6.1 item 2"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1107"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1131"
   words: "\"Slots for metal lines wider than 30µm should be placed parallel to the direction of current flow\"; item 1, slots in metal wider than 30 µm, is MSLOT.1, which the deck codes on each metal (MSLOT1.1 to MSLOT6.1)"
   whole {
     absent {
@@ -2647,21 +2657,21 @@ rules {
 }
 rules {
   id: "14.6.2 item 1"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1108"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1132"
   words: "No active circuitry within 400 µm of a die\'s corner, 45° turns of metal and slots there, metal 300 µm from it"
   whole { chip: "The chip\'s: die corners" }
   source_quote: "No active circuitry within 400 µm of a die\'s corner, 45° turns of metal and slots there, metal 300 µm from it"
 }
 rules {
   id: "14.6.2 item 2"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1108"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1132"
   words: "No active circuitry within 400 µm of a die\'s corner, 45° turns of metal and slots there, metal 300 µm from it"
   whole { chip: "The chip\'s: die corners" }
   source_quote: "No active circuitry within 400 µm of a die\'s corner, 45° turns of metal and slots there, metal 300 µm from it"
 }
 rules {
   id: "14.6.2 item 3"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1108"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1132"
   words: "No active circuitry within 400 µm of a die\'s corner, 45° turns of metal and slots there, metal 300 µm from it"
   whole { chip: "The chip\'s: die corners" }
   source_quote: "No active circuitry within 400 µm of a die\'s corner, 45° turns of metal and slots there, metal 300 µm from it"
@@ -13566,7 +13576,7 @@ rules {
       refs { check: "well_bias" }
     }
     outcome {
-      answer: "No: latch-up, as the legend\'s; a body\'s bias is simulated, as the circuit draws it"
+      answer: "Has in part: the bias, which the simulations give each body as the circuit draws it, as 14.3\'s junction voltages. The latch-up itself: No: latch-up, as the legend\'s"
     }
   }
   source_quote: "- Guideline and not codeable"
@@ -14220,7 +14230,7 @@ rules {
       refs { check: "antenna" }
     }
     outcome {
-      answer: "No: yield, as the legend\'s, the oxide\'s random defects"
+      answer: "Has in part: by Ledare\'s estimate, analytical, not a simulation: the yield loss that the Poisson yield, exp(-D0 A), gives the gate area that the check measures, at a gate oxide\'s defect density of 0.1 a cm², Ledare\'s (`estimated_mos_capacitor_area`); the check\'s figure, 10000 um^2, sets that loss at 1e-5. Nothing computes the yield: the check reports the area, the figure and their ratio. Antenna: No, plasma damage, as the legend\'s"
     }
   }
   source_quote: "(5) Since thin-gate-oxide integrity is driven by random process defects, avoid using large gate oxide areas as decoupling capacitors. Follow the antenna ratio rules to ensure reliable gate oxides."
