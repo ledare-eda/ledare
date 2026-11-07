@@ -4,10 +4,14 @@ from __future__ import annotations
 
 import tempfile
 import unittest
+from collections.abc import Iterable
 from pathlib import Path
 
-from ic.drc import runner
+import gdstk
+
+from ic.drc import report_pb2, runner
 from ic.drc.gf180mcuD import deck_fixtures as f
+from ic.drc.gf180mcuD import fixtures as cells
 from ic.drc.resources import Resources, rule_configuration
 from tools.python import sharded_unittest
 
@@ -17,6 +21,7 @@ class DeckTest(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.directory = Path(temporary.name)
+        self.serial = 0
 
     def test_grid_offgrid_coded_metal(self) -> None:
         """M1 x=2.001 um violates 5 nm grid; x=2.000 um meets it.
@@ -59,12 +64,12 @@ class DeckTest(unittest.TestCase):
         """M1 perimeter checks below, at, and above its 400 ratio.
 
         The gate is 0.54 um2 and M1 is 0.6 um wide, so a 199.4 um
-        metal length has perimeter 400 um and ratio exactly 400. The
-        source uses >= and wrongly reports the meeting case too.
+        metal length has perimeter 400 um and ratio exactly 400, which
+        meets the maximum.
         """
         for end, marked_expected in (
             (201.795, set()),
-            (201.8, {"ANT.16_i_ANT.2"}),
+            (201.8, set()),
             (201.805, {"ANT.16_i_ANT.2"}),
         ):
             with self.subTest(end=end):
@@ -127,7 +132,7 @@ class DeckTest(unittest.TestCase):
         end = 101.8 if level == 5 else 201.8
         for end_at, expected in (
             (end - 0.005, set()),
-            (end, {output}),
+            (end, set()),
             (end + 0.005, {output}),
         ):
             with self.subTest(level=level, end=end_at):
@@ -147,8 +152,8 @@ class DeckTest(unittest.TestCase):
     def test_ant9_via1_area_ratio(self) -> None:
         """One hundred Via1 cuts put 6.76 um2 on a 0.338 um2 gate.
 
-        That is ratio 20 exactly. Moving the active edge one 5 nm step
-        each way tests the source's inclusive equality and true break.
+        That is ratio 20 exactly, which meets the maximum. Moving the
+        active edge one 5 nm step each way tests both sides of it.
         """
         self.check_antenna_via_area(1, "ANT.16_i_ANT.9")
 
@@ -171,7 +176,7 @@ class DeckTest(unittest.TestCase):
     def check_antenna_via_area(self, level: int, output: str) -> None:
         for height, expected in (
             (1.045, set()),
-            (1.04, {output}),
+            (1.04, set()),
             (1.035, {output}),
         ):
             with self.subTest(level=level, height=height):
@@ -187,6 +192,223 @@ class DeckTest(unittest.TestCase):
                 )
                 marked = {r.name for d in report.decks for r in d.rules if r.violations}
                 self.assertEqual(marked, expected)
+
+    def test_gf180_antenna_equality(self) -> None:
+        """Each thin-gate ratio meets its maximum at it and breaks above.
+
+        The ANT.2 to ANT.6 fixtures at exactly 400 and the ANT.9 to
+        ANT.12 ones at exactly 20 pass, which the pinned helpers
+        reported (gf180-antenna-equality); one 5 nm step beyond reports.
+        """
+        for level in range(1, 6):
+            output = f"ANT.16_i_ANT.{level + 1}"
+            end = 101.8 if level == 5 else 201.8
+            for end_at, expected in ((end, set()), (end + 0.005, {output})):
+                with self.subTest(output=output, end=end_at):
+                    gds = self.directory / f"equality_metal{level}_{end_at}.gds"
+                    if level == 1:
+                        f.antenna_metal1(gds, end_at)
+                    else:
+                        f.antenna_upper_metal(gds, level, end_at)
+                    self.assertEqual(self.marked(gds), expected)
+        for level in range(1, 5):
+            output = f"ANT.16_i_ANT.{level + 8}"
+            for height, expected in ((1.04, set()), (1.035, {output})):
+                with self.subTest(output=output, height=height):
+                    gds = self.directory / f"equality_via{level}_{height}.gds"
+                    f.antenna_vias(gds, level, height)
+                    self.assertEqual(self.marked(gds), expected)
+
+    def test_gf180_antenna_well_credit(self) -> None:
+        """Each gate stage credits its N tap's COMP, not the tap's Nwell.
+
+        A 0.24 um2 tap on a 9 um2 Nwell shares each gate's node. ANT.16's
+        ratio, with the tap's COMP credited at MF=2, is straddled by 5 nm
+        of each metal's length and by one cut of each via's array, 241
+        cuts or 242. The pinned helpers credited the Nwell and passed both
+        (gf180-antenna-well-credit).
+        """
+        for level in range(1, 6):
+            for cut in (False, True):
+                if cut and level == 5:
+                    continue  # Variant D has no Via5.
+                output = f"ANT.16_i_ANT.{level + 8 if cut else level + 1}"
+                with self.subTest(output=output):
+                    self.check_cell(cells.antenna_well_gate(level, cut, True), {output})
+                    self.check_cell(cells.antenna_well_gate(level, cut, False))
+
+    def test_gf180_antenna_well_credit_schottky(self) -> None:
+        """A Schottky diode's anode, COMP under neither implant, is credited.
+
+        Its contacted 1.86 um2 anode and the 0.24 um2 tap share the gate's
+        Metal1 node, and 5 nm of the Metal1 straddles ANT.2's ratio with
+        both credited at MF=2. The pinned helpers credited the Nwell and
+        passed both (gf180-antenna-well-credit); a credit of NCOMP and
+        PCOMP alone would report both.
+        """
+        self.check_cell(
+            cells.antenna_well_gate(1, False, True, schottky=True), {"ANT.16_i_ANT.2"}
+        )
+        self.check_cell(cells.antenna_well_gate(1, False, False, schottky=True))
+
+    def test_gf180_antenna_well_credit_mim(self) -> None:
+        """FuseTop's node credits contacted COMP at MF=15, not its Nwell.
+
+        The tap, and with it a P junction, reach FuseTop's Metal5
+        through a Via4 off the plate.
+        """
+        for junction in (False, True):
+            with self.subTest(junction=junction):
+                self.check_cell(
+                    cells.antenna_well_mim(True, junction),
+                    {"ANT.16_iii_ANT.14_M5_MIMB"},
+                )
+                self.check_cell(cells.antenna_well_mim(False, junction))
+
+    def test_gf180_antenna_well_credit_thick_gate(self) -> None:
+        """MF=15 straddles the Metal1 limit on a thick gate and its tap."""
+        self.check_cell(
+            cells.antenna_well_gate(1, False, True, thick=True), {"ANT.16_ii_ANT.2"}
+        )
+        self.check_cell(cells.antenna_well_gate(1, False, False, thick=True))
+
+    def test_gf180_antenna_well_credit_junction(self) -> None:
+        """MF=2 credits a contacted P junction as well as the N tap."""
+        self.check_cell(
+            cells.antenna_well_gate(1, False, True, junction=True), {"ANT.16_i_ANT.2"}
+        )
+        self.check_cell(cells.antenna_well_gate(1, False, False, junction=True))
+
+    def test_gf180_antenna_well_credit_resistor_tap(self) -> None:
+        """A RES_MK tap's COMP is credited, though it joins no Nwell.
+
+        The pinned deck credited neither the tap nor a well, and so
+        reported the meeting antenna too.
+        """
+        self.check_cell(
+            cells.antenna_well_gate(1, False, True, resistive_tap=True),
+            {"ANT.16_i_ANT.2"},
+        )
+        self.check_cell(cells.antenna_well_gate(1, False, False, resistive_tap=True))
+
+    def test_gf180_antenna_well_credit_hierarchy(self) -> None:
+        """A parent's Metal1 reaches a child's gate, which is marked once.
+
+        The deck marks the polygons of a failing node's gate, antenna and
+        COMP, merged: here the gate, and the Metal1 over the tap.
+        """
+        report = self.check_cell(cells.antenna_hierarchy(True), {"ANT.16_i_ANT.2"})
+        bounds = sorted(
+            (
+                place.bounds_nm.x0,
+                place.bounds_nm.y0,
+                place.bounds_nm.x1,
+                place.bounds_nm.y1,
+            )
+            for deck in report.decks
+            for rule in deck.rules
+            if rule.name == "ANT.16_i_ANT.2"
+            for violation in rule.violations
+            for place in violation.places
+            if place.HasField("bounds_nm")
+        )
+        self.assertEqual(bounds, [(900, 2400, 1500, 379580), (1000, 0, 1300, 1800)])
+        self.check_cell(cells.antenna_hierarchy(False))
+
+    def test_ant16_res_marked_comp_credit(self) -> None:
+        """Resistor-marked COMP counts, with or without a connected Nwell.
+
+        The pinned deck's N-diode subset credited it too.
+        """
+        self.check_cell(cells.antenna_res_marked_comp(False, 900))
+        self.check_cell(cells.antenna_res_marked_comp(False, 1000), {"ANT.16_i_ANT.2"})
+        self.check_cell(cells.antenna_res_marked_comp(True, 1000))
+
+    def test_gf180_antenna_mimb_stack(self) -> None:
+        """A Via3 under FuseTop joins Metal3 to the bottom plate alone.
+
+        MIMTM.10 reports the Via3. On five metals FuseTop lies above
+        Metal4, so the bottom plate's 9.4 mm Metal4 is no part of its
+        node; the pinned deck joined FuseTop to the Via3 and reported
+        that Metal4 against it (gf180-antenna-mimb-stack).
+        """
+        self.check_cell(cells.antenna_mim_via3(), {"MIMTM.10"})
+
+    def test_gf180_antenna_mimb_plate_short(self) -> None:
+        """A Via4 on FuseTop joins the top plate to Metal5, not to Metal4.
+
+        Through the pinned deck's plate short a junction on the bottom
+        plate hid the top plate's ratio ("diode"), two top plates pooled
+        their area ("pool"), the junction hid a gate on the top plate's
+        Metal5 ("gate"), and a gate on the bottom plate took the top
+        plate's Metal5 and was reported ("bottom_gate"), as was the top
+        plate for the bottom plate's Via4 ("bottom_vias")
+        (gf180-antenna-mimb-plate-short). A 5 nm step straddles each limit.
+        """
+        for kind, output in (
+            ("diode", "ANT.16_iii_ANT.14_M5_MIMB"),
+            ("pool", "ANT.16_iii_ANT.14_M5_MIMB"),
+            ("gate", "ANT.16_i_ANT.6"),
+        ):
+            with self.subTest(kind=kind):
+                self.check_cell(cells.antenna_plate_short(kind, True), {output})
+                self.check_cell(cells.antenna_plate_short(kind, False))
+        with self.subTest(kind="bottom_gate"):
+            self.check_cell(cells.antenna_plate_short("bottom_gate", False))
+        with self.subTest(kind="bottom_vias"):
+            self.check_cell(cells.antenna_bottom_plate_vias())
+
+    def test_gf180_antenna_mimb_plate_short_wrong_plate(self) -> None:
+        """One plate's Metal5 is reported on that plate alone.
+
+        Two top plates share a bottom plate. The pinned deck pooled their
+        FuseTop area, which passed the first plate's 8399 um Metal5, and
+        at 8401 um it marked the second plate with the first.
+        """
+        for broken in (False, True):
+            with self.subTest(broken=broken):
+                report = self.check_cell(
+                    cells.antenna_plate_short("wrong_plate", broken),
+                    {"ANT.16_iii_ANT.14_M5_MIMB"},
+                )
+                ends = [
+                    place.bounds_nm.x1
+                    for deck in report.decks
+                    for rule in deck.rules
+                    if rule.name == "ANT.16_iii_ANT.14_M5_MIMB"
+                    for violation in rule.violations
+                    for place in violation.places
+                    if place.HasField("bounds_nm")
+                ]
+                # The first plate's FuseTop ends at x = 5 um, the second
+                # begins at 10 um.
+                self.assertTrue(ends)
+                self.assertLessEqual(max(ends), 5000)
+
+    def check_cell(
+        self, cell: gdstk.Cell, expected: Iterable[str] = ()
+    ) -> report_pb2.Report:
+        """Run the rule decks on a cell and expect exactly these outputs."""
+        self.serial += 1
+        gds = self.directory / f"{cell.name}_{self.serial}.gds"
+        cells.write(gds, cell)
+        report = self.run_decks(gds)
+        marked = {r.name for d in report.decks for r in d.rules if r.violations}
+        self.assertEqual(marked, set(expected))
+        return report
+
+    def marked(self, gds: Path) -> set[str]:
+        report = self.run_decks(gds)
+        return {r.name for d in report.decks for r in d.rules if r.violations}
+
+    def run_decks(self, gds: Path) -> report_pb2.Report:
+        return runner.check(
+            rule_configuration("gf180mcuD"),
+            gds,
+            "fixture",
+            self.directory / gds.stem,
+            Resources.for_pdk("gf180mcuD"),
+        )
 
     def check_geometry(self, kind: str, output: str) -> None:
         for bad in (True, False):
