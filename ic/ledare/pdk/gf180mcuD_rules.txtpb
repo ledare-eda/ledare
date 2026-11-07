@@ -1912,8 +1912,7 @@ rules {
   words: "\"Use minimum-channel FETs only when necessary\""
   parts {
     intent {
-      answer: "Has: all, held by `hot_carriers`; a block declines or overrides Ledare\'s estimates, with why, where the least length is necessary"
-      refs { check: "hot_carriers" }
+      answer: "All; a block declines or overrides Ledare\'s estimates, with why, where the least length is necessary"
     }
     technique { answer: "Has: L is a parameter" }
     check {
@@ -1930,13 +1929,12 @@ rules {
   words: "Longer than minimum channel FETs \"For applications where stability of linear region drive current or Tran conductance of an NMOSFET is critical and the very same NMOSFET is subjected to high drain-to-source voltage\""
   parts {
     intent {
-      answer: "G21: the block\'s statement of the devices whose linear-region drive current or transconductance is critical, the guideline\'s own condition"
-      later_steps: "G21"
+      answer: "Has: `AgingCritical`, the block\'s statement ([intents.md](../intents.md#aging-critical-devices); G21)"
     }
     technique { answer: "Has: as a" }
     check {
-      answer: "G21: as a, of the devices that the block states"
-      later_steps: "G21"
+      answer: "Has: `hot_carriers`, a stated device at the least length held as a, a finding of its own (G21; [verification.md](../decisions/verification.md#the-hot-carrier-check))"
+      refs { check: "hot_carriers" }
     }
     outcome { answer: "No: as a" }
   }
@@ -12004,7 +12002,7 @@ rules {
   ledger_case {
     key: "drm_14_1.rst:39:prose"
     name: "unchecked_geometry"
-    not_yet: "G21"
+    has_check: "hot_carriers"
   }
 }
 rules {
@@ -14744,8 +14742,7 @@ rules {
   words: "a. Use minimum-channel FETs only when necessary. Hot carrier effect is more pronounced for FETs with shorter channel lengths. Linear region FET parameters (such as linear drive current, maximum Tran conductance) are more severely affected by hot carriers than saturation region FET parameters (such as saturation drive current) in forward mode of operation."
   parts {
     intent {
-      answer: "Has: all, held by `hot_carriers`; a block declines or overrides Ledare\'s estimates, with why, where the least length is necessary"
-      refs { check: "hot_carriers" }
+      answer: "All; a block declines or overrides Ledare\'s estimates, with why, where the least length is necessary"
     }
     technique { answer: "Has: L is a parameter" }
     check {
@@ -14763,13 +14760,12 @@ rules {
   words: "b. For applications where stability of linear region drive current or Tran conductance of an NMOSFET is critical and the very same NMOSFET is subjected to high drain-to-source voltage during circuit operation, longer than minimum channel FETs must be used."
   parts {
     intent {
-      answer: "G21: the block\'s statement of the devices whose linear-region drive current or transconductance is critical, the guideline\'s own condition"
-      later_steps: "G21"
+      answer: "Has: `AgingCritical`, the block\'s statement ([intents.md](../intents.md#aging-critical-devices); G21)"
     }
     technique { answer: "Has: as a" }
     check {
-      answer: "G21: as a, of the devices that the block states"
-      later_steps: "G21"
+      answer: "Has: `hot_carriers`, a stated device at the least length held as a, a finding of its own (G21; [verification.md](../decisions/verification.md#the-hot-carrier-check))"
+      refs { check: "hot_carriers" }
     }
     outcome { answer: "No: as a" }
   }

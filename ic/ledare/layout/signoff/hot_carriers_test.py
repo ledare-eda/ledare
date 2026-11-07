@@ -1,13 +1,15 @@
 """Tests hot_carriers.py and channels.py: a channel's current, from a DC
 state's terminals and from a transient's static drain current, each MOSFET
 at its class's least length against Ledare's estimates of GF180MCU's
-14.1.4.1 a and e on both PDKs, with currents and voltages made up for it,
-and the report of a target; and the action's program, hot_carriers_main.py,
+14.1.4.1 a and e on both PDKs, and of b where a module states a device
+aging-critical, with currents and voltages made up for it, and the report
+of a target; and the action's program, hot_carriers_main.py,
 on the inverter of Ledare's electromigration tests, simulated in process,
 its channels' static drain currents against its terminals' there."""
 
 from __future__ import annotations
 
+import math
 import tempfile
 import unittest
 from collections.abc import Mapping, Sequence
@@ -36,7 +38,8 @@ from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import check_estimates, pdk_pb2, signoff_pb2
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk import signoff as signoff_lib
-from ic.ledare.schematic.schematic import Block
+from ic.ledare.schematic.intents import AgingCritical
+from ic.ledare.schematic.schematic import Block, Netlist, ground, inp, out, supply
 from ic.ledare.sim import rawfile
 from ic.ledare.sim.simulator import Result, Tran
 from ic.ledare.spec import preparation
@@ -110,6 +113,7 @@ def _found(
     flat: str = "",
     instances: Sequence[str] = (),
     states: Sequence[str] = (),
+    aging_critical: Sequence[str] = (),
 ) -> tuple[list[report_pb2.HotCarrierDevice], int]:
     return hot_carriers.device_findings(
         pdk,
@@ -117,6 +121,7 @@ def _found(
         [(flat or device.name, instances, device)],
         readings,
         states,
+        aging_critical,
     )
 
 
@@ -148,7 +153,7 @@ class PartsTest(unittest.TestCase):
                 answer = filled.answers.hot_carriers
                 self.assertTrue(answer.guideline)
                 self.assertEqual(
-                    answer.source, "GF180MCU design manual, 14.1.4.1 a and e"
+                    answer.source, "GF180MCU design manual, 14.1.4.1 a, b and e"
                 )
                 self.assertEqual(answer.limits.drain.fraction, 0.5)
                 self.assertEqual(answer.limits.current.na_per_square, 100)
@@ -435,6 +440,136 @@ class FindingsTest(unittest.TestCase):
         self.assertTrue(found.drain.over)
 
 
+class AgingCriticalTest(unittest.TestCase):
+    """14.1.4.1 b: a device that a module states aging-critical, held as
+    a's."""
+
+    def test_a_stated_least_length_device_above_the_figure_is_over(self) -> None:
+        """50 uA at 3 V, over half of 3.63 V: b's finding is a's."""
+        (device,), _ = _found(
+            _mosfet(), _readings("M1", [5e-5, 0], [3.0, 0.0]), aging_critical=["M1"]
+        )
+        found = device.aging_critical
+        self.assertEqual((found.item, found.over), ("M1: aging-critical", True))
+        self.assertAlmostEqual(found.ratio, 3.0 / 1.815)
+        self.assertEqual(found.ratio, device.drain.ratio)
+        self.assertEqual(found.state, "cycling")
+
+    def test_a_high_v_ds_below_the_floor_isnt_bs(self) -> None:
+        """A stated NMOS, 1 um wide at 0.28 um, its floor 0.357 uA, that
+        carries 10 uA at 0.1 V in its linear use and 0.1 uA at 3.3 V in
+        another phase: at 3.3 V its current is below the estimated floor,
+        so the screen leaves that time out, and b, as a, holds 0.1 V."""
+        (device,), _ = _found(
+            _mosfet(),
+            _readings("M1", [1e-5, 1e-7], [0.1, 3.3]),
+            aging_critical=["M1"],
+        )
+        for found in (device.drain, device.aging_critical):
+            self.assertFalse(found.over)
+            self.assertAlmostEqual(found.value, 0.1)
+
+    def test_a_stated_device_at_its_floor_counts(self) -> None:
+        """At 3 V, above the figure, a current exactly at the device's floor
+        conducts, so b falls short; a float below it doesn't, the
+        control."""
+        floor_ua = 100 * 1e-3 * hot_carriers.squares(_mosfet().mosfet)
+        at = floor_ua * 1e-6
+        while at * 1e6 < floor_ua:
+            at = math.nextafter(at, math.inf)
+        while at * 1e6 > floor_ua:
+            at = math.nextafter(at, -math.inf)
+        self.assertEqual(at * 1e6, floor_ua)
+        below = math.nextafter(at, 0.0)
+        for current, over in ((at, True), (below, False)):
+            with self.subTest(current=current):
+                (device,), _ = _found(
+                    _mosfet(),
+                    _readings("M1", [current, 0], [3.0, 0.0]),
+                    aging_critical=["M1"],
+                )
+                self.assertEqual(device.floor_ua, floor_ua)
+                self.assertEqual(device.aging_critical.over, over)
+
+    def test_a_stated_device_below_the_figure_isnt(self) -> None:
+        """At 1.5 V, below the fraction."""
+        (device,), _ = _found(
+            _mosfet(), _readings("M1", [5e-5, 0], [1.5, 0.0]), aging_critical=["M1"]
+        )
+        self.assertFalse(device.aging_critical.over)
+        self.assertAlmostEqual(device.aging_critical.value, 1.5)
+
+    def test_a_stated_longer_device_passes(self) -> None:
+        found, longer = _found(
+            _mosfet(length_nm=560),
+            _readings("M1", [5e-5, 0], [3.0, 0.0]),
+            aging_critical=["M1"],
+        )
+        self.assertEqual((found, longer), ([], 1))
+
+    def test_an_unstated_device_has_no_such_finding(self) -> None:
+        (device,), _ = _found(_mosfet(), _readings("M1", [5e-5, 0], [3.0, 0.0]))
+        self.assertFalse(device.HasField("aging_critical"))
+        self.assertTrue(device.drain.over)
+
+    def test_a_stated_pmos_is_held_too(self) -> None:
+        """The statement is the block's; b's figure holds it whatever its
+        polarity."""
+        (device,), _ = _found(
+            _mosfet(polarity=circuit_pb2.PMOS),
+            _readings("M1", [-5e-5, 0], [-3.0, 0.0]),
+            aging_critical=["M1"],
+        )
+        self.assertTrue(device.aging_critical.over)
+        self.assertFalse(device.HasField("bidirectional"))
+
+    def test_a_childs_statement_is_its_own_where_it_is_placed(self) -> None:
+        """A child that states its M1, placed as X1 and X2 in a parent that
+        states its own M3: each where it is placed, a placed block's by its
+        instances' path."""
+        core = GF180.device_class("core")
+        child = Netlist()
+        for name in ("M1", "M2"):
+            child.add(name, core.nmos(w=1000, l=280), d="y", g="a", s="vss", b="vss")
+        child.add_intents(AgingCritical("M1"))
+        made = child.build("child", [inp("a"), out("y"), ground("vss")])
+        parent = Netlist()
+        for name in ("X1", "X2"):
+            parent.add(name, made, a="a", y="y", vss="vss")
+        parent.add("M3", core.nmos(w=1000, l=280), d="y", g="a", s="vss", b="vss")
+        parent.add_intents(AgingCritical("M3"))
+        block = parent.build("parent", [inp("a"), out("y"), ground("vss")])
+        self.assertEqual(
+            hot_carriers.stated(block.package, block.name), {"X1:M1", "X2:M1", "M3"}
+        )
+        self.assertEqual(block.aging_critical, {"M3"})
+        (device,), _ = _found(
+            _mosfet(),
+            _readings("XX1.M1", [5e-5, 0], [3.0, 0.0]),
+            flat="XX1.M1",
+            instances=("X1",),
+            aging_critical=["X1:M1"],
+        )
+        self.assertEqual(device.aging_critical.item, "X1:M1: aging-critical")
+        self.assertTrue(device.aging_critical.over)
+
+
+def _stated_inverter_spec() -> Spec[Any, Any]:
+    """The inverter of `inverter_spec`, its NMOS stated aging-critical."""
+    p = units.um(2)
+    core = GF180.device_class("core")
+    netlist = Netlist()
+    netlist.add("MP", core.pmos(w=4000, l=280), d="y", g="a", s="vdd", b="vdd")
+    netlist.add("MN", core.nmos(w=2000, l=280), d="y", g="a", s="vss", b="vss")
+    netlist.add_intents(AgingCritical("MN"))
+    block = netlist.build(
+        "stated_inverter",
+        [inp("a"), out("y"), supply("vdd"), ground("vss")],
+    )
+    plain = inverter_spec(cls=LogicSpec)
+    return LogicSpec(block, GF180, p, requirements=plain.requirements)
+
+
 def _made_up(spec: Spec[Any, Any], conditions: Sequence[Condition]) -> Readings:
     """50 uA through each of the inverter's devices' channels at 3 V, its
     V_DS, each in its own direction, at each condition."""
@@ -469,12 +604,31 @@ class MeasureTargetTest(unittest.TestCase):
             [("estimated_hot_carriers", 3), ("estimated_hot_carriers_current", 3)],
         )
         found = {f.item: f for d in report.devices for f in (d.drain, d.bidirectional)}
+        self.assertEqual(list(report.aging_critical), [])
+        self.assertFalse(any(d.HasField("aging_critical") for d in report.devices))
         self.assertTrue(found["MN: V_DS"].over)
         self.assertTrue(found["MP: V_DS"].over)
         self.assertFalse(found["MN: bidirectional"].over)
         self.assertEqual(
             list(found["MN: V_DS"].estimates),
             ["estimated_hot_carriers", "estimated_hot_carriers_current"],
+        )
+
+    def test_a_stated_device_is_named_and_held_by_both_estimates(self) -> None:
+        """The inverter's MN stated aging-critical: the report names it, and
+        its b finding is over its figure."""
+        spec = _stated_inverter_spec()
+        report = hot_carriers.measure_target(
+            spec.dut.package, GF180, _filled(GF180), spec, "//t", _made_up
+        )
+        self.assertEqual(report.error, "")
+        self.assertEqual(list(report.aging_critical), ["MN"])
+        mn = next(d for d in report.devices if d.device == "MN")
+        self.assertTrue(mn.aging_critical.over)
+        self.assertEqual(mn.aging_critical.item, "MN: aging-critical")
+        self.assertEqual(
+            [(e.estimate, e.held) for e in report.estimated],
+            [("estimated_hot_carriers", 4), ("estimated_hot_carriers_current", 4)],
         )
 
     def test_a_pdk_that_answers_it_unchecked_reads_nothing(self) -> None:

@@ -217,3 +217,11 @@ with what checked it and what came of it, is in its sign-off table, which
 `bazel run //ic/blocks/power_switch:power_switch_signoff_table` prints
 ([Rendering the
 tables](../../ledare/docs/writing_a_block.md#rendering-the-tables)).
+
+MP is stated aging-critical (`AgingCritical`, in power_switch.py), as it
+conducts the domain's current in its linear region and its drop is the
+spec's limit. The hot carrier check holds it at the least length on
+gf180mcuD, to GF180MCU's 14.1.4.1 a and b: it conducts at most at
+0.021 V, 0.012 of the figure, as the switch is on across its drop alone
+and off without a current. On sky130A it is longer than the least, which
+the check doesn't hold.

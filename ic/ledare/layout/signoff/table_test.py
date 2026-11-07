@@ -2830,6 +2830,90 @@ class HotCarriersTest(unittest.TestCase):
         self.assertEqual(line.status, table.NOT_OK)
         self.assertIn("Fails: M1: V_DS is over its figure", line.result)
 
+    def test_a_block_that_states_no_device_says_so(self) -> None:
+        """No statement leaves the line as a's and e's findings rate it, and
+        says that none is stated, as the speed-critical fanout's says of its
+        nets."""
+        line = self._line(table.Listed(known=["hot_carriers|M1: V_DS|1.54|the least"]))
+        self.assertIn("No device stated aging-critical", line.result)
+        self.assertEqual(line.status, table.NOT_OK)
+        within = _hot_carriers_report()
+        within.devices[0].drain.over = False
+        within.devices[0].drain.ratio = 0.9
+        line = table.hot_carriers_line(within, _BLOCK, table.Listed())
+        self.assertEqual(line.status, table.OK)
+        self.assertIn("No device stated aging-critical", line.result)
+
+    def test_a_stated_device_is_named_and_its_finding_listed(self) -> None:
+        report = _hot_carriers_report()
+        report.aging_critical.append("M1")
+        stated = report.devices[0].aging_critical
+        stated.CopyFrom(report.devices[0].drain)
+        stated.item = "M1: aging-critical"
+        line = table.hot_carriers_line(
+            report,
+            _BLOCK,
+            table.Listed(
+                known=[
+                    "hot_carriers|M1: V_DS|1.54|the least",
+                    "hot_carriers|M1: aging-critical|1.54|stated, and the least",
+                ]
+            ),
+        )
+        self.assertEqual(line.status, table.NOT_OK)
+        self.assertIn("Stated aging-critical: `M1`", line.result)
+        self.assertIn(
+            "Accepts `M1: aging-critical` (at most 1.54): stated, and the least",
+            line.result,
+        )
+        self.assertNotIn("No device stated", line.result)
+
+    def _stated(self, stated: list[str], held: bool) -> table.Line:
+        """The line of a block of two MOSFETs, M1 and M2, that states
+        `stated`, M1 at its class's least length where `held`, its findings
+        within the figure, and M2 longer."""
+        report = _hot_carriers_report()
+        report.mosfets = 2
+        report.aging_critical.extend(stated)
+        device = report.devices[0]
+        device.drain.over, device.drain.ratio = False, 0.9
+        if held and "M1" in stated:
+            device.aging_critical.CopyFrom(device.drain)
+            device.aging_critical.item = "M1: aging-critical"
+        if held:
+            report.longer = 1
+        else:
+            report.longer = 2
+            del report.devices[:]
+        return table.hot_carriers_line(report, _BLOCK, table.Listed())
+
+    def test_a_stated_longer_device_says_that_it_isnt_held(self) -> None:
+        """M1 at the least length and M2 longer, both stated: the worst
+        finding is M1's, and the line names M2 apart as one that the check
+        doesn't hold, which no finding of it would show."""
+        line = self._stated(["M1", "M2"], held=True)
+        self.assertEqual(line.status, table.OK)
+        self.assertIn("Worst 0.90 of its figure", line.result)
+        self.assertIn(
+            "Stated aging-critical: `M1` and `M2`; `M2` is longer than its "
+            "class's least, which the check doesn't hold",
+            line.result,
+        )
+
+    def test_stated_devices_all_longer_are_named_together(self) -> None:
+        line = self._stated(["M1", "M2"], held=False)
+        self.assertIn("No MOSFET at its class's least length: 2 longer", line.result)
+        self.assertIn(
+            "Stated aging-critical: `M1` and `M2`; `M1` and `M2` are longer than "
+            "their classes' least, which the check doesn't hold",
+            line.result,
+        )
+
+    def test_stated_devices_none_longer_say_nothing_more(self) -> None:
+        line = self._stated(["M1"], held=True)
+        self.assertIn("Stated aging-critical: `M1`", line.result)
+        self.assertNotIn("longer than", line.result)
+
     def test_a_decline_is_shown_with_its_reason(self) -> None:
         line = self._line(
             table.Listed(

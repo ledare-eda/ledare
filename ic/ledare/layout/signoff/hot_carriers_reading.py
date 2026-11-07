@@ -9,7 +9,8 @@ and a finding over its figure that the target's `known_violations`
 doesn't list for the check, or more over it than the entry accepts, and
 an entry that no longer falls short or names no finding that the check
 measures (`known_problems`), each item a device and a finding, "M3:
-V_DS", "X1:M3: bidirectional"; and the report for people (`summary`).
+V_DS", "X1:M3: bidirectional", "M3: aging-critical"; and the report for
+people (`summary`).
 Apart from the action's program, hot_carriers_main.py, so that an edit of
 how the test judges reruns no action (decisions/verification.md, "No
 action's program contains a test's judging code")."""
@@ -46,6 +47,7 @@ CURRENT_FIELD = "current"
 # The findings, as an item names each after its device.
 DRAIN = "V_DS"
 BIDIRECTIONAL = "bidirectional"
+AGING_CRITICAL = "aging-critical"
 
 _Report = hot_carriers_report_pb2.HotCarriersReport
 _Device = hot_carriers_report_pb2.HotCarrierDevice
@@ -53,13 +55,20 @@ _Finding = hot_carriers_report_pb2.HotCarrierFinding
 _Point = hot_carriers_report_pb2.HotCarrierPoint
 
 
+def of(device: _Device) -> Iterator[_Finding]:
+    """Each finding of `device`: its a, then, of an NMOS, its e, and, of a
+    device that the block states aging-critical, its b."""
+    yield device.drain
+    for name in ("bidirectional", "aging_critical"):
+        if device.HasField(name):
+            yield getattr(device, name)
+
+
 def findings(report: _Report) -> Iterator[_Finding]:
-    """Each finding of `report`, a device's a then its e, in the devices'
-    order."""
+    """Each finding of `report`, a device's in `of`'s order, in the
+    devices' order."""
     for device in report.devices:
-        yield device.drain
-        if device.HasField("bidirectional"):
-            yield device.bidirectional
+        yield from of(device)
 
 
 def _where(finding: _Finding) -> str:
@@ -120,7 +129,7 @@ def _rated(report: _Report, fraction: float, per_square: float) -> None:
     """Holds each finding of `report` to `fraction` of its class's most
     |V_DS| and its device to `per_square` nA a square, the figures that the
     target takes in the estimates' places, from each way's frontier, as the
-    action held them (hot_carriers.py's `drain_finding` and
+    action held them (hot_carriers.py's `drain_finding`, a's and b's, and
     `bidirectional_finding`). The report keeps the estimates' figures
     (`fraction`, `na_per_square`), beside which its `own_figures` say whose
     the figures that hold the findings are."""
@@ -131,12 +140,15 @@ def _rated(report: _Report, fraction: float, per_square: float) -> None:
             _worst(device.reverse, device.floor_ua),
         ]
         conducting = [point for point in ways if point is not None]
-        for finding in (device.drain, device.bidirectional):
-            if not finding.item or finding.unchecked:
+        for finding in of(device):
+            if finding.unchecked:
                 continue
             most_v = finding.limit / report.fraction
             point: _Point | None = None
-            if finding.item.endswith(f": {DRAIN}") and conducting:
+            if (
+                finding.item.endswith((f": {DRAIN}", f": {AGING_CRITICAL}"))
+                and conducting
+            ):
                 point = max(conducting, key=lambda found: found.beyond_v)
             elif len(conducting) == 2:
                 point = min(conducting, key=lambda found: found.beyond_v)
@@ -203,7 +215,7 @@ def known_problems(report: _Report, known: Mapping[str, listing.Entry]) -> list[
     nothing judges, or that the report doesn't have. Marks each listed
     finding in `report` with its entry."""
     problems: list[str] = []
-    devices = {f.item: d for d in report.devices for f in (d.drain, d.bidirectional)}
+    devices = {f.item: d for d in report.devices for f in of(d)}
     found = {finding.item: finding for finding in findings(report)}
     for listed, entry in sorted(known.items()):
         finding = found.get(listed)
@@ -212,7 +224,7 @@ def known_problems(report: _Report, known: Mapping[str, listing.Entry]) -> list[
                 f"known_violations lists {listed}, which the {NAME} check doesn't "
                 f"measure in {report.cell} on {report.pdk}: it measures the "
                 "MOSFETs at their classes' least lengths, an NMOS's "
-                "bidirectional too"
+                "bidirectional too, and a stated one's aging-critical"
             )
             continue
         finding.known = entry.why
@@ -234,7 +246,7 @@ def known_problems(report: _Report, known: Mapping[str, listing.Entry]) -> list[
                 f"{describe(devices[listed], finding)}"
             )
     for device in report.devices:
-        for finding in (device.drain, device.bidirectional):
+        for finding in of(device):
             if finding.over and finding.item not in known:
                 problems.append(
                     f"{finding.item} is over its figure, which known_violations "
@@ -373,15 +385,16 @@ def summary(report: _Report) -> str:
         + (f", at {report.conditions}" if report.conditions else "")
     )
     lines.append(
+        "  Stated aging-critical: " + ", ".join(report.aging_critical)
+        if report.aging_critical
+        else "  No device stated aging-critical"
+    )
+    lines.append(
         f"  {len(report.devices)} of {report.mosfets} MOSFETs at their classes' "
         f"least lengths, {report.longer} longer" + (":" if report.devices else "")
     )
     for device in report.devices:
-        lines += [
-            f"    {describe(device, finding)}"
-            for finding in (device.drain, device.bidirectional)
-            if finding.item
-        ]
+        lines += [f"    {describe(device, finding)}" for finding in of(device)]
     over = [f for f in findings(report) if f.over]
     lines.append(f"  {len(over)} finding{'' if len(over) == 1 else 's'} over a figure")
     for finding in over:

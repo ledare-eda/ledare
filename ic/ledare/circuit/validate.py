@@ -511,6 +511,17 @@ def _check_netlist(
                 for p in module.ports
             ):
                 problems.append(f"{name}: {kind} net {net!r} is a supply or ground")
+        elif kind == "aging_critical":
+            device = intent.aging_critical.device
+            referenced = [device]
+            placed = next((d for d in netlist.devices if d.name == device), None)
+            if device in members and (
+                placed is None or placed.WhichOneof("kind") != "mosfet"
+            ):
+                problems.append(
+                    f"{name}: aging_critical names {device!r}, which is no MOSFET "
+                    "of the module"
+                )
         elif kind == "dummy_switch":
             switch = intent.dummy_switch
             referenced = [switch.dummy, switch.switch]

@@ -297,15 +297,19 @@ mos_capacitor_area {
   }
 }
 # 14.1.4.1 a: "Use minimum-channel FETs only when necessary. Hot carrier
-# effect is more pronounced for FETs with shorter channel lengths", and e:
-# "Longer than minimum channel length should be used in circuits where
-# NMOSFETs are used in bi-directional mode". It gives no V_DS at which a
-# FET is stressed, nor a current at which it conducts, which Ledare
-# estimates (gf180mcuD_estimates.txtpb, `estimated_hot_carriers` and
+# effect is more pronounced for FETs with shorter channel lengths"; b:
+# longer channels "For applications where stability of linear region drive
+# current or Tran conductance of an NMOSFET is critical and the very same
+# NMOSFET is subjected to high drain-to-source voltage", of the devices
+# that a block states aging-critical; and e: "Longer than minimum channel
+# length should be used in circuits where NMOSFETs are used in
+# bi-directional mode". It gives no V_DS at which a FET is stressed, nor a
+# current at which it conducts, which Ledare estimates
+# (gf180mcuD_estimates.txtpb, `estimated_hot_carriers` and
 # `estimated_hot_carriers_current`; ic/ledare/layout/signoff/
 # hot_carriers.py).
 hot_carriers {
-  source: "GF180MCU design manual, 14.1.4.1 a and e"
+  source: "GF180MCU design manual, 14.1.4.1 a, b and e"
   guideline: true
   limits {
     drain {
@@ -316,8 +320,8 @@ hot_carriers {
     }
     current {
       unchecked {
-        reason: "GF180MCU's design manual, 14.1.4.1 a and e, gives no current at "
-                "which a FET conducts"
+        reason: "GF180MCU's design manual, 14.1.4.1 a, b and e, gives no current "
+                "at which a FET conducts"
       }
     }
   }

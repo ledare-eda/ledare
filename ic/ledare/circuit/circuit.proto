@@ -332,6 +332,7 @@ message Intent {
     DummySwitch dummy_switch = 7;
     SpeedCritical speed_critical = 8;
     ForwardBiased forward_biased = 9;
+    AgingCritical aging_critical = 10;
   }
 }
 
@@ -387,6 +388,16 @@ message ForwardBiased {
   // "d" or "s".
   string terminal = 2;
   string why = 3;
+}
+
+// A MOSFET of the module whose linear-region drive current or
+// transconductance the block's use needs stable, which the hot carrier
+// check holds at its class's least length to its figures, as GF180MCU's
+// 14.1.4.1 b asks a longer channel of one at a high V_DS (see "A block
+// states its aging-critical devices, ..." in
+// ic/ledare/docs/decisions/schematics.md).
+message AgingCritical {
+  string device = 1;
 }
 
 // Devices or instances with explicit geometric and electrical intents:

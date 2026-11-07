@@ -38,6 +38,7 @@ from ic.ledare import listing
 from ic.ledare.layout.signoff import (
     diode_bias_report_pb2,
     high_voltage_wells_report_pb2,
+    hot_carriers_reading,
     hot_carriers_report_pb2,
     poly_currents_report_pb2,
     resistor_currents_report_pb2,
@@ -102,14 +103,13 @@ def hot_carriers(
     report: hot_carriers_report_pb2.HotCarriersReport, figures: Figures
 ) -> list[str]:
     """Each finding over its figure in `report`, "M3: V_DS", "M3:
-    bidirectional", as the hot carrier test holds them, against Ledare's
-    estimates where they give the figures. No figure of `figures` holds a
-    current."""
+    bidirectional", "M3: aging-critical", as the hot carrier test holds
+    them, against Ledare's estimates where they give the figures. No figure
+    of `figures` holds a current."""
     del figures
     return [
         finding.item
-        for device in report.devices
-        for finding in (device.drain, device.bidirectional)
+        for finding in hot_carriers_reading.findings(report)
         if finding.over
     ]
 

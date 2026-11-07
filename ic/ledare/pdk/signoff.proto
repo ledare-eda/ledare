@@ -108,7 +108,8 @@ message Signoff {
   // V_DS, and an NMOS at it that does so each way, whose hot carriers age
   // it (GF180MCU's 14.1.4.1 a: "Use minimum-channel FETs only when
   // necessary", and e: "Longer than minimum channel length should be used
-  // in circuits where NMOSFETs are used in bi-directional mode").
+  // in circuits where NMOSFETs are used in bi-directional mode"), and a
+  // device that the block states aging-critical that conducts so (b).
   HotCarriers hot_carriers = 26;
   // The gates that a net which the block states speed-critical drives
   // (GF180MCU's 14.1.4.1 c: "In the event of high fanout (>10),
@@ -541,7 +542,7 @@ message HotCarriers {
     DeckRules deck = 2;
     Unchecked unchecked = 3;
   }
-  // As `TapDistance`'s: GF180MCU's 14.1.4.1 a and e are guidelines.
+  // As `TapDistance`'s: GF180MCU's 14.1.4.1 a, b and e are guidelines.
   bool guideline = 4;
   // Where `limits` come from; required with them.
   string source = 5;

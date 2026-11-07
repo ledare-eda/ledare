@@ -192,7 +192,11 @@ at 4.26 V across it on gf180mcuD, 2.35 of the figure, and 2.53 V on
 sky130A, 2.60 of it, from a schematic sweep of the least length. Longer,
 it isn't held: 0.30 µm on gf180mcuD and 0.18 µm on sky130A. MN turns on
 and off across its own diode's drop, and conducts at most at 0.68 V,
-0.38 of the figure, and 0.70 V, 0.72 of it.
+0.38 of the figure, and 0.70 V, 0.72 of it. MN is stated aging-critical
+(`AgingCritical`, in buck_stage.py), as it conducts the load's current
+in its linear region and its drop is the spec's limit, so the check
+holds it to GF180MCU's 14.1.4.1 b too, by a's measure, which these
+figures are: within it on both PDKs.
 
 On gf180mcuD 0.35 µm isn't held either, and leaves MP's drop 6.3 mV
 higher after layout, 51.0 mV, its energy 3.8 pJ higher, 134 pJ a period,

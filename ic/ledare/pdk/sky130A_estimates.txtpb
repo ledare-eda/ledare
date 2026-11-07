@@ -371,7 +371,7 @@ estimates {
 }
 
 # A least-length MOSFET's hot carriers, which SkyWater states no guideline
-# of: GF180MCU's 14.1.4.1 a and e, at the fraction of Ledare's estimate
+# of: GF180MCU's 14.1.4.1 a, b and e, at the fraction of Ledare's estimate
 # there, of SKY130's most V_DS, as the tap contacts, the well bias and narrow
 # poly take GF180MCU's LU.7, LU.9 and LU.10 and 5.3 item 4 (above). Its
 # current is `estimated_hot_carriers_current`, below, as on gf180mcuD
@@ -383,12 +383,15 @@ estimates {
            "FET's hot carriers"
   basis: OTHER_PDK_RULE
   firmness: ROUGH
-  source: "GF180MCU's 14.1.4.1 a and e"
+  source: "GF180MCU's 14.1.4.1 a, b and e"
   citations: "GF180MCU design manual, 14.1.4.1 a (drm_14_1.rst): \"Use "
-             "minimum-channel FETs only when necessary\", and e: \"Longer than "
-             "minimum channel length should be used in circuits where NMOSFETs "
-             "are used in bi-directional mode\", as gf180mcuD_signoff.txtpb "
-             "quotes them"
+             "minimum-channel FETs only when necessary\"; b: longer channels "
+             "\"For applications where stability of linear region drive current "
+             "or Tran conductance of an NMOSFET is critical and the very same "
+             "NMOSFET is subjected to high drain-to-source voltage\"; and e: "
+             "\"Longer than minimum channel length should be used in circuits "
+             "where NMOSFETs are used in bi-directional mode\", as "
+             "gf180mcuD_signoff.txtpb quotes them"
   citations: "C. Hu et al., \"Hot-Electron-Induced MOSFET Degradation: Model, "
              "Monitor, and Improvement\", IEEE Transactions on Electron Devices "
              "32(2), 1985, 375-385, as gf180mcuD_estimates.txtpb's "
@@ -402,14 +405,14 @@ estimates {
           "no measurement of either process"
   signoff {
     hot_carriers {
-      source: "GF180MCU design manual, 14.1.4.1 a and e"
+      source: "GF180MCU design manual, 14.1.4.1 a, b and e"
       guideline: true
       limits {
         drain { fraction: 0.5 }
         current {
           unchecked {
-            reason: "GF180MCU's design manual, 14.1.4.1 a and e, gives no "
-                    "current at which a FET conducts"
+            reason: "GF180MCU's design manual, 14.1.4.1 a, b and e, gives "
+                    "no current at which a FET conducts"
           }
         }
       }

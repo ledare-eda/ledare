@@ -1242,14 +1242,17 @@ on SKY130, which states none, the same rule by Ledare's rough estimate.
 A block declines or overrides each estimate as it does another. A net
 whose poly falls short of either is listed by name, `vdd`, with
 `at_most`. The hot carrier test holds each MOSFET at its class's least
-length, a guideline (`hot_carriers`, GF180MCU's 14.1.4.1 a and e, at
+length, a guideline (`hot_carriers`, GF180MCU's 14.1.4.1 a, b and e, at
 Ledare's rough estimates on both PDKs): one that conducts, 100 nA a
 square of its channel or more, at a |V_DS| above half of its class's
-most, `M3: V_DS`, and an NMOS that conducts so each way, from its drain
-to its source and back, `M3: bidirectional`. A longer channel meets it.
-Where the least length is necessary, the block lists the device in
+most, `M3: V_DS`; an NMOS that conducts so each way, from its drain to
+its source and back, `M3: bidirectional`; and one that the block states
+aging-critical ([intents.md](intents.md#aging-critical-devices)) that
+conducts so, `M3: aging-critical`. A longer channel meets it. Where the
+least length is necessary, the block lists the device in
 `guideline_declines`, with `at_most` and why, or declines or overrides
-an estimate with that reason. The diode bias test holds each diode
+an estimate with that reason; an aging-critical device's entry gives a
+reason about its stability. The diode bias test holds each diode
 reverse-biased at the DC states and over the activities' periods, a rule
 (`diode_bias`, GF180MCU's ANT.16, SkyWater's AntennaDiode, which their
 antenna rules credit): its anode at most the forward bias that the
@@ -1339,8 +1342,9 @@ does, a device and a quantity, `M3: V_GS`, or a class and its supply,
 `core: supply`, `resistor_currents` and `preferred_resistor_currents`, a
 resistor, `R1`, `poly_currents` and `narrow_poly`, a net whose poly
 falls short, `vdd`, `hot_carriers`, a device and a finding, `M3: V_DS`,
-`M3: bidirectional`, `matched_cuts`, a matched device and a cut's layer
-whose metal falls short of the PDK's figure on some side, `M1: contact`,
+`M3: bidirectional`, `M3: aging-critical`, `matched_cuts`, a matched
+device and a cut's layer whose metal falls short of the PDK's figure on
+some side, `M1: contact`,
 `mos_capacitor_area`, its one item, `MOS capacitors`, the block's
 MOSFETs wired as capacitors, whose gate area together exceeds the
 figure, and `speed_critical_fanout`, a net that the block states

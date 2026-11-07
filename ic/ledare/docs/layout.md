@@ -1353,8 +1353,9 @@ carrier check, `:<block>_<pdk>_hot_carriers_report`
 each MOSFET at its class's least length, its channel's current and its
 terminals' voltages at the DC states and over the activities' periods,
 the last from a pool of its own, which saves each device's static drain
-current, a guideline (GF180MCU's 14.1.4.1 a and e, at Ledare's rough
-estimates). The diode bias check, `:<block>_<pdk>_diode_bias_report`
+current, a guideline (GF180MCU's 14.1.4.1 a, b and e, at Ledare's rough
+estimates), b of the devices that the block states aging-critical. The
+diode bias check, `:<block>_<pdk>_diode_bias_report`
 (`ic/ledare/layout/signoff/diode_bias.py`), reads the circuit alone:
 each diode's anode less its cathode at the DC states and over the
 activities' periods, against the forward bias that the voltage check

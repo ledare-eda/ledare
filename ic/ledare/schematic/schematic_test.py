@@ -15,6 +15,7 @@ from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic import parts
 from ic.ledare.schematic.intents import (
     Aggressor,
+    AgingCritical,
     CommonCentroid,
     EndDummies,
     EqualCouplingPerUnit,
@@ -1173,6 +1174,41 @@ class IntentsTest(unittest.TestCase):
         netlist.add_intents(ForwardBiased("X1", "d", "a pad's"))
         with self.assertRaisesRegex(CircuitError, "'X1', which isn't a MOSFET"):
             netlist.build("parent", _PAIR_PORTS)
+
+    def test_aging_critical_devices_are_circuit_content(self) -> None:
+        """A statement of a aging-critical device names the module, whatever
+        its order or repeats, survives a proto round trip, and is
+        inspectable."""
+        a = self.build(AgingCritical("M1"), AgingCritical("M2"))
+        b = self.build(AgingCritical("M2"), AgingCritical("M1"), AgingCritical("M1"))
+        self.assertEqual(a.package, b.package)
+        self.assertNotEqual(a.name, self.build().name)
+        self.assertEqual(a.aging_critical, {"M1", "M2"})
+        self.assertIn(
+            "aging: M1: aging-critical (from AgingCritical)", a.describe_intents()
+        )
+        restored = Block(circuit_pb2.Package.FromString(a.package.SerializeToString()))
+        self.assertEqual(restored.aging_critical, a.aging_critical)
+        self.assertEqual(self.build().aging_critical, set())
+
+    def test_a_aging_critical_device_is_a_mosfet_of_the_module(self) -> None:
+        """A stated device that the module doesn't have is an error, as is a
+        part that is no MOSFET."""
+        with self.assertRaisesRegex(CircuitError, "intent refers to unknown 'M9'"):
+            self.build(AgingCritical("M9"))
+        netlist = _diff_pair(self.pdk)
+        netlist.add(
+            "R1",
+            self.pdk.resistor_class("poly_high").resistor(l=units.um(5)),
+            a="o1",
+            b="vss",
+            body="vss",
+        )
+        netlist.add_intents(AgingCritical("R1"))
+        with self.assertRaisesRegex(
+            CircuitError, "aging_critical names 'R1', which is no MOSFET of the module"
+        ):
+            netlist.build("pair", _PAIR_PORTS)
 
     def test_a_speed_critical_net_is_a_signal_net_of_the_module(self) -> None:
         """A stated net that the module doesn't have is an error, as is a

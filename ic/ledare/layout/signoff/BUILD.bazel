@@ -485,6 +485,7 @@ py_library(
         ":hot_carriers_report_py_pb2",
         ":items",
         ":pool_measuring",
+        "//ic/ledare/circuit",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/layout:operating_point",
         "//ic/ledare/layout/electromigration:at",
@@ -694,6 +695,7 @@ py_library(
     deps = [
         ":diode_bias_report_py_pb2",
         ":high_voltage_wells_report_py_pb2",
+        ":hot_carriers_reading",
         ":hot_carriers_report_py_pb2",
         ":poly_currents_report_py_pb2",
         ":resistor_currents_report_py_pb2",

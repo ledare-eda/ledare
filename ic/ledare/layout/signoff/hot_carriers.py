@@ -14,7 +14,18 @@ out (`check_estimates.filled`), as GF180MCU's 14.1.4.1 gives none:
   way, from its drain to its source and back, at a |V_DS| above the same
   fraction, an item "M3: bidirectional", so that a node kicked past a rail,
   which reverses a channel's current at a few tens of mV, doesn't make it
-  one.
+  one;
+- b: "For applications where stability of linear region drive current or
+  Tran conductance of an NMOSFET is critical and the very same NMOSFET is
+  subjected to high drain-to-source voltage during circuit operation,
+  longer than minimum channel FETs must be used": a device that a module
+  states aging-critical (`AgingCritical` in
+  ic/ledare/schematic/intents.py), its block's own or a placed block's
+  (`stated`), of either polarity, held as a's, as hot carriers need a
+  current through the channel at a high field, an item "M3:
+  aging-critical", so that a block that lists a's shortfall where the
+  least length is necessary still answers for the stability that it
+  states it needs.
 
 A device conducts where the current through its channel is at or above a
 floor for each square of it, its width over its length (`squares`), the
@@ -40,16 +51,17 @@ activities, how many MOSFETs the block has, at every level, and each
 MOSFET at its least length, by its name in `known_violations`
 (`items.device`), with each finding and, for a block
 that gives its own figures, the most |V_DS| at each current that it
-conducts each way (`frontier`); each figure that is Ledare's estimate
-(`estimated`); and what the spec declares and refuses, which the test
-holds the target's opt-out to. The test's verdict is
-hot_carriers_reading.py's, a library apart, which no action's program
-contains; the action's program is hot_carriers_main.py.
+conducts each way (`frontier`); the devices that the block states
+aging-critical, at their least lengths or longer (`aging_critical`); each
+figure that is Ledare's estimate (`estimated`); and what the spec
+declares and refuses, which the test holds the target's opt-out to. The
+test's verdict is hot_carriers_reading.py's, a library apart, which no
+action's program contains; the action's program is hot_carriers_main.py.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -57,6 +69,7 @@ import numpy as np
 import numpy.typing as npt
 
 from ic.ledare.circuit import circuit_pb2
+from ic.ledare.circuit import intents as circuit_intents
 from ic.ledare.layout import operating_point
 from ic.ledare.layout.electromigration.at import At
 from ic.ledare.layout.electromigration.entering import Currents
@@ -91,6 +104,7 @@ MOSFET = "mosfet"
 # The findings, as an item names each after its device, "M3: V_DS".
 DRAIN = "V_DS"
 BIDIRECTIONAL = "bidirectional"
+AGING_CRITICAL = "aging-critical"
 
 # The figures, by their fields of `HotCarrierFigures`, as an estimate's
 # fill names them.
@@ -98,7 +112,11 @@ FRACTION = "drain"
 CURRENT = "current"
 
 # Each finding's field of `HotCarrierDevice`.
-_FIELDS = {DRAIN: "drain", BIDIRECTIONAL: "bidirectional"}
+_FIELDS = {
+    DRAIN: "drain",
+    BIDIRECTIONAL: "bidirectional",
+    AGING_CRITICAL: "aging_critical",
+}
 
 _Device = hot_carriers_report_pb2.HotCarrierDevice
 _Finding = hot_carriers_report_pb2.HotCarrierFinding
@@ -363,6 +381,27 @@ def mosfets(
     ]
 
 
+def stated(package: circuit_pb2.Package, top: str) -> frozenset[str]:
+    """Each MOSFET that a module of `package` states aging-critical, module
+    `top`'s and those of the modules that it places, at every level, where
+    each is placed, as an item names it (`items.device`), "M3", "X1:M3": a
+    child's statement stays its own, as a child's intents do
+    (decisions/schematics.md, "Coupling classifications use the typed
+    intents API ..."), and holds wherever it is placed."""
+    modules = {module.name: module for module in package.modules}
+
+    def walk(module: circuit_pb2.Module, path: tuple[str, ...]) -> Iterator[str]:
+        if module.WhichOneof("body") != "netlist":
+            # SPICE text states nothing.
+            return
+        for device in circuit_intents.aging_critical(module):
+            yield items.device(path, device)
+        for instance in module.netlist.instances:
+            yield from walk(modules[instance.module], (*path, instance.name))
+
+    return frozenset(walk(modules[top], ()))
+
+
 def _figure(limits: signoff_pb2.HotCarrierFigures, field: str) -> float | str:
     """`field`'s figure of `limits`, or why the source gives none."""
     figure = getattr(limits, field)
@@ -383,11 +422,13 @@ def device_findings(
     devices: Sequence[tuple[str, Sequence[str], circuit_pb2.Device]],
     readings: Readings,
     states: Sequence[str],
+    aging_critical: Collection[str] = (),
 ) -> tuple[list[_Device], int]:
     """Each MOSFET of `devices` at its class's least length, with its
     findings against `limits`, from `readings` at the DC states `states`
-    and over the activities' periods, in the order of `devices`; and how
-    many are longer."""
+    and over the activities' periods, in the order of `devices`, those
+    that `aging_critical` names, as an item names a device, with b's too;
+    and how many are longer."""
     fraction = _figure(limits, FRACTION)
     per_square = _figure(limits, CURRENT)
     found: list[_Device] = []
@@ -419,6 +460,9 @@ def device_findings(
         findings = [(DRAIN, drain_finding)]
         if device.kind == "nmos":
             findings.append((BIDIRECTIONAL, bidirectional_finding))
+        if item in aging_critical:
+            # b's measure is a's, of the devices that the block states.
+            findings.append((AGING_CRITICAL, drain_finding))
         for name, finding in findings:
             named = f"{item}: {name}"
             if reasons:
@@ -437,11 +481,12 @@ def device_findings(
 
 
 def held_by(device: _Device) -> list[_Finding]:
-    """The findings of `device` that the figures hold, each both: a's and,
-    of an NMOS, e's."""
+    """The findings of `device` that the figures hold, each both: a's, of
+    an NMOS, e's, and, of a stated device, b's."""
     found = [device.drain]
-    if device.HasField("bidirectional"):
-        found.append(device.bidirectional)
+    for name in ("bidirectional", "aging_critical"):
+        if device.HasField(name):
+            found.append(getattr(device, name))
     return [finding for finding in found if not finding.unchecked]
 
 
@@ -494,10 +539,14 @@ def measure_target(
         report.states.extend(state.name for state in dc_states(spec_class))
         report.activities.extend(found.name for found in activities(spec_class))
         devices = operating_point.flat_devices(spec.dut)
+        named = stated(package, package.top)
+        report.aging_critical.extend(
+            item for _, item, _ in mosfets(devices) if item in named
+        )
         conditions = conditions_of(spec, Tech(pdk), target)
         report.conditions = described(conditions)
         found, report.longer = device_findings(
-            pdk, limits, devices, read(spec, conditions), report.states
+            pdk, limits, devices, read(spec, conditions), report.states, named
         )
         report.devices.extend(found)
         for fill in filled.of(HAZARD):
