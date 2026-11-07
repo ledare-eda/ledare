@@ -1503,15 +1503,30 @@ recorded as an upstream finding (`upstream_bugs.txtpb` in ic/drc). The
 extraction reads a patched copy of the tech file ("The parasitic
 extraction reads a copy of a PDK's Magic tech file, ...", below); a
 figure that the patch doesn't reach leaves its rule not held. Of SKY130's
-24 rows, 20 hold, 1 doesn't and 3 don't apply, each measure's figures in
-the fixtures' data and the test's output.
+24 rows, 21 hold and 3 don't apply, each measure's figures in the
+fixtures' data and the test's output. A measure that no rule asks is a
+characterization (`characterization`), which no row answers: it records
+what its fixture extracts (`recorded`), which the test holds within the
+tolerance, beside a reference of Ledare's, so that a change to the
+extraction shows. A drain's contact column is one: SR.diff.1 asks only
+that diffusion have no extracted resistance, which its diffusion's
+measure holds, and says nothing of how the li over and between a
+column's contacts carries the current; Magic's network, the li cut into
+tiles and each cut's area one node, gives the column 2.4 % over a ladder
+of its contacts and the li between them, 32.81 ohms against 32.03, which
+the characterization pins.
 *Rejected:* holding the extraction to the tech file's own figures (the
 test would show that Magic reads its file, not that the extraction
 follows SkyWater's rules); a tolerance per rule (no source gives one,
 where SR.X gives 2 %); answering a held rule by the `postlayout` check (a
 block's check, which reads the extraction but tests none of its rules) or
 by a key of `CHECKS` of its own (no block lists the extraction); fixtures
-that copy a block (a test of Ledare has fixtures of Ledare's own).
+that copy a block (a test of Ledare has fixtures of Ledare's own);
+answering SR.diff.1 by the contact column (a reference of Ledare's for
+what the rule says nothing of, which would keep the rule waiting), a
+tolerance widened for it (a figure chosen to pass) or a patch to Magic's
+network to reproduce the ladder (an idealization too, no righter than
+the tile network's 2-D approximation of the current).
 
 **The parasitic extraction reads a copy of a PDK's Magic tech file, which
 no other tool reads, patched toward what the PDK itself publishes: its

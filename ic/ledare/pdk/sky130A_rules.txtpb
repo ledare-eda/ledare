@@ -11710,7 +11710,7 @@ rules {
   ledger_case {
     key: "docs/rules/rcx/resistance-rules.csv:CSV record 12 .diff.1"
     name: "requirement"
-    not_yet: "G27"
+    has_check: "extraction"
   }
 }
 rules {

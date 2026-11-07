@@ -26,6 +26,11 @@ message ExtractionRule {
   // its key: GF180MCU's electrical specification, say. One that the
   // extraction doesn't hold is an upstream finding of the DRC package's.
   bool published = 3;
+  // A fixture of what the extraction gives that no rule asks, which no
+  // row of the index answers, by a name of its own as its key: its
+  // measures pin what Magic extracts (`Measure.recorded`) beside a
+  // reference of Ledare's, so that a change to the extraction shows.
+  bool characterization = 4;
 }
 
 // A figure of the PDK's sources, `value` in the unit that its fixture
@@ -69,6 +74,11 @@ message Measure {
   // with its own: the test reads them from their sources, as it does the
   // fixture's.
   repeated Figure disagreeing = 21;
+  // A characterization's measure: what its fixture extracted when the
+  // measure was written, in its unit, which the test holds the extraction
+  // to within the tolerance, so that a change shows whichever side of its
+  // reference it falls on.
+  optional double recorded = 22;
 }
 
 // A wire's added resistance per added length, at `layer`'s least width:

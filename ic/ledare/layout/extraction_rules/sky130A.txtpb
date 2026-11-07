@@ -6,7 +6,9 @@
 # the commit that ic/drc/sources.bzl pins), each held to its figures by
 # the fixtures of extraction_rules_test.py. The rules index
 # (ic/ledare/pdk/sky130A_rules.txtpb) answers each rule here, and the rules
-# that no fixture can hold, as they ask of what Ledare doesn't draw.
+# that no fixture can hold, as they ask of what Ledare doesn't draw. A
+# characterization is no rule's: it pins what Magic extracts beside a
+# reference of Ledare's, which no row of the index answers.
 #
 # A figure is SkyWater's rcx page's (docs/rules/rcx/resistance-values.tsv
 # and the capacitance tables beside it) where it gives one, but for its
@@ -219,12 +221,16 @@ rules {
     }
     held: true
   }
-  # The whole path from the li over the drain's middle contact to its
-  # terminal, against the ladder of its contacts and the li between them,
-  # as wide as made (SR.X), with no resistance in the diffusion. With the
-  # diffusion at 1 mohm a square, 32.81 ohms against 32.03, 2.4 % over:
-  # what remains is how Magic's network divides the li over and between
-  # the contacts, which the rule says nothing of, so the rule stays unheld.
+}
+rules {
+  key: "characterization: a drain's contact column"
+  characterization: true
+  # No rule's: the whole path from the li over the drain's middle contact
+  # to its terminal, against a reference of Ledare's, the ladder of its
+  # contacts and the li between them, as wide as made (SR.X), with no
+  # resistance in the diffusion (SR.diff.1, held by its diffusion's
+  # measure above). Magic's network divides the li over and between the
+  # contacts otherwise: 32.81 ohms against 32.03, 2.4 % over.
   measures {
     contact_column {
       ohms {
@@ -246,6 +252,7 @@ rules {
         words: "li_dw = 0.017u"
       }
     }
+    recorded: 32.81
   }
 }
 rules {

@@ -14,7 +14,7 @@ fails on one that names none. Sorting the unchecked rows raised them from
 
 | PDK | Waiting entries here | Named steps: entries |
 |---|---:|---|
-| sky130A | 5 | G4 1; G27 1 |
+| sky130A | 4 | G4 1 |
 | gf180mcuD | 34 | G4 5; G9 4; G10 2; G13 13; G21 3 |
 
 Three sky130A and eleven gf180mcuD outcomes still say "Not yet" without
@@ -1343,7 +1343,7 @@ its report and sign-off line call the figure Ledare's
 | G24 | Table C3's floating_met2, AR_met2_A and AR_met2_B over a cell's nets, and m2.3c's 0.145 µm between what they select | Check | m2.3c |
 | G25 | A check of a MIM's aspect ratio, at most 20 | Check | MiM_AR |
 | G26 | DCF.8b and DCF.11b: the package checks channel active in DCF.1a's 20 µm fill reach for an intervening row with at most DCF.2a's 3 µm gaps. Technique built (!431): a tap row of the substrate's net between the marker and the channel, which a block states, and which `Layout.finish` holds every channel to, as the package's deck reads the rules, naming the tap row to state where none crosses between them (intervening_rows.py; decisions/rows.md). No gf180mcuD block draws a marker larger than 80 µm both ways, so no layout moved | Check built; technique built | DCF.8b; DCF.11b |
-| G27 | What a device's class implies, from the circuit, which drc_package.md's decision 3 makes Ledare's: Ledare's extraction tested against SkyWater's extraction rules, a fixture a rule, each held or naming the reader that Ledare lacks (a proposal of its own, as estimates.md's decision 10 decides), the part built as extraction_rules_test (!411), whose fixtures hold 20 of the 24 rows, 8 of them since the extraction's copies of the tech files and the patches to Magic's source, leave 1 to G27's extraction follow-up (`not_yet`), and find that 3 don't apply (decisions/verification.md, "Ledare's extraction is tested against a PDK's extraction rules, ..."); Ledare's LVS against the recognition rules of the devices that it draws, built as fixtures of Ledare's own that the PDK's KLayout LVS deck and Ledare's LVS each run, a class that the GDS doesn't carry held from the circuit (!417; decisions/verification.md, "The devices that Ledare draws are held to each PDK's rules of device recognition ..."), which answers by `lvs` every row that this row names but the rcx rules and rcx.rst's; and each device's W and L against its class's model bins and allowed sizes, the part built as the device sizes' check (!398), from the circuit, which holds a passive by the sizes that the PDK publishes, an area as an area, and by its generator where it publishes no figure (decisions/verification.md, "A device's sizes are held to what its class allows, ..."), which answers poly.X.1's other FET classes, res_high's allowed widths and rpm.1b, as no gf180mcuD row of G27's is of a device's W and L. SH.9 separate resistor heads and their nets belong here, and PRES.9a and HRES.12a's Poly2 body without RES_MK. G27's extraction follow-up fixes the extraction for the rcx rows that its fixtures don't hold, each fix flipping its fixture's pin. Its first part, the parasitic extraction's patched copies of the PDKs' Magic tech files (!438; decisions/verification.md, "The parasitic extraction reads a copy of a PDK's Magic tech file, ..."), leaves the diffusion's resistance to the models, with each transistor's nrs and nrd from its geometry, and takes SKY130's contacts to the models' figures and GF180MCU's contact on poly to GF's, which holds SR.diff.2, CT.licon.1 and CT.licon.3, and GF180MCU's published figures but its n+ poly's and its n+ diffusion's. Its second part (!441), patches to Magic's source that add what the tech file has no syntax for, which the copy then gives: a wire's width bias, which holds SR.X (decisions/verification.md, "A wire's resistance a square is of its width as made, ..."); a fringe rule's least distance, which holds mos.2, li beyond it keeping its fringe; and a contact beside a head as part of it, with the head's poly a type of its own, which holds res.6 to res.8. What remains: SR.diff.1, whose contact column extracts 2.4 % over its ladder, as Magic's network divides the li over and between the contacts, which the rule says nothing of. GF180MCU's n+ poly sheet, 7.4 % over, its models' n+ diffusion, 7 ohms a square against GF's 6.3, and its capacitance documents' disagreement are upstream findings. Each row's measured figures are in extraction_rules_test.py's output and its data, ic/ledare/layout/extraction_rules/sky130A.txtpb | Check | SH.9; PRES.9a; HRES.12a; SKY130's rcx rules (23 records) and rcx.rst's manual capacitance; via2.X.1; antenna.rst's LVS convention. GF180MCU's truth table (4.4) for the devices that Ledare draws (3.3 V NMOS and PMOS, the n-well tap, P+ poly and 1K HRS) and for the 2K and 3K HRS, which only their class tells from the 1K; 10.3's Resistor layer |
+| G27 | What a device's class implies, from the circuit, which drc_package.md's decision 3 makes Ledare's: Ledare's extraction tested against SkyWater's extraction rules, a fixture a rule, each held or naming the reader that Ledare lacks (a proposal of its own, as estimates.md's decision 10 decides), the part built as extraction_rules_test (!411), whose fixtures hold 21 of the 24 rows, 9 of them since the extraction's copies of the tech files and the patches to Magic's source, and find that 3 don't apply (decisions/verification.md, "Ledare's extraction is tested against a PDK's extraction rules, ..."); Ledare's LVS against the recognition rules of the devices that it draws, built as fixtures of Ledare's own that the PDK's KLayout LVS deck and Ledare's LVS each run, a class that the GDS doesn't carry held from the circuit (!417; decisions/verification.md, "The devices that Ledare draws are held to each PDK's rules of device recognition ..."), which answers by `lvs` every row that this row names but the rcx rules and rcx.rst's; and each device's W and L against its class's model bins and allowed sizes, the part built as the device sizes' check (!398), from the circuit, which holds a passive by the sizes that the PDK publishes, an area as an area, and by its generator where it publishes no figure (decisions/verification.md, "A device's sizes are held to what its class allows, ..."), which answers poly.X.1's other FET classes, res_high's allowed widths and rpm.1b, as no gf180mcuD row of G27's is of a device's W and L. SH.9 separate resistor heads and their nets belong here, and PRES.9a and HRES.12a's Poly2 body without RES_MK. G27's extraction follow-up fixes the extraction for the rcx rows that its fixtures don't hold, each fix flipping its fixture's pin. Its first part, the parasitic extraction's patched copies of the PDKs' Magic tech files (!438; decisions/verification.md, "The parasitic extraction reads a copy of a PDK's Magic tech file, ..."), leaves the diffusion's resistance to the models, with each transistor's nrs and nrd from its geometry, and takes SKY130's contacts to the models' figures and GF180MCU's contact on poly to GF's, which holds SR.diff.2, CT.licon.1 and CT.licon.3, and GF180MCU's published figures but its n+ poly's and its n+ diffusion's. Its second part (!441), patches to Magic's source that add what the tech file has no syntax for, which the copy then gives: a wire's width bias, which holds SR.X (decisions/verification.md, "A wire's resistance a square is of its width as made, ..."); a fringe rule's least distance, which holds mos.2, li beyond it keeping its fringe; and a contact beside a head as part of it, with the head's poly a type of its own, which holds res.6 to res.8. SR.diff.1, whose words ask only that diffusion have no extracted resistance, is held by its diffusion's measure; a drain's contact column, 2.4 % over a ladder of Ledare's, which the rule says nothing of, as Magic's network divides the li over and between the contacts, is a characterization that pins what Magic extracts (!444; decisions/verification.md, "Ledare's extraction is tested against a PDK's extraction rules, ..."). GF180MCU's n+ poly sheet, 7.4 % over, its models' n+ diffusion, 7 ohms a square against GF's 6.3, and its capacitance documents' disagreement are upstream findings. Each row's measured figures are in extraction_rules_test.py's output and its data, ic/ledare/layout/extraction_rules/sky130A.txtpb | Check built | SH.9; PRES.9a; HRES.12a; SKY130's rcx rules (23 records) and rcx.rst's manual capacitance; via2.X.1; antenna.rst's LVS convention. GF180MCU's truth table (4.4) for the devices that Ledare draws (3.3 V NMOS and PMOS, the n-well tap, P+ poly and 1K HRS) and for the 2K and 3K HRS, which only their class tells from the 1K; 10.3's Resistor layer |
 | G28 | Guidelines that only a spec's stated limit holds: in the sign-off table's Guidelines part, a line per block for each, OK where its spec states a limit that holds it, and Unchecked where it states none, its result saying so. Unchecked, not Not OK, as the block could state one, which is what decisions/verification.md rates Unchecked ("Unchecked where the block leaves the line unchecked, as it could change"), and as the user decided that "unchecked should not result in a 'Not OK' rating". New, as no step rates a block's spec for a guideline: G13 draws, and the Guidelines part rates the decks' findings. Built: the guidelines in the PDK's sign-off file (`spec_held_guidelines`) (!425), 5.4 item 4 in a block with a resistor, held by a limit that states `holds=RESISTOR_SIZE`, on a spread of Monte Carlo samples that its resistors' mismatch gives what its use requires, and 5.3 item 7 in a block with a port of supply or ground, held by a limit after layout on a drop of its supply or ground that states `holds=SUPPLY_WIRING`, the spec's limits found by `holds=`, never by their labels (!435) (decisions/verification.md, "A guideline of the PDK's that only a limit of the block's spec can hold ...") | Check built | 5.3 item 7; 5.4 item 4 |
 | G29 | The symmetry test's same drops and same coupling for groups of resistors and of capacitors, which it named not compared: each member's terminals' drops at the typical DC state, held to a fraction of the members' own mismatch, as a transistor group's are to its unit's. Built: each member's share of its voltage that its wiring takes, and a capacitor's other plate's coupling per unit, to a tenth of two units' spread from a Monte Carlo of them (decisions/verification.md, "The symmetry test compares a group of resistors or capacitors ...") | Check built | MP.6 and MP.12 for passives |
 
@@ -1359,19 +1359,16 @@ the readers that Ledare lacks, which are proposals of their own
 
 Order the remaining work by what it closes: D9, D10 and D11's ledger data
 and index exceptions are built; G13, with default relaxed rules and end
-pads, then G27 and the other later steps remain. D3 and D4's formerly
+pads, and the other later steps remain. D3 and D4's formerly
 `not_yet` cases are answered; their partial remainders have named owners.
 Outcomes that need models of their own follow: SA and SB, nrs and nrd,
-variation of cuts' and wires' resistance, and resistor-body coupling; and
-what G27's fixtures find that Ledare's extraction still lacks against
-SkyWater's rcx rules: a contact column's network as the rules' ladder
-has it (SR.diff.1). It is G27's extraction follow-up (its row above),
-whose parts, the parasitic extraction's patched copies of the tech
-files and the patches to Magic's source, are built; the rule waits on
-G27 (`not_yet`) until its fix lands. D8's upstream bug reports are
-deferred, by the user's decision of 2026-11-04. These outcomes have
-homes in the index, and the models' in estimates.md too; no new step ID
-is needed for them.
+variation of cuts' and wires' resistance, and resistor-body coupling.
+G27's extraction follow-up (its row above), the parasitic extraction's
+patched copies of the tech files and the patches to Magic's source, is
+built, and its fixtures hold every rcx row that applies. D8's upstream
+bug reports are deferred, by the user's decision of 2026-11-04. These
+outcomes have homes in the index, and the models' in estimates.md too;
+no new step ID is needed for them.
 
 ### The rows answered unchecked, sorted
 
@@ -1384,16 +1381,16 @@ a GDS doesn't carry, which now name a step here, and those that a check of
 Ledare's holds already, which now name it.
 
 Seven sky130A rows and 28 gf180mcuD rows are still answered
-`unchecked` in the index, with their reasons. The indices also have 1
-sky130A and 12 gf180mcuD `not_yet` answers, sky130A's the rcx rule that
-waits on G27's extraction follow-up. Two of the rows below add
+`unchecked` in the index, with their reasons. The indices also have 9
+gf180mcuD `not_yet` answers, and none of sky130A's remain, as G27's
+extraction follow-up is built. Two of the rows below add
 to the outcomes that say "Not yet" without a step, DMF.4's and
 DFM.10's, under the ledger's prose keys, as the inventory's rows of the
 same rules do.
 
 **A step here**, 28 sky130A rows and 36 gf180mcuD rows, the sky130A rows
 as the sort first read them on 481b901e, of which G27 has since answered
-27 and keeps 1 for its extraction follow-up (below):
+all 28 (below):
 
 - **G27**, new, 28 and 6: sky130A's extraction rules,
   `docs/rules/rcx/resistance-rules.csv`'s records 2, 5 to 10, 12, 13, 17
@@ -1419,9 +1416,8 @@ as the sort first read them on 481b901e, of which G27 has since answered
   PDK's KLayout LVS deck and Ledare's LVS run (`foundry_lvs_test`);
   with them gf180mcuD's PRES.9a, HRES.12a and SH.9's separate heads,
   which named G27 as the package's cases; and its fixtures of Ledare's
-  extraction sky130A's 24 rcx rows: 20 held (`has_check:
-  "extraction"`), 1 that waits on its extraction follow-up (`not_yet`),
-  and 3 that don't apply.
+  extraction sky130A's 24 rcx rows: 21 held (`has_check:
+  "extraction"`) and 3 that don't apply.
 - **Steps that the inventory had**, 30 gf180mcuD rows, most of them rules
   that the inventory answers in four parts already, under another of the
   ledger's keys (drm_16's, or a prose line's), whose rows now say the
