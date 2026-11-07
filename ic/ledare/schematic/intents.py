@@ -66,6 +66,29 @@ class SpeedCritical(Intent):
 
 
 @dataclass(frozen=True)
+class ResistanceCritical(Intent):
+    """A net whose cuts' resistance the block's use needs to vary little,
+    as a sense resistor's, a reference's or a degeneration's, which the
+    block's README, spec or requirements say: every transistor whose
+    source or drain, and every PDK resistor one of whose ends, is on it,
+    has its cuts drawn and held as a matched device's, by the PDK's figure
+    for them (GF180MCU's CO.6iii, "Minimum Metal1 overlap of contact on
+    all sides for minimum contact resistance variation", and Vn.3iii and
+    Vn.4iii of the first Via1s; SKY130's TCONOVLP). Not a supply or ground,
+    whose every device would be; a placed block's devices are its own
+    statement's."""
+
+    net: str
+
+    def expand(self) -> tuple[circuit_pb2.Intent, ...]:
+        return (
+            circuit_pb2.Intent(
+                resistance_critical=circuit_pb2.ResistanceCritical(net=self.net)
+            ),
+        )
+
+
+@dataclass(frozen=True)
 class ForwardBiased(Intent):
     """A MOSFET's junction with its body, at its drain ("d") or its source
     ("s"), that the circuit may forward-bias, with why, as the block's
@@ -423,6 +446,21 @@ class EqualWiring(GroupIntent):
 
 
 @dataclass(frozen=True)
+class SameContactPositions(GroupIntent):
+    """Require every member's contacts to stand alike in its sources, and
+    in its drains, in the drawn layout: their number, their offsets from
+    the middle of each gate's width, the widest stretches along it without
+    one and the nearest and farthest ones' distances from the gate,
+    compared per unit. GF180MCU's DFM.10 says of
+    identical devices that one with a contact at its diffusion's corner
+    "will have higher drain resistance", so that it matches the others
+    worse; held on every PDK. It doesn't apply to a resistor's strips or
+    a capacitor's plates. Every preset asks for it."""
+
+    geometry = circuit_pb2.MatchGroup.SAME_CONTACT_POSITIONS
+
+
+@dataclass(frozen=True)
 class WiringDropMatch(GroupIntent):
     """Match wiring drops on shared nets at the Spec's operating point."""
 
@@ -437,12 +475,13 @@ class EqualCouplingPerUnit(GroupIntent):
 
 
 # The geometric declarations, each preset's the first of them: minimal's
-# four, moderate's twelve, precise's seventeen.
+# five, moderate's thirteen, precise's eighteen.
 _GEOMETRY: tuple[type[GroupIntent], ...] = (
     UnitDevices,
     GateDirection,
     Proximity,
     SameWell,
+    SameContactPositions,
     CurrentDirection,
     Interdigitation,
     EndDummies,
@@ -508,9 +547,10 @@ def minimal_match(
     electrical: Sequence[WiringDropMatch | EqualCouplingPerUnit] = (),
     without: tuple[type[GroupIntent], ...] = (),
 ) -> tuple[Intent, ...]:
-    """Unit devices, gate direction, proximity and the same well, but those
-    of `without`; no electrical checks by default."""
-    return _match(members, 4, electrical, "minimal_match", without)
+    """Unit devices, gate direction, proximity, the same well and the same
+    contact positions, but those of `without`; no electrical checks by
+    default."""
+    return _match(members, 5, electrical, "minimal_match", without)
 
 
 def moderate_match(
@@ -521,7 +561,7 @@ def moderate_match(
 ) -> tuple[Intent, ...]:
     """Moderate geometric matching, but the intents of `without`, and
     wiring drops, or the electrical override."""
-    return _match(members, 12, electrical, "moderate_match", without)
+    return _match(members, 13, electrical, "moderate_match", without)
 
 
 def precise_match(
@@ -535,7 +575,7 @@ def precise_match(
 ) -> tuple[Intent, ...]:
     """Precise geometry, but the intents of `without`, wiring drops and
     per-unit coupling, unless overridden."""
-    return _match(members, 17, electrical, "precise_match", without)
+    return _match(members, 18, electrical, "precise_match", without)
 
 
 @dataclass(frozen=True)
@@ -557,6 +597,14 @@ def describe(intent: circuit_pb2.Intent) -> tuple[EffectiveIntent, ...]:
     if kind == "speed_critical":
         return (
             EffectiveIntent("speed", (intent.speed_critical.net,), "speed-critical"),
+        )
+    if kind == "resistance_critical":
+        return (
+            EffectiveIntent(
+                "resistance",
+                (intent.resistance_critical.net,),
+                "resistance-critical",
+            ),
         )
     if kind == "forward_biased":
         value = intent.forward_biased

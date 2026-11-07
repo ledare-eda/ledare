@@ -22,8 +22,11 @@ its children's shapes with its own, as the matching test reads a placed
 block's groups in its parent:
 
 - a matched device is a MOSFET or a PDK resistor in a matched group of its
-  module, of any level (`intents.matched_members`): a transistor by its
-  fingers, which `fingers.fingers` recognises, and a resistor by its strips,
+  module, of any level, or one that carries a net that its module states
+  resistance-critical, its source or drain or a resistor's end on it
+  (`intents.enclosed_as_matched`), whose cuts the rows and the resistors
+  draw alike: a transistor by its fingers, which `fingers.fingers`
+  recognises, and a resistor by its strips,
   each a body of a class that the PDK's layout draws and the heads that
   touch it, on the device's two nets (`_resistor_heads`), a placed block's
   with its own module's groups; a group's capacitors and instances aren't
@@ -210,7 +213,7 @@ def _cuts(
     """`cuts`, of `cell`, whose shapes `by_layer` are (`_flat`)."""
     modules = {module.name: module for module in package.modules}
     matched = {
-        name: circuit_intents.matched_members(module)
+        name: circuit_intents.enclosed_as_matched(module)
         for name, module in modules.items()
         if module.HasField("netlist")
     }

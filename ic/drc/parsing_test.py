@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import tempfile
 import unittest
+from decimal import Decimal
 from pathlib import Path
 
 import gdstk
@@ -30,7 +31,7 @@ class ParsingTest(unittest.TestCase):
   <value>edge-pair: (0,0;0,1)/(0.1,1;0.1,0)</value>
   <value>text: detail</value>
  </values></item></items></report-database>""")
-        rules = runner.read_klayout(path, "top")
+        rules = runner.read_klayout(path, "top", Decimal("0.001"))
         self.assertEqual([r.name for r in rules], ["group", "group.it's.µ", "passing"])
         self.assertFalse(rules[-1].violations)
         (violation,) = rules[1].violations
@@ -45,26 +46,66 @@ class ParsingTest(unittest.TestCase):
         )
         self.assertFalse(violation.places[1].HasField("bounds_nm"))
         with self.assertRaises(runner.ToolError):
-            runner.read_klayout(path, "wrong")
+            runner.read_klayout(path, "wrong", Decimal("0.001"))
         path.write_text("<report-database><top-cell>top</top-cell></report-database>")
         with self.assertRaisesRegex(runner.ToolError, "checked nothing"):
-            runner.read_klayout(path, "top")
+            runner.read_klayout(path, "top", Decimal("0.001"))
         path.write_text("<unfinished")
         with self.assertRaisesRegex(runner.ToolError, "invalid KLayout report"):
-            runner.read_klayout(path, "top")
+            runner.read_klayout(path, "top", Decimal("0.001"))
 
     def test_marker_bounds_round_outward_and_keep_native_values(self) -> None:
-        for value, expected in [
-            ("box: (-0.0015,2;3.1234,4)", (-2, 2000, 3124, 4000)),
-            ("polygon: (0,0;1,0;1,1)", (0, 0, 1000, 1000)),
-            ("edge: (2,3;4,1)", (2000, 1000, 4000, 3000)),
+        """Bounds are snapped to the layout's database unit, then rounded
+        outward to the nanometre: a double's noise moves no bound, and a
+        coordinate of a finer unit off an integer nanometre, below it or
+        above it by more than any snapping to the picometre would keep,
+        stays outward."""
+        nm, fine, finer = Decimal("0.001"), Decimal("0.0001"), Decimal("0.0000001")
+        for value, dbu, expected in [
+            ("box: (-0.0015,2;3.1234,4)", fine, (-2, 2000, 3124, 4000)),
+            ("polygon: (0,0;1,0;1,1)", nm, (0, 0, 1000, 1000)),
+            ("edge: (2,3;4,1)", nm, (2000, 1000, 4000, 3000)),
+            # KLayout reads -0.82 back as -0.8200000000000001, which
+            # rounded outward was -821.
+            (
+                "polygon: (2.69,-0.82;2.69,-0.56;2.95,-0.56;2.95,-0.82)",
+                nm,
+                (2690, -820, 2950, -560),
+            ),
+            (
+                "polygon: (27.31,-1.88;27.31,-1.62;27.57,-1.62;27.57,-1.88)",
+                nm,
+                (27310, -1880, 27570, -1620),
+            ),
+            (
+                "polygon: (2.69,-0.82;2.69,-0.56;2.95,-0.56;2.95,-0.82)",
+                fine,
+                (2690, -820, 2950, -560),
+            ),
+            # Just below and just above an integer nanometre, of a unit
+            # finer than a picometre: outward, where snapping to the
+            # picometre made 819.9999 nm 820.
+            ("box: (0.8199999,1;1.8200001,2)", finer, (819, 1000, 1821, 2000)),
+            ("box: (0.8199,1;1.8201,2)", fine, (819, 1000, 1821, 2000)),
+            # The same on a 1 nm unit: on the grid, as every coordinate of
+            # such a layout is.
+            ("box: (0.82,1;1.82,2)", nm, (820, 1000, 1820, 2000)),
         ]:
-            with self.subTest(marker=value):
-                bounds = runner._marker_bounds(value)
+            with self.subTest(marker=value, dbu=dbu):
+                bounds = runner._marker_bounds(value, dbu)
                 self.assertIsNotNone(bounds)
                 assert bounds is not None
                 self.assertEqual((bounds.x0, bounds.y0, bounds.x1, bounds.y1), expected)
-        self.assertIsNone(runner._marker_bounds("[#DIODES_AREA] float: 0"))
+        self.assertIsNone(runner._marker_bounds("[#DIODES_AREA] float: 0", nm))
+
+    def test_the_database_unit_is_the_gds_files(self) -> None:
+        for precision, expected in ((1e-9, "0.001"), (5e-9, "0.005")):
+            with self.subTest(precision=precision):
+                path = self.directory / "unit.gds"
+                library = gdstk.Library(unit=1e-6, precision=precision)
+                library.new_cell("top")
+                library.write_gds(str(path))
+                self.assertEqual(runner.database_unit(path), Decimal(expected))
 
     def test_antenna_completeness_and_units(self) -> None:
         output = """Cell: child

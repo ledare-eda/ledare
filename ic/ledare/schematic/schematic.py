@@ -253,6 +253,12 @@ class Block(Part):
         schematic."""
         return circuit_intents.aging_critical((self.schematic or self).module)
 
+    @property
+    def resistance_critical(self) -> frozenset[str]:
+        """Local nets that the block states resistance-critical, from the
+        source schematic."""
+        return circuit_intents.resistance_critical((self.schematic or self).module)
+
     def describe_intents(self) -> str:
         """A readable inventory generated from the effective intents."""
         return "\n".join(

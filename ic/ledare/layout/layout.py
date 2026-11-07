@@ -1514,11 +1514,13 @@ class Layout:
         }
 
     def _matched(self) -> frozenset[str]:
-        """The schematic's matched devices, by name, whose cuts the rows and
-        the resistors enclose as the PDK asks for a matched device's: those
-        in any of its matched groups, but those that the block states keep
-        their layers' own least enclosures (`no_matched_enclosures`)."""
-        members = circuit_intents.matched_members(self.schematic.module)
+        """The schematic's devices, by name, whose cuts the rows and the
+        resistors enclose as the PDK asks for a matched device's: those in
+        any of its matched groups and those that carry a net that it states
+        resistance-critical (`intents.enclosed_as_matched`), but those that
+        the block states keep their layers' own least enclosures
+        (`no_matched_enclosures`)."""
+        members = circuit_intents.enclosed_as_matched(self.schematic.module)
         return members - self._declined_cuts()
 
     def _declined_cuts(self) -> frozenset[str]:

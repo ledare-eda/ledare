@@ -2696,6 +2696,79 @@ named for metal that a poly or a diffusion fails); every preset (MP.10's
 "precision matching components" are precise groups, as 5.4 item 3's
 are).
 
+**Every matched group asks for the same contact positions, GF180MCU's
+DFM.10, in every preset: each member's contacts stand in its sources, and
+in its drains, as every other member's do, their number equal and their
+places within 10 nm, compared as whole distributions per unit.**
+`SAME_CONTACT_POSITIONS` (`SameContactPositions`), a geometric intent of
+its own, held by intent on every PDK. GF180MCU's 5.2 DFM.10 says of
+identical devices that "T2 to T3 matching is better than that to T1, T1
+will have higher drain resistance due to contact at the active corner", a
+guideline that no deck codes. G20's contact coverage holds DMF.4's widest
+stretch without a contact on every source and drain, but no figure that a
+region of every width can meet holds a corner contact on a narrow one: at
+MP.9's least width, 0.44 um, a corner contact leaves 0.15 um, within 0.305
+um (pdks_and_tools.md, "gf180mcuD's contact coverage is Ledare's rough
+estimate ..."). DFM.10 asks for the members alike, not for a figure, so
+the rule compares them. On each side of each finger's channel that
+diffusion with a net touches (`contact_places`), a source or a drain by
+the finger's source side (`Finger.source`), or either where they are one
+net: the number of its contacts; along the gate over the channel's width,
+the offset of their span from the width's middle, the same for mirror
+images, whose resistance is the same, and the widest stretch that no
+contact reaches; and across it, the nearest contact's distance from the
+gate and the farthest one's, so that a column more or less beyond the
+nearest tells. A side without a contact counts as none, at its region's
+far end. Each member's sources are compared with every other member's
+sources, and its drains with their drains, each quantity as a
+distribution: each member's values sorted, a value standing for its share,
+compared on every interval between the breakpoints of any member's
+(`_distributions_apart`), so that a ratioed group compares per unit. The
+numbers of contacts must be equal; the value is the largest difference of
+their places, of any quantity, and the rule passes at 10 nm or less
+(`CONTACTS_NM`), two steps of both PDKs' 5 nm grid, the common centroid's
+tolerance, as the rows draw every member's contacts alike. A corner
+contact at MP.9's least width, CO.4's 0.07 um from the region's end,
+stands 40 nm from a centred one's place on gf180mcuD, and about 85 nm on
+sky130A's least diffusion, 0.42 um, with its 0.17 um licon. Measured on
+main before it was held, every side taken together: all 124 matched
+transistor groups of both PDKs' layouts, 67 on gf180mcuD and 57 on
+sky130A, differed by 0 nm on each quantity; moving one member's own
+contacts 40 nm along their gate, in a copy of the StrongARM's cell, showed
+40 nm on M7/M8 and on M1/M2. Held as it is, every block's matching test
+passes. No other rule holds a matched transistor group's contacts' number:
+G17's is a tap row's, and the matched cuts hold each cut's metal. Minimal
+asks for it, and with it every preset, as MP.13's same well, since every
+layout meets it and DFM.10 asks it of any identical devices; the matching
+test holds it as "same contact positions", last, as the intent's number
+orders a group's rules. A strip and a plate have no source or drain beside
+a gate, so the rule doesn't apply to them, saying why ("A group of
+resistors or of capacitors is measured by the same rules, ..."). It reads
+the cut layers whose `below` names the sources' and drains' diffusion, the
+descriptor's, which the report loads where a group asks for the rule.
+gf180mcuD's sign-off file names it among its matching guideline rules, by
+DFM.10's prose key in the DRC package's ledger. As intents are part of a
+module's content, the intent renames every module with a matched group,
+whose simulations rerun. *Rejected:* every side of a member taken together
+(M1's source centred and drain 40 nm off, M2's the other way round, read
+alike, though their drains differ, DFM.10's case); the members' sides
+sampled at the most sides' quantiles (MA's two drains 0 and 40 nm off
+centre and MB's three 0, 40 and 40 nm read alike, though a share of MB's
+that MA lacks is off centre); places alone (two columns of contacts
+against three, the nearest in place, read alike, though their number and
+resistance differ); the members' means (one corner contact among a
+member's four sides moved its mean by a quarter of its offset: a 40 nm
+shift of the StrongARM's M7's own contacts, most of its sides shared,
+moved its mean by 10 nm, the tolerance); each member's worst side alone
+(the same shift showed nothing, as M7's and M8's worst sides stand as far
+off centre where they share diffusion with wider devices); a figure of
+Ledare's for a contact's distance from the region's middle (DFM.10
+compares devices, and a figure that every region meets would pass a corner
+contact, as G20's does); a relative tolerance, as the diffusion lengths' 2
+% (2 % of an 8 um finger is 160 nm, where a corner contact differs by 40
+nm); moderate and up alone (it would leave minimal groups unheld, where
+DFM.10 asks it of any identical devices).
+
 **A group of resistors or of capacitors is measured by the same rules,
 from its units, a resistor's strips and a capacitor's top plates, which
 the check recognises in the drawn cell by the PDK's layouts of them; a
@@ -5805,6 +5878,14 @@ compared with no deck's there, as the sign-off file names no guideline of
 the package's deck for a figure that none codes
 (`PackageGuidelines.matched_cuts`), where gf180mcuD's name the deck's IDs.
 
+A device that carries a net that its block states resistance-critical,
+its source or drain or a resistor's end on it, is held as a matched device
+is, its contacts and first vias, by the same figures, its items named as
+a matched device's (`intents.enclosed_as_matched`; schematics.md, "A
+block states its resistance-critical nets, ..."), and the rows and the
+resistors draw it so. A statement that declines the guideline names
+matched groups' devices alone.
+
 A block declines the guideline where its spec or its picture stands in the
 way, with a statement and its reason, `no_matched_enclosures(devices,
 why=...)`, of named matched groups whole or of every matched device of its
@@ -5872,11 +5953,53 @@ none); the landings of the accesses from a matched strap or head alone,
 the routing's "m1" and the rails left out (60 vias on tap rails that the
 routing joins to matched devices' sources were short, and the check would
 need a carve-out for them that the PDK doesn't make); the vias above the
-first, Via2 to Via4 (the routing's, whatever their device: the user asked
-for the first); on sky130A, its licons' li and its vias' metal at
+first, Via2 to Via4 (below, "A matched device's vias above its first
+via1s keep ..."); on sky130A, its licons' li and its vias' metal at
 TCONOVLP's figure (SkyWater asks it of an mcon alone); a figure that no
 deck codes left without a word in the sign-off file (a missing entry would
 pass unseen).
+
+**A matched device's vias above its first via1s keep their layers' own
+enclosures: GF180MCU's Vn.3iii and Vn.4iii are held at Via1 alone, Via2 to
+Via4 declined for their cost, measured.** proposals/pdk_rules.md's
+decision 4 named the reading, Via2 to Via4 on a matched device's nets,
+which carry its current as its first via1s do, and had G9 measure it
+before choosing: the descriptor's 0.12 um at Via2 to Via4 by both their
+metals, and the lowering drawing every via2 to via4 on a matched device's
+net by it, as it draws a first via, on every gf180mcuD layout (SKY130 asks
+nothing more of a via than x.18's second cut). Of main's layouts, 15 had
+937 such cuts, none within the figure. 7 of 30 no longer drew: the
+StrongARM, its four tracks and the DAC comparator, whose `inp` and `inn`
+pins, which the parameters state 0.56 um either side of the axis, no
+longer kept the m3 between them; the preamplifier, a picture's order on
+m3; the folded cascode, whose column of m2 vias no longer fit within the
+15 um latch-up distance; the mirror bank, whose `vss` shield around
+`ibias` stood far enough apart for another wire; and the Miller OTA, whose
+`width("out", 900)` found a piece of `out`'s m2 0.24 um wide beside its
+via2s at the figure: five needing a picture or parameter edit, two a fix
+of the lowering. Of the 23 that drew, the double tail grew 15.6 %, the
+current DAC 9.0 %, the authored double tail 6.9 % and the low-offset OTA
+5.6 %; the low-offset OTA's input pair then had 1.69 % of its gate area
+under unrelated m3, past the matching test's 1 %, and the current DAC's
+`vss` lost the second cut of 8 via1 connections. The cuts that it would
+hold stand above the first via1s, where a matched device's current has
+spread over the routing's many cuts in parallel, so that one cut's
+variation moves its path's resistance little, where a strap's contacts and
+first vias carry it through few. So the descriptor gives Via2 to Via4 no
+figure, the check holds the first vias alone, and the rules index answers
+Vn.3iii's and Vn.4iii's Via2 to Via4 on matched nets "No, by decision",
+naming this entry. Two known limitations of the lowering arise only with
+such a figure, and are left as they are, their causes not traced: the
+Miller OTA's piece of m2 narrower than its net's stated width beside via2s
+at the figure, and the current DAC's via1s that lost their second cut
+where the via2s above them took it. A change that gives a via above the
+first a figure fixes both first. *Rejected:* the reading, at the cost
+measured above; a statement by which a block asks for the figure on a
+net's upper vias (the resistance-critical nets' devices are drawn as a
+matched device's, to their first vias, schematics.md, "A block states its
+resistance-critical nets, ...", and no block's spec names a path whose
+upper vias' variation matters); every cut at the figure, as
+proposals/done/signoff.md's step 8b's probe drew it (its decision 15).
 
 ## The butted taps
 

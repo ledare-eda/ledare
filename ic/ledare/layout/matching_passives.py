@@ -108,6 +108,10 @@ INAPPLICABLE: dict[Kind, dict[str, str]] = {
             "the well's proximity, which the rule weighs as BSIM4 does, moves "
             "a channel's threshold, not a strip's resistance"
         ),
+        "same contact positions": (
+            "a strip has no source or drain beside a gate, where the rule "
+            "compares where the contacts stand"
+        ),
     },
     "capacitor": {
         "gate direction": (
@@ -117,6 +121,10 @@ INAPPLICABLE: dict[Kind, dict[str, str]] = {
             "a capacitor's current crosses its dielectric, the same way in every plate"
         ),
         "same well": "a MIM's plates are metal, with no well of their own",
+        "same contact positions": (
+            "a plate has no source or drain beside a gate, where the rule "
+            "compares where the contacts stand"
+        ),
         "same diffusion lengths": (
             "a plate has no diffusion beside a gate, whose stress the rule "
             "weighs as BSIM4's SA and SB do"

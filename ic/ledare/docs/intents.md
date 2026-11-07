@@ -49,7 +49,7 @@ models do not cover every effect of these techniques.
 
 | Preset | Typical use | Geometric requirements added | Default electrical requirements |
 |---|---|---|---|
-| `minimal_match` | Devices whose mismatch is a small part of the block's error: bias and tail mirrors, cascodes, switches | Unit devices drawn alike, gates in one direction, next to each other, in one connected n-well or none (GF180MCU's MP.13) | None |
+| `minimal_match` | Devices whose mismatch is a small part of the block's error: bias and tail mirrors, cascodes, switches | Unit devices drawn alike, gates in one direction, next to each other, in one connected n-well or none (GF180MCU's MP.13), with their contacts placed alike in their sources and drains (GF180MCU's DFM.10) | None |
 | `moderate_match` | Input pairs of amplifiers whose spec limits the offset, mirrors that set ratios, loads, latches, switches whose mismatch is a fair part of an offset | Also: interdigitation or common centroid, the same current direction, end dummies, equal diffusion lengths and metal coverage, no MIM capacitor over the gates (GF180MCU's G.MIM), fingers' L and W a multiple of their class's least where the PDK states one (GF180MCU's MP.9, twice), the same wiring to the nets that the members share (GF180MCU's MP.6) | Matched wiring drops |
 | `precise_match` | Comparator and low-offset input pairs, references, DAC sources and capacitors | Also: common centroid with equal second moments (a quad, or ABBA BAAB in one row; one-row ABBA meets moderate), compact placement, equal well edges, no unrelated conductors over or under the gates, strips and plates (GF180MCU's MP.10) | Matched wiring drops and per-unit coupling |
 
@@ -100,16 +100,25 @@ intents=[
 ```
 
 The geometric declarations are `UnitDevices`, `GateDirection`,
-`Proximity`, `SameWell`, `CurrentDirection`, `Interdigitation`,
-`EndDummies`, `EqualDiffusionLengths`, `EqualMetalCoverage`,
-`NoMimAbove`, `NonMinimumSize`, `EqualWiring`, `CommonCentroid`,
-`EqualSecondMoments`, `CompactPlacement`, `EqualWellEdges`, and
-`NoUnrelatedConductors`. `SameWell` asks that every member's fingers and
-resistor strips lie in one connected n-well, its shapes overlapping or
-touching, or every one in none, none across a well's edge, as GF180MCU's
-MP.13 asks of matched pairs, on every PDK: members in two wells apart
+`Proximity`, `SameWell`, `SameContactPositions`, `CurrentDirection`,
+`Interdigitation`, `EndDummies`, `EqualDiffusionLengths`,
+`EqualMetalCoverage`, `NoMimAbove`, `NonMinimumSize`, `EqualWiring`,
+`CommonCentroid`, `EqualSecondMoments`, `CompactPlacement`,
+`EqualWellEdges`, and `NoUnrelatedConductors`. `SameWell` asks that
+every member's fingers and resistor strips lie in one connected n-well,
+its shapes overlapping or touching, or every one in none, none across a
+well's edge, as GF180MCU's MP.13 asks of matched pairs, on every PDK: members in two wells apart
 fall short; every preset includes it, and it doesn't apply to a
-capacitor's plates. `NoMimAbove` asks that no MIM capacitor's top plate
+capacitor's plates. `SameContactPositions` asks that every member's
+contacts stand alike in its sources, and in its drains: their number,
+equal, and within 10 nm the offset of each side's contacts from the
+middle of the gate's width, the widest stretch along it without one and
+the nearest and farthest ones' distances from the gate, each member's
+sources and drains compared with the others' as whole distributions,
+per unit, as GF180MCU's DFM.10 warns that a contact at one member's
+diffusion's corner raises its drain resistance; every preset includes
+it, and it doesn't apply to a resistor's strips or a capacitor's plates.
+`NoMimAbove` asks that no MIM capacitor's top plate
 stand over any member's gate, as GF180MCU's G.MIM and G.MIMTM ask of
 matched circuitry; `NonMinimumSize` that every member's fingers be at
 least a multiple of their class's least L and W, which the PDK's
@@ -281,6 +290,40 @@ block that places it rerun. `describe_intents` lists it, and
 
 ```text
 speed: clk: speed-critical (from SpeedCritical)
+```
+
+## Resistance-critical nets
+
+`ResistanceCritical("isense")` states that the block's use needs the
+resistance of a net's cuts to vary little, as a sense resistor's, a
+reference's or a degeneration's. Add it to `intents=` where the block's
+README, spec or requirements say so:
+
+```python
+from ic.ledare.schematic.intents import ResistanceCritical
+
+@schematic(..., intents=[ResistanceCritical("isense"), ...])
+```
+
+Every transistor with its source or drain on the net, and every PDK
+resistor with an end on it, then has its cuts drawn and held as a
+matched device's ([layout.md, Checks](layout.md#checks)): the metal
+around its contacts and first vias that the PDK asks for "for minimum
+contact resistance variation", GF180MCU's CO.6iii and its Vn.3iii and
+Vn.4iii at Via1, and SKY130's TCONOVLP, li around an mcon. A device's
+cuts at both its ends are drawn so, as its current passes through both;
+a gate carries none, so a net that only gates are on is refused, as are
+a net that the module doesn't have and a supply or a ground. A child's
+devices are its own statement's. It costs area: drawn so, a large
+power switch on sky130A grew by a quarter. A cut's variation matters
+where few cuts carry the current and the resistance that they add is a
+fair part of what the circuit measures; a poly resistor of kilohms, or a
+drop through many cuts in parallel, gains little. A statement is module
+content: it renames the module, and `describe_intents` lists it,
+`Block.resistance_critical` giving the stated nets:
+
+```text
+resistance: isense: resistance-critical (from ResistanceCritical)
 ```
 
 ## Forward-biased junctions

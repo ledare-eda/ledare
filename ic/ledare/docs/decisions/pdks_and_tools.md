@@ -925,7 +925,9 @@ deck doesn't code (drm_16): a matched device's straps are Metal1, so its
 cuts are its contacts and its first Via1s, every Via1 on the Metal1 that
 joins its contacts, as the user decided (verification.md, "The matched
 cuts hold each matched device's contacts ..."). Via2 to Via4 have no
-figure, as no cut that the check holds is one, which the source says.
+figure, as no cut that the check holds is one, which the source says,
+their cost measured (verification.md, "A matched device's vias above its
+first via1s keep ...").
 sky130A's is the mcon by li, 120 nm, from the criteria page's Table 4,
 "Physical Criteria" (assumptions/04-physical.csv, line 45), "Minimum mcon
 overlap onto LI for reproducible contact resistance" (TCONOVLP), read as
@@ -1588,9 +1590,9 @@ poly resistor a figure).
 
 **gf180mcuD's contact coverage is Ledare's rough estimate in DMF.4's form,
 the most that a centred column of contacts at CO.2a's space leaves past
-its end, 0.305 µm, of the sources and drains alone (decided by the user,
-2026-11-02: proposals/pdk_rules.md, decision 7; the figure, measured first
-against the rows, the author's call on G20, pending the user's review).**
+its end, 0.305 µm, of the sources and drains alone
+(proposals/pdk_rules.md, decision 7; the figure, measured first against
+the rows, the author's call on G20).**
 DMF.4 ranks a transistor's contacts, a corner contact the worst and a
 column across the region the best, and DFM.10 says that a corner contact
 raises a matched device's drain resistance, guidelines without a figure.
@@ -1616,9 +1618,10 @@ contact, 0.36 µm with CO.4's enclosures, and neither 0.305 µm nor CO.2a's
 which is 0.305 µm at least: a corner contact passes up to 0.595 µm at the
 one and up to 0.54 µm at the other, so a matched pair at MP.9's least
 width, 0.44 µm, one with a corner contact and one centred, passes either.
-So DFM.10 is held in part, its comparison of matched devices' contact
-positions G9's, a rule of the matching test (proposals/pdk_rules.md,
-"Later steps"). The rows' sources and drains on every gf180mcuD layout
+So DFM.10's comparison of matched devices' contact positions is the
+matching test's same contact positions (verification.md, "Every matched
+group asks for the same contact positions, ..."). The rows' sources and
+drains on every gf180mcuD layout
 meet it, at worst 0.29 µm (verification.md, the same entry). *Rejected:*
 CO.2a's 0.25 µm alone (no contacts meet it on regions of some widths, 0.72
 to 0.83 µm, and 5 µm among others: 88 of the rows' 843 sources and drains,

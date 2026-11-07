@@ -12,8 +12,10 @@ from __future__ import annotations
 import itertools
 import math
 from collections import defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
+from fractions import Fraction
+from typing import Literal
 
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import fingers as fingers_lib
@@ -57,6 +59,12 @@ WELL_EDGES = 0.01
 WELL_EDGES_OF_LARGEST = 0.02
 # Of the gate area.
 METAL = 0.01
+# Of where the members' contacts stand in their sources and drains, nm:
+# two steps of both PDKs' 5 nm grid, as the common centroid's, as the rows
+# draw every member's contacts alike. A contact at the corner of a region
+# at GF180MCU's MP.9 least width, 0.44 um, stands 40 nm from a centred
+# one's place, and on sky130A's least diffusion, 0.42 um, about 85 nm.
+CONTACTS_NM = 10
 # A placed block's group, measured in its parent and in its cell by itself,
 # differs only by rounding, the cell being moved and turned, unless the
 # parent's shapes change it: by more than this, relative to the value.
@@ -86,6 +94,13 @@ NON_MINIMUM = "non-minimum size"
 
 # GF180MCU's MP.13, the rule of `SAME_WELL`.
 SAME_WELL = "same well"
+
+# GF180MCU's DFM.10, the rule of `SAME_CONTACT_POSITIONS`.
+SAME_CONTACTS = "same contact positions"
+
+# The layer of a transistor's diffusion, its source and drain with a net,
+# its channel without (cell.proto).
+DIFFUSION = "diff"
 
 # Where a unit lies against the n-wells (`Finger.well`, `Unit.well`), with
 # the connected n-well that holds it, where one does (`Finger.region`,
@@ -163,6 +178,7 @@ class Measured:
         rules: pdk_pb2.LayoutRules | None = None,
         tech: Tech | None = None,
         poly: float | None = None,
+        contacts: Collection[str] = (),
     ) -> None:
         modules = {module.name: module for module in package.modules}
         self.fingers = fingers_lib.fingers(cell, package)
@@ -197,6 +213,10 @@ class Measured:
         # The diffusion, taps and poly of a net, which no unrelated
         # conductors holds with the metal.
         self.under: dict[str, list[Shape]] = defaultdict(list)
+        # The sources' and drains' diffusion, and the contacts on it, of the
+        # cut layers `contacts`, flat.
+        self.diffusion: list[Rect] = []
+        self.contacts: list[Rect] = []
         for path, shape in cell.flat():
             if shape.layer in METALS:
                 self.metal[shape.layer].append(
@@ -206,6 +226,10 @@ class Measured:
                 self.under[shape.layer].append(
                     Shape(shape.layer, shape.rect, self.net(path, shape.net))
                 )
+            elif shape.layer in contacts:
+                self.contacts.append(shape.rect)
+            if shape.layer == DIFFUSION and shape.net:
+                self.diffusion.append(shape.rect)
         self.wiring = Wiring(cell, package, tech, poly) if tech is not None else None
 
 
@@ -394,6 +418,216 @@ def same_well(
             described.append(f"{label}: {counted(key)}")
     detail = f"{words.unit}s {'; '.join(described)}"
     return make_rule(SAME_WELL, total - most, 0, "", False, detail)
+
+
+# Where a side's contacts stand, the quantities that the same contact
+# positions compares, each with how a detail names it: their number,
+# which must be equal, and their places, within CONTACTS_NM.
+_CONTACT_COUNT = ("contacts", "number of contacts")
+_CONTACT_PLACES = (
+    ("offset", "offset of the contacts from the middle of the gate's width"),
+    ("widest", "widest stretch along the gate without a contact"),
+    ("nearest", "distance from the gate to the nearest contact"),
+    ("farthest", "distance from the gate to the farthest contact"),
+)
+
+# A side of a channel by the terminal that its diffusion is: a finger's
+# source or drain, or either where they are one net.
+Role = Literal["source", "drain", "source or drain"]
+
+
+def _on_side(channel: Rect, r: Rect, direction: str, first: bool) -> bool:
+    """Whether `r` touches `channel` on its first side, left of a gate along
+    y or below one along x, or on its other, along the gate's width."""
+    if direction == "y":
+        if not (r.y0 < channel.y1 and channel.y0 < r.y1):
+            return False
+        return r.x1 == channel.x0 if first else r.x0 == channel.x1
+    if not (r.x0 < channel.x1 and channel.x0 < r.x1):
+        return False
+    return r.y1 == channel.y0 if first else r.y0 == channel.y1
+
+
+def contact_places(
+    f: Finger, measured: Measured
+) -> list[tuple[Role, dict[str, float]]]:
+    """Where the contacts stand in `f`'s source and drain, each side of its
+    channel that diffusion with a net touches, by its role: their number;
+    over the gate's width, how far the middle of their span along the gate
+    stands from its middle, and the widest stretch of the width that none
+    of them reaches; and across it, the nearest one's distance from the
+    gate and the farthest one's, so that a column more or less, beyond the
+    nearest, tells. A side without a contact has no contacts, an offset of
+    0, its whole width without one and its region's length across as both
+    distances, as though one stood at its far end."""
+    along_y = f.direction == "y"
+    ch = f.channel
+    low, high = (ch.y0, ch.y1) if along_y else (ch.x0, ch.x1)
+    places: list[tuple[Role, dict[str, float]]] = []
+    for first in (True, False):
+        regions = [r for r in measured.diffusion if _on_side(ch, r, f.direction, first)]
+        if not regions:
+            continue
+        side = (
+            ("left" if first else "right")
+            if along_y
+            else ("bottom" if first else "top")
+        )
+        role: Role = (
+            "source or drain"
+            if f.source is None
+            else "source"
+            if f.source == side
+            else "drain"
+        )
+        on = [c for c in measured.contacts if any(c.overlaps(r) for r in regions)]
+        if not on:
+            far = max(r.width if along_y else r.height for r in regions)
+            places.append(
+                (
+                    role,
+                    {
+                        "contacts": 0,
+                        "offset": 0,
+                        "widest": high - low,
+                        "nearest": far,
+                        "farthest": far,
+                    },
+                )
+            )
+            continue
+        spans = sorted((c.y0, c.y1) if along_y else (c.x0, c.x1) for c in on)
+        middle = (spans[0][0] + max(b for _, b in spans)) / 2
+        widest, reached = 0, low
+        for a, b in spans:
+            widest = max(widest, min(a, high) - reached)
+            reached = max(reached, min(b, high))
+        widest = max(widest, high - reached)
+        if along_y:
+            gaps = [ch.x0 - c.x1 if first else c.x0 - ch.x1 for c in on]
+        else:
+            gaps = [ch.y0 - c.y1 if first else c.y0 - ch.y1 for c in on]
+        places.append(
+            (
+                role,
+                {
+                    "contacts": len(on),
+                    "offset": abs(middle - (low + high) / 2),
+                    "widest": widest,
+                    "nearest": min(gaps),
+                    "farthest": max(gaps),
+                },
+            )
+        )
+    return places
+
+
+def _distributions_apart(
+    values: Mapping[str, Sequence[float]],
+) -> tuple[float, dict[str, float]]:
+    """How far apart the members' distributions of `values` are, per unit:
+    the largest difference between their quantile functions, each a
+    member's values sorted, a value standing for its share, compared on
+    every interval between the breakpoints of any of them, so that a share
+    of one member's that another's lacks tells, whatever their numbers;
+    with each member's value where it is largest."""
+    ordered = {name: sorted(v) for name, v in values.items()}
+    points = sorted(
+        {Fraction(i, len(v)) for v in ordered.values() for i in range(1, len(v) + 1)}
+    )
+    worst = -1.0
+    at: dict[str, float] = {}
+    lower = Fraction(0)
+    for point in points:
+        middle = (lower + point) / 2
+        here = {name: v[math.ceil(middle * len(v)) - 1] for name, v in ordered.items()}
+        apart = max(here.values()) - min(here.values())
+        if apart > worst:
+            worst, at = apart, here
+        lower = point
+    return worst, at
+
+
+def _plural(role: Role) -> str:
+    """How a detail names a role's sides."""
+    return {
+        "source": "sources",
+        "drain": "drains",
+        "source or drain": "sources or drains",
+    }[role]
+
+
+def same_contact_positions(
+    members: Sequence[Member], measured: Measured
+) -> matching_report_pb2.MatchingRule:
+    """Every member's contacts standing alike in its sources and drains,
+    as GF180MCU's DFM.10 asks of identical devices, one with a contact at
+    its diffusion's corner having "higher drain resistance": each member's
+    sides' places (`contact_places`), its sources' apart from its
+    drains', compared with every other member's sides of the role as
+    distributions, per unit (`_distributions_apart`), so that a ratioed
+    group is compared as one of one size and one side's corner contact
+    among many stands out.
+    Their numbers of contacts must be equal; its value the largest
+    difference of their places, of any quantity, which must be at most
+    CONTACTS_NM."""
+    by_role: dict[Role, dict[str, list[dict[str, float]]]] = defaultdict(
+        lambda: defaultdict(list)
+    )
+    for m in members:
+        for f in m.fingers:
+            for role, place in contact_places(f, measured):
+                by_role[role][m.name].append(place)
+    compared = {role: sides for role, sides in by_role.items() if len(sides) >= 2}
+    if not compared:
+        return make_rule(
+            SAME_CONTACTS,
+            0,
+            CONTACTS_NM / 1000,
+            "um",
+            True,
+            "fewer than two members have a source or drain beside a gate",
+        )
+    counted: tuple[float, str, str, dict[str, float]] = (0.0, "", "", {})
+    spread: tuple[float, str, str, dict[str, float]] = (-1.0, "", "", {})
+    for role in sorted(compared):
+        sides = compared[role]
+        for quantity, words in (_CONTACT_COUNT, *_CONTACT_PLACES):
+            apart, at = _distributions_apart(
+                {name: [p[quantity] for p in places] for name, places in sides.items()}
+            )
+            found = (apart, _plural(role), words, at)
+            if quantity == _CONTACT_COUNT[0]:
+                if apart > counted[0]:
+                    counted = found
+            elif apart > spread[0]:
+                spread = found
+    value = spread[0]
+    passed = counted[0] == 0 and value <= CONTACTS_NM
+
+    def difference(
+        found: tuple[float, str, str, dict[str, float]], show: Callable[[float], str]
+    ) -> str:
+        _, sides, words, at = found
+        most = min(at, key=lambda name: (-at[name], natural(name)))
+        least = min(at, key=lambda name: (at[name], natural(name)))
+        return (
+            f"{sides}' {words}: {most}'s {show(at[most])} where {least}'s is "
+            f"{show(at[least])}"
+        )
+
+    if counted[0]:
+        detail = difference(counted, lambda n: f"{n:g}")
+    elif not passed:
+        detail = f"{difference(spread, um)}, {um(value)} apart"
+    else:
+        detail = (
+            "every member's contacts stand alike in its sources and drains, "
+            f"within {um(value)}"
+        )
+    return make_rule(
+        SAME_CONTACTS, value / 1000, CONTACTS_NM / 1000, "um", passed, detail
+    )
 
 
 def distance(
@@ -977,6 +1211,8 @@ def measure(
             out[rule] = same_well(
                 [(m.name, [(f.well, f.region) for f in m.fingers]) for m in members]
             )
+        elif rule == SAME_CONTACTS:
+            out[rule] = same_contact_positions(members, measured)
         elif rule == "current direction":
             out[rule] = _current_direction(members)
         elif rule == "interdigitation":

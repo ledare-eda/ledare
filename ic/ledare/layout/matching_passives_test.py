@@ -197,10 +197,13 @@ class ResistorsTest(unittest.TestCase):
                 "non-minimum size",
                 "same well",
                 "same wiring",
+                "same contact positions",
             ],
         )
         inapplicable = {r.rule: r.inapplicable for r in group.rules if r.inapplicable}
-        self.assertEqual(list(inapplicable), ["same diffusion lengths"])
+        self.assertEqual(
+            list(inapplicable), ["same diffusion lengths", "same contact positions"]
+        )
         self.assertTrue(all(r.passed for r in group.rules))
         rules = {r.rule: r for r in group.rules}
         self.assertEqual(
@@ -643,6 +646,7 @@ class CapacitorsTest(unittest.TestCase):
                 "same well edges",
                 "no MIM above",
                 "same well",
+                "same contact positions",
             ],
         )
         rules = {r.rule: r for r in group.rules}

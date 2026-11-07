@@ -114,7 +114,14 @@ class GuidelineBasisTest(unittest.TestCase):
                 ),
                 "redundant_cuts": ("Note.1",),
                 "matched_cuts": ("CO.6iii", "Vn.3iii", "Vn.4iii"),
-                "matching": ("MP.9", "MP.13", "G.MIM", "G.MIMTM"),
+                # DFM.10 by its prose key, as it has no ID of the ledger's.
+                "matching": (
+                    "MP.9",
+                    "MP.13",
+                    "drm_05_2.rst:74:prose",
+                    "G.MIM",
+                    "G.MIMTM",
+                ),
                 # A rule: ANT.16, not 5.4 item 2, the guideline that repeats
                 # it.
                 "diode_bias": ("ANT.16",),

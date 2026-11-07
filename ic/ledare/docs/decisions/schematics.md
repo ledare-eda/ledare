@@ -397,6 +397,59 @@ state nothing).
 `EqualWiring`, MP.6's, is decided beside its rule: verification.md, "A
 matched group from moderate up asks for the same wiring, ...".
 
+**A block states its resistance-critical nets as intents,
+`ResistanceCritical(net)`, and every transistor whose source or drain,
+and every PDK resistor one of whose ends, is on one has its cuts drawn
+and held as a matched device's; no block states one.** GF180MCU's
+CO.6iii, Vn.3iii and Vn.4iii ask for 0.12 um of metal around a contact
+and a via "for minimum contact resistance variation", and SKY130's
+TCONOVLP for li around an mcon "for reproducible contact resistance",
+guidelines that Ledare holds on matched devices' cuts, where a cut's
+variation is mismatch (verification.md, "The matched cuts hold each
+matched device's contacts ..."). A net elsewhere whose cuts' variation
+matters, a sense resistor's, a reference's or a degeneration's, is the
+block's use's to say, as a speed-critical net is, so it is an intent of
+the same form (`circuit_pb2.ResistanceCritical`), module content, in
+`intents=` or `Netlist.add_intents`. The name is the field's: layout
+engineers mark the nets whose resistance a circuit's accuracy rests on
+as resistance-critical, as they mark those whose delay matters
+speed-critical, which `SpeedCritical` names. A device is the unit, as
+the rows, the resistors and the check draw and hold a matched device's
+cuts together, and as the net's current passes through a device's cuts
+at both its ends, a sense resistor's two heads, a degeneration's
+transistor's source and its resistor's head: each device that carries
+the net's current (`intents.carrying`) joins the matched groups' members
+in `intents.enclosed_as_matched`, which the rows, the resistors, the
+lowering's first vias and the matched cuts' check read, on each PDK
+where it gives a figure, gf180mcuD's contacts and first via1s and
+sky130A's mcons. A gate carries no current, so a net that only gates
+are on is refused, as are a net that the module doesn't have and a
+supply or a ground, whose every device would be drawn so; a placed
+block's devices are its own statement's. A block that declines the
+figure (`no_matched_enclosures`) declines it of matched groups alone.
+`describe_intents` lists it in a category of its own, `resistance`, and
+`Block.resistance_critical` gives the stated nets. No block states one:
+G9 measured the candidates that their specs and READMEs suggest, drawn
+so. The Miller OTA's nulling resistor RZ, about 1.8 kOhm, and the RC
+low-pass's poly resistor are each far larger than their cuts, whose
+variation their poly's own spread outweighs; drawn so, RZ cost nothing
+and the low-pass's area didn't change. The power switch's and the buck
+stage's drops, which their specs bound over corners, pass through many
+cuts in parallel, whose variation averages; drawn so, sky130A's power
+switch grew 23.4 % and its buck stage 25.9 %, each past its area
+ceiling, and gf180mcuD's 3.5 % and 0.4 %. A block states one where its
+own documents name such a net, quoting them beside it.
+
+*Rejected:* the net's cuts alone, region by region (the rows and the
+check take a device's cuts as one, and its current passes through its
+cuts at both its ends); a statement of devices (the use says which
+signal's resistance matters, a net, as for a speed-critical one); a key
+of the block's BUILD.bazel (the reasons of `SpeedCritical`'s); Via2 to
+Via4 on every matched device's net at the figure, decision 4's other
+reading in proposals/pdk_rules.md (verification.md, "A matched device's
+vias above its first via1s keep ...": its cost, measured); every cut at
+the figure (proposals/done/signoff.md's decision 15).
+
 ## Symmetry and matching
 
 **Symmetry is declared in the schematic, as pairs of mirror images.** A

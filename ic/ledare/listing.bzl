@@ -841,7 +841,7 @@ GUIDELINE_CHECKS = {
 # "non-minimum size", MP.9's, on every PDK: the names of its sign-off file's
 # `matching.guideline_rules`, which guideline_basis_test holds this to.
 GUIDELINE_MATCHING_RULES = {
-    "gf180mcuD": ["no MIM above", "same well"],
+    "gf180mcuD": ["no MIM above", "same well", "same contact positions"],
     "sky130A": [],
 }
 

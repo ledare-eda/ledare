@@ -1119,6 +1119,14 @@ It reads a device and the cut's layer, at least the figure:
     (GF180MCU design manual, 7.12 (CO.6iii) and 7.14 (Vn.3iii and Vn.4iii, of Via1, the first via above a matched device's Metal1), a guideline)
 ```
 
+A device that carries a net that the block states resistance-critical,
+its source or drain or a resistor's end on it (`ResistanceCritical`, see
+[intents.md](intents.md#resistance-critical-nets)), is held and drawn as
+a matched device is. Via2 to Via4 are held to none of these figures, as
+their cost, measured, outweighed what they hold
+(decisions/verification.md, "A matched device's vias above its first
+via1s keep ...").
+
 The rows and the resistors draw the figure around a matched device's
 contacts, and the lowering around every via whose `m1` the routing joins
 to a matched strap, head or terminal (decisions/rows.md,
@@ -1252,7 +1260,7 @@ takes to draw, without PDK files or extraction:
 
 | Level | Rules (`RULES` in `ic/ledare/layout/matching_rules.py`) |
 |---|---|
-| minimal | unit devices (one channel width and length), gate direction, distance (members joined by fingers within 20 um of each other), same well (every finger's channel in one connected n-well, the n-well shapes that overlap or touch, or every one in none, none across a well's edge, GF180MCU's MP.13) |
+| minimal | unit devices (one channel width and length), gate direction, distance (members joined by fingers within 20 um of each other), same well (every finger's channel in one connected n-well, the n-well shapes that overlap or touch, or every one in none, none across a well's edge, GF180MCU's MP.13), same contact positions (each member's sources' and drains' contacts, apart: their number equal, and their offset from the middle of its gates' width, widest stretch without one and nearest and farthest distances from the gate within 10 nm, compared as whole distributions per unit, GF180MCU's DFM.10) |
 | moderate | also: current direction (the same fraction of each member's sources on the left), interdigitation (centroids within 0.4 of the group's extent of each other), dummies (a gate beside every finger on both sides, in its diffusion: another member's, a schematic dummy's or one that the cell reports), same diffusion lengths (within 2 %), same metal (within 1 % of the gate area, layer by layer), no MIM above (none of any member's gate area under a MIM capacitor's top plate, GF180MCU's G.MIM), non-minimum size (every finger's L and W at least the PDK's multiple of its class's least, GF180MCU's MP.9, twice, where the PDK's sign-off file states it, and on sky130A by Ledare's rough estimate, MP.9's twice), same wiring (each member's wiring to each net that the members share, its resistance per unit to the net's pins, or to its other devices on a net without one, within 10 % of the largest member's, GF180MCU's MP.6) |
 | precise | also: common centroid (within 10 nm), dispersion (equal second moments, within 5 %), compactness (nothing else in the group's array, no gap over 5 um in a row or between rows), same well edges (within 0.01 plus 2 % of the largest), no unrelated conductors (at most 1 % of each member's gate area over or under other nets' metal, poly or diffusion, GF180MCU's MP.10) |
 
