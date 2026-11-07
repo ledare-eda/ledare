@@ -44,6 +44,7 @@ from ic.ledare.layout.routing.pictures import clear, draw, expand, parse
 from ic.ledare.layout.signoff.tap_distance_testing import fixture_pdk
 from ic.ledare.parameters_pb2 import NoParameters
 from ic.ledare.pdk import pdk as pdk_lib
+from ic.ledare.pdk import pdk_pb2
 from ic.ledare.pdk import signoff as signoff_lib
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.intents import (
@@ -502,6 +503,71 @@ def _along_x(cell: Cell, x: int, below: str, gate: str, above: str) -> None:
     cell.add("diff", Rect(x, 600, x + 1000, 1100))
     cell.add("diff", Rect(x, 1100, x + 1000, 1700), above)
     cell.add("poly", Rect(x - 300, 600, x + 1300, 1100), gate)
+
+
+def _narrow_pair(pdk: Pdk, fingers: int, fingers_b: int | None = None) -> Block:
+    """MA and MB, of `fingers` and `fingers_b` (as many by default) NMOS
+    fingers 0.44 um wide, GF180MCU's MP.9 least for a matched pair, and
+    0.5 um long, their gates on g, drains on a and b, sources on s, a
+    minimal group."""
+    core = pdk.device_class("core")
+    netlist = Netlist()
+    for name, d, n in (("MA", "a", fingers), ("MB", "b", fingers_b or fingers)):
+        device = core.nmos(w=440 * n, l=500, fingers=n)
+        netlist.add(name, device, d=d, g="g", s="s", b="vss")
+    netlist.add_intents(*minimal_match(("MA", "MB")))
+    ports = [inout("a"), inout("b"), inp("g"), inout("s"), ground("vss")]
+    return netlist.build("narrow", ports)
+
+
+_SAME = "same contact positions"
+
+
+def _diffusion_cut(pdk: Pdk) -> pdk_pb2.Cut:
+    """The PDK's cut to a source's or drain's diffusion."""
+    return next(c for c in pdk.descriptor.layout.cuts if "diff" in c.below)
+
+
+def _contact_places(pdk: Pdk) -> tuple[int, int, int]:
+    """Where `_contacts` stands a contact along a 0.44 um gate, from its
+    bottom: centred; at its corner, 70 nm from the end; and how far the
+    corner one is off centre."""
+    size = _diffusion_cut(pdk).size_nm
+    corner = 70
+    return (440 - size) // 2, corner, abs(corner + size // 2 - 220)
+
+
+def _contacts(
+    block: Block,
+    pdk: Pdk,
+    fingers: Sequence[tuple[str, int, int] | tuple[str, int, int, tuple[int, ...]]],
+    across: int = 600,
+) -> dict[str, verification_pb2.MatchingRule]:
+    """The rules of `block`'s group, its `fingers` drawn left to right, each
+    (device, source's contact, drain's contact, the drain's columns): a
+    finger 0.44 um wide, its gate along y, between a source 0.6 um long on
+    the left and a drain `across` long on the right, each contact at its
+    distance from the bottom of the width, the source's centred across its
+    region and the drain's at each column's distance from the gate, or as
+    far as the source's where none are given."""
+    cut = _diffusion_cut(pdk)
+    size = cut.size_nm
+    gap = (600 - size) // 2
+    cell = Cell(block.name)
+    for k, (device, source, drain, *columns) in enumerate(fingers):
+        net = {"MA": "a", "MB": "b"}[device]
+        x = (1800 + across) * k
+        cell.add("diff", Rect(x, 0, x + 600, 440), "s")
+        cell.add("diff", Rect(x + 600, 0, x + 1100, 440))
+        cell.add("diff", Rect(x + 1100, 0, x + 1100 + across, 440), net)
+        cell.add("poly", Rect(x + 600, -300, x + 1100, 740), "g")
+        left = x + 600 - gap - size
+        cell.add(cut.name, Rect(left, source, left + size, source + size))
+        for column in columns[0] if columns else (gap,):
+            right = x + 1100 + column
+            cell.add(cut.name, Rect(right, drain, right + size, drain + size))
+    cell.freeze()
+    return _measured(block, cell, pdk.name)
 
 
 def _two(block: Block, gap: int = 1000, split: bool = False) -> Cell:
@@ -1109,7 +1175,9 @@ class ShapesTest(unittest.TestCase):
         ):
             with self.subTest(wells=wells):
                 rules = with_well(*wells)
-                self.assertEqual(list(rules)[-1], "same well")
+                self.assertEqual(
+                    list(rules)[-2:], ["same well", "same contact positions"]
+                )
                 self.assertTrue(rules["same well"].passed)
                 self.assertEqual(
                     rules["same well"].detail, "every finger in one n-well"
@@ -1158,6 +1226,149 @@ class ShapesTest(unittest.TestCase):
         group.geometry.remove(circuit_pb2.MatchGroup.SAME_WELL)
         self.assertNotIn("same well", with_well(Rect(800, -3000, 6400, 4000)))
 
+    def test_same_contact_positions(self) -> None:
+        """GF180MCU's DFM.10, asked by every preset, on both PDKs: a pair at
+        MP.9's least width, 0.44 um, each finger's source and drain with one
+        contact, meets the same contact positions where every contact is
+        centred along the gate, or every one stands as far off it; a
+        contact at one member's drain's corner, 70 nm from its end, falls
+        short, 40 nm off centre on gf180mcuD, though it meets G20's contact
+        coverage; one 10 nm off centre meets it, the tolerance. One corner
+        contact among a member's two drains falls short by its own offset,
+        where the members' means would be half of it apart. A group
+        without `SAME_CONTACT_POSITIONS` isn't held to it."""
+        for name in PDKS:
+            pdk = pdk_lib.load(name)
+            c, corner, off = _contact_places(pdk)
+            block = _narrow_pair(pdk, 1)
+            with self.subTest(pdk=name):
+                rules = _contacts(block, pdk, [("MA", c, c), ("MB", c, c)])
+                self.assertEqual(list(rules)[-1], "same contact positions")
+                rule = rules["same contact positions"]
+                self.assertTrue(rule.passed, rule.detail)
+                self.assertEqual(rule.value, 0)
+                self.assertAlmostEqual(rule.limit, 0.01)
+                # Every contact as far off centre: alike.
+                every = [("MA", corner, corner), ("MB", corner, corner)]
+                self.assertTrue(_contacts(block, pdk, every)[_SAME].passed)
+                # MA's drain's contact at its corner.
+                rule = _contacts(block, pdk, [("MA", c, corner), ("MB", c, c)])[_SAME]
+                self.assertFalse(rule.passed)
+                self.assertAlmostEqual(rule.value, off / 1000)
+                self.assertEqual(
+                    rule.detail,
+                    "drains' offset of the contacts from the middle of the gate's "
+                    f"width: MA's {off / 1000:g} um where MB's is 0 um, "
+                    f"{off / 1000:g} um apart",
+                )
+                # 10 nm off centre: within the tolerance; 15 nm: beyond it.
+                rule = _contacts(block, pdk, [("MA", c, c + 10), ("MB", c, c)])[_SAME]
+                self.assertTrue(rule.passed, rule.detail)
+                rule = _contacts(block, pdk, [("MA", c, c + 15), ("MB", c, c)])[_SAME]
+                self.assertFalse(rule.passed)
+                # One corner among MA's two drains.
+                pair = _narrow_pair(pdk, 2)
+                rule = _contacts(
+                    pair,
+                    pdk,
+                    [("MA", c, c), ("MA", c, corner), ("MB", c, c), ("MB", c, c)],
+                )[_SAME]
+                self.assertFalse(rule.passed)
+                self.assertAlmostEqual(rule.value, off / 1000)
+                group = next(
+                    c.match for c in block.module.netlist.intents if c.HasField("match")
+                )
+                group.geometry.remove(circuit_pb2.MatchGroup.SAME_CONTACT_POSITIONS)
+                self.assertNotIn(
+                    _SAME, _contacts(block, pdk, [("MA", c, corner), ("MB", c, c)])
+                )
+
+    def test_same_contact_positions_compares_sources_and_drains_apart(
+        self,
+    ) -> None:
+        """MA's source contact centred and its drain's 40 nm off centre,
+        MB's the other way round: each member's sides, taken together, are
+        0 and 40 nm off centre, alike, but their drains differ, DFM.10's
+        case, so the pair falls short; with both drains off centre alike,
+        it doesn't."""
+        for name in PDKS:
+            pdk = pdk_lib.load(name)
+            c, _, _ = _contact_places(pdk)
+            block = _narrow_pair(pdk, 1)
+            with self.subTest(pdk=name):
+                rule = _contacts(block, pdk, [("MA", c, c + 40), ("MB", c + 40, c)])[
+                    _SAME
+                ]
+                self.assertFalse(rule.passed)
+                self.assertAlmostEqual(rule.value, 0.04)
+                self.assertTrue(rule.detail.startswith("drains' offset"), rule.detail)
+                rule = _contacts(block, pdk, [("MA", c, c + 40), ("MB", c, c + 40)])[
+                    _SAME
+                ]
+                self.assertTrue(rule.passed, rule.detail)
+
+    def test_same_contact_positions_counts_the_contacts(self) -> None:
+        """Two columns of contacts across a drain against three, the nearest
+        where it was: along the gate and from it to the nearest, alike, but
+        their number and resistance differ, so the pair falls short, as it
+        does with two columns each, one member's second a column further
+        out; three columns each meet it. No other rule holds a matched
+        transistor group's contacts' number (G17's is a tap row's)."""
+        for name in PDKS:
+            pdk = pdk_lib.load(name)
+            cut = _diffusion_cut(pdk)
+            c, _, _ = _contact_places(pdk)
+            pitch = cut.size_nm + cut.space_nm
+            two, three = (150, 150 + pitch), (150, 150 + pitch, 150 + 2 * pitch)
+            further = (150, 150 + 2 * pitch)
+            block = _narrow_pair(pdk, 1)
+
+            def rule(
+                a: tuple[int, ...], b: tuple[int, ...], block: Block = block
+            ) -> verification_pb2.MatchingRule:
+                fingers = [("MA", c, c, a), ("MB", c, c, b)]
+                return _contacts(block, pdk, fingers, across=1700)[_SAME]
+
+            with self.subTest(pdk=name):
+                found = rule(two, three)
+                self.assertFalse(found.passed)
+                self.assertEqual(
+                    found.detail,
+                    "drains' number of contacts: MB's 3 where MA's is 2",
+                )
+                found = rule(two, further)
+                self.assertFalse(found.passed)
+                self.assertAlmostEqual(found.value, pitch / 1000)
+                self.assertIn("farthest contact", found.detail)
+                self.assertTrue(rule(three, three).passed)
+
+    def test_same_contact_positions_compares_whole_distributions(self) -> None:
+        """A ratioed pair, MA of two fingers and MB of three: MA's drains
+        0 and 40 nm off centre, MB's 0, 40 and 40 nm. Sampled at MB's three
+        quantiles, both read 0, 40 and 40 nm, and so did every side taken
+        together, but a third of MB's drains are off centre where half of
+        MA's are, which their whole distributions show: the pair falls
+        short. MA's two against four fingers, half of each off centre,
+        meets it."""
+        for name in PDKS:
+            pdk = pdk_lib.load(name)
+            c, _, _ = _contact_places(pdk)
+            with self.subTest(pdk=name):
+                ma = [("MA", c, c), ("MA", c, c + 40)]
+                rule = _contacts(
+                    _narrow_pair(pdk, 2, 3),
+                    pdk,
+                    [*ma, ("MB", c, c), ("MB", c, c + 40), ("MB", c, c + 40)],
+                )[_SAME]
+                self.assertFalse(rule.passed)
+                self.assertAlmostEqual(rule.value, 0.04)
+                rule = _contacts(
+                    _narrow_pair(pdk, 2, 4),
+                    pdk,
+                    [*ma, *(("MB", c, c + 40 * (k % 2)) for k in range(4))],
+                )[_SAME]
+                self.assertTrue(rule.passed, rule.detail)
+
     def test_same_well_counts_the_units_that_lie_unlike_most(self) -> None:
         """Its value is the units that don't lie where most do. Every unit
         across an edge: none lies in a well or out, so all count. As many in
@@ -1184,10 +1395,13 @@ class ShapesTest(unittest.TestCase):
         )
 
     def test_a_level_left_without_any_rule_isnt_met(self) -> None:
-        """A moderate group without minimal's four rules asks nothing of
+        """A moderate group without minimal's five rules asks nothing of
         minimal: it meets no level until moderate's eight that it keeps
-        pass, and then "moderate without" those four."""
-        level = "moderate without unit devices, gate direction, distance and same well"
+        pass, and then "moderate without" those five."""
+        level = (
+            "moderate without unit devices, gate direction, distance, same well "
+            "and same contact positions"
+        )
         kept = [
             rule
             for rule in matching_rules.level_rules("moderate")
@@ -1199,7 +1413,7 @@ class ShapesTest(unittest.TestCase):
         )
         self.assertEqual(matching_rules.meets(dict.fromkeys(kept, True), level), level)
         # A level whose rules the PDK leaves every one of unmeasured is met
-        # where the group keeps them: a minimal group, its four rules all
+        # where the group keeps them: a minimal group, its five rules all
         # unmeasured, still meets minimal.
         minimal = matching_rules.level_rules("minimal")
         self.assertEqual(matching_rules.meets({}, "minimal", minimal), "minimal")

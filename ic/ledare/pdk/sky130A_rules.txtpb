@@ -723,10 +723,10 @@ rules {
   words: "\"Minimum mcon overlap onto LI for reproducible contact resistance\", 0.12 µm (the criteria page, Table 4, assumptions/04-physical.csv, line 45)"
   parts {
     intent {
-      answer: "Has: groups, matched devices\' mcons, as decision 15 reads GF180MCU\'s CO.6iii ([Decisions](#decisions), 10). Others: No, as CO.6iii\'s other nets"
+      answer: "Has: groups, matched devices\' mcons, as decision 15 reads GF180MCU\'s CO.6iii ([Decisions](#decisions), 10), and those of each device that carries a net that a block states resistance-critical (`ResistanceCritical`; G9). Others: No, as CO.6iii\'s other nets"
     }
     technique {
-      answer: "Has: the rows and the resistors draw li 0.12 µm past a matched device\'s mcons (`Tech.matched_enclosure`; G22). Others: as the intent"
+      answer: "Has: the rows and the resistors draw li 0.12 µm past those devices\' mcons (`Tech.matched_enclosure`; G22). Others: as the intent"
     }
     check {
       answer: "Has: `matched_cuts`, on those mcons, sky130A\'s answer its figure, a guideline, which a block declines with its reason (`no_matched_enclosures`; G22). Others: as the intent. No deck of the package codes it"

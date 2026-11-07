@@ -25,6 +25,8 @@ from ic.ledare.schematic.intents import (
     Mirrored,
     ParasiticSymmetry,
     Proximity,
+    ResistanceCritical,
+    SameContactPositions,
     SameWell,
     Sensitive,
     SpeedCritical,
@@ -1144,6 +1146,53 @@ class IntentsTest(unittest.TestCase):
         netlist.net("clk")
         self.assertEqual(netlist.build("roles", [clock("clk")]).speed_critical, set())
 
+    def test_resistance_critical_nets_are_circuit_content(self) -> None:
+        """A statement of a resistance-critical net names the module, as
+        other intents do, survives a proto round trip and is inspectable;
+        the devices whose cuts are drawn as a matched device's are those
+        whose source or drain is on it, not a gate's."""
+        a = self.build(ResistanceCritical("t"))
+        self.assertNotEqual(a.name, self.build().name)
+        self.assertEqual(a.resistance_critical, {"t"})
+        self.assertIn(
+            "resistance: t: resistance-critical (from ResistanceCritical)",
+            a.describe_intents(),
+        )
+        restored = Block(circuit_pb2.Package.FromString(a.package.SerializeToString()))
+        self.assertEqual(restored.resistance_critical, a.resistance_critical)
+        self.assertEqual(
+            circuit_intents.enclosed_as_matched(a.module), {"M0", "M1", "M2"}
+        )
+        drain = self.build(ResistanceCritical("o1"))
+        self.assertEqual(circuit_intents.enclosed_as_matched(drain.module), {"M1"})
+        self.assertEqual(
+            circuit_intents.enclosed_as_matched(self.build().module), set()
+        )
+
+    def test_a_resistance_critical_net_carries_a_device_s_current(self) -> None:
+        """A stated net that the module doesn't have is an error, as is a
+        supply or a ground, whose every device would be drawn so, and one
+        that only gates are on, whose cuts carry no current."""
+        for intent, message in (
+            (
+                ResistanceCritical("typo"),
+                "resistance_critical refers to unknown net 'typo'",
+            ),
+            (
+                ResistanceCritical("vss"),
+                "resistance_critical net 'vss' is a supply or ground",
+            ),
+            (
+                ResistanceCritical("i1"),
+                "resistance_critical net 'i1' has no transistor's source or drain",
+            ),
+        ):
+            with (
+                self.subTest(intent=intent),
+                self.assertRaisesRegex(CircuitError, message),
+            ):
+                self.build(intent)
+
     def test_forward_biased_junctions_are_circuit_content(self) -> None:
         """A statement of a forward-biased junction names the module, as
         other intents do, and is inspectable; a junction is a MOSFET's of
@@ -1262,30 +1311,47 @@ class IntentsTest(unittest.TestCase):
         self.assertEqual(item.sources, ("EqualCouplingPerUnit",))
         self.assertIn("precise_match", a.describe_intents())
 
-    def test_every_preset_asks_for_the_same_well(self) -> None:
-        """GF180MCU's MP.13, a condition of any matched pair: minimal's
-        fourth property, so every preset's, its four the same contract as
-        their handwritten declarations, whose module has the same name."""
+    def test_every_preset_asks_for_the_same_well_and_contact_positions(
+        self,
+    ) -> None:
+        """GF180MCU's MP.13 and DFM.10, conditions of any matched pair:
+        minimal's fourth and fifth properties, so every preset's, its five
+        the same contract as their handwritten declarations, whose module
+        has the same name."""
         for helper in (minimal_match, moderate_match, precise_match):
-            with self.subTest(helper=helper.__name__):
-                block = self.build(*helper(("M1", "M2")))
-                same = [r for r in block.intents if r.property == "same well"]
-                self.assertEqual(len(same), 1)
-                self.assertEqual(same[0].category, "geometric")
-                self.assertEqual(same[0].sources, (helper.__name__,))
+            for property in ("same well", "same contact positions"):
+                with self.subTest(helper=helper.__name__, property=property):
+                    block = self.build(*helper(("M1", "M2")))
+                    same = [r for r in block.intents if r.property == property]
+                    self.assertEqual(len(same), 1)
+                    self.assertEqual(same[0].category, "geometric")
+                    self.assertEqual(same[0].sources, (helper.__name__,))
         members = ("M1", "M2")
         handwritten = self.build(
             UnitDevices(members),
             GateDirection(members),
             Proximity(members),
             SameWell(members),
+            SameContactPositions(members),
         )
         self.assertEqual(handwritten.name, self.build(*minimal_match(members)).name)
         self.assertEqual(_groups(handwritten), {members: "MINIMAL"})
         without = self.build(
-            UnitDevices(members), GateDirection(members), Proximity(members)
+            UnitDevices(members),
+            GateDirection(members),
+            Proximity(members),
+            SameContactPositions(members),
         )
         self.assertEqual(_groups(without), {members: "MINIMAL WITHOUT SAME WELL"})
+        without = self.build(
+            UnitDevices(members),
+            GateDirection(members),
+            Proximity(members),
+            SameWell(members),
+        )
+        self.assertEqual(
+            _groups(without), {members: "MINIMAL WITHOUT SAME CONTACT POSITIONS"}
+        )
 
     def test_a_helper_without_some_of_its_intents(self) -> None:
         """`without=` leaves the named geometric intents out of the preset,
@@ -1296,7 +1362,7 @@ class IntentsTest(unittest.TestCase):
         geometric = {r.property for r in block.intents if r.category == "geometric"}
         self.assertNotIn("same well", geometric)
         self.assertNotIn("dummies", geometric)
-        self.assertEqual(len(geometric), 10)
+        self.assertEqual(len(geometric), 11)
         self.assertEqual(
             {r.property for r in block.intents if r.category == "electrical"},
             {"same drops"},
@@ -1306,7 +1372,10 @@ class IntentsTest(unittest.TestCase):
         )
         helper = self.build(*minimal_match(members, without=(SameWell,)))
         by_hand = self.build(
-            UnitDevices(members), GateDirection(members), Proximity(members)
+            UnitDevices(members),
+            GateDirection(members),
+            Proximity(members),
+            SameContactPositions(members),
         )
         self.assertEqual(helper.name, by_hand.name)
         self.assertEqual(helper.package, by_hand.package)
@@ -1319,7 +1388,14 @@ class IntentsTest(unittest.TestCase):
             minimal_match(members, without=(CommonCentroid,))
         with self.assertRaisesRegex(ValueError, "leaves out every geometric intent"):
             minimal_match(
-                members, without=(UnitDevices, GateDirection, Proximity, SameWell)
+                members,
+                without=(
+                    UnitDevices,
+                    GateDirection,
+                    Proximity,
+                    SameWell,
+                    SameContactPositions,
+                ),
             )
         # A tuple alone, before anything is read of it: an iterator read
         # by the check would be spent before the intents are left out.

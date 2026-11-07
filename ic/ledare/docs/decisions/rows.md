@@ -730,7 +730,9 @@ draw them there, so that the blocks comply. The figure is the descriptor's
 PDK's matched cuts are each cut's conductors and the least metal around
 it, ..."), as the tap distance is, so that the rows and the check hold to
 one rule; a matched device is a member of any of its module's matched
-groups (`intents.matched_members`), which `Layout` gives `place_rows`,
+groups, or a device that carries a net that it states resistance-critical
+(`intents.enclosed_as_matched`; schematics.md, "A block states its
+resistance-critical nets, ..."), which `Layout` gives `place_rows`,
 `place_frames` and `resistors` (`mos.Group.matched`). In `mos_row`:
 - a matched group's straps over its contacts, up to "m1", enclose the cuts
   below and above them by the figure on every side (`_strap_stack`), on

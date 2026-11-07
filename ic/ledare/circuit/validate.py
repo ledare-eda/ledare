@@ -500,7 +500,12 @@ def _check_netlist(
             referenced = [intent.symmetry.a, intent.symmetry.b]
         elif kind == "mirrored":
             referenced = [intent.mirrored.a, intent.mirrored.b]
-        elif kind in ("sensitive", "aggressor", "speed_critical"):
+        elif kind in (
+            "sensitive",
+            "aggressor",
+            "speed_critical",
+            "resistance_critical",
+        ):
             referenced = []
             net = getattr(intent, kind).net
             if net not in nets:
@@ -511,6 +516,19 @@ def _check_netlist(
                 for p in module.ports
             ):
                 problems.append(f"{name}: {kind} net {net!r} is a supply or ground")
+            if (
+                kind == "resistance_critical"
+                and net in nets
+                and not any(
+                    circuit_intents.carrying(d, (net,)) for d in netlist.devices
+                )
+            ):
+                problems.append(
+                    f"{name}: resistance_critical net {net!r} has no transistor's "
+                    "source or drain nor a PDK resistor's end on it, whose cuts "
+                    "would be drawn as a matched device's; a placed block states "
+                    "its own"
+                )
         elif kind == "aging_critical":
             device = intent.aging_critical.device
             referenced = [device]

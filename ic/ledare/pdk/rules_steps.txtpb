@@ -83,7 +83,11 @@ steps {
   id: "G9"
   work: "As [Decisions](#decisions), 4 decided: the matched figure beyond a matched device's contacts and first via1s; and, of matched devices' contacts too, a rule of the matching test comparing where a matched group's members' contacts stand in their sources and drains, the rest of DFM.10 beside G20's widest stretch"
   owner: "ic/ledare"
-  check_built: false
+  check_built: true
+  built_parts {
+    work: "`ResistanceCritical` nets, their devices' cuts drawn and held as a matched device's; Via2 to Via4 on matched nets declined for their cost, measured; and the matching test's same contact positions, DFM.10's, in every preset"
+    mr: "!447"
+  }
 }
 steps {
   id: "G10"

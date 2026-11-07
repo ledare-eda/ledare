@@ -333,6 +333,7 @@ message Intent {
     SpeedCritical speed_critical = 8;
     ForwardBiased forward_biased = 9;
     AgingCritical aging_critical = 10;
+    ResistanceCritical resistance_critical = 11;
   }
 }
 
@@ -371,6 +372,17 @@ message Aggressor {
 // gates that one net may drive (GF180MCU's 14.1.4.1 c; see "A block states
 // its speed-critical nets, ..." in ic/ledare/docs/decisions/schematics.md).
 message SpeedCritical {
+  string net = 1;
+}
+
+// A net whose cuts' resistance the block's use needs to vary little, as a
+// sense resistor's, a reference's or a degeneration's: every transistor
+// whose source or drain, and every PDK resistor one of whose ends, is on
+// it, has its cuts drawn and held as a matched device's, by the PDK's
+// figure for them (GF180MCU's CO.6iii, Vn.3iii and Vn.4iii, SKY130's
+// TCONOVLP; see "A block states its resistance-critical nets, ..." in
+// ic/ledare/docs/decisions/schematics.md).
+message ResistanceCritical {
   string net = 1;
 }
 
@@ -460,6 +472,14 @@ message MatchGroup {
     // each identical node of the matched pair shall be similar", which the
     // moderate and precise presets ask for.
     EQUAL_WIRING = 17;
+    // Every member's contacts standing alike in its sources, and in its
+    // drains: their number, their offsets from the middle of each gate's
+    // width, the widest stretches along it without one and the nearest and
+    // farthest ones' distances from the gate, compared as distributions
+    // per unit: GF180MCU's DFM.10, "T1 will
+    // have higher drain resistance due to contact at the active corner",
+    // which every preset asks for, as the same well.
+    SAME_CONTACT_POSITIONS = 18;
   }
   enum Electrical {
     ELECTRICAL_UNSPECIFIED = 0;

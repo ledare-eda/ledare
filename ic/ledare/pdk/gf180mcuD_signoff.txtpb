@@ -467,9 +467,11 @@ left_out {
 # 3X", of each class's least L and W, the descriptor's, a transistor's, a
 # resistor's or a MIM's (decided by the user, 2026-10-30). Its MP.13,
 # "Matched pair devices shall have same well (either both Nwell or both
-# Pwell) underneath", and the MIM tables' G.MIM and G.MIMTM are guidelines
-# that the matching test holds by intent on every PDK, as the same well and
-# no MIM above, which are named here for the sign-off table.
+# Pwell) underneath", its 5.2's DFM.10, that of identical devices one with
+# a contact at its diffusion's corner "will have higher drain resistance",
+# and the MIM tables' G.MIM and G.MIMTM are guidelines that the matching
+# test holds by intent on every PDK, as the same well, the same contact
+# positions and no MIM above, which are named here for the sign-off table.
 matching {
   guideline_rules {
     name: "no MIM above"
@@ -478,6 +480,10 @@ matching {
   guideline_rules {
     name: "same well"
     source: "GF180MCU design manual, 10.6.2 (MP.13)"
+  }
+  guideline_rules {
+    name: "same contact positions"
+    source: "GF180MCU design manual, 5.2 (DFM.10)"
   }
   sizes {
     source: "GF180MCU design manual, 10.6.2 (MP.9)"

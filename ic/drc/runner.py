@@ -13,7 +13,7 @@ import math
 import re
 import subprocess
 import xml.etree.ElementTree as ET
-from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal
+from decimal import ROUND_CEILING, ROUND_FLOOR, ROUND_HALF_EVEN, Decimal
 from functools import lru_cache
 from pathlib import Path
 
@@ -225,8 +225,9 @@ def _category_path(value: str) -> str:
     )
 
 
-def _marker_bounds(value: str) -> report_pb2.Rect | None:
-    """A native marker's bounds in nm, rounded outward without losing area."""
+def _marker_bounds(value: str, dbu_um: Decimal) -> report_pb2.Rect | None:
+    """A native marker's bounds in nm, rounded outward without losing area,
+    of a layout whose database unit is `dbu_um`, in um."""
     # GF's antenna deck labels scalar annotations in its report. Keep the
     # complete value in Place.value, and parse its typed payload for bounds.
     payload = re.sub(r"^\[#[A-Za-z][A-Za-z0-9_]*\] ", "", value)
@@ -248,20 +249,34 @@ def _marker_bounds(value: str) -> report_pb2.Rect | None:
     else:
         return None
     return report_pb2.Rect(
-        x0=int((Decimal(str(box.left)) * 1000).to_integral_value(rounding=ROUND_FLOOR)),
-        y0=int(
-            (Decimal(str(box.bottom)) * 1000).to_integral_value(rounding=ROUND_FLOOR)
-        ),
-        x1=int(
-            (Decimal(str(box.right)) * 1000).to_integral_value(rounding=ROUND_CEILING)
-        ),
-        y1=int(
-            (Decimal(str(box.top)) * 1000).to_integral_value(rounding=ROUND_CEILING)
-        ),
+        x0=_nm(box.left, dbu_um, ROUND_FLOOR),
+        y0=_nm(box.bottom, dbu_um, ROUND_FLOOR),
+        x1=_nm(box.right, dbu_um, ROUND_CEILING),
+        y1=_nm(box.top, dbu_um, ROUND_CEILING),
     )
 
 
-def read_klayout(report: Path, cell: str) -> list[report_pb2.Rule]:
+def _nm(um: float, dbu_um: Decimal, rounding: str) -> int:
+    """`um`, a marker's coordinate as KLayout parses it, in nm, rounded by
+    `rounding`, outward: first to the nearest multiple of the layout's
+    database unit, `dbu_um`, which every coordinate of a marker is, as a
+    parsed double carries noise that rounding outward would turn into a
+    nanometre (KLayout reads -0.82 back as -0.8200000000000001, which
+    floored is -821 nm); then outward to the nanometre, where the unit is
+    finer than it."""
+    units = (Decimal(repr(um)) / dbu_um).to_integral_value(rounding=ROUND_HALF_EVEN)
+    return int((units * dbu_um * 1000).to_integral_value(rounding=rounding))
+
+
+def database_unit(gds: Path) -> Decimal:
+    """The database unit of the layout in `gds`, in um, as KLayout reads it,
+    the grid of every coordinate of a marker that a deck reports of it."""
+    layout = kdb.Layout()
+    layout.read(str(gds))
+    return Decimal(repr(layout.dbu))
+
+
+def read_klayout(report: Path, cell: str, dbu_um: Decimal) -> list[report_pb2.Rule]:
     try:
         root = ET.parse(report).getroot()
     except ET.ParseError as error:
@@ -283,7 +298,7 @@ def read_klayout(report: Path, cell: str) -> list[report_pb2.Rule]:
             place = violation.places.add(
                 cell=item.findtext("cell") or cell, value=value.text or ""
             )
-            bounds = _marker_bounds(place.value)
+            bounds = _marker_bounds(place.value, dbu_um)
             if bounds is not None:
                 place.bounds_nm.CopyFrom(bounds)
         if not violation.places:
@@ -334,7 +349,7 @@ def _klayout(
         for absolute in sorted({str(path), str(path.resolve())}, key=len, reverse=True):
             content = content.replace(absolute, portable)
     report.write_text(content)
-    return read_klayout(report, cell)
+    return read_klayout(report, cell, database_unit(gds))
 
 
 _ANTENNA = re.compile(

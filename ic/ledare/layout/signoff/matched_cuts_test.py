@@ -38,7 +38,12 @@ from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk import signoff as signoff_lib
 from ic.ledare.pdk.pdk import Pdk
-from ic.ledare.schematic.intents import Symmetric, minimal_match, moderate_match
+from ic.ledare.schematic.intents import (
+    ResistanceCritical,
+    Symmetric,
+    minimal_match,
+    moderate_match,
+)
 from ic.ledare.schematic.schematic import Block, Netlist, generator, ground, inp, out
 
 GF180 = pdk_lib.load("gf180mcuD")
@@ -72,9 +77,10 @@ class EnclosureTest(unittest.TestCase):
         self.assertEqual(matched_cuts.enclosure(cut, [Rect(0, -60, 240, 280)]), 0)
 
 
-def _pair(pdk: Pdk, matched: bool, minimal: bool = False) -> Block:
+def _pair(pdk: Pdk, matched: bool, minimal: bool = False, critical: str = "") -> Block:
     """A pair of NMOS, M1 and M2, and an unmatched M3 beside them, moderately
-    matched where `matched`, or minimally where `minimal` too."""
+    matched where `matched`, or minimally where `minimal` too; with
+    `critical`, that net stated resistance-critical."""
     core = pdk.device_class("core")
     netlist = Netlist()
     w, length = 1000, 2 * core.min_length_nm
@@ -83,6 +89,8 @@ def _pair(pdk: Pdk, matched: bool, minimal: bool = False) -> Block:
     if matched:
         preset = minimal_match if minimal else moderate_match
         netlist.add_intents(*preset(("M1", "M2")))
+    if critical:
+        netlist.add_intents(ResistanceCritical(critical))
     ports = [inp(f"g{i}") for i in (1, 2, 3)] + [out(f"d{i}") for i in (1, 2, 3)]
     return netlist.build("pair" if matched else "unmatched", ports)
 
@@ -740,17 +748,22 @@ class DeclinedTest(unittest.TestCase):
             _drawn(pdk, _pair(pdk, matched=False), declined=())
 
 
-def _resistors(pdk: Pdk, matched: bool, via: bool = False) -> tuple[Block, Cell]:
+def _resistors(
+    pdk: Pdk, matched: bool, via: bool = False, critical: str = ""
+) -> tuple[Block, Cell]:
     """Two of the PDK's resistors in a chain, R1 and R2, moderately matched
     where `matched`, drawn in a resistor row, R2 turned, so that the chain's
     middle, m, is both resistors' bottom heads, which an m1 wire joins;
-    with `via`, a via1 on R1's head a, its pads the layers' own."""
+    with `via`, a via1 on R1's head a, its pads the layers' own; with
+    `critical`, that net stated resistance-critical."""
     netlist = Netlist()
     unit = pdk.resistor_class("poly_high").resistor(l=5000)
     netlist.add("R1", unit, a="a", b="m", body="b")
     netlist.add("R2", unit, a="m", b="z", body="b")
     if matched:
         netlist.add_intents(*moderate_match(("R1", "R2")))
+    if critical:
+        netlist.add_intents(ResistanceCritical(critical))
     block = netlist.build(
         "chain" if matched else "plain_chain",
         [inp("a"), out("m"), out("z"), inp("b")],
@@ -850,6 +863,59 @@ class ResistorsTest(unittest.TestCase):
         (error,) = (e for e in report.errors if e.hazard == matched_cuts.HAZARD)
         self.assertIn("R1: no", error.reason)
         self.assertNotIn(matched_cuts.HAZARD, report.checked)
+
+
+class ResistanceCriticalTest(unittest.TestCase):
+    """A device that carries a net that the block states resistance-critical
+    is drawn and held as a matched device is, on both PDKs."""
+
+    def test_a_transistor_on_the_net_is_drawn_and_held_as_a_matched_one(
+        self,
+    ) -> None:
+        """M3's drain, d3, stated resistance-critical: the rows draw its
+        cuts by the PDK's figure, as a matched device's, its gates' too,
+        and the check holds them, none short; M1 and M2, unmatched and on
+        no such net, aren't held. Drawn as a PDK that holds no figure draws
+        them, M3's fall short."""
+        for pdk, tech, answer, cut in (
+            (fixture_pdk("gf180mcuD"), Tech(GF180), ANSWER, "contact"),
+            (fixture_pdk("sky130A"), Tech(SKY130), SKY130_ANSWER, "mcon"),
+        ):
+            with self.subTest(pdk=pdk.name):
+                block = _pair(pdk, matched=False, critical="d3")
+                cell = _drawn(pdk, block)
+                fingers = fingers_lib.fingers(cell, block.package)
+                held = matched_cuts.cuts(cell, block.package, tech, fingers)
+                self.assertEqual({c.device for c in held}, {"M3"})
+                self.assertTrue({"d3", "g3"} <= {c.net for c in held})
+                (nearest,) = matched_cuts.findings(cell, block.package, tech, answer)
+                self.assertEqual(nearest.item, f"M3: {cut}")
+                self.assertAlmostEqual(nearest.value, 0.12)
+                unheld = fixtures._unheld(pdk)
+                block = _pair(unheld, matched=False, critical="d3")
+                findings = matched_cuts.findings(
+                    _drawn(unheld, block), block.package, tech, answer
+                )
+                self.assertEqual([f.item for f in findings], [f"M3: {cut}"])
+                self.assertGreater(findings[0].ratio, 1)
+
+    def test_a_resistor_with_an_end_on_the_net_is_drawn_and_held(self) -> None:
+        """R1's end a stated resistance-critical: its heads are drawn by the
+        figure and held, both of them, as a matched resistor's; R2, with no
+        end on a, isn't."""
+        for pdk, cut, answer in (
+            (GF180, "contact", ANSWER),
+            (SKY130, "mcon", SKY130_ANSWER),
+        ):
+            with self.subTest(pdk=pdk.name):
+                block, cell = _resistors(pdk, matched=False, critical="a")
+                held = matched_cuts.cuts(cell, block.package, Tech(pdk), [])
+                self.assertEqual({c.device for c in held}, {"R1"})
+                self.assertEqual({c.net for c in held if c.layer == cut}, {"a", "m"})
+                (nearest,) = matched_cuts.findings(
+                    cell, block.package, Tech(pdk), answer
+                )
+                self.assertGreaterEqual(nearest.value, 0.12 - 1e-9)
 
 
 if __name__ == "__main__":

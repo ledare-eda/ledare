@@ -1,9 +1,10 @@
 """Matching properties, report names and effective local net classifications."""
 
 from collections.abc import Collection
-from typing import Literal
+from typing import Literal, assert_never
 
 from ic.ledare.circuit import circuit_pb2
+from ic.ledare.circuit import devices as circuit_devices
 
 G = circuit_pb2.MatchGroup
 GEOMETRY = {
@@ -24,15 +25,18 @@ GEOMETRY = {
     G.NON_MINIMUM_SIZE: "non-minimum size",
     G.SAME_WELL: "same well",
     G.EQUAL_WIRING: "same wiring",
+    G.SAME_CONTACT_POSITIONS: "same contact positions",
 }
 ELECTRICAL = {
     G.WIRING_DROP_MATCH: "same drops",
     G.EQUAL_COUPLING_PER_UNIT: "same coupling",
 }
-# Minimal's are the first three and the same well, MP.13's one connected
-# n-well, which was added after precise's (decisions/verification.md,
-# "Every matched group asks for the same well, ...").
-MINIMAL = (*tuple(GEOMETRY)[:3], G.SAME_WELL)
+# Minimal's are the first three, the same well, MP.13's one connected
+# n-well, and the same contact positions, DFM.10's, which were added after
+# precise's (decisions/verification.md, "Every matched group asks for the
+# same well, ..." and "Every matched group asks for the same contact
+# positions, ...").
+MINIMAL = (*tuple(GEOMETRY)[:3], G.SAME_WELL, G.SAME_CONTACT_POSITIONS)
 # Moderate's are minimal's, the five after its first three, no MIM above,
 # G.MIM's, the non-minimum size, MP.9's, and the same wiring, MP.6's, which
 # were added after precise's (proposals/done/signoff.md, steps 8b-1 and
@@ -69,6 +73,58 @@ def speed_critical(module: circuit_pb2.Module) -> frozenset[str]:
         c.speed_critical.net
         for c in module.netlist.intents
         if c.HasField("speed_critical")
+    )
+
+
+def resistance_critical(module: circuit_pb2.Module) -> frozenset[str]:
+    """The nets that `module` states resistance-critical
+    (`ResistanceCritical` in ic/ledare/schematic/intents.py)."""
+    return frozenset(
+        c.resistance_critical.net
+        for c in module.netlist.intents
+        if c.HasField("resistance_critical")
+    )
+
+
+def carrying(device: circuit_pb2.Device, nets: Collection[str]) -> bool:
+    """Whether `device` carries a current of one of `nets` through its
+    cuts: a transistor with its source or drain on one, or a PDK resistor
+    with one of its ends; a transistor's gate carries none, and no other
+    kind's cuts are drawn as a matched device's."""
+    kind = circuit_devices.which(device)
+    match kind:
+        case "mosfet" | "pdk_resistor":
+            ends = circuit_devices.KINDS[kind].ends
+            message = getattr(device, kind)
+            return ends is not None and any(getattr(message, e) in nets for e in ends)
+        case (
+            "pdk_capacitor"
+            | "pdk_diode"
+            | "ideal_resistor"
+            | "ideal_capacitor"
+            | "ideal_inductor"
+            | "voltage_source"
+            | "current_source"
+            | "vcvs"
+            | "vccs"
+            | None
+        ):
+            return False
+        case _:
+            assert_never(kind)
+
+
+def enclosed_as_matched(module: circuit_pb2.Module) -> frozenset[str]:
+    """The devices of `module` whose cuts the rows and the resistors
+    enclose, and the sign-off check holds, by the PDK's figure for a
+    matched device's (`Pdk.signoff.matched_cuts` in
+    ic/ledare/pdk/pdk.proto): the members of its matched groups
+    (`matched_members`), and every device that carries a current of a net
+    that it states resistance-critical (`resistance_critical`,
+    `carrying`)."""
+    nets = resistance_critical(module)
+    return matched_members(module) | frozenset(
+        d.name for d in module.netlist.devices if nets and carrying(d, nets)
     )
 
 

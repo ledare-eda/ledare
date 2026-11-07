@@ -103,10 +103,20 @@ be read, with every native marker value preserved.
 
 The deck's strings preserve polygons, edge pairs and other marker data
 without losing precision. Where a geometric marker parses, its bounds
-are added in integer nanometers, rounded outward. All parsed report
-coordinates therefore use nm. Replacing a marker by its box would lose
-its shape; using native um for parsed KLayout coordinates would mix
-units with Magic's rectangles.
+are added in integer nanometers: each coordinate snapped to the
+layout's database unit, which the runner reads from the GDS that the deck
+checks, as every coordinate of a marker is a multiple of it, then
+rounded outward. A parsed double carries noise, -0.82 um read back as
+-0.8200000000000001, which rounded outward from itself was -821 nm, a
+nanometre off the cut that the marker names, so that a reader matching
+markers to shapes missed them. All parsed report coordinates therefore
+use nm. Replacing a marker by its box would lose its shape; using native
+um for parsed KLayout coordinates would mix units with Magic's
+rectangles; rounding to the nearest nm would lose a marker's fraction of
+a nm, which rounding outward keeps inside its bounds; snapping to a
+fixed picometre would round inward a real coordinate of a finer unit
+within half a picometre of a nanometre, which the report can't tell
+from noise without the unit.
 
 **Magic's rule list is read from its active technology declarations.**
 

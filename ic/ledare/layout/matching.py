@@ -29,7 +29,18 @@ Minimal:
   as one well of whichever kind, which Ledare holds on every PDK
   (`SAME_WELL`, decided by the user, 2026-11-05): so a PMOS group in two
   wells apart falls short, which DRC, LVS and the validation's one
-  polarity allow.
+  polarity allow;
+* same contact positions: every member's contacts standing alike in its
+  sources and drains, as GF180MCU's DFM.10 asks of identical devices, one
+  with a contact at its diffusion's corner having "higher drain
+  resistance", which Ledare holds on every PDK (`SAME_CONTACT_POSITIONS`):
+  on each side of each finger's channel, the number of its contacts, the
+  offset of their span from the middle of the gate's width, the widest
+  stretch of the width that no contact reaches and the nearest and the
+  farthest contact's distances from the gate, each member's sources
+  compared with every other member's sources and its drains with their
+  drains, as whole distributions, per unit: the numbers equal and the
+  places within 10 nm.
 
 Moderate, also:
 
@@ -201,6 +212,7 @@ from ic.ledare.layout.layout import LayoutGenerator
 from ic.ledare.layout.matching_measures import (
     NON_MINIMUM,
     ROUNDING,
+    SAME_CONTACTS,
     Measured,
     Parts,
     Sizes,
@@ -530,7 +542,9 @@ def report(
     group asks for it."""
     out = matching_report_pb2.MatchingReport(cell=cell.name, pdk=pdk)
     every = groups(cell, package)
-    if layout is None and every and _passives(package):
+    if layout is None and any(
+        _passives(package) or SAME_CONTACTS in g.rules for g in every
+    ):
         layout = pdk_lib.load(pdk).descriptor.layout
     checked = [g for g in every if not _unchecked(g, layout)]
     children = {instance.name: instance.cell for instance in cell.instances}
@@ -557,12 +571,21 @@ def report(
         if poly is None:
             poly = poly_ohms(tech.pdk)
     wired = tech if any(SAME_WIRING in g.rules for g in checked) else None
+    # The cuts to the sources' and drains' diffusion, whose places the same
+    # contact positions compares.
+    contacts = frozenset(
+        c.name for c in (layout.cuts if layout else ()) if measures.DIFFUSION in c.below
+    )
     measured: dict[str, Measured] = {}
     try:
         if checked:
-            measured[""] = Measured(cell, package, recognised, wired, poly)
+            measured[""] = Measured(
+                cell, package, recognised, wired, poly, contacts=contacts
+            )
         for head in own:
-            measured[head] = Measured(children[head], package, recognised, wired, poly)
+            measured[head] = Measured(
+                children[head], package, recognised, wired, poly, contacts=contacts
+            )
     except (
         fingers_lib.FingerError,
         passive_units.UnitError,

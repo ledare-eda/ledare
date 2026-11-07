@@ -44,6 +44,7 @@ RULES: dict[str, Level] = {
     "non-minimum size": "moderate",
     "same well": "minimal",
     "same wiring": "moderate",
+    "same contact positions": "minimal",
 }
 
 

@@ -148,14 +148,13 @@ rules {
   words: "Metal1 over a contact by 0.12 µm on every side \"for minimum contact resistance variation\" (guideline, 7.12)"
   parts {
     intent {
-      answer: "Has: groups, each device\'s contacts (decision 15). Other nets: No, decision 15 holds matched devices\' cuts alone; G9 if the user takes [Decisions](#decisions), 4"
-      later_steps: "G9"
+      answer: "Has: groups, each device\'s contacts (decision 15), and each device that carries a net that a block states resistance-critical (`ResistanceCritical`; G9). Other nets: No, by decision: a block states the nets whose cuts\' variation matters (decisions/schematics.md, \"A block states its resistance-critical nets, ...\")"
     }
     technique {
-      answer: "Has: the rows and the resistors draw 0.12 µm over a matched device\'s contacts (`Tech.matched_enclosure`). Others: as the intent"
+      answer: "Has: the rows and the resistors draw 0.12 µm over those devices\' contacts (`Tech.matched_enclosure`). Others: as the intent"
     }
     check {
-      answer: "Has: `matched_cuts`. Others: as the intent. The package guideline deck checks this entry in full."
+      answer: "Has: `matched_cuts`, those devices\'. Others: as the intent. The package guideline deck checks this entry in full."
       refs { check: "matched_cuts" }
       refs { ledger_key: "70_not_coded_rules_187.csv:10:CO.6iii" }
     }
@@ -181,7 +180,7 @@ rules {
   words: "Metal*n* over a via by 0.12 µm on every side \"for minimum Vian resistance variation\" (guideline, 7.14)"
   parts {
     intent {
-      answer: "Has: groups, every via1 on the Metal1 that joins a matched device\'s contacts (!317). Other via1s, Via2 to Via4: No, as CO.6iii\'s other nets"
+      answer: "Has: groups and resistance-critical nets\' devices, every via1 on the Metal1 that joins their contacts (!317; G9). Other via1s: No, as CO.6iii\'s other nets. Via2 to Via4 on a matched device\'s nets: No, by decision: measured, their figure no longer drew 7 of 30 gf180mcuD layouts and grew the double tail by 15.6 %, for cuts that carry a device\'s current through many in parallel (decisions/verification.md, \"A matched device\'s vias above its first via1s keep ...\")"
     }
     technique {
       answer: "Has: the lowering draws those via1s\' pads at 0.12 µm (decisions/authored_routing.md, \"A matched device\'s first vias, ...\"). Others: as the intent"
@@ -1135,13 +1134,12 @@ rules {
   source: "ic/ledare/docs/proposals/pdk_rules.md:982"
   words: "Matched devices: a contact at a region\'s corner raises its drain resistance"
   parts {
-    intent { answer: "Has: groups" }
+    intent { answer: "Has: groups, at every preset (`SameContactPositions`)" }
     technique { answer: "Has: a column of contacts in every region" }
     check {
-      answer: "Has in part: the matching test\'s same metal and same diffusion lengths, tolerances of Ledare\'s own, and `contact_coverage`, DMF.4\'s estimate, which a contact at the corner of a region over 0.595 µm along its gate falls short of. A corner contact on a narrower region, as a matched pair at MP.9\'s least width, 0.44 µm, passes both: comparing where matched devices\' contacts stand, a rule of the matching test, G9"
-      refs { check: "contact_coverage" }
+      answer: "Has: the matching test\'s same contact positions, at every preset (G9): each member\'s sources\' and drains\' contacts, apart: their number equal, and their offset from the middle of its gate\'s width, widest stretch without one and nearest and farthest distances from the gate within 10 nm, compared with the others\' as whole distributions per unit, a tolerance of Ledare\'s own, which a corner contact on a pair at MP.9\'s least width, 0.44 µm, 40 nm off centre, falls short of; and `contact_coverage`, DMF.4\'s estimate, which a corner contact on a region over 0.595 µm along its gate falls short of"
       refs { check: "matching" }
-      later_steps: "G9"
+      refs { check: "contact_coverage" }
     }
     outcome { answer: "Not yet: as DMF.4" }
   }
@@ -1208,12 +1206,14 @@ rules {
   source: "ic/ledare/docs/proposals/pdk_rules.md:991"
   words: "\"Where interconnect is not limited by these rules, relax the Metal overlap-of-contact and via by 10%-20%\""
   parts {
-    intent { answer: "All. Matched cuts: groups" }
+    intent {
+      answer: "All. Matched cuts: groups and resistance-critical nets\' devices"
+    }
     technique {
-      answer: "Has: matched devices\' contacts and first via1s at 0.12 µm. Elsewhere: G13 grows a cut\'s metal past its least enclosure by 10 %, rounded up to the grid, where room allows, by default, not over a pin of its net, where a parent lands: mirrored groups all or none, a matched group\'s alike. `least_enclosures` states a scoped reason"
+      answer: "Has: matched devices\' contacts and first via1s, and those of resistance-critical nets\' devices, at 0.12 µm. Elsewhere: G13 grows a cut\'s metal past its least enclosure by 10 %, rounded up to the grid, where room allows, by default, not over a pin of its net, where a parent lands: mirrored groups all or none, a matched group\'s alike. `least_enclosures` states a scoped reason"
     }
     check {
-      answer: "Has: `matched_cuts`, matched devices\' cuts at CO.6iii\'s 0.12 µm. Elsewhere: G13\'s check of the finished cell finds each cut whose metal stays short of Ledare\'s figure, the low end of 5.3 item 3\'s 10 % to 20 %, rounded up to the grid, with room for it: Not OK with the outcome that the pass recorded, or a `least_enclosures` statement\'s reason; one that nothing covers or explains fails the block"
+      answer: "Has: `matched_cuts`, those devices\' cuts at CO.6iii\'s 0.12 µm. Elsewhere: G13\'s check of the finished cell finds each cut whose metal stays short of Ledare\'s figure, the low end of 5.3 item 3\'s 10 % to 20 %, rounded up to the grid, with room for it: Not OK with the outcome that the pass recorded, or a `least_enclosures` statement\'s reason; one that nothing covers or explains fails the block"
       refs { check: "matched_cuts" }
     }
     outcome { answer: "Not yet: as CO.6iii" }
@@ -11116,7 +11116,7 @@ rules {
   ledger_case {
     key: "drm_05_2.rst:74:prose"
     name: "unchecked_geometry"
-    not_yet: "G9"
+    has_check: "matching"
   }
 }
 rules {
@@ -14070,13 +14070,12 @@ rules {
   source: "drm_05_2.rst:74:prose"
   words: "**DFM.10**: In the following layout if T1 , T2 and T3 are indential devices (expected same WXL) then T2 to T3 matching is better than that to T1, T1 will have higher drain resistance due to contact at the active corner."
   parts {
-    intent { answer: "Has: groups" }
+    intent { answer: "Has: groups, at every preset (`SameContactPositions`)" }
     technique { answer: "Has: a column of contacts in every region" }
     check {
-      answer: "Has in part: the matching test\'s same metal and same diffusion lengths, tolerances of Ledare\'s own, and `contact_coverage`, DMF.4\'s estimate, which a contact at the corner of a region over 0.595 µm along its gate falls short of. A corner contact on a narrower region, as a matched pair at MP.9\'s least width, 0.44 µm, passes both: comparing where matched devices\' contacts stand, a rule of the matching test, G9"
-      refs { check: "contact_coverage" }
+      answer: "Has: the matching test\'s same contact positions, at every preset (G9): each member\'s sources\' and drains\' contacts, apart: their number equal, and their offset from the middle of its gate\'s width, widest stretch without one and nearest and farthest distances from the gate within 10 nm, compared with the others\' as whole distributions per unit, a tolerance of Ledare\'s own, which a corner contact on a pair at MP.9\'s least width, 0.44 µm, 40 nm off centre, falls short of; and `contact_coverage`, DMF.4\'s estimate, which a corner contact on a region over 0.595 µm along its gate falls short of"
       refs { check: "matching" }
-      later_steps: "G9"
+      refs { check: "contact_coverage" }
     }
     outcome { answer: "Not yet: as DMF.4" }
   }
