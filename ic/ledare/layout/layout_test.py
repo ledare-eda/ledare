@@ -962,7 +962,7 @@ class ShapesTest(unittest.TestCase):
     def test_g13_keeps_other_nets_off_gates_that_ask_for_no_unrelated_metal(
         self,
     ) -> None:
-        """M1 and M2, matched precisely, ask for no unrelated metal over
+        """M1 and M2, matched precisely, ask for no unrelated conductors over
         their gates: G13 adds none but their terminals' nets' there. M3 and
         M4, matched moderately, and M0, in no group, keep nothing off."""
         rows = testing.rows_of("M3 | M4\nM1 | M2\nM0 | M0\ntap vss", sd="up")

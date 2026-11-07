@@ -147,8 +147,8 @@ class EndPad:
 class KeepOff:
     """A gate that G13's added metal keeps off, but for the metal of the
     nets in `nets`: a `same_metal` statement's member keeps all of it
-    off, and a member of a group that asks for no unrelated metal keeps
-    off the metal of nets other than its terminals'."""
+    off, and a member of a group that asks for no unrelated conductors
+    keeps off the metal of nets other than its terminals'."""
 
     rect: Rect
     nets: frozenset[str] = frozenset()

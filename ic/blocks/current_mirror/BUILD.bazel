@@ -23,6 +23,48 @@ _DUMMIES = "the layout doesn't put the rows' dummies at its row's ends (row(...,
 
 _DIFFUSION = "M2's outer fingers end the row's diffusion and M1's are in its middle; the rows' dummies at the row's ends would bring them from 67 or 68 % apart to 30 %, not make them equal"
 
+# Why M1's and M2's gates fall short of the same wiring (README.md,
+# Matching): M2's fingers are farther along the gate bar and its bus from
+# iin's pin, with M1's and M2's ohms a finger, by variant ("" the block)
+# and PDK.
+_GATE_FEED = "iin's pin is on the row's axis, between M1's fingers, where `iin.sd+g` straps M1's drains to the gate bar, and one m1 bus over the bar, with the bar's poly under it, carries iin out to M2's fingers on either side, farther from the pin: M1's gates %s ohms a finger from it and M2's %s; no DC current crosses the gates"
+
+_GATE_OHMS = {
+    "": {
+        "gf180mcuD": ("4.82", "5.59"),
+        "sky130A": ("41.2", "47.9"),
+    },
+    "length0p9": {
+        "gf180mcuD": ("5.27", "5.94"),
+        "sky130A": ("43.9", "50.2"),
+    },
+    "length1p1": {
+        "gf180mcuD": ("4.53", "5.3"),
+        "sky130A": ("39", "44.9"),
+    },
+    "ratio1": {
+        "gf180mcuD": ("4.82", "5.57"),
+        "sky130A": ("41.2", "52.6"),
+    },
+    "width3p6": {
+        "gf180mcuD": ("4.88", "5.65"),
+        "sky130A": ("40.5", "47.2"),
+    },
+    "width4p4": {
+        "gf180mcuD": ("3.51", "4.26"),
+        "sky130A": ("41", "47.7"),
+    },
+}
+
+# The same wiring's listing, by variant and PDK.
+_SAME_WIRING = {
+    variant: {
+        pdk: {"M1/M2: same wiring": {"why": _GATE_FEED % ohms}}
+        for pdk, ohms in by_pdk.items()
+    }
+    for variant, by_pdk in _GATE_OHMS.items()
+}
+
 _PARAMETERS_FILES = {
     "gf180mcuD": "parameters/gf180mcuD.txtpb",
     "sky130A": "parameters/sky130A.txtpb",
@@ -52,7 +94,7 @@ ledare_block(
         pdk: {"matching": {
             "M1/M2: dummies": {"why": _DUMMIES},
             "M1/M2: same diffusion lengths": {"why": _DIFFUSION},
-        }}
+        } | _SAME_WIRING[""].get(pdk, {})}
         for pdk in _PARAMETERS_FILES
     },
     layout = "current_mirror_layout:current_mirror_layout",
@@ -94,7 +136,7 @@ _VARIANT_REQUIREMENTS = ["ratio1"]
             pdk: {"matching": {
                 "M1/M2: dummies": {"why": "keeps the base mirror's M2 M1 M2 construction without end dummies"},
                 "M1/M2: same diffusion lengths": {"why": "M2's outer fingers end the diffusion while M1's are inside it"},
-            }}
+            } | _SAME_WIRING[variant].get(pdk, {})}
             for pdk in _PARAMETERS_FILES
         },
         layout_golden = "golden/current_mirror_" + variant + "_layout_golden.txtpb",

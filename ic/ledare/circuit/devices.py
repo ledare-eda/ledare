@@ -59,6 +59,10 @@ class Facts:
     # the layout draws and extraction writes apart: a resistor's strips, a
     # capacitor's plates.
     unit_passive: bool
+    # The terminal that ties it to the substrate or a well, which carries no
+    # current between its other terminals and enters its net at a tap, or
+    # None: a MOSFET's bulk and a PDK resistor's body.
+    body: str | None
 
 
 # What each kind is, in `Kind`'s order, which a test holds it to.
@@ -73,6 +77,7 @@ KINDS: dict[Kind, Facts] = {
         spice_prefix="M",
         extracted_prefixes="XM",
         unit_passive=False,
+        body="b",
     ),
     "pdk_resistor": Facts(
         terminals=("a", "b", "body"),
@@ -84,6 +89,7 @@ KINDS: dict[Kind, Facts] = {
         spice_prefix="X",
         extracted_prefixes="X",
         unit_passive=True,
+        body="body",
     ),
     "pdk_capacitor": Facts(
         terminals=("a", "b"),
@@ -95,6 +101,7 @@ KINDS: dict[Kind, Facts] = {
         spice_prefix="X",
         extracted_prefixes="X",
         unit_passive=True,
+        body=None,
     ),
     "pdk_diode": Facts(
         terminals=("a", "c"),
@@ -106,6 +113,7 @@ KINDS: dict[Kind, Facts] = {
         spice_prefix="D",
         extracted_prefixes="XD",
         unit_passive=False,
+        body=None,
     ),
     "ideal_resistor": Facts(
         terminals=("a", "b"),
@@ -117,6 +125,7 @@ KINDS: dict[Kind, Facts] = {
         spice_prefix="R",
         extracted_prefixes="",
         unit_passive=False,
+        body=None,
     ),
     "ideal_capacitor": Facts(
         terminals=("a", "b"),
@@ -128,6 +137,7 @@ KINDS: dict[Kind, Facts] = {
         spice_prefix="C",
         extracted_prefixes="",
         unit_passive=False,
+        body=None,
     ),
     "ideal_inductor": Facts(
         terminals=("a", "b"),
@@ -139,6 +149,7 @@ KINDS: dict[Kind, Facts] = {
         spice_prefix="L",
         extracted_prefixes="",
         unit_passive=False,
+        body=None,
     ),
     "voltage_source": Facts(
         terminals=("p", "n"),
@@ -150,6 +161,7 @@ KINDS: dict[Kind, Facts] = {
         spice_prefix="V",
         extracted_prefixes="",
         unit_passive=False,
+        body=None,
     ),
     "current_source": Facts(
         terminals=("p", "n"),
@@ -161,6 +173,7 @@ KINDS: dict[Kind, Facts] = {
         spice_prefix="I",
         extracted_prefixes="",
         unit_passive=False,
+        body=None,
     ),
     "vcvs": Facts(
         terminals=("p", "n", "cp", "cn"),
@@ -172,6 +185,7 @@ KINDS: dict[Kind, Facts] = {
         spice_prefix="E",
         extracted_prefixes="",
         unit_passive=False,
+        body=None,
     ),
     "vccs": Facts(
         terminals=("p", "n", "cp", "cn"),
@@ -183,6 +197,7 @@ KINDS: dict[Kind, Facts] = {
         spice_prefix="G",
         extracted_prefixes="",
         unit_passive=False,
+        body=None,
     ),
 }
 

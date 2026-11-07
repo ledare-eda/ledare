@@ -130,7 +130,7 @@ single_cuts {
 single_cuts {
   nets: [ "clk" ]
   why: "two cuts on the clock's vias put its metal over the input "
-       "pair's gates, M1/M2's no unrelated metal 8 % against 1 %"
+       "pair's gates, M1/M2's no unrelated conductors 8 % against 1 %"
 }
 single_cuts {
   nets: [ "outn", "outp" ]

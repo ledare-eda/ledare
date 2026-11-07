@@ -19,10 +19,11 @@ GEOMETRY = {
     G.EQUAL_SECOND_MOMENTS: "dispersion",
     G.COMPACT_PLACEMENT: "compactness",
     G.EQUAL_WELL_EDGES: "same well edges",
-    G.NO_UNRELATED_METAL: "no unrelated metal",
+    G.NO_UNRELATED_CONDUCTORS: "no unrelated conductors",
     G.NO_MIM_ABOVE: "no MIM above",
     G.NON_MINIMUM_SIZE: "non-minimum size",
     G.SAME_WELL: "same well",
+    G.EQUAL_WIRING: "same wiring",
 }
 ELECTRICAL = {
     G.WIRING_DROP_MATCH: "same drops",
@@ -33,9 +34,17 @@ ELECTRICAL = {
 # "Every matched group asks for the same well, ...").
 MINIMAL = (*tuple(GEOMETRY)[:3], G.SAME_WELL)
 # Moderate's are minimal's, the five after its first three, no MIM above,
-# G.MIM's, and the non-minimum size, MP.9's, which were added after
-# precise's (proposals/done/signoff.md, steps 8b-1 and 8b-4).
-MODERATE = (*MINIMAL, *tuple(GEOMETRY)[3:8], G.NO_MIM_ABOVE, G.NON_MINIMUM_SIZE)
+# G.MIM's, the non-minimum size, MP.9's, and the same wiring, MP.6's, which
+# were added after precise's (proposals/done/signoff.md, steps 8b-1 and
+# 8b-4; decisions/verification.md, "A matched group from moderate up asks
+# for the same wiring, ...").
+MODERATE = (
+    *MINIMAL,
+    *tuple(GEOMETRY)[3:8],
+    G.NO_MIM_ABOVE,
+    G.NON_MINIMUM_SIZE,
+    G.EQUAL_WIRING,
+)
 PRECISE = tuple(GEOMETRY)
 
 

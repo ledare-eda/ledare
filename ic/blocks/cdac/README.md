@@ -185,21 +185,24 @@ from the bits'); of the dispersion, by C0 and CD; of the dummies, by its
 its rows, 8.54 µm on gf180mcuD and 6.21 µm on sky130A, past Ledare's 5 µm
 tolerance; and of the non-minimum size, a guideline, its 5 µm and 3 µm
 units against twice the least MIM, 10 µm and, by Ledare's estimate, 4 µm,
-which
-would take the array's capacitance past the stage load that the SAR ADC
-gives it. Of the symmetry test's rules, the group falls short of the
-same coupling on both PDKs: the wiring between each bit's bottom plates
-and the top plate adds 0.29 to 0.53 fF a unit on gf180mcuD, C0's at the
-centre the most and CD's at a corner the least, and 0.90 to 0.97 fF on
-sky130A, CD's the least, against a tenth of two units' spread at one
-sigma, 0.081 fF and 0.024 fF between bits of one unit and less between
-larger ones; the spec holds what it does to the steps, a DNL of 0.005
-LSB after layout. Its drops have nothing to read: no DC current flows in
-it, and its spec declares no DC state. `BUILD.bazel` lists each, with
-why. It meets the unit devices,
-the distance, the same metal and no unrelated metal; its gate and current
-directions, diffusion lengths, well edges and a MIM above it don't apply
-to plates, and pass, saying so.
+which would take the array's capacitance past the stage load that the
+SAR ADC gives it; and of the same wiring, as each row's top plates are
+joined by one wire that runs left to the top plate's column, so that a
+unit's wiring to the pin grows with its place: C0's, at the grid's
+centre, 6.16 ohms a plate and CD's, at a corner, 12.1 on gf180mcuD, 48.9
+% apart, and 3.14 and 5.85 on sky130A, 46.3 %. Of the symmetry test's
+rules, the group falls short of the same coupling on both PDKs: the
+wiring between each bit's bottom plates and the top plate adds 0.29 to
+0.53 fF a unit on gf180mcuD, C0's at the centre the most and CD's at a
+corner the least, and 0.90 to 0.97 fF on sky130A, CD's the least,
+against a tenth of two units' spread at one sigma, 0.081 fF and 0.024 fF
+between bits of one unit and less between larger ones; the spec holds
+what it does to the steps, a DNL of 0.005 LSB after layout. Its drops
+have nothing to read: no DC current flows in it, and its spec declares
+no DC state. `BUILD.bazel` lists each, with why. It meets the unit
+devices, the distance, the same metal and no unrelated conductors; its
+gate and current directions, diffusion lengths, well edges and a MIM
+above it don't apply to plates, and pass, saying so.
 
 ## Sign-off
 

@@ -74,8 +74,8 @@ route, pin or child. It keeps the cell's box and abutment margins, other
 nets' pins and cuts, the spaces of wide metal and of capacitors' bottom
 plates, the distances that the block's spacing statements keep, as
 their check measures them, and the gates that a `same_metal` statement,
-or a matched group that asks for no unrelated metal, keeps other nets'
-metal off. It measures a space as DRC does, corner to corner. Free
+or a matched group that asks for no unrelated conductors, keeps other
+nets' metal off. It measures a space as DRC does, corner to corner. Free
 edges receive equal shares where possible; a mirrored pair, and a
 matched group of private lines, receive identical additions or none.
 The lines are decided in rounds, in each of which two lines that want

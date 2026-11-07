@@ -715,12 +715,12 @@ each group falls short of are those that `known_violations` in
 
 | Group | Level | Meets | Falls short of |
 |---|---|---|---|
-| M1, M2 | precise | minimal | dummies, no unrelated metal (18.5 % of each one's gate area) |
-| M3, M4 | precise | minimal | dummies, no unrelated metal (11.7 %) |
-| M9, M10 | precise | minimal | dummies, no unrelated metal (22.3 and 21.9 %) |
-| MB1, M3, M4 | moderate | minimal | interdigitation (centroids 3.29 µm apart along y, 0.50 of the group's extent there), dummies, same diffusion lengths (174 % apart), same metal (17.3 % of each sink's gate area, none of MB1's) |
-| MB1, MB2 | moderate | minimal | interdigitation (centroids 12.2 µm apart along y, all of the group's extent there), dummies, same diffusion lengths (29.8 % apart) |
-| MB3, M0 | moderate | minimal | dummies, same diffusion lengths (139 % apart) |
+| M1, M2 | precise | minimal | dummies, no unrelated conductors (18.5 % of each one's gate area) |
+| M3, M4 | precise | minimal | dummies, no unrelated conductors (11.7 %) |
+| M9, M10 | precise | minimal | dummies, no unrelated conductors (22.3 and 21.9 %) |
+| MB1, M3, M4 | moderate | minimal | interdigitation (centroids 3.29 µm apart along y, 0.50 of the group's extent there), dummies, same diffusion lengths (174 % apart), same metal (17.3 % of each sink's gate area, none of MB1's), same wiring (on `vss`, MB1's sources 8.22 ohms a finger against the sinks' 5.42, 34.1 % apart; on `ibias`, 29.4 %) |
+| MB1, MB2 | moderate | minimal | interdigitation (centroids 12.2 µm apart along y, all of the group's extent there), dummies, same diffusion lengths (29.8 % apart), same wiring (on `vss`, MB1's 8.22 ohms a finger against MB2's 6.82, 17.1 %; on `ibias`, 14.1 %) |
+| MB3, M0 | moderate | minimal | dummies, same diffusion lengths (139 % apart), same wiring (on `vdd`, MB3's sources 6.94 ohms a finger against M0's 5.63, 18.8 %) |
 | M5, M6; M7, M8 | minimal | minimal | |
 | MB1, MB6; MB3, MB4 | minimal | minimal | |
 

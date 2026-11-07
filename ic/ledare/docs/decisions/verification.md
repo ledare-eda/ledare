@@ -7,7 +7,8 @@ hot carrier and diode bias checks, floating conductors, the report of the
 checks of what sign-off checks, the sign-off table, the tap distance, the
 well bias, the device sizes, the tap contacts, the contact coverage, the
 redundant cuts, the matched cuts, the butted taps, the guard rings, the
-MOS capacitors' gate area and the speed-critical fanout.
+MOS capacitors' gate area, the speed-critical fanout and the routing over
+resistors.
 
 Its sections are by topic: a change reads the one for it, and any entry
 elsewhere whose title governs it (AGENTS.md, "Before changing Ledare").
@@ -2174,22 +2175,22 @@ neither PDK files nor extraction and takes about a second, however long
 the layout takes to draw (specs.md, "Area, power and delay"); a block's
 other layout is a variant's, whose layout action draws it (blocks.md, "A
 block is its schematic, bench and spec, ..."). Its test,
-`:<block>_<pdk>_matching`, reads the report. It recognises the cell's fingers
-(`fingers.py`); and measures each group of transistors of the block's
-module by the geometric properties that it declares, with the tolerances
-of proposals/done/matching.md: unit devices, gate direction and distance
-(the minimal preset's); current direction, interdigitation, dummies, the
-same diffusion lengths, the same metal, no MIM above and the non-minimum
-size, where the PDK states its figure (moderate's too); common
-centroid, dispersion, compactness, the same well edges and no unrelated
-metal (precise's too). Its `MatchingReport` (`matching_report.proto`) has
-each rule's value, limit and verdict, what was measured in words, and,
-as a label only, the highest preset that each group meets (`custom` for
-another set that it meets); the test prints the rules that fall short.
-Groups of resistors and capacitors are measured by their strips and
-plates ("A group of resistors or of capacitors is measured by the same
-rules, ..."); groups of instances are listed as not checked until they
-have rules of their own.
+`:<block>_<pdk>_matching`, reads the report. It recognises the cell's
+fingers (`fingers.py`); and measures each group of transistors of the
+block's module by the geometric properties that it declares, with the
+tolerances of proposals/done/matching.md: unit devices, gate direction and
+distance (the minimal preset's); current direction, interdigitation,
+dummies, the same diffusion lengths, the same metal, no MIM above, the
+non-minimum size, where the PDK states its figure, and the same wiring
+(moderate's too); common centroid, dispersion, compactness, the same well
+edges and no unrelated conductors (precise's too). Its `MatchingReport`
+(`matching_report.proto`) has each rule's value, limit and verdict, what
+was measured in words, and, as a label only, the highest preset that each
+group meets (`custom` for another set that it meets); the test prints the
+rules that fall short. Groups of resistors and capacitors are measured by
+their strips and plates ("A group of resistors or of capacitors is
+measured by the same rules, ..."); groups of instances are listed as not
+checked until they have rules of their own.
 On today's blocks, with the groups that proposals/done/matching.md assumed
 added to their modules by a scratch probe, the test gives the verdicts of
 the proposal's probe on all 94 groups and PDKs that it measures, and its
@@ -2199,15 +2200,18 @@ quads' centroids 0 µm apart and its plain pair's 20.2 and 84.5 µm, the
 mirror bank's bank 29.7 % apart on diffusion lengths, the folded
 cascode's input pair, in the rows engine's layout that it then had,
 14.7 % of its gate area under other nets' columns.
-Where the proposal left a choice open: no unrelated metal counts other
-nets' metal on every layer at once, as metal over a gate couples to it
-whatever its layer (the probe took the worst layer, which on today's
-blocks gives the same numbers, all of it being on `m3`), and names each
-member that has any with the nets over it, as a pair's halves under
-different nets couple to them unalike; the metal is every conductor that
-can lie over a channel: SKY130's local interconnect, `li`, its wiring
-layer below `m1`, then `m1` to `m5`, and MIM capacitors' top plates, a
-sheet of metal that a capacitor array can put over transistors; a dummy,
+Where the proposal left a choice open: no unrelated conductors counts
+other nets' conductors on every layer at once, as one over a gate couples
+to it whatever its layer (the probe took the worst layer, which on
+today's blocks gives the same numbers, all of it being on `m3`), and
+names each member that has any with the nets over or under it, as a
+pair's halves under different nets couple to them unalike; the
+conductors are every one that can lie over or under a unit: SKY130's
+local interconnect, `li`, its wiring layer below `m1`, then `m1` to
+`m5`, MIM capacitors' top plates, a sheet of metal that a capacitor array
+can put over transistors, and poly, diffusion and taps of a net (G4 of
+proposals/pdk_rules.md; "A precise group asks for no unrelated
+conductors, ..." below); a dummy,
 which compactness lets into a group's array, is a MOSFET whose source
 and drain are one net and whose gate is on its bulk, as the mirror bank's
 `MD` was, or one that the layout reports, as the rows' own dummies are
@@ -2225,8 +2229,8 @@ recognise their fingers already, and a block lists its shortfalls for
 its parameters); the rows' account of what they drew, or failing the
 layout for rows that fall short (proposals/done/matching.md's
 "Rejected"); a test target per rule (thirteen per block and PDK for what
-one report says); the worst layer for no unrelated metal (other nets'
-`m3` over half a gate and `m4` over the other half would pass); the
+one report says); the worst layer for no unrelated conductors (other
+nets' `m3` over half a gate and `m4` over the other half would pass); the
 routing metals alone (`li` over a gate is as near it as `m1`, and a MIM
 plate covers more of it than a wire does).
 
@@ -2247,8 +2251,8 @@ one that its block's own matching test checks, and the group falls short of
 the rule there, by itself, by as much: no quantity that the verdict
 depends on is larger in the parent beyond rounding (the value; each
 layer's spread for the same metal, each member's share for no unrelated
-metal, the other devices' fingers in the array for compactness). That test
-reports it then, and the parent's `known_violations` can't list it. A
+conductors, the other devices' fingers in the array for compactness). That
+test reports it then, and the parent's `known_violations` can't list it. A
 shortfall that the parent's shapes add to, or of a cell that no test of
 its own draws, counts against the parent, which lists it if it is on
 purpose. So a level of a hierarchy reports what its own shapes and sizes
@@ -2269,7 +2273,7 @@ parent, as the cell one level down is no test's; comparing with the
 nearest cell further down that is a test's stays rejected, below. A test
 places a block of two transistors drawn side by side twice, as the cell
 its own test checks, with an `m4` wire over one member of the first: that
-group falls short of the same metal and of no unrelated metal in the
+group falls short of the same metal and of no unrelated conductors in the
 parent, and both fall short of four rules by themselves, which are their
 block's; a wire over a member that a column of the block's own already
 crosses makes both metal rules the parent's; and placed as another cell,
@@ -2508,6 +2512,190 @@ matched pair); a hazard of the sign-off catalogue (the catalogue's answers
 are a PDK's, where this rule is Ledare's on every PDK, as no MIM above
 is).
 
+**A matched group from moderate up asks for the same wiring, a geometric
+intent of its own, `EQUAL_WIRING` (`EqualWiring`): GF180MCU's MP.6, each
+member's wiring to each net that the members share, its drawn metal's,
+cuts' and poly's resistance per unit to the net's node, within 10 % of
+the largest member's, a tolerance of Ledare's own, on every PDK (G10 of
+proposals/pdk_rules.md).** GF180MCU's 10.6.2 MP.6 reads "Metal
+connection width and lengths to each identical node of the matched pair
+shall be similar", a guideline that its deck doesn't code, with no
+figure of similar. The moderate and precise presets include the intent,
+as they include `NoMimAbove` and `NonMinimumSize`, and the matching test
+holds it as "same wiring", at moderate in `RULES`, last
+(matching_wiring.py):
+
+- The nets compared are those that every member is on, as the drops
+  compare them: every member's gate, or one of every member's source and
+  drain, a resistor's or a capacitor's a and b. A net that is every
+  member's gate is compared as their gates', a diode's drain on it being
+  another terminal.
+- A unit's wiring is its resistance to the net's node, through the
+  electromigration check's network of the net's drawn metal and cuts, at
+  the descriptor's typical resistances, and of its poly, meshed as the
+  poly checks mesh it, at the sign-off file's typical resistance per
+  square (`Signoff.poly_resistance`: 7.3 ohms on gf180mcuD, 48.2 on
+  sky130A), which the matching test's action already loads. A finger's
+  gate enters the poly over its whole channel, however its poly is cut
+  into shapes, and the poly outside the channels, as a bar that gates
+  several fingers, is wiring: no model holds it, and the extraction
+  extracts it.
+- A finger's source or drain enters at the contacts of its region of
+  diffusion, as a MOSFET's model holds its diffusion's resistance, by nrs
+  and nrd: meshing it would count it twice. A resistor's end enters over
+  the whole of its head, one node, where its own class's model holds its
+  heads (`heads_in_model`, every resistor class of both PDKs), whichever
+  group the rule compares, a resistor's on a transistor group's net too,
+  and the poly beyond a head, as a run of it to another device, is
+  wiring. Where a unit's terminal
+  alone enters such a region, its contacts are joined, as the region is
+  one conductor. Where several do, as on a strip of diffusion between
+  two members' fingers, each is at the contacts nearest where it enters,
+  a contact as near two being both's, and none are joined, so that one
+  member's unit isn't another's node. Other regions, as a tap row's
+  diffusion, stay joined by their metal alone, as the network has them.
+  A capacitor's current enters its plates where they face each other.
+- A member's wiring is its units' in parallel to the node, times their
+  number, as the current shares them: their harmonic mean, n / sum(1 /
+  R), so that a ratioed group is compared unit for unit, and a poorly
+  wired unit weighs little beside a well-wired one (a member of one unit
+  at 10 ohms and one of two at 1 and 19 have the same mean, and 10 and
+  1.9 ohms per unit).
+- The node is the net's pins, where a parent joins it, as the drops take
+  it; on a net without a pin, its other devices' terminals, and the
+  members' own other terminals on it, but for a MOSFET's bulk and a
+  resistor's body, which carry no current, by the device's kind; a
+  capacitor's b and a resistor's b are live ends. On a net with neither,
+  nothing is compared. A unit on the node's own region is at it. A net
+  where no metal joins any member to the node, as in a cell not yet
+  routed, isn't compared; one where the metal and the units' regions join
+  some units and not others is one that the network can't follow, which
+  the rule reports as not measured, naming the units, and which fails it.
+  The rule names what it didn't compare.
+- Resistance stands in for the widths and lengths that MP.6 names, and
+  doesn't establish them: a wire twice as wide and twice as long has the
+  same resistance and twice the area, and so another capacitance, and a
+  contact's or a via's resistance, which every member's wiring has,
+  dilutes a difference in the metal (on sky130A, where contacts are most
+  of a source's wiring, the OTA's load is 2.79 % apart where it is 46.9 %
+  on gf180mcuD). The wiring's capacitance is the extraction's, which the
+  symmetry test compares where a group asks for the same coupling or the
+  module for parasitic symmetry.
+- 10 % is a tolerance of Ledare's own, and what supports it is what
+  today's blocks measure, which leaves it a narrow margin, and none for
+  some wiring that is unalike. Wiring that a picture mirrors or repeats
+  unit for unit measures 0 % for the mirrored pairs and up to 8.46 % for
+  a ratioed current mirror's sources. Wiring that a pin or a feed on one
+  side, or an array, puts unalike falls short from 11.2 % up: the current
+  mirror's gates, fed from M1 along one bus, 11.2 to 21.7 %, the
+  low-offset OTA's load's gates on gf180mcuD, 13.9 %, the gf180mcuD
+  OTA's load, whose vdd pin is on M3's side, 15.9 and 46.9 % (`ota_fast`
+  and `ota`), and the arrays' and the folded cascode's bias groups' 14.1
+  to 48.9 %. But some unalike wiring passes: the mirror bank's gates on
+  sky130A, fed from one side, 8.75 %, and the low-offset OTA's load's
+  gates on sky130A, 9.84 %. The figure itself
+  is the lower end of GF180MCU's 5.3 item 2, "increase the minimum line
+  and space values by 10% to 20%", a rule about widening least widths,
+  where the number comes from, not its evidence. The rule names the
+  figure as Ledare's.
+- A placed block's group is compared by its own module's nets, so that
+  its shortfall is the block's where its cell by itself falls as short
+  ("A placed block's groups are measured in the parent, ..."): the CDAC's
+  in the DAC comparator is the CDAC's.
+- The check builds the networks of the shared nets of the groups that
+  ask for the rule, and a cell whose nets the electromigration check
+  can't read, as a MIM's top plate over no bottom plate, has the report
+  say why rather than measure. The modules that it reads,
+  electromigration's shapes.py, mesh.py, network.py and entering.py, are
+  a library of their own, `:network`, so that the matching check holds no
+  simulator.
+
+As intents are part of a module's content, the intent renames every
+module with a moderate or a precise group, whose simulations rerun, the
+cost that the user accepted for `NoMimAbove`, `NonMinimumSize` and
+`SameWell`. On today's blocks the CDAC's top plates (48.9 and 46.3 %),
+the current DAC's gates on ibias (23.8 and 22.9 %, and on gf180mcuD its
+sources on vss, 22.4 %), the folded cascode's three bias groups (18.8,
+34.1 and 17.1 %), the mirror bank's gates on gf180mcuD (42.7 %), the
+current mirror's gates (11.2 to 21.7 %, in every variant), the gf180mcuD
+OTA's load (46.9 and 15.9 %) and the low-offset OTA's load's gates on
+gf180mcuD (13.9 %) fall short, which they list, each with why.
+
+Gates are compared, the user's decision, as the wiring's resistance
+matters while a gate charges, though no DC current crosses it, and a block
+that can't meet the rule on a gate's net lists it, with why. No other
+check of a group holds a net that its gates share: `ParasiticSymmetry`
+compares mirror images only, and a module opts into it;
+`EqualCouplingPerUnit`, precise only, measures the drains' capacitance to
+the shared net; `WiringDropMatch` is DC, at which the gates come out
+alike. *Rejected:* the gates left out, or compared only where a group
+states a dynamic need (MP.6 would then hold for no gate); the mean of a
+member's units (it passes a member whose units are wired one near and one
+far, though their current takes the near one); every region's contacts
+joined (a tap row's diffusion would carry a rail's current ideally); a
+region's contacts joined where several units enter it (a bar of poly that
+gates two members would make them one node, whatever their metal); on a
+bar of poly, each finger at the bar's contacts nearest its channel, as on
+diffusion (it takes the bar's poly for no conductor, so that a finger's
+wiring follows how many of the bar's contacts are nearest it, which on
+sky130A, where a contact on poly is most of a gate's wiring, put the
+current mirror's fingers 41 and 55 ohms a finger apart at 4 contacts and
+3, and it hides a finger far along a bar from every contact); the
+diffusion meshed too (the models hold its resistance); the poly meshed or
+not by group, not for a group of resistors whose models hold their heads
+(a resistor on a transistor group's net then entered at its body's edge,
+its head's poly wiring common to the members, and a resistor group's poly
+beyond its heads joined its heads, no wiring); a net that the network
+can't follow left out (a member could drop out of the comparison and
+pass); the same metal's intent (metal over the gates is MP.5's
+surroundings, not a connection; one intent carrying two rules, as
+decisions 18 and 20 of proposals/done/signoff.md refuse); the drops'
+intent, `WIRING_DROP_MATCH` (an electrical intent, which the symmetry test
+holds from the extraction at a DC state's currents, weighs no gate and
+needs a DC state, where MP.6 asks for the geometry; and one intent would
+carry two rules of two tests); minimal groups too (the bias and tail
+mirrors whose mismatch is a small part of their block's error, as for
+MP.9); the wires' widths and lengths compared layer by layer (attributing
+a net's shapes to a member's connection has no answer where the members
+share a strip or a mesh, and a resistance weighs each layer's widths and
+lengths as the circuit sees them); the junction of the members' paths for
+the node (it moves with the rest of the net's wiring, and a pin, which a
+parent joins, is where the drops take the node too); the other devices'
+terminals for the node on a net with a pin (a supply's other devices,
+beside a member, would be its node); a figure from the drops' mismatch
+(the rule has no current to weigh a resistance by, which the drops do);
+comparing a member's units' wiring with each other (MP.6 asks it of
+identical nodes of the pair); no figure, the wiring alike (a ratioed
+group's units can't be).
+
+**A precise group asks for no unrelated conductors, GF180MCU's MP.10: no
+other net's metal, poly or diffusion over or under its gates, strips and
+plates, but 1 % of their area, `NO_UNRELATED_CONDUCTORS`
+(`NoUnrelatedConductors`), which `NO_UNRELATED_METAL` became (G4 of
+proposals/pdk_rules.md).** GF180MCU's MP.10 reads "There shall not be any
+unrelated (not as a direct part of the device or its direct connection)
+conductors (metal, poly or salicided diffusion), over or under the
+matched pair devices", and its 5.4 item 3 the same of "the precision
+matching components (resistors, capacitors and transistors)". The rule,
+"no unrelated conductors", reads every conductor of another net than the
+member's terminals' over or under each unit: the metals, a MIM's top
+plate, poly, and diffusion and taps of a net, as a channel's diffusion
+and a resistor's body have none; a plate's on every one, those under its
+bottom plate too, where the same metal reads those above it alone. Its
+value and tolerance are as before. Over a channel, another net's poly or
+diffusion is no finger that fingers.py recognises, so the report fails
+there, as for any channel that isn't a device's. The enum keeps its
+number, so the rename renames no module; the listings and words name the
+rule anew. On today's blocks it finds nothing that the metal over the
+gates didn't: no poly or diffusion over or under a group's unit, and
+nothing under a capacitor's bottom plates, on either PDK. *Rejected:* an
+intent of its own for poly, diffusion and what lies under (MP.10 is one
+condition, which no group would ask for in part, and a metal over a gate
+would fall short of two rules); the old name for the wider rule (a rule
+named for metal that a poly or a diffusion fails); every preset (MP.10's
+"precision matching components" are precise groups, as 5.4 item 3's
+are).
+
 **A group of resistors or of capacitors is measured by the same rules,
 from its units, a resistor's strips and a capacitor's top plates, which
 the check recognises in the drawn cell by the PDK's layouts of them; a
@@ -2522,9 +2710,12 @@ a net with heads of one net each on two opposite ends, and a top plate
 over bottom plates of one net, for the matching test and the
 electromigration check alike; passive_units.py gives each its device,
 pooling dummies of one net and size. The rules read units where they read
-fingers, the metal over a plate on the conductors above it alone, and the
-same well, MP.13's, a strip's body where it reads a channel ("Every
-matched group asks for the same well, ..."). Of what a unit is: unit
+fingers, the same metal over a plate on the conductors above it alone
+and its no unrelated conductors on every one over or under it, the same
+well, MP.13's, a strip's body where it reads a channel ("Every matched
+group asks for the same well, ..."), and the same wiring, MP.6's, from a
+strip's heads and a plate ("A matched group from moderate up asks for the
+same wiring, ..."). Of what a unit is: unit
 devices, one size and a strip's heads of the same cuts, MP.1; gate
 direction, every strip's current one way; current direction, each member's
 fraction of strips with its terminal a first alike, a schematic naming, as
@@ -2540,7 +2731,8 @@ layout's head layer, nor to a plate, nor the gate and current directions,
 the same well or no MIM above to a plate; a group of strips of another
 conductor that asks for them isn't checked, as no rule measures them on a
 strip. Every tolerance is the transistors' own. MP.6's and MP.12's drops
-and coupling are the symmetry test's (G29). *Rejected:* intents of their
+and coupling are the symmetry test's (G29), and MP.6's wiring the same
+wiring's. *Rejected:* intents of their
 own for passives (block-facing API, for properties that the existing ones
 name); the drawing code's account of what it drew (the check would trust
 the code that it checks); recognisers of their own in matching and in the
@@ -6059,6 +6251,54 @@ states nothing OK); Not OK (the user ruled it out for what isn't checked:
 "unchecked should not result in a 'Not OK' rating"); counting through
 resistors and channels (where a net ends would be a judgement of the
 check's, where the statement names the net whose driver is loaded).
+
+## The routing over resistors
+
+**Another net's conductor over or under a resistor's body is held of
+every resistor of the classes that the PDK's answer names, matched or
+not, from the drawn cell, a rule with no figure: SKY130's rcx.rst, of
+every res_high_po, a guideline; GF180MCU, which asks it of matched
+resistors alone, answers it unchecked (G4 of proposals/pdk_rules.md).**
+SKY130's rcx.rst reads "Routing and placement of devices over or under
+Precision resistors (xhrpoly_X_X) should be avoided", as their coupling
+"is not included in layout RCX", and neither Magic's extraction nor
+Ledare's models it. A hazard of the catalogue, `routing_over_resistors`,
+which the PDK answers by the resistor classes that its source holds
+(`ResistorClasses`, signoff.proto), sky130A's `poly_high`, its
+res_high_po_0p35, as no class of Ledare's is another of res_high_po's
+widths; the check, resistor_routing.py, runs in the sign-off checks'
+action and reads the cell flat, each strip's body as passive_units.py
+recognises it, as the matching test does, and every shape of a net on a
+layer that cuts join, a MIM's top plate, poly, and diffusion and taps,
+the conductors that GF180MCU's MP.10 names. A conductor on none of the
+resistor's terminals, a, b and its body, as the cell names them, over or
+under any of a body's area is a finding of its resistor, its ends on
+two nets or on one, as a dummy strip's, whose body couples to what
+crosses it all the same, an item as every check names a device ("R1",
+"X1:R1"), with how much of its worst strip and on which layers and
+nets. It accepts none: rcx.rst gives no
+figure, and any of a body under another net's wire is the routing that
+it asks to avoid, where the matching test's no unrelated conductors
+accepts 1 % of a matched device's area, a tolerance of its own. The
+finding is a guideline's, which a block declines with why
+(`guideline_declines`), as a trade-off. GF180MCU's MP.10 and 5.4 item 3
+ask it of matched resistors alone, which the matching test holds by the
+schematic's groups, so gf180mcuD answers it unchecked with that reason.
+On today's blocks no strip of either PDK has another net's conductor
+over or under it. The DRC package's guideline deck reads the page's
+"xhrpoly_X_X" as the resistors under urpm, which Ledare doesn't draw, and
+leaves li and m1 out, as a shape's net is no deck's to know
+(PRECISION_ROUTING); the device details call res_high_po a precision
+resistor, which Ledare's check holds. *Rejected:* the matching test, by
+an intent (rcx.rst asks it of every res_high_po, which no group need
+name); the package's deck alone (it holds no res_high_po, and no metal
+that a resistor's own net's could be); 1 %, as the
+matching test's (a via's pad of another net over a strip, which the
+guideline asks to avoid, would pass); every resistor class on every PDK
+(GF180MCU asks it of none unmatched); holding it at the planning (the
+lowering keeps no via off a strip, proposals/framework_feedback.md,
+"The lowering keeps no via's pads off a matched strip", and a check is
+what holds a block's own shapes too).
 
 ## Deferred
 

@@ -133,6 +133,12 @@ message Signoff {
   // metal width in all guard rings"; "Widen the widths of guard rings if
   // found emptier space after the complete block layout").
   GuardRings guard_rings = 31;
+  // Another net's conductor over or under a resistor's body, of the classes
+  // whose every resistor the PDK asks it of, matched or not, as its
+  // extraction leaves their coupling out (SKY130's rcx.rst: "Routing and
+  // placement of devices over or under Precision resistors (xhrpoly_X_X)
+  // should be avoided").
+  RoutingOverResistors routing_over_resistors = 32;
 
   // What the PDKs don't publish enough to check (proposals/done/signoff.md,
   // "What the PDKs don't publish enough to check") and no other check covers,
@@ -522,6 +528,29 @@ message MosCapacitorArea {
   bool guideline = 4;
   // Where `limits` come from; required with them.
   string source = 5;
+}
+
+// Another net's conductor over or under the body of a resistor of the
+// classes that the PDK names, which Ledare's check reads from the drawn
+// cell (ic/ledare/layout/signoff/resistor_routing.py). Only that check and
+// the tests read it, in the PDK's sign-off file.
+message RoutingOverResistors {
+  oneof answer {
+    ResistorClasses limits = 1;
+    DeckRules deck = 2;
+    Unchecked unchecked = 3;
+  }
+  // As `TapDistance`'s: SKY130's rcx.rst is a guideline.
+  bool guideline = 4;
+  // Where `limits` come from; required with them.
+  string source = 5;
+}
+
+// The resistor classes, by their roles in the descriptor (`ResistorClass.
+// name`), over or under whose every resistor's body no other net's
+// conductor may lie: sky130A's "poly_high", SKY130's res_high_po.
+message ResistorClasses {
+  repeated string classes = 1;
 }
 
 // The most gate area of a block's MOSFETs wired as capacitors, together,

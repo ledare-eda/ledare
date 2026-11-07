@@ -198,6 +198,7 @@ def _reports() -> table.Reports:
                 "device_sizes",
                 "mos_capacitor_area",
                 "speed_critical_fanout",
+                "routing_over_resistors",
             ],
         ),
         matching=verification_pb2.MatchingReport(
@@ -399,6 +400,7 @@ def _estimated_reports() -> table.Reports:
             "device_sizes",
             "mos_capacitor_area",
             "speed_critical_fanout",
+            "routing_over_resistors",
         ]
     )
     signoff.estimated.extend(
@@ -511,6 +513,7 @@ class LinesTest(unittest.TestCase):
                 "Matched cuts",
                 "Device sizes",
                 "Diode bias",
+                "Routing over resistors",
                 "Spec",
                 # Not the well bias, the tap contacts, the aging, the
                 # stress migration, the density gradients, the self-heating
@@ -956,9 +959,11 @@ class LinesTest(unittest.TestCase):
             matching, table.Listed((), (), _UNFINISHING), omissions
         )
         self.assertEqual(found.status, table.OK)
-        self.assertIn("MP.3, MP.4, MP.7 and MP.8 state no threshold", found.result)
+        self.assertIn(
+            "MP.3, MP.4, MP.7, MP.8 and MP.10 state no threshold", found.result
+        )
         self.assertNotIn("MP.9", found.result)
-        self.assertIn("MP.10 is held in part", found.result)
+        self.assertIn("MP.6 states no threshold", found.result)
         self.assertNotIn("Non-minimum size", found.result)
         # sky130A answers the non-minimum size unchecked, which the line
         # says as what the rules leave out.
@@ -1394,6 +1399,7 @@ class LinesTest(unittest.TestCase):
                 "Matched cuts",
                 "Device sizes",
                 "Diode bias",
+                "Routing over resistors",
                 "Aging",
                 "Spec",
             ],
@@ -2365,7 +2371,7 @@ class EstimatesTest(unittest.TestCase):
         )
         self.assertEqual(
             table.heading("sky130A", list(found.values())),
-            "## sky130A: 23 OK (4 against Ledare's estimates)",
+            "## sky130A: 24 OK (4 against Ledare's estimates)",
         )
 
     def test_a_declined_estimate_leaves_its_line_unchecked(self) -> None:

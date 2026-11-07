@@ -712,6 +712,22 @@ CHECKS = {
         spec = False,
         unfinished = False,
     ),
+    # Another net's conductor over or under a resistor's body, of the
+    # classes whose every resistor the PDK asks it of, a hazard of the
+    # catalogue that Ledare's check answers by the PDK's classes, which
+    # state no figure (ic/ledare/layout/signoff/resistor_routing.py,
+    # SKY130's rcx.rst): an item is a resistor. A cell without one of them
+    # has nothing at risk, which no opt-out needs to say. A guideline, so a
+    # listed shortfall is a trade-off.
+    "routing_over_resistors": struct(
+        figure = False,
+        item = _device_item,
+        layout = True,
+        opt_out = False,
+        deck = False,
+        spec = False,
+        unfinished = False,
+    ),
     # The devices whose gates each net that a block states speed-critical
     # drives, each device once (`SpeedCritical` in ic/ledare/schematic/
     # intents.py), its own and its placed blocks', a hazard of the
@@ -818,7 +834,7 @@ CHECKS = {
 # small BUILD-time map against their flags. Matching has both kinds of item.
 GUIDELINE_CHECKS = {
     "gf180mcuD": ["well_bias", "tap_contacts", "contact_coverage", "redundant_cuts", "matched_cuts", "mos_capacitor_area", "speed_critical_fanout", "hot_carriers", "butted_taps", "guard_rings"],
-    "sky130A": ["well_bias", "tap_contacts", "preferred_resistor_currents", "contact_coverage", "redundant_cuts", "matched_cuts", "mos_capacitor_area", "speed_critical_fanout", "hot_carriers"],
+    "sky130A": ["well_bias", "tap_contacts", "preferred_resistor_currents", "contact_coverage", "redundant_cuts", "matched_cuts", "mos_capacitor_area", "speed_critical_fanout", "hot_carriers", "routing_over_resistors"],
 }
 
 # The matching rules whose basis is a guideline of the PDK's own, beside

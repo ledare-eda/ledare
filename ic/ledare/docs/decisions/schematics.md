@@ -394,6 +394,9 @@ touches); a statement only where a block's documents
 call a device critical (a block whose documents never use the word would
 state nothing).
 
+`EqualWiring`, MP.6's, is decided beside its rule: verification.md, "A
+matched group from moderate up asks for the same wiring, ...".
+
 ## Symmetry and matching
 
 **Symmetry is declared in the schematic, as pairs of mirror images.** A

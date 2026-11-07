@@ -33,7 +33,11 @@ steps {
   id: "G4"
   work: "Unrelated conductors over and under matched devices, beyond the other nets' metal over a group's gates, strips and plates that the matching test's no unrelated metal holds (G5): poly and salicided diffusion over or under any group's units; every conductor under them, such as other nets' metal below a capacitor's bottom plates; and every other net's conductor over or under a res_high_po body, matched or not, which rcx.rst asks and neither extraction models"
   owner: "ic/ledare"
-  check_built: false
+  check_built: true
+  built_parts {
+    work: "no unrelated conductors, from precise up: no other net's metal, poly or diffusion over or under a matched group's gates, strips or plates beyond 1 % of their area; and `routing_over_resistors`, a guideline, every res_high_po on sky130A, no area of its body under or over another net's conductor"
+    mr: "!418"
+  }
 }
 steps {
   id: "G5"
@@ -85,7 +89,11 @@ steps {
   id: "G10"
   work: "A rule of the matching test comparing the widths and lengths of a matched group's wires to each identical node"
   owner: "ic/ledare"
-  check_built: false
+  check_built: true
+  built_parts {
+    work: "the matching test's same wiring (`EqualWiring`), from moderate up: each member's wiring to each net that the members share, its drawn metal's, cuts' and meshed poly's resistance per unit, within 10 % of the largest's"
+    mr: "!418"
+  }
 }
 steps {
   id: "G11"

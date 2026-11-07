@@ -802,11 +802,11 @@ short of are those that `known_violations` in `BUILD.bazel` lists:
 | Block | Group | Level | Meets | Falls short of |
 |---|---|---|---|---|
 | `ota` | M1, M2 | moderate | minimal | interdigitation (centroids 15.1 / 13.7 µm apart, 0.55 of the group's extent), dummies |
-| `ota` | M3, M4 | moderate | minimal | interdigitation (10.1 / 9.12 µm, 0.57), dummies |
+| `ota` | M3, M4 | moderate | minimal | interdigitation (10.1 / 9.12 µm, 0.57), dummies; on gf180mcuD same wiring (on `vdd`, M4's sources 4.17 ohms a finger against M3's 2.21, 46.9 % apart) |
 | `ota_fast` | M1, M2 | moderate | minimal | interdigitation (3.68 / 2.32 µm, 0.57), dummies; on gf180mcuD non-minimum size (L 0.4 µm, 1.43 times its least) |
-| `ota_fast` | M3, M4 | moderate | minimal | interdigitation (1.84 / 1.16 µm, 0.67), dummies; on gf180mcuD non-minimum size (L 0.4 µm) |
+| `ota_fast` | M3, M4 | moderate | minimal | interdigitation (1.84 / 1.16 µm, 0.67), dummies; on gf180mcuD non-minimum size (L 0.4 µm) and same wiring (on `vdd`, 2.43 against 2.05 ohms a finger, 15.9 %) |
 | `ota_low_offset` | M1, M2 | precise | minimal | dummies |
-| `ota_low_offset` | M3, M4 | precise | minimal | dummies |
+| `ota_low_offset` | M3, M4 | precise | minimal | dummies; on gf180mcuD same wiring (on `x`, M4's gates 2.94 ohms a finger against M3's 2.53, 13.9 %) |
 | all three | M6, M5 | minimal | minimal | |
 
 The base OTA's pair and load are plain mirrored pairs (`M1 | M2`,
@@ -851,10 +851,15 @@ which falls short of the current direction instead. Neither has been
 through DRC, LVS and the spec, so what it would cost the bandwidth isn't
 known.
 
-The low-offset OTA's quads meet every rule of their level but dummies:
-common centroid (0 nm apart), dispersion, compactness, the same well
-edges and no unrelated metal pass, as nothing but each quad's own nets'
-metal crosses it, which its picture states (`clear`). The rows' end
+The low-offset OTA's quads meet every rule of their level but dummies,
+and, on gf180mcuD, the load's same wiring: common centroid (0 nm apart),
+dispersion, compactness, the same well edges and no unrelated
+conductors pass, as nothing but each quad's own nets' metal crosses it,
+which its picture states (`clear`). `x` has no pin, so the same wiring
+takes its node to be its other terminals, among them M3's own drains,
+the diode's, which `x.sd+g` straps to each load row's gates, so M3's
+gates are nearer it than M4's: 13.9 % apart on gf180mcuD, against the
+rule's 10 %, and 9.84 % on sky130A, within it. The rows' end
 fingers have no dummies, and on gf180mcuD, where the load has one finger
 a place, each half of the load's rows is a run of diffusion of its own,
 which also ends at the axis, where `x`'s drains face `out`'s: there every

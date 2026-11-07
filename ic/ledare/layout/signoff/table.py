@@ -707,6 +707,7 @@ _TITLES = {
     "drc": "DRC",
     "high_voltage_wells": "High-voltage wells",
     "mos_capacitor_area": "MOS capacitors' gate area",
+    "routing_over_resistors": "Routing over resistors",
     "self_heating": "Self-heating",
     "speed_critical_fanout": "Speed-critical fanout",
 }
@@ -2994,6 +2995,7 @@ def lines(
         "speed_critical_fanout": "reliability",
         "butted_taps": "reliability",
         "guard_rings": "reliability",
+        "routing_over_resistors": "electrical performance",
     }
     for hazard, answer in catalogue.hazards(answers):
         how = answer.WhichOneof("answer") if answer is not None else None

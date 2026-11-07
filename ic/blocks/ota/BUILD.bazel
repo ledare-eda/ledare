@@ -180,6 +180,14 @@ _OTA_MISMATCHES = {"matching": {
     "M3/M4: interdigitation": {"why": "a plain mirrored pair, as the input pair is; M3 M4 | M3 M4, two fingers a place, meets interdigitation and current direction in the matching test but hasn't been through DRC, LVS and the spec (README.md, Matching)"},
 }}
 
+# The load's sources' wiring to vdd's pin, the first of their straps
+# (`vdd.sd↑ @vdd` in ota_layout.py's ROUTING), on M3's side, from which
+# M4's sources reach it along the tap's rail: on gf180mcuD further apart
+# than the same wiring's 10 %, with M4's and M3's ohms a finger; on
+# sky130A, whose contacts' resistance is most of each source's wiring,
+# within it.
+_VDD_PIN = "vdd's pin is the first of the load's source straps, on M3's side (`vdd.sd↑ @vdd` in ROUTING), as a parent joins vdd there, so M4's sources reach it along the tap's rail: %s ohms a finger against M3's %s; the symmetry test's same drops, which weigh the wiring by the load's current, are within their limit"
+
 # The fast OTA's moderate pair and load, plain mirrored pairs for the
 # bandwidth.
 _FAST_DUMMIES = _ROWS_DUMMIES + ": with a dummy at each end of every row the pair and the load would meet this rule, but the pair's rows end on the tail, so their dummies' gates must be joined to vss, which the picture doesn't route, and their diffusion would load the tail; a parameter and a sweep after layout would have to show that worth it"
@@ -229,7 +237,14 @@ ledare_block(
     ),
     # See README.md, "Matching".
     known_violations = {
-        "gf180mcuD": _OTA_MISMATCHES,
+        "gf180mcuD": {"matching": dict(
+            _OTA_MISMATCHES["matching"].items() + [
+                (
+                    "M3/M4: same wiring",
+                    {"why": _VDD_PIN % ("4.17", "2.21")},
+                ),
+            ],
+        )},
         "sky130A": _OTA_MISMATCHES,
     },
     layout = "ota_layout:ota_layout",
@@ -266,7 +281,14 @@ ledare_variant(
     ),
     # See README.md, "Matching".
     known_violations = {
-        "gf180mcuD": _OTA_FAST_MISMATCHES,
+        "gf180mcuD": {"matching": dict(
+            _OTA_FAST_MISMATCHES["matching"].items() + [
+                (
+                    "M3/M4: same wiring",
+                    {"why": _VDD_PIN % ("2.43", "2.05")},
+                ),
+            ],
+        )},
         "sky130A": _OTA_FAST_MISMATCHES,
     },
     layout_golden = "golden/ota_fast_layout_golden.txtpb",
@@ -294,6 +316,12 @@ _UNBUTTED_LOW_OFFSET = {
     "M5": {"why": "its bias row stands beside the lower pair's, pair2, NMOS beside NMOS, and a butted row stands beside no row of its implant, whose band the taps' implant would cut (proposals/pdk_rules.md, G3)"},
 }
 
+# Why the low-offset OTA's load falls short of the same wiring on its
+# gates on gf180mcuD: x has no pin, so its node is its other terminals,
+# among them the diode's own drains. On sky130A they are within it, 9.84 %
+# apart.
+_LOAD_GATES = "x has no pin, so its node is its other terminals, M1's drains and M3's own, the diode's, which `x.sd+g` straps to each load row's gates; each column's gate poly is one M3 finger's and one M4 finger's, and M4's drains aren't on x: M3's gates %s ohms a finger from that node against M4's %s; no DC current crosses the gates"
+
 # The same OTA, sized for a low offset from mismatch: its own spec,
 # parameters, requirements and layout (the input pair and the load as
 # cross-coupled quads), with the base's schematic and bench.
@@ -311,6 +339,7 @@ ledare_block(
             "matching": {
                 "M1/M2: dummies": {"why": _PAIR_DUMMIES},
                 "M3/M4: dummies": {"why": "one finger a place: each half of the load's rows is a run of diffusion of its own, which ends at the row's end and at the axis, where x's drains face out's; the rows' dummies at the rows' ends, which the layout doesn't choose yet, wouldn't reach the axis, and the rows end on x and out, so their gates, on vdd, would need routing that the picture doesn't draw"},
+                "M3/M4: same wiring": {"why": _LOAD_GATES % ("2.53", "2.94")},
             },
         },
         "sky130A": {

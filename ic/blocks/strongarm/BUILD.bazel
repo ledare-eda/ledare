@@ -38,15 +38,15 @@ _SINGLE_CUT_DECLINES = {
             },
             "clk: contact": {
                 "at_most": 2,
-                "why": "two cuts on the clock's vias put its metal over the input pair's gates, M1/M2's no unrelated metal 8 % against 1 %",
+                "why": "two cuts on the clock's vias put its metal over the input pair's gates, M1/M2's no unrelated conductors 8 % against 1 %",
             },
             "clk: via1": {
                 "at_most": 5,
-                "why": "two cuts on the clock's vias put its metal over the input pair's gates, M1/M2's no unrelated metal 8 % against 1 %",
+                "why": "two cuts on the clock's vias put its metal over the input pair's gates, M1/M2's no unrelated conductors 8 % against 1 %",
             },
             "clk: via2": {
                 "at_most": 6,
-                "why": "two cuts on the clock's vias put its metal over the input pair's gates, M1/M2's no unrelated metal 8 % against 1 %",
+                "why": "two cuts on the clock's vias put its metal over the input pair's gates, M1/M2's no unrelated conductors 8 % against 1 %",
             },
             "clkb: via1": {
                 "at_most": 2,
@@ -188,15 +188,15 @@ _SINGLE_CUT_DECLINES = {
             },
             "clk: contact": {
                 "at_most": 2,
-                "why": "two cuts on the clock's vias put its metal over the input pair's gates, M1/M2's no unrelated metal 8 % against 1 %",
+                "why": "two cuts on the clock's vias put its metal over the input pair's gates, M1/M2's no unrelated conductors 8 % against 1 %",
             },
             "clk: via1": {
                 "at_most": 5,
-                "why": "two cuts on the clock's vias put its metal over the input pair's gates, M1/M2's no unrelated metal 8 % against 1 %",
+                "why": "two cuts on the clock's vias put its metal over the input pair's gates, M1/M2's no unrelated conductors 8 % against 1 %",
             },
             "clk: via2": {
                 "at_most": 6,
-                "why": "two cuts on the clock's vias put its metal over the input pair's gates, M1/M2's no unrelated metal 8 % against 1 %",
+                "why": "two cuts on the clock's vias put its metal over the input pair's gates, M1/M2's no unrelated conductors 8 % against 1 %",
             },
             "clkb: via1": {
                 "at_most": 2,
@@ -428,7 +428,7 @@ _MATCHING = {
         "M1/M2: common centroid": {"why": _SIDE_BY_SIDE},
         "M1/M2: dummies": {"why": _DUMMIES},
         "M1/M2: interdigitation": {"why": _SIDE_BY_SIDE},
-        "M1/M2: no unrelated metal": {"why": _PICTURE_METAL},
+        "M1/M2: no unrelated conductors": {"why": _PICTURE_METAL},
         "M3/M4: current direction": {"why": _MIRRORED},
         "M3/M4: dummies": {"why": _NMOS_LATCH_DUMMIES},
         "M3/M4: interdigitation": {"why": _APART},

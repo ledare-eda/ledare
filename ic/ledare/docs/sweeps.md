@@ -111,8 +111,9 @@ as there are two kinds of test. `signoff` is the checks of the variant's
 cell and circuit, as `:<block>_<pdk>_signoff` holds them: the tap
 distance, the well bias, the device sizes, the tap contacts, the contact
 coverage, the redundant cuts, the matched cuts, the MOS capacitors' gate
-area and the speed-critical fanout. `volts` is the checks that read the
-electromigration check's simulations beside it, as
+area, the speed-critical fanout and the routing over resistors. `volts`
+is the checks that read the electromigration check's simulations beside
+it, as
 `:<block>_<pdk>_voltages`, `_resistor_currents`,
 `_preferred_resistor_currents`, `_poly_currents`, `_narrow_poly`,
 `_hot_carriers`, `_diode_bias` and `_high_voltage_wells` hold them, at

@@ -1334,7 +1334,9 @@ a net of a port of the role that the PDK's rules ask for, in
 `device_sizes`, a device whose sizes its class doesn't allow, in the same
 form, which the sign-off test reads too;
 `redundant_cuts`, a net and a cut's layer with a connection by one cut
-where two fit, `vdd: mcon`, which the sign-off test reads too; and
+where two fit, `vdd: mcon`, which the sign-off test reads too;
+`routing_over_resistors`, a resistor over or under whose body another
+net's conductor lies, `R1`, which the sign-off test reads too; and
 `high_voltage_wells`, a net that a well is on, `vdd`; which hold none;
 and `voltages`, the node that puts a shortfall over its figure and its
 cause, `fn: overshoot`, `X1:mid: PMOS forward bias`, or, where no node
@@ -1590,7 +1592,7 @@ groups in `unchecked`:
         "M1/M2: interdigitation": {"why": "a plain pair: the quad decides too slowly (README.md)"},
         "M1/M2: common centroid": {"why": "a plain pair, as for interdigitation"},
         "M1/M2: dummies": {"why": "the pair's row ends on the tail: its dummies' gates would be routed (README.md)"},
-        "M1/M2: no unrelated metal": {"why": "the clock's and vdd's columns run over the pair's gates"},
+        "M1/M2: no unrelated conductors": {"why": "the clock's and vdd's columns run over the pair's gates"},
     }}},
     unchecked = {"drops": "a clocked comparator: its spec refuses DC states"},
 ```

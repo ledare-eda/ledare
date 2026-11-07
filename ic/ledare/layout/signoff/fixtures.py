@@ -757,6 +757,45 @@ def matched_cuts(pdk: Pdk, matched: bool = True) -> Fixture:
     return Fixture(layout.finish(), block.package)
 
 
+# How long the routing over resistors' resistors are, and how far its wire
+# runs past R's strip.
+ROUTED_RESISTOR_NM = 10_000
+ROUTED_WIRE_NM = 2_000
+
+
+def routing_over_resistors(pdk: Pdk) -> Fixture:
+    """Two resistors of the descriptor's poly_high class side by side over
+    their substrate tap: R, from a to b, under another net's wire, and R2,
+    from x to c, whose column of x on m3 over its own strip feeds that
+    wire, an m3 run across the middle of R's strip; a, b, c and the tap's
+    net each a port, its pin on its terminal, and x's pin its column."""
+    netlist = Netlist()
+    resistor = pdk.resistor_class("poly_high").resistor(l=ROUTED_RESISTOR_NM)
+    netlist.add("R", resistor, a="a", b="b", body="vss")
+    netlist.add("R2", resistor, a="x", b="c", body="vss")
+    block = netlist.build(
+        "routing_over_resistors",
+        [inp("a"), out("b"), inp("x"), out("c"), ground("vss")],
+    )
+    layout = Layout(block, pdk)
+    r = layout.resistors("R", "R2")
+    top, bottom = r.terminal("R", "a").rect, r.terminal("R", "b").rect
+    feed = r.terminal("R2", "a")
+    layout.route("x", feed, feed.rect.cx, cuts=2, along="y")
+    layout.column("x", feed.rect.cx)
+    y = layout.tech.snap_down((top.y0 + bottom.y1) // 2)
+    layout.wire("x", "m3", (top.x0 - ROUTED_WIRE_NM, y), (feed.rect.cx, y))
+    for net, device, terminal in (
+        ("a", "R", "a"),
+        ("b", "R", "b"),
+        ("c", "R2", "b"),
+        ("vss", "R", "body"),
+    ):
+        shape = r.terminal(device, terminal)
+        layout.pin(net, shape.layer, shape.rect)
+    return Fixture(layout.finish(), block.package)
+
+
 # The fixture of each hazard that has one, by its field of `Signoff`.
 FIXTURES: Mapping[str, Callable[[Pdk], Fixture]] = {
     "antenna": _antenna,
@@ -769,6 +808,7 @@ FIXTURES: Mapping[str, Callable[[Pdk], Fixture]] = {
     "device_sizes": device_sizes,
     "mos_capacitor_area": mos_capacitors,
     "speed_critical_fanout": speed_critical_fanout,
+    "routing_over_resistors": routing_over_resistors,
 }
 
 

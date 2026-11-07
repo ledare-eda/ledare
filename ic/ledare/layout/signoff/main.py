@@ -9,8 +9,9 @@ cell and the circuit alone, on those that the block's layout action wrote,
 the tap distance (tap_distance.py), the tap contacts (tap_contacts.py), the
 butted taps (butted_taps.py), the guard rings (guard_rings.py), the
 contact coverage (contact_coverage.py),
-the redundant cuts (redundant_cuts.py) and the matched cuts
-(matched_cuts.py), of the cell, and
+the redundant cuts (redundant_cuts.py), the matched cuts
+(matched_cuts.py) and the routing over resistors (resistor_routing.py),
+of the cell, and
 the well bias (well_bias.py), the device sizes (device_sizes.py), the
 MOS capacitors' gate area (mos_capacitors.py) and the speed-critical
 fanout (speed_critical_fanout.py), of the circuit, the device sizes by the
@@ -36,7 +37,7 @@ from collections.abc import Iterator, Sequence
 from pathlib import Path
 
 from ic.ledare.circuit import circuit_pb2
-from ic.ledare.layout import cell_pb2
+from ic.ledare.layout import cell_pb2, passive_units
 from ic.ledare.layout import fingers as fingers_lib
 from ic.ledare.layout.cell import Cell, from_library
 from ic.ledare.layout.fingers import Finger, FingerError
@@ -51,6 +52,7 @@ from ic.ledare.layout.signoff import (
     redundant_cuts,
     report,
     report_pb2,
+    resistor_routing,
     speed_critical_fanout,
     tap_contacts,
     tap_distance,
@@ -336,6 +338,16 @@ def measure(
             )
         )
         _checked(found, matched_cuts.HAZARD, signoff.matched_cuts)
+    try:
+        found.findings.extend(
+            resistor_routing.findings(
+                cell, package, Tech(pdk), signoff.routing_over_resistors
+            )
+        )
+    except passive_units.UnitError as error:
+        found.errors.add(hazard=resistor_routing.HAZARD, reason=str(error))
+    else:
+        _checked(found, resistor_routing.HAZARD, signoff.routing_over_resistors)
     check_circuit(found, package, pdk, filled, held, dummies(library), bins)
     return found
 
@@ -564,6 +576,7 @@ _Answer = (
     | signoff_pb2.SpeedCriticalFanout
     | signoff_pb2.ButtedTaps
     | signoff_pb2.GuardRings
+    | signoff_pb2.RoutingOverResistors
 )
 
 

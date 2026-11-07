@@ -216,7 +216,7 @@ SYMMETRY: dict[str, tuple[Symmetry, ...]] = {
 }
 
 # No other net's metal over the input pair's row and the mirror's than
-# theirs (their precise matching asks for no unrelated metal over their
+# theirs (their precise matching asks for no unrelated conductors over their
 # gates).
 TECHNIQUES: tuple[Stated, ...] = (clear("input"), clear("load"))
 

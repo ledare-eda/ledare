@@ -22,6 +22,13 @@ from ic.ledare.layout.cell import Cell, Nets, Shape
 from ic.ledare.layout.fingers import Finger
 from ic.ledare.layout.geometry import Rect, Within, union_area
 from ic.ledare.layout.matching_rules import in_words, natural, three_digits
+from ic.ledare.layout.matching_wiring import (
+    SAME_WIRING,
+    Wiring,
+    compared_terminals,
+    same_wiring,
+)
+from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk_pb2, signoff_pb2
 from ic.ledare.pdk.pdk import Pdk
 
@@ -58,6 +65,15 @@ ROUNDING = 1e-9
 # The layers that are metal over a gate: SKY130's local interconnect, the
 # metals, and MIM capacitors' top plates.
 METALS = ("li", "m1", "m2", "m3", "m4", "m5", "capm")
+
+# The conductors below the metals that another net's can lie over or under
+# a unit, as GF180MCU's MP.10 names them, "metal, poly or salicided
+# diffusion": diffusion, taps and poly of a net, as a channel's diffusion
+# and a resistor's body have none.
+UNDER_METALS = ("diff", "tap", "poly")
+
+# GF180MCU's MP.10, the rule of `NO_UNRELATED_CONDUCTORS`.
+NO_UNRELATED = "no unrelated conductors"
 
 # A MIM capacitor's top plate, which "no MIM above" holds the gates from.
 MIM = "capm"
@@ -134,14 +150,19 @@ def is_dummy(m: circuit_pb2.Mosfet) -> bool:
 class Measured:
     """A cell, as the rules see it: its fingers, its resistors' strips and
     capacitors' plates where the PDK's layout `rules`, which say how they
-    are drawn, are given, its metal and the names of its blocks' nets in
-    it."""
+    are drawn, are given, its metal, the names of its blocks' nets in it,
+    and, where the PDK's `tech` is given, its nets' wiring
+    (matching_wiring.py), which the same wiring reads, its poly meshed at
+    `poly`, poly's typical resistance per square, None where the PDK gives
+    none."""
 
     def __init__(
         self,
         cell: Cell,
         package: circuit_pb2.Package,
         rules: pdk_pb2.LayoutRules | None = None,
+        tech: Tech | None = None,
+        poly: float | None = None,
     ) -> None:
         modules = {module.name: module for module in package.modules}
         self.fingers = fingers_lib.fingers(cell, package)
@@ -173,11 +194,19 @@ class Measured:
         # by the nets they are connected to, its other nets by their path.
         self.net = Nets(cell, package).net
         self.metal: dict[str, list[Shape]] = defaultdict(list)
+        # The diffusion, taps and poly of a net, which no unrelated
+        # conductors holds with the metal.
+        self.under: dict[str, list[Shape]] = defaultdict(list)
         for path, shape in cell.flat():
             if shape.layer in METALS:
                 self.metal[shape.layer].append(
                     Shape(shape.layer, shape.rect, self.net(path, shape.net))
                 )
+            elif shape.layer in UNDER_METALS and shape.net:
+                self.under[shape.layer].append(
+                    Shape(shape.layer, shape.rect, self.net(path, shape.net))
+                )
+        self.wiring = Wiring(cell, package, tech, poly) if tech is not None else None
 
 
 def mosfets(module: circuit_pb2.Module) -> dict[str, circuit_pb2.Mosfet]:
@@ -821,42 +850,77 @@ def _well_edges(members: Sequence[Member]) -> matching_report_pb2.MatchingRule:
     return make_rule("same well edges", spread, limit, "", spread <= limit, detail)
 
 
-def unrelated_metal(
+def conductors_at(
+    members: Sequence[Member], measured: Measured
+) -> dict[str, list[Shape]]:
+    """The conductors over and under the members' array, by layer: its
+    metal (`metal_over`), and the diffusion, taps and poly of a net."""
+    box = Rect.bounding(r for m in members for r in m.rects)
+    found = metal_over(members, measured)
+    for layer, shapes in measured.under.items():
+        found[layer] = [s for s in shapes if s.rect.overlaps(box)]
+    return found
+
+
+def _above(member: Member, layer: str) -> bool:
+    """Whether a conductor on `layer` lies above `member`'s units: every
+    one but diffusion and taps above a finger's channel or a strip, which
+    lie in the field beside them or under them, and those above a top
+    plate (`Unit.over`) above a plate."""
+    for u in member.units:
+        if u.over is not None:
+            return layer in u.over
+    return layer not in ("diff", "tap")
+
+
+def unrelated_conductors(
     members: Sequence[Member],
-    metal: Mapping[str, Sequence[Shape]],
+    conductors: Mapping[str, Sequence[Shape]],
     words: Words = WORDS["mosfet"],
 ) -> tuple[matching_report_pb2.MatchingRule, Parts]:
-    """The rule, and the percentage of each member's gate area under other
-    nets' metal."""
+    """The rule, and the percentage of each member's gate area, or its
+    units', over or under other nets' conductors, `conductors` by layer."""
     fractions: dict[str, float] = {}
     for m in members:
-        foreign = [s for shapes in metal.values() for s in shapes if s.net not in m.own]
+        foreign = [
+            s for shapes in conductors.values() for s in shapes if s.net not in m.own
+        ]
         fractions[m.name] = _covered(m, foreign)
     worst = max(fractions.values())
     if worst == 0:
-        detail = f"no other nets' metal over {words.over}"
+        detail = f"no other nets' conductors over or under {words.over}"
     else:
-        # Each member that has any, the most first, with the nets over it:
-        # a pair's halves under different nets couple to them unalike.
+        # Each member that has any, the most first, with the nets over or
+        # under it: a pair's halves under different nets couple to them
+        # unalike.
         parts = []
         for m in sorted(members, key=lambda m: -fractions[m.name]):
             if fractions[m.name] == 0:
                 continue
             nets: dict[str, set[str]] = defaultdict(set)
-            for layer in METALS:
-                for s in metal.get(layer, []):
+            for layer in (*UNDER_METALS, *METALS):
+                for s in conductors.get(layer, []):
                     if s.net not in m.own and any(s.rect.overlaps(r) for r in m.rects):
                         nets[layer].add(s.net or "no net")
-            under = in_words(
-                [f"{layer} of {in_words(sorted(n))}" for layer, n in nets.items()]
-            )
+            sides = [
+                f"{side} "
+                + in_words(
+                    [
+                        f"{layer} of {in_words(sorted(n))}"
+                        for layer, n in nets.items()
+                        if _above(m, layer) == above
+                    ]
+                )
+                for side, above in (("under", True), ("over", False))
+                if any(_above(m, layer) == above for layer in nets)
+            ]
             area = "" if parts else f" {words.area}"
             share = three_digits(fractions[m.name] * 100)
-            parts.append(f"{share} % of {m.name}'s{area} under {under}")
+            parts.append(f"{share} % of {m.name}'s{area} {' and '.join(sides)}")
         # The parts have lists of their own, so a comma before the last.
         detail = ", ".join(parts[:-1]) + ", and " + parts[-1] if parts[1:] else parts[0]
     rule = make_rule(
-        "no unrelated metal",
+        NO_UNRELATED,
         worst * 100,
         METAL * 100,
         "%",
@@ -897,11 +961,7 @@ def measure(
         )
         for name in names
     ]
-    metal = (
-        metal_over(members, measured)
-        if {"same metal", NO_MIM, "no unrelated metal"} & set(rules)
-        else {}
-    )
+    metal = metal_over(members, measured) if {"same metal", NO_MIM} & set(rules) else {}
     out: dict[str, matching_report_pb2.MatchingRule] = {}
     parts: dict[str, Parts] = {}
     for rule in rules:
@@ -941,7 +1001,24 @@ def measure(
             out[rule], parts[rule] = compactness(path, members, allowed, measured)
         elif rule == "same well edges":
             out[rule] = _well_edges(members)
-        elif rule == "no unrelated metal":
-            out[rule], parts[rule] = unrelated_metal(members, metal)
+        elif rule == NO_UNRELATED:
+            out[rule], parts[rule] = unrelated_conductors(
+                members, conductors_at(members, measured)
+            )
+        elif rule == SAME_WIRING:
+            assert measured.wiring is not None
+            out[rule], parts[rule] = same_wiring(
+                measured.wiring,
+                path,
+                {
+                    name: {
+                        t: getattr(devices[name], t)
+                        for t in compared_terminals("mosfet")
+                    }
+                    for name in names
+                },
+                lambda net: measured.net(path, net),
+                "finger",
+            )
         parts.setdefault(rule, {"value": out[rule].value})
     return out, parts

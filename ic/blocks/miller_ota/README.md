@@ -1689,9 +1689,9 @@ LVS and the symmetry test on both PDKs:
 | sky130A, clear | 45.49 × 31.72 µm, 1443 µm² | 73.20° | 80.34 MHz | 37.98, 25.43 ns | 85.90 V/µs | 10.2 and 9.38 mV | none | 0.37 fF each | 0.016, 2.46 fF |
 | gf180mcuD, without groups | 60.48 × 48.44 µm, 2930 µm² | 66.60° | 94.63 MHz | 38.78, 26.88 ns | 94.22 V/µs | 7.91 mV | 4.5 % and 10 % | 1.12 fF each | 0.77, 2.16 fF |
 | gf180mcuD, clear | 60.48 × 48.44 µm, 2930 µm² | 66.55° | 94.82 MHz | 38.68, 26.83 ns | 94.98 V/µs | 7.91 mV | none | 0.33 fF each | 0.028, 1.40 fF |
-| Limit | 3500 µm² | 60° | 66.19 MHz | 50 ns | 59.4, 90.8 V/µs | 10.8, 16.5 mV | 1 % (no unrelated metal) | | |
+| Limit | 3500 µm² | 60° | 66.19 MHz | 50 ns | 59.4, 90.8 V/µs | 10.8, 16.5 mV | 1 % (no unrelated conductors) | | |
 
-Kept clear, the pair and the mirror meet no unrelated metal on both
+Kept clear, the pair and the mirror meet no unrelated conductors on both
 PDKs, which they fell short of, and the `m3` over their gates, now
 their own nets' alone, is less (11 % of each of the pair's members' gate area rather
 than 17.8 %, 8.25 % of the mirror's rather than 13.8 % on sky130A; 7 %
@@ -1783,7 +1783,7 @@ lengths and metal (other nets' `m3` over 17.8 % of each member's gate
 area in the pair on sky130A, 9 % on gf180mcuD); each row's end fingers
 have no dummy (the rows' dummies, which the layout doesn't choose yet,
 would give them one: finding 8). Precise, they fall short of a common
-centroid and of no unrelated metal too. The bias mirror's members are
+centroid and of no unrelated conductors too. The bias mirror's members are
 within 2.1 µm (sky130A) and 2.75 µm (gf180mcuD) of each other. See
 [Matching](#matching).
 
@@ -1968,8 +1968,8 @@ and 0.240 at the least widths; 0.13 and 0.14 in the rows
 engine's layout, whose core's well
 reached further past the pair), 0.218 each on sky130A (0.219 without its
 well tap between the tail and the pair). They meet no
-unrelated metal, as the pictures keep their rows clear (`clear`), and in
-the rows engine's layouts each was in a group whose columns were clear:
+unrelated conductors, as the pictures keep their rows clear (`clear`), and
+in the rows engine's layouts each was in a group whose columns were clear:
 `vss`'s and `out`'s columns, which crossed the pair's gates (14.1 % of
 each member's gate area on sky130A, 4.5 % on gf180mcuD), and `out`'s and
 `vdd`'s, which crossed the mirror's (5.5 % and 10 %), stood beside their

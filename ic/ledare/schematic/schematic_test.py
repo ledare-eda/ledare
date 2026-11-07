@@ -1296,7 +1296,7 @@ class IntentsTest(unittest.TestCase):
         geometric = {r.property for r in block.intents if r.category == "geometric"}
         self.assertNotIn("same well", geometric)
         self.assertNotIn("dummies", geometric)
-        self.assertEqual(len(geometric), 9)
+        self.assertEqual(len(geometric), 10)
         self.assertEqual(
             {r.property for r in block.intents if r.category == "electrical"},
             {"same drops"},
@@ -1365,20 +1365,20 @@ class IntentsTest(unittest.TestCase):
             grade(precise - (precise - minimal) - {G.PROXIMITY}),
             "minimal without distance",
         )
-        # Minimal with three of moderate's own and three of precise's own:
-        # 6 from minimal, 7 from moderate, 6 from precise; the tie goes to
+        # Minimal with four of moderate's own and two of precise's own:
+        # 6 from minimal, 6 from moderate, 7 from precise; the tie goes to
         # minimal, which the set adds to, so it is custom.
         tie = {
             *minimal,
             G.CURRENT_DIRECTION,
             G.INTERDIGITATION,
             G.END_DUMMIES,
+            G.EQUAL_WIRING,
             G.COMMON_CENTROID,
             G.EQUAL_SECOND_MOMENTS,
-            G.COMPACT_PLACEMENT,
         }
         self.assertEqual(
-            [len(tie ^ set(p)) for _, p in circuit_intents.PRESETS], [6, 7, 6]
+            [len(tie ^ set(p)) for _, p in circuit_intents.PRESETS], [6, 6, 7]
         )
         self.assertEqual(grade(tie), "custom")
 

@@ -570,7 +570,7 @@ sky130A; the shortfalls are listed in `known_violations`):
 
 | Group | Level | Meets | Falls short of |
 |---|---|---|---|
-| M0 to M4 | precise | minimal | same diffusion lengths (29.7 / 29.8 % apart), dispersion (117 / 117 % of the group's mean squared distance from its centroid), same metal (7.2 / 3.8 % apart) |
+| M0 to M4 | precise | minimal | same diffusion lengths (29.7 / 29.8 % apart), dispersion (117 / 117 % of the group's mean squared distance from its centroid), same metal (7.2 / 3.8 % apart); on gf180mcuD same wiring (on `ibias`, M0's gates 5.11 ohms a finger to M3's and M4's 8.92 and 8.76, 42.7 % apart; on sky130A 8.75 %, within it) |
 | M1, M2 | precise | precise | None |
 
 The array meets common centroid (every member's centroid within 10 nm of

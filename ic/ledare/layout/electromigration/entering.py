@@ -188,6 +188,16 @@ class Inlets:
     # where gates' and resistors' currents enter it, whose keys `inlets`
     # name; none where it isn't.
     faces: tuple[Face, ...] = ()
+    # Where each of `inlets` lets its current in, in its order: a finger's
+    # channel, for its source, drain, gate and bulk; a resistor strip's
+    # edge with its head, for an end, and its body, for the body; a
+    # capacitor's top plate, where the plates face each other; a diode's
+    # diffusion, for both its terminals.
+    entries: tuple[Rect, ...] = ()
+    # Where `inlets_of`'s `held_heads` asks for them, the faces of the
+    # resistors' heads that their classes' models hold (`heads_in_model`),
+    # whose current enters over the whole head, by their keys.
+    held: frozenset[int] = frozenset()
 
     def entering(self, measured: Measured) -> Entering:
         """The current that enters each region at a DC state whose devices
@@ -310,11 +320,6 @@ def inlets(cell: Cell, package: circuit_pb2.Package, tech: Tech) -> Inlets:
     return inlets_of(Flat.of(cell, package), package, tech)
 
 
-def _overlap(a: Rect, b: Rect) -> Rect:
-    """Where overlapping `a` and `b` overlap."""
-    return Rect(max(a.x0, b.x0), max(a.y0, b.y0), min(a.x1, b.x1), min(a.y1, b.y1))
-
-
 def _edge(body: Rect, head: Rect) -> Rect:
     """Where a resistor's current enters `head` from `body`, which touches
     it at an end: the head's first nanometre from the edge that they share,
@@ -327,13 +332,20 @@ def _edge(body: Rect, head: Rect) -> Rect:
 
 
 def inlets_of(
-    flat: Flat, package: circuit_pb2.Package, tech: Tech, poly: bool = False
+    flat: Flat,
+    package: circuit_pb2.Package,
+    tech: Tech,
+    poly: bool = False,
+    held_heads: bool = False,
 ) -> Inlets:
     """`inlets` of `flat`'s cell; with `poly`, where poly is meshed, as the
     poly checks mesh it (`networks`' `poly`), a gate's current entering the
-    poly over its finger's channel, and a resistor's on a head of poly at
-    the edge where its body meets it, each a face of its own (`Inlets.faces`),
-    rather than at the region's contacts."""
+    poly over its finger's whole channel, and a resistor's on a head of poly
+    at the edge where its body meets it, each a face of its own
+    (`Inlets.faces`), rather than at the region's contacts; and, with
+    `held_heads` too, a resistor's over the whole of a head that its
+    class's model holds (`heads_in_model`), which `Inlets.held` names, as
+    the head is no wiring of the net's."""
     shapes = list(flat.cell.shapes)
     region_of = regions(shapes)
     faces: list[Face] = []
@@ -366,6 +378,7 @@ def inlets_of(
         for d in devices
     }
     found: list[tuple[str, str, int, float, float]] = []
+    entries: list[Rect] = []
     counted: dict[str, int] = defaultdict(int)
     every = fingers.fingers(flat.hierarchy, package)
     for finger in every:
@@ -391,6 +404,7 @@ def inlets_of(
                     f"on its {side}"
                 )
             found.append((name, terminal, region_of[beside[0]], 1.0, parts))
+            entries.append(finger.channel)
         gate = next(
             (
                 k
@@ -404,16 +418,16 @@ def inlets_of(
                 f"{finger.name}'s finger at {finger.channel} has no poly with a "
                 "net over it, its gate"
             )
-        entry = (
-            face(gate, _overlap(shapes[gate].rect, finger.channel))
-            if poly
-            else region_of[gate]
-        )
+        # The whole channel, whichever of the poly's shapes over it this
+        # one is: the network's face takes every cell of poly over it.
+        entry = face(gate, finger.channel) if poly else region_of[gate]
         found.append((name, "g", entry, 1.0, parts))
+        entries.append(finger.channel)
         bulk = flat.nets.net(finger.path, bulks.get((finger.path, finger.device), ""))
         tap = _nearest_tap(finger.channel, taps.get(bulk, []), shapes)
         if tap is not None:
             found.append((name, "b", region_of[tap], 1.0, parts))
+            entries.append(finger.channel)
     passives: dict[str, str] = {}
     drawn: set[str] = set()
     # Each resistor and capacitor by the path of the cell that draws it,
@@ -464,6 +478,8 @@ def inlets_of(
                 case _:
                     assert_never(kind)
     strips = _strips(shapes, tech)
+    holds = {c.name: c.heads_in_model for c in tech.pdk.descriptor.resistor_classes}
+    held: set[int] = set()
     by_nets: dict[tuple[str, frozenset[str]], list[tuple[int, int, int]]] = defaultdict(
         list
     )
@@ -490,18 +506,34 @@ def inlets_of(
                 f"resistors on them ({', '.join(n for n, _ in names_) or 'none'}) "
                 f"have {expected}"
             )
+        # Whether these strips' models hold their heads.
+        whole_heads = (
+            held_heads
+            and bool(names_)
+            and all(holds.get(r.device_class, False) for _, r in names_)
+        )
         for first, second, body in found_strips:
             heads = (first, second)
             # Where each head's current enters it: its region's contacts,
-            # or, on poly that is meshed, the edge where the body meets it.
+            # or, on poly that is meshed, the edge where the body meets it,
+            # or the whole head, where its model holds it.
             entry = {
                 h: (
-                    face(h, _edge(shapes[body].rect, shapes[h].rect))
+                    face(
+                        h,
+                        shapes[h].rect
+                        if whole_heads
+                        else _edge(shapes[body].rect, shapes[h].rect),
+                    )
                     if poly and shapes[h].layer == "poly"
                     else region_of[h]
                 )
                 for h in heads
             }
+            if whole_heads:
+                held.update(
+                    entry[h] for h in heads if poly and shapes[h].layer == "poly"
+                )
             for name, device in names_:
                 for terminal in ("a", "b"):
                     net = flat.nets.net(path, getattr(device, terminal))
@@ -510,6 +542,7 @@ def inlets_of(
                     if len(nets) == 1 and terminal == "b":
                         head = heads[1]
                     found.append((name, terminal, entry[head], 1.0, len(found_strips)))
+                    entries.append(_edge(shapes[body].rect, shapes[head].rect))
                 tap = _nearest_tap(
                     shapes[body].rect,
                     taps.get(flat.nets.net(path, device.body), []),
@@ -517,6 +550,7 @@ def inlets_of(
                 )
                 if tap is not None:
                     found.append((name, "body", region_of[tap], 1.0, len(found_strips)))
+                    entries.append(shapes[body].rect)
     # Each top plate and its bottom plate, by the path of the cell that
     # draws them and their nets as the top cell names them.
     by_plates: dict[tuple[str, str, str], list[tuple[Face, Face]]] = defaultdict(list)
@@ -546,8 +580,21 @@ def inlets_of(
             for top, bottom in pairs:
                 found.append((name, "a", top.key, top.rect.area, area))
                 found.append((name, "b", bottom.key, top.rect.area, area))
-    found += _diode_inlets(shapes, flat, diodes, tech, taps, region_of, drawn)
-    return Inlets(found, kinds, passives, frozenset(drawn), tuple(faces))
+                entries += [top.rect, top.rect]
+    for inlet, entry in _diode_inlets(
+        shapes, flat, diodes, tech, taps, region_of, drawn
+    ):
+        found.append(inlet)
+        entries.append(entry)
+    return Inlets(
+        found,
+        kinds,
+        passives,
+        frozenset(drawn),
+        tuple(faces),
+        tuple(entries),
+        frozenset(held),
+    )
 
 
 def _diode_inlets(
@@ -558,16 +605,17 @@ def _diode_inlets(
     taps: Mapping[str, Sequence[int]],
     region_of: Mapping[int, int],
     drawn: set[str],
-) -> list[tuple[str, str, int, float, float]]:
+) -> list[tuple[tuple[str, str, int, float, float], Rect]]:
     """Where each of `diodes`, by the path of the cell that draws them, lets
     its current into the cell's nets: its diffusion's terminal, the
     cathode of N+ diffusion in the substrate and the anode of P+ in an
     n-well, at each diffusion of its own (`_diode_diffusions`), by their
     areas, as diodes of one class, size and pair of nets in one cell are in
     parallel there; and its other terminal at the tap that ties the
-    substrate or the well under each. Adds those that have such diffusions
+    substrate or the well under each; each with where its current enters,
+    the diffusion (`Inlets.entries`). Adds those that have such diffusions
     to `drawn`."""
-    found: list[tuple[str, str, int, float, float]] = []
+    found: list[tuple[tuple[str, str, int, float, float], Rect]] = []
     for path, placed in sorted(diodes.items()):
         drawings = _diode_diffusions(shapes, flat, tech, taps, path)
         for name, device in placed:
@@ -587,8 +635,10 @@ def _diode_inlets(
             area = sum(shapes[k].rect.area for k, _ in diffusions)
             for k, tap in diffusions:
                 part = shapes[k].rect.area
-                found.append((name, inner, region_of[k], part, area))
-                found.append((name, outer, region_of[tap], part, area))
+                found.append(((name, inner, region_of[k], part, area), shapes[k].rect))
+                found.append(
+                    ((name, outer, region_of[tap], part, area), shapes[k].rect)
+                )
     return found
 
 

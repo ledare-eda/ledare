@@ -620,7 +620,7 @@ A sweep of each on each PDK through layout, DRC, LVS, the matching
 test, the symmetry test and the spec after layout weighed the two sides
 (the blocks' READMEs; after layout, worst over each test's conditions;
 "metal" is other nets' `m3` over each member's gate area, the matching
-test's "no unrelated metal", whose limit is 1 %):
+test's "no unrelated conductors", whose limit is 1 %):
 
 | Block, PDK: groups kept clear | Cell | Spec after layout | Metal over the precise gates | What else moves | Adopted |
 |---|---|---|---|---|---|
@@ -1186,16 +1186,17 @@ by 0.12 um (authored_routing.md, "A matched device's first vias, ..."),
 instead, C's and E's pads no longer face, and the columns stood 0.56 um
 from it, against the tail's column, over the pair's gates: 9.33 % of each
 member's gate area under the clock's m3, past the matching test's 1 % of
-no unrelated metal (verification.md). `spacing("clk", "tail", times=3)` on
-gf180mcuD (`_CLOCK_COLUMNS`) stands them at 1.12 um again, over the
-drains, where both pictures pass their matching tests. *Rejected:* the
-columns over the gates (the matching test fails, and listing it would make
-the block unfinished, which the DAC comparator uses); twice the spacing
-(0.84 um from the axis, over the gates' edges); a picture edit moving the
-clock's columns or the reset switches' clock track from the latch gates'
-vias (unscoped; the latch gates' vias add 16.1 aF of the clock's coupling
-into the outputs); the statement on sky130A too (its columns run over the
-gates, a listed shortfall, and its layout would move for none).
+no unrelated conductors (verification.md). `spacing("clk", "tail",
+times=3)` on gf180mcuD (`_CLOCK_COLUMNS`) stands them at 1.12 um again,
+over the drains, where both pictures pass their matching tests.
+*Rejected:* the columns over the gates (the matching test fails, and
+listing it would make the block unfinished, which the DAC comparator
+uses); twice the spacing (0.84 um from the axis, over the gates' edges); a
+picture edit moving the clock's columns or the reset switches' clock track
+from the latch gates' vias (unscoped; the latch gates' vias add 16.1 aF of
+the clock's coupling into the outputs); the statement on sky130A too (its
+columns run over the gates, a listed shortfall, and its layout would move
+for none).
 
 **The StrongARM's picture has a tap row between the latch and the pair, on
 both PDKs, which holds every diffusion within sky130A's 6 µm of a tap.**

@@ -137,15 +137,15 @@ _REDUNDANT_CUT_DECLINES = {
         },
         "clk: contact": {
             "at_most": 2,
-            "why": "two cuts on the clock's vias put its metal over the input pair's gates, M1/M2's no unrelated metal 8 % against 1 %",
+            "why": "two cuts on the clock's vias put its metal over the input pair's gates, M1/M2's no unrelated conductors 8 % against 1 %",
         },
         "clk: via1": {
             "at_most": 5,
-            "why": "two cuts on the clock's vias put its metal over the input pair's gates, M1/M2's no unrelated metal 8 % against 1 %",
+            "why": "two cuts on the clock's vias put its metal over the input pair's gates, M1/M2's no unrelated conductors 8 % against 1 %",
         },
         "clk: via2": {
             "at_most": 6,
-            "why": "two cuts on the clock's vias put its metal over the input pair's gates, M1/M2's no unrelated metal 8 % against 1 %",
+            "why": "two cuts on the clock's vias put its metal over the input pair's gates, M1/M2's no unrelated conductors 8 % against 1 %",
         },
         "clkb: via1": {
             "at_most": 2,

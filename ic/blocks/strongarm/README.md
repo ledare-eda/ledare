@@ -1003,10 +1003,10 @@ the symmetry test.
 
 | Input pair | Cell | Decision | Each output | Between outputs | Each input | `inp` to `inn` | Each internal node | Between them | The pair falls short of |
 |---|---|---|---|---|---|---|---|---|---|
-| Plain, as drawn | 9.9 × 15.7 µm | 386 ps | 3.86 fF | 1.37 fF | 3.11 fF | 0.03 fF | 4.24 fF | 0.02 fF | interdigitation, common centroid (4.64 µm apart), dummies, no unrelated metal |
-| Quad, crossing above the rows | 13.3 × 26.7 µm | 588 ps, too slow at 1 of the 20 conditions | 6.63 fF | 2.23 fF | 9.01 fF | 1.93 fF | 11.25 fF | 2.88 fF | dummies, no unrelated metal |
-| Quad, crossing between its rows | 12.0 × 26.7 µm | 405 ps | 4.16 fF | 1.42 fF | 7.54 fF | 1.45 fF | 10.02 fF | 2.20 fF | dummies, compactness (its rows 6.71 µm apart), no unrelated metal |
-| Quad, crossing below it | 12.0 × 26.7 µm | 405 ps | 4.17 fF | 1.42 fF | 7.77 fF | 1.73 fF | 9.93 fF | 2.13 fF | dummies, no unrelated metal |
+| Plain, as drawn | 9.9 × 15.7 µm | 386 ps | 3.86 fF | 1.37 fF | 3.11 fF | 0.03 fF | 4.24 fF | 0.02 fF | interdigitation, common centroid (4.64 µm apart), dummies, no unrelated conductors |
+| Quad, crossing above the rows | 13.3 × 26.7 µm | 588 ps, too slow at 1 of the 20 conditions | 6.63 fF | 2.23 fF | 9.01 fF | 1.93 fF | 11.25 fF | 2.88 fF | dummies, no unrelated conductors |
+| Quad, crossing between its rows | 12.0 × 26.7 µm | 405 ps | 4.16 fF | 1.42 fF | 7.54 fF | 1.45 fF | 10.02 fF | 2.20 fF | dummies, compactness (its rows 6.71 µm apart), no unrelated conductors |
+| Quad, crossing below it | 12.0 × 26.7 µm | 405 ps | 4.17 fF | 1.42 fF | 7.77 fF | 1.73 fF | 9.93 fF | 2.13 fF | dummies, no unrelated conductors |
 
 Next to the quad, its crossings make it pass: the worst decision takes
 405 rather than 588 ps (31 % less), within the 500 ps limit at every
@@ -1061,10 +1061,10 @@ comparator's.
 | sky130A, clear | 12.03 × 16.12 µm | 194 µm², over the limit | 388 ps | 0.412 pJ | 11.3 mV | 4.71 µm | none | 7.20 fF | 0.227 fF | 0.008 fF |
 | gf180mcuD, as drawn | 13.46 × 19.10 µm | 257 µm² | 695 ps | 1.51 pJ | 16.3 mV | 6.34 µm | 2.67 % of each member's, of `vdd` | 3.55 fF | 0.029 fF | 0.191 fF |
 | gf180mcuD, clear | 15.70 × 19.71 µm | 309 µm² | 689 ps | 1.52 pJ | 19.5 mV | 6.36 µm | none | 6.65 fF | 0.212 fF | 0.004 fF |
-| Limit | | 193.75 / 321 µm² | 500 ps / 1.5 ns | 0.504 / 1.89 pJ | 30 mV | 300 µm | 1 % (no unrelated metal) | | | |
+| Limit | | 193.75 / 321 µm² | 500 ps / 1.5 ns | 0.504 / 1.89 pJ | 30 mV | 300 µm | 1 % (no unrelated conductors) | | | |
 
-Kept clear, the pair meets no unrelated metal, which it falls short of
-as drawn; it still falls short of interdigitation, common centroid and
+Kept clear, the pair meets no unrelated conductors, which it falls short
+of as drawn; it still falls short of interdigitation, common centroid and
 dummies. What it costs is area: the clock's column, on the axis as
 drawn, over the pair's tail where its halves meet (and on sky130A over
 1.04 % of each member's gates beside it), can't stand on the axis inside
@@ -1103,7 +1103,7 @@ quarter that the limit leaves above the cell, for a rule that nothing
 simulates (what metal over a gate does to its stress and its interface
 is in no model here, and `vdd` is quiet) and a decision 0.9 % sooner.
 The parameter files left `input_pair_columns` unset, and the pair's
-no unrelated metal stays in `known_violations`, with these numbers.
+no unrelated conductors stays in `known_violations`, with these numbers.
 
 Most of the metal that clear keeps off the pair is `vdd`'s pin, which
 spans the cell because the schematic lets a parent join the supplies
@@ -2176,7 +2176,7 @@ sky130A; the rules each group falls short of are those that
 
 | Group | Level | Meets | Falls short of |
 |---|---|---|---|
-| M1, M2 | precise | minimal | interdigitation and common centroid (centroids 6.12 / 4.64 µm apart, 0.55 / 0.53 of the group's extent), dummies; on sky130A no unrelated metal (5.42 % of each one's gate area, under the clock's columns); on gf180mcuD non-minimum size (L 0.5 µm, 1.79 times its least) |
+| M1, M2 | precise | minimal | interdigitation and common centroid (centroids 6.12 / 4.64 µm apart, 0.55 / 0.53 of the group's extent), dummies; on sky130A no unrelated conductors (5.42 % of each one's gate area, under the clock's columns); on gf180mcuD non-minimum size (L 0.5 µm, 1.79 times its least) |
 | M3, M4 | moderate | minimal | current direction, interdigitation, dummies; non-minimum size, on gf180mcuD by MP.9 (L 0.28 µm, its least) and on sky130A by Ledare's rough estimate of it (L 0.15 µm, its least) |
 | M5, M6 | moderate | minimal | current direction, interdigitation; dummies and non-minimum size (L 0.28 µm) on gf180mcuD; non-minimum size on sky130A by Ledare's rough estimate (L 0.15 µm, its least) |
 | M7, M8; M9, M10 | minimal | minimal | |
@@ -2241,7 +2241,7 @@ one row, `M1 M2 | M1 M2`, meets interdigitation, its centroids 3.1 /
 of the current direction instead; `M0 M1 M3 | M4 M2 M0` has them 9.7 /
 7.1 µm apart, with the latch in the pair's array, which compactness
 counts; and the quad on sky130A has them 0 µm apart, falling short of
-dummies and no unrelated metal only.
+dummies and no unrelated conductors only.
 
 After layout, the symmetry test (`:strongarm_<pdk>_symmetry`) would
 compare the members of the pair and the latches by the same drops, at

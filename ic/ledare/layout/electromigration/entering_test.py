@@ -11,7 +11,7 @@ from collections.abc import Sequence
 import numpy as np
 
 from ic.ledare import units, units_pb2
-from ic.ledare.layout import passives
+from ic.ledare.layout import fingers, passives
 from ic.ledare.layout.cell import Cell, Shape
 from ic.ledare.layout.electromigration.at import At
 from ic.ledare.layout.electromigration.entering import (
@@ -23,6 +23,7 @@ from ic.ledare.layout.electromigration.entering import (
     _strips,
     entering,
     inlets,
+    inlets_of,
 )
 from ic.ledare.layout.electromigration.measure import measure
 from ic.ledare.layout.electromigration.network import networks
@@ -195,6 +196,91 @@ class EnteringTest(unittest.TestCase):
         self.assertAlmostEqual(by[("a", "poly")], -7)
         self.assertAlmostEqual(by[("vdd", "tap")], -3)
         self.assertAlmostEqual(by[("vss", "tap")], -7)
+
+    def test_a_gate_enters_over_its_whole_channel(self) -> None:
+        """Where poly is meshed, a gate's current enters over its finger's
+        whole channel, whichever of the poly's shapes over it a face names:
+        the inverter's gates drawn each in two rectangles that meet halfway
+        along their channels have the faces that they have drawn whole."""
+        cell, package = drawn_inverter()
+        channels = [f.channel for f in fingers.fingers(cell, package)]
+
+        def faces(drawn: Cell) -> list[Rect]:
+            found = inlets_of(Flat.of(drawn, package), package, TECH, poly=True)
+            return sorted(
+                (face.rect for face in found.faces if face.layer == "poly"),
+                key=lambda r: (r.x0, r.y0),
+            )
+
+        split = Cell(cell.name)
+        for shape in cell.shapes:
+            over = [
+                c for c in channels if shape.layer == "poly" and shape.rect.overlaps(c)
+            ]
+            if not over:
+                split.add(shape.layer, shape.rect, shape.net)
+                continue
+            r = shape.rect
+            if over[0].height >= over[0].width:
+                middle = over[0].cy
+                split.add("poly", Rect(r.x0, r.y0, r.x1, middle), shape.net)
+                split.add("poly", Rect(r.x0, middle, r.x1, r.y1), shape.net)
+            else:
+                middle = over[0].cx
+                split.add("poly", Rect(r.x0, r.y0, middle, r.y1), shape.net)
+                split.add("poly", Rect(middle, r.y0, r.x1, r.y1), shape.net)
+        whole = faces(cell)
+        self.assertEqual(whole, sorted(channels, key=lambda r: (r.x0, r.y0)))
+        self.assertEqual(faces(split), whole)
+
+    def test_a_head_that_its_model_holds(self) -> None:
+        """With `held_heads`, a resistor's ends enter over the whole of a
+        head that its class's model holds, which `Inlets.held` names; by
+        default, as the poly checks take it, where its body meets it."""
+        block = resistor(units.um(5), GF180)
+        (device,) = block.module.netlist.devices
+        drawing = passives.resistors(TECH, [("R1", device.pdk_resistor)], ())
+        cell = Cell(block.name)
+        for shape in drawing.shapes:
+            cell.add(shape.layer, shape.rect, shape.net)
+        flat = Flat.of(cell, block.package)
+        heads = sorted(
+            s.rect for s in cell.shapes if s.layer == "poly" and s.net in ("a", "b")
+        )
+        held = inlets_of(flat, block.package, TECH, poly=True, held_heads=True)
+        faces = {f.key: f.rect for f in held.faces}
+        self.assertEqual(sorted(faces[k] for k in held.held), heads)
+        edge = inlets_of(flat, block.package, TECH, poly=True)
+        self.assertEqual(edge.held, frozenset())
+        self.assertTrue(all(min(f.rect.width, f.rect.height) == 1 for f in edge.faces))
+
+    def test_where_each_terminal_enters(self) -> None:
+        """Each inlet's entry, in their order: a finger's channel for its
+        source, drain, gate and bulk, the poly over it; a resistor's ends
+        at its strips' edges with their heads, its body over the strip."""
+        cell, package = drawn_inverter()
+        shapes = list(cell.shapes)
+        found = inlets_of(Flat.of(cell, package), package, TECH)
+        self.assertEqual(len(found.entries), len(found.inlets))
+        channels = [s.rect for s in shapes if s.layer == "poly" and s.net == "a"]
+        for (_, terminal, _, _, _), entry in zip(found.inlets, found.entries):
+            with self.subTest(terminal=terminal):
+                self.assertTrue(any(c.contains(entry) for c in channels), entry)
+        block = resistor(units.um(5), GF180)
+        (device,) = block.module.netlist.devices
+        drawing = passives.resistors(TECH, [("R1", device.pdk_resistor)], ())
+        strip = Cell(block.name)
+        for shape in drawing.shapes:
+            strip.add(shape.layer, shape.rect, shape.net)
+        found = inlets_of(Flat.of(strip, block.package), block.package, TECH)
+        bodies = [s.rect for s in drawing.shapes if not s.net]
+        for (_, terminal, _, _, _), entry in zip(found.inlets, found.entries):
+            with self.subTest(terminal=terminal):
+                if terminal == "body":
+                    self.assertIn(entry, bodies)
+                else:
+                    self.assertEqual(min(entry.width, entry.height), 1)
+                    self.assertTrue(any(b.touches(entry) for b in bodies))
 
     def test_a_resistors_body_current_enters_at_the_nearest_tap(self) -> None:
         """A resistor's body current, over an activity the charge of its

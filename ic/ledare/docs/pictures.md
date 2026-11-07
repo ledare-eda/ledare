@@ -1112,7 +1112,7 @@ including on PDKs without G13's descriptor figure.
   rows. The rows engine drew only its `m3` columns over a group's rows, and
   a picture may draw any layer there, so `clear` covers every layer.
 
-  A precise group's **no unrelated metal** rule allows at most 1 % of
+  A precise group's **no unrelated conductors** rule allows at most 1 % of
   *each member's* gate area under other nets' metal, on all conductors
   together (`li`, the metals and capacitor top plates). A column centred
   on a source/drain contact can cover the gates beside it even when it
@@ -1297,7 +1297,7 @@ including on PDKs without G13's descriptor figure.
   reads (`li`, the metals and a MIM capacitor's top plate), of any net,
   the members' own included: `coverage="none"`, no metal over any
   member's gate, so that each member has 0 % on every layer, which the
-  same metal passes, and no unrelated metal and no MIM above too; or
+  same metal passes, and no unrelated conductors and no MIM above too; or
   `coverage="equal"`, where metal must cross the members' rows, each
   member's share of its gate area under each conductor within 1 % of the
   others', as the same metal asks. The layout refuses another set of
@@ -1388,7 +1388,7 @@ what the statement asks of the picture:
 > the rows' devices' terminals and bulks and their taps' nets)
 
 That is the StrongARM, whose clock rises over its pair (the pair's
-matching shortfall, "no unrelated metal"), as `ic/framework_tests`'s
+matching shortfall, "no unrelated conductors"), as `ic/framework_tests`'s
 `strongarm_picture_test` pins it. `finish` checks the drawn cell
 from its shapes and those of the blocks placed in it, with their nets as
 the cell names them:

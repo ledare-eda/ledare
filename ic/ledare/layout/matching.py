@@ -59,7 +59,14 @@ Moderate, also:
   file states the multiple (`MatchedSizes`, `Sizes`); a PDK that answers it
   unchecked, as SKY130 does, has it left out of the report, which the
   sign-off table's matching line says why (`NON_MINIMUM_SIZE`, decided by
-  the user, 2026-10-30).
+  the user, 2026-10-30);
+* same wiring: on each net that every member is on, each member's wiring
+  to the net's node, its units' drawn metal's, cuts' and poly's
+  resistance from their terminals, in parallel, per unit, within 10 % of
+  the largest's, as GF180MCU's MP.6 asks of matched pairs, "Metal
+  connection width and lengths to each identical node of the matched pair
+  shall be similar", which Ledare holds on every PDK (`EQUAL_WIRING`;
+  matching_wiring.py).
 
 Precise, also:
 
@@ -80,8 +87,12 @@ Precise, also:
   point of the channel to the edge, averaged over the channel (the
   weighting of BSIM4's well-proximity model), within 0.01 plus 2 % of the
   largest;
-* no unrelated metal: at most 1 % of any member's gate area under metal of
-  nets other than its own terminals'.
+* no unrelated conductors: at most 1 % of any member's gate area over or
+  under conductors of nets other than its own terminals', metal, poly or
+  diffusion, as GF180MCU's MP.10 asks of matched pairs, "There shall not
+  be any unrelated (not as a direct part of the device or its direct
+  connection) conductors (metal, poly or salicided diffusion), over or
+  under the matched pair devices" (`NO_UNRELATED_CONDUCTORS`).
 
 ic/ledare/docs/proposals/done/matching.md has the measurements that the
 tolerances come from.
@@ -90,9 +101,11 @@ A group of PDK resistors or of MIM capacitors is measured by the same
 rules, from its units, a resistor's strips and a capacitor's top plates,
 which passive_units.py recognises in the cell's shapes, as fingers are:
 the distance, interdigitation, common centroid, dispersion and the metal
-over them as above, each unit as a finger's channel, the metal over a
-plate on the conductors above it alone, and the same well, each strip's
-body as a finger's channel; the rules that read what a strip or a plate
+over them as above, each unit as a finger's channel, a plate's same metal
+on the conductors above it alone and its no unrelated conductors on every
+one over or under it, the same well, each strip's
+body as a finger's channel, and the same wiring, from each strip's heads
+and each plate; the rules that read what a strip or a plate
 is by matching_passives.py's measures; and those that guard against what
 a kind doesn't have, the diffusion lengths and well edges of a strip of
 the gate's conductor and of a plate, and a plate's gate and current
@@ -183,6 +196,7 @@ from ic.ledare.layout import fingers as fingers_lib
 from ic.ledare.layout import matching_measures as measures
 from ic.ledare.layout import matching_passives as passives
 from ic.ledare.layout.cell import Cell, from_library
+from ic.ledare.layout.electromigration.shapes import ElectromigrationError
 from ic.ledare.layout.layout import LayoutGenerator
 from ic.ledare.layout.matching_measures import (
     NON_MINIMUM,
@@ -192,6 +206,8 @@ from ic.ledare.layout.matching_measures import (
     Sizes,
 )
 from ic.ledare.layout.matching_rules import group_name, meets, natural
+from ic.ledare.layout.matching_wiring import SAME_WIRING
+from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import check_estimates, estimates_pb2, pdk_pb2
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk import signoff as signoff_lib
@@ -209,6 +225,17 @@ def checked_sizes(pdk: Pdk) -> tuple[Sizes | None, list[check_estimates.Fill]]:
     estimated = check_estimates.load(pdk, ESTIMATES, estimates_pb2.PdkEstimate)
     filled = check_estimates.filled(signoff_lib.load(pdk), estimated)
     return Sizes.of(pdk, filled.answers.matching.sizes), filled.of("matching")
+
+
+def poly_ohms(pdk: Pdk) -> float | None:
+    """Poly's typical resistance per square on `pdk`, in ohms, by which the
+    same wiring meshes a net's poly: its sign-off file's
+    (`Signoff.poly_resistance`), as the poly checks read it; None where it
+    gives none."""
+    given = signoff_lib.load(pdk).poly_resistance
+    return (
+        given.typical_ohms if given.layer == "poly" and given.typical_ohms > 0 else None
+    )
 
 
 @dataclass(frozen=True)
@@ -475,6 +502,8 @@ def report(
     sizes: Sizes | None = None,
     estimated: Sequence[check_estimates.Fill] = (),
     layout: pdk_pb2.LayoutRules | None = None,
+    tech: Tech | None = None,
+    poly: float | None = None,
 ) -> matching_report_pb2.MatchingReport:
     """How well finished `cell` meets the levels of its module's matched
     groups and those of the blocks placed in it; `package` has the
@@ -494,7 +523,11 @@ def report(
     held. `layout` is the PDK's layout rules, which say how it draws its
     resistors and capacitors, whose units passive_units.py recognises; by
     default `pdk`'s descriptor's, where the circuit has some and a group is
-    checked."""
+    checked. `tech` is the PDK's rules and resistances, by which the same
+    wiring reads the cell's nets (matching_wiring.py), and `poly` poly's
+    typical resistance per square, by which it meshes their poly; by
+    default `pdk`'s, and its sign-off file's (`poly_ohms`), where a checked
+    group asks for it."""
     out = matching_report_pb2.MatchingReport(cell=cell.name, pdk=pdk)
     every = groups(cell, package)
     if layout is None and every and _passives(package):
@@ -516,13 +549,25 @@ def report(
     # circuit has passives: a group of them is measured by them, and a
     # group's compactness counts them as other devices.
     recognised = layout if checked and _passives(package) else None
+    # The cell's nets' wiring is read where a group asks for the same
+    # wiring, as the electromigration check reads them.
+    if any(SAME_WIRING in g.rules for g in checked):
+        if tech is None:
+            tech = Tech(pdk_lib.load(pdk))
+        if poly is None:
+            poly = poly_ohms(tech.pdk)
+    wired = tech if any(SAME_WIRING in g.rules for g in checked) else None
     measured: dict[str, Measured] = {}
     try:
         if checked:
-            measured[""] = Measured(cell, package, recognised)
+            measured[""] = Measured(cell, package, recognised, wired, poly)
         for head in own:
-            measured[head] = Measured(children[head], package, recognised)
-    except (fingers_lib.FingerError, passive_units.UnitError) as error:
+            measured[head] = Measured(children[head], package, recognised, wired, poly)
+    except (
+        fingers_lib.FingerError,
+        passive_units.UnitError,
+        ElectromigrationError,
+    ) as error:
         out.error = str(error)
         return out
     for group in every:
@@ -536,19 +581,26 @@ def report(
             continue
         related = _related(group, every)
         rules = tuple(r for r in group.rules if r != NON_MINIMUM or sizes)
-        results, parts = _measure(
-            measured[""], group.path, group, rules, related, sizes
-        )
         head, _, rest = group.path.partition("/")
-        failing = [rule for rule in rules if not results[rule].passed]
-        if head in own and failing:
+        try:
+            results, parts = _measure(
+                measured[""], group.path, group, rules, related, sizes
+            )
+            failing = [rule for rule in rules if not results[rule].passed]
             # The rules that fall short here, measured in the cell of the
             # instance that holds the group, by itself: those that fall
             # short there by as much are that cell's, which its own test
             # measures.
-            alone, alone_parts = _measure(
-                measured[head], rest, group, failing, related, sizes
+            alone, alone_parts = (
+                _measure(measured[head], rest, group, failing, related, sizes)
+                if head in own and failing
+                else ({}, {})
             )
+        except ElectromigrationError as error:
+            # A net's network that the same wiring can't build.
+            out.error = str(error)
+            return out
+        if head in own and failing:
             for rule in failing:
                 results[rule].inner = not alone[rule].passed and not _adds(
                     parts[rule], alone_parts[rule]
@@ -669,6 +721,7 @@ def measure(args: argparse.Namespace) -> matching_report_pb2.MatchingReport:
         sizes=sizes,
         estimated=estimated,
         layout=pdk.descriptor.layout,
+        tech=Tech(pdk),
         tested=tested_cells(args.tested, cell, pdk, Path),
         foreign=foreign_modules(
             schematic, [child_lib.other(entry) for entry in args.other]
