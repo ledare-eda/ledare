@@ -934,18 +934,25 @@ net's segments on a metal that `layers=` leaves out. Where segments of a
 stated width meet at a via, each cut of the via between two layers whose
 segments there all have stated widths, or whose only metal is the via's
 own pad on a layer that the width sizes, is the largest array of cuts
-whose pads fit in the square of the narrowest of them (`primitives.via` with
-`regions`), less the enclosures; a tap row's rail that the via lands on,
-or the track that a landing stands on, bounds it across. An array as long
-both ways as a cut's `array_cuts` keeps its cuts the cut's
+whose pads fit in the square of the narrowest of them (`primitives.via`
+with `regions`), less the enclosures; a tap row's rail that the via lands
+on, or the track that a landing stands on, bounds it across. An array as
+long both ways as a cut's `array_cuts` keeps its cuts the cut's
 `array_space_nm` apart (GF180MCU's V*.2b, 0.36 um in a 4 x 4 array or
-more). A via that a segment of its layer's least width meets there, such
+more). Where the cuts of several vias, together, would be such an array
+under its space, as the PDK's decks read cuts within a reach of each other
+(`array_reach_nm`, 0.40 um on gf180mcuD) as one, from an extent
+(`array_extent_nm`), as two landings' arrays on neighbouring rails, four
+small landings in a square or a stagger of single cuts, the lowering keeps
+them apart and solves again (decisions/authored_routing.md, "Where the
+lowering's cuts make a cluster that the PDK's decks would read as an array
+..."). A via that a segment of its layer's least width meets there, such
 as a contact's escape, has no array at that layer: the rows' metal sets
 it, as many cuts as fit within it and the segment that the via joins (see
 [Authoring and lowering](#authoring-and-lowering)). Nor has a cut to a
 metal that `layers=` leaves out, the via's own pad there one cut's, as the
-net stays narrow there. A via that no segment of a stated width meets
-has no array, as before widths, so a width changes no other via.
+net stays narrow there. A via that no segment of a stated width meets has
+no array, as before widths, so a width changes no other via.
 
 The metric solve is unchanged: a width is a fixed size of its segments'
 footprints, which the orders and the separation proof keep apart as any

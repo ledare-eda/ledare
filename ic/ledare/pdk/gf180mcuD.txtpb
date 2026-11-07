@@ -809,6 +809,20 @@ layout {
     array_cuts: 4
   }
   # V*.1 (exactly 0.26), V*.2a; V*.2b, in an array of 4 x 4 cuts or more.
+  # How the decks read an array (array_reach_nm, array_extent_nm): the
+  # PDK's grows each via by 0.20 um, merges and shrinks them back, and
+  # takes a cluster of 16 vias at least 1.86 um across both ways for one,
+  # but for a cluster with a part narrower than that
+  # (libs.tech/klayout/tech/drc/rule_decks/via.rb:42-46); the DRC
+  # package's own deck, which Ledare runs too, reads them alike from
+  # 1.82 um, meaning to keep the narrow parts that the PDK's drops, and
+  # holds every via within 0.40 um of such a cluster's to 0.36 um corner
+  # to corner (ic/drc's gf180mcuD/sections/cuts.drc:11-25), so the figures
+  # are the two decks' together. The contacts' CO.2b (contact.rb:39-51,
+  # cuts.drc:3-10) reads
+  # 0.32 um and 1.50 um, which no field gives: the lowering draws no
+  # contacts, and the rows keep their own (decisions/rows.md, "A tap row
+  # draws as many rows of contacts as it states, ...").
   cuts {
     name: "via1"
     below: "m1"
@@ -818,6 +832,8 @@ layout {
     space_nm: 260
     array_space_nm: 360
     array_cuts: 4
+    array_reach_nm: 400
+    array_extent_nm: 1820
   }
   cuts {
     name: "via2"
@@ -828,6 +844,8 @@ layout {
     space_nm: 260
     array_space_nm: 360
     array_cuts: 4
+    array_reach_nm: 400
+    array_extent_nm: 1820
   }
   cuts {
     name: "via3"
@@ -838,6 +856,8 @@ layout {
     space_nm: 260
     array_space_nm: 360
     array_cuts: 4
+    array_reach_nm: 400
+    array_extent_nm: 1820
   }
   cuts {
     name: "via4"
@@ -848,6 +868,8 @@ layout {
     space_nm: 260
     array_space_nm: 360
     array_cuts: 4
+    array_reach_nm: 400
+    array_extent_nm: 1820
   }
   # Via4 on a MIM capacitor's top plate: V4.1 (exactly 0.26), MIMTM.9.
   cuts { name: "capm_via" below: "capm" above: "m5" size_nm: 260 space_nm: 500 }

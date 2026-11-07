@@ -32,6 +32,17 @@ gate's, out's right of it.
   out kept narrow above its net's sized wire. vss, whose only m2 and m3
   there are its landing's pads, which no sized wire meets, isn't named:
   finish refuses a net that a width sizes no wire of.
+- NEIGHBOURS: as ARRAYS, but the rail at its least and a second tap of
+  vss below it (NEIGHBOURS_ROUTING), which vss's column lands on too: its
+  landings' arrays of via2, which reach past the rails, a row apart,
+  stand at least the array's space apart,
+  so that the PDK's deck, which reads cuts near each other as one array,
+  finds one at its space (V*.2b).
+- SQUARE: as NEIGHBOURS, vss alone sized, as wide as holds 2 x 2 cuts of
+  via2 at their space, and a second column of vss beside its first
+  (SQUARE_ROUTING), both landing on both taps: four small arrays, which
+  the deck reads as one of 4 x 4 cuts under its space, stand a pitch
+  apart, so that it reads none.
 
 The blocks are the tests' own, not a block's, as routing and its tests
 don't depend on blocks.
@@ -43,7 +54,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from ic.ledare import units
-from ic.ledare.layout.layout import Layout, NativeRows, row, tap
+from ic.ledare.layout import primitives
+from ic.ledare.layout.layout import Layout, NativeRows, auto, row, tap
 from ic.ledare.layout.routing.pictures import Picture, Stated, parse, width
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdk_lib
@@ -87,6 +99,36 @@ vss       [─────────•──── vss ───────�
 """
 
 
+# ROUTING with a second tap of vss below the rail, which vss's column
+# lands on too.
+NEIGHBOURS_ROUTING = """
+                    V           G               O
+top                 ↑           ↑               ↑
+                    ║@vss       ║@g             ║@out
+switch    [         ║           •━━━ g.g↑       ║   ]  # M0
+          [         ║ vss.sd↓                   ║   ]
+                    ║   out.sd↓ ━━━━━━━━━━━━━━━━•
+vss       [─────────•──── vss ──────────────────────]
+                    ║
+vss2      [─────────•──── vss ──────────────────────]
+"""
+
+
+# NEIGHBOURS_ROUTING with a second column of vss, W, beside V, landing
+# on both taps.
+SQUARE_ROUTING = """
+                    V     W     G               O
+top                 ↑           ↑               ↑
+                    ║@vss       ║@g             ║@out
+switch    [         ║           •━━━ g.g↑       ║   ]  # M0
+          [         ║ vss.sd↓                   ║   ]
+                    ║   out.sd↓ ━━━━━━━━━━━━━━━━•
+vss       [─────────•─────•── vss ──────────────────]
+                    ║     ║
+vss2      [─────────•─────•── vss ──────────────────]
+"""
+
+
 @dataclass(frozen=True)
 class Case:
     """The wires' and the rail's width on a PDK, which the rows' gap holds,
@@ -100,12 +142,21 @@ class Case:
 
     def place(self, layout: Layout) -> NativeRows:
         wide = self.wide(layout.tech)
+        # NEIGHBOURS' taps keep their least rails, which its landings'
+        # arrays of via2 reach past, so that only the landings' pads hold
+        # the taps apart.
+        second = (
+            (tap("vss", name="vss2"),)
+            if self.text in (NEIGHBOURS_ROUTING, SQUARE_ROUTING)
+            else ()
+        )
         return layout.place_rows(
             row("M0", name="switch", sd="down"),
-            tap("vss", name="vss", rail_width=wide),
+            tap("vss", name="vss", rail_width=None if second else wide),
+            *second,
             # The drains' track and, beside the rail, the landing's pads,
             # a wide wire's spacing apart.
-            gaps=[wide + 1000],
+            gaps=[wide + 1000, *(auto for _ in second)],
         )
 
     def routing(self) -> Picture:
@@ -113,6 +164,15 @@ class Case:
 
     def techniques(self, tech: Tech) -> tuple[Stated, ...]:
         return (width(self.nets, self.wide(tech), layers=self.layers or None),)
+
+
+def _two_cuts(tech: Tech) -> int:
+    """As wide as a via2's pads hold 2 x 2 cuts at their space, on the
+    grid."""
+    cut = tech.cut("via2")
+    inset = primitives.array_inset(tech, "via2", ("m2", "m3"))
+    least = 2 * cut.size_nm + cut.space_nm + 2 * inset
+    return -(-least // (2 * tech.grid)) * 2 * tech.grid
 
 
 def _wide_metal(tech: Tech) -> int:
@@ -130,4 +190,6 @@ CASES: dict[str, Case] = {
     "stacked_pads": Case(
         lambda tech: 2400, layers=("m2", "m3"), text=STACKED_ROUTING, nets=("out",)
     ),
+    "neighbours": Case(lambda tech: 2400, text=NEIGHBOURS_ROUTING),
+    "square": Case(_two_cuts, text=SQUARE_ROUTING, nets=("vss",)),
 }
