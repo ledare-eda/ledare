@@ -390,3 +390,9 @@ steps {
     mr: "!446"
   }
 }
+steps {
+  id: "G30"
+  work: "The fill's coupling, measured: the PDK's fill generator, which nothing in the repository runs today, run over a block's finished cell, and each cell extracted, so that comparing their specs after layout measures what the fill costs and what the block's stated exclusion (`Layout.exclude_fill`, G16) buys, which is asserted today without evidence. On gf180mcuD the KLayout scripts (libs.tech/klayout/tech/scripts/fill_all.rb, whose dummy COMP keeps 3.5 µm from NDMY, and dummy metal 6 µm and dummy poly2 8 µm from PMNDMY) run twice, on the cell with the exclusion's markers and on the cell without them, as markers removed after the fill is generated would change nothing that is made; the two filled cells are compared, and with the unfilled cell where that shows the fill's own cost. sky130A draws no exclusion: its Magic script (libs.tech/magic/generate_fill.py) runs once, and the unfilled cell is compared with the filled. It measures a block with the PDK's fill while the chip's fill stays the chip's (proposals/done/signoff.md, \"What is the chip's\"); building it revisits that decision."
+  owner: "ic/ledare"
+  check_built: false
+}
