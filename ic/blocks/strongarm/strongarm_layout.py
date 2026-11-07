@@ -103,6 +103,7 @@ from ic.ledare.layout.layout import (
     LayoutError,
     NativeRows,
     layout,
+    least_spaces,
     row,
     tap,
 )
@@ -292,6 +293,25 @@ def four_tracks_routing() -> Picture:
 # that known_violations lists (BUILD.bazel).
 _CLOCK_COLUMNS = {"gf180mcuD": (spacing("clk", "tail", times=3),)}
 
+# On gf180mcuD the PMOS row's steps keep the least wider-gate region that
+# DFM.11 relaxes: each of its ten steps would move its drains outward from
+# the pair's, 90 nm at M7's and M5's, and the picture stands the rows at
+# their x and the columns that join their drains (A, I) over both, which
+# then can't keep their m3 apart (decisions/layout_library.md, "The layout
+# draws two nets' metal at Ledare's relaxed space ...").
+_LEAST_ROWS = {
+    "gf180mcuD": (
+        least_spaces(
+            layers="diff",
+            why=(
+                "the picture keeps every row's x and joins the PMOS row's "
+                "drains to the pair's by columns over both, which DFM.11's "
+                "longer step regions in the PMOS row would move 90 nm apart"
+            ),
+        ),
+    )
+}
+
 
 # The PMOS row, by the output reset switches' fingers. In one finger, M7
 # shares vdd with M9 on one side and its drain with its dummy on the other,
@@ -327,7 +347,9 @@ def place_strongarm(p: StrongArmParameters, layout: Layout) -> NativeRows:
     the internal nodes', the latch's drains' and the clock's jog; none
     between vss2 and the pair, whose tracks are over it; the tail's clock
     and, below it, the inputs' jogs; and none for the tail's straps
-    (`Layout.native_rows` gives the rows as drawn)."""
+    (`Layout.native_rows` gives the rows as drawn). On gf180mcuD the PMOS
+    row's steps keep the least wider-gate region (_LEAST_ROWS)."""
+    layout.state(*_LEAST_ROWS.get(layout.pdk.name, ()))
     return layout.place_rows(
         tap("vdd", name="vdd"),
         row(pmos_row(p), name="pmos", sd="up"),

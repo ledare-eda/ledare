@@ -682,6 +682,14 @@ layout:
   which Magic extracts one by one (gf180mcuD's has 350), so its
   post-layout simulations take longer than the schematic's.
 
+### G13's relaxed spaces
+
+On gf180mcuD the layout draws two nets' metal at G13's relaxed space,
+10 % above the least, but the picture states `least_spaces` on `m2`:
+the rows' m2 tracks at the relaxed space would stand the matched
+groups' rows 5.17 µm apart, past the 5 µm that their compactness allows
+(see Matching).
+
 ## Sign-off
 
 What a foundry's sign-off asks of the block, a line per check on each PDK,

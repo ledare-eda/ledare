@@ -3359,6 +3359,30 @@ class PackageGuidelineTextTest(unittest.TestCase):
         widths = table._g13_line(signoff, {}, 10, _G13_SOURCE)
         self.assertEqual((widths.result, widths.status), ("No findings", table.OK))
 
+    def test_the_rows_least_spaces_are_visible_with_their_scope(self) -> None:
+        """A cell's statement that its rows keep a figure at the PDK's least
+        shows Not OK on that figure's line, with the cells whose rows it
+        keeps and its reason; a line with none is OK."""
+        signoff = report_pb2.SignoffReport(cell="toy", pdk="gf180mcuD")
+        signoff.stated_least_rows.add(
+            path="", layers=["diff"], why="the picture's columns pin the rows"
+        )
+        signoff.stated_least_rows.add(
+            path="X1", layers=["diff"], why="the picture's columns pin the rows"
+        )
+        steps = table._rows_line(signoff, 10, _G13_SOURCE, "diff")
+        self.assertEqual(steps.check, "Relaxed step gate end")
+        self.assertEqual(
+            steps.result,
+            "Accepts least_spaces (layers=diff, the block's rows, X1's rows): "
+            "the picture's columns pin the rows",
+        )
+        self.assertEqual(steps.status, table.NOT_OK)
+        self.assertIn("10 % above the least end of the wider gate", steps.by)
+        poly = table._rows_line(signoff, 10, _G13_SOURCE, "poly")
+        self.assertEqual(poly.check, "Relaxed poly-to-diffusion space")
+        self.assertEqual(poly.status, table.OK)
+
     def test_g13_statements_are_visible_as_accepted_guidelines(self) -> None:
         signoff = report_pb2.SignoffReport(cell="toy", pdk="gf180mcuD")
         signoff.g13_lines.add(

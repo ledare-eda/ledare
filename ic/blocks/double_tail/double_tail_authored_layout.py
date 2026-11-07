@@ -118,6 +118,9 @@ class OutputDrains:
     crossing_ends: tuple[Point, Point]
     lower_feed: Wire
     upper_collector: Collector
+    # outp's upper collector's first tap, from which its feed leaves, and
+    # its image among outn's.
+    upper_taps: tuple[Via, Via]
     outer_taps: tuple[Via, Via]
     turns: tuple[Wire, Wire]
 
@@ -172,6 +175,7 @@ def _output_drains(
         crossing_ends=(turn_low, outn.counterpart(turn_high)),
         lower_feed=nf,
         upper_collector=pd,
+        upper_taps=(pd.taps[0], outn.counterpart(pd.taps[0])),
         outer_taps=(output_tap, outn.counterpart(output_high)),
         turns=(turn, outn.counterpart(turn)),
     )
@@ -453,7 +457,7 @@ def _routing(
         last = supply_straps[adjacent][-1].start
         assert isinstance(last, Terminal)
         last_x = native.pins[last.source].rect.cx
-        required_right = last_x + half_wire + layout.tech.space("m1") + pad_width
+        required_right = last_x + half_wire + layout.tech.drawn_space("m1") + pad_width
         separate = required_right <= native.pins[name + ".rail"].rect.x1
         if separate:
             pin = d.pin(name + ".contact", source=name + ".rail")
@@ -523,6 +527,16 @@ def _routing(
         "bottom_to_top",
         [high_feed, tail2.spine, drains.upper_collector.spine, rows["vdd_top"]],
     )
+    # The spines' order leaves tail2's via pads beside the outputs' first
+    # taps, whose feeds leave them, at G13's relaxed space: state it of
+    # the vias too.
+    for j, supply_tap in enumerate(tail2.taps):
+        for k, upper in enumerate(drains.upper_taps):
+            d.order(
+                f"tail2_below_output_tap{j}_{k}",
+                "bottom_to_top",
+                [supply_tap, upper],
+            )
     d.order("feedback_tracks", "bottom_to_top", [sw_feed, low_feed, high_feed])
     if between_gates:
         d.order(

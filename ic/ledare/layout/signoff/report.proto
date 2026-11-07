@@ -75,6 +75,19 @@ message SignoffReport {
   // which the check takes as the block's answer rather than as findings,
   // and the sign-off table names with the reason.
   repeated StatedMatchedCuts stated_matched_cuts = 15;
+  // The block's cells' statements that their rows keep poly to diffusion
+  // or a step's wider gate at the PDK's least (cell.proto's `least_rows`),
+  // which the sign-off table names with their reasons.
+  repeated StatedLeastRows stated_least_rows = 16;
+}
+
+message StatedLeastRows {
+  // The path of the instances that place the cell whose statement it is
+  // ("X1", "X1/X3"); "" for the block's own.
+  string path = 1;
+  // "poly", "diff" or both.
+  repeated string layers = 2;
+  string why = 3;
 }
 
 message StatedMatchedCuts {

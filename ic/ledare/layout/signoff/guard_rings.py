@@ -171,7 +171,7 @@ def contacts(
             if not below or not above:
                 continue
             arrayed = primitives.ring_space(tech, ring.contact_rows)
-            space = arrayed or tech.cut("contact").space_nm
+            space = primitives.ring_gap(tech, ring.contact_rows)
             lo = max(c.y1 for c in below) + space
             hi = min(c.y0 for c in above) - space
             region = Rect(

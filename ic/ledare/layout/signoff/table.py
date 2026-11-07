@@ -3095,6 +3095,7 @@ def lines(
             ("", "relaxed_line_width_percent", rules.relaxed_line_width_source),
             ("end_cap", "relaxed_end_cap_percent", rules.relaxed_end_cap_source),
             ("enclosure", "relaxed_enclosure_percent", rules.relaxed_enclosure_source),
+            ("space", "relaxed_space_percent", rules.relaxed_space_source),
         ):
             if rules.HasField(percent):
                 found.append(
@@ -3104,6 +3105,23 @@ def lines(
                         getattr(rules, percent),
                         source,
                         kind,
+                    )
+                )
+        for layer, percent, source in (
+            (
+                "poly",
+                "relaxed_poly_to_diffusion_percent",
+                rules.relaxed_poly_to_diffusion_source,
+            ),
+            ("diff", "relaxed_step_percent", rules.relaxed_step_source),
+        ):
+            if rules.HasField(percent):
+                found.append(
+                    _rows_line(
+                        need(reports.signoff, "signoff"),
+                        getattr(rules, percent),
+                        source,
+                        layer,
                     )
                 )
         if answers.spec_held_guidelines:
@@ -3129,21 +3147,28 @@ _G13 = {
         "the least width",
         "least_widths",
         ("line", "lines"),
-        "at the least width",
+        "with room left at the least width",
     ),
     "end_cap": (
         "Relaxed gate end cap",
         "the least end cap past the diffusion",
         "least_end_caps",
         ("end cap", "end caps"),
-        "at the least",
+        "with room left at the least",
     ),
     "enclosure": (
         "Relaxed cut enclosure",
         "the least metal enclosure of a cut, at its sides and its ends,",
         "least_enclosures",
         ("cut", "cuts"),
-        "at the least enclosure",
+        "with room left at the least enclosure",
+    ),
+    "space": (
+        "Relaxed metal space",
+        "the least space between two nets' metal",
+        "least_spaces",
+        ("pair", "pairs"),
+        "nearer than the relaxed space",
     ),
 }
 
@@ -3185,7 +3210,7 @@ def _g13_line(
         f"Accepts {statement} ({count}): {why}" for why, count in sorted(stated.items())
     ]
     parts += [
-        f"{count} {one if count == 1 else many} with room left {left}: {why}"
+        f"{count} {one if count == 1 else many} {left}: {why}"
         for why, count in sorted(explained.items())
     ]
     if unexplained and "G13" in accepted:
@@ -3194,9 +3219,62 @@ def _g13_line(
         )
     elif unexplained:
         parts.append(
-            f"{unexplained} {one if unexplained == 1 else many} with room and "
-            "no recorded outcome"
+            f"{unexplained} {one if unexplained == 1 else many} "
+            + ("nearer than the relaxed space" if kind == "space" else "with room")
+            + " and no recorded outcome"
         )
+    return Line(title, by, _join(parts), NOT_OK, basis="guideline")
+
+
+# The rows' figures that Ledare draws beyond the PDK's least, by the layer
+# of the `least_spaces` statement that keeps them at it: the line's title
+# and what its figure relaxes.
+_ROWS = {
+    "poly": (
+        "Relaxed poly-to-diffusion space",
+        "the least space from poly to diffusion and to taps",
+    ),
+    "diff": (
+        "Relaxed step gate end",
+        "the least end of the wider gate where a row steps between widths",
+    ),
+}
+
+
+def _rows_line(
+    report: report_pb2.SignoffReport, percent: int, source: str, layer: str
+) -> Line:
+    """The rows' figure that `layer`'s `least_spaces` statements keep at
+    the PDK's least ("poly" or "diff", `_ROWS`), which Ledare draws
+    `percent` above it, its reading of `source` (the descriptor's): OK
+    where no cell of the block states it, and otherwise each statement's
+    scope, the cells whose rows it keeps at the least, and its reason."""
+    title, least = _ROWS[layer]
+    by = (
+        f"Ledare's rows: {percent} % above {least} "
+        f"(Ledare's reading of {source}), rounded up to the grid"
+    )
+    paths: dict[str, set[str]] = {}
+    for stated in report.stated_least_rows:
+        if layer in stated.layers:
+            paths.setdefault(stated.why, set()).add(stated.path)
+    if not paths:
+        return Line(
+            title,
+            by,
+            "No least_spaces statement: the rows draw the relaxed figure",
+            OK,
+            basis="guideline",
+        )
+    parts = [
+        f"Accepts least_spaces (layers={layer}, "
+        + ", ".join(
+            "the block's rows" if not path else f"{path}'s rows"
+            for path in sorted(paths[why])
+        )
+        + f"): {why}"
+        for why in sorted(paths)
+    ]
     return Line(title, by, _join(parts), NOT_OK, basis="guideline")
 
 

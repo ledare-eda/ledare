@@ -14,7 +14,7 @@ from collections.abc import Sequence
 from typing import Any
 
 from ic.ledare.layout import connectivity, relaxed_rules
-from ic.ledare.layout.cell import Cell, Pin, Shape
+from ic.ledare.layout.cell import Cell, G13Line, Pin, Shape
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.relaxed_rules import (
     EndPad,
@@ -27,6 +27,7 @@ from ic.ledare.layout.tech import Tech
 from ic.ledare.layout.techniques import (
     LeastEnclosures,
     LeastEndCaps,
+    LeastSpaces,
     LeastWidths,
     NoEndPads,
     NoNotchFill,
@@ -268,20 +269,29 @@ class WideningTest(unittest.TestCase):
         self.assertNotIn("a", [w.line.net for w in added])
 
     def test_keeps_the_box_and_the_abutment_margin(self) -> None:
+        """a stands the abutment margin from the abutting right edge, 155
+        nm, half m3's drawn space (`Tech.drawn_space`), so it widens left
+        alone; b, crowded at the drawn space 310 nm from it, leaves it
+        nothing."""
         for crowded in (False, True):
-            lines = [("a", Rect(580, -1500, 860, 1500))]
+            lines = [("a", Rect(565, -1500, 845, 1500))]
             if crowded:
-                lines.append(("b", Rect(-100, -1500, 300, 1500)))
+                lines.append(("b", Rect(-100, -1500, 255, 1500)))
             cell, added, _ = _widen(
                 lines, Rect(-2000, -2000, 1000, 2000), abutting={"right"}
             )
             self.assertEqual(cell.bbox, Rect(-2000, -2000, 1000, 2000))
             self.assertEqual(
                 [w.added for w in added],
-                [] if crowded else [(Rect(550, -1500, 580, 1500),)],
+                [] if crowded else [(Rect(535, -1500, 565, 1500),)],
             )
 
     def test_a_dfm2_pair_takes_the_largest_step_that_fits(self) -> None:
+        """a and b at m3's least space, 280 nm, which a block's
+        `least_spaces` lets them stand at where the layout draws two nets
+        at the relaxed 310, take the largest grid step that keeps it; at
+        310 they take the whole figure."""
+        stated = LeastSpaces(("a",), ("m3",), "a pitch-matched bus")
         for gap, expected in ((280, 25), (310, 30)):
             _, added, outcomes = _widen(
                 [
@@ -289,6 +299,7 @@ class WideningTest(unittest.TestCase):
                     ("b", Rect(280 + gap, 0, 560 + gap, 3000)),
                 ],
                 Rect(-2000, -2000, 3000, 5000),
+                least_spaces=[stated],
             )
             self.assertEqual({w.nm for w in added}, {expected})
             self.assertEqual({w.line.net for w in added}, {"a", "b"})
@@ -719,7 +730,8 @@ class EndPadTest(unittest.TestCase):
         self.assertEqual(outcome.pad, pad)
 
     def test_a_poly_pad_keeps_pl5as_space_from_comp(self) -> None:
-        """A poly pad keeps PL.5a's 100 nm from diffusion and from taps,
+        """A poly pad keeps the 110 nm at which the layout draws poly from
+        diffusion and from taps (DFM.7 and DFM.8 beyond PL.5a's least, 100),
         and covers neither, which would make a gate; but a pad that the
         poly already covers isn't drawn, nor judged."""
         cut = Shape("contact", Rect(-110, -110, 110, 110), "a")
@@ -728,7 +740,8 @@ class EndPadTest(unittest.TestCase):
         room = Room(GF, Rect(-2000, -2000, 2000, 2000))
         for layer in ("diff", "tap"):
             for comp, why in (
-                (Rect(310, -200, 600, 200), ""),
+                (Rect(320, -200, 600, 200), ""),
+                (Rect(310, -200, 600, 200), relaxed_rules.POLY_TO_COMP),
                 (Rect(250, -200, 600, 200), relaxed_rules.POLY_TO_COMP),
                 (Rect(200, -200, 600, 200), relaxed_rules.POLY_TO_COMP),
             ):
@@ -815,13 +828,14 @@ class EndPadsTest(unittest.TestCase):
         )
 
     def test_two_pads_that_want_the_same_room_both_go_without(self) -> None:
-        """a's and b's pads, each with room alone, would stand 180 nm
-        apart, under m1's 230: neither is drawn, whichever cut comes
-        first, and alike in a mirror of the cell. Judged one after the
-        other, the first had taken its pad and left the second none. 50
-        nm further apart, at m1's 230, the pads meet the space, and both
-        are drawn."""
-        a, b = _via1("a", -290), _via1("b", 290)
+        """a's and b's pads, each with room alone, 260 nm from the other's
+        line, past m1's drawn space of 255 (`Tech.drawn_space`), would
+        stand 200 nm apart, under it: neither is drawn, whichever cut
+        comes first, and alike in a mirror of the cell. Judged one after
+        the other, the first had taken its pad and left the second none.
+        55 nm further apart, at m1's drawn 255, the pads meet the space,
+        and both are drawn."""
+        a, b = _via1("a", -300), _via1("b", 300)
         for order in ((a, b), (b, a)):
             pads = self._pads(order)
             self.assertEqual(
@@ -834,12 +848,12 @@ class EndPadsTest(unittest.TestCase):
         for alone in (a, b):
             (pad,) = self._pads([alone])
             self.assertIsNotNone(pad.pad, alone[0].net)
-        apart = (_via1("a", -315), _via1("b", 315))
+        apart = (_via1("a", -330), _via1("b", 325))
         for order in (apart, apart[::-1]):
             pads = self._pads(order)
             self.assertEqual([pad.why for pad in pads], ["", ""])
             assert pads[0].pad is not None and pads[1].pad is not None
-            self.assertEqual(pads[1].pad.rect.x0 - pads[0].pad.rect.x1, 230)
+            self.assertEqual(pads[1].pad.rect.x0 - pads[0].pad.rect.x1, 255)
 
     def test_a_short_line_padded_at_both_ends_is_read_again(self) -> None:
         """Each end's pad changes the line that the other end reads, 500 nm
@@ -1001,9 +1015,9 @@ class NotchFillTest(unittest.TestCase):
         )
 
     def test_a_fill_keeps_another_nets_space_that_its_pad_keeps(self) -> None:
-        """A sliver of z below the gap beside a's pad stands 237 nm from
-        the pad, past m1's 230, and 220 nm from the fill: the pad goes
-        without. With every shape at least a line wide, metal of another
+        """A sliver of z below the gap beside a's pad stands 265 nm from
+        the pad, past m1's drawn space of 255 (`Tech.drawn_space`), and 250
+        nm from the fill: the pad goes without. With every shape at least a line wide, metal of another
         net that faces a fill faces the pad or the metal that it fills
         toward as near, so a shape narrower than a line, as no drawing of
         Ledare's has, is what the fill alone stands too near. Without it
@@ -1014,7 +1028,7 @@ class NotchFillTest(unittest.TestCase):
             Shape("m1", Rect(380, -190, 660, 1000), "a"),
             Shape("m1", Rect(-140, 1000, 660, 1300), "a"),
         ]
-        sliver = Shape("m1", Rect(289, -412, 291, -410), "z")
+        sliver = Shape("m1", Rect(289, -442, 291, -440), "z")
         (pad,) = self._pads([(cut, line)], beside)
         self.assertEqual(pad.fills, (_fill("a", Rect(200, -190, 380, 190)),))
         (pad,) = self._pads([(cut, line)], [*beside, sliver])
@@ -1673,6 +1687,95 @@ class EnclosureTest(unittest.TestCase):
         self.assertIsNotNone(pad.pad)
         (pad,) = self._pads([(cut, line)], room=room)
         self.assertIsNotNone(pad.pad)
+
+
+class SpaceTest(unittest.TestCase):
+    """G13's check of the finished cell's spaces: two nets' metal nearer
+    than Ledare's relaxed space, m3's 310 nm on gf180mcuD, though no
+    nearer than the least, 280, with what explains it."""
+
+    def _findings(
+        self, gap: int, room: Room | None = None, seconds: Sequence[Shape] = ()
+    ) -> list[G13Line]:
+        a = Shape("m3", Rect(0, 0, 280, 3000), "a")
+        b = Shape("m3", Rect(280 + gap, 0, 560 + gap, 3000), "b")
+        return relaxed_rules.space_findings(
+            GF, [("", a), ("", b)], room or Room(GF, BOX), seconds
+        )
+
+    def test_a_pair_nearer_than_the_relaxed_space_is_found(self) -> None:
+        """At 280 nm and at 305 the pair is a finding that nothing
+        explains, its space the one it stands at; at 310 it isn't."""
+        for gap in (280, 305):
+            with self.subTest(gap=gap):
+                (finding,) = self._findings(gap)
+                self.assertEqual(
+                    (finding.kind, finding.statement, finding.why),
+                    ("space", "", ""),
+                )
+                self.assertEqual(
+                    (finding.target_width_nm, finding.drawn_width_nm), (310, gap)
+                )
+        self.assertEqual(self._findings(310), [])
+
+    def test_a_statement_or_a_second_cut_explains_it(self) -> None:
+        """A `least_spaces` statement that covers either net explains the
+        pair with its reason; a via's second cut on one of its shapes, as
+        the lowering records it, with that."""
+        stated = Room(GF, BOX, least_spaces=(LeastSpaces(("b",), (), "pinned"),))
+        (finding,) = self._findings(280, stated)
+        self.assertEqual(
+            (finding.statement, finding.why), (relaxed_rules.STATED_SPACES, "pinned")
+        )
+        other = Room(GF, BOX, least_spaces=(LeastSpaces(("c",), (), "pinned"),))
+        (finding,) = self._findings(280, other)
+        self.assertEqual(finding.statement, "")
+        wire = Shape("m3", Rect(0, 0, 280, 3000), "a")
+        (finding,) = self._findings(280, seconds=[wire])
+        self.assertEqual(
+            (finding.statement, finding.why),
+            (relaxed_rules.OUTCOME, relaxed_rules.SECOND_CUT),
+        )
+
+    def test_a_second_cut_explains_only_the_clearance_it_draws(self) -> None:
+        """A second cut's metal explains a pair only where the part of a
+        shape nearer than the relaxed space to the other lies within it: a
+        pad elsewhere on the wire explains nothing, and one beside the
+        other's end explains it only if it reaches as far beyond that end
+        as the relaxed space reaches at the pair's offset, 133 nm beyond
+        at 280 nm apart (280² + 133² < 310² ≤ 280² + 134²)."""
+        a = Shape("m3", Rect(0, 0, 280, 3000), "a")
+        b = Shape("m3", Rect(560, 2500, 840, 3000), "b")
+
+        def findings(pad: Rect) -> list[G13Line]:
+            return relaxed_rules.space_findings(
+                GF, [("", a), ("", b)], Room(GF, BOX), [Shape("m3", pad, "a")]
+            )
+
+        (finding,) = findings(Rect(0, 1000, 280, 1300))
+        self.assertEqual(finding.statement, "")
+        (finding,) = findings(Rect(0, 2500 - 133, 280, 3000))
+        self.assertEqual(finding.why, relaxed_rules.SECOND_CUT)
+        (finding,) = findings(Rect(0, 2500 - 132, 280, 3000))
+        self.assertEqual(finding.statement, "")
+
+    def test_two_children_s_pairs_are_the_parent_s(self) -> None:
+        """The parent's check finds a pair of two children's shapes, and
+        one of its own against a child's, but not two shapes of one child,
+        which that child's own check found."""
+        a = Shape("m3", Rect(0, 0, 280, 3000), "a")
+        b = Shape("m3", Rect(570, 0, 850, 3000), "b")
+        room = Room(GF, BOX)
+        for paths, found in (
+            (("x", "y"), 1),
+            (("", "y"), 1),
+            (("x", "x"), 0),
+        ):
+            with self.subTest(paths=paths):
+                placed = list(zip(paths, (a, b), strict=True))
+                self.assertEqual(
+                    len(relaxed_rules.space_findings(GF, placed, room)), found
+                )
 
 
 if __name__ == "__main__":

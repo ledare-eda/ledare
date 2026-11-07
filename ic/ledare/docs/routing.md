@@ -97,7 +97,10 @@ that it would leave beside more of the wire's net; a block can state
 for the pads that need a fill, for a justified exception. The pass also
 grows a cut's metal past its least enclosure, except over a pin of its
 net, and lengthens a gate's end cap, where room allows;
-`least_enclosures(...)` and `least_end_caps(...)` keep the least.
+`least_enclosures(...)` and `least_end_caps(...)` keep the least. On
+such a PDK the lowering draws two nets' shapes at Ledare's relaxed space
+too, in its orders and its proof; `least_spaces(...)` lets the pairs it
+covers stand at the least.
 A PDK without G13's descriptor figure draws its old widths. A wire
 marked `continues=True` continues a tap row's rail, whose pin its start
 is, beyond the rail's end and along it, left or right, as a picture takes

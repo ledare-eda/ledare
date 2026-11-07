@@ -928,7 +928,23 @@ layout.state(no_end_pads("clk", layers=("m2", "m3"), why="..."))
 layout.state(no_notch_fill("clk", layers="m3", why="..."))
 layout.state(least_enclosures("clk", layers="m1", why="..."))
 layout.state(least_end_caps(("inp", "inn"), why="..."))
+layout.state(least_spaces("clk", layers="m3", why="..."))
 ```
+
+On such a PDK the layout also draws two nets' metal at Ledare's relaxed
+space (`relaxed_space_percent`, gf180mcuD's 10 % of the least, so m3's
+280 nm drawn at 310), the rows their poly to COMP and a step's wider
+gate likewise (DFM.7, DFM.8, DFM.11), while every check of legality
+reads the PDK's least. `least_spaces` lets the pairs that its nets are in
+stand at the least where the solve can't make room, which the
+lowering's error names; `least_spaces(layers="diff", why=...)`, or
+`"poly"`, stated before `place_rows`, keeps the rows' step or poly
+figures at the least, which the sign-off names under "Relaxed
+poly-to-diffusion space" or "Relaxed step gate end". A via whose second
+cut fits only at the least stands there without a statement. G13's
+check finds every pair nearer than the relaxed space, the cell's own,
+its own against a child's and two children's, under "Relaxed metal
+space".
 
 `no_notch_fill` keeps out the pads that need a fill and draws the rest.
 

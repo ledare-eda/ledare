@@ -523,10 +523,11 @@ class ExpandTest(unittest.TestCase):
 # step 5's pinned gaps between the frames (frame_cases.PINNED): the rules
 # set the first on gf180mcuD, 2260 nm; the rows' are as the lowering
 # derives them there, where it makes room for the vias' second cuts that
-# it can.
+# it can, on gf180mcuD at the space that the layout draws two nets' metal
+# apart (`Tech.drawn_space`).
 PINNED = {
-    ("top", "gf180mcuD"): ((2260, 2500), (625, 775, 1125, 680, 2520, 865, 1200)),
-    ("bottom", "gf180mcuD"): ((2260, 2500), (625, 2240, 625, 625, 2290, 625, 1200)),
+    ("top", "gf180mcuD"): ((2260, 2500), (935, 785, 1180, 1195, 2920, 895, 1200)),
+    ("bottom", "gf180mcuD"): ((2260, 2500), (1155, 2350, 935, 1195, 2140, 935, 1200)),
     ("top", "sky130A"): ((2000, 2500), (660, 450, 500, 700, 1520, 700, 1200)),
     ("bottom", "sky130A"): ((2000, 2500), (500, 1080, 690, 660, 410, 660, 1200)),
 }
@@ -534,15 +535,16 @@ PINNED = {
 # The gaps that the lowering derives between each case's frames, left to
 # right, and between each frame's rows, frame by frame, on each PDK, from
 # the frames placed as near as the rules allow, or BOTTOM's stated least,
-# where it makes room for the vias' second cuts that it can.
+# where it makes room for the vias' second cuts that it can, on gf180mcuD
+# at the layout's drawn space between two nets (`Tech.drawn_space`).
 DERIVED = {
-    ("top", "gf180mcuD"): ((2260, 2105), (625, 775, 625, 680, 2190, 865, 1200)),
-    ("bottom", "gf180mcuD"): ((2500, 2105), (625, 2240, 625, 680, 1770, 625, 1200)),
-    ("wide", "gf180mcuD"): ((2260, 650), (625, 775, 1125, 680, 2520, 865, 1200)),
+    ("top", "gf180mcuD"): ((2260, 2105), (935, 785, 1180, 1195, 2920, 895, 1200)),
+    ("bottom", "gf180mcuD"): ((2500, 2105), (895, 2350, 935, 1195, 2140, 935, 1200)),
+    ("wide", "gf180mcuD"): ((2260, 650), (935, 785, 1180, 1195, 2920, 895, 1200)),
     ("top", "sky130A"): ((1620, 1950), (660, 450, 650, 885, 1855, 1110, 1200)),
     ("bottom", "sky130A"): ((2500, 2980), (900, 1270, 660, 860, 880, 660, 1200)),
     ("wide", "sky130A"): ((1620, 960), (660, 450, 500, 700, 1520, 700, 1200)),
-    ("level", "gf180mcuD"): ((2260, 2105), (625, 775, 4165, 680, 2260, 625, 1200)),
+    ("level", "gf180mcuD"): ((2260, 2105), (935, 785, 5070, 1195, 2660, 935, 1200)),
     ("level", "sky130A"): ((1620, 1950), (660, 450, 4340, 885, 1655, 910, 1200)),
 }
 

@@ -322,8 +322,8 @@ ground  [─────────────── vss ───────
 
 class LowerTest(unittest.TestCase):
     def test_ends_reach_towards_their_images(self) -> None:
-        # Each stub is the other's mirror image, as near it as the m2
-        # spacing allows, across the axis. Named after a column C on the
+        # Each stub is the other's mirror image, as near it as the layout
+        # draws two nets' m2 apart (`Tech.drawn_space`), across the axis. Named after a column C on the
         # axis, the right stub's end sorts after the left one's, which
         # turns the order in which a tie-break would take them: the pull
         # draws them together either way.
@@ -343,8 +343,8 @@ class LowerTest(unittest.TestCase):
         left, right = shapes[wires[0]].rect, shapes[wires[1]].rect
         tech = layout.tech
         gap = right.x0 - left.x1
-        self.assertGreaterEqual(gap, tech.space("m2"))
-        self.assertLess(gap, tech.space("m2") + 2 * tech.grid)
+        self.assertGreaterEqual(gap, tech.drawn_space("m2"))
+        self.assertLess(gap, tech.drawn_space("m2") + 2 * tech.grid)
         # About the axis, where the gates' vias are mirror images.
         at = {n: x for n, x, _ in drawn.lowered.points}
         self.assertEqual(

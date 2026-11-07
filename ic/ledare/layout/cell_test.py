@@ -293,7 +293,8 @@ class ProtoTest(unittest.TestCase):
         self.assertTrue(ext.frozen)
 
     def test_g13s_records_round_trip(self) -> None:
-        """What G13 records in a cell: its statements, its added strips,
+        """What G13 records in a cell: its statements, the rows' (the
+        `least_spaces` that keep the rows at the least), its added strips,
         its check's findings, its width pass's outcomes and its end pads'."""
         line = Shape("m3", Rect(0, 0, 280, 2000), "clk")
         cut = Shape("via2", Rect(10, 10, 270, 270), "clk")
@@ -302,6 +303,7 @@ class ProtoTest(unittest.TestCase):
         cell.add("m3", Rect(280, 0, 310, 2000), "clk", relaxed_strip=True)
         cell.least_widths = [RelaxationStatement(("clk",), ("m3",), "measured")]
         cell.no_end_pads = [RelaxationStatement((), ("m2", "m3"), "coupling")]
+        cell.least_rows = [RelaxationStatement((), ("diff",), "pinned columns")]
         cell.g13_lines = [G13Line(line, 310, 280, "outcome", "its mirror image")]
         cell.g13_outcomes = [G13Outcome(line, "a facing line wants the room")]
         cell.end_pad_outcomes = [
@@ -315,6 +317,7 @@ class ProtoTest(unittest.TestCase):
         for field in (
             "least_widths",
             "no_end_pads",
+            "least_rows",
             "g13_lines",
             "g13_outcomes",
             "end_pad_outcomes",

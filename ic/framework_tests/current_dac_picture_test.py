@@ -132,9 +132,12 @@ COVERED = (
 # sky130A, 4 and 2 more than when every via was one cut: the second cuts'
 # pads need some rows further apart (GAPS). Since G22 (proposals/
 # pdk_rules.md), whose matched straps on sky130A stand their mcons and m1
-# inside their ends, it completes 3 orders there, where it completed 7.
+# inside their ends, it completes 3 orders there, where it completed 7. On
+# gf180mcuD at G13's relaxed spaces it lowers 39 times (41 at the PDK's
+# least), on the rows that they place further apart (GAPS), and completes
+# the same orders.
 DRAWS = {
-    "gf180mcuD": (41, 66, "c3da90a2b07419d6"),
+    "gf180mcuD": (39, 66, "c3da90a2b07419d6"),
     "sky130A": (5, 3, "eca8b492a85280bf"),
 }
 
@@ -153,27 +156,31 @@ DRAWS = {
 # landings one cut they were 585 and 620 nm; widened by the room alone,
 # the inner gaps came to 745 and 995 nm above the middle and 625 and
 # 1115 nm below it, and to the widest of each and its image, 745 and
-# 1115 nm. On sky130A since G22 (proposals/pdk_rules.md), whose matched
-# straps stand their mcons and m1 inside their ends, the second, fourth
-# and sixth gaps are 470 to 475 nm narrower, and the array's 105 to
-# 315 nm, but for its middle.
+# 1115 nm. At G13's relaxed spaces, where those figures held before, the
+# rows beside the tap rows are 630 nm from them but the middle pair's,
+# 750 nm from the inner tap rows, the outer pairs' channels 1075 nm and
+# the middle channel 2890 nm, and the switches' gaps 35 to 1160 nm wider
+# but the sixth, 1045 nm narrower. On sky130A since G22 (proposals/
+# pdk_rules.md), whose matched straps stand their mcons and m1 inside their
+# ends, the second, fourth and sixth gaps are 470 to 475 nm narrower, and
+# the array's 105 to 315 nm, but for its middle.
 GAPS = {
     "gf180mcuD": (
-        2465,
-        1280,
-        2465,
-        1040,
-        3255,
-        2800,
-        625,
-        955,
-        625,
-        1115,
-        2830,
-        1115,
-        625,
-        955,
-        625,
+        2555,
+        1315,
+        2555,
+        1315,
+        4415,
+        1755,
+        630,
+        1075,
+        630,
+        750,
+        2890,
+        750,
+        630,
+        1075,
+        630,
     ),
     "sky130A": (
         2320,

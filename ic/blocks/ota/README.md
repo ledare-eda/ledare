@@ -672,6 +672,15 @@ and 11 % less on sky130A (8.48 against 9.54 fF). These are the picture's
 figures before its tap rows between the quads' rows, which cost what "The
 tap rows" says.
 
+### G13's relaxed spaces
+
+On gf180mcuD the layout draws two nets' metal at G13's relaxed space,
+10 % above the least, but the picture states `least_spaces` for x's and
+out's `m3`: their columns either side of the axis, at the relaxed space,
+would each stand 15 nm further out over M1's and M2's gates, 1.09 % of
+each gate's area, past the 1 % that the pair's no unrelated conductors
+allows.
+
 ### Results
 
 Before and after layout, the worst case over each test's conditions (the

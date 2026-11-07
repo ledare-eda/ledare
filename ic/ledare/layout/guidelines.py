@@ -30,12 +30,19 @@ NO_NOTCH_FILL = "no_notch_fill"
 # What explains a finding of G13's check of the finished cell
 # (`G13Line.statement` in cell.proto): a block's statement of its kind's
 # minimum, or the pass's recorded outcome.
-G13_EXPLAINED = ("least_widths", "least_end_caps", "least_enclosures", "outcome")
+G13_EXPLAINED = (
+    "least_widths",
+    "least_end_caps",
+    "least_enclosures",
+    "least_spaces",
+    "outcome",
+)
 # G13's findings by kind (`G13Line.kind`), as a report counts them.
 G13_KINDS = {
-    "": "line(s)",
-    "end_cap": "gate end cap(s)",
-    "enclosure": "cut enclosure(s)",
+    "": "line(s) with room for the relaxed figure",
+    "end_cap": "gate end cap(s) with room for the relaxed figure",
+    "enclosure": "cut enclosure(s) with room for the relaxed figure",
+    "space": "pair(s) of nets' metal nearer than the relaxed space",
 }
 
 
@@ -389,8 +396,8 @@ def problems(
                 if not found:
                     continue
                 errors.append(
-                    f"G13: {len(found)} {what} with room for the relaxed "
-                    "figure and no statement, recorded outcome or decline: "
+                    f"G13: {len(found)} {what} and no statement, recorded "
+                    "outcome or decline: "
                     + "; ".join(
                         f"{line.cell} {line.net} {line.layer} at "
                         f"({line.line.x0}, {line.line.y0}) nm"

@@ -572,6 +572,17 @@ layout {
   relaxed_end_cap_source: "the low end of GF180MCU 5.3 item 2's 10 % to 20 %, for DMF.6's longer end cap"
   relaxed_enclosure_percent: 10
   relaxed_enclosure_source: "the low end of GF180MCU 5.3 item 3's 10 % to 20 %"
+  # 5.3 item 2's spaces, which DFM.2 asks of a least-width pair too: the
+  # layout draws two nets' metal that much further apart than the least,
+  # which stays the PDK's. DFM.7 and DFM.8 ask poly "slightly bigger than
+  # minimum" from COMP, and DFM.11 the wider gate further from a step,
+  # without figures: Ledare reads 5.3 item 2's relaxed dimensions there.
+  relaxed_space_percent: 10
+  relaxed_space_source: "the low end of GF180MCU 5.3 item 2's 10 % to 20 %"
+  relaxed_poly_to_diffusion_percent: 10
+  relaxed_poly_to_diffusion_source: "the low end of GF180MCU 5.3 item 2's 10 % to 20 %, for DFM.7's and DFM.8's poly to COMP"
+  relaxed_step_percent: 10
+  relaxed_step_source: "the low end of GF180MCU 5.3 item 2's 10 % to 20 %, for DFM.11's wider gate from a step"
   # CAP_MK, which must cover the top plate of MIM capacitors (MIMTM.7).
   layers {
     name: "cap_mk"
@@ -797,7 +808,9 @@ layout {
   }
 
   # CO.1 (exactly 0.22), CO.2a; CO.2b, in an array of 4 x 4 contacts or
-  # more.
+  # more, which the decks read as contacts within 0.32 um of each other,
+  # a cluster at least 1.50 um across both ways (contact.rb:39-51,
+  # cuts.drc:3-10).
   cuts {
     name: "contact"
     below: [ "diff", "tap", "poly" ]
@@ -807,6 +820,8 @@ layout {
     space_nm: 250
     array_space_nm: 280
     array_cuts: 4
+    array_reach_nm: 320
+    array_extent_nm: 1500
   }
   # V*.1 (exactly 0.26), V*.2a; V*.2b, in an array of 4 x 4 cuts or more.
   # How the decks read an array (array_reach_nm, array_extent_nm): the
@@ -820,11 +835,10 @@ layout {
   # to 0.36 um corner to corner (ic/drc's gf180mcuD/sections/cuts.drc:12-36),
   # so the figures are the two decks' together, but that the lowering keeps
   # apart the cuts of a cluster's narrow parts, which neither deck reads as
-  # an array, whether or not the cluster has a core. The contacts' CO.2b
-  # (contact.rb:39-51, cuts.drc:3-10) reads 0.32 um and 1.50 um, which no
-  # field gives: the lowering draws no contacts, and the rows keep their
-  # own (decisions/rows.md, "A tap row draws as many rows of contacts as it
-  # states, ...").
+  # an array, whether or not the cluster has a core. The lowering draws no
+  # contacts, and the rows keep their own (decisions/rows.md, "A tap row
+  # draws as many rows of contacts as it states, ..."): a guard ring's
+  # column stands its contacts past the contacts' reach from a tap row's.
   cuts {
     name: "via1"
     below: "m1"

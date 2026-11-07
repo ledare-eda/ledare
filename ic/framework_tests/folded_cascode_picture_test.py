@@ -66,22 +66,29 @@ PDK = "gf180mcuD"
 # nearer (390 and 1425 nm; !332). Before !327, with x's and out's vias
 # one cut, as HiGHS 1.8 called their solves infeasible, the first five
 # were 460, 6445, 165, 480 and 2860 nm, the ninth 6220 nm and the last
-# 1685 nm.
+# 1685 nm. At G13's relaxed spaces, from the gaps above at the PDK's
+# least (610, 8265, 450, 480, 5520, 190, 1325, 420, 10600, 2625, 2985,
+# 540, 460 and 1165 nm), the rules' gaps are 5 to 40 nm wider, the fifth
+# and the ninth 1475 and 2810 nm nearer, and the seventh, tenth, eleventh
+# and last 500 to 1625 nm further apart. The fifth is 225 nm nearer than
+# 4045 nm since a via whose second cut fails at the least space along its
+# axis is drawn there turned before it keeps one cut
+# (lowering._lower_doubled).
 BLOCK_GAPS: tuple[Gap, ...] = (
-    610,
-    8265,
-    450,
-    480,
-    5520,
-    190,
-    1325,
-    420,
-    10600,
-    2625,
-    2985,
-    540,
-    460,
-    1165,
+    645,
+    8505,
+    485,
+    510,
+    3820,
+    230,
+    1905,
+    425,
+    7790,
+    3125,
+    4610,
+    570,
+    495,
+    1745,
 )
 
 
@@ -225,15 +232,15 @@ class BDrawTest(unittest.TestCase):
             upper.envelope.y0 - lower.envelope.y1
             for upper, lower in zip(rows, rows[1:], strict=False)
         )
-        # Sixty-six lowerings, ten more than while f1, f2, p1, p2, pb and
-        # tail were stated whole (!332), and 22 more than while every via
-        # was one cut, whose second cuts' pads need the rows further apart:
-        # on the rows as near as the rules let them, which the routing
-        # doesn't fit, and on the rows placed again, further apart each
-        # time, a lowering where the proof wants orders, which draw adds,
-        # and those that contradict the rows' gaps, which it turns, until
-        # the room that they need places the rows again; the last of them,
-        # where it draws.
+        # Sixty lowerings at G13's relaxed spaces. Sixty-six before them, ten
+        # more than while f1, f2, p1, p2, pb and tail were stated whole (!332),
+        # and 22 more than while every via was one cut, whose second cuts' pads
+        # need the rows further apart: on the rows as near as the rules let
+        # them, which the routing doesn't fit, and on the rows placed again,
+        # further apart each time, a lowering where the proof wants orders,
+        # which draw adds, and those that contradict the rows' gaps, which it
+        # turns, until the room that they need places the rows again; the last
+        # of them, where it draws.
         # Forty-four while every via was one cut; nineteen, the rows placed
         # again twice, before the first via1s on the matched devices'
         # metal, and on the rails that the routing joins to them, enclosed
@@ -244,21 +251,22 @@ class BDrawTest(unittest.TestCase):
         # nearest line above it, as the rows' first room counted the orders
         # for the others only once draw had added them.
         self.assertEqual(gaps, BLOCK_GAPS)
-        self.assertEqual(self.lowerings, 66)
+        self.assertEqual(self.lowerings, 60)
 
     def test_completes_the_orders_that_the_proof_needs(self) -> None:
         # The orders that draw() completes from the lowering's proof on the
-        # rows where it draws, 75 of them (other orders than while f1, f2,
-        # p1, p2, pb and tail were stated whole, !332; 69 with x's and
-        # out's vias one cut, before !327; 40 before !317), by a digest of
-        # the sorted list, which the failure lists to re-pin: most keep a
-        # track's vias, on m2, from a diagonal neighbour's run, which the
-        # picture draws on another line and in another column. It completed
-        # 106 when the expansion ordered an item only below the first item
-        # that it found on the nearest line above it.
+        # rows where it draws, 75 of them (other orders at G13's relaxed spaces
+        # than at the PDK's least, and than while f1, f2, p1, p2, pb and tail
+        # were stated whole, !332; 69 with x's and out's vias one cut, before
+        # !327; 40 before !317), by a digest of the sorted list, which the
+        # failure lists to re-pin: most keep a track's vias, on m2, from a
+        # diagonal neighbour's run, which the picture draws on another line and
+        # in another column. It completed 106 when the expansion ordered an
+        # item only below the first item that it found on the nearest line
+        # above it.
         digest, listed = completed_digest(self.result.completed)
         self.assertEqual(len(self.result.completed), 75)
-        self.assertEqual(digest, "636c74c0cb668f21", listed)
+        self.assertEqual(digest, "79de8083a11b49a4", listed)
 
 
 class CRelabelTest(unittest.TestCase):

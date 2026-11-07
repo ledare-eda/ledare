@@ -24,6 +24,18 @@ parameters follow their separate deletion rule in blocks.md, "A parameter
 that no layout of the block draws is deleted from its proto, with no
 `reserved` entry".
 
+**A descriptor holds the PDK's figures as the PDK states them; Ledare's
+own figures are derived from them in `Tech`, never written into it.** A
+recommendation that the PDK gives as a range is a percent of Ledare's
+reading with its source (`relaxed_line_width_percent`,
+`relaxed_space_percent`, ...), and `Tech` derives the figure that the
+layout draws from the PDK's least and that percent, rounded up to the
+grid (`relaxed_width`, `relaxed_space`, `relaxed_step_end`, ...), so
+that the least stays what every check of legality reads. *Rejected:*
+writing Ledare's figure over the PDK's least (not the PDK's number; a
+pair that a block opts out, or that a second cut needs, couldn't then be
+drawn at the PDK's least).
+
 **Devices by role.** Blocks ask the PDK for a device class (`core`,
 `thick_oxide`, ...; `pdk.device_class`) instead of naming its cells, so
 that one generator serves every PDK. Escape hatch: a block may use a

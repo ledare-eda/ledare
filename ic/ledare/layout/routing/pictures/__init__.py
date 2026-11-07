@@ -27,6 +27,9 @@ from ic.ledare.layout.routing.pictures.statements import (
 from ic.ledare.layout.routing.pictures.statements import (
     least_end_caps as least_end_caps,
 )
+from ic.ledare.layout.routing.pictures.statements import (
+    least_spaces as least_spaces,
+)
 from ic.ledare.layout.routing.pictures.statements import least_widths as least_widths
 from ic.ledare.layout.routing.pictures.statements import no_end_pads as no_end_pads
 from ic.ledare.layout.routing.pictures.statements import (

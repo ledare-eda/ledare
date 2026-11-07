@@ -622,7 +622,7 @@ rules {
   parts {
     intent { answer: "All" }
     technique {
-      answer: "Not yet: the descriptor\'s layout has no `hvi`, which pdks_and_tools.md declines to add until a block uses a 5 V device (\"A PDK\'s high-voltage wells\' rule is ...\"), so a well above 1.8 V falls short"
+      answer: "No, by decision: no block uses a 5 V device; pdks_and_tools.md adds `hvi` to the descriptor\'s layout with the first one (\"A PDK\'s high-voltage wells\' rule is ...\"), and until then `high_voltage_wells` fails any well above 1.8 V rather than letting one through undrawn"
     }
     check {
       answer: "Has: `high_voltage_wells`, at the nominal supply"

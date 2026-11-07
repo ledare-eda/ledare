@@ -213,6 +213,35 @@ class PdkTest(unittest.TestCase):
         self.assertIsNone(self.gf180.relaxed_width("poly"))
         self.assertIsNone(self.sky130.relaxed_width("m3"))
 
+    def test_relaxed_and_drawn_spaces(self) -> None:
+        """Ledare's drawn space beyond the PDK's least, which stays the
+        PDK's: gf180mcuD's 10 % between two nets' metal, rounded up to the
+        grid, 230 to 255 nm on m1 and 280 to 310 on m3, and between poly
+        and diffusion or a tap, 100 to 110 (DFM.7, DFM.8); a step's wider
+        gate region 440 to 485 (DFM.11), at the least where a block keeps
+        the rows' figures; none elsewhere, nor on sky130A."""
+        for layer, other, least, drawn in (
+            ("m1", None, 230, 255),
+            ("m3", None, 280, 310),
+            ("poly", "diff", 100, 110),
+            ("poly", "tap", 100, 110),
+        ):
+            with self.subTest(layer=layer, other=other):
+                self.assertEqual(self.gf180.space(layer, other), least)
+                self.assertEqual(self.gf180.relaxed_space(layer, other), drawn)
+                self.assertEqual(self.gf180.drawn_space(layer, other), drawn)
+        self.assertIsNone(self.gf180.relaxed_space("poly"))
+        self.assertEqual(self.gf180.drawn_space("poly"), self.gf180.space("poly"))
+        self.assertEqual(self.gf180.relaxed_step_end(440), 485)
+        self.assertIsNone(self.sky130.relaxed_space("m3"))
+        self.assertEqual(self.sky130.drawn_space("m3"), self.sky130.space("m3"))
+        self.assertEqual(self.sky130.relaxed_step_end(440), 440)
+        kept = Tech(self.gf180.pdk)
+        kept.least_rows |= {"poly", "diff"}
+        self.assertEqual(kept.drawn_space("poly", "diff"), 100)
+        self.assertEqual(kept.relaxed_step_end(440), 440)
+        self.assertEqual(kept.drawn_space("m3"), 310)
+
     def test_a_relaxed_width_names_its_source(self) -> None:
         """A descriptor that gives G13's figure says what it reads, which
         the sign-off names."""

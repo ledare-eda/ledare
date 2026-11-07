@@ -969,13 +969,11 @@ rules {
   parts {
     intent { answer: "All" }
     technique {
-      answer: "Has in part: G13 widens least-width metal lines where its room measure permits, and a DFM.2 pair by the largest safe grid step if 10 % will not fit. A block can state `least_widths` with a reason; pictures can state `width` and `spacing`. More-than-least spaces: G13 later."
-      later_steps: "G13"
+      answer: "Has: the layout draws two nets\' metal at Ledare\'s relaxed space, 10 % above the least, rounded up to the grid (`Tech.drawn_space`), by default, so that a least-width pair stands further apart than the least; G13 widens least-width lines up to it, and a DFM.2 pair by the largest grid step that fits. A block states `least_spaces` or `least_widths` with a reason; a via\'s second cut that fits only at the least stands there"
     }
     check {
-      answer: "Has in part: G13 checks a least-width metal line with room for 10 %, Ledare\'s reading of GF\'s 5.3 item 2. The package guideline deck checks DFM.2; sign-off names a stated opt-out and its reason. More-than-least spaces: G13 later. The ledger indexes remaining package cases."
+      answer: "Has: G13\'s check of the finished cell finds each pair of two nets\' metal nearer than the relaxed space, and each least-width line with room for 10 %, Ledare\'s reading of GF\'s 5.3 item 2; one that a statement, a second cut or the pass\'s outcome doesn\'t explain fails the block. The package guideline deck checks DFM.2; sign-off names a stated opt-out and its reason. The ledger indexes remaining package cases."
       refs { ledger_key: "drm_05_2.rst:11:prose" }
-      later_steps: "G13"
     }
     outcome { answer: "Has: the extraction\'s resistance and coupling" }
   }
@@ -1082,12 +1080,10 @@ rules {
   parts {
     intent { answer: "All" }
     technique {
-      answer: "G13: the rows\' heads now stand at the descriptor\'s rules; G13 relaxes them by default where room allows, with a stated opt-out"
-      later_steps: "G13"
+      answer: "Has: the rows draw the poly that joins gates at their heads 10 % further from COMP than the least, PL.5a\'s 0.1 um to 0.11 um (`Tech.relaxed_space` of poly and diffusion), by default; a block states `least_spaces(layers=\"poly\")` with a reason, before its rows, to keep the least, which the sign-off\'s \"Relaxed poly-to-diffusion space\" rates Not OK with its reason"
     }
     check {
-      answer: "G13: \"slightly bigger\" by a figure of Ledare\'s, as DMF.6\'s"
-      later_steps: "G13"
+      answer: "Has in part: the rows\' tests hold their heads and field poly at the relaxed figure, and DRC the least. A finished cell\'s poly to COMP: No, by decision: the rows draw it by `Tech.drawn_space` alone, which a check of the cell would only read again"
     }
     outcome { answer: "No: yield" }
   }
@@ -1100,12 +1096,10 @@ rules {
   parts {
     intent { answer: "All" }
     technique {
-      answer: "G13: relax by default where room allows, with a stated opt-out"
-      later_steps: "G13"
+      answer: "Has: the rows draw field poly 10 % further from COMP and taps than the least, 0.1 um to 0.11 um (`Tech.relaxed_space` of poly and diffusion), by default; a block states `least_spaces(layers=\"poly\")` with a reason, before its rows, to keep the least, which the sign-off\'s \"Relaxed poly-to-diffusion space\" rates Not OK with its reason"
     }
     check {
-      answer: "G13: a space beyond the least by a figure of Ledare\'s, as DMF.6\'s"
-      later_steps: "G13"
+      answer: "Has in part: the rows\' tests hold their heads and field poly at the relaxed figure, and DRC the least. A finished cell\'s poly to COMP: No, by decision: the rows draw it by `Tech.drawn_space` alone, which a check of the cell would only read again"
     }
     outcome { answer: "No: yield" }
   }
@@ -1157,12 +1151,11 @@ rules {
   parts {
     intent { answer: "All" }
     technique {
-      answer: "Has: where a row\'s \"~\" marks neighbours of two widths, their shared region steps a diffusion end\'s length (`Dimensions.end`, 0.44 um) from the wider gate and poly\'s space to diffusion (PL.5b\'s 0.1 um) from the narrower, the wider gate the further from the step, as the manual\'s layout c; Layout.finish checks both distances (`techniques.unmarked_sharing`)"
+      answer: "Has: where a row\'s \"~\" marks neighbours of two widths, their shared region steps a diffusion end\'s length (`Dimensions.end`, 0.44 um) from the wider gate, 10 % longer by default (`Tech.relaxed_step_end`, 0.44 um to 0.485 um on gf180mcuD), and poly\'s space to diffusion (PL.5b\'s 0.1 um, drawn at 0.11 um) from the narrower, the wider gate the further from the step, as the manual\'s layout c; Layout.finish checks both distances at the least (`techniques.unmarked_sharing`); `least_spaces(layers=\"diff\")`, stated before the rows, keeps a block\'s steps at the least with its reason, which the sign-off\'s \"Relaxed step gate end\" rates Not OK"
     }
     check {
-      answer: "Has in part: the package guideline deck reports closer gate spacing at the wider active region for sheared and constant-width jogged gates on rectangular COMP. The package also reads the W1/W2 words as straight gate pairs across stepped COMP, including heads and both-edge steps, or one jogged pair across separate COMPs. Both axes are checked. G13 supplies Ledare's farther-apart spacing figure from the PDK's 5.3 item 2 range. The ledger records unpictured topologies."
+      answer: "Has in part: the package guideline deck reports closer gate spacing at the wider active region for sheared and constant-width jogged gates on rectangular COMP. The package also reads the W1/W2 words as straight gate pairs across stepped COMP, including heads and both-edge steps, or one jogged pair across separate COMPs. Both axes are checked. The rows draw Ledare's farther-apart figure, the low end of the PDK's 5.3 item 2 range (`relaxed_step_percent`). The ledger records unpictured topologies."
       refs { ledger_key: "drm_05_2.rst:81:prose" }
-      later_steps: "G13"
     }
     outcome { answer: "No: yield" }
   }
@@ -1175,12 +1168,10 @@ rules {
   parts {
     intent { answer: "All" }
     technique {
-      answer: "Has in part: G13 widens minimum-width metal lines, relaxes the metal\'s enclosure of cuts and lengthens gates\' end caps where room allows. Spaces remain for a later G13 part."
-      later_steps: "G13"
+      answer: "Has: G13 widens minimum-width metal lines, relaxes the metal\'s enclosure of cuts and lengthens gates\' end caps where room allows, and the layout draws two nets\' metal, and the rows\' poly to COMP and steps, beyond the least by default (`Tech.drawn_space`); a block\'s statements keep the least, each with its reason"
     }
     check {
-      answer: "Has in part: G13 checks metal width, cut enclosure and gate end caps where room allows; spaces: G13 later."
-      later_steps: "G13"
+      answer: "Has: G13\'s check of the finished cell finds metal widths, cut enclosures and gate end caps with room left at the least, and two nets\' metal nearer than the relaxed space; one that nothing explains fails the block"
     }
     outcome { answer: "No: yield" }
   }
@@ -1193,12 +1184,10 @@ rules {
   parts {
     intent { answer: "All" }
     technique {
-      answer: "Has in part: G13 draws metal lines at least 10 % wider, rounded up to the grid, where room permits; pictures can state `width` and `spacing`. Spaces: G13 later."
-      later_steps: "G13"
+      answer: "Has: G13 draws metal lines at least 10 % wider, rounded up to the grid, where room permits, and the layout draws two nets\' metal 10 % further apart than the least space by default (`Tech.drawn_space`), the cell growing where it must; `least_widths` and `least_spaces` state a scoped reason, the PDK\'s own exception; pictures can state `width` and `spacing`"
     }
     check {
-      answer: "Has in part: G13 checks a least-width metal line with room for the figure, naming 10 % as Ledare\'s reading of the PDK\'s 10 % to 20 %; spaces: G13 later."
-      later_steps: "G13"
+      answer: "Has: G13 checks a least-width metal line with room for the figure, and each pair of two nets\' metal nearer than the relaxed space, naming 10 % as Ledare\'s reading of the PDK\'s 10 % to 20 %; a pair that no statement or second cut explains fails the block"
     }
     outcome {
       answer: "Has in part: the extraction\'s resistance and coupling; yield: No"
@@ -1274,8 +1263,7 @@ rules {
     intent { answer: "Has: `Sensitive` and `Aggressor` (intents.md)" }
     technique { answer: "Has: pictures\' spacing and shields" }
     check {
-      answer: "Has in part: `Spec.coupling`\'s limits, from extraction, where a block declares them, which hold the coupling that the rule is for. Long parallel runs at the least space: G13, which spreads lines apart where room allows and checks such runs in the Guidelines part, at a figure of Ledare\'s"
-      later_steps: "G13"
+      answer: "Has in part: `Spec.coupling`\'s limits, from extraction, where a block declares them, which hold the coupling that the rule is for. A run\'s length: No, by decision: the layout draws two nets\' metal at Ledare\'s relaxed space, which leaves a run at the least only where a block states `least_spaces` or a via\'s second cut fits only there, which the sign-off rates Not OK, and the coupling, not the length, is what the rule is for"
     }
     outcome { answer: "Has: the extracted coupling, in the spec after layout" }
   }
@@ -11046,7 +11034,7 @@ rules {
   ledger_case {
     key: "drm_05_2.rst:53:prose"
     name: "unchecked_geometry"
-    not_yet: "G13"
+    has_check: "drc"
   }
 }
 rules {
@@ -11055,7 +11043,7 @@ rules {
   ledger_case {
     key: "drm_05_2.rst:60:prose"
     name: "unchecked_geometry"
-    not_yet: "G13"
+    has_check: "drc"
   }
 }
 rules {
@@ -11093,7 +11081,7 @@ rules {
   ledger_case {
     key: "drm_05_3.rst:6:prose"
     name: "unchecked_geometry"
-    not_yet: "G13"
+    has_check: "drc"
   }
 }
 rules {
@@ -11129,7 +11117,9 @@ rules {
   ledger_case {
     key: "drm_05_3.rst:16:prose"
     name: "unchecked_geometry"
-    not_yet: "G13"
+    whole {
+      unchecked: "No, by decision: Ledare checks no run\'s length; the layout draws two nets\' metal at its relaxed space, which leaves a run at the least only where a block states `least_spaces` or a via\'s second cut fits only there, which the sign-off rates Not OK, and `Spec.coupling` holds the coupling that the rule is for"
+    }
   }
 }
 rules {
@@ -14058,9 +14048,8 @@ rules {
     intent { answer: "All" }
     technique { answer: "The package reads the pictured geometry from GDS." }
     check {
-      answer: "Has in part: the package guideline deck reports the closer pair at the wider region in jogged arrays and stepped COMP, in either orientation. G13 supplies the farther-apart figure; the ledger names unpictured topologies."
+      answer: "Has in part: the package guideline deck reports the closer pair at the wider region in jogged arrays and stepped COMP, in either orientation. The rows draw Ledare\'s farther-apart figure (`Tech.relaxed_step_end`); the ledger names unpictured topologies."
       refs { ledger_key: "drm_05_2.rst:81:prose" }
-      later_steps: "G13"
     }
     outcome {
       answer: "The guideline finding appears on the Guidelines sign-off line."
@@ -14198,8 +14187,7 @@ rules {
     intent { answer: "Has: `Sensitive` and `Aggressor` (intents.md)" }
     technique { answer: "Has: pictures\' spacing and shields" }
     check {
-      answer: "Has in part: `Spec.coupling`\'s limits, from extraction, where a block declares them, which hold the coupling that the rule is for. Long parallel runs at the least space: G13, which spreads lines apart where room allows and checks such runs in the Guidelines part, at a figure of Ledare\'s"
-      later_steps: "G13"
+      answer: "Has in part: `Spec.coupling`\'s limits, from extraction, where a block declares them, which hold the coupling that the rule is for. A run\'s length: No, by decision: the layout draws two nets\' metal at Ledare\'s relaxed space, which leaves a run at the least only where a block states `least_spaces` or a via\'s second cut fits only there, which the sign-off rates Not OK, and the coupling, not the length, is what the rule is for"
     }
     outcome { answer: "Has: the extracted coupling, in the spec after layout" }
   }

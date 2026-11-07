@@ -1065,6 +1065,7 @@ no_end_pads("clk", layers="m3", why="...")  # no end pads at clk's m3 cuts
 no_notch_fill("clk", layers="m3", why="...")  # none that needs a fill
 least_enclosures("clk", layers="m1", why="...")  # least m1 at cuts
 least_end_caps(("inp", "inn"), why="...")  # least gate end caps
+least_spaces("clk", layers="m3", why="...")  # clk's pairs at the least
 ```
 
 G13 normally widens least-width metal, adds route-end pads at cuts,

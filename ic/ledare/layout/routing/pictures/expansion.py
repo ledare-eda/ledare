@@ -671,6 +671,12 @@ def _drawn_on(
     turning: ConstraintError | None = None
     before_turns: list[SpatialOrder] = []
     passes = turnings = lowerings = 0
+    # Whether a second cut's conflict that wider rows would mend comes up
+    # to be turned, as on rows whose gaps are free, where the rows are
+    # pinned: until no turn holds, when the lowering keeps its cuts itself
+    # (`lowering._lower_doubled`), so that the same rows draw alike
+    # whichever of their gaps are free.
+    turnable = True
     while passes < attempts:
         try:
             lowerings += 1
@@ -683,6 +689,7 @@ def _drawn_on(
                 native.object_spaces,
                 widen=False,
                 alike=alike,
+                turns=turnable,
             )
             return Drawn(lowered, tuple(completed), native, lowerings)
         except ConstraintError as error:
@@ -705,6 +712,9 @@ def _drawn_on(
                 error = ConstraintError(
                     str(error), error.conflict, partial(_by_line, turning)
                 )
+            if not turns and turnable and error.second_cut:
+                turnable = False
+                continue
             located = error.located(checked.located)
             if not turns:
                 return _Short(

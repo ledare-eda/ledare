@@ -71,8 +71,10 @@ not limited; Ledare reads its low end, the increase rounded up to the
 grid, from the descriptor's `relaxed_line_width_percent`, which a PDK
 without such a figure leaves unset. The pass adds metal without moving a
 route, pin or child. It keeps the cell's box and abutment margins, other
-nets' pins and cuts, the spaces of wide metal and of capacitors' bottom
-plates, the distances that the block's spacing statements keep, as
+nets' pins and cuts, the drawn space between nets ("The layout draws two
+nets' metal at Ledare's relaxed space ..."), the spaces of wide metal and
+of capacitors' bottom plates, the distances that the block's spacing
+statements keep, as
 their check measures them, and the gates that a `same_metal` statement,
 or a matched group that asks for no unrelated conductors, keeps other
 nets' metal off. It measures a space as DRC does, corner to corner. Free
@@ -232,6 +234,71 @@ withholding every group of more than two (the mirror bank's four-fold
 groups lost 48 end caps and 32 end pads that all-or-none draws);
 and a gate's direction from its poly's shape (a long channel's caps
 went undrawn and unchecked).
+
+**The layout draws two nets' metal at Ledare's relaxed space, beyond the
+PDK's least, by default on a PDK that gives the figure, and at the least
+only where a block states `least_spaces` or a via's second cut needs
+it.** GF180MCU 5.3 item 2 recommends 10 % to 20 % more than the least
+space, and DFM.2 asks a least-width pair not to stand at the least; DFM.7
+and DFM.8 ask poly "slightly bigger than minimum" from COMP, and DFM.11
+the wider gate further from a step, without figures. Ledare reads the
+low end of 5.3 item 2's range for each, from the descriptor's
+`relaxed_space_percent`, `relaxed_poly_to_diffusion_percent` and
+`relaxed_step_percent` (pdks_and_tools.md, "A descriptor holds the PDK's
+figures ..."): on gf180mcuD m1 230 to 255 nm, m2 to m5 280 to 310 nm,
+poly to COMP 100 to 110 nm, a step's wider-gate region 440 to 485 nm.
+Every drawer asks two things apart: where it places a shape, the drawn
+space (`Tech.drawn_space`); whether two shapes may stand where they do,
+the PDK's least (`Tech.space`), which the separation proof's legality,
+the shorts check, Ledare's other checks and the decks keep. The rows draw
+their metal, heads and steps at the drawn figures, direct drawing
+(`connect`, `route`, `column_pitch`), the abutment margins and side by
+side placement at the drawn space, and the lowering asks it between
+every two nets' shapes, in its orders and its proof, as it asks a
+spacing statement's; G13's finishing pass grows lines and pads only up
+to it. It is set while the cell is drawn, so G13's decision not to move
+metal after routing holds; the cell grows where it must. This is
+stricter than the PDK's text ("where interconnect is not limited", "if
+there is a space"): the opt-out's reason is the PDK's own exception. A
+block states `least_spaces(nets, layers=..., why=...)` where the solve
+can't make room, which the lowering's error names; on `poly` or `diff`,
+stated before the rows, it keeps the rows' DFM.7 and DFM.8 or DFM.11
+figure at the least for the whole block, as the rows' figures are not a
+net's: a known limitation, as a block can't keep one row's; the sign-off
+rates each such statement Not OK with its cells and reason. A via whose
+second cut fits only at the least space stands there without a statement
+(`_lower_doubled`), along the axis that leaves it the most room and then
+turned, unless it can't turn, before it would keep one cut: a single cut
+that fails opens the net, and the PDK asks the relaxed space only where
+there is room; each such pair is listed in the sign-off with that
+reason, where the part of the pair nearer than the relaxed space lies
+within the second cut's metal.
+G13's check of the
+finished cell finds every pair of two nets' metal nearer than the
+relaxed space, the cell's own, its own against a child's and two
+children's (but not two of one child's, which the child's check finds),
+measured as DRC measures a space, which a statement or a
+second cut must explain or the block's DRC test fails, and the sign-off
+names under "Relaxed metal space". sky130A gives no figure, and draws
+as before. 5.3 item 6's long parallel runs are held by the extracted
+coupling (`Spec.coupling`), not a length: the relaxed spaces leave a run
+at the least only where a block opts out or a via's second cut fits
+only there, which the sign-off rates Not OK. *Rejected:* writing the
+relaxed figures into the descriptor's least spaces (not the PDK's
+figure; the legality checks read it, so an opted
+out pair or a second cut couldn't stand at the PDK's least; and it
+applies to every block alike, with no per-net opt-out); the relaxed
+space as a hard constraint of the lowering alone (the rows' own m1 and
+every other drawer, G13's pass among them, stayed at the least, and on
+m1 the routed escapes couldn't keep it from the rows'); the proof at the
+least with the orders at the relaxed space (a pair that no order
+relates is proven at the least and drawn there, where a picture's
+completion would otherwise order it); and moving metal after routing to
+make room (G13's decision); drawing a via that the recovery turned at
+the least space turned first, as it last drew it (on the folded cascode it
+changed the recovery's path, which kept 58 more connections at one cut,
+the cell 4.22 um shorter for their missing pads, in 1316 solves rather
+than 266).
 
 **Every shape has a net, and layouts are checked by net as they are made.**
 `Layout.finish` checks that shapes connect as their nets say (shapes on one

@@ -22,6 +22,7 @@ so does a matched group, of lines, or of filled pads.
 from __future__ import annotations
 
 import itertools
+import math
 from collections import Counter, defaultdict
 from collections.abc import (
     Callable,
@@ -41,6 +42,7 @@ from ic.ledare.layout.tech import Tech
 from ic.ledare.layout.techniques import (
     LeastEnclosures,
     LeastEndCaps,
+    LeastSpaces,
     LeastWidths,
     NoEndPads,
     NoNotchFill,
@@ -71,6 +73,10 @@ PARTIAL = "only a stretch between wider metal had room"
 COVERED = "already covered"
 STATED_PADS = "no_end_pads"
 STATED_ENCLOSURES = "least_enclosures"
+STATED_SPACES = "least_spaces"
+# Why two nets' metal stands at less than the relaxed space without a
+# statement: a via's second cut, which fits only at the least space.
+SECOND_CUT = "a via's second cut, which fits only at the least space"
 ON_PIN = "its net's pin, the metal that a parent lands on"
 STATED_CAPS = "least_end_caps"
 # Why a gate's end cap stays at the least, beside the measured blockers.
@@ -162,8 +168,11 @@ class Room:
     (`allowed`), the distances that the block's spacing statements keep
     between pairs of nets on a layer (`separations`, measured along x or
     along y, as their check measures them), the gates that it keeps off
-    (`keep_off`), and the larger spaces that capacitors' bottom plates
-    keep (`capacitor_bases`, `capacitor_spacing`)."""
+    (`keep_off`), the larger spaces that capacitors' bottom plates
+    keep (`capacitor_bases`, `capacitor_spacing`), and the block's
+    `least_spaces` statements, which let the pairs of nets that they cover
+    stand at the least space where the layout's drawn space keeps others'
+    metal at the relaxed space (`drawn_space`)."""
 
     tech: Tech
     box: Rect
@@ -173,6 +182,25 @@ class Room:
     separations: Mapping[tuple[str, str, str], int] = field(default_factory=dict)
     keep_off: Sequence[KeepOff] = ()
     capacitor_bases: Mapping[tuple[str, Rect], int] = field(default_factory=dict)
+    least_spaces: Sequence[LeastSpaces] = ()
+
+
+def drawn_space(room: Room, layer: str, a: str, b: str) -> int:
+    """The space at which the layout draws nets `a`'s and `b`'s metal apart
+    on `layer`: Ledare's relaxed space (`Tech.relaxed_space`) between two
+    nets, but the least where a `least_spaces` statement covers the pair,
+    on a PDK without the figure, or for one net."""
+    tech = room.tech
+    relaxed = tech.relaxed_space(layer)
+    if (
+        relaxed is None
+        or a == b
+        or not a
+        or not b
+        or any(s.covers(a, b, layer) for s in room.least_spaces)
+    ):
+        return tech.space(layer)
+    return relaxed
 
 
 def capacitor_spacing(
@@ -354,6 +382,7 @@ def _reach(room: Room, layer: str, clearance: int) -> int:
     return max(
         clearance,
         room.tech.space(layer),
+        room.tech.relaxed_space(layer) or 0,
         room.tech.layer(layer).wide_space_nm,
         max(room.separations.values(), default=0),
         max(room.capacitor_bases.values(), default=0),
@@ -442,6 +471,7 @@ def _blocker(
             continue
         needed = max(
             required,
+            drawn_space(room, line.layer, line.net, other.net),
             tech.wide_space(other.layer, min(other.rect.width, other.rect.height)),
             room.capacitor_bases.get((line.layer, line.rect), 0),
             room.capacitor_bases.get((other.layer, other.rect), 0),
@@ -1046,6 +1076,7 @@ def widen_lines(
     keep_off: Sequence[KeepOff] = (),
     least_widths: Sequence[LeastWidths] = (),
     outcomes: list[WidthOutcome] | None = None,
+    least_spaces: Sequence[LeastSpaces] = (),
 ) -> list[Widening]:
     """Add relaxed metal beside `cell`'s least-width lines where they and
     any required mirror fit among `obstacles`, the cell's shapes and its
@@ -1077,6 +1108,7 @@ def widen_lines(
         separations or {},
         keep_off,
         capacitor_spacing(tech, obstacles),
+        least_spaces,
     )
     images = net_images or {}
     guarded = set(matched_nets) | {net for net, image in images.items() if image != net}
@@ -1465,15 +1497,17 @@ def _over_gate(shape: Shape, near: _Near) -> bool:
 
 def _poly_blocked(room: Room, shape: Shape, near: _Near) -> bool:
     """Whether a poly shape stands nearer to diffusion or a tap than the
-    PDK's poly-to-diffusion space, or covers either, which would make a
-    gate."""
+    space at which the layout draws poly from them (`Tech.drawn_space`,
+    GF180MCU's DFM.7 and DFM.8 beyond the PDK's least, but where a block
+    keeps the rows' poly at the least), or covers either, which would make
+    a gate."""
     tech = room.tech
     if shape.layer != "poly":
         return False
     for layer in ("diff", "tap"):
         if not tech.has(layer):
             continue
-        space = tech.space("poly", layer)
+        space = tech.drawn_space("poly", layer)
         if any(
             _closer(shape.rect, other.rect, space)
             for other in near.near((layer,), shape.rect, space)
@@ -2256,6 +2290,104 @@ def enclosure_findings(
             else:
                 result.append(G13Line(target, relaxed.ends, drawn, kind="enclosure"))
     return result
+
+
+def space_findings(
+    tech: Tech,
+    placed: Sequence[tuple[str, Shape]],
+    room: Room,
+    second_cuts: Sequence[Shape] = (),
+) -> list[G13Line]:
+    """G13's check of the finished cell's spaces: each pair of different
+    nets' metal on a layer that stands nearer than Ledare's relaxed space
+    (`Tech.relaxed_space`) though no nearer than the least, measured as DRC
+    measures a space, of `placed`, the cell's shapes and its children's
+    flattened, each with the path of instances it is in ("" for the cell's
+    own): the cell's own pairs, its own against a child's, and two
+    children's, but not two shapes of one child, which that child's check
+    found. With what explains it: the `least_spaces` statement that covers
+    it, or a via's second cut that the lowering drew at the least space
+    (`second_cuts`, the metal of such vias, `Layout._at_least`) where the
+    part of each shape nearer than the relaxed space to the other lies
+    within that metal, its clearance the second cut's own; a finding that
+    neither explains is a pair that a drawer placed at the least without
+    saying why. Each finding is the pair's shape of the cell's own, or
+    either child's where neither is, with the relaxed space and the space
+    that it stands at."""
+    near = _Near(s for _, s in placed if s.layer in tech.metals and s.net)
+    child = {
+        id(shape): path.split("/")[0]
+        for path, shape in placed
+        if shape.layer in tech.metals
+    }
+    seconds = _Near(second_cuts)
+    result: list[G13Line] = []
+    seen: set[tuple[int, int]] = set()
+
+    def excused(a: Shape, b: Shape, relaxed: int) -> bool:
+        # The part of one of the shapes nearer than the relaxed space to
+        # the other, bounded tightly (a point within the bounds along x
+        # stands at most `along_x` beyond the other's edge, which with
+        # their offset along y is nearer than the relaxed space), lies
+        # within a second cut's metal of its net.
+        dx, dy = _offsets(a.rect, b.rect)
+        along_x = math.isqrt(relaxed * relaxed - 1 - dy * dy)
+        along_y = math.isqrt(relaxed * relaxed - 1 - dx * dx)
+        for one, other in ((a, b), (b, a)):
+            part = _clipped(one.rect, other.rect.grown(along_x, along_y))
+            if part is None:
+                continue
+            pads = [
+                clip
+                for c in seconds.near((one.layer,), part, 0)
+                if c.net == one.net and (clip := _clipped(part, c.rect)) is not None
+            ]
+            if pads and covered(part, pads):
+                return True
+        return False
+
+    # The cell's own shapes first, so that a finding is the cell's own
+    # shape where the pair has one.
+    for a in sorted(near.shapes, key=lambda s: (child[id(s)] != "", _shape_key(s))):
+        relaxed = tech.relaxed_space(a.layer)
+        if relaxed is None:
+            continue
+        least = tech.space(a.layer)
+        for b in near.near((a.layer,), a.rect, relaxed):
+            if b.net == a.net or child[id(a)] and child[id(a)] == child[id(b)]:
+                continue
+            key = (min(id(a), id(b)), max(id(a), id(b)))
+            if key in seen:
+                continue
+            dx, dy = _offsets(a.rect, b.rect)
+            if (dx, dy) == (0, 0) or _closer(a.rect, b.rect, least):
+                continue
+            if not _closer(a.rect, b.rect, relaxed):
+                continue
+            seen.add(key)
+            apart = math.isqrt(dx * dx + dy * dy)
+            stated = next(
+                (s.why for s in room.least_spaces if s.covers(a.net, b.net, a.layer)),
+                "",
+            )
+            if stated:
+                result.append(
+                    G13Line(a, relaxed, apart, STATED_SPACES, stated, "space")
+                )
+            elif excused(a, b, relaxed):
+                result.append(G13Line(a, relaxed, apart, OUTCOME, SECOND_CUT, "space"))
+            else:
+                result.append(G13Line(a, relaxed, apart, kind="space"))
+    return result
+
+
+def _clipped(a: Rect, b: Rect) -> Rect | None:
+    """Where `a` and `b` overlap, or None where they don't."""
+    x0, y0 = max(a.x0, b.x0), max(a.y0, b.y0)
+    x1, y1 = min(a.x1, b.x1), min(a.y1, b.y1)
+    if x0 >= x1 or y0 >= y1:
+        return None
+    return Rect(x0, y0, x1, y1)
 
 
 @dataclass(frozen=True)

@@ -1528,10 +1528,12 @@ at one side of its cell, which the array's own layout places, so that the
 arrays, the left one mirrored, meet the inputs by abutment where the
 inputs are. So the parameter files state where the inputs' pins stand
 along the bottom edge (`pins`), as near the axis as the tail's column
-between them allows: ±0.56 µm on gf180mcuD (a pitch of `m3`) and
-±0.65 µm on sky130A (the tail's column's via pads take more than
-sky130A's 0.6 µm pitch: at ±0.6 µm the lowering is infeasible). The
-arrays then stand 0.68 and 0.97 µm apart, where inputs falling from the
+between them allows: ±0.59 µm on gf180mcuD (a pitch of `m3` at G13's
+relaxed space; at ±0.56 µm, a pitch at the least, the three wires
+between the pins stand at the least space) and ±0.65 µm on sky130A (the
+tail's column's via pads take more than sky130A's 0.6 µm pitch: at
+±0.6 µm the lowering is infeasible). The arrays then stand 0.74 and
+0.97 µm apart, where inputs falling from the
 pair's gates, at ±3.06 and ±2.32 µm, as the picture drew them before,
 would hold them 5.68 and 4.31 µm apart.
 
@@ -1690,6 +1692,24 @@ wider clock metal had raised that coupling past its ceiling, and the
 block kept the clock's `m2` at its least width, and on the four tracks
 left out the clock's `m2` and `m3` end pads. Both outputs remain mirror
 images.
+
+### G13's relaxed spaces
+
+On gf180mcuD the layout draws two nets' metal at G13's relaxed space,
+10 % above the least
+([layout.md](../../ledare/docs/layout.md#g13-wider-lines-and-end-pads)).
+The block states two exceptions. The PMOS row's steps keep the least
+wider-gate region, `least_spaces(layers="diff")`, in `place_strongarm`:
+DFM.11's longer region at each of its ten steps would move its drains
+90 nm out from the pair's, and the picture keeps every row's x and joins
+those drains by columns over both rows (A, I), which then can't keep
+their m3 apart. And the inputs' via2s, from their m2 jogs to their m3
+columns beside the tail's, keep one cut, declined in `BUILD.bazel`: at
+the relaxed space a second cut finds no room, wherever the pins stand
+(tried from 0.59 to 0.65 µm), and the inputs are gate nets that carry no
+DC current. This is a regression from the layout before the relaxed
+spaces, which drew them two cuts at the least space. The pins stand at
+±0.59 µm (see "Standing on the DAC").
 
 ### The rows' gaps
 

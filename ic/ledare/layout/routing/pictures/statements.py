@@ -35,6 +35,7 @@ from ic.ledare.layout.techniques import (
     Cleared,
     LeastEnclosures,
     LeastEndCaps,
+    LeastSpaces,
     LeastWidths,
     NoEndPads,
     NoMatchedEnclosures,
@@ -153,6 +154,20 @@ def least_enclosures(
     ``why``."""
     try:
         return layout_lib.least_enclosures(nets, layers=layers, why=why)
+    except layout_lib.LayoutError as error:
+        raise PictureError(str(error)) from None
+
+
+def least_spaces(
+    nets: str | Sequence[str] = (),
+    *,
+    layers: str | Sequence[str] = (),
+    why: str,
+) -> LeastSpaces:
+    """Let the pairs of different nets in the named scope stand at the
+    least space for ``why``."""
+    try:
+        return layout_lib.least_spaces(nets, layers=layers, why=why)
     except layout_lib.LayoutError as error:
         raise PictureError(str(error)) from None
 
@@ -303,7 +318,15 @@ def check(traced: Traced, statement: Stated) -> Verdict:
     if isinstance(statement, SingleCuts):
         return _single_cuts(traced, statement)
     if isinstance(
-        statement, (LeastWidths, NoEndPads, NoNotchFill, LeastEndCaps, LeastEnclosures)
+        statement,
+        (
+            LeastWidths,
+            NoEndPads,
+            NoNotchFill,
+            LeastEndCaps,
+            LeastEnclosures,
+            LeastSpaces,
+        ),
     ):
         return _relaxation(statement)
     if isinstance(statement, NoMatchedEnclosures):
@@ -316,7 +339,12 @@ def check(traced: Traced, statement: Stated) -> Verdict:
 
 
 def _relaxation(
-    statement: LeastWidths | NoEndPads | NoNotchFill | LeastEndCaps | LeastEnclosures,
+    statement: LeastWidths
+    | NoEndPads
+    | NoNotchFill
+    | LeastEndCaps
+    | LeastEnclosures
+    | LeastSpaces,
 ) -> Verdict:
     """What a statement that keeps G13's minimum asks: on a PDK that gives
     G13's figure, the least width of the metal lines in its scope, or no
@@ -347,10 +375,15 @@ def _relaxation(
             f"{nets} gates' end caps kept at the least, not lengthened by G13, "
             f"as {statement.why}"
         )
-    else:
+    elif isinstance(statement, LeastEnclosures):
         asks = (
             f"{nets} cuts on {layers} kept at their metal's least enclosure, "
             f"not relaxed by G13, as {statement.why}"
+        )
+    else:
+        asks = (
+            f"{nets} metal on {layers} allowed the least space from other "
+            f"nets', not drawn at the relaxed space, as {statement.why}"
         )
     return Verdict(statement, asks, ())
 

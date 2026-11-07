@@ -104,15 +104,16 @@ internal_dummy_switches { numerator: 2 denominator: 1 }
 # The inputs' pins stand at the bottom edge where a SAR ADC's DAC meets
 # them, its two arrays' top plates abutting the cell from below (README.md,
 # "Standing on the DAC"): as near the axis as the tail's column between
-# them allows, a pitch of m3 from it, so that the arrays stand 0.68 um
-# apart; at 0.5 um the lowering is infeasible.
+# them allows, a pitch of m3 from it at G13's relaxed space, so that the
+# arrays stand 0.74 um apart; at 0.56 um the three wires between them
+# stand at the least space, and at 0.5 um the lowering is infeasible.
 pins {
   port: "inp"
-  at { nm: -560 }
+  at { nm: -590 }
 }
 pins {
   port: "inn"
-  at { nm: 560 }
+  at { nm: 590 }
 }
 
 # The nets whose connections keep one cut, each with what a second cut

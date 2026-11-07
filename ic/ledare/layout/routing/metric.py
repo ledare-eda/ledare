@@ -327,6 +327,11 @@ class ConstraintError(LayoutError):
         self._unfound = ""
         # What names the routing objects in the room's conflict too.
         self._locate: Callable[[str], str] | None = None
+        # Whether it is a second cut's conflict that wider rows would mend,
+        # raised on rows whose gaps are all pinned for ``draw`` to turn
+        # orders (`lowering._lower_doubled`), which lowers them again
+        # keeping its cuts itself where no turn holds.
+        self.second_cut = False
 
     @property
     def room(self) -> Room | None:

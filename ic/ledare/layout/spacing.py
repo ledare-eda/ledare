@@ -99,8 +99,9 @@ def capacitor_spaces(tech: Tech, shapes: Sequence[Shape]) -> dict[Shape, int]:
 
 def obstacles_of(tech: Tech, shapes: Sequence[Shape]) -> list[Obstacle]:
     """`shapes`, with the space other shapes on their layers keep from them,
-    of whatever net: the layer's; more from wide metal, on PDKs with a rule
-    for it; and the capacitor rules' from a MIM capacitor's bottom plate (a
+    of whatever net, where the layout places shapes: the layer's drawn
+    space (`Tech.drawn_space`, the PDK's least or Ledare's relaxed figure
+    beyond it); more from wide metal, on PDKs with a rule for it; and the capacitor rules' from a MIM capacitor's bottom plate (a
     shape on its metal under a top plate), which its own net may join.
     Also its top plates' projections onto the no-straddle layers
     (`plate_obstacles`), with no margin, which allow enclosing shapes."""
@@ -108,6 +109,8 @@ def obstacles_of(tech: Tech, shapes: Sequence[Shape]) -> list[Obstacle]:
     obstacles = []
     for shape in shapes:
         space = layer_space(tech, shape.layer, shape.layer)
+        if shape.layer in tech.metals:
+            space = tech.drawn_space(shape.layer)
         if not tech.is_cut(shape.layer):
             width = min(shape.rect.width, shape.rect.height)
             space = max(space, tech.wide_space(shape.layer, width))

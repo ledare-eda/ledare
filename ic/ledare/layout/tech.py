@@ -73,6 +73,10 @@ class Tech:
         # Each layer's wide metal rule, its width and space, as wide_space
         # asks it of millions of pairs of shapes in a large lowering.
         self._wide: dict[str, tuple[int, int]] = {}
+        # The rows' figures that a block's `least_spaces` keeps at the
+        # PDK's least, "poly" (poly to diffusion) and "diff" (a step's
+        # wider gate), which `Layout.state` sets before the rows are drawn.
+        self.least_rows: set[str] = set()
 
     @property
     def name(self) -> str:
@@ -147,6 +151,50 @@ class Tech:
             for n in (least.sides, least.ends)
         )
         return Enclosure(sides, ends)
+
+    def _relaxed(self, least: int, percent: str) -> int | None:
+        """`least` increased by the descriptor's `percent` field of it, the
+        increase rounded up to the grid; None where it's unset."""
+        if not self.rules.HasField(percent):
+            return None
+        return least + self.snap_up((least * getattr(self.rules, percent) + 99) // 100)
+
+    def relaxed_space(self, layer: str, other: str | None = None) -> int | None:
+        """Ledare's drawn space, beyond the PDK's least (`space`), which
+        stays the PDK's: between two nets' shapes of a metal `layer`, by
+        the descriptor's `relaxed_space_percent` (GF180MCU's 5.3 item 2 and
+        DFM.2), and between poly and diffusion or a tap, by
+        `relaxed_poly_to_diffusion_percent` (DFM.7 and DFM.8). None for
+        other layers, or on a PDK whose descriptor gives no such figure."""
+        if other is None or other == layer:
+            if layer not in self.metals:
+                return None
+            return self._relaxed(self.space(layer), "relaxed_space_percent")
+        if "poly" in (layer, other) and {layer, other} & {"diff", "tap"}:
+            if "poly" in self.least_rows:
+                return None
+            return self._relaxed(
+                self.space(layer, other), "relaxed_poly_to_diffusion_percent"
+            )
+        return None
+
+    def drawn_space(self, layer: str, other: str | None = None) -> int:
+        """The space at which the layout places shapes of `layer`, or of
+        `layer` and `other`, where a block states no `least_spaces`: the
+        relaxed space where the PDK gives the figure (`relaxed_space`),
+        else the least (`space`)."""
+        relaxed = self.relaxed_space(layer, other)
+        return self.space(layer, other) if relaxed is None else relaxed
+
+    def relaxed_step_end(self, end: int) -> int:
+        """A wider gate's end region, `end` long at the least, where a row
+        steps to narrower neighbours, lengthened by the descriptor's
+        `relaxed_step_percent` (GF180MCU's DFM.11); `end` where it's
+        unset."""
+        if "diff" in self.least_rows:
+            return end
+        relaxed = self._relaxed(end, "relaxed_step_percent")
+        return end if relaxed is None else relaxed
 
     def space(self, layer: str, other: str | None = None) -> int:
         """The minimum space between shapes of `layer`, or between `layer`'s

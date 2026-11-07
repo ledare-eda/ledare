@@ -426,11 +426,24 @@ needs"), the rows' span the least before any other objective, the layout
 placing the rows again there, every row's order and x kept, and it solves
 again on them. `draw` widens only once its turns fail, and draws again
 from scratch, so that a layout with derived gaps draws what they draw
-stated, but where the second cuts' recovery turns other vias at the gaps
-stated, which free none ("Recovery first turns the sole turnable via group
-..."); `derived_gaps_test` holds Ledare's picture fixtures and, in
-ic/framework_tests, the blocks' layouts to it, each drawn again with the
-gaps that it derived pinned. `draw` widens by the room of the picture's
+stated. Pinned rows take the same way: where a second cut's conflict
+would be mended by wider rows, the lowering finds that room as if their
+gaps were free and passes the conflict up to `draw`, which turns orders,
+and keeps its cuts itself (a turn of its vias, the least space, one cut)
+only where no turn holds (`lower`'s `turns`, `_second_cut_room`'s
+`freed`), so that the same rows draw alike whichever of their gaps are
+free. On rows that freed no gap it found no such room, and turned other
+vias at the gaps stated than the free rows did ("Recovery first turns
+the sole turnable via group ..."): at G13's relaxed spaces the double
+tail drew other orders at its gaps stated. `derived_gaps_test` holds
+Ledare's picture fixtures and, in ic/framework_tests, the blocks'
+layouts to it, each drawn again with the gaps that it derived pinned,
+and Ledare's capacitors fixture "among" on gf180mcuD to taking that way.
+*Rejected* for it: drawing the derived rows again pinned where a
+lowering on them read their free gaps (a lowering draws into the layout,
+which would have to be undone, for another drawing); and dropping the
+free gaps' room from the second cuts' recovery (derived gaps would no
+longer widen for second cuts). `draw` widens by the room of the picture's
 own orders and those that it added that the failing constraints name,
 rather than the error's, which counts the orders that it added on the
 nearer rows, some of which wider rows don't need (the StrongARM's pair's
@@ -1277,19 +1290,15 @@ conflict that more room would fix; discarding the latter's cuts would
 leave the obstruction. Where several groups could shrink, the placed
 conflict keeps choosing which to turn. Freed conflicts are ordered by
 placed coordinates too, so names don't change the choice. Where no gap is
-free, as at a layout's derived gaps stated, nothing is freed and nothing
-forced, and every group that a placed conflict names turns, so stated gaps
-may turn other vias than derived ones: the resistor preamplifier's on
-SKY130, whose derived gaps force its landings at A's bias and mid lines
-and then E's, F's, G's and H's vias, and stated turn tail1's collector's
-vias with the landings, which `derived_gaps_test` in ic/framework_tests
-holds to differing. *Untried:* forcing, where no gap is free, the sole
-group that can shrink along a placed conflict's one axis, as along a freed
-one, so that stated gaps turn the vias that derived ones do
-(framework_feedback.md, "The resistor preamplifier on sky130A draws other
-cells at its derived gaps stated"). *Rejected:* choosing only from the
-placed conflict (a fixed horizontal obstruction can then leave connections
-at one cut while a vertical conflict asks for more room); forcing a choice
+free, as at a layout's derived gaps stated, a caller that turns orders
+(`draw`) has the conflict found with the gaps freed all the same, which
+forces alike, so that stated gaps turn the vias that derived ones do
+("A gap between native rows is pinned, or at least a value, ..."); for
+a caller that turns none (authored routing in Python) nothing is freed
+and nothing forced, and every group that a placed conflict names turns.
+*Rejected:* choosing only from the placed conflict (a fixed horizontal
+obstruction can then leave connections at one cut while a vertical
+conflict asks for more room); forcing a choice
 where several groups can shrink, or the conflict mixes axes (neither
 identifies a forced turn).
 

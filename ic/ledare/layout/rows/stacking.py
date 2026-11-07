@@ -268,15 +268,18 @@ _IMPLANTS = ("nplus", "pplus", "nwell")
 
 
 def space_between(tech: Tech, a: str, b: str) -> int:
-    """The space rows' shapes on layers `a` and `b` must keep, or 0."""
+    """The space at which rows' shapes on layers `a` and `b` are placed,
+    their drawn space (`Tech.drawn_space`), or 0."""
     if a in _IMPLANTS or b in _IMPLANTS:
         return 0
     if a == b:
-        return tech.cut(a).space_nm if tech.is_cut(a) else tech.layer(a).min_space_nm
+        if tech.is_cut(a):
+            return tech.cut(a).space_nm
+        return tech.drawn_space(a) if tech.layer(a).min_space_nm else 0
     # A rule between two layers is given once, either way round.
     for layer, other in ((a, b), (b, a)):
         try:
-            return tech.space(layer, other)
+            return tech.drawn_space(layer, other)
         except TechError:
             pass
     return 0

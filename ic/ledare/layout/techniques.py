@@ -295,9 +295,44 @@ class LeastEnclosures:
         return "least_enclosures(" + ", ".join(parts) + ")"
 
 
+@dataclass(frozen=True)
+class LeastSpaces:
+    """Nets and metal layers whose pairs of different nets the layout may
+    draw at the PDK's least space for `why`, where it draws them at its
+    relaxed space otherwise (`Tech.relaxed_space`): a pair that one of
+    its nets is in, on one of its layers."""
+
+    nets: tuple[str, ...]
+    layers: tuple[str, ...]
+    why: str
+
+    def __str__(self) -> str:
+        parts = []
+        if self.nets:
+            parts.append(f"nets={_side_text(self.nets)}")
+        if self.layers:
+            parts.append(f"layers={_side_text(self.layers)}")
+        parts.append(f"why={self.why!r}")
+        return "least_spaces(" + ", ".join(parts) + ")"
+
+    def covers(self, a: str, b: str, layer: str) -> bool:
+        """Whether the pair of nets `a` and `b` on `layer` may stand at the
+        least space by this statement."""
+        return (not self.nets or a in self.nets or b in self.nets) and (
+            not self.layers or layer in self.layers
+        )
+
+
 # The statements that keep one of G13's minima, each scoped by nets and
 # layers, with a reason.
-RELAXATIONS = (LeastWidths, NoEndPads, NoNotchFill, LeastEndCaps, LeastEnclosures)
+RELAXATIONS = (
+    LeastWidths,
+    NoEndPads,
+    NoNotchFill,
+    LeastEndCaps,
+    LeastEnclosures,
+    LeastSpaces,
+)
 
 
 @dataclass(frozen=True)
@@ -478,6 +513,7 @@ Stated = (
     | NoNotchFill
     | LeastEndCaps
     | LeastEnclosures
+    | LeastSpaces
     | NoMatchedEnclosures
 )
 

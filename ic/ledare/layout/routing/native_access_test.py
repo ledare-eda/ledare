@@ -139,11 +139,11 @@ class NativeAccessTest(unittest.TestCase):
                 n: Shape("m1", Rect(x - half, 0, x + half, 2000), "link")
                 for n, x in (("a", 0), ("b", 4000))
             }
-            floor = Shape(
-                "m1",
-                Rect(-2000, -tech.space("m1") - 200, 6000, -tech.space("m1")),
-                "b0",
-            )
+            # Another net's native metal below the pins, as far below them
+            # as the layout draws two nets' metal apart (`Tech.drawn_space`),
+            # which the escapes along the pins keep from it too.
+            space = tech.drawn_space("m1")
+            floor = Shape("m1", Rect(-2000, -space - 200, 6000, -space), "b0")
             d = Design("collector")
             terminals = d.bundle("terminals", sources=tuple(pins), layer="m1")
             collector = d.collect("collector", terminals, layer="m2", side="up")
@@ -554,7 +554,11 @@ class SecondCutsTest(unittest.TestCase):
         # exercising its recovery through _lower_doubled, then check the
         # drawn cuts. ForcedTurnTest covers conflicts that force no choice.
         def room(
-            layout: Layout, made: object, error: ConstraintError, *args: object
+            layout: Layout,
+            made: object,
+            error: ConstraintError,
+            *args: object,
+            freed: bool = False,
         ) -> Room:
             return Room(None, conflict=error.conflict)
 
@@ -603,6 +607,77 @@ class SecondCutsTest(unittest.TestCase):
                     layout._cuts_kept,
                     {"v": "its pad is larger than the native terminal it stands on"},
                 )
+
+    def test_a_turned_via_is_drawn_at_the_least_space_both_ways(self) -> None:
+        """On gf180mcuD, whose layout draws metal at a relaxed space, a via
+        that fails as it stands and turned is drawn at the least space
+        from other nets along its axis, then turned, before it keeps one
+        cut: the way that holds keeps its two cuts. The solve fails but
+        where a test lets it (`allowed`), each failure naming the via."""
+        pdk = pdks.load("gf180mcuD")
+        real = lowering._lower_clustered
+
+        def run(
+            allowed: Callable[[str, frozenset[str]], bool],
+        ) -> tuple[Layout, list[Rect], list[tuple[str, frozenset[str]]]]:
+            tried: list[tuple[str, frozenset[str]]] = []
+
+            def clustered(*args: Any, **kwargs: Any) -> Any:
+                plan = kwargs.get("doubled")
+                if plan is None:
+                    return real(*args, **kwargs)
+                axis = next(iter(plan["v"].values())) if "v" in plan else ""
+                way = (axis, frozenset(kwargs.get("at_least", ())))
+                tried.append(way)
+                if axis and allowed(*way):
+                    return real(*args, **kwargs)
+                raise LayoutError("no room for its second cut")
+
+            def named(
+                failure: object,
+                graph: object,
+                nodes: object,
+                plan: Any,
+                conflict: object,
+            ) -> set[str]:
+                return {"v"} & plan.keys()
+
+            with (
+                mock.patch.object(lowering, "_axes", _across),
+                mock.patch.object(lowering, "_lower_clustered", clustered),
+                mock.patch.object(lowering, "_named_vias", named),
+            ):
+                layout, cuts = _at_pin(pdk, "upright")
+            return layout, cuts, tried
+
+        # Upright, its cuts stand first along x, across the pin.
+        first, turned = "x", "y"
+        layout, cuts, tried = run(lambda axis, least: axis == turned and bool(least))
+        self.assertEqual(
+            tried,
+            [
+                (first, frozenset()),
+                (turned, frozenset()),
+                (first, frozenset({"v"})),
+                (turned, frozenset({"v"})),
+            ],
+        )
+        self.assertGreaterEqual(len(cuts), 2)
+        self.assertEqual(layout._cuts_kept, {})
+        self.assertEqual({owner for owner, _ in layout._at_least}, {"v"})
+        layout, cuts, tried = run(lambda axis, least: False)
+        self.assertEqual(
+            tried[:5],
+            [
+                (first, frozenset()),
+                (turned, frozenset()),
+                (first, frozenset({"v"})),
+                (turned, frozenset({"v"})),
+                ("", frozenset()),
+            ],
+        )
+        self.assertEqual(len(cuts), 1)
+        self.assertIn("v", layout._cuts_kept)
 
     def test_mirror_images_take_mirrored_cuts(self) -> None:
         # Two accesses on one head, at each other's images about the

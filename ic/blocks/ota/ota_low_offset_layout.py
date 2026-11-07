@@ -94,6 +94,7 @@ from ic.ledare.layout.routing.pictures import (
     draw,
     expand,
     half_turn,
+    least_spaces,
     mirror_x,
     overlay,
     parse,
@@ -176,6 +177,24 @@ TECHNIQUES = (
     clear("pair1", "vss_pair", "pair2"),
 )
 
+# On gf180mcuD x's and out's m3 columns either side of the axis keep the
+# least space between them: at G13's relaxed space each stands 15 nm
+# further out over M1's and M2's gates, 1.09 % of each gate's area, past
+# the 1 % that the pair's no unrelated conductors allows.
+_LEAST_SPACES = {
+    "gf180mcuD": (
+        least_spaces(
+            ("x", "out"),
+            layers="m3",
+            why=(
+                "x's and out's m3 columns either side of the axis at the "
+                "relaxed space would cover 1.09 % of M1's and M2's gates, "
+                "past the 1 % that the pair's no unrelated conductors allows"
+            ),
+        ),
+    )
+}
+
 
 # The rows of contacts of the tap rows beyond the quads, vdd and vdd2 in
 # the well and vss2 and vss in the substrate, by PDK, else one: on sky130A
@@ -239,7 +258,7 @@ def draw_ota_low_offset(layout: Layout) -> Drawn:
         native,
         name="ota_low_offset",
         symmetry=SYMMETRY,
-        techniques=TECHNIQUES,
+        techniques=(*TECHNIQUES, *_LEAST_SPACES.get(layout.pdk.name, ())),
     )
     return draw(layout, expansion, native)
 

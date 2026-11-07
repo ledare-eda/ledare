@@ -101,8 +101,10 @@ class DoubleTailLayoutTest(unittest.TestCase):
         # Through the block's layout, as a sweep's variant draws it: the
         # pictures, at the cells that the layout drew before the dummy
         # switches, and the authored construction, with the variant
-        # double_tail_authored's single cuts.
-        areas = {"gf180mcuD": 249.21, "sky130A": 167.75}
+        # double_tail_authored's single cuts. The pictures' area on
+        # gf180mcuD is at G13's relaxed spaces (249.21 um2 at the PDK's
+        # least).
+        areas = {"gf180mcuD": 254.26, "sky130A": 167.75}
         for pdk_name in double_tail_parameters.PROCESSES:
             pdk = pdks.load(pdk_name)
             with self.subTest(pdk=pdk_name, routing="pictures"):

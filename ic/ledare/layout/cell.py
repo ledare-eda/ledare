@@ -115,7 +115,8 @@ class G13Line:
     drawn_width_nm: int
     statement: str = ""
     why: str = ""
-    # "" for a line's width, "end_cap" or "enclosure" (cell.proto).
+    # "" for a line's width, "end_cap", "enclosure" or "space"
+    # (cell.proto).
     kind: str = ""
 
 
@@ -251,6 +252,7 @@ class Cell:
         self.least_widths: list[RelaxationStatement] = []
         self.no_matched_enclosures: list[NoMatchedEnclosuresStatement] = []
         self.no_end_pads: list[RelaxationStatement] = []
+        self.least_rows: list[RelaxationStatement] = []
         self.g13_lines: list[G13Line] = []
         self.g13_outcomes: list[G13Outcome] = []
         # The guard rings that the block states around its rows (see
@@ -405,6 +407,10 @@ class Cell:
             )
         for stated in self.no_end_pads:
             geometry.no_end_pads.add(
+                nets=stated.nets, layers=stated.layers, why=stated.why
+            )
+        for stated in self.least_rows:
+            geometry.least_rows.add(
                 nets=stated.nets, layers=stated.layers, why=stated.why
             )
         for finding in self.g13_lines:
@@ -651,6 +657,10 @@ def from_library(library: cell_pb2.Library) -> Cell:
             cell.no_end_pads = [
                 RelaxationStatement(tuple(s.nets), tuple(s.layers), s.why)
                 for s in proto.geometry.no_end_pads
+            ]
+            cell.least_rows = [
+                RelaxationStatement(tuple(s.nets), tuple(s.layers), s.why)
+                for s in proto.geometry.least_rows
             ]
             cell.g13_lines = [
                 G13Line(

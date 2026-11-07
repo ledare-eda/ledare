@@ -32,6 +32,19 @@ def ring_space(tech: Tech, contact_rows: int) -> int | None:
     return None
 
 
+def ring_gap(tech: Tech, contact_rows: int) -> int:
+    """The space that a guard ring's column of `contact_rows` rows of
+    contacts keeps from its tap rows' contacts: the array's
+    (`ring_space`) or the contacts' own; or, where the PDK says how its
+    decks read contacts as one array (`Cut.array_reach_nm`), a grid step
+    past that reach, which keeps the column's contacts and the tap rows'
+    apart as two (GF180MCU's CO.2b)."""
+    space = ring_space(tech, contact_rows) or tech.cut("contact").space_nm
+    if reach := tech.cut("contact").array_reach_nm:
+        space = max(space, reach + tech.grid)
+    return space
+
+
 def cuts(
     tech: Tech, cut: str, region: Rect, net: str, space: int | None = None
 ) -> list[Shape]:
