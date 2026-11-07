@@ -626,8 +626,15 @@ class ExtractionRulesTest(unittest.TestCase):
         return found
 
     def _check(
-        self, measure: extraction_rules_pb2.Measure, held: bool, what: str
+        self,
+        measure: extraction_rules_pb2.Measure,
+        held: bool,
+        what: str,
+        value: float | None = None,
     ) -> None:
+        """That `measure` is held as its data says, and where it records
+        what its fixture extracted (`recorded`), that the fixture's `value`
+        is that within the tolerance."""
         print(f"{measure.WhichOneof('fixture')}: {what}: {'' if held else 'not '}held")
         self.assertEqual(
             held,
@@ -635,6 +642,13 @@ class ExtractionRulesTest(unittest.TestCase):
             f"{what}: the extraction {'holds' if held else 'no longer holds'} "
             "its figure; answer the rule again in the rules index",
         )
+        if measure.HasField("recorded"):
+            assert value is not None, what
+            self.assertTrue(
+                self._close(value, measure.recorded),
+                f"{what}: the extraction gives {value:.4g} where it gave "
+                f"{measure.recorded:.4g}; record it again",
+            )
 
     # --- Resistance ----------------------------------------------------
 
@@ -777,6 +791,7 @@ class ExtractionRulesTest(unittest.TestCase):
             measure,
             self._close(ohms, predicted),
             f"{ohms:.4g} ohms against {count} contacts' ladder, {predicted:.4g}",
+            ohms,
         )
 
     def test_source_drain_squares(self) -> None:
@@ -1198,7 +1213,8 @@ class ExtractionRulesTest(unittest.TestCase):
         """The PDK's rules index answers each rule here by its measures:
         `has_check: "extraction"` where every one holds, and where one
         doesn't, `not_yet`, the step whose follow-up fixes the extraction;
-        and names the extraction for no other rule."""
+        and names the extraction for no other rule. A published figure and
+        a characterization have no answer."""
         index = text_format.Parse(_runfile(INDEX).read_text(), rules_pb2.RulesIndex())
         cases = {
             row.ledger_case.key: row.ledger_case
@@ -1206,7 +1222,7 @@ class ExtractionRulesTest(unittest.TestCase):
             if row.WhichOneof("answer") == "ledger_case"
         }
         for rule in self.rules.rules:
-            if rule.published:
+            if rule.published or rule.characterization:
                 self.assertNotIn(rule.key, cases)
                 continue
             with self.subTest(rule=rule.key):
