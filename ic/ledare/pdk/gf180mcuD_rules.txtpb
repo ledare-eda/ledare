@@ -154,7 +154,7 @@ rules {
       answer: "Has: the rows and the resistors draw 0.12 µm over those devices\' contacts (`Tech.matched_enclosure`). Others: as the intent"
     }
     check {
-      answer: "Has: `matched_cuts`, those devices\'. Others: as the intent. The package guideline deck checks this entry in full."
+      answer: "Has: `matched_cuts`, those devices\'; every contact, by the package guideline deck, which checks this entry in full"
       refs { check: "matched_cuts" }
       refs { ledger_key: "70_not_coded_rules_187.csv:10:CO.6iii" }
     }
@@ -186,7 +186,7 @@ rules {
       answer: "Has: the lowering draws those via1s\' pads at 0.12 µm (decisions/authored_routing.md, \"A matched device\'s first vias, ...\"). Others: as the intent"
     }
     check {
-      answer: "Has: `matched_cuts`, on those via1s. Others: as the intent. The package guideline deck checks this entry in full."
+      answer: "Has: `matched_cuts`, on those via1s; every via, by the package guideline deck, which checks this entry in full"
       refs { check: "matched_cuts" }
       refs { ledger_key: "70_not_coded_rules_187.csv:11:Vn.3iii" }
     }
@@ -212,7 +212,7 @@ rules {
     intent { answer: "As Vn.3iii" }
     technique { answer: "As Vn.3iii" }
     check {
-      answer: "As Vn.3iii. The package guideline deck checks this entry in full."
+      answer: "As Vn.3iii. The package guideline deck checks this entry in full"
       refs { ledger_key: "70_not_coded_rules_187.csv:12:Vn.4iii" }
     }
     outcome { answer: "Not yet: as CO.6iii" }
@@ -1032,7 +1032,7 @@ rules {
       refs { check: "contact_coverage" }
     }
     outcome {
-      answer: "Not yet: each transistor\'s source and drain squares, nrs and nrd, which the models\' cards read with their rsh (7 Ω a square on gf180mcuD\'s) and Ledare\'s netlists don\'t give, a proposal of its own, as SA and SB are (estimates.md, decision 10)"
+      answer: "Not yet: each transistor\'s nrs and nrd, which the extraction writes from its layout and the models read with their rsh (7 Ω a square on gf180mcuD\'s), are the squares from its gate to the nearest contact within its width (decisions/verification.md, \"A transistor\'s nrs and nrd are ...\"), as many for corner contacts as for a column as far from the gate; squares that count how much of the width the contacts span are a reader that Ledare lacks, a proposal of its own, as SA and SB are (estimates.md, decision 10)"
     }
   }
   source_quote: "Source and drain contacts: a column across the region is best, corner contacts the worst"
@@ -1141,7 +1141,9 @@ rules {
       refs { check: "matching" }
       refs { check: "contact_coverage" }
     }
-    outcome { answer: "Not yet: as DMF.4" }
+    outcome {
+      answer: "Has: each matched member\'s nrs and nrd, as DMF.4\'s, so that a member whose contacts stand farther from its gate shows its higher drain resistance after layout. A contact at a region\'s corner, against a column as far from the gate: Not yet, as DMF.4"
+    }
   }
   source_quote: "Matched devices: a contact at a region\'s corner raises its drain resistance"
 }
@@ -1828,7 +1830,7 @@ rules {
       refs { file: "ic/ledare/layout/intervening_rows.py" }
     }
     check {
-      answer: "Has: the package checks every marker/channel pair and requires one continuous dummy COMP or contacted tie row across the channel."
+      answer: "Has: the package\'s own deck checks each channel within DCF.1a\'s 20 µm fill reach of such a marker for a row between them, which may have DCF.2a\'s 3 µm gaps"
       refs { ledger_key: "51_Dummy_COMP_136.csv:22:DCF.8b" }
     }
     outcome { answer: "No: as DE.1\'s" }
@@ -1846,7 +1848,7 @@ rules {
       refs { file: "ic/ledare/layout/intervening_rows.py" }
     }
     check {
-      answer: "Has: the package checks every marker/channel pair and requires one continuous dummy COMP or contacted tie row across the channel."
+      answer: "Has: the package\'s own deck checks each channel within DCF.1a\'s 20 µm fill reach of such a marker for a row between them, which may have DCF.2a\'s 3 µm gaps"
       refs { ledger_key: "51_Dummy_COMP_136.csv:26:DCF.11b" }
     }
     outcome { answer: "No: as DE.1\'s" }
@@ -13961,7 +13963,7 @@ rules {
       refs { check: "contact_coverage" }
     }
     outcome {
-      answer: "Not yet: each transistor\'s source and drain squares, nrs and nrd, which the models\' cards read with their rsh (7 Ω a square on gf180mcuD\'s) and Ledare\'s netlists don\'t give, a proposal of its own, as SA and SB are (estimates.md, decision 10)"
+      answer: "Not yet: each transistor\'s nrs and nrd, which the extraction writes from its layout and the models read with their rsh (7 Ω a square on gf180mcuD\'s), are the squares from its gate to the nearest contact within its width (decisions/verification.md, \"A transistor\'s nrs and nrd are ...\"), as many for corner contacts as for a column as far from the gate; squares that count how much of the width the contacts span are a reader that Ledare lacks, a proposal of its own, as SA and SB are (estimates.md, decision 10)"
     }
   }
   source_quote: "**DMF.4**: In the following active (COMP) contacts Layout-b is better than that of layout-a and layout-C is the best."
@@ -14077,7 +14079,9 @@ rules {
       refs { check: "matching" }
       refs { check: "contact_coverage" }
     }
-    outcome { answer: "Not yet: as DMF.4" }
+    outcome {
+      answer: "Has: each matched member\'s nrs and nrd, as DMF.4\'s, so that a member whose contacts stand farther from its gate shows its higher drain resistance after layout. A contact at a region\'s corner, against a column as far from the gate: Not yet, as DMF.4"
+    }
   }
   source_quote: "**DFM.10**: In the following layout if T1 , T2 and T3 are indential devices (expected same WXL) then T2 to T3 matching is better than that to T1, T1 will have higher drain resistance due to contact at the active corner."
   purposes {

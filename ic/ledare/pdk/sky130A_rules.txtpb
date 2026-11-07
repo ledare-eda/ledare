@@ -130,7 +130,7 @@ rules {
       refs { check: "contact_coverage" }
     }
     outcome {
-      answer: "Not yet: as DMF.4, at sky130A\'s rsh of 1.0 Ω a square (nfet_01v8), and as SkyWater\'s extraction rules ask (rcx, SR.diff.2)"
+      answer: "Not yet: as DMF.4, at sky130A\'s rsh of 1.0 Ω a square (nfet_01v8): the squares that the extraction writes, as SkyWater\'s extraction rules ask (rcx, SR.diff.2), run from the gate to its nearest licon, which a stretch along the gate without one leaves as they are"
     }
   }
   source_quote: "Max SD width without licon"
@@ -518,7 +518,7 @@ rules {
     intent { answer: "All" }
     technique { answer: "Has: every shape has a net" }
     check {
-      answer: "Has: the package guideline deck checks Table C3\'s floating_met2 predicates and 0.145 µm spacing (!359, moved in !366)."
+      answer: "Has: the package guideline deck checks Table C3\'s floating_met2 predicates and 0.145 µm spacing; met2NotConnVia, which Table C3 doesn\'t define, by the package\'s reading"
       refs { ledger_key: "p040-m2_dotdash.csv:7" }
     }
     outcome { answer: "No: yield, as the legend\'s" }
@@ -743,10 +743,10 @@ rules {
   parts {
     intent { answer: "All: every res_high_po" }
     technique {
-      answer: "Has: the 0.48 µm strip spacing drawn by the resistor layout, as D0 built."
+      answer: "Has: the width, as res_high_po\'s widths are rpm.1b to rpm.1f\'s, 0.35 µm and up; the spacing, as the resistors draw strips 0.48 µm apart, poly.9\'s figure (sky130A.txtpb)"
     }
     check {
-      answer: "Has: the package\'s poly.9 check holds strip spacing; Magic holds the width."
+      answer: "Has: the width, by Magic\'s DRC, which holds every res_high_po strip to 0.35 µm at least (\"P+ poly.1a\", sky130A.tech), and by LVS, as res_high_po\'s fixed widths; the spacing, by the package\'s own poly.9, 0.48 µm from a resistor\'s poly to all poly, its neighbouring strips\' too"
       refs { ledger_key: "p028-poly_dotdash.csv:13" }
     }
     outcome {
@@ -762,10 +762,10 @@ rules {
   parts {
     intent { answer: "All: every res_high_po" }
     technique {
-      answer: "Has: the 0.48 µm strip spacing drawn by the resistor layout, as D0 built."
+      answer: "Has: the width, as res_high_po\'s widths are rpm.1b to rpm.1f\'s, 0.35 µm and up; the spacing, as the resistors draw strips 0.48 µm apart, poly.9\'s figure (sky130A.txtpb)"
     }
     check {
-      answer: "Has: the package\'s poly.9 check holds strip spacing; Magic holds the width."
+      answer: "Has: the width, by Magic\'s DRC, which holds every res_high_po strip to 0.35 µm at least (\"P+ poly.1a\", sky130A.tech), and by LVS, as res_high_po\'s fixed widths; the spacing, by the package\'s own poly.9, 0.48 µm from a resistor\'s poly to all poly, its neighbouring strips\' too"
       refs { ledger_key: "p028-poly_dotdash.csv:13" }
     }
     outcome {
@@ -784,7 +784,7 @@ rules {
       answer: "Has: a capacitor\'s width and length are a block\'s parameters"
     }
     check {
-      answer: "Has: the package\'s capm.6 check holds the descriptor\'s MIM aspect ratio at 20."
+      answer: "Has: the package\'s own capm.6, a top plate\'s aspect ratio at most MiM_AR\'s 20 either way, the figure that capm.6 leaves N/A"
       refs { ledger_key: "p036-capm_dotdash.csv:8" }
     }
     outcome {
