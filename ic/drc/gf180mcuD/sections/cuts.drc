@@ -16,12 +16,23 @@ def missed_via_array_space(via)
   # A legal 4x4 block at the Vn.2a minimum can span only 1.82 um.
   # The PDK's 1.86 um selector misses that narrow pitch entirely.
   arrays = clusters.with_bbox_min(1.82..nil).interacting(via, 16..nil)
-  narrow = arrays.width(1.86, projection_limits(1.86..1860)).polygons
-  selected = via.interacting(via.sized(0.20).merged.interacting(arrays))
-  pdk_selected = via.interacting(arrays.with_bbox_min(1.86..nil).not_interacting(narrow))
+  # The PDK's narrow parts (via.rb:45). Its end, 1000 * edge_len, is a
+  # Float, so in um; an Integer 1860 would be in database units, 1.86 um.
+  narrow = arrays.width(1.86, projection_limits(1.86..1860.0)).polygons
+  whole = arrays.not_interacting(narrow)
+  # As CO.2b, a cluster with narrow parts is an array only in its 4x4
+  # cores. Opening by 0.905 um, a 5 nm grid step under half of 1.82 um,
+  # keeps a block at the least pitch, which 0.91 um would erase.
+  cores = arrays.interacting(narrow).sized(-0.905, square_limit).sized(0.905, square_limit)
+  # A via within reach of an array is held to the array's vias, not to
+  # another such via: a narrow cluster beside one adds only its cores.
+  array_vias = via.interacting(whole) | via.interacting(cores)
+  selected = via.interacting(via.sized(0.20).merged.interacting(whole)) | array_vias
+  pdk_selected = via.interacting(whole.with_bbox_min(1.86..nil))
   pdk_markers = pdk_selected.space(0.36, projecting >= 0.26).polygons(0.001)
   small_markers = selected.space(0.26, euclidian).polygons(0.001)
-  selected.space(0.36, euclidian).not_interacting(pdk_markers | small_markers).polygons(0.001).merged
+  selected.space(0.36, euclidian).interacting(array_vias)
+          .not_interacting(pdk_markers | small_markers).polygons(0.001).merged
 end
 
 missed_via_array_space(via1).output(

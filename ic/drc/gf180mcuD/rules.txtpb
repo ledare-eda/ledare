@@ -271,7 +271,7 @@ decks {
   }
   files {
     path: "gf180mcuD/sections/cuts.drc"
-    sha256: "1289fca284ccafd2489099d30cd20dab055afc8b5d7718d8eca614977bab573e"
+    sha256: "fe59c6a8da14f5c5e070916cd93420537055e5929e8317dbbf484e6f81894e99"
   }
   files {
     path: "gf180mcuD/sections/dummy_rows.drc"
@@ -373,7 +373,7 @@ decks {
   }
   files {
     path: "gf180mcuD/sections/cuts.drc"
-    sha256: "1289fca284ccafd2489099d30cd20dab055afc8b5d7718d8eca614977bab573e"
+    sha256: "fe59c6a8da14f5c5e070916cd93420537055e5929e8317dbbf484e6f81894e99"
   }
   files {
     path: "gf180mcuD/sections/dummy_rows.drc"
@@ -8434,39 +8434,41 @@ rules {
     confidence_because: "The 1.82 um boundary and rectangular/diagonal cases are fixture-tested; irregular arrays remain open."
     followed_up: true
   }
-  interpretation: "A legal rectangular 4-by-4 Via array at the Vn.2a spacing spans at least 4*0.26+3*0.26=1.82 um on each axis. The own selector starts at that boundary and checks attached runs and diagonal space omitted by the PDK projection test. MIMTM.9's 0.5 um Via4 spacing is stricter for the Via4 sea in a MIM structure."
+  interpretation: "A legal rectangular 4-by-4 Via array at the Vn.2a spacing spans at least 4*0.26+3*0.26=1.82 um on each axis. The own selector starts at that boundary and checks diagonal space omitted by the PDK projection test, between an array\'s vias and those within 0.40 um of it, not among those neighbours. In a cluster that the PDK skips for a narrow part, it checks only the 4-by-4 cores that survive an opening by 0.905 um, as CO.2b; a cluster without such a core, such as a thin L or a ring of vias, is not a 4-by-4 array. MIMTM.9's 0.5 um Via4 spacing is stricter for the Via4 sea in a MIM structure."
   decks {
     deck: "own"
     coverage: partial
     outputs {
       name: "V1.2b"
       file: "gf180mcuD/sections/cuts.drc"
-      line: 27
-      end_line: 28
+      line: 38
+      end_line: 39
     }
     outputs {
       name: "V2.2b"
       file: "gf180mcuD/sections/cuts.drc"
-      line: 29
-      end_line: 30
+      line: 40
+      end_line: 41
     }
     outputs {
       name: "V3.2b"
       file: "gf180mcuD/sections/cuts.drc"
-      line: 31
-      end_line: 32
+      line: 42
+      end_line: 43
     }
     outputs {
       name: "V4.2b"
       file: "gf180mcuD/sections/cuts.drc"
-      line: 33
-      end_line: 34
+      line: 44
+      end_line: 45
     }
     missing: "irregular 4-by-4 via arrays outside the PDK candidate selector lack a dedicated fixture and selector proof."
   }
   fixtures: "gf180mcuD/deck_test.py::test_vn2b"
   decks { deck: "guidelines" coverage: none }
   fixtures: "gf180mcuD/own_test.py::test_via2b"
+  fixtures: "gf180mcuD/own_test.py::test_via2b_narrow_clusters"
+  fixtures: "gf180mcuD/own_test.py::test_via2b_narrow_neighbour"
 }
 
 rules {

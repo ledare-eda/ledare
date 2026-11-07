@@ -111,9 +111,10 @@ class ClusterGapsTest(unittest.TestCase):
     def test_a_thin_cluster_is_an_array(self) -> None:
         # 2 x 8 cuts and 6 x 2 beside their foot, 0.30 um apart, at the
         # cuts' space: an L 3.94 x 3.90 um whose arms are 0.78 um wide. The
-        # PDK's deck drops it for its narrow parts, which the DRC package's
-        # deck means to hold (sections/cuts.drc:11-25), but misses
-        # (cluster_cases.MISSES): the lowering holds it.
+        # PDK's deck drops it for its narrow parts, and the DRC package's
+        # deck holds only such a cluster's 4 x 4 cores, of which it has
+        # none (sections/cuts.drc:12-36, cluster_cases.MISSES): the
+        # lowering, stricter than both, holds it.
         arm = 2 * 520 - 260
         cuts = _grid("a", "via2", 0, 0, 2, 8, 260) + _grid(
             "b", "via2", arm + 300, 0, 6, 2, 260

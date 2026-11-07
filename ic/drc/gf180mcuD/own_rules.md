@@ -134,7 +134,18 @@ retains the other PDK slotting cases.
   components, a 265 nm control and child transforms. A legal 4 by 4
   array spans 1.82 um at the 260 nm pitch; the own selector starts
   there, below the PDK's 1.86 um threshold. The 357.1 nm diagonal
-  detects a one-grid-step spacing threshold change.
+  detects a one-grid-step spacing threshold change. The PDK skips a
+  cluster with a part narrower than 1.86 um over 1.86 um or more, which
+  the own check takes as the PDK's projection limits, 1.86 to 1860 um;
+  of such a cluster, it checks only the 4 by 4 cores, as CO.2b's.
+  `test_via2b_narrow_clusters` checks an L of two-via arms with a 4 by 4
+  block at its end or mid-arm, whose markers stay in the block, at
+  260 nm and at the 360 nm control, and passes the L without a block and
+  a ring of vias, which hold no core. A via within 0.40 um of an array is
+  held to the array's vias, not to another such via:
+  `test_via2b_narrow_neighbour` passes that L beside a 4 by 4 array,
+  whose grown vias merge with its, and marks only the L's cut 250/255 nm
+  off the array's corner.
 - `MT.2b`: a large MetalTop plate stays wide despite a short stub.
   `test_mt2b` checks 595/600 nm, rotation, two stubbed plates and the
   plain PDK case. The Mn.2b-style morphological opening excludes
