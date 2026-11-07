@@ -6379,9 +6379,11 @@ check's, where the statement names the net whose driver is loaded).
 
 **Another net's conductor over or under a resistor's body is held of
 every resistor of the classes that the PDK's answer names, matched or
-not, from the drawn cell, a rule with no figure: SKY130's rcx.rst, of
+not, from the drawn cell, a rule with no figure (SKY130's rcx.rst, of
 every res_high_po, a guideline; GF180MCU, which asks it of matched
-resistors alone, answers it unchecked (G4 of proposals/pdk_rules.md).**
+resistors alone, answers it unchecked; G4 of proposals/pdk_rules.md),
+and the coupling beside a body, which neither extraction models, is
+left unmodelled.**
 SKY130's rcx.rst reads "Routing and placement of devices over or under
 Precision resistors (xhrpoly_X_X) should be avoided", as their coupling
 "is not included in layout RCX", and neither Magic's extraction nor
@@ -6408,8 +6410,18 @@ finding is a guideline's, which a block declines with why
 ask it of matched resistors alone, which the matching test holds by the
 schematic's groups, so gf180mcuD answers it unchecked with that reason.
 On today's blocks no strip of either PDK has another net's conductor
-over or under it. The DRC package's guideline deck reads the page's
-"xhrpoly_X_X" as the resistors under urpm, which Ledare doesn't draw, and
+over or under it. What the check leaves, a body's coupling to what
+stands beside it, stays unmodelled, as no sky130A block's spec shows a
+need: the voltage divider's specs are DC; the low-pass filter's
+resistor and the Miller OTA's RZ each meet a capacitor of 0.8 or
+0.77 pF; and the resistor-load preamplifier's two loads face each other
+along one strip's 5.38 µm, 0.48 µm apart, at most about 0.2 fF by
+Magic's poly sidewall figure, where 1.9 fF more between its outputs
+cost 2 % of a bandwidth that has 6.5 % to spare. A basis exists if a
+block needs it: Magic's poly figures, and the res_high_po model's split
+of a body's capacitance half to each terminal. The DRC package's
+guideline deck reads the page's "xhrpoly_X_X" as the resistors under
+urpm, which Ledare doesn't draw, and
 leaves li and m1 out, as a shape's net is no deck's to know
 (PRECISION_ROUTING); the device details call res_high_po a precision
 resistor, which Ledare's check holds. *Rejected:* the matching test, by
@@ -6421,7 +6433,10 @@ guideline asks to avoid, would pass); every resistor class on every PDK
 (GF180MCU asks it of none unmatched); holding it at the planning (the
 lowering keeps no via off a strip, proposals/framework_feedback.md,
 "The lowering keeps no via's pads off a matched strip", and a check is
-what holds a block's own shapes too).
+what holds a block's own shapes too); a reader of a body's coupling to
+what stands beside it now (no block's spec shows a need, and its
+extraction would be a proposal of its own, as estimates.md's decision 10
+decides of a reader that Ledare lacks).
 
 ## Deferred
 
