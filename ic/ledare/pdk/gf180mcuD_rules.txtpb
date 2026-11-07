@@ -1361,7 +1361,7 @@ rules {
       refs { file: "ic/ledare/layout/passives.py" }
     }
     check {
-      answer: "Has: the package checks physical ANT.14 and credits a diode\'s COMP by ANT.16; legal variant-D top-plate Via4 cannot break ANT.15, while the PDK can report a plate-short false positive (`antenna`); and `diode_bias` holds each diode reverse-biased, ANT.16's rule, at the DC states and over the activities, its anode at most the core NMOS\'s or PMOS\'s forward bias above its cathode, Ledare\'s rough estimate as the voltage check holds it (G15)"
+      answer: "Has: the PDK\'s antenna deck, as the DRC package\'s patches fix it, checks ANT.14 and ANT.15 on the MIM\'s own plates and credits a diode\'s COMP by ANT.16 (`antenna`); and `diode_bias` holds each diode reverse-biased, ANT.16's rule, at the DC states and over the activities, its anode at most the core NMOS\'s or PMOS\'s forward bias above its cathode, Ledare\'s rough estimate as the voltage check holds it (G15)"
       refs { check: "antenna" }
       refs { ledger_key: "27_ANTENNA1_66.csv:16:ANT.14" }
       refs { check: "diode_bias" }
@@ -8971,61 +8971,6 @@ rules {
   }
 }
 rules {
-  id: "ANT.6"
-  source: "27_ANTENNA1_66.csv:8:ANT.6"
-  ledger_case {
-    key: "27_ANTENNA1_66.csv:8:ANT.6"
-    name: "mim_plate_short_false_positive"
-    whole {
-      unchecked: "The pinned PDK deck can report a physically separate gate through the MIM plate short. Its output cannot be retracted by the package's own deck."
-    }
-  }
-}
-rules {
-  id: "ANT.7"
-  source: "27_ANTENNA1_66.csv:9:ANT.7"
-  ledger_case {
-    key: "27_ANTENNA1_66.csv:9:ANT.7"
-    name: "mim_plate_short_false_positive"
-    whole {
-      unchecked: "The pinned PDK deck can report a physically separate MetalTop gate through the MIM plate short. Its output cannot be retracted by the package's own deck."
-    }
-  }
-}
-rules {
-  id: "ANT.14"
-  source: "27_ANTENNA1_66.csv:16:ANT.14"
-  ledger_case {
-    key: "27_ANTENNA1_66.csv:16:ANT.14"
-    name: "mim_plate_short_false_positive"
-    whole {
-      unchecked: "The pinned PDK deck can report one MIM top plate for another plate's Metal5. Its output cannot be retracted by the package's own deck."
-    }
-  }
-}
-rules {
-  id: "ANT.15"
-  source: "27_ANTENNA1_66.csv:17:ANT.15"
-  ledger_case {
-    key: "27_ANTENNA1_66.csv:17:ANT.15"
-    name: "mim_plate_short_false_positive"
-    whole {
-      unchecked: "The pinned PDK deck can assign bottom-plate Via4 area to a separate MIM top plate. MIMTM.4 keeps the physical top-plate ratio below ANT.15's limit."
-    }
-  }
-}
-rules {
-  id: "ANT.16"
-  source: "28_ANTENNA2_67.csv:2:ANT.16"
-  ledger_case {
-    key: "28_ANTENNA2_67.csv:2:ANT.16"
-    name: "mim_plate_short_false_positive"
-    whole {
-      unchecked: "The pinned PDK deck can report a physically separate plate or gate through the MIM plate short. Its output cannot be retracted by the package's own deck."
-    }
-  }
-}
-rules {
   id: "ANT.16"
   source: "28_ANTENNA2_67.csv:2:ANT.16"
   ledger_case {
@@ -14398,7 +14343,7 @@ rules {
       refs { file: "ic/ledare/layout/passives.py" }
     }
     check {
-      answer: "Has: the package checks physical ANT.14 and credits a diode\'s COMP by ANT.16; legal variant-D top-plate Via4 cannot break ANT.15, while the PDK can report a plate-short false positive (`antenna`); and `diode_bias` holds each diode reverse-biased, ANT.16's rule, at the DC states and over the activities, its anode at most the core NMOS\'s or PMOS\'s forward bias above its cathode, Ledare\'s rough estimate as the voltage check holds it (G15)"
+      answer: "Has: the PDK\'s antenna deck, as the DRC package\'s patches fix it, checks ANT.14 and ANT.15 on the MIM\'s own plates and credits a diode\'s COMP by ANT.16 (`antenna`); and `diode_bias` holds each diode reverse-biased, ANT.16's rule, at the DC states and over the activities, its anode at most the core NMOS\'s or PMOS\'s forward bias above its cathode, Ledare\'s rough estimate as the voltage check holds it (G15)"
       refs { check: "antenna" }
       refs { ledger_key: "27_ANTENNA1_66.csv:16:ANT.14" }
       refs { check: "diode_bias" }

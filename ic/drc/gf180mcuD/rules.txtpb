@@ -17,7 +17,7 @@ decks {
   }
   files {
     path: "gf180mcuD/libs.tech/klayout/tech/drc/generic_layers.rb"
-    sha256: "f479825c3b9593c3018e4760d1bcfc690ba47ccbb7b4f8cb6dbdba8f2d6f2ad1"
+    sha256: "220333ad80723c5cb65f9c5e9aeaa6bf06976c952cd870161ad25846c58a02dc"
   }
   files {
     path: "gf180mcuD/libs.tech/klayout/tech/drc/gf180mcu.drc"
@@ -33,7 +33,7 @@ decks {
   }
   files {
     path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/antenna.rb"
-    sha256: "c825524a8764244c7bf2462aae16b01d8559402a1b365fbfc33c24388531c889"
+    sha256: "5cf03acfce754ca7a0aeb921092627b6307e3944833a93167028adecc8625f40"
   }
   files {
     path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/comp.rb"
@@ -255,15 +255,11 @@ decks {
   }
   files {
     path: "gf180mcuD/own.drc"
-    sha256: "db8a0723b658e53bf9b996c77dd4967e18fe06a467578bf40811d7679a598e7f"
+    sha256: "411933e547a4821c80396aaf9dde2cf0d7024a6d4043cdb471fa28cde4f746cc"
   }
   files {
     path: "gf180mcuD/sections/active.drc"
     sha256: "db9876bbc5f133bc13d89c1b133bb60b17c577c4fd9731cf4e01877f9cffcbce"
-  }
-  files {
-    path: "gf180mcuD/sections/antenna.drc"
-    sha256: "6f4033ad5c3a35c77602f37d86846db73fde42de088e7c0c746829f86f254d44"
   }
   files {
     path: "gf180mcuD/sections/bjt.drc"
@@ -357,15 +353,11 @@ decks {
   }
   files {
     path: "gf180mcuD/own.drc"
-    sha256: "db8a0723b658e53bf9b996c77dd4967e18fe06a467578bf40811d7679a598e7f"
+    sha256: "411933e547a4821c80396aaf9dde2cf0d7024a6d4043cdb471fa28cde4f746cc"
   }
   files {
     path: "gf180mcuD/sections/active.drc"
     sha256: "db9876bbc5f133bc13d89c1b133bb60b17c577c4fd9731cf4e01877f9cffcbce"
-  }
-  files {
-    path: "gf180mcuD/sections/antenna.drc"
-    sha256: "6f4033ad5c3a35c77602f37d86846db73fde42de088e7c0c746829f86f254d44"
   }
   files {
     path: "gf180mcuD/sections/bjt.drc"
@@ -12942,8 +12934,8 @@ rules {
     outputs {
       name: "ANT.1"
       file: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/antenna.rb"
-      line: 62
-      end_line: 62
+      line: 68
+      end_line: 68
     }
     notes: "0.2 um Poly2 thickness, perimeter-only antenna area and the connected gate area, ratio 200."
   }
@@ -12964,26 +12956,26 @@ rules {
     place: "CSV record 4"
   }
   section: "27_ANTENNA1_66.csv"
-  words: "Maximum ratio of Metal1 perimeter area to related gate oxide area. The configured thin-gate output also reports equality at 400, which the manual allows; see gf180-antenna-equality."
+  words: "Maximum ratio of Metal1 perimeter area to related gate oxide area."
   figure: "400"
   unit: "ratio"
   coverage: full
   decks {
     deck: "klayout_drc"
-    coverage: partial
+    coverage: full
     outputs {
       name: "ANT.16_i_ANT.2"
-      file: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/antenna.rb"
-      line: 118
-      end_line: 118
-    }
-    outputs {
-      name: "ANT.16_ii_ANT.2"
       file: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/antenna.rb"
       line: 123
       end_line: 123
     }
-    missing: "The ratio helper adds area(nwell) to diode COMP area in the denominator. A gate connected to an Nwell tap can gain an arbitrarily large well-area credit beyond ANT.16\'s COMP-only correction."
+    outputs {
+      name: "ANT.16_ii_ANT.2"
+      file: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/antenna.rb"
+      line: 128
+      end_line: 128
+    }
+    notes: "With the repository\'s patches, ANT.16\'s corrected ratio credits the COMP outside gates that the node\'s contacts land on, whatever its implant, at MF=2 for thin gates and 15 for thick ones, not an Nwell\'s area, and a ratio at the limit meets it."
   }
   needs {
     layers { name: "COMP" layer: 22 datatype: 0 }
@@ -12999,21 +12991,16 @@ rules {
   interpretation: "Every directly connected COMP polygon, including an N tap, is credited; Nwell area is not. ANT.16 Case (b) names COMP and connected junctions without excluding taps."
   upstream_bugs: "gf180-antenna-well-credit"
   upstream_bugs: "gf180-antenna-equality"
-  decks {
-    deck: "own"
-    coverage: partial
-    outputs {
-      name: "ANT.2"
-      file: "gf180mcuD/sections/antenna.drc"
-      line: 121
-      end_line: 121
-    }
-    notes: "Own fills connected-Nwell credit missed by the PDK using all directly connected COMP, including N taps; PDK-reported ratios are excluded."
-  }
+  decks { deck: "own" coverage: none }
   fixtures: "gf180mcuD/deck_test.py::test_ant2_metal1_perimeter_ratio"
-  fixtures: "gf180mcuD/own_test.py::test_antenna_well_credit"
-  fixtures: "gf180mcuD/own_test.py::test_antenna_thick_gate_credit"
-  fixtures: "gf180mcuD/own_test.py::test_antenna_res_marked_comp_credit"
+  fixtures: "gf180mcuD/deck_test.py::test_gf180_antenna_equality"
+  fixtures: "gf180mcuD/deck_test.py::test_gf180_antenna_well_credit"
+  fixtures: "gf180mcuD/deck_test.py::test_gf180_antenna_well_credit_thick_gate"
+  fixtures: "gf180mcuD/deck_test.py::test_gf180_antenna_well_credit_junction"
+  fixtures: "gf180mcuD/deck_test.py::test_gf180_antenna_well_credit_resistor_tap"
+  fixtures: "gf180mcuD/deck_test.py::test_gf180_antenna_well_credit_schottky"
+  fixtures: "gf180mcuD/deck_test.py::test_gf180_antenna_well_credit_hierarchy"
+  fixtures: "gf180mcuD/deck_test.py::test_ant16_res_marked_comp_credit"
   decks { deck: "guidelines" coverage: none }
 }
 rules {
@@ -13024,26 +13011,26 @@ rules {
     place: "CSV record 5"
   }
   section: "27_ANTENNA1_66.csv"
-  words: "Maximum ratio of Metal2 perimeter area to related gate oxide area. The configured thin-gate output also reports equality at 400, which the manual allows; see gf180-antenna-equality."
+  words: "Maximum ratio of Metal2 perimeter area to related gate oxide area."
   figure: "400"
   unit: "ratio"
   coverage: full
   decks {
     deck: "klayout_drc"
-    coverage: partial
+    coverage: full
     outputs {
       name: "ANT.16_i_ANT.3"
       file: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/antenna.rb"
-      line: 186
-      end_line: 186
+      line: 189
+      end_line: 189
     }
     outputs {
       name: "ANT.16_ii_ANT.3"
       file: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/antenna.rb"
-      line: 190
-      end_line: 190
+      line: 193
+      end_line: 193
     }
-    missing: "The ratio helper adds area(nwell) to diode COMP area in the denominator. A gate connected to an Nwell tap can gain an arbitrarily large well-area credit beyond ANT.16\'s COMP-only correction."
+    notes: "With the repository\'s patches, ANT.16\'s corrected ratio credits the COMP outside gates that the node\'s contacts land on, whatever its implant, at MF=2 for thin gates and 15 for thick ones, not an Nwell\'s area, and a ratio at the limit meets it."
   }
   needs {
     layers { name: "COMP" layer: 22 datatype: 0 }
@@ -13059,19 +13046,10 @@ rules {
   interpretation: "Every directly connected COMP polygon, including an N tap, is credited; Nwell area is not. ANT.16 Case (b) names COMP and connected junctions without excluding taps."
   upstream_bugs: "gf180-antenna-well-credit"
   upstream_bugs: "gf180-antenna-equality"
-  decks {
-    deck: "own"
-    coverage: partial
-    outputs {
-      name: "ANT.3"
-      file: "gf180mcuD/sections/antenna.drc"
-      line: 121
-      end_line: 121
-    }
-    notes: "Own fills connected-Nwell credit missed by the PDK using all directly connected COMP, including N taps; PDK-reported ratios are excluded."
-  }
+  decks { deck: "own" coverage: none }
   fixtures: "gf180mcuD/deck_test.py::test_ant3_metal2_perimeter_ratio"
-  fixtures: "gf180mcuD/own_test.py::test_antenna_well_credit"
+  fixtures: "gf180mcuD/deck_test.py::test_gf180_antenna_equality"
+  fixtures: "gf180mcuD/deck_test.py::test_gf180_antenna_well_credit"
   decks { deck: "guidelines" coverage: none }
 }
 rules {
@@ -13082,26 +13060,26 @@ rules {
     place: "CSV record 6"
   }
   section: "27_ANTENNA1_66.csv"
-  words: "Maximum ratio of Metal3 perimeter area to related gate oxide area. The configured thin-gate output also reports equality at 400, which the manual allows; see gf180-antenna-equality."
+  words: "Maximum ratio of Metal3 perimeter area to related gate oxide area."
   figure: "400"
   unit: "ratio"
   coverage: full
   decks {
     deck: "klayout_drc"
-    coverage: partial
+    coverage: full
     outputs {
       name: "ANT.16_i_ANT.4"
       file: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/antenna.rb"
-      line: 276
-      end_line: 276
+      line: 277
+      end_line: 277
     }
     outputs {
       name: "ANT.16_ii_ANT.4"
       file: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/antenna.rb"
-      line: 280
-      end_line: 280
+      line: 281
+      end_line: 281
     }
-    missing: "The ratio helper adds area(nwell) to diode COMP area in the denominator. A gate connected to an Nwell tap can gain an arbitrarily large well-area credit beyond ANT.16\'s COMP-only correction."
+    notes: "With the repository\'s patches, ANT.16\'s corrected ratio credits the COMP outside gates that the node\'s contacts land on, whatever its implant, at MF=2 for thin gates and 15 for thick ones, not an Nwell\'s area, and a ratio at the limit meets it."
   }
   needs {
     layers { name: "COMP" layer: 22 datatype: 0 }
@@ -13117,19 +13095,10 @@ rules {
   interpretation: "Every directly connected COMP polygon, including an N tap, is credited; Nwell area is not. ANT.16 Case (b) names COMP and connected junctions without excluding taps."
   upstream_bugs: "gf180-antenna-well-credit"
   upstream_bugs: "gf180-antenna-equality"
-  decks {
-    deck: "own"
-    coverage: partial
-    outputs {
-      name: "ANT.4"
-      file: "gf180mcuD/sections/antenna.drc"
-      line: 121
-      end_line: 121
-    }
-    notes: "Own fills connected-Nwell credit missed by the PDK using all directly connected COMP, including N taps; PDK-reported ratios are excluded."
-  }
+  decks { deck: "own" coverage: none }
   fixtures: "gf180mcuD/deck_test.py::test_ant4_metal3_perimeter_ratio"
-  fixtures: "gf180mcuD/own_test.py::test_antenna_well_credit"
+  fixtures: "gf180mcuD/deck_test.py::test_gf180_antenna_equality"
+  fixtures: "gf180mcuD/deck_test.py::test_gf180_antenna_well_credit"
   decks { deck: "guidelines" coverage: none }
 }
 rules {
@@ -13140,26 +13109,26 @@ rules {
     place: "CSV record 7"
   }
   section: "27_ANTENNA1_66.csv"
-  words: "Maximum ratio of Metal4 perimeter area to related gate oxide area. The configured thin-gate output also reports equality at 400, which the manual allows; see gf180-antenna-equality."
+  words: "Maximum ratio of Metal4 perimeter area to related gate oxide area."
   figure: "400"
   unit: "ratio"
   coverage: full
   decks {
     deck: "klayout_drc"
-    coverage: partial
+    coverage: full
     outputs {
       name: "ANT.16_i_ANT.5"
       file: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/antenna.rb"
-      line: 382
-      end_line: 382
+      line: 383
+      end_line: 383
     }
     outputs {
       name: "ANT.16_ii_ANT.5"
       file: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/antenna.rb"
-      line: 386
-      end_line: 386
+      line: 387
+      end_line: 387
     }
-    missing: "The ratio helper adds area(nwell) to diode COMP area in the denominator. A gate connected to an Nwell tap can gain an arbitrarily large well-area credit beyond ANT.16\'s COMP-only correction."
+    notes: "With the repository\'s patches, ANT.16\'s corrected ratio credits the COMP outside gates that the node\'s contacts land on, whatever its implant, at MF=2 for thin gates and 15 for thick ones, not an Nwell\'s area, and a ratio at the limit meets it."
   }
   needs {
     layers { name: "COMP" layer: 22 datatype: 0 }
@@ -13175,19 +13144,10 @@ rules {
   interpretation: "Every directly connected COMP polygon, including an N tap, is credited; Nwell area is not. ANT.16 Case (b) names COMP and connected junctions without excluding taps."
   upstream_bugs: "gf180-antenna-well-credit"
   upstream_bugs: "gf180-antenna-equality"
-  decks {
-    deck: "own"
-    coverage: partial
-    outputs {
-      name: "ANT.5"
-      file: "gf180mcuD/sections/antenna.drc"
-      line: 121
-      end_line: 121
-    }
-    notes: "Own fills connected-Nwell credit missed by the PDK using all directly connected COMP, including N taps; PDK-reported ratios are excluded."
-  }
+  decks { deck: "own" coverage: none }
   fixtures: "gf180mcuD/deck_test.py::test_ant5_metal4_perimeter_ratio"
-  fixtures: "gf180mcuD/own_test.py::test_antenna_well_credit"
+  fixtures: "gf180mcuD/deck_test.py::test_gf180_antenna_equality"
+  fixtures: "gf180mcuD/deck_test.py::test_gf180_antenna_well_credit"
   decks { deck: "guidelines" coverage: none }
 }
 rules {
@@ -13198,31 +13158,26 @@ rules {
     place: "CSV record 8"
   }
   section: "27_ANTENNA1_66.csv"
-  words: "Maximum ratio of Metal5 perimeter area to related gate oxide area. The configured thin-gate output also reports equality at 400, which the manual allows; see gf180-antenna-equality."
+  words: "Maximum ratio of Metal5 perimeter area to related gate oxide area."
   figure: "400"
   unit: "ratio"
-  coverage: partial
+  coverage: full
   decks {
     deck: "klayout_drc"
-    coverage: partial
+    coverage: full
     outputs {
       name: "ANT.16_i_ANT.6"
       file: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/antenna.rb"
-      line: 492
-      end_line: 492
+      line: 502
+      end_line: 502
     }
     outputs {
       name: "ANT.16_ii_ANT.6"
       file: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/antenna.rb"
-      line: 496
-      end_line: 496
+      line: 506
+      end_line: 506
     }
-    missing: "The ratio helper adds area(nwell) to diode COMP area in the denominator. A gate connected to an Nwell tap can gain an arbitrarily large well-area credit beyond ANT.16\'s COMP-only correction. The Via4-on-FuseTop plate short can hide or falsely report this ratio."
-  }
-  cases {
-    name: "mim_plate_short_false_positive"
-    reason: not_coded
-    words: "The PDK shorts a Via4 on FuseTop to Metal4 and can report a physically separate plate or gate. The package adds missed violations but cannot retract that PDK finding."
+    notes: "With the repository\'s patches, ANT.16\'s corrected ratio credits the COMP outside gates that the node\'s contacts land on, whatever its implant, at MF=2 for thin gates and 15 for thick ones, not an Nwell\'s area, and a ratio at the limit meets it. On five metals a Via4 on FuseTop joins the top plate to Metal5 and the other Via4 Metal4 to Metal5, as general_derivations.lvs:115-116 splits Via4."
   }
   needs {
     layers { name: "COMP" layer: 22 datatype: 0 }
@@ -13235,25 +13190,15 @@ rules {
     confidence_because: "ANT.16 Case (b) credits directly connected COMP without excluding taps. The pinned LVS splits Via4 by FuseTop, and paired fixtures show the plate short."
     followed_up: true
   }
-  interpretation: "Every directly connected COMP polygon, including an N tap, is credited; Nwell area is not. The physical Via4 partition follows general_derivations.lvs:115-116. The package catches missed violations but cannot remove PDK false positives."
+  interpretation: "Every directly connected COMP polygon, including an N tap, is credited; Nwell area is not. The physical Via4 partition follows general_derivations.lvs:115-116."
   upstream_bugs: "gf180-antenna-well-credit"
   upstream_bugs: "gf180-antenna-mimb-plate-short"
   upstream_bugs: "gf180-antenna-equality"
-  decks {
-    deck: "own"
-    coverage: partial
-    outputs {
-      name: "ANT.6"
-      file: "gf180mcuD/sections/antenna.drc"
-      line: 121
-      end_line: 121
-    }
-    notes: "Own uses physical Via4/M5 nets and directly connected COMP; it excludes PDK-reported ratios."
-  }
+  decks { deck: "own" coverage: none }
   fixtures: "gf180mcuD/deck_test.py::test_ant6_metal5_perimeter_ratio"
-  fixtures: "gf180mcuD/own_test.py::test_antenna_well_credit"
-  fixtures: "gf180mcuD/own_test.py::test_antenna_plate_short"
-  fixtures: "gf180mcuD/own_test.py::test_antenna_wrong_plate_and_duplicate"
+  fixtures: "gf180mcuD/deck_test.py::test_gf180_antenna_equality"
+  fixtures: "gf180mcuD/deck_test.py::test_gf180_antenna_well_credit"
+  fixtures: "gf180mcuD/deck_test.py::test_gf180_antenna_mimb_plate_short"
   decks { deck: "guidelines" coverage: none }
 }
 rules {
@@ -13267,29 +13212,23 @@ rules {
   words: "Maximum ratio of MetalTop perimeter area to related gate oxide area"
   figure: "400"
   unit: "ratio"
-  coverage: partial
+  coverage: full
   decks {
     deck: "klayout_drc"
-    coverage: partial
+    coverage: full
     outputs {
       name: "ANT.16_i_ANT.6"
       file: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/antenna.rb"
-      line: 492
-      end_line: 492
+      line: 502
+      end_line: 502
     }
     outputs {
       name: "ANT.16_ii_ANT.6"
       file: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/antenna.rb"
-      line: 496
-      end_line: 496
+      line: 506
+      end_line: 506
     }
-    missing: "Metal5 is this variant\'s MetalTop and receives the 1.19 um-thickness ratio check, but diode correction adds connected Nwell area instead of only the COMP area specified by ANT.16. The Via4-on-FuseTop plate short can hide or falsely report this ratio."
-    notes: "The ANT.7-named block is six-metal-only. Its meaning on variant D is implemented by ANT.6-named outputs."
-  }
-  cases {
-    name: "mim_plate_short_false_positive"
-    reason: not_coded
-    words: "The PDK shorts a Via4 on FuseTop to Metal4 and can report a physically separate plate or gate. The package adds missed violations but cannot retract that PDK finding."
+    notes: "The ANT.7-named block is six-metal-only. Its meaning on variant D is implemented by ANT.6-named outputs, Metal5 with its 1.19 um thickness. With the repository\'s patches, ANT.16\'s corrected ratio credits the COMP outside gates that the node\'s contacts land on, whatever its implant, at MF=2 for thin gates and 15 for thick ones, not an Nwell\'s area, and a ratio at the limit meets it. On five metals a Via4 on FuseTop joins the top plate to Metal5 and the other Via4 Metal4 to Metal5, as general_derivations.lvs:115-116 splits Via4."
   }
   needs {
     layers { name: "COMP" layer: 22 datatype: 0 }
@@ -13302,23 +13241,14 @@ rules {
     confidence_because: "ANT.16 Case (b) credits directly connected COMP without excluding taps. The pinned LVS splits Via4 by FuseTop, and paired fixtures show the plate short."
     followed_up: true
   }
-  interpretation: "Every directly connected COMP polygon, including an N tap, is credited; Nwell area is not. The physical Via4 partition follows general_derivations.lvs:115-116. The package catches missed violations but cannot remove PDK false positives."
+  interpretation: "Every directly connected COMP polygon, including an N tap, is credited; Nwell area is not. The physical Via4 partition follows general_derivations.lvs:115-116."
   upstream_bugs: "gf180-antenna-well-credit"
   upstream_bugs: "gf180-antenna-mimb-plate-short"
-  decks {
-    deck: "own"
-    coverage: partial
-    outputs {
-      name: "ANT.6"
-      file: "gf180mcuD/sections/antenna.drc"
-      line: 121
-      end_line: 121
-    }
-    notes: "Metal5 is variant D's MetalTop; ANT.6 and ANT.7 share the same physical-net check."
-  }
-  fixtures: "gf180mcuD/own_test.py::test_antenna_well_credit"
-  fixtures: "gf180mcuD/own_test.py::test_antenna_plate_short"
-  fixtures: "gf180mcuD/own_test.py::test_antenna_wrong_plate_and_duplicate"
+  decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_ant6_metal5_perimeter_ratio"
+  fixtures: "gf180mcuD/deck_test.py::test_gf180_antenna_equality"
+  fixtures: "gf180mcuD/deck_test.py::test_gf180_antenna_well_credit"
+  fixtures: "gf180mcuD/deck_test.py::test_gf180_antenna_mimb_plate_short"
   decks { deck: "guidelines" coverage: none }
 }
 rules {
@@ -13339,8 +13269,8 @@ rules {
     outputs {
       name: "ANT.8"
       file: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/antenna.rb"
-      line: 89
-      end_line: 89
+      line: 95
+      end_line: 95
     }
     notes: "Contact area divided by gate area, limit 10, with process-stage connections through Poly2 and contact only."
   }
@@ -13362,26 +13292,26 @@ rules {
     place: "CSV record 11"
   }
   section: "27_ANTENNA1_66.csv"
-  words: "Maximum ratio of Via1 area to related gate oxide area. The configured thin-gate output also reports equality at 20, which the manual allows; see gf180-antenna-equality."
+  words: "Maximum ratio of Via1 area to related gate oxide area."
   figure: "20"
   unit: "ratio"
   coverage: full
   decks {
     deck: "klayout_drc"
-    coverage: partial
+    coverage: full
     outputs {
       name: "ANT.16_i_ANT.9"
-      file: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/antenna.rb"
-      line: 152
-      end_line: 152
-    }
-    outputs {
-      name: "ANT.16_ii_ANT.9"
       file: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/antenna.rb"
       line: 156
       end_line: 156
     }
-    missing: "The ratio helper adds area(nwell) to diode COMP area in the denominator. A gate connected to an Nwell tap can gain an arbitrarily large well-area credit beyond ANT.16\'s COMP-only correction."
+    outputs {
+      name: "ANT.16_ii_ANT.9"
+      file: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/antenna.rb"
+      line: 160
+      end_line: 160
+    }
+    notes: "With the repository\'s patches, ANT.16\'s corrected ratio credits the COMP outside gates that the node\'s contacts land on, whatever its implant, at MF=2 for thin gates and 15 for thick ones, not an Nwell\'s area, and a ratio at the limit meets it."
   }
   needs {
     layers { name: "COMP" layer: 22 datatype: 0 }
@@ -13397,19 +13327,10 @@ rules {
   interpretation: "Every directly connected COMP polygon, including an N tap, is credited; Nwell area is not. ANT.16 Case (b) names COMP and connected junctions without excluding taps."
   upstream_bugs: "gf180-antenna-well-credit"
   upstream_bugs: "gf180-antenna-equality"
-  decks {
-    deck: "own"
-    coverage: partial
-    outputs {
-      name: "ANT.9"
-      file: "gf180mcuD/sections/antenna.drc"
-      line: 121
-      end_line: 121
-    }
-    notes: "Own fills connected-Nwell credit missed by the PDK using all directly connected COMP, including N taps; PDK-reported ratios are excluded."
-  }
+  decks { deck: "own" coverage: none }
   fixtures: "gf180mcuD/deck_test.py::test_ant9_via1_area_ratio"
-  fixtures: "gf180mcuD/own_test.py::test_antenna_well_credit"
+  fixtures: "gf180mcuD/deck_test.py::test_gf180_antenna_equality"
+  fixtures: "gf180mcuD/deck_test.py::test_gf180_antenna_well_credit"
   decks { deck: "guidelines" coverage: none }
 }
 rules {
@@ -13420,26 +13341,26 @@ rules {
     place: "CSV record 12"
   }
   section: "27_ANTENNA1_66.csv"
-  words: "Maximum ratio of Via2 area to related gate oxide area. The configured thin-gate output also reports equality at 20, which the manual allows; see gf180-antenna-equality."
+  words: "Maximum ratio of Via2 area to related gate oxide area."
   figure: "20"
   unit: "ratio"
   coverage: full
   decks {
     deck: "klayout_drc"
-    coverage: partial
+    coverage: full
     outputs {
       name: "ANT.16_i_ANT.10"
       file: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/antenna.rb"
-      line: 226
-      end_line: 226
+      line: 228
+      end_line: 228
     }
     outputs {
       name: "ANT.16_ii_ANT.10"
       file: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/antenna.rb"
-      line: 230
-      end_line: 230
+      line: 232
+      end_line: 232
     }
-    missing: "The ratio helper adds area(nwell) to diode COMP area in the denominator. A gate connected to an Nwell tap can gain an arbitrarily large well-area credit beyond ANT.16\'s COMP-only correction."
+    notes: "With the repository\'s patches, ANT.16\'s corrected ratio credits the COMP outside gates that the node\'s contacts land on, whatever its implant, at MF=2 for thin gates and 15 for thick ones, not an Nwell\'s area, and a ratio at the limit meets it."
   }
   needs {
     layers { name: "COMP" layer: 22 datatype: 0 }
@@ -13455,19 +13376,10 @@ rules {
   interpretation: "Every directly connected COMP polygon, including an N tap, is credited; Nwell area is not. ANT.16 Case (b) names COMP and connected junctions without excluding taps."
   upstream_bugs: "gf180-antenna-well-credit"
   upstream_bugs: "gf180-antenna-equality"
-  decks {
-    deck: "own"
-    coverage: partial
-    outputs {
-      name: "ANT.10"
-      file: "gf180mcuD/sections/antenna.drc"
-      line: 121
-      end_line: 121
-    }
-    notes: "Own fills connected-Nwell credit missed by the PDK using all directly connected COMP, including N taps; PDK-reported ratios are excluded."
-  }
+  decks { deck: "own" coverage: none }
   fixtures: "gf180mcuD/deck_test.py::test_ant10_via2_area_ratio"
-  fixtures: "gf180mcuD/own_test.py::test_antenna_well_credit"
+  fixtures: "gf180mcuD/deck_test.py::test_gf180_antenna_equality"
+  fixtures: "gf180mcuD/deck_test.py::test_gf180_antenna_well_credit"
   decks { deck: "guidelines" coverage: none }
 }
 rules {
@@ -13478,26 +13390,26 @@ rules {
     place: "CSV record 13"
   }
   section: "27_ANTENNA1_66.csv"
-  words: "Maximum ratio of Via3 area to related gate oxide area. The configured thin-gate output also reports equality at 20, which the manual allows; see gf180-antenna-equality."
+  words: "Maximum ratio of Via3 area to related gate oxide area."
   figure: "20"
   unit: "ratio"
   coverage: full
   decks {
     deck: "klayout_drc"
-    coverage: partial
+    coverage: full
     outputs {
       name: "ANT.16_i_ANT.11"
       file: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/antenna.rb"
-      line: 327
-      end_line: 327
+      line: 328
+      end_line: 328
     }
     outputs {
       name: "ANT.16_ii_ANT.11"
       file: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/antenna.rb"
-      line: 331
-      end_line: 331
+      line: 332
+      end_line: 332
     }
-    missing: "The ratio helper adds area(nwell) to diode COMP area in the denominator. A gate connected to an Nwell tap can gain an arbitrarily large well-area credit beyond ANT.16\'s COMP-only correction."
+    notes: "With the repository\'s patches, ANT.16\'s corrected ratio credits the COMP outside gates that the node\'s contacts land on, whatever its implant, at MF=2 for thin gates and 15 for thick ones, not an Nwell\'s area, and a ratio at the limit meets it. FuseTop joins no Via3 on five metals."
   }
   needs {
     layers { name: "COMP" layer: 22 datatype: 0 }
@@ -13513,19 +13425,10 @@ rules {
   interpretation: "Every directly connected COMP polygon, including an N tap, is credited; Nwell area is not. ANT.16 Case (b) names COMP and connected junctions without excluding taps."
   upstream_bugs: "gf180-antenna-well-credit"
   upstream_bugs: "gf180-antenna-equality"
-  decks {
-    deck: "own"
-    coverage: partial
-    outputs {
-      name: "ANT.11"
-      file: "gf180mcuD/sections/antenna.drc"
-      line: 121
-      end_line: 121
-    }
-    notes: "Own fills connected-Nwell credit missed by the PDK using all directly connected COMP, including N taps; PDK-reported ratios are excluded."
-  }
+  decks { deck: "own" coverage: none }
   fixtures: "gf180mcuD/deck_test.py::test_ant11_via3_area_ratio"
-  fixtures: "gf180mcuD/own_test.py::test_antenna_well_credit"
+  fixtures: "gf180mcuD/deck_test.py::test_gf180_antenna_equality"
+  fixtures: "gf180mcuD/deck_test.py::test_gf180_antenna_well_credit"
   decks { deck: "guidelines" coverage: none }
 }
 rules {
@@ -13536,26 +13439,26 @@ rules {
     place: "CSV record 14"
   }
   section: "27_ANTENNA1_66.csv"
-  words: "Maximum ratio of Via4 area to related gate oxide area. The configured thin-gate output also reports equality at 20, which the manual allows; see gf180-antenna-equality."
+  words: "Maximum ratio of Via4 area to related gate oxide area."
   figure: "20"
   unit: "ratio"
   coverage: full
   decks {
     deck: "klayout_drc"
-    coverage: partial
+    coverage: full
     outputs {
       name: "ANT.16_i_ANT.12"
       file: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/antenna.rb"
-      line: 435
-      end_line: 435
+      line: 440
+      end_line: 440
     }
     outputs {
       name: "ANT.16_ii_ANT.12"
       file: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/antenna.rb"
-      line: 439
-      end_line: 439
+      line: 444
+      end_line: 444
     }
-    missing: "The ratio helper adds area(nwell) to diode COMP area in the denominator. A gate connected to an Nwell tap can gain an arbitrarily large well-area credit beyond ANT.16\'s COMP-only correction."
+    notes: "With the repository\'s patches, ANT.16\'s corrected ratio credits the COMP outside gates that the node\'s contacts land on, whatever its implant, at MF=2 for thin gates and 15 for thick ones, not an Nwell\'s area, and a ratio at the limit meets it. On five metals a gate\'s Via4 are those off FuseTop, which land on Metal4, as general_derivations.lvs:115-116 splits Via4."
   }
   needs {
     layers { name: "COMP" layer: 22 datatype: 0 }
@@ -13571,19 +13474,10 @@ rules {
   interpretation: "Every directly connected COMP polygon, including an N tap, is credited; Nwell area is not. ANT.16 Case (b) names COMP and connected junctions without excluding taps."
   upstream_bugs: "gf180-antenna-well-credit"
   upstream_bugs: "gf180-antenna-equality"
-  decks {
-    deck: "own"
-    coverage: partial
-    outputs {
-      name: "ANT.12"
-      file: "gf180mcuD/sections/antenna.drc"
-      line: 121
-      end_line: 121
-    }
-    notes: "Own fills connected-Nwell credit missed by the PDK using all directly connected COMP, including N taps; PDK-reported ratios are excluded."
-  }
+  decks { deck: "own" coverage: none }
   fixtures: "gf180mcuD/deck_test.py::test_ant12_via4_area_ratio"
-  fixtures: "gf180mcuD/own_test.py::test_antenna_well_credit"
+  fixtures: "gf180mcuD/deck_test.py::test_gf180_antenna_equality"
+  fixtures: "gf180mcuD/deck_test.py::test_gf180_antenna_well_credit"
   decks { deck: "guidelines" coverage: none }
 }
 rules {
@@ -13620,22 +13514,17 @@ rules {
   words: "If MIM is between Metaln and Metal (n+1), Then: Maximum ratio of each of the metal layer (Metal (n+1) to MetalTop) perimeter area to related MIM area (For example, If MIM is between Metal2 and Metal3, then need to check ANT.14 for M3, M4, ... MetalTop to its related MIM)"
   figure: "400"
   unit: "ratio"
-  coverage: partial
+  coverage: full
   decks {
     deck: "klayout_drc"
-    coverage: partial
+    coverage: full
     outputs {
       name: "ANT.16_iii_ANT.14_M5_MIMB"
       file: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/antenna.rb"
-      line: 501
-      end_line: 501
+      line: 511
+      end_line: 511
     }
-    missing: "The helper adds connected Nwell area to the diode correction. The option-B Via4 join shorts top and bottom MIM plates on variant D, hiding or falsely reporting this ratio. Its Via3/Metal4 joins are premature but require Via3 under FuseTop, forbidden by MIMTM.10."
-  }
-  cases {
-    name: "mim_plate_short_false_positive"
-    reason: not_coded
-    words: "The PDK shorts a Via4 on FuseTop to Metal4 and can report a physically separate plate or gate. The package adds missed violations but cannot retract that PDK finding."
+    notes: "With the repository\'s patches, ANT.16\'s corrected ratio credits the COMP outside gates that FuseTop\'s node reaches, whatever its implant, at MF=15, not an Nwell\'s area, and a ratio at the limit meets it. On five metals FuseTop joins Via4 on it alone, which joins it to Metal5, and no Via3; the other Via4 join Metal4 to Metal5, as general_derivations.lvs:115-116 splits Via4."
   }
   needs {
     layers { name: "FuseTop" layer: 75 datatype: 0 }
@@ -13652,24 +13541,15 @@ rules {
     confidence_because: "ANT.16 Case (b) credits directly connected COMP without excluding taps. The pinned LVS splits Via4 by FuseTop, and paired fixtures show the plate short."
     followed_up: true
   }
-  interpretation: "Every directly connected COMP polygon, including an N tap, is credited; Nwell area is not. The physical Via4 partition follows general_derivations.lvs:115-116. The package catches missed violations but cannot remove PDK false positives."
+  interpretation: "Every directly connected COMP polygon, including an N tap, is credited; Nwell area is not. The physical Via4 partition follows general_derivations.lvs:115-116."
   upstream_bugs: "gf180-antenna-well-credit"
   upstream_bugs: "gf180-antenna-mimb-plate-short"
   upstream_bugs: "gf180-antenna-mimb-stack"
-  decks {
-    deck: "own"
-    coverage: partial
-    outputs {
-      name: "ANT.14"
-      file: "gf180mcuD/sections/antenna.drc"
-      line: 129
-      end_line: 129
-    }
-    notes: "Own uses physical Via4/M5 nets and directly connected COMP. It reports a top-plate ratio only if the PDK shorted-net ratio passes."
-  }
-  fixtures: "gf180mcuD/own_test.py::test_antenna_mim_well_credit"
-  fixtures: "gf180mcuD/own_test.py::test_antenna_plate_short"
-  fixtures: "gf180mcuD/own_test.py::test_antenna_wrong_plate_and_duplicate"
+  decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_gf180_antenna_well_credit_mim"
+  fixtures: "gf180mcuD/deck_test.py::test_gf180_antenna_mimb_plate_short"
+  fixtures: "gf180mcuD/deck_test.py::test_gf180_antenna_mimb_plate_short_wrong_plate"
+  fixtures: "gf180mcuD/deck_test.py::test_gf180_antenna_mimb_stack"
   decks { deck: "guidelines" coverage: none }
 }
 rules {
@@ -13683,22 +13563,17 @@ rules {
   words: "If MIM is between Metaln and Metal (n+1), then: Maximum ratio of each of Via (Vian to most top Via) area to related MIM area (For example, If MIM is between Metal2 and Metal3, then need to check ANT.15 for V2, V3, ... most top Via to its related MIM)"
   figure: "20"
   unit: "ratio"
-  coverage: partial
+  coverage: full
   decks {
     deck: "klayout_drc"
-    coverage: partial
+    coverage: full
     outputs {
       name: "ANT.16_iii_ANT.15_V4_MIMB"
       file: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/antenna.rb"
-      line: 444
-      end_line: 444
+      line: 449
+      end_line: 449
     }
-    missing: "The option-B Via4 join shorts top and bottom MIM plates on variant D and can falsely report this ratio. Its Via3/Metal4 joins are premature but require Via3 under FuseTop, forbidden by MIMTM.10. The physical top-plate ratio cannot exceed 20 under MIMTM.4 and MIMTM.10."
-  }
-  cases {
-    name: "mim_plate_short_false_positive"
-    reason: not_coded
-    words: "The PDK shorts a Via4 on FuseTop to Metal4 and can report a physically separate plate or gate. The package adds missed violations but cannot retract that PDK finding."
+    notes: "With the repository\'s patches, ANT.16\'s corrected ratio credits the COMP outside gates that FuseTop\'s node reaches, whatever its implant, at MF=15, not an Nwell\'s area, and a ratio at the limit meets it. On five metals FuseTop joins Via4 on it alone, which joins it to Metal5, and no Via3; the other Via4 join Metal4 to Metal5, as general_derivations.lvs:115-116 splits Via4."
   }
   needs {
     layers { name: "FuseTop" layer: 75 datatype: 0 }
@@ -13714,10 +13589,11 @@ rules {
     confidence_because: "MIMTM.10 forbids Via3 on the bottom plate, MIMTM.4 encloses top-plate Via4 in FuseTop, and the pinned LVS splits Via4 by FuseTop."
     followed_up: true
   }
-  interpretation: "On variant D, MIMTM.10 forbids Via3 on the MIM bottom plate; MIMTM.4 encloses top-plate Via4 cuts in FuseTop. Physical top-node Via4 area cannot reach 20 times FuseTop area. The configured deck can still report a spurious violation through the plate short."
+  interpretation: "On variant D, MIMTM.10 forbids Via3 on the MIM bottom plate; MIMTM.4 encloses top-plate Via4 cuts in FuseTop. Physical top-node Via4 area cannot reach 20 times FuseTop area."
   upstream_bugs: "gf180-antenna-mimb-plate-short"
   upstream_bugs: "gf180-antenna-mimb-stack"
   decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_gf180_antenna_mimb_plate_short"
   decks { deck: "guidelines" coverage: none }
 }
 rules {
@@ -35278,38 +35154,34 @@ rules {
     outputs {
       name: "ANT.16_i_ANT.2"
       file: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/antenna.rb"
-      line: 118
-      end_line: 118
-    }
-    outputs {
-      name: "ANT.16_ii_ANT.2"
-      file: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/antenna.rb"
       line: 123
       end_line: 123
     }
     outputs {
+      name: "ANT.16_ii_ANT.2"
+      file: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/antenna.rb"
+      line: 128
+      end_line: 128
+    }
+    outputs {
       name: "ANT.16_iii_ANT.14_M5_MIMB"
       file: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/antenna.rb"
-      line: 501
-      end_line: 501
+      line: 511
+      end_line: 511
     }
     outputs {
       name: "ANT.16_iii_ANT.15_V4_MIMB"
       file: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/antenna.rb"
-      line: 444
-      end_line: 444
+      line: 449
+      end_line: 449
     }
-    missing: "The MF=2/15 correction uses diode subsets instead of every directly connected COMP and adds area(nwell); a large well can hide a violation while its connected N tap is omitted. No reverse-bias/voltage check proves the required polarity."
+    missing: "No reverse-bias/voltage check proves the required polarity."
+    notes: "With the repository\'s patches, ANT.16\'s corrected ratio credits the COMP outside gates that the node\'s contacts land on, whatever its implant, at MF=2 for thin gates and 15 for thick ones and FuseTop, not an Nwell\'s area, and a ratio at the limit meets it. On five metals a Via4 on FuseTop joins the top plate to Metal5 and the other Via4 Metal4 to Metal5, as general_derivations.lvs:115-116 splits Via4."
   }
   cases {
     name: "reverse_bias"
     reason: needs_annotations
     words: "The required diode polarity and substrate voltage need operating-voltage annotations; the deck receives none."
-  }
-  cases {
-    name: "mim_plate_short_false_positive"
-    reason: not_coded
-    words: "The PDK shorts a Via4 on FuseTop to Metal4 and can report a physically separate plate or gate. The package adds missed violations but cannot retract that PDK finding."
   }
   needs {
     areas: "antenna protection"
@@ -35327,84 +35199,23 @@ rules {
   }
   reading {
     confidence: high
-    confidence_because: "ANT.16 Case (b) says COMP area directly connected to the node and does not exclude taps or RES_MK COMP. antenna.rb:25,35 adds Nwell area and its n_diode subset excludes N taps but can include NCOMP in DNWELL outside Nwell."
+    confidence_because: "ANT.16 Case (b) says COMP area directly connected to the node and does not exclude taps or RES_MK COMP."
     followed_up: true
   }
-  interpretation: "Every directly connected COMP polygon, including an N tap, RES_MK COMP or NCOMP in DNWELL outside Nwell, is credited; Nwell area is not. ANT.16 Case (b) names COMP and connected junctions without excluding taps or resistor bodies."
+  interpretation: "Every directly connected COMP polygon, including an N tap, RES_MK COMP, NCOMP in DNWELL outside Nwell or a Schottky diode\'s anode, COMP under neither implant, is credited; Nwell area is not. ANT.16 Case (b) names COMP and connected junctions without excluding taps or resistor bodies."
   upstream_bugs: "gf180-antenna-well-credit"
   upstream_bugs: "gf180-antenna-mimb-stack"
   upstream_bugs: "gf180-antenna-mimb-plate-short"
-  decks {
-    deck: "own"
-    coverage: partial
-    outputs {
-      name: "ANT.2"
-      file: "gf180mcuD/sections/antenna.drc"
-      line: 121
-      end_line: 121
-    }
-    outputs {
-      name: "ANT.3"
-      file: "gf180mcuD/sections/antenna.drc"
-      line: 121
-      end_line: 121
-    }
-    outputs {
-      name: "ANT.4"
-      file: "gf180mcuD/sections/antenna.drc"
-      line: 121
-      end_line: 121
-    }
-    outputs {
-      name: "ANT.5"
-      file: "gf180mcuD/sections/antenna.drc"
-      line: 121
-      end_line: 121
-    }
-    outputs {
-      name: "ANT.6"
-      file: "gf180mcuD/sections/antenna.drc"
-      line: 121
-      end_line: 121
-    }
-    outputs {
-      name: "ANT.9"
-      file: "gf180mcuD/sections/antenna.drc"
-      line: 121
-      end_line: 121
-    }
-    outputs {
-      name: "ANT.10"
-      file: "gf180mcuD/sections/antenna.drc"
-      line: 121
-      end_line: 121
-    }
-    outputs {
-      name: "ANT.11"
-      file: "gf180mcuD/sections/antenna.drc"
-      line: 121
-      end_line: 121
-    }
-    outputs {
-      name: "ANT.12"
-      file: "gf180mcuD/sections/antenna.drc"
-      line: 121
-      end_line: 121
-    }
-    outputs {
-      name: "ANT.14"
-      file: "gf180mcuD/sections/antenna.drc"
-      line: 129
-      end_line: 129
-    }
-    missing: "Reverse-bias polarity and operating voltages need annotations absent from GDS; the PDK plate short can still emit false positives."
-  }
-  fixtures: "gf180mcuD/own_test.py::test_antenna_well_credit"
-  fixtures: "gf180mcuD/own_test.py::test_antenna_mim_well_credit"
-  fixtures: "gf180mcuD/own_test.py::test_antenna_thick_gate_credit"
-  fixtures: "gf180mcuD/own_test.py::test_antenna_thin_junction_credit"
-  fixtures: "gf180mcuD/own_test.py::test_antenna_plate_short"
-  fixtures: "gf180mcuD/own_test.py::test_antenna_res_marked_comp_credit"
+  decks { deck: "own" coverage: none }
+  fixtures: "gf180mcuD/deck_test.py::test_gf180_antenna_well_credit"
+  fixtures: "gf180mcuD/deck_test.py::test_gf180_antenna_well_credit_mim"
+  fixtures: "gf180mcuD/deck_test.py::test_gf180_antenna_well_credit_thick_gate"
+  fixtures: "gf180mcuD/deck_test.py::test_gf180_antenna_well_credit_junction"
+  fixtures: "gf180mcuD/deck_test.py::test_gf180_antenna_well_credit_resistor_tap"
+  fixtures: "gf180mcuD/deck_test.py::test_gf180_antenna_well_credit_schottky"
+  fixtures: "gf180mcuD/deck_test.py::test_ant16_res_marked_comp_credit"
+  fixtures: "gf180mcuD/deck_test.py::test_gf180_antenna_mimb_plate_short"
+  fixtures: "gf180mcuD/deck_test.py::test_gf180_antenna_mimb_stack"
   decks { deck: "guidelines" coverage: none }
 }
 rules {
@@ -47878,38 +47689,38 @@ rules {
     outputs {
       name: "ANT.1"
       file: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/antenna.rb"
-      line: 62
-      end_line: 62
+      line: 68
+      end_line: 68
     }
     outputs {
       name: "ANT.16_i_ANT.2"
       file: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/antenna.rb"
-      line: 118
-      end_line: 118
+      line: 123
+      end_line: 123
     }
     outputs {
       name: "ANT.16_i_ANT.3"
       file: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/antenna.rb"
-      line: 186
-      end_line: 186
+      line: 189
+      end_line: 189
     }
     outputs {
       name: "ANT.16_i_ANT.4"
       file: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/antenna.rb"
-      line: 276
-      end_line: 276
+      line: 277
+      end_line: 277
     }
     outputs {
       name: "ANT.16_i_ANT.5"
       file: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/antenna.rb"
-      line: 382
-      end_line: 382
+      line: 383
+      end_line: 383
     }
     outputs {
       name: "ANT.16_i_ANT.6"
       file: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/antenna.rb"
-      line: 492
-      end_line: 492
+      line: 502
+      end_line: 502
     }
     notes: "Variant D uses 0.2 um Poly2, 0.54 um Metal1-4, and 1.19 um Metal5. Other thickness columns describe different variants and are not selected."
   }

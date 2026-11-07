@@ -9,29 +9,44 @@ caller. Naming one caller or putting the package inside a caller would
 make that boundary a convention instead of a property of the package.
 
 **The package adds no patch and runs decks and tools as pinned, but
-for a patch that fixes a reproduced LVS comparison bug.**
+for a patch that fixes a reproduced bug in an LVS deck's comparison, or
+in a DRC deck's check whose right answer the PDK's own sources
+establish.**
 
 It records findings in `upstream_bugs.txtpb`, with the rule's text, the
 problem, its location, confidence, pinned files and hashes, status and
-an optional reproducer. An existing workaround is recorded too. This
-keeps findings available for an upstream report without carrying local
-rule changes through PDK updates. Patched deck copies would create that
-maintenance burden; leaving findings unrecorded would lose the gaps.
-So no patch changes a DRC deck's rules.
+an optional reproducer. An existing workaround is recorded too, so
+findings stay available for an upstream report.
 
-The one exception is a bug in how a PDK's LVS deck compares the
-netlists, which a fixture has reproduced. A patch may fix it where:
+Two kinds of bug may be patched, each once a fixture has reproduced it:
+a bug in how a PDK's LVS deck compares the netlists, and a bug in how a
+pinned DRC deck checks a rule whose right answer the PDK's own sources
+establish, its manual's text or its own LVS derivations. A patch may
+fix either where:
 
 - the finding records the patch as its `workaround`;
-- a fixture shows that the patched deck catches the case, or matches
-  the correct netlist;
-- the patch is dropped when upstream fixes the bug.
+- a fixture shows the patched deck right where the pinned one is
+  wrong: a false report gone and a missed one caught, as the bug has
+  them, or the correct netlist matched;
+- the patch is minimal, one finding's change, and is dropped when
+  upstream fixes the bug.
 
-Such a patch changes how the deck compares, not what it extracts or
-checks, and doubles as the fix to propose when the finding is reported.
-A comparison that matches what it should not, or fails a correct
-netlist, gives every caller of the deck a wrong answer; a workaround in
-one caller's netlists or tests would leave it for every other caller.
+Such a patch doubles as the fix to propose when the finding is
+reported. A deck that compares or checks wrongly, where both its wrong
+answer and the right one are known, gives every caller a wrong answer,
+and a ledger that records the rule as checked a false tally. The
+package's own deck can add a violation that a deck misses but can't
+retract one that it reports falsely, and a workaround in one caller's
+netlists or tests would leave the bug for every other caller. An LVS
+patch changes how the deck compares, not what it extracts.
+
+Running the decks unpatched, their bugs recorded alone, would spare the
+patches' cost, which is real: each must apply to every PDK update until
+upstream takes it, a patch of a file that another patches applies only
+after it, and the file's recorded hash changes with each. It would keep
+a known wrong answer for that saving. The other recorded findings stay
+findings, the own deck filling the cases they miss, until each is
+patched in its turn.
 
 The repository's patches remain part of those pins:
 
@@ -45,6 +60,15 @@ The repository's patches remain part of those pins:
   (`gf180-lvs-resistor-m`).
 - `tools/pdk/sky130_klayout_lvs_top_pins.patch` makes the SKY130 LVS
   deck compare the top cell's pins (`sky130-lvs-top-pins`).
+- `tools/pdk/gf180mcu_klayout_antenna_equality.patch`,
+  `gf180mcu_klayout_antenna_well_credit.patch`,
+  `gf180mcu_klayout_antenna_mimb_stack.patch` and
+  `gf180mcu_klayout_antenna_mimb_plate_short.patch`, applied in that
+  order, make the GF180MCU antenna deck pass a ratio at its limit,
+  credit the COMP on a node rather than an Nwell's area, join FuseTop to
+  Via3 on four metals alone, and split Via4 by FuseTop on five
+  (`gf180-antenna-equality`, `-well-credit`, `-mimb-stack` and
+  `-mimb-plate-short`).
 - `tools/magic/mask_hints_of_the_top_cell.patch` preserves a top
   cell's mask hints when copying its paint for hierarchical checks.
 
@@ -260,11 +284,15 @@ absence of coverage.
 
 **The own deck fills only the cases the running PDK decks miss.**
 
-The PDK decks run unchanged; the own deck excludes their covered cases.
-This keeps one finding from being reported again by the package. The
-SKY130 sections document the source expressions behind each exclusion,
-with covered-case fixtures. Repeating a full rule would inflate counts
-and hide which engine establishes each part of its coverage.
+The PDK decks run as pinned, with the repository's patches; the own
+deck excludes their covered cases. This keeps one finding from being
+reported again by the package. The SKY130 sections document the source
+expressions behind each exclusion, with covered-case fixtures. When a
+patch makes a PDK deck check what the own deck filled, the own deck's
+check goes and its fixtures move to the PDK deck's tests. Repeating a
+full rule would inflate counts and hide which engine establishes each
+part of its coverage; kept as a cross-check, the own check would report
+each violation a second time.
 
 **A published periphery rule governs its geometric pair over a process
 criterion.**

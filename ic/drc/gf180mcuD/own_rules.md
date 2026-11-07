@@ -20,56 +20,41 @@ ANT.16 Case (b) says "Connection to COMP is present" and credits
 "COMP area directly connection that node". We read that literally:
 every directly connected COMP polygon counts, including N taps and
 resistor-marked COMP. Nwell area does not. Thin gates use MF=2;
-thick gates and FuseTop use MF=15. The pinned `antenna.rb:25,35`
-instead adds `area(nwell)` to its two diode COMP subsets. The own
-deck uses `evaluate_nets` to measure each gate or plate and its
-connected COMP at each process stage. `antenna.rb:55-85,102-114`
-supplies the gate, contact, tap, well and metal paths. The own deck
-excludes resistor-marked N taps from its net graph, as
-`generic_layers.rb:188` does. Credited COMP
-still includes resistor bodies. With no connected Nwell, its COMP
-credit cannot be smaller than the deck's diode subsets, so the
-early-stage skip is exact. The two deck results are compared so the
-package emits only an over-limit ratio that the PDK does not report.
-ANT.7 on this stack shares ANT.6's Metal5 output.
+thick gates and FuseTop use MF=15. The manual places option B between
+"Top metal" and "Top metal-1" (`drm_10_4_2.rst`), so on variant D's
+five metals no Via3 reaches FuseTop, and a Via4 on FuseTop lands on the
+top plate, not on Metal4, as the pinned LVS derivation,
+`general_derivations.lvs:115-116`, splits `via4.not(fusetop)` from
+`via4.and(fusetop)`. A ratio equal to its limit meets it.
 
-The manual places option B between "Top metal" and "Top metal-1"
-(`drm_10_4_2.rst`). Pinned `options.rb:35` selects option B on five
-metals; the configured descriptor uses Metal4 and FuseTop. At Via4 and
-Metal5, `antenna.rb:425,431,479-485` joins Via4 both to Metal4 and
-FuseTop. A Via4 under FuseTop lands on the top plate. The pinned LVS
-derivation, `general_derivations.lvs:115-116`, splits
-`via4.not(fusetop)` from `via4.and(fusetop)`. The own deck therefore
-uses one Netter for the physical top and bottom nets and another for
-the PDK's merged net. It subtracts the PDK ratio's markers from the
-physical ratio's gate or FuseTop markers. Two simultaneous Netters
-keep each extraction's hierarchical store alive for this comparison.
-Flattening their results and extracting all stage graphs costs memory
-and time; this is practical for blocks but heavy at chip scale.
+The pinned `antenna.rb` credits two diode COMP subsets and the area of
+each Nwell that a tap joins, joins FuseTop to Via3, joins each Via4 on
+FuseTop to Metal4 as well, which shorts the MIM's plates, and reports a
+ratio at its limit. The repository's four antenna patches fix these
+([README](../README.md), "What runs"), and the patched deck makes
+every antenna check that the own deck would; the own deck checks no
+antenna rule, which would report each violation twice. The patched
+deck credits COMP outside gates whatever its implant, `comp_con`: a
+tap's, a junction's, and the anode of a Schottky diode, COMP under
+neither implant, which DF.12 allows under its marking.
 
-`antenna.rb:323,375` also joins FuseTop at Via3 and Metal4. The own
-graph does not mirror that premature join. It matters only with Via3
-under FuseTop, which MIMTM.10 forbids on the bottom plate. A gate on
-that bottom plate at the Via4 stage also needs a forbidden Via3, so
-the legal ANT.12 case has no plate-short remainder. No own
-ANT.15 check remains: MIMTM.10 forbids bottom-plate Via3, and
-MIMTM.4 encloses top-plate Via4 in FuseTop. On the physical top node,
-Via4 area cannot reach ANT.15's 20 times FuseTop limit. The PDK can
-still emit a false positive through its plate short; the package
-cannot retract that output.
-
-`test_antenna_well_credit` breaks and meets all nine gate stages with
-the N tap credited. `test_antenna_thin_junction_credit`,
-`test_antenna_thick_gate_credit` and `test_antenna_mim_well_credit`
-exercise MF=2 and MF=15, including contacted junction COMP.
-`test_antenna_plate_short` breaks and meets the bottom-diode,
-pooled-plate and gate cases. `test_antenna_wrong_plate_and_duplicate`
-records the PDK's false positive and the package's exclusion.
-`test_antenna_well_gate_exclusion` pins PDK equality at the limit;
-`test_antenna_resistor_marked_tap` pins tap selection;
-`test_antenna_res_marked_comp_credit` pins marked COMP credit with and
-without a connected Nwell; `test_antenna_hierarchy` reaches one child
-gate from parent metal.
+`deck_test` breaks and meets each case, its tests named after the
+findings, and each fails against the pinned deck.
+`test_gf180_antenna_equality` meets every thin-gate limit at it and
+breaks it one step above. `test_gf180_antenna_well_credit` straddles
+each of the nine gate stages with an N tap on a large Nwell;
+`_mim`, `_thick_gate` and `_junction` exercise MF=15 and MF=2 with
+contacted junction COMP, `_resistor_tap` a resistor-marked tap, which
+joins no Nwell, `_schottky` a Schottky diode's anode, and `_hierarchy`
+a child's gate under a parent's Metal1.
+`test_ant16_res_marked_comp_credit` pins resistor-marked COMP credit
+with and without a connected Nwell, which the pinned deck credited
+too. `test_gf180_antenna_mimb_stack` puts a Via3, which
+MIMTM.10 forbids, under FuseTop. `test_gf180_antenna_mimb_plate_short`
+breaks and meets the bottom-diode, pooled-plate and gate cases, and
+passes a gate on the bottom plate and a bottom plate's Via4, which the
+plate short reported; `_wrong_plate` marks one plate for its own
+Metal5 alone.
 
 ## D4: partly coded PDK rules
 

@@ -1,0 +1,374 @@
+Credits, in the GF180MCU antenna deck's corrected ratios (ANT.16 Case
+(b)), the COMP that a node's contacts land on, COMP outside gates
+whatever its implant, in place of the N-diode and P-diode subsets and
+the area of each Nwell that a tap joins (the DRC package's upstream
+finding gf180-antenna-well-credit). ANT.16 treats the gate or MIM area
+as its own plus MF times the "COMP area directly connection that node".
+An Nwell is no COMP: a large one hid an antenna that its tap's COMP did
+not offset. The subsets left out NCOMP in an Nwell, a tap among them,
+PCOMP outside one, and COMP under neither implant, as a Schottky
+diode's anode, which DF.12 allows under its marking. A generic layer,
+comp_con, is that COMP, as ncomp_con and pcomp_con are each implant's.
+A tap still joins its Nwell, so the taps of one well are one node. The
+contact stage, whose ANT.8 check credits no COMP, is unchanged.
+
+diff --git a/gf180mcuD/libs.tech/klayout/tech/drc/generic_layers.rb b/gf180mcuD/libs.tech/klayout/tech/drc/generic_layers.rb
+--- a/gf180mcuD/libs.tech/klayout/tech/drc/generic_layers.rb
++++ b/gf180mcuD/libs.tech/klayout/tech/drc/generic_layers.rb
+@@ -167,6 +167,7 @@
+       { name: :pcomp,           calc: ->(ctx) { ctx[:comp].and(ctx[:pplus]) } },
+       { name: :ncomp_con,       calc: ->(ctx) { ctx[:ncomp].not(ctx[:poly2_drawn]) } },
+       { name: :pcomp_con,       calc: ->(ctx) { ctx[:pcomp].not(ctx[:poly2_drawn]) } },
++      { name: :comp_con,        calc: ->(ctx) { ctx[:comp].not(ctx[:poly2_drawn]) } },
+       { name: :tgate,           calc: ->(ctx) { ctx[:poly2_drawn].and(ctx[:comp]).not(ctx[:res_mk]) } },
+ 
+       # --- N-Device Logic ---
+diff --git a/gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/antenna.rb b/gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/antenna.rb
+--- a/gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/antenna.rb
++++ b/gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/antenna.rb
+@@ -22,24 +22,28 @@
+ 
+ # ANTENNADIFFSIDEAREARATIO-like antenna check
+ # A ratio at the limit meets it: ANT.2 to ANT.15 give maxima.
+-def antenna_check_gf180mcu(gate, antenna_layer, thickness, limit, n_diode, p_diode, nwell, mf)
+-  expression = 'var garea = area; var darea = area(n_diode) + area(p_diode) + area(nwell); var per = perimeter(antenna_layer) * thickness; ' \
++# ANT.16 credits the COMP directly connected to the node, whatever its
++# implant, and not the area of an Nwell that a tap joins.
++def antenna_check_gf180mcu(gate, antenna_layer, thickness, limit, comp_con, mf)
++  expression = 'var garea = area; var darea = area(comp_con); var per = perimeter(antenna_layer) * thickness; ' \
+                'var ar = per / (garea + mf * darea); skip(ar <= limit); ' \
+                "put('GATE_AREA', garea); put('DIODES_AREA', darea); put('ANT_PERIMETER', per); put('RATIO', ar); copy(ar > limit, limit=1000);"
+   variables = { 'thickness' => thickness, 'mf' => mf, 'limit' => limit }
+   evaluate_nets(gate,
+-                { 'antenna_layer' => antenna_layer, 'n_diode' => n_diode, 'p_diode' => p_diode, 'nwell' => nwell }, expression, variables)
++                { 'antenna_layer' => antenna_layer, 'comp_con' => comp_con }, expression, variables)
+ end
+ 
+ # ANTENNADIFFAREARATIO-like antenna check
+ # A ratio at the limit meets it: ANT.2 to ANT.15 give maxima.
+-def antenna_check_gf180mcu_area(gate, antenna_layer, limit, n_diode, p_diode, nwell, mf)
+-  expression = 'var garea = area; var darea = area(n_diode) + area(p_diode) + area(nwell); var aarea = area(antenna_layer); ' \
++# ANT.16 credits the COMP directly connected to the node, whatever its
++# implant, and not the area of an Nwell that a tap joins.
++def antenna_check_gf180mcu_area(gate, antenna_layer, limit, comp_con, mf)
++  expression = 'var garea = area; var darea = area(comp_con); var aarea = area(antenna_layer); ' \
+                'var ar = aarea / (garea + mf * darea); skip(ar <= limit); ' \
+                "put('GATE_AREA', garea); put('DIODES_AREA', darea); put('ANT_AREA', aarea); put('RATIO', ar); copy(ar > limit, limit=1000);"
+   variables = { 'mf' => mf, 'limit' => limit }
+   evaluate_nets(gate,
+-                { 'antenna_layer' => antenna_layer, 'n_diode' => n_diode, 'p_diode' => p_diode, 'nwell' => nwell }, expression, variables)
++                { 'antenna_layer' => antenna_layer, 'comp_con' => comp_con }, expression, variables)
+ end
+ 
+ # =========================================================
+@@ -108,20 +112,19 @@
+   connect(poly2_drawn, nom_gate)
+   connect(poly2_drawn, thick_gate)
+   connect(poly2_drawn, contact)
+-  connect(contact, n_diode) # N-diode
+-  connect(contact, p_diode) # P-diode
++  connect(contact, comp_con) # COMP outside gates, taps included
+   connect(contact, ntap)
+   connect(ntap, nwell) # Nwell
+   connect(contact, metal1_drawn)
+ 
+   logger.info('Executing rule ANT.16_i_ANT.2')
+   # Rule ANT.16_i_ANT.2: Diode filtering for ANT.2 [thin gate] , MF = 2
+-  antenna_check_gf180mcu(nom_gate, metal1_drawn, 0.54, 400, n_diode, p_diode, nwell, 2)
++  antenna_check_gf180mcu(nom_gate, metal1_drawn, 0.54, 400, comp_con, 2)
+     .output('ANT.16_i_ANT.2',
+             'ANT.16_i_ANT.2: Maximum ratio of Metal1 perimeter area to related thin gate oxide area: 400')
+   logger.info('Executing rule ANT.16_ii_ANT.2')
+   # Rule ANT.16_ii_ANT.2: Diode filtering for ANT.2 [thick gate] , MF = 15
+-  antenna_check_gf180mcu(thick_gate, metal1_drawn, 0.54, 400, n_diode, p_diode, nwell, 15)
++  antenna_check_gf180mcu(thick_gate, metal1_drawn, 0.54, 400, comp_con, 15)
+     .output('ANT.16_ii_ANT.2',
+             'ANT.16_ii_ANT.2: Maximum ratio of Metal1 perimeter area to related thick gate oxide area: 400')
+ end
+@@ -142,19 +145,18 @@
+   connect(poly2_drawn, nom_gate)
+   connect(poly2_drawn, thick_gate)
+   connect(poly2_drawn, contact)
+-  connect(contact, n_diode) # N-diode
+-  connect(contact, p_diode) # P-diode
++  connect(contact, comp_con) # COMP outside gates, taps included
+   connect(contact, ntap)
+   connect(ntap, nwell) # Nwell
+   connect(contact, metal1_drawn)
+   connect(metal1_drawn, via1)
+ 
+   logger.info('Executing rule ANT.16_i_ANT.9')
+-  antenna_check_gf180mcu_area(nom_gate, via1, 20, n_diode, p_diode, nwell, 2)
++  antenna_check_gf180mcu_area(nom_gate, via1, 20, comp_con, 2)
+     .output('ANT.16_i_ANT.9',
+             'ANT.16_i_ANT.9: Maximum ratio of Via1 area to related thin gate oxide area: 20')
+   logger.info('Executing rule ANT.16_ii_ANT.9')
+-  antenna_check_gf180mcu_area(thick_gate, via1, 20, n_diode, p_diode, nwell, 15)
++  antenna_check_gf180mcu_area(thick_gate, via1, 20, comp_con, 15)
+     .output('ANT.16_ii_ANT.9',
+             'ANT.16_ii_ANT.9: Maximum ratio of Via1 area to related thick gate oxide area: 20')
+ end
+@@ -175,8 +177,7 @@
+   connect(poly2_drawn, nom_gate)
+   connect(poly2_drawn, thick_gate)
+   connect(poly2_drawn, contact)
+-  connect(contact, n_diode) # N-diode
+-  connect(contact, p_diode) # P-diode
++  connect(contact, comp_con) # COMP outside gates, taps included
+   connect(contact, ntap)
+   connect(ntap, nwell) # Nwell
+   connect(contact, metal1_drawn)
+@@ -184,11 +185,11 @@
+   connect(via1, metal2_drawn)
+ 
+   logger.info('Executing rule ANT.16_i_ANT.3')
+-  antenna_check_gf180mcu(nom_gate, metal2_drawn, 0.54, 400, n_diode, p_diode, nwell, 2)
++  antenna_check_gf180mcu(nom_gate, metal2_drawn, 0.54, 400, comp_con, 2)
+     .output('ANT.16_i_ANT.3',
+             'ANT.16_i_ANT.3: Maximum ratio of Metal2 perimeter area to related gate oxide area: 400')
+   logger.info('Executing rule ANT.16_ii_ANT.3')
+-  antenna_check_gf180mcu(thick_gate, metal2_drawn, 0.54, 400, n_diode, p_diode, nwell, 15)
++  antenna_check_gf180mcu(thick_gate, metal2_drawn, 0.54, 400, comp_con, 15)
+     .output('ANT.16_ii_ANT.3',
+             'ANT.16_ii_ANT.3: Maximum ratio of Metal2 perimeter area to related gate oxide area: 400')
+ end
+@@ -211,8 +212,7 @@
+   connect(poly2_drawn, nom_gate)
+   connect(poly2_drawn, thick_gate)
+   connect(poly2_drawn, contact)
+-  connect(contact, n_diode) # N-diode
+-  connect(contact, p_diode) # P-diode
++  connect(contact, comp_con) # COMP outside gates, taps included
+   connect(contact, ntap)
+   connect(ntap, nwell) # Nwell
+   connect(contact, metal1_drawn)
+@@ -224,16 +224,16 @@
+   connect(via2, fusetop) if ctx.mim_option == 'A'
+ 
+   logger.info('Executing rule ANT.16_i_ANT.10')
+-  antenna_check_gf180mcu_area(nom_gate, via2, 20, n_diode, p_diode, nwell, 2)
++  antenna_check_gf180mcu_area(nom_gate, via2, 20, comp_con, 2)
+     .output('ANT.16_i_ANT.10',
+             'ANT.16_i_ANT.10: Maximum ratio of Via2 area to related thin gate oxide area: 20')
+   logger.info('Executing rule ANT.16_ii_ANT.10')
+-  antenna_check_gf180mcu_area(thick_gate, via2, 20, n_diode, p_diode, nwell, 15)
++  antenna_check_gf180mcu_area(thick_gate, via2, 20, comp_con, 15)
+     .output('ANT.16_ii_ANT.10',
+             'ANT.16_ii_ANT.10: Maximum ratio of Via2 area to related thick gate oxide area: 20')
+   if ctx.mim_option == 'A'
+     logger.info('Executing rule ANT.16_iii_ANT.15_V2_MIMA')
+-    antenna_check_gf180mcu_area(fusetop, via2, 20, n_diode, p_diode, nwell, 15)
++    antenna_check_gf180mcu_area(fusetop, via2, 20, comp_con, 15)
+       .output('ANT.16_iii_ANT.15_V2_MIMA',
+               'ANT.16_iii_ANT.15_V2_MIMA: Maximum ratio of Via2 area to related MIM area is 20')
+   end
+@@ -257,8 +257,7 @@
+   connect(poly2_drawn, nom_gate)
+   connect(poly2_drawn, thick_gate)
+   connect(poly2_drawn, contact)
+-  connect(contact, n_diode) # N-diode
+-  connect(contact, p_diode) # P-diode
++  connect(contact, comp_con) # COMP outside gates, taps included
+   connect(contact, ntap)
+   connect(ntap, nwell) # Nwell
+   connect(contact, metal1_drawn)
+@@ -274,16 +273,16 @@
+   met_thick = ctx.metal_level_numerical == 3 ? metal_top_thickness : 0.54
+ 
+   logger.info('Executing rule ANT.16_i_ANT.4')
+-  antenna_check_gf180mcu(nom_gate, metal3_drawn, met_thick, 400, n_diode, p_diode, nwell, 2)
++  antenna_check_gf180mcu(nom_gate, metal3_drawn, met_thick, 400, comp_con, 2)
+     .output('ANT.16_i_ANT.4',
+             'ANT.16_i_ANT.4: Maximum ratio of Metal3 perimeter area to related thin gate oxide area: 400')
+   logger.info('Executing rule ANT.16_ii_ANT.4')
+-  antenna_check_gf180mcu(thick_gate, metal3_drawn, met_thick, 400, n_diode, p_diode, nwell, 15)
++  antenna_check_gf180mcu(thick_gate, metal3_drawn, met_thick, 400, comp_con, 15)
+     .output('ANT.16_ii_ANT.4',
+             'ANT.16_ii_ANT.4: Maximum ratio of Metal3 perimeter area to related thick gate oxide area: 400')
+   if ctx.mim_option == 'A'
+     logger.info('Executing rule ANT.16_iii_ANT.15_M3_MIMA')
+-    antenna_check_gf180mcu(fusetop, metal3_drawn, met_thick, 400, n_diode, p_diode, nwell, 15)
++    antenna_check_gf180mcu(fusetop, metal3_drawn, met_thick, 400, comp_con, 15)
+       .output('ANT.16_iii_ANT.14_M3_MIMA',
+               'ANT.16_iii_ANT.14_M3_MIMA: Maximum ratio of Metal3 perimeter area to related MIM area is 400')
+   end
+@@ -307,8 +306,7 @@
+   connect(poly2_drawn, nom_gate)
+   connect(poly2_drawn, thick_gate)
+   connect(poly2_drawn, contact)
+-  connect(contact, n_diode) # N-diode
+-  connect(contact, p_diode) # P-diode
++  connect(contact, comp_con) # COMP outside gates, taps included
+   connect(contact, ntap)
+   connect(ntap, nwell) # Nwell
+   connect(contact, metal1_drawn)
+@@ -325,16 +323,16 @@
+   connect(via3, fusetop) if ctx.mim_option == 'B'
+ 
+   logger.info('Executing rule ANT.16_i_ANT.11')
+-  antenna_check_gf180mcu_area(nom_gate, via3, 20, n_diode, p_diode, nwell, 2)
++  antenna_check_gf180mcu_area(nom_gate, via3, 20, comp_con, 2)
+     .output('ANT.16_i_ANT.11',
+             'ANT.16_i_ANT.11: Maximum ratio of Via3 area to related thin gate oxide area: 20')
+   logger.info('Executing rule ANT.16_ii_ANT.11')
+-  antenna_check_gf180mcu_area(thick_gate, via3, 20, n_diode, p_diode, nwell, 15)
++  antenna_check_gf180mcu_area(thick_gate, via3, 20, comp_con, 15)
+     .output('ANT.16_ii_ANT.11',
+             'ANT.16_ii_ANT.11: Maximum ratio of Via3 area to related thick gate oxide area: 20')
+   if %w[A B].include? ctx.mim_option
+     logger.info("Executing rule ANT.16_iii_ANT.15_V3_MIM#{ctx.mim_option}")
+-    antenna_check_gf180mcu_area(fusetop, via3, 20, n_diode, p_diode, nwell, 15)
++    antenna_check_gf180mcu_area(fusetop, via3, 20, comp_con, 15)
+       .output("ANT.16_iii_ANT.15_V3_MIM#{ctx.mim_option}",
+               "ANT.16_iii_ANT.15_V3_MIM#{ctx.mim_option}: Maximum ratio of Via3 area to related MIM area is 20")
+   end
+@@ -358,8 +356,7 @@
+   connect(poly2_drawn, nom_gate)
+   connect(poly2_drawn, thick_gate)
+   connect(poly2_drawn, contact)
+-  connect(contact, n_diode) # N-diode
+-  connect(contact, p_diode) # P-diode
++  connect(contact, comp_con) # COMP outside gates, taps included
+   connect(contact, ntap)
+   connect(ntap, nwell) # Nwell
+   connect(contact, metal1_drawn)
+@@ -380,16 +377,16 @@
+   met_thick = ctx.metal_level_numerical == 4 ? metal_top_thickness : 0.54
+ 
+   logger.info('Executing rule ANT.16_i_ANT.5')
+-  antenna_check_gf180mcu(nom_gate, metal4_drawn, met_thick, 400, n_diode, p_diode, nwell, 2)
++  antenna_check_gf180mcu(nom_gate, metal4_drawn, met_thick, 400, comp_con, 2)
+     .output('ANT.16_i_ANT.5',
+             'ANT.16_i_ANT.5: Maximum ratio of Metal4 perimeter area to related gate oxide area: 400')
+   logger.info('Executing rule ANT.16_ii_ANT.5')
+-  antenna_check_gf180mcu(thick_gate, metal4_drawn, met_thick, 400, n_diode, p_diode, nwell, 15)
++  antenna_check_gf180mcu(thick_gate, metal4_drawn, met_thick, 400, comp_con, 15)
+     .output('ANT.16_ii_ANT.5',
+             'ANT.16_ii_ANT.5: Maximum ratio of Metal4 perimeter area to related gate oxide area: 400')
+   if %w[A B].include? ctx.mim_option
+     logger.info("Executing rule ANT.16_iii_ANT.15_M4_MIM#{ctx.mim_option}")
+-    antenna_check_gf180mcu(fusetop, metal4_drawn, met_thick, 400, n_diode, p_diode, nwell, 15)
++    antenna_check_gf180mcu(fusetop, metal4_drawn, met_thick, 400, comp_con, 15)
+       .output("ANT.16_iii_ANT.14_M4_MIM#{ctx.mim_option}",
+               "ANT.16_iii_ANT.14_M4_MIM#{ctx.mim_option}: Maximum ratio of Metal4 perimeter area to related MIM area is 400")
+   end
+@@ -413,8 +410,7 @@
+   connect(poly2_drawn, nom_gate)
+   connect(poly2_drawn, thick_gate)
+   connect(poly2_drawn, contact)
+-  connect(contact, n_diode) # N-diode
+-  connect(contact, p_diode) # P-diode
++  connect(contact, comp_con) # COMP outside gates, taps included
+   connect(contact, ntap)
+   connect(ntap, nwell) # Nwell
+   connect(contact, metal1_drawn)
+@@ -433,16 +429,16 @@
+   connect(via4, fusetop) if ctx.mim_option == 'B'
+ 
+   logger.info('Executing rule ANT.16_i_ANT.12')
+-  antenna_check_gf180mcu_area(nom_gate, via4, 20, n_diode, p_diode, nwell, 2)
++  antenna_check_gf180mcu_area(nom_gate, via4, 20, comp_con, 2)
+     .output('ANT.16_i_ANT.12',
+             'ANT.16_i_ANT.12: Maximum ratio of Via4 area to related thin gate oxide area: 20')
+   logger.info('Executing rule ANT.16_ii_ANT.12')
+-  antenna_check_gf180mcu_area(thick_gate, via4, 20, n_diode, p_diode, nwell, 15)
++  antenna_check_gf180mcu_area(thick_gate, via4, 20, comp_con, 15)
+     .output('ANT.16_ii_ANT.12',
+             'ANT.16_ii_ANT.12: Maximum ratio of Via4 area to related thick gate oxide area: 20')
+   if %w[A B].include? ctx.mim_option
+     logger.info("Executing rule ANT.16_iii_ANT.15_V4_MIM#{ctx.mim_option}")
+-    antenna_check_gf180mcu_area(fusetop, via4, 20, n_diode, p_diode, nwell, 15)
++    antenna_check_gf180mcu_area(fusetop, via4, 20, comp_con, 15)
+       .output("ANT.16_iii_ANT.15_V4_MIM#{ctx.mim_option}",
+               "ANT.16_iii_ANT.15_V4_MIM#{ctx.mim_option}: Maximum ratio of Via4 area to related MIM area is 20")
+   end
+@@ -466,8 +462,7 @@
+   connect(poly2_drawn, nom_gate)
+   connect(poly2_drawn, thick_gate)
+   connect(poly2_drawn, contact)
+-  connect(contact, n_diode) # N-diode
+-  connect(contact, p_diode) # P-diode
++  connect(contact, comp_con) # COMP outside gates, taps included
+   connect(contact, ntap)
+   connect(ntap, nwell) # Nwell
+   connect(contact, metal1_drawn)
+@@ -490,16 +485,16 @@
+   met_thick = ctx.metal_level_numerical == 5 ? metal_top_thickness : 0.54
+ 
+   logger.info('Executing rule ANT.16_i_ANT.6')
+-  antenna_check_gf180mcu(nom_gate, metal5_drawn, met_thick, 400, n_diode, p_diode, nwell, 2)
++  antenna_check_gf180mcu(nom_gate, metal5_drawn, met_thick, 400, comp_con, 2)
+     .output('ANT.16_i_ANT.6',
+             'ANT.16_i_ANT.6: Maximum ratio of Metal5 perimeter area to related thin gate oxide area: 400')
+   logger.info('Executing rule ANT.16_ii_ANT.6')
+-  antenna_check_gf180mcu(thick_gate, metal5_drawn, met_thick, 400, n_diode, p_diode, nwell, 15)
++  antenna_check_gf180mcu(thick_gate, metal5_drawn, met_thick, 400, comp_con, 15)
+     .output('ANT.16_ii_ANT.6',
+             'ANT.16_ii_ANT.6: Maximum ratio of Metal5 perimeter area to related thick gate oxide area 400')
+   if %w[A B].include? ctx.mim_option
+     logger.info("Executing rule ANT.16_iii_ANT.15_M5_MIM#{ctx.mim_option}")
+-    antenna_check_gf180mcu(fusetop, metal5_drawn, met_thick, 400, n_diode, p_diode, nwell, 15)
++    antenna_check_gf180mcu(fusetop, metal5_drawn, met_thick, 400, comp_con, 15)
+       .output("ANT.16_iii_ANT.14_M5_MIM#{ctx.mim_option}",
+               "ANT.16_iii_ANT.14_M5_MIM#{ctx.mim_option}: Maximum ratio of Metal5 perimeter area to related MIM area is 400")
+   end
+@@ -523,8 +518,7 @@
+   connect(poly2_drawn, nom_gate)
+   connect(poly2_drawn, thick_gate)
+   connect(poly2_drawn, contact)
+-  connect(contact, n_diode) # N-diode
+-  connect(contact, p_diode) # P-diode
++  connect(contact, comp_con) # COMP outside gates, taps included
+   connect(contact, ntap)
+   connect(ntap, nwell) # Nwell
+   connect(contact, metal1_drawn)
+@@ -545,16 +539,16 @@
+   connect(via5, fusetop) if ctx.mim_option == 'B'
+ 
+   logger.info('Executing rule ANT.16_i_ANT.13')
+-  antenna_check_gf180mcu_area(nom_gate, via5, 20, n_diode, p_diode, nwell, 2)
++  antenna_check_gf180mcu_area(nom_gate, via5, 20, comp_con, 2)
+     .output('ANT.16_i_ANT.13',
+             'ANT.16_i_ANT.13: Maximum ratio of Via5 area to related thin gate oxide area: 20')
+   logger.info('Executing rule ANT.16_ii_ANT.13')
+-  antenna_check_gf180mcu_area(thick_gate, via5, 20, n_diode, p_diode, nwell, 15)
++  antenna_check_gf180mcu_area(thick_gate, via5, 20, comp_con, 15)
+     .output('ANT.16_ii_ANT.13',
+             'ANT.16_ii_ANT.13: Maximum ratio of Via5 area to related thick gate oxide area: 20')
+   if %w[A B].include? ctx.mim_option
+     logger.info("Executing rule ANT.16_iii_ANT.15_V5_MIM#{ctx.mim_option}")
+-    antenna_check_gf180mcu_area(fusetop, via5, 20, n_diode, p_diode, nwell, 15)
++    antenna_check_gf180mcu_area(fusetop, via5, 20, comp_con, 15)
+       .output("ANT.16_iii_ANT.15_V5_MIM#{ctx.mim_option}",
+               "ANT.16_iii_ANT.15_V5_MIM#{ctx.mim_option}: Maximum ratio of Via5 area to related MIM area is 20")
+   end
+@@ -578,8 +572,7 @@
+   connect(poly2_drawn, nom_gate)
+   connect(poly2_drawn, thick_gate)
+   connect(poly2_drawn, contact)
+-  connect(contact, n_diode) # N-diode
+-  connect(contact, p_diode) # P-diode
++  connect(contact, comp_con) # COMP outside gates, taps included
+   connect(contact, ntap)
+   connect(ntap, nwell) # Nwell
+   connect(contact, metal1_drawn)
+@@ -602,16 +595,16 @@
+ 
+   met_top_thick = metal_top_thickness
+   logger.info('Executing rule ANT.16_i_ANT.7')
+-  antenna_check_gf180mcu(nom_gate, metaltop_drawn, met_top_thick, 400, n_diode, p_diode, nwell, 2)
++  antenna_check_gf180mcu(nom_gate, metaltop_drawn, met_top_thick, 400, comp_con, 2)
+     .output('ANT.16_i_ANT.7',
+             'ANT.16_i_ANT.7: Maximum ratio of Metaltop perimeter area to related thin gate oxide area: 400')
+   logger.info('Executing rule ANT.16_ii_ANT.7')
+-  antenna_check_gf180mcu(thick_gate, metaltop_drawn, met_top_thick, 400, n_diode, p_diode, nwell, 15)
++  antenna_check_gf180mcu(thick_gate, metaltop_drawn, met_top_thick, 400, comp_con, 15)
+     .output('ANT.16_ii_ANT.7',
+             'ANT.16_ii_ANT.7: Maximum ratio of Metaltop perimeter area to related thick gate oxide area: 400')
+   if %w[A B].include? ctx.mim_option
+     logger.info("Executing rule ANT.16_iii_ANT.15_MT_MIM#{ctx.mim_option}")
+-    antenna_check_gf180mcu(fusetop, metaltop_drawn, met_top_thick, 400, n_diode, p_diode, nwell, 15)
++    antenna_check_gf180mcu(fusetop, metaltop_drawn, met_top_thick, 400, comp_con, 15)
+       .output("ANT.16_iii_ANT.14_MT_MIM#{ctx.mim_option}",
+               "ANT.16_iii_ANT.14_MT_MIM#{ctx.mim_option}: Maximum ratio of Metaltop perimeter area to related MIM area is 400")
+   end

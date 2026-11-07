@@ -53,10 +53,12 @@ state the package's readings and fixtures; the separate
 [block findings](gf180mcuD/block_findings.md) count their markers.
 
 The package adds no patch of its own, but for one that fixes a
-reproduced LVS comparison bug: its finding records the patch as the
-workaround, a fixture shows that the patched deck catches the case, and
-the patch is dropped when upstream fixes the bug. It runs the decks and
-tools as the repository pins them, including these patches:
+reproduced bug in an LVS deck's comparison, or in a DRC deck's check
+whose right answer the PDK's own sources establish: its finding records
+the patch as the workaround, a fixture shows the patched deck right
+where the pinned one is wrong, and the patch is dropped when upstream
+fixes the bug. It runs the decks and tools as the repository pins them,
+including these patches:
 
 - `tools/pdk/gf180mcu_klayout_drc.patch` guards the GF180MCU version
   query for KLayout without Qt. It changes no rule.
@@ -70,6 +72,18 @@ tools as the repository pins them, including these patches:
 - `tools/pdk/sky130_klayout_lvs_top_pins.patch` makes the SKY130 LVS
   deck compare the top cell's pins after the netlists, as the GF180MCU
   deck does (`sky130-lvs-top-pins`).
+- Four patches of the GF180MCU antenna deck, `antenna.rb`, applied in
+  order, each a finding's fix:
+  `tools/pdk/gf180mcu_klayout_antenna_equality.patch` lets a ratio at
+  its limit pass (`gf180-antenna-equality`);
+  `gf180mcu_klayout_antenna_well_credit.patch` credits the COMP that a
+  node's contacts land on, whatever its implant, and not an Nwell's
+  area (`gf180-antenna-well-credit`);
+  `gf180mcu_klayout_antenna_mimb_stack.patch` joins FuseTop to Via3 on
+  four metals alone (`gf180-antenna-mimb-stack`); and
+  `gf180mcu_klayout_antenna_mimb_plate_short.patch` splits Via4 by
+  FuseTop on five metals, as the LVS deck does, so that the MIM's
+  plates are separate nodes (`gf180-antenna-mimb-plate-short`).
 - `tools/magic/mask_hints_of_the_top_cell.patch` preserves the top
   cell's mask hints when its paint is copied for hierarchical checks.
 

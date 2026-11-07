@@ -27,9 +27,11 @@
 # ANT.16 doesn't credit; ANT.2 to ANT.6 (Metal1 to Metal5) and ANT.9 to
 # ANT.12 (Via1 to Via4), credited for thin gates (ANT.16_i_) and for
 # thick ones (ANT.16_ii_); and ANT.14 and ANT.15, a MIM top plate's, on
-# Metal4, Metal5, Via3 and Via4 with MIM option B (ANT.16_iii_). The deck
-# also credits n-well area as diode area (antenna.rb, line 25), which the
-# manual doesn't.
+# Metal4, Metal5, Via3 and Via4 with MIM option B (ANT.16_iii_). As the
+# DRC package's patches fix it (ic/drc/README.md), the deck credits the
+# diffusion on the net and not an n-well's area, as the manual does, and
+# keeps the MIM's plates apart, so that on five metals the plate's Metal4
+# and Via3 categories report nothing.
 antenna {
   deck {
     deck: KLAYOUT_DRC

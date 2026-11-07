@@ -316,6 +316,10 @@ ciel_pdk(
     family = "gf180mcu",
     patches = [
         "//tools/pdk:gf180mcu_klayout_drc.patch",
+        "//tools/pdk:gf180mcu_klayout_antenna_equality.patch",
+        "//tools/pdk:gf180mcu_klayout_antenna_well_credit.patch",
+        "//tools/pdk:gf180mcu_klayout_antenna_mimb_stack.patch",
+        "//tools/pdk:gf180mcu_klayout_antenna_mimb_plate_short.patch",
         "//tools/pdk:gf180mcu_klayout_lvs.patch",
         "//tools/pdk:gf180mcu_klayout_lvs_resistor_m.patch",
     ],

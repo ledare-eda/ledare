@@ -58,6 +58,8 @@ LAYERS: dict[str, tuple[int, int]] = {
     "esd_mk": (24, 5),
     "ind_mk": (151, 5),
     "lvpwell": (204, 0),
+    "dnwell": (12, 0),
+    "schottky_diode": (241, 0),
 }
 
 
@@ -175,11 +177,17 @@ def antenna_well_gate(
     cut: bool,
     broken: bool,
     thick: bool = False,
-    small_well: str = "",
     junction: bool = False,
     resistive_tap: bool = False,
+    schottky: bool = False,
 ) -> gdstk.Cell:
-    """A gate and contacted Nwell on one net straddle one antenna limit."""
+    """A gate and contacted Nwell on one net straddle one antenna limit.
+
+    With ``schottky``, a Metal1 stub reaches the contacted anode of a
+    Schottky diode as the PDK's pcell draws it: 0.62 by 3 um of COMP
+    under neither implant, between Nplus cathodes, in DNWELL, which a
+    PCOMP ring surrounds (DN.3).
+    """
     cell = gdstk.Cell("antenna_well_gate")
     gate_height = 1.035 if cut else (1.7 if level == 5 else 1.8)
     gate_width = 0.7 if thick else 0.325 if cut else (0.35 if level == 5 else 0.3)
@@ -192,12 +200,38 @@ def antenna_well_gate(
     box(cell, "contact", (1.04, 2.7, 1.26, 2.92))
     # The NCOMP tap supplies only a small COMP area; its Nwell is much
     # larger. It meets the same M1 branch as the gate, below the first via.
-    box(cell, "nwell", (0.6, 3.75, 1.8, 4.65) if small_well else (0, 3.7, 3, 6.7))
+    box(cell, "nwell", (0, 3.7, 3, 6.7))
     box(cell, "comp", (0.9, 4, 1.5, 4.4))
     box(cell, "nplus", (0.65, 3.75, 1.75, 4.65))
     box(cell, "contact", (1.04, 4.1, 1.26, 4.32))
     if resistive_tap:
         box(cell, "res_mk", (0.8, 3.9, 1.6, 4.5))
+    if schottky:
+        x, y = 6.0, 20.0
+        box(cell, "comp", (x, y, x + 0.36, y + 3))
+        box(cell, "comp", (x + 0.64, y, x + 1.26, y + 3))
+        box(cell, "comp", (x + 1.54, y, x + 1.9, y + 3))
+        box(cell, "nplus", (x - 0.03, y - 0.03, x + 0.39, y + 3.03))
+        box(cell, "nplus", (x + 1.51, y - 0.03, x + 1.93, y + 3.03))
+        box(cell, "schottky_diode", (x - 0.19, y - 0.19, x + 2.09, y + 3.19))
+        box(cell, "dnwell", (x - 1.43, y - 1.4, x + 3.33, y + 4.4))
+        # The pcell's guard ring, 2.5 um outside DNWELL and 0.36 wide.
+        x0, y0, x1, y1 = x - 3.93, y - 3.9, x + 5.83, y + 6.9
+        for layer, out in (("comp", 0.0), ("pplus", 0.16)):
+            a0, b0, a1, b1 = (
+                x0 - 0.36 - out,
+                y0 - 0.36 - out,
+                x1 + 0.36 + out,
+                y1 + 0.36 + out,
+            )
+            c0, d0, c1, d1 = x0 + out, y0 + out, x1 - out, y1 - out
+            box(cell, layer, (a0, b0, a1, d0))
+            box(cell, layer, (a0, d1, a1, b1))
+            box(cell, layer, (a0, d0, c0, d1))
+            box(cell, layer, (c1, d0, a1, d1))
+        box(cell, "contact", (x + 0.84, y + 1.39, x + 1.06, y + 1.61))
+        # The stub adds 11.26 um to the Metal1 strip's perimeter.
+        box(cell, "m1", (1.5, y + 1.2, x + 1.13, y + 1.8))
     if thick or junction:
         box(cell, "comp", (0.9, 5.5, 1.5, 5.9))
         box(cell, "pplus", (0.65, 5.25, 1.75, 6.15))
@@ -220,10 +254,10 @@ def antenna_well_gate(
             box(cell, metals[metal_level - 1], (0.9, 2.4, 1.5, 4.5))
             box(cell, f"via{metal_level}", (1.04, 3.5, 1.3, 3.76))
             box(cell, f"via{metal_level}", (1.04, 4.1, 1.3, 4.36))
-        if small_well:
-            end = {"above": 1001.805, "equal": 1001.800, "below": 1001.795}[small_well]
-        elif junction:
+        if junction:
             end = 557.36 if broken else 557.35
+        elif schottky:
+            end = 1751.730 if broken else 1751.725
         elif thick:
             end = 3135.135 if broken else 3135.130
         else:
@@ -313,7 +347,11 @@ def antenna_res_marked_comp(well: bool, end: float) -> gdstk.Cell:
 
 
 def antenna_plate_short(kind: str, broken: bool) -> gdstk.Cell:
-    """One or two MIM top plates on a Metal4 bottom plate."""
+    """One or two MIM top plates on a Metal4 bottom plate.
+
+    A "bottom_gate" reaches the bottom plate alone, and the top plate's
+    200 um Metal5 is no part of its node, whether broken or not.
+    """
     cell = gdstk.Cell("antenna_plate_short")
     first_end = 4201.085 if broken else 4201.080
     for x in (0, 10) if kind in ("pool", "wrong_plate") else (0,):
@@ -329,16 +367,28 @@ def antenna_plate_short(kind: str, broken: bool) -> gdstk.Cell:
         first_end = 8401 if broken else 8399
     if kind == "gate":
         first_end = 90.160 if broken else 90.155
+    if kind == "bottom_gate":
+        first_end = 200
     box(cell, "m5", (0.2, 0.2, 1, first_end))
 
-    if kind in ("diode", "gate"):
+    if kind in ("diode", "gate", "bottom_gate"):
         # This Via4 is outside FuseTop and reaches the bottom plate.
-        # Its separate M5 island reaches a junction via a remote stack.
+        # Its separate M5 island reaches a junction, or a gate, via a
+        # remote stack.
         box(cell, "via4", (8, 0.4, 8.26, 0.66))
         box(cell, "m5", (7.8, 0.2, 8.8, 27.5))
-        box(cell, "nwell", (7.3, 24, 10.3, 29))
-        box(cell, "comp", (8, 25, 8.6, 27))
-        box(cell, "nplus", (7.75, 24.75, 8.85, 27.25))
+        if kind == "bottom_gate":
+            # The gate kind's 0.54 um2 gate, its contact under the stack.
+            box(cell, "comp", (7.16, 23, 9.16, 24.8))
+            box(cell, "nplus", (6.91, 22.75, 9.41, 25.05))
+            box(cell, "comp", (11.16, 23, 13.16, 25))
+            box(cell, "pplus", (10.91, 22.75, 13.41, 25.25))
+            box(cell, "poly", (8.16, 22.7, 8.46, 26.3))
+            box(cell, "poly", (8.09, 25.4, 8.58, 26.3))
+        else:
+            box(cell, "nwell", (7.3, 24, 10.3, 29))
+            box(cell, "comp", (8, 25, 8.6, 27))
+            box(cell, "nplus", (7.75, 24.75, 8.85, 27.25))
         for metal in ("m1", "m2", "m3", "m4"):
             box(cell, metal, (7.9, 24.8, 8.7, 27.2))
         box(cell, "contact", (8.2, 25.7, 8.42, 25.92))
@@ -358,6 +408,46 @@ def antenna_plate_short(kind: str, broken: bool) -> gdstk.Cell:
             box(cell, metal, (0.3, 80, 1.5, 82))
         for via in ("via1", "via2", "via3", "via4"):
             box(cell, via, (0.5, 81, 0.76, 81.26))
+    return cell
+
+
+def antenna_bottom_plate_vias() -> gdstk.Cell:
+    """A MIM top plate whose bottom plate carries 7480 more Via4.
+
+    Their area is 20.2 times FuseTop's, and no part of the top plate's
+    node. Each plate and its Metal5 is under 30 um wide, unslotted.
+    """
+    cell = gdstk.Cell("antenna_bottom_plate_vias")
+    box(cell, "fusetop", (0, 0, 5, 5))
+    box(cell, "cap_mk", (0, 0, 5, 5))
+    box(cell, "mim_l_mk", (0, 0, 5, 0.1))
+    box(cell, "via4", (0.4, 0.4, 0.66, 0.66))
+    box(cell, "m5", (0.2, 0.2, 1, 1.2))
+    box(cell, "m4", (-0.6, -0.6, 28, 115))
+    box(cell, "m5", (0, 7, 28, 115))
+    for i in range(44):
+        for j in range(170):
+            x, y = 0.5 + i * 0.62, 8 + j * 0.62
+            box(cell, "via4", (x, y, x + 0.26, y + 0.26))
+    return cell
+
+
+def antenna_mim_via3() -> gdstk.Cell:
+    """A Via3 under option-B FuseTop, which MIMTM.10 forbids.
+
+    It lands on the bottom plate, whose Metal4 runs 9.4 mm; FuseTop,
+    above Metal4, is reached by its own Via4 alone.
+    """
+    cell = gdstk.Cell("antenna_mim_via3")
+    box(cell, "fusetop", (0, 0, 5, 5))
+    box(cell, "cap_mk", (0, 0, 5, 5))
+    box(cell, "mim_l_mk", (0, 0, 5, 0.1))
+    box(cell, "via4", (0.4, 0.4, 0.66, 0.66))
+    box(cell, "m5", (0.2, 0.2, 1, 1.2))
+    box(cell, "m4", (-0.6, -0.6, 5.6, 5.6))
+    box(cell, "m4", (5.6, 0, 9400, 0.6))
+    box(cell, "m3", (2, 2, 3, 3))
+    box(cell, "via3", (2.37, 2.37, 2.63, 2.63))
     return cell
 
 
