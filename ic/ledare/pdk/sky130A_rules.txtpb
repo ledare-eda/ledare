@@ -702,16 +702,17 @@ rules {
       answer: "All: every res_high_po, sky130A\'s only resistor class, matched or not"
     }
     technique {
-      answer: "G4: placement and routing that keep other nets\' conductors off every res_high_po body"
-      later_steps: "G4"
+      answer: "Has: a block\'s placement and pictures choose what crosses a res_high_po or stands under it, which the check holds"
     }
     check {
-      answer: "G4: no other net\'s conductor over or under a res_high_po body"
-      later_steps: "G4"
+      answer: "Has: `routing_over_resistors` (G4), no area of any `poly_high` strip\'s body, matched or not, under or over another net\'s conductor, the guideline\'s \"should be avoided\" read strictly, with no figure. The DRC package\'s guideline deck reads the page\'s xhrpoly, under urpm, which Ledare doesn\'t draw (PRECISION_ROUTING)"
+      refs { check: "routing_over_resistors" }
+      refs {
+        ledger_key: "docs/rules/rcx.rst:precision-resistor routing line 19"
+      }
     }
     outcome {
       answer: "Not yet: neither extraction models it. The same page says that the coupling \"is not included in layout RCX\", and Magic\'s tech file removes resistor types \"from all parasitic capacitance calculations\" (sky130A.tech, lines 5259 to 5262; its overlap rules use `allpolynonres`, which excludes xhrpoly), and suggests a model, hedged: \"Technically, the capacitance probably should be split between the two terminals. Unsure of the correct model.\" (lines 5261 and 5262). That is a reader that Ledare lacks, a proposal of its own, as estimates.md\'s decision 10 decides of them. G4\'s check holds the guideline meanwhile"
-      later_steps: "G4"
     }
   }
   source_quote: "\"Routing and placement of devices over or under Precision resistors (xhrpoly_X_X) should be avoided\": the periphery rules\' rpm.1b to rpm.1f name res_high_po\'s five widths so"

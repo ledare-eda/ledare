@@ -37,7 +37,7 @@ def _well_formed_impl(ctx):
             "drops": {"M10/M9": {"why": _WHY}},
             "matching": {
                 "M2/M1: same diffusion lengths": {"why": _WHY},
-                "X1/X3:M1/M2: no unrelated metal": {"why": _WHY},
+                "X1/X3:M1/M2: no unrelated conductors": {"why": _WHY},
             },
             "symmetry": {
                 "M1/M2: same coupling": {"why": _WHY},
@@ -71,7 +71,7 @@ _well_formed_test = unittest.make(_well_formed_impl)
 def _checks_impl(ctx):
     """A check that blocks don't list fails, naming those that they do."""
     env = unittest.begin(ctx)
-    _one(env, _problems(known_violations = {"sky130A": {"mismatches": {"M1/M2: dummies": {"why": _WHY}}}}), "known_violations: t on sky130A: mismatches is no check", "those are antenna, butted_taps, contact_coverage, device_sizes, diode_bias, drc, drops, electromigration, guard_rings, high_voltage_wells, hot_carriers, matched_cuts, matching, mos_capacitor_area, narrow_poly, poly_currents, postlayout, preferred_resistor_currents, redundant_cuts, resistor_currents, speed_critical_fanout, symmetry, tap_contacts, tap_distance, voltages, well_bias")
+    _one(env, _problems(known_violations = {"sky130A": {"mismatches": {"M1/M2: dummies": {"why": _WHY}}}}), "known_violations: t on sky130A: mismatches is no check", "those are antenna, butted_taps, contact_coverage, device_sizes, diode_bias, drc, drops, electromigration, guard_rings, high_voltage_wells, hot_carriers, matched_cuts, matching, mos_capacitor_area, narrow_poly, poly_currents, postlayout, preferred_resistor_currents, redundant_cuts, resistor_currents, routing_over_resistors, speed_critical_fanout, symmetry, tap_contacts, tap_distance, voltages, well_bias")
     _one(env, _problems(unchecked = {"lvs": _WHY}), "unchecked: t's lvs is no check")
     _one(env, _problems(unchecked = {"sky130A": {"electromigration": _WHY}}), "unchecked: t's sky130A is no check")
 
@@ -104,6 +104,10 @@ def _checks_impl(ctx):
     _one(env, _problems(known_violations = {"gf180mcuD": {"speed_critical_fanout": {"clk": {"why": _WHY}}}}), "has no at_most")
     for item in ("clk", "X1/clk"):
         asserts.equals(env, [], _problems(known_violations = {"gf180mcuD": {"speed_critical_fanout": {item: {"at_most": 1.2, "why": _WHY}}}}))
+
+    # The routing over resistors' item is a resistor, by its path.
+    _one(env, _problems(known_violations = {"sky130A": {"routing_over_resistors": {"XX1.R1": {"why": _WHY}}}}), "isn't a device as the check names it")
+    asserts.equals(env, [], _problems(known_violations = {"sky130A": {"routing_over_resistors": {"X1:R1": {"why": _WHY}}}}))
 
     # The redundant cuts' item is a net and a cut layer, pinned by count.
     _one(env, _problems(known_violations = {"sky130A": {"redundant_cuts": {"vdd": {"why": _WHY}}}}), "isn't a net and a layer")

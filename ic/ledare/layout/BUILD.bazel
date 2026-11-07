@@ -477,7 +477,9 @@ py_test(
         "//ic/ledare/layout/routing/pictures",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:gf180mcuD_signoff",
         "//ic/ledare/pdk:sky130A_descriptor",
+        "//ic/ledare/pdk:sky130A_signoff",
         "//ic/ledare/schematic",
         "//tools/python:protobuf",
     ],
@@ -1500,6 +1502,24 @@ py_library(
     ],
 )
 
+# The matching check's same wiring, each member's wiring to the nets that
+# a group's members share, by the electromigration check's network of a
+# net's drawn metal.
+py_library(
+    name = "matching_wiring",
+    srcs = ["matching_wiring.py"],
+    deps = [
+        ":cells",
+        ":matching_report_py_pb2",
+        ":matching_rules",
+        ":names",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout/electromigration:network",
+        "@pypi//numpy",
+        "@pypi//scipy",
+    ],
+)
+
 # The matching check's measures: its tolerances, a cell as its rules see
 # it, and the rules of a group of transistors, with those that read a
 # group's places alone.
@@ -1511,6 +1531,7 @@ py_library(
         ":fingers",
         ":matching_report_py_pb2",
         ":matching_rules",
+        ":matching_wiring",
         ":passive_units",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/pdk",
@@ -1528,6 +1549,7 @@ py_library(
         ":matching_measures",
         ":matching_report_py_pb2",
         ":matching_rules",
+        ":matching_wiring",
         ":passive_units",
         "//ic/ledare/circuit",
         "//ic/ledare/circuit:circuit_py_pb2",
@@ -1550,12 +1572,14 @@ py_library(
         ":matching_passives",
         ":matching_report_py_pb2",
         ":matching_rules",
+        ":matching_wiring",
         ":passive_units",
         "//ic/ledare:arguments",
         "//ic/ledare:child",
         "//ic/ledare:parameters",
         "//ic/ledare/circuit",
         "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout/electromigration:network",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:check_estimates",
         "//ic/ledare/pdk:estimates_py_pb2",
@@ -1581,6 +1605,7 @@ py_test(
         ":matching_measures",
         ":matching_reading",
         ":matching_rules",
+        ":matching_wiring",
         ":reading",
         ":verification_py_pb2",
         "//ic/ledare:child",
@@ -1607,10 +1632,13 @@ py_test(
     srcs = ["matching_passives_test.py"],
     deps = [
         ":cells",
+        ":layout",
         ":matching",
         ":matching_measures",
         ":matching_reading",
+        ":matching_wiring",
         ":verification_py_pb2",
+        "//ic/ledare:units",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD_descriptor",
         "//ic/ledare/pdk:gf180mcuD_signoff",

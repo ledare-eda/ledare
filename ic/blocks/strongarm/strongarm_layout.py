@@ -286,7 +286,7 @@ def four_tracks_routing() -> Picture:
 # of the axis, over the pair's drains, rather than 0.56 um, against the
 # tail's column, over the pair's gates: there 9.33 % of each member's gate
 # area was under the clock's m3, past the matching test's 1 % of no
-# unrelated metal. Nothing but the orders fixes the columns' x (README.md,
+# unrelated conductors. Nothing but the orders fixes the columns' x (README.md,
 # "The clock and the outputs"); twice the spacing would leave them
 # over the gates' edges. On sky130A they run over the gates, a shortfall
 # that known_violations lists (BUILD.bazel).
@@ -373,7 +373,7 @@ def draw_strongarm(p: StrongArmParameters, layout: Layout) -> Drawn:
     # pair's brackets to the jog, so the picture can't state clear("pair"):
     # expand refuses it, naming the two columns' cells
     # (ic/framework_tests/strongarm_picture_test.py). On sky130A they run
-    # over the pair's gates, its shortfall of "no unrelated metal" in its
+    # over the pair's gates, its shortfall of "no unrelated conductors" in its
     # matching test (BUILD.bazel); on gf180mcuD the clock's spacing from the
     # tail's metal stands them between them (_CLOCK_COLUMNS).
     return draw_from_picture(p, layout, routing(), [SYMMETRY])

@@ -1476,8 +1476,8 @@ gate does to its channel's stress and hydrogen passivation.
   `techniques.COVERING`, which a test holds to `matching.METALS`), of any
   net, the members' own included, over each member's channels, as the
   fingers' recognition finds them (`fingers.channels`). Held, each member
-  has 0 % on every layer, which passes the same metal, no unrelated metal
-  and no MIM above alike.
+  has 0 % on every layer, which passes the same metal, no unrelated
+  conductors and no MIM above alike.
 - **`expand`** checks that each member is in one of the picture's rows of
   transistors. The picture shows no gate, nor where along a row a column
   crosses it, so it can't show a covered gate; explain lists what it

@@ -115,8 +115,8 @@ the two finger for finger.
 The layout meets minimal on both PDKs, and of moderate's rules the
 current direction (half of each member's sources on the left),
 interdigitation (`M2 M1 M2` puts both centroids in the middle of the
-row) and the same metal on both PDKs. It falls short of two rules on both
-PDKs, which `known_violations` in `BUILD.bazel` lists:
+row) and the same metal on both PDKs. It falls short of three rules on
+both PDKs, which `known_violations` in `BUILD.bazel` lists:
 
 * **Dummies.** M2's two outer fingers end the row's diffusion. The rows
   can draw a dummy at each end (`row("M2 M1 M2", dummies=1)`; step 6 of
@@ -143,6 +143,14 @@ PDKs, which `known_violations` in `BUILD.bazel` lists:
   of the row by −1.5 %, at 30 % apart (proposals/done/matching.md, "STI stress
   (LOD) on SKY130"): dummies bring a ratioed mirror's members closer, not
   together.
+* **Same wiring.** `iin`'s pin is between M1's fingers, on the row's
+  axis, and one m1 bus over the gate bar, with the bar's poly under it,
+  carries it out to M2's fingers on either side, so M2's gates are 5.59
+  ohms a finger from the pin against M1's 4.82 on gf180mcuD, 13.9 %
+  apart, against a limit of 10 %, and 47.9 against 41.2 on sky130A,
+  where the contacts on poly are most of a gate's wiring, 13.9 %. No DC
+  current crosses the gates. Every variant falls short too, by 11.2 to
+  21.7 %; `BUILD.bazel` gives each its numbers.
 
 After layout, the symmetry test (`:current_mirror_<pdk>_symmetry`)
 compares M1's and M2's wiring by moderate's parasitic rule, the same

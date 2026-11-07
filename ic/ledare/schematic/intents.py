@@ -362,10 +362,15 @@ class EqualWellEdges(GroupIntent):
 
 
 @dataclass(frozen=True)
-class NoUnrelatedMetal(GroupIntent):
-    """Require no unrelated metal in the drawn layout (see proposals/done/matching.md)."""
+class NoUnrelatedConductors(GroupIntent):
+    """Require no other net's conductor, metal, poly or diffusion, over or
+    under the members' gates, strips and plates in the drawn layout, but 1 %
+    of their area: GF180MCU's MP.10, "There shall not be any unrelated ...
+    conductors (metal, poly or salicided diffusion), over or under the
+    matched pair devices", held on every PDK. Precise matching asks for
+    it."""
 
-    geometry = circuit_pb2.MatchGroup.NO_UNRELATED_METAL
+    geometry = circuit_pb2.MatchGroup.NO_UNRELATED_CONDUCTORS
 
 
 @dataclass(frozen=True)
@@ -405,6 +410,19 @@ class SameWell(GroupIntent):
 
 
 @dataclass(frozen=True)
+class EqualWiring(GroupIntent):
+    """Require each member's wiring, per unit, to each net that the
+    members share to be alike in the drawn layout: its metal's, cuts' and
+    poly's resistance to the net's node, from their widths and lengths,
+    within 10 % of the largest member's, a tolerance of Ledare's own:
+    GF180MCU's MP.6, "Metal connection width and lengths to each identical
+    node of the matched pair shall be similar", held on every PDK. Moderate
+    and precise matching ask for it."""
+
+    geometry = circuit_pb2.MatchGroup.EQUAL_WIRING
+
+
+@dataclass(frozen=True)
 class WiringDropMatch(GroupIntent):
     """Match wiring drops on shared nets at the Spec's operating point."""
 
@@ -419,7 +437,7 @@ class EqualCouplingPerUnit(GroupIntent):
 
 
 # The geometric declarations, each preset's the first of them: minimal's
-# four, moderate's eleven, precise's sixteen.
+# four, moderate's twelve, precise's seventeen.
 _GEOMETRY: tuple[type[GroupIntent], ...] = (
     UnitDevices,
     GateDirection,
@@ -432,11 +450,12 @@ _GEOMETRY: tuple[type[GroupIntent], ...] = (
     EqualMetalCoverage,
     NoMimAbove,
     NonMinimumSize,
+    EqualWiring,
     CommonCentroid,
     EqualSecondMoments,
     CompactPlacement,
     EqualWellEdges,
-    NoUnrelatedMetal,
+    NoUnrelatedConductors,
 )
 
 
@@ -502,7 +521,7 @@ def moderate_match(
 ) -> tuple[Intent, ...]:
     """Moderate geometric matching, but the intents of `without`, and
     wiring drops, or the electrical override."""
-    return _match(members, 11, electrical, "moderate_match", without)
+    return _match(members, 12, electrical, "moderate_match", without)
 
 
 def precise_match(
@@ -516,7 +535,7 @@ def precise_match(
 ) -> tuple[Intent, ...]:
     """Precise geometry, but the intents of `without`, wiring drops and
     per-unit coupling, unless overridden."""
-    return _match(members, 16, electrical, "precise_match", without)
+    return _match(members, 17, electrical, "precise_match", without)
 
 
 @dataclass(frozen=True)

@@ -24,8 +24,11 @@ Its parts are this package's modules, each importing only those before it:
                    library of its own (`:poly`), which the check's program
                    doesn't contain
     simulation.py  what the check simulates, and at which conditions,
-                   which the voltage check reads too: with entering.py
-                   and shapes.py, a library of its own (`:simulation`)
+                   which the voltage check reads too: a library of its
+                   own (`:simulation`), on shapes.py, mesh.py, network.py
+                   and entering.py, another (`:network`), which the
+                   matching test's same wiring reads too
+                   (ic/ledare/layout/matching_wiring.py)
     check.py       the check of a target, as its report action measures it
     report.py      the test's verdict on a report, and what it says, a
                    library apart, which no action's program contains

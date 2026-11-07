@@ -154,6 +154,15 @@ _UNBUTTED = {
     "M3": {"why": "its sources' row stands beside its facing row, as the array's rows stand in pairs (r5 and r4, r3 and r2, r1 and r0), NMOS beside NMOS, and a butted row stands beside no row of its implant, whose band the taps' implant would cut (proposals/pdk_rules.md, G3)"},
 }
 
+# The sources' wiring to the nets that fall short of the same wiring on
+# each PDK, by their place in the array (README.md, "Layout findings").
+_GATES = "ibias reaches the sources' gates from its column on the axis (I), which lands on every row's gates there and on M0's drains, so a gate's wiring to the pin grows with its distance from the axis along its row's gate bar: %s; no current crosses the gates"
+
+_SOURCE_WIRING = {
+    "gf180mcuD": _GATES % "M0's gates 7.2 ohms a finger, M1's 7.62, M4's 7.7, M3's 9.2 and M2's 9.45" + "; and vss's track over each row of sources is fed from vss's columns at both ends of the rows (U and V), so a source's wiring to vss's pin depends on where along the rows its fingers stand, M2's outer pairs 4.39 ohms a finger, M0's and M1's centre fingers 5.63 and 5.66, 22.4 % apart; the symmetry test's same drops, which weigh the sources' wiring by their currents, are within their limits",
+    "sky130A": _GATES % "M0's gates 13.9 ohms a finger, M1's and M4's 14, M3's and M2's 18" + ", and their same drops are within the symmetry test's limits",
+}
+
 ledare_block(
     name = "current_dac",
     srcs = [
@@ -169,8 +178,18 @@ ledare_block(
         _UNBUTTED,
     ),
     known_violations = {
-        "gf180mcuD": _SOURCE_MISMATCHES,
-        "sky130A": _SOURCE_MISMATCHES,
+        pdk: {
+            "matching": dict(
+                _SOURCE_MISMATCHES["matching"].items() + [
+                    (
+                        "M0/M1/M2/M3/M4: same wiring",
+                        {"why": why},
+                    ),
+                ],
+            ),
+            "symmetry": _SOURCE_MISMATCHES["symmetry"],
+        }
+        for pdk, why in _SOURCE_WIRING.items()
     },
     layout = "current_dac_layout:current_dac_layout",
     layout_deps = ["//ic/ledare/layout/routing/pictures"],

@@ -23,6 +23,7 @@ from ic.ledare.layout import (
     matching_measures,
     matching_reading,
     matching_rules,
+    matching_wiring,
     reading,
     verification_pb2,
 )
@@ -471,15 +472,28 @@ def _shapes_pair(
 
 
 def _along_y(
-    cell: Cell, x: int, left: str, gate: str, right: str, y: int = 0, width: int = 1000
+    cell: Cell,
+    x: int,
+    left: str,
+    gate: str,
+    right: str,
+    y: int = 0,
+    width: int = 1000,
+    split: bool = False,
 ) -> None:
     """A finger `width` wide with its gate 0.5 um long along y, at (x, y),
     between diffusion 0.6 um long on `left` and on `right`: its channel
-    from x + 0.6 to x + 1.1 um."""
+    from x + 0.6 to x + 1.1 um; its gate's poly, where `split`, two
+    rectangles that meet halfway along the channel."""
     cell.add("diff", Rect(x, y, x + 600, y + width), left)
     cell.add("diff", Rect(x + 600, y, x + 1100, y + width))
     cell.add("diff", Rect(x + 1100, y, x + 1700, y + width), right)
-    cell.add("poly", Rect(x + 600, y - 300, x + 1100, y + width + 300), gate)
+    if split:
+        middle = y + width // 2
+        cell.add("poly", Rect(x + 600, y - 300, x + 1100, middle), gate)
+        cell.add("poly", Rect(x + 600, middle, x + 1100, y + width + 300), gate)
+    else:
+        cell.add("poly", Rect(x + 600, y - 300, x + 1100, y + width + 300), gate)
 
 
 def _along_x(cell: Cell, x: int, below: str, gate: str, above: str) -> None:
@@ -490,12 +504,115 @@ def _along_x(cell: Cell, x: int, below: str, gate: str, above: str) -> None:
     cell.add("poly", Rect(x - 300, 600, x + 1300, 1100), gate)
 
 
-def _two(block: Block, gap: int = 1000) -> Cell:
+def _two(block: Block, gap: int = 1000, split: bool = False) -> Cell:
     """MA and MB side by side, `gap` nm of diffusion apart, their sources
-    outside."""
+    outside; MB's gate, where `split`, drawn in two rectangles (`_along_y`)."""
     cell = Cell(block.name)
     _along_y(cell, 0, "s", block.module.netlist.devices[0].mosfet.g, "a")
-    _along_y(cell, 1700 + gap, "b", block.module.netlist.devices[1].mosfet.g, "s")
+    _along_y(
+        cell,
+        1700 + gap,
+        "b",
+        block.module.netlist.devices[1].mosfet.g,
+        "s",
+        split=split,
+    )
+    return cell
+
+
+def _wired(block: Block, width: int = 400, pin: int = 2200) -> Cell:
+    """`_two`'s MA and MB, NMOS, their sources each joined by a contact to
+    an m1 strap, down 2 um and along to s's pin at x = `pin`, MA's runs
+    0.4 um wide and MB's `width`."""
+    cell = _two(block)
+    cell.add("nplus", Rect(-200, -200, 4600, 1200))
+    for centre, run in ((300, 400), (4100, width)):
+        cell.add("contact", Rect(centre - 110, 390, centre + 110, 610), "s")
+        cell.add("m1", Rect(centre - 200, 0, centre + 200, 1000), "s")
+        cell.add("m1", Rect(centre - run // 2, -2000, centre + run // 2, 0), "s")
+        low, high = sorted((centre, pin))
+        cell.add("m1", Rect(low - run // 2, -2000 - run, high + run // 2, -2000), "s")
+    cell.add("m1", Rect(pin - 200, -2400, pin + 200, -2000), "s")
+    cell.pin("s", "m1", Rect(pin - 200, -2400, pin + 200, -2000))
+    return cell
+
+
+def _ratioed(pdk: Pdk) -> tuple[Block, Cell]:
+    """MA, of one finger, and MB, of two, a moderate group, their drains on
+    a and b, gates on g and sources on s, drawn with shapes: each source's
+    contact strapped down 2 um to an m1 bus along y = -2 um, 0.4 um wide,
+    to s's pin at x = 40 um, MA's source 20 um from it and MB's 2 and 38
+    um."""
+    core = pdk.device_class("core")
+    netlist = Netlist()
+    netlist.add("MA", core.nmos(w=1000, l=500), d="a", g="g", s="s", b="vss")
+    netlist.add("MB", core.nmos(w=2000, l=500, fingers=2), d="b", g="g", s="s", b="vss")
+    netlist.add_intents(*moderate_match(("MA", "MB")))
+    block = netlist.build(
+        "ratioed", [inout("a"), inout("b"), inp("g"), inout("s"), ground("vss")]
+    )
+    cell = Cell(block.name)
+    pin = 40_000
+    for distance, drain in ((20_000, "a"), (2_000, "b"), (38_000, "b")):
+        centre = pin - distance
+        _along_y(cell, centre - 300, "s", "g", drain)
+        cell.add("nplus", Rect(centre - 500, -200, centre + 1600, 1200))
+        cell.add("contact", Rect(centre - 110, 390, centre + 110, 610), "s")
+        cell.add("m1", Rect(centre - 200, 0, centre + 200, 1000), "s")
+        cell.add("m1", Rect(centre - 200, -2000, centre + 200, 0), "s")
+    cell.add("m1", Rect(pin - 38_200, -2400, pin + 200, -2000), "s")
+    cell.pin("s", "m1", Rect(pin - 200, -2400, pin + 200, -2000))
+    return block, cell
+
+
+def _gate_pads(
+    block: Block, local: bool = True, joined_b: bool = True, split: bool = False
+) -> Cell:
+    """`_two`'s MA and MB, their gates on g each with a pad of poly above
+    its channel, contacted, its m1 running up to g's pin at y = 20 um, MA's
+    1 um wide and MB's 0.23 um; MA's gate, where `local`, with a second
+    pad below its channel, contacted, under m1 that nothing else joins; and
+    MB's m1, where not `joined_b`, stopping short of the pin; MB's gate,
+    where `split`, drawn in two rectangles."""
+    cell = _two(block, split=split)
+    for x0, run, joined in ((600, 1000, True), (3300, 230, joined_b)):
+        centre = x0 + 250
+        cell.add("poly", Rect(x0, 1300, x0 + 500, 2000), "g")
+        cell.add("contact", Rect(centre - 110, 1540, centre + 110, 1760), "g")
+        cell.add("m1", Rect(centre - 250, 1400, centre + 250, 1900), "g")
+        end = 20_000 if joined else 10_000
+        cell.add("m1", Rect(centre - run // 2, 1900, centre + run // 2, end), "g")
+    cell.add("m1", Rect(850 - 500, 20_000, 3550 + 115, 20_500), "g")
+    cell.pin("g", "m1", Rect(850 - 500, 20_000, 3550 + 115, 20_500))
+    if local:
+        cell.add("poly", Rect(600, -1000, 1100, -300), "g")
+        cell.add("contact", Rect(740, -760, 960, -540), "g")
+        cell.add("m1", Rect(600, -900, 1100, -400), "g")
+    return cell
+
+
+def _gate_bar(block: Block, pin: int) -> Cell:
+    """`_two`'s MA and MB, 10 um of diffusion apart, their gates on g one
+    bar of poly above their channels, contacted over each channel, under
+    an m1 strap 0.23 um wide along it to g's pin at x = `pin`."""
+    cell = _two(block, gap=10_000)
+    cell.add("poly", Rect(600, 1300, 12_800, 1800), "g")
+    for centre in (850, 12_550):
+        cell.add("contact", Rect(centre - 110, 1440, centre + 110, 1660), "g")
+    cell.add("m1", Rect(-2000, 1435, 12_800, 1665), "g")
+    cell.pin("g", "m1", Rect(pin - 200, 1435, pin + 200, 1665))
+    return cell
+
+
+def _contacted_bar(block: Block, contact: int) -> Cell:
+    """`_two`'s MA and MB, 10 um of diffusion apart, their gates on g one
+    bar of poly above their channels, reaching 1.6 um beyond each,
+    contacted once, at x = `contact`, under g's pin."""
+    cell = _two(block, gap=10_000)
+    cell.add("poly", Rect(-1000, 1300, 14_400, 1800), "g")
+    cell.add("contact", Rect(contact - 110, 1440, contact + 110, 1660), "g")
+    cell.add("m1", Rect(contact - 300, 1350, contact + 300, 1750), "g")
+    cell.pin("g", "m1", Rect(contact - 300, 1350, contact + 300, 1750))
     return cell
 
 
@@ -589,7 +706,7 @@ class ShapesTest(unittest.TestCase):
 
     def test_metal_over_the_gates(self) -> None:
         """Another net's column over one member's gate falls short of the
-        same metal and of no unrelated metal; beside it, of neither. A
+        same metal and of no unrelated conductors; beside it, of neither. A
         column of the members' own gate net over each falls short of
         neither, and over one, of the same metal only."""
         block = _shapes_pair(self.pdk)
@@ -603,16 +720,16 @@ class ShapesTest(unittest.TestCase):
         # MA's channel is from x = 0.6 to 1.1 um, MB's from 3.3 to 3.8 um.
         over = with_metal(("x", 700))
         self.assertFalse(over["same metal"])
-        self.assertFalse(over["no unrelated metal"])
+        self.assertFalse(over["no unrelated conductors"])
         beside = with_metal(("x", 1300))
         self.assertTrue(beside["same metal"])
-        self.assertTrue(beside["no unrelated metal"])
+        self.assertTrue(beside["no unrelated conductors"])
         own = with_metal(("g", 700), ("g", 3400))
         self.assertTrue(own["same metal"])
-        self.assertTrue(own["no unrelated metal"])
+        self.assertTrue(own["no unrelated conductors"])
         one = with_metal(("g", 700))
         self.assertFalse(one["same metal"])
-        self.assertTrue(one["no unrelated metal"])
+        self.assertTrue(one["no unrelated conductors"])
         # Other nets over both: each member with the nets over it, so that
         # a pair under different nets shows.
         cell = _two(block)
@@ -620,7 +737,7 @@ class ShapesTest(unittest.TestCase):
         cell.add("m4", Rect(3300, -1000, 3800, 2000), "y")
         cell.add("m3", Rect(3500, -1000, 3800, 2000), "a")
         self.assertEqual(
-            _shapes_rules(block, cell)["no unrelated metal"].detail,
+            _shapes_rules(block, cell)["no unrelated conductors"].detail,
             "100 % of MB's gate area under m3 of a and m4 of y, and 60 % of MA's "
             "under m3 of x",
         )
@@ -629,8 +746,16 @@ class ShapesTest(unittest.TestCase):
         """GF180MCU's G.MIM: a MIM's top plate over both members' gates falls
         short of no MIM above, though it covers them alike, which the same
         metal passes; one beside them passes both. A group that doesn't ask
-        for it, a custom set without `NO_MIM_ABOVE`, isn't held to it."""
+        for it, a custom set without `NO_MIM_ABOVE`, isn't held to it. A top
+        plate drawn alone, over no bottom plate, is no capacitor that the
+        nets' wiring can be read with, as the electromigration check reads
+        it, so the group asks for every rule but the same wiring, and a
+        group that asks for it too has the report say why it can't be
+        measured."""
         block = _shapes_pair(self.pdk)
+        next(
+            c.match for c in block.module.netlist.intents if c.HasField("match")
+        ).geometry.remove(circuit_pb2.MatchGroup.EQUAL_WIRING)
 
         def with_plate(x: int) -> dict[str, verification_pb2.MatchingRule]:
             cell = _two(block)
@@ -657,6 +782,191 @@ class ShapesTest(unittest.TestCase):
         group.geometry.remove(circuit_pb2.MatchGroup.NO_MIM_ABOVE)
         self.assertNotIn(matching_measures.NO_MIM, with_plate(0))
         self.assertIn("same metal", with_plate(0))
+        # A group that asks for the same wiring too: the report can't read
+        # the nets, and says why, as the electromigration check would.
+        whole = _shapes_pair(self.pdk)
+        cell = _two(whole)
+        cell.add(matching_measures.MIM, Rect(0, -1000, 5000, 2000), "c")
+        cell.freeze()
+        report = _report(cell, whole.package, self.pdk.name)
+        self.assertIn("its bottom plate", report.error)
+
+    def test_same_wiring(self) -> None:
+        """GF180MCU's MP.6: MA's and MB's sources wired alike to s's pin, on
+        the axis between them, pass the same wiring, each member's wiring its
+        resistance to the pin from its contact, the contact's with it. MB's
+        runs half as wide, or the pin moved 1.8 um towards MA, so that MB's
+        run is that much longer and MA's shorter, fall short, more than 10 %
+        apart; at three quarters of the width, or the pin moved 1.4 um, they
+        are within it, though not alike."""
+        block = _shapes_pair(self.pdk, level="moderate")
+
+        def rule(width: int = 400, pin: int = 2200) -> verification_pb2.MatchingRule:
+            return _shapes_rules(block, _wired(block, width, pin))[
+                matching_wiring.SAME_WIRING
+            ]
+
+        alike = rule()
+        self.assertTrue(alike.passed)
+        self.assertLess(alike.value, 1e-6)
+        self.assertEqual(alike.limit, 10)
+        self.assertRegex(
+            alike.detail,
+            r"^each member's wiring on s to its pin, its fingers in parallel, per "
+            r"finger: MA's ([\d.]+) and MB's \1 ohms",
+        )
+        for width, pin, passed in (
+            (200, 2200, False),
+            (400, 400, False),
+            (300, 2200, True),
+            (400, 800, True),
+        ):
+            with self.subTest(width=width, pin=pin):
+                found = rule(width, pin)
+                self.assertEqual(found.passed, passed)
+                self.assertGreater(found.value, 1)
+                self.assertEqual(found.value > 10, not passed)
+
+    def test_same_wiring_weighs_units_in_parallel(self) -> None:
+        """A member's units are in parallel to the node, so its wiring per
+        unit is their harmonic mean: MA's one finger as far from s's pin as
+        the mean of MB's two, one near it and one far, which their mean
+        would pass as alike, falls short."""
+        self.assertEqual(matching_wiring.per_unit([10.0]), 10.0)
+        self.assertAlmostEqual(matching_wiring.per_unit([1.0, 19.0]), 1.9)
+        self.assertEqual(matching_wiring.per_unit([0.0, 5.0]), 0.0)
+        block, cell = _ratioed(self.pdk)
+        rule = _shapes_rules(block, cell)[matching_wiring.SAME_WIRING]
+        self.assertFalse(rule.passed, rule.detail)
+        self.assertGreater(rule.value, 10)
+        self.assertIn("MA's", rule.detail)
+
+    def test_a_gate_pad_joined_by_its_poly(self) -> None:
+        """MA's gate has two contacts: one on a pad whose metal runs to g's
+        pin, one on a pad whose metal joins nothing but through the gate's
+        poly. The poly joins them, so MA is compared, against MB, whose
+        gate's run to the pin is far narrower, and falls short; without the
+        second pad, the same. MB's gate with no metal to the pin, where MA's
+        has some, is a net that the network can't follow: not measured,
+        which fails."""
+        block = _shapes_pair(self.pdk, level="moderate")
+        both = _shapes_rules(block, _gate_pads(block))[matching_wiring.SAME_WIRING]
+        self.assertFalse(both.passed, both.detail)
+        self.assertIn("on g to its pin", both.detail)
+        alone = _shapes_rules(block, _gate_pads(block, local=False))[
+            matching_wiring.SAME_WIRING
+        ]
+        self.assertAlmostEqual(alone.value, both.value)
+        apart = _shapes_rules(block, _gate_pads(block, joined_b=False))[
+            matching_wiring.SAME_WIRING
+        ]
+        self.assertFalse(apart.passed)
+        self.assertIn("1 of MB's 1 fingers", apart.detail)
+        self.assertIn("isn't measured", apart.detail)
+
+    def test_a_bar_of_poly_is_wiring(self) -> None:
+        """MA's and MB's gates are one bar of poly, meshed: each finger's
+        gate enters it over its own channel, and the bar is wiring. Joined
+        by a contact over each channel to an m1 strap, the strap fed from
+        MA's end, MB's gate 11.7 um further along it, falls short; fed from
+        the middle, the two are alike. Contacted at the bar's end beyond
+        MA alone, MB's gate is 11.7 um further along the poly and falls
+        short, which no contact of its own would show; contacted between
+        them, they are alike."""
+        block = _shapes_pair(self.pdk, level="moderate")
+
+        def rule(cell: Cell) -> verification_pb2.MatchingRule:
+            return _shapes_rules(block, cell)[matching_wiring.SAME_WIRING]
+
+        end = rule(_gate_bar(block, -1800))
+        self.assertFalse(end.passed, end.detail)
+        self.assertIn("on g to its pin", end.detail)
+        middle = rule(_gate_bar(block, 6700))
+        self.assertTrue(middle.passed, middle.detail)
+        self.assertLess(middle.value, 1e-6)
+        one_end = rule(_contacted_bar(block, -500))
+        self.assertFalse(one_end.passed, one_end.detail)
+        self.assertGreater(one_end.value, 50)
+        between = rule(_contacted_bar(block, 6700))
+        self.assertTrue(between.passed, between.detail)
+        self.assertLess(between.value, 1e-6)
+
+    def test_the_terminals_compared(self) -> None:
+        """A device's terminals but its body, which carries no current
+        between them."""
+        self.assertEqual(matching_wiring.compared_terminals("mosfet"), ("d", "g", "s"))
+        self.assertEqual(matching_wiring.compared_terminals("pdk_resistor"), ("a", "b"))
+
+    def test_contacts_that_several_terminals_enter_by(self) -> None:
+        """A region of diffusion that several terminals enter, its
+        resistance their models', is each's at its contacts nearest where
+        it enters, a contact as near two being both's; a region that one
+        enters is its own."""
+        apart = {1: (5.0, 5.0), 2: (20.0, 5.0), 3: (35.0, 5.0)}
+        self.assertEqual(
+            matching_wiring._shares(
+                [1, 2, 3], [Rect(0, 0, 10, 10), Rect(30, 0, 40, 10)], apart
+            ),
+            [frozenset({1, 2}), frozenset({2, 3})],
+        )
+        self.assertEqual(
+            matching_wiring._shares([1, 2, 3], [Rect(0, 0, 10, 10)], apart),
+            [frozenset({1, 2, 3})],
+        )
+
+    def test_a_gate_drawn_in_pieces(self) -> None:
+        """A gate whose poly is two rectangles that meet along its channel
+        enters the poly over its whole channel, as one drawn whole does: MB's
+        gate so drawn measures as it does whole, not as a gate that enters
+        through the first rectangle's half of the channel, the rest of the
+        channel's poly counted as wiring."""
+        block = _shapes_pair(self.pdk, level="moderate")
+        whole = _shapes_rules(block, _gate_pads(block, local=False))[
+            matching_wiring.SAME_WIRING
+        ]
+        split = _shapes_rules(block, _gate_pads(block, local=False, split=True))[
+            matching_wiring.SAME_WIRING
+        ]
+        self.assertFalse(whole.passed, whole.detail)
+        self.assertFalse(split.passed, split.detail)
+        # Within what meshing two shapes rather than one moves (20.2 % and
+        # 21.7 %), where its half channel put it at 44.9 %.
+        self.assertAlmostEqual(split.value, whole.value, delta=2)
+
+    def test_same_wiring_compares_what_the_members_share(self) -> None:
+        """The nets that the same wiring compares: every member's gate, as
+        their gates', a diode's drain on it being another terminal; and a
+        net that one of every member's source and drain is on. Where the
+        metal joins no member to its net's node, as in a cell not routed,
+        nothing is compared, and the rule says so."""
+        self.assertEqual(
+            matching_wiring.shared(
+                {
+                    "M1": {"g": "x", "s": "vss", "d": "x"},
+                    "M2": {"g": "x", "s": "vss", "d": "out"},
+                }
+            ),
+            [("vss", ("s", "d")), ("x", ("g",))],
+        )
+        self.assertEqual(
+            matching_wiring.shared(
+                {
+                    "M1": {"g": "inp", "s": "tail", "d": "outn"},
+                    "M2": {"g": "inn", "s": "outp", "d": "tail"},
+                }
+            ),
+            [("tail", ("s", "d"))],
+        )
+        block = _shapes_pair(self.pdk, level="moderate")
+        unrouted = _two(block)
+        unrouted.add("m1", Rect(0, -3000, 400, -2600), "s")
+        unrouted.pin("s", "m1", Rect(0, -3000, 400, -2600))
+        found = _shapes_rules(block, unrouted)[matching_wiring.SAME_WIRING]
+        self.assertTrue(found.passed)
+        self.assertEqual(
+            found.detail,
+            "nothing but the members on g; no wiring that joins them to s",
+        )
 
     def test_non_minimum_size(self) -> None:
         """GF180MCU's MP.9, by gf180mcuD's sign-off file: fingers 0.5 um long,
@@ -875,7 +1185,7 @@ class ShapesTest(unittest.TestCase):
 
     def test_a_level_left_without_any_rule_isnt_met(self) -> None:
         """A moderate group without minimal's four rules asks nothing of
-        minimal: it meets no level until moderate's seven that it keeps
+        minimal: it meets no level until moderate's eight that it keeps
         pass, and then "moderate without" those four."""
         level = "moderate without unit devices, gate direction, distance and same well"
         kept = [
@@ -883,7 +1193,7 @@ class ShapesTest(unittest.TestCase):
             for rule in matching_rules.level_rules("moderate")
             if matching_rules.RULES[rule] == "moderate"
         ]
-        self.assertEqual(len(kept), 7)
+        self.assertEqual(len(kept), 8)
         self.assertEqual(
             matching_rules.meets(dict.fromkeys(kept, False), level), "none"
         )
@@ -1026,7 +1336,7 @@ class PlacedTest(unittest.TestCase):
     def test_wire_over_a_block(self) -> None:
         """X1 and X2, each the cell that its block's own test checks, and the
         parent's wire over X1's MA, not its MB: X1's group falls short of
-        the same metal and of no unrelated metal in the parent, which it
+        the same metal and of no unrelated conductors in the parent, which it
         meets by itself. Both fall short of four rules in their cell by
         themselves, which are their block's, not the parent's."""
         parent, cell = _parent("parent", [(self.child, self.cell)] * 2, OVER_MA)
@@ -1044,11 +1354,11 @@ class PlacedTest(unittest.TestCase):
             self.assertEqual(group.meets, "minimal")
         self.assertEqual(
             [r.rule for r in matching_reading.shortfalls(x1)],
-            ["same metal", "no unrelated metal"],
+            ["same metal", "no unrelated conductors"],
         )
         self.assertEqual(matching_reading.shortfalls(x2), [])
         self.assertEqual(
-            _rules_of(x1)["no unrelated metal"].detail,
+            _rules_of(x1)["no unrelated conductors"].detail,
             "60 % of MA's gate area under m4 of a2",
         )
         self.assertEqual(
@@ -1056,7 +1366,7 @@ class PlacedTest(unittest.TestCase):
             f"Matching of {cell.name} on gf180mcuD: 1 of 2 groups fall short of "
             "their level X1:MA/MB (precise): meets minimal; same "
             "metal: m4 over 60 % of MA's gate area and 0 % of MB's (limit 1 %); no "
-            "unrelated metal: 60 % of MA's gate area under m4 of a2 (limit 1 %); as "
+            "unrelated conductors: 60 % of MA's gate area under m4 of a2 (limit 1 %); as "
             "in X1's cell by itself, which its block's own test checks: current "
             "direction, interdigitation, dummies and common centroid X2:MA/MB "
             "(precise): meets minimal; as in X2's cell by itself, which its block's "
@@ -1067,7 +1377,7 @@ class PlacedTest(unittest.TestCase):
             matching_reading.problems(report),
             [
                 f"X1:MA/MB: {rule} falls short, which known_violations doesn't list for matching on gf180mcuD"
-                for rule in ("same metal", "no unrelated metal")
+                for rule in ("same metal", "no unrelated conductors")
             ],
         )
 
@@ -1231,7 +1541,7 @@ class PlacedTest(unittest.TestCase):
 
     def test_parent_adds_to_a_shortfall(self) -> None:
         """A block whose own column of b runs over 60 % of MA's gate falls
-        short of the same metal and of no unrelated metal by itself. The
+        short of the same metal and of no unrelated conductors by itself. The
         parent's wire over X1's MA adds to both, on another layer, and its
         wire over 30 % of X3's MB to both, though less than MA has: both
         are the parent's, as a value that a rule's is the largest of grows.
@@ -1247,7 +1557,7 @@ class PlacedTest(unittest.TestCase):
         )
         report = _report(cell, parent.package, "gf180mcuD", tested=[child_cell])
         x1, x2, x3 = (_rules_of(g) for g in report.groups)
-        for rule in ("same metal", "no unrelated metal"):
+        for rule in ("same metal", "no unrelated conductors"):
             with self.subTest(rule=rule):
                 self.assertEqual((x1[rule].passed, x1[rule].inner), (False, False))
                 self.assertEqual((x2[rule].passed, x2[rule].inner), (False, True))
@@ -1257,11 +1567,11 @@ class PlacedTest(unittest.TestCase):
         # X1's m4 is as far from the same on its members as the m3 is.
         self.assertEqual(x1["same metal"].value, x2["same metal"].value)
         self.assertEqual(
-            x1["no unrelated metal"].detail,
+            x1["no unrelated conductors"].detail,
             "84 % of MA's gate area under m3 of b1 and m4 of a2",
         )
         self.assertEqual(
-            x3["no unrelated metal"].detail,
+            x3["no unrelated conductors"].detail,
             "60 % of MA's gate area under m3 of b3, and 30 % of MB's under m4 of a1",
         )
 
@@ -1322,7 +1632,7 @@ class PlacedTest(unittest.TestCase):
         self.assertEqual(
             [r.rule for r in matching_reading.shortfalls(x11)],
             ["current direction", "interdigitation", "dummies", "same metal"]
-            + ["common centroid", "no unrelated metal"],
+            + ["common centroid", "no unrelated conductors"],
         )
         self.assertEqual(
             [r.rule for r in matching_reading.shortfalls(x12)], SIDE_BY_SIDE
@@ -1332,7 +1642,7 @@ class PlacedTest(unittest.TestCase):
         """A placed block's group is listed by its path and its members in
         any order. A rule that is the block's own can't be listed."""
         parent, cell = _parent("parent", [(self.child, self.cell)] * 2, OVER_MA)
-        wire = {"same metal": "the wire", "no unrelated metal": "the wire"}
+        wire = {"same metal": "the wire", "no unrelated conductors": "the wire"}
 
         def problems(
             known: dict[str, dict[str, str]], tested: Sequence[Cell]
@@ -1365,11 +1675,11 @@ class PlacedTest(unittest.TestCase):
     def test_connect_over_a_block(self) -> None:
         """A block on native rows, routed from a picture that keeps its
         pair's row clear of other nets' metal (`clear`), so that its group
-        meets no unrelated metal by itself, placed by `Layout.instance`
+        meets no unrelated conductors by itself, placed by `Layout.instance`
         under the parent's `connect` wire of its bias across the pair's
         row: both members have as many fingers under it, so its group meets
         the same metal, and the wire is another net's metal over their
-        gates, which falls short of no unrelated metal: that shortfall is
+        gates, which falls short of no unrelated conductors: that shortfall is
         the parent's. The parent's G13 fills no notch over X1's gates, a
         child's, which it reads flat: a fill there covered M1's gates more
         than M2's, which fell short of the same metal."""
@@ -1379,7 +1689,7 @@ class PlacedTest(unittest.TestCase):
         _export(layout_, x1, "inp", "inn", "vss")
         package = routed(NoParameters(), pdk).package
         (own,) = _report(x1.cell, package, "gf180mcuD").groups
-        self.assertTrue(_rules_of(own)["no unrelated metal"].passed)
+        self.assertTrue(_rules_of(own)["no unrelated conductors"].passed)
         middle = max(
             f.channel.cy for f in fingers(x1.cell, package) if f.device == "M1"
         )
@@ -1390,13 +1700,13 @@ class PlacedTest(unittest.TestCase):
         rules = _rules_of(group)
         self.assertEqual(group.name, "X1:M1/M2")
         self.assertTrue(rules["same metal"].passed, rules["same metal"].detail)
-        unrelated = rules["no unrelated metal"]
+        unrelated = rules["no unrelated conductors"]
         self.assertIn("under m4 of bias", unrelated.detail)
         self.assertEqual((unrelated.passed, unrelated.inner), (False, False))
         self.assertEqual(
             matching_reading.problems(report),
             [
-                "X1:M1/M2: no unrelated metal falls short, which known_violations doesn't list for matching on gf180mcuD"
+                "X1:M1/M2: no unrelated conductors falls short, which known_violations doesn't list for matching on gf180mcuD"
             ],
         )
 

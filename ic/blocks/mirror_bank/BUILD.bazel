@@ -48,6 +48,15 @@ _UNBUTTED = {
     "M4": {"why": "its units' row stands beside its facing row, as the array's rows stand in pairs (r5 and r4, r3 and r2, r1 and r0), NMOS beside NMOS, and a butted row stands beside no row of its implant, whose band the taps' implant would cut (proposals/pdk_rules.md, G3)"},
 }
 
+# The gates' wiring to ibias's pin, which each row collects on m2 and feeds
+# right to ibias's column (I), between its shields.
+_GATE_WIRING = "each row collects its gates on m2 and feeds them right to ibias's column (I), so a gate's wiring to the pin depends on its row and its place along it: %s; no current crosses the gates, and their same drops are within the symmetry test's limits"
+
+# On sky130A the gates are within the same wiring's 10 %, 8.75 % apart.
+_GATE_OHMS = {
+    "gf180mcuD": "M0's 5.11 ohms a finger, M1's and M2's 6.7 and 6.73, M3's 8.92 and M4's 8.76",
+}
+
 ledare_block(
     name = "mirror_bank",
     srcs = [
@@ -64,7 +73,9 @@ ledare_block(
                 "M0/M1/M2/M3/M4: dispersion": {"why": _DISPERSION},
                 "M0/M1/M2/M3/M4: same diffusion lengths": {"why": _DIFFUSION},
                 "M0/M1/M2/M3/M4: same metal": {"why": _COLLECTOR_METAL},
-            },
+            } | ({
+                "M0/M1/M2/M3/M4: same wiring": {"why": _GATE_WIRING % _GATE_OHMS[pdk]},
+            } if pdk in _GATE_OHMS else {}),
             "symmetry": {
                 "M0/M1/M2/M3/M4: same coupling": {"why": _COUPLING},
             },

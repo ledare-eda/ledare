@@ -424,7 +424,8 @@ checks that read it depend (the sign-off checks' of the cell and the
 circuit, `//ic/ledare/layout/signoff:report`, which reads the well bias
 and lists the unchecked hazards, on both PDKs' files, the resistor
 currents', the high-voltage wells' and the poly checks', each block's
-matching check's, which reads its PDK's `matching`, and the sweeps', which
+matching check's, which reads its PDK's `matching` and `poly_resistance`,
+by which the same wiring meshes poly, and the sweeps', which
 carry both files), the tests that judge their reports or print their
 sources, the DRC test, by which it tells a hazard's rules, and Ledare's
 tests.
@@ -968,6 +969,22 @@ why no deck codes a figure (what the ledger and the file's comment already
 say, and a missing coded guideline already fails the DRC test); li over
 every mcon, matched or not (decision 15 holds matched devices' alone).
 
+**A PDK's answer to the routing over resistors is the resistor classes
+whose every resistor its source asks it of, matched or not, a rule with
+no figure: sky130A's `poly_high`, by rcx.rst, a guideline; gf180mcuD
+answers it unchecked.** `RoutingOverResistors.limits`
+(`ResistorClasses.classes`, by the descriptor's roles). SkyWater's
+rcx.rst asks that "Routing and placement of devices over or under
+Precision resistors (xhrpoly_X_X) should be avoided", which its
+periphery rules' rpm.1b to rpm.1f name res_high_po's widths so, of which
+`poly_high` is res_high_po_0p35. GF180MCU asks it of matched resistors
+alone (MP.10, 5.4 item 3), which the matching test holds, so gf180mcuD
+answers it unchecked with that reason. The check accepts no area of a
+body, as the source gives no figure (verification.md, "The routing over
+resistors"). It is in the PDK's sign-off file. *Rejected:* every
+resistor class of every PDK (GF180MCU asks it of none unmatched); a
+figure in the answer (none is the PDK's, and the check needs none).
+
 **A PDK's MOS capacitors' figure is the most gate area, in µm², of a
 block's MOSFETs wired as capacitors together, a guideline; both PDKs
 answer it unchecked, as neither gives one, and Ledare estimates it on
@@ -1083,16 +1100,15 @@ its rules are a die's, ..."). gf180mcuD leaves out its deck's density
 rules, which `decks=all,-density` drops, as a die's, which fill brings up
 to their coverage and a block alone can't be held to; and says how far the
 matching rules hold its matched-pair guidelines (10.6.2), its sign-off
-file's comment naming the rule that holds each: MP.3, MP.4, MP.7 and
-MP.8, which state no threshold, to tolerances of Ledare's own, the reach
-of a strip's or a plate's dummies among them; MP.6, MP.10 and MP.12
-in part (no rule compares wires' widths and lengths; no unrelated metal
-holds other nets' metal over the gates, strips and plates, at precise,
-but not poly or diffusion, nor what lies under them; the symmetry test
-compares the drops and coupling of no group of resistors or capacitors);
-MP.9, matched sizes 2 or 3 times the least, the matching test holds from
-moderate up, at gf180mcuD's `matching` answer, below. sky130A leaves out
-its density rules, which neither of its
+file's comment naming the rule that holds each: MP.3, MP.4, MP.7, MP.8
+and MP.10, which state no threshold, to tolerances of Ledare's own, the
+reach of a strip's or a plate's dummies and no unrelated conductors among
+them; MP.6 and MP.12 in part (the same wiring compares the wiring's
+resistance, the symmetry test its capacitance where declared, and the
+symmetry test compares the drops and coupling of no group of resistors or
+capacitors); MP.9, matched sizes 2 or 3 times the least, the matching test
+holds from moderate up, at gf180mcuD's `matching` answer, below. sky130A
+leaves out its density rules, which neither of its
 decks as run checks (sky130A_mr.drc has none; the PDK's
 met_min_ca_density.lydrc and Magic's `density` style, which do, aren't
 run). The sign-off file is a dependency of every program that reads a

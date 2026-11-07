@@ -37,9 +37,10 @@ action writes (main.py): the findings of Ledare's checks, the tap
 distance's since step 5a, the well bias's since 8a, the tap contacts'
 and the contact coverage's since 8b-1, the redundant cuts' since 8b-2,
 the matched cuts' since 8c, the device sizes' since G27 of
-proposals/pdk_rules.md, the MOS capacitors' since its G19 and the
-speed-critical fanout's since its G12, and the unchecked hazards from
-the PDK's answers alone, so that the unchecked branch holds by
+proposals/pdk_rules.md, the MOS capacitors' since its G19, the
+speed-critical fanout's since its G12 and the routing over resistors'
+since its G4, and the unchecked hazards from the PDK's answers alone, so
+that the unchecked branch holds by
 construction. A step that builds a check of Ledare's adds it to that
 action, and its hazard's fixture here. The voltage check, which reads no
 layout, holds its own fixture's devices and DC states, each beyond a
@@ -571,6 +572,27 @@ class ConformanceTest(unittest.TestCase):
             finding.estimate,
             "" if filled.HasField("limits") else "estimated_speed_critical_fanout",
         )
+
+    def test_the_routing_over_resistors_is_the_resistor_s(self) -> None:
+        """The routing over resistors' fixture falls short by its resistor,
+        under x's m3 wire, where Ledare's check answers the hazard, sky130A's
+        rcx.rst; gf180mcuD answers it unchecked, as GF180MCU asks it of
+        matched resistors alone, which the matching test holds."""
+        _, signoff, _ = self._reports("routing_over_resistors")
+        found = [f for f in signoff.findings if f.hazard == "routing_over_resistors"]
+        answer = self.answers.routing_over_resistors
+        if answer.WhichOneof("answer") != "limits":
+            self.assertEqual(found, [])
+            self.assertIn(
+                "routing_over_resistors", [u.hazard for u in signoff.unchecked]
+            )
+            return
+        (finding,) = found
+        self.assertEqual(finding.item, "R")
+        self.assertRegex(finding.context, r"^[\d.]+ % of a strip's body under m3 of x$")
+        self.assertEqual(finding.source, answer.source)
+        self.assertTrue(finding.guideline)
+        self.assertIn("routing_over_resistors", signoff.checked)
 
     def test_each_fixture_is_caught_as_its_hazard_is_answered(self) -> None:
         for hazard in fixtures.FIXTURES:

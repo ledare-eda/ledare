@@ -543,7 +543,7 @@ class StrongArmPictureTest(unittest.TestCase):
                 self.assertEqual(tuple(found), expected)
 
     def test_its_clock_over_the_pair_keeps_it_from_stating_it_clear(self) -> None:
-        # The pair's matching shortfall, "no unrelated metal" (the block's
+        # The pair's matching shortfall, "no unrelated conductors" (the block's
         # BUILD.bazel): the clock's columns C and D rise over it, which
         # expand names, on either PDK, as the picture is one text.
         for pdk_name in strongarm_parameters.PROCESSES:

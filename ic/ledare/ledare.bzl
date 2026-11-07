@@ -1350,11 +1350,13 @@ def ledare_block(
       circuit that `name_<pdk>_layout` drew, the tap distance, the well
       bias, the tap contacts, the butted taps, the guard rings, the contact
       coverage, the redundant cuts, the matched cuts, the MOS capacitors'
-      gate area and the speed-critical fanout (see ic/ledare/layout/
-      signoff), but for the items that `known_violations` and
-      `guideline_declines` list for `tap_distance`, `well_bias`,
-      `tap_contacts`, `butted_taps`, `guard_rings`, `contact_coverage`, `redundant_cuts`, `matched_cuts`,
-      `mos_capacitor_area` and `speed_critical_fanout`. It reads
+      gate area, the speed-critical fanout and the routing over resistors
+      (see ic/ledare/layout/signoff), but for the items that
+      `known_violations` and `guideline_declines` list for `tap_distance`,
+      `well_bias`, `tap_contacts`, `butted_taps`, `guard_rings`,
+      `contact_coverage`, `redundant_cuts`, `matched_cuts`,
+      `mos_capacitor_area`, `speed_critical_fanout` and
+      `routing_over_resistors`. It reads
       the SignoffReport of `name_<pdk>_signoff_report`, which Ledare's
       program (`//ic/ledare/layout/signoff:report`) writes, the same for
       every block, says which of those checks found nothing, and lists the
@@ -1606,23 +1608,25 @@ def ledare_block(
         rule states no figure; and `matched_cuts`' a matched device and a
         cut's layer, "M1: contact", whose cuts the metal over them encloses
         by less than the PDK's figure on some side, with the worst ratio of
-        the figure to the least enclosure; and `mos_capacitor_area`'s one
+        the figure to the least enclosure; `mos_capacitor_area`'s one
         item, "MOS capacitors", the block's MOSFETs wired as capacitors,
         whose gate area together exceeds the figure, with the worst ratio
-        to it; and `speed_critical_fanout`'s a net that the block states
+        to it; `speed_critical_fanout`'s a net that the block states
         speed-critical, "clk", a placed block's by its path, "X1/clk",
         that drives the gates of more devices than the figure, with the
         worst ratio to it; `butted_taps`'s a device of the block's own
         cell, "M3", at a row's outer end, its source on its body, which no
-        tap butts there; and `guard_rings`'s a guard ring that the block
+        tap butts there; `guard_rings`'s a guard ring that the block
         states and what of it falls short, its metal, "pair_ring: metal",
-        or a side's contacts or room, "pair_ring: left contacts". The
+        or a side's contacts or room, "pair_ring: left contacts"; and
+        `routing_over_resistors`' a resistor, "R1", over or under whose
+        body another net's conductor lies. The
         `name_<pdk>_symmetry` test reads `symmetry` and `drops`,
         `name_<pdk>_matching` `matching`, `name_<pdk>_drc` `drc` and
         `antenna`, `name_<pdk>_signoff` `tap_distance`, `well_bias`,
         `tap_contacts`, `contact_coverage`, `redundant_cuts`,
         `matched_cuts`, `mos_capacitor_area`, `speed_critical_fanout`,
-        `butted_taps` and `guard_rings`,
+        `butted_taps`, `guard_rings` and `routing_over_resistors`,
         and `name_<pdk>_postlayout`
         `postlayout`. A listed shortfall of
         `drc`, of a hazard that a deck answers, of `tap_distance` or of
@@ -3197,6 +3201,7 @@ _SIGNOFF_CHECKS = [
     "speed_critical_fanout",
     "butted_taps",
     "guard_rings",
+    "routing_over_resistors",
 ]
 
 def _estimates_taken(info, pdk, reader):

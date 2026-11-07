@@ -1372,13 +1372,11 @@ rules {
   parts {
     intent { answer: "Has: groups at precise" }
     technique {
-      answer: "Has in part: `clear` rows and placement, and `same_metal(..., coverage=\"none\")`, which the lowering\'s solve holds, keeping all metal off a transistor group\'s gates (!320). A strip\'s or a plate\'s metal: nothing keeps it off, which the matching test then holds (proposals/framework_feedback.md, \"The lowering keeps no via\'s pads off a matched strip\"). Poly and diffusion: G4"
-      later_steps: "G4"
+      answer: "Has: `clear` rows and placement, and `same_metal(..., coverage=\"none\")`, which the lowering\'s solve holds, keeping all metal off a transistor group\'s gates (!320); no row draws another net\'s poly or diffusion over or under a device, and what crosses a strip or a plate, or stands under a plate, is the block\'s placement and pictures, which the matching test holds, though the lowering keeps no via\'s pads off a matched strip (proposals/framework_feedback.md, \"The lowering keeps no via\'s pads off a matched strip\")"
     }
     check {
-      answer: "Has in part: the matching test\'s \"no unrelated metal\", other nets\' metal over a group\'s gates, strips and plates, at most 1 %, a tolerance of Ledare\'s own. Poly, diffusion and what lies under them: G4"
+      answer: "Has: the matching test\'s \"no unrelated conductors\" (precise, G4), other nets\' metal, poly and diffusion over or under a group\'s gates, strips and plates, at most 1 % of their area, a tolerance of Ledare\'s own"
       refs { check: "matching" }
-      later_steps: "G4"
     }
     outcome {
       answer: "Has in part: the extraction\'s coupling. Stress and passivation: No, nothing read gives a model of them"
@@ -1633,11 +1631,14 @@ rules {
   source: "37_Matched_pair_layout_guidelines_97.csv:8:MP.6"
   words: "\"Metal connection width and lengths to each identical node of the matched pair shall be similar\""
   parts {
-    intent { answer: "Has: groups; `ParasiticSymmetry` and a group\'s drops" }
+    intent {
+      answer: "Has: groups from moderate up (`EqualWiring`); `ParasiticSymmetry` and a group\'s drops"
+    }
     technique { answer: "Has: pictures reflect wiring" }
     check {
-      answer: "Has in part: the symmetry test\'s mirrored parasitics, drops and coupling, where declared, of transistors, resistors and capacitors, to tolerances of Ledare\'s own (`left_out`). Widths and lengths: G10"
-      later_steps: "G10"
+      answer: "Has: the matching test\'s \"same wiring\" (moderate, G10), each member\'s wiring to each net that the members share, its drawn widths\' and lengths\' resistance per unit, within 10 % of the largest\'s, a tolerance of Ledare\'s own; and the symmetry test\'s mirrored parasitics, drops and coupling, where declared, what the wiring does; both of transistors, resistors and capacitors, to tolerances of Ledare\'s own (`left_out`)"
+      refs { check: "matching" }
+      refs { check: "symmetry" }
     }
     outcome {
       answer: "Has: the extraction. Its variation: Not yet, estimates.md\'s wire mismatch (its decision 10)"
@@ -1723,13 +1724,11 @@ rules {
   parts {
     intent { answer: "Has: groups at precise" }
     technique {
-      answer: "Has in part: `clear` rows, and `same_metal(..., coverage=\"none\")`, as 5.4 item 3\'s; nothing keeps metal off a strip or a plate (proposals/framework_feedback.md, \"The lowering keeps no via\'s pads off a matched strip\"). Poly, diffusion and what lies under: G4"
-      later_steps: "G4"
+      answer: "Has: `clear` rows, and `same_metal(..., coverage=\"none\")`, as 5.4 item 3\'s; no row draws another net\'s poly or diffusion over or under a device, and what crosses a strip or a plate, or stands under a plate, is the block\'s placement and pictures, which the matching test holds, though the lowering keeps no via\'s pads off a matched strip (proposals/framework_feedback.md, \"The lowering keeps no via\'s pads off a matched strip\")"
     }
     check {
-      answer: "Has in part: \"no unrelated metal\" (precise), other nets\' metal over the gates, strips and plates at most 1 %, a tolerance of Ledare\'s own (`left_out`). Poly, diffusion and what lies under: G4"
+      answer: "Has: \"no unrelated conductors\" (precise, G4), other nets\' metal, poly and diffusion over or under the gates, strips and plates at most 1 % of their area, a tolerance of Ledare\'s own (`left_out`)"
       refs { check: "matching" }
-      later_steps: "G4"
     }
     outcome {
       answer: "Has in part: the extraction\'s coupling. Stress and passivation: No, nothing read gives a model of them"
@@ -4235,7 +4234,7 @@ rules {
   ledger_case {
     key: "37_Matched_pair_layout_guidelines_97.csv:8:MP.6"
     name: "unchecked_geometry"
-    not_yet: "G10"
+    has_check: "matching"
   }
 }
 rules {
@@ -4271,7 +4270,7 @@ rules {
   ledger_case {
     key: "37_Matched_pair_layout_guidelines_97.csv:12:MP.10"
     name: "unchecked_geometry"
-    not_yet: "G4"
+    has_check: "matching"
   }
 }
 rules {
@@ -11229,7 +11228,7 @@ rules {
   ledger_case {
     key: "drm_05_4.rst:8:prose"
     name: "unchecked_geometry"
-    not_yet: "G4"
+    has_check: "matching"
   }
 }
 rules {
@@ -14407,13 +14406,11 @@ rules {
   parts {
     intent { answer: "Has: groups at precise" }
     technique {
-      answer: "Has in part: `clear` rows and placement, and `same_metal(..., coverage=\"none\")`, which the lowering\'s solve holds, keeping all metal off a transistor group\'s gates (!320). A strip\'s or a plate\'s metal: nothing keeps it off, which the matching test then holds (proposals/framework_feedback.md, \"The lowering keeps no via\'s pads off a matched strip\"). Poly and diffusion: G4"
-      later_steps: "G4"
+      answer: "Has: `clear` rows and placement, and `same_metal(..., coverage=\"none\")`, which the lowering\'s solve holds, keeping all metal off a transistor group\'s gates (!320); no row draws another net\'s poly or diffusion over or under a device, and what crosses a strip or a plate, or stands under a plate, is the block\'s placement and pictures, which the matching test holds, though the lowering keeps no via\'s pads off a matched strip (proposals/framework_feedback.md, \"The lowering keeps no via\'s pads off a matched strip\")"
     }
     check {
-      answer: "Has in part: the matching test\'s \"no unrelated metal\", other nets\' metal over a group\'s gates, strips and plates, at most 1 %, a tolerance of Ledare\'s own. Poly, diffusion and what lies under them: G4"
+      answer: "Has: the matching test\'s \"no unrelated conductors\" (precise, G4), other nets\' metal, poly and diffusion over or under a group\'s gates, strips and plates, at most 1 % of their area, a tolerance of Ledare\'s own"
       refs { check: "matching" }
-      later_steps: "G4"
     }
     outcome {
       answer: "Has in part: the extraction\'s coupling. Stress and passivation: No, nothing read gives a model of them"

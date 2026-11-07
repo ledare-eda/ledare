@@ -384,6 +384,15 @@ guard_rings {
   guideline: true
   limits { contacts: "14.3.4 item 4" room: "14.3.4 item 5" }
 }
+# GF180MCU asks for no unrelated conductor over or under a resistor only
+# where it is matched (10.6.2's MP.10, 5.4 item 3), which the matching
+# test's no unrelated conductors holds by the schematic's groups.
+routing_over_resistors {
+  unchecked {
+    reason: "GF180MCU asks it of matched resistors alone, in 10.6.2's MP.10 and "
+            "5.4 item 3, which the matching test holds by intent"
+  }
+}
 aging {
   unchecked {
     reason: "GF180MCU gives qualitative advice on hot carriers, BTI and TDDB, "
@@ -425,26 +434,22 @@ left_out {
   # by rule in gf180mcuD_rules.txtpb. The shortfalls below stay here for
   # the sign-off table's matching line.
   matching {
-    what: "MP.3, MP.4, MP.7 and MP.8"
+    what: "MP.3, MP.4, MP.7, MP.8 and MP.10"
     guideline: true
     reason: "state no threshold: the distance, the compactness, the reach of a "
             "strip's or a plate's dummies, the gate and the current direction, the "
-            "interdigitation and the common centroid hold them, to tolerances of "
-            "Ledare's own"
+            "interdigitation, the common centroid and no unrelated conductors, "
+            "other nets' metal, poly or diffusion over or under 1 % of a gate's, a "
+            "strip's or a plate's area, hold them, to tolerances of Ledare's own"
   }
   matching {
     what: "MP.6"
     guideline: true
-    reason: "is held in part: by the symmetry test's mirrored parasitics, drops and "
-            "coupling, where declared, of transistors, resistors and capacitors; no "
-            "rule compares the wires' widths and lengths"
-  }
-  matching {
-    what: "MP.10"
-    guideline: true
-    reason: "is held in part: no unrelated metal, at precise, holds other nets' "
-            "metal over the gates, strips and plates to 1 % of their area; not "
-            "poly or salicided diffusion, nor what lies under them"
+    reason: "states no threshold: the same wiring, from moderate up, holds each "
+            "member's wiring's resistance per unit to the nets that the members "
+            "share to 10 %, and the symmetry test's mirrored parasitics, drops and "
+            "coupling, where declared, of transistors, resistors and capacitors, "
+            "what the wiring does, to tolerances of Ledare's own"
   }
   matching {
     what: "MP.12"

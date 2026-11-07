@@ -267,7 +267,9 @@ current ratios set its linearity. Equal centroids alone do not establish
 equal second moments, identical diffusion lengths or identical coupling
 per finger. Measured shortfalls are recorded individually in
 `known_violations`, with their causes, while the electrical spec
-measures their modeled effect. The steering switches are **minimal**:
+measures their modeled effect: the dispersion, the same diffusion
+lengths and the same wiring (finding 3), and the same coupling (finding
+4). The steering switches are **minimal**:
 they route currents whose values the long source devices set.
 
 ### The picture against the rows engine's layout
@@ -286,7 +288,7 @@ acceptance table gives the 3183 µm² layout's, and its text today's:
 | --- | --- | --- |
 | Cell | 79.14 × 51.27 µm, 4057.5 µm² → 75.79 × 41.75 µm, **3163.9 µm² (−22.0 %)** | 78.70 × 43.35 µm, 3411.3 µm² → 74.47 × 41.02 µm, **3054.4 µm² (−10.5 %)** |
 | Pins | 20 → 11: a column a control rather than two | 20 → 11 |
-| The sources' matching shortfalls | dispersion, same diffusion lengths, same metal, no unrelated metal → **dispersion, same diffusion lengths** | the same |
+| The sources' matching shortfalls | dispersion, same diffusion lengths, same metal, no unrelated conductors → **dispersion, same diffusion lengths** | the same |
 | Same drops, nearest its limit | 11.8 of 51 µV → 15.1 of 72.2 µV | 22.1 of 59.7 µV → 32.5 of 65.4 µV |
 | Same coupling, worst (listed) | 0.221 → 0.809 fF a finger apart | 0.271 → 0.788 fF |
 | DNL, INL (LSB) | 0.0003637, 0.0002238 → **0.0002666, 0.0001609** | 0.0004679, 0.0002428 → 0.0006066, 0.0003199 |
@@ -303,7 +305,7 @@ The picture's cell is shorter, as its channels are as tall as their
 tracks need, and narrower, with one column a control and `ibias`'s on
 the axis. Its controls carry half the wiring, so their drivers spend a
 third less energy an update. Its sources meet two more matching rules,
-same metal and no unrelated metal: nothing but `vss`'s tracks crosses
+same metal and no unrelated conductors: nothing but `vss`'s tracks crosses
 their gates, but for `ibias`'s column's edges over a sixth of a percent
 of the middle members' on SKY130. What it costs: the bits' drains run to columns beside the
 array, so `xa` and `xd`, the fewest fingers, have more wiring, and the
@@ -381,7 +383,7 @@ branch's drain, remained inside. On GF180MCU those drain columns covered
 7–10.5 % of the central members' gate area, against zero on M2 and M3;
 on SKY130, 8.88–13 % against 0.156 %. Metal of other branches covered
 up to 8.75 % and 10.3 % of a member's gate area, so the source group
-fell short of both same metal and no unrelated metal. That was the
+fell short of both same metal and no unrelated conductors. That was the
 group's intended keep-out rule, not a failed keep-out check: clear
 columns distinguish the group's own nets from outsiders, not one member
 from another. The picture keeps every net's metal off the gates but one
@@ -402,6 +404,17 @@ differs by 32.6 and 32.7 %, despite a gate beside every finger. These
 precise-matching shortfalls remain listed; a linear-gradient test cannot
 establish quadratic-gradient rejection or an unmodelled edge/stress
 benefit.
+
+The sources fall short of the same wiring too. `ibias` reaches their
+gates from its column on the axis (I), so a gate's wiring to the pin
+grows with its distance from the axis along its row's gate bar: M0's 7.2
+ohms a finger to M2's 9.45 on GF180MCU, 23.8 % apart, and 13.9 to 18 on
+SKY130, 22.9 %, against the rule's 10 %. On GF180MCU `vss`'s track over
+each row of sources is fed from `vss`'s columns at both ends of the rows,
+so M2's outer pairs are 4.39 ohms a finger from the pin and M0's and
+M1's centre fingers 5.63 and 5.66, 22.4 % apart. No current crosses the
+gates, and the sources' same drops, which weigh their wiring by their
+currents, meet their limits (finding 4).
 
 ### 4. Different drain wiring per finger, with acceptable DC drops
 

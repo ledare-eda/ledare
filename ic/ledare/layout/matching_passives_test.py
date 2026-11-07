@@ -9,6 +9,7 @@ from __future__ import annotations
 import unittest
 from collections.abc import Collection, Mapping, Sequence
 
+from ic.ledare import units
 from ic.ledare.layout import (
     matching,
     matching_measures,
@@ -17,6 +18,8 @@ from ic.ledare.layout import (
 )
 from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.geometry import Rect
+from ic.ledare.layout.layout import Devices, Layout
+from ic.ledare.layout.matching_wiring import SAME_WIRING
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk import pdk_pb2
 from ic.ledare.pdk.pdk import Pdk
@@ -91,18 +94,23 @@ def strip(
     length: int = LENGTH,
     flipped: bool = False,
     cuts: tuple[int, int] = (1, 1),
+    head: int = 1000,
 ) -> None:
     """A strip drawn with shapes, upright at (x, y): its body on
-    "resistor", a head 1 um long on "poly" at each end, terminal a at the
-    top, or the bottom where `flipped`, with `cuts` contacts in the lower
-    head and the upper."""
+    "resistor", a head `head` nm long on "poly" at each end, 1 um by
+    default, terminal a at the top, or the bottom where `flipped`, with
+    `cuts` contacts in the lower head and the upper, at its outer end."""
     below, above = (a, b) if flipped else (b, a)
     cell.add("resistor", Rect(x, y, x + width, y + length))
-    for net, y0, count in ((below, y - 1000, cuts[0]), (above, y + length, cuts[1])):
-        cell.add("poly", Rect(x, y0, x + width, y0 + 1000), net)
+    # Each head from the body outwards, its contacts 0.4 um from its end.
+    for net, y0, y1, cut, count in (
+        (below, y - head, y, y - head + 400, cuts[0]),
+        (above, y + length, y + length + head, y + length + head - 600, cuts[1]),
+    ):
+        cell.add("poly", Rect(x, y0, x + width, y1), net)
         for k in range(count):
             left = x + 100 + 300 * k
-            cell.add("contact", Rect(left, y0 + 400, left + 200, y0 + 600), net)
+            cell.add("contact", Rect(left, cut, left + 200, cut + 200), net)
 
 
 def row(
@@ -188,6 +196,7 @@ class ResistorsTest(unittest.TestCase):
                 "no MIM above",
                 "non-minimum size",
                 "same well",
+                "same wiring",
             ],
         )
         inapplicable = {r.rule: r.inapplicable for r in group.rules if r.inapplicable}
@@ -412,7 +421,7 @@ class ResistorsTest(unittest.TestCase):
 
     def test_metal_over_the_strips(self) -> None:
         """Metal over one member's strip and not the other's breaks the same
-        metal; another net's, the no unrelated metal; a MIM's top plate,
+        metal; another net's, the no unrelated conductors; a MIM's top plate,
         the no MIM above."""
         block = _resistors(self.pdk, precise=True, multiplier=1)
 
@@ -421,23 +430,31 @@ class ResistorsTest(unittest.TestCase):
             row(cell, "AB")
             for layer, rect, net in shapes:
                 cell.add(layer, rect, net)
-            names = ("same metal", "no unrelated metal")
+            names = ("same metal", "no unrelated conductors")
             return _verdicts(block, cell, self.pdk, names)
 
         self.assertEqual(
             with_metal(),
-            {"same metal": True, "no unrelated metal": True},
+            {"same metal": True, "no unrelated conductors": True},
         )
         # p, both members' terminal, over R1's strip alone.
         self.assertEqual(
             with_metal(("m2", Rect(0, 1000, WIDTH, 2000), "p")),
-            {"same metal": False, "no unrelated metal": True},
+            {"same metal": False, "no unrelated conductors": True},
         )
         # x, across both alike.
         self.assertEqual(
             with_metal(("m2", Rect(-500, 1000, 6000, 2000), "x")),
-            {"same metal": True, "no unrelated metal": False},
+            {"same metal": True, "no unrelated conductors": False},
         )
+        # Another net's diffusion under both, which GF180MCU's MP.10 names
+        # with metal and poly; the strips' body's own, vss, isn't unrelated.
+        for net, passed in (("x", False), ("vss", True)):
+            with self.subTest(diffusion=net):
+                self.assertEqual(
+                    with_metal(("diff", Rect(-500, 1000, 6000, 2000), net)),
+                    {"same metal": True, "no unrelated conductors": passed},
+                )
         block = _resistors(self.pdk, precise=True, multiplier=1, mim=True)
         cell = Cell(block.name)
         row(cell, "AB")
@@ -769,21 +786,32 @@ class CapacitorsTest(unittest.TestCase):
         self.assertFalse(rule.passed)
         self.assertEqual(rule.value, 6)
 
-    def test_no_unrelated_metal(self) -> None:
+    def test_no_unrelated_conductors(self) -> None:
         """Another net's metal above a plate, but not the top plate's own
-        net's over every plate alike."""
+        net's over every plate alike; and, as GF180MCU's MP.10 asks of what
+        lies under a matched device too, another net's metal or poly under
+        the bottom plates, but not a member's own bottom plate's net's."""
         block = _capacitors(self.pdk, dummies=12)
 
-        def unrelated(*shapes: tuple[str, Rect, str]) -> bool:
+        def unrelated(*shapes: tuple[str, Rect, str]) -> verification_pb2.MatchingRule:
             cell = Cell(block.name)
             array(cell, ["DDDD", "DABD", "DBAD", "DDDD"])
             for layer, rect, net in shapes:
                 cell.add(layer, rect, net)
-            return _rules(block, cell, self.pdk)["no unrelated metal"].passed
+            return _rules(block, cell, self.pdk)["no unrelated conductors"]
 
         across = Rect(PITCH, PITCH + 2000, 3 * PITCH, PITCH + 3000)
-        self.assertTrue(unrelated(("m5", across, "top")))
-        self.assertFalse(unrelated(("m5", across, "x")))
+        self.assertTrue(unrelated(("m5", across, "top")).passed)
+        self.assertFalse(unrelated(("m5", across, "x")).passed)
+        # Under the lower left A plate, one of C1's two, alone: a tenth of
+        # it, a twentieth of C1's area.
+        under = Rect(PITCH, PITCH, PITCH + 10000, PITCH + 1000)
+        below = unrelated(("m1", under, "x"))
+        self.assertFalse(below.passed)
+        self.assertEqual(below.value, 5)
+        self.assertEqual(below.detail, "5 % of C1's area over m1 of x")
+        self.assertFalse(unrelated(("poly", under, "x")).passed)
+        self.assertTrue(unrelated(("m1", under, "b1")).passed)
 
     def test_non_minimum_size(self) -> None:
         """Plates at gf180mcuD's least, 5 um, fall short of twice it."""
@@ -793,6 +821,173 @@ class CapacitorsTest(unittest.TestCase):
         rule = _rules(block, cell, self.pdk)["non-minimum size"]
         self.assertFalse(rule.passed)
         self.assertEqual((rule.value, rule.limit), (1, 2))
+
+
+def _joined(pdk: Pdk, kind: str, reversed_: bool) -> tuple[Block, Cell]:
+    """Two matched passives of `kind`, "resistor" or "capacitor", 1 and 2,
+    whose a is on mid, a net without a pin, and a third, 3, on mid by its b
+    or, `reversed_`, by its a, as Layout draws each, 1 far from 2 and 3,
+    which stand side by side: each terminal on mid joined up to an m-layer
+    bar over them, as long from 1 as it is short from 2, so that 1's wiring
+    to 3, mid's node, is unlike 2's."""
+    netlist = Netlist()
+    prefix = "R" if kind == "resistor" else "C"
+    third = {"a": "mid", "b": "out"} if reversed_ else {"a": "out", "b": "mid"}
+    if kind == "resistor":
+        unit: parts.Part = pdk.resistor_class("poly_high").resistor(l=units.um(5))
+        body = {"body": "vss"}
+    else:
+        unit = pdk.capacitor_class("mim").capacitor(w=units.um(10), l=units.um(10))
+        body = {}
+    netlist.add(f"{prefix}1", unit, a="mid", b="p1", **body)
+    netlist.add(f"{prefix}2", unit, a="mid", b="p2", **body)
+    netlist.add(f"{prefix}3", unit, **third, **body)
+    netlist.add_intents(*moderate_match((f"{prefix}1", f"{prefix}2")))
+    ports = [inout(n) for n in ("p1", "p2", "out")]
+    block = netlist.build("joined", ports + ([ground("vss")] if body else []))
+    layout = Layout(block, pdk)
+    cell = Cell(block.name)
+    x = 0
+    ends: list[Rect] = []
+    for k in (1, 2, 3):
+        name = f"{prefix}{k}"
+        flipped = (name,) if kind == "resistor" and k == 3 and not reversed_ else ()
+        drawn: Devices = (
+            layout.resistors(name, flipped=flipped)
+            if kind == "resistor"
+            else layout.capacitor(name)
+        )
+        drawn.move(x - drawn.bbox.x0, 0)
+        for shape in drawn.shapes:
+            cell.add(shape.layer, shape.rect, shape.net)
+        terminal = drawn.terminal(name, "a" if k < 3 or reversed_ else "b")
+        ends.append(terminal.rect)
+        layer = terminal.layer
+        x = drawn.bbox.x1 + (80_000 if k == 1 else 2_000)
+    width = layout.tech.width(layer)
+    top = max(r.y1 for r in ends) + 20_000
+    for r in ends:
+        cell.add(layer, Rect(r.cx - width // 2, r.cy, r.cx + width // 2, top), "mid")
+    cell.add(
+        layer,
+        Rect(ends[0].cx - width // 2, top - width, ends[2].cx + width // 2, top),
+        "mid",
+    )
+    return block, cell
+
+
+class JoinedTest(unittest.TestCase):
+    """The same wiring of passives on a net without a pin, whose node is
+    another passive's terminal there."""
+
+    def test_another_passives_b_is_its_node(self) -> None:
+        """Another resistor's or capacitor's b on the members' net is a
+        live end, where its node is, as its a is: reversed, the third
+        passive gives the same verdict, the members' wiring unlike, where a
+        b left out as a MOSFET's bulk is would leave nothing but the
+        members on the net."""
+        pdk = pdk_lib.load("gf180mcuD")
+        for kind in ("resistor", "capacitor"):
+            for reversed_ in (False, True):
+                with self.subTest(kind=kind, reversed=reversed_):
+                    block, cell = _joined(pdk, kind, reversed_)
+                    rule = _rules(block, cell, pdk)[SAME_WIRING]
+                    self.assertFalse(rule.passed, rule.detail)
+                    self.assertIn("on mid to its other terminals", rule.detail)
+                    self.assertGreater(rule.value, 10)
+
+
+def _fed_gates(pdk: Pdk, run: int) -> tuple[Block, Cell]:
+    """MA and MB, a moderate pair, NMOS fingers 1 um wide and 0.5 um long,
+    their gates on g, a net without a pin, which R1's b, a strip whose
+    heads are 10 um long, is the node of: each gate's pad contacted, its m1
+    up to R1's lower head's contact, MA's 1 um wide and MB's `run`."""
+    core = pdk.device_class("core")
+    netlist = Netlist()
+    for name, d in (("MA", "a"), ("MB", "b")):
+        netlist.add(name, core.nmos(w=1000, l=500), d=d, g="g", s="s", b="vss")
+    resistor = pdk.resistor_class("poly_high").resistor(l=LENGTH, w=WIDTH)
+    netlist.add("R1", resistor, a="out", b="g", body="vss")
+    netlist.add_intents(*moderate_match(("MA", "MB")))
+    ports = [inout(n) for n in ("a", "b", "s", "out")]
+    block = netlist.build("fed", [*ports, ground("vss")])
+    cell = Cell(block.name)
+    top = 30_000
+    strip(cell, 1500, "out", "g", y=top, head=10_000)
+    contact = 1700
+    for x, d, width in ((0, "a", 1000), (3000, "b", run)):
+        cell.add("diff", Rect(x, 0, x + 600, 1000), "s")
+        cell.add("diff", Rect(x + 600, 0, x + 1100, 1000))
+        cell.add("diff", Rect(x + 1100, 0, x + 1700, 1000), d)
+        cell.add("poly", Rect(x + 600, -300, x + 1100, 2000), "g")
+        centre = x + 850
+        cell.add("contact", Rect(centre - 110, 1540, centre - 110 + 220, 1760), "g")
+        cell.add("m1", Rect(centre - 250, 1400, centre + 250, 1900), "g")
+        low, high = sorted((centre, contact))
+        y = top - 10_000 + 500
+        cell.add("m1", Rect(centre - width // 2, 1900, centre + width // 2, y), "g")
+        cell.add("m1", Rect(low - width // 2, y - width, high + width // 2, y), "g")
+    cell.add("m1", Rect(1500, top + LENGTH + 200, 3500, top + LENGTH + 800), "out")
+    cell.pin("out", "m1", Rect(1500, top + LENGTH + 200, 3500, top + LENGTH + 800))
+    return block, cell
+
+
+def _routed_in_poly(pdk: Pdk, width: int) -> tuple[Block, Cell]:
+    """R1 and R2, a moderate group from p to n1 and n2, single strips, no
+    contact in their upper heads, on p: each head's poly runs on up 10 um,
+    R1's `width` nm wide and R2's 2 um, to a contact under an m1 bar to
+    p's pin, midway between them."""
+    block = _resistors(pdk, multiplier=1)
+    cell = Cell(block.name)
+    top = LENGTH + 1000
+    end = top + 10_000
+    for x, run, net in ((0, width, "n1"), (3000, WIDTH, "n2")):
+        strip(cell, x, "p", net, cuts=(1, 0))
+        centre = x + WIDTH // 2
+        cell.add("poly", Rect(centre - run // 2, top, centre + run // 2, end), "p")
+        cell.add("contact", Rect(centre - 100, end - 600, centre + 100, end - 400), "p")
+        cell.add("m1", Rect(centre - 200, end - 800, centre + 200, end + 1000), "p")
+    bar = Rect(0, end + 1000, 3000 + WIDTH, end + 1600)
+    cell.add("m1", bar, "p")
+    cell.pin("p", "m1", Rect(2300, bar.y0, 2700, bar.y1))
+    return block, cell
+
+
+class HeadsTest(unittest.TestCase):
+    """A resistor's head is no wiring where its model holds it, whichever
+    group the same wiring compares; the poly beyond it is."""
+
+    def setUp(self) -> None:
+        self.pdk = pdk_lib.load("gf180mcuD")
+
+    def test_a_resistor_on_a_transistor_groups_net(self) -> None:
+        """A resistor whose b is the node of a pair's gates, on a net without
+        a pin, has its head held by its model: the gates' wiring ends at it,
+        whole, not at its edge with the body, so its 10 um of poly, common to
+        both, doesn't make MB's narrower run look alike. Their runs alike,
+        they pass."""
+        block, cell = _fed_gates(self.pdk, 230)
+        unlike = _rules(block, cell, self.pdk)[SAME_WIRING]
+        self.assertFalse(unlike.passed, unlike.detail)
+        self.assertGreater(unlike.value, 15)
+        self.assertIn("on g to its other terminals", unlike.detail)
+        block, cell = _fed_gates(self.pdk, 1000)
+        alike = _rules(block, cell, self.pdk)[SAME_WIRING]
+        self.assertTrue(alike.passed, alike.detail)
+        self.assertLess(alike.value, 1)
+
+    def test_poly_beyond_a_resistors_head(self) -> None:
+        """A resistor group whose shared net runs on in poly past its heads:
+        the heads are held by their models, but the run is wiring, R1's a
+        quarter of R2's width, which falls short; alike, they pass."""
+        block, cell = _routed_in_poly(self.pdk, 500)
+        unlike = _rules(block, cell, self.pdk)[SAME_WIRING]
+        self.assertFalse(unlike.passed, unlike.detail)
+        self.assertGreater(unlike.value, 50)
+        block, cell = _routed_in_poly(self.pdk, WIDTH)
+        alike = _rules(block, cell, self.pdk)[SAME_WIRING]
+        self.assertTrue(alike.passed, alike.detail)
+        self.assertLess(alike.value, 1e-6)
 
 
 class PlacedTest(unittest.TestCase):

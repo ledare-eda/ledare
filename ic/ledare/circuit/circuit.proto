@@ -427,7 +427,12 @@ message MatchGroup {
     EQUAL_SECOND_MOMENTS = 10;
     COMPACT_PLACEMENT = 11;
     EQUAL_WELL_EDGES = 12;
-    NO_UNRELATED_METAL = 13;
+    // At most 1 % of any member's gate area, or its units', over or under
+    // other nets' conductors: GF180MCU's MP.10, "There shall not be any
+    // unrelated (not as a direct part of the device or its direct
+    // connection) conductors (metal, poly or salicided diffusion), over or
+    // under the matched pair devices", which the precise preset asks for.
+    NO_UNRELATED_CONDUCTORS = 13;
     // No MIM capacitor's top plate over the members' gates: GF180MCU's G.MIM
     // and G.MIMTM, "There cannot be any sensitive matching analog circuitry
     // underneath MIM", which the moderate and precise presets ask for
@@ -448,6 +453,13 @@ message MatchGroup {
     // asks for, as a condition of any matched pair (decided by the user,
     // 2026-11-05).
     SAME_WELL = 16;
+    // Each member's wiring to each net that the members share, its drawn
+    // metal's, cuts' and poly's resistance to the net's node, its units in
+    // parallel, per unit, within a tolerance of Ledare's own of the
+    // largest's: GF180MCU's MP.6, "Metal connection width and lengths to
+    // each identical node of the matched pair shall be similar", which the
+    // moderate and precise presets ask for.
+    EQUAL_WIRING = 17;
   }
   enum Electrical {
     ELECTRICAL_UNSPECIFIED = 0;

@@ -876,11 +876,11 @@ room, without moving a wire, a pin or a child. It keeps the cell's box,
 abutment margins, other nets' pins and cuts, the spaces of wide metal
 and of capacitors' bottom plates, the block's spacing statements and the
 gates kept off other nets' metal (`same_metal`, and a matched group that
-asks for no unrelated metal), and widens a mirrored pair, and a matched
-group's private lines, alike or not at all. Beside a DFM.2 neighbour at
-the least space it takes the largest grid step that fits, and it may
-widen a stretch of at least 1 µm when already wide metal supports its
-ends. It then pads each cut that Ledare generated in the cell, at the
+asks for no unrelated conductors), and widens a mirrored pair, and a
+matched group's private lines, alike or not at all. Beside a DFM.2
+neighbour at the least space it takes the largest grid step that fits, and
+it may widen a stretch of at least 1 µm when already wide metal supports
+its ends. It then pads each cut that Ledare generated in the cell, at the
 end of a line at most twice the cut's width, by the cut's end enclosure
 on each side, where room allows, on the conductors that the descriptor
 names for the cut (`end_pad_layers`: poly at a contact, both metals at a
@@ -1193,6 +1193,25 @@ the estimate or gives its own figure. A block that states no net shows
 the line OK, "No net stated speed-critical", as one without a matched
 group shows the matching test's.
 
+The routing over resistors reads the cell flat: each strip of a resistor
+of a class that the PDK names, matched or not, its body between its
+heads, and every other net's conductor over or under it, metal, a MIM's
+top plate, poly, diffusion or a tap, as SKY130's rcx.rst asks that
+"Routing and placement of devices over or under Precision resistors
+(xhrpoly_X_X) should be avoided", of every res_high_po, its `poly_high`,
+a guideline. It accepts none of a body's area, with no figure; gf180mcuD
+answers it unchecked, as GF180MCU asks it of matched resistors alone,
+which the matching test's no unrelated conductors holds. An item is a
+resistor:
+
+```text
+  routing_over_resistors: R: breaks the rule; 3 % of a strip's body under m3 of x
+    (SkyWater's rules on parasitic extraction, rcx.rst, a guideline)
+```
+
+Route another net beside a precision resistor rather than over it, or
+decline the item in `guideline_declines` with why.
+
 `ic/ledare/layout/fingers.py` recognises every transistor finger of a
 finished cell from its shapes, the blocks placed in it included: a `diff`
 shape without a net is a channel, the `poly` across it its gate, and the
@@ -1234,8 +1253,8 @@ takes to draw, without PDK files or extraction:
 | Level | Rules (`RULES` in `ic/ledare/layout/matching_rules.py`) |
 |---|---|
 | minimal | unit devices (one channel width and length), gate direction, distance (members joined by fingers within 20 um of each other), same well (every finger's channel in one connected n-well, the n-well shapes that overlap or touch, or every one in none, none across a well's edge, GF180MCU's MP.13) |
-| moderate | also: current direction (the same fraction of each member's sources on the left), interdigitation (centroids within 0.4 of the group's extent of each other), dummies (a gate beside every finger on both sides, in its diffusion: another member's, a schematic dummy's or one that the cell reports), same diffusion lengths (within 2 %), same metal (within 1 % of the gate area, layer by layer), no MIM above (none of any member's gate area under a MIM capacitor's top plate, GF180MCU's G.MIM), non-minimum size (every finger's L and W at least the PDK's multiple of its class's least, GF180MCU's MP.9, twice, where the PDK's sign-off file states it, and on sky130A by Ledare's rough estimate, MP.9's twice) |
-| precise | also: common centroid (within 10 nm), dispersion (equal second moments, within 5 %), compactness (nothing else in the group's array, no gap over 5 um in a row or between rows), same well edges (within 0.01 plus 2 % of the largest), no unrelated metal (at most 1 % of each member's gate area under other nets' metal) |
+| moderate | also: current direction (the same fraction of each member's sources on the left), interdigitation (centroids within 0.4 of the group's extent of each other), dummies (a gate beside every finger on both sides, in its diffusion: another member's, a schematic dummy's or one that the cell reports), same diffusion lengths (within 2 %), same metal (within 1 % of the gate area, layer by layer), no MIM above (none of any member's gate area under a MIM capacitor's top plate, GF180MCU's G.MIM), non-minimum size (every finger's L and W at least the PDK's multiple of its class's least, GF180MCU's MP.9, twice, where the PDK's sign-off file states it, and on sky130A by Ledare's rough estimate, MP.9's twice), same wiring (each member's wiring to each net that the members share, its resistance per unit to the net's pins, or to its other devices on a net without one, within 10 % of the largest member's, GF180MCU's MP.6) |
+| precise | also: common centroid (within 10 nm), dispersion (equal second moments, within 5 %), compactness (nothing else in the group's array, no gap over 5 um in a row or between rows), same well edges (within 0.01 plus 2 % of the largest), no unrelated conductors (at most 1 % of each member's gate area over or under other nets' metal, poly or diffusion, GF180MCU's MP.10) |
 
 Members are compared per unit, finger for finger, so a ratioed mirror is
 compared as a pair of one size is. The groups of the blocks placed in the
@@ -1289,7 +1308,7 @@ group's line, as `mismatched_parent_gf180mcuD_matching`'s, which places
 that pair under a wire of `b` across its gates, shows:
 
 ```text
-  X1:M1/M2 (precise): meets minimal; no unrelated metal: 25 % of M1's gate area
+  X1:M1/M2 (precise): meets minimal; no unrelated conductors: 25 % of M1's gate area
     under m4 of b (limit 1 %), known: a test of what a parent adds: the wire of
     b across M1's gate; as in X1's cell by itself, which its block's own test
     checks: current direction, interdigitation, dummies and common centroid

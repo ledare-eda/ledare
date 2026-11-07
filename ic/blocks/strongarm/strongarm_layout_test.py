@@ -107,7 +107,7 @@ class StrongArmLayoutTest(unittest.TestCase):
         # The clock's columns C and D rise within the pair's brackets, so the
         # picture refuses clear("pair") on both PDKs, though on gf180mcuD
         # they stand between the pair's gates and the drawn cell meets "no
-        # unrelated metal" (BUILD.bazel). What expand says is
+        # unrelated conductors" (BUILD.bazel). What expand says is
         # ic/framework_tests's.
         for pdk_name in strongarm_parameters.PROCESSES:
             with self.subTest(pdk=pdk_name):

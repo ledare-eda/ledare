@@ -79,6 +79,7 @@ class GuidelineBasisTest(unittest.TestCase):
                         "butted_taps",
                         "diode_bias",
                         "guard_rings",
+                        "routing_over_resistors",
                     )
                     if getattr(answers, name).guideline
                 }

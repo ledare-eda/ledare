@@ -120,10 +120,11 @@ _MATCHING = {
         _GROUP + ": dispersion": {"why": "C0 is one unit, at the grid's centre, and CD one at a corner: no one unit spreads as the larger bits' units do"},
         _GROUP + ": dummies": {"why": "the grid has no dummy units around it, which would be capacitors of the schematic (layout_coverage.md, \"Dummy units around an array\"), so its outer units have none beside them outside it"},
         _GROUP + ": compactness": {"why": "each row's channel, which holds a track for each bottom plate's net in the row and a shield at either edge, stands %s between the rows, past Ledare's 5 um tolerance" % gap},
+        _GROUP + ": same wiring": {"why": "the top plates of each row are joined by one wire over them that runs left to the top plate's column, so a unit's wiring to the pin grows with its place along its row and its row's up the column: %s; for them to match, the top plates would be fed from both sides of the array or from its centre, which the layout doesn't draw" % wiring},
     }
-    for pdk, gap in (
-        ("gf180mcuD", "8.54 um"),
-        ("sky130A", "6.21 um"),
+    for pdk, gap, wiring in (
+        ("gf180mcuD", "8.54 um", "C0's, at the grid's centre, 6.16 ohms a plate, and CD's, at a corner, 12.1"),
+        ("sky130A", "6.21 um", "C0's, at the grid's centre, 3.14 ohms a plate, and CD's, at a corner, 5.85"),
     )
 }
 

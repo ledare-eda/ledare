@@ -41,7 +41,7 @@ _PARASITIC = {"same coupling": "symmetry", "same drops": "drops"}
 def item(group: str, rule: str) -> str:
     """How `known_violations` names a group's rule for the check, as its
     failures name it, so that an author copies it: "M1/M2: dummies",
-    "X1:M1/M2: no unrelated metal"."""
+    "X1:M1/M2: no unrelated conductors"."""
     return f"{group}: {rule}"
 
 

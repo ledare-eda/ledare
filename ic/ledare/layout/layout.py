@@ -3660,15 +3660,15 @@ class Layout:
 
     def _unrelated_metal_gates(self) -> list[relaxed_rules.KeepOff]:
         """The gates of the cell's own transistors in a matched group that
-        asks for no unrelated metal (`NO_UNRELATED_METAL`), each with its
-        terminals' nets, which G13 adds no other net's metal over, so that
-        it never spends the group's budget for it."""
+        asks for no unrelated conductors (`NO_UNRELATED_CONDUCTORS`), each
+        with its terminals' nets, which G13 adds no other net's metal over,
+        so that it never spends the group's budget for it."""
         mosfets = self._mosfets()
         members = {
             member: mosfets[member]
             for intent in self.schematic.module.netlist.intents
             if intent.WhichOneof("kind") == "match"
-            and circuit_pb2.MatchGroup.NO_UNRELATED_METAL in intent.match.geometry
+            and circuit_pb2.MatchGroup.NO_UNRELATED_CONDUCTORS in intent.match.geometry
             for member in intent.match.members
             if member in mosfets
         }

@@ -332,6 +332,20 @@ guard_rings {
             "(known_issues, \"Latchup and soft design rules\")"
   }
 }
+# docs/rules/rcx.rst: "Routing and placement of devices over or under
+# Precision resistors (xhrpoly_X_X) should be avoided", as their coupling
+# "is not included in layout RCX". The device details call res_high_po a
+# "P+ poly precision resistor", whose widths the periphery rules' rpm.1b to
+# rpm.1f give, and Ledare's `poly_high` is res_high_po_0p35, so Ledare holds
+# every resistor of the class, matched or not
+# (ic/ledare/layout/signoff/resistor_routing.py). The DRC package's
+# guideline deck reads the page's xhrpoly, under urpm, which Ledare doesn't
+# draw (PRECISION_ROUTING).
+routing_over_resistors {
+  limits { classes: "poly_high" }
+  guideline: true
+  source: "SkyWater's rules on parasitic extraction, rcx.rst"
+}
 aging {
   unchecked {
     reason: "SkyWater gives no figure for hot carriers, BTI or TDDB, and its "

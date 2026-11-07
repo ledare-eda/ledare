@@ -52,6 +52,7 @@ from ic.ledare.layout import matching_report_pb2
 from ic.ledare.layout.matching_measures import (
     METALS,
     NO_MIM,
+    NO_UNRELATED,
     NON_MINIMUM,
     SAME_WELL,
     WORDS,
@@ -62,6 +63,7 @@ from ic.ledare.layout.matching_measures import (
     Sizes,
     common_centroid,
     compactness,
+    conductors_at,
     dispersion,
     distance,
     gate_direction,
@@ -73,9 +75,10 @@ from ic.ledare.layout.matching_measures import (
     same_metal,
     same_well,
     um,
-    unrelated_metal,
+    unrelated_conductors,
 )
 from ic.ledare.layout.matching_rules import in_words, natural, three_digits
+from ic.ledare.layout.matching_wiring import SAME_WIRING, same_wiring
 from ic.ledare.layout.passive_shapes import SIDES
 from ic.ledare.layout.passive_units import Kind, Side, Unit
 
@@ -389,9 +392,10 @@ def measure(
     """`rules` of the group of resistors or capacitors, of `kind`, `names`
     of `module`, of the cell placed at `path` in `measured`, as
     matching_measures.py's `measure` measures a group of transistors': by
-    its units, the metal over them measured on the layers above them alone,
-    every metal over a strip and those above its top plate over a plate;
-    `related` the members of the groups that share a member with it."""
+    its units, the same metal and no MIM above measured on the layers above
+    them alone, every metal over a strip and those above its top plate over
+    a plate, and no unrelated conductors on every conductor over or under
+    them; `related` the members of the groups that share a member with it."""
     words = WORDS[kind]
     devices: dict[str, circuit_pb2.PdkResistor | circuit_pb2.PdkCapacitor] = {
         d.name: d.pdk_resistor if kind == "resistor" else d.pdk_capacitor
@@ -422,7 +426,7 @@ def measure(
             for layer, shapes in metal_over(members, measured).items()
             if layer in layers
         }
-        if {"same metal", NO_MIM, "no unrelated metal"} & set(rules)
+        if {"same metal", NO_MIM} & set(rules)
         else {}
     )
     out: dict[str, matching_report_pb2.MatchingRule] = {}
@@ -467,7 +471,21 @@ def measure(
         elif rule == "compactness":
             allowed = frozenset(names) | related
             out[rule], parts[rule] = compactness(path, members, allowed, measured)
-        elif rule == "no unrelated metal":
-            out[rule], parts[rule] = unrelated_metal(members, metal, words)
+        elif rule == NO_UNRELATED:
+            out[rule], parts[rule] = unrelated_conductors(
+                members, conductors_at(members, measured), words
+            )
+        elif rule == SAME_WIRING:
+            assert measured.wiring is not None
+            out[rule], parts[rule] = same_wiring(
+                measured.wiring,
+                path,
+                {
+                    name: {t: getattr(devices[name], t) for t in ("a", "b")}
+                    for name in names
+                },
+                lambda net: measured.net(path, net),
+                words.unit,
+            )
         parts.setdefault(rule, {"value": out[rule].value})
     return out, parts

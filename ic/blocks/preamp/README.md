@@ -370,12 +370,12 @@ With a dummy at each end of every row the quad and the loads would meet
 the dummies rule, but the quad's rows end on `tail` and the tail
 mirror's on `ibias`, so their dummies' gates, on `vss`, would need
 routing to `vss` that the picture doesn't draw. The quad meets "no
-unrelated metal": the outputs' columns that end at their crossing stand
-beside its rows, and only the edges of the outputs' pins cover the other
-member's gates, 0.47 % of each member's gate area, within the rule's 1 %.
-The loads are a plain mirrored pair, `M3 | M4`: with two fingers each,
-interdigitated in their mirrored row they would have one a place, whose
-mirrored halves face opposite ways, and fall short of the current
+unrelated conductors": the outputs' columns that end at their crossing
+stand beside its rows, and only the edges of the outputs' pins cover the
+other member's gates, 0.47 % of each member's gate area, within the rule's
+1 %. The loads are a plain mirrored pair, `M3 | M4`: with two fingers
+each, interdigitated in their mirrored row they would have one a place,
+whose mirrored halves face opposite ways, and fall short of the current
 direction instead.
 
 After layout, the symmetry test (`:preamp_gf180mcuD_symmetry`) compares

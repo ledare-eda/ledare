@@ -400,7 +400,7 @@ ledare_block(
     children = {"mismatched": ":mismatched"},
     generator = "mismatched_parent:mismatched_parent",
     guideline_declines = _SINGLE_CUT_DECLINES["mismatched_parent"],
-    known_violations = {"gf180mcuD": {"matching": {"X1:M2/M1: no unrelated metal": {
+    known_violations = {"gf180mcuD": {"matching": {"X1:M2/M1: no unrelated conductors": {
         "why": "a test of what a parent adds: the wire of b across M1's gate",
     }}}},
     layout = "mismatched_parent:mismatched_parent_layout",
@@ -426,7 +426,7 @@ block_info_test(
     block = "//ic/ledare/known_failure_test:mismatched_parent",
     children = {"mismatched": "//ic/ledare/known_failure_test:mismatched"},
     generator = "ic.ledare.known_failure_test.mismatched_parent:mismatched_parent",
-    known_violations = json.encode({"gf180mcuD": {"matching": {"X1:M2/M1: no unrelated metal": {
+    known_violations = json.encode({"gf180mcuD": {"matching": {"X1:M2/M1: no unrelated conductors": {
         "why": "a test of what a parent adds: the wire of b across M1's gate",
     }}}}),
     layout = "ic.ledare.known_failure_test.mismatched_parent:mismatched_parent_layout",
@@ -1593,7 +1593,7 @@ check_arguments_test(
     arguments = [
         "matching",
         "--report=_main/ic/ledare/known_failure_test/mismatched_parent_gf180mcuD_matching_report.binpb",
-        "--known=matching|X1:M2/M1: no unrelated metal||a test of what a parent adds: the wire of b across M1's gate",
+        "--known=matching|X1:M2/M1: no unrelated conductors||a test of what a parent adds: the wire of b across M1's gate",
     ],
     files = ["--report"],
     target_under_test = ":mismatched_parent_gf180mcuD_matching_arguments",
@@ -1963,7 +1963,7 @@ ledare_variant(
     name = "mismatched_parent_kept",
     block = ":mismatched_parent",
     guideline_declines = _SINGLE_CUT_DECLINES["mismatched_parent_kept"],
-    known_violations = {"gf180mcuD": {"matching": {"X1:M2/M1: no unrelated metal": {
+    known_violations = {"gf180mcuD": {"matching": {"X1:M2/M1: no unrelated conductors": {
         "why": "a test of a variant of a parent: the parent's wire of b across M1's gate",
     }}}},
     parameters = {"gf180mcuD": {}},
@@ -1983,7 +1983,7 @@ check_arguments_test(
     arguments = [
         "matching",
         "--report=_main/ic/ledare/known_failure_test/mismatched_parent_kept_gf180mcuD_matching_report.binpb",
-        "--known=matching|X1:M2/M1: no unrelated metal||a test of a variant of a parent: the parent's wire of b across M1's gate",
+        "--known=matching|X1:M2/M1: no unrelated conductors||a test of a variant of a parent: the parent's wire of b across M1's gate",
     ],
     files = ["--report"],
     target_under_test = ":mismatched_parent_kept_gf180mcuD_matching_arguments",
@@ -2192,7 +2192,7 @@ rendered_table_test(
 rendered_table_test(
     name = "mismatched_parent_signoff_table_test",
     lines = [
-        "| Matching: Not OK | Every other rule met. Accepts `X1:M2/M1: no unrelated metal`: a test of what a parent adds: the wire of b across M1's gate. `X1:M1/M2` (current direction, interdigitation, dummies and common centroid) falls short as in X1's cell by itself, which its block's own test checks | The geometric intents of `X1:M1/M2` (precise) |",
+        "| Matching: Not OK | Every other rule met. Accepts `X1:M2/M1: no unrelated conductors`: a test of what a parent adds: the wire of b across M1's gate. `X1:M1/M2` (current direction, interdigitation, dummies and common centroid) falls short as in X1's cell by itself, which its block's own test checks | The geometric intents of `X1:M1/M2` (precise) |",
     ],
     path = "ic/ledare/known_failure_test/mismatched_parent_signoff.md",
     table = ":mismatched_parent_signoff_table_launcher",

@@ -204,7 +204,7 @@ SYMMETRY = (
 )
 
 # No other net's metal over the quad's rows and the tap between them than
-# theirs (the input pair's precise matching asks for no unrelated metal
+# theirs (the input pair's precise matching asks for no unrelated conductors
 # over its gates). `techniques` adds vdd's width, which the parameters
 # state.
 TECHNIQUES: tuple[Stated, ...] = (clear("quad1", "mid", "quad2"),)

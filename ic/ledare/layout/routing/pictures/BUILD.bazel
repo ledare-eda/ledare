@@ -1022,8 +1022,10 @@ py_test(
         "//ic/ledare/layout/signoff:tap_distance_testing",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:gf180mcuD_signoff",
         "//ic/ledare/pdk:pdk_py_pb2",
         "//ic/ledare/pdk:sky130A_descriptor",
+        "//ic/ledare/pdk:sky130A_signoff",
         "//ic/ledare/schematic",
     ],
 )

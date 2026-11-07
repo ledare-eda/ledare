@@ -15,6 +15,31 @@ py_proto_library(
     deps = [":simulation_proto"],
 )
 
+# A cell read flat, each net's resistor network of its drawn metal and cuts,
+# and where each device's terminals enter its nets (shapes.py, mesh.py,
+# network.py and entering.py), apart from what the check simulates, so that
+# the matching test's same wiring, which reads them
+# (ic/ledare/layout/matching_wiring.py), holds no simulator.
+py_library(
+    name = "network",
+    srcs = [
+        "__init__.py",
+        "entering.py",
+        "mesh.py",
+        "network.py",
+        "shapes.py",
+    ],
+    deps = [
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/layout:fingers",
+        "//ic/ledare/layout:names",
+        "//ic/ledare/layout:passive_shapes",
+        "@pypi//numpy",
+        "@pypi//scipy",
+    ],
+)
+
 # What the check simulates, its pool's benches, and what it reads of them
 # (simulation.py, with the modules that it imports), apart from the rest of
 # the check, so that the voltage check, which reads the same pool
@@ -23,14 +48,10 @@ py_proto_library(
 # report is in a file that only its readers load").
 py_library(
     name = "simulation",
-    srcs = [
-        "__init__.py",
-        "entering.py",
-        "shapes.py",
-        "simulation.py",
-    ],
+    srcs = ["simulation.py"],
     deps = [
         ":at",
+        ":network",
         ":simulation_py_pb2",
         "//ic/ledare:requirements",
         "//ic/ledare/circuit",
@@ -70,13 +91,12 @@ py_library(
         "check.py",
         "figures.py",
         "measure.py",
-        "mesh.py",
-        "network.py",
         "solving.py",
         "worst.py",
     ],
     deps = [
         ":at",
+        ":network",
         ":simulation",
         "//ic/ledare:child",
         "//ic/ledare:requirements",
@@ -262,6 +282,7 @@ py_test(
         "//ic/ledare:parameters_py_pb2",
         "//ic/ledare:units",
         "//ic/ledare/layout:cells",
+        "//ic/ledare/layout:fingers",
         "//ic/ledare/pdk",
         "//ic/ledare/schematic",
         "@pypi//numpy",
