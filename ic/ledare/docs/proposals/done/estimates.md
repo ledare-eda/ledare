@@ -389,7 +389,7 @@ record what the user decided of them.
 | Stress from the diffusion's length (LOD) | `ku0`, `kvth0` and `kvsat` 0 in every card | In the models (`kvth0`, `ku0` against `saref`, `sbref`), but no netlist gives a transistor its SA and SB | Model data | Short diffusions and unequal ones in an unmatched ratio, at no cost in simulation; the matching test holds equal diffusion lengths only in a group from moderate up | On sky130A the PDK's own model, which Ledare's netlists would have to feed: Ledare's gap, not an estimate's. On gf180mcuD, SKY130's coefficients (another PDK's figures, of another node's isolation), which moved the current mirror's ratio by −5.8 % at tt on SKY130 (matching.md's probe); they too need the SA and SB that no netlist gives (decision 10) |
 | Well proximity (WPE) | Its parameters 0 (`wpemod` 0) | None in the models | Model data | Matched or ratioed devices near a well's edge; the matching test holds equal well edges only in a precise group | None found: IHP's models leave it out too, and the paper that would give a figure (Hook and others, IEEE TED, 2003) couldn't be confirmed |
 | Substrate injection | No data | No data | Model data, and a check's figure | Place a switching block, or a junction that its transients forward-bias, beside a sensitive one: the spec sees the wiring's coupling (`Spec.coupling`), no path through the substrate | No figure of injection found. IHP's process spec gives its substrate's resistivity, an input to a substrate model, and GF's I/O latch-up rules give guard rings for a forward-biased diffusion, a rule's form. What a block injects into depends on what stands beside it, the chip's |
-| Wire mismatch | Monte Carlo varies devices only; extraction's resistances are nominal, its corners global | The same | Model data | Let a matched path's wiring carry current, as a degeneration of wire or a divider's chain through vias, with equal nominal drops: their spread costs nothing. Vias in the divider's chain once moved its ratio by 0.14 % on gf180mcuD, nominally (framework_feedback.md) | No local figure for metal found. Each PDK's own spread between its typical and high resistances (the descriptors' `resistances`, from Magic's tech file's variants), a global figure read as a bound on a local one (the same PDK's figure, rough); IHP's global spread likewise (another PDK's). It needs a reader, a variation of the extracted wires (decision 10) |
+| Wire mismatch | Monte Carlo varies devices only; extraction's resistances are nominal, its corners global | The same | Model data | Let a matched path's wiring carry current, as a degeneration of wire or a divider's chain through vias, with equal nominal drops: their spread costs nothing. Vias in the divider's chain once moved its ratio by 0.14 % on gf180mcuD, nominally (framework_feedback.md) | No local figure for metal found. Each PDK's own spread between its typical and high resistances (the descriptors' `resistances`, from Magic's tech file's variants), and IHP's (another PDK's), are global: they say nothing of how a wire differs from its neighbour, so neither is a basis for a local figure, and the gap stays unchecked (decision 10) |
 | Latch-up beyond the tap distance | Checked: LU.7's 3 % and LU.9 and LU.10's well bias, guidelines | Under NDA ("Latchup and soft design rules", known_issues); well bias and tap contacts unchecked | Check figure | Tie a well to a source, for its body effect, or leave a tap few contacts, with no check on sky130A, where gf180mcuD lists or fails it | GF180MCU's LU.9 and LU.10, n-wells on the highest potential and the substrate on the lowest, a guideline without a figure; its LU.7, 3 %, "a guideline only" (another PDK's rules) |
 | Stress migration | No rules | No rules | Check figure | Little: a single via under wide metal, which the redundant cuts' guideline already holds on both PDKs | None found in IHP's rules or GF's |
 | Density gradients | No rule | No rule | Check figure | Little: a block is smaller than a density window | None found: IHP's density rules are per 800 × 800 µm² window, with no gradient. Mostly the die's |
@@ -619,7 +619,7 @@ Every row of [The inventory](#the-inventory), by what it comes to:
 | Electromigration of `licon` | sky130A | An estimate, GF180MCU's contact figures | Another PDK's figures |
 | Self-heating and thermal coupling | Both | A basis, but no reader | A thermal model in simulation, which Ledare lacks (decision 10) |
 | LOD | gf180mcuD | A basis, but no reader | The SA and SB that no netlist gives (decision 10) |
-| Wire mismatch | Both | A basis, but no reader | A variation of the extracted wires, which Ledare lacks (decision 10) |
+| Wire mismatch | Both | Unchecked | No local figure found: each PDK's spread, and IHP's, is global (decision 10) |
 | Aging: hot carriers, BTI, TDDB lifetime | Both | Unchecked | Nothing to base a number on: no lifetime criterion, drift or aging model found. GF180MCU's guidelines on hot carriers, 14.1.4.1 a, b and e, get rough figures of Ledare's for their check, [pdk_rules.md](../pdk_rules.md)'s G21 (its decision 8) |
 | Well proximity | Both | Unchecked | Nothing confirmed to base a number on |
 | Substrate injection | Both | Unchecked | Nothing at a block's level: what it injects into is the chip's |
@@ -1519,8 +1519,9 @@ merge requests, not of priority. Each estimate's figure is decision 9's.
    they don't (`added`); and the conformance test holding the class's
    spread to `par_r` (!335).
 
-The readers that Ledare lacks, a thermal model, SA and SB, a variation of
-the extracted wires, are each a proposal of its own (decision 10).
+The readers that Ledare lacks, a thermal model and SA and SB, are each a
+proposal of its own; wire mismatch has no local figure for one to read
+(decision 10).
 
 ## Decisions
 
@@ -1758,7 +1759,7 @@ weighed.
      alone).
 10. **The estimates whose reader Ledare lacks: build the reader here, or
     in a proposal of its own?** New in the second draft.
-    - *Facts.* Three gaps have a basis but nothing in Ledare that would
+    - *Facts.* Two gaps have a basis but nothing in Ledare that would
       read an estimate of them:
       - self-heating and thermal coupling: a thermal model, each
         device's temperature from its power, which the pool simulates,
@@ -1766,10 +1767,14 @@ weighed.
       - gf180mcuD's LOD: each finger's SA and SB in the netlists, before
         and after layout, as matching.md's probe gave them in scratch;
         SKY130's own model would read them too, which moved its current
-        mirror's ratio by −5.8 % at tt in that probe;
-      - wire mismatch: each extracted wire's resistance varied in a
-        sample, in a way that doesn't depend on how extraction divides a
-        net.
+        mirror's ratio by −5.8 % at tt in that probe.
+
+      Wire mismatch, each extracted wire's resistance varied in a
+      sample, has no basis: each PDK's spread, and IHP's, is global, and
+      says nothing of how a wire or a cut differs from its neighbour. So
+      it stays unchecked, and [pdk_rules.md](../pdk_rules.md)'s index
+      answers the outcomes that would rest on it, the extracted cuts'
+      and wires' variation, "No".
     - *Options.*
       - (a) Build each here, as steps of this proposal.
       - (b) Each a proposal of its own, which adds its estimate when it
@@ -1800,6 +1805,8 @@ weighed.
     on hot carriers get a check against rough figures of Ledare's, as
     [pdk_rules.md](../pdk_rules.md)'s decision 8 decided (G21);
   - well proximity, whose one candidate paper couldn't be confirmed;
+  - wire mismatch: each PDK's spread, and IHP's, is global, and no source
+    gives a local one (decision 10);
   - stress migration and density gradients: no rule of any open PDK
     found, and density is a die's;
   - substrate injection's effect, which depends on the chip's substrate,
@@ -1822,6 +1829,5 @@ weighed.
 - **A reading of a PDK's figure**: a resistor's current in a transient,
   its peak held to the DC figure, the resistor current check's, which
   needs no estimate ([The inventory](#the-inventory)).
-- **The readers that Ledare lacks**, a thermal model, SA and SB, a
-  variation of the extracted wires, each a proposal of its own
-  (decision 10).
+- **The readers that Ledare lacks**, a thermal model and SA and SB, each
+  a proposal of its own (decision 10).

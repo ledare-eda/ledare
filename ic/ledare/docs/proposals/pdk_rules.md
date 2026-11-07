@@ -14,10 +14,10 @@ fails on one that names none. Sorting the unchecked rows raised them from
 
 | PDK | Waiting entries here | Named steps: entries |
 |---|---:|---|
-| sky130A | 4 | none |
-| gf180mcuD | 27 | G13 13, G30 3 |
+| sky130A | 2 | none |
+| gf180mcuD | 22 | G13 13, G30 3 |
 
-Three sky130A and eleven gf180mcuD outcomes still say "Not yet" without
+One sky130A and six gf180mcuD outcomes still say "Not yet" without
 naming a model-building step; estimates.md's decision 10 calls for a
 proposal of its own where Ledare lacks a reader, and none is invented
 here. [Later steps](#later-steps) names the work; decisions/ records each
@@ -314,12 +314,13 @@ Each part of a row that applies to a block does one of three things:
 - **Has**: points to what provides it today, a hazard of the catalogue,
   a check, a rule of the matching test, a construction of the rows or
   the lowering, a statement of intent, a simulation;
-- **Not possible**: says why, for one of three reasons: nothing gives a
+- **Not possible**: says why, for one of four reasons: nothing gives a
   basis for a figure or a model ("aging: no lifetime criterion, drift or
   aging model found", estimates.md), a figure would loosen what Ledare
-  holds, or no choice of a block's moves it ("Ledare draws rectangles
-  alone"). That the PDK gives no figure, or asks for a judgement, is
-  never the reason
+  holds, no choice of a block's moves it ("Ledare draws rectangles
+  alone"), or a decision that it names leaves it out (CO.6iii's other
+  nets, rcx.rst's outcome). That the PDK gives no figure, or asks for a
+  judgement, is never the reason
   ([Where a PDK gives no figure](#where-a-pdk-gives-no-figure));
 - **Not yet**: names the step that would build it, one of
   [Later steps](#later-steps), or a step or a proposal of its own that
@@ -468,9 +469,11 @@ What stays "not possible":
 - **What nothing gives a basis for**, as estimates.md decided after
   looking for one: aging's drift, "no lifetime criterion, drift or aging
   model found"; well proximity, "Nothing confirmed to base a number on";
-  and lithography and orientation, the dummies' etch with them, "No
+  lithography and orientation, the dummies' etch with them, "No
   figure found for these processes" (estimates.md, "1. What to check"
-  and "What it leaves out"). The correction above doesn't reach them:
+  and "What it leaves out"); and a cut's or a wire's local variation, of
+  which the PDKs give global figures alone (estimates.md, decision 10).
+  The correction above doesn't reach them:
   it is about a figure that a basis gives and the PDK doesn't publish,
   and estimates.md found no basis for these. A figure of Ledare's with
   no basis at all doesn't stand in for them, as
@@ -480,6 +483,8 @@ What stays "not possible":
 - **What no choice of a block's moves**: a technique of a bus's 45°
   corners, as Ledare draws rectangles alone. The package's guideline
   deck checks a bus's square turns.
+- **What a decision leaves out**: rcx.rst's outcome, the coupling beside
+  a res_high_po body, for which no block's spec shows a need.
 
 An outcome that Ledare doesn't simulate, a yield or a latch-up, is held
 by the row's check instead: a search meets the check where simulation
@@ -846,8 +851,10 @@ section 5 gap shows.
   any basis stays "not possible".
 - **estimates.md's decision 10**: a reader that Ledare lacks is a
   proposal of its own. The index answers the outcomes that wait for
-  one so (nrs and nrd by the contacts' span, SA and SB, the extracted
-  wires' variation, a resistor body's coupling), and builds none here.
+  one so (nrs and nrd by the contacts' span, SA and SB), and builds none
+  here. The extracted cuts' and wires' variation has no local figure to
+  read, as that decision says of wire mismatch, and its outcomes are
+  "No".
 - **decisions/verification.md, "The redundant cuts hold every
   connection to two cuts: ..."**, as !325 revised it after this
   inventory was first read: a connection by one cut breaks the rule,
@@ -870,8 +877,7 @@ codes. A part's cell is one of:
   its kind, or its condition is one that a check measures, so that no
   block states it;
 - **Has**: what provides it today;
-- **No**: not possible, and why; of an outcome, not possible to
-  simulate (below);
+- **No**: not possible, and why; of an outcome, not simulated (below);
 - **G*n***: not yet, built by step G*n* of [Later steps](#later-steps);
 - **Not yet**: a step or a proposal that another proposal decided,
   which it names.
@@ -882,11 +888,11 @@ groups at the levels their targets ask for, ..."). A check's figure that
 isn't the PDK's says whose it is: "a tolerance of Ledare's own",
 "Ledare's estimate", "Ledare's reading".
 
-An outcome's "No" says that no simulation can measure what following
-the rule buys, so that the row's check holds the rule instead. It
-doesn't say that Ledare can't follow the rule: DMF.6's technique and
-check are Has, and its outcome is No. Each "No" names one of these, or,
-as PL.3b's, what else nothing gives a model of:
+An outcome's "No" says that no simulation of Ledare's measures what
+following the rule buys, so that the row's check holds the rule
+instead. It doesn't say that Ledare can't follow the rule: DMF.6's
+technique and check are Has, and its outcome is No. Each "No" names one
+of these, or, as PL.3b's, what else nothing gives a model of:
 
 - **Yield**: no simulation of Ledare's measures a manufacturing yield.
   Neither PDK's documents read here give a defect density to model one
@@ -908,6 +914,12 @@ as PL.3b's, what else nothing gives a model of:
   models. The fill's coupling is G30's.
 - **Cause unstated**: the source states the rule without its cause, so
   that there is nothing to model.
+- **Local variation**: how a cut's or a wire's resistance differs from
+  its neighbour's, and how a cut's enclosure changes it: the PDKs give a
+  cut's typical and maximum resistance, corners and global spreads, and
+  nothing local to vary.
+- **By decision**: a basis for a model exists, but a decision, which the
+  row names, leaves it out, as no block's spec shows a need.
 
 The sources, as read:
 - **GF180MCU**: google/gf180mcu-pdk at de3240d7, whose design manual
@@ -931,9 +943,9 @@ The sources, as read:
 |---|---|---|---|---|---|
 | PL.3b | "Poly2 Space on COMP for low active sheet resistivity (guideline)": 0.26 µm for 3.3 V, 0.4 µm for 5 V and 6 V (7.7) | All | Has: the rows' shared regions, 0.52 µm with a contact between each two gates (`source_drain`, mos.py) | Has: the package guideline deck checks straight and compound COMP | No: nothing gives how a region's sheet resistance rises as the space between its gates shrinks; G1's check holds the space |
 | PL.10 | "Maximum Poly2 current density": 1 mA/µm (7.7) | All | Has: poly is the rows' heads, which carry a gate's current, and, where a head is contacted at two places, a share of its net's DC current beside the metal, 0.13 µA at most in the blocks (G2); the poly resistor's current is HRES.11's (`resistor_currents`), and its heads' is this rule's | Has: `poly_currents` (G2), each run of poly's current per µm of its width at the DC states, poly meshed in each net's network; a transient's: No, the manual doesn't say whether its figure is an average, an RMS or a peak | Has: the pool's DC currents |
-| CO.6iii | Metal1 over a contact by 0.12 µm on every side "for minimum contact resistance variation" (guideline, 7.12) | Has: groups, each device's contacts (decision 15), and each device that carries a net that a block states resistance-critical (`ResistanceCritical`; G9). Other nets: No, by decision: a block states the nets whose cuts' variation matters (decisions/schematics.md, "A block states its resistance-critical nets, ...") | Has: the rows and the resistors draw 0.12 µm over those devices' contacts (`Tech.matched_enclosure`). Others: as the intent | Has: `matched_cuts`, those devices'; every contact, by the package guideline deck, which checks this entry in full | Not yet: a variation of the extracted cuts' resistance, estimates.md's wire mismatch, whose reader is a proposal of its own (its decision 10) |
-| Vn.3iii | Metal*n* over a via by 0.12 µm on every side "for minimum Vian resistance variation" (guideline, 7.14) | Has: groups and resistance-critical nets' devices, every via1 on the Metal1 that joins their contacts (!317; G9). Other via1s: No, as CO.6iii's other nets. Via2 to Via4 on a matched device's nets: No, by decision: measured, their figure no longer drew 7 of 30 gf180mcuD layouts and grew the double tail by 15.6 %, for cuts that carry a device's current through many in parallel (decisions/verification.md, "A matched device's vias above its first via1s keep ...") | Has: the lowering draws those via1s' pads at 0.12 µm (decisions/authored_routing.md, "A matched device's first vias, ..."). Others: as the intent | Has: `matched_cuts`, on those via1s; every via, by the package guideline deck, which checks this entry in full | Not yet: as CO.6iii |
-| Vn.4iii | Metal*n+1* over a via by 0.12 µm on every side, as Vn.3iii (7.14) | As Vn.3iii | As Vn.3iii | As Vn.3iii. The package guideline deck checks this entry in full | Not yet: as CO.6iii |
+| CO.6iii | Metal1 over a contact by 0.12 µm on every side "for minimum contact resistance variation" (guideline, 7.12) | Has: groups, each device's contacts (decision 15), and each device that carries a net that a block states resistance-critical (`ResistanceCritical`; G9). Other nets: No, by decision: a block states the nets whose cuts' variation matters (decisions/schematics.md, "A block states its resistance-critical nets, ...") | Has: the rows and the resistors draw 0.12 µm over those devices' contacts (`Tech.matched_enclosure`). Others: as the intent | Has: `matched_cuts`, those devices'; every contact, by the package guideline deck, which checks this entry in full | No: local variation, as the legend's: no source gives a cut's local variation, or how its enclosure changes it, GF180MCU a contact's and a via's typical and maximum resistance alone and SKY130 corners and global process spreads (`ic_res` among them). A variation of the extracted cuts could show only that more cuts average better, which the redundant cuts hold (G8), not what the enclosure buys |
+| Vn.3iii | Metal*n* over a via by 0.12 µm on every side "for minimum Vian resistance variation" (guideline, 7.14) | Has: groups and resistance-critical nets' devices, every via1 on the Metal1 that joins their contacts (!317; G9). Other via1s: No, as CO.6iii's other nets. Via2 to Via4 on a matched device's nets: No, by decision: measured, their figure no longer drew 7 of 30 gf180mcuD layouts and grew the double tail by 15.6 %, for cuts that carry a device's current through many in parallel (decisions/verification.md, "A matched device's vias above its first via1s keep ...") | Has: the lowering draws those via1s' pads at 0.12 µm (decisions/authored_routing.md, "A matched device's first vias, ..."). Others: as the intent | Has: `matched_cuts`, on those via1s; every via, by the package guideline deck, which checks this entry in full | No: as CO.6iii |
+| Vn.4iii | Metal*n+1* over a via by 0.12 µm on every side, as Vn.3iii (7.14) | As Vn.3iii | As Vn.3iii | As Vn.3iii. The package guideline deck checks this entry in full | No: as CO.6iii |
 | HRES.11 | "Maximum current density of Poly2 resistor (mA/um)": 1 (10.3) | All | Has: a resistor's width and number of strips are its parameters | Has: `resistor_currents`, at the DC states. A transient's: No, the manual doesn't say whether its figure is an average, an RMS or a peak (decisions/verification.md, "The resistor current check") | Has: the pool's DC currents |
 | PRES.8 | "Maximum current density of Poly2 resistor (mA/um)": 1 (10.1), of the P+ poly resistor, which `poly_p` draws (ppolyf_u, estimates.md's step 6, !335) | All | Has: as HRES.11 | Has: `resistor_currents`, at the DC states. A transient's: No, as HRES.11 | Has: the pool's DC currents |
 | G.MIMTM | "There cannot be any sensitive matching analog circuitry underneath MIM" (guideline, 10.4.2, option B, gf180mcuD's) | Has: groups from moderate up (`NoMimAbove`) | Has: the block's placement; no rule of placement keeps a MIM off a group's gates, and the check finds one there | Has: the matching test's "no MIM above", on transistor and resistor groups. A capacitor group's: doesn't apply, its members being the MIMs that the guideline keeps circuitry from under | Has in part: the extraction gives the plates' coupling to the nets below. Of another cause: No, the guideline gives none |
@@ -1012,7 +1024,7 @@ is always better to follow certain good practices of layout".
 |---|---|---|---|---|---|
 | 5.3 item 1 | "Minimum design dimensions should only be used to decrease chip size or improve device performance" | All | Has in part: G13 widens minimum-width metal lines, relaxes the metal's enclosure of cuts and lengthens gates' end caps where room allows. Spaces remain for a later G13 part. | Has in part: G13 checks metal width, cut enclosure and gate end caps where room allows; spaces: G13 later. | No: yield |
 | 5.3 item 2 | "When circuit density is not limited by these rules, increase the minimum line and space values by 10% to 20%" | All | Has in part: G13 draws metal lines at least 10 % wider, rounded up to the grid, where room permits; pictures can state `width` and `spacing`. Spaces: G13 later. | Has in part: G13 checks a least-width metal line with room for the figure, naming 10 % as Ledare's reading of the PDK's 10 % to 20 %; spaces: G13 later. | Has in part: the extraction's resistance and coupling; yield: No |
-| 5.3 item 3 | "Where interconnect is not limited by these rules, relax the Metal overlap-of-contact and via by 10%-20%" | All. Matched cuts: groups and resistance-critical nets' devices | Has: matched devices' contacts and first via1s, and those of resistance-critical nets' devices, at 0.12 µm. Elsewhere: G13 grows a cut's metal past its least enclosure by 10 %, rounded up to the grid, where room allows, by default, not over a pin of its net, where a parent lands: mirrored groups all or none, a matched group's alike. `least_enclosures` states a scoped reason | Has: `matched_cuts`, those devices' cuts at CO.6iii's 0.12 µm. Elsewhere: G13's check of the finished cell finds each cut whose metal stays short of Ledare's figure, the low end of 5.3 item 3's 10 % to 20 %, rounded up to the grid, with room for it: Not OK with the outcome that the pass recorded, or a `least_enclosures` statement's reason; one that nothing covers or explains fails the block | Not yet: as CO.6iii |
+| 5.3 item 3 | "Where interconnect is not limited by these rules, relax the Metal overlap-of-contact and via by 10%-20%" | All. Matched cuts: groups and resistance-critical nets' devices | Has: matched devices' contacts and first via1s, and those of resistance-critical nets' devices, at 0.12 µm. Elsewhere: G13 grows a cut's metal past its least enclosure by 10 %, rounded up to the grid, where room allows, by default, not over a pin of its net, where a parent lands: mirrored groups all or none, a matched group's alike. `least_enclosures` states a scoped reason | Has: `matched_cuts`, those devices' cuts at CO.6iii's 0.12 µm. Elsewhere: G13's check of the finished cell finds each cut whose metal stays short of Ledare's figure, the low end of 5.3 item 3's 10 % to 20 %, rounded up to the grid, with room for it: Not OK with the outcome that the pass recorded, or a `least_enclosures` statement's reason; one that nothing covers or explains fails the block | No: as CO.6iii |
 | 5.3 item 4 | "In applications where DC voltage drops are critical, avoid using narrow poly2 or diffusion lines" | All: `narrow_poly` (G2) holds every run of poly whose DC drop is 1 mV or more, Ledare's rough estimate of a critical one, with no statement; the symmetry test's drops besides, where a group asks for them | Has: a device's diffusion is its fingers'; poly carries no wiring but a gate's head, which carries a share of its net's DC current beside the metal where it is contacted at two places, and a poly resistor's heads | Has: `narrow_poly`, each run of poly whose DC drop between its ends is 1 mV or more (`estimated_narrow_poly_drop`), poly meshed in each net's network, by its narrowest width against Ledare's rough estimate, twice PL.1's least, after MP.9's "2 or 3X" (`estimated_narrow_poly`); diffusion carries its finger's current alone | Has in part: the extraction's resistances at the nominal sheet resistance. The local increase that it warns of: No, nothing read gives a model of it |
 | 5.3 item 5 | "Avoid using large gate oxide areas as decoupling capacitors. Follow the antenna ratio rules" | All | Has: a MOSFET as a capacitor is a block's choice; no class of MOS capacitor (layout_coverage.md, "MOS capacitors and varactors") | Has: `mos_capacitor_area`, the gate area of a block's MOSFETs wired as capacitors, together, against Ledare's rough estimate, 10000 um^2, from a gate oxide's defect density and a yield loss of Ledare's (G19). Antenna: Has, the deck (`antenna`) | Has in part: by Ledare's estimate, analytical, not a simulation: the yield loss that the Poisson yield, exp(-D0 A), gives the gate area that the check measures, at a gate oxide's defect density of 0.1 a cm², Ledare's (`estimated_mos_capacitor_area`); the check's figure, 10000 µm², sets that loss at 1e-5. Nothing computes the yield: the check reports the area, the figure and their ratio. Antenna: No, plasma damage, as the legend's |
 | 5.3 item 6 | "Avoid long parallel routing of intra-layer metal lines" | Has: `Sensitive` and `Aggressor` (intents.md) | Has: pictures' spacing and shields | Has in part: `Spec.coupling`'s limits, from extraction, where a block declares them, which hold the coupling that the rule is for. Long parallel runs at the least space: G13, which spreads lines apart where room allows and checks such runs in the Guidelines part, at a figure of Ledare's | Has: the extracted coupling, in the spec after layout |
@@ -1061,7 +1073,7 @@ comment above `left_out` lists too until step 1 makes it a pointer here
 | MP.3 | "As close as possible to each other" | Has: groups | Has: adjacent places, rows and frames | Has: "distance" (minimal, within 20 µm) and "compactness" (precise), tolerances of Ledare's own, as MP.3 states none, on fingers, strips and plates | Has: gradients, on transistors' fingers |
 | MP.4 | "Preferably surrounded by one row of identical dummy devices" | Has: groups | Has: `row(..., dummies=n)`. Resistors and capacitors: real schematic dummies only (layout_coverage.md, "Dummy resistors") | Has: "dummies" (moderate): a gate beside every finger; an identical strip beside each long side of every strip, and an identical plate beside each side of every plate, as near as the group's widest gap between its own, a reach of Ledare's own, as MP.4 states none | Not yet: their stress, as MP.5. Their etch: No, lithography, which nothing gives a basis to model (estimates.md, "What it leaves out") |
 | MP.5 | "Identical surrounding around it", as an n-well beside one and a tap beside the other | Has: groups | Has: rows and frames; the same metal by `same_metal`, which the lowering's solve holds, none over a group's gates or each member's share alike (!320, !324) | Has: "same diffusion lengths" and "same metal" (moderate), "same well edges" (precise), to tolerances of Ledare's own. Strips and plates: "same metal", over them; a channel's diffusion lengths and well edges don't apply to them | Not yet: the diffusion's stress, each finger's SA and SB in the netlists, a proposal of its own (estimates.md, decision 10), with gf180mcuD's coefficients Ledare's estimate and sky130A's the PDK's own. Well proximity: No, nothing confirmed to base a number on (estimates.md) |
-| MP.6 | "Metal connection width and lengths to each identical node of the matched pair shall be similar" | Has: groups from moderate up (`EqualWiring`); `ParasiticSymmetry` and a group's drops | Has: pictures reflect wiring | Has: the matching test's "same wiring" (moderate, G10), each member's wiring to each net that the members share, its drawn widths' and lengths' resistance per unit, within 10 % of the largest's, a tolerance of Ledare's own; and the symmetry test's mirrored parasitics, drops and coupling, where declared, what the wiring does; both of transistors, resistors and capacitors, to tolerances of Ledare's own (`left_out`) | Has: the extraction. Its variation: Not yet, estimates.md's wire mismatch (its decision 10) |
+| MP.6 | "Metal connection width and lengths to each identical node of the matched pair shall be similar" | Has: groups from moderate up (`EqualWiring`); `ParasiticSymmetry` and a group's drops | Has: pictures reflect wiring | Has: the matching test's "same wiring" (moderate, G10), each member's wiring to each net that the members share, its drawn widths' and lengths' resistance per unit, within 10 % of the largest's, a tolerance of Ledare's own; and the symmetry test's mirrored parasitics, drops and coupling, where declared, what the wiring does; both of transistors, resistors and capacitors, to tolerances of Ledare's own (`left_out`) | Has: the extraction. Its variation: No, local variation, as the legend's: estimates.md's one basis for wire mismatch is each PDK's global spread (its decision 10) |
 | MP.7 | "Shall run in parallel and not in perpendicular or anti Parallel" | Has: groups | Has: one gate direction in the rows; and the current direction as a placement choice, the rows turning a group's places, where it asks for it, among the ways that share diffusion as often, so that each member has the same fraction of its fingers with its source on the left (decisions/rows.md; G11). A plain mirrored pair of an odd number of fingers a side can't be turned to meet it, as the mirror turns each of the image's fingers: an even number each, the schematic's | Has: "gate direction" (minimal) and "current direction" (moderate), tolerances of Ledare's own, on fingers and strips, a strip's by its heads and its terminal a. Plates: neither applies, as a plate carries no current along it | No: lithography, the source and drain's asymmetry, as the legend's |
 | MP.8 | "Use cross-coupled or interleave kind of layout" | Has: groups | Has: the native rows' orders (ABBA, ABAB, quads) | Has: "interdigitation" (moderate) and "common centroid" (precise), tolerances of Ledare's own, on fingers, strips and plates | Has: gradients |
 | MP.9 | "Do not use smallest design rule lines and widths", L and W "2 or 3X" the least | Has: groups from moderate up (`NonMinimumSize`) | Has: the schematic's sizes | Has: "non-minimum size", twice the least (decision 20), on fingers, strips and plates, each class's least the descriptor's; a strip's W held too where its class has one width | Has in part: Monte Carlo's area scaling. The edges' variation beyond it: No, lithography, as the legend's |
@@ -1214,8 +1226,8 @@ The NC rules that don't apply:
 | res_high_po, current | "Currents up to 500 µA/µm of width" | All | Has: width and strips | Has: `resistor_currents`, DC | Has: the pool's DC currents |
 | res_high_po, preferred use | "(preferred use ≤ 100 µA/µm)" | All | Has: width and strips | Has: `preferred_resistor_currents`, DC | Has: as above |
 | res_high_po, fixed widths | "The fixed-width resistors may only be used in the above configurations" | All | Has: `poly_high` is res_high_po_0p35 at its fixed 0.35 µm (`fixed_width_nm`) | Has: LVS: Magic extracts a strip as res_high_po_0p35 only between 0.34 and 0.36 µm wide (sky130A.tech), and another width as another device | Has: its model |
-| rcx.rst | "Routing and placement of devices over or under Precision resistors (xhrpoly_X_X) should be avoided": the periphery rules' rpm.1b to rpm.1f name res_high_po's five widths so | All: every res_high_po, sky130A's only resistor class, matched or not | Has: a block's placement and pictures choose what crosses a res_high_po or stands under it, which the check holds | Has: `routing_over_resistors` (G4), no area of any `poly_high` strip's body, matched or not, under or over another net's conductor, the guideline's "should be avoided" read strictly, with no figure. The DRC package's guideline deck reads the page's xhrpoly, under urpm, which Ledare doesn't draw (PRECISION_ROUTING) | Not yet: neither extraction models it. The same page says that the coupling "is not included in layout RCX", and Magic's tech file removes resistor types "from all parasitic capacitance calculations" (sky130A.tech, lines 5259 to 5262; its overlap rules use `allpolynonres`, which excludes xhrpoly), and suggests a model, hedged: "Technically, the capacitance probably should be split between the two terminals. Unsure of the correct model." (lines 5261 and 5262). That is a reader that Ledare lacks, a proposal of its own, as estimates.md's decision 10 decides of them. G4's check holds the guideline meanwhile |
-| TCONOVLP | "Minimum mcon overlap onto LI for reproducible contact resistance", 0.12 µm (the criteria page, Table 4, assumptions/04-physical.csv, line 45) | Has: groups, matched devices' mcons, as decision 15 reads GF180MCU's CO.6iii ([Decisions](#decisions), 10), and those of each device that carries a net that a block states resistance-critical (`ResistanceCritical`; G9). Others: No, as CO.6iii's other nets | Has: the rows and the resistors draw li 0.12 µm past those devices' mcons (`Tech.matched_enclosure`; G22). Others: as the intent | Has: `matched_cuts`, on those mcons, sky130A's answer its figure, a guideline, which a block declines with its reason (`no_matched_enclosures`; G22). Others: as the intent. No deck of the package codes it | Not yet: as CO.6iii |
+| rcx.rst | "Routing and placement of devices over or under Precision resistors (xhrpoly_X_X) should be avoided": the periphery rules' rpm.1b to rpm.1f name res_high_po's five widths so | All: every res_high_po, sky130A's only resistor class, matched or not | Has: a block's placement and pictures choose what crosses a res_high_po or stands under it, which the check holds | Has: `routing_over_resistors` (G4), no area of any `poly_high` strip's body, matched or not, under or over another net's conductor, the guideline's "should be avoided" read strictly, with no figure. The DRC package's guideline deck reads the page's xhrpoly, under urpm, which Ledare doesn't draw (PRECISION_ROUTING) | No, by decision (decisions/verification.md, "Another net's conductor over or under a resistor's body ..."): G4 keeps every other net's conductor off and from under each body, so the coupling beside it is what is left, which neither extraction models (the page: "not included in layout RCX"; Magic's tech file removes resistor types "from all parasitic capacitance calculations", sky130A.tech, lines 5259 to 5262), and for which no sky130A block's spec shows a need. A basis exists if one is wanted: Magic's poly overlap and fringe figures, and the res_high_po_0p35 model's split of the body's capacitance half to each terminal (sky130_fd_pr__res_high_po_0p35.model.spice, lines 57 and 58), the split that Magic's comment is unsure of (lines 5261 and 5262) |
+| TCONOVLP | "Minimum mcon overlap onto LI for reproducible contact resistance", 0.12 µm (the criteria page, Table 4, assumptions/04-physical.csv, line 45) | Has: groups, matched devices' mcons, as decision 15 reads GF180MCU's CO.6iii ([Decisions](#decisions), 10), and those of each device that carries a net that a block states resistance-critical (`ResistanceCritical`; G9). Others: No, as CO.6iii's other nets | Has: the rows and the resistors draw li 0.12 µm past those devices' mcons (`Tech.matched_enclosure`; G22). Others: as the intent | Has: `matched_cuts`, on those mcons, sky130A's answer its figure, a guideline, which a block declines with its reason (`no_matched_enclosures`; G22). Others: as the intent. No deck of the package codes it | No: as CO.6iii |
 | POLYRCD, POLYRSPC | "Poly resistor width and spacing to reduce CD variation (um)", 0.33 and 0.48 µm (04-physical.csv, lines 60 and 61), read as of res_high_po (below) | All: every res_high_po | Has: the width, as res_high_po's widths are rpm.1b to rpm.1f's, 0.35 µm and up; the spacing, as the resistors draw strips 0.48 µm apart, poly.9's figure (sky130A.txtpb) | Has: the width, by Magic's DRC, which holds every res_high_po strip to 0.35 µm at least ("P+ poly.1a", sky130A.tech), and by LVS, as res_high_po's fixed widths; the spacing, by the package's own poly.9, 0.48 µm from a resistor's poly to all poly, its neighbouring strips' too | The width: Has in part: sky130A's Monte Carlo varies a res_high_po strip's sheet resistance by body_pelgrom/sqrt(w l) (`res_match`, sky130_fd_pr__res_high_po.model.spice), so that a wider strip spreads less, as 5.4 item 4 counts. The rest of a strip's CD, and the spacing: No: lithography, a strip's CD by its neighbours, as the legend's |
 | MiM_AR | "MiM Capacitor aspect ration", 20 (07-other.csv, line 35), the figure that capm.6, "Maximum Aspect Ratio (Length/Width)", leaves N/A | All | Has: a capacitor's width and length are a block's parameters | Has: the package's own capm.6, a top plate's aspect ratio at most MiM_AR's 20 either way, the figure that capm.6 leaves N/A | No: cause unstated, as the legend's |
 | known_issues | "Latchup and soft design rules", among the files for Mentor Calibre that the first publication lacks, of which "manually created files which provide similar functionality are available from SkyWater directly under NDA" (known_issues.rst, lines 48 to 57): SkyWater publishes no latch-up rules | All | Has: tap rows, as for the tap distance | Has: `well_bias` and `tap_contacts` against Ledare's estimates, GF180MCU's LU.9, LU.10 and LU.7 (estimates.md's step 3, !337) | No: latch-up, as the legend's |
@@ -1304,16 +1316,18 @@ outcome, counted as Has:
 | Intent | 65 | 40 | 0 | 0 |
 | Technique | | 101 | 1 | 3 |
 | Check | | 102 | 1 | 2 |
-| Outcome | | 53 | 39 | 13 |
+| Outcome | | 53 | 45 | 7 |
 
 Of the intents, 65 are All: no block states anything, and 40 rest on a
 block's statement, matched groups' above all.
 
-The outcome's 39 "not possible" say that no simulation can measure what
-following the rule buys, for want of a model and of any basis for one:
-mostly the legend's latch-up, yield, lithography, plasma damage and
-aging, and three rules whose sources state no cause. They don't say that
-Ledare can't follow the rule, as DMF.6's technique and check are Has.
+The outcome's 45 "not possible" say that no simulation of Ledare's
+measures what following the rule buys: 44 for want of a model and of
+any basis for one, mostly the legend's latch-up, yield, lithography,
+plasma damage and aging, the local variation of five rules' cuts, and
+three rules whose sources state no cause; and rcx.rst's by decision,
+though a basis exists. They don't say that Ledare can't follow the
+rule, as DMF.6's technique and check are Has.
 Every one of them but one has a check, today or by a later step, which
 holds what simulation can't show: the duty cycle of a gate's excursions,
 held at the DC maximum, the strictest reading, which a search can't
@@ -1326,22 +1340,18 @@ wherever it buys speed or area; G21 gives them rough figures of Ledare's
 ([Decisions](#decisions), 8), and holds them to those figures
 (`hot_carriers`), b of the devices that a block states aging-critical.
 
-The 39 understate what no simulation measures: 17 outcomes counted as
+The 45 understate what no simulation measures: 18 outcomes counted as
 Has, and 3 counted as not yet, MP.4's, MP.5's and DE.1's, are "No" for
 part of what their rule buys, as DMF.3a's opens and LU.9's latch-up.
 
-Of the outcome's 13 "not yet", 7.7 note 2, 13's exclusion of fill and
-DE.1's coupling wait for G30. The other 10, and what MP.6's and
-DFM.10's "Has" leave, each wait for a reader that Ledare lacks, a
-proposal of its own as
-estimates.md's decision 10 decides of them: five, CO.6iii, Vn.3iii,
-Vn.4iii, 5.3 item 3 and TCONOVLP, for a variation of the extracted cuts'
-resistance; one, MP.6, for extracted wire variation; two, MP.4 and
-MP.5, for each finger's SA and SB in the netlists; three, DMF.4, DFM.10
-and licon.12, for squares that count how much of a source's or a
-drain's width its contacts span, as each transistor's nrs and nrd count
-those from its gate to the nearest contact alone; and rcx.rst for a
-resistor body's coupling in extraction.
+Of the outcome's 7 "not yet", 7.7 note 2, 13's exclusion of fill and
+DE.1's coupling wait for G30. The other 4, and what DFM.10's "Has"
+leaves, each wait for a reader that Ledare lacks, a proposal of its own
+as estimates.md's decision 10 decides of them: two, MP.4 and MP.5, for
+each finger's SA and SB in the netlists; and three, DMF.4, DFM.10 and
+licon.12, for squares that count how much of a source's or a drain's
+width its contacts span, as each transistor's nrs and nrd count those
+from its gate to the nearest contact alone.
 
 ## Later steps
 
@@ -1387,9 +1397,11 @@ its report and sign-off line call the figure Ledare's
 
 What no step here can build, as the rows say: an outcome where Ledare
 has no model and no source read gives a basis for one (latch-up, aging,
-yield, lithography, plasma damage, dummy COMP's effect on devices), or
-whose source states no cause, which the rows' checks hold instead; a
-figure that would loosen what Ledare holds; and what is the chip's. A
+yield, lithography, plasma damage, dummy COMP's effect on devices, a
+cut's or a wire's local variation), or whose source states no cause,
+which the rows' checks hold instead; what a decision leaves out, as
+rcx.rst's outcome; a figure that would loosen what Ledare holds; and
+what is the chip's. A
 guideline without a figure isn't among them: a step gives it a figure of
 Ledare's, said to be Ledare's
 ([Where a PDK gives no figure](#where-a-pdk-gives-no-figure)). Nor are
@@ -1401,14 +1413,16 @@ and index exceptions are built; G13, with default relaxed rules and end
 pads, and G30, the fill's coupling with and without a block's exclusion,
 remain. D3 and D4's formerly
 `not_yet` cases are answered; their partial remainders have named owners.
-Outcomes that need models of their own follow: SA and SB, nrs and nrd by
-the contacts' span, variation of cuts' and wires' resistance, and
-resistor-body coupling. G27's extraction follow-up (its row above), the
+Outcomes that need models of their own follow: SA and SB, and nrs and
+nrd by the contacts' span. G27's extraction follow-up (its row above), the
 parasitic extraction's patched copies of the tech files and the patches to
 Magic's source, is built, and its fixtures hold every rcx row that
 applies. D8's upstream bug reports are deferred, by the user's decision of
 2026-11-04. These outcomes have homes in the index, and the models' in
-estimates.md too; no new step ID is needed for them.
+estimates.md too; no new step ID is needed for them. The cuts' and wires'
+variation is "No", as no source gives a local figure (estimates.md,
+decision 10), and the coupling beside a resistor's body is left out by
+decision, to be reconsidered only if a block shows a need.
 
 ### The rows answered unchecked, sorted
 
@@ -1930,10 +1944,9 @@ weighed.
   deck does**, and the rules that the pinned GF180MCU deck doesn't code
   and no source marks, beyond the rows that this reading gave them
   ([Decisions](#decisions), 3).
-- **The readers that Ledare lacks**: nrs and nrd by the contacts' span,
-  each finger's SA and SB, the extracted wires' variation and a resistor
-  body's coupling in extraction, each a proposal of its own
-  (estimates.md, decision 10).
+- **The readers that Ledare lacks**: nrs and nrd by the contacts' span
+  and each finger's SA and SB, each a proposal of its own (estimates.md,
+  decision 10).
 - **Other PDKs.** A new PDK writes its index and its sources' parser
   with its descriptor, and the test fails until it does.
 - **Changes to any check, drawing or figure.** Step 1 records; the
