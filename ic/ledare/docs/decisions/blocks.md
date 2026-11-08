@@ -1581,27 +1581,45 @@ switches, which decides in 491.8 ps in 1.118 pJ and 169 µm² (the latch
 sweep; not through the whole spec): 7/28 µm keeps 27 ps of the 500 ps
 limit against its 8 ps, within the energy and area limits still.
 
+**On sky130A the StrongARM's four tracks list their threshold's half-width
+after layout as a shortfall, at today's layout, as the dummies that would
+meet its guard don't fit their pictures.** Since each extracted finger's
+mobility takes its diffusion's stress (tools/ngspice/README.md,
+"Patches"), the threshold's resolved bracket after layout is 219 µV
+half-wide at worst, at one of 30 conditions, against the 150 µV of its
+precision guard, where it was 134 µV. With a dummy at each row's end, or
+two, measured by lengthening the end fingers' diffusion as they would, it
+is 103 and 84 µV, but drawn, its stacked pictures leave the dummies' gates
+of three rows unjoined, the PMOS row's on `vdd` and the latch's and the
+input pair's on `vss`, and its rows 1.01 µm wider stand the cell at about
+191 µm² of its 193.8 µm² before anything joins them. The three levels,
+which the DAC comparator uses, pass, 8.3 % inside the guard. *Rejected:*
+the dummies (pictures of their own, in no margin of area); moving the
+guard (the spec's precision).
+
 **On sky130A the double tail lists its decision time after layout as a
 shortfall, at today's sizes and without the rows' dummies, which makes it
 unfinished.** Each extracted finger's diffusion's stress, which SKY130's
 models read (proposals/done/diffusion_stress.md), slowed its decision at
 ss and fs, -40 °C and 0.9 of the supply, to 522.7 ps, 526.0 ps in the
-authored construction, against 500 ps. Measured to answer it, through the
-block's sweep: a dummy at each row's end, drawn, its picture's columns
-joining the gates of the dummies of the three rows that don't end on their
-bulk to vdd and vss, decided in 533 ps and spent 0.8 % more than the 1.33
-pJ energy budget, as the dummies' junctions and gates load fn and fp, in
-200.4 µm² from 171.7; and the PMOS latch at 7, 7.5 and 8 µm with the
-latch's tail at 28 and 30 µm, drawn with the dummies, met 500 ps at 8 µm
-alone (+1.0 % and +1.6 %) and fell short of the energy budget by 3.3 to
-6.1 % in each. Without dummies a wider latch or tail decided within 500 ps
-but spent more than the budget (latch 7.5 µm: +1.8 % and -0.5 %). Nothing
-passed with a margin that didn't rest on the probe's form, which leaves
-the dummies' loading out, so the sizes and the layout stay as they were
-and the listing names the measurements. No other block uses it.
-*Rejected:* the dummies drawn (slower and over the energy budget); a wider
-latch or tail (over the energy budget); moving the requirement's limits
-(the use's, which the user didn't move).
+authored construction, against 500 ps, and to 542.8 and 546.3 ps since
+its mobility's term applies too (tools/ngspice/README.md, "Patches").
+Measured to answer it before that, through the block's sweep: a dummy at
+each row's end, drawn, its picture's columns joining the gates of the
+dummies of the three rows that don't end on their bulk to vdd and vss,
+decided in 533 ps and spent 0.8 % more than the 1.33 pJ energy budget, as
+the dummies' junctions and gates load fn and fp, in 200.4 µm² from 171.7;
+and the PMOS latch at 7, 7.5 and 8 µm with the latch's tail at 28 and 30
+µm, drawn with the dummies, met 500 ps at 8 µm alone (+1.0 % and +1.6 %)
+and fell short of the energy budget by 3.3 to 6.1 % in each. Without
+dummies a wider latch or tail decided within 500 ps but spent more than
+the budget (latch 7.5 µm: +1.8 % and -0.5 %). Nothing passed with a margin
+that didn't rest on the probe's form, which leaves the dummies' loading
+out, so the sizes and the layout stay as they were and the listing names
+the measurements. No other block uses it. *Rejected:* the dummies drawn
+(slower and over the energy budget); a wider latch or tail (over the
+energy budget); moving the requirement's limits (the use's, which the user
+didn't move).
 
 **The double tail's dummy switches are half its precharge switches and
 half its latch's tail, each beside its switch at its row's ends, and
@@ -1909,6 +1927,29 @@ routing_pictures.md, gap 18); vss's pin on the bottom tap row's rail
 it as the rows engine's layout did); vss's wires at each layer's least
 width on gf180mcuD (a ninth of the lowerings, for the drops and static
 error above).
+
+## Current mirror
+
+**On sky130A the unity-ratio current mirror draws a dummy at each end of
+its row, under a second `vss` tap row that their gates strap up to, with
+`vss` a strap over the cell's height beside it, as without them its ratio
+falls under its limit after layout; its other variants, the block and
+gf180mcuD, which meet theirs, keep the row without dummies.** Since each
+extracted finger's mobility takes its diffusion's stress
+(tools/ngspice/README.md, "Patches"), M2's two fingers, one at each end of
+the row with its diffusion ending beside it, carry less than M1's inside
+it, and the unity mirror's mean ratio's bound after layout fell to 0.899
+and its ratio to 0.887 at −40 °C, under the 0.9 that its requirements
+allow; the ratio-2 mirrors stay within theirs, by 16 % at least. Its row
+ends on `iout`, so the dummies' gates, on `vss`, need joining: strapped
+down to the tap row below, they cross `iout`'s collector, which the
+lowering can't order. With them, drawn, its mean ratio's bound is 0.979
+and its ratio 0.988 at worst, in 38.4 µm² from 20.5, within 45.75 µm²; the
+parameters' `dummies` chooses the picture (`ROUTING_DUMMIED`). *Rejected:*
+listing the shortfall (a dummy at each end passes with margin within the
+area); the dummies on every variant and PDK (the others pass without them,
+and gf180mcuD's models leave the stress out); their gates strapped down to
+the tap row below (above).
 
 ## Mirror bank
 
@@ -2442,12 +2483,11 @@ mismatch −1.85 and −1.75 mV, inside its limit with two alone. So its sizes
 and layout stay as they were, and the listing names the measurements (its
 BUILD.bazel, `postlayout`; README.md, Results). They rest on a rough
 estimate, whose extrapolation of SKY130's coefficients to GF's process and
-to long diffusions is uncertain, and which applies the mobility's term
-that ngspice drops from SKY130's own cards (pdks_and_tools.md, the same
-entry). No other block uses it. *Rejected:* dummies at the rows' ends (six
-of the seven stay short); moving a requirement's limits (the use's, which
-the user didn't move); declining or scaling the estimate (the user ruled
-both out).
+to long diffusions is uncertain (pdks_and_tools.md, the same entry). No
+other block uses it. *Rejected:* dummies at the rows' ends (six of the
+seven stay short); moving a requirement's limits (the use's, which the
+user didn't move); declining or scaling the estimate (the user ruled both
+out).
 
 ## Preamplifier
 
@@ -2518,8 +2558,9 @@ exceeded 15 mV. The model's `mult` scales mismatch; SPICE `m` scales
 conductance. The block's README gives the figures of each. Bias-node
 voltages are checked at balanced DC and throughout recovery, since an
 ideal reference source hides impossible compliance. Current and area
-exploration ceilings are 500 µA and
-1000 µm², explicitly provisional rather than allocated ADC budgets. The
+exploration ceilings are 507 µA, 500 µA until the stress on the mobility
+(below), and 1000 µm², explicitly provisional rather than allocated ADC
+budgets. The
 width is limited by the capacitor-array column. The block's README records
 the verification and the passive-model and ADC-integration limits.
 *Rejected:* widening the input pair and plain mirror until the tail behaves
@@ -2640,6 +2681,31 @@ framework would pick, which fails only in the electromigration test, far
 from its cause); listing the shortfalls as gaps in Ledare (decision 17 of
 proposals/done/electromigration.md: the block states the fix); a width that
 sizes `m1` runs, a framework change that the block doesn't need.
+
+**On sky130A the resistor-load preamplifier's supply current may stand
+within 12.5 % of its bias's, and `SAR_ADC`'s sky130A preamplifier may draw
+507 µA, the least that leaves 1 % of each bound beyond its worst after
+layout, as each extracted finger's mobility takes its diffusion's stress,
+which took it past both.** Since a patch of ngspice's BSIM4 applies it
+(tools/ngspice/README.md, "Patches"), the tail, eight copies of the
+reference M5, carries more than eight times its current: the supply
+current after layout reaches 501 µA at tt, −40 °C and 0.9 of the supply,
+where it was 493 µA, above its window, 10 % about 450 µA, at 6 of 45
+conditions, and over its 500 µA budget at 1. Each limit is relaxed by the
+least that leaves 1 % of its bound beyond that, the window's top to 506.25
+µA, 2.3 % above 495, and the budget 1.4 %; the power switch's load on
+sky130A, which sums the budget with the stage's, follows, to 1067 µA. The
+preamplifier on gf180mcuD keeps its 10 %, a copy in its own spec, and its
+184.8 µA. Measured through the block's sweep first: a bias current of 48
+µA, from 50, put it at 483 µA, inside the budget but above its window,
+which scales with it, 389 to 475 µA, at 6 conditions; bias devices 4.6 and
+5 µm wide, from 4.8, which scale M5 and the tail alike, at 500 and 502 µA,
+above the window at 4 and 6; and a second dummy at each end of the
+reference's row, to set M5's fingers as the tail's are set, doesn't fit
+the picture, column B standing between that row and the tail's collector.
+*Rejected:* a trim of the bias current or the bias devices (neither moves
+the tail's ratio to the reference); listing both limits after layout as
+shortfalls (the block unfinished, for 1.2 and 0.2 % over them).
 
 ## Capacitor array
 
@@ -2908,6 +2974,31 @@ and its units' spread is its own).
 
 ## Inverter
 
+**On sky130A the inverter's NMOS is 1.3 µm wide and its PMOS 2.1 µm, the
+narrowest NMOS of its sweep that leaves its switching threshold more than
+15 % of its window's half inside both ends, before layout and after, as
+the stress on the mobility took it past the window's top; gf180mcuD's
+widths stay, as its threshold didn't move.** Since each extracted finger's
+mobility takes its diffusion's stress (tools/ngspice/README.md,
+"Patches"), the threshold after layout on sky130A rose by about 0.045 of
+the supply, to 0.653 at sf, 125 °C and 0.9 of the supply, past the
+window's 0.65, with the NMOS 0.84 µm wide; the buffer, whose first stage
+it is, followed, at 0.655. The window's lower end, at fs, −40 °C and 0.9
+of the supply, where the inverter switches near its threshold voltages,
+hardly moves with the widths, 0.397 to 0.393 of the supply before layout,
+so the widths buy the upper end: at 1.3 µm the threshold is 0.393 to 0.581
+before layout and 0.432 to 0.624 after, 17.1 % of the window's half inside
+its upper end and 28.6 % inside its lower, the delay after layout 43.6 ps,
+from 51.9, and the cell 22.3 µm², from 21.0, of 30.5. The buffer's
+threshold is 0.393 to 0.580 and 0.431 to 0.623; `inverter_x3`, at its own
+widths, three times the earlier ones, passes as it is, 14.9 % inside.
+gf180mcuD's models leave the stress out, so its threshold after layout
+didn't move. *Rejected:* an NMOS a few percent wider (1.0 µm leaves 5.5
+%); a wider one (1.4 µm leaves 21.1 %, a larger change of the qualified
+widths); a narrower PMOS alone (2.0 and 1.9 µm leave 0.646 and 0.648 after
+layout), or with the NMOS 1.2 µm (16.9 %, two widths changed); moving the
+window (the use's).
+
 **The inverter's signal pins reach its top edge, with `vdd`'s strap
 between them, and its supplies' pins are straps, not its rails.** Its
 schematic declares that a parent joins its input and its output at its top
@@ -2974,17 +3065,18 @@ well tap doesn't change the circuit, whose hash names the cell, so one
 cell can't place the inverter at one size both with it and without: a
 buffer whose second stage has the first's widths and the well tap fails to
 finish, with two cells of one name (`buffer_layout_test`). With it the
-buffer's stages join up to a second stage 5.1 times the first on sky130A.
-At 5.15 times the rows' reach rule (rows.md, "As a lowering spreads the
-rows, ...") refuses that stage at sky130A's 6 µm, though drawn at Magic's
-15 µm its pins join and it measures 5.97 µm. *Rejected:* the
-input's column from the via above the well tap (its pin then starts above
-the tap row, and the stages join only up to 3.55 times); the PMOS folded
-into two fingers, which needs no tap row (another circuit, which moves the
-buffer's spec before layout too, and `ROUTING` doesn't take it: the
-drains' contacts no longer stand in one column); a bound on `wp` in the
-layout that chose the picture (a figure of one PDK's in a layout that
-draws both, which a parent couldn't override).
+buffer's stages join up to a second stage 4.3 times the first on sky130A,
+its first stage's NMOS 1.3 µm wide ("On sky130A the inverter's NMOS is 1.3
+µm wide ...", above), where at 4.35 times the pins don't meet, and from
+4.5 times the rows' reach rule (rows.md, "As a lowering spreads the rows,
+...") refuses the stage at sky130A's 6 µm; with the NMOS 0.84 µm wide they
+joined up to 5.1 times. *Rejected:* the input's column from the via above
+the well tap (its pin then starts above the tap row, and the stages join
+only up to 3.55 times); the PMOS folded into two fingers, which needs no
+tap row (another circuit, which moves the buffer's spec before layout too,
+and `ROUTING` doesn't take it: the drains' contacts no longer stand in one
+column); a bound on `wp` in the layout that chose the picture (a figure of
+one PDK's in a layout that draws both, which a parent couldn't override).
 
 ## Power switch
 

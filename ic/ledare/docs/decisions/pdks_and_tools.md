@@ -1646,27 +1646,23 @@ classes span 7.9e-9 to 3.5e-8 V m of KVTH0, and no figure of GF's process
 holds them. So the shifts that it gives a finger inside a long diffusion,
 +77 to +93 mV of a core PMOS's |Vth| at 3 to 30 µm against 0.44 µm, and
 with them the folded cascode's shortfalls after layout (blocks.md, "On
-gf180mcuD the folded cascode lists ..."), are as uncertain. And it applies
-BSIM4's form whole, the mobility's term too, where ngspice, which Ledare
-simulates with, applies to SKY130's own cards the threshold's and the
-saturation velocity's terms alone: its BSIM4 code sets the mobility that a
-device's evaluation reads back to the unstressed one times the instance's
-`mulu0` (b4v5temp.c, and its later versions alike). A core NMOS finger 1
-µm long, at 0.27 µm against 3 µm, near threshold in the linear region,
-moves by −9.8 % with SKY130's cards, and by −14.8 % by the estimate, −9.8
-% by its threshold's term alone (ic/ledare/pdk/stress_bsim4_test.py), so
-the estimate moves gf180mcuD's fingers by more than SKY130's cards move
-sky130A's in Ledare's simulations. A block declines it, or gives its own
-scale of the coefficients, with a reason (blocks.md, "A block declines one
-of Ledare's estimates ..."), which its spec checks and sweeps take as they
-take a mismatch's and its Spec line names (verification.md, "The spec's
-line names what its results rest on ..."). *Rejected:* SKY130's reference
-(on the assumption above, it counts what GF's card holds again); the
-coefficients written into Ledare's copy of GF's models, which BSIM4 would
-apply with KVSAT's factor too (an edit of a coefficient would rerun every
-gf180mcuD simulation, and a block's decline or scale would need a copy of
-its own); "Ledare's estimate" (no measured figure of GF's process or of a
-like device within its range).
+gf180mcuD the folded cascode lists ..."), are as uncertain. It applies
+BSIM4's form whole, the mobility's term too, as ngspice applies it to
+SKY130's own cards since a patch of its BSIM4 code, which had set the
+mobility back to the unstressed one (tools/ngspice/README.md, "Patches"):
+a core NMOS finger 1 µm long, at 0.27 µm against 3 µm, near threshold in
+the linear region, moves by −14.7 % with SKY130's cards and by −14.8 % by
+the estimate (ic/ledare/pdk/stress_bsim4_test.py). A block declines it, or
+gives its own scale of the coefficients, with a reason (blocks.md, "A
+block declines one of Ledare's estimates ..."), which its spec checks and
+sweeps take as they take a mismatch's and its Spec line names
+(verification.md, "The spec's line names what its results rest on ...").
+*Rejected:* SKY130's reference (on the assumption above, it counts what
+GF's card holds again); the coefficients written into Ledare's copy of
+GF's models, which BSIM4 would apply with KVSAT's factor too (an edit of a
+coefficient would rerun every gf180mcuD simulation, and a block's decline
+or scale would need a copy of its own); "Ledare's estimate" (no measured
+figure of GF's process or of a like device within its range).
 
 **gf180mcuD's contact coverage is Ledare's rough estimate in DMF.4's form,
 the most that a centred column of contacts at CO.2a's space leaves past

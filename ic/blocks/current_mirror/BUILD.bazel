@@ -44,7 +44,7 @@ _GATE_OHMS = {
     },
     "ratio1": {
         "gf180mcuD": ("4.82", "5.57"),
-        "sky130A": ("41.2", "52.6"),
+        "sky130A": ("40.7", "52.2"),
     },
     "width3p6": {
         "gf180mcuD": ("4.88", "5.65"),
@@ -110,6 +110,19 @@ ledare_block(
     deps = [":current_mirror_py_pb2"],
 )
 
+# The unity-ratio mirror draws a dummy at each of its row's ends on
+# sky130A, under a second tap row that their gates strap up to
+# (current_mirror_layout.py, ROUTING_DUMMIED): since each extracted finger's
+# mobility takes its diffusion's stress (tools/ngspice/README.md, "Patches"),
+# M2's fingers at the row's ends, their diffusion ending beside them, made
+# its mean ratio 0.899 and its ratio 0.887 at -40 C, under the 0.9 that its
+# requirements allow, which one dummy at each end brings to 0.979 and
+# 0.988, in 38.4 um^2 from 20.5, within its 45.75 um^2 (README.md,
+# "Dummies of the unity-ratio mirror"). By variant, the PDKs that draw them.
+_DUMMIED = {"ratio1": ["sky130A"]}
+
+_DUMMIED_DIFFUSION = "M2's outer fingers stand beside the row's dummies, whose diffusion ends a pitch beyond them, while M1's are inside it: 1/(SA + L/2) + 1/(SB + L/2) of 0.659 per um against M1's 0.518, 24 % apart"
+
 # Qualified variants run the same complete spec and physical checks as the base.
 # Sizes that exceed that spec remain boundary probes in qualification/*.txtpb.
 # Each states what differs from the block's parameters, alike on both PDKs.
@@ -133,14 +146,19 @@ _VARIANT_REQUIREMENTS = ["ratio1"]
         # The base's row at other sizes: M2 at both ends, as the base's.
         guideline_declines = unbutted({}, _UNBUTTED),
         known_violations = {
-            pdk: {"matching": {
+            pdk: {"matching": ({
+                "M1/M2: same diffusion lengths": {"why": _DUMMIED_DIFFUSION},
+            } if pdk in _DUMMIED.get(variant, []) else {
                 "M1/M2: dummies": {"why": "keeps the base mirror's M2 M1 M2 construction without end dummies"},
                 "M1/M2: same diffusion lengths": {"why": "M2's outer fingers end the diffusion while M1's are inside it"},
-            } | _SAME_WIRING[variant].get(pdk, {})}
+            }) | _SAME_WIRING[variant].get(pdk, {})}
             for pdk in _PARAMETERS_FILES
         },
         layout_golden = "golden/current_mirror_" + variant + "_layout_golden.txtpb",
-        parameters = {pdk: values for pdk in _PARAMETERS_FILES},
+        parameters = {
+            pdk: values | ({"dummies": 1} if pdk in _DUMMIED.get(variant, []) else {})
+            for pdk in _PARAMETERS_FILES
+        },
         requirements_files = {
             pdk: "requirements/" + variant + "/" + pdk + ".txtpb"
             for pdk in _PARAMETERS_FILES

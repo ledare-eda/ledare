@@ -53,13 +53,11 @@ _PARAMETERS_FILES = {
 # its worst ratio, rounded up to a hundredth (voltages_reading.py's
 # `at_most`), of which ic/blocks/voltages.bzl makes an entry each with its
 # cause's reason, its input from copies of the inverter (README.md,
-# "Electromigration"). The overshoot is within that figure on both PDKs; the
-# forward bias, which it doesn't hold, stays on sky130A.
-_EXCURSIONS = {
-    "sky130A": {
-        "y": {"PMOS forward bias": 1.15},
-    },
-}
+# "Electromigration"). The overshoot is within that figure on both PDKs,
+# and so is the forward bias, on sky130A since its NMOS is 1.3 um wide
+# (README.md, "Switching threshold"), where at 0.84 um y forward-biased
+# the PMOS's junction to 1.15 of its figure.
+_EXCURSIONS = {}
 
 # The MOSFETs at their classes' least lengths that the hot carrier check
 # finds conducting at a V_DS above Ledare's rough figure, a guideline's, by
@@ -76,7 +74,7 @@ _HOT_CARRIERS = {
     },
     "sky130A": {
         "MN: V_DS": 2.12,
-        "MP: V_DS": 2.07,
+        "MP: V_DS": 2.08,
     },
 }
 

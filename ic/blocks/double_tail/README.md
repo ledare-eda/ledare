@@ -436,34 +436,37 @@ Before and after layout, the worst over each test's conditions:
 |---|---|---|---|---|---|
 | Correct decisions (±5 mV) | all | all | all | all | all |
 | Correct decisions, `clkb` half an edge late | all | all | all | all | all |
-| Decision time | 510 ps | 613 ps | 365 ps | 522.7 ps, over its limit | 1.5 ns, 500 ps |
-| Kickback until the latch commits | 190 µV | 172 µV | 418 µV | 409 µV | 1 mV |
-| Residual at the next decision | 0.98 µV | 0.97 µV | 5.5 µV | 25 µV | 1 mV |
-| Outputs at the end of the reset | 0.35 mV | 0.37 mV | 1.42 mV | 2.52 mV | 5 % of the supply |
-| `fn`, `fp` at the end of the reset | 2.966 V | 2.967 V | 1.611 V | 1.605 V | 95 % of the supply |
+| Decision time | 510 ps | 613 ps | 365 ps | 542.8 ps, over its limit | 1.5 ns, 500 ps |
+| Kickback until the latch commits | 190 µV | 172 µV | 418 µV | 412 µV | 1 mV |
+| Residual at the next decision | 0.98 µV | 0.97 µV | 5.5 µV | 13 µV | 1 mV |
+| Outputs at the end of the reset | 0.35 mV | 0.37 mV | 1.42 mV | 2.43 mV | 5 % of the supply |
+| `fn`, `fp` at the end of the reset | 2.966 V | 2.967 V | 1.611 V | 1.610 V | 95 % of the supply |
 | Offset without mismatch | -0.03 mV | 0.58 mV | 0.09 mV | 0.08 mV | ±1 mV |
-| 3-sigma offset (176 samples; its 95 % bound) | 18.5 mV (20.3) | 19.6 mV (21.5) | 22.6 mV (24.8) | 23.1 mV (25.4) | 30 mV |
-| Mean offset, its 95 % bound | 0.81 mV | 1.16 mV | 1.00 mV | 1.01 mV | 5 mV |
-| Offset per threshold gradient | 6.94 µm | 6.93 µm | 3.99 µm | 4.01 µm | 300 µm |
-| Offset per current-factor gradient | 8.88 µV per %/mm | 10.1 µV per %/mm | 0.956 µV per %/mm | 0.988 µV per %/mm | 3 mV per %/mm |
-| Energy per decision | 2.66 pJ | 3.13 pJ | 1.118 pJ | 1.299 pJ | 3.69 pJ, 1.33 pJ |
+| 3-sigma offset (176 samples; its 95 % bound) | 18.5 mV (20.3) | 19.6 mV (21.5) | 22.6 mV (24.8) | 22.8 mV (25.0) | 30 mV |
+| Mean offset, its 95 % bound | 0.81 mV | 1.16 mV | 1.00 mV | 0.95 mV | 5 mV |
+| Offset per threshold gradient | 6.94 µm | 6.93 µm | 3.99 µm | 4.00 µm | 300 µm |
+| Offset per current-factor gradient | 8.88 µV per %/mm | 10.1 µV per %/mm | 0.956 µV per %/mm | 0.996 µV per %/mm | 3 mV per %/mm |
+| Energy per decision | 2.66 pJ | 3.13 pJ | 1.118 pJ | 1.309 pJ | 3.69 pJ, 1.33 pJ |
 | Weighted input coupling | 0 | 0.0216 fC | 0 | 0.0087 fC | 0.077 fC, 0.118 fC |
 | Width | 14.53 µm | | 10.40 µm | | 57.58 µm, 37.575 µm |
 | Area | 249.6 µm² | | 171.7 µm² | | 339 µm², 279 µm² |
 
 (The reset levels are at 0.9 of the supply, the worst.) After layout on
-sky130A a decision takes 522.7 ps at ss, -40 °C and 0.9 of the supply,
-22.7 ps (4.5 %) over its 500 ps limit, and 526.0 ps in the authored
+sky130A a decision takes 542.8 ps at ss, -40 °C and 0.9 of the supply,
+42.8 ps (8.6 %) over its 500 ps limit, and 546.3 ps in the authored
 construction: each extracted finger has its diffusion's stress, which
-SKY130's models read (proposals/done/diffusion_stress.md), and the block
+SKY130's models read (proposals/done/diffusion_stress.md), its mobility's
+term too since ngspice's patch (tools/ngspice/README.md, "Patches"; 522.7
+and 526.0 ps before it), and the block
 lists its decision time as a shortfall after layout on sky130A, so that it
 is unfinished: neither the rows' dummies, drawn, nor a wider latch or
 latch tail met both the decision time and the energy budget
 (decisions/blocks.md, "On sky130A the double tail lists its decision time
 after layout ..."). The tightest margins within their limits are then
-sky130A's energy, 31 fJ (2.3 %) inside its 1.33 pJ, at sf, 125 °C and 1.95
-V, and its precharge, 4.3 % inside, at ss, -40 °C and 0.9 of the supply.
-Layout adds 43 % to sky130A's worst decision, the wiring and the stress,
+sky130A's energy, 21 fJ (1.6 %) inside its 1.33 pJ, at sf, 125 °C and 1.95
+V, 12 fJ (0.9 %) in the authored construction, and its precharge, 4.6 %
+inside, at ss, -40 °C and 0.9 of the supply. Layout adds 49 % to sky130A's
+worst decision, the wiring and the stress,
 and 20 % to gf180mcuD's, from the wiring: the extraction puts 4.8 fF on
 each output's nodes on gf180mcuD and 5.0 fF on sky130A, against its 5 fF
 load, and 3.7 and 4.3 fF on `fn`'s and `fp`'s. Without the dummy switches,

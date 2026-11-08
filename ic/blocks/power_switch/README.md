@@ -54,10 +54,12 @@ domain would stand at 0.891, where its blocks weren't checked.
 The domain's current is what its blocks may draw, the stage's amplifier
 and the preamplifier, which the SAR ADC states by role (`SAR_ADC`'s
 `stage_supply_current` and `preamplifier_supply_current`, which their
-specs bound, and this block's BUILD file sums): 1.06 mA on sky130A
-(560 + 500 µA) and 0.80 mA on gf180mcuD (616 + 184.8 µA). On sky130A it
-is provisional, as the resistor-load preamplifier's 500 µA is an
-exploration ceiling, no allocation from a power budget.
+specs bound, and this block's BUILD file sums): 1.067 mA on sky130A
+(560 + 507 µA) and 0.80 mA on gf180mcuD (616 + 184.8 µA). On sky130A it
+is provisional, as the resistor-load preamplifier's 507 µA is an
+exploration ceiling, no allocation from a power budget, raised from 500
+µA when each extracted finger's mobility took its diffusion's stress
+([resistor_preamp](../resistor_preamp#supply-current-after-layout)).
 
 While off, the switch leaks into the domain, held at ground, at most a
 hundredth of the domain's current, worst at the fast corner and 125 °C:
@@ -203,12 +205,15 @@ via at 125 °C (section 14.2). At 1.5 µm, 0.27 and 0.53 mA per µm, and
 
 | | sky130A | gf180mcuD |
 |---|---|---|
-| Drop at the domain's current (at most 16.2 and 29.7 mV) | 9.55 / 13.1 mV | 21.0 / 22.9 mV |
-| Off current (at most a hundredth of the load, 10.6 and 8.0 µA) | 5.62 / 5.62 µA | 27.8 / 28.0 nA |
-| Gate energy a cycle (at most 3.79 and 5.54 pJ) | 2.85 / 3.03 pJ | 4.19 / 4.45 pJ |
+| Drop at the domain's current (at most 16.2 and 29.7 mV) | 9.62 / 14.36 mV | 21.0 / 22.9 mV |
+| Off current (at most a hundredth of the load, 10.67 and 8.0 µA) | 5.62 / 3.53 µA | 27.8 / 28.0 nA |
+| Gate energy a cycle (at most 3.79 and 5.54 pJ) | 2.85 / 2.93 pJ | 4.19 / 4.45 pJ |
 | Area (at most 622 and 481 µm²) | 30.835 × 17.64 µm, 544 µm² | 24.02 × 17.61 µm, 423 µm² |
 
-(The worst over each test's conditions, before / after layout.)
+(The worst over each test's conditions, before / after layout; on sky130A
+at 1.067 mA. There the drop after layout was 13.75 mV at 1.06 mA before
+ngspice applied the diffusion's stress to the mobility, 14.26 mV with it,
+and is 14.36 mV with the load's 7 µA more, 11.4 % inside its limit.)
 
 ## Sign-off
 

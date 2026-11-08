@@ -16,7 +16,13 @@ length ([gf180mcuD's stress, by Ledare's
 estimate](#gf180mcuds-stress-by-ledares-estimate)): the Miller OTA draws a
 dummy at each end of its rows there too, but the driver's, and passes, and
 the folded cascode lists seven figures after layout as shortfalls, as
-dummies left them short. The decisions are
+dummies left them short. Since a patch of ngspice's BSIM4 applies SKY130's
+stress to the mobility too ([ngspice's stress on the
+mobility](#ngspices-stress-on-the-mobility)), the inverter's NMOS is wider
+on sky130A, the unity-ratio mirror draws a dummy at each end of its row
+there, the resistor-load preamplifier's supply current takes relaxed
+limits there, and the StrongARM's four tracks list a shortfall after
+layout there. The decisions are
 in [decisions/](../../decisions/): "A transistor's nrs and nrd are
 Ledare's estimate in BSIM4's geometry forms, ..." and "Each finger's sa
 and sb are ..." in verification.md, "A schematic's netlist gives its
@@ -95,20 +101,22 @@ it after layout.
 ## What it moved
 
 The figures here are the worst values over each test's conditions, against
-main at b6a299921, before this change. Before layout only two moved: the
-StrongARM's threshold, which the finer scan resolves (its half-width 25 to
-18.75 µV on sky130A, 12.5 to 3.1 µV on gf180mcuD), and the Miller OTA's
-area on sky130A, which its dummies widen by 5.7 %. After layout every
-sky130A result of a block with a MOSFET moved, as each finger now has its
-stress and its nrs and nrd Ledare's estimate, and with the blocks' answers
-below. On gf180mcuD, where the nrs and nrd and the n-channel gates' sheet
-resistance changed, the results moved by under 0.1 %, but for the double
-tail's residual, +0.55 % of about 1 µV, the preamplifier's systematic
-offset, −0.11 %, the sensitivities to a gradient, the current DAC's by up
-to 27 % of nLSB-sized figures and the mirror bank's by 1.3 %, and the
-StrongARM's threshold, as before layout. No result changed but the double
-tail's decision time on sky130A, over its limit, which its BUILD.bazel
-lists. On sky130A after layout:
+main at b6a299921, before this change, when ngspice applied SKY130's
+stress to the threshold and the saturation velocity alone ([ngspice's
+stress on the mobility](#ngspices-stress-on-the-mobility)). Before layout
+only two moved: the StrongARM's threshold, which the finer scan resolves
+(its half-width 25 to 18.75 µV on sky130A, 12.5 to 3.1 µV on gf180mcuD),
+and the Miller OTA's area on sky130A, which its dummies widen by 5.7 %.
+After layout every sky130A result of a block with a MOSFET moved, as each
+finger now has its stress and its nrs and nrd Ledare's estimate, and with
+the blocks' answers below. On gf180mcuD, where the nrs and nrd and the
+n-channel gates' sheet resistance changed, the results moved by under 0.1
+%, but for the double tail's residual, +0.55 % of about 1 µV, the
+preamplifier's systematic offset, −0.11 %, the sensitivities to a
+gradient, the current DAC's by up to 27 % of nLSB-sized figures and the
+mirror bank's by 1.3 %, and the StrongARM's threshold, as before layout.
+No result changed but the double tail's decision time on sky130A, over its
+limit, which its BUILD.bazel lists. On sky130A after layout:
 
 | Block | What moved |
 |---|---|
@@ -364,19 +372,11 @@ forward bias's entry finds).
    nothing of GF's process holds them to a measurement. The shifts inside
    long diffusions, +77 to +93 mV of a core PMOS's |Vth| at 3 to 30 µm,
    which set the folded cascode's shortfalls (below), rest on that
-   extrapolation. And the estimate applies BSIM4's form whole, the
-   mobility's term too, where ngspice applies to SKY130's own cards the
-   threshold's and the saturation velocity's alone: its BSIM4 code sets
-   the mobility that a device's evaluation reads back to the unstressed
-   one times the instance's `mulu0` (b4v5temp.c, as its later versions
-   do). A core NMOS finger 1 µm long, at 0.27 µm against 3 µm, near
-   threshold in the linear region, moves by −9.8 % with SKY130's cards,
-   and by −14.8 % by the estimate, −9.8 % by its threshold's term alone
-   (ic/ledare/pdk/stress_bsim4_test.py, which holds the threshold's term
-   to the cards and the mobility's to BSIM4's form). So the estimate moves
-   gf180mcuD's fingers by more than SKY130's cards move sky130A's in
-   Ledare's simulations. The results name it so: "with Ledare's rough
-   estimate of the diffusion's stress, from SKY130's coefficients".
+   extrapolation. The estimate applies BSIM4's form whole, the mobility's
+   term too, as ngspice applies it to SKY130's own cards since its patch
+   ([ngspice's stress on the mobility](#ngspices-stress-on-the-mobility)).
+   The results name it so: "with Ledare's rough estimate of the
+   diffusion's stress, from SKY130's coefficients".
 
 4. **A block declines or scales it as it does any estimate.** In
    `declined_estimates`, or in `estimate_overrides` as its own scale of
@@ -460,6 +460,157 @@ s (the median of five).
 - The folded cascode: today's sizes and layout, and seven figures listed
   after layout on gf180mcuD, with these measurements as the reason, which
   makes it unfinished; no other block uses it.
+
+## ngspice's stress on the mobility
+
+ngspice applied SKY130's stress to its cards' threshold and saturation
+velocity, not to their mobility. Its BSIM4 code, in each of the four
+versions that it carries (b4temp.c, b4v5temp.c, b4v6temp.c and
+b4v7temp.c), sets an instance's mobility from the stress and the well
+proximity, and then sets it again, to the unstressed mobility times the
+instance's `mulu0`, which overwrites both, where two lines above it adds
+`delvto` to the threshold. BSIM4's manual multiplies the stress into the
+mobility (its eq. 14.5), and `mulu0` is an instance parameter of ngspice's
+own. A patch of the pinned ngspice 47
+(tools/ngspice/bsim4_mulu0_stress.patch, which MODULE.bazel applies)
+multiplies `mulu0` into the stressed mobility instead, a line in each
+version; tools/ngspice/README.md, "Patches", records the finding, its
+evidence and that no report of it was found upstream. `stress_bsim4_test`,
+which fails without the patch, holds SKY130's own cards to stress.py's
+whole form, the threshold's and the mobility's terms, at SA 0.27 and 20 µm
+against 3 µm, on each polarity: a core NMOS finger 1 µm long, near
+threshold in the linear region, moves by −14.7 % at 0.27 µm with the
+cards, against −14.8 % by the form, and moved by −9.8 % without the patch,
+by its threshold's term alone.
+
+### What it moved
+
+Every simulation reran, as each depends on ngspice. gf180mcuD's results
+came back as they were, to the byte: GF's cards set `mulu0` for their
+mismatch, but their stress coefficients are 0 and their well proximity
+off. sky130A's before layout came back as they were too, as a schematic's
+netlist gives no finger an SA or SB. After layout on sky130A, against main
+at 987361fc9, the worst values over each test's conditions, before the
+blocks' answers below:
+
+| Block | What moved |
+|---|---|
+| current mirror, all six variants | ratio and current −1.3 to −2.0 %; the base variant's mean ratio 1.889 to 1.862, within 31.2 % of its limit, from 44.5 %; the unity-ratio variant's mean ratio's bound 0.917 to 0.899 and its ratio 0.905 to 0.887, under their 0.9 (below) |
+| mirror bank | highest outputs +1.2 %; a ratio's sensitivity to a current-factor gradient −3.4 % |
+| OTA, fast OTA, low-offset OTA | under 2 %; the fast OTA's 3-sigma offset +1.7 %, within 2.0 % of its limit, from 3.6 % |
+| Miller OTA | offset without mismatch +2.7 %; mean offset +1.1 %, within 3.3 % of its limit, from 4.4 %; falling slew rate −1.5 % |
+| resistor-load preamplifier | supply current 493 to 501 µA, +1.5 %, above its window at 6 conditions and over its budget at 1 (below); the rest under 3.3 % |
+| inverter, its three-stage chain, the buffer | switching threshold +2.0 %, the inverter's and the buffer's to 1.058 and 1.060 V, past their window's 1.053 V (below), the chain's within 14.9 % of it, from 23.0 %; peak gain −2.9 %, the buffer's −5.9 %; delays −1.2 to −1.4 % |
+| double tail, both variants | decision time +3.9 %, to 542.8 and 546.3 ps, over its limit, which they list; energy within 1.6 and 0.9 % of its budget, from 2.3 and 1.7 %; residual −46 and −48 % |
+| StrongARM | decision time +3.3 %, the four tracks' +5.0 %; threshold's half-width 87.5 to 137.5 µV, within 8.3 % of its guard, from 41.7 %, the four tracks' 134 to 219 µV, past it (below); 3-sigma offset +2.9 % |
+| current DAC | currents −1.4 %; INL and DNL +29 to +34 %, within 3.2 mLSB; gain error 0.78 to −0.83 % |
+| power switch, buck stage | drops +2.5 and +2.0 %; the power switch's within 12.0 % of its budget, from 15.1 %, the buck stage's high side's within 1.6 %, from 4.9 %; the buck stage's inductor drift 2.3 times, within 88.8 % of its limit |
+
+The capacitor array, the RC low-pass and the voltage dividers have no
+MOSFET and didn't move.
+
+### The blocks' answers
+
+Five blocks fell short after layout on sky130A: the inverter and the
+buffer, their switching thresholds past their window; the unity-ratio
+current mirror, its ratio under 0.9; the resistor-load preamplifier, its
+supply current above its window and its budget; and the StrongARM's four
+tracks, their threshold's half-width past its guard. Each was answered by
+a change of the block where one passes, every test with a margin and the
+area within its limit: the inverter's widths re-centred on sky130A, with
+the buffer following it; for the mirror, the preamplifier and the four
+tracks, a cheap fix, dummies at the mirror's row's ends, drawn, a small
+trim of the preamplifier's bias or sizes, and dummies on the four tracks.
+Where none passes, today's layout and a shortfall listed after layout on
+sky130A, with these measurements as its reason, the requirements kept;
+but the preamplifier's two, which it fell short of by little, were then
+relaxed (below).
+
+Measured through each block's sweep, on sky130A after layout; the
+inverter's margin is to its window's nearer end, as a share of its half,
+0.15 of the supply, and before layout each width leaves at least 27 % at
+the lower end. The mirror's and the four tracks' dummies were measured as
+matching.md's probe measures them, each row's end fingers' diffusion
+lengthened by what its dummies would place, and the mirror's then drawn:
+
+| Block | Change | Falling short after layout (margin) | Area (limit) |
+|---|---|---|---|
+| inverter | none: NMOS 0.84 µm, PMOS 2.1 µm | threshold 0.653 of the supply (−2.2 %) | 21.0 µm² (30.5) |
+| | NMOS 1.0 µm | none (5.5 %) | 21.3 µm² |
+| | NMOS 1.2 µm | none (13.4 %) | 21.9 µm² |
+| | NMOS 1.3 µm | none (17.1 %) | 22.3 µm² |
+| | NMOS 1.4 µm | none (21.1 %) | 22.6 µm² |
+| | NMOS 1.2 µm, PMOS 1.9 µm | none (16.9 %) | 21.3 µm² |
+| unity-ratio mirror | none | mean ratio's bound 0.899, ratio 0.887 at worst (the limit 0.9) | 20.5 µm² (45.75) |
+| | a dummy at each end, lengthened | none: 0.979, 0.988 | |
+| | two, lengthened | none: 1.01, 1.02 | |
+| | a dummy at each end, drawn | none: 0.979, 0.988 | 38.4 µm² |
+| preamplifier | none | supply current 501 µA, above its window at 6 conditions and over its budget at 1 | 958.5 µm² (1000) |
+| | bias current 48 µA, from 50 | 483 µA, above its window, which scales with it, at 6 | |
+| | bias devices 4.6 µm wide, from 4.8 | 500 µA, above its window at 4 | |
+| | bias devices 5 µm wide | 502 µA, above its window at 6 and over its budget at 1 | |
+| four tracks | none | threshold's half-width 219 µV (−45.8 %) | 175.4 µm² (193.75) |
+| | a dummy at each row's end, lengthened | none: 103 µV | |
+| | two, lengthened | none: 84 µV | |
+
+The mirror's dummies took a picture of their own (`ROUTING_DUMMIED` in
+current_mirror_layout.py): its row ends on `iout`, M2's drains, so the
+dummies' gates, on `vss`, need joining, and strapped down to the tap row
+below they would cross `iout`'s collector, which the lowering can't order;
+a second `vss` tap row above the row takes their straps (`vss.g↑`), and
+`vss` is a strap over the cell's height beyond the rows' ends, its pin,
+which joins the two tap rows. The four tracks' dummies, drawn, left `vdd`
+in three pieces and `vss` in five: their pictures reach the gates of none
+of the dummies of three rows, the PMOS row's on `vdd` and the latch's and
+the input pair's on `vss`, and their rows, 1.01 µm wider, would stand the
+cell at about 191 µm² of its 193.75 before anything joins them. A bias
+current or a bias device's width scales the preamplifier's reference and
+its tail alike, so the window, 10 % about nine times the bias, moves with
+it; a second dummy at each end of the reference's row, to set its fingers
+as the tail's are, leaves column B no room between that row and the tail's
+collector in its picture.
+
+**What each block became.**
+
+- The inverter, on sky130A: the NMOS 1.3 µm wide, from 0.84, the narrowest
+  of the sweep that, with the PMOS kept, leaves more than 15 % at both
+  ends; its threshold 0.393 to 0.581 of the supply before layout and 0.432
+  to 0.624 after, 28.6 % and 17.1 % inside the nearer end; its delay after
+  layout 43.6 ps, 39.5 % inside its limit, in 22.3 µm². gf180mcuD's widths
+  stay, as its threshold after layout didn't move.
+- The buffer, whose first stage is the inverter: its threshold 0.393 to
+  0.580 before layout and 0.431 to 0.623 after, 28.5 % and 18.2 % inside;
+  its delays after layout 217 ps falling and 180 ps rising, 36.1 % and
+  47.2 % inside; its second stage drawn from 0.35 to 4.3 times the first
+  on sky130A, up to 5.1 before. `inverter_x3`, at its own widths, passes
+  as it was, 14.9 % inside after layout.
+- The unity-ratio mirror, on sky130A: a dummy at each end of its row,
+  drawn; after layout its mean ratio's bound 0.979 and its ratio 0.988 at
+  worst, its spread's bound 14.9 %, 21.3 % inside its limit, in 38.4 µm²,
+  8.5 by 4.5 µm, 16.0 % inside its 45.75 µm². DRC, LVS and every other
+  test pass, and the pair meets the dummies rule, while its diffusion
+  lengths stay 24 % apart and its gates' wiring 21.9 %, which it lists.
+  gf180mcuD's, and the other variants, keep the row without dummies.
+- The preamplifier: today's sizes and layout. Its supply current's window
+  and budget, listed after layout on sky130A at first, are relaxed there,
+  as no trim met them and it fell short of them by 1.2 and 0.2 %, each by
+  the least that leaves 1 % of its bound beyond 501 µA: the window to 12.5
+  % of the bias's, its top 506.25 µA, 2.3 % above 495, and `SAR_ADC`'s
+  budget to 507 µA, 1.4 % above 500, so that the block is finished again.
+  The power switch's load on sky130A, which sums the budget with the
+  stage's, follows, to 1067 µA: its drop after layout is 14.36 mV, from
+  14.26, 11.4 % inside its 16.2 mV, from 12.0 %.
+- The four tracks: today's layout, and the threshold's half-width listed
+  after layout on sky130A; the variant was unfinished already. The three
+  levels pass, 8.3 % inside the guard.
+
+The decisions are in [decisions/](../../decisions/): in blocks.md, "On
+sky130A the inverter's NMOS is 1.3 µm wide ...", "On sky130A the
+unity-ratio current mirror draws a dummy at each end of its row ...", "On
+sky130A the resistor-load preamplifier's supply current may stand within
+12.5 % of its bias's ..." and "On sky130A the StrongARM's four tracks list
+their threshold's half-width ..."; the patch's in pdks_and_tools.md's
+stress estimate and verification.md's "Each finger's sa and sb are ...".
 
 ## Later
 

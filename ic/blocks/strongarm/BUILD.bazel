@@ -678,6 +678,17 @@ _ORIGINAL_GUIDELINES_STRONGARM_FOUR_TRACKS = {
     "sky130A": {"matching": _GUIDELINE_MATCHING["sky130A"]},
 }
 
+# After layout on sky130A the four tracks' threshold's resolved bracket is
+# wider than its precision guard, since each extracted finger's mobility
+# takes its diffusion's stress (tools/ngspice/README.md, "Patches"): what
+# was measured to answer it, through the variant's sweep, is in the reason.
+_HALF_WIDTH = "after layout on sky130A the threshold's resolved bracket is 219 uV half-wide at worst, at one of its 30 conditions, against the 150 uV that its precision guard allows, where it was 134 uV before each extracted finger's mobility took its diffusion's stress; with a dummy at each row's end, or two, measured by lengthening the end fingers' diffusion as they would, it is 103 and 84 uV, but drawn, its pictures leave the dummies' gates of three rows unjoined, the PMOS row's on vdd and the latch's and the input pair's on vss, and the rows 1.01 um wider stand the cell at about 191 um^2 of its 193.8 um^2 before anything joins them (proposals/done/diffusion_stress.md, \"ngspice's stress on the mobility\")"
+
+_FOUR_TRACKS_POSTLAYOUT = {
+    "gf180mcuD": {},
+    "sky130A": {"postlayout": {"systematic_offset: threshold_half_width": {"why": _HALF_WIDTH}}},
+}
+
 ledare_variant(
     name = "strongarm_four_tracks",
     block = ":strongarm",
@@ -699,7 +710,7 @@ ledare_variant(
         pdk: {
             "matching": _RULE_MATCHING[pdk],
             "voltages": _VOLTAGES[pdk],
-        }
+        } | _FOUR_TRACKS_POSTLAYOUT[pdk]
         for pdk in _MATCHING
     },
     layout_golden = "golden/strongarm_four_tracks_layout_golden.txtpb",

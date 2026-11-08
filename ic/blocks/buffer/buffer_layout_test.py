@@ -2,17 +2,17 @@
 pin overlaps the second's input pin at their top edges, over the range of
 second stages that decisions/blocks.md ("Inverter") states: from the
 narrowest that the inverter draws up to 5.5 times the first's widths on
-gf180mcuD and 5.1 times on sky130A, where the second stage has a well tap
-between its rows, as inverter_x3 has there. On gf180mcuD the pins don't
-meet at 5.55 times, where the second's gates stand above the first's top
-(4.95 and 5.05 when the gates' heads held one contact). The buffer joins
-the stages by two cuts at each via where every wire has room for them,
-and by one where any hasn't, as at sky130A's ends of the range and past 5
-times on gf180mcuD. On sky130A
-the rows' reach rule refuses the second stage at 5.15 times, at sky130A's
-6 um, before its pins are compared. A second stage at the first's own
-widths with the well tap is the first's module with another layout, which
-one cell's hierarchy can't hold.
+gf180mcuD and 4.3 times on sky130A, where the second stage has a well tap
+between its rows, as inverter_x3 has there. The pins don't meet past
+them, at 5.55 and 4.35 times, where the second's gates stand above the
+first's top (on gf180mcuD 4.95 and 5.05 when the gates' heads held one
+contact). The buffer joins the stages by two cuts at each via where every
+wire has room for them, and by one where any hasn't, as past 5 times on
+gf180mcuD. On sky130A, its first stage's NMOS 1.3 um wide, the rows'
+reach rule refuses the second stage from 4.5 times, at sky130A's 6 um;
+with it 0.84 um wide, the range went up to 5.1 times. A second stage at
+the first's own widths with the well tap is the first's module with
+another layout, which one cell's hierarchy can't hold.
 """
 
 from __future__ import annotations
@@ -29,16 +29,14 @@ from ic.ledare.pdk import pdk as pdk_lib
 # first's widths (sky130A's least NMOS width; on gf180mcuD, the narrowest
 # whose picture fits), and the widest whose input pin meets the first's
 # output pin and, on sky130A, that its rows draw.
-_RANGE = {"gf180mcuD": (0.6, 5.5), "sky130A": (0.5, 5.1)}
+_RANGE = {"gf180mcuD": (0.6, 5.5), "sky130A": (0.35, 4.3)}
 
 # The narrowest second stage beyond the range, on the grid of 0.05 that it
-# is stated on, and why the buffer refuses it: on gf180mcuD its input pin
-# doesn't meet the first's output pin; on sky130A the rows' reach rule
-# (decisions/rows.md, "As a lowering spreads the rows, ...") holds its PMOS
-# between its tap rows within 6 um, which no place of the rows meets.
+# is stated on, and why the buffer refuses it: on both PDKs its input pin
+# doesn't meet the first's output pin.
 _BEYOND = {
     "gf180mcuD": (5.55, "the pins of mid don't overlap vertically"),
-    "sky130A": (5.15, "within sky130A's latch-up distance, 6 um"),
+    "sky130A": (4.35, "the pins of mid don't overlap vertically"),
 }
 
 

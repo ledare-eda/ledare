@@ -171,6 +171,9 @@ http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "ht
 http_archive(
     name = "ngspice",
     build_file = "//tools/ngspice:ngspice.BUILD.bazel",
+    patch_strip = 1,
+    # See tools/ngspice/README.md, "Patches".
+    patches = ["//tools/ngspice:bsim4_mulu0_stress.patch"],
     sha256 = "894e649651f1838a14095e5a5439e7d3aa63e87ede14d283173fda4fcdef675f",
     strip_prefix = "ngspice-47",
     urls = [
