@@ -1,0 +1,21 @@
+Lets an NDMY of exactly 15000 um2 pass the GF180MCU deck's DE.3, which
+reported it (the DRC package's upstream finding gf180-de3-equality).
+The manual gives 15000 um2 as the maximum NDMY size, which an NDMY of
+that area meets; with_area(15000, nil) selected it, and without_area of
+that one area now leaves it out. DE.3's (d), a condition on the sides
+of an NDMY over 15000 um2, which contradicts (c)'s maximum (the
+package's finding gf180-manual-de3), is unchanged: the deck reports
+every NDMY over the maximum, whatever its sides.
+
+diff --git a/gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dummy_exclude.rb b/gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dummy_exclude.rb
+--- a/gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dummy_exclude.rb
++++ b/gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dummy_exclude.rb
+@@ -38,7 +38,7 @@
+   # Rule DE.3: Maximum NDMY size (um2) is 15000 um2.
+   ## If size greater than 15000 um2 then two sides should not be greater than (80 um).
+   logger.info('Executing rule DE.3')
+-  de3_ndmy_area = ndmy.with_area(15_000.um, nil).edges
++  de3_ndmy_area = ndmy.with_area(15_000.um, nil).without_area(15_000.um).edges
+   de3_l1 = de3_ndmy_area.with_length(80.001.um, nil)
+   de3_l = de3_ndmy_area.join(de3_l1)
+   de3_l.output('DE.3', 'DE.3 : Maximum NDMY size (um2): 15000 um2.

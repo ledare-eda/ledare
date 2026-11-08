@@ -320,6 +320,7 @@ ciel_pdk(
         "//tools/pdk:gf180mcu_klayout_antenna_well_credit.patch",
         "//tools/pdk:gf180mcu_klayout_antenna_mimb_stack.patch",
         "//tools/pdk:gf180mcu_klayout_antenna_mimb_plate_short.patch",
+        "//tools/pdk:gf180mcu_klayout_de3_equality.patch",
         "//tools/pdk:gf180mcu_klayout_lvs.patch",
         "//tools/pdk:gf180mcu_klayout_lvs_resistor_m.patch",
     ],

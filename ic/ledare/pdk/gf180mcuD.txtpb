@@ -718,7 +718,7 @@ layout {
   # border (dummy_comp.rb), so it finds such a gap in a cell without
   # diffusion that is 40 um or more across. DE.4: shapes closer than
   # 20 um must merge.
-  # DE.3 (as the deck checks it): a shape is less than 15000 um^2.
+  # DE.3 (as the deck checks it): a shape is at most 15000 um^2.
   layers {
     name: "ndmy"
     gds { layer: 111 datatype: 5 }

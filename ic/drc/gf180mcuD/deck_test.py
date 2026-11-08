@@ -876,31 +876,39 @@ class DeckTest(unittest.TestCase):
     def test_de3(self) -> None:
         """NDMY at 14999.5/15000/15000.5 um2 brackets the maximum.
 
-        The exact maximum must pass the manual but the deck reports it.
-        A 75 by 200 um mark shows that joining all area-qualified edges
-        also reports equality when one side is shorter than 80 um.
+        The exact maximum passes. A 75 by 200.005 um mark, over the
+        maximum with one side under 80 um, reports: the deck reads (c)'s
+        maximum over (d)'s condition on the sides, which contradicts it
+        (gf180-manual-de3).
         """
         for width, height, expected in (
             (100, 149.995, set()),
-            (100, 150, {"DE.3"}),
+            (100, 150, set()),
             (100, 150.005, {"DE.3"}),
-            (75, 200, {"DE.3"}),
+            (75, 200.005, {"DE.3"}),
         ):
             with self.subTest(width=width, height=height):
-                name = f"dummy_exclude_area_{width}_{height}"
-                gds = self.directory / f"{name}.gds"
+                gds = self.directory / f"dummy_exclude_area_{width}_{height}.gds"
                 f.dummy_exclude(
                     gds, "area", False, area_width=width, area_height=height
                 )
-                report = runner.check(
-                    rule_configuration("gf180mcuD"),
-                    gds,
-                    "fixture",
-                    self.directory / name,
-                    Resources.for_pdk("gf180mcuD"),
-                )
-                marked = {r.name for d in report.decks for r in d.rules if r.violations}
-                self.assertEqual(marked, expected)
+                self.assertEqual(self.marked(gds), expected)
+
+    def test_gf180_de3_equality(self) -> None:
+        """An NDMY of exactly 15000 um2 meets DE.3's maximum.
+
+        A 100 by 150 um mark and a 75 by 200 um one pass, which the
+        pinned deck reported (gf180-de3-equality); one 5 nm step longer,
+        each reports.
+        """
+        for width, height in ((100, 150), (75, 200)):
+            for step, expected in ((0, set()), (0.005, {"DE.3"})):
+                with self.subTest(width=width, height=height + step):
+                    gds = self.directory / f"de3_equality_{width}_{height + step}.gds"
+                    f.dummy_exclude(
+                        gds, "area", False, area_width=width, area_height=height + step
+                    )
+                    self.assertEqual(self.marked(gds), expected)
 
     def test_de4(self) -> None:
         """Two 1 um NDMY squares straddle 20 um spacing by one step."""
@@ -1102,6 +1110,24 @@ class DeckTest(unittest.TestCase):
     def test_pres6_coded_width(self) -> None:
         """SAB has 275/280 nm Pplus resistor width overlap."""
         self.check_plus_resistor("sab_overlap", "PRES.6")
+
+    def test_gf180_zero_distance(self) -> None:
+        """A SAB flush with a resistor's Poly2 edge breaks its width overlap.
+
+        SB.9 drops zero-distance errors (gf180-zero-distance); PRES.6 and
+        HRES.9 report a SAB flush with one long edge of the Pplus and the
+        high resistor's Poly2, and with both, and SB.10 the edge's Poly2
+        extension beyond the SAB, zero.
+        """
+        for kind in ("sab_flush", "sab_flush_both"):
+            for name, draw, output in (
+                ("pres", f.plus_resistor, "PRES.6"),
+                ("hres", f.high_resistor, "HRES.9"),
+            ):
+                with self.subTest(kind=kind, resistor=name):
+                    gds = self.directory / f"zero_distance_{name}_{kind}.gds"
+                    draw(gds, kind, False)
+                    self.assertEqual(self.marked(gds), {output, "SB.10"})
 
     def test_pres7(self) -> None:
         """A legal Poly2 contact is 215/220 nm from Pplus resistor SAB."""

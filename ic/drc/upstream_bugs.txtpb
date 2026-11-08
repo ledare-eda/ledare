@@ -654,9 +654,10 @@ bugs {
   }
   rule: "SB.9"
   rule_text: "Salicide block extension beyond unsalicided Poly2: 0.22 um."
-  finding: "Converting error edge pairs with polygons() and no enlargement drops zero-distance SB.9 errors. LRES.6, PRES.6 and HRES.9 catch some resistor cases. The same conversion loses SB.7 coincident edges (gf180-sab-zero-edge)."
+  finding: "Converting error edge pairs with polygons() and no enlargement drops zero-distance SB.9 errors. LRES.6, PRES.6 and HRES.9 catch some resistor cases: with a SAB flush with one or both long edges of a Pplus or a high resistor\'s Poly2, SB.9 reports nothing, while PRES.6 or HRES.9 and SB.10 report it. The same conversion loses SB.7 coincident edges (gf180-sab-zero-edge)."
   code_location: "sb9_l1: polygons() conversion"
-  confidence: confirmed_by_source
+  confidence: reproduced
+  reproducer: "//ic/drc/gf180mcuD:deck_test --test_arg=DeckTest.test_gf180_zero_distance"
   status: not_reported
   deck_outputs: "SB.9"
 }
@@ -1402,10 +1403,10 @@ bugs {
   }
   rule: "MSLOT.1; drm_14_6_1.rst:4:prose"
   rule_text: "Maximum metal width without slotting: 30 um. Metal slots should be used on any metal line wider than 30 um."
-  finding: "The deck subtracts via keepouts before its second 30 um width opening. A via can split the core of a 40 um long, unslotted 30.005 um wide line so no MSLOT*.1 marker survives. On a line over 60 um long, a lone via need not hide every 30 um square; a via row can split the shape throughout."
+  finding: "The deck subtracts via keepouts before its second 30 um width opening. A via can split the core of a 40 um long, unslotted 30.005 um wide line so no MSLOT*.1 marker survives. On a line over 60 um long, a lone via need not hide every 30 um square; a via row can split the shape throughout, as rows hide the 30.005 um arms of an L and a U."
   code_location: "mslot.rb:49-67"
   confidence: reproduced
-  reproducer: "//ic/drc/gf180mcuD:own_test --test_arg=OwnTest.test_mslot1_via_keepout"
+  reproducer: "//ic/drc/gf180mcuD:own_test --test_arg=OwnTest.test_mslot1_via_keepout --test_arg=OwnTest.test_gf180_mslot_via_width_contours"
   status: not_reported
   deck_outputs: "MSLOT1.1"
   deck_outputs: "MSLOT2.1"
@@ -1801,10 +1802,10 @@ bugs {
   }
   rule: "m1.3a, m1.3b, m2.3a, m2.3b, m3.3c, m3.3d, m4.5a, m4.5b"
   rule_text: "assumptions/07-other.csv: Huge metal X min. W and L, 3 um, HugeM."
-  finding: "A reading difference, not a proven bug: the package reads the manual's minimum W and L 3 as inclusive, while both decks use a strict 1.500 um opening that loses exactly 3.000 um. The fixture with a 3.000 um-wide plate and an attached feature passes both PDK decks despite the sub-limit gap. The own deck follows the inclusive reading for attached features. Separate direct huge-boundary spacing at exactly 3.000 um remains a ledger case."
+  finding: "A reading difference, not a proven bug: the package reads the manual's minimum W and L 3 as inclusive, while both decks use a strict 1.500 um opening that loses exactly 3.000 um. The fixture with a 3.000 um-wide plate and an attached feature passes both PDK decks despite the sub-limit gap. The own deck follows the inclusive reading for attached features, and for the direct huge-boundary spacing at exactly 3.000 um, its m1.3b, m2.3b, m3.3d and m4.5b (sections/magic_metal.drc)."
   code_location: "sky130A.tech mN_huge shrink/grow 1500 and widespacing 3005; sky130A_mr.drc huge_mN sized(-1.5).sized(1.5); google/skywater-pdk 7198cf64 docs/rules/assumptions/07-other.csv, HugeM"
   confidence: medium
-  reproducer: "//ic/drc/sky130A:own_test --test_arg=OwnTest.test_m1_3a (width=3.000 um case in huge_cases)"
+  reproducer: "//ic/drc/sky130A:own_test --test_arg=OwnTest.test_m1_3a (width=3.000 um case in huge_cases); //ic/drc/sky130A:own_magic_metal_test --test_arg=MagicMetalTest.test_direct_boundaries"
   status: not_reported
 }
 
@@ -2255,15 +2256,16 @@ bugs {
   deck: "gf180mcu.drc"
   files {
     path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dummy_exclude.rb"
-    sha256: "5d28ca707b6f6a652632b4fd3a097d1b2c2eb95c423c2836d21a3fa7f7720d8e"
+    sha256: "3cc2cbbc5a0d935b82aa5b3da6a9f478499eab2918992e518577f91e9ae7c4e3"
   }
   rule: "DE.3 (c)"
   rule_text: "Maximum NDMY area is 15000 um2."
-  finding: "An NDMY of exactly 15000 um2 reports DE.3, even though it meets the maximum. The source uses with_area(15000.um, nil), which includes equality. The deck joins long-edge errors with all area-qualified edges, so it also reports every NDMY of at least 15000 um2 regardless of either side length. A 75 by 200 um fixture reproduces the short-side case."
+  finding: "An NDMY of exactly 15000 um2 reports DE.3, even though it meets the maximum. The source uses with_area(15000.um, nil), which includes equality. The deck joins long-edge errors with all area-qualified edges, so it also reports every NDMY of at least 15000 um2 regardless of either side length, and a 75 by 200 um fixture of exactly 15000 um2 reported. The repository's patch leaves out exactly 15000 um2 with without_area. It leaves DE.3's side-length condition (d) to gf180-manual-de3, as the manual's (c) and (d) contradict each other: the deck reports every NDMY over 15000 um2, whatever its sides."
   code_location: "dummy_exclude.rb:41-44"
   confidence: reproduced
-  reproducer: "//ic/drc/gf180mcuD:deck_test --test_arg=DeckTest.test_de3"
+  reproducer: "//ic/drc/gf180mcuD:deck_test --test_arg=DeckTest.test_gf180_de3_equality"
   status: not_reported
+  workaround: "tools/pdk/gf180mcu_klayout_de3_equality.patch"
   deck_outputs: "DE.3"
 }
 

@@ -5807,8 +5807,7 @@ At least one of: NDMY (111/5), PMNDMY (152/5).
 
 Entry: 39_Dummy_layers_104.csv:4:DE.3c.
 
-> (c) Maximum NDMY size (um2). The deck also reports exactly 15000 um2,
-> which the manual allows; see gf180-de3-equality.
+> (c) Maximum NDMY size (um2).
 
 Source: 39_Dummy_layers_104.csv, CSV record 4, DE.3c.
 
@@ -5817,7 +5816,8 @@ Published figure: 15000 um.
 Evidence: source reading, high confidence; followed up. Rule fixtures are
 referenced below.
 
-Fixture references: gf180mcuD/deck_test.py::test_de3.
+Fixture references: gf180mcuD/deck_test.py::test_de3,
+gf180mcuD/deck_test.py::test_gf180_de3_equality.
 
 Deck klayout_drc: full.
 
@@ -5832,11 +5832,12 @@ Deck guidelines: none.
 
 All required layers: NDMY (111/5).
 
-Interpretation: with_area(15000.um, nil) includes equality, and the
-fixture reports DE.3 at exactly 15000 um2. Published row ID: DE.3; the
-entry key retains the earlier split-case label DE.3c. Coverage in this
-entry is limited to that named split part; the other entries at the same
-CSV record answer the remaining parts.
+Interpretation: An NDMY of exactly 15000 um2 meets the maximum. With the
+repository's patch the deck leaves it out of with_area(15000.um, nil) by
+without_area(15000.um), and the fixtures pass DE.3 at exactly 15000 um2.
+Published row ID: DE.3; the entry key retains the earlier split-case label
+DE.3c. Coverage in this entry is limited to that named split part; the
+other entries at the same CSV record answer the remaining parts.
 
 Upstream findings: gf180-de3-equality.
 
@@ -5877,6 +5878,8 @@ have both sides <= 80 um (80 x 80 = 6400). Published row ID: DE.3; the
 entry key retains the earlier split-case label DE.3d. Coverage in this
 entry is limited to that named split part; the other entries at the same
 CSV record answer the remaining parts.
+
+Upstream findings: gf180-manual-de3.
 
 ### DE.4
 
@@ -13144,7 +13147,9 @@ every topology without a dedicated fixture.
 
 Fixture references: gf180mcuD/own_test.py::test_mslot1_via_keepout,
 gf180mcuD/own_test.py::test_mslot_exemptions,
-gf180mcuD/own_test.py::test_mslot_below_and_slot.
+gf180mcuD/own_test.py::test_mslot_below_and_slot,
+gf180mcuD/own_test.py::test_gf180_mslot_via_width_contours,
+gf180mcuD/own_test.py::test_mslot1_diagonal_line.
 
 Deck klayout_drc: partial. Its limits: mslot.rb uses morphology after
 removing via/mark keepouts; it does not establish every wider-than-30 um
@@ -13165,9 +13170,11 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/mslot.rb:67.
 - Output: MSLOT5.1. Source:
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/mslot.rb:67.
 
-Deck own: partial. Its limits: Other wide contours missed by the PDK can
-still be under-reported; the own check removes all five-micron exemption
-regions and slot purposes before selecting via-hidden orthogonal metal.
+Deck own: partial. Its limits: A 45 degree line under 42.4 um wide is not
+reported, as the morphology is axis-aligned. The own check removes all
+five-micron exemption regions and slot purposes, then reports each
+orthogonal shape that holds a 30 um square where the PDK's via keepouts
+leave none; where they leave one, the PDK marks that part alone.
 
 - Output: MSLOT1.1. Source: gf180mcuD/sections/slotting.drc:35.
 
@@ -13182,8 +13189,10 @@ regions and slot purposes before selecting via-hidden orthogonal metal.
 Deck guidelines: none.
 
 Case unchecked_geometry (flagged): The own deck covers orthogonal
-via-hidden lines with slots and all PDK exemption regions tested; other
-wide contours can remain under-reported.
+via-hidden lines with slots and all PDK exemption regions tested, an L's
+and a U's arms under via rows among them. A line at 45 degrees is reported
+only from 42.4 um wide, where the PDK's axis-aligned 30 um square fits in
+it; no deck reports one 35 um wide.
 
 At least one of: Metal1 (34/0), Metal2 (36/0), Metal3 (42/0), Metal4
 (46/0), Metal5 (81/0).
@@ -16403,6 +16412,7 @@ Confidence: Axis-aligned and slanted straight strips are fixture-tested;
 the width direction of a branched body is undefined by the manual.
 
 Fixture references: gf180mcuD/deck_test.py::test_pres6_coded_width,
+gf180mcuD/deck_test.py::test_gf180_zero_distance,
 gf180mcuD/own_test.py::test_precision_resistor_gaps,
 gf180mcuD/own_test.py::test_pres6_slanted_strip.
 
@@ -16456,7 +16466,8 @@ Confidence: Conservative interpretation of the published words and
 selected source derivation; no dedicated fixture settles every
 geometry/topology.
 
-Fixture references: gf180mcuD/deck_test.py::test_hres9_coded_width.
+Fixture references: gf180mcuD/deck_test.py::test_hres9_coded_width,
+gf180mcuD/deck_test.py::test_gf180_zero_distance.
 
 Deck klayout_drc: partial. Its limits: catches a SAB short of the Poly2 on
 one side (a SAB end edge inside the Poly2 that touches outside-SAB at one
@@ -18869,6 +18880,7 @@ Confidence: The ordinary width underhang is fixture-tested; special-device
 SAB ends remain an explicit partial case.
 
 Fixture references: gf180mcuD/deck_test.py::test_sb9_coded_overlap,
+gf180mcuD/deck_test.py::test_gf180_zero_distance,
 gf180mcuD/own_test.py::test_sb9.
 
 Deck klayout_drc: partial. Its limits: SB.9's output goes through
@@ -18896,7 +18908,9 @@ Reading detail: rule_decks/pres.rb:73: PRES.6
 Reading detail: rule_decks/hres.rb:109: HRES.9
 
 Deck own: partial. Its limits: special-device SAB end and width-side cases
-still need dedicated fixtures for O.SB.9, LRES.6, PRES.6 and HRES.9.
+still need dedicated fixtures for O.SB.9, LRES.6, PRES.6 and HRES.9, but
+for a SAB flush with a Pplus or high resistor's long edge, which PRES.6
+and HRES.9 report.
 
 - Output: SB.9. Source: gf180mcuD/sections/salicide.drc:30.
 
@@ -18904,7 +18918,8 @@ Deck guidelines: none.
 
 Case special_device_sab_ends (not_coded): special-device SAB end and
 width-side cases still need dedicated fixtures for O.SB.9, LRES.6, PRES.6
-and HRES.9.
+and HRES.9, but for a SAB flush with a Pplus or high resistor's long edge,
+which PRES.6 and HRES.9 report.
 
 All required layers: Poly2 (30/0), Resistor (62/0), SAB (49/0).
 
@@ -22540,7 +22555,9 @@ every topology without a dedicated fixture.
 
 Fixture references: gf180mcuD/own_test.py::test_mslot1_via_keepout,
 gf180mcuD/own_test.py::test_mslot_exemptions,
-gf180mcuD/own_test.py::test_mslot_below_and_slot.
+gf180mcuD/own_test.py::test_mslot_below_and_slot,
+gf180mcuD/own_test.py::test_gf180_mslot_via_width_contours,
+gf180mcuD/own_test.py::test_mslot1_diagonal_line.
 
 Deck klayout_drc: partial. Its limits: The width morphology removes via
 keepouts and broad exemption areas before testing; it does not establish
@@ -22561,9 +22578,11 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/mslot.rb:67.
 - Output: MSLOT5.1. Source:
 gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/mslot.rb:67.
 
-Deck own: partial. Its limits: Other wide contours missed by the PDK can
-still be under-reported; the own check removes all five-micron exemption
-regions and slot purposes before selecting via-hidden orthogonal metal.
+Deck own: partial. Its limits: A 45 degree line under 42.4 um wide is not
+reported, as the morphology is axis-aligned. The own check removes all
+five-micron exemption regions and slot purposes, then reports each
+orthogonal shape that holds a 30 um square where the PDK's via keepouts
+leave none; where they leave one, the PDK marks that part alone.
 
 - Output: MSLOT1.1. Source: gf180mcuD/sections/slotting.drc:35.
 
@@ -22578,8 +22597,10 @@ regions and slot purposes before selecting via-hidden orthogonal metal.
 Deck guidelines: none.
 
 Case unchecked_geometry (not_coded): The own deck covers orthogonal
-via-hidden lines with slots and all PDK exemption regions tested; other
-wide contours can remain under-reported.
+via-hidden lines with slots and all PDK exemption regions tested, an L's
+and a U's arms under via rows among them. A line at 45 degrees is reported
+only from 42.4 um wide, where the PDK's axis-aligned 30 um square fits in
+it; no deck reports one 35 um wide.
 
 All required areas: metal slotting.
 

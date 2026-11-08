@@ -69,6 +69,8 @@ The repository's patches remain part of those pins:
   Via3 on four metals alone, and split Via4 by FuseTop on five
   (`gf180-antenna-equality`, `-well-credit`, `-mimb-stack` and
   `-mimb-plate-short`).
+- `tools/pdk/gf180mcu_klayout_de3_equality.patch` lets an NDMY of
+  exactly DE.3's 15000 um2 maximum pass (`gf180-de3-equality`).
 - `tools/magic/mask_hints_of_the_top_cell.patch` preserves a top
   cell's mask hints when copying its paint for hierarchical checks.
 
@@ -349,7 +351,8 @@ the own check includes exactly 3.000 um, which both PDK decks lose.
 A 1 nm working database unit retains every legal 5 nm vertex and keeps
 that boundary independent of the GDS database unit; a source-sized DBU
 adjustment can wrongly include 2.995 um when the source unit is 5 nm.
-Direct spacing from an exact-threshold huge shape remains a separate
-ledger case; coding the attached-feature rule does not complete it.
+Direct spacing from an exact-threshold huge shape is a separate rule,
+which `sky130A/sections/magic_metal.drc` checks as m1.3b, m2.3b, m3.3d
+and m4.5b; coding the attached-feature rule does not complete it.
 The device-library findings and their places are in
 [the SKY130 rule notes](../sky130A/own_rules.md#physical-libraries).
