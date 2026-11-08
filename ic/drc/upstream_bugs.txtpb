@@ -9,7 +9,7 @@ bugs {
   deck: "sky130A.tech"
   files {
     path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
   }
   rule: "licon.16"
   rule_text: "All tap must be contacted by licon."
@@ -43,7 +43,7 @@ bugs {
   deck: "sky130A.tech"
   files {
     path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
   }
   rule: "difftap.8"
   rule_text: "Minimum enclosure of P+ diffusion by N-well: 0.18 um."
@@ -60,7 +60,7 @@ bugs {
   deck: "sky130A.tech"
   files {
     path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
   }
   rule: "poly.9"
   rule_text: "Poly resistor spacing to poly: 0.48 um."
@@ -77,7 +77,7 @@ bugs {
   deck: "sky130A.tech"
   files {
     path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
   }
   rule: "difftap.6; difftap.7"
   rule_text: "Minimum implant enclosure of diffusion/tap: 0.13 um."
@@ -100,7 +100,7 @@ bugs {
   deck: "sky130A.tech"
   files {
     path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
   }
   rule: "width and spacing rules"
   rule_text: "Drawing-layer width and spacing requirements apply to the drawn metal."
@@ -129,7 +129,7 @@ bugs {
   deck: "sky130A.tech"
   files {
     path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
   }
   rule: "x.1"
   rule_text: "All drawn features must be on the manufacturing grid."
@@ -144,7 +144,7 @@ bugs {
   deck: "sky130A.tech"
   files {
     path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
   }
   rule: "licon, mcon and via cut rules"
   rule_text: "Cut size, squareness, spacing and enclosure requirements apply to individual cuts."
@@ -159,7 +159,7 @@ bugs {
   deck: "sky130A.tech"
   files {
     path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
   }
   rule: "via4.4"
   rule_text: "Minimum enclosure of via4 by met4."
@@ -174,7 +174,7 @@ bugs {
   deck: "sky130A.tech"
   files {
     path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
   }
   rule: "via3.2"
   rule_text: "Minimum spacing of via3 in a MiM capacitor."
@@ -190,7 +190,7 @@ bugs {
   deck: "sky130A.tech"
   files {
     path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
   }
   rule: "via2.5"
   rule_text: "Minimum enclosure of via2 by met2 in the specified case."
@@ -206,7 +206,7 @@ bugs {
   deck: "sky130A.tech"
   files {
     path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
   }
   rule: "rpm.1b"
   rule_text: "Minimum width of precision resistor poly."
@@ -223,7 +223,7 @@ bugs {
   deck: "sky130A.tech"
   files {
     path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
   }
   rule: "poly.10; poly.11"
   rule_text: "Poly spacing to diffusion and tap in their respective cases."
@@ -239,7 +239,7 @@ bugs {
   deck: "sky130A.tech"
   files {
     path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
   }
   rule: "capm.2b"
   rule_text: "MiM capacitor spacing in the specified case."
@@ -255,7 +255,7 @@ bugs {
   deck: "sky130A.tech"
   files {
     path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
   }
   rule: "nwell.5; nwell.6"
   rule_text: "N-well overlap of deep N-well, inside and outside."
@@ -271,7 +271,7 @@ bugs {
   deck: "sky130A.tech"
   files {
     path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
   }
   rule: "diff/tap.5"
   rule_text: "Minimum tap width between two diffusions."
@@ -288,7 +288,7 @@ bugs {
   deck: "sky130A.tech"
   files {
     path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
   }
   rule: "tap area"
   rule_text: "Minimum tap area."
@@ -305,7 +305,7 @@ bugs {
   deck: "sky130A.tech"
   files {
     path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
   }
   rule: "capm.7; cap2m.7"
   rule_text: "MiM capacitor must be rectangular."
@@ -862,7 +862,7 @@ bugs {
   deck: "gf180mcuD.tech"
   files {
     path: "gf180mcuD/libs.tech/magic/gf180mcuD.tech"
-    sha256: "85f98d0b1e4e7e991242a2ccc31ca0288f3b49a5fa4fbf869a9637eeecac2eb7"
+    sha256: "8899c51b9b5ee2434b40e96dd414bbb9597cf71938375791bdd4886879be9a70"
   }
   rule: "device extraction (no rule)"
   rule_text: "Extract a junction diode with its area and perimeter (device ndiode diode_nd2ps_03v3 ... a=area p=pj)."
@@ -1584,7 +1584,7 @@ bugs {
   deck: "sky130A.tech and sky130A_mr.drc"
   files {
     path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
   }
   files {
     path: "sky130A/libs.tech/klayout/drc/sky130A_mr.drc"
@@ -1605,7 +1605,7 @@ bugs {
   deck: "sky130A.tech and sky130A_mr.drc"
   files {
     path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
   }
   files {
     path: "sky130A/libs.tech/klayout/drc/sky130A_mr.drc"
@@ -1626,7 +1626,7 @@ bugs {
   deck: "sky130A.tech and sky130A_mr.drc"
   files {
     path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
   }
   files {
     path: "sky130A/libs.tech/klayout/drc/sky130A_mr.drc"
@@ -1647,7 +1647,7 @@ bugs {
   deck: "sky130A.tech and sky130A_mr.drc"
   files {
     path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
   }
   files {
     path: "sky130A/libs.tech/klayout/drc/sky130A_mr.drc"
@@ -1668,7 +1668,7 @@ bugs {
   deck: "sky130A.tech and sky130A_mr.drc"
   files {
     path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
   }
   files {
     path: "sky130A/libs.tech/klayout/drc/sky130A_mr.drc"
@@ -1689,7 +1689,7 @@ bugs {
   deck: "sky130A.tech and sky130A_mr.drc"
   files {
     path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
   }
   files {
     path: "sky130A/libs.tech/klayout/drc/sky130A_mr.drc"
@@ -1710,7 +1710,7 @@ bugs {
   deck: "sky130A.tech and sky130A_mr.drc"
   files {
     path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
   }
   files {
     path: "sky130A/libs.tech/klayout/drc/sky130A_mr.drc"
@@ -1731,7 +1731,7 @@ bugs {
   deck: "sky130A.tech and sky130A_mr.drc"
   files {
     path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
   }
   files {
     path: "sky130A/libs.tech/klayout/drc/sky130A_mr.drc"
@@ -1752,7 +1752,7 @@ bugs {
   deck: "sky130A.tech and sky130A_mr.drc"
   files {
     path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
   }
   files {
     path: "sky130A/libs.tech/klayout/drc/sky130A_mr.drc"
@@ -1773,7 +1773,7 @@ bugs {
   deck: "sky130A.tech and sky130A_mr.drc"
   files {
     path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
   }
   files {
     path: "sky130A/libs.tech/klayout/drc/sky130A_mr.drc"
@@ -1794,7 +1794,7 @@ bugs {
   deck: "sky130A.tech and sky130A_mr.drc"
   files {
     path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
   }
   files {
     path: "sky130A/libs.tech/klayout/drc/sky130A_mr.drc"
@@ -1864,7 +1864,7 @@ bugs {
   deck: "sky130A.tech"
   files {
     path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
   }
   rule: "varac.5; varac.7"
   rule_text: "Min enclosure of poly overlapping Var_channel by nwell Nwell overlapping Var_channel must not overlap P+ diff"
@@ -1881,7 +1881,7 @@ bugs {
   deck: "sky130A.tech"
   files {
     path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
   }
   rule: "photo.2"
   rule_text: "Min/Max width of photoDiode"
@@ -1898,7 +1898,7 @@ bugs {
   deck: "sky130A.tech"
   files {
     path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
   }
   rule: "tunm.8"
   rule_text: "tunm must be enclosed by :drc_tag:`areaid.ce`"
@@ -1914,7 +1914,7 @@ bugs {
   deck: "sky130A.tech"
   files {
     path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
   }
   rule: "hvdifftap.15b"
   rule_text: "Min space of n+diff to non-abutting p+tap inside Hvi"
@@ -1930,7 +1930,7 @@ bugs {
   deck: "sky130A.tech"
   files {
     path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
   }
   rule: "antenna.rst: Poly EGAR"
   rule_text: "Poly perimeter area divided by electrically connected gate area must not exceed MAX_EGAR=50."
@@ -1947,7 +1947,7 @@ bugs {
   deck: "sky130A.tech"
   files {
     path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
   }
   rule: "Table Ig licon area ratio"
   rule_text: "Licon area divided by connected gate area has limit 3."
@@ -1963,7 +1963,7 @@ bugs {
   deck: "sky130A.tech"
   files {
     path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
   }
   rule: "Table Ig mcon and via area ratios"
   rule_text: "Each cut layer's area is divided by connected gate area."
@@ -1978,7 +1978,7 @@ bugs {
   deck: "sky130A.tech"
   files {
     path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
   }
   rule: "Table Ig Via1 MAX_EGAR=6, K=36"
   rule_text: "Via1 area divided by connected gate area has limit 6 and diode coefficient 36."
@@ -1993,7 +1993,7 @@ bugs {
   deck: "sky130A.tech"
   files {
     path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
   }
   rule: "Table Ig .ar.1"
   rule_text: "Antenna rules are not checked for features connected to pAntennaShort."
@@ -2369,7 +2369,7 @@ bugs {
   deck: "sky130A.tech"
   files {
     path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
   }
   rule: "CT.licon.1; CT.licon.3"
   rule_text: "All licons that are connected to Poly and not connected to the poly of the xhrpoly_X_X device should have resistance extracted. All licons that are connected to FETs will be extracted by RCX."
@@ -2400,7 +2400,7 @@ bugs {
   deck: "sky130A.tech"
   files {
     path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
   }
   rule: "SR.diff.1; SR.diff.2"
   rule_text: "Parasitic resistance is not extracted for any diffusion regions. Extract NRD/NRS for MOSFETs (except extendedDrain Fets) per the equations defined in USC-206."
@@ -2416,7 +2416,7 @@ bugs {
   deck: "sky130A.tech"
   files {
     path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
   }
   rule: "SR.X"
   rule_text: "Calibre now extracts deltaW by bucketing the sheet rho based on different widths. The accuracy of each bucket must be within 2% of the Sheet Rho Calc using deltaW."
@@ -2432,7 +2432,7 @@ bugs {
   deck: "sky130A.tech"
   files {
     path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
   }
   rule: "mos.2"
   rule_text: "li within .055um will not have fringing capacitance (npcon.4 = 0.055 for S8)"
@@ -2448,7 +2448,7 @@ bugs {
   deck: "sky130A.tech"
   files {
     path: "sky130A/libs.tech/magic/sky130A.tech"
-    sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
   }
   rule: "res.6; res.7; res.8"
   rule_text: "Poly precision resistors must not have the poly-psub parasitic capacitance extracted (RCX should also exclude head/tail poly-psub capacitance)."
@@ -2464,7 +2464,7 @@ bugs {
   deck: "gf180mcuD.tech"
   files {
     path: "gf180mcuD/libs.tech/magic/gf180mcuD.tech"
-    sha256: "85f98d0b1e4e7e991242a2ccc31ca0288f3b49a5fa4fbf869a9637eeecac2eb7"
+    sha256: "8899c51b9b5ee2434b40e96dd414bbb9597cf71938375791bdd4886879be9a70"
   }
   rule: "Contact Resistance, M1-Poly (salicided)"
   rule_text: "M1-Poly (salicided), 0.22 x0.22: 5.9 ohms a contact typical, 15 at most (analog electrical specification, 5_General_Specification2.csv, line 3)."
@@ -2480,7 +2480,7 @@ bugs {
   deck: "gf180mcuD.tech"
   files {
     path: "gf180mcuD/libs.tech/magic/gf180mcuD.tech"
-    sha256: "85f98d0b1e4e7e991242a2ccc31ca0288f3b49a5fa4fbf869a9637eeecac2eb7"
+    sha256: "8899c51b9b5ee2434b40e96dd414bbb9597cf71938375791bdd4886879be9a70"
   }
   rule: "Sheet Resistance, Wide N+ and P+ DIF (salicided)"
   rule_text: "Wide N+ DIF (salicided): 6.3 ohms a square; Wide P+ DIF (salicided): 7 (5_General_Specification1.csv, lines 3 and 4)."
@@ -2511,7 +2511,7 @@ bugs {
   deck: "gf180mcuD.tech"
   files {
     path: "gf180mcuD/libs.tech/magic/gf180mcuD.tech"
-    sha256: "85f98d0b1e4e7e991242a2ccc31ca0288f3b49a5fa4fbf869a9637eeecac2eb7"
+    sha256: "8899c51b9b5ee2434b40e96dd414bbb9597cf71938375791bdd4886879be9a70"
   }
   rule: "Sheet Resistance, Wide N+ Poly (salicided)"
   rule_text: "Wide N+ Poly (salicided): 6.8 ohms a square; Wide P+ Poly (salicided): 7.3 (5_General_Specification1.csv, lines 5 and 6)."
@@ -2535,4 +2535,124 @@ bugs {
     commit: "de3240d7529a6970437ac3344820aaae7839f215"
     path: "docs/analog/spice/elec_specs/tables_clear/5_General_Specification6.csv"
   }
+}
+
+bugs {
+  id: "gf180-fill-threads"
+  pdk: "gf180mcuD"
+  deck: "fill_all.rb"
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/scripts/fill_all.rb"
+    sha256: "afdca8652afd69e781c6deec8c64b16703511091d886f9bce034f027def56020"
+  }
+  rule: "Dummy fill generation (DCF, DPF, DM)"
+  rule_text: "The PDK's fill script takes its thread count from the command line."
+  finding: "A thread count given on the command line, KLayout's -rd threads=1, reaches the script as the string \"1\", which TilingProcessor#threads= refuses with a TypeError, so the script runs only on as many threads as the host has CPUs. The repository's patch takes a number given so as that many threads; unset, the count stays the host's."
+  code_location: "fill_all.rb:55-60: $threads"
+  confidence: reproduced
+  reproducer: "//tools/pdk:gf180mcu_fill_test --test_arg=FillTest.test_runs_with_its_threads_from_the_command_line"
+  status: not_reported
+  workaround: "tools/pdk/gf180mcu_klayout_fill_threads.patch"
+}
+
+bugs {
+  id: "gf180-fill-unused-cells"
+  pdk: "gf180mcuD"
+  deck: "fill_all.rb"
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/scripts/fill_all.rb"
+    sha256: "afdca8652afd69e781c6deec8c64b16703511091d886f9bce034f027def56020"
+  }
+  rule: "Dummy fill generation (DCF, DPF, DM)"
+  rule_text: "The PDK's fill script writes the input layout with its dummies."
+  finding: "Each fill script makes a cell of its dummy shape whether or not it places one, so a layer without fill leaves its cell unplaced, a second top cell, which tools that read a layout's one top cell refuse, as a cell 4 um square, too small for any fill, comes out. The repository's patch deletes the fill cells that got no instance before the layout is written."
+  code_location: "fill_all.rb:105-108: $ly.write($output)"
+  confidence: reproduced
+  reproducer: "//tools/pdk:gf180mcu_fill_test --test_arg=FillTest.test_one_top_cell"
+  status: not_reported
+  workaround: "tools/pdk/gf180mcu_klayout_fill_unused_cells.patch"
+}
+
+bugs {
+  id: "gf180-fill-metal-blockage"
+  pdk: "gf180mcuD"
+  deck: "fill_metal.rb"
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/scripts/fill_all.rb"
+    sha256: "afdca8652afd69e781c6deec8c64b16703511091d886f9bce034f027def56020"
+  }
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/scripts/fill_metal.rb"
+    sha256: "062513d1f20f7c123833220ac2c539b7451c80318a31dad4ba6d026f55cca6b9"
+  }
+  rule: "DM.1 to DM.10"
+  rule_text: "Dummy metal fill; Metal1_BLK to Metal5_BLK (34/5, 36/5, 42/5, 46/5, 81/5) are the Place & Route blockages of each metal (06_Drawn_layer10.csv)."
+  finding: "fill_metal.rb reads no blockage layer, so it fills dummy metal over Metal1_BLK to Metal5_BLK as over empty field, and a block that carries its own fill, marked with them, gets a second fill over it from the chip's run: every metal of a 200 um cell's blocked half was filled. The repository's patch reads each metal's blockage and subtracts it from that metal's fill region."
+  code_location: "fill_all.rb:47-51 (the layers); fill_metal.rb:92-100, 138-147, 196-206 and 215-226 (the inputs and the two fill regions)"
+  confidence: reproduced
+  reproducer: "//tools/pdk:gf180mcu_fill_test --test_arg=FillTest.test_no_dummy_over_its_blockage"
+  status: not_reported
+  workaround: "tools/pdk/gf180mcu_klayout_fill_metal_blockage.patch"
+}
+
+bugs {
+  id: "gf180-fill-feol-blockage"
+  pdk: "gf180mcuD"
+  deck: "fill_comp.rb"
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/scripts/fill_all.rb"
+    sha256: "afdca8652afd69e781c6deec8c64b16703511091d886f9bce034f027def56020"
+  }
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/scripts/fill_comp.rb"
+    sha256: "54196c58d7e59cc667ea3051133531345a26bef417d5ff296ee4dffdbf0cdc6a"
+  }
+  files {
+    path: "gf180mcuD/libs.tech/klayout/tech/scripts/fill_poly2.rb"
+    sha256: "3a8839f1cfa09ee8d65f094ea0c51c9d2ab8f1fbd02d3aae589288c03c380d02"
+  }
+  rule: "DCF.1a to DCF.13; DPF.1 to DPF.19"
+  rule_text: "Dummy COMP and dummy poly2 fill; NDMY and PMNDMY exclude them, and no dummy may stand under either (DCF.11a, DPF.18)."
+  finding: "The PDK defines no layer that keeps dummy COMP and dummy poly2 out of an area other than NDMY and PMNDMY, which DCF.11a and DPF.18 forbid over dummies, so a filled block can't keep a chip's diffusion and poly fill off its own: dummy COMP and poly2 filled a 200 um cell's half under the two layers below. The repository's patch reads COMP_BLK 22/5 and Poly2_BLK 30/5, after the manual's datatype-5 blockages, which its layer table doesn't define, and subtracts them from the COMP and poly2 fill regions; it proposes the two layers, or another way to the same end."
+  code_location: "fill_all.rb:52-53 (the layers); fill_comp.rb:49-51 and 136-140; fill_poly2.rb:51-53 and 136-141"
+  confidence: interpretation
+  reproducer: "//tools/pdk:gf180mcu_fill_test --test_arg=FillTest.test_no_dummy_over_its_blockage"
+  status: not_reported
+  workaround: "tools/pdk/gf180mcu_klayout_fill_feol_blockage.patch"
+}
+
+bugs {
+  id: "gf180-magic-blockage-import"
+  pdk: "gf180mcuD"
+  deck: "gf180mcuD.tech"
+  files {
+    path: "gf180mcuD/libs.tech/magic/gf180mcuD.tech"
+    sha256: "8899c51b9b5ee2434b40e96dd414bbb9597cf71938375791bdd4886879be9a70"
+  }
+  rule: "Metal1_BLK to Metal5_BLK"
+  rule_text: "Place & Route blockages of each metal (34/5, 36/5, 42/5, 46/5, 81/5; 06_Drawn_layer10.csv)."
+  finding: "The import style reads each blockage as its metal plane's obstruction type, obsm1 to obsm5, over its whole area, where nothing is drawn too, whose paint rules spare plain metal but not the contacts and vias: over a filled OTA, LVS failed to match the pins under Metal1_BLK and Metal2_BLK, and extraction lost nets. An and-not with the metal kept LVS but moved a fixture's capacitance from 38.8 fF to 24.1 fF, as Magic extracts the obstructions as material between wires. The repository's patch reads them onto the fill-block plane, as the file reads PMNDMY, where no device or wire is."
+  code_location: "cifinput style import: layer obsm1 to obsm5 from M1BLOCK to M5BLOCK; layer fillblock FILLOBS2"
+  confidence: reproduced
+  reproducer: "//tools/pdk:magic_fill_marks_test"
+  status: not_reported
+  workaround: "tools/pdk/gf180mcu_magic_blockage_import.patch"
+}
+
+bugs {
+  id: "sky130-magic-waffle-drop-import"
+  pdk: "sky130A"
+  deck: "sky130A.tech"
+  files {
+    path: "sky130A/libs.tech/magic/sky130A.tech"
+    sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
+  }
+  rule: "x.15a"
+  rule_text: "Waffle drop (cfom, cp1m, cmm1 to cmm5; 22/24, 33/24, 62/24, 105/52, 107/24, 112/4, 117/4) is allowed in the die."
+  finding: "The import style reads the waffle drops as the obstruction types of the diffusion, poly and metal planes, obsactive, obspoly and obsm1 to obsm5, over their whole areas: the diffusion and poly drops, on the plane that diffusion and poly share, overwrote the devices under them and broke LVS and extraction over a block's transistors, and the metal drops moved an OTA's extracted capacitance from 36.2 fF to 23.9 fF, its tail's to vss by 80 %. The repository's patch reads them onto the fill-block plane, where no device or wire is."
+  code_location: "cifinput styles: layer obsactive, obspoly and obsm1 to obsm5 with FILLOBSFOM, FILLOBSPOLY and FILLOBSM1 to FILLOBSM5"
+  confidence: reproduced
+  reproducer: "//tools/pdk:magic_fill_marks_test"
+  status: not_reported
+  workaround: "tools/pdk/sky130_magic_waffle_drop_import.patch"
 }

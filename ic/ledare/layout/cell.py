@@ -106,6 +106,15 @@ class RelaxationStatement:
 
 
 @dataclass(frozen=True)
+class OpenLayersStatement:
+    """Layers that a block leaves open for what places it, with why
+    (`Layout.leave_open`)."""
+
+    layers: tuple[str, ...]
+    why: str
+
+
+@dataclass(frozen=True)
 class G13Line:
     """A minimum-width line, a gate's least end cap or a cut's least
     enclosure that has room for the PDK's relaxed figure."""
@@ -253,6 +262,11 @@ class Cell:
         self.no_matched_enclosures: list[NoMatchedEnclosuresStatement] = []
         self.no_end_pads: list[RelaxationStatement] = []
         self.least_rows: list[RelaxationStatement] = []
+        # The layers that the block leaves open (see cell.proto).
+        self.open_layers: list[OpenLayersStatement] = []
+        # Whether the drawing is its own image top to bottom (see
+        # cell.proto).
+        self.top_to_bottom = False
         self.g13_lines: list[G13Line] = []
         self.g13_outcomes: list[G13Outcome] = []
         # The guard rings that the block states around its rows (see
@@ -325,6 +339,10 @@ class Cell:
         copy = circuit_pb2.Device()
         copy.CopyFrom(device)
         self.dummies.append(copy)
+
+    def opened(self) -> set[str]:
+        """The layers that the block leaves open (`open_layers`)."""
+        return {layer for stated in self.open_layers for layer in stated.layers}
 
     @property
     def bbox(self) -> Rect:
@@ -413,6 +431,9 @@ class Cell:
             geometry.least_rows.add(
                 nets=stated.nets, layers=stated.layers, why=stated.why
             )
+        for opened in self.open_layers:
+            geometry.open_layers.add(layers=opened.layers, why=opened.why)
+        geometry.top_to_bottom = self.top_to_bottom
         for finding in self.g13_lines:
             geometry.g13_lines.add(
                 line=cell_pb2.Shape(
@@ -662,6 +683,11 @@ def from_library(library: cell_pb2.Library) -> Cell:
                 RelaxationStatement(tuple(s.nets), tuple(s.layers), s.why)
                 for s in proto.geometry.least_rows
             ]
+            cell.open_layers = [
+                OpenLayersStatement(tuple(s.layers), s.why)
+                for s in proto.geometry.open_layers
+            ]
+            cell.top_to_bottom = proto.geometry.top_to_bottom
             cell.g13_lines = [
                 G13Line(
                     Shape(

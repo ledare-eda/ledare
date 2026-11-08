@@ -110,6 +110,14 @@ filegroup(
     visibility = ["//visibility:public"],
 )
 
+# KLayout's fill scripts, which fill a block's layout with the PDK's own
+# dummies (gf180mcu's in tech/scripts).
+filegroup(
+    name = "{variant}_klayout_fill",
+    srcs = ["PDK_ROOT"] + glob(["{variant}/libs.tech/klayout/tech/scripts/fill_*.rb"], allow_empty = True),
+    visibility = ["//visibility:public"],
+)
+
 # KLayout's LVS deck, without its tests: gf180mcu's in tech/lvs, sky130's
 # in lvs. For tests that hold what Ledare draws to the foundry's LVS.
 filegroup(

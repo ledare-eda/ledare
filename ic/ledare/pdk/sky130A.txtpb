@@ -368,6 +368,170 @@ verification {
   # The copy that tools/pdk's extraction patch brings to the PDK's figures.
   extraction_magicrc: "sky130A/libs.tech/magic_extraction/sky130A.magicrc"
   netgen_setup: "sky130A/libs.tech/netgen/sky130A_setup.tcl"
+  # Open_PDKs' Magic fill style, of the tech file that reads every layout
+  # layer as drawn (sky130A-GDS.tech), as generate_fill.py runs it, but on
+  # the flattened block whole rather than in tiles: the script's tiles keep
+  # 1.5 um inside each tile, and it misplaces a tile whose cell's corner
+  # isn't at the origin (proposals/done/block_fill.md, "As built").
+  fill {
+    # Ledare's analog fill: of the style's passes, all of the diffusion's
+    # and the poly's, which keep 0.5 um and 1 um from diffusion and poly,
+    # and the coarse and medium passes of li1 and every metal, which keep
+    # 3 um from that layer's shapes, as commercial tools' analog fill
+    # modes keep fill back, without the fine and very fine passes, which
+    # put squares 0.5 and 0.3 um from wires; and those passes keep from the
+    # shapes of the layers above and below as from their own layer's
+    # (proposals/done/block_fill.md, "As built").
+    magic {
+      tech: "sky130A/libs.tech/magic/sky130A-GDS.tech"
+      style: "wafflefill()"
+      passes: [
+        "fomfill_pass1",   "fomfill_pass2",   "fomfill_coarse",
+        "fomfill_fine",    "polyfill_pass1",  "polyfill_coarse",
+        "polyfill_medium", "polyfill_fine",   "lifill_coarse",
+        "lifill_medium",   "met1fill_coarse", "met1fill_medium",
+        "met2fill_coarse", "met2fill_medium", "met3fill_coarse",
+        "met3fill_medium", "met4fill_coarse", "met4fill_medium",
+        "met5fill_coarse", "met5fill_medium"
+      ]
+      keep_outs {
+        type: "ALLLI"
+        also: [ "ALLM1" ]
+      }
+      keep_outs {
+        type: "ALLM1"
+        also: [ "ALLLI", "ALLM2" ]
+      }
+      keep_outs {
+        type: "ALLM2"
+        also: [ "ALLM1", "ALLM3" ]
+      }
+      keep_outs {
+        type: "ALLM3"
+        also: [ "ALLM2", "ALLM4" ]
+      }
+      keep_outs {
+        type: "ALLM4"
+        also: [ "ALLM3", "ALLM5" ]
+      }
+      keep_outs {
+        type: "ALLM5"
+        also: [ "ALLM4" ]
+      }
+    }
+    # A block whose schematic declares mirror images gets fill mirrored
+    # across its axis: the lattice isn't, and its squares coupled the
+    # mirror images of nets unequally (proposals/done/block_fill.md).
+    mirrored: true
+    # Ledare's choice of the style's passes (`magic`, above).
+    reading: "SkyWater's Magic fill style, its coarser passes kept from the metals beside, Ledare's choice"
+    # The style's diffusion, poly, li1 and metal fill, the "ALT" fill layers
+    # of datatype 99, which Magic reads as fill and the PDK's density deck
+    # (met_min_ca_density.lydrc) counts as metal. Extraction reads the li1,
+    # metal and poly fill as conductors: the poly fill keeps 1 um from the
+    # diffusion fill, so it is field poly. The diffusion fill is left out,
+    # as the substrate. While the style runs, each layer's waffle drop (li1
+    # and the PDK's li1.block, which the style reads too) blocks it, which
+    # the style grows by its pass's space: over a layer that a block leaves
+    # open, and as a ring at the box's edge, so that its squares keep that
+    # space from what stands beyond the box. So the ring is the grid's
+    # 5 nm, and space_nm none: a mirrored fill's squares keep the pass's
+    # space from the axis and the middle row, and twice it from their
+    # images.
+    layers {
+      gds { layer: 65 datatype: 99 }
+      layer: "diff"
+      block { layer: 22 datatype: 24 }
+      edge_nm: 5
+    }
+    layers {
+      gds { layer: 66 datatype: 99 }
+      extracted_as: "poly"
+      layer: "poly"
+      block { layer: 33 datatype: 24 }
+      edge_nm: 5
+    }
+    layers {
+      gds { layer: 67 datatype: 99 }
+      extracted_as: "li"
+      layer: "li"
+      block { layer: 67 datatype: 10 }
+      edge_nm: 5
+    }
+    layers {
+      gds { layer: 68 datatype: 99 }
+      extracted_as: "m1"
+      layer: "m1"
+      block { layer: 62 datatype: 24 }
+      edge_nm: 5
+    }
+    layers {
+      gds { layer: 69 datatype: 99 }
+      extracted_as: "m2"
+      layer: "m2"
+      block { layer: 105 datatype: 52 }
+      edge_nm: 5
+    }
+    layers {
+      gds { layer: 70 datatype: 99 }
+      extracted_as: "m3"
+      layer: "m3"
+      block { layer: 107 datatype: 24 }
+      edge_nm: 5
+    }
+    layers {
+      gds { layer: 71 datatype: 99 }
+      extracted_as: "m4"
+      layer: "m4"
+      block { layer: 112 datatype: 4 }
+      edge_nm: 5
+    }
+    layers {
+      gds { layer: 72 datatype: 99 }
+      extracted_as: "m5"
+      layer: "m5"
+      block { layer: 117 datatype: 4 }
+      edge_nm: 5
+    }
+    # The waffle drops over the block's box: SkyWater's own layers, which
+    # keep the foundry's waffle out, allowed in the die (x.15a), and which
+    # the style keeps its fill from, li1's by cmm1's.
+    marks {
+      gds { layer: 22 datatype: 24 }
+      name: "cfom.waffle_drop"
+      keeps: [ "diff" ]
+    }
+    marks {
+      gds { layer: 33 datatype: 24 }
+      name: "cp1m.waffle_drop"
+      keeps: [ "poly" ]
+    }
+    marks {
+      gds { layer: 62 datatype: 24 }
+      name: "cmm1.waffle_drop"
+      keeps: [ "li", "m1" ]
+    }
+    marks {
+      gds { layer: 105 datatype: 52 }
+      name: "cmm2.waffle_drop"
+      keeps: [ "m2" ]
+    }
+    marks {
+      gds { layer: 107 datatype: 24 }
+      name: "cmm3.waffle_drop"
+      keeps: [ "m3" ]
+    }
+    marks {
+      gds { layer: 112 datatype: 4 }
+      name: "cmm4.waffle_drop"
+      keeps: [ "m4" ]
+    }
+    marks {
+      gds { layer: 117 datatype: 4 }
+      name: "cmm5.waffle_drop"
+      keeps: [ "m5" ]
+    }
+  }
 }
 
 klayout_layer_properties: "sky130A/libs.tech/klayout/tech/sky130A.lyp"
@@ -555,6 +719,40 @@ layout {
     name: "via4"
     gds { layer: 71 datatype: 44 }
   }
+  # The waffle drops (gds_layers.csv, "waffle drop"), which keep the
+  # foundry's waffle, its fill, out of where they are drawn, and which x.15a
+  # allows in the die for FOM, poly and the metals. The PDK's fill
+  # generator reads them as obstructions (sky130A-GDS.tech). Ledare draws
+  # them over the areas that a block states fill-sensitive, and the fill
+  # over the block's box once it is filled (verification.fill).
+  layers {
+    name: "waffle_drop_diff"
+    gds { layer: 22 datatype: 24 }
+  }
+  layers {
+    name: "waffle_drop_m1"
+    gds { layer: 62 datatype: 24 }
+  }
+  layers {
+    name: "waffle_drop_m2"
+    gds { layer: 105 datatype: 52 }
+  }
+  layers {
+    name: "waffle_drop_m3"
+    gds { layer: 107 datatype: 24 }
+  }
+  layers {
+    name: "waffle_drop_m4"
+    gds { layer: 112 datatype: 4 }
+  }
+  layers {
+    name: "waffle_drop_m5"
+    gds { layer: 117 datatype: 4 }
+  }
+  layers {
+    name: "waffle_drop_poly"
+    gds { layer: 33 datatype: 24 }
+  }
 
   # licon.1, licon.2.
   cuts {
@@ -653,6 +851,21 @@ layout {
     }
   }
   metals: [ "m1", "m2", "m3", "m4", "m5" ]
+  # Over the areas that a block states fill-sensitive, the waffle drops,
+  # each a layer of its own: no SKY130 rule asks for an exclusion, so this
+  # is Ledare's reading (decisions/layout_library.md, "A block states where
+  # the foundry's fill is kept out, ..."). A MIM capacitor gets none: no
+  # rule keeps fill from under it.
+  stated_fill_exclusions: [
+    "waffle_drop_diff",
+    "waffle_drop_poly",
+    "waffle_drop_m1",
+    "waffle_drop_m2",
+    "waffle_drop_m3",
+    "waffle_drop_m4",
+    "waffle_drop_m5"
+  ]
+  stated_fill_exclusions_reading: "SkyWater's waffle drops, Ledare's reading, as no rule of SkyWater's asks for them"
   # nwell.6, "min enclosure of nwellHole by dnwell", as the deck reads it:
   # a hole in an n-well only over a deep n-well, so no n-well annulus
   # around a ring of substrate taps. SKY130's latch-up rules are under

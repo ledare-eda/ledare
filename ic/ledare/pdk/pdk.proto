@@ -418,6 +418,107 @@ message Verification {
   // (decisions/verification.md, "The parasitic extraction reads a copy of a
   // PDK's Magic tech file, ..."); empty for `magicrc`.
   string extraction_magicrc = 6;
+  // The PDK's own generator of dummy fill, with which each block's layout
+  // is filled, and the marks that keep a chip's fill off the block once it
+  // is (proposals/done/block_fill.md).
+  Fill fill = 7;
+}
+
+// How a block's layout carries its own fill: the PDK's generator fills the
+// block's cell, on the PDK's own lattice, keeping out of the block's stated
+// exclusions and of its children's marks, and the block's box then gets
+// `marks`, which the PDK's fill, run over a chip or a parent, keeps out of.
+message Fill {
+  oneof generator {
+    KlayoutFill klayout = 1;
+    MagicFill magic = 2;
+  }
+  // The layers that the generator draws its squares on.
+  repeated FillLayer layers = 3;
+  // What the block's box gets once it is filled, each over the whole box.
+  repeated FillMark marks = 4;
+  // Whether a block whose schematic declares mirror images (symmetric or
+  // mirrored pairs) gets fill that is its own mirror image across its
+  // layout's axis, x = 0: the fill of the side left of the axis, mirrored,
+  // over the band that the box spans on both sides, and the generator's
+  // own beyond it; and, where its drawing is its own image top to bottom
+  // too (Cell.top_to_bottom), across its box's middle row as well.
+  bool mirrored = 5;
+  // The fill as the sign-off's Spec line names it: "squares of <this>"
+  // ("GF180MCU's fill scripts").
+  string reading = 6;
+}
+
+// A KLayout script of the PDK's that reads a layout from $input, writes it
+// with its fill to $output, on $threads threads (one, as every action
+// runs), with `variables` as its other globals.
+message KlayoutFill {
+  // Relative to the PDK root.
+  string script = 1;
+  repeated Param variables = 2;
+}
+
+// A CIF output style of one of the PDK's Magic tech files that writes the
+// fill of the flattened cell that it is run on, as Ledare runs it: the
+// fill passes that it keeps, and the types that their obstructions take
+// besides the style's (a copy of the style, which the fill writes).
+message MagicFill {
+  // The tech file, relative to the PDK root.
+  string tech = 1;
+  // The style, with its variant, e.g. "wafflefill()".
+  string style = 2;
+  // The style's fill passes that the fill keeps, each a templayer of
+  // which its output layers are made; every pass where empty.
+  repeated string passes = 3;
+  // Types that the obstructions of a type take besides.
+  repeated MagicKeepOut keep_outs = 4;
+}
+
+// Of a Magic fill style: the lines of its obstructions that name `type`
+// take `also` too, grown as it is, so that its fill keeps from them as
+// from it.
+message MagicKeepOut {
+  // A type of the style's, e.g. "ALLM1".
+  string type = 1;
+  repeated string also = 2;
+}
+
+message FillLayer {
+  GdsLayer gds = 1;
+  // The conductor, a Layer's name ("m1"), that extraction reads the fill
+  // as, so that each square is a floating net with its capacitances; empty
+  // for fill that extraction leaves out (dummy diffusion and poly).
+  string extracted_as = 2;
+  // The drawn layer that this fills, a Layer's name ("m1", "diff"), which
+  // a block may leave open (`Layout.leave_open`).
+  string layer = 3;
+  // A layer that the generator keeps this fill out of, which the fill
+  // draws while the generator runs and never in the layout: over the box
+  // of a block that leaves `layer` open, and as a ring inside the box,
+  // `edge_nm` wide, so that whatever stands outside the box, a parent's
+  // or a neighbour's shapes or the areas that they keep fill out of, is
+  // as far from the block's own fill as the generator keeps its fill from
+  // any of them.
+  GdsLayer block = 4;
+  int64 edge_nm = 5;
+  // The space between two squares that the generator keeps, beyond what
+  // it keeps from `block`: a mirrored fill's squares keep half of it from
+  // the axis and the middle row, so that a square and its image keep it.
+  int64 space_nm = 6;
+}
+
+message FillMark {
+  GdsLayer gds = 1;
+  // As the PDK names it, e.g. "Metal1_BLK", for errors and reports.
+  string name = 2;
+  // Whether a parent's fill, or a chip's, strips the mark once it has
+  // kept the fill out: a mark that the PDK's layer table doesn't define,
+  // which no foundry should see.
+  bool stripped = 3;
+  // The drawn layers whose fill the mark keeps out (FillLayer.layer): a
+  // block that leaves them open draws no such mark. None for an outline,
+  // which every block draws.
+  repeated string keeps = 4;
 }
 
 // How Ledare draws layouts on the PDK: its layers, by Ledare's names, and the
@@ -455,12 +556,19 @@ message LayoutRules {
   // What `relaxed_line_width_percent` reads, in the PDK's documents, as
   // the sign-off names it: "Ledare's reading of <this>". Given with it.
   string relaxed_line_width_source = 11;
-  // The layer that keeps the foundry's poly and metal fill out of an
-  // area, if the PDK has one (GF180MCU's PMNDMY), which covers only the
-  // areas that a block states fill-sensitive: a MIM capacitor needs none
-  // where the PDK's fill keeps its metal off the capacitor and its poly
-  // from `fill_exclusion`, as GF180MCU's DM.8 and DPF.11 do.
-  string poly_metal_fill_exclusion = 12;
+  // The layers besides `fill_exclusion` that keep the PDK's fill out of
+  // the areas that a block states fill-sensitive, and only those: on
+  // GF180MCU PMNDMY, its poly and metal fill's exclusion (a MIM capacitor
+  // needs none where the PDK's fill keeps its metal off the capacitor and
+  // its poly from `fill_exclusion`, as its DM.8 and DPF.11 do); on SKY130
+  // the waffle drops of diffusion, poly and every metal, which x.15a allows
+  // in the die and which the PDK's fill generator reads as obstructions.
+  repeated string stated_fill_exclusions = 12;
+  // Where no rule of the PDK asks for the exclusions that a statement
+  // draws, the words of the sign-off's Spec line that name them as
+  // Ledare's reading ("SkyWater's waffle drops, Ledare's reading, as no
+  // rule of SkyWater's asks for them"); empty where the PDK asks for them.
+  string stated_fill_exclusions_reading = 28;
   // How the cells of the diode classes are drawn.
   repeated DiodeLayout diodes = 13;
   // The percent by which G13 lengthens a gate's end cap, its poly past

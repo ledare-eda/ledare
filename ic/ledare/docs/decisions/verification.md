@@ -1010,6 +1010,36 @@ budget from the measured cancellation.
 
 ## Extraction
 
+**A block's fill is extracted as floating metal, each square a net of
+its own, and taken out of the netlist exactly as the couplings that it
+adds; nothing is grounded.** Both PDKs' Magic tech files read the fill
+layers as types of their own that get no capacitance, which would miss
+the coupling that fill adds between wires, so the extraction moves each
+fill square onto its layer's drawn datatype before Magic reads the GDS,
+and drops the fill's marks (`FillLayer.extracted_as`; the dummy
+diffusion is the substrate, and the dummy poly over it is left out).
+Each square is then a node that only capacitors touch, which
+ic/ledare/layout/floating.py takes out of the netlist: a charge-neutral
+conductor f leaves C_if·C_jf/ΣC_f between each two of its neighbours i
+and j, the Schur complement of the capacitance matrix, exact in any
+order of elimination, which it takes the node with fewest neighbours
+first, so that what the nodes add stays few. The substrate's node,
+which Magic's `.ext` names, is kept. On a fixture of two m1 wires with a
+row of squares between them (`fill_extraction_test`, both PDKs), the
+coupling with the squares floating lies between the squares grounded
+and the most that a floating conductor can add. The netlist's header
+says how many squares were taken out, how many areas the block states
+and which layers it leaves open (`* ledare: own fill ...`), and the Spec
+line says after layout that the results include the block's own fill,
+the PDK's generator's, extracted floating and taken out exactly, with
+the layers left open and, where the descriptor gives it, its reading of
+the exclusion (sky130A's waffle drops). *Rejected:* grounding the fill
+(it turns its couplings into capacitance to ground and hides what it
+adds); keeping the nodes with a large shunt to ground for a DC path,
+ngspice's `rshunt` (a node a square, and a corner frequency for every
+test to stay above); a capacitance threshold below which a coupling is
+dropped (no threshold stands in for simulation).
+
 **Extraction: Magic, with coupling capacitances and wire resistance.** Every
 net becomes a network of resistors (`extract do resistance`), with its
 capacitance to the substrate spread over the network's nodes (see below).

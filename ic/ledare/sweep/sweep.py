@@ -63,6 +63,7 @@ from ic.ledare.layout import (
     drc_check,
     dummies,
     extracted,
+    fill,
     matching,
     matching_reading,
     mirror,
@@ -604,8 +605,19 @@ def _check_variant(
         return
     assert block.magic and block.netgen and block.klayout
     cell = layout(params, pdk)
+    # Drawn, and then filled with the PDK's fill, as a block's layout
+    # action and fill action do (ic/ledare/layout/layout.bzl).
+    drawn = directory / "drawn.gds"
+    gds_lib.write(cell, Tech(pdk), drawn)
     gds = directory / "layout.gds"
-    gds_lib.write(cell, Tech(pdk), gds)
+    fill.fill(
+        drawn,
+        gds,
+        pdk,
+        fill.Tools(klayout=block.klayout, magic=block.magic),
+        fill.plans(cell.library(pdk.name), schematic.package, pdk),
+        directory / "fill",
+    )
     box = cell.bbox
     report.width_um, report.height_um = box.width / 1000, box.height / 1000
     # Without the cells that blocks' own tests check, which a sweep doesn't

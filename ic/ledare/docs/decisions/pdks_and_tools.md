@@ -260,6 +260,33 @@ LibreLane's files among them, and the models that Ledare's copies are
 made from, which their action reads from `<variant>_simulation`, were in
 every planning action's sandbox and every simulating test's runfiles).
 
+**Ledare patches a PDK's fill generator and Magic's reading of its
+marks where they misread what the PDK publishes, each patch a finding
+with a test that fails without it, until upstream takes it.** A block's
+own fill runs the PDK's generator, and its marks must keep a stock fill
+off the block, and leave LVS and extraction as they were. Each patch in
+tools/pdk that serves it is a finding of ic/drc/upstream_bugs.txtpb,
+status `not_reported` until reported, with the patch as its
+`workaround` and a test of the patched file that fails on the pinned
+one; it is minimal, applies after the patches before it, and goes when
+upstream fixes the file. So GF180MCU's `fill_all.rb` takes its thread
+count as a number and leaves no unplaced fill cell as a top cell,
+`fill_metal.rb` keeps its fill out of `Metal1_BLK` to `Metal5_BLK`, and
+`fill_comp.rb` and `fill_poly2.rb` out of `COMP_BLK` and `Poly2_BLK`;
+GF180MCU's Magic reads `Metal*_BLK` onto its fill-block plane, and
+SkyWater's reads its waffle drops so, rather than as obstructions that
+overwrote the devices, contacts and vias under them or moved the
+extracted capacitances. Where a file is the DRC package's too, its
+recorded hash is of the patched file (ic/drc/docs/decisions.md).
+*Rejected:* a wrapper of Ledare's around each script (it would fix
+Ledare's runs alone, and an integrator's stock fill would still fill
+over a block); running the PDK's own driver (SkyWater's
+`generate_fill.py` fails on a path with a dot, needs its file named
+after the top cell, and clips its tiles at the cell's size rather than
+its coordinates; Ledare runs the style itself); stripping the marks
+before every tool of Ledare's (an integrator's stock LVS of a delivered
+block fails).
+
 **A PDK's descriptor and sign-off file are compiled to binary protos,
 which programs load, so that an edit that changes no answer, as a
 comment's, reruns only their compile (asked for by the user, 2026-10-31:

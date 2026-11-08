@@ -767,13 +767,56 @@ capacitor's multipliers on a bottom plate of its own, to place one by one
 (see [ic/blocks/cdac](../../blocks/cdac)); a block without transistors
 ties its substrate to a net with `layout.substrate_tap`.
 
-### Fill exclusion
+### Fill
 
-A foundry's fill keeps a chip's density even, but changes the parasitics
-and the matching of what it surrounds. Where a block's area is
-fill-sensitive, as a capacitor array is, or a large area without
-diffusion would break a rule that fill meets, the block states it, with
-why:
+Every layout carries its own fill. After the layout action draws the
+cell (`<block>_<pdk>_drawn.gds`), a second action fills it with the
+PDK's own generator, GF180MCU's KLayout fill scripts or SkyWater's Magic
+fill style, and writes the block's GDS (`<block>_<pdk>.gds`), which
+every check reads: DRC, LVS, extraction and every post-layout spec
+include the fill, which extraction reads as floating metal, and the
+Spec line of the sign-off table says so after layout. The fill keeps a
+ring inside the block's box, as wide as the generator keeps its fill
+from anything that a neighbour may draw beyond it, so a block needs
+nothing of its neighbours; and the box then gets the PDK's marks, which
+keep a parent's fill and a chip's off it (SkyWater's waffle drops;
+GF180MCU's `Metal1_BLK` to `MetalT_BLK`, `PR_bndry` and two blockages
+of its diffusion and poly fill, `COMP_BLK` and `Poly2_BLK`). A block
+whose schematic declares mirror images gets fill that is its own image
+across its axis, and across its middle row too where its picture is its
+own image top to bottom as a whole (`mirror_y` without `within`). The
+render (`<block>_<pdk>_render`) hides the marks. See
+[decisions/layout_library.md](decisions/layout_library.md), "A block
+carries its own fill, ...".
+
+A parent fills its blocks first, as each fills itself, and then its own
+area around them. It routes over a block only on the layers that the
+block leaves open, where its fill draws no squares and no mark:
+
+```python
+layout.leave_open(
+    "m3", "m4", why="a chain of inverters runs its supplies over them"
+)
+```
+
+A parent's shape over a block on a layer that it fills, beyond the ring
+at its edge and its own shapes and pins, fails the parent's `finish`,
+which names both, as two blocks whose boxes overlap do. The block's
+results leave out what a parent draws and fills there, as its sign-off
+says. A layer whose fill a PDK's mark keeps out with another's opens
+with it (SKY130's li1 with m1). A block leaves a layer open only where
+every block that it places leaves it open too, which `finish` checks,
+so that no block's fill stands under what a parent routes there.
+`Layout.connect` runs its wires on m4 and lands its vias on pins on m3, so
+a block that a parent joins with it leaves m3 and m4 open, as the inverter
+does.
+
+#### Fill exclusion
+
+A foundry's fill changes the parasitics and the matching of what it
+surrounds. Where a block's area is fill-sensitive, as a capacitor array
+is, or a large area without diffusion would break a rule that fill
+meets, the block states it, with why:
 
 ```python
 layout.exclude_fill(
@@ -783,15 +826,51 @@ layout.exclude_fill(
 ```
 
 A member is a resistor or capacitor of the schematic, with every device
-that the same `resistors` call or passive row draws, or a block that the
-layout places with `instance`; members near each other go in one
-statement, an area. `finish` draws the PDK's fill exclusions over the
-bounding box of the members as drawn, on GF180MCU NDMY, the diffusion
-fill's, and PMNDMY, the poly and metal fill's; on SKY130 nothing, as it
-has none. It then checks the cell: NDMY covers every MIM capacitor's
-bottom plate and each stated area, PMNDMY each stated area, and neither
-anything else, so a marker drawn with `add` fails. Nothing is stated by
-default: GF180MCU asks for the exclusions "only if necessary" (DE.1).
+that the same `resistors` call or passive row draws; members near each
+other go in one statement, an area. `finish` draws the PDK's fill
+exclusions over the bounding box of the members as drawn: on GF180MCU
+NDMY, the diffusion fill's, and PMNDMY, the poly and metal fill's; on
+SKY130 its seven waffle drops, which no rule of SkyWater's asks for, so
+that drawing them is Ledare's reading, which the sign-off names. The
+block's own fill keeps out of them. `finish` then checks the cell: NDMY
+covers every MIM capacitor's bottom plate and each stated area, the
+others each stated area, and none anything else, so a marker drawn with
+`add` fails. Nothing is stated by default: GF180MCU asks for the
+exclusions "only if necessary" (DE.1).
+
+A block placed with `instance` states its own areas. A parent names
+blocks in a statement where the PDK asks areas nearer each other than
+its exclusion's space to merge (GF180MCU's DE.4, 20 µm): the statement
+draws the bounding box of the blocks' own areas, over the gaps between
+them and the strips between their areas and their edges, where their
+fill doesn't stand, and nothing where no two of them are that near, as
+on SKY130. `finish` refuses one that reaches further into a block, or
+that names a block that states no area.
+
+#### For an integrator
+
+A delivered block carries its fill and its marks. A chip's fill keeps
+off the block where it honours the marks: SkyWater's Magic fill style
+does as published, GF180MCU's KLayout scripts with the repository's
+patches (tools/pdk/gf180mcu_klayout_fill_*.patch), whose findings the
+DRC package records for upstream. After filling a chip, strip
+`COMP_BLK` (22/5) and `Poly2_BLK` (30/5), which GF180MCU's layer table
+doesn't define. Two blocks' NDMYs nearer than 20 µm merge (DE.4).
+SkyWater's metal density under waffle drops (m1.x.1 to m4.x.1, in 700
+µm windows) is the chip's to check; a block's own fill is below its
+least on most of today's blocks.
+
+The marks need Magic's tech files patched too, as the repository's are,
+for its LVS and extraction of a delivered block:
+[sky130_magic_waffle_drop_import.patch](../../../tools/pdk/sky130_magic_waffle_drop_import.patch)
+and
+[gf180mcu_magic_blockage_import.patch](../../../tools/pdk/gf180mcu_magic_blockage_import.patch)
+read them onto Magic's fill-block plane. A stock Magic reads them as
+obstructions of the planes that devices and wires are on: on SKY130 the
+diffusion and poly waffle drops overwrite the devices under them, and
+on GF180MCU the metal blockages the contacts and vias under them, so
+that LVS fails, and on both the extraction's capacitances shift (an
+OTA's from 36.2 fF to 23.9 fF under SkyWater's metal waffle drops).
 
 ## Checks
 
@@ -811,8 +890,8 @@ its shapes from those edges (see [Cells that abut their
 neighbours](#cells-that-abut-their-neighbours)),
 every schematic device is drawn with all its fingers, every instance is
 placed, shapes and placements are on the PDK's grid, the fill exclusions
-cover the bottom plates and the stated areas alone (see [Fill
-exclusion](#fill-exclusion)), and that the shapes
+cover the bottom plates and the stated areas alone and no parent's shape
+stands over a block's own fill (see [Fill](#fill)), and that the shapes
 connect as their nets say: a short names both nets and where they touch, an
 open names the net and its pieces, and taps of two nets in one n-well or in
 the substrate short the nets through it. Blocks placed in the cell are

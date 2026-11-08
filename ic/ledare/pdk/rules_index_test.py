@@ -135,6 +135,26 @@ class IndexTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "absent layer is drawable"):
             rules_index.validate(index, ledger, descriptor, steps, listing, root)
 
+    def test_a_layer_of_the_blocks_own_fill_is_drawable(self) -> None:
+        """An absence of a layer that a block's own fill draws, its squares'
+        or a mark's, as no layer of the layout's names it, fails."""
+        index, ledger, descriptor, steps, listing, root = _inputs()
+        absent = next(
+            row.ledger_case.whole.absent
+            for row in index.rules
+            if row.WhichOneof("answer") == "ledger_case"
+            and row.ledger_case.whole.WhichOneof("answer") == "absent"
+            and row.ledger_case.whole.absent.layers
+        )
+        missing = absent.layers[0]
+        fill = descriptor.verification.fill.layers.add()
+        fill.gds.layer = missing.gds_layer
+        fill.gds.datatype = missing.gds_datatype
+        with self.assertRaisesRegex(ValueError, "absent layer is drawable"):
+            rules_index.validate(index, ledger, descriptor, steps, listing, root)
+        index, ledger, descriptor, steps, listing, root = _inputs()
+        rules_index.validate(index, ledger, descriptor, steps, listing, root)
+
     def test_missing_case_fails(self) -> None:
         index, ledger, descriptor, steps, listing, root = _inputs()
         position = next(
@@ -563,11 +583,17 @@ class IndexTest(unittest.TestCase):
         ]
         case = next((c for c in cases if c.WhichOneof("answer") == "not_yet"), None)
         if case is None:
-            # An index whose cases name no step, as sky130A's once its later
-            # steps answered them: a case made to wait for one that isn't
-            # built.
+            # An index whose cases name no step, as both PDKs' once their
+            # later steps answered them: a case made to wait for one that
+            # isn't built, a step of the test's own where every step is.
             case = cases[0]
-            case.not_yet = next(s.id for s in steps.steps if not s.check_built)
+            unbuilt = [s.id for s in steps.steps if not s.check_built]
+            if not unbuilt:
+                steps.steps.add(
+                    id="G99", work="A step of the test's.", owner="ic/ledare"
+                )
+                unbuilt = ["G99"]
+            case.not_yet = unbuilt[0]
         step = case.not_yet
         case.whole.unchecked = f"Pending {step}: geometry remains untested."
         with self.assertRaisesRegex(ValueError, f"unchecked answer names step {step}"):

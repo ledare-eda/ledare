@@ -1114,6 +1114,14 @@ def vias(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
     netlist.add("X1", stage(units.um(1), pdk), a="a", y="y", vdd="vdd", vss="vss")
 
 
+@layout(schematic=stage)
+def railed_stage_layout(p: units_pb2.Length, layout: Layout) -> None:
+    """`stage_layout`'s, leaving m1 open too, where `vias_layout` draws
+    the stage's ground rail out across its edge."""
+    layout.leave_open("m1", why="its parent draws its ground rail out across its edge")
+    inverter_case.draw_inverter(layout)
+
+
 @layout(schematic=vias)
 def vias_layout(p: NoParameters, layout: Layout) -> None:
     """The stage, with via stacks up to "m5" from its ground rail's "m1",
@@ -1121,7 +1129,7 @@ def vias_layout(p: NoParameters, layout: Layout) -> None:
     whose top pads are their nets' pins; its input's and its supply's pins
     are joined by `Layout.connect`. The stacks are the parent's, outside
     the stage, whose picture takes its rails and columns to its edges."""
-    x1 = layout.instance("X1", stage_layout)
+    x1 = layout.instance("X1", railed_stage_layout)
     box = x1.bbox
     rail = max(
         (

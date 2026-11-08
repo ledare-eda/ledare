@@ -363,10 +363,16 @@ def validate(
                 f"{step.id}: built part lacks work or MR",
             )
     checks = check_keys(listing)
+    # What a block's GDS can hold: the layers that its layout draws, and
+    # those that its own fill draws, the generator's squares and the marks
+    # over its box (`Verification.fill`).
+    fill = descriptor.verification.fill
     pairs = {
         (layer.gds.layer, layer.gds.datatype) for layer in descriptor.layout.layers
+    } | {(item.gds.layer, item.gds.datatype) for item in (*fill.layers, *fill.marks)}
+    names = {layer.name.lower() for layer in descriptor.layout.layers} | {
+        mark.name.lower() for mark in fill.marks
     }
-    names = {layer.name.lower() for layer in descriptor.layout.layers}
     classes = drawable_classes(descriptor, index.library_prefix)
     cases: set[tuple[str, str]] = set()
     guidance: set[str] = set()

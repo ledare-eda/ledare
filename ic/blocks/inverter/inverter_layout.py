@@ -99,8 +99,17 @@ def place_inverter(p: InverterParameters, layout: Layout) -> NativeRows:
 def inverter_layout(p: InverterParameters, layout: Layout) -> None:
     """The PMOS above the NMOS, each beside the tap of its bulk, with a
     well tap between them as well where the parameters ask for it, drawn so
-    that a parent may abut it on the left and right."""
+    that a parent may abut it on the left and right, and route over it on
+    m3 and m4, which it leaves open."""
     native = place_inverter(p, layout)
     picture = WELL_TAP if p.well_tap_between_rows else ROUTING
     layout.abut("left", "right")
+    layout.leave_open(
+        "m3",
+        "m4",
+        why=(
+            "a chain of inverters, the buffer's, runs its supplies and its "
+            "stages' joins over them on m3 and m4"
+        ),
+    )
     draw(layout, expand(parse(picture), native, name="inverter"), native)

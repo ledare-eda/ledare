@@ -274,6 +274,14 @@ and connects the child's fixed pins; a different arrangement is a
 variant. Nothing is solved across that hierarchy.
 [Details](decisions/layout_library.md#composition).
 
+**A block carries its own fill, and a parent routes over a block only on
+the layers that the block leaves open.** The PDK's own generator fills
+each block's cell; its extraction reads the fill as floating metal, and
+every check and post-layout spec includes it. Marks over the box keep a
+parent's fill and a chip's off it. A parent's shape over a block on a
+layer that the block fills fails `finish`, which names both.
+[Details](decisions/layout_library.md#composition).
+
 **Routing is authored on placed terminals, and automatic routing is to
 be rebuilt on top of it.** Pictures are the default
 where they can state the construction; Python routing complements them.

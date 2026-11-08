@@ -211,7 +211,12 @@ def strip(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
 def strip_layout(p: units_pb2.Length, layout: Layout) -> None:
     """An m3 wire 400 nm wide, wider than G13 widens a wire of the least
     width to, 3 um long, its pin, and a marker, which no rule of these
-    holds, to give the cell its box."""
+    holds, to give the cell its box, leaving every layer that the PDK
+    fills open, so that its box may overlap another's."""
+    layout.leave_open(
+        *(f.layer for f in layout.pdk.descriptor.verification.fill.layers),
+        why="a test's strips, whose boxes overlap",
+    )
     layout.add("res_mk", Rect(-1000, -1000, 1400, 4000))
     layout.add("m3", Rect(0, 0, 400, 3000), "p")
     layout.pin("p", "m3", Rect(0, 0, 400, 500))

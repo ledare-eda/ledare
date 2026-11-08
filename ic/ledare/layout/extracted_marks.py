@@ -7,6 +7,7 @@ read them without loading the programs that run DRC, LVS and extraction.
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 # The first line of an extracted netlist, which says which GDS it is of.
@@ -25,6 +26,15 @@ DEVICE = "* ledare: device "
 # "* ledare: estimated squares 4 of 6, at most 0.0523 ohms a terminal".
 ESTIMATED_SQUARES = "* ledare: estimated squares "
 _ESTIMATED_COUNT = re.compile(r"(\d+) of (\d+), at most (\S+) ohms a terminal")
+# How many squares of the block's own fill (ic/ledare/layout/fill.py) the
+# extraction took out as floating conductors (ic/ledare/layout/floating.py),
+# and how many areas the block's cells state fill-sensitive, which keep the
+# fill out, and the fill layers that it leaves open (see `own_fill`): "*
+# ledare: own fill 1203 squares, 2 stated exclusions, open m3 m4".
+OWN_FILL = "* ledare: own fill "
+_OWN_FILL_COUNT = re.compile(
+    r"(\d+) squares, (\d+) stated exclusions(?:, open (\S+(?: \S+)*))?"
+)
 
 
 @dataclass(frozen=True)
@@ -72,6 +82,37 @@ def device_points(spice: str) -> dict[str, tuple[int, int]]:
                 raise ValueError(f"not a device's point: {line}")
             found[name] = (int(x), int(y))
     return found
+
+
+@dataclass(frozen=True)
+class OwnFill:
+    """Of an extracted netlist, how many squares of the block's own fill
+    the extraction took out as floating conductors, how many areas the
+    block's cells state fill-sensitive, and the fill layers that it leaves
+    open, by name."""
+
+    squares: int
+    stated: int
+    open: tuple[str, ...] = ()
+
+
+def own_fill(spice: str) -> OwnFill | None:
+    """What the netlist `spice` from `extraction.extract_parasitics` says
+    of the block's own fill (`OWN_FILL`), or None if it says nothing."""
+    for line in spice.splitlines():
+        if line.startswith(OWN_FILL):
+            match = _OWN_FILL_COUNT.fullmatch(line.removeprefix(OWN_FILL))
+            if match is None:
+                raise ValueError(f"not an own fill's line: {line}")
+            opened = tuple(match.group(3).split()) if match.group(3) else ()
+            return OwnFill(int(match.group(1)), int(match.group(2)), opened)
+    return None
+
+
+def own_fill_line(squares: int, stated: int, opened: Sequence[str] = ()) -> str:
+    """The mark of `OwnFill(squares, stated, opened)`."""
+    left = f", open {' '.join(opened)}" if opened else ""
+    return f"{OWN_FILL}{squares} squares, {stated} stated exclusions{left}\n"
 
 
 def estimated_squares_line(estimated: int, total: int, ohms: float) -> str:

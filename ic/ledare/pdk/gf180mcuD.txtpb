@@ -554,6 +554,139 @@ verification {
   # The copy that tools/pdk's extraction patch brings to the PDK's figures.
   extraction_magicrc: "gf180mcuD/libs.tech/magic_extraction/gf180mcuD.magicrc"
   netgen_setup: "gf180mcuD/libs.tech/netgen/gf180mcuD_setup.tcl"
+  # The PDK's KLayout fill scripts, filling to the block's box: without
+  # `no_scribe_line` they leave the 26 um of a scribe line empty at its
+  # edges. tools/pdk patches them to take their thread count as a number
+  # and to leave no unplaced fill cell, and to keep out of the blockages
+  # below (proposals/done/block_fill.md).
+  fill {
+    klayout {
+      script: "gf180mcuD/libs.tech/klayout/tech/scripts/fill_all.rb"
+      variables { name: "no_scribe_line" value: "true" }
+    }
+    # COMP_Dummy, Poly2_Dummy and Metal1_Dummy to Metal5_Dummy (the design
+    # manual's drawn layers, 06_Drawn_layer10.csv). Extraction reads the
+    # dummy metal as metal; the dummy COMP is the substrate, and the dummy
+    # poly2 stands on it (DPF.1), over gate oxide, so both are left out.
+    # Each ring is the largest space that the scripts keep their fill from
+    # anything that a block draws, and that the manual asks: a neighbour
+    # may draw it at its edge. Each space is the scripts' design space
+    # between squares (DCF.2a, DPF.2a, DM.2a).
+    layers {
+      gds { layer: 22 datatype: 4 }
+      layer: "diff"
+      block { layer: 22 datatype: 5 }
+      # DCF.6b, dummy COMP to DNWELL; to COMP, NDMY and RES_MK 3.5 um.
+      edge_nm: 4000
+      space_nm: 3000
+    }
+    layers {
+      gds { layer: 30 datatype: 4 }
+      layer: "poly"
+      block { layer: 30 datatype: 5 }
+      # DPF.11, dummy poly2 to NDMY; to RES_MK 19.7 um (DPF.8).
+      edge_nm: 29700
+      space_nm: 2400
+    }
+    layers {
+      gds { layer: 34 datatype: 4 }
+      extracted_as: "m1"
+      layer: "m1"
+      block { layer: 34 datatype: 5 }
+      # DM.8, dummy metal to FuseTop (a MIM capacitor) and PMNDMY; to metal
+      # 2 um (DM.3).
+      edge_nm: 6000
+      space_nm: 1200
+    }
+    layers {
+      gds { layer: 36 datatype: 4 }
+      extracted_as: "m2"
+      layer: "m2"
+      block { layer: 36 datatype: 5 }
+      edge_nm: 6000
+      space_nm: 1200
+    }
+    layers {
+      gds { layer: 42 datatype: 4 }
+      extracted_as: "m3"
+      layer: "m3"
+      block { layer: 42 datatype: 5 }
+      edge_nm: 6000
+      space_nm: 1200
+    }
+    layers {
+      gds { layer: 46 datatype: 4 }
+      extracted_as: "m4"
+      layer: "m4"
+      block { layer: 46 datatype: 5 }
+      edge_nm: 6000
+      space_nm: 1200
+    }
+    layers {
+      gds { layer: 81 datatype: 4 }
+      extracted_as: "m5"
+      layer: "m5"
+      block { layer: 81 datatype: 5 }
+      edge_nm: 6000
+      space_nm: 1200
+    }
+    # The Place & Route blockages of every metal and the PR boundary, the
+    # design manual's EDA marks: the block's own fill fills each metal, so
+    # no chip routing or fill goes over it. COMP_BLK and Poly2_BLK, which
+    # the manual doesn't define, keep a chip's dummy COMP and poly2 out, as
+    # the patched scripts read them, and are stripped once the chip's (or a
+    # parent's) fill is done, so that no foundry sees them.
+    marks {
+      gds { layer: 34 datatype: 5 }
+      name: "Metal1_BLK"
+      keeps: [ "m1" ]
+    }
+    marks {
+      gds { layer: 36 datatype: 5 }
+      name: "Metal2_BLK"
+      keeps: [ "m2" ]
+    }
+    marks {
+      gds { layer: 42 datatype: 5 }
+      name: "Metal3_BLK"
+      keeps: [ "m3" ]
+    }
+    marks {
+      gds { layer: 46 datatype: 5 }
+      name: "Metal4_BLK"
+      keeps: [ "m4" ]
+    }
+    marks {
+      gds { layer: 81 datatype: 5 }
+      name: "Metal5_BLK"
+      keeps: [ "m5" ]
+    }
+    marks {
+      gds { layer: 53 datatype: 5 }
+      name: "MetalT_BLK"
+    }
+    marks {
+      gds { layer: 0 datatype: 0 }
+      name: "PR_bndry"
+    }
+    marks {
+      gds { layer: 22 datatype: 5 }
+      name: "COMP_BLK"
+      keeps: [ "diff" ]
+      stripped: true
+    }
+    marks {
+      gds { layer: 30 datatype: 5 }
+      name: "Poly2_BLK"
+      keeps: [ "poly" ]
+      stripped: true
+    }
+    # As on sky130A: the scripts' lattice isn't mirrored, and its squares
+    # coupled the preamplifier's inputs to vss unequally
+    # (proposals/done/block_fill.md).
+    mirrored: true
+    reading: "GF180MCU's fill scripts"
+  }
 }
 
 klayout_layer_properties: "gf180mcuD/libs.tech/klayout/tech/gf180mcu.lyp"
@@ -986,7 +1119,7 @@ layout {
     near_pmos { within_nm: 10000 distance_nm: 5000 }
     source: "GF180MCU design manual, the I/O latch-up rules (IO.1 to IO.4)"
   }
-  poly_metal_fill_exclusion: "pmndmy"
+  stated_fill_exclusions: [ "pmndmy" ]
   # DCF.8b and DCF.11b, "For DRC": "There must be at least one row of dummy
   # COMP (or substrate tie) between RES_MK layer [NDMY layer] and the
   # transistor channel active if RES_MK layer's [NDMY layer's] both side

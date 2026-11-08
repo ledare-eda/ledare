@@ -1,4 +1,4 @@
-tech_sha256: "f23e3f5a7c8669820ac35393b95b71242da72e8ab36ccb18ee29c77958399043"
+tech_sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
 checks {
   line: 4171
   declaration: "width dnwell 3000 \"Deep N-well width < %d (dnwell.2)\""

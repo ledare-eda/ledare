@@ -166,7 +166,21 @@ py_library(
         ":sky130A_mismatch_models",
         ":sky130A_models",
     ],
-    deps = [":sky130A_verification"],
+    deps = [
+        ":sky130A_fill",
+        ":sky130A_verification",
+    ],
+)
+
+# What the layout's fill action runs: the PDK's fill generator
+# (`Verification.fill`).
+py_library(
+    name = "sky130A_fill",
+    data = [
+        "@sky130//:PDK_ROOT",
+        "@sky130//:sky130A_magic",
+    ],
+    deps = [":sky130A_descriptor"],
 )
 
 py_library(
@@ -217,7 +231,21 @@ py_library(
         ":gf180mcuD_mismatch_models",
         ":gf180mcuD_models",
     ],
-    deps = [":gf180mcuD_verification"],
+    deps = [
+        ":gf180mcuD_fill",
+        ":gf180mcuD_verification",
+    ],
+)
+
+# What the layout's fill action runs: the PDK's fill generator
+# (`Verification.fill`).
+py_library(
+    name = "gf180mcuD_fill",
+    data = [
+        "@gf180mcu//:PDK_ROOT",
+        "@gf180mcu//:gf180mcuD_klayout_fill",
+    ],
+    deps = [":gf180mcuD_descriptor"],
 )
 
 py_library(

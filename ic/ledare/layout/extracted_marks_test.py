@@ -47,6 +47,25 @@ class ExtractedMarksTest(unittest.TestCase):
                 self.assertEqual(marks.device_points(spice), {})
                 self.assertIsNone(marks.estimated_squares(spice))
 
+    def test_own_fill_is_read_from_the_netlist(self) -> None:
+        """Its squares, stated areas and open layers, as written; none
+        open where the line names none; nothing where there is no line."""
+        for found in (
+            marks.OwnFill(1203, 2, ("m3", "m4")),
+            marks.OwnFill(0, 0),
+            marks.OwnFill(5, 0, ("li", "m1")),
+        ):
+            with self.subTest(found=found):
+                line = marks.own_fill_line(found.squares, found.stated, found.open)
+                self.assertEqual(marks.own_fill(line + ".subckt cell a\n"), found)
+        self.assertEqual(
+            marks.own_fill_line(1203, 2, ("m3", "m4")),
+            "* ledare: own fill 1203 squares, 2 stated exclusions, open m3 m4\n",
+        )
+        self.assertIsNone(marks.own_fill(".subckt cell a\n.ends\n"))
+        with self.assertRaisesRegex(ValueError, "not an own fill's line"):
+            marks.own_fill("* ledare: own fill many squares\n")
+
     def test_estimated_squares_are_read_from_the_netlist(self) -> None:
         spice = (
             f"{marks.EXTRACTED_FROM}abc\n* ledare: device X0 at 1 2\n"

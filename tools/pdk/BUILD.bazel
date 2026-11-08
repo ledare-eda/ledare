@@ -20,3 +20,51 @@ py_test(
     ],
     deps = ["@rules_python//python/runfiles"],
 )
+
+# GF180MCU's fill scripts as gf180mcu_klayout_fill_threads.patch,
+# gf180mcu_klayout_fill_unused_cells.patch,
+# gf180mcu_klayout_fill_metal_blockage.patch and
+# gf180mcu_klayout_fill_feol_blockage.patch patch them, over one empty cell.
+py_test(
+    name = "gf180mcu_fill_test",
+    size = "small",
+    srcs = ["gf180mcu_fill_test.py"],
+    args = [
+        "$(rlocationpath //tools/klayout:strmrun)",
+        "$(rlocationpath @gf180mcu//:PDK_ROOT)",
+    ],
+    data = [
+        "//tools/klayout:strmrun",
+        "@gf180mcu//:PDK_ROOT",
+        "@gf180mcu//:gf180mcuD_klayout_fill",
+    ],
+    deps = [
+        "@pypi//gdstk",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# The PDKs' Magic tech files as gf180mcu_magic_blockage_import.patch and
+# sky130_magic_waffle_drop_import.patch patch their reading of the marks
+# that keep fill off an area.
+py_test(
+    name = "magic_fill_marks_test",
+    size = "small",
+    srcs = ["magic_fill_marks_test.py"],
+    args = [
+        "$(rlocationpath //tools/magic)",
+        "$(rlocationpath @sky130//:PDK_ROOT)",
+        "$(rlocationpath @gf180mcu//:PDK_ROOT)",
+    ],
+    data = [
+        "//tools/magic",
+        "@gf180mcu//:PDK_ROOT",
+        "@gf180mcu//:gf180mcuD_magic",
+        "@sky130//:PDK_ROOT",
+        "@sky130//:sky130A_magic",
+    ],
+    deps = [
+        "@pypi//gdstk",
+        "@rules_python//python/runfiles",
+    ],
+)

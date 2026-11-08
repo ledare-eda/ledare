@@ -108,8 +108,10 @@ finds such a gap in a cell without diffusion 40 µm or more across.
 PMNDMY covers it too: the layout states the array's capacitors
 fill-sensitive (`Layout.exclude_fill`), as fill in it would change the
 units' parasitics and their matching, and the exclusions cover the units'
-bounding box. There are no dummy units around the array: a top plate
-over a bottom plate is a capacitor to LVS (and on
+bounding box, which the array's own fill keeps out of: on gf180mcuD it
+has none, on sky130A it stands around the array. There are no dummy
+units around the array: a top plate over a bottom plate is a capacitor
+to LVS (and on
 gf180mcuD one without CAP_MK fails MIMTM.7), which the schematic would
 need too. The cell, 1790 µm² on sky130A and 3995 µm² on gf180mcuD, may
 grow by a quarter, the spec's limit. Its width, 37.575 µm and 57.58 µm,

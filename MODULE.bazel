@@ -304,7 +304,10 @@ ciel_pdk(
     commit = "f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7",
     extraction_patches = ["//tools/pdk:sky130_magic_extraction.patch"],
     family = "sky130",
-    patches = ["//tools/pdk:sky130_klayout_lvs_top_pins.patch"],
+    patches = [
+        "//tools/pdk:sky130_klayout_lvs_top_pins.patch",
+        "//tools/pdk:sky130_magic_waffle_drop_import.patch",
+    ],
     variants = ["sky130A"],
 )
 
@@ -326,6 +329,11 @@ ciel_pdk(
         "//tools/pdk:gf180mcu_klayout_de3_equality.patch",
         "//tools/pdk:gf180mcu_klayout_lvs.patch",
         "//tools/pdk:gf180mcu_klayout_lvs_resistor_m.patch",
+        "//tools/pdk:gf180mcu_klayout_fill_threads.patch",
+        "//tools/pdk:gf180mcu_klayout_fill_unused_cells.patch",
+        "//tools/pdk:gf180mcu_klayout_fill_metal_blockage.patch",
+        "//tools/pdk:gf180mcu_klayout_fill_feol_blockage.patch",
+        "//tools/pdk:gf180mcu_magic_blockage_import.patch",
     ],
     variants = ["gf180mcuD"],
 )

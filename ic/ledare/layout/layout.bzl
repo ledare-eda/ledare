@@ -38,7 +38,8 @@ fingers in the cells.""",
 layout, a binary Drawing (ic/ledare/layout/golden.proto), with what only a
 layout being drawn knows: what it drew of each device and its rows'
 description.""",
-        "gds": "The File of the layout, GDS.",
+        "gds": """The File of the layout, GDS: as drawn, with the PDK's
+own fill and the marks that keep a chip's fill off it (fill.py).""",
         "pdk": "The process, one of the block's.",
         "spice": """The File of the netlist that LVS compares the layout
 with: the schematic's, with the cells' dummies.""",
@@ -128,6 +129,9 @@ def _block_layout_impl(ctx):
     check_process(info, pdk)
     check_layout(info)
     parameters_file = info.parameters_files[pdk]
+
+    # The layout as drawn, which the fill action fills.
+    drawn = ctx.actions.declare_file(ctx.outputs.gds.basename.removesuffix(".gds") + "_drawn.gds")
     outputs = [ctx.outputs.gds, ctx.outputs.cells, ctx.outputs.drawing, ctx.outputs.spice, ctx.outputs.circuit]
     ctx.actions.run(
         executable = info.layout_generator,
@@ -136,19 +140,39 @@ def _block_layout_impl(ctx):
             "--parameters-file=" + parameters_file.path,
             "--pdk=" + pdk,
             "--block=" + info.block,
-            "--gds=" + ctx.outputs.gds.path,
+            "--gds=" + drawn.path,
             "--cells=" + ctx.outputs.cells.path,
             "--drawing=" + ctx.outputs.drawing.path,
             "--spice=" + ctx.outputs.spice.path,
             "--circuit=" + ctx.outputs.circuit.path,
         ],
         inputs = [parameters_file],
-        outputs = outputs,
+        outputs = [drawn] + outputs[1:],
         # With the PATH that genrules have, in which the tools' wrappers
         # find bash.
         use_default_shell_env = True,
         mnemonic = "LedareLayout",
         progress_message = "Drawing the layout of %{label}",
+    )
+    klayout = ctx.attr._klayout[DefaultInfo].files_to_run
+    magic = ctx.attr._magic[DefaultInfo].files_to_run
+    ctx.actions.run(
+        executable = ctx.attr._fill[DefaultInfo].files_to_run,
+        tools = [klayout, magic],
+        arguments = [
+            "--drawn=" + drawn.path,
+            "--cells=" + ctx.outputs.cells.path,
+            "--circuit=" + ctx.outputs.circuit.path,
+            "--pdk=" + pdk,
+            "--klayout=" + klayout.executable.path,
+            "--magic=" + magic.executable.path,
+            "--gds=" + ctx.outputs.gds.path,
+        ],
+        inputs = [drawn, ctx.outputs.cells, ctx.outputs.circuit],
+        outputs = [ctx.outputs.gds],
+        use_default_shell_env = True,
+        mnemonic = "LedareFill",
+        progress_message = "Filling the layout of %{label} with its PDK's fill",
     )
     return [
         # In the runfiles of what has it in its `data`, as a genrule's
@@ -168,10 +192,12 @@ def _block_layout_impl(ctx):
 # The layout of `block` on `pdk`, `name_<pdk>_layout`, drawn by the block's
 # layout generator from its parameters there (ic/ledare/layout/generate.py),
 # all of which it reads from the block's LedareBlockInfo: its GDS, its cells,
-# its golden test's Drawing, LVS's netlist and its circuit. Its outputs are
-# named by the macro that makes it, so that other targets name them as
-# files. A layout that can't be drawn fails the action, and with it every
-# check that reads the layout.
+# its golden test's Drawing, LVS's netlist and its circuit. The GDS is the
+# drawn layout filled by a second action with the PDK's own fill, and its
+# box marked so that a chip's fill keeps off it (fill_layout.py), which every
+# check reads. Its outputs are named by the macro that makes it, so that
+# other targets name them as files. A layout that can't be drawn or filled
+# fails its action, and with it every check that reads the layout.
 block_layout = rule(
     implementation = _block_layout_impl,
     attrs = {
@@ -185,6 +211,9 @@ block_layout = rule(
         "gds": attr.output(mandatory = True),
         "pdk": attr.string(mandatory = True),
         "spice": attr.output(mandatory = True),
+        "_fill": attr.label(default = "//ic/ledare/layout:fill_layout", executable = True, cfg = "exec"),
+        "_klayout": attr.label(default = "//tools/klayout:strmrun", executable = True, cfg = "exec"),
+        "_magic": attr.label(default = "//tools/magic", executable = True, cfg = "exec"),
     },
 )
 

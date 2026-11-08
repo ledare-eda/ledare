@@ -19,9 +19,8 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-from ic.ledare import units, units_pb2
+from ic.ledare import units
 from ic.ledare.layout import drc_check, dummies, gds, lvs_check
-from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.layout import (
     Layout,
     LayoutError,
@@ -40,13 +39,11 @@ from ic.ledare.layout.routing.pictures.capacitor_cases import (
     UNGUARDED_ROWS,
     Case,
     guarded,
-    guarded_input,
-    guarded_input_layout,
 )
 from ic.ledare.layout.routing.renaming import drawn, fingerprints
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdks
-from ic.ledare.schematic.schematic import Block, Netlist, generator, ground, inp, out
+from ic.ledare.schematic.schematic import Block, Netlist, ground, inp, out
 
 PDK = MAGIC = NETGEN = ""
 
@@ -222,29 +219,6 @@ class CapacitorsCheckTest(unittest.TestCase):
                 if name == "taps_beside":
                     self.assertTrue(all("a guard ring" in n for n in named), named)
 
-    def test_a_child_with_transistors_under_a_stated_exclusion(self) -> None:
-        """The guarded case placed as a child, stated fill-excluded: its
-        transistors stand wholly inside the exclusion over it, whose edges
-        none of theirs face, so `finish` takes it, and DRC finds no
-        DCF.11b."""
-        pdk = pdks.load(PDK)
-        if PDK not in GUARDED.texts:
-            return
-        layout = Layout(excluded_child(units.um(85), pdk), pdk)
-        x1 = layout.instance("X1", guarded_input_layout)
-        for pin in x1.pins():
-            layout.add(pin.layer, pin.rect, pin.net)
-            layout.pin(pin.net, pin.layer, pin.rect)
-        layout.exclude_fill("X1", why="a test of a child's transistors under it")
-        cell: Cell = layout.finish()
-        root = Path(os.environ.get("TEST_UNDECLARED_OUTPUTS_DIR") or tempfile.mkdtemp())
-        directory = root / "excluded_child"
-        directory.mkdir(parents=True, exist_ok=True)
-        drawing = directory / "layout.gds"
-        gds.write(cell, Tech(pdk), drawing)
-        drc = drc_check.drc_report(pdk, drawing, directory / "drc")
-        self.assertEqual({r.name for r in drc.rules} & {"DCF.11b"}, set(), drc)
-
     def test_reversed_names_draw_the_same(self) -> None:
         # The lowering draws each case's graph the same whatever its objects
         # are called (ic/ledare/layout/routing/renaming.py), the capacitor
@@ -281,12 +255,6 @@ def _with_resistor(pdk: pdks.Pdk) -> Block:
     unit = pdk.resistor_class("poly_high").resistor(l=units.um(4))
     netlist.add("RB", unit, a="out", b="vss", body="vss")
     return netlist.build("capacitor_resistor", [inp("inp"), out("out"), ground("vss")])
-
-
-@generator(parameters=units_pb2.Length, ports=[inp("inp"), out("out"), ground("vss")])
-def excluded_child(p: units_pb2.Length, pdk: pdks.Pdk, netlist: Netlist) -> None:
-    """The guarded case's input and capacitor, `p` square, placed as X1."""
-    netlist.add("X1", guarded_input(p, pdk), inp="inp", out="out", vss="vss")
 
 
 if __name__ == "__main__":

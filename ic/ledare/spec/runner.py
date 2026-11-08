@@ -306,7 +306,11 @@ def _device_class(pdk: pdk_lib.Pdk, cell: str) -> str:
 
 
 # What a run's netlist rests on that the PDK doesn't publish, or leaves out
-# of what its models read (`record_resting`): the extraction's nrs and nrd,
+# of what its models read (`record_resting`): the block's own fill, the
+# PDK's generator's, extracted floating (decisions/verification.md, "A
+# block's fill is extracted as floating metal, ..."), with the layers that
+# it leaves open and Ledare's reading of its stated areas; the extraction's
+# nrs and nrd,
 # BSIM4's wide and point contacts' forms combined by Ledare where a source's
 # or a drain's contacts leave stretches of its width (decisions/
 # verification.md, "A transistor's nrs and nrd are Ledare's estimate in
@@ -345,6 +349,38 @@ def estimated_squares(counted: extracted_marks.EstimatedSquares) -> str:
         f"source's or a drain's contacts don't span its width, in {which}, "
         f"adding at most {_ohms(counted.ohms)} a terminal"
     )
+
+
+def own_fill(pdk: pdk_lib.Pdk, found: extracted_marks.OwnFill) -> list[str]:
+    """The words of the block's own fill, as the extraction counts it
+    (`extracted_marks.own_fill`): its squares, the PDK's generator's,
+    extracted floating and taken out exactly, where it has any; the layers
+    that it leaves open; and where the PDK asks for no exclusion, the areas
+    that it states, by Ledare's reading of them."""
+    words: list[str] = []
+    if found.squares:
+        square, add = ("square", "adds") if found.squares == 1 else ("squares", "add")
+        it = "it" if found.squares == 1 else "they"
+        words.append(
+            f"with its own fill, {found.squares} {square} of "
+            f"{pdk.descriptor.verification.fill.reading}, extracted as floating "
+            f"metal and taken out exactly as the couplings that {it} {add}"
+        )
+    if found.open:
+        layers = (
+            " and ".join(found.open)
+            if len(found.open) < 3
+            else (", ".join(found.open[:-1]) + " and " + found.open[-1])
+        )
+        words.append(
+            f"without the fill or wiring over it on {layers}, which it leaves "
+            "open to what places it"
+        )
+    reading = pdk.descriptor.layout.stated_fill_exclusions_reading
+    if found.stated and reading:
+        area = "area" if found.stated == 1 else "areas"
+        words.append(f"its fill kept out of {found.stated} stated {area} by {reading}")
+    return words
 
 
 def _has_mosfets(block: Block) -> bool:
@@ -430,7 +466,8 @@ def record_resting(
 ) -> None:
     """Records in `report` what its netlist rests on that the PDK doesn't
     publish, or leaves out of what its models read (`SpecReport.resting`):
-    of an extracted netlist, Ledare's estimate of its transistors' nrs and
+    of an extracted netlist, the block's own fill (`own_fill`), Ledare's
+    estimate of its transistors' nrs and
     nrd where it gives other squares than the wide-contact reading alone,
     with how many and the most that it adds to a terminal, as the
     extraction counts them (`extracted_marks.estimated_squares`), none
@@ -453,6 +490,13 @@ def record_resting(
         )
         if counted is not None and counted.estimated:
             report.resting.append(estimated_squares(counted))
+        filled = (
+            extracted_marks.own_fill(module.external_spice.spice)
+            if module.HasField("external_spice")
+            else None
+        )
+        if filled is not None:
+            report.resting.extend(own_fill(spec.pdk, filled))
         report.resting.extend(
             stress_words(e, declined, overrides)
             for e, _ in stress_uses(spec, stressed, declined, overrides)

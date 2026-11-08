@@ -142,7 +142,7 @@ rules {
 }
 rules {
   id: "li.2"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1179"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1181"
   words: "\"Max ratio of length to width of LI without licon or mcon\": 10"
   parts {
     intent { answer: "All" }
@@ -420,7 +420,7 @@ rules {
 }
 rules {
   id: "pwres.1"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1194"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1196"
   words: "\"Pwell resistor has to be enclosed by the res layer\""
   whole {
     absent { reason: "Doesn\'t apply: no p-well resistor class" classes: "p" }
@@ -444,37 +444,37 @@ rules {
 }
 rules {
   id: "m1.X.1"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1204"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1206"
   words: "Errors where a 700 × 700 µm window\'s metal density falls short under waffle drops; \"Exclude cells whose area is below 40Kum2\""
   whole {
-    chip: "The chip\'s: windows of 700 µm and the fill\'s waffle drops. By its own words it excludes every block: the largest, the DAC comparator, is 10,212.5 µm² on gf180mcuD (!317) and 4,727 µm² on sky130A (its golden\'s bounding box, 76.12 × 62.1 µm)"
+    chip: "The chip\'s: windows of 700 µm under waffle drops, which every block\'s box carries over its own fill (G30). By its own words it excludes every block: the largest, the DAC comparator, is 10,212.5 µm² on gf180mcuD (!317) and 4,727 µm² on sky130A (its golden\'s bounding box, 76.12 × 62.1 µm)"
   }
   source_quote: "Errors where a 700 × 700 µm window\'s metal density falls short under waffle drops; \"Exclude cells whose area is below 40Kum2\""
 }
 rules {
   id: "m2.X.1"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1204"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1206"
   words: "Errors where a 700 × 700 µm window\'s metal density falls short under waffle drops; \"Exclude cells whose area is below 40Kum2\""
   whole {
-    chip: "The chip\'s: windows of 700 µm and the fill\'s waffle drops. By its own words it excludes every block: the largest, the DAC comparator, is 10,212.5 µm² on gf180mcuD (!317) and 4,727 µm² on sky130A (its golden\'s bounding box, 76.12 × 62.1 µm)"
+    chip: "The chip\'s: windows of 700 µm under waffle drops, which every block\'s box carries over its own fill (G30). By its own words it excludes every block: the largest, the DAC comparator, is 10,212.5 µm² on gf180mcuD (!317) and 4,727 µm² on sky130A (its golden\'s bounding box, 76.12 × 62.1 µm)"
   }
   source_quote: "Errors where a 700 × 700 µm window\'s metal density falls short under waffle drops; \"Exclude cells whose area is below 40Kum2\""
 }
 rules {
   id: "m3.X.1"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1204"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1206"
   words: "Errors where a 700 × 700 µm window\'s metal density falls short under waffle drops; \"Exclude cells whose area is below 40Kum2\""
   whole {
-    chip: "The chip\'s: windows of 700 µm and the fill\'s waffle drops. By its own words it excludes every block: the largest, the DAC comparator, is 10,212.5 µm² on gf180mcuD (!317) and 4,727 µm² on sky130A (its golden\'s bounding box, 76.12 × 62.1 µm)"
+    chip: "The chip\'s: windows of 700 µm under waffle drops, which every block\'s box carries over its own fill (G30). By its own words it excludes every block: the largest, the DAC comparator, is 10,212.5 µm² on gf180mcuD (!317) and 4,727 µm² on sky130A (its golden\'s bounding box, 76.12 × 62.1 µm)"
   }
   source_quote: "Errors where a 700 × 700 µm window\'s metal density falls short under waffle drops; \"Exclude cells whose area is below 40Kum2\""
 }
 rules {
   id: "m4.X.1"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1204"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1206"
   words: "Errors where a 700 × 700 µm window\'s metal density falls short under waffle drops; \"Exclude cells whose area is below 40Kum2\""
   whole {
-    chip: "The chip\'s: windows of 700 µm and the fill\'s waffle drops. By its own words it excludes every block: the largest, the DAC comparator, is 10,212.5 µm² on gf180mcuD (!317) and 4,727 µm² on sky130A (its golden\'s bounding box, 76.12 × 62.1 µm)"
+    chip: "The chip\'s: windows of 700 µm under waffle drops, which every block\'s box carries over its own fill (G30). By its own words it excludes every block: the largest, the DAC comparator, is 10,212.5 µm² on gf180mcuD (!317) and 4,727 µm² on sky130A (its golden\'s bounding box, 76.12 × 62.1 µm)"
   }
   source_quote: "Errors where a 700 × 700 µm window\'s metal density falls short under waffle drops; \"Exclude cells whose area is below 40Kum2\""
 }
@@ -617,7 +617,7 @@ rules {
 }
 rules {
   id: "hvnwell, its note"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1223"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1225"
   words: "\"All nwell connected to voltages greater than 1.8V must be enclosed by hvi\" (periphery-rules.rst, the function line of the `(hvnwell.-)` table)"
   parts {
     intent { answer: "All" }
@@ -634,7 +634,7 @@ rules {
 }
 rules {
   id: "Device details, operating ranges"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1224"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1226"
   words: "Each device\'s \"Operating Voltages where SPICE models are valid\" (nfet_01v8) or \"Operating ranges where SPICE models are valid\" (res_high): nfet_01v8\'s V_DS and V_GS 0 to 1.95 V, V_BS +0.3 to −1.95 V; cap_mim 0 to 5.0 V; res_high_po 0 to 5.0 V"
   parts {
     intent { answer: "All" }
@@ -649,7 +649,7 @@ rules {
 }
 rules {
   id: "res_high_po, current"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1225"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1227"
   words: "\"Currents up to 500 µA/µm of width\""
   parts {
     intent { answer: "All" }
@@ -664,7 +664,7 @@ rules {
 }
 rules {
   id: "res_high_po, preferred use"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1226"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1228"
   words: "\"(preferred use ≤ 100 µA/µm)\""
   parts {
     intent { answer: "All" }
@@ -679,7 +679,7 @@ rules {
 }
 rules {
   id: "res_high_po, fixed widths"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1227"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1229"
   words: "\"The fixed-width resistors may only be used in the above configurations\""
   parts {
     intent { answer: "All" }
@@ -695,7 +695,7 @@ rules {
 }
 rules {
   id: "rcx.rst"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1228"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1230"
   words: "\"Routing and placement of devices over or under Precision resistors (xhrpoly_X_X) should be avoided\": the periphery rules\' rpm.1b to rpm.1f name res_high_po\'s five widths so"
   parts {
     intent {
@@ -719,7 +719,7 @@ rules {
 }
 rules {
   id: "TCONOVLP"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1229"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1231"
   words: "\"Minimum mcon overlap onto LI for reproducible contact resistance\", 0.12 µm (the criteria page, Table 4, assumptions/04-physical.csv, line 45)"
   parts {
     intent {
@@ -738,7 +738,7 @@ rules {
 }
 rules {
   id: "POLYRCD"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1230"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1232"
   words: "\"Poly resistor width and spacing to reduce CD variation (um)\", 0.33 and 0.48 µm (04-physical.csv, lines 60 and 61), read as of res_high_po (below)"
   parts {
     intent { answer: "All: every res_high_po" }
@@ -757,7 +757,7 @@ rules {
 }
 rules {
   id: "POLYRSPC"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1230"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1232"
   words: "\"Poly resistor width and spacing to reduce CD variation (um)\", 0.33 and 0.48 µm (04-physical.csv, lines 60 and 61), read as of res_high_po (below)"
   parts {
     intent { answer: "All: every res_high_po" }
@@ -776,7 +776,7 @@ rules {
 }
 rules {
   id: "MiM_AR"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1231"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1233"
   words: "\"MiM Capacitor aspect ration\", 20 (07-other.csv, line 35), the figure that capm.6, \"Maximum Aspect Ratio (Length/Width)\", leaves N/A"
   parts {
     intent { answer: "All" }
@@ -793,7 +793,7 @@ rules {
 }
 rules {
   id: "known_issues"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1232"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1234"
   words: "\"Latchup and soft design rules\", among the files for Mentor Calibre that the first publication lacks, of which \"manually created files which provide similar functionality are available from SkyWater directly under NDA\" (known_issues.rst, lines 48 to 57): SkyWater publishes no latch-up rules"
   parts {
     intent { answer: "All" }
@@ -889,14 +889,14 @@ rules {
 }
 rules {
   id: "hvnwell, its lv_net note"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1239"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1241"
   words: "LV nets in an hvi well \"should be tagged \'lv_net\'\""
   whole { absent { reason: "Doesn\'t apply: no `hvi`" classes: "hvi" } }
   source_quote: "LV nets in an hvi well \"should be tagged \'lv_net\'\""
 }
 rules {
   id: "device details, generic resistors"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1240"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1242"
   words: "\"Generic resistors are supported in the PDK but are not recommended for analog applications\""
   whole {
     absent { reason: "Doesn\'t apply: no class of them" classes: "class" }
@@ -905,14 +905,14 @@ rules {
 }
 rules {
   id: "device details, NPN and PNP"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1241"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1243"
   words: "\"Using this device must be done in conjunction with the correct guard rings\"; the NPN \"must be used in the forward-active mode\""
   whole { absent { reason: "Doesn\'t apply: no BJT class" classes: "BJT" } }
   source_quote: "\"Using this device must be done in conjunction with the correct guard rings\"; the NPN \"must be used in the forward-active mode\""
 }
 rules {
   id: "device details, cap_vpp"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1242"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1244"
   words: "\"The capacitors are fixed-size elements and must be used as-is\""
   whole {
     absent { reason: "Doesn\'t apply: no class of them" classes: "class" }
@@ -921,7 +921,7 @@ rules {
 }
 rules {
   id: "device details, cap_var"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1243"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1245"
   words: "\"There is no equivalent varactor for 5V operation. The NHV or PHV devices should be connected as capacitors for use at 5V\""
   whole {
     absent {
@@ -933,7 +933,7 @@ rules {
 }
 rules {
   id: "device details, nfet_03v3_nvt"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1244"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1246"
   words: "\"the minimum gate length for 3V operation is 0.5 µm\""
   whole {
     absent {
@@ -945,7 +945,7 @@ rules {
 }
 rules {
   id: "hv.rst"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1245"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1247"
   words: "The high-voltage devices\' gate and junction stress limits, \"points of failure\", ring devices for hv p-channel FETs, 0.5 µm channels, hv poly, and the very-high-voltage rules"
   whole {
     absent {
@@ -957,7 +957,7 @@ rules {
 }
 rules {
   id: "areaid.ld"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1246"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1248"
   words: "\"Low tap density\": \"Should be used sparingly ... This layer is not to be used if a tapping solution can be found\" (layers, table C4b)"
   whole {
     absent {
@@ -969,28 +969,28 @@ rules {
 }
 rules {
   id: "areaid.sf"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1247"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1249"
   words: "Signal pads\' diffusions, wells and metal, \"for latchup DRC checks\" (gds_layers.csv)"
   whole { chip: "The chip\'s: pads and I/O latch-up" }
   source_quote: "Signal pads\' diffusions, wells and metal, \"for latchup DRC checks\" (gds_layers.csv)"
 }
 rules {
   id: "areaid.sl"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1247"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1249"
   words: "Signal pads\' diffusions, wells and metal, \"for latchup DRC checks\" (gds_layers.csv)"
   whole { chip: "The chip\'s: pads and I/O latch-up" }
   source_quote: "Signal pads\' diffusions, wells and metal, \"for latchup DRC checks\" (gds_layers.csv)"
 }
 rules {
   id: "areaid.sr"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1247"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1249"
   words: "Signal pads\' diffusions, wells and metal, \"for latchup DRC checks\" (gds_layers.csv)"
   whole { chip: "The chip\'s: pads and I/O latch-up" }
   source_quote: "Signal pads\' diffusions, wells and metal, \"for latchup DRC checks\" (gds_layers.csv)"
 }
 rules {
   id: "areaid.hl"
-  source: "ic/ledare/docs/proposals/pdk_rules.md:1248"
+  source: "ic/ledare/docs/proposals/pdk_rules.md:1250"
   words: "\"HV nwell. Identifies nwells with thin oxide devices connected to high voltage\""
   whole {
     absent { reason: "Doesn\'t apply: no high-voltage nets" classes: "high" }
@@ -1276,67 +1276,7 @@ rules {
     key: "p018-x_dotdash.csv:30"
     name: "remaining_geometry"
     whole {
-      absent {
-        reason: "The descriptor has none of this rule\'s required alternatives."
-        layers { name: "cdnm" gds_layer: 48 }
-        layers { name: "cfom" gds_layer: 23 }
-        layers { name: "cfom:mask_add" gds_layer: 22 gds_datatype: 21 }
-        layers { name: "cfom:mask_drop" gds_layer: 22 gds_datatype: 22 }
-        layers { name: "cfom:waffle_drop" gds_layer: 22 gds_datatype: 24 }
-        layers { name: "chvntm" gds_layer: 39 }
-        layers { name: "chvtpm" gds_layer: 97 }
-        layers { name: "chvtpm:mask_add" gds_layer: 97 gds_datatype: 43 }
-        layers { name: "chvtpm:mask_drop" gds_layer: 97 gds_datatype: 42 }
-        layers { name: "chvtrm" gds_layer: 98 }
-        layers { name: "cldntm" gds_layer: 11 }
-        layers { name: "cli1m" gds_layer: 56 }
-        layers { name: "cli1m:mask_add" gds_layer: 115 gds_datatype: 43 }
-        layers { name: "cli1m:mask_drop" gds_layer: 115 gds_datatype: 42 }
-        layers { name: "clicm1" gds_layer: 43 }
-        layers { name: "clicm1:mask_add" gds_layer: 106 gds_datatype: 43 }
-        layers { name: "clicm1:mask_drop" gds_layer: 106 gds_datatype: 42 }
-        layers { name: "clvom" gds_layer: 46 }
-        layers { name: "clvtnm" gds_layer: 25 }
-        layers { name: "clvtnm:mask_add" gds_layer: 25 gds_datatype: 43 }
-        layers { name: "clvtnm:mask_drop" gds_layer: 25 gds_datatype: 42 }
-        layers { name: "cmm1" gds_layer: 36 }
-        layers { name: "cmm1:waffle_drop" gds_layer: 62 gds_datatype: 24 }
-        layers { name: "cmm2" gds_layer: 41 }
-        layers { name: "cmm2:waffle_drop" gds_layer: 105 gds_datatype: 52 }
-        layers { name: "cmm3" gds_layer: 34 }
-        layers { name: "cmm3:waffle_drop" gds_layer: 107 gds_datatype: 24 }
-        layers { name: "cmm4" gds_layer: 51 }
-        layers { name: "cmm4:waffle_drop" gds_layer: 112 gds_datatype: 4 }
-        layers { name: "cmm5" gds_layer: 59 }
-        layers { name: "cmm5:waffle_drop" gds_layer: 117 gds_datatype: 4 }
-        layers { name: "cncm" gds_layer: 17 }
-        layers { name: "cnpc" gds_layer: 49 }
-        layers { name: "cnsdm" gds_layer: 30 }
-        layers { name: "cnsdm:mask_add" gds_layer: 29 gds_datatype: 21 }
-        layers { name: "cnsdm:mask_drop" gds_layer: 29 gds_datatype: 22 }
-        layers { name: "cnsm" gds_layer: 22 }
-        layers { name: "cntm" gds_layer: 27 }
-        layers { name: "cntm:mask_add" gds_layer: 26 gds_datatype: 21 }
-        layers { name: "cntm:mask_drop" gds_layer: 26 gds_datatype: 22 }
-        layers { name: "cnwm" gds_layer: 21 }
-        layers { name: "conom" gds_layer: 88 }
-        layers { name: "cp1m" gds_layer: 28 }
-        layers { name: "cp1m:mask_add" gds_layer: 33 gds_datatype: 43 }
-        layers { name: "cp1m:mask_drop" gds_layer: 33 gds_datatype: 42 }
-        layers { name: "cp1m:waffle_drop" gds_layer: 33 gds_datatype: 24 }
-        layers { name: "cpdm" gds_layer: 37 }
-        layers { name: "cpsdm" gds_layer: 32 }
-        layers { name: "cpsdm:mask_add" gds_layer: 31 gds_datatype: 21 }
-        layers { name: "cpsdm:mask_drop" gds_layer: 31 gds_datatype: 22 }
-        layers { name: "crpm" gds_layer: 96 }
-        layers { name: "ctm1" gds_layer: 35 }
-        layers { name: "ctunm" gds_layer: 20 }
-        layers { name: "cviam" gds_layer: 40 }
-        layers { name: "cviam2" gds_layer: 44 }
-        layers { name: "cviam3" gds_layer: 50 }
-        layers { name: "cviam4" gds_layer: 58 }
-        layers { name: "fom" gds_layer: 22 gds_datatype: 23 }
-      }
+      no_requirement: "Allows what Ledare draws of it: of its layers the descriptor draws only the FOM, poly and metal waffle drops (cfom, cp1m and cmm1 to cmm5's), over the areas that a block states fill-sensitive and as the marks over a filled block's box (G30), which its exception allows in the die; it draws none of the compatible and mask layers."
     }
   }
 }
@@ -2851,10 +2791,7 @@ rules {
     key: "p038-m1_dotdash.csv:2"
     name: "waffle_density"
     whole {
-      absent {
-        reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "cmm1:waffle_drop" gds_layer: 62 gds_datatype: 24 }
-      }
+      chip: "The chip's: metal density in 700 µm windows under waffle drops, of class RC, which excludes cells below 40,000 µm². Every block's box carries the waffle drops over its own fill (G30), under which its metal is 0 % to 64 % of its area by layer on today's blocks (proposals/done/block_fill.md), below the rule's least on most: a chip whose blocks cover enough of a window to bring it under the rule meets it from their fill or not at all"
     }
   }
 }
@@ -2981,10 +2918,7 @@ rules {
     key: "p040-m2_dotdash.csv:2"
     name: "waffle_density"
     whole {
-      absent {
-        reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "cmm2:waffle_drop" gds_layer: 105 gds_datatype: 52 }
-      }
+      chip: "The chip's: metal density in 700 µm windows under waffle drops, of class RC, which excludes cells below 40,000 µm². Every block's box carries the waffle drops over its own fill (G30), under which its metal is 0 % to 64 % of its area by layer on today's blocks (proposals/done/block_fill.md), below the rule's least on most: a chip whose blocks cover enough of a window to bring it under the rule meets it from their fill or not at all"
     }
   }
 }
@@ -3066,10 +3000,7 @@ rules {
     key: "p042-m3_dotdash.csv:2"
     name: "waffle_density"
     whole {
-      absent {
-        reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "cmm3:waffle_drop" gds_layer: 107 gds_datatype: 24 }
-      }
+      chip: "The chip's: metal density in 700 µm windows under waffle drops, of class RC, which excludes cells below 40,000 µm². Every block's box carries the waffle drops over its own fill (G30), under which its metal is 0 % to 64 % of its area by layer on today's blocks (proposals/done/block_fill.md), below the rule's least on most: a chip whose blocks cover enough of a window to bring it under the rule meets it from their fill or not at all"
     }
   }
 }
@@ -3216,10 +3147,7 @@ rules {
     key: "p044-m4_dotdash.csv:2"
     name: "waffle_density"
     whole {
-      absent {
-        reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "cmm4:waffle_drop" gds_layer: 112 gds_datatype: 4 }
-      }
+      chip: "The chip's: metal density in 700 µm windows under waffle drops, of class RC, which excludes cells below 40,000 µm². Every block's box carries the waffle drops over its own fill (G30), under which its metal is 0 % to 64 % of its area by layer on today's blocks (proposals/done/block_fill.md), below the rule's least on most: a chip whose blocks cover enough of a window to bring it under the rule meets it from their fill or not at all"
     }
   }
 }
@@ -6383,10 +6311,7 @@ rules {
     key: "errors.csv:m1.x.1"
     name: "waffle_density"
     whole {
-      absent {
-        reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "cmm1:waffle_drop" gds_layer: 62 gds_datatype: 24 }
-      }
+      chip: "The chip's: metal density in 700 µm windows under waffle drops, of class RC, which excludes cells below 40,000 µm². Every block's box carries the waffle drops over its own fill (G30), under which its metal is 0 % to 64 % of its area by layer on today's blocks (proposals/done/block_fill.md), below the rule's least on most: a chip whose blocks cover enough of a window to bring it under the rule meets it from their fill or not at all"
     }
   }
 }
@@ -6397,10 +6322,7 @@ rules {
     key: "errors.csv:m2.x.1"
     name: "waffle_density"
     whole {
-      absent {
-        reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "cmm2:waffle_drop" gds_layer: 105 gds_datatype: 52 }
-      }
+      chip: "The chip's: metal density in 700 µm windows under waffle drops, of class RC, which excludes cells below 40,000 µm². Every block's box carries the waffle drops over its own fill (G30), under which its metal is 0 % to 64 % of its area by layer on today's blocks (proposals/done/block_fill.md), below the rule's least on most: a chip whose blocks cover enough of a window to bring it under the rule meets it from their fill or not at all"
     }
   }
 }
@@ -6411,10 +6333,7 @@ rules {
     key: "errors.csv:m3.x.1"
     name: "waffle_density"
     whole {
-      absent {
-        reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "cmm3:waffle_drop" gds_layer: 107 gds_datatype: 24 }
-      }
+      chip: "The chip's: metal density in 700 µm windows under waffle drops, of class RC, which excludes cells below 40,000 µm². Every block's box carries the waffle drops over its own fill (G30), under which its metal is 0 % to 64 % of its area by layer on today's blocks (proposals/done/block_fill.md), below the rule's least on most: a chip whose blocks cover enough of a window to bring it under the rule meets it from their fill or not at all"
     }
   }
 }
@@ -6425,10 +6344,7 @@ rules {
     key: "errors.csv:m4.x.1"
     name: "waffle_density"
     whole {
-      absent {
-        reason: "The descriptor cannot draw every feature this case needs."
-        layers { name: "cmm4:waffle_drop" gds_layer: 112 gds_datatype: 4 }
-      }
+      chip: "The chip's: metal density in 700 µm windows under waffle drops, of class RC, which excludes cells below 40,000 µm². Every block's box carries the waffle drops over its own fill (G30), under which its metal is 0 % to 64 % of its area by layer on today's blocks (proposals/done/block_fill.md), below the rule's least on most: a chip whose blocks cover enough of a window to bring it under the rule meets it from their fill or not at all"
     }
   }
 }

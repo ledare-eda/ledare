@@ -150,7 +150,10 @@ def inverter_layout(p: units_pb2.Length, layout: Layout) -> None:
 
 @layout(schematic=inverter)
 def other_inverter_layout(p: units_pb2.Length, layout: Layout) -> None:
-    """Another layout of `inverter`, with the PMOS a micron below its tap."""
+    """Another layout of `inverter`, with the PMOS a micron below its tap,
+    leaving m3 and m4 open to its parent's connect, as
+    `inverter_case.draw_inverter` does."""
+    layout.leave_open("m3", "m4", why="its parent joins its pins from m4, over it")
     pmos = row("MP", name="pmos", sd="up")
     _routed(layout, pmos, row("MN", name="nmos", sd="down"), top=at_least(1000))
 

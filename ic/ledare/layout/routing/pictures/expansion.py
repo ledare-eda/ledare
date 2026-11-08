@@ -534,19 +534,22 @@ def draw(
     the expansion states never turn, only those that draw added.
 
     First, the picture's statements of techniques are stated to ``layout``
-    (``Layout.state``), whose ``finish`` checks them in the drawn cell, and
-    its arrows are checked against the schematic's port edges, which raises
-    a PictureError for an exported port whose pin doesn't reach its edge
-    (and notes, for explain, a port without one whose pins reach one edge
-    only), and its matched groups against the gaps that it derives, which raises
-    one for a group whose centroids they could move apart
-    (``_check_mirrored_rows``). Then, before each lowering, the picture's
-    left-to-right claims are checked against ``native``'s contacts, which
-    raises a PictureError for a claim that they contradict. A lowering
-    whose constraints contradict raises ConstraintError with their
-    conflict, each element named with where the picture draws it; one that
-    leaves a point that nothing places, such as a run's end at a port
-    alone, raises a PictureError naming where the picture draws it.
+    (``Layout.state``), whose ``finish`` checks them in the drawn cell, a
+    picture that declares itself its own image top to bottom as a whole
+    (``mirror_y`` without ``within`` or ``frame``) marks the cell so, for
+    its fill (``Cell.top_to_bottom``), and its arrows are checked against
+    the schematic's port edges, which raises a PictureError for an exported
+    port whose pin doesn't reach its edge (and notes, for explain, a port
+    without one whose pins reach one edge only), and its matched groups
+    against the gaps that it derives, which raises one for a group whose
+    centroids they could move apart (``_check_mirrored_rows``). Then, before
+    each lowering, the picture's left-to-right claims are checked against
+    ``native``'s contacts, which raises a PictureError for a claim that they
+    contradict. A lowering whose constraints contradict raises
+    ConstraintError with their conflict, each element named with where the
+    picture draws it; one that leaves a point that nothing places, such as a
+    run's end at a port alone, raises a PictureError naming where the
+    picture draws it.
 
     Where the rows are too near for what the picture draws between them,
     and the layout lets those gaps widen (``place_rows``'s ``auto``,
@@ -572,6 +575,15 @@ def draw(
     # shield that isn't a supply) mustn't be listed as holding.
     given = layout.native_rows
     layout.state(*(verdict.statement for verdict in expansion.techniques))
+    # A picture that is its own image top to bottom as a whole gets the
+    # block's fill so too (ic/ledare/layout/fill.py).
+    if any(
+        declared.transform == "mirror_y"
+        and declared.within is None
+        and declared.frame is None
+        for declared, _, _ in expansion.symmetry
+    ):
+        layout.cell.top_to_bottom = True
     replaced = layout.native_rows
     if native is given and replaced is not None and replaced is not given:
         # Nets stated to keep single cuts: the rows placed again where they
