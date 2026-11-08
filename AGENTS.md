@@ -185,7 +185,8 @@ builds no runfiles trees.
 
 ## Linting and formatting
 
-- `bazel build --config=lint //...` runs Ruff, Buildifier, Clippy and rustfmt.
+- `bazel build --config=lint //...` runs Ruff, Buildifier, Clippy, rustfmt
+  and the textproto header check.
 - `bazel run //:format.check` checks formatting; `bazel run //:format` fixes it.
   Append `-- path/to/file ...` to limit either to some files.
 

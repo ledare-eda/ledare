@@ -266,6 +266,12 @@ defines source findings, their confidence, status, optional reproducer
 and workaround, and the exact deck files read, with their SHA-256.
 No finding has been sent upstream by this package.
 
+The build compiles each `decks.txtpb` to a deterministic `decks.binpb`;
+programs carry and read only the binary. Editing a comment therefore
+reruns the compile without rerunning DRC checks.
+Tests that run decks also read compiled ledgers, findings and retirement
+records, keeping comment edits from rerunning physical-library scans.
+
 Load `drc_check` from `//ic/drc:defs.bzl` to make a report as a build
 action. Its attributes are `gds`, `pdk` and `top`. The default output is
 `<name>.binpb`; the `native_reports` output group holds KLayout reports.

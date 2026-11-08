@@ -25,7 +25,7 @@ Linux x86-64 only.
 
 ```sh
 bazel test //...                  # build, type check and test everything
-bazel build --config=lint //...   # Ruff, Buildifier, Clippy, rustfmt
+bazel build --config=lint //...   # Ruff, Buildifier, Clippy, rustfmt, textproto headers
 bazel run //:format.check         # check formatting
 bazel run //:format               # format in place
 bazel run //:requirements.update  # re-lock Python dependencies after editing requirements.in

@@ -1,3 +1,6 @@
+# proto-file: ic/ledare/pdk/rules.proto
+# proto-message: ledare.RulesIndex
+
 pdk: "sky130A"
 inventory: "SKY130"
 # The inventory's cells that name several rows, each a cell as the

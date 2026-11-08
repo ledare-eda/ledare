@@ -96,6 +96,21 @@ another of a PDK's files adds that file's filegroup (tools/pdk/ciel.bzl).
 The whole tree would cost each action that linking; a host PDK path
 would leave the files unpinned.
 
+**Deck configurations and the data read by tests that run decks reach
+them as compiled binary protos.**
+
+The shared `binary_proto` rule in `tools/proto` writes deterministic
+bytes, so editing a textproto's comments reruns its compile alone.
+The runner carries `decks.binpb`, and the library scans, retirement test
+and rule-inventory tests read compiled findings, retirement records,
+ledgers, unread lists and upstream findings. The text deck configurations
+are private to their packages. Source-reading tests and refresh tools
+may still read text; refresh tools retain the required proto headers.
+Parsing these text files directly would rerun expensive physical-library
+scans and deck fixtures on documentation edits. Compiling the entire
+ledger for the runner would lose its finer boundary: it still reads only
+the output classification table described below.
+
 **The package's own decks use KLayout's DRC language.**
 
 The PDKs use that language, and its regions, edges, nets and devices

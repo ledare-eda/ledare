@@ -3,17 +3,55 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//tools/proto:binary_proto.bzl", "binary_proto")
 
 package(default_visibility = ["//visibility:public"])
 
 exports_files([
-    "decks.txtpb",
     "rules.txtpb",
     "sweep.txtpb",
     "not_yet_read.txtpb",
     "magic_retirement.txtpb",
     "own.drc",
 ])
+
+# Programs carry only the binary, so editing a comment reruns no DRC check.
+exports_files(
+    ["decks.txtpb"],
+    visibility = ["//visibility:private"],
+)
+
+binary_proto(
+    name = "decks",
+    src = "decks.txtpb",
+    out = "decks.binpb",
+    compiler = "//ic/drc:compile_data",
+    message = "ic.drc.decks_pb2.Decks",
+)
+
+binary_proto(
+    name = "rules_binpb",
+    src = "rules.txtpb",
+    out = "rules.binpb",
+    compiler = "//ic/drc:compile_data",
+    message = "ic.drc.rules_pb2.RuleLedger",
+)
+
+binary_proto(
+    name = "not_yet_read_binpb",
+    src = "not_yet_read.txtpb",
+    out = "not_yet_read.binpb",
+    compiler = "//ic/drc:compile_data",
+    message = "ic.drc.rules_pb2.NotYetRead",
+)
+
+binary_proto(
+    name = "magic_retirement_binpb",
+    src = "magic_retirement.txtpb",
+    out = "magic_retirement.binpb",
+    compiler = "//ic/drc:compile_data",
+    message = "ic.drc.magic_retirement_pb2.MagicRetirement",
+)
 
 # What the runner reads of the ledger: each output's kind, purposes, title
 # and guideline ID (//ic/drc:output_kinds), which an edit of anything else
@@ -44,7 +82,7 @@ py_test(
     name = "magic_retirement_test",
     size = "medium",
     srcs = ["magic_retirement_test.py"],
-    data = ["magic_retirement.txtpb"],
+    data = [":magic_retirement_binpb"],
     deps = [
         ":fixtures",
         ":fixtures_antenna",
@@ -152,7 +190,7 @@ py_test(
         "own_magic_varac_test.py",
         "own_magic_x_test.py",
         "own_test.py",
-        "//ic/drc:upstream_bugs.txtpb",
+        "//ic/drc:upstream_bugs_binpb",
     ],
     main = "//ic/drc:rules_test.py",
     deps = [
@@ -1020,10 +1058,10 @@ py_binary(
         srcs = ["library_test.py"],
         args = [
             library,
-            "$(rlocationpath %s_findings.txtpb)" % library,
+            "$(rlocationpath :%s_findings_binpb)" % library,
         ] + (["--gds=$(rlocationpath %s)" % gds] if gds else []),
         data = [
-            library + "_findings.txtpb",
+            ":" + library + "_findings_binpb",
         ] + ([gds] if gds else []),
         main = "library_test.py",
         deps = [
@@ -1038,5 +1076,29 @@ py_binary(
     for library, gds in [
         ("sky130_fd_pr", ""),
         ("sky130_fd_sc_hd", "@sky130_hd_cells//:sky130A/libs.ref/sky130_fd_sc_hd/gds/sky130_fd_sc_hd.gds"),
+    ]
+]
+
+py_binary(
+    name = "compile_library_findings",
+    srcs = ["//tools/proto:binary_proto.py"],
+    main = "//tools/proto:binary_proto.py",
+    deps = [
+        ":library_findings_py_pb2",
+        "//tools/python:protobuf",
+    ],
+)
+
+[
+    binary_proto(
+        name = name + "_binpb",
+        src = name + ".txtpb",
+        out = name + ".binpb",
+        compiler = ":compile_library_findings",
+        message = "ic.drc.sky130A.library_findings_pb2.LibraryFindings",
+    )
+    for name in [
+        "sky130_fd_pr_findings",
+        "sky130_fd_sc_hd_findings",
     ]
 ]

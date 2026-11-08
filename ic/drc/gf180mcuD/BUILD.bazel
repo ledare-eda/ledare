@@ -3,16 +3,46 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//tools/proto:binary_proto.bzl", "binary_proto")
 
 package(default_visibility = ["//visibility:public"])
 
 exports_files([
-    "decks.txtpb",
     "rules.txtpb",
     "sweep.txtpb",
     "not_yet_read.txtpb",
     "own.drc",
 ])
+
+# Programs carry only the binary, so editing a comment reruns no DRC check.
+exports_files(
+    ["decks.txtpb"],
+    visibility = ["//visibility:private"],
+)
+
+binary_proto(
+    name = "decks",
+    src = "decks.txtpb",
+    out = "decks.binpb",
+    compiler = "//ic/drc:compile_data",
+    message = "ic.drc.decks_pb2.Decks",
+)
+
+binary_proto(
+    name = "rules_binpb",
+    src = "rules.txtpb",
+    out = "rules.binpb",
+    compiler = "//ic/drc:compile_data",
+    message = "ic.drc.rules_pb2.RuleLedger",
+)
+
+binary_proto(
+    name = "not_yet_read_binpb",
+    src = "not_yet_read.txtpb",
+    out = "not_yet_read.binpb",
+    compiler = "//ic/drc:compile_data",
+    message = "ic.drc.rules_pb2.NotYetRead",
+)
 
 # What the runner reads of the ledger: each output's kind, purposes, title
 # and guideline ID (//ic/drc:output_kinds), which an edit of anything else
@@ -102,7 +132,7 @@ py_test(
         "deck_test.py",
         "guideline_test.py",
         "own_test.py",
-        "//ic/drc:upstream_bugs.txtpb",
+        "//ic/drc:upstream_bugs_binpb",
     ],
     main = "//ic/drc:rules_test.py",
     deps = [
@@ -175,8 +205,8 @@ py_test(
     name = "library_test",
     size = "large",
     srcs = ["library_test.py"],
-    args = ["$(rlocationpath library_findings.txtpb)"],
-    data = ["library_findings.txtpb"],
+    args = ["$(rlocationpath :library_findings_binpb)"],
+    data = [":library_findings_binpb"],
     deps = [
         ":library_findings_py_pb2",
         "//ic/drc:device_libraries",
@@ -191,8 +221,8 @@ py_test(
     name = "stdcell_test",
     size = "large",
     srcs = ["stdcell_test.py"],
-    args = ["$(rlocationpath stdcell_findings.txtpb)"],
-    data = ["stdcell_findings.txtpb"],
+    args = ["$(rlocationpath :stdcell_findings_binpb)"],
+    data = [":stdcell_findings_binpb"],
     # The submodule revisions have GDS, but the ciel PDK archive lacks it.
     tags = ["manual"],
     deps = [
@@ -251,3 +281,27 @@ py_test(
         "@pypi//gdstk",
     ],
 )
+
+py_binary(
+    name = "compile_library_findings",
+    srcs = ["//tools/proto:binary_proto.py"],
+    main = "//tools/proto:binary_proto.py",
+    deps = [
+        ":library_findings_py_pb2",
+        "//tools/python:protobuf",
+    ],
+)
+
+[
+    binary_proto(
+        name = name + "_binpb",
+        src = name + ".txtpb",
+        out = name + ".binpb",
+        compiler = ":compile_library_findings",
+        message = "ic.drc.gf180mcuD.library_findings_pb2.LibraryFindings",
+    )
+    for name in [
+        "library_findings",
+        "stdcell_findings",
+    ]
+]

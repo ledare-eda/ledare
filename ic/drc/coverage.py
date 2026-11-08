@@ -8,8 +8,6 @@ import textwrap
 from collections import Counter
 from pathlib import Path
 
-from google.protobuf import text_format
-
 from ic.drc import rules_pb2 as pb
 from ic.drc.resources import locate
 
@@ -21,14 +19,14 @@ REASONS = tuple(
 
 
 def ledger(pdk: str) -> pb.RuleLedger:
-    return text_format.Parse(
-        locate(f"_main/ic/drc/{pdk}/rules.txtpb").read_text(), pb.RuleLedger()
+    return pb.RuleLedger.FromString(
+        locate(f"_main/ic/drc/{pdk}/rules.binpb").read_bytes()
     )
 
 
 def unread(pdk: str) -> pb.NotYetRead:
-    return text_format.Parse(
-        locate(f"_main/ic/drc/{pdk}/not_yet_read.txtpb").read_text(), pb.NotYetRead()
+    return pb.NotYetRead.FromString(
+        locate(f"_main/ic/drc/{pdk}/not_yet_read.binpb").read_bytes()
     )
 
 

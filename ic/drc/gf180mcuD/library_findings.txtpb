@@ -1,3 +1,6 @@
+# proto-file: ic/drc/gf180mcuD/library_findings.proto
+# proto-message: drc.gf180mcu.LibraryFindings
+
 cells {
   file: "efuse.gds"
   gds_sha256: "06202fa2dfa2c3bba1960ec8e337a37f90b817db3e3d34575e46c7bc4a2cd185"

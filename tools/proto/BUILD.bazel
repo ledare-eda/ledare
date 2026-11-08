@@ -1,0 +1,18 @@
+load("@rules_python//python:py_test.bzl", "py_test")
+
+package(default_visibility = ["//visibility:public"])
+
+exports_files([
+    "binary_proto.bzl",
+    "binary_proto.py",
+])
+
+py_test(
+    name = "binary_proto_test",
+    size = "small",
+    srcs = [
+        "binary_proto.py",
+        "binary_proto_test.py",
+    ],
+    deps = ["//tools/python:protobuf"],
+)

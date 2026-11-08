@@ -1,3 +1,6 @@
+# proto-file: ic/drc/gf180mcuD/library_findings.proto
+# proto-message: drc.gf180mcu.LibraryFindings
+
 cells {
   file: "gf180mcu_fd_sc_mcu7t5v0__addf_1.gds"
   gds_sha256: "7a66be7622129f8b327c9f5413b2a1093620a39b27903c8912bfd3c4a9f9b24f"

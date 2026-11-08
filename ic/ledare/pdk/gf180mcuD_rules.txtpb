@@ -1,3 +1,6 @@
+# proto-file: ic/ledare/pdk/rules.proto
+# proto-message: ledare.RulesIndex
+
 pdk: "gf180mcuD"
 inventory: "GF180MCU"
 # The device library's prefix, which the ledger's device classes

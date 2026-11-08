@@ -1,3 +1,6 @@
+# proto-file: ic/ledare/pdk/rules.proto
+# proto-message: ledare.RulesSteps
+
 # The later steps of pdk_rules.md, as amended by drc_package.md.
 # check_built is about Ledare's drawable layers and classes.
 steps {

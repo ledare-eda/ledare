@@ -10,7 +10,6 @@ import unittest
 from pathlib import Path
 
 import klayout.db as kdb
-from google.protobuf import text_format
 
 from ic.drc import runner
 from ic.drc.gf180mcuD import library_findings_pb2
@@ -24,8 +23,8 @@ class LibraryTest(unittest.TestCase):
         """Pin the GDS inventory, hashes, tops and every reported place."""
         resources = Resources.for_pdk("gf180mcuD")
         directory = resources.pdk_root / "gf180mcuD/libs.ref/gf180mcu_fd_pr/gds"
-        expected = text_format.Parse(
-            locate(EXPECTATIONS).read_text(), library_findings_pb2.LibraryFindings()
+        expected = library_findings_pb2.LibraryFindings.FromString(
+            locate(EXPECTATIONS).read_bytes()
         )
         self.assertEqual(
             {path.name for path in directory.glob("*.gds")},

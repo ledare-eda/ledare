@@ -1,2 +1,5 @@
+# proto-file: ic/drc/rules.proto
+# proto-message: drc.NotYetRead
+
 # No unread entries remain in the pinned design-manual table and prose
 # inventory.

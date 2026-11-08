@@ -1,3 +1,6 @@
+# proto-file: ic/blocks/resistor_preamp/resistor_preamp.proto
+# proto-message: ic.blocks.resistor_preamp.ResistorPreampParameters
+
 # 400 uA nominal tail current from 50 uA of reference current. The replica
 # keeps the reference tail near the main tail's low drain voltage.
 input {

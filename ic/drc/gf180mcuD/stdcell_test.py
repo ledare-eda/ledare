@@ -10,7 +10,6 @@ import unittest
 from pathlib import Path
 
 import klayout.db as kdb
-from google.protobuf import text_format
 
 from ic.drc import runner
 from ic.drc.gf180mcuD import library_findings_pb2
@@ -36,8 +35,8 @@ class StandardCellTest(unittest.TestCase):
             if Path(EXPECTATIONS).is_absolute()
             else locate(EXPECTATIONS)
         )
-        expected = text_format.Parse(
-            expectation_path.read_text(), library_findings_pb2.LibraryFindings()
+        expected = library_findings_pb2.LibraryFindings.FromString(
+            expectation_path.read_bytes()
         )
         self.assertEqual(set(files), {cell.file for cell in expected.cells})
         decks = [

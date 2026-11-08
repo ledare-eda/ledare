@@ -1,1 +1,4 @@
+# proto-file: ic/drc/rules.proto
+# proto-message: drc.NotYetRead
+
 # All 601 periphery-table records have a source reading.

@@ -18,7 +18,6 @@ from collections import Counter
 from pathlib import Path
 
 import gdstk
-from google.protobuf import text_format
 
 from ic.drc import coverage, ledger, runner, upstream_bugs_pb2
 from ic.drc import rules_pb2 as pb
@@ -366,9 +365,8 @@ class RulesTest(unittest.TestCase):
             sum(rule.reading.followed_up for rule in data.rules),
             len(data.rules),
         )
-        bugs = text_format.Parse(
-            locate("_main/ic/drc/upstream_bugs.txtpb").read_text(),
-            upstream_bugs_pb2.UpstreamBugs(),
+        bugs = upstream_bugs_pb2.UpstreamBugs.FromString(
+            locate("_main/ic/drc/upstream_bugs.binpb").read_bytes(),
         )
         known = {bug.id for bug in bugs.bugs if bug.pdk == PDK}
         fixture_tests: dict[str, set[str]] = {}

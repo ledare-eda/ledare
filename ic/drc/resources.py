@@ -7,7 +7,6 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from google.protobuf import text_format
 from python.runfiles import runfiles
 
 from ic.drc import decks_pb2
@@ -64,9 +63,7 @@ def validate(config: decks_pb2.Decks) -> None:
 def configuration(pdk: str) -> decks_pb2.Decks:
     if pdk not in ("sky130A", "gf180mcuD"):
         raise ValueError(f"unsupported PDK: {pdk}")
-    config = text_format.Parse(
-        locate(PATHS[pdk + "_config"]).read_text(), decks_pb2.Decks()
-    )
+    config = decks_pb2.Decks.FromString(locate(PATHS[pdk + "_config"]).read_bytes())
     validate(config)
     if config.pdk != pdk:
         raise ValueError(f"configuration is for {config.pdk}, not {pdk}")

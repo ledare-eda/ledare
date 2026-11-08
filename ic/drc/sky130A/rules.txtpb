@@ -1,3 +1,6 @@
+# proto-file: ic/drc/rules.proto
+# proto-message: drc.RuleLedger
+
 pdk: "sky130A"
 manual: "google/skywater-pdk"
 revision: "7198cf64"

@@ -10,7 +10,6 @@ import unittest
 from pathlib import Path
 
 import gdstk
-from google.protobuf import text_format
 
 from ic.drc import decks_pb2, magic_rules, runner
 from ic.drc import magic_retirement_pb2 as pb
@@ -67,9 +66,8 @@ class MagicRetirementTest(unittest.TestCase):
         resources = Resources.for_pdk("sky130A")
         assert resources.package_root is not None
         tech = resources.pdk_root / "sky130A/libs.tech/magic/sky130A.tech"
-        data = text_format.Parse(
-            locate("_main/ic/drc/sky130A/magic_retirement.txtpb").read_text(),
-            pb.MagicRetirement(),
+        data = pb.MagicRetirement.FromString(
+            locate("_main/ic/drc/sky130A/magic_retirement.binpb").read_bytes(),
         )
         self.assertEqual(
             hashlib.sha256(tech.read_bytes()).hexdigest(), data.tech_sha256

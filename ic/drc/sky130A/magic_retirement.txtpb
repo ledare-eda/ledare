@@ -1,3 +1,6 @@
+# proto-file: ic/drc/magic_retirement.proto
+# proto-message: drc.MagicRetirement
+
 tech_sha256: "30c57d6c9f7d25a58f1253d1abc9f7fbd03b6eff0afb5d9190761a0b9bd462aa"
 checks {
   line: 4171
