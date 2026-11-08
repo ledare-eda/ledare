@@ -1,3 +1,6 @@
+# proto-file: ic/drc/sweep.proto
+# proto-message: drc.SourceSweep
+
 read_without_rules {
   file: "docs/contents/cell-index.rst"
   why: "Navigation or library reference, with no distinct design rule."

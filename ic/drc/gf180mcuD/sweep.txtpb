@@ -1,3 +1,6 @@
+# proto-file: ic/drc/sweep.proto
+# proto-message: drc.SourceSweep
+
 read_without_rules {
   file: "docs/physical_verification/design_manual/drm_01.rst"
   why: "Section introduction, cross-reference or table wrapper; no distinct rule beyond the cited tables and prose."

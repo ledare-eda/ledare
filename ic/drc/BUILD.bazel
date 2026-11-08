@@ -3,6 +3,7 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//tools/proto:binary_proto.bzl", "binary_proto")
 load(":defs.bzl", "drc_check")
 
 package(default_visibility = ["//visibility:public"])
@@ -30,6 +31,27 @@ proto_library(
 py_proto_library(
     name = "decks_py_pb2",
     deps = [":decks_proto"],
+)
+
+py_binary(
+    name = "compile_data",
+    srcs = ["//tools/proto:binary_proto.py"],
+    main = "//tools/proto:binary_proto.py",
+    deps = [
+        ":decks_py_pb2",
+        ":magic_retirement_py_pb2",
+        ":rules_py_pb2",
+        ":upstream_bugs_py_pb2",
+        "//tools/python:protobuf",
+    ],
+)
+
+binary_proto(
+    name = "upstream_bugs_binpb",
+    src = "upstream_bugs.txtpb",
+    out = "upstream_bugs.binpb",
+    compiler = ":compile_data",
+    message = "ic.drc.upstream_bugs_pb2.UpstreamBugs",
 )
 
 proto_library(
@@ -151,9 +173,9 @@ py_library(
 genrule(
     name = "resources_paths",
     srcs = [
-        "//ic/drc/gf180mcuD:decks.txtpb",
+        "//ic/drc/gf180mcuD:decks",
         "//ic/drc/gf180mcuD:own.drc",
-        "//ic/drc/sky130A:decks.txtpb",
+        "//ic/drc/sky130A:decks",
         "//ic/drc/sky130A:own.drc",
         "@gf180mcu//:PDK_ROOT",
         "@sky130//:PDK_ROOT",
@@ -163,9 +185,9 @@ genrule(
 PATHS = {
     'sky130A_root': '$(rlocationpath @sky130//:PDK_ROOT)',
     'gf180mcuD_root': '$(rlocationpath @gf180mcu//:PDK_ROOT)',
-    'sky130A_config': '$(rlocationpath //ic/drc/sky130A:decks.txtpb)',
+    'sky130A_config': '$(rlocationpath //ic/drc/sky130A:decks)',
     'sky130A_own': '$(rlocationpath //ic/drc/sky130A:own.drc)',
-    'gf180mcuD_config': '$(rlocationpath //ic/drc/gf180mcuD:decks.txtpb)',
+    'gf180mcuD_config': '$(rlocationpath //ic/drc/gf180mcuD:decks)',
     'gf180mcuD_own': '$(rlocationpath //ic/drc/gf180mcuD:own.drc)',
     'magic': '$(rlocationpath //tools/magic)',
     'klayout': '$(rlocationpath //tools/klayout:strmrun)',
@@ -198,10 +220,10 @@ py_library(
         ":resources_paths",
     ],
     data = [
-        "//ic/drc/gf180mcuD:decks.txtpb",
+        "//ic/drc/gf180mcuD:decks",
         "//ic/drc/gf180mcuD:output_kinds",
         "//ic/drc/gf180mcuD:own",
-        "//ic/drc/sky130A:decks.txtpb",
+        "//ic/drc/sky130A:decks",
         "//ic/drc/sky130A:output_kinds",
         "//ic/drc/sky130A:own",
         "//tools/klayout:strmrun",
@@ -390,10 +412,10 @@ py_library(
     name = "coverage_lib",
     srcs = ["coverage.py"],
     data = [
-        "//ic/drc/gf180mcuD:not_yet_read.txtpb",
-        "//ic/drc/gf180mcuD:rules.txtpb",
-        "//ic/drc/sky130A:not_yet_read.txtpb",
-        "//ic/drc/sky130A:rules.txtpb",
+        "//ic/drc/gf180mcuD:not_yet_read_binpb",
+        "//ic/drc/gf180mcuD:rules_binpb",
+        "//ic/drc/sky130A:not_yet_read_binpb",
+        "//ic/drc/sky130A:rules_binpb",
     ],
     deps = [
         ":resources",

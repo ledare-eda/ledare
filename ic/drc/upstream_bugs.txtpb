@@ -1,3 +1,6 @@
+# proto-file: ic/drc/upstream_bugs.proto
+# proto-message: drc.UpstreamBugs
+
 # Source-reading findings, not yet reproduced unless stated otherwise.
 # Deck-file hashes identify files as the repository pins them, with
 # the repository patch applied where there is one. Manual defects

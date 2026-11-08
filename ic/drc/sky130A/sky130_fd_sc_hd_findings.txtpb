@@ -1,3 +1,6 @@
+# proto-file: ic/drc/sky130A/library_findings.proto
+# proto-message: drc.sky130.LibraryFindings
+
 gds_sha256: "8ee881e8b658f27ffb49251de237095b555736548fb4414a487862e96a422187"
 top_cells: 442
 findings {

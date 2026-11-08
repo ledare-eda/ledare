@@ -10,7 +10,6 @@ import unittest
 from pathlib import Path
 
 import klayout.db as kdb
-from google.protobuf import text_format
 
 from ic.drc import runner
 from ic.drc.resources import Resources, configuration, locate
@@ -36,8 +35,8 @@ class LibraryTest(unittest.TestCase):
             else resources.pdk_root / f"sky130A/libs.ref/{LIBRARY}/gds/{LIBRARY}.gds"
         )
         self.assertTrue(path.is_file(), f"pin the {LIBRARY} ciel archive first")
-        expected = text_format.Parse(
-            locate(EXPECTATIONS).read_text(), library_findings_pb2.LibraryFindings()
+        expected = library_findings_pb2.LibraryFindings.FromString(
+            locate(EXPECTATIONS).read_bytes()
         )
         self.assertEqual(
             hashlib.sha256(path.read_bytes()).hexdigest(), expected.gds_sha256

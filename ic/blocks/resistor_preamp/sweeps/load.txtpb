@@ -1,3 +1,6 @@
+# proto-file: ic/ledare/sweep/sweep.proto
+# proto-message: ledare.Sweep
+
 # Fixed bias, varied physical load geometry. These are not foundry
 # resistor process corners: length changes both resistance and capacitance.
 pdk: "sky130A"

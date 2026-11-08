@@ -73,7 +73,11 @@ def main() -> None:
                     counts[rule.name] += len(markers)
             if index % 50 == 0:
                 print(f"checked {index + 1}/{len(tops)} tops", flush=True)
-    output.write_text(text_format.MessageToString(old))
+    output.write_text(
+        "# proto-file: ic/drc/sky130A/library_findings.proto\n"
+        "# proto-message: drc.sky130.LibraryFindings\n\n"
+        + text_format.MessageToString(old)
+    )
     print(f"wrote {output}: {dict(sorted(counts.items()))}")
 
 

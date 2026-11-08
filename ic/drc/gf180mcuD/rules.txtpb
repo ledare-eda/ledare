@@ -1,3 +1,6 @@
+# proto-file: ic/drc/rules.proto
+# proto-message: drc.RuleLedger
+
 pdk: "gf180mcuD"
 manual: "google/gf180mcu-pdk"
 revision: "de3240d7 (design manual a897aa30)"

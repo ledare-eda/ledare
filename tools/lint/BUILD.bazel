@@ -1,6 +1,28 @@
 load("@rules_python//python:py_binary.bzl", "py_binary")
+load("@rules_python//python:py_test.bzl", "py_test")
+load(":textproto_headers.bzl", "textproto_headers")
 
 exports_files(["linters.bzl"])
+
+textproto_headers(
+    name = "textproto_headers",
+    srcs = ["@textproto_sources//:files"],
+)
+
+py_binary(
+    name = "textproto_headers_tool",
+    srcs = ["textproto_headers.py"],
+    main = "textproto_headers.py",
+)
+
+py_test(
+    name = "textproto_headers_test",
+    size = "small",
+    srcs = [
+        "textproto_headers.py",
+        "textproto_headers_test.py",
+    ],
+)
 
 genrule(
     name = "ruff_runfile",

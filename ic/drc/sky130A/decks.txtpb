@@ -1,3 +1,6 @@
+# proto-file: ic/drc/decks.proto
+# proto-message: drc.Decks
+
 pdk: "sky130A"
 decks {
   id: "klayout_drc"

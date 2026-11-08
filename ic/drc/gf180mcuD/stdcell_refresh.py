@@ -69,7 +69,11 @@ def main() -> None:
                         counts[f"{deck.id}:{rule.name}"] += len(markers)
             if index % 50 == 0:
                 print(f"checked {index + 1}/{len(old.cells)} cells", flush=True)
-    output.write_text(text_format.MessageToString(old))
+    output.write_text(
+        "# proto-file: ic/drc/gf180mcuD/library_findings.proto\n"
+        "# proto-message: drc.gf180mcu.LibraryFindings\n\n"
+        + text_format.MessageToString(old)
+    )
     print(f"wrote {output}: {dict(sorted(counts.items()))}")
 
 
