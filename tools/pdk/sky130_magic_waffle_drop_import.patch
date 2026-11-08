@@ -1,0 +1,78 @@
+Reads the waffle drops (cfom, cp1m and cmm1 to cmm5's, 22/24, 33/24,
+62/24, 105/52, 107/24, 112/4 and 117/4, which x.15a allows in the die)
+onto Magic's fill-block plane, where no device or wire is, rather than as
+the obstruction types of the diffusion, poly and metal planes (the DRC
+package's upstream finding sky130-magic-waffle-drop-import). The pinned
+import paints a poly waffle drop as an obstruction wherever there is no
+poly, diffusion included, and a diffusion waffle drop wherever there is no
+diffusion, poly included, on the plane that holds both, so over a device
+either overwrites it and LVS and extraction break; and a metal waffle
+drop, painted around the metal, shifts the capacitances that extraction
+gives the metal, by 80 % on some nets. The Open_PDKs fill blocks of
+datatype 98 stay obstructions. The line count stays the same, as the
+parasitic extraction's patch of its copy applies by line.
+
+diff --git a/sky130A/libs.tech/magic/sky130A.tech b/sky130A/libs.tech/magic/sky130A.tech
+--- a/sky130A/libs.tech/magic/sky130A.tech
++++ b/sky130A/libs.tech/magic/sky130A.tech
+@@ -3888,43 +3888,43 @@
+  layer comment TTEXT
+  labels TTEXT text
+ 
+-# Do not infer generic "fillblock" from GDS input
+-# layer fillblock  FILLOBSM5
+-# and FILLOBSM1,FILLOBSM2,FILLOBSM3,FILLOBSM4
++# The waffle drops onto the fill-block plane, where no device or wire is
++ layer fillblock FILLOBSFOM,FILLOBSPOLY,FILLOBSM1,FILLOBSM2
++ or FILLOBSM3,FILLOBSM4,FILLOBSM5
+ 
+ # Use the obstruction types for fill block on individual layers
+- templayer obspoly FILLOBSPOLY,POLYBLOCK
++ templayer obspoly POLYBLOCK
+  and-not POLY
+- labels FILLOBSPOLY
++ labels POLYBLOCK
+ 
+- layer obsactive FILLOBSFOM,DIFFBLOCK
++ layer obsactive DIFFBLOCK
+  and-not DIFF,TAP
+  or obspoly
+- labels FILLOBSFOM
++ labels DIFFBLOCK
+ 
+  layer obsli LIBLOCK
+  and-not LI
+  labels LIBLOCK
+ 
+- layer obsm1 FILLOBSM1,MET1BLOCK
++ layer obsm1 MET1BLOCK
+  and-not MET1
+- labels FILLOBSM1,MET1BLOCK
++ labels MET1BLOCK
+ 
+- layer obsm2 FILLOBSM2,MET2BLOCK
++ layer obsm2 MET2BLOCK
+  and-not MET2
+- labels FILLOBSM2,MET2BLOCK
++ labels MET2BLOCK
+ 
+- layer obsm3 FILLOBSM3,MET3BLOCK
++ layer obsm3 MET3BLOCK
+  and-not MET3
+- labels FILLOBSM3,MET3BLOCK
++ labels MET3BLOCK
+ 
+- layer obsm4 FILLOBSM4,MET4BLOCK
++ layer obsm4 MET4BLOCK
+  and-not MET4
+- labels FILLOBSM4,MET4BLOCK
++ labels MET4BLOCK
+ 
+- layer obsm5 FILLOBSM5,MET5BLOCK
++ layer obsm5 MET5BLOCK
+  and-not MET5
+- labels FILLOBSM5,MET5BLOCK
++ labels MET5BLOCK
+ 
+ # MOS Varactor
+ 

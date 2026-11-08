@@ -61,6 +61,7 @@ py_library(
         "//ic/ledare/layout:drc_check",
         "//ic/ledare/layout:dummies",
         "//ic/ledare/layout:extracted",
+        "//ic/ledare/layout:fill",
         "//ic/ledare/layout:gds",
         "//ic/ledare/layout:matching",
         "//ic/ledare/layout:matching_reading",

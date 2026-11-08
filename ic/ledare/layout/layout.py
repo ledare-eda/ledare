@@ -117,6 +117,7 @@ from ic.ledare.layout.cell import (
     Instance,
     NamedCut,
     NoMatchedEnclosuresStatement,
+    OpenLayersStatement,
     Pin,
     RelaxationStatement,
     Shape,
@@ -2989,14 +2990,22 @@ class Layout:
         meets. A member is a resistor or capacitor of the schematic, drawn
         by `resistors`, `capacitor`, `capacitor_unit` or a passive row, with
         every device that the same call or row draws, or a block placed with
-        `instance`. `finish` draws the PDK's fill exclusions, if it has them,
-        over the bounding box of the members as drawn, one area a statement,
-        so that members near each other are stated together; and checks
-        that they cover the stated areas and every MIM capacitor's bottom
-        plate, and nothing else (see ic/ledare/layout/fill_exclusion.py).
-        A LayoutError if it names nothing, a name twice, something that
-        isn't a resistor, capacitor or block of the schematic, or a member
-        of another statement, gives no reason, or the cell is finished."""
+        `instance`, whose own layout states its areas: a block is filled on
+        its own (decisions/layout_library.md, "A block carries its own fill,
+        ..."), so a block's member is the areas that it states, which the
+        statement merges with the others' over the gaps between them where
+        the PDK asks it, its diffusion fill's exclusion's space wider than
+        a gap between two of them (GF180MCU's DE.4): a statement of blocks
+        alone draws nothing where none is. `finish` draws the PDK's fill
+        exclusions, if it has them, over the bounding box of the members as
+        drawn, one area a statement, so that members near each other are
+        stated together; and checks that they cover the stated areas and
+        every MIM capacitor's bottom plate, and nothing else, and that an
+        area reaches no placed block's own fill (see
+        ic/ledare/layout/fill_exclusion.py). A LayoutError if it names
+        nothing, a name twice, something that isn't a resistor or capacitor
+        of the schematic or a block, or a member of another statement, gives
+        no reason, or the cell is finished."""
         name = self.schematic.name
         if self.cell.frozen:
             raise LayoutError(f"{name} is finished and can't change")
@@ -3022,14 +3031,59 @@ class Layout:
                 )
         self._fill_exclusions.append(statement)
 
+    def leave_open(self, *layers: str, why: str) -> None:
+        """States that the block leaves `layers` open for what places it, for
+        `why`: its own fill draws no squares and no mark over its box on
+        them, so that a parent may route and fill over it there, which the
+        block's own results leave out, as its sign-off says
+        (decisions/layout_library.md, "A block carries its own fill, ...").
+        A layer whose fill a PDK's mark keeps out with another's is left
+        open with it (SKY130's li1 with m1). A block leaves a layer open
+        only where every block that it places leaves it open too, which
+        `finish` checks, so that no block's own fill stands under what a
+        parent routes there.
+        A parent's shape over a layer that a block it places doesn't leave
+        open is an error of the parent's `finish`. A LayoutError if it names
+        nothing, a layer twice or a layer that the PDK doesn't draw, gives no
+        reason, or the cell is finished."""
+        name = self.schematic.name
+        if self.cell.frozen:
+            raise LayoutError(f"{name} is finished and can't change")
+        drawn = {layer.name for layer in self.pdk.descriptor.layout.layers}
+        if not layers or len(set(layers)) != len(layers):
+            raise LayoutError(f"{name}: leave_open: name each layer once")
+        unknown = sorted(set(layers) - drawn)
+        if unknown:
+            raise LayoutError(
+                f"{name}: leave_open: {self.pdk.name} draws no {', '.join(unknown)}"
+            )
+        if not isinstance(why, str) or not why.strip():
+            raise LayoutError(
+                f"{name}: leave_open({', '.join(layers)}): say why the layers stay "
+                "open (why=...)"
+            )
+        # A mark that keeps two layers' fill out together leaves both open
+        # or neither (SKY130's waffle drop of m1 keeps li1's too).
+        opened = set(layers)
+        marks = self.pdk.descriptor.verification.fill.marks
+        while True:
+            more = {k for m in marks if opened & set(m.keeps) for k in m.keeps}
+            if more <= opened:
+                break
+            opened |= more
+        ordered = [layer.name for layer in self.pdk.descriptor.layout.layers]
+        self.cell.open_layers.append(
+            OpenLayersStatement(tuple(sorted(opened, key=ordered.index)), why)
+        )
+
     def _excluded_areas(
         self,
     ) -> tuple[list[tuple[fill_exclusion.FillExclusion, Rect]], list[str]]:
         """Each area that the block states fill-sensitive, with its
         statement: the bounding box of its members as drawn, each device
         with every other that the call or passive row that drew it drew,
-        each block its placed cell; and what is wrong with a statement whose
-        members aren't drawn so."""
+        each block the areas that its own layout states; and what is wrong
+        with a statement whose members aren't drawn so."""
         drawn: list[tuple[frozenset[str], Rect]] = [
             (frozenset(t.device for t in d.drawing.terminals), d.bbox)
             for d in self._devices
@@ -3045,14 +3099,28 @@ class Layout:
                     if owner == r.declaration.name
                 ]
                 drawn.append((frozenset(r.declaration.names), Rect.bounding(owned)))
-        blocks = {i.name: i.bbox for i in self.cell.instances}
+        blocks = {
+            i.name: fill_exclusion.stated_areas(i, self.tech.rules)
+            for i in self.cell.instances
+        }
+        exclusion = self.tech.rules.fill_exclusion
+        space = self.tech.layer(exclusion).min_space_nm if exclusion else 0
         areas: list[tuple[fill_exclusion.FillExclusion, Rect]] = []
         problems: list[str] = []
         for statement in self._fill_exclusions:
+            if all(
+                m in blocks and blocks[m] for m in statement.members
+            ) and not _nearer([a for m in statement.members for a in blocks[m]], space):
+                continue
             rects: list[Rect] = []
             for member in statement.members:
                 if member in blocks:
-                    rects.append(blocks[member])
+                    if not blocks[member]:
+                        problems.append(
+                            f"{statement}: {member} states no area of its own, "
+                            "which the statement would merge with the others'"
+                        )
+                    rects += blocks[member]
                     continue
                 parts = [(names, rect) for names, rect in drawn if member in names]
                 if not parts:
@@ -3138,7 +3206,7 @@ class Layout:
         for _, area in areas:
             for layer in (
                 self.tech.rules.fill_exclusion,
-                self.tech.rules.poly_metal_fill_exclusion,
+                *self.tech.rules.stated_fill_exclusions,
             ):
                 if layer:
                     self.cell.add(layer, area, "", cell_pb2.Shape.GENERATED)
@@ -3208,6 +3276,14 @@ class Layout:
                 )
         problems += self._off_grid()
         problems += fill_exclusion.unexcluded(self.cell.shapes, self.tech.rules, areas)
+        rings = {
+            f.layer: f.edge_nm for f in self.pdk.descriptor.verification.fill.layers
+        }
+        problems += fill_exclusion.over_reserved(self.cell, rings)
+        problems += fill_exclusion.open_over_blocks(self.cell, rings)
+        problems += fill_exclusion.reaching_fill(
+            areas, self.cell.instances, self.tech.rules, rings
+        )
         if self.tech.rules.intervening_rows.markers:
             problems += intervening_rows.unprotected(
                 name,
@@ -3904,6 +3980,17 @@ def _transistor_or_resistor(kind: circuit_devices.Kind | None) -> bool:
             return False
         case _:
             assert_never(kind)
+
+
+def _nearer(areas: Sequence[Rect], space: int) -> bool:
+    """Whether two of `areas` stand nearer each other than `space` nm."""
+    for k, a in enumerate(areas):
+        for b in areas[k + 1 :]:
+            dx = max(0, b.x0 - a.x1, a.x0 - b.x1)
+            dy = max(0, b.y0 - a.y1, a.y0 - b.y1)
+            if dx * dx + dy * dy < space * space:
+                return True
+    return False
 
 
 def _fill_sensitive(kind: circuit_devices.Kind | None) -> bool:

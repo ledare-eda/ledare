@@ -42,7 +42,10 @@ declared here, with the buffer's load (see [Its stages](#its-stages)).
   up to 5.1 times there, where the reach rule refused 5.15 times. A second
   stage at the first's own widths with the well tap can't be placed beside
   the first, as it is the same circuit drawn otherwise, and the cells are
-  named after their circuits.
+  named after their circuits. The wires run over the inverters on m3 and
+  m4, which the inverter leaves open ([inverter](../inverter#layout)):
+  each inverter carries its own fill on the other layers, and the
+  buffer's own fill fills m3 and m4 over them around its wires.
 * `buffer_bench.py`: measures the DC transfer curve and the rising and
   falling delays driving a capacitive load.
 * `buffer_spec.py`: output levels, switching threshold and gain over corners,

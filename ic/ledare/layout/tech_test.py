@@ -692,7 +692,7 @@ class DescriptorTest(unittest.TestCase):
                     named.update((rule.layer, rule.other))
                 for exclusion in (
                     rules.fill_exclusion,
-                    rules.poly_metal_fill_exclusion,
+                    *rules.stated_fill_exclusions,
                 ):
                     if exclusion:
                         named.add(exclusion)

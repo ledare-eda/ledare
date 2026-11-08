@@ -1,8 +1,10 @@
-"""Runs Magic and netgen: Magic's extraction for LVS (`extract`), netgen's
-comparison (`lvs`), and batch Magic (`run_magic`), which the extraction with
-parasitics (extraction.py) runs too. It imports neither gdstk nor numpy,
-with which that extraction reads and writes GDS, nor the check of the net
-names, so that LVS's program (lvs.py) carries none of them."""
+"""Runs Magic, netgen and KLayout: Magic's extraction for LVS (`extract`),
+netgen's comparison (`lvs`), batch Magic (`run_magic`), which the
+extraction with parasitics (extraction.py) runs too, Magic with a tech file
+of the PDK's own (`run_magic_with_tech`) and a KLayout script
+(`run_klayout`), which the fill (fill.py) runs. It imports neither gdstk
+nor numpy, with which that extraction reads and writes GDS, nor the check
+of the net names, so that LVS's program (lvs.py) carries none of them."""
 
 from __future__ import annotations
 
@@ -57,19 +59,29 @@ def tcl_string(value: str) -> str:
 
 
 def _magic(
-    magic: Path, pdk: Pdk, script: str, workdir: Path, parasitics: bool = False
+    magic: Path,
+    pdk: Pdk,
+    script: str,
+    workdir: Path,
+    parasitics: bool = False,
+    tech: str = "",
 ) -> subprocess.CompletedProcess[str]:
     """Runs a Tcl script in batch Magic, in `workdir`, which fails unless
     Magic exits successfully. Magic writes its full output to `magic.log` in
     `workdir`, what it prints and then its errors, which it prints apart.
     With `parasitics`, Magic loads the parasitic extraction's copy of the
-    PDK's tech file, where the PDK has one (`extraction_magicrc`)."""
+    PDK's tech file, where the PDK has one (`extraction_magicrc`); with
+    `tech`, a tech file of the PDK's, relative to its root, alone, without
+    an rc file."""
     workdir.mkdir(parents=True, exist_ok=True)
     (workdir / "script.tcl").write_text(script + "\nquit -noprompt\n")
     verification = pdk.descriptor.verification
-    rc = (parasitics and verification.extraction_magicrc) or verification.magicrc
-    rcfile = pdk_lib.root(pdk) / rc
-    command = [str(magic), "-dnull", "-noconsole", "-rcfile", str(rcfile), "script.tcl"]
+    if tech:
+        start = ["-norcfile", "-T", str(pdk_lib.root(pdk) / tech)]
+    else:
+        rc = (parasitics and verification.extraction_magicrc) or verification.magicrc
+        start = ["-rcfile", str(pdk_lib.root(pdk) / rc)]
+    command = [str(magic), "-dnull", "-noconsole", *start, "script.tcl"]
     result = subprocess.run(
         command,
         cwd=workdir,
@@ -104,6 +116,45 @@ def run_magic(
     prefix. Magic writes its full output to `magic.log` in `workdir`.
     """
     return _marked(_magic(magic, pdk, script, workdir, parasitics).stdout)
+
+
+def run_magic_with_tech(
+    magic: Path, pdk: Pdk, tech: str, script: str, workdir: Path
+) -> list[str]:
+    """Runs a Tcl script in batch Magic with the tech file `tech` of the
+    PDK's, relative to its root, alone, as its own scripts run Magic (the
+    fill generator's, sky130A-GDS.tech). Returns the lines that the script
+    printed starting with "LEDARE ", as `run_magic` does."""
+    return _marked(_magic(magic, pdk, script, workdir, tech=tech).stdout)
+
+
+def run_klayout(
+    klayout: Path,
+    pdk: Pdk,
+    script: Path,
+    variables: dict[str, str],
+    workdir: Path,
+) -> None:
+    """Runs a KLayout script (`klayout` is strmrun) in `workdir`, with
+    `variables` as its globals (`-v name=value`, KLayout's `-rd`), which
+    fails unless KLayout exits successfully. KLayout writes its output to
+    `klayout.log` in `workdir`."""
+    workdir.mkdir(parents=True, exist_ok=True)
+    command = [str(klayout), str(script)]
+    for name, value in sorted(variables.items()):
+        command += ["-v", f"{name}={value}"]
+    result = subprocess.run(
+        command,
+        cwd=workdir,
+        env=_environment(pdk),
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    (workdir / "klayout.log").write_text(result.stdout + result.stderr)
+    if result.returncode != 0:
+        raise ToolError(f"KLayout failed; see {workdir / 'klayout.log'}")
 
 
 def load_top_cell(gds: Path) -> str:

@@ -51,6 +51,11 @@ stands between the two pins, which keeps the input's column from running
 beside the output's: they couple 0.10 fF on sky130A and 0.05 fF on
 gf180mcuD (decisions/blocks.md, "Inverter").
 
+It leaves m3 and m4 open (`Layout.leave_open`), where the buffer runs
+its supplies and its stages' joins over it: its own fill draws no
+squares and no mark there, the buffer's fills them around its wires, and
+its sign-off says that its results leave out what a parent draws there.
+
 The supplies compose by rails and straps
 ([decisions/layout_library.md](../../ledare/docs/decisions/layout_library.md),
 "Supplies compose by rails and straps"). Each tap's rail goes on to the

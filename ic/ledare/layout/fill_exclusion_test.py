@@ -1,7 +1,9 @@
-"""Tests fill_exclusion.py and `Layout.exclude_fill`: the PDK's fill
-exclusions over every MIM capacitor's bottom plate and over the areas that
-a block states, by its own fixtures, turned and mirrored too, and nothing
-else."""
+"""Tests fill_exclusion.py, `Layout.exclude_fill` and `Layout.leave_open`:
+the PDK's fill exclusions over every MIM capacitor's bottom plate and over
+the areas that a block states, by its own fixtures, turned and mirrored
+too, and nothing else; blocks' areas merged where their fill isn't; and a
+parent's shapes over a block only where its own fill isn't, or on a layer
+that it leaves open."""
 
 from __future__ import annotations
 
@@ -9,14 +11,21 @@ import unittest
 
 from ic.ledare import units, units_pb2
 from ic.ledare.layout import fill_exclusion
-from ic.ledare.layout.cell import Cell, Shape
+from ic.ledare.layout.cell import Cell, OpenLayersStatement, Shape
 from ic.ledare.layout.fill_exclusion import FillExclusion
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.layout import Devices, Layout, LayoutError, layout
+from ic.ledare.layout.layout import (
+    Devices,
+    Layout,
+    LayoutError,
+    LayoutGenerator,
+    layout,
+)
 from ic.ledare.layout.routing.pictures import draw, expand
 from ic.ledare.layout.routing.pictures.capacitor_cases import CASES
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdk_lib
+from ic.ledare.pdk import pdk_pb2
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.schematic import (
     Block,
@@ -27,10 +36,8 @@ from ic.ledare.schematic.schematic import (
 )
 
 GF = pdk_lib.load("gf180mcuD")
-NDMY, PMNDMY = (
-    GF.descriptor.layout.fill_exclusion,
-    GF.descriptor.layout.poly_metal_fill_exclusion,
-)
+NDMY = GF.descriptor.layout.fill_exclusion
+(PMNDMY,) = GF.descriptor.layout.stated_fill_exclusions
 WHY = "its parasitics would change"
 
 
@@ -102,30 +109,75 @@ def capacitor(p: units_pb2.Length, pdk: Pdk, netlist: Netlist) -> None:
     netlist.add("C", part, a="top", b="bottom")
 
 
-@layout(schematic=capacitor)
-def capacitor_layout(p: units_pb2.Length, layout: Layout) -> None:
+def _capacitor(layout: Layout, margin: int | None) -> None:
+    """The capacitor with its terminals' pins; with a `margin`, strips of
+    its terminal b's plate from its corner `margin` nm left of and below the
+    capacitor, so that the cell's edges stand that far from its drawing
+    there, and it stated fill-sensitive."""
     c = layout.capacitor("C")
     for terminal in ("a", "b"):
         shape = c.terminal("C", terminal)
         layout.pin(shape.net, shape.layer, shape.rect)
+    if margin is None:
+        return
+    box, plate = c.bbox, c.terminal("C", "b")
+    x, y = plate.rect.x0 + 300, plate.rect.y0 + 300
+    layout.add(plate.layer, Rect(box.x0 - margin, plate.rect.y0, x, y), plate.net)
+    layout.add(plate.layer, Rect(plate.rect.x0, box.y0 - margin, x, y), plate.net)
+    layout.exclude_fill("C", why=WHY)
 
 
-@generator(parameters=units_pb2.Length, ports=[inout("top"), inout("bottom")])
+@layout(schematic=capacitor)
+def capacitor_layout(p: units_pb2.Length, layout: Layout) -> None:
+    """The capacitor, stated, 4 um inside its cell's left and bottom
+    edges, the ring of GF's diffusion fill, the least of its rings."""
+    _capacitor(layout, 4000)
+
+
+@layout(schematic=capacitor)
+def wide_layout(p: units_pb2.Length, layout: Layout) -> None:
+    """The capacitor, stated, 5 um inside its cell's left and bottom
+    edges, wider than the ring."""
+    _capacitor(layout, 5000)
+
+
+@layout(schematic=capacitor)
+def unstated_layout(p: units_pb2.Length, layout: Layout) -> None:
+    """The capacitor, stating nothing."""
+    _capacitor(layout, None)
+
+
+@generator(
+    parameters=units_pb2.Length,
+    ports=[inout("top"), inout("bottom"), inout("top2"), inout("bottom2")],
+)
 def placed(p: units_pb2.Length, pdk: Pdk, netlist: Netlist) -> None:
-    """`capacitor` placed once, as X1."""
+    """`capacitor` placed twice, as X1 and X2."""
     netlist.add("X1", capacitor(p, pdk), top="top", bottom="bottom")
+    netlist.add("X2", capacitor(p, pdk), top="top2", bottom="bottom2")
 
 
-def _placed(rotation: int, mirror: bool) -> Layout:
-    """`placed`'s X1, turned by `rotation` and mirrored if `mirror`, moved,
-    its pins its parent's, and stated fill-sensitive."""
+def _placed(
+    rotation: int = 0,
+    mirror: bool = False,
+    *,
+    child: LayoutGenerator[units_pb2.Length] = capacitor_layout,
+    rise: int = 0,
+) -> Layout:
+    """`placed`'s X1, turned by `rotation` and mirrored if `mirror`, and
+    X2, as turned, 1 um right of it and `rise` nm higher, each laid out by
+    `child`, their pins their parent's, and stated together."""
     layout = Layout(placed(units.um(6), GF), GF)
-    x1 = layout.instance("X1", capacitor_layout)
+    x1 = layout.instance("X1", child)
     x1.orient(rotation=rotation, mirror=mirror).move(7000, 3000)
-    for pin in x1.pins():
-        layout.add(pin.layer, pin.rect, pin.net)
-        layout.pin(pin.net, pin.layer, pin.rect)
-    layout.exclude_fill("X1", why=WHY)
+    x2 = layout.instance("X2", child)
+    x2.orient(rotation=rotation, mirror=mirror)
+    x2.move(x1.bbox.x1 + 1000 - x2.bbox.x0, x1.bbox.y0 + rise - x2.bbox.y0)
+    for x, suffix in ((x1, ""), (x2, "2")):
+        for pin in x.pins():
+            layout.add(pin.layer, pin.rect, pin.net + suffix)
+            layout.pin(pin.net + suffix, pin.layer, pin.rect)
+    layout.exclude_fill("X1", "X2", why=WHY)
     return layout
 
 
@@ -195,8 +247,9 @@ class DrawnTest(unittest.TestCase):
 
     def test_turned_and_mirrored(self) -> None:
         """A capacitor turned and mirrored keeps its bottom plate covered;
-        a block placed turned and mirrored, stated, gets the exclusions over
-        its placed cell, and its own over its bottom plate where it lands."""
+        blocks placed turned and mirrored, stated together, get the
+        exclusions over the bounding box of the areas that they state, and
+        their own over their bottom plates where they land."""
         for rotation in (0, 90, 180, 270):
             for mirror in (False, True):
                 with self.subTest(rotation=rotation, mirror=mirror):
@@ -205,15 +258,21 @@ class DrawnTest(unittest.TestCase):
                     self.assertEqual(_rects(cell, NDMY), sorted(_bottoms(cell)))
                     parent = _placed(rotation, mirror)
                     cell = parent.finish()
-                    (x1,) = cell.instances
-                    self.assertEqual(_rects(cell, NDMY), [x1.bbox])
-                    self.assertEqual(_rects(cell, PMNDMY), [x1.bbox])
+                    x1, x2 = cell.instances
+                    areas = [
+                        a
+                        for x in (x1, x2)
+                        for a in fill_exclusion.stated_areas(x, GF.descriptor.layout)
+                    ]
+                    self.assertEqual(len(areas), 2)
+                    self.assertEqual(_rects(cell, NDMY), [Rect.bounding(areas)])
+                    self.assertEqual(_rects(cell, PMNDMY), [Rect.bounding(areas)])
                     flat = [s for _, s in cell.flat()]
                     plates = fill_exclusion.bottom_plates(flat, GF.descriptor.layout)
-                    (plate,) = plates
                     own = [s.rect for s in flat if s.layer == NDMY]
-                    self.assertIn(plate, own)
-                    self.assertTrue(x1.bbox.contains(plate))
+                    self.assertEqual(len(plates), 2)
+                    for plate in plates:
+                        self.assertIn(plate, own)
 
     def test_a_marker_beyond_the_areas_fails(self) -> None:
         """Either exclusion drawn beyond the bottom plates and the stated
@@ -226,17 +285,24 @@ class DrawnTest(unittest.TestCase):
                 with self.assertRaisesRegex(LayoutError, f"{layer} at .* reaches"):
                     layout.finish()
 
-    def test_sky130a_draws_none(self) -> None:
-        """A PDK without fill exclusions draws nothing for a statement."""
+    def test_sky130a_waffle_drops(self) -> None:
+        """On a PDK whose exclusions cover the stated areas alone, as
+        SKY130's waffle drops, each covers a statement's area, and nothing
+        covers a capacitor that no statement names."""
         sky = pdk_lib.load("sky130A")
-        layout, _ = _drawn(sky)
-        layout.exclude_fill("C1", why=WHY)
         rules = sky.descriptor.layout
-        self.assertEqual(
-            (rules.fill_exclusion, rules.poly_metal_fill_exclusion), ("", "")
-        )
+        self.assertEqual(rules.fill_exclusion, "")
+        self.assertEqual(len(rules.stated_fill_exclusions), 7)
+        layout, (c1, _, _) = _drawn(sky)
+        layout.exclude_fill("C1", why=WHY)
         cell = layout.finish()
-        self.assertEqual({s.layer for s in cell.shapes} & {NDMY, PMNDMY}, set())
+        for layer in rules.stated_fill_exclusions:
+            with self.subTest(layer=layer):
+                self.assertEqual(_rects(cell, layer), [c1.bbox])
+        layout, _ = _drawn(sky)
+        cell = layout.finish()
+        drawn = {s.layer for s in cell.shapes}
+        self.assertEqual(drawn & set(rules.stated_fill_exclusions), set())
 
 
 class StatementTest(unittest.TestCase):
@@ -259,6 +325,24 @@ class StatementTest(unittest.TestCase):
         layout.exclude_fill("C1", why=WHY)
         with self.assertRaisesRegex(LayoutError, "C1 is in exclude_fill"):
             layout.exclude_fill("C2", "C1", why=WHY)
+
+    def test_blocks_merge_only_where_their_fill_isnt(self) -> None:
+        """Blocks stated together merge their areas over the gap between
+        them and the strips between those and their edges, as wide as
+        their fill's least ring and no wider; an area that reaches a
+        block's corner beyond its strips, or a strip wider than the ring,
+        and a block that states no area of its own, fail."""
+        _placed().finish()
+        with self.assertRaisesRegex(
+            LayoutError, "reaches into X2 .* where its own fill"
+        ):
+            _placed(rise=3000).finish()
+        with self.assertRaisesRegex(
+            LayoutError, "reaches into X2 .* where its own fill"
+        ):
+            _placed(child=wide_layout).finish()
+        with self.assertRaisesRegex(LayoutError, "X1 states no area of its own"):
+            _placed(child=unstated_layout).finish()
 
     def test_a_drawing_is_stated_whole(self) -> None:
         """A resistor drawn with another names it too."""
@@ -321,7 +405,10 @@ class UnexcludedTest(unittest.TestCase):
         self.assertIn(f"{PMNDMY} at", problem)
 
     def test_a_pdk_without_the_layers_holds_nothing(self) -> None:
-        rules = Tech(pdk_lib.load("sky130A")).rules
+        rules = pdk_pb2.LayoutRules()
+        rules.CopyFrom(Tech(pdk_lib.load("sky130A")).rules)
+        rules.ClearField("fill_exclusion")
+        rules.ClearField("stated_fill_exclusions")
         self.assertEqual(
             fill_exclusion.unexcluded(
                 [Shape("m1", Rect(0, 0, 100, 100), "a")],
@@ -330,6 +417,155 @@ class UnexcludedTest(unittest.TestCase):
             ),
             [],
         )
+
+
+def _child(*opened: str) -> Cell:
+    """A block's cell 30 um square with an m1 pin at its left edge,
+    leaving `opened` open."""
+    child = Cell("child")
+    child.add("m3", Rect(0, 0, 30000, 30000), "a")
+    child.add("m1", Rect(0, 14000, 3000, 16000), "a")
+    child.pin("a", "m1", Rect(0, 14000, 3000, 16000))
+    if opened:
+        child.open_layers.append(OpenLayersStatement(opened, WHY))
+    child.freeze()
+    return child
+
+
+# The rings of GF180MCU's metal fill.
+RINGS = {f.layer: f.edge_nm for f in GF.descriptor.verification.fill.layers}
+
+
+def _stated(depth: int) -> Cell:
+    """A block's cell 40 um wide and 20 um tall, an m3 frame giving it its
+    box, whose stated area, PMNDMY 20 um wide and 3 um tall, narrower than
+    every ring, stands `depth` nm inside its left edge."""
+    child = Cell("stated")
+    for x0, y0 in ((0, 0), (39000, 0), (0, 19000), (39000, 19000)):
+        child.add("m3", Rect(x0, y0, x0 + 1000, y0 + 1000), "a")
+    child.add(PMNDMY, Rect(depth, 8000, depth + 20000, 11000))
+    child.freeze()
+    return child
+
+
+class MergedAreaTest(unittest.TestCase):
+    """`reaching_fill` on cells alone: a parent's area that merges a
+    block's stated area with another's, beside it, across the strip
+    between the block's area and its edge."""
+
+    def _reaching(self, depth: int) -> list[str]:
+        parent = Cell("parent")
+        x1 = parent.place("X1", _stated(depth))
+        x1.move(10000, 0)
+        # From another's area, 1 um left of X1's box, to X1's own.
+        area = Rect(9000, 8000, 10000 + depth + 20000, 11000)
+        return fill_exclusion.reaching_fill(
+            [(FillExclusion(("X0", "X1"), WHY), area)],
+            parent.instances,
+            GF.descriptor.layout,
+            RINGS,
+        )
+
+    def test_a_strip_within_the_ring(self) -> None:
+        """3 um deep, within the least ring, 4 um, of GF's diffusion fill."""
+        self.assertEqual(self._reaching(3000), [])
+
+    def test_a_narrow_strip_deeper_than_the_ring(self) -> None:
+        """16 um deep, though only 3 um tall: the block's fill may stand
+        in it, 4 um from the edge."""
+        (problem,) = self._reaching(16000)
+        self.assertRegex(problem, r"reaches into X1 \(stated\) where its own fill")
+
+
+class ReservedTest(unittest.TestCase):
+    """`over_reserved` on cells alone: a parent's shapes over a block on a
+    layer that it fills, beyond its fill's ring, its own shapes and its
+    pins."""
+
+    def _over(self, child: Cell, *shapes: Shape) -> list[str]:
+        parent = Cell("parent")
+        parent.place("X1", child).move(10000, 0)
+        parent.shapes += shapes
+        return fill_exclusion.over_reserved(parent, RINGS)
+
+    def test_over_a_filled_layer(self) -> None:
+        (problem,) = self._over(
+            _child(), Shape("m2", Rect(15000, 10000, 35000, 11000), "b")
+        )
+        self.assertRegex(
+            problem, r"^m2 at .* is over X1 \(child\), whose own fill is on m2"
+        )
+
+    def test_where_its_fill_isnt(self) -> None:
+        """On a layer that it leaves open; within its fill's ring, 6 um on
+        GF's metals; over its own shapes and pins; beside it; and on a layer
+        that the PDK doesn't fill."""
+        for child, shape in (
+            (_child("m2"), Shape("m2", Rect(15000, 10000, 35000, 11000), "b")),
+            (_child(), Shape("m2", Rect(10000, 10000, 15900, 11000), "b")),
+            (_child(), Shape("m3", Rect(15000, 10000, 35000, 11000), "a")),
+            (_child(), Shape("m1", Rect(10000, 14000, 13000, 16000), "a")),
+            (_child(), Shape("m2", Rect(0, 10000, 10000, 11000), "b")),
+            (_child(), Shape("via1", Rect(15000, 10000, 16000, 11000), "b")),
+        ):
+            with self.subTest(shape=shape):
+                self.assertEqual(self._over(child, shape), [])
+
+    def test_an_open_layer_over_three_levels(self) -> None:
+        """A wrapper that leaves m2 open over a leaf block that fills m2
+        fails, which would hide the leaf's fill from a grandparent's m2
+        over the wrapper; where the leaf leaves m2 open too, the wrapper
+        passes, and so does the grandparent's m2 over both."""
+
+        def wrapper(leaf: Cell) -> Cell:
+            cell = Cell("wrapper")
+            cell.place("X1", leaf)
+            cell.open_layers.append(OpenLayersStatement(("m2",), WHY))
+            return cell
+
+        filling = wrapper(_child())
+        (problem,) = fill_exclusion.open_over_blocks(filling, RINGS)
+        self.assertRegex(
+            problem, r"^it leaves m2 open, but X1 \(child\) has its own fill on m2"
+        )
+        opened = wrapper(_child("m2"))
+        self.assertEqual(fill_exclusion.open_over_blocks(opened, RINGS), [])
+        opened.freeze()
+        grandparent = Cell("grandparent")
+        grandparent.place("X1", opened).move(10000, 0)
+        grandparent.shapes.append(Shape("m2", Rect(15000, 10000, 35000, 11000), "b"))
+        self.assertEqual(fill_exclusion.over_reserved(grandparent, RINGS), [])
+        # And a layer that the PDK doesn't fill asks nothing of the leaf.
+        self.assertEqual(
+            fill_exclusion.open_over_blocks(wrapper(_child()), {"m3": 6000}), []
+        )
+
+    def test_overlapping_blocks(self) -> None:
+        parent = Cell("parent")
+        parent.place("X1", _child())
+        parent.place("X2", _child()).move(29000, 0)
+        (problem,) = fill_exclusion.over_reserved(parent, RINGS)
+        self.assertEqual(
+            problem, "X1 (child) and X2 (child) overlap, each with its own fill"
+        )
+
+    def test_leave_open_as_written(self) -> None:
+        """leave_open names drawn layers, once each, with a reason."""
+        layout, _ = _drawn(GF)
+        for layers, why, error in (
+            ((), WHY, "name each layer once"),
+            (("m9",), WHY, "gf180mcuD draws no m9"),
+            (("m4", "m4"), WHY, "name each layer once"),
+            (("m4",), " ", "say why"),
+        ):
+            with (
+                self.subTest(layers=layers),
+                self.assertRaisesRegex(LayoutError, error),
+            ):
+                layout.leave_open(*layers, why=why)
+        layout.leave_open("m4", "m5", why=WHY)
+        cell = layout.finish()
+        self.assertEqual(cell.opened(), {"m4", "m5"})
 
 
 if __name__ == "__main__":

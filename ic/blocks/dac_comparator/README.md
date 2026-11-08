@@ -87,8 +87,12 @@ places it (see "Cells that abut their neighbours" in
   failed to name ("net outn is not in the extraction with labels").
 * On gf180mcuD, NDMY over the arrays and the gap between them merges
   theirs, which must be 20 µm apart or merged (DE.4): the layout states
-  the two arrays one fill-sensitive area (`Layout.exclude_fill`), which
-  PMNDMY covers too.
+  the two arrays together (`Layout.exclude_fill`), which merges their own
+  areas over the 0.74 µm gap and the 1.7 µm strips between them and the
+  arrays' edges, where the arrays' own fill doesn't stand; PMNDMY covers
+  it too. On sky130A, whose waffle drops ask no space, it draws nothing.
+  Each block carries its own fill, and this cell's own fill fills around
+  them, beside the comparator.
 * The arrays don't state that they abut their neighbours (`Layout.abut`):
   their top edges have `m3` and, on gf180mcuD, NDMY within the margins
   that the boundary rule would keep. The comparator keeps its margins, so

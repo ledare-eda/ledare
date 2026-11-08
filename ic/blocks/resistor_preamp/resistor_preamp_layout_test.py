@@ -1,6 +1,7 @@
 """The resistor-load preamplifier's pictures, its layout
 (resistor_preamp_layout.py), are kept formatted, its pins reach the edges
-that they are drawn to, a parent joins every port, each load's terminals
+that they are drawn to, a parent joins every port from m4 where the
+block leaves m3 and m4 open to it, each load's terminals
 are left on m2 by two landings, vdd's run spans strap to strap as wide as
 the parameters state, the layout refuses the tail ratio, finger counts
 and loads' strips that the picture isn't drawn for, and parameters
@@ -29,7 +30,7 @@ from ic.blocks.resistor_preamp.resistor_preamp_layout import (
 from ic.blocks.resistor_preamp.resistor_preamp_pb2 import ResistorPreampParameters
 from ic.ledare import units
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.layout import Layout, LayoutError
+from ic.ledare.layout.layout import Layout, LayoutError, layout
 from ic.ledare.layout.routing.pictures import parse, width
 from ic.ledare.pdk import pdk as pdks
 from ic.ledare.schematic.schematic import (
@@ -72,6 +73,15 @@ def parent(p: ResistorPreampParameters, pdk: pdks.Pdk, netlist: Netlist) -> None
     netlist.add("X", child, **{port: port for port in child.pins})
 
 
+@layout(schematic=resistor_preamp)
+def under_parent(p: ResistorPreampParameters, layout: Layout) -> None:
+    """The block's layout, leaving m3 and m4 open, as a block that a
+    parent's connect routes over does: its wires on m4, their vias' pads
+    on m3 (Layout.leave_open)."""
+    draw_resistor_preamp(p, layout)
+    layout.leave_open("m3", "m4", why="the test's parent joins its ports from m4")
+
+
 class ResistorPreampLayoutTest(unittest.TestCase):
     def test_pictures_are_kept_formatted(self) -> None:
         for text in (ROUTING, COLUMNS, HEADS):
@@ -112,7 +122,7 @@ class ResistorPreampLayoutTest(unittest.TestCase):
         # the shortest, above them.
         pdk = pdks.load(PDK)
         enclosing = Layout(parent(params(), pdk), pdk)
-        enclosing.instance("X", resistor_preamp_layout)
+        enclosing.instance("X", under_parent)
         for net in ("inp", "inn", "outp", "outn", "ibias", "vdd", "vss"):
             enclosing.connect(net)
         enclosing.finish()

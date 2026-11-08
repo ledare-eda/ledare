@@ -89,8 +89,9 @@ class UpstreamBugsTest(unittest.TestCase):
         self.assertEqual(workaround.workaround, "tools/pdk/gf180mcu_klayout_drc.patch")
         logger = next(b for b in bugs.bugs if b.id == "gf180-lvs-host-pmap")
         self.assertEqual(logger.workaround, "tools/pdk/gf180mcu_klayout_lvs.patch")
-        # The LVS comparison bugs and the DRC decks' bugs that the
-        # repository's patches fix.
+        # The LVS comparison bugs, the DRC decks' bugs, and the fill
+        # scripts' and Magic's readings of fill marks, that the repository's
+        # patches fix.
         for id, patch in {
             "gf180-lvs-resistor-m": "gf180mcu_klayout_lvs_resistor_m.patch",
             "sky130-lvs-top-pins": "sky130_klayout_lvs_top_pins.patch",
@@ -101,6 +102,11 @@ class UpstreamBugsTest(unittest.TestCase):
                 "gf180mcu_klayout_antenna_mimb_plate_short.patch"
             ),
             "gf180-de3-equality": "gf180mcu_klayout_de3_equality.patch",
+            "gf180-fill-threads": "gf180mcu_klayout_fill_threads.patch",
+            "gf180-fill-unused-cells": "gf180mcu_klayout_fill_unused_cells.patch",
+            "gf180-fill-metal-blockage": "gf180mcu_klayout_fill_metal_blockage.patch",
+            "gf180-magic-blockage-import": "gf180mcu_magic_blockage_import.patch",
+            "sky130-magic-waffle-drop-import": "sky130_magic_waffle_drop_import.patch",
         }.items():
             fixed = next(b for b in bugs.bugs if b.id == id)
             self.assertEqual(fixed.workaround, f"tools/pdk/{patch}")

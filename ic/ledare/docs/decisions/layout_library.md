@@ -584,55 +584,73 @@ device of the schematic uses; LVS matches it as a pin. *Rejected:*
 leaving the substrate floating; tying it to ground in testbenches (it is a
 node inside the subcircuit).
 
-**A block states where the foundry's fill is kept out, by the resistors,
-capacitors and blocks whose area is fill-sensitive, with why; `finish`
-draws the PDK's fill exclusions over their bounding box as drawn, and
-holds them, with the diffusion fill's over every MIM's bottom plate, to
-those places alone (G16).** `layout.exclude_fill(*members, why=...)`
-names devices of the schematic, each with every device that the same
-`resistors` call or passive row draws, or blocks placed with `instance`;
-the area is the members' bounding box, one a statement, so that members
-near each other, whose exclusions GF180MCU's DE.4 would merge, are stated
-together, as the DAC comparator's arrays are. The descriptor names the
-layers: `fill_exclusion`, NDMY, the dummy COMP's exclusion, and
-`poly_metal_fill_exclusion`, PMNDMY, 152/5, "Dummy Poly & Metal Exclude
-Mark" (06_Drawn_layer10.csv), which drm_13.rst's items c and e use for
-dummy poly2 and dummy metal. A stated area gets both, as section 13's
-tables ask NDMY in "critical High frequency/RF circuit areas" and PMNDMY
-in "critical analog/RF areas", and 7.7's note 2 asks the customer to "mark
+**A block states where the foundry's fill is kept out, by the resistors
+and capacitors whose area is fill-sensitive, with why; `finish` draws
+the PDK's fill exclusions over their bounding box as drawn, and holds
+them, with the diffusion fill's over every MIM's bottom plate, to those
+places alone (G16).** `layout.exclude_fill(*members, why=...)` names
+devices of the schematic, each with every device that the same
+`resistors` call or passive row draws; the area is the members' bounding
+box, one a statement, so that members near each other, whose exclusions
+GF180MCU's DE.4 would merge, are stated together. A block placed with
+`instance` is filled on its own and states its own areas ("A block
+carries its own fill, ..."); a parent names blocks only to merge their
+areas where the PDK asks areas nearer each other than its exclusion's
+space to merge (DE.4's 20 µm), as the DAC comparator's arrays on
+gf180mcuD: the statement draws the bounding box of their areas, over
+the gaps between them and the strips between their areas and their
+edges, no wider than their fill's least ring, where their own fill
+doesn't stand, and nothing where no two are that near; `finish` refuses
+one that reaches further. The descriptor names the layers:
+`fill_exclusion`, NDMY, the dummy COMP's exclusion, and
+`stated_fill_exclusions`, the others that cover the stated areas alone:
+on GF180MCU PMNDMY, 152/5, "Dummy Poly & Metal Exclude Mark"
+(06_Drawn_layer10.csv), which drm_13.rst's items c and e use for dummy
+poly2 and dummy metal; on SKY130 SkyWater's waffle drops of diffusion,
+poly and every metal (cfom 22:24, cp1m 33:24, cmm1 to cmm5's), which
+x.15a's exception allows in the die and its Magic fill style reads as
+obstructions. A stated area gets them all, as section 13's tables ask
+NDMY in "critical High frequency/RF circuit areas" and PMNDMY in
+"critical analog/RF areas", and 7.7's note 2 asks the customer to "mark
 out areas of circuit which are sensitive to parasitic capacitance"; a
 MIM's bottom plate gets NDMY alone, as DM.8 keeps dummy metal 6 µm from
-its FuseTop and DPF.11 dummy poly2 29.7 µm from NDMY. Nothing is stated
-by default, not every matched group's devices: DE.1 asks for the
-exclusions "only if necessary (for example for certain critical RF circuit
-area where RF coupling is critical)", as dummy COMP around devices
-"maintains the better Ioff performance", and 10.8 for "minimal use of NDMY
-layer in active transistor areas"; a statement's reason is that necessity.
+its FuseTop and DPF.11 dummy poly2 29.7 µm from NDMY. No SkyWater rule
+asks for an exclusion, so drawing the waffle drops is Ledare's reading,
+which the descriptor's words name on the sign-off's Spec line
+(`stated_fill_exclusions_reading`). Nothing is stated by default, not
+every matched group's devices: DE.1 asks for the exclusions "only if
+necessary (for example for certain critical RF circuit area where RF
+coupling is critical)", as dummy COMP around devices "maintains the
+better Ioff performance", and 10.8 for "minimal use of NDMY layer in
+active transistor areas"; a statement's reason is that necessity.
 `finish` checks the cell's own shapes, whoever drew them: NDMY covers
-every bottom plate and stated area, PMNDMY every stated area, and neither
-anything else, so that a marker drawn with `add` fails; a placed block was
-checked when it finished. It is Ledare's check, as it reads the statement:
-the DRC package found no rule that asks for NDMY over a MIM (its
-own_rules.md, "MIM fill exclusion reading"). A statement is the layout's,
-as `single_cuts` and `abut` are, not the schematic's: no simulation,
-extraction or LVS reads the markers (Magic reads PMNDMY as a fill block,
-which it extracts nothing from), so it doesn't enter the module's name,
-and a variant's layout states its own. sky130A has no exclusion to draw:
-SkyWater's rules ask for none, its met*.block layers keep circuit metal
-out (metblk.1), and the fill blocks that open_pdks' Magic fill generator
-reads (datatype 98, sky130A.tech) are a tool's convention, not the
-PDK's; a statement draws nothing there. The cost is shapes alone, inside
+every bottom plate and stated area, the others every stated area, and
+none anything else, so that a marker drawn with `add` fails; a placed
+block was checked when it finished. It is Ledare's check, as it reads
+the statement: the DRC package found no rule that asks for NDMY over a
+MIM (its own_rules.md, "MIM fill exclusion reading"). A statement is the
+layout's, as `single_cuts` and `abut` are, not the schematic's: no
+simulation, extraction or LVS reads the markers (Magic reads PMNDMY and,
+with the repository's patch, the waffle drops as fill blocks, which it
+extracts nothing from), so it doesn't enter the module's name, and a
+variant's layout states its own. The block's own fill keeps out of the
+areas, so it meets DCF.11a and DPF.18. The cost is shapes alone, inside
 each cell's box. *Rejected:* a schematic intent (no circuit changes, yet
 every user's module name would; and a large area without diffusion is a
 fact of the layout); rectangles, as `exclude_fill` took before (an area
 that a sweep's sizes move away from its devices, which says nothing of
 what is sensitive); every matched group by default (DE.1 and 10.8);
 transistors by name (10.8; a block that needs it states the block that
-holds them) and nets (a net's metal spans the cell); a member of a drawing
-without the rest (its heads and markers are the drawing's); PMNDMY over a
-MIM (DM.8 and DPF.11 keep that fill off already, and DE.1 asks for none
-not needed); a check action with a sign-off line (the check reads nothing
-but the cell and its statements, and fails as the rows' techniques do).
+holds them) and nets (a net's metal spans the cell); a member of a
+drawing without the rest (its heads and markers are the drawing's);
+PMNDMY over a MIM (DM.8 and DPF.11 keep that fill off already, and DE.1
+asks for none not needed); a parent's exclusion over its blocks' whole
+boxes, as the DAC comparator stated before its blocks carried fill (it
+covers their own fill, against DCF.11a and DPF.18); no exclusion on
+SKY130 (its fill style's own blocks, datatype 98, are a tool's
+convention, which the PDK's KLayout density deck counts as metal); a
+check action with a sign-off line (the check reads nothing but the cell
+and its statements, and fails as the rows' techniques do).
 
 **A diode is drawn as the PDK's own generators draw it, with what each LVS
 takes it by: its diffusion under the class's marker, and a tap of the
@@ -1087,6 +1105,65 @@ by doubling them, and a picture doesn't draw one); straps on `m2` or `m4`
 (`m2` carries the pictures' tracks across every column, and `m4` is the
 parent's).
 
+**A block carries its own fill, its PDK's generator's, and marks over
+its box that keep a parent's fill and a chip's off it; a parent routes
+over a block only on the layers that the block leaves open.** The
+generator that the descriptor names (`Verification.fill`: GF180MCU's
+KLayout scripts, SkyWater's Magic fill style as Ledare runs it) fills
+the block's cell in an action after the layout's
+(ic/ledare/layout/fill.py), so that its extraction, its specs and its
+checks include its fill, which proposals/done/signoff.md had left to the
+chip, and a chip's fill can't come between its wires once delivered.
+While the generator runs, a ring inside the box keeps the block's fill
+as far from whatever stands outside as the generator keeps its fill
+from anything a block draws (`FillLayer.edge_nm`: on GF180MCU 4 µm for
+dummy COMP, DCF.6b; 29.7 µm for dummy poly2, DPF.11; 6 µm for dummy
+metal, DM.8; on SKY130 5 nm, which the style grows by its pass's space),
+so that the block needs nothing of its neighbours. Once filled, the box
+gets the PDK's marks (`Fill.marks`): SkyWater's seven waffle drops,
+which x.15a allows in the die; GF180MCU's `Metal1_BLK` to `MetalT_BLK`
+and `PR_bndry`, its EDA marks, and `COMP_BLK` 22:5 and `Poly2_BLK` 30:5
+for its diffusion and poly fill, which its manual doesn't define and
+which a parent's fill strips from its blocks, and an integrator's from
+the top. A parent fills its blocks first, bottom up, then its own area
+around them. A block leaves a layer open with `Layout.leave_open(...,
+why=...)`, none by default: no squares and no mark there, so that a
+parent may route and fill over it, which the block's results leave out
+and its sign-off says; a layer that a mark keeps with another opens
+both, and a block leaves open only what every block that it places
+leaves open too, so that no fill below hides under a parent's wiring. A
+parent's shape over a block on a layer that it fills, beyond the ring and
+the block's own shapes and pins, and two blocks whose boxes overlap, are
+errors of the parent's `finish` naming both. Where a block declares mirror
+images, its fill is its own image across the axis, and across the middle
+row too where its picture is its own image top to bottom as a whole
+(`Fill.mirrored`, `Cell.top_to_bottom`). The sky130A fill is the style's
+coarser passes, each metal's kept from the metals beside it (`MagicFill`):
+with every pass its squares filled gaps between wires and moved the
+StrongARM's outputs by 28 % and its threshold scan. The PDK's tools are
+patched where they misread the marks (pdks_and_tools.md, "Ledare patches a
+PDK's fill generator and Magic's reading of its marks, ..."). *Rejected*
+(each measured in proposals/done/block_fill.md): leaving the chip's
+generator no room with an exact check and a second pass of Ledare's own
+(off the generator's lattice on GF180MCU, against DCF.1c, DCF.2a, DCF.3,
+DPF.1 and DM.10; room across the edge stayed in 29 of 30 layouts, which a
+block's own fill can't take); squares across the edge accepted (a
+chip's fill in the block, out of its results); pocket marks only where
+a chip square could land (one generator's lattice; they cost 78 % of
+the blocks' own metal and poly fill); SkyWater's `.be` blockages and
+`prBndry` (metblk.1, metblk.2, metblk.6); NDMY and PMNDMY over the
+whole block (DCF.11a, DPF.18, DE.1, DE.3); the marks stripped before
+Ledare's tools, Magic unpatched (an integrator's stock LVS fails);
+rings as wide as the generator's space from metal alone (a neighbour's
+MIM capacitor or stated area beside the edge, against DM.8; the wider
+rings cost the GF blocks 23 % to 38 % of their m3 to m5 fill, a margin
+on the blocks that draw such areas 14.7 µm a side where a resistor's
+RES_MK keeps dummy poly2 19.7 µm off); every block blocked on every
+layer (a parent couldn't route over its blocks); fill mirrored across
+the middle row for every mirrored block (it cost the DAC comparator
+all its own fill on gf180mcuD, and the sky130A blocks 20 % to 100 % of
+their metal fill by layer).
+
 ## GDS and rendering
 
 **Pins are pin-layer rectangles with labels, inside the metal.** Magic only
@@ -1111,8 +1188,10 @@ wire runs, and coding agents can read images but can't run a GUI. The pip
 `klayout` package's `LayoutView` renders without Qt or a display, and the
 PDKs' `.lyp` files give the colours and patterns designers know from
 KLayout. The descriptor's pin layers are shown even where the `.lyp`
-hides them, as GF180MCU's does, so a change of the pins is visible too.
-Every other display property stays as the PDK supplies it. The descriptor
+hides them, as GF180MCU's does, so a change of the pins is visible too,
+and the marks that a block's own fill draws over its whole box
+(`Fill.marks`) are hidden, as they would cover the layout. Every other
+display property stays as the PDK supplies it. The descriptor
 names the file (`klayout_layer_properties`); the
 PDK's KLayout files are otherwise left out of its targets, so of them the
 tool's runfiles get only the `.lyp`. Each block gets a `<block>_<pdk>_render`

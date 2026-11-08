@@ -650,13 +650,14 @@ layout_action_test(
     block = "//ic/ledare/known_failure_test:mismatched",
     environment = {"PATH": "/bin:/usr/bin:/usr/local/bin"},
     executable = "ic/ledare/known_failure_test/mismatched_layout_generator",
+    gds = "ic/ledare/known_failure_test/mismatched_gf180mcuD.gds",
     inputs = {"--parameters-file": "ic/ledare/known_failure_test/mismatched_gf180mcuD_parameters.txtpb"},
     mnemonic = "LedareLayout",
     outputs = {
         "--cells": "ic/ledare/known_failure_test/mismatched_gf180mcuD_cells.binpb",
         "--circuit": "ic/ledare/known_failure_test/mismatched_gf180mcuD_circuit.binpb",
         "--drawing": "ic/ledare/known_failure_test/mismatched_gf180mcuD_drawing.binpb",
-        "--gds": "ic/ledare/known_failure_test/mismatched_gf180mcuD.gds",
+        "--gds": "ic/ledare/known_failure_test/mismatched_gf180mcuD_drawn.gds",
         "--spice": "ic/ledare/known_failure_test/mismatched_gf180mcuD.spice",
     },
     pdk = "gf180mcuD",
@@ -673,17 +674,41 @@ layout_action_test(
     block = "//ic/ledare/known_failure_test:unfinished",
     environment = {"PATH": "/bin:/usr/bin:/usr/local/bin"},
     executable = "ic/ledare/known_failure_test/unfinished_layout_generator",
+    gds = "ic/ledare/known_failure_test/unfinished_gf180mcuD.gds",
     inputs = {"--parameters-file": "ic/ledare/known_failure_test/unfinished_gf180mcuD_parameters.txtpb"},
     mnemonic = "LedareLayout",
     outputs = {
         "--cells": "ic/ledare/known_failure_test/unfinished_gf180mcuD_cells.binpb",
         "--circuit": "ic/ledare/known_failure_test/unfinished_gf180mcuD_circuit.binpb",
         "--drawing": "ic/ledare/known_failure_test/unfinished_gf180mcuD_drawing.binpb",
-        "--gds": "ic/ledare/known_failure_test/unfinished_gf180mcuD.gds",
+        "--gds": "ic/ledare/known_failure_test/unfinished_gf180mcuD_drawn.gds",
         "--spice": "ic/ledare/known_failure_test/unfinished_gf180mcuD.spice",
     },
     pdk = "gf180mcuD",
     target_under_test = ":unfinished_gf180mcuD_layout",
+)
+
+# The same layout's fill: the drawn GDS filled by the PDK's own generator,
+# as the cells and the circuit say.
+layout_action_test(
+    name = "mismatched_fill_test",
+    arguments = ["--pdk=gf180mcuD"],
+    block = "//ic/ledare/known_failure_test:mismatched",
+    environment = {"PATH": "/bin:/usr/bin:/usr/local/bin"},
+    executable = "ic/ledare/layout/fill_layout",
+    inputs = {
+        "--cells": "ic/ledare/known_failure_test/mismatched_gf180mcuD_cells.binpb",
+        "--circuit": "ic/ledare/known_failure_test/mismatched_gf180mcuD_circuit.binpb",
+        "--drawn": "ic/ledare/known_failure_test/mismatched_gf180mcuD_drawn.gds",
+    },
+    mnemonic = "LedareFill",
+    outputs = {"--gds": "ic/ledare/known_failure_test/mismatched_gf180mcuD.gds"},
+    pdk = "gf180mcuD",
+    target_under_test = ":mismatched_gf180mcuD_layout",
+    tools = {
+        "--klayout": "tools/klayout/strmrun",
+        "--magic": "+http_archive+magic/magic",
+    },
 )
 
 layout_action_test(
@@ -2163,7 +2188,7 @@ rendered_table_test(
         "## gf180mcuD rules: 7 OK, 3 Unchecked, 4 Not OK",
         "| DRC: Not OK | Accepts `M1.1` (1 violation): a test of a listed DRC violation: a stub narrower than m1's least. Listing it marks the block unfinished: no other block can use it. Density isn't checked: its rules are a die's, which fill brings up to their coverage; a block alone can't be held to them | KLayout's `gf180mcu.drc` with `variant=D` and `decks=all,-density`; the DRC package's `own.drc` |",
         "| Antenna: Not OK | Accepts `ANT.16_i_ANT.2` (2 violations): a test of a listed antenna: the gate on 300 um of m1. Listing it marks the block unfinished: no other block can use it | KLayout's `gf180mcu.drc`, by the 24 of its rules that report the hazard |",
-        "| Spec: Not OK, before layout, without Ledare's rough estimate of the diffusion's stress; after layout, with Ledare's rough estimate of the diffusion's resistance where a source's or a drain's contacts don't span its width, in its transistor, adding at most 28 mΩ a terminal and with Ledare's rough estimate of the diffusion's stress, from SKY130's coefficients | All 2 expectations met before layout, and after it all but those that it accepts. Accepts `schematic_only: unextracted`: a test of a listed post-layout shortfall, with $ and \\| and ' in its reason. Listing it marks the block unfinished: no other block can use it | Its requirements, before and after layout, at their conditions |",
+        "| Spec: Not OK, before layout, without Ledare's rough estimate of the diffusion's stress; after layout, with Ledare's rough estimate of the diffusion's resistance where a source's or a drain's contacts don't span its width, in its transistor, adding at most 28 mΩ a terminal and with its own fill, 1 square of GF180MCU's fill scripts, extracted as floating metal and taken out exactly as the couplings that it adds and with Ledare's rough estimate of the diffusion's stress, from SKY130's coefficients | All 2 expectations met before layout, and after it all but those that it accepts. Accepts `schematic_only: unextracted`: a test of a listed post-layout shortfall, with $ and \\| and ' in its reason. Listing it marks the block unfinished: no other block can use it | Its requirements, before and after layout, at their conditions |",
         "## sky130A rules: 12 OK, 3 Unchecked",
     ],
     parts = [

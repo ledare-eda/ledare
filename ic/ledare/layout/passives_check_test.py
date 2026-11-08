@@ -65,7 +65,8 @@ def rc(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
 @layout(schematic=rc)
 def rc_layout(p: units_pb2.Length, layout: Layout) -> None:
     """The resistor, the columns of a and b, the capacitor and the column of
-    vss, left to right."""
+    vss, left to right, leaving m3 and m4 open to its parent's connect."""
+    layout.leave_open("m3", "m4", why="its parent joins its pins from m4, over it")
     r = layout.resistors("R")
     pitch = layout.column_pitch()
     x_a = layout.tech.snap_up(r.bbox.x1 + r.clearance + pitch // 2)
@@ -176,7 +177,9 @@ def diode(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
 
 @layout(schematic=diode)
 def diode_layout(p: units_pb2.Length, layout: Layout) -> None:
-    """The diode, its terminals' columns to its right."""
+    """The diode, its terminals' columns to its right, leaving m3 and m4
+    open to its parent's connect."""
+    layout.leave_open("m3", "m4", why="its parent joins its pins from m4, over it")
     d = layout.diode("D")
     pitch = layout.column_pitch()
     x = layout.tech.snap_up(d.bbox.x1 + d.clearance + pitch // 2)

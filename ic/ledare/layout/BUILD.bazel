@@ -499,12 +499,130 @@ py_library(
     ],
 )
 
+# Each block's own fill, from its PDK's generator, and the marks that keep a
+# chip's fill off it (fill.py); `:fill_layout` runs it as the layout's
+# fill action.
+py_library(
+    name = "fill",
+    srcs = ["fill.py"],
+    deps = [
+        ":cell_py_pb2",
+        ":eda",
+        ":fill_cells",
+        ":gds",
+        "//ic/ledare/circuit",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:pdk_py_pb2",
+        "@pypi//gdstk",
+    ],
+)
+
+# What a block's own fill is called in its GDS, which extraction reads
+# without fill.py's tools.
+py_library(
+    name = "fill_cells",
+    srcs = ["fill_cells.py"],
+)
+
+# The layout's fill action (ic/ledare/layout/layout.bzl): the PDK's fill of
+# a drawn layout. It carries every PDK's fill generator, as LVS's program
+# carries every PDK's Magic files.
+py_binary(
+    name = "fill_layout",
+    srcs = ["fill_layout.py"],
+    deps = [
+        ":cell_py_pb2",
+        ":fill",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_fill",
+        "//ic/ledare/pdk:sky130A_fill",
+    ],
+)
+
+# A block's fill by each PDK's own generator, on small fixtures: its ring,
+# marks, open layers, mirrored fill and a parent's.
+[
+    py_test(
+        name = "fill_test_" + pdk,
+        size = "small",
+        srcs = ["fill_test.py"],
+        args = [
+            pdk,
+            "$(rlocationpath //tools/klayout:strmrun)",
+            "$(rlocationpath //tools/magic)",
+        ],
+        data = [
+            "//tools/klayout:strmrun",
+            "//tools/magic",
+        ],
+        main = "fill_test.py",
+        deps = [
+            ":fill",
+            ":gds",
+            "//ic/ledare/pdk",
+            "//ic/ledare/pdk:" + pdk + "_fill",
+            "@pypi//gdstk",
+            "@rules_python//python/runfiles",
+        ],
+    )
+    for pdk in ("gf180mcuD", "sky130A")
+]
+
+# Floating conductors taken out of an extracted netlist exactly
+# (floating.py).
+py_library(
+    name = "floating",
+    srcs = ["floating.py"],
+)
+
+# Two wires with the PDK's fill squares between them, extracted as blocks
+# are, the fill floating, grounded and absent: three of Magic's
+# extractions, small.
+[
+    py_test(
+        name = "fill_extraction_test_" + pdk,
+        size = "small",
+        srcs = ["fill_extraction_test.py"],
+        args = [
+            pdk,
+            "$(rlocationpath //tools/magic)",
+        ],
+        data = ["//tools/magic"],
+        main = "fill_extraction_test.py",
+        deps = [
+            ":extracted_marks",
+            ":extraction",
+            ":gds",
+            "//ic/ledare/pdk",
+            "//ic/ledare/pdk:" + pdk + "_verification",
+            "@pypi//gdstk",
+            "@rules_python//python/runfiles",
+        ],
+    )
+    for pdk in ("gf180mcuD", "sky130A")
+]
+
+# Small: 20 random networks of up to 36 nodes.
+py_test(
+    name = "floating_test",
+    size = "small",
+    srcs = ["floating_test.py"],
+    deps = [
+        ":floating",
+        "@pypi//numpy",
+    ],
+)
+
 py_library(
     name = "extraction",
     srcs = ["extraction.py"],
     deps = [
         ":eda",
         ":extracted_marks",
+        ":fill_cells",
+        ":floating",
         ":names",
         "//ic/ledare/circuit",
         "//ic/ledare/circuit:circuit_py_pb2",
@@ -1484,6 +1602,7 @@ py_test(
         "//ic/ledare/layout/routing/pictures:capacitor_cases",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:pdk_py_pb2",
         "//ic/ledare/pdk:sky130A_descriptor",
         "//ic/ledare/schematic",
     ],

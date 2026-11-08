@@ -286,6 +286,39 @@ class RestingTest(unittest.TestCase):
             recorded(schematic, extracted=False, declined=frozenset({name})), []
         )
 
+    def test_an_extraction_rests_on_the_blocks_own_fill(self) -> None:
+        """An extracted netlist with fill rests on it, the PDK's generator's
+        squares extracted floating; on the layers that the block leaves
+        open; and where the PDK asks for no exclusion, on Ledare's reading
+        of the areas that the block states. Without squares, open layers or
+        stated areas, it rests on none of them, as before fill."""
+        for name in ("gf180mcuD", "sky130A"):
+            pdk = pdk_lib.load(name)
+            fill = pdk.descriptor.verification.fill.reading
+            reading = pdk.descriptor.layout.stated_fill_exclusions_reading
+            schematic = _schematic(pdk, False)
+            with self.subTest(pdk=name):
+                filled = _extracted(
+                    schematic, marks.own_fill_line(120, 2, ("m3", "m4"))
+                )
+                expected = [
+                    f"with its own fill, 120 squares of {fill}, extracted as floating "
+                    "metal and taken out exactly as the couplings that they add",
+                    "without the fill or wiring over it on m3 and m4, which it "
+                    "leaves open to what places it",
+                ]
+                if reading:
+                    expected.append(f"its fill kept out of 2 stated areas by {reading}")
+                self.assertEqual(_recorded(pdk, filled, True), expected)
+                empty = _extracted(schematic, marks.own_fill_line(0, 0))
+                self.assertEqual(_recorded(pdk, empty, True), [])
+        self.assertTrue(
+            pdk_lib.load("sky130A").descriptor.layout.stated_fill_exclusions_reading
+        )
+        self.assertFalse(
+            pdk_lib.load("gf180mcuD").descriptor.layout.stated_fill_exclusions_reading
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

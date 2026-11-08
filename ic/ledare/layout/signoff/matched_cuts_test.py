@@ -209,7 +209,11 @@ def declined_pair_layout(p: units_pb2.Length, layout: Layout) -> None:
 
 
 def _draw_pair(layout: Layout) -> None:
-    """`pair_block_layout`'s drawing."""
+    """`pair_block_layout`'s drawing, leaving m1 and m2 open, where its
+    parents join its rails on m1 and land vias on its pins."""
+    layout.leave_open(
+        "m1", "m2", why="its parents join its rails and land vias on its pins"
+    )
     native = layout.place_rows(
         row("M1 M2", name="nmos", sd="down"), tap("b", name="ground")
     )

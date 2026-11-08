@@ -73,6 +73,13 @@ The repository's patches remain part of those pins:
   exactly DE.3's 15000 um2 maximum pass (`gf180-de3-equality`).
 - `tools/magic/mask_hints_of_the_top_cell.patch` preserves a top
   cell's mask hints when copying its paint for hierarchical checks.
+- `tools/pdk/gf180mcu_magic_blockage_import.patch` and
+  `tools/pdk/sky130_magic_waffle_drop_import.patch` make the Magic tech
+  files read GF180MCU's `Metal1_BLK` to `Metal5_BLK` and SkyWater's
+  waffle drops onto the fill-block plane rather than as obstructions of
+  the planes that devices and wires are on
+  (`gf180-magic-blockage-import`, `sky130-magic-waffle-drop-import`);
+  they change no rule's check.
 
 Calling these inputs unpatched would hide behavior needed to reproduce
 a check. A deck file's recorded hash is of the file as pinned, with

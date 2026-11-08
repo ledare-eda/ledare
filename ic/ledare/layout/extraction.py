@@ -18,7 +18,7 @@ import gdstk
 
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.circuit import devices as circuit_devices
-from ic.ledare.layout import eda, extracted_marks, names
+from ic.ledare.layout import eda, extracted_marks, fill_cells, floating, names
 from ic.ledare.pdk.pdk import Pdk
 
 # The time written into the GDS files made here, rather than the time they
@@ -151,14 +151,100 @@ def _labels_inside(cell: gdstk.Cell) -> list[gdstk.Label]:
     return found
 
 
+def _fill_layers(
+    pdk: Pdk,
+) -> tuple[dict[tuple[int, int], tuple[int, int]], set[tuple[int, int]]]:
+    """Of the PDK's fill (`Verification.fill`): each fill layer that
+    extraction reads as a conductor, with that conductor's drawing layer;
+    and the marks, which it leaves out."""
+    fill = pdk.descriptor.verification.fill
+    drawn = {layer.name: layer.gds for layer in pdk.descriptor.layout.layers}
+    conductors = {
+        (f.gds.layer, f.gds.datatype): (
+            drawn[f.extracted_as].layer,
+            drawn[f.extracted_as].datatype,
+        )
+        for f in fill.layers
+        if f.extracted_as
+    }
+    marks = {(m.gds.layer, m.gds.datatype) for m in fill.marks}
+    return conductors, marks
+
+
+def _stated_exclusions(gds: Path, pdk: Pdk) -> tuple[int, list[str]]:
+    """How many areas the cells of `gds`, the block's own and its blocks',
+    state fill-sensitive, each where it lands: the shapes of the first of
+    the PDK's exclusions that cover only those
+    (`LayoutRules.stated_fill_exclusions`), beside what the fill adds
+    (fill.py's cells, which carry its marks); and the fill layers that the
+    block leaves open: those of which a mark keeps the fill, and none of
+    those marks is over the top cell (`Layout.leave_open`), none where
+    the layout isn't filled."""
+    rules = pdk.descriptor.layout
+    names = set(rules.stated_fill_exclusions[:1])
+    layers = {
+        (layer.gds.layer, layer.gds.datatype)
+        for layer in rules.layers
+        if layer.name in names
+    }
+    library = gdstk.read_gds(str(gds))
+    (top,) = library.top_level()
+    if not isinstance(top, gdstk.Cell):
+        raise eda.ToolError(f"{gds}: the top cell is not a cell")
+    count = 0
+    marked: set[tuple[int, int]] | None = None
+    for cell in [top, *top.dependencies(True)]:
+        if not isinstance(cell, gdstk.Cell):
+            continue
+        if cell.name.endswith(fill_cells.SUFFIX):
+            if cell.name == top.name + fill_cells.SUFFIX:
+                marked = {(p.layer, p.datatype) for p in cell.polygons}
+            continue
+        own = sum(1 for p in cell.polygons if (p.layer, p.datatype) in layers)
+        count += own * _placements(top, cell.name)
+    if marked is None:
+        # Not filled: a layout as drawn, as Ledare's own tests extract.
+        return count, []
+    fill = pdk.descriptor.verification.fill
+    opened = sorted(
+        f.layer
+        for f in fill.layers
+        if (keeping := [m for m in fill.marks if f.layer in m.keeps])
+        and not any((m.gds.layer, m.gds.datatype) in marked for m in keeping)
+    )
+    return count, opened
+
+
+def _placements(top: gdstk.Cell, name: str) -> int:
+    """How many times the cell `name` lands in `top`, `top` itself once."""
+    if top.name == name:
+        return 1
+    return sum(
+        _placements(r.cell, name)
+        for r in top.references
+        if isinstance(r.cell, gdstk.Cell)
+    )
+
+
 def _flat(
     gds: Path,
     workdir: Path,
     nets: bool,
     pin_layers: Collection[tuple[int, int]] = (),
+    fill: tuple[dict[tuple[int, int], tuple[int, int]], set[tuple[int, int]]] = (
+        {},
+        set(),
+    ),
 ) -> Path:
     """A copy of `gds` in `workdir`, flattened into its top cell, with the
     top cell's pins and, if `nets`, the labels of all nets.
+
+    Of the PDK's fill (`fill`, as `_fill_layers` gives it), each square that
+    extraction reads as a conductor is on that conductor's drawing layer, a
+    net of its own that joins nothing, which Magic extracts with its
+    capacitances as the conductor's; and the marks, which are no
+    conductors, are left out, as some of the PDKs' tech files read them as
+    material between wires (proposals/done/block_fill.md).
 
     The labels of nets inside blocks are named with the path of their
     instances (`_labels_inside`), and the shapes of the blocks' pins (on
@@ -185,6 +271,12 @@ def _flat(
         labels = [label.copy() for label in _pins(top)]
     flat = top.copy(top.name).flatten()
     flat.remove(*flat.labels)
+    conductors, marks = fill
+    flat.remove(*(p for p in flat.polygons if (p.layer, p.datatype) in marks))
+    for polygon in flat.polygons:
+        moved = conductors.get((polygon.layer, polygon.datatype))
+        if moved is not None:
+            polygon.layer, polygon.datatype = moved
     flat.add(*labels)
     result = gdstk.Library(library.name, library.unit, library.precision)
     result.add(flat)
@@ -192,6 +284,18 @@ def _flat(
     path = workdir / "flat.gds"
     result.write_gds(str(path), timestamp=_GDS_TIMESTAMP)
     return path
+
+
+def _substrates(ext: str) -> set[str]:
+    """The names of the substrate nodes of a .ext file, with and without
+    the `#` of generated names, as ext2spice may write either."""
+    found: set[str] = set()
+    for line in ext.splitlines():
+        words = line.split()
+        if len(words) > 1 and words[0] == "substrate":
+            name = words[1].strip('"')
+            found |= {name, name.rstrip("#")}
+    return found
 
 
 def _nodes(ext: str) -> list[tuple[str, tuple[str, str, str]]]:
@@ -714,7 +818,7 @@ def extract_parasitics(
         if c.heads_in_model
     )
     script = (
-        eda.load_top_cell(_flat(gds, workdir, nets=False))
+        eda.load_top_cell(_flat(gds, workdir, nets=False, fill=_fill_layers(pdk)))
         + f"""
 extract do capacitance
 extract do coupling
@@ -762,7 +866,15 @@ puts "{eda.MARK} SCALE [cif scale out]"
         eda.run_magic(
             magic,
             pdk,
-            eda.load_top_cell(_flat(gds, named, nets=True, pin_layers=_pin_layers(pdk)))
+            eda.load_top_cell(
+                _flat(
+                    gds,
+                    named,
+                    nets=True,
+                    pin_layers=_pin_layers(pdk),
+                    fill=_fill_layers(pdk),
+                )
+            )
             + "extract all\n",
             named,
             parasitics=True,
@@ -773,6 +885,11 @@ puts "{eda.MARK} SCALE [cif scale out]"
     if not named_ext.exists():
         raise eda.ToolError(f"magic did not extract {gds}; see {named / 'magic.log'}")
     spice = eda.in_netlist_units(netlist.read_text(), pdk)
+    # The squares of the block's own fill, each a conductor that joins no
+    # net, taken out exactly as the couplings that they add (floating.py);
+    # but the substrate, which only capacitors touch where no pin is on it.
+    ext = (workdir / f"{cell}.ext").read_text()
+    spice, taken = floating.eliminate(spice, kept=_substrates(ext))
     problem = ""
     try:
         spice = _named_nets(
@@ -799,8 +916,10 @@ puts "{eda.MARK} SCALE [cif scale out]"
         if diffusions
         else ""
     )
+    own = extracted_marks.own_fill_line(taken.nodes, *_stated_exclusions(gds, pdk))
     netlist.write_text(
         f"{extracted_marks.EXTRACTED_FROM}{gds_hash}\n{problem}{points}{estimated}"
+        + own
         + spice
     )
     unconnected = _unconnected_pins(netlist.read_text())

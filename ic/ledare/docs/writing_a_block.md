@@ -2218,7 +2218,17 @@ transistors' nrs and nrd, where it gives other squares than the
 wide-contact reading alone, with how many and the most that it adds to a
 terminal, "after layout, with Ledare's rough estimate of the diffusion's
 resistance where a source's or a drain's contacts don't span its width, in
-6 of its 6 transistors, adding at most 4.0 mΩ a terminal", and before
+6 of its 6 transistors, adding at most 4.0 mΩ a terminal", and the
+block's own fill, the PDK's generator's, as the descriptor names it,
+"and with its own fill, 196 squares of SkyWater's Magic fill style, its
+coarser passes kept from the metals beside, Ledare's choice, extracted
+as floating metal and taken out exactly as the couplings that they
+add", the layers that the block leaves open, "and without the fill or
+wiring over it on m3 and m4, which it leaves open to what places it",
+and where the PDK asks for no exclusion, Ledare's reading of the areas
+that the block states, "and its fill kept out of 1 stated area by
+SkyWater's waffle drops, Ledare's reading, as no rule of SkyWater's asks
+for them" ([layout.md](layout.md#fill)); and before
 layout, on a PDK whose models have the stress of the diffusion's length,
 as sky130A's do, which a schematic's transistors lack, "before layout,
 without the PDK's stress from the diffusion's length"; on gf180mcuD, where

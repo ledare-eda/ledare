@@ -299,6 +299,7 @@ py_test(
     data = [
         "upstream_bugs.txtpb",
         "@gf180mcu//:gf180mcuD_klayout_diode_pcells",
+        "@gf180mcu//:gf180mcuD_klayout_fill",
         "@gf180mcu//:gf180mcuD_klayout_lvs",
         "@gf180mcu//:gf180mcuD_klayout_lvs_derivations",
         "@gf180mcu//:gf180mcuD_magic",

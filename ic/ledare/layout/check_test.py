@@ -294,7 +294,9 @@ def transistor(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
 
 @layout(schematic=transistor)
 def transistor_layout(p: units_pb2.Length, layout: Layout) -> None:
+    """The transistor, leaving m3 and m4 open to its parent's connect."""
     _one(layout)
+    layout.leave_open("m3", "m4", why="its parent joins its pins from m4, over it")
 
 
 _CHAIN_PORTS = [inp("g"), out("y"), ground("s")]
@@ -339,7 +341,9 @@ def stage(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
 
 @layout(schematic=stage)
 def stage_layout(p: NoParameters, layout: Layout) -> None:
+    """The stage, leaving m3 and m4 open to its parent's connect."""
     _stage(layout)
+    layout.leave_open("m3", "m4", why="its parent joins its pins from m4, over it")
 
 
 @generator(parameters=NoParameters, ports=_CHAIN_PORTS)

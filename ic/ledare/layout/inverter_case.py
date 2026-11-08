@@ -7,7 +7,8 @@ ports a, y, vdd and vss declare no edge.
 bulk, and routes them from `ROUTING`: a's and y's pins from the gates and
 the drains up to the top edge, and vdd's and vss's straps from the bottom
 edge to the top, landed on their rails, so that a parent's
-`Layout.connect` joins any of them. `draw_stage` routes them from
+`Layout.connect` joins any of them, over m3 and m4, which both leave open
+(`Layout.leave_open`). `draw_stage` routes them from
 `STAGE`, a's pin down to the bottom edge instead, and y's the whole of its
 column, from the NMOS's drain, below the gates, up to the top edge, for a
 schematic that says that a parent joins a at the bottom edge and y at the
@@ -93,10 +94,21 @@ def place_inverter(layout: Layout) -> NativeRows:
 
 
 def draw_inverter(layout: Layout) -> NativeRows:
-    """The inverter's rows, routed from `ROUTING`."""
+    """The inverter's rows, routed from `ROUTING`, leaving m3 and m4 open
+    (`_open`)."""
     native = place_inverter(layout)
+    _open(layout)
     draw(layout, expand(parse(ROUTING), native, name="inverter"), native)
     return native
+
+
+def _open(layout: Layout) -> None:
+    """Leaves m3 and m4 open, where a parent's `Layout.connect` runs its
+    wires over the cell and lands its vias on the pins
+    (`Layout.leave_open`)."""
+    layout.leave_open(
+        "m3", "m4", why="a parent's connect joins its pins from m4, over it"
+    )
 
 
 def draw_stage(layout: Layout) -> NativeRows:
@@ -104,7 +116,8 @@ def draw_stage(layout: Layout) -> NativeRows:
     the bottom edge, and y's the whole of its column, from the NMOS's drain,
     below the gates, to the top edge, so that a stage's output and another
     stage's input, side by side, overlap between the first's NMOS drain
-    and the second's gates."""
+    and the second's gates; leaving m3 and m4 open (`_open`)."""
     native = place_inverter(layout)
+    _open(layout)
     draw(layout, expand(parse(STAGE), native, name="stage"), native)
     return native

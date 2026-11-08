@@ -148,12 +148,16 @@ def _second_gate(pdk: Pdk) -> tuple[Block, Cell, tuple[int, int], Rect]:
     layout: an NMOS SECOND_GATE_WIDTHS times the least's width, drawn as
     the first is (`_gate_strap`), its strap's wire ending in a stack of vias
     up to its gate's pin, `g`, on m3, and its tap's rail the pin of its
-    source, drain and body, `b`. With where the stack and the rail are."""
+    source, drain and body, `b`, leaving m1 and m3 open to the wires over
+    it. With where the stack and the rail are."""
     netlist = Netlist()
     nmos = _least(pdk, widths=SECOND_GATE_WIDTHS)
     netlist.add("M1", nmos, d="b", g="g", s="b", b="b")
     block = netlist.build("antenna_gate", [inp("g"), ground("b")])
     layout = Layout(block, pdk)
+    layout.leave_open(
+        "m1", "m3", why="the fixture's long wire and its join run over it"
+    )
     (x, y), rail = _gate_strap(layout)
     layout.via("g", x, y, "m1", "m3", landed=("m1",))
     half = layout.tech.snap_up(layout.tech.width("m3") // 2)
@@ -212,6 +216,14 @@ def repair_diode(p: units_pb2.Length, pdk: Pdk, netlist: Netlist) -> None:
 
 @layout(schematic=repair_diode)
 def repair_diode_layout(p: units_pb2.Length, layout: Layout) -> None:
+    """The diode, its terminals its pins, leaving m1 to m3 open to the
+    fixture's wires and vias over it."""
+    layout.leave_open(
+        "m1",
+        "m2",
+        "m3",
+        why="the fixture's long wire, its join and its vias run over it",
+    )
     d = layout.diode("D1")
     for terminal, net in (("a", "b"), ("c", "g")):
         shape = d.terminal("D1", terminal)

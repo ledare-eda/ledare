@@ -2,7 +2,8 @@
 the sizes that its targets declare: the parameter files' chain of three
 units (UNITS2_1_*), and `voltage_divider_units2_2`'s even chain
 (UNITS2_2_*), which turns the first unit over: its m3 pins, which a
-parent's connect joins; and the chains that it refuses. The tests of
+parent's connect joins from m4 where the block leaves m3 and m4 open to
+it; and the chains that it refuses. The tests of
 Ledare on the pictures are
 //ic/framework_tests:voltage_divider_picture_test."""
 
@@ -22,7 +23,7 @@ from ic.blocks.voltage_divider.voltage_divider_layout import (
 )
 from ic.blocks.voltage_divider.voltage_divider_pb2 import VoltageDividerParameters
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.layout import Layout, LayoutError, NativeRow
+from ic.ledare.layout.layout import Layout, LayoutError, NativeRow, layout
 from ic.ledare.layout.routing.pictures import width
 from ic.ledare.pdk import pdk as pdks
 from ic.ledare.schematic.schematic import Netlist, generator, ground, inp, out
@@ -49,6 +50,15 @@ def parent(p: VoltageDividerParameters, pdk: pdks.Pdk, netlist: Netlist) -> None
     """A block that places one divider, its ports the divider's."""
     child = voltage_divider(p, pdk)
     netlist.add("X", child, **{port: port for port in child.pins})
+
+
+@layout(schematic=voltage_divider)
+def under_parent(p: VoltageDividerParameters, layout: Layout) -> None:
+    """The divider's pictures, leaving m3 and m4 open, as a block that a
+    parent's connect routes over does: its wires on m4, their vias' pads
+    on m3 (Layout.leave_open)."""
+    draw_divider(p, layout)
+    layout.leave_open("m3", "m4", why="the test's parent joins its pins from m4")
 
 
 def at(row: NativeRow, unit: str, end: str) -> Rect:
@@ -132,7 +142,7 @@ class DividerLayoutTest(unittest.TestCase):
                     with self.subTest(pdk=pdk_name, target=target, order=order):
                         p = params(target, pdk_name)
                         enclosing = Layout(parent(p, pdk), pdk)
-                        enclosing.instance("X", voltage_divider_layout)
+                        enclosing.instance("X", under_parent)
                         for net in order:
                             enclosing.connect(net)
                         enclosing.finish()

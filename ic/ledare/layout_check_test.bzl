@@ -73,7 +73,10 @@ def _layout_action_test_impl(ctx):
         asserts.equals(env, ctx.attr.block, info.block)
         asserts.equals(env, ctx.attr.pdk, info.pdk)
         for field, flag in (("gds", "--gds"), ("cells", "--cells"), ("drawing", "--drawing"), ("spice", "--spice"), ("circuit", "--circuit")):
-            asserts.equals(env, ctx.attr.outputs[flag], getattr(info, field).short_path)
+            # The layout's GDS is the fill action's, where `gds` names it.
+            expected = ctx.attr.gds if field == "gds" and ctx.attr.gds else ctx.attr.outputs.get(flag)
+            if expected:
+                asserts.equals(env, expected, getattr(info, field).short_path)
 
     # And of an extraction: its netlist, and the layout that it is of.
     if LedareExtractionInfo in target:
@@ -91,7 +94,8 @@ def _layout_action_test_impl(ctx):
 # "<flag>=<short path>" or "<flag>=<prefix>|<short path>", for a flag that
 # passes several or one with a prefix, passing `tools`, a dict from the flag
 # to the end of the tool's path, in `environment`. Of a layout, it also tests its LedareLayoutInfo:
-# `block`, `pdk` and the files, as `outputs` names them; of an extraction,
+# `block`, `pdk` and the files that `outputs` names, the GDS as `gds` names
+# it where the fill action writes it; of an extraction,
 # its LedareExtractionInfo: the netlist and the layout's GDS, as `outputs`
 # and `inputs` name them.
 layout_action_test = analysistest.make(
@@ -106,6 +110,9 @@ layout_action_test = analysistest.make(
         "environment": attr.string_dict(mandatory = True),
         "executable": attr.string(mandatory = True),
         "files": attr.string_list(),
+        # The layout's GDS, as LedareLayoutInfo has it, where another action
+        # than this one writes it: the fill's, after the layout's.
+        "gds": attr.string(),
         "inputs": attr.string_dict(mandatory = True),
         "mnemonic": attr.string(mandatory = True),
         "outputs": attr.string_dict(mandatory = True),

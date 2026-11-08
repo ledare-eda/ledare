@@ -19,8 +19,10 @@ pins fixed by its own layout before this one places it:
   edges, rise to the ground rail.
 
 GF180MCU's arrays keep the foundry's fill out with NDMY, whose shapes must
-be 20 um apart or merged (DE.4): the arrays' area, stated as one
-(`Layout.exclude_fill`), merges them over the gap between them.
+be 20 um apart or merged (DE.4): there the arrays' areas, stated together
+(`Layout.exclude_fill`), merge over the gap between them and the strips
+between them and the arrays' edges, where the arrays' own fill doesn't
+stand. SKY130's waffle drops ask no space, and stay apart.
 
 There is no spec yet, of what the DAC and the comparator do together
 (BUILD.bazel); the layout is checked with the block's DRC, LVS, symmetry
@@ -78,12 +80,15 @@ def dac_comparator_layout(p: DacComparatorParameters, layout: Layout) -> None:
         )
     arrays = Rect.bounding([left.bbox, right.bbox])
     box = Rect.bounding([arrays, comparator.bbox])
+    # Where the PDK asks the shapes of its diffusion fill's exclusion to
+    # stand further apart than the arrays' areas do, or merge, they merge
+    # over the gap between them.
     layout.exclude_fill(
         "XP",
         "XN",
         why=(
-            "the arrays keep the fill out, and their exclusions, nearer each "
-            "other than the layer's space, merge over the gap between them"
+            "the arrays keep the fill out, and their areas, nearer each other "
+            "than the layer's space, merge over the gap between them"
         ),
     )
 

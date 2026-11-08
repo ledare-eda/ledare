@@ -1,8 +1,10 @@
 """Renders a layout to a PNG image, as KLayout shows it.
 
 Layers have the colours and patterns of the PDK's KLayout layer properties,
-and every level of the hierarchy is drawn. Labels, such as pins' net names,
-are drawn at KLayout's default size, too small to read unless zoomed far in.
+and every level of the hierarchy is drawn, but the marks that a block's
+own fill draws over its whole box (FillMark), which would hide it. Labels,
+such as pins' net names, are drawn at KLayout's default size, too small to
+read unless zoomed far in.
 
 Usage (see ic/ledare/ledare.bzl, and "Looking at a layout" in
 ic/ledare/docs/writing_a_block.md):
@@ -74,6 +76,19 @@ def _show_pin_layers(view: klay.LayoutView, pdk: pdk_lib.Pdk) -> None:
         iterator.next()
 
 
+def _hide_fill_marks(view: klay.LayoutView, pdk: pdk_lib.Pdk) -> None:
+    """Hide the marks that the block's own fill draws over its box."""
+    marks = {
+        (m.gds.layer, m.gds.datatype) for m in pdk.descriptor.verification.fill.marks
+    }
+    iterator = view.begin_layers()
+    while not iterator.at_end():
+        properties = iterator.current()
+        if (properties.source_layer, properties.source_datatype) in marks:
+            properties.visible = False
+        iterator.next()
+
+
 def render(
     gds: Path,
     layer_properties: Path,
@@ -89,7 +104,8 @@ def render(
     The longer side of the image is `size` pixels. `window` is the region to
     show, in micrometers; by default, the whole cell with a small margin.
     With `pdk`, its descriptor's pin layers are visible even if hidden in
-    `layer_properties`; all other layer properties are retained.
+    `layer_properties`, and its fill's marks hidden; all other layer
+    properties are retained.
     """
     view = klay.LayoutView()
     index = view.load_layout(str(gds), True)
@@ -111,6 +127,7 @@ def render(
     view.load_layer_props(str(layer_properties))
     if pdk is not None:
         _show_pin_layers(view, pdk)
+        _hide_fill_marks(view, pdk)
     view.max_hier()
     shown = cellview.cell
     extent = shown.dbbox()
