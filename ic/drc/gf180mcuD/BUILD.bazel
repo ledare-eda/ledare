@@ -124,14 +124,14 @@ py_library(
     deps = ["@pypi//gdstk"],
 )
 
-# Each of its 320 checks runs the three configured decks, the PDK's for
+# Each of its 331 checks runs the three configured decks, the PDK's for
 # 73% of the time; writing the fixtures takes under a second in all.
 # Unsharded, its 56 cases then took 309 s alone on a quiet machine, 383 s
 # alone as the load rose from 10 to 40, of which via2b 35 s and
 # shape_figures 28 s, 506 s at a load near 33, and timed out at 900 s in
 # a `bazel test //...` (2026-11-06). Dealt one by one to eight shards of
-# six of its 48 cases, they took 52 to 103 s, beside the rest of
-# //ic/drc/... at a load near 20 (2026-11-07).
+# six or seven of its 50 cases, they took 42 to 86 s in a `bazel test
+# //...` at a load near 12 (2026-11-08).
 py_test(
     name = "own_test",
     size = "large",
@@ -229,11 +229,11 @@ py_binary(
     ],
 )
 
-# 746 serial deck runs took 222 s; it makes 808. Unsharded, its 151
+# 746 serial deck runs took 222 s; it makes 818. Unsharded, its 151
 # cases then, none over 12 s, took 494 s alone at a load near 25
-# (2026-11-06). Dealt one by one to eight shards of 20 or 21 of its 162
-# cases, they took 69 to 118 s, beside the rest of //ic/drc/... at a load
-# near 20 (2026-11-07).
+# (2026-11-06). Dealt one by one to eight shards of 20 or 21 of its 165
+# cases, they took 73 to 97 s in a `bazel test //...` at a load near 12
+# (2026-11-08).
 py_test(
     name = "deck_test",
     size = "large",

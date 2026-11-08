@@ -1481,9 +1481,12 @@ answered unchecked; D11 follows D3 and D4.
       Via4 and Metal5 short the top plate to Metal4's bottom-plate net.
       The own deck checks physical Via4 and Metal5 nets while excluding
       PDK-reported ratios. MIMTM.10 and MIMTM.4 make ANT.15 unbreakable
-      on a physical variant-D top plate; false positives from the PDK
-      short remain recorded as unchecked cases. The GF part is built in
-      !394. With !394 and !396 merged, D10 has no remaining index row.
+      on a physical variant-D top plate. The GF part is built in !394.
+      The repository's patches of the deck (!454) have since fixed the
+      credit and the plate stages, replacing the own deck's antenna
+      checks and the unchecked cases of the PDK short's false
+      positives. With !394 and !396 merged, D10 has no remaining index
+      row.
 11. **D11, the ledger's data that the index's exceptions rest on** is
     built. At the base, 59 cases and 4 rows of guidance concerned layers
     or devices Ledare cannot draw, while the ledger's needs did not name

@@ -1582,6 +1582,20 @@ rules {
   }
 }
 rules {
+  id: "dnwell.3"
+  source: "p020-dnwell_dotdash.csv:3"
+  ledger_case {
+    key: "p020-dnwell_dotdash.csv:3"
+    name: "unchecked_scope"
+    whole {
+      absent {
+        reason: "The descriptor lacks a prerequisite of this rule."
+        layers { name: "dnwell" gds_layer: 64 gds_datatype: 18 }
+      }
+    }
+  }
+}
+rules {
   id: "dnwell.3a"
   source: "p020-dnwell_dotdash.csv:4"
   ledger_case {

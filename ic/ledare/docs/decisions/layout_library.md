@@ -529,8 +529,8 @@ and `passives.capacitor_unit` a unit's (G16), so that the capacitor's
 surroundings are the same wherever it is placed, and `finish` checks that
 it does (see "A block states where the foundry's fill is kept out, ...").
 NDMY shapes must be 20 µm apart or merged (DE.4), the layer's space, which
-`side_by_side` keeps between blocks; a shape must be under 15000 µm² (DE.3),
-about 120 × 120 µm, which DRC reports for a larger capacitor.
+`side_by_side` keeps between blocks; a shape must be at most 15000 µm²
+(DE.3), about 120 × 120 µm, which DRC reports for a larger capacitor.
 *Rejected:* leaving out the deck's dummy rules, as the density rules are (a
 chip's fill would then put dummy diffusion under capacitors, depending on
 what is around them); NDMY only over capacitors large enough to fail alone

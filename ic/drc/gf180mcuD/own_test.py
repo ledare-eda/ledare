@@ -102,6 +102,49 @@ class OwnTest(unittest.TestCase):
         for level in (1, 5):
             self.check(f.wide_metal_via(level, 30.005, jog=True), f"MSLOT{level}.1")
 
+    def test_gf180_mslot_via_width_contours(self) -> None:
+        """Via rows hide an L's and a U's 30.005 um arms from the PDK.
+
+        Where the rows leave no 30 um square in any arm, the own deck
+        reports the shape (gf180-mslot-via-width). Where the L's bottom
+        arm has no rows, the PDK reports it, marking that arm alone, and
+        the own deck reports nothing more: the shape fails either way.
+        """
+        for level in (1, 5):
+            for shape in ("l", "u"):
+                with self.subTest(level=level, shape=shape):
+                    self.check(
+                        f.wide_metal_via_rows(level, 30.005, shape), f"MSLOT{level}.1"
+                    )
+                    self.check(f.wide_metal_via_rows(level, 30.000, shape))
+            with self.subTest(level=level, shape="l", clear=True):
+                report = self.check(
+                    f.wide_metal_via_rows(level, 30.005, "l", clear=True),
+                    expected_pdk=(f"MSLOT{level}.1",),
+                )
+                pdk = next(
+                    d for d in report.decks if d.configuration.id == "klayout_drc"
+                )
+                marker = next(r for r in pdk.rules if r.name == f"MSLOT{level}.1")
+                places = [
+                    p
+                    for v in marker.violations
+                    for p in v.places
+                    if p.HasField("bounds_nm")
+                ]
+                self.assertTrue(places)
+                # The bottom arm beyond the corner's last row, below 30.005 um.
+                self.assertGreaterEqual(min(p.bounds_nm.x0 for p in places), 29_000)
+                self.assertLessEqual(max(p.bounds_nm.y1 for p in places), 30_005)
+
+    def test_mslot1_diagonal_line(self) -> None:
+        """No deck reports a 45 degree line 35 um wide, which MSLOT.1 forbids.
+
+        The PDK's opening by a 30 um square is axis-aligned, and the own
+        check reports only the shapes in which it fits.
+        """
+        self.check(f.diagonal_wide_metal(2))
+
     def test_mslot_exemptions(self) -> None:
         """All four PDK exemption classes remove only the covered metal."""
         for kind in (

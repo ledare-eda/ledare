@@ -89,7 +89,7 @@ class UpstreamBugsTest(unittest.TestCase):
         self.assertEqual(workaround.workaround, "tools/pdk/gf180mcu_klayout_drc.patch")
         logger = next(b for b in bugs.bugs if b.id == "gf180-lvs-host-pmap")
         self.assertEqual(logger.workaround, "tools/pdk/gf180mcu_klayout_lvs.patch")
-        # The LVS comparison bugs and the antenna deck's bugs that the
+        # The LVS comparison bugs and the DRC decks' bugs that the
         # repository's patches fix.
         for id, patch in {
             "gf180-lvs-resistor-m": "gf180mcu_klayout_lvs_resistor_m.patch",
@@ -100,6 +100,7 @@ class UpstreamBugsTest(unittest.TestCase):
             "gf180-antenna-mimb-plate-short": (
                 "gf180mcu_klayout_antenna_mimb_plate_short.patch"
             ),
+            "gf180-de3-equality": "gf180mcu_klayout_de3_equality.patch",
         }.items():
             fixed = next(b for b in bugs.bugs if b.id == id)
             self.assertEqual(fixed.workaround, f"tools/pdk/{patch}")

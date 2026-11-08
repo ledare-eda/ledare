@@ -84,6 +84,8 @@ including these patches:
   `gf180mcu_klayout_antenna_mimb_plate_short.patch` splits Via4 by
   FuseTop on five metals, as the LVS deck does, so that the MIM's
   plates are separate nodes (`gf180-antenna-mimb-plate-short`).
+- `tools/pdk/gf180mcu_klayout_de3_equality.patch` lets an NDMY of
+  exactly DE.3's 15000 um2 maximum pass (`gf180-de3-equality`).
 - `tools/magic/mask_hints_of_the_top_cell.patch` preserves the top
   cell's mask hints when its paint is copied for hierarchical checks.
 

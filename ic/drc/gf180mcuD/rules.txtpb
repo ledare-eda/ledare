@@ -69,7 +69,7 @@ decks {
   }
   files {
     path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dummy_exclude.rb"
-    sha256: "5d28ca707b6f6a652632b4fd3a097d1b2c2eb95c423c2836d21a3fa7f7720d8e"
+    sha256: "3cc2cbbc5a0d935b82aa5b3da6a9f478499eab2918992e518577f91e9ae7c4e3"
   }
   files {
     path: "gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/dummy_metal.rb"
@@ -7027,7 +7027,7 @@ rules {
   cases {
     name: "special_device_sab_ends"
     reason: not_coded
-    words: "special-device SAB end and width-side cases still need dedicated fixtures for O.SB.9, LRES.6, PRES.6 and HRES.9."
+    words: "special-device SAB end and width-side cases still need dedicated fixtures for O.SB.9, LRES.6, PRES.6 and HRES.9, but for a SAB flush with a Pplus or high resistor\'s long edge, which PRES.6 and HRES.9 report."
   }
   needs {
     layers { name: "Poly2" layer: 30 datatype: 0 }
@@ -7049,9 +7049,10 @@ rules {
       line: 30
       end_line: 31
     }
-    missing: "special-device SAB end and width-side cases still need dedicated fixtures for O.SB.9, LRES.6, PRES.6 and HRES.9."
+    missing: "special-device SAB end and width-side cases still need dedicated fixtures for O.SB.9, LRES.6, PRES.6 and HRES.9, but for a SAB flush with a Pplus or high resistor\'s long edge, which PRES.6 and HRES.9 report."
   }
   fixtures: "gf180mcuD/deck_test.py::test_sb9_coded_overlap"
+  fixtures: "gf180mcuD/deck_test.py::test_gf180_zero_distance"
   decks { deck: "guidelines" coverage: none }
   interpretation: "The own check covers ordinary unsalicided Poly2 width-side underhang. OTP_MK and precision/high-resistance resistors have dedicated salicide rules, including O.SB.9, LRES.6, PRES.6 and HRES.9; their end cases remain open pending fixtures."
   fixtures: "gf180mcuD/own_test.py::test_sb9"
@@ -9475,6 +9476,7 @@ rules {
     missing: "Branched resistor bodies remain outside the straight-strip width selector."
   }
   fixtures: "gf180mcuD/deck_test.py::test_pres6_coded_width"
+  fixtures: "gf180mcuD/deck_test.py::test_gf180_zero_distance"
   decks { deck: "guidelines" coverage: none }
   interpretation: "The PDK checks short positive SAB overlap. The own deck catches a negative width-side underhang on axis-aligned and slanted straight strips by projecting their short edges. The manual gives no single width axis for branched devices."
   fixtures: "gf180mcuD/own_test.py::test_precision_resistor_gaps"
@@ -10463,6 +10465,7 @@ rules {
     missing: "Branched bodies have no single width direction in the manual; straight rectangular strips are fixture-tested, while slanted boundaries remain untested."
   }
   fixtures: "gf180mcuD/deck_test.py::test_hres9_coded_width"
+  fixtures: "gf180mcuD/deck_test.py::test_gf180_zero_distance"
   decks { deck: "guidelines" coverage: none }
 }
 rules {
@@ -11290,7 +11293,7 @@ rules {
     place: "CSV record 4, DE.3c"
   }
   section: "DE"
-  words: "(c) Maximum NDMY size (um2). The deck also reports exactly 15000 um2, which the manual allows; see gf180-de3-equality."
+  words: "(c) Maximum NDMY size (um2)."
   figure: "15000"
   unit: "um"
   coverage: full
@@ -11307,10 +11310,11 @@ rules {
   }
   needs { layers { name: "NDMY" layer: 111 datatype: 5 } }
   reading { confidence: high followed_up: true }
-  interpretation: "with_area(15000.um, nil) includes equality, and the fixture reports DE.3 at exactly 15000 um2. Published row ID: DE.3; the entry key retains the earlier split-case label DE.3c. Coverage in this entry is limited to that named split part; the other entries at the same CSV record answer the remaining parts."
+  interpretation: "An NDMY of exactly 15000 um2 meets the maximum. With the repository\'s patch the deck leaves it out of with_area(15000.um, nil) by without_area(15000.um), and the fixtures pass DE.3 at exactly 15000 um2. Published row ID: DE.3; the entry key retains the earlier split-case label DE.3c. Coverage in this entry is limited to that named split part; the other entries at the same CSV record answer the remaining parts."
   decks { deck: "own" coverage: none }
   upstream_bugs: "gf180-de3-equality"
   fixtures: "gf180mcuD/deck_test.py::test_de3"
+  fixtures: "gf180mcuD/deck_test.py::test_gf180_de3_equality"
   decks { deck: "guidelines" coverage: none }
 }
 rules {
@@ -11343,6 +11347,7 @@ rules {
     followed_up: true
   }
   interpretation: "Subsumed: DE.3 already flags any NDMY over 15000 um2. The manual\'s (c) and (d) contradict each other: a shape over 15000 um2 can\'t have both sides <= 80 um (80 x 80 = 6400). Published row ID: DE.3; the entry key retains the earlier split-case label DE.3d. Coverage in this entry is limited to that named split part; the other entries at the same CSV record answer the remaining parts."
+  upstream_bugs: "gf180-manual-de3"
   decks { deck: "own" coverage: none }
   decks { deck: "guidelines" coverage: none }
 }
@@ -30715,7 +30720,7 @@ rules {
   cases {
     name: "unchecked_geometry"
     reason: not_coded
-    words: "The own deck covers orthogonal via-hidden lines with slots and all PDK exemption regions tested; other wide contours can remain under-reported."
+    words: "The own deck covers orthogonal via-hidden lines with slots and all PDK exemption regions tested, an L\'s and a U\'s arms under via rows among them. A line at 45 degrees is reported only from 42.4 um wide, where the PDK\'s axis-aligned 30 um square fits in it; no deck reports one 35 um wide."
   }
   needs {
     areas: "metal slotting"
@@ -30766,12 +30771,14 @@ rules {
       line: 35
       end_line: 35
     }
-    missing: "Other wide contours missed by the PDK can still be under-reported; the own check removes all five-micron exemption regions and slot purposes before selecting via-hidden orthogonal metal."
+    missing: "A 45 degree line under 42.4 um wide is not reported, as the morphology is axis-aligned. The own check removes all five-micron exemption regions and slot purposes, then reports each orthogonal shape that holds a 30 um square where the PDK\'s via keepouts leave none; where they leave one, the PDK marks that part alone."
   }
   decks { deck: "guidelines" coverage: none }
   fixtures: "gf180mcuD/own_test.py::test_mslot1_via_keepout"
   fixtures: "gf180mcuD/own_test.py::test_mslot_exemptions"
   fixtures: "gf180mcuD/own_test.py::test_mslot_below_and_slot"
+  fixtures: "gf180mcuD/own_test.py::test_gf180_mslot_via_width_contours"
+  fixtures: "gf180mcuD/own_test.py::test_mslot1_diagonal_line"
 }
 rules {
   key: "68_ESD8_Metal_Slotting_183.csv:3:MSLOT.2"
@@ -47062,7 +47069,7 @@ rules {
   cases {
     name: "unchecked_geometry"
     reason: flagged
-    words: "The own deck covers orthogonal via-hidden lines with slots and all PDK exemption regions tested; other wide contours can remain under-reported."
+    words: "The own deck covers orthogonal via-hidden lines with slots and all PDK exemption regions tested, an L\'s and a U\'s arms under via rows among them. A line at 45 degrees is reported only from 42.4 um wide, where the PDK\'s axis-aligned 30 um square fits in it; no deck reports one 35 um wide."
   }
   needs {
     any_of {
@@ -47112,12 +47119,14 @@ rules {
       line: 35
       end_line: 35
     }
-    missing: "Other wide contours missed by the PDK can still be under-reported; the own check removes all five-micron exemption regions and slot purposes before selecting via-hidden orthogonal metal."
+    missing: "A 45 degree line under 42.4 um wide is not reported, as the morphology is axis-aligned. The own check removes all five-micron exemption regions and slot purposes, then reports each orthogonal shape that holds a 30 um square where the PDK\'s via keepouts leave none; where they leave one, the PDK marks that part alone."
   }
   decks { deck: "guidelines" coverage: none }
   fixtures: "gf180mcuD/own_test.py::test_mslot1_via_keepout"
   fixtures: "gf180mcuD/own_test.py::test_mslot_exemptions"
   fixtures: "gf180mcuD/own_test.py::test_mslot_below_and_slot"
+  fixtures: "gf180mcuD/own_test.py::test_gf180_mslot_via_width_contours"
+  fixtures: "gf180mcuD/own_test.py::test_mslot1_diagonal_line"
 }
 rules {
   key: "drm_14_6_1.rst:6:prose"

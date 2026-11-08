@@ -5732,9 +5732,10 @@ Deck guidelines: none.
 
 All required layers: met1 (68/20).
 
-Interpretation: HugeM minimum W and L 3 um is read as inclusive. The
-attached-feature boundary is checked by the own deck, but this separate
-direct-spacing rule remains unchecked at exactly 3.000 um.
+Interpretation: HugeM minimum W and L 3 um is read as inclusive. The own
+deck checks this direct spacing at exactly 3.000 um
+(sections/magic_metal.drc), which the PDK decks' strict 1.500 um opening
+drops, as it checks the attached-feature boundary.
 
 Upstream findings: sky-huge-exact-threshold.
 
@@ -6223,9 +6224,10 @@ Deck guidelines: none.
 
 All required layers: met2 (69/20).
 
-Interpretation: HugeM minimum W and L 3 um is read as inclusive. The
-attached-feature boundary is checked by the own deck, but this separate
-direct-spacing rule remains unchecked at exactly 3.000 um.
+Interpretation: HugeM minimum W and L 3 um is read as inclusive. The own
+deck checks this direct spacing at exactly 3.000 um
+(sections/magic_metal.drc), which the PDK decks' strict 1.500 um opening
+drops, as it checks the attached-feature boundary.
 
 Upstream findings: sky-huge-exact-threshold.
 
@@ -6713,9 +6715,10 @@ Deck guidelines: none.
 
 All required layers: met3 (70/20).
 
-Interpretation: HugeM minimum W and L 3 um is read as inclusive. The
-attached-feature boundary is checked by the own deck, but this separate
-direct-spacing rule remains unchecked at exactly 3.000 um.
+Interpretation: HugeM minimum W and L 3 um is read as inclusive. The own
+deck checks this direct spacing at exactly 3.000 um
+(sections/magic_metal.drc), which the PDK decks' strict 1.500 um opening
+drops, as it checks the attached-feature boundary.
 
 Upstream findings: sky-huge-exact-threshold.
 
@@ -7267,9 +7270,10 @@ Deck guidelines: none.
 
 All required layers: met4 (71/20).
 
-Interpretation: HugeM minimum W and L 3 um is read as inclusive. The
-attached-feature boundary is checked by the own deck, but this separate
-direct-spacing rule remains unchecked at exactly 3.000 um.
+Interpretation: HugeM minimum W and L 3 um is read as inclusive. The own
+deck checks this direct spacing at exactly 3.000 um
+(sections/magic_metal.drc), which the PDK decks' strict 1.500 um opening
+drops, as it checks the attached-feature boundary.
 
 Upstream findings: sky-huge-exact-threshold.
 

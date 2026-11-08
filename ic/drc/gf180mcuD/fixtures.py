@@ -87,6 +87,68 @@ def wide_metal_via(
     return cell
 
 
+def wide_metal_via_rows(
+    level: int, width: float, shape: str, clear: bool = False
+) -> gdstk.Cell:
+    """An L or U of arms ``width`` wide and 100 um long, under via rows.
+
+    The rows, none crossing another, leave no 30 um square of any arm
+    outside their keepouts; with ``clear``, the L's bottom arm has none.
+    NDMY over it all keeps DCF.1a's dummy COMP out.
+    """
+    cell = gdstk.Cell("wide_metal_via_rows")
+    metal = f"m{level}"
+    cut = f"via{level if level < 5 else 4}"
+    other = f"m{level + 1 if level < 5 else 4}"
+    box(cell, "ndmy", (-1, -1, 101, 101))
+    box(cell, metal, (0, 0, 100, width))
+    box(cell, metal, (0, 0, width, 100))
+    if shape == "u":
+        box(cell, metal, (100 - width, 0, 100, 100))
+    elif shape != "l":
+        raise ValueError(shape)
+    # (x0, y0, x1, y1) of each row's cuts, along x or along y.
+    rows: list[tuple[float, float, float, float]] = []
+    if not clear:
+        rows += [(x, 0, x, width) for x in ((40, 62) if shape == "u" else (40, 62, 85))]
+    rows += [(0, y, width, y) for y in (25, 50, 75)]
+    if shape == "u":
+        rows += [(100 - width, y, 100, y) for y in (25, 50, 75)]
+    for x0, y0, x1, y1 in rows:
+        if x0 == x1:
+            box(cell, other, (x0 - 0.55, y0, x0 + 0.55, y1))
+            y = y0 + 0.4
+            while y + 0.26 <= y1 - 0.4:
+                box(cell, cut, (x0 - 0.13, y, x0 + 0.13, y + 0.26))
+                y += 0.62
+        else:
+            box(cell, other, (x0, y0 - 0.55, x1, y0 + 0.55))
+            x = x0 + 0.4
+            while x + 0.26 <= x1 - 0.4:
+                box(cell, cut, (x, y0 - 0.13, x + 0.26, y0 + 0.13))
+                x += 0.62
+    return cell
+
+
+def diagonal_wide_metal(level: int) -> gdstk.Cell:
+    """A 45 degree line 35 um wide and 70.7 um long, under NDMY.
+
+    Its vertices are on the 5 nm grid; no axis-aligned 30 um square fits
+    in it, as one does only from 42.4 um wide.
+    """
+    cell = gdstk.Cell("diagonal_wide_metal")
+    number, datatype = LAYERS[f"m{level}"]
+    cell.add(
+        gdstk.Polygon(
+            [(0, 0), (24.75, -24.75), (74.75, 25.25), (50, 50)],
+            layer=number,
+            datatype=datatype,
+        )
+    )
+    box(cell, "ndmy", (-1, -26, 76, 51))
+    return cell
+
+
 def wide_metal_exempt(kind: str, partial: bool = False) -> gdstk.Cell:
     """A via-hidden wide plate under one PDK slot exemption."""
     level = 4 if kind == "fusetop" else 5

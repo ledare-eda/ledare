@@ -12429,7 +12429,7 @@ rules {
   upstream_bugs: "sky-huge-exact-threshold"
   fixtures: "sky130A/own_magic_metal_test.py"
   fixtures: "sky130A/deck_beol_test.py::test_m1_3a_and_3b_coded_part"
-  interpretation: "HugeM minimum W and L 3 um is read as inclusive. The attached-feature boundary is checked by the own deck, but this separate direct-spacing rule remains unchecked at exactly 3.000 um."
+  interpretation: "HugeM minimum W and L 3 um is read as inclusive. The own deck checks this direct spacing at exactly 3.000 um (sections/magic_metal.drc), which the PDK decks\' strict 1.500 um opening drops, as it checks the attached-feature boundary."
   decks { deck: "guidelines" coverage: none }
 }
 rules {
@@ -13645,7 +13645,7 @@ rules {
   upstream_bugs: "sky-huge-exact-threshold"
   fixtures: "sky130A/own_magic_metal_test.py"
   fixtures: "sky130A/deck_beol_test.py::test_m2_3a_and_3b_coded_part"
-  interpretation: "HugeM minimum W and L 3 um is read as inclusive. The attached-feature boundary is checked by the own deck, but this separate direct-spacing rule remains unchecked at exactly 3.000 um."
+  interpretation: "HugeM minimum W and L 3 um is read as inclusive. The own deck checks this direct spacing at exactly 3.000 um (sections/magic_metal.drc), which the PDK decks\' strict 1.500 um opening drops, as it checks the attached-feature boundary."
   decks { deck: "guidelines" coverage: none }
 }
 rules {
@@ -14905,7 +14905,7 @@ rules {
   upstream_bugs: "sky-huge-exact-threshold"
   fixtures: "sky130A/own_magic_metal_test.py"
   fixtures: "sky130A/deck_beol_test.py::test_m3_3c_and_3d_coded_part"
-  interpretation: "HugeM minimum W and L 3 um is read as inclusive. The attached-feature boundary is checked by the own deck, but this separate direct-spacing rule remains unchecked at exactly 3.000 um."
+  interpretation: "HugeM minimum W and L 3 um is read as inclusive. The own deck checks this direct spacing at exactly 3.000 um (sections/magic_metal.drc), which the PDK decks\' strict 1.500 um opening drops, as it checks the attached-feature boundary."
   decks { deck: "guidelines" coverage: none }
 }
 rules {
@@ -16323,7 +16323,7 @@ rules {
   upstream_bugs: "sky-huge-exact-threshold"
   fixtures: "sky130A/own_magic_metal_test.py"
   fixtures: "sky130A/deck_beol_test.py::test_m4_5a_and_5b_coded_part"
-  interpretation: "HugeM minimum W and L 3 um is read as inclusive. The attached-feature boundary is checked by the own deck, but this separate direct-spacing rule remains unchecked at exactly 3.000 um."
+  interpretation: "HugeM minimum W and L 3 um is read as inclusive. The own deck checks this direct spacing at exactly 3.000 um (sections/magic_metal.drc), which the PDK decks\' strict 1.500 um opening drops, as it checks the attached-feature boundary."
   decks { deck: "guidelines" coverage: none }
 }
 rules {

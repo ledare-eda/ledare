@@ -557,6 +557,10 @@ def poly_resistor(path: Path, kind: str, bad: bool, implant: int) -> None:
     width = (0.795 if bad else 0.8) if kind == "width" else 1.0
     left_implant = (0.295 if bad else 0.3) if kind == "implant_overlap" else 0.3
     left_sab = (0.275 if bad else 0.28) if kind == "sab_overlap" else 0.28
+    # SAB flush with the Poly2's long edges, one or both (SB.9's zero case).
+    if kind in ("sab_flush", "sab_flush_both"):
+        left_sab = 0
+    right_sab = 0 if kind == "sab_flush_both" else 0.28
     right = width
     _box(cell, POLY, 0, 0, width, 5)
     if kind == "space":
@@ -564,9 +568,9 @@ def poly_resistor(path: Path, kind: str, bad: bool, implant: int) -> None:
         _box(cell, POLY, width + gap, 0, 2 * width + gap, 5)
         right = 2 * width + gap
     _box(cell, implant, -left_implant, -0.3, right + 0.3, 5.3)
-    _box(cell, SAB, -left_sab, 1, right + 0.28, 4)
+    _box(cell, SAB, -left_sab, 1, right + right_sab, 4)
     mark_start = 1.005 if kind == "mark_alignment" and bad else 1
-    _box(cell, 110, -left_sab, mark_start, right + 0.28, 4, 5)
+    _box(cell, 110, -left_sab, mark_start, right + right_sab, 4, 5)
     if kind == "to_comp":
         gap = 0.595 if bad else 0.6
         x = right + gap
@@ -590,6 +594,8 @@ def poly_resistor(path: Path, kind: str, bad: bool, implant: int) -> None:
         "space",
         "implant_overlap",
         "sab_overlap",
+        "sab_flush",
+        "sab_flush_both",
         "mark_alignment",
     ):
         raise ValueError(kind)
@@ -611,6 +617,9 @@ def high_resistor(path: Path, kind: str, bad: bool) -> None:
     cell = library.new_cell("fixture")
     width = (0.995 if bad else 1) if kind == "width" else 1.2
     sab_margin = (0.275 if bad else 0.28) if kind == "sab_overlap" else 0.28
+    if kind in ("sab_flush", "sab_flush_both"):
+        sab_margin = 0
+    right_sab = 0 if kind == "sab_flush_both" else 0.28
     mark_start = 1.105 if kind == "mark_alignment" and bad else 1.1
     upper_implant_start = 3.895 if kind == "pplus_sab_overlap" and bad else 3.9
     mark_end = upper_implant_start
@@ -621,8 +630,8 @@ def high_resistor(path: Path, kind: str, bad: bool) -> None:
         4.52 + (0.195 if bad else 0.2) if kind == "pplus_contact_overlap" else 5.3
     )
     _box(cell, PPLUS, -0.3, upper_implant_start, width + 0.3, upper_top)
-    _box(cell, SAB, -sab_margin, 1, width + 0.28, 4)
-    _box(cell, 110, -sab_margin, mark_start, width + 0.28, mark_end, 5)
+    _box(cell, SAB, -sab_margin, 1, width + right_sab, 4)
+    _box(cell, 110, -sab_margin, mark_start, width + right_sab, mark_end, 5)
     _box(cell, 62, -resistor_margin, -0.4, width + 0.4, 5.4)
     if kind == "to_poly":
         gap = 0.295 if bad else 0.3
@@ -644,6 +653,8 @@ def high_resistor(path: Path, kind: str, bad: bool) -> None:
         "width",
         "resistor_overlap",
         "sab_overlap",
+        "sab_flush",
+        "sab_flush_both",
         "pplus_sab_overlap",
         "mark_alignment",
     ):
